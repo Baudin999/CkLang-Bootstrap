@@ -160,7 +160,7 @@ pub(super) fn compile_tests_freestanding(
     // through to the cross-module emit below — the `fn main` discipline: one
     // `mono` from lowering through emission, never a fresh table that forgets
     // the entry-minted stamps.
-    let mut mono = super::mono::MonoTable::new(tables.bound_templates.clone());
+    let mut mono = super::mono::MonoTable::new(&tables);
     // The test path dispatches under the empty config (`merged_dispatch`), so
     // its template providers are decided under it too.
     mono.dispatch_templates(crate::dispatch::template_providers(

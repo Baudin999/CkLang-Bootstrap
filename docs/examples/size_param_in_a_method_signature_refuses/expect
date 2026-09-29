@@ -1,2 +1,0 @@
-# ch.5 — DESIGNED: a method's signature cannot read a bound off its parameters. This fixture FAILS when the gap closes.
-check E0742

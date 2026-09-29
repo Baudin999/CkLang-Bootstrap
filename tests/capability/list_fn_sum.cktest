@@ -11,6 +11,12 @@
 // Closure-free at the CALL site even though it is a fold internally — the lambda
 // lives inside List.ck. So this cell measures the bound-inference wall without
 // the closure walls stacked on top, which is why it is worth its own row.
+//
+// Where it stops: its body is one call to `Foldable::reduce<Acc>`, whose
+// accumulator is the method's own binder. Nothing at a method call pins one
+// (arguments pin no type parameter yet, R11 in `redesign_lists.md`), so the
+// dispatch keeps `Acc` open and the stamp refuses it,
+// `monomorphize: UnsubstitutedVar`, before any wall behind it.
 
 mod Main
 
@@ -22,4 +28,4 @@ fn main() -> Int {
 
 # capability
 
-codegen: Unsupported
+monomorphize: UnsubstitutedVar

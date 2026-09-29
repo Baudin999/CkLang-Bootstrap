@@ -495,10 +495,8 @@ fn label(cs: List<Char, 8>) -> String {
 ```
 
 **`String::from_chars` rebuilds a string from characters.** The bound is written
-out rather than generic, because a size-generic parameter does not lower
-(`impl_method_signature_size_param`); eight codepoints are at most 32 UTF-8
-bytes, half of what bare `String` declares, so a result cannot outrun the type
-returning it. The empty list has no `String` to return — `String` is
+out: eight codepoints are at most 32 UTF-8 bytes, half of what bare `String`
+declares, so a result cannot outrun the type returning it. The empty list has no `String` to return — `String` is
 non-empty — which is why the return is a union and the caller answers both
 members. *(DELIVERED — `docs/examples/string_from_chars/`, and cells
 `string_char_surface`, `string_from_chars_at_the_declared_maximum`.)*
@@ -509,12 +507,15 @@ cannot take one apart, which is why the route parser in `tests/corpus_parked/`
 is parked. *(DESIGNED — `docs/examples/chars_has_no_method/`, and cell
 `string_chars_view_has_no_method`.)*
 
-**Reading a string by byte is missing too**, in all three of its spellings:
-`s[i]` and `Collection::len(s)` reach codegen and stop there, `Collection::at`
-stops a stage earlier. What runs today is the floor-level read every stdlib unit
-actually uses, `Bytes::at(Bytes::of_str(s), i)`. *(DESIGNED — cells
-`string_index_read_does_not_lower`, `collection_len_on_a_string_does_not_lower`,
-`collection_at_on_a_string_does_not_lower`.)*
+**A string's length is `Collection::len(s)`**, its live byte count
+*(DELIVERED — fixture `docs/examples/string_len_through_collection`, cell
+`collection_len_on_a_string_runs_without_composing_collection`)*.
+
+**Reading a string by byte is missing**, in both of its spellings: `s[i]`
+reaches codegen and stops there, `Collection::at` stops a stage earlier. What
+runs today is the floor-level read every stdlib unit actually uses,
+`Bytes::at(Bytes::of_str(s), i)`. *(DESIGNED — cells
+`string_index_read_does_not_lower`, `collection_at_on_a_string_does_not_lower`.)*
 
 ---
 

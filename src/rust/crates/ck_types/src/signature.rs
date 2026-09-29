@@ -33,8 +33,9 @@
 //! A binder is a type binder **iff it carries no `: Type` ascription**. The same
 //! `<…>` production every declaration uses admits `fn f<n: Size>(…)`, and that
 //! binder binds a VALUE: it draws no type variable. A fn binds no size, so the
-//! checker refuses it (E0768, `param_bound`); it is still lifted as a value
-//! binder, so the signature's uses of it draw nothing further. This pass used
+//! checker refuses it (E0768, `param_bound`) and binds nothing: the binder
+//! list drops it, so the signature's uses of it lift as the unbound names they
+//! are, and the refusal stays that cause's one diagnostic. This pass used
 //! to allocate one unconditionally, because
 //! `FnDecl::generic_params()` yielded bare name tokens and discarded the
 //! ascription the parser had already produced — so a `fn`'s size binder became a
@@ -306,15 +307,7 @@ fn lift_fn_signature_for(
         crate::lift::decl_binders(i.node(), src, scope, interner, &mut next_var)
     });
     table.next_var = next_var;
-    // A method's parameters bind nothing (`param_scope`, `in_methods`).
-    let sig = lift_decl_signature(
-        fn_decl,
-        (binders, f.enclosing_impl.is_none()),
-        src,
-        scope,
-        interner,
-        table,
-    );
+    let sig = lift_decl_signature(fn_decl, binders, src, scope, interner, table);
     table.fns.insert(id, sig);
 }
 
@@ -340,14 +333,8 @@ fn lift_page_op_signatures(
             if ids.is_empty() || ids.iter().all(|id| table.ops.contains_key(id)) {
                 continue;
             }
-            let sig = lift_decl_signature(
-                op.signature(),
-                (Vec::new(), true),
-                page.src,
-                scope,
-                interner,
-                table,
-            );
+            let sig =
+                lift_decl_signature(op.signature(), Vec::new(), page.src, scope, interner, table);
             for id in ids {
                 table.ops.entry(id).or_insert_with(|| sig.clone());
             }
@@ -355,25 +342,27 @@ fn lift_page_op_signatures(
     }
 }
 
-/// The one signature law, over a declaration's CST: `outer` is the binder scope
-/// enclosing the declaration (an `impl` head's) and whether its parameters bind
-/// names for the later ones.
+/// The one signature law, over a declaration's CST, for a free `fn`, a method
+/// and an effect operation alike: `binders` is the scope enclosing the
+/// declaration (an `impl` head's), and each parameter binds its name for the
+/// later ones and the return type.
 fn lift_decl_signature(
     fn_decl: ck_syntax::FnDecl<'_>,
-    outer: (Vec<GenericParam>, bool),
+    mut binders: Vec<GenericParam>,
     src: &str,
     scope: &ModuleScope,
     interner: &mut Interner,
     table: &mut SignatureTable,
 ) -> FnSignature {
-    let (mut binders, params_bind) = outer;
     let mut next_var = table.next_var;
-    binders.extend(crate::lift::binder_list(
-        fn_decl.generic_params(),
-        src,
-        interner,
-        &mut next_var,
-    ));
+    // A fn's own value binder is refused where it is declared (E0768,
+    // `param_bound`), so it binds nothing here: its uses lift as the unbound
+    // names they are, and the refusal stays that cause's one diagnostic.
+    binders.extend(
+        crate::lift::binder_list(fn_decl.generic_params(), src, interner, &mut next_var)
+            .into_iter()
+            .filter(|b| !b.is_value()),
+    );
     table.next_var = next_var;
 
     // A parameter is in scope for every parameter after it and for the return
@@ -384,9 +373,7 @@ fn lift_decl_signature(
     for (index, p) in fn_decl.params().enumerate() {
         let scope_here = [binders.as_slice(), &param_binders].concat();
         params.push(lift_type_ref(p.ty(), src, scope, interner, &scope_here));
-        if let Some(name) = p.name()
-            && params_bind
-        {
+        if let Some(name) = p.name() {
             let sym = interner.intern(name.text(src));
             param_binders.push(GenericParam::param(sym, index, name.span));
         }

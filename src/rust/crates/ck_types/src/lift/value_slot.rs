@@ -70,6 +70,10 @@ pub(crate) fn lift_generic_args(
                     value_slot_param(n.as_ref(), params.get(slot), src, scope, interner, generics)
                 {
                     args.push(bound);
+                } else if let Some(binder) =
+                    value_slot_binder(n.as_ref(), params.get(slot), src, scope, interner, generics)
+                {
+                    args.push(binder);
                 } else if let Some(tag) =
                     value_slot_tag(n.as_ref(), params.get(slot), src, scope, interner)
                 {
@@ -400,6 +404,43 @@ pub(crate) fn value_slot_param(
         name: slot,
         ty: Box::new(ty),
         value: ConstValue::Param(ParamBound { index, name, field }),
+    })
+}
+
+/// A value slot filled by a **value binder** in scope, `n` in `List<Int, n>`
+/// inside `impl Counter<List<Int, n>>` (the head binds it by appearance). The
+/// value is symbolic, [`ConstValue::Sym`] over the binder, the same form the
+/// impl head's own lift gives it (`lift::impl_head`), and each stamp of the
+/// method substitutes the call's number (`crate::StampSubst`).
+///
+/// `None` unless `param` is a value parameter and `node` is a lone name that
+/// `generics` binds as a value.
+pub(crate) fn value_slot_binder(
+    node: &SyntaxNode,
+    param: Option<&GenericParamDecl>,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+    generics: GenericParamMap<'_>,
+) -> Option<Ty> {
+    let Some(GenericParamDecl {
+        kind: ParamKind::Value { .. },
+        ..
+    }) = param
+    else {
+        return None;
+    };
+    let name = interner.intern(lone_name(node, src)?);
+    generics
+        .iter()
+        .rev()
+        .find(|b| b.name == name)
+        .filter(|b| b.is_value())?;
+    let (slot, ty) = value_param_binding(param, scope, interner);
+    Some(Ty::Value {
+        name: slot,
+        ty: Box::new(ty),
+        value: ConstValue::Sym(crate::ConstExpr::Param(name)),
     })
 }
 

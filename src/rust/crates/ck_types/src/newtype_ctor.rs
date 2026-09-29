@@ -48,7 +48,7 @@ use crate::check::Walker;
 /// keeps the bare-value path unchanged.
 pub(crate) fn synth_call_ctor(cx: &mut Walker<'_>, callee: ExprId) -> Option<Ty> {
     match cx.body.expr(callee).kind {
-        ExprKind::Ref(Resolution::Item(ItemRef::Type(id))) => synth_newtype_ctor(cx, id),
+        ExprKind::Ref(Resolution::Item(ItemRef::Type(id))) => synth_newtype_ctor(cx, id, callee),
         ExprKind::Ref(Resolution::Variant(vid)) => {
             crate::variant_ctor::synth_variant_ctor(cx, vid, callee)
         }
@@ -61,16 +61,21 @@ pub(crate) fn synth_call_ctor(cx: &mut Walker<'_>, callee: ExprId) -> Option<Ty>
 /// the ordinary reference synthesis (a bare type in value position ⇒ `Unknown`),
 /// keeping every non-newtype type callee exactly as it was.
 ///
-/// The **result** is the newtype at its bare-name instantiation, or `Unknown`
-/// when the bare name does not determine that instantiation ([`under_determined`]).
+/// The **result** is the newtype at the instantiation its call-site turbofish
+/// names (`String::<n>((| p, l |))`, `Money::<USD>(150)`: the turbofish is the
+/// universal pin), else at its bare-name instantiation, or `Unknown` when the
+/// bare name does not determine that instantiation ([`under_determined`]).
 /// The **parameter** is always the rep, whichever shape it takes, so the argument
 /// is checked (E0701 / E0702) even where the result is not determined.
-pub(crate) fn synth_newtype_ctor(cx: &mut Walker<'_>, id: TypeId) -> Option<Ty> {
+pub(crate) fn synth_newtype_ctor(cx: &mut Walker<'_>, id: TypeId, callee: ExprId) -> Option<Ty> {
     // The rep type — the one law shared with the `v.value` read accessor, in
     // whichever of the two rep shapes this newtype declares, so a value's
     // construction argument and its rep read are the same type by construction.
     // `None` (no rep at all) short-circuits the whole fork.
     let rep = crate::field_access::newtype_rep_ty(id, cx.field_types, cx.interner)?;
+    if let Some(ret) = pinned_result(cx, id, callee) {
+        return Some(Ty::func(vec![rep], ret));
+    }
     // The result: the newtype at its bare-name default bound, identical to what
     // a bare `N` annotation lifts to — so `let s: String = String(r)` binds with
     // no coercion (`String` and the constructor result are both `String<64>`).
@@ -81,6 +86,38 @@ pub(crate) fn synth_newtype_ctor(cx: &mut Walker<'_>, id: TypeId) -> Option<Ty> 
         ret
     };
     Some(Ty::func(vec![rep], ret))
+}
+
+/// The result a call-site turbofish names, `String::<n>` or `Money::<USD>`,
+/// lifted as the same type-position spelling `String<n>` lifts (the caller's
+/// binders in scope). `None` with no turbofish. A turbofish that does not fill
+/// every parameter is **E0708** and the result is `Unknown`.
+fn pinned_result(cx: &mut Walker<'_>, id: TypeId, callee: ExprId) -> Option<Ty> {
+    let span = cx.body.expr(callee).span;
+    let turbofish = crate::value_turbofish::find_variant_turbofish(cx.body_cst, span)?;
+    let args_node = turbofish.children.iter().find_map(|c| match c {
+        ck_syntax::SyntaxChild::Node(n) if n.kind == ck_syntax::SyntaxKind::GenericArgs => {
+            Some(n.as_ref())
+        }
+        _ => None,
+    })?;
+    let args = crate::lift::lift_generic_args(
+        args_node,
+        id,
+        cx.src,
+        cx.scope,
+        cx.interner,
+        cx.caller_generics,
+    );
+    let declared = cx.interner.generic_params(id).len();
+    if args.len() != declared {
+        let data = cx.interner.type_data(id);
+        let name = cx.interner.resolve(data.name).to_owned();
+        let diag = crate::diag::e0708(&name, declared, args.len(), turbofish.span, data.span);
+        cx.diagnostics.push(diag);
+        return Some(Ty::Unknown);
+    }
+    Some(Ty::nominal(id, args))
 }
 
 /// Whether the bare newtype name leaves the constructor's result
@@ -108,10 +145,9 @@ pub(crate) fn synth_newtype_ctor(cx: &mut Walker<'_>, id: TypeId) -> Option<Ty> 
 /// answering `List` or twelve `list_*` cells stop lowering. The two shapes are
 /// structurally indistinguishable here — same unfilled parameter count, same
 /// concrete rep — so nothing in the declaration separates them; only their
-/// consumers' spelling does. Closing it means giving the constructor a call-site
-/// instantiation channel (read the turbofish, and check the result against its
-/// slot), which is a slice, not a patch. Pinned BROKEN meanwhile by
-/// `tests/capability/tag_newtype_ctor_result_is_under_determined.cktest`.
+/// consumers' spelling does. The call-site turbofish settles it where it is
+/// written ([`pinned_result`]); the un-turbofished `Temp(40)` form, which would
+/// need its result checked against its slot, is what stays `Unknown`.
 ///
 /// One rule otherwise, read off the declaration's own parameter list — no type
 /// name, and no per-parameter *kind* (a tag and a size are treated alike; the

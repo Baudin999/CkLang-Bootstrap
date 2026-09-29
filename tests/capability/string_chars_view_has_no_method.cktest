@@ -32,9 +32,8 @@
 // `fn` is `lower: UnsupportedMatch` — measured 2026-08-20 by rebuilding the
 // stdlib with `List<Char, n>` and re-running `string_char_surface`. That is a
 // NEIGHBOURING position to `impl_method_signature_size_param`, not the same
-// one: that cell is a free size parameter in an impl METHOD signature and stops
-// at `monomorphize: NoInstantiation`, a different stage. The view direction
-// meets the first of the two. So when `chars` lands,
+// one: that cell is an impl head's size binder in a METHOD signature, and it
+// runs, stamped per bound. The view direction meets the module-fn position. So when `chars` lands,
 // this cell is rewritten to the delivered spelling in the same commit.
 //
 // WHY IT IS BROKEN AND NOT OPEN: nothing about this refusal is a design

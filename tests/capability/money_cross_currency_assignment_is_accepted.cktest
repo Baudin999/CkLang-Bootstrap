@@ -21,9 +21,9 @@
 // 2026-08-18, so a mixed pair now reaches a real `Add` impl. This cell is the
 // highest-value BROKEN one in the Money group for exactly that reason.
 //
-// Its near neighbour is `tag_newtype_ctor_result_is_under_determined`, which is
-// the step BEFORE this one: there no instantiation is derived at all, so the
-// value is `Unknown` and every boundary waves it through. Here two fully
+// Its near neighbour is `a_turbofished_tag_newtype_ctor_is_checked_at_its_slot`,
+// the step BEFORE this one: the turbofish derives the instantiation, and a slot
+// of another type refuses it. Here two fully
 // derived, fully declared instantiations are compared and the arguments are
 // simply not part of the comparison.
 

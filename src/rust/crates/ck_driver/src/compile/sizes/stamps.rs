@@ -32,7 +32,7 @@ impl Stamps {
     /// An empty registry over the closure's bound templates.
     pub(super) fn new(tables: &Tables, intrinsics: &IntrinsicTargets) -> Self {
         Self {
-            table: MonoTable::new(tables.bound_templates.clone()),
+            table: MonoTable::new(tables),
             pending: Vec::new(),
             intrinsics: intrinsics.clone(),
         }
@@ -94,10 +94,10 @@ impl Stamps {
         stamp: &PendingStamp,
         types: TypeckResults,
         hir: &Body,
-        tables: &Tables,
+        (tables, interner): (&Tables, &Interner),
     ) -> TypeckResults {
         self.table
-            .stamped_results(tables, (stamp.orig, &stamp.args), types, hir)
+            .stamped_results(tables, (stamp.orig, &stamp.args), (types, hir), interner)
     }
 }
 

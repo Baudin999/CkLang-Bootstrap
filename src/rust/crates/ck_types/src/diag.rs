@@ -806,4 +806,6 @@ pub use values::{
 };
 
 mod traits;
-pub use traits::{e0751_arity, e0751_param, e0751_return, e0753, e0753_impl_head};
+pub use traits::{
+    e0751_arity, e0751_param, e0751_return, e0753, e0753_impl_head, e0768_impl, e0769, e0770,
+};

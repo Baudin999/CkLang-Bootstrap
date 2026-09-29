@@ -27,7 +27,9 @@ use std::collections::HashMap;
 
 use ck_hir::{ExprKind, FnData, FnId, FnKind, Interner, ItemRef, Resolution};
 use ck_lower::{GenericStamps, MethodImpls};
-use ck_types::{ConstValue, ParamBound, Ty, TypeckResults, bound_free_slots};
+use ck_types::{
+    ConstValue, ParamBound, StampEval, StampSubst, Ty, TypeckResults, bound_free_slots,
+};
 
 use super::{CompileError, Tables};
 
@@ -142,15 +144,15 @@ impl std::fmt::Display for MonoError {
     }
 }
 
-/// Settle one body's T-1b impl-method dispatch table: for every resolved
-/// `MethodCall` the typecheck recorded (`resolved_method`), map its method-name
-/// span to the impl method [`FnId`] the operand types selected — the concrete
-/// `impl` (`ResolvedMethod::impl_id`, from `coherence.impl_of`) crossed through
-/// the interner registry `(ImplId, method) → FnId`. The lowering pass reads this
-/// (never the interner) to rewrite each resolved method call to a direct
-/// data-last `Call`. A call the resolver left unresolved (a symbolic
-/// `where`-bound receiver, or a missing row — no `impl_id`) contributes nothing
-/// and keeps its pre-T-1b lowering.
+/// Settle one body's T-1b impl-method dispatch table: for every `MethodCall`
+/// with a dispatch (`TypeckResults::generic_insts`, the impl method the
+/// operands selected), map its method-name span to the [`FnId`] the call runs —
+/// the method itself, or the stamp of it `stamps` holds for this call when the
+/// method is a template over its impl's binders ([`stamps_for_body`]). The
+/// lowering pass reads this (never the interner) to rewrite each resolved method
+/// call to a direct data-last `Call`. A call with no dispatch (a receiver still
+/// symbolic, or a missing row) contributes nothing and keeps its pre-T-1b
+/// lowering, which refuses it.
 ///
 /// Direct-to-instruction (`plan_traits.md` §4): for each resolved call whose
 /// impl body is a single floor leaf forwarding its parameters — the shape
@@ -174,28 +176,27 @@ impl std::fmt::Display for MonoError {
 pub(crate) fn method_impls_for_body(
     hir: &ck_hir::Body,
     types: &TypeckResults,
-    interner: &Interner,
+    stamps: &GenericStamps,
     tables: &Tables,
 ) -> MethodImpls {
     let mut table = MethodImpls::new();
-    for (&expr_id, resolved) in &types.resolved_method {
-        let Some(impl_id) = resolved.impl_id else {
-            continue;
-        };
-        let Some(fn_id) = interner.impl_method(impl_id, resolved.method) else {
-            continue;
-        };
-        if let ExprKind::MethodCall {
+    for (&expr_id, dispatch) in &types.generic_insts {
+        let ExprKind::MethodCall {
             method_span, args, ..
         } = &hir.expr(expr_id).kind
+        else {
+            continue;
+        };
+        if let Some(stamped) = stamps.lookup(*method_span) {
+            table.insert(*method_span, stamped);
+            continue;
+        }
+        table.insert(*method_span, dispatch.fn_id);
+        let arity = args.len() + 1; // data-last: the method arguments + the receiver.
+        if let Some(leaf) = tables.const_eval.inline_leaf(dispatch.fn_id, arity)
+            && leaf_needs_no_turbofish(leaf, tables)
         {
-            table.insert(*method_span, fn_id);
-            let arity = args.len() + 1; // data-last: the method arguments + the receiver.
-            if let Some(leaf) = tables.const_eval.inline_leaf(fn_id, arity)
-                && leaf_needs_no_turbofish(leaf, tables)
-            {
-                table.insert_inline(*method_span, leaf);
-            }
+            table.insert_inline(*method_span, leaf);
         }
     }
     table
@@ -259,86 +260,6 @@ fn collect_ty_vars(ty: &Ty, out: &mut std::collections::HashSet<ck_types::TypeVa
     }
 }
 
-/// Settle each **turbofish-pinned qualified trait call** in one body —
-/// `Trait::method::<Type>(…)` with the implementing type named by the pin
-/// rather than by an operand (the zero-operand form the §2a actor lifecycle
-/// entry uses: `Actor::start::<Main::Main>()`). The turbofish is the universal
-/// pin (CLAUDE.md · "Language, in one breath"), and dispatch stays the ONE
-/// existing coherence law: the pinned type keys `coherence.impl_of(trait, ty)`
-/// — one row, no ranking, no name probe — and the winning impl's method
-/// [`FnId`] retargets the call through the same span-keyed [`GenericStamps`]
-/// channel a monomorphized generic call rides. Nothing new dispatches: the
-/// driver settles, the pass retargets, coherence decides.
-///
-/// The candidate shape is exact: a `Call` whose callee `Ref` resolution is
-/// `Unresolved` (the resolver deliberately SKIPS a trait-headed callee —
-/// `ck_resolve::trait_call`), whose source is a two-segment `Trait::method`
-/// path, whose head names a declared trait, and whose turbofish's first type
-/// argument lifts to a nominal. Anything else contributes nothing and keeps
-/// its honest unresolved lowering.
-pub(crate) fn settle_pinned_trait_calls(
-    hir: &ck_hir::Body,
-    tree: &ck_syntax::SyntaxNode,
-    src: &str,
-    scope: &ck_hir::ModuleScope,
-    tables: &Tables,
-    interner: &mut Interner,
-    out: (&mut GenericStamps, &mut TypeckResults),
-) {
-    // The two settled channels: the span-keyed callee retargets and the
-    // call-result types the settled signatures pin.
-    let (stamps, types) = out;
-    for (idx, expr) in hir.iter().enumerate() {
-        let call_id = ck_hir::ExprId(u32::try_from(idx).unwrap_or(u32::MAX));
-        let ExprKind::Call { callee, .. } = &expr.kind else {
-            continue;
-        };
-        if !matches!(
-            hir.expr(*callee).kind,
-            ExprKind::Ref(ck_hir::Resolution::Unresolved)
-        ) {
-            continue;
-        }
-        let span = hir.expr(*callee).span;
-        let Some(text) = src.get(span.start.to_usize()..span.end.to_usize()) else {
-            continue;
-        };
-        // `Actor::start::<Main::Main>` → head `Actor`, method `start`.
-        let path = text.split("::<").next().unwrap_or(text);
-        let segs: Vec<&str> = path.split("::").map(str::trim).collect();
-        let [head, method] = segs.as_slice() else {
-            continue;
-        };
-        let head_sym = interner.intern(head);
-        let Some(trait_id) = interner.trait_id(head_sym) else {
-            continue;
-        };
-        let Some(Ty::Nominal { id, .. }) =
-            ck_types::read_call_turbofish_type(tree, span, src, scope, interner)
-        else {
-            continue;
-        };
-        let Some(impl_id) = tables.coherence.impl_of(trait_id, id) else {
-            continue;
-        };
-        let method_sym = interner.intern(method);
-        if let Some(fn_id) = interner.impl_method(impl_id, method_sym) {
-            stamps.insert(span, fn_id);
-            // Type the settled call by the impl method's declared return —
-            // the checker left the trait-headed callee fail-soft `Unknown`,
-            // but once coherence has selected the one impl the result type is
-            // the signature's (concrete — an impl method names no `Self`).
-            // `let counter: ActorRef<Counter> = Actor::start::<…>()` then
-            // seeds its binder AND the call repacks by the record ABI law.
-            if let Some(sig) = tables.signatures.fn_signature(fn_id)
-                && !contains_var(&sig.ret)
-            {
-                types.types.insert(call_id, sig.ret.clone());
-            }
-        }
-    }
-}
-
 /// The defensive backstop against indirect cross-instantiation recursion
 /// (`f → g → f` at ever-new type arguments): one generic template may stamp
 /// at most this many distinct instantiations per compile. Real programs sit
@@ -367,15 +288,19 @@ pub(crate) struct MonoTable {
     /// that provider (`crate::dispatch::template_providers`). A call to such an
     /// operation is stamped per call, as a direct call to the template is.
     op_providers: HashMap<ck_hir::OpId, FnId>,
+    /// The closure's impl methods with binders (`super::impl_templates`):
+    /// which of its binders each one's stamp is keyed by.
+    impl_templates: super::impl_templates::ImplTemplates,
 }
 
 impl MonoTable {
-    /// An empty registry over the closure's bound `templates`.
-    pub(crate) fn new(templates: super::bound_templates::BoundTemplates) -> Self {
+    /// An empty registry over the closure's templates, read off `tables`.
+    pub(crate) fn new(tables: &Tables) -> Self {
         Self {
             stamps: Vec::new(),
-            templates,
+            templates: tables.bound_templates.clone(),
             op_providers: HashMap::new(),
+            impl_templates: tables.impl_templates.clone(),
         }
     }
 
@@ -388,6 +313,60 @@ impl MonoTable {
     /// Whether `fn_id` is a bound template, which never lowers as itself.
     pub(crate) fn is_bound_template(&self, fn_id: FnId) -> bool {
         self.templates.contains_key(&fn_id)
+    }
+
+    /// Whether `fn_id`, declared with `sig`, never lowers as itself: a bound
+    /// template, an impl method whose template mentions one of its impl's
+    /// binders, or a generic `fn`.
+    pub(crate) fn is_template(&self, fn_id: FnId, sig: &ck_types::FnSignature) -> bool {
+        self.is_bound_template(fn_id)
+            || self
+                .impl_templates
+                .get(&fn_id)
+                .map_or(!sig.type_params.is_empty(), |used| used.contains(&true))
+    }
+
+    /// Refuse `fn_id` reached as itself when it is a template: a bound
+    /// template has no call here to stamp it from, a generic one no pins.
+    ///
+    /// # Errors
+    /// [`MonoError::UnstampedTemplate`] for a bound template,
+    /// [`MonoError::NoInstantiation`] for any other template.
+    pub(crate) fn refuse_unstamped(
+        &self,
+        fn_id: FnId,
+        sig: &ck_types::FnSignature,
+        interner: &Interner,
+    ) -> Result<(), CompileError> {
+        if !self.is_template(fn_id, sig) {
+            return Ok(());
+        }
+        let name = interner.resolve(interner.fn_data(fn_id).name).to_owned();
+        Err(CompileError::Monomorphize(
+            if self.is_bound_template(fn_id) {
+                MonoError::UnstampedTemplate(name)
+            } else {
+                MonoError::NoInstantiation(name)
+            },
+        ))
+    }
+
+    /// The binder half of a dispatch's stamp key: its arguments, each binder
+    /// the target's template never mentions blanked to [`Ty::Unknown`] so a
+    /// value it does not read cannot split its copies. `None` when the target
+    /// is no template over its binders, and the call runs it as itself.
+    fn binder_key(&self, dispatch: &ck_types::GenericInst) -> Option<Vec<Ty>> {
+        match self.impl_templates.get(&dispatch.fn_id) {
+            Some(used) => used.contains(&true).then(|| {
+                dispatch
+                    .args
+                    .iter()
+                    .zip(used)
+                    .map(|(arg, &u)| if u { arg.clone() } else { Ty::Unknown })
+                    .collect()
+            }),
+            None => (!dispatch.args.is_empty()).then(|| dispatch.args.clone()),
+        }
     }
 
     /// What one stamp fixes, read back off its key: each bound-free parameter
@@ -484,34 +463,42 @@ impl MonoTable {
         Ok(Some(out))
     }
 
-    /// The checked results one stamp of `orig` at `args` lowers with: the
-    /// template's `types` with its turbofish pins substituted and its bounds
-    /// settled ([`apply_bound_stamp`] over the stamp's settled signature). The
-    /// ONE rewrite the emit path and the size query both run.
-    pub(crate) fn stamped_results(
+    /// One stamp's signature: its binders substituted, then its bounds
+    /// settled, with the substitution and the bound stamp the body rewrite
+    /// reuses. `None` for a `fn` with no lifted signature.
+    pub(crate) fn stamp_signature(
         &self,
         tables: &Tables,
         (orig, args): (FnId, &[Ty]),
-        types: TypeckResults,
-        hir: &ck_hir::Body,
+        interner: &Interner,
+    ) -> Option<(StampSubst, Vec<Ty>, Ty, BoundStamp)> {
+        let sig = tables.signatures.fn_signature(orig)?;
+        let n = sig.type_params.len();
+        let subst = StampSubst::new(&sig.type_params, args.get(..n).unwrap_or(args));
+        let ev = stamp_eval(tables, interner);
+        let mut params: Vec<Ty> = sig.params.iter().map(|p| subst.apply(p, &ev)).collect();
+        let mut ret = subst.apply(&sig.ret, &ev);
+        let bound = self.bound_stamp(orig, args, n);
+        bound.settle_signature(&mut params, &mut ret);
+        Some((subst, params, ret, bound))
+    }
+
+    /// The checked results one stamp of `orig` at `args` lowers with: the
+    /// template's `types` in the stamp ([`TypeckResults::stamped`]) and its
+    /// bounds settled ([`apply_bound_stamp`] over the stamp's settled
+    /// signature). The ONE rewrite the emit paths and the size query run.
+    pub(crate) fn stamped_results(
+        &self,
+        tables: &Tables,
+        stamp: (FnId, &[Ty]),
+        (types, hir): (TypeckResults, &ck_hir::Body),
+        interner: &Interner,
     ) -> TypeckResults {
-        let Some(sig) = tables.signatures.fn_signature(orig) else {
+        let Some((subst, params, _, bound)) = self.stamp_signature(tables, stamp, interner) else {
             return types;
         };
-        let subst: Vec<(ck_types::TypeVarId, Ty)> = sig
-            .type_param_vars()
-            .into_iter()
-            .zip(args.iter().cloned())
-            .collect();
-        let bound = self.bound_stamp(orig, args, subst.len());
-        let mut params: Vec<Ty> = sig
-            .params
-            .iter()
-            .map(|p| ck_types::substitute_ty(p, &subst))
-            .collect();
-        let mut ret = ck_types::substitute_ty(&sig.ret, &subst);
-        bound.settle_signature(&mut params, &mut ret);
-        apply_bound_stamp(types.substituted(&subst), hir, &bound, &params)
+        let stamped = types.stamped(hir, &subst, &stamp_eval(tables, interner));
+        apply_bound_stamp(stamped, hir, &bound, &params)
     }
 
     /// The stamp already minted for `(orig, args)`, if any.
@@ -559,19 +546,21 @@ pub(crate) struct PendingStamp {
 /// call sites — the cross-instantiation self-recursion guard reads it.
 pub(crate) type StampCx<'a> = Option<(FnId, &'a [Ty])>;
 
-/// Enumerate one HIR body's generic call sites (LC6): read each recorded
-/// manifest instantiation off `types` (already substituted for the enclosing
-/// stamp — its args are concrete), mint-or-reuse the stamp for each
-/// `(fn, args)` tuple, queue newly minted stamps onto `pending`, and return
-/// the span-keyed [`GenericStamps`] table the lowering pass retargets
-/// callees through. Intrinsic callees (`Memory::load::<T>` — machine-op
-/// leaves, not user fns) contribute nothing.
+/// Enumerate one HIR body's dispatches (LC6): read each call's recorded
+/// dispatch off `types` (already rewritten for the enclosing stamp — its args
+/// are concrete), mint-or-reuse the stamp for each template it targets, queue
+/// newly minted stamps onto `pending`, and return the span-keyed
+/// [`GenericStamps`] table the lowering pass retargets through: a `Call`'s
+/// callee span, and a `MethodCall`'s method span ([`method_impls_for_body`]
+/// reads those). A dispatch to a fn that is no template retargets to the fn
+/// itself (a pinned trait call's impl method). Intrinsic callees
+/// (`Memory::load::<T>` — machine-op leaves, not user fns) contribute nothing.
 ///
 /// # Errors
-/// [`CompileError::Monomorphize`] for a non-concrete instantiation (a `Var` that
-/// survived substitution — a driver bug surfaced honestly, never a guessed
-/// stamp), a cross-instantiation self-recursion, or a template past the
-/// stamp cap.
+/// [`CompileError::Monomorphize`] for a key that is not concrete (a variable
+/// or a binder that survived the enclosing stamp — a driver bug surfaced
+/// honestly, never a guessed stamp), a cross-instantiation self-recursion, or
+/// a template past the stamp cap.
 pub(crate) fn stamps_for_body(
     hir: &ck_hir::Body,
     types: &TypeckResults,
@@ -583,54 +572,84 @@ pub(crate) fn stamps_for_body(
 ) -> Result<GenericStamps, CompileError> {
     let mut stamps = GenericStamps::new();
     // HIR arena order — deterministic; never a HashMap iteration.
-    for expr in hir.iter() {
-        let ExprKind::Call { callee, args } = &expr.kind else {
-            continue;
+    for (idx, expr) in hir.iter().enumerate() {
+        let call = ck_hir::ExprId(u32::try_from(idx).unwrap_or(u32::MAX));
+        let site = match &expr.kind {
+            ExprKind::Call { callee, args } => CallSite {
+                key: *callee,
+                span: hir.expr(*callee).span,
+                operands: args.clone(),
+            },
+            ExprKind::MethodCall {
+                receiver,
+                method_span,
+                args,
+                ..
+            } => CallSite {
+                key: call,
+                span: *method_span,
+                operands: args.iter().copied().chain([*receiver]).collect(),
+            },
+            _ => continue,
         };
-        let Some((fn_id, key)) = stamp_key(*callee, args, table, (hir, types, interner))? else {
+        let Some((fn_id, key)) = stamp_key(&site, table, (hir, types, interner))? else {
             continue;
         };
         if intrinsics.contains(fn_id) {
             continue;
         }
-        let span = hir.expr(*callee).span;
-        if key.iter().any(contains_var) {
+        let Some(key) = key else {
+            stamps.insert(site.span, fn_id);
+            continue;
+        };
+        if key.iter().any(is_unsettled) {
             return Err(CompileError::Monomorphize(MonoError::UnsubstitutedVar(
-                span,
+                site.span,
             )));
         }
         if let Some((cur_fn, cur_args)) = current
             && fn_id == cur_fn
             && key != cur_args
         {
-            return Err(CompileError::Monomorphize(MonoError::SelfRecursion(span)));
+            return Err(CompileError::Monomorphize(MonoError::SelfRecursion(
+                site.span,
+            )));
         }
         let stamped = match table.lookup(fn_id, &key) {
             Some(existing) => existing,
-            None => mint_stamp(fn_id, &key, span, interner, table, pending)?,
+            None => mint_stamp(fn_id, &key, site.span, interner, table, pending)?,
         };
-        stamps.insert(span, stamped);
+        stamps.insert(site.span, stamped);
     }
     Ok(stamps)
 }
 
-/// One call's stamp key: the `fn` it stamps and its arguments — the
-/// turbofish's type arguments (LC6, `types.generic_insts`), then, for a bound
-/// template, the argument type at each bound-free parameter (ruling 3).
-/// `Ok(None)` for a call that stamps nothing.
+/// One call as the stamper reads it: the node its dispatch is keyed by (a
+/// `Call`'s callee, the `MethodCall` itself), the span lowering retargets by,
+/// and its operands in parameter order (a method call's receiver last).
+struct CallSite {
+    key: ck_hir::ExprId,
+    span: ck_span::Span,
+    operands: Vec<ck_hir::ExprId>,
+}
+
+/// What one call runs: the `fn`, and its stamp key when the fn is a template.
+type StampTarget = (FnId, Option<Vec<Ty>>);
+
+/// One call's stamp target and key: the `fn` it runs, and — when that fn is a
+/// template — the arguments that key its stamp: the dispatch's binder
+/// arguments ([`MonoTable::binder_key`]), then, for a bound template, the
+/// argument type at each bound-free parameter (ruling 3). `Some((fn, None))`
+/// runs the fn as itself; `Ok(None)` is a call that dispatches nothing here.
 fn stamp_key(
-    callee: ck_hir::ExprId,
-    args: &[ck_hir::ExprId],
+    site: &CallSite,
     table: &MonoTable,
     cx: (&ck_hir::Body, &TypeckResults, &Interner),
-) -> Result<Option<(FnId, Vec<Ty>)>, CompileError> {
+) -> Result<Option<StampTarget>, CompileError> {
     let (hir, types, _) = cx;
-    let generic = types
-        .generic_insts
-        .get(&callee)
-        .map(|inst| (inst.fn_id, inst.args.clone()));
-    let target = match (&generic, &hir.expr(callee).kind) {
-        (Some((fn_id, _)), _) => *fn_id,
+    let dispatch = types.generic_insts.get(&site.key);
+    let target = match (dispatch, &hir.expr(site.key).kind) {
+        (Some(d), _) => d.fn_id,
         (None, ExprKind::Ref(Resolution::Item(ItemRef::Fn(id)))) => *id,
         // An operation whose provider is a template: the call names the
         // effect, and its stamp is the provider's, keyed by this call.
@@ -640,13 +659,14 @@ fn stamp_key(
         },
         (None, _) => return Ok(None),
     };
-    let bounds = table.bound_args(target, callee, args, cx)?;
-    Ok(match (generic, bounds) {
-        (None, None) => None,
-        (generic, bounds) => {
-            let mut key = generic.map_or_else(Vec::new, |(_, a)| a);
+    let binders = dispatch.and_then(|d| table.binder_key(d));
+    let bounds = table.bound_args(target, site.key, &site.operands, cx)?;
+    Ok(match (binders, bounds) {
+        (None, None) => dispatch.map(|_| (target, None)),
+        (binders, bounds) => {
+            let mut key = binders.unwrap_or_default();
             key.extend(bounds.unwrap_or_default());
-            Some((target, key))
+            Some((target, Some(key)))
         }
     })
 }
@@ -772,19 +792,34 @@ pub(crate) fn apply_bound_stamp(
         .param_stamped(&|b| stamp.value_of(b, params))
 }
 
-/// Whether `ty` still contains a type variable anywhere — the "not concrete"
-/// probe the stamping honesty check uses.
-fn contains_var(ty: &Ty) -> bool {
+/// The project tables one stamp's type work reads (`ck_types::StampEval`).
+pub(crate) fn stamp_eval<'a>(tables: &'a Tables, interner: &'a Interner) -> StampEval<'a> {
+    StampEval::new(
+        &tables.coherence,
+        &tables.trait_methods,
+        &tables.signatures,
+        &tables.const_eval,
+        interner,
+    )
+}
+
+/// Whether a stamp-key argument is not yet a fact: a type variable or a
+/// symbolic binder value anywhere in it, the "not concrete" probe the stamping
+/// honesty check uses. A blanked binder ([`Ty::Unknown`], one the template never
+/// mentions) is settled: no copy reads it.
+fn is_unsettled(ty: &Ty) -> bool {
     match ty {
-        Ty::Var(_) => true,
-        Ty::Nominal { args, .. } => args.iter().any(contains_var),
-        Ty::Union(members) => members.iter().any(contains_var),
-        Ty::Tuple(components) => components.iter().any(contains_var),
-        Ty::NamedTuple(components) => components.iter().any(|(_, c)| contains_var(c)),
-        Ty::Fn { params, ret } => params.iter().any(contains_var) || contains_var(ret),
-        Ty::Value { ty, .. } => contains_var(ty),
-        // `String<N>`/`EmptyString` are `Ty::Nominal` now — the arm above walks
-        // their args (a no-op over the concrete `Value` bound).
+        Ty::Var(_)
+        | Ty::Value {
+            value: ConstValue::Sym(_) | ConstValue::Param(_),
+            ..
+        } => true,
+        Ty::Value { ty, .. } => is_unsettled(ty),
+        Ty::Nominal { args, .. } => args.iter().any(is_unsettled),
+        Ty::Union(members) => members.iter().any(is_unsettled),
+        Ty::Tuple(components) => components.iter().any(is_unsettled),
+        Ty::NamedTuple(components) => components.iter().any(|(_, c)| is_unsettled(c)),
+        Ty::Fn { params, ret } => params.iter().any(is_unsettled) || is_unsettled(ret),
         Ty::Nothing | Ty::Unit | Ty::Existential(_) | Ty::Unknown => false,
     }
 }

@@ -312,7 +312,30 @@
 // (E0702 on `(n: Bool) =>` into `Fn(Int)`), `a_lambda_of_another_arity_refuses`
 // (E0702), and their guard `a_lambda_that_fits_its_slot_checks_clean` (WORKS,
 // runs 42). No BROKEN cell moved, so BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 585;
+//
+//
+// The method channel stamps, 2026-09-29: 585 -> 594. A method call records its
+// dispatch (the impl method, and what the call made each impl binder), a
+// method whose template mentions a binder is stamped per value of it, a
+// symbolic receiver is resolved again in each stamp, and a pinned trait call
+// is settled by the checker instead of a scrape of the callee's text. Four
+// cells land, three WORKS and one WORKS-AS-REFUSAL:
+// `an_element_generic_impl_is_stamped_per_element` (`impl<T>` in an app, R10),
+// `a_trait_call_in_a_generic_from_another_module_resolves_per_stamp`,
+// `a_method_signature_reads_a_bound_off_its_parameter`, and its guard
+// `a_method_call_whose_argument_misses_the_named_bound_refuses` (E0702). Two
+// cells were renamed for what they now pin: `bounded_generic_dispatch_does_not_lower`
+// is `bounded_generic_dispatch_resolves_per_stamp`, and
+// `collection_len_on_a_string_does_not_lower` is
+// `collection_len_on_a_string_runs_without_composing_collection`. An impl
+// binder is captured by one mechanism, and an impl head is refused where it
+// cannot key a row. Five cells land, all WORKS-AS-REFUSAL:
+// `an_impl_binder_the_operands_disagree_on_refuses` (E0749),
+// `a_blanket_impl_over_a_bare_binder_refuses` (E0769),
+// `an_impl_binder_its_head_never_names_refuses` (E0770),
+// `a_size_binder_in_an_impl_binder_list_refuses` (E0768) and
+// `a_generic_row_beside_a_concrete_row_is_e0709` (E0709, R10).
+pub(crate) const CELL_COUNT: usize = 594;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**
@@ -377,7 +400,26 @@ pub(crate) const CELL_COUNT: usize = 585;
 // `monomorphize: BoundFreeArgument` (the impl method that calls the helper is
 // not stamped): `list_fn_map`, `list_fn_filter`, `list_fn_reverse`,
 // `list_fn_zip`. CELL_COUNT holds.
-pub(crate) const BROKEN_CELL_COUNT: usize = 72;
+//
+//
+// The method channel stamps, 2026-09-29: 72 -> 69. Two BROKEN cells move to
+// WORKS at `runs: 42`: `bounded_generic_dispatch_resolves_per_stamp` (was
+// `codegen: Unsupported`, the stamp copied the template's unresolved call)
+// and `impl_method_signature_size_param` (was `monomorphize: NoInstantiation`,
+// a method under a size-generic head was a template nothing stamped). Moved and
+// still BROKEN: `collection_len_on_a_string_runs_without_composing_collection`
+// runs 42 (its impl read `c.len`, not `c.value.len`, hidden while the
+// parameter lifted unknown; what stays BROKEN is the unread `composes`
+// clause); `list_fn_sum`, `all`, `any`, `max`, `min` (`codegen: Unsupported`)
+// and `list_fn_reduce` (`lower: MutLocalShape`) stop at
+// `monomorphize: UnsubstitutedVar`, because `reduce<Acc>`'s own binder is now
+// part of the dispatch and no argument pins it yet (R11). A third moves to
+// WORKS-AS-REFUSAL at E0702, renamed
+// `a_turbofished_tag_newtype_ctor_is_checked_at_its_slot` (was
+// `tag_newtype_ctor_result_is_under_determined` at `codegen: Backend`): a
+// newtype constructor's result is the instantiation its turbofish names, the
+// pin `List.ck`'s `take` and `drop` need to type-check under `String<n>`.
+pub(crate) const BROKEN_CELL_COUNT: usize = 69;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

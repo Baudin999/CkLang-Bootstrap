@@ -170,9 +170,13 @@ fn non_primary_type_parameter_binds_from_the_impl_arguments() {
     let key = arity_of(&[celsius]);
     table.rows.insert((convert, key), impl_id);
     let fahr = Ty::nominal(fahrenheit, Vec::new());
-    table
-        .impl_type_args
-        .insert((convert, key), vec![Ty::nominal(celsius, Vec::new()), fahr]);
+    table.heads.insert(
+        (convert, key),
+        crate::coherence::ImplHead {
+            args: vec![Ty::nominal(celsius, Vec::new()), fahr],
+            binders: Vec::new(),
+        },
+    );
 
     // `c.into()` on a `Celsius` receiver (arity 1): the return `U` must bind
     // to the impl's second argument `Fahrenheit`, not the fail-soft `Unknown`.

@@ -295,7 +295,7 @@ fn frame_of(
         interner,
     );
     let types = match stamp {
-        Some(s) => stamps.stamped_types(s, types, &hir, ctx.2),
+        Some(s) => stamps.stamped_types(s, types, &hir, (ctx.2, interner)),
         None => types,
     };
     let current = stamp.map(|s| (s.orig, s.args.as_slice()));

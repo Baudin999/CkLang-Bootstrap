@@ -611,9 +611,10 @@ const impl_const: Production<78> =
 const impl_member: Production<326> =
   `<konst: impl_const> | <method: fn_decl>`;
 // One impl syntax, `impl TypePath<Args>` — no `impl … for …` anywhere
-// (docs/traits.md; the same FORM A `Literal<T>` and `Syntax<T>` use).
+// (docs/traits.md; the same FORM A `Literal<T>` and `Syntax<T>` use). An
+// element-generic impl binds its type parameters first, `impl<T>` (R10).
 const impl_decl: Production<328> =
-  `'impl' <face: type_expr> '{' <members: impl_member{0,64}> '}'`;
+  `'impl' <generics: generic_params>? <face: type_expr> '{' <members: impl_member{0,64}> '}'`;
 
 // An effect declares operations AND its in-memory test mock — 21 corpus sites,
 // every one of them underivable while `effect_decl` admitted only `fn`.

@@ -58,6 +58,8 @@ pub(crate) mod entry_abi;
 mod fn_main;
 /// The per-fn frame reconciliation the emit path measures (`plan_call_stack`).
 pub mod frames;
+/// Which impl methods are templates over their impl's binders (R10).
+mod impl_templates;
 pub mod literal_claims;
 pub(crate) mod maps;
 mod mem;
@@ -666,6 +668,7 @@ fn build_tables(
         // One page settles no whole-closure template set; a read no stamp
         // settles is refused at lowering (`UnstampedBound`), never guessed.
         bound_templates: bound_templates::BoundTemplates::new(),
+        impl_templates: impl_templates::ImplTemplates::new(),
     }
 }
 

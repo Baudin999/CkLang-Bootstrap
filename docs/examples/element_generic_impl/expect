@@ -1,0 +1,3 @@
+# ch.7 — DELIVERED: an element-generic impl head is stamped per element type, each copy at its own stride.
+check clean
+outcome runs: 42

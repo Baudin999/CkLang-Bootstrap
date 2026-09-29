@@ -1,0 +1,53 @@
+# page: /Tags.ckh
+
+mod Tags
+
+newtype A = Int
+newtype B = Int
+
+trait Tag<T> {
+  fn tag(t: T) -> Int
+}
+
+fn twice<T>(x: T) -> Int where T is Tag
+fn a() -> A
+fn b() -> B
+
+# page: /Tags.ck
+
+// STATUS: WORKS
+// CELL: a bounded generic's trait call, stamped from ANOTHER module.
+//
+// Law:     `plan_coherence.md` §5, the composed form: each stamp of a bounded
+//          generic resolves the coherence call inside it. The template's module
+//          is not the caller's, so the copy lowers on the cross-module path
+//          (`ck_driver::compile::cross_module`), which must stamp exactly as
+//          the same-module walk does.
+// Position: `Tags::twice`, a template in `Tags`, pinned twice from `Main`.
+//
+// The cross-module path used to lower a template it reached with no stamp as
+// itself; it now refuses it (`MonoError::NoInstantiation`), the same guard the
+// same-module walk runs, and a stamp lowers with its dispatch resolved against
+// the copy's own types.
+//
+// Discriminates: 40 + 2; one impl for both copies answers 80 or 4.
+
+mod Tags
+
+impl Tag<A> { fn tag(t: A) -> Int = 40 }
+impl Tag<B> { fn tag(t: B) -> Int = 2 }
+
+fn twice<T>(x: T) -> Int where T is Tag = Tag::tag(x)
+
+fn a() -> A = A(1)
+fn b() -> B = B(1)
+
+# page: /Main.ck
+
+mod Main
+
+fn main() -> Int = Tags::twice::<Tags::A>(Tags::a()) + Tags::twice::<Tags::B>(Tags::b())
+
+# capability
+
+runs: 42

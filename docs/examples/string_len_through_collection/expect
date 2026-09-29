@@ -1,0 +1,3 @@
+# ch.3 — DELIVERED: `Collection::len(s)` is a string's live byte count.
+check clean
+outcome runs: 3

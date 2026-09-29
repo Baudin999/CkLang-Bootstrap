@@ -272,7 +272,8 @@ fn lower_test_body_and_discover<'a>(
     let (f, scope, resolved) = entry;
     let (interner, mono) = io;
     let mut pending = Vec::new();
-    let mut stamps = super::mono::stamps_for_body(
+    // A pinned trait call, the §2a actor-lifecycle entry, retargets here too.
+    let stamps = super::mono::stamps_for_body(
         hir,
         types,
         &analysis.intrinsics,
@@ -281,17 +282,6 @@ fn lower_test_body_and_discover<'a>(
         &mut pending,
         None,
     )?;
-    // The §2a actor-lifecycle entry, identical to `fn main`'s: a pinned trait
-    // call settles to its coherence-selected impl method.
-    super::mono::settle_pinned_trait_calls(
-        hir,
-        &f.tree,
-        &f.src,
-        scope,
-        tables,
-        interner,
-        (&mut stamps, types),
-    );
     let floor = lower_test_floor(
         (hir, types, &stamps),
         (f, scope, resolved),
@@ -360,7 +350,7 @@ fn lower_test_floor(
         &analysis.may_raise,
     );
     let record_layouts = super::record_abi::build_abi_layouts(interner, tables);
-    let method_impls = super::mono::method_impls_for_body(hir, types, interner, tables);
+    let method_impls = super::mono::method_impls_for_body(hir, types, stamps, tables);
     ck_lower::lower_body_full(
         hir,
         types,

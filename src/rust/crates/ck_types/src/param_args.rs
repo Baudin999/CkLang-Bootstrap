@@ -129,10 +129,7 @@ fn walk(
     if node.kind == SyntaxKind::TypeExpr {
         check_type_expr(node, (here, params), src, scope, interner, diagnostics);
     }
-    let params = params.entering(node);
-    if let Some(list) = crate::param_scope::param_list(node)
-        && params.binds_params()
-    {
+    if let Some(list) = crate::param_scope::param_list(node) {
         walk_signature(node, list, here, src, scope, interner, diagnostics);
         return;
     }

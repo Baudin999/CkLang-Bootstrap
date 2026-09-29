@@ -29,9 +29,8 @@
 //   2. THE BOUND IS CONCRETE, and that is a language fact, not a stylistic
 //      one. `fn from_chars(cs: List<Char, n>)` is `lower: UnsupportedMatch`
 //      (measured 2026-08-20 by rebuilding the stdlib that way); the
-//      neighbouring `impl_method_signature_size_param` is the impl-method
-//      position and stops later, at `monomorphize: NoInstantiation`, so the
-//      two are one family and not one wall. The 8 is written
+//      impl-method position (`impl_method_signature_size_param`) runs,
+//      stamped per bound, and is not this position. The 8 is written
 //      out. Eight codepoints are at most 32 UTF-8 bytes, half of bare
 //      `String`'s 64-byte bound, so a result can never outrun the type that
 //      returns it.

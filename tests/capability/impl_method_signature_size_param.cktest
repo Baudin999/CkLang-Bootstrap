@@ -1,61 +1,30 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — a free size parameter in an impl method signature is never
-//         stamped; LC6 refuses with `NoInstantiation`.
-// CELL: a FREE SIZE PARAMETER written into an impl METHOD's signature.
+// STATUS: WORKS
+// CELL: an impl head's SIZE BINDER written into its METHOD's signature.
 //
-// Law:     a bound is a TYPE-level fact, not a runtime one. A `List<Int, n>` and
-//          a `List<Int, 8>` are the same two words at run time; `n` describes how
-//          many slots were reserved, and no word of the value carries it.
-// Position: the impl method's parameter type — `c: List<Int, n>`, where `n` is
-//          the impl head's own free size parameter.
+// Law:     a bound is a TYPE-level fact, not a runtime one: `List<Int, n>` and
+//          `List<Int, 8>` are the same two words at run time, and `n` is how
+//          many slots were reserved. An impl head binds `n` by appearing in it,
+//          and every method inside may spell it (R10, `redesign_lists.md`).
+// Position: the impl method's parameter type, `c: List<Int, n>`, where `n` is
+//          the head's own binder.
 //
-// It stops at **LC6 MONOMORPHIZATION** — the driver stage between F1 and F2,
-// which had no `# capability` form at all until this cell forced one. The
-// harness said so itself rather than guessing ("the cell stopped somewhere the
-// matrix has no outcome form for … give it its own `# capability` form rather
-// than forcing it into an existing one"), and it was right: a generic fn with
-// no stamp on this path is not a construct the backend cannot emit, it is a
-// template nobody asked to be stamped. `monomorphize:` is that form, and
-// `ck_driver::compile::MonoError::NoInstantiation` is the variant it names.
+// The call `Counter::count(xs)` records its dispatch: the impl method, at
+// `n = 8`, read off `xs`'s type by structure (`ck_types::impl_inst`). The
+// method's checked template mentions `n`, so it is stamped per value of it
+// (`ck_driver::compile::impl_templates`), and its copy at 8 lowers with
+// `c: List<Int, 8>`.
 //
-// WHAT MOVED IT. Measured by rebuilding `ckc` at every commit from `b5668540`
-// forward: none of this tree's three compiler slices touched it. The commit is
-// `2237a6a4`, the size-binder slice, which made `n: Size` a value binder the
-// front end admits wherever it is bound — including here. Before it, the
-// signature never got a legal reading and the program died in F2
-// (`codegen: Unsupported`, the line this cell used to declare). After it, the
-// signature is legal, `count` therefore carries a generic parameter, and the
-// call `Counter::count(xs)` pins no manifest instantiation (LC6 stamps only
-// turbofish-pinned instantiations — arguments never pin), so discovery reaches
-// the template with nothing to stamp it with. The refusal moved one stage
-// EARLIER for a reason that is progress, not a regression.
+// This cell was BROKEN twice over. The method's parameter lifted to an unknown
+// type, because the ordinary lift had no reading for a head binder in a value
+// slot; and a method with head binders was a template nothing stamped, so LC6
+// refused it with `monomorphize: NoInstantiation`. A method that never mentions
+// the binder (`fn len(c: List)` inside `impl Collection<List<Int, n>, Int>`)
+// is still one copy for every bound.
 //
-// This is the cell that cost the `Concat` slice its afternoon, so it is
-// recorded rather than re-derived: the impl HEAD may be
-// size-generic — that is the whole point, it is what lets `Concat`'s result
-// bound be `sa + sb` — but repeating the size parameter in the METHOD SIGNATURE
-// still does not reach code. Deleting it from the signature is what compiles:
-//
-//     impl Concat<List<Int, sa>, List<Int, sb>, List<Int, sa + sb>> {
-//        fn concat(a: List<Int>, b: List<Int>) -> List<Int> { ... }
-//        //             ^^^^^^^ bound-free — the runtime shape
-//     }
-//
-// That is not a workaround invented for lists. It is exactly how
-// `Concat<String<sa>, String<sb>, String<sa + sb>>` has been written in
-// `Prelude.ck` since the operators slice — `fn concat(a: String, b: String)`.
-// The pattern was already there to be read; it just was not written down.
-//
-// NOT a list law. The same program with `String<n>` in place of `List<Int, n>`
-// was re-measured at HEAD and lands on this same refusal — `NoInstantiation`,
-// not merely "somewhere in the back half" — so this is a property of
-// size-generic parameters in general. A `List<Int, n>` is used here because that
-// is where the next author will meet it.
-//
-// `const_generic_fn_call` reached the same boundary through a `fn`'s own
-// binder list; that spelling is refused now (E0768), and the impl head is the
-// one binding site a method's size can come from.
+// Discriminates: the count is compared with 3, so a copy that read the bound
+// (8) instead of the length answers 7.
 
 mod Main
 
@@ -69,9 +38,12 @@ impl Counter<List<Int, n>> {
 
 fn main() -> Int {
   let xs: List<Int, 8> = [40, 2, 7];
-  Counter::count(xs)::Int
+  match Counter::count(xs) == 3::usize {
+    true -> 42,
+    false -> 7
+  }
 }
 
 # capability
 
-monomorphize: NoInstantiation
+runs: 42

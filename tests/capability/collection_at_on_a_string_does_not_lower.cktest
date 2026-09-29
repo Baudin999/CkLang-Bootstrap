@@ -22,11 +22,11 @@
 // layout does not automatically clear this, and the matrix has to hold both or
 // it will claim a half fix as a whole one.
 //
-// THREE SPELLINGS, TWO WALLS, and that ratio is why this is its own cell.
-// `Collection::len` and `s[i]` both reach `codegen: Unsupported`
-// (`collection_len_on_a_string_does_not_lower`,
-// `string_index_read_does_not_lower`), and `Collection::is_empty` makes three
-// at that variant. This one stops one stage earlier, in lowering. So the read
+// THREE SPELLINGS, and this is its own cell because they stop at different
+// walls. `Collection::len` runs now
+// (`collection_len_on_a_string_runs_without_composing_collection`); `s[i]`
+// reaches `codegen: Unsupported` (`string_index_read_does_not_lower`). This
+// one stops in lowering. So the read
 // surface is not one gap counted three times: it is the descriptor read, which
 // the backend cannot emit, and the `Option` frame, which lowering cannot
 // resolve. The route that WORKS is `Bytes::at(Bytes::of_str(s), i)` — the

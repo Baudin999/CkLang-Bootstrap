@@ -75,6 +75,7 @@ mod stamp;
 /// footprint it refuses is assembled by the driver's size query, while the code
 /// itself stays here with every other code so the family has one registry.
 pub use diag::e0760;
+pub use stamp::{StampEval, StampSubst};
 mod field_access;
 mod field_defaults;
 mod fields;
@@ -82,6 +83,8 @@ mod generic_call;
 mod impl_conformance;
 mod seat_types;
 pub use impl_conformance::check_impl_conformance;
+mod impl_inst;
+pub use impl_inst::binders_in_use;
 mod instantiate;
 mod known_value;
 mod lambda;
@@ -98,6 +101,7 @@ mod panic_raise;
 mod param_args;
 mod param_bound;
 mod param_scope;
+mod pinned_call;
 pub use param_args::check_value_param_args;
 pub use param_bound::{bound_value, map_param_bounds, names_a_param_bound};
 mod payload;
@@ -110,7 +114,7 @@ mod turbofish;
 pub use turbofish::{read_call_turbofish_head, read_call_turbofish_type};
 mod value_turbofish;
 mod variant_ctor;
-pub use check::{GenericInst, ImplInst, TypeckResults, check_fn_body};
+pub use check::{GenericInst, TypeckResults, check_fn_body};
 pub use coherence::{ProjectCoherenceTable, Satisfies, build_coherence_table};
 pub use fields::{FieldTypeTable, build_field_types, check_field_rules};
 pub use method_call::ResolvedMethod;
@@ -133,5 +137,4 @@ pub use arena_size::{
 pub use field_defaults::check_field_defaults;
 
 mod recursion;
-pub use instantiate::substitute_ty;
 pub use recursion::{RecGraph, RecNode, RecursionReport, analyze_recursion};

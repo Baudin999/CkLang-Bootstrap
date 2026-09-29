@@ -14,9 +14,10 @@
 //
 // Two changes moved it, and neither was a compiler change. L0 gave the list its
 // `(| position, len |)` descriptor, so there was a word to read; then the impl's
-// signature was written BOUND-FREE (`c: List`, not `c: List<Int, n>`), which is
-// what lowers — see `impl_method_signature_size_param` for the refusal, and
-// `List.ck` for why a bound is a type-level fact with no runtime word.
+// signature was written BOUND-FREE (`c: List`, not `c: List<Int, n>`), one copy
+// for every bound. The bound spelling lowers too now, a copy per bound
+// (`impl_method_signature_size_param`); `List.ck` says why a bound is a
+// type-level fact with no runtime word.
 
 mod Main
 

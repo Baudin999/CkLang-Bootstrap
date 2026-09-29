@@ -11,7 +11,7 @@ use ck_hir::{FnId, Interner, ModuleScope};
 use ck_load::LoadedFile;
 use ck_load::LoadedProject;
 use ck_resolve::{lower_body, resolve_module_bodies};
-use ck_types::{Ty, TypeVarId};
+use ck_types::Ty;
 
 use crate::user_fns::LoweredUserFn;
 
@@ -368,24 +368,23 @@ fn lower_provider_fn<'a>(
     let Some(body_node) = fn_decl.body() else {
         return Ok(None);
     };
-    // LC6 cross-module: a stamp substitutes the template's `Var` params by its
-    // concrete type arguments (`stamp_origin`); a plain fn substitutes nothing.
-    let sig = tables.signatures.fn_signature(orig);
+    // LC6 cross-module: a stamp's signature is the template's in the stamp
+    // (`stamp_origin`); a template never lowers as itself, the same guard the
+    // same-module walk runs (`MonoTable::refuse_unstamped`).
+    let Some(sig) = tables.signatures.fn_signature(orig) else {
+        return Ok(None);
+    };
     let stamp_args: Option<Vec<Ty>> = mono_table.stamp_origin(emit_id).map(|(_, a)| a.to_vec());
-    let (subst, mut params, mut ret) = stamp_signature(sig, stamp_args.as_deref());
-    // Ruling 3: a template never lowers as itself, and a bound stamp's
-    // parameters are the argument types it was minted for.
-    if stamp_args.is_none() && mono_table.is_bound_template(orig) {
-        let name = interner.resolve(interner.fn_data(orig).name).to_owned();
-        return Err(CompileError::Monomorphize(
-            crate::compile::MonoError::UnstampedTemplate(name),
-        ));
-    }
-    let bound = stamp_args
-        .as_deref()
-        .map(|a| mono_table.bound_stamp(orig, a, subst.len()))
-        .unwrap_or_default();
-    bound.settle_signature(&mut params, &mut ret);
+    let (params, ret) = if let Some(args) = &stamp_args {
+        let Some((_, params, ret, _)) = mono_table.stamp_signature(tables, (orig, args), interner)
+        else {
+            return Ok(None);
+        };
+        (params, ret)
+    } else {
+        mono_table.refuse_unstamped(orig, sig, interner)?;
+        (sig.params.clone(), sig.ret.clone())
+    };
     let hir = lower_body(body_node, resolved_body, &f.src, interner);
     let types = typecheck::fn_body_types(
         fn_decl,
@@ -398,10 +397,9 @@ fn lower_provider_fn<'a>(
         interner,
     );
     // A stamp lowers the template body with its type args substituted (plan.md §5).
-    let mut types = if stamp_args.is_some() {
-        crate::compile::mono::apply_bound_stamp(types.substituted(&subst), &hir, &bound, &params)
-    } else {
-        types
+    let types = match &stamp_args {
+        Some(args) => mono_table.stamped_results(tables, (orig, args), (types, &hir), interner),
+        None => types,
     };
     // B: the provider body's own variant facts, built from its HIR (`user_fns.rs`).
     let variant_facts = provider_variant_facts(
@@ -413,25 +411,14 @@ fn lower_provider_fn<'a>(
         &tables.field_types,
     );
     let stamp_cx = stamp_args.as_ref().map(|a| (orig, a.as_slice()));
-    let mut stamps =
-        body_generic_stamps(&hir, &types, stamp_cx, (mono_table, intrinsics), interner)?;
-    // The §2a actor lifecycle in a cross-module body (an actor `spawn` impl
-    // starting a child actor): settle each turbofish-pinned qualified trait
-    // call to its coherence-selected impl method (`compile::mono`).
-    crate::compile::mono::settle_pinned_trait_calls(
-        &hir,
-        &f.tree,
-        &f.src,
-        scope,
-        tables,
-        interner,
-        (&mut stamps, &mut types),
-    );
+    // A pinned trait call (an actor `spawn` impl starting a child actor)
+    // retargets through the same channel as every other dispatch.
+    let stamps = body_generic_stamps(&hir, &types, stamp_cx, (mono_table, intrinsics), interner)?;
     // Arm the resolved-method table for THIS cross-module body (debt #35, at the
     // one site the ruled int→float law needs): a qualified trait call in a stdlib
     // impl body (the delegating `Add` impls) rewrites to its `(ImplId, method) →
     // FnId` `Call` as `main` / same-module fns do, else it lowers `Unsupported`.
-    let method_impls = crate::compile::mono::method_impls_for_body(&hir, &types, interner, tables);
+    let method_impls = crate::compile::mono::method_impls_for_body(&hir, &types, &stamps, tables);
     // The §2a-generated `impl Actor<T>` region seats (`compile::seat_facts_for`).
     let seats = crate::compile::seat_resolve::seat_facts_for(f, resolved_body, tables);
     let body = ck_lower::lower_body_full(
@@ -485,33 +472,6 @@ fn provider_variant_facts(
         payload_types,
         field_types,
     )
-}
-
-/// The LC6 stamp substitution for one cross-module target: its type-argument
-/// `Var → concrete` substitution (empty for a plain fn or when `stamp_args` is
-/// `None`) plus the substituted parameter / return types read off the template
-/// [`FnSignature`]. A stamp zips the template's `type_param_vars` against its
-/// concrete arguments; a plain fn's empty subst leaves every type unchanged.
-fn stamp_signature(
-    sig: Option<&ck_types::FnSignature>,
-    stamp_args: Option<&[Ty]>,
-) -> (Vec<(TypeVarId, Ty)>, Vec<Ty>, Ty) {
-    let subst: Vec<(TypeVarId, Ty)> = match (stamp_args, sig) {
-        (Some(args), Some(s)) => s
-            .type_param_vars()
-            .into_iter()
-            .zip(args.iter().cloned())
-            .collect(),
-        _ => Vec::new(),
-    };
-    let params = sig.map_or_else(Vec::new, |s| {
-        s.params
-            .iter()
-            .map(|p| ck_types::substitute_ty(p, &subst))
-            .collect()
-    });
-    let ret = sig.map_or(Ty::Unit, |s| ck_types::substitute_ty(&s.ret, &subst));
-    (subst, params, ret)
 }
 
 /// The body's OWN LC6 generic stamps (this slice): enumerate its generic call

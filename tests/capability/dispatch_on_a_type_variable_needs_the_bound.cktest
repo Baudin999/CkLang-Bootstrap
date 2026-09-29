@@ -19,11 +19,10 @@
 // rather than against the eventual instantiations is what keeps generics
 // type-checked once instead of once per use.
 //
-// It is the control that gives `bounded_generic_dispatch_does_not_lower` its
-// meaning: that cell is this program plus `where T is Tag`, and it gets PAST the
-// type checker (and then fails in codegen). So the bound is doing real work at
-// the front end, and the codegen failure recorded there is not "the front end
-// never admitted the call in the first place".
+// It is the control that gives `bounded_generic_dispatch_resolves_per_stamp`
+// its meaning: that cell is this program plus `where T is Tag`, and it runs. So
+// the bound is doing real work at the front end: without it the call is never
+// admitted, with it each stamp dispatches.
 
 mod Main
 

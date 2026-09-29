@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `impl<T> Tag<T>` is an impl for every type at
+//         once, and CkLang has no blanket impls: E0769 at the impl.
+// CELL: an impl binder filling a trait's input position by itself.
+//
+// Law:     `docs/07-traits.md`, "What is not here": an impl names its
+//          implementing type, and coherence keys a row by the types in the
+//          trait's input positions (`plan_coherence.md` §1). A bare type
+//          variable keys no type.
+// Position: the head argument `T` of `impl<T> Tag<T>`.
+//
+// Before, this impl registered no row and said nothing: the call `Tag::tag(1)`
+// found no method, E0728, one stage and one file away from the cause.
+
+mod Main
+
+trait Tag<T> {
+  fn tag(t: T) -> Int
+}
+
+impl<T> Tag<T> {
+  fn tag(t: T) -> Int = 42
+}
+
+fn main() -> Int = 42
+
+# capability
+
+typecheck: E0769

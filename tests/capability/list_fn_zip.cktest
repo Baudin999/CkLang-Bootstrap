@@ -1,7 +1,7 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — pairwise elements over a positional tuple; the impl method
-//         that calls the helper is not stamped, so the helper's bound is unknown.
+// STATUS: BROKEN — pairwise elements over a positional tuple; the bound-free
+//         helper's recursion hands on its pattern tail, which carries no bound.
 // CELL: `List::zip` — pairwise elements of two lists.
 //
 // Law:     closure-free, and stops at the shorter input — so the result bound is
@@ -14,11 +14,12 @@
 // a record element does not lower (`LowerError::ListLayout`), so a `Pair` record
 // would add a second wall on top of the ones this cell already names.
 //
-// The first wall is the method body: `zip` hands its lists to the bound-free
-// helper `zip_ints`, a template stamped per argument bound, and the method is
-// lowered once, unstamped, so `n` has no number
-// (`monomorphize: BoundFreeArgument`). Behind it, the `[x, ..xrest]` pattern
-// does not lower (`list_cons_match_arm`).
+// `zip` is stamped at `n = 8` and hands its lists to the bound-free helper
+// `zip_ints`, stamped per argument bound. Inside that stamp, `yrest` from
+// `[y, ..yrest]` keeps the template's bound-free type, so the recursive
+// `zip_ints(yrest, xrest)` has no bound to stamp by
+// (`monomorphize: BoundFreeArgument`). Behind it, the pattern itself does not
+// lower (`list_cons_match_arm`).
 
 mod Main
 

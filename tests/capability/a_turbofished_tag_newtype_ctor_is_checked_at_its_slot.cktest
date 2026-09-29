@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `Money::<USD>(1)` is a `Money<USD>`, and a
+//         `String` slot refuses it: E0702.
+// CELL: `Money::<USD>(1)` passed into a `String` parameter slot.
+//
+// Law:     Law 4 — declared == actual, both directions. `newtype
+//          Money<currency: Currency> = i64` is one word; `String` is the
+//          two-word `(| position, len |)` descriptor. The argument boundary is
+//          "strict in, strict out" (E0702).
+// Position: an ordinary fn-call argument slot.
+//
+// A newtype constructor's result is the instantiation its call-site turbofish
+// names (`ck_types::newtype_ctor`, the turbofish is the universal pin), so
+// `Money::<USD>(1)` types `Money<USD>` and the slot compares it.
+//
+// This cell was BROKEN as `tag_newtype_ctor_result_is_under_determined`: the
+// constructor read no turbofish, so a newtype with an unfilled parameter had
+// no result type, the front end reported the program clean, and the Cranelift
+// verifier caught a one-word value in a two-word parameter (`codegen:
+// Backend`). What stays open is the un-turbofished `Money(1)`: its result
+// would have to come from the slot it fills, and synthesis reads nothing from
+// there, so it is still `Unknown`.
+
+mod Main
+
+fn takes_text(s: String) -> Int = 7
+
+fn main() -> Int = takes_text(Money::<USD>(1))
+
+# capability
+
+typecheck: E0702

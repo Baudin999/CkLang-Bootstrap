@@ -12,6 +12,12 @@
 // named — which is why they are written that way in List.ck rather than as five
 // more hand-rolled recursions. Two closure parameters, so the `Fn(Acc, T) -> Acc`
 // spelling is exercised here and nowhere else.
+//
+// Where it stops: `reduce<Acc>` declares its accumulator as the method's own
+// binder, and nothing at a method call pins one (arguments pin no type
+// parameter yet, R11 in `redesign_lists.md`), so the call's dispatch keeps
+// `Acc` open and the stamp refuses it, `monomorphize: UnsubstitutedVar`,
+// before the `let mut acc: Acc` shape behind it.
 
 mod Main
 
@@ -23,4 +29,4 @@ fn main() -> Int {
 
 # capability
 
-lower: MutLocalShape
+monomorphize: UnsubstitutedVar

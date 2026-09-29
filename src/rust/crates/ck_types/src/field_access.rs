@@ -99,6 +99,13 @@ pub(crate) fn synth_field_access(
                 .insert(access, crate::BoundRead::Sig(bound));
             ty
         }
+        // An impl's value binder (`c: List<T, n>`): settled per stamp.
+        FieldOutcome::BinderBound(ty, binder) => {
+            cx.results
+                .bound_reads
+                .insert(access, crate::BoundRead::Binder(binder));
+            ty
+        }
         FieldOutcome::Missing => {
             // Ruling 3: the value parameter a bound-free PARAMETER's type
             // leaves off is its caller's number, read per stamp.
@@ -150,6 +157,9 @@ pub(crate) enum FieldOutcome {
     /// parameter (`size` on `List<Int, count>`): its declared type and the
     /// bound a stamp settles.
     SigBound(Ty, crate::ParamBound),
+    /// A value parameter filled with an impl's value binder (`size` on
+    /// `List<T, n>`): its declared type and the binder a stamp settles.
+    BinderBound(Ty, Symbol),
     Missing,
     Opaque,
 }
@@ -301,6 +311,9 @@ fn value_param_field(args: &[Ty], field_name: Symbol) -> FieldOutcome {
             return match value {
                 crate::ConstValue::Int(v) => FieldOutcome::Bound((**ty).clone(), *v),
                 crate::ConstValue::Param(p) => FieldOutcome::SigBound((**ty).clone(), *p),
+                crate::ConstValue::Sym(crate::ConstExpr::Param(b)) => {
+                    FieldOutcome::BinderBound((**ty).clone(), *b)
+                }
                 _ => FieldOutcome::Found((**ty).clone()),
             };
         }
@@ -659,6 +672,7 @@ mod tests {
                 FieldOutcome::Found(_) => f.write_str("Found(<non-named-tuple>)"),
                 FieldOutcome::Bound(..) => f.write_str("Bound"),
                 FieldOutcome::SigBound(..) => f.write_str("SigBound"),
+                FieldOutcome::BinderBound(..) => f.write_str("BinderBound"),
                 FieldOutcome::Missing => f.write_str("Missing"),
                 FieldOutcome::Opaque => f.write_str("Opaque"),
             }

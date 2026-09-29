@@ -1,0 +1,47 @@
+# page: /Main.ck
+
+// STATUS: BROKEN — `Collection::len(s)` runs on a `String` whose `composes`
+//         clause does not name `Collection`: an impl with no clause is
+//         dispatched, and nothing reconciles the two files that disagree.
+// CELL: `Collection::len` applied to a `String`.
+//
+// Law:     `Types.ck:42-44` — `trait Collection<T, size: Size> composes
+//          Sized<T, size> { fn len(c: T) -> usize }`, "the live count, always
+//          ≤ size". `List.ck` writes `impl Collection<String<n>, u8>` with
+//          `fn len(c: String<n>) -> usize = c.value.len`.
+// Position: the call, and the `composes` clause it should have been gated by.
+//
+// TWO DEFECTS; the first is closed.
+//
+// 1. **It did not lower.** The impl body read `c.len`, which is not a field of
+//    a `String`: the newtype convention reads the representation only through
+//    `c.value`. The method's parameter lifted to an unknown type, so the check
+//    never said so, and a method under a size-generic head was a template
+//    nothing stamped. Methods are stamped per head now and the parameter is
+//    typed, which exposed the read; it is `c.value.len`, and the call answers
+//    the live length.
+//
+// 2. **`String` does not compose `Collection` and the call resolves anyway.**
+//    `Types.ck:61` composes `Sized<String, size>, Equals, Ord, Show, Concat`
+//    — `Collection` is not in the clause, deliberately: `List.ck` says so in as
+//    many words ("`String<n>` — the SHARED traits only … It composes NONE of the
+//    higher-order traits"). Yet `List.ck` writes the impl and the call finds
+//    it. So the `composes` clause is not read as a gate on method availability
+//    in EITHER direction: a clause with no impl is accepted
+//    (`string_ord_is_composed_but_never_implemented`), and an impl with no
+//    clause is dispatched. Law 4 asks for exhaustiveness both ways and the
+//    clause is currently checked neither way.
+//
+// Discriminates: the count is read back against 3, so a lowering has to
+// produce the live length rather than the bound or zero.
+
+mod Main
+
+fn main() -> Int {
+  let a: String = "abc";
+  match Collection::len(a) == 3::usize { true -> 42, false -> 7 }
+}
+
+# capability
+
+runs: 42

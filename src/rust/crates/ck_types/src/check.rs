@@ -27,10 +27,10 @@
 //! (**E0707** — conflicting bindings — retired with LC6: one positional
 //! binding source cannot conflict with itself.)
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 use ck_diag::Diagnostic;
-use ck_hir::{Body, ExprId, ExprKind, FnId, ItemRef, LocalId, Resolution, TraitId};
+use ck_hir::{Body, ExprId, ExprKind, FnId, ItemRef, LocalId, Resolution};
 use ck_resolve::ResolvedBody;
 use ck_span::Span;
 use ck_syntax::{FnDecl, SyntaxNode};
@@ -84,39 +84,25 @@ pub struct TypeckResults {
     /// E0728 / E0729 / E0720 diagnostic already fired) — its `types` entry is
     /// the fail-soft `Unknown`.
     pub resolved_method: HashMap<ExprId, ResolvedMethod>,
-    /// LC6: for every generic call whose type parameters were **all pinned**
-    /// (manifest-only — the turbofish; arguments never pin, plan.md §5), the
-    /// closed instantiation, keyed by the **callee** `Ref`'s [`ExprId`]. A
-    /// concrete pin records the concrete `Ty`; a symbolic caller-binder pin
-    /// (`inner::<T>(x)` inside `fn outer<T>`) records that caller's
-    /// `Ty::Var`, substituted by the monomorphizer when the caller's own
-    /// stamp is lowered. A call with any unpinned parameter has no entry
-    /// (its E0706 already fired).
+    /// Every call's **dispatch**: the `fn` it runs and that fn's arguments, one
+    /// per binder of its signature (LC6). Keyed by the calling node: the
+    /// callee `Ref` of a `Call`, the `MethodCall` itself for a method call.
+    ///
+    /// - A generic `fn` call records its turbofish pins (arguments never pin,
+    ///   plan.md §5); a call with an unpinned parameter has no entry (its
+    ///   E0706 already fired).
+    /// - A method call records the impl method the operands selected, at what
+    ///   the call made each of the impl's binders (`crate::impl_inst`): `T =
+    ///   Int` for `impl<T> Holder<Box<T>, T>` at a `Box<Int>`, `n = 8` for
+    ///   `impl Counter<List<Int, n>>` at a `List<Int, 8>`.
+    /// - A turbofish-pinned trait call (`Actor::start::<Main::Main>()`) records
+    ///   the impl method its pin selects (`crate::pinned_call`).
+    ///
+    /// An argument may be the caller's own `Ty::Var` or value binder, which
+    /// the caller's stamp substitutes. A method call on a symbolic receiver
+    /// (`where T is Tag`) has no entry: each stamp resolves it again
+    /// (`settle_symbolic_dispatch`, in `crate::stamp`).
     pub generic_insts: HashMap<ExprId, GenericInst>,
-    /// The **impl twin** of [`Self::generic_insts`]: every `(trait, concrete
-    /// head args)` this body's resolved method calls instantiated — the
-    /// monomorphisation a generic `impl` head undergoes, which until now was
-    /// computed and thrown away.
-    ///
-    /// `method_call::capture_and_subst` already binds `sa = 4` from `String<4>`
-    /// against `impl Concat<String<sa>, String<sb>, String<sa + sb>>` and
-    /// const-evaluates the output head to the exact `String<6>`; it then used
-    /// that substitution once, to type the call, and dropped it. A row here is
-    /// that substitution's result: the trait's type parameters in declaration
-    /// order, every one concrete.
-    ///
-    /// A **set**, keyed by the instantiation itself rather than by call site:
-    /// two `a.concat(b)` calls at the same widths are ONE instantiation, and
-    /// what is wanted downstream is the instantiations a program contains, not
-    /// how often each was written. `BTreeSet`, so the sweep order is the same in
-    /// every process (`ProjectCoherenceTable::traits_for` carries the
-    /// measurement of what a hash sweep costs here).
-    ///
-    /// NOTHING reads this yet — dispatch is unchanged and the coherence key is
-    /// still wildcarded. It exists so that minting a size row per impl
-    /// instantiation has a source that was recorded by the walk that knew the
-    /// answer, rather than re-derived by a second one.
-    pub impl_insts: BTreeSet<ImplInst>,
     /// Chapter 5 ruling 3: every `x.size`-shaped read the walker resolved to a
     /// VALUE PARAMETER of `x`'s type, keyed by the `FieldAccess`. Lowering
     /// reads only this table, so a read no stamp settled is refused there,
@@ -136,38 +122,17 @@ pub struct TypeckResults {
     pub param_bound_args: HashMap<ExprId, Vec<(crate::ParamBound, crate::ConstValue)>>,
 }
 
-/// One `impl` head's closed instantiation at a resolved method call — the impl
-/// twin of [`GenericInst`].
-///
-/// `Ord` is derived so [`TypeckResults::impl_insts`] can be an ordered set; the
-/// order is a canonical sort key, never a ranking (the same rule [`Ty`]'s own
-/// `Ord` carries).
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
-pub struct ImplInst {
-    /// The trait whose impl was instantiated.
-    pub trait_id: TraitId,
-    /// The trait's type parameters, in declaration order
-    /// (`TraitMethodSig::type_param_vars`), bound to what this call site made
-    /// them: an **input** parameter to the concrete operand that filled it, an
-    /// **output-only** parameter to the impl head's result with its size
-    /// arithmetic const-evaluated (`String<sa + sb>` ⇒ `String<6>`).
-    ///
-    /// May still carry a `Ty::Var` — a symbolic `where T is Trait` receiver has
-    /// no impl to bind against — or a fail-soft `Ty::Unknown` where the capture
-    /// conflicted. Recorded honestly rather than filtered: a row that cannot be
-    /// sized is a fact about the program, not a row to hide.
-    pub args: Vec<Ty>,
-}
-
-/// One generic call's closed instantiation (LC6): the generic `fn` it targets
-/// and its type arguments in declaration order — the deterministic
-/// template-stamping key the driver's monomorphizer consumes.
+/// One call's dispatch (LC6): the `fn` it runs and one argument per binder of
+/// that fn's signature, in its `type_params` order (an impl method lists its
+/// impl's binders first) — the deterministic template-stamping key the
+/// driver's monomorphizer consumes.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct GenericInst {
-    /// The generic `fn` the call targets.
+    /// The `fn` the call runs.
     pub fn_id: FnId,
-    /// The pinned type arguments, in the callee's declaration order. May
-    /// contain the **caller's** own `Ty::Var`s (symbolic pins) inside a
+    /// One argument per binder: a type for a type binder, a [`Ty::Value`] for
+    /// a value binder, [`Ty::Unknown`] for one the call did not reach. May
+    /// contain the **caller's** own `Ty::Var`s or value binders inside a
     /// generic body; fully concrete once the caller's stamp substitutes them.
     pub args: Vec<Ty>,
 }
@@ -722,6 +687,9 @@ impl Walker<'_> {
         }
         if let ExprKind::Ref(Resolution::Op(op)) = self.body.expr(callee).kind {
             return self.synth_op_call(callee, op, args);
+        }
+        if let Some(ty) = crate::pinned_call::synth_pinned_trait_call(self, callee, args) {
+            return ty;
         }
 
         // Generic-callee fast path: if the callee resolves to a `fn` with

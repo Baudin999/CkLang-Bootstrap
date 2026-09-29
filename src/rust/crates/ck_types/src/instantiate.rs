@@ -147,31 +147,21 @@ impl Instantiation {
 }
 
 /// Substitute several `Ty::Var`s at once: each `(var, with)` in `subst` rewrites
-/// `Ty::Var(var)` to `with`, leaving every other variable in place. The method-
-/// call resolver (`TY5`) uses this to bind **all** of a trait's type-parameter
-/// vars positionally to the chosen impl's type arguments, so a method naming the
-/// trait's primary parameter (`fn duplicate(t: T) -> T`) *or* a non-primary one
-/// (`fn into(t: T) -> U` under `impl Convert<Celsius, Fahrenheit>`) types
-/// concretely rather than the fail-soft `Unknown`. The targets are concrete
-/// impl-head types (no `Var`s), so a single pass suffices — there is no risk of
-/// re-substituting an introduced variable. The LC6 monomorphizer reaches the
-/// same rewrite through [`substitute_ty`].
+/// `Ty::Var(var)` to `with`, leaving every other variable in place. It is the
+/// one substitution every binder map goes through: a trait's parameters to the
+/// selected impl's arguments at a method call (`impl Convert<Celsius,
+/// Fahrenheit>` types `fn into(t: T) -> U` concretely), a generic call's pins,
+/// and an impl method checked against its trait's signature.
+///
+/// One pass, never a fixpoint: a target may itself hold variables (the
+/// caller's own binder, which the caller's stamp substitutes later), and they
+/// are left as they are, never rewritten again by this map.
 pub(crate) fn subst_vars(ty: &Ty, subst: &[(TypeVarId, Ty)]) -> Ty {
     rewrite(ty, &|v| {
         subst
             .iter()
             .find_map(|(var, with)| (*var == v).then(|| with.clone()))
     })
-}
-
-/// Substitute type variables throughout `ty`: each `(var, with)` pair in
-/// `subst` rewrites `Ty::Var(var)` to `with`, leaving every other variable in
-/// place. The public seam of the LC6 monomorphizer: the driver substitutes a
-/// generic signature's canonical `Var`s with a stamp's concrete type
-/// arguments (deterministic template stamping — plan.md §5, never inference).
-#[must_use]
-pub fn substitute_ty(ty: &Ty, subst: &[(TypeVarId, Ty)]) -> Ty {
-    subst_vars(ty, subst)
 }
 
 /// Rewrite `ty` by mapping each `Ty::Var(v)` through `f`. `None` leaves the

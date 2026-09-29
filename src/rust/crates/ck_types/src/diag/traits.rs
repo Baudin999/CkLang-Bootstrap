@@ -50,6 +50,60 @@ pub fn e0753_impl_head(name: &str, primary: Span) -> Diagnostic {
     )
 }
 
+/// **E0768**, on an impl — an `impl<n: Size>` binder list declares a value
+/// binder. The `<…>` list binds types only, on an impl as on a `fn` ([`e0768`]
+/// is the `fn` site): an impl binds a size by naming it in its head
+/// (`impl Collection<List<T, n>, T>` binds `n`), which is where its value is
+/// read at each call (Law 2: one way to bind a size). Span on the binder.
+///
+/// [`e0768`]: crate::diag::e0768
+#[must_use]
+pub fn e0768_impl(binder: &str, primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0768",
+        format!(
+            "`{binder}` is a value binder in an impl's `<…>` list, which binds types only; \
+             an impl binds a size by naming it in its head, as `n` in `List<T, n>`"
+        ),
+        primary,
+    )
+}
+
+/// **E0769** — an impl head fills one of its trait's input positions with a
+/// bare binder of its own, `impl<T> Show<T>`. An impl is keyed by the types in
+/// its input positions (`plan_coherence.md` §1), and a type variable keys
+/// nothing: `impl<T> Show<T>` would be an impl for every type at once, a
+/// blanket impl, which CkLang does not have (`docs/07-traits.md`). Span on the
+/// argument, secondary on the trait reference.
+#[must_use]
+pub fn e0769(binder: &str, trait_name: &str, primary: Span, trait_ref: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0769",
+        format!(
+            "`{binder}` fills an input position of `{trait_name}` by itself; an impl is keyed \
+             by the types in its input positions, and a bare type variable names no type"
+        ),
+        primary,
+    )
+    .with_label(trait_ref, "trait implemented here")
+}
+
+/// **E0770** — an impl binds a type parameter its head never names,
+/// `impl<T> Show<Int>`. No call can bind it, since a call binds an impl's
+/// binders only by matching its operands against the head
+/// (`crate::impl_inst`), so the binder is dead on arrival. Span on the binder.
+#[must_use]
+pub fn e0770(binder: &str, primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0770",
+        format!(
+            "the impl binds `{binder}` and its head never names it; an impl's binder takes \
+             its value from the head at each call, so `{binder}` would bind nothing"
+        ),
+        primary,
+    )
+}
+
 /// **E0751** (arity) — an `impl` method's parameter **count** does not match the
 /// trait's declaration of that method. The impl body is checked against its own
 /// lifted signature (T-1b), but nothing else guarantees the method it *claims*

@@ -130,7 +130,8 @@ pub(super) fn lower(
         &tables.payload_types,
         &tables.field_types,
     );
-    let method_impls = super::super::mono::method_impls_for_body(hir, types, interner, tables);
+    let stamps = ck_lower::GenericStamps::default();
+    let method_impls = super::super::mono::method_impls_for_body(hir, types, &stamps, tables);
     let seats = super::super::seat_resolve::seat_facts_for(f, resolved_body, tables);
     Some(
         match ck_lower::lower_body_full(
@@ -142,7 +143,7 @@ pub(super) fn lower(
             &variants,
             &inputs.layouts,
             (interner.string_id(), interner.list_id()),
-            &ck_lower::GenericStamps::default(),
+            &stamps,
             &method_impls,
             &inputs.consts,
             &file.raise,

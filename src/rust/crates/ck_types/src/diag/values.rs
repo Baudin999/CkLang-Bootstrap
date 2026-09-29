@@ -112,9 +112,8 @@ pub fn e0747(receiver_kind: &str, coercion_hint: &str, primary: Span) -> Diagnos
 /// the slot's (`bytes: Size`), or an earlier parameter's value parameter
 /// (`a.size`). The message names those spellings and no `fn` size binder: the
 /// book has none (a type declaration's own `<size: Size>` still binds, and is
-/// never where this fires). It says "free `fn`" because a method's parameters
-/// bind nothing (`crate::param_scope`): the method-call path does not stamp
-/// per call, so a method signature naming one keeps this refusal.
+/// never where this fires). A method's parameters bind as a `fn`'s do: the
+/// method-call path stamps per call.
 ///
 /// Fires on `Name<n>` where the head's declaration reads
 /// `newtype Name<size: Size>` and nothing binds `n` — including a `const` the
@@ -143,8 +142,7 @@ pub fn e0742(param: &str, head: &str, arg: &str, primary: Span) -> Diagnostic {
         format!(
             "the value parameter `{param}` of `{head}` takes a number the compiler has — \
              a literal, a module `const` that folds, arithmetic over them, or an earlier \
-             parameter of a free `fn` (one of the slot's type, or its `.{param}`); \
-             `{arg}` is none of those"
+             parameter (one of the slot's type, or its `.{param}`); `{arg}` is none of those"
         ),
         primary,
     )
@@ -247,20 +245,28 @@ pub fn e0748(value: u64, primary: Span) -> Diagnostic {
     )
 }
 
-/// **E0749** — a **repeated value-parameter unification conflict** (OQ#25). A
-/// homogeneous trait (`Equals<String<n>>`, `plan_traits.md` §1a) captured its one
-/// value parameter twice with different values (`String<64>` then `String<2>`),
-/// so no single `n` satisfies the impl head. Homogeneous comparison does not
-/// range across sizes; coerce one operand to the other's bound with the letter
-/// form (`x::String<N>`) so both spell the same `n`.
+/// **E0749** — an impl binder the call's operands make two different things
+/// (OQ#25). A homogeneous head (`Equals<String<n>>`, `plan_traits.md` §1a)
+/// captured its one `n` as `4` and `2`, or an element-generic head
+/// (`impl<T> Pair<Box<T>, Box<T>>`) its one `T` as `Int` and `Bool`, so no
+/// single binding satisfies the impl head. Coerce one operand to the other's
+/// type so both spell the same binder.
 #[must_use]
-pub fn e0749(param: &str, first: u64, second: u64, primary: Span) -> Diagnostic {
+pub fn e0749(
+    param: &str,
+    first: &Ty,
+    second: &Ty,
+    primary: Span,
+    interner: &Interner,
+) -> Diagnostic {
     Diagnostic::error(
         "E0749",
         format!(
-            "the value parameter `{param}` is captured as both {first} and {second}; \
-             a homogeneous trait needs one value (`plan_traits` §1a). Coerce one \
-             operand to the other's size with the letter form `x::String<{first}>`"
+            "the impl parameter `{param}` is bound to both `{first}` and `{second}` by \
+             this call; an impl head binds each parameter once. Coerce one operand to \
+             the other's type",
+            first = render_ty(first, interner),
+            second = render_ty(second, interner),
         ),
         primary,
     )

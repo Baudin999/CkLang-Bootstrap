@@ -1,0 +1,39 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — a `List<Int, 8>` does not fill a slot whose bound
+//         the call named 4: E0702 at the argument.
+// CELL: a method call whose list argument's bound is not the one its `Size`
+//       argument names.
+//
+// Law:     a bound read off a parameter is checked like any type: the call names
+//          `count = 4`, so `xs: List<Int, count>` is `List<Int, 4>` in this
+//          call, and a `List<Int, 8>` is another type (bounds are invariant).
+// Position: the second argument of `b.pick(4::Size, ys)`.
+//
+// The guard beside `a_method_signature_reads_a_bound_off_its_parameter`: the
+// method path settles the bound before it checks, so it refuses what the `fn`
+// path refuses.
+
+mod Main
+
+trait Pick<T> {
+  fn pick(count: Size, xs: List<Int, count>, t: T) -> Int
+}
+
+record Box {
+  v: Int,
+}
+
+impl Pick<Box> {
+  fn pick(count: Size, xs: List<Int, count>, b: Box) -> Int = xs[0] + b.v
+}
+
+fn main() -> Int {
+  let b = Box { v: 1 };
+  let ys: List<Int, 8> = [41, 0, 0, 0];
+  b.pick(4::Size, ys)
+}
+
+# capability
+
+typecheck: E0702

@@ -24,9 +24,9 @@
 // both a working instantiation and a working selection.
 //
 // `dispatch_on_a_type_variable_needs_the_bound` and
-// `bounded_generic_dispatch_does_not_lower` are the composed form of §5, where
-// the coherence call moves INSIDE the generic body. Here the two stay adjacent,
-// which is the shape that works today.
+// `bounded_generic_dispatch_resolves_per_stamp` are the composed form of §5,
+// where the coherence call moves INSIDE the generic body. Here the two stay
+// adjacent.
 
 mod Main
 

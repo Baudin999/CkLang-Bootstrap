@@ -117,6 +117,26 @@ fn impl_multi_param_parses() {
 }
 
 #[test]
+fn impl_with_a_binder_list_parses() {
+    // R10's element-generic head: the `<T>` list precedes the trait path and
+    // is the same `GenericParams` production every declaration uses, so
+    // `ck_syntax::generic_params` reads it off the impl like any other.
+    let out = parse_str(
+        "mod M\nimpl<T> Collection<List<T, n>, T> {\n  fn len(c: List<T, n>) -> usize { 0 }\n}\n",
+    );
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
+    let i = find_first(&out.tree, SyntaxKind::ImplDecl).expect("ImplDecl");
+    let binders = ck_syntax::generic_params(i);
+    assert_eq!(binders.len(), 1);
+    assert!(binders[0].annotation().is_none(), "`T` binds a type");
+    assert!(find_first(i, SyntaxKind::GenericArgs).is_some());
+}
+
+#[test]
 fn impl_empty_body_parses() {
     let out = parse_str("mod M\nimpl Marker<Point> {}\n");
     assert!(

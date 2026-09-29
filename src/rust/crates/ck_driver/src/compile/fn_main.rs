@@ -61,7 +61,7 @@ pub(super) fn try_emit_fn_main<'a>(
     let wiring = super::arena::arena_wiring(analysis, interner);
     let trail = super::sizes::loaded_trail_capacity(loaded, app_root);
     let seam = super::arena::seam_facts(analysis, wiring, interner, trail);
-    let mut mono = super::mono::MonoTable::new(tables.bound_templates.clone());
+    let mut mono = super::mono::MonoTable::new(tables);
     mono.dispatch_templates(crate::dispatch::template_providers(
         (&analysis.providers, &analysis.instances),
         config,
@@ -701,7 +701,7 @@ fn lower_main_floor(
     // an empty map is the byte-identical no-op path.
     let hir = lower_body_typed(body_node, resolved_body, &f.src, interner, typed_literals);
     // LC1: `main`'s real `TypeckResults`, re-checked against the project tables.
-    let mut types = typecheck::fn_body_types(
+    let types = typecheck::fn_body_types(
         fn_decl,
         &hir,
         resolved_body,
@@ -713,7 +713,10 @@ fn lower_main_floor(
     );
     // LC6: each of `main`'s own generic call sites mints a stamp.
     let mut pending = Vec::new();
-    let mut stamps = super::mono::stamps_for_body(
+    // A pinned trait call (`Actor::start::<Main::Main>()`, the §2a
+    // actor-lifecycle entry) is one of them: the checker recorded the impl
+    // method its pin selects, and it retargets through the same channel.
+    let stamps = super::mono::stamps_for_body(
         &hir,
         &types,
         &analysis.intrinsics,
@@ -722,18 +725,6 @@ fn lower_main_floor(
         &mut pending,
         None,
     )?;
-    // The §2a actor-lifecycle entry: settle each turbofish-pinned qualified
-    // trait call (`Actor::start::<Main::Main>()`) to its coherence-selected
-    // impl method through the same span-keyed retarget channel.
-    super::mono::settle_pinned_trait_calls(
-        &hir,
-        &f.tree,
-        &f.src,
-        scope,
-        tables,
-        interner,
-        (&mut stamps, &mut types),
-    );
     let variant_facts = build_variant_facts(
         &f.tree,
         &f.src,
@@ -753,7 +744,7 @@ fn lower_main_floor(
     // FC-a/FC-b: `main` passes records + mixed unions by value under the shared ABI table.
     let record_layouts = super::record_abi::build_abi_layouts(interner, tables);
     // T-1b: settle `main`'s resolved trait-method calls to their impl `FnId`s.
-    let method_impls = super::mono::method_impls_for_body(&hir, &types, interner, tables);
+    let method_impls = super::mono::method_impls_for_body(&hir, &types, &stamps, tables);
     let floor = ck_lower::lower_body_full(
         &hir,
         &types,

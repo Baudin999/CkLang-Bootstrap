@@ -1,0 +1,3 @@
+# ch.5 — DELIVERED: a method's signature reads a bound off its parameters; the method is stamped per call's bound.
+check clean
+outcome runs: 42

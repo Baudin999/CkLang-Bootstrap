@@ -85,14 +85,27 @@ pub enum Satisfies {
 #[derive(Default, Debug)]
 pub struct ProjectCoherenceTable {
     rows: HashMap<(TraitId, TypeArity), ImplId>,
-    /// The chosen impl's **type arguments**, in source order (`[Celsius,
-    /// Fahrenheit]` for `impl Convert<Celsius, Fahrenheit>`), keyed by the same
-    /// `(Trait, TypeArity)` key as [`rows`](Self::rows). The method-call resolver
-    /// (`TY5`) binds these positionally against the trait's type-parameter vars,
-    /// so a method returning a non-primary parameter (`fn into(t: T) -> U`) types
-    /// concretely. The first argument is the implementing type; the rest are the
-    /// trait's remaining type parameters.
-    impl_type_args: HashMap<(TraitId, TypeArity), Vec<Ty>>,
+    /// The chosen impl's head, keyed by the same `(Trait, TypeArity)` key as
+    /// [`rows`](Self::rows): its type arguments and the binders they name.
+    heads: HashMap<(TraitId, TypeArity), ImplHead>,
+}
+
+/// One registered impl's head: what the method-call resolver binds a call
+/// against, and what a call's instantiation of it is made of.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ImplHead {
+    /// The head's **type arguments**, in source order (`[Celsius, Fahrenheit]`
+    /// for `impl Convert<Celsius, Fahrenheit>`). The resolver (`TY5`) binds
+    /// these positionally against the trait's type-parameter vars, so a method
+    /// returning a non-primary parameter (`fn into(t: T) -> U`) types
+    /// concretely. The first argument is the implementing type.
+    pub(crate) args: Vec<Ty>,
+    /// The binders the head names, in the order every method of the impl lists
+    /// them first in its own signature (`crate::lift::decl_binders`): the
+    /// `impl<T>` list, then each size bound by appearing in the head (`n` in
+    /// `List<T, n>`). A call's instantiation of the impl is one value per
+    /// binder (`impl_inst::HeadBinds::args`).
+    pub(crate) binders: Vec<crate::lift::GenericParam>,
 }
 
 impl ProjectCoherenceTable {
@@ -172,17 +185,15 @@ impl ProjectCoherenceTable {
         candidates
     }
 
-    /// The chosen `impl`'s type arguments for `(trait_id, inputs)`, in source
-    /// order — `[Celsius, Fahrenheit]` for `impl Convert<Celsius, Fahrenheit>`.
-    /// Empty when no row exists or the impl head carried no type arguments. The
-    /// method-call resolver (`TY5`) binds these positionally against the trait's
-    /// type-parameter vars so a method naming a non-primary parameter types
-    /// concretely; the first argument is the implementing type.
-    #[must_use]
-    pub(crate) fn type_args_for(&self, trait_id: TraitId, inputs: &[SlotKey]) -> &[Ty] {
-        TypeArity::from_slot_keys(inputs)
-            .and_then(|key| self.impl_type_args.get(&(trait_id, key)))
-            .map_or(&[], Vec::as_slice)
+    /// The chosen `impl`'s head for `(trait_id, inputs)`: its type arguments in
+    /// source order (`[Celsius, Fahrenheit]` for `impl Convert<Celsius,
+    /// Fahrenheit>`) and the binders they name. The method-call resolver (`TY5`)
+    /// binds the arguments positionally against the trait's type-parameter
+    /// vars, so a method naming a non-primary parameter types concretely, and
+    /// reads the binders off the operands (`crate::impl_inst`). `None` when no
+    /// row exists.
+    pub(crate) fn head_for(&self, trait_id: TraitId, inputs: &[SlotKey]) -> Option<&ImplHead> {
+        TypeArity::from_slot_keys(inputs).and_then(|key| self.heads.get(&(trait_id, key)))
     }
 
     /// Register one impl row directly, with its head type arguments. Test-only:
@@ -195,11 +206,11 @@ impl ProjectCoherenceTable {
         trait_id: TraitId,
         inputs: &[TypeId],
         impl_id: ImplId,
-        args: Vec<Ty>,
+        head: ImplHead,
     ) {
         let key = TypeArity::from_ids(inputs).expect("test arity ≤ MAX_INPUT_ARITY");
         self.rows.insert((trait_id, key), impl_id);
-        self.impl_type_args.insert((trait_id, key), args);
+        self.heads.insert((trait_id, key), head);
     }
 
     /// Does the concrete type `ty` satisfy `trait_id`? The `TY4c` generalization
@@ -396,9 +407,13 @@ fn register_derives(
             // The impl's only type argument is the type itself — the receiver slot
             // a derived method binds.
             table.rows.insert((trait_id, key), impl_id);
-            table
-                .impl_type_args
-                .insert((trait_id, key), vec![Ty::nominal(type_id, Vec::new())]);
+            table.heads.insert(
+                (trait_id, key),
+                ImplHead {
+                    args: vec![Ty::nominal(type_id, Vec::new())],
+                    binders: Vec::new(),
+                },
+            );
         }
     }
 }
@@ -462,11 +477,14 @@ fn register_impl(
     // Lift the impl head's type arguments (`<i8, f32, f32>` for `impl Add<i8,
     // f32, f32>`) so the method-call resolver can bind a method's non-primary
     // type parameters positionally, and so the input positions can be projected
-    // out. Lifted with no generic binders — a v0 impl head names concrete types;
-    // a free type variable there fail-softs to `Unknown`.
+    // out. Lifted under the impl's own binders, so `T` in `impl<T> Holder<Box<T>,
+    // T>` is its `Ty::Var` (R10). The variables are the head's own: a call binds
+    // them by structure, never by number.
+    let mut next_var = 0;
+    let binders = crate::lift::decl_binders(impl_decl.node(), src, scope, interner, &mut next_var);
     let type_args: Vec<Ty> = impl_decl
         .type_args()
-        .map(|tref| lift_impl_head_arg(tref, glyph_methods, src, scope, interner))
+        .map(|tref| lift_impl_head_arg(tref, glyph_methods, src, scope, interner, &binders))
         .collect();
     // The named-tuple seal (`plan_values_02.md` §2a, debt #13): a sealed
     // `Ty::NamedTuple` impl-head type-arg fires E0745 and registers no row.
@@ -477,6 +495,17 @@ fn register_impl(
     // in a method operand position); each position's [`SlotKey`] — head
     // constructor + concrete tags — is a key slot.
     let input_positions = trait_input_positions(trait_methods, trait_id);
+    let trait_name = interner
+        .resolve(interner.trait_data(trait_id).name)
+        .to_owned();
+    if crate::impl_inst::refuse_impl_binders(
+        impl_decl,
+        (&binders, &type_args, &input_positions),
+        (src, &trait_name),
+        diagnostics,
+    ) {
+        return;
+    }
     let Some(input_keys) = input_slot_keys(&type_args, &input_positions) else {
         // A fail-soft input position (no nominal head) — no row, like an
         // unresolvable subject under the old single-`TypeId` key.
@@ -512,7 +541,13 @@ fn register_impl(
         diagnostics.push(e0709(&trait_name, &type_name, span, prior_span));
     } else {
         table.rows.insert((trait_id, key), impl_id);
-        table.impl_type_args.insert((trait_id, key), type_args);
+        table.heads.insert(
+            (trait_id, key),
+            ImplHead {
+                args: type_args,
+                binders,
+            },
+        );
         bind_impl_method_bodies(impl_decl, impl_id, src, interner);
     }
 }

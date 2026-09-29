@@ -29,7 +29,7 @@ use ck_syntax::{DeclHead, ImplDecl, child_nodes};
 use crate::Ty;
 use crate::coherence::lookup_trait;
 use crate::diag::{e0751_arity, e0751_param, e0751_return};
-use crate::instantiate::substitute_ty;
+use crate::instantiate::subst_vars;
 use crate::lift::{GlyphMethods, lift_impl_head_arg};
 use crate::signature::{ParsedModule, SignatureTable};
 use crate::trait_methods::{TraitMethodSig, TraitMethodTable};
@@ -113,11 +113,14 @@ fn check_one_impl<S: std::hash::BuildHasher>(
     }
     // The impl head's type arguments, in declaration order (`[u8, u8, u8]` for
     // `impl Add<u8, u8, u8>`), lifted the SAME way the coherence pass lifts them
-    // — const-parameter binders become symbolic `Ty::Value`s, absorbed by the
-    // conformance comparison rather than rejected.
+    // — const-parameter binders become symbolic `Ty::Value`s and an `impl<T>`
+    // binder its `Ty::Var`, both absorbed by the conformance comparison rather
+    // than rejected.
+    let mut next_var = 0;
+    let binders = crate::lift::decl_binders(impl_decl.node(), src, scope, interner, &mut next_var);
     let type_args: Vec<Ty> = impl_decl
         .type_args()
-        .map(|tref| lift_impl_head_arg(tref, glyph_methods, src, scope, interner))
+        .map(|tref| lift_impl_head_arg(tref, glyph_methods, src, scope, interner, &binders))
         .collect();
     for method in impl_decl.methods() {
         let Some(name_tok) = method.name() else {
@@ -175,14 +178,14 @@ fn expected_signature(
     let mut params: Vec<Ty> = trait_sig
         .params
         .iter()
-        .map(|p| substitute_ty(p, &subst))
+        .map(|p| subst_vars(p, &subst))
         .collect();
     if let Some(captures) = synthesized_captures
         && let Some(first) = params.first_mut()
     {
         *first = captures.clone();
     }
-    (params, substitute_ty(&trait_sig.ret, &subst))
+    (params, subst_vars(&trait_sig.ret, &subst))
 }
 
 #[allow(clippy::too_many_arguments)]

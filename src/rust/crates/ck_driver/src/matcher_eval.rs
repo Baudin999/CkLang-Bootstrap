@@ -532,12 +532,10 @@ fn capture_one(
         interner,
         diags,
     );
-    // Method targets: `a + b`'s resolved `add` impl → its `FnId`.
-    for (expr_id, resolved_method) in &results.resolved_method {
-        if let Some(impl_id) = resolved_method.impl_id
-            && let Some(target) = interner.impl_method(impl_id, resolved_method.method)
-        {
-            provider.insert_method_target(fn_id, *expr_id, target);
+    // Method targets: `a + b`'s dispatch, its resolved `add` impl's `FnId`.
+    for (expr_id, dispatch) in &results.generic_insts {
+        if results.resolved_method.contains_key(expr_id) {
+            provider.insert_method_target(fn_id, *expr_id, dispatch.fn_id);
         }
     }
     // Floor-leaf turbofish scalars: `Floor::load::<u8>` moves one byte, and

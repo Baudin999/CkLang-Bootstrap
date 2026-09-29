@@ -201,7 +201,6 @@ impl Walker<'_> {
         sig: (&[Ty], &Ty),
         secondary: Span,
     ) -> (Vec<Ty>, Vec<Ty>, Ty) {
-        let (params, ret) = sig;
         let arg_tys: Vec<Ty> = args
             .iter()
             .map(|&a| {
@@ -209,6 +208,64 @@ impl Walker<'_> {
                 self.with_own_bound(a, ty)
             })
             .collect();
+        let (params, ret) = self.settle_bound_call(callee, (args, &arg_tys), sig, secondary);
+        (arg_tys, params, ret)
+    }
+
+    /// Type a method call whose selected impl method (`dispatch`) bounds a
+    /// type by a parameter, exactly as [`Self::synth_param_bound_call`] types
+    /// a `fn` call: the operands, data-last with the receiver, supply each
+    /// bound, are checked against the method's parameters in this call, and
+    /// the call's result is the method's return. The supplied values are
+    /// recorded against the `MethodCall` (`call`), which keys its stamp.
+    /// `None` when the method's signature reads no bound off a parameter,
+    /// and the trait-level check the resolver ran stands.
+    pub(crate) fn settle_method_bounds(
+        &mut self,
+        call: ExprId,
+        dispatch: &crate::GenericInst,
+        operands: (&[ExprId], &[Ty]),
+        secondary: Span,
+    ) -> Option<Ty> {
+        let sig = self.signatures.fn_signature(dispatch.fn_id)?.clone();
+        if !sig.params.iter().chain([&sig.ret]).any(names_a_param_bound) {
+            return None;
+        }
+        let (params, ret) = {
+            let ev = crate::StampEval::new(
+                self.coherence,
+                self.trait_methods,
+                self.signatures,
+                self.const_eval,
+                self.interner,
+            );
+            let subst = crate::StampSubst::new(&sig.type_params, &dispatch.args);
+            let params: Vec<Ty> = sig.params.iter().map(|p| subst.apply(p, &ev)).collect();
+            (params, subst.apply(&sig.ret, &ev))
+        };
+        let (exprs, tys) = operands;
+        let tys: Vec<Ty> = exprs
+            .iter()
+            .zip(tys)
+            .map(|(&e, t)| self.with_own_bound(e, t.clone()))
+            .collect();
+        let (params, ret) = self.settle_bound_call(call, (exprs, &tys), (&params, &ret), secondary);
+        crate::method_call::check_arg_types(self, exprs, &tys, &params, secondary);
+        Some(ret)
+    }
+
+    /// The shared core of a bound-reading call: read each bound the
+    /// signature names off the call's operands, record the supplied values
+    /// under `key`, and answer the parameters and return type with the bounds
+    /// substituted. Checks no operand: a `fn` or method call checks its
+    /// operands, an effect operation's call does not (`crate::op_call`).
+    fn settle_bound_call(
+        &mut self,
+        key: ExprId,
+        (args, arg_tys): (&[ExprId], &[Ty]),
+        (params, ret): (&[Ty], &Ty),
+        secondary: Span,
+    ) -> (Vec<Ty>, Ty) {
         let mut named = Vec::new();
         for p in params {
             collect_param_bounds(p, &mut named);
@@ -258,8 +315,8 @@ impl Walker<'_> {
         };
         let params: Vec<Ty> = params.iter().map(settle).collect();
         let ret = settle(ret);
-        self.results.param_bound_args.insert(callee, supplied);
-        (arg_tys, params, ret)
+        self.results.param_bound_args.insert(key, supplied);
+        (params, ret)
     }
 
     /// `ty` as the enclosing template sees it: a bound-free parameter passed as
@@ -308,6 +365,11 @@ impl Walker<'_> {
         match self.results.bound_reads.get(&arg) {
             Some(BoundRead::Folded(v)) => return Some(ConstValue::Int(*v)),
             Some(BoundRead::Sig(bound)) => return Some(ConstValue::Param(*bound)),
+            // A value binder of the enclosing impl (`c.size` on `c: String<n>`):
+            // symbolic here, a number in each stamp, which is keyed by it.
+            Some(BoundRead::Binder(binder)) => {
+                return Some(ConstValue::Sym(crate::ConstExpr::Param(*binder)));
+            }
             Some(BoundRead::Param { name, .. }) => {
                 let ExprKind::FieldAccess { receiver, .. } = self.body.expr(arg).kind else {
                     return None;

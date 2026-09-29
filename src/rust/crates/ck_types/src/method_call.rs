@@ -27,12 +27,12 @@ use ck_diag::Diagnostic;
 use ck_hir::{ExprId, ImplId, Interner, Symbol, TraitId};
 use ck_span::Span;
 
-use crate::check::{ImplInst, Walker};
+use crate::check::Walker;
 use crate::coherence::ProjectCoherenceTable;
 use crate::coherence_key::{SlotKey, slot_key};
 use crate::const_eval::{ConstEvalCtx, ConstEvalErr, subst_and_eval_ty};
-use crate::const_value::{ConstExpr, ConstValue};
 use crate::diag::{e0702, e0720, e0728, e0729, e0748, e0749};
+use crate::impl_inst::{HeadBinds, impl_dispatch};
 use crate::predicate::{Predicate, PredicateBound};
 use crate::trait_methods::{TraitMethodSig, TraitMethodTable};
 use crate::{Ty, TypeVarId, assignable};
@@ -90,22 +90,40 @@ pub(crate) fn synth_method_call(
     // leading parameters: check each already-synthesized type against its
     // parameter (E0702). The leading-arg info is pulled out before
     // `apply_resolution` consumes the resolution.
+    let mut bound_ret = None;
     if let MethodResolution::Resolved {
         params,
         arg_secondary,
+        impl_id,
+        impl_args,
         ..
     } = &resolution
     {
-        check_arg_types(cx, args, &arg_tys, params, *arg_secondary);
+        // The dispatch: the impl method the operands selected, at what this
+        // call made each of the impl's binders. A symbolic receiver selects no
+        // impl here; each stamp of the enclosing template resolves it again.
+        let dispatch =
+            impl_id.and_then(|i| impl_dispatch(i, method, impl_args, cx.signatures, cx.interner));
+        // A method that reads a bound off its parameters is checked in this
+        // call's bounds; any other against the trait's signature.
+        if let Some(d) = &dispatch {
+            let operands: Vec<ExprId> = args.iter().copied().chain([receiver]).collect();
+            let tys: Vec<Ty> = arg_tys.iter().cloned().chain([recv_ty.clone()]).collect();
+            bound_ret = cx.settle_method_bounds(call_id, d, (&operands, &tys), *arg_secondary);
+        }
+        if bound_ret.is_none() {
+            check_arg_types(cx, args, &arg_tys, params, *arg_secondary);
+        }
+        if let Some(d) = dispatch {
+            cx.results.generic_insts.insert(call_id, d);
+        }
     }
-    let outcome = apply_resolution(resolution, method, method_span, &recv_ty, cx.interner);
+    let mut outcome = apply_resolution(resolution, method, method_span, &recv_ty, cx.interner);
+    if let Some(ret) = bound_ret {
+        outcome.ty = ret;
+    }
     if let Some(resolved) = outcome.resolved {
         cx.results.resolved_method.insert(call_id, resolved);
-    }
-    // The impl instantiation, recorded beside the dispatch it came from. A set,
-    // so the same `(trait, head args)` reached twice is one row.
-    if let Some(inst) = outcome.inst {
-        cx.results.impl_insts.insert(inst);
     }
     if let Some(diagnostic) = outcome.diagnostic {
         cx.diagnostics.push(diagnostic);
@@ -169,22 +187,18 @@ pub(crate) fn check_arg_types(
 /// The `(trait, method)` a `TY5` method-call resolved to — the canonical
 /// `Tr::method(receiver, …)` form, recorded against the `MethodCall`'s
 /// [`ExprId`](ck_hir::ExprId) in [`TypeckResults::resolved_method`](crate::TypeckResults).
-/// The chosen trait plus the name reconstruct the root-form call; the
-/// [`impl_id`](Self::impl_id) pins the **concrete impl** the operand types
-/// select (T-1b), the bridge the driver crosses to the method's minted `FnId`
-/// so lowering emits a direct `Call` (not a name-keyed dispatch).
+/// The chosen trait plus the name reconstruct the root-form call. The impl
+/// method the operands select is not here: it is the call's dispatch in
+/// [`TypeckResults::generic_insts`](crate::TypeckResults), keyed by the same
+/// `MethodCall`, beside every other call's (fn, arguments). A call with no
+/// dispatch there has a symbolic `where`-bound receiver, and each stamp of the
+/// enclosing template resolves it again from this record.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ResolvedMethod {
     /// The trait the call dispatches through (the `Tr` in `Tr::method`).
     pub trait_id: TraitId,
     /// The method's interned name (`method` in `Tr::method`).
     pub method: Symbol,
-    /// The concrete `impl` the operand types select ([`ProjectCoherenceTable::impl_of`]
-    /// over the call's input positions), or `None` when the receiver is a
-    /// symbolic `where`-bound `Var` (no concrete impl at this site) or no row
-    /// exists. The driver reads `(impl_id, method) → FnId` off the interner to
-    /// rewrite the call to a direct `Call(Ref(Item(Fn)))`.
-    pub impl_id: Option<ImplId>,
 }
 
 /// What the walker does with one resolved method call: the call's result type,
@@ -199,10 +213,6 @@ pub(crate) struct MethodOutcome {
     /// The resolution to record in `resolved_method`, or `None` when the call
     /// did not resolve to exactly one trait.
     pub resolved: Option<ResolvedMethod>,
-    /// The impl instantiation to record in `TypeckResults::impl_insts`, or
-    /// `None` when the call did not resolve. Recording only, today: nothing
-    /// reads the set, and dispatch is decided entirely by `resolved`.
-    pub inst: Option<ImplInst>,
     /// The diagnostic to push, or `None` for a clean resolution / a fail-soft
     /// `Unknown` receiver.
     pub diagnostic: Option<Diagnostic>,
@@ -221,27 +231,12 @@ pub(crate) fn apply_resolution(
     let unknown = |diagnostic| MethodOutcome {
         ty: Ty::Unknown,
         resolved: None,
-        inst: None,
         diagnostic,
     };
     match resolution {
-        MethodResolution::Resolved {
-            trait_id,
-            impl_id,
-            ret,
-            head_args,
-            ..
-        } => MethodOutcome {
+        MethodResolution::Resolved { trait_id, ret, .. } => MethodOutcome {
             ty: ret,
-            resolved: Some(ResolvedMethod {
-                trait_id,
-                method,
-                impl_id,
-            }),
-            inst: Some(ImplInst {
-                trait_id,
-                args: head_args,
-            }),
+            resolved: Some(ResolvedMethod { trait_id, method }),
             diagnostic: None,
         },
         MethodResolution::Skip => unknown(None),
@@ -301,10 +296,10 @@ pub(crate) enum MethodResolution {
         arg_secondary: Span,
         /// The method's declared return type — the call's result type.
         ret: Ty,
-        /// The impl head's type arguments this call instantiated, in the
-        /// trait's declaration order — recorded in
-        /// `TypeckResults::impl_insts`, read by nothing else.
-        head_args: Vec<Ty>,
+        /// What this call made each of the selected impl's binders, in the
+        /// impl's binder order (`crate::impl_inst`): the arguments its dispatch
+        /// stamps the impl method at.
+        impl_args: Vec<Ty>,
     },
     /// The receiver synthesized to [`Ty::Unknown`]: an upstream error already
     /// fired, so resolve silently to `Unknown` (no doubled diagnostic).
@@ -421,20 +416,30 @@ fn capture_and_subst(
     coherence: &ProjectCoherenceTable,
     ev: &ConstEvalCtx<'_>,
     method_span: Span,
-) -> (Vec<(TypeVarId, Ty)>, Option<Diagnostic>) {
+) -> (Vec<(TypeVarId, Ty)>, Vec<Ty>, Option<Diagnostic>) {
     let key_ids = input_key_ids(sig, operands);
-    let impl_args: &[Ty] = match recv_ty {
-        Ty::Nominal { .. } => coherence.type_args_for(trait_id, &key_ids),
-        _ => &[],
+    let head = match recv_ty {
+        Ty::Nominal { .. } => coherence.head_for(trait_id, &key_ids),
+        _ => None,
     };
-    // Capture: unify each operand against the impl head arg at the same input
-    // position, binding the head's symbolic value parameters (`String<4>` vs
-    // `String<sa>` → `sa = 4`). A parameter captured twice with different values
-    // is the repeated-value-param conflict (E0749).
-    let (env, conflict) = capture_env(sig, operands, impl_args);
-    let mut diag: Option<Diagnostic> = conflict.map(|(param, first, second)| {
-        e0749(ev.interner.resolve(param), first, second, method_span)
+    let head_args: &[Ty] = head.map_or(&[], |h| h.args.as_slice());
+    // The impl's binders, read off the operands by structure: `T = Int` from
+    // `Box<Int>` against `Box<T>`, `sa = 4` from `String<4>` against
+    // `String<sa>` (`crate::impl_inst`). A binder the operands make two
+    // different things is E0749.
+    let binds = HeadBinds::capture(sig, operands, head_args);
+    let conflict = binds.conflict();
+    let mut diag: Option<Diagnostic> = conflict.map(|c| {
+        let binders = head.map_or(&[][..], |h| h.binders.as_slice());
+        e0749(
+            &c.name(binders, ev.interner),
+            &c.first,
+            &c.second,
+            method_span,
+            ev.interner,
+        )
     });
+    let env = binds.env();
     let subst = sig
         .type_param_vars
         .iter()
@@ -454,9 +459,14 @@ fn capture_and_subst(
                 // A conflicted capture cannot compute an exact result — fail soft.
                 Ty::Unknown
             } else {
-                // Output-only var → the impl's result arg, const-evaluated.
-                match impl_args.get(i) {
-                    Some(arg) => match subst_and_eval_ty(arg, &env, ev) {
+                // Output-only var → the impl's result arg, its binders
+                // substituted and its size arithmetic const-evaluated.
+                match head_args.get(i) {
+                    Some(arg) => match subst_and_eval_ty(
+                        &crate::instantiate::subst_vars(arg, binds.types()),
+                        &env,
+                        ev,
+                    ) {
                         Ok(ty) => ty,
                         Err(ConstEvalErr::Overflow(value)) => {
                             diag.get_or_insert_with(|| e0748(value, method_span));
@@ -470,77 +480,8 @@ fn capture_and_subst(
             (var, bind)
         })
         .collect();
-    (subst, diag)
-}
-
-/// The captured value-parameter bindings (`sa → 4`, `sb → 2`).
-type CaptureEnv = Vec<(Symbol, u64)>;
-/// A repeated value parameter captured with two different values `(param, first,
-/// second)` — the homogeneous-`Equals` conflict (E0749).
-type CaptureConflict = Option<(Symbol, u64, u64)>;
-
-/// Capture the impl head's symbolic value parameters from the concrete operands:
-/// for every method parameter slot naming trait var `i`, unify its operand
-/// against the impl head arg at position `i` (`String<4>` vs `String<sa>` → `sa
-/// = 4`). Returns the binding env plus the first repeated-with-different-value
-/// conflict `(param, first, second)`, if any (the homogeneous-`Equals` case).
-fn capture_env(
-    sig: &TraitMethodSig,
-    operands: &[Ty],
-    impl_args: &[Ty],
-) -> (CaptureEnv, CaptureConflict) {
-    let mut env: CaptureEnv = Vec::new();
-    let mut conflict: CaptureConflict = None;
-    for (i, &var) in sig.type_param_vars.iter().enumerate() {
-        let Some(head_arg) = impl_args.get(i) else {
-            continue;
-        };
-        for (slot, param) in sig.params.iter().enumerate() {
-            if matches!(param, Ty::Var(v) if *v == var)
-                && let Some(operand) = operands.get(slot)
-            {
-                unify_value_slots(operand, head_arg, &mut env, &mut conflict);
-            }
-        }
-    }
-    (env, conflict)
-}
-
-/// Unify one operand against an impl head arg at the value-slot level: where the
-/// head carries a bare symbolic parameter (`Sym(Param sa)`) and the operand a
-/// concrete literal (`Int(4)`), bind `sa = 4`; a second, different binding of
-/// the same parameter records the conflict. Only the `Param` shape is captured —
-/// a computed head slot (`sa + sb`) never appears in an input position.
-fn unify_value_slots(
-    operand: &Ty,
-    head: &Ty,
-    env: &mut Vec<(Symbol, u64)>,
-    conflict: &mut Option<(Symbol, u64, u64)>,
-) {
-    let (Ty::Nominal { args: oargs, .. }, Ty::Nominal { args: hargs, .. }) = (operand, head) else {
-        return;
-    };
-    for (o, h) in oargs.iter().zip(hargs) {
-        if let (
-            Ty::Value {
-                value: ConstValue::Int(v),
-                ..
-            },
-            Ty::Value {
-                value: ConstValue::Sym(ConstExpr::Param(p)),
-                ..
-            },
-        ) = (o, h)
-        {
-            match env.iter().find(|(s, _)| s == p) {
-                Some((_, prev)) if prev != v && conflict.is_none() => {
-                    *conflict = Some((*p, *prev, *v));
-                }
-                Some(_) => {}
-                None => env.push((*p, *v)),
-            }
-        }
-    }
+    let impl_args = head.map_or_else(Vec::new, |h| binds.args(&h.binders));
+    (subst, impl_args, diag)
 }
 
 /// Resolve `receiver.name(args…)` from the already-synthesized receiver type and
@@ -641,21 +582,8 @@ fn build_candidate(
     ev: &ConstEvalCtx<'_>,
     method_span: Span,
 ) -> Candidate {
-    let (subst_map, capture_diag) =
+    let (subst_map, impl_args, capture_diag) =
         capture_and_subst(recv_ty, trait_id, sig, operands, coherence, ev, method_span);
-    // The head args ARE this substitution, read in declaration order. Taken
-    // before `subst_map` is consumed as a rewrite: the same binding that types
-    // the call is the one recorded, so the two can never disagree.
-    let head_args: Vec<Ty> = sig
-        .type_param_vars
-        .iter()
-        .map(|var| {
-            subst_map
-                .iter()
-                .find(|(v, _)| v == var)
-                .map_or(Ty::Unknown, |(_, t)| t.clone())
-        })
-        .collect();
     let subst = |t: &Ty| crate::instantiate::subst_vars(t, &subst_map);
     // T-1b: the concrete impl the operand types select (the SAME input-position
     // key `capture_and_subst` binds through); a symbolic `Var` receiver has no
@@ -697,7 +625,7 @@ fn build_candidate(
         params: sig.params.iter().map(&subst).collect(),
         name_span: sig.name_span,
         ret: subst(&sig.ret),
-        head_args,
+        impl_args,
         capture_diag,
     }
 }
@@ -728,7 +656,7 @@ fn select_candidate(
                     params: c.params,
                     arg_secondary: c.name_span,
                     ret: c.ret,
-                    head_args: c.head_args,
+                    impl_args: c.impl_args,
                 },
                 c.capture_diag,
             )
@@ -782,12 +710,10 @@ struct Candidate {
     params: Vec<Ty>,
     name_span: Span,
     ret: Ty,
-    /// The trait's type parameters bound to what this call site made them, in
-    /// `TraitMethodSig::type_param_vars` order — `capture_and_subst`'s own
-    /// substitution, read off in declaration order instead of being dropped
-    /// once the parameter / return types are substituted. This is the impl
-    /// instantiation (`crate::check::ImplInst`) the walker records.
-    head_args: Vec<Ty>,
+    /// What this call made each of the selected impl's binders
+    /// (`crate::impl_inst::HeadBinds`), in the impl's binder order. Empty for
+    /// a symbolic receiver, which selects no impl.
+    impl_args: Vec<Ty>,
     /// A size-fold capture diagnostic (**E0748** overflow / **E0749** repeated
     /// value-param conflict), emitted only if this candidate is the resolution's
     /// basis. `None` for the common concrete / non-symbolic case.

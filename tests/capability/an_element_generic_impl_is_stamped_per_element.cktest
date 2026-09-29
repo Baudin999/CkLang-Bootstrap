@@ -1,0 +1,52 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: an ELEMENT-GENERIC impl head, `impl<T> Firsts<List<T, n>, T>`, written
+//       in an app, with `T` and `n` in its methods' signatures, called at two
+//       element types.
+//
+// Law:     R10 (`redesign_lists.md`): one impl serves every element, stamped per
+//          element with the stride folded to a number. A stride nobody computed
+//          per element would be a number nobody proved (Law 1).
+// Position: the impl's binder list `<T>` and its head binder `n`, read by
+//          `second(c: List<T, n>) -> T` and `size_of(c: List<T, n>)`.
+//
+// `Firsts::second(bs)` binds `T = byte`, `n = 4` off `bs`'s type, by structure
+// (`ck_types::impl_inst`), and the call runs the copy stamped at those; the
+// `Int` call runs another. Each copy reads `c[1]` at its own element's stride,
+// and `size_of` reads `c.size` as the copy's number.
+//
+// The coherence row keys on the list head alone here, because `T` fills only
+// output positions of `Firsts`. A trait whose method takes `T` as a parameter
+// keys an input position with a type variable, which registers no row today:
+// that key is the phase that turns `List.ck` element-generic.
+//
+// Discriminates: the byte list's second element is 30. A copy that read the
+// byte list at the `Int` stride answers a neighbouring byte run, not 30, and a
+// `size_of` that read the length (3) instead of the bound (8) takes the 1 arm.
+
+mod Main
+
+trait Firsts<C, T> {
+  fn second(c: C) -> T
+  fn size_of(c: C) -> usize
+}
+
+impl<T> Firsts<List<T, n>, T> {
+  fn second(c: List<T, n>) -> T = c[1]
+  fn size_of(c: List<T, n>) -> usize = (c.size)::usize
+}
+
+fn main() -> Int {
+  let bs: List<byte, 4> = [7, 30, 9, 9];
+  let xs: List<Int, 8> = [1, 4, 5];
+  let b = Firsts::second(bs);
+  match Firsts::size_of(xs) == 8::usize {
+    true -> (b)::Int + Firsts::second(xs) * 3,
+    false -> 1
+  }
+}
+
+# capability
+
+runs: 42

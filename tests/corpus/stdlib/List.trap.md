@@ -101,24 +101,22 @@ said the trait rewrite was for: an impl head BINDS the bound, so
 `list_fn_len`, `list_fn_is_empty`, `list_fn_tail`, `list_fn_take`,
 `list_fn_drop`, `list_fn_drop_past_the_length`, `list_fn_concat`.
 
-There IS a bound-generic wall still, but it is later and much narrower than
-"every call": a free size parameter repeated in an impl **method signature**
-lowers and then finds no stamp — `impl_method_signature_size_param`,
-`monomorphize: NoInstantiation`, LC6's own refusal, re-measured 2026-08-18 (it
-declared `codegen: Unsupported` until the size-binder slice made the signature
-legal). Writing the signature bound-free — `fn len(c: List)`, not
-`fn len(c: List<Int, n>)` — is what compiles, and it is not a workaround
-invented here: `Concat<String<sa>, String<sb>, String<sa + sb>>` in `Prelude.ck`
-has been written `fn concat(a: String, b: String)` since the operators slice.
+The impl head's size binder repeated in a **method signature**,
+`fn count(c: List<Int, n>)`, runs: the method is stamped per bound
+(`impl_method_signature_size_param`). The bare spelling, `fn len(c: List)`, is
+one copy for every bound, which is why the library keeps it wherever a body
+reads no bound: `Concat<String<sa>, String<sb>, String<sa + sb>>` in
+`Prelude.ck` has been written `fn concat(a: String, b: String)` since the
+operators slice.
 The rule is documented in `ck_types::impl_conformance::conforms` — nominal type
 arguments are compared pairwise **only when both sides carry them**, so a bare
 head conforms.
 
 The walls that actually remain are the ones §1 used to say nothing ever reached:
 the Option payload layout (`lower: PayloadLayout` — `at`, `head`, `last`), the
-cons match pattern (`reverse`, `map`, `filter`, `zip`, behind the unstamped
-method body of item 4 in §6), and the `let mut` local shape (`lower: MutLocalShape` — `find`,
-`index_of`, `reduce`). None of the three is list-shaped.
+cons match pattern (`reverse`, `map`, `filter`, `zip`, behind the pattern tail
+of item 4 in §6), and the `let mut` local shape (`lower: MutLocalShape` — `find`,
+`index_of`; `reduce` stops before it, item 5). None of the three is list-shaped.
 
 ## 2 · `rec<n>` does not parse — E0121
 
@@ -220,16 +218,20 @@ and **none of it is list-shaped any more**:
   `last`. They return `Option<Int>`; the list half of each already works.
 - **4. the cons pattern lowers** (`lower: UnsupportedMatch`,
   `list_cons_match_arm`) — `reverse`, `map`, `filter`, `zip`. Those four stop
-  one wall earlier today, `monomorphize: BoundFreeArgument`: each method hands
-  the impl head's `n` to a bound-free helper, and a method body is not stamped
-  per head, so `n` has no number. Note this is the
+  one wall earlier today, `monomorphize: BoundFreeArgument`: each method is
+  stamped per `n` and hands its list to a bound-free helper, and inside the
+  helper's stamp the pattern tail keeps the template's bound-free type, so the
+  recursive call has no bound to stamp by. Note this is the
   DESTRUCTURING side; constructing is done. The `rest` binder is a view at run
   time, `position + stride` and `len - 1`, and its type is `List<T, n-1>`
   (R14, `redesign_lists.md`), so a recursion takes a bound-free parameter;
   handing the tail back to a `List<T, n>` parameter is E0702 and correct
   (`list_rest_binder_narrows_the_bound`).
 - **5. the `let mut` local shape lowers** (`lower: MutLocalShape`) — `find`,
-  `index_of`, `reduce`.
+  `index_of`, `reduce`. `reduce` and the five folds written as one call to it
+  (`sum`, `max`, `min`, `all`, `any`) stop earlier today,
+  `monomorphize: UnsubstitutedVar`: `reduce<Acc>`'s accumulator is the method's
+  own binder, and no argument pins it yet (R11).
 - **6. static specialisation of a `Fn(..)`-typed parameter** — `map`, `filter`,
   `all`, `any`, `reduce`, `find`. The callee is known at the call site, so it
   becomes a direct call.

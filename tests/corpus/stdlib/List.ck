@@ -24,8 +24,11 @@
 // spelling, a `Size` parameter. The `<64>` in `fn rec<64>` is the RECURSION
 // BOUND, a different slot.
 //
-// STATUS, measured: `ckc check` reports this module CLEAN — every trait, every
-// impl head, every signature and every body type-checks. That is the whole
+// STATUS, measured: `ckc check` of the stdlib reports this module clean but
+// for four E0706s, on the `Option::Some(v)` calls in `max` and `min`: a
+// variant constructor reads no type argument off its payload until arguments
+// pin a type parameter (R11). Every trait, every impl head, every signature
+// and every other body type-checks. That is the whole
 // gain of the trait shape; the free-function draft this replaced raised 70
 // errors and could not be called at all (E0706 on every call site, because an
 // impl head BINDS the bound where inference cannot recover it).
@@ -90,10 +93,11 @@ impl Collection<List<Int, n>, Int> {
   // `List<Int, 4>` are the same two words at run time, and no word of the value
   // carries `n`. The impl HEAD stays size-generic — it is what makes one impl
   // serve every bound — while the METHOD SIGNATURE names only the runtime shape.
-  // Repeating the size parameter here is what does not lower
-  // (`impl_method_signature_size_param`), and a bare head conforms to the trait
-  // by the documented rule: nominal type arguments are compared pairwise only
-  // when BOTH sides carry them (`ck_types::impl_conformance::conforms`).
+  // Repeating the size binder here would stamp one copy per bound for a body
+  // that reads none (`impl_method_signature_size_param`), and a bare head
+  // conforms to the trait by the documented rule: nominal type arguments are
+  // compared pairwise only when BOTH sides carry them
+  // (`ck_types::impl_conformance::conforms`).
   fn len(c: List) -> usize = c.value.len
 
   fn is_empty(c: List) -> Bool = c.value.len == 0::usize
@@ -143,7 +147,7 @@ impl Sliceable<List<Int, n>> {
   // so it needs storage of its own. Delegated to a recursive helper for the
   // reason given at the head of this file: the iterative form's empty
   // reservation does not lower yet.
-  fn reverse(c: List<Int, n>) -> List<Int, n> = reverse_onto(c, []::<Int, n>)
+  fn reverse(c: List<Int, n>) -> List<Int, n> = reverse_onto(c, []::List<Int, n>)
 }
 
 // ── The producers, in the only spelling that can be expressed ───────────────
@@ -207,7 +211,7 @@ impl Searchable<List<Int, n>, Int> {
   fn index_of(v: Int, c: List<Int, n>) -> Option<usize> {
     let mut i: usize = 0::usize;
     let mut found: Option<usize> = Option::None;
-    while<64> i < c.len {
+    while<64> i < c.value.len {
       found with mut match found {
         Option::Some(at) -> found,
         Option::None ->
@@ -242,7 +246,7 @@ impl Filterable<List<Int, n>, Int> {
   fn find(keep: Fn(Int) -> Bool, c: List<Int, n>) -> Option<Int> {
     let mut i: usize = 0::usize;
     let mut hit: Option<Int> = Option::None;
-    while<64> i < c.len {
+    while<64> i < c.value.len {
       hit with mut match hit {
         Option::Some(v) -> hit,
         Option::None ->
@@ -270,7 +274,7 @@ impl Foldable<List<Int, n>, Int> {
   fn reduce<Acc>(init: Acc, step: Fn(Acc, Int) -> Acc, c: List<Int, n>) -> Acc {
     let mut acc: Acc = init;
     let mut i: usize = 0::usize;
-    while<64> i < c.len {
+    while<64> i < c.value.len {
       acc with mut step(acc, c[i]);
       i with mut i + 1::usize;
     }
@@ -325,12 +329,12 @@ impl Numeric<List<Int, n>, Int> {
 // ═══════════════════════════════════════════════════════════════════════════
 
 impl Collection<String<n>, u8> {
-  fn len(c: String<n>) -> usize = c.len
+  fn len(c: String<n>) -> usize = c.value.len
 
-  fn is_empty(c: String<n>) -> Bool = c.len == 0::usize
+  fn is_empty(c: String<n>) -> Bool = c.value.len == 0::usize
 
   fn at(i: usize, c: String<n>) -> Option<u8> =
-    match i < c.len {
+    match i < c.value.len {
       true -> Option::Some::<u8>(c[i]),
       false -> Option::None
     }
@@ -338,9 +342,9 @@ impl Collection<String<n>, u8> {
   fn head(c: String<n>) -> Option<u8> = Collection::at(0::usize, c)
 
   fn last(c: String<n>) -> Option<u8> =
-    match c.len == 0::usize {
+    match c.value.len == 0::usize {
       true -> Option::None,
-      false -> Collection::at(c.len - 1::usize, c)
+      false -> Collection::at(c.value.len - 1::usize, c)
     }
 }
 
@@ -353,11 +357,11 @@ impl Sliceable<String<n>> {
   fn tail(c: String<n>) -> String<n> = Sliceable::drop(1::usize, c)
 
   fn take(k: usize, c: String<n>) -> String<n> =
-    String((| c.position, min_usize(k, c.len) |))
+    String::<n>((| c.value.position, min_usize(k, c.value.len) |))
 
   fn drop(k: usize, c: String<n>) -> String<n> =
-    String((| c.position + min_usize(k, c.len),
-              c.len - min_usize(k, c.len) |))
+    String::<n>((| c.value.position + min_usize(k, c.value.len),
+                   c.value.len - min_usize(k, c.value.len) |))
 
   fn reverse(c: String<n>) -> String<n> = reverse_bytes_onto(c.size, c, Sliceable::take(0::usize, c))
 }
@@ -372,7 +376,7 @@ impl Searchable<String<n>, u8> {
   fn index_of(v: u8, c: String<n>) -> Option<usize> {
     let mut i: usize = 0::usize;
     let mut found: Option<usize> = Option::None;
-    while<64> i < c.len {
+    while<64> i < c.value.len {
       found with mut match found {
         Option::Some(at) -> found,
         Option::None ->

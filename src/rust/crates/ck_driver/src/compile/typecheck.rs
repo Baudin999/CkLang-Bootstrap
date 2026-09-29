@@ -187,7 +187,7 @@ fn run_type_cascade(
     tables.plex = plex;
     tables.plex_seats = plex_seats;
     diags.extend(plex_diags);
-    check_app_fn_bodies(
+    tables.impl_templates = check_bodies(
         loaded, app_root, linked, effects, &tables, surface, interner, &mut diags,
     );
     // Ruling 3: which bodies need their caller's bound, settled once the
@@ -364,15 +364,20 @@ fn build_closure_tables(
         plex_seats: std::collections::HashMap::new(),
         plex: super::placement::ProgramPlex::default(),
         bound_templates: super::bound_templates::BoundTemplates::new(),
+        impl_templates: super::impl_templates::ImplTemplates::new(),
     }
 }
 
-/// Type-check every app-owned `fn` body against the project-global `tables`.
-/// Each module is
-/// resolved once; bodies are keyed by `FnId` through `bodies_by_fn`, so the walk
-/// never depends on a positional body cursor (which an actor slot would desync).
+/// Type-check every app-owned `fn` body against the project-global `tables`,
+/// and every impl method whose impl binds something, in the app or the stdlib:
+/// what its checked body mentions of those binders is the stamp key its calls
+/// use ([`super::impl_templates`]), and this is the one check each body gets.
+/// Only app-owned bodies report here; the stdlib answers to `ckc check` of the
+/// stdlib itself. Each module is resolved once; bodies are keyed
+/// by `FnId` through `bodies_by_fn`, so the walk never depends on a positional
+/// body cursor (which an actor slot would desync).
 #[allow(clippy::too_many_arguments)] // the per-module check threads the closure inputs (loaded, root, link, effects, tables, surface) plus the interner and diagnostic sink through one entry point.
-fn check_app_fn_bodies(
+fn check_bodies(
     loaded: &LoadedProject,
     app_root: &Path,
     linked: &LinkedProject,
@@ -381,11 +386,10 @@ fn check_app_fn_bodies(
     surface: Surface,
     interner: &mut Interner,
     diags: &mut Vec<Diagnostic>,
-) {
+) -> super::impl_templates::ImplTemplates {
+    let mut templates = super::impl_templates::ImplTemplates::new();
     for f in loaded.module_files() {
-        if !f.path.starts_with(app_root) {
-            continue;
-        }
+        let app = f.path.starts_with(app_root);
         let Some(module_id) = f
             .module_name()
             .and_then(|m| linked.modules.module(interner.intern(m)))
@@ -395,22 +399,50 @@ fn check_app_fn_bodies(
         let Some(scope) = linked.modules.scope(module_id) else {
             continue;
         };
+        let fns = ck_resolve::module_fns(&f.tree, &f.src, scope, interner);
+        let binds = |m: &ck_resolve::ModuleFn<'_>| {
+            m.enclosing_impl.is_some()
+                && tables
+                    .signatures
+                    .fn_signature(m.id)
+                    .is_some_and(|s| !s.type_params.is_empty())
+        };
+        if !app && !fns.iter().any(binds) {
+            continue;
+        }
         let resolved =
             resolve_module_bodies(&f.tree, &f.src, scope, &linked.modules, effects, interner);
         // The value-parameter argument-form check (E0742,
         // `plan_parameters.md` §4): value slots take literal arguments only
         // until the const-eval fork lands. Same whole-tree walk the fixture
         // harness runs via `type_check_module`.
-        check_value_param_args(&f.tree, &f.src, scope, interner, diags);
-        for m in ck_resolve::module_fns(&f.tree, &f.src, scope, interner) {
-            if !surface.includes(m.origin) {
+        if app {
+            check_value_param_args(&f.tree, &f.src, scope, interner, diags);
+        }
+        let mut discarded = Vec::new();
+        for m in &fns {
+            let reported = app && surface.includes(m.origin);
+            if !reported && !binds(m) {
                 continue;
             }
-            check_one_body(
-                m.id, m.decl, &f.src, scope, &resolved, tables, interner, diags,
+            let sink = if reported {
+                &mut *diags
+            } else {
+                &mut discarded
+            };
+            let checked = check_one_body(
+                m.id, m.decl, &f.src, scope, &resolved, tables, interner, sink,
             );
+            if let (true, Some(types), Some(sig)) =
+                (binds(m), checked, tables.signatures.fn_signature(m.id))
+            {
+                let used =
+                    ck_types::binders_in_use(&sig.type_params, (&sig.params, &sig.ret), &types);
+                templates.insert(m.id, used);
+            }
         }
     }
+    templates
 }
 
 /// The per-body `TypeckResults` for the **exact HIR `fn` body a lowering site is
@@ -464,7 +496,7 @@ pub(crate) fn fn_body_types(
 }
 
 /// Type-check one function's body against the project-global tables, pushing any
-/// diagnostic into `diags`. Identity was settled by
+/// diagnostic into `diags`, and answer its checked results. Identity was settled by
 /// [`ck_resolve::module_fns`] — where the function was declared is not a
 /// question this asks. The body is located by `FnId` through `bodies_by_fn`; a
 /// function with no body or no lifted signature is skipped, having been
@@ -479,19 +511,13 @@ fn check_one_body(
     tables: &Tables,
     interner: &mut Interner,
     diags: &mut Vec<Diagnostic>,
-) {
-    let Some(&body_idx) = resolved.bodies_by_fn.get(&fn_id) else {
-        return;
-    };
-    let Some(body_node) = fn_decl.body() else {
-        return;
-    };
-    let Some(signature) = tables.signatures.fn_signature(fn_id).cloned() else {
-        return;
-    };
+) -> Option<ck_types::TypeckResults> {
+    let &body_idx = resolved.bodies_by_fn.get(&fn_id)?;
+    let body_node = fn_decl.body()?;
+    let signature = tables.signatures.fn_signature(fn_id).cloned()?;
     let resolved_body = &resolved.bodies[body_idx];
     let hir = lower_body(body_node, resolved_body, src, interner);
-    check_fn_body(
+    let results = check_fn_body(
         fn_decl,
         &hir,
         resolved_body,
@@ -508,6 +534,7 @@ fn check_one_body(
         interner,
         diags,
     );
+    Some(results)
 }
 
 /// Render each app-owned diagnostic against its own file (path + source text

@@ -8,6 +8,12 @@
 //          which is the only position a library function has.
 //
 // See `list_fn_all`. Together they are the two identities of the same fold.
+//
+// Where it stops: its body is one call to `Foldable::reduce<Acc>`, whose
+// accumulator is the method's own binder. Nothing at a method call pins one
+// (arguments pin no type parameter yet, R11 in `redesign_lists.md`), so the
+// dispatch keeps `Acc` open and the stamp refuses it,
+// `monomorphize: UnsubstitutedVar`, before any wall behind it.
 
 mod Main
 
@@ -19,4 +25,4 @@ fn main() -> Int {
 
 # capability
 
-codegen: Unsupported
+monomorphize: UnsubstitutedVar

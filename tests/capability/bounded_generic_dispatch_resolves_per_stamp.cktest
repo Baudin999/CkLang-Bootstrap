@@ -1,0 +1,46 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a BOUNDED generic — `where T is Tag` — whose body dispatches on the type
+//       variable.
+//
+// Law:     `plan_coherence.md` §5, "Composition — a bounded generic uses BOTH,
+//          orthogonally": flatten `twice` at `T = A`, and inside that copy the
+//          call `Tag::tag(x)` is resolved by coherence to the one
+//          `impl Tag<A>` body. `docs/07-traits.md`: every call is resolved
+//          statically by coherence — no vtable, no boxing.
+// Position: `fn twice<T>(x: T) -> Int where T is Tag = Tag::tag(x)`,
+//          instantiated at TWO types whose impls have different bodies.
+//
+// The template's receiver is the `Var` `T`, so the checker resolves the call
+// to the trait and to no impl. Each stamp resolves it again against its own
+// concrete receiver (`TypeckResults::stamped`, through the same resolver the
+// checker ran), so `twice<A>` calls `impl Tag<A>` and `twice<B>` calls
+// `impl Tag<B>`.
+//
+// This cell was BROKEN at `codegen: Unsupported`: the stamp copied the
+// template's unresolved dispatch, the method table skipped it, and the call
+// reached codegen as an unlowered method call.
+//
+// Discriminates: 40 + 2. A stamp that dispatched both calls to one impl answers
+// 80 or 4.
+
+mod Main
+
+newtype A = Int
+newtype B = Int
+
+trait Tag<T> {
+  fn tag(t: T) -> Int
+}
+
+impl Tag<A> { fn tag(t: A) -> Int = 40 }
+impl Tag<B> { fn tag(t: B) -> Int = 2 }
+
+fn twice<T>(x: T) -> Int where T is Tag = Tag::tag(x)
+
+fn main() -> Int = twice::<A>(A(1)) + twice::<B>(B(1))
+
+# capability
+
+runs: 42

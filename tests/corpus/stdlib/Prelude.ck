@@ -357,8 +357,8 @@ fn str_cmp(a: String, b: String) -> Int {
 // in `n` like `Equals<String<n>>` above, so both operands carry the same bound.
 // The head is size-generic and THE SIGNATURES ARE BARE, the one shape rule the
 // `Concat` impls below spell out: the bound is a type-level fact, a String value
-// is two words whatever its maximum, and writing the free size parameter into a
-// method signature is `monomorphize: NoInstantiation`
+// is two words whatever its maximum, and a bare signature is one copy for every
+// bound where writing `n` into it stamps a copy per bound
 // (`impl_method_signature_size_param`).
 impl Ord<String<n>> {
    fn lt(a: String, b: String) -> Bool = str_cmp(a, b) <  0
@@ -532,10 +532,9 @@ impl Concat<String<sa>, String<sb>, String<sa + sb>> {
 // (`sa + sb`), because the bound is a TYPE-level fact. The METHOD SIGNATURE is
 // BARE (`a: List`, exactly as the String impl above writes `a: String`), because
 // the bound is not a RUNTIME fact: a list value is two words whatever its
-// maximum. Writing the free size parameter into the signature instead does not
-// lower — measured on `String<n>` as well as `List<Int, n>`, so it is a property
-// of size-generic parameters, not of lists
-// (`impl_method_signature_size_param`).
+// maximum. Writing the size binder into the signature instead stamps one copy
+// per bound (`impl_method_signature_size_param`); the bare signature is one copy
+// for all of them.
 //
 // BARE, not merely bound-free: `List<Int>` is NOT accepted here even though it
 // carries no size. `ck_types::impl_conformance::conforms` compares a nominal's

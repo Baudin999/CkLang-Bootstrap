@@ -11,8 +11,8 @@ use ck_hir::{GenericParamDecl, Interner, ItemRef, ModuleScope, ParamKind, Symbol
 use ck_syntax::{SyntaxChild, SyntaxKind, SyntaxNode, TypeRef};
 
 use super::{
-    first_node_of_kind, lift_required_type_ref, parse_int_literal, type_path_segments,
-    value_param_binding,
+    GenericParam, first_node_of_kind, lift_required_type_ref, parse_int_literal,
+    type_path_segments, value_param_binding,
 };
 use crate::{ConstExpr, ConstValue, Ty};
 
@@ -39,16 +39,18 @@ const fn is_trivia_kind(k: SyntaxKind) -> bool {
 /// ordinary concrete type) into a [`Ty`]. The value/type judgment is by the head
 /// parameter's [`ParamKind`], never by the identifier's case; a head with no
 /// symbolic slot defers to the ordinary lift so a concrete or literal head keeps
-/// exactly its existing type.
+/// exactly its existing type. `binders` are the impl's own (`impl<T>`, R10), so
+/// a `T` in the head lifts to its [`Ty::Var`] rather than to a missing type.
 pub(crate) fn lift_impl_head_arg(
     type_ref: TypeRef<'_>,
     glyph_methods: GlyphMethods<'_>,
     src: &str,
     scope: &ModuleScope,
     interner: &mut Interner,
+    binders: &[GenericParam],
 ) -> Ty {
     let fallback =
-        |interner: &mut Interner| lift_required_type_ref(type_ref, src, scope, interner, &[]);
+        |interner: &mut Interner| lift_required_type_ref(type_ref, src, scope, interner, binders);
     // Only a single `Name<…>` head can carry symbolic value slots; a union,
     // tuple, bare name, or scalar has none → the ordinary lift.
     if type_ref.is_union() || type_ref.is_tuple() {
@@ -69,8 +71,13 @@ pub(crate) fn lift_impl_head_arg(
         return fallback(interner);
     };
     let params: Vec<GenericParamDecl> = interner.generic_params(id).to_vec();
-    let (args, any_special) =
-        collect_head_args(args_node, &params, glyph_methods, src, scope, interner);
+    let (args, any_special) = collect_head_args(
+        args_node,
+        &params,
+        glyph_methods,
+        (src, scope, binders),
+        interner,
+    );
     if any_special {
         Ty::nominal(id, args)
     } else {
@@ -90,8 +97,7 @@ fn collect_head_args(
     args_node: &SyntaxNode,
     params: &[GenericParamDecl],
     glyph_methods: GlyphMethods<'_>,
-    src: &str,
-    scope: &ModuleScope,
+    (src, scope, binders): (&str, &ModuleScope, &[GenericParam]),
     interner: &mut Interner,
 ) -> (Vec<Ty>, bool) {
     let mut args = Vec::new();
@@ -131,7 +137,7 @@ fn collect_head_args(
                     }
                     slot += 1;
                 } else if let Some(tref) = TypeRef::from_node(n.as_ref()) {
-                    args.push(lift_required_type_ref(tref, src, scope, interner, &[]));
+                    args.push(lift_required_type_ref(tref, src, scope, interner, binders));
                     slot += 1;
                 }
             }

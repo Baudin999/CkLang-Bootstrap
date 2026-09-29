@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — an element-generic impl and a concrete impl for
+//         one trait and head are E0709 together (R10).
+// CELL: `impl<T> Firsts<List<T, n>, T>` beside `impl Firsts<List<Int, n>, Int>`.
+//
+// Law:     R10 (`redesign_lists.md`): a generic-element row and a concrete row
+//          for one trait and head are E0709, so a probe hits at most one row.
+//          Coherence has no ranking between a general and a specific impl.
+// Position: the second impl's head.
+
+mod Main
+
+trait Firsts<C, T> {
+  fn second(c: C) -> T
+}
+
+impl<T> Firsts<List<T, n>, T> {
+  fn second(c: List<T, n>) -> T = c[1]
+}
+
+impl Firsts<List<Int, n>, Int> {
+  fn second(c: List<Int, n>) -> Int = c[1]
+}
+
+fn main() -> Int = 42
+
+# capability
+
+typecheck: E0709

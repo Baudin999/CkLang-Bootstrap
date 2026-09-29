@@ -39,9 +39,9 @@ impl super::Lowering<'_> {
         // operand (synthesis-only inference — the turbofish is the universal
         // pin; arguments never bind), so it must NOT ride the operand-keyed
         // `MethodCall` path. Fall through to the plain-call lowering: the
-        // resolver skips the trait-headed callee and the driver settles the
-        // pin against the one coherence law (`settle_pinned_trait_calls`) —
-        // the niladic form already travelled this road via the zero-arg fall
+        // resolver skips the trait-headed callee and the checker settles the
+        // pin against the one coherence law (`ck_types::pinned_call`) — the
+        // niladic form already travelled this road via the zero-arg fall
         // through below; this makes the arg-carrying form take the same one.
         if CallExpr::from_node(node)
             .and_then(|c| c.callee())

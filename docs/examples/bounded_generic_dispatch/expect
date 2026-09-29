@@ -1,0 +1,2 @@
+# ch.7 — DELIVERED: a trait call on a bounded type variable resolves in each stamp of the generic.
+outcome runs: 42

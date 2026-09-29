@@ -31,7 +31,7 @@ use ck_load::LoadedFile;
 use ck_lower::floor_ir::{self, ExprKind, Resolution};
 use ck_resolve::{ResolvedModule, lower_body};
 use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
-use ck_types::{Ty, TypeVarId};
+use ck_types::Ty;
 
 use crate::compile::mono::{MonoTable, PendingStamp, stamps_for_body};
 use crate::compile::{CompileError, Tables};
@@ -208,7 +208,7 @@ pub(crate) fn collect_user_fns<'src>(
         if visited.contains(&emitted_id) {
             continue;
         }
-        let Some((fn_decl, body_idx, subst, params, ret)) =
+        let Some((fn_decl, body_idx, params, ret)) =
             resolve_work(fn_id, stamp, &decls, cx, (interner, &*mono))?
         else {
             continue;
@@ -227,9 +227,7 @@ pub(crate) fn collect_user_fns<'src>(
             cx,
             interner,
             (mono, &mut worklist),
-            stamp_args
-                .as_ref()
-                .map(|args| (subst.as_slice(), args.as_slice())),
+            stamp_args.as_deref(),
             (&raise_facts, &record_layouts),
         )?;
         worklist.extend(
@@ -259,8 +257,8 @@ pub(crate) fn collect_user_fns<'src>(
 }
 
 /// The parts one work item lowers with: the declaration, its resolved body
-/// index, the LC6 substitution (empty for a plain monomorphic callee), and the
-/// substituted parameter / return types. `Ok(None)` skips the item WITHOUT
+/// index, and the parameter / return types in the stamp (the declared ones
+/// for a plain monomorphic callee). `Ok(None)` skips the item WITHOUT
 /// marking it visited: a callee not declared in this module is cross-module —
 /// out of frame for a plain callee, and a stamped copy's `Ref` shows up in
 /// `user_callees` as a plain minted id too (never in `decls`); marking that
@@ -280,13 +278,9 @@ pub(crate) fn collect_user_fns<'src>(
 /// entry paths that thread no stamps yet). A return type is not gated (FC-a —
 /// its crossing shape is codegen's ABI concern).
 /// What [`resolve_work`] hands back for one lowerable work item: the
-/// declaration, its resolved body index, the LC6 substitution (empty for a
-/// plain monomorphic callee), and the substituted parameter / return types.
-type WorkParts<'t> = (FnDecl<'t>, usize, Vec<(TypeVarId, Ty)>, Vec<Ty>, Ty);
-
-/// One stamp's lowering inputs: the canonical-`Var` → concrete substitution
-/// and the concrete type-argument list (the cross-instantiation guard's key).
-type StampSubst<'a> = (&'a [(TypeVarId, Ty)], &'a [Ty]);
+/// declaration, its resolved body index, and the parameter / return types in
+/// the stamp.
+type WorkParts<'t> = (FnDecl<'t>, usize, Vec<Ty>, Ty);
 
 fn resolve_work<'t>(
     fn_id: FnId,
@@ -311,44 +305,25 @@ fn resolve_work<'t>(
     let Some(signature) = cx.tables.signatures.fn_signature(fn_id) else {
         return Ok(None);
     };
-    let subst: Vec<(TypeVarId, Ty)> = match stamp {
-        Some(s) => signature
-            .type_param_vars()
-            .into_iter()
-            .zip(s.args.iter().cloned())
-            .collect(),
-        None if mono.is_bound_template(fn_id) => {
-            let name = interner.resolve(interner.fn_data(fn_id).name).to_owned();
-            return Err(CompileError::Monomorphize(
-                crate::compile::MonoError::UnstampedTemplate(name),
-            ));
-        }
-        None if signature.type_params.is_empty() => Vec::new(),
-        None => {
-            let name = interner.resolve(interner.fn_data(fn_id).name).to_owned();
-            return Err(CompileError::Monomorphize(
-                crate::compile::MonoError::NoInstantiation(name),
-            ));
-        }
+    // A stamp's signature is the template's in the stamp: its binders
+    // substituted, and every bound read off a parameter the number its call
+    // supplied (`MonoTable::stamp_signature`). A template never lowers as
+    // itself.
+    let (params, ret) = if let Some(s) = stamp {
+        let Some((_, params, ret, _)) = mono.stamp_signature(cx.tables, (fn_id, &s.args), interner)
+        else {
+            return Ok(None);
+        };
+        (params, ret)
+    } else {
+        mono.refuse_unstamped(fn_id, signature, interner)?;
+        (signature.params.clone(), signature.ret.clone())
     };
-    let mut params: Vec<Ty> = signature
-        .params
-        .iter()
-        .map(|p| ck_types::substitute_ty(p, &subst))
-        .collect();
-    let mut ret = ck_types::substitute_ty(&signature.ret, &subst);
-    // Ruling 3 and chapter 5's argument bound: a bound stamp's parameters are
-    // the argument types it was minted for, and every bound read off a
-    // parameter is the number its call supplied.
-    if let Some(s) = stamp {
-        mono.bound_stamp(fn_id, &s.args, subst.len())
-            .settle_signature(&mut params, &mut ret);
-    }
     // FC-a: a return type's crossing shape (`Unit` void, a scalar word, a
     // record's flattened word sequence, a union's tag/frame) is codegen's ABI
     // concern, read from the settled snapshots — no driver-side gate refuses a
     // multi-word return.
-    Ok(Some((*fn_decl, body_idx, subst, params, ret)))
+    Ok(Some((*fn_decl, body_idx, params, ret)))
 }
 
 /// Lower one discovered callee's body to Floor IR — **typed** (LC1: its
@@ -359,7 +334,7 @@ fn resolve_work<'t>(
 /// threaded (as before LC2): a record destructure inside a discovered callee
 /// stays out of frame.
 ///
-/// LC6: `stamp` carries a monomorphized copy's substitution + type arguments —
+/// LC6: `stamp` carries a monomorphized copy's arguments (its stamp key) —
 /// the checked results are substituted before the body's own generic call
 /// sites are enumerated ([`stamps_for_body`], with the cross-instantiation
 /// guard armed), so a same-instantiation self-call reuses this very stamp.
@@ -369,7 +344,7 @@ fn lower_callee_body(
     cx: &DiscoveryCx<'_, '_>,
     interner: &mut Interner,
     mono_wl: (&mut MonoTable, &mut Vec<Work>),
-    stamp: Option<StampSubst<'_>>,
+    stamp: Option<&[Ty]>,
     abi: (&ck_lower::RaiseFacts, &ck_lower::layout::RecordLayouts),
 ) -> Result<(floor_ir::Body, ck_types::FrameLayout), CompileError> {
     let (raise_facts, record_layouts) = abi;
@@ -390,7 +365,7 @@ fn lower_callee_body(
     // substituted throughout the checked results — deterministic template
     // stamping, never a re-check (plan.md §5).
     let types = match stamp {
-        Some((_, args)) => mono.stamped_results(cx.tables, (fn_id, args), types, &hir),
+        Some(args) => mono.stamped_results(cx.tables, (fn_id, args), (types, &hir), interner),
         None => types,
     };
     let mut new_pending = Vec::new();
@@ -401,7 +376,7 @@ fn lower_callee_body(
         interner,
         mono,
         &mut new_pending,
-        stamp.map(|(_, args)| (fn_id, args)),
+        stamp.map(|args| (fn_id, args)),
     )?;
     worklist.extend(new_pending.into_iter().map(Work::Stamp));
     let variant_facts = crate::compile::maps::build_variant_facts(
@@ -414,24 +389,10 @@ fn lower_callee_body(
         &cx.tables.field_types,
     );
     // T-1b: a discovered callee (an impl method body included) may itself call
-    // trait methods — settle those to their impl `FnId`s so they lower to direct
-    // `Call`s the walk then discovers transitively.
+    // trait methods — settle those to their impl `FnId`s (or their stamps) so
+    // they lower to direct `Call`s the walk then discovers transitively.
     let method_impls =
-        crate::compile::mono::method_impls_for_body(&hir, &types, interner, cx.tables);
-    // The §2a pinned trait calls (`Actor::start::<T>()`) settle here too — a
-    // same-module discovered body starts a child actor exactly as a
-    // cross-module one does (`compile::mono::settle_pinned_trait_calls`).
-    let mut stamps = stamps;
-    let mut types = types;
-    crate::compile::mono::settle_pinned_trait_calls(
-        &hir,
-        cx.tree,
-        cx.src,
-        cx.scope,
-        cx.tables,
-        interner,
-        (&mut stamps, &mut types),
-    );
+        crate::compile::mono::method_impls_for_body(&hir, &types, &stamps, cx.tables);
     let seats = crate::compile::seat_resolve::seat_facts_for(
         cx.file,
         &cx.resolved.bodies[body_idx],

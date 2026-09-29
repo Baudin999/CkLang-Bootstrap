@@ -1,0 +1,42 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — one `T` cannot be both `Int` and `Bool`: E0749.
+// CELL: an element-generic head naming its binder twice, called with operands
+//       that disagree on it.
+//
+// Law:     an impl head binds each of its parameters once per call. `impl<T>
+//          Same<Box<T>, Box<T>>` at a `Box<Int>` and a `Box<Bool>` has no `T`
+//          that satisfies it, exactly as `impl Equals<String<n>>` at a
+//          `String<4>` and a `String<2>` has no `n`
+//          (`equals_repeated_value_param_conflict`).
+// Position: the two operands of `Same::same(a, b)`.
+//
+// One capture walk reads both a head's types and its sizes
+// (`ck_types::impl_inst::HeadBinds`), so the type case is checked by the same
+// rule as the size case. Before, the size walk and the type walk were two, and
+// only the size walk looked for a disagreement: this call dispatched with
+// `T = Int` and passed the `Box<Bool>` through unchecked.
+
+mod Main
+
+record Box<T> {
+  item: T,
+}
+
+trait Same<A, B> {
+  fn same(a: A, b: B) -> Int
+}
+
+impl<T> Same<Box<T>, Box<T>> {
+  fn same(a: Box<T>, b: Box<T>) -> Int = 42
+}
+
+fn main() -> Int {
+  let a = Box::<Int> { item: 1 };
+  let b = Box::<Bool> { item: true };
+  Same::same(a, b)
+}
+
+# capability
+
+typecheck: E0749

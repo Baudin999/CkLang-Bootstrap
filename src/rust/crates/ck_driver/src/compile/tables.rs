@@ -81,4 +81,8 @@ pub(crate) struct Tables {
     /// positions: LC6 stamps one copy of each per distinct argument type.
     /// Settled by `super::bound_templates`; empty on the single-file path.
     pub(crate) bound_templates: super::bound_templates::BoundTemplates,
+    /// The impl methods with binders, each with which of them its template
+    /// mentions: LC6 stamps one copy per call's value of those. Settled by
+    /// `super::impl_templates`; empty on the single-file path.
+    pub(crate) impl_templates: super::impl_templates::ImplTemplates,
 }

@@ -239,13 +239,15 @@ trait_decl   ::=  'trait' ident generic_params? composes_clause?
 
 impl_const   ::=  'const' ident ( ':' type_expr )? '=' expr
 impl_member  ::=  impl_const | fn_decl
-impl_decl    ::=  'impl' type_expr '{' impl_member{0,64} '}'
+impl_decl    ::=  'impl' generic_params? type_expr '{' impl_member{0,64} '}'
 
 effect_member ::=  fn_decl | test_block
 effect_decl   ::=  'effect' ident '{' effect_member{0,64} '}'
 ```
 
 One impl syntax — `impl TypePath<Args>`. There is no `impl … for …` anywhere.
+An element-generic impl binds its type parameters first,
+`impl<T> Collection<List<T, n>, T>`; a size is bound by appearing in the head.
 
 ---
 

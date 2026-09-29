@@ -103,9 +103,9 @@ impl Lowering<'_> {
                 }),
                 Err(_) => ExprKind::Unsupported,
             },
-            ck_types::BoundRead::Param { .. } | ck_types::BoundRead::Sig(_) => {
-                ExprKind::Unsupported
-            }
+            ck_types::BoundRead::Param { .. }
+            | ck_types::BoundRead::Sig(_)
+            | ck_types::BoundRead::Binder(_) => ExprKind::Unsupported,
         };
         let id = self.builder.alloc(kind, span);
         self.record_type(id, hid);

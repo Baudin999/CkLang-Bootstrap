@@ -199,17 +199,21 @@ Two words, no symbols: this is the type algebra, and it never borrows `&&` or
 - **No inheritance.** A trait contributes fields and operations; it does not
   create a subtype.
 - **No dynamic dispatch.** Every call is resolved statically by coherence.
-- **No blanket impls.** A row is written per key, and the file is the
-  documentation.
+- **No blanket impls over a bound.** An impl head names its implementing type.
+  It may leave the element type open, `impl<T> Collection<List<T, n>, T>`, and
+  the impl is then stamped once per element type the program uses, each copy
+  at its element's stride *(DELIVERED — fixture
+  `docs/examples/element_generic_impl`)*.
 - **No orphan rules to memorize**, because there is no way to add a second impl
   for an existing key at all.
 
-> **DESIGNED:** bounded generic dispatch does not lower today (cell
-> `bounded_generic_dispatch_does_not_lower`). A size-polymorphic `fn` is
-> spelled without a binder ([chapter 5](05-control.md)); the `<n: Size>`
-> spelling is `E0768`. Traits and impls over concrete types are delivered;
-> generic *instantiation* through the backend is the frontier. See
-> [chapter 16](16-gaps.md).
+**Bounded generic dispatch** resolves in each stamp: inside `fn twice<T>(x:
+T) where T is Tag`, the call `Tag::tag(x)` names no impl until `T` does, and
+each stamped copy of `twice` calls its own type's impl *(DELIVERED — fixture
+`docs/examples/bounded_generic_dispatch`, cell
+`bounded_generic_dispatch_resolves_per_stamp`)*. A size-polymorphic `fn` is
+spelled without a binder ([chapter 5](05-control.md)); the `<n: Size>`
+spelling is `E0768`. See [chapter 16](16-gaps.md).
 
 ---
 

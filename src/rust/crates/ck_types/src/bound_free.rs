@@ -42,6 +42,11 @@ pub enum BoundRead {
     /// caller supplies the number and a stamp settles it
     /// ([`crate::TypeckResults::param_stamped`]).
     Sig(crate::ParamBound),
+    /// The receiver's type carries a value binder of the enclosing impl
+    /// (`c: List<T, n>` inside `impl<T> Firsts<List<T, n>, T>`, then `c.size`
+    /// is `n`): symbolic in the template, and each stamp of the method, keyed
+    /// by `n`, settles it ([`crate::TypeckResults::stamped`]).
+    Binder(Symbol),
 }
 
 /// The VALUE parameter slots `ty` leaves unfilled, as `(slot, name)` — empty

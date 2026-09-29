@@ -17,8 +17,8 @@ E0742: 7, 35
 
 # expected: diagnostics
 
-error[E0742]: the value parameter `size` of `Name` takes a number the compiler has — a literal, a module `const` that folds, arithmetic over them, or an earlier parameter of a free `fn` (one of the slot's type, or its `.size`); `n` is none of those
-error[E0742]: the value parameter `size` of `Name` takes a number the compiler has — a literal, a module `const` that folds, arithmetic over them, or an earlier parameter of a free `fn` (one of the slot's type, or its `.size`); `n` is none of those
+error[E0742]: the value parameter `size` of `Name` takes a number the compiler has — a literal, a module `const` that folds, arithmetic over them, or an earlier parameter (one of the slot's type, or its `.size`); `n` is none of those
+error[E0742]: the value parameter `size` of `Name` takes a number the compiler has — a literal, a module `const` that folds, arithmetic over them, or an earlier parameter (one of the slot's type, or its `.size`); `n` is none of those
  --> /src/ParamNonLit.ck:7:23
   |
 5 | newtype Name<size: Size>

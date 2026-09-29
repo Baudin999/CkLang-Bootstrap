@@ -1,0 +1,45 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a METHOD whose signature bounds a later parameter by an earlier `Size`
+//       parameter.
+//
+// Law:     `docs/05-control.md`, "A bound may be an argument": every bound in a
+//          signature comes from a parameter, and the call names it. A method's
+//          signature is a signature.
+// Position: `fn pick(count: Size, xs: List<Int, count>, b: Box)` in `impl
+//          Pick<Box>`, called as `b.pick(4::Size, xs)`.
+//
+// The call supplies `count = 4`, the method's parameters are checked in that
+// bound (`xs: List<Int, 4>`), and the method is stamped per call's bound,
+// keyed off the value the call recorded, as a `fn` is.
+//
+// A method's parameters used to bind nothing: the method-call path did not
+// stamp per call, so the signature kept an E0742.
+//
+// Discriminates: 41 + 1 from two different operands, the list's first slot
+// and the receiver's field.
+
+mod Main
+
+trait Pick<T> {
+  fn pick(count: Size, xs: List<Int, count>, t: T) -> Int
+}
+
+record Box {
+  v: Int,
+}
+
+impl Pick<Box> {
+  fn pick(count: Size, xs: List<Int, count>, b: Box) -> Int = xs[0] + b.v
+}
+
+fn main() -> Int {
+  let b = Box { v: 1 };
+  let xs: List<Int, 4> = [41, 0, 0, 0];
+  b.pick(4::Size, xs)
+}
+
+# capability
+
+runs: 42

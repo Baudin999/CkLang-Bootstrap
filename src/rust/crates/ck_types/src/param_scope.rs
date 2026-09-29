@@ -47,11 +47,6 @@ pub(crate) struct ParamScope<'s, 'a> {
     in_body: bool,
     /// The parameters the signature bounds a type by, read as themselves.
     named: &'s [Symbol],
-    /// Inside an `impl` or a `trait`: a method's parameters bind nothing
-    /// here. The method-call path neither substitutes a parameter's bound
-    /// nor stamps per call, so a method signature that read one would check
-    /// and then stop in codegen; it keeps the E0742 refusal instead.
-    in_methods: bool,
 }
 
 /// What the scope says about one value-slot argument.
@@ -157,23 +152,7 @@ impl<'s, 'a> ParamScope<'s, 'a> {
             visible,
             in_body,
             named,
-            in_methods: false,
         }
-    }
-
-    /// This scope, entering `node`: inside an `impl` or `trait` block no
-    /// method's parameters bind ([`Self::binds_params`]).
-    pub(crate) fn entering(self, node: &SyntaxNode) -> Self {
-        Self {
-            in_methods: self.in_methods
-                || matches!(node.kind, SyntaxKind::ImplDecl | SyntaxKind::TraitDecl),
-            ..self
-        }
-    }
-
-    /// Whether a declaration's parameters bind their names here.
-    pub(crate) const fn binds_params(&self) -> bool {
-        !self.in_methods
     }
 
     /// Read one value-slot argument `node` against the slot `param` of `head`.
@@ -297,12 +276,12 @@ mod tests {
         );
     }
 
-    /// A method's parameters bind nothing: the method-call path does not
-    /// stamp per call, so the signature keeps the E0742 it always had.
+    /// A method's parameters bind as a `fn`'s do: the method-call path stamps
+    /// per call, so a method signature may read a bound off an earlier one.
     #[test]
-    fn a_methods_parameter_bounds_nothing() {
+    fn a_methods_parameter_bounds_a_later_one() {
         let src = "mod M\nimpl Show<Name<5>> {\n  fn f(n: Size, s: Name<n>) -> Unit { }\n}\n";
-        assert_eq!(codes(src), ["E0742"]);
+        assert!(codes(src).is_empty(), "{:?}", diagnostics_for(src));
     }
 
     #[test]

@@ -4,8 +4,13 @@
 //! locked 2026-05-21) is
 //!
 //! ```text
-//! impl TypePath <TypeArgs> { FnDecl* }
+//! impl <Binders>? TypePath <TypeArgs> { FnDecl* }
 //! ```
+//!
+//! The optional binder list is the same `<…>` production every declaration
+//! uses (`parse_generic_params`): `impl<T> Collection<List<T, n>, T>` binds `T`
+//! for the head and every method inside it (R10, `redesign_lists.md`). A size
+//! is still bound by appearance in the head, as `n` is here.
 //!
 //! Every impl uses the unified `<TypeArgs>` form. There is no `on`
 //! form and no privileged `self` — single-parameter and multi-parameter
@@ -39,6 +44,10 @@ impl Parser {
         self.builder.start_node(SyntaxKind::ImplDecl);
         self.bump(); // consume `impl`
         self.eat_trivia();
+        if self.at(SyntaxKind::LAngle) {
+            self.parse_generic_params();
+            self.eat_trivia();
+        }
         if self.at(SyntaxKind::Ident) {
             // The trait reference is `Ident (:: Ident)*`. We use a bare
             // `TypePath` (not a wrapping `TypeExpr`) because the trait

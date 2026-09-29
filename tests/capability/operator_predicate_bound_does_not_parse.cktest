@@ -20,11 +20,11 @@
 // which impl set it needs.
 //
 // Recorded as its own cell because it is the second, independent half of §5's
-// composition gap. `bounded_generic_dispatch_does_not_lower` shows the
-// SINGLE-subject bound (`where T is Tag`) parsing and typechecking and failing
-// only in codegen; this shows the OPERAND-PAIR bound failing three stages
-// earlier, in the grammar. A slice that fixed the first would leave this one
-// exactly where it is, so one cell could not have covered both.
+// composition gap. `bounded_generic_dispatch_resolves_per_stamp` shows the
+// SINGLE-subject bound (`where T is Tag`) running, dispatched per stamp; this
+// shows the OPERAND-PAIR bound failing in the grammar. The slice that fixed the
+// first left this one exactly where it was, so one cell could not have covered
+// both.
 //
 // The impl and the concrete `+` in `main` are lawful and unrelated to the
 // failure — they are there so the cell reduces to the `where` clause alone

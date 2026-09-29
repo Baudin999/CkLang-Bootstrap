@@ -34,10 +34,10 @@
 //     `Color(256::u32)` behave identically in this slot, as does an
 //     app-declared `newtype W = Int`.
 //
-// The residue is `tag_newtype_ctor_result_is_under_determined`: a constructor
-// whose newtype carries an UNFILLED generic parameter still has no determined
-// result type, because inference here is synthesis-only. That cell is BROKEN
-// and this one does not cover it.
+// A constructor whose newtype carries an UNFILLED generic parameter takes its
+// result from its turbofish (`a_turbofished_tag_newtype_ctor_is_checked_at_its_slot`);
+// without one it still has no determined result, because inference here is
+// synthesis-only. This cell does not cover either.
 
 mod Main
 

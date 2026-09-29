@@ -1,0 +1,26 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `impl<T> Tag<Int>` binds a `T` nothing can
+//         bind: E0770 at the binder.
+// CELL: an impl `<…>` binder absent from the impl head.
+//
+// Law:     a call binds an impl's binders only by matching its operands against
+//          the head (`ck_types::impl_inst`). A binder the head never names has
+//          no value at any call.
+// Position: the binder `T` of `impl<T> Tag<Int>`.
+
+mod Main
+
+trait Tag<A> {
+  fn tag(a: A) -> Int
+}
+
+impl<T> Tag<Int> {
+  fn tag(a: Int) -> Int = 42
+}
+
+fn main() -> Int = Tag::tag(1)
+
+# capability
+
+typecheck: E0770

@@ -1,5 +1,5 @@
-//! Unit tests for the method-call resolver ([`super`]) — the impl
-//! instantiation a resolved call records.
+//! Unit tests for the method-call resolver ([`super`]) — what a resolved call
+//! binds an impl head to.
 //!
 //! Split from `method_call.rs` to hold that module under its R3 file-LoC
 //! cap (the `coherence` / `coherence_tests` pattern); the tests reach the
@@ -7,6 +7,7 @@
 //! as when they lived inline.
 
 use super::*;
+use crate::coherence::ImplHead;
 use crate::const_eval::ConstEvalBodies;
 use crate::trait_methods::TraitMethodTable;
 use ck_hir::{ImplData, TraitData, TypeData};
@@ -21,20 +22,11 @@ fn alloc_ty(interner: &mut Interner, name: &str) -> ck_hir::TypeId {
     interner.alloc_type(TypeData { name, span: span() })
 }
 
-/// The impl instantiation a resolved call records is the SAME substitution
-/// that types the call — including the **output-only** trait parameter,
-/// which no operand supplies and which `capture_and_subst` binds from the
-/// impl head (`impl Convert<Celsius, Fahrenheit>` ⇒ `U = Fahrenheit`).
-///
-/// This is the claim slice 4 rests on: the concrete head args exist at the
-/// recording point, output position included. The size-generic form of the
-/// same binding (`impl Concat<String<sa>, String<sb>, String<sa + sb>>` ⇒
-/// `String<6>`) runs through the identical branch, with
-/// `subst_and_eval_ty` folding the arithmetic — and the *value* of that
-/// fold is already gated end-to-end by `tests/sizes_pin`, where those
-/// computed widths are what the corpus reports.
+/// An **output-only** trait parameter, which no operand supplies, types the
+/// call from the impl head (`impl Convert<Celsius, Fahrenheit>` ⇒ `U =
+/// Fahrenheit`). A head with no binders gives the dispatch no arguments.
 #[test]
-fn a_recorded_instantiation_carries_the_output_only_head_arg() {
+fn an_output_only_parameter_types_the_call_from_the_head() {
     let mut interner = Interner::new();
     let trait_name = interner.intern("Convert");
     let convert = interner.alloc_trait(TraitData {
@@ -47,7 +39,6 @@ fn a_recorded_instantiation_carries_the_output_only_head_arg() {
         Ty::nominal(celsius, Vec::new()),
         Ty::nominal(fahrenheit, Vec::new()),
     );
-
     let impl_id = interner.alloc_impl(ImplData {
         trait_id: convert,
         ty: celsius,
@@ -58,7 +49,10 @@ fn a_recorded_instantiation_carries_the_output_only_head_arg() {
         convert,
         &[celsius],
         impl_id,
-        vec![celsius_ty.clone(), fahrenheit_ty.clone()],
+        ImplHead {
+            args: vec![celsius_ty.clone(), fahrenheit_ty.clone()],
+            binders: Vec::new(),
+        },
     );
 
     // `trait Convert<T, U> { fn into(t: T) -> U }` — one input position (the
@@ -73,7 +67,6 @@ fn a_recorded_instantiation_carries_the_output_only_head_arg() {
         type_param_vars: vec![t, u],
         recv_param_span: span(),
     };
-
     let trait_methods = TraitMethodTable::default();
     let bodies = ConstEvalBodies::new();
     let ev = ConstEvalCtx {
@@ -91,14 +84,77 @@ fn a_recorded_instantiation_carries_the_output_only_head_arg() {
         &ev,
         span(),
     );
+    assert_eq!(candidate.ret, fahrenheit_ty);
+    assert!(
+        candidate.impl_args.is_empty(),
+        "a concrete head binds nothing"
+    );
+}
 
-    assert_eq!(
-        candidate.head_args,
-        vec![celsius_ty, fahrenheit_ty.clone()],
-        "the instantiation records both head args in declaration order"
+/// An element-generic head (`impl<T> Holder<Box<T>, T>`, R10) binds `T` from
+/// the operand under it, `Box<Int>`, and the output position `T` types the
+/// call with the same binding. The head's variable is its own: it is matched by
+/// structure against the operand, and its number never meets the caller's.
+#[test]
+fn an_impl_binder_is_read_off_the_operand_under_it() {
+    let mut interner = Interner::new();
+    let trait_name = interner.intern("Holder");
+    let holder = interner.alloc_trait(TraitData {
+        name: trait_name,
+        span: span(),
+    });
+    let boxed = alloc_ty(&mut interner, "Box");
+    let int = alloc_ty(&mut interner, "Int");
+    let int_ty = Ty::nominal(int, Vec::new());
+    let impl_id = interner.alloc_impl(ImplData {
+        trait_id: holder,
+        ty: boxed,
+        span: span(),
+    });
+    let head_t = TypeVarId(0);
+    let t_name = interner.intern("T");
+    let mut coherence = ProjectCoherenceTable::new();
+    coherence.insert_for_test(
+        holder,
+        &[boxed],
+        impl_id,
+        ImplHead {
+            args: vec![Ty::nominal(boxed, vec![Ty::Var(head_t)]), Ty::Var(head_t)],
+            binders: vec![crate::lift::GenericParam::ty(t_name, head_t, span())],
+        },
     );
-    assert_eq!(
-        candidate.ret, fahrenheit_ty,
-        "and it is the same binding the call is typed with"
+
+    // `trait Holder<C, T> { fn first(c: C) -> T }`, its variables numbered
+    // apart from the head's on purpose.
+    let (c, t) = (TypeVarId(7), TypeVarId(8));
+    let sig = TraitMethodSig {
+        name: interner.intern("first"),
+        name_span: span(),
+        params: vec![Ty::Var(c)],
+        ret: Ty::Var(t),
+        primary_var: Some(c),
+        type_param_vars: vec![c, t],
+        recv_param_span: span(),
+    };
+    let trait_methods = TraitMethodTable::default();
+    let bodies = ConstEvalBodies::new();
+    let ev = ConstEvalCtx {
+        coherence: &coherence,
+        trait_methods: &trait_methods,
+        interner: &interner,
+        bodies: &bodies,
+    };
+    let receiver = Ty::nominal(boxed, vec![int_ty.clone()]);
+    let candidate = build_candidate(
+        &receiver,
+        holder,
+        &sig,
+        std::slice::from_ref(&receiver),
+        &coherence,
+        &ev,
+        span(),
     );
+    assert_eq!(candidate.impl_id, Some(impl_id));
+    assert_eq!(candidate.impl_args, vec![int_ty.clone()], "T = Int");
+    assert_eq!(candidate.ret, int_ty, "and the call is typed with it");
 }

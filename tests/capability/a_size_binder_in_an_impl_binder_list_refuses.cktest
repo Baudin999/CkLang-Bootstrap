@@ -1,0 +1,27 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `impl<n: Size>` declares a size in a list that
+//         binds types only: E0768 at the binder.
+// CELL: a value binder in an impl's `<…>` list.
+//
+// Law:     Law 2, one way to bind a size: an impl binds `n` by naming it in its
+//          head (`impl Counter<List<Int, n>>`), which is where each call reads
+//          its value. The `<…>` list binds types, on an impl as on a `fn`
+//          (`const_generic_fn_call`).
+// Position: the binder `n: Size` of `impl<n: Size> Counter<List<Int, n>>`.
+
+mod Main
+
+trait Counter<C> {
+  fn count(c: C) -> usize
+}
+
+impl<n: Size> Counter<List<Int, n>> {
+  fn count(c: List<Int, n>) -> usize = c.value.len
+}
+
+fn main() -> Int = 42
+
+# capability
+
+typecheck: E0768
