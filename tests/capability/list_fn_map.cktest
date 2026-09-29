@@ -1,7 +1,7 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — LC9 names this exact function as the deliverable, and it names
-//         three walls at once.
+// STATUS: BROKEN — the library's `map`, stopped at the list pattern its helper
+//         recurses over.
 // CELL: `List::map` — every element through a function.
 //
 // Law:     the bound is preserved EXACTLY — `map` changes what is in each slot,
@@ -9,12 +9,12 @@
 // Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
 //          which is the only position a library function has.
 //
-// The first higher-order cell, and the one that names three walls at once: the
-// `Fn(A) -> B` type (docs/types.md:113) does not PARSE in parameter position;
-// the lambda argument type-checks and dies at codegen (LC8, docs/lowering.md:262,
-// unlanded); and the call cannot resolve `n`. docs/lowering.md LC9 names this
-// exact function as the deliverable: "`List::map`/`filter`/`len` become CkLang
-// stdlib fns using `for` + `CallIndirect` on the passed closure".
+// The first higher-order cell, and the one that names three walls at once. The
+// `Fn(Int) -> Int` spelling parses (`list_fn_type_spelling`) and the impl head
+// binds `n`; neither is a wall. The walls: the lambda is never lowered to HIR,
+// so it types as unknown and its body is not checked; `f(v)` calls an `Fn`
+// parameter nothing stamps; and `map_ints` recurses over `[v, ..rest]`, a list
+// pattern with no lowering arm, which is the stage this cell stops at.
 
 mod Main
 

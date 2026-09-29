@@ -13,10 +13,9 @@
 //
 // That next wall is lowering: `LowerError::UnsupportedMatch` — "list /
 // type-assert / nested payload patterns do not lower yet". This is the cell
-// that keeps the tail-narrowing question honest. Relaxing `list_rest_type`
-// moves `list_rest_binder_narrows_the_bound` off E0702 and lands it HERE; the
-// recursion-over-a-list idiom needs both the typing choice and the pattern
-// lowering, and this cell is the record of the second half.
+// that keeps the recursion-over-a-list idiom honest. The narrowing is the
+// ruling (R14, `redesign_lists.md`), so the recursion takes a bound-free
+// parameter, and what it still needs is the pattern lowering this cell pins.
 //
 // Note the ARM SEPARATOR: list-pattern arms need the comma. Without it the
 // parser reads `[v, ..rest]` as an index expression on the previous arm's

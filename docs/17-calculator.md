@@ -132,17 +132,17 @@ law, and Law 2 forbids it. It does not, because the stations are
 size-polymorphic:
 
 ```ck
-fn lex<n, m>(src: List<byte, n>, live: Int, into: List<Token, m>) -> Int
+fn lex(src: List<byte>, live: Int, into: List<Token>) -> Int
 ```
 
 ```
-prep:      Lex::lex(scratch, live, tokens)     //  n = ?,   m = ?
-compiled:  Lex::lex(source,  live, tokens)     //  n = 111, m = 16
+prep:      Lex::lex(scratch, live, tokens)     //  src.size = ?,   into.size = ?
+compiled:  Lex::lex(source,  live, tokens)     //  src.size = 111, into.size = 16
 ```
 
-And because a station's loop bound is its plex's own capacity — `while<n>` over a
-const-generic, never a literal written beside it — **the same source is
-unbounded in prep and bounded in the compiler.** The obligation comes from the
+And because a station's loop bound is its plex's own capacity — `while<src.size>`
+read off the parameter ([chapter 5](05-control.md)), never a literal written
+beside it — **the same source is unbounded in prep and bounded in the compiler.** The obligation comes from the
 instantiation, not from the code.
 
 This is the result worth keeping even if nothing else here survives.

@@ -347,7 +347,15 @@ pub(crate) const CELL_COUNT: usize = 581;
 // `list_index_below_zero` ran `xs[0 - 1]` to the length guard's 101. E0756
 // now reads the index through `known_int` and refuses it at check, so the cell
 // is WORKS at `typecheck: E0756`.
-pub(crate) const BROKEN_CELL_COUNT: usize = 74;
+//
+// The rest binder narrows, 2026-09-29: 74 -> 73. Ruling R14
+// (`redesign_lists.md`): a `[v, ..rest]` tail is `List<T, N - fixed>`, and
+// handing it to a `List<T, N>` parameter is E0702, because `rest.size` must
+// not claim a slot the pattern fixed (Law 4). No compiler change: the
+// outcome was always `typecheck: E0702`, and
+// `list_rest_binder_narrows_the_bound` moves from BROKEN to WORKS on the
+// ruling. CELL_COUNT holds.
+pub(crate) const BROKEN_CELL_COUNT: usize = 73;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

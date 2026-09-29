@@ -18,11 +18,10 @@
 // The bound is untouched, which is THE headline of the bound law: the tail of a
 // `List<T, n>` is a `List<T, n>`, not a smaller type, because the bound
 // describes the SLOTS and the slots did not change — only the window onto them.
-// Read against `list_rest_binder_narrows_the_bound`, which records the opposite
-// behaviour still present in the pattern binder: `match_list::list_rest_type`
-// decrements the size argument, so a `[v, ..rest]` tail comes back as
-// `List<T, n-1>` and E0702s on the way home. Same operation, two answers; this
-// one is the one that follows from `n` being a maximum.
+// Read against `list_rest_binder_narrows_the_bound`: a `[v, ..rest]` pattern
+// types its tail `List<T, n-1>` (R14, `redesign_lists.md`), because the
+// pattern fixed one element and `rest.size` must not claim that slot. `tail`
+// answers a bound-free `List`, which names no bound to narrow.
 
 mod Main
 

@@ -223,12 +223,11 @@ and **none of it is list-shaped any more**:
   `last`. They return `Option<Int>`; the list half of each already works.
 - **4. the cons pattern lowers** (`lower: UnsupportedMatch`,
   `list_cons_match_arm`) — `reverse`, `map`, `filter`, `zip`. Note this is the
-  DESTRUCTURING side; constructing is done. Per the span law the `rest` binder
-  should be a view — `position + stride`, `len - 1` — and today
-  `match_list::list_rest_type` instead decrements the type's size argument, so
-  the tail comes back `List<T, n-1>` and E0702s
-  (`list_rest_binder_narrows_the_bound`). `Sliceable::tail` already does the
-  right thing at run time; the pattern binder has not been taught it.
+  DESTRUCTURING side; constructing is done. The `rest` binder is a view at run
+  time, `position + stride` and `len - 1`, and its type is `List<T, n-1>`
+  (R14, `redesign_lists.md`), so a recursion takes a bound-free parameter;
+  handing the tail back to a `List<T, n>` parameter is E0702 and correct
+  (`list_rest_binder_narrows_the_bound`).
 - **5. the `let mut` local shape lowers** (`lower: MutLocalShape`) — `find`,
   `index_of`, `reduce`.
 - **6. static specialisation of a `Fn(..)`-typed parameter** — `map`, `filter`,

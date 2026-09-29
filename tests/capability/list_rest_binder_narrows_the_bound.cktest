@@ -1,32 +1,25 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — the narrowed tail cannot be handed back to its own parameter,
-//         which is why recursion over a list cannot be written today.
+// STATUS: WORKS — refusing is the law (R14, `redesign_lists.md`): `rest` is
+//         `List<T, N - fixed>`, and its `.size` must not lie.
 // CELL: the `[v, ..rest]` tail handed back to the SAME-bound parameter.
 //
 // Law:     `match_list::list_rest_type` binds `rest` at `List<T, N - fixed>`
-//          (`ck_types/src/match_list.rs:258` — the size argument decremented,
+//          (`ck_types/src/match_list.rs`, the size argument decremented,
 //          saturating at 0). The bound is part of type identity and generics
-//          are invariant (docs/types.md:127), so `List<Int, 3>` into a
-//          `List<Int, 4>` parameter is E0702.
+//          are invariant, so `List<Int, 3>` into a `List<Int, 4>` parameter is
+//          E0702.
 // Position: the ARGUMENT is a `..rest` binder; the PARAMETER carries the
 //          scrutinee's own bound.
 //
-// This one cell is why recursion over a list cannot be written today. Every
-// fold in every trapped algorithm app is this shape — `algorithms_BFS_trapped`
-// (`offer`, `drain`, `reachable`, `only_new`), and the same class in DFS,
-// Dijkstra, MergeSort, TopoSort and BST.
-//
-// It is a POLICY, not a soundness requirement, and the two halves of the law
-// disagree with each other. `list_bound_is_a_maximum` records the other half:
-// `N` is a ceiling, length is dynamic in `0..=N`, so a three-element tail is
-// an entirely well-typed `List<Int, 4>` — it simply does not saturate. The
-// narrowing buys precision nothing downstream consumes: layout is a buffer
-// word either way, and termination is the explicit `rec<N>` at the
-// declaration, never proved by showing the argument shrinks.
-//
-// `a_bare_rest_keeps_the_full_size_bound` (match_list.rs:519) already declines
-// to narrow when `fixed == 0`. Making that unconditional retires this cell.
+// This cell was BROKEN on the argument that the narrowing buys precision
+// nothing consumes, since `N` is a ceiling and a three-element tail is a
+// well-typed `List<Int, 4>`. The ruling goes the other way (Law 4): `rest.size`
+// is read by `.size` and by every signature that names it, so a `rest` typed at
+// `N` would carry a slot the span does not have. A recursion over a list takes
+// a bound-free parameter (`List<Int>`), which accepts the narrowed tail; that
+// shape type-checks and stops where every list pattern stops today
+// (`list_cons_match_arm`, `lower: UnsupportedMatch`).
 
 mod Main
 

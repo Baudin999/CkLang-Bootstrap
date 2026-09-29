@@ -69,12 +69,12 @@
 //     are genuinely new sequences.
 //
 // The remaining four are still recursive here, and for those the old paragraph's
-// point does survive: the right shape is iterative — one reservation, n stores,
-// docs/lowering.md LC9 — and it cannot be written, because there is no
-// slot-write spelling (`out[i] = v` is E0036; `with mut` takes an expression,
-// not an lvalue). They are written the wrong way because the right way is
-// unwritable, and that is the argument for landing a slot-write. The CONSUMERS
-// are loops and allocate nothing.
+// point does survive: the right shape is iterative — one reservation, n stores.
+// The slot write exists: `out[i] with mut v` on a `let mut` list overwrites
+// below `len` and appends at it (`list_element_store_at_the_length_appends`).
+// What the loop cannot do yet is start from an empty reservation: `[]` has no
+// element layout (`list_index_into_an_empty_literal`, `lower: ListLayout`).
+// The CONSUMERS are loops and allocate nothing.
 
 mod List
 
@@ -142,26 +142,23 @@ impl Sliceable<List<Int, n>> {
 
   // The one member of this trait that is not a view: reversal moves elements,
   // so it needs storage of its own. Delegated to a recursive helper for the
-  // reason given at the head of this file — there is no slot-write spelling,
-  // so the iterative form cannot be written at all.
+  // reason given at the head of this file: the iterative form's empty
+  // reservation does not lower yet.
   fn reverse(c: List<Int, n>) -> List<Int, n> = reverse_onto(c, []::<Int, n>)
 }
 
 // ── The producers, in the only spelling that can be expressed ───────────────
 //
-// Every function below builds a NEW collection, and CkLang has no way to say
-// that today. Both constructor spellings were measured: `[v, ..rest]` in
-// expression position is E0048 (no spread form), and a slot write `out[i] = v`
-// does not parse (E0036 — `with mut` takes an expression, not an lvalue). What
-// remains is `++`, which is unimplemented (E0728) but at least TYPE-checks, so
-// these read as intended CkLang instead of as a parse cascade.
+// Every function below builds a NEW collection. `[v, ..rest]` in expression
+// position is E0048 (no spread form). `++` is the `Concat` impl in Prelude.ck
+// and runs (`list_fn_concat`). The slot write is `out[i] with mut v`, and it
+// runs on a `let mut` list (`list_element_store_at_the_length_appends`).
 //
-// This is why they are recursive rather than `while<64>` loops. The iterative
-// form is the right one — one reservation, n stores, docs/lowering.md LC9 —
-// and the recursion reserves a fresh n-slot buffer per level, O(n²) frame in a
-// language that reserves for real. It is written this way because the right
-// way is unwritable, and that is precisely the argument for landing a
-// slot-write.
+// They are recursive rather than `while<64>` loops only because the loop's
+// empty `let mut out: List<Int, n> = []` does not lower
+// (`list_index_into_an_empty_literal`). The iterative form is the right one —
+// one reservation, n stores — and the recursion reserves a fresh n-slot buffer
+// per level, O(n²) frame in a language that reserves for real.
 
 fn rec<64> reverse_onto<n: Size>(xs: List<Int, n>, acc: List<Int, n>) -> List<Int, n> =
   match xs {

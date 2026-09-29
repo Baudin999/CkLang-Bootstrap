@@ -555,19 +555,33 @@ is no `Result`, no `Either`, no `Err<T>` wrapper anywhere in the language.
 Errors are *data*, returned in an `or`-union or raised. That is
 [chapter 8](08-errors.md).
 
-## Generic parameters, and const generics
+## Generic parameters, and sizes
 
-Type parameters go in `<…>`; a parameter may be a **type** or a compile-time
-**value**:
+Type parameters go in `<…>`. A type declaration may also take a compile-time
+**value**, its size:
 
 ```ck
-fn sum<n>(xs: List<Int, n>, count: Int) -> Int { … }
 newtype String<size: Size> = …
 ```
 
-A size parameter is a number the compiler knows, so `String<sa + sb>` and
-`explore::<n - 1>` are lawful spellings — const-generic arithmetic is part of
-the type language.
+A `fn` takes no size parameter in `<…>`. A bound in its signature comes from a
+parameter: an earlier parameter's `.size`, or a parameter whose type is `Size`
+([chapter 5](05-control.md)):
+
+```ck
+fn sum(xs: List<Int>, count: Int) -> Int { … }
+fn dot(a: List<Int>, b: List<Int, a.size>) -> Int
+fn zeros(count: Size) -> List<Int, count>
+```
+
+*(DELIVERED — fixtures `docs/examples/bare_list_param_takes_a_sized_list`,
+`size_of_an_earlier_param_bounds_a_later_one` and
+`size_param_bounds_the_return_type`.)* An impl head binds its size names, and a
+type in the head may add them: `impl Concat<List<Int, sa>, List<Int, sb>,
+List<Int, sa + sb>>` in `Prelude.ck` gives `xs ++ ys` its bound *(DELIVERED —
+capability cell `list_fn_concat`)*. Arithmetic over a parameter's bound in a
+`fn` signature, `List<Int, a.size + 1>`, is `E0742` *(DESIGNED — fixture
+`size_arithmetic_over_a_param_does_not_fold`)*.
 
 The **turbofish** `::<…>` is the universal explicit pin, in postfix position:
 
