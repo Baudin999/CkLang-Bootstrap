@@ -163,10 +163,6 @@ struct Lowering<'a> {
     /// only a MUTABLE binding may be aimed at. A plain `let` list local reads
     /// through the identical `Offset`, and is refused as a mutation target.
     mut_lists: std::collections::HashSet<LocalId>,
-    /// The body's root when it is a bare (non-`Block`) expression — a mock
-    /// `state { }` field initializer, whose root list literal stays the
-    /// transitional [`ExprKind::List`] (LC4's one list-desugar exception).
-    bare_root: Option<HirExprId>,
     /// The LC10 scope stack — one frame per lexical block, holding its
     /// registered `defer`s and installed `trap`s (`raise_lower`).
     scopes: Vec<raise_facts::RaiseScope>,
@@ -228,7 +224,7 @@ impl Lowering<'_> {
             hir::ExprKind::With { .. } => return self.lower_with_value(hid),
             // Lists + index-reads desugar in `list_lower` (LC4); only the
             // mock residue keeps the transitional nodes.
-            hir::ExprKind::List { .. } => return self.lower_list_expr(hid),
+            hir::ExprKind::List { .. } => return self.lower_list_value(hid),
             hir::ExprKind::Index { receiver, index } => {
                 return self.lower_index(hid, *receiver, *index);
             }

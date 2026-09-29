@@ -223,9 +223,7 @@ impl Lowering<'_> {
     /// Bind `let local = [ … ]`: materialize the list literal's buffer, bind
     /// the local to its `(position, len)` descriptor, and record the element
     /// shape on the local (the list twin of a record local, `record_lower`) so
-    /// a later `local[i]` desugars off it. The bare-root mock `state {}` list
-    /// keeps its transitional node, but that is a body root, never a `let`
-    /// initializer.
+    /// a later `local[i]` desugars off it.
     pub(super) fn lower_let_list_binder(
         &mut self,
         local: LocalId,

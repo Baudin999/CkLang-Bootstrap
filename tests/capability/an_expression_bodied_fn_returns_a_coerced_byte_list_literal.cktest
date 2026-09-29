@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `fn bytes() -> List<byte, 4> = [1, 2, 3, 4]::List<byte, 4>`, indexed
+//       in the caller.
+//
+// Law:     the literal is laid out at its checked element type, one byte per
+//          element, and the `=` body lowers it exactly as the block body of
+//          `a_coerced_byte_list_literal_returned_from_a_fn_reads_at_its_own_stride`
+//          does (`ck_lower`'s `lower_list_value`, one path).
+// Position: a coerced list literal as the whole body of an `=` fn.
+//
+// Twin of `an_expression_bodied_fn_returns_a_list_literal` at a 1-byte stride.
+// Before 2026-09-29 both died at `codegen: Backend` on the mock-region tier.
+//
+// Discriminates: 3 is the third element. A buffer laid out at the `Int`
+// stride and read at 1 byte answers 0, the high bytes of `1`.
+
+mod Main
+
+fn bytes() -> List<byte, 4> = [1, 2, 3, 4]::List<byte, 4>
+
+fn main() -> Int {
+  let xs = bytes();
+  (xs[2])::Int
+}
+
+# capability
+
+runs: 3

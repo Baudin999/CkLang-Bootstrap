@@ -309,11 +309,12 @@ pub enum ExprKind {
         field_name: Symbol,
     },
     /// A `[e, …]` list-literal construction (P2.4), elements in source order.
-    /// **Mock residue since LC4**: the pass desugars every list literal in a
-    /// block-rooted body to [`Alloc`](ExprKind::Alloc) + strided `Store`s;
-    /// this node survives only as a mock `state { }` field-initializer body's
-    /// bare root, which codegen's region init consumes whole (element count →
-    /// the header `len`, elements → the region buffer).
+    /// **Mock residue since LC4**: the pass desugars every list literal to
+    /// [`Alloc`](ExprKind::Alloc) + strided `Store`s, a body root included
+    /// (2026-09-29), and produces this node nowhere. Codegen's mock-region init
+    /// still consumes it whole (element count → the header `len`, elements →
+    /// the region buffer) for a mock `state { }` field initializer, which no
+    /// driver path lowers until the effect-mock wiring (#45) lands.
     List {
         /// The element initializers, in source order.
         elements: Vec<ExprId>,

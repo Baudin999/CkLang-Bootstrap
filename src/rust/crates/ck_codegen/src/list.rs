@@ -9,8 +9,10 @@
 //! untyped bodies:
 //!
 //! - [`emit_list_buffer`] — build a transitional list literal's element
-//!   buffer. Its one producer is the mock `state { }` field initializer (the
-//!   bare-root [`ExprKind::List`] the region init stores whole).
+//!   buffer, for the mock `state { }` field initializer's [`ExprKind::List`]
+//!   the region init stores whole. The lowering pass stopped producing that
+//!   node on 2026-09-29 (an expression-bodied fn's root list reached here and
+//!   died); the effect-mock wiring (#45) decides how an initializer arrives.
 //! - [`emit_index_values`] / [`emit_index_addr`] — read an element of a
 //!   region `List` field (`s.items[i]`, E3) through the region handle.
 //! - [`try_emit_region_record_field`] — project a field of a record element

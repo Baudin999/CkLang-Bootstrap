@@ -102,30 +102,18 @@ impl ListShape {
 }
 
 impl Lowering<'_> {
-    /// Lower a list-literal expression: desugar it ([`Self::lower_list_value`])
-    /// — except as a bare-root mock `state { }` field initializer, whose
-    /// transitional [`ExprKind::List`] node codegen's region init consumes
-    /// whole (the LC4 residue rule).
-    pub(super) fn lower_list_expr(&mut self, hid: HirExprId) -> Result<ExprId, LowerError> {
-        let hir = self.hir;
-        let node = hir.expr(hid);
-        let hir::ExprKind::List { elements } = &node.kind else {
-            return Err(LowerError::ListLayout(node.span));
-        };
-        if self.bare_root == Some(hid) {
-            let kind = ExprKind::List {
-                elements: self.lower_all(elements)?,
-            };
-            let id = self.builder.alloc(kind, node.span);
-            self.record_type(id, hid);
-            return Ok(id);
-        }
-        self.lower_list_value(hid)
-    }
-
     /// Lower a list literal in **value position**: build its buffer, then
     /// compose the `(position, len)` descriptor its `Types.ck` declaration
     /// spells — the buffer's base address and the number of elements written.
+    ///
+    /// Every list literal takes this path, a body root included. Until
+    /// 2026-09-29 a bare (non-`Block`) root kept the transitional
+    /// [`ExprKind::List`] node for the mock `state { }` field initializer, but
+    /// an expression-bodied `fn f() -> List<Int, 4> = [1, 2, 3, 4]` has a bare
+    /// root too, and it reached codegen's mock-region tier and died at
+    /// `codegen: Backend`. No driver path lowers a mock field initializer today
+    /// (`mock_states: &[]`, effect-mock wiring #45), so the exception served
+    /// only the fns it broke.
     ///
     /// The `len` is what makes the list a value rather than an address. Before
     /// it, `xs.value.len` had nowhere to read from, `len`/`is_empty` had nothing

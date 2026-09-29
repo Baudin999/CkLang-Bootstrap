@@ -133,9 +133,6 @@ pub fn lower_body_full(
 ) -> Result<floor_ir::Body, LowerError> {
     let root = hir.root();
     let root_span = hir.expr(root).span;
-    // A bare (non-`Block`) root is a mock `state { }` field initializer — the
-    // one surface whose list literal stays transitional (LC4, consumed whole).
-    let bare_root = (!matches!(hir.expr(root).kind, hir::ExprKind::Block { .. })).then_some(root);
     let cx = Lowering {
         hir,
         types,
@@ -165,7 +162,6 @@ pub fn lower_body_full(
         mut_locals: super::mut_lower::MutLocals::default(),
         list_locals: HashMap::new(),
         mut_lists: std::collections::HashSet::new(),
-        bare_root,
         scopes: Vec::new(),
         checked_call_ok: None,
         body_ty: types.types.get(&root).cloned(),

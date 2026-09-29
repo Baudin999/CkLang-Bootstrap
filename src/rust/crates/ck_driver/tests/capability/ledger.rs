@@ -138,7 +138,15 @@
 // `let_slot_refuses_an_int_into_a_float`, and one guard,
 // `let_slot_takes_an_int_literal_into_a_byte`. The `Bool` case is the renamed
 // BROKEN cell, see `BROKEN_CELL_COUNT`.
-pub(crate) const CELL_COUNT: usize = 522;
+//
+// An `=` fn body lowers its list literal, 2026-09-29: 522 -> 524.
+// `fn f() -> List<Int, 4> = [1, 2, 3, 4]` died at `codegen: Backend`: lowering
+// read every bare body root as a mock `state { }` initializer and kept its list
+// as the transitional node. That exception is gone. Two cells, both WORKS:
+// `an_expression_bodied_fn_returns_a_list_literal` and
+// `an_expression_bodied_fn_returns_a_coerced_byte_list_literal`. No BROKEN
+// cell pinned it; the defect lived only in a WORKS cell's prose. BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 524;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**

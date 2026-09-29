@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `fn ints() -> List<Int, 4> = [1, 2, 3, 4]`, indexed in the caller.
+//
+// Law:     an expression body and a block body are two spellings of one fn.
+//          A list literal lowers through one path wherever it stands
+//          (`ck_lower`'s `lower_list_value`): buffer, then the `(position,
+//          len)` descriptor, and the fn returns the descriptor.
+// Position: a list literal as the whole body of an `=` fn.
+//
+// Before 2026-09-29 this died at `codegen: Backend`. Lowering treated every
+// bare (non-`Block`) body root as a mock `state { }` field initializer and
+// kept its list literal as the transitional `ExprKind::List` node, which only
+// codegen's mock-region tier reads. `fn f() -> List<Int, 4> { [1, 2, 3, 4] }`
+// ran, because its root is a block. The exception is gone; no driver path
+// lowers a mock field initializer today.
+//
+// Discriminates: 3 is the third element; the old path refused at codegen.
+
+mod Main
+
+fn ints() -> List<Int, 4> = [1, 2, 3, 4]
+
+fn main() -> Int {
+  let xs = ints();
+  xs[2]
+}
+
+# capability
+
+runs: 3
