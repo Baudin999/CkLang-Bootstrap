@@ -133,9 +133,12 @@ Traits and impls over concrete types are delivered. So is the book's spelling
 of a size-polymorphic function, the bound-free parameter
 ([chapter 5](05-control.md)): a sized argument passes
 (`bare_list_param_takes_a_sized_list`), and a body that reads `.size` is
-stamped once per argument type (`size_field_of_a_bound_free_param`). What does
-not compile is `while<p.size>`, ruling 1. The bootstrap's older binder
-spelling checks and stops in codegen:
+stamped once per argument type (`size_field_of_a_bound_free_param`). A type
+bounded by an earlier parameter's `.size` or by a `Size` parameter is stamped
+once per call's bound (`size_of_an_earlier_param_bounds_a_later_one`,
+`size_param_bounds_the_return_type`). What does not compile is
+`while<p.size>`, ruling 1. The bootstrap's older binder spelling checks and
+stops in codegen:
 
 ```ck
 fn total<n: Size>(xs: List<Int, n>) -> Int { xs[0] }
@@ -184,10 +187,11 @@ ring is the shape waiting for it.
 
 ### `init` and the two roots
 
-`init` and `main` roots in `project.ck`, `List<T, ?>`, and a type bounded by
-an earlier parameter are all designed and none are implemented. See
-[chapters 2](02-programs.md), [5](05-control.md), [12](12-init.md) and
-[17](17-calculator.md).
+`init` and `main` roots in `project.ck` and `List<T, ?>` are designed and not
+implemented. See [chapters 2](02-programs.md), [12](12-init.md) and
+[17](17-calculator.md). A type bounded by an earlier parameter is delivered
+([chapter 5](05-control.md)); the manifest's `Project::measured.myfile` is
+not yet a bound a call can name.
 
 ### `heap<N>`, `List<T, ?>` and `effect Heap`
 

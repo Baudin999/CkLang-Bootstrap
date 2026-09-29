@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a bound-free parameter passed as both arguments of
+//       `head_of_second(a: List<Int>, b: List<Int, a.size>)`.
+//
+// Law:     Law 1. Inside `pass`, `xs` is `List<Int, xs.size>`: its bound is
+//          its caller's number, and the same number for both arguments, so
+//          `b`'s bound equals `a`'s (`docs/05-control.md`, "A type may name an
+//          earlier parameter", and ruling 3).
+// Position: the call `head_of_second(xs, xs)` inside the template `pass`.
+//
+// `pass` is stamped per argument type (it hands its bound-free parameter to a
+// template), once at `List<Int, 4>` and once at `List<Int, 8>`; each stamp
+// stamps `head_of_second` at that bound in turn.
+//
+// Discriminates: 49 is 42 + 7, one `b[0]` per stamp.
+
+mod Main
+
+fn head_of_second(a: List<Int>, b: List<Int, a.size>) -> Int = b[0]
+
+fn pass(xs: List<Int>) -> Int = head_of_second(xs, xs)
+
+fn main() -> Int {
+  let a: List<Int, 4> = [42, 2, 3, 4];
+  let b: List<Int, 8> = [7];
+  pass(a) + pass(b)
+}
+
+# capability
+
+runs: 49

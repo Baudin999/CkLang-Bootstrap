@@ -166,7 +166,7 @@ fn collect_significant_tokens<'a>(node: &SyntaxNode, src: &'a str, out: &mut Vec
 /// Whether `kind` is a trivia token (whitespace, newline, or any comment) —
 /// content that carries no signature meaning and is skipped when comparing
 /// header/impl signature shapes.
-const fn is_trivia(kind: SyntaxKind) -> bool {
+pub(crate) const fn is_trivia(kind: SyntaxKind) -> bool {
     matches!(
         kind,
         SyntaxKind::Whitespace

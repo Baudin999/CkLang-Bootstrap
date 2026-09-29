@@ -231,7 +231,23 @@
 // the check refuses nothing it should hold,
 // `datasize_literal_at_the_fold_type_edge` and
 // `date_literal_before_the_epoch_folds_negative`. BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 503;
+//
+// Bounds read off parameters, 2026-09-29: 503 -> 512. `docs/05-control.md`,
+// "A type may name an earlier parameter" and "A bound may be an argument": a
+// signature type may read `p.size` off an earlier parameter or name an earlier
+// `Size` parameter, and a fn that does is stamped per call. Nine cells land
+// with the fix, all WORKS: `a_size_parameter_bounds_a_later_parameter` (was
+// E0742), `a_size_parameter_bounds_the_return_type`,
+// `an_earlier_parameters_size_bounds_a_later_parameter` (was E0020),
+// `a_size_template_passes_its_parameter_on`,
+// `a_bound_template_passes_its_own_bound_to_a_projection`, and four refusals:
+// `a_bound_other_than_an_earlier_parameters_size_refuses` (E0702),
+// `a_run_time_size_argument_refuses` (E0767),
+// `a_size_parameter_the_signature_bounds_nothing_by_refuses` (E0767) and
+// `a_type_naming_a_later_parameter_refuses` (E0766). The BROKEN cell
+// `const_generic_fn_call` pins the old binder spelling, which this does not
+// extend, so BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 512;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**

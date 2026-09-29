@@ -1,0 +1,26 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a parameter type that reads a LATER parameter's bound.
+//
+// Law:     Law 1, and scope. A parameter binds its name for what comes after
+//          it: the later parameters, the return type and the body. `a` is
+//          declared before `b` exists (`docs/05-control.md`, "A type may name
+//          an earlier parameter").
+// Position: `b` in `a: List<Int, b.size>`.
+//
+// E0766, spanned on `b`, with the parameter it names as the secondary label.
+
+mod Main
+
+fn head_of_first(a: List<Int, b.size>, b: List<Int>) -> Int = a[0]
+
+fn main() -> Int {
+  let a: List<Int, 4> = [1, 2, 3, 4];
+  let b: List<Int, 4> = [42, 0, 0, 0];
+  head_of_first(a, b)
+}
+
+# capability
+
+typecheck: E0766

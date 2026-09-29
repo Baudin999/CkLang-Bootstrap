@@ -1,27 +1,28 @@
 # What to fix in reading_files
 
 Everything still wrong with this example, measured 2026-09-29 against `ckc`
-built at `b9f700d9`. `trap.md` holds the same facts with the peeling steps
+built at `b9f700d9`, and re-measured the same day on the commit that delivered
+chapter 5's bounds read off parameters, which closed row 2. `trap.md` holds the same facts with the peeling steps
 that found them; this page groups them by what would fix them.
 
 ## To compile and run
 
 The goal: `ckc check .` clean, `ckc build .` produces a binary, and the binary
 copies `myfile.md` to `copy.md`. Measured 2026-09-29 on the shape where `read`
-takes `bytes: Size` and answers `List<byte, bytes>` (chapter 5). No layer of
-that shape builds yet; `trap.md` has the peel.
+takes `bytes: Size` and answers `List<byte, bytes>` (chapter 5). That shape
+checks now; no layer of it builds yet. `trap.md` has the peel.
 
 | step | closes | fix lives in | evidence |
 |---|---|---|---|
 | 1 | row 1, `Project::` not in scope, in `Setup.ck` and as `read`'s argument | bootstrap: make the manifest a module code can name | probe `14` |
-| 2 | row 2, `List<byte, bytes>` refused | bootstrap: a `Size` parameter bounds a type | fixture `size_param_in_a_type_refuses` |
-| 3 | row 3, `from.size` reached through effect dispatch | bootstrap: stamp a template provider per call, not per operation. The type-stage half, `E0718`, closed on 2026-09-29 | `monomorphize: UnstampedTemplate` on the layer 4 copy; needs a capability cell first |
+| 2 | row 2, `List<byte, bytes>` refused | closed 2026-09-29: a `Size` parameter bounds a type, and `read` is stamped per call | fixture `size_param_bounds_the_return_type` |
+| 3 | row 3, `read` and `write` reached through effect dispatch | bootstrap: stamp a template provider per call, not per operation. The type-stage half closed on 2026-09-29 (`E0718` on `from.size`, `E0742` on `bytes`) | `monomorphize: UnstampedTemplate` on `read`, layer 4 copy; needs a capability cell first. The next stop |
 | 4 | row 4, `let myfile = File::read(…)` is `E0760` | bootstrap: resolve an operation's result type in the size walk. The example leaves it bare, as chapter 12 writes it; an annotation would state the bound twice | cell `a_stateful_provider_operation_dispatches_from_a_free_fn` |
 | 5 | row 5, a `List` answered by an effect operation does not lower | bootstrap codegen | measured; needs a capability cell first |
 | 6 | row 6, `Program.ck` never compiled | owner decision: the name stays by ruling today | `ck_load/src/program.rs:60` |
 | 7 | row 7, `main Program::start` ignored | bootstrap: honour the `main` root in `project.ck` | `build`: "no `actor` or `fn main` declared" |
 
-Steps 1, 2 and 4 get `check` clean; 3 and 5 get a binary. Every bootstrap step is Rust in this repo, and
+Steps 1 and 4 get `check` clean (2 is done); 3 and 5 get a binary. Every bootstrap step is Rust in this repo, and
 CLAUDE.md §2 reserves that for work `ckc.ck` needs.
 
 ## Reported by `ckc check` (1 error)
@@ -34,10 +35,10 @@ CLAUDE.md §2 reserves that for work `ckc.ck` needs.
 
 | # | where | error | gap |
 |---|---|---|---|
-| 2 | `File.ck:25`, `:43`, `FileSystem.ck:47`, `:54` | `E0742` ×4 | a `Size` parameter bounding a type |
-| 3 | `FileSystem.ck:72`, `:73` | `monomorphize: UnstampedTemplate` | `.size` on a bound-free parameter type-checks since chapter 5 ruling 3 landed (was `E0718` ×2); `write` is a template and dispatch has no argument type to stamp it with |
+| 2 | `File.ck:25`, `:43`, `FileSystem.ck:47`, `:54` | none since 2026-09-29, was `E0742` ×4 | a `Size` parameter bounding a type: delivered, chapter 5 |
+| 3 | `FileSystem.ck:47`, `:72`, `:73` | `monomorphize: UnstampedTemplate` | `read` bounds its result by `bytes` and `write` reads `from.size`, so both are templates stamped per call, and dispatch has no call to stamp them from. `read` is reported first |
 | 4 | `Program.ck:29` | `E0760` | an unannotated `let` bound to an operation's result |
-| 5 | `Program.ck:29` | codegen: unsupported | an effect operation answering a `List` |
+| 5 | `Program.ck:29` | codegen: unsupported | an effect operation answering a `List`; measured before row 3 covered `read`, now behind it |
 | 6 | `Program.ck` | none | the loader reserves the name for the instance manifest and never compiles it |
 | 7 | `project.ck` `init`, `main` | none | the bootstrap runs only `fn main`; `init` never runs and nothing compares the fence |
 
@@ -63,6 +64,13 @@ cell before anyone can decide whether it blocks `ckc.ck`.
 | 14 | after `read` fills `out` through a `Region`, nothing sets `out.value.len`, so the list claims to hold 0 bytes (read off the code, not measured) | a floor leaf or list operation that sets the length after a raw fill |
 
 ## Fixed
+
+- `List<byte, bytes>` in `read`'s signature was `E0742` ×4, in `File.ck` and
+  `FileSystem.ck`, and the message offered a `fn` size binder the book does
+  not have. Chapter 5's "A bound may be an argument" is delivered: the
+  signature checks, a call names the bound, and each distinct `bytes` stamps
+  its own `read`. Fixed 2026-09-29; a scratch copy with a local `record
+  Sizes` is `check` clean.
 
 - `read(path, into: List<byte>) -> Unit` filled a caller's list that was bound
   with plain `let`: a write the mutation surface did not show. It is now

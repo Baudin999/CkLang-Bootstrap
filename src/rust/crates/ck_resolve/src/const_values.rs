@@ -416,6 +416,9 @@ fn fold_value_expr(
             fold_arith(op, lhs, rhs)
         }
         (Some(inner), None, None) => fold_value_expr(inner, src, scope, interner, depth + 1),
+        // A projection `a.size` names a parameter's bound, which no `const`
+        // frame holds: it is never the const `a`.
+        (None, None, None) if ck_syntax::is_projection_atom(node) => None,
         (None, None, None) => fold_value_atom(node, src, scope, interner),
         _ => None,
     }

@@ -372,7 +372,7 @@ fn lower_provider_fn<'a>(
     // concrete type arguments (`stamp_origin`); a plain fn substitutes nothing.
     let sig = tables.signatures.fn_signature(orig);
     let stamp_args: Option<Vec<Ty>> = mono_table.stamp_origin(emit_id).map(|(_, a)| a.to_vec());
-    let (subst, mut params, ret) = stamp_signature(sig, stamp_args.as_deref());
+    let (subst, mut params, mut ret) = stamp_signature(sig, stamp_args.as_deref());
     // Ruling 3: a template never lowers as itself, and a bound stamp's
     // parameters are the argument types it was minted for.
     if stamp_args.is_none() && mono_table.is_bound_template(orig) {
@@ -381,14 +381,11 @@ fn lower_provider_fn<'a>(
             crate::compile::MonoError::UnstampedTemplate(name),
         ));
     }
-    let bounds = stamp_args
+    let bound = stamp_args
         .as_deref()
-        .map_or_else(Vec::new, |a| mono_table.stamp_bounds(orig, a, subst.len()));
-    for (i, ty) in &bounds {
-        if let Some(p) = params.get_mut(*i) {
-            *p = ty.clone();
-        }
-    }
+        .map(|a| mono_table.bound_stamp(orig, a, subst.len()))
+        .unwrap_or_default();
+    bound.settle_signature(&mut params, &mut ret);
     let hir = lower_body(body_node, resolved_body, &f.src, interner);
     let types = typecheck::fn_body_types(
         fn_decl,
@@ -402,7 +399,7 @@ fn lower_provider_fn<'a>(
     );
     // A stamp lowers the template body with its type args substituted (plan.md §5).
     let mut types = if stamp_args.is_some() {
-        crate::compile::mono::apply_bound_stamp(types.substituted(&subst), &hir, &bounds)
+        crate::compile::mono::apply_bound_stamp(types.substituted(&subst), &hir, &bound, &params)
     } else {
         types
     };

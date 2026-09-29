@@ -6,6 +6,9 @@
 //!   the turbofish.
 //! - [`TypeckResults::bound_stamped`] (`docs/05-control.md` ruling 3): a
 //!   bound-free parameter's type, supplied by the caller's argument.
+//! - [`TypeckResults::param_stamped`] (`docs/05-control.md`, "A bound may be
+//!   an argument"): each bound a signature reads off a parameter, supplied by
+//!   the call.
 //!
 //! Neither re-infers anything. The body is checked once against its template
 //! and each copy is a deterministic rewrite of those results.
@@ -14,7 +17,8 @@ use ck_hir::{Body, ExprKind, LocalId, Resolution};
 
 use crate::bound_free::value_arg;
 use crate::check::{GenericInst, ImplInst, TypeckResults};
-use crate::{BoundRead, Ty};
+use crate::param_bound::map_param_bounds;
+use crate::{BoundRead, ConstValue, ParamBound, Ty};
 
 impl TypeckResults {
     /// LC6 — a **substituted view** of these results: every recorded type
@@ -64,6 +68,7 @@ impl TypeckResults {
             bound_reads: self.bound_reads.clone(),
             param_locals: self.param_locals.clone(),
             bound_free_params: self.bound_free_params.clone(),
+            param_bound_args: self.param_bound_args.clone(),
         }
     }
 
@@ -102,6 +107,52 @@ impl TypeckResults {
                 && let Some(value) = bound_of(local).and_then(|ty| value_arg(ty, name))
             {
                 *read = BoundRead::Folded(value);
+            }
+        }
+        self
+    }
+
+    /// The view one stamp of a `fn` whose signature reads bounds off its
+    /// parameters lowers with: every [`ConstValue::Param`] in a recorded type
+    /// replaced by the value `value_of` gives it, each read of one
+    /// ([`BoundRead::Sig`]) settled to that number, and each value this body
+    /// passes on to another such call settled too, so the nested stamp is
+    /// keyed by a number. A bound `value_of` does not answer stays as it was,
+    /// and lowering refuses it rather than guess.
+    #[must_use]
+    pub fn param_stamped(
+        mut self,
+        value_of: &dyn Fn(&ParamBound) -> Option<ConstValue>,
+    ) -> TypeckResults {
+        let map = |t: &Ty| map_param_bounds(t, value_of);
+        for ty in self.types.values_mut().chain(self.locals.values_mut()) {
+            *ty = map(ty);
+        }
+        for inst in self.generic_insts.values_mut() {
+            inst.args = inst.args.iter().map(map).collect();
+        }
+        self.impl_insts = self
+            .impl_insts
+            .iter()
+            .map(|inst| ImplInst {
+                trait_id: inst.trait_id,
+                args: inst.args.iter().map(map).collect(),
+            })
+            .collect();
+        for read in self.bound_reads.values_mut() {
+            if let BoundRead::Sig(bound) = *read
+                && let Some(ConstValue::Int(v)) = value_of(&bound)
+            {
+                *read = BoundRead::Folded(v);
+            }
+        }
+        for supplied in self.param_bound_args.values_mut() {
+            for (_, value) in supplied.iter_mut() {
+                if let ConstValue::Param(bound) = value
+                    && let Some(settled) = value_of(bound)
+                {
+                    *value = settled;
+                }
             }
         }
         self

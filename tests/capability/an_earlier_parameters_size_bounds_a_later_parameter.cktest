@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `b: List<Int, a.size>`, a type that reads an earlier parameter's
+//       bound.
+//
+// Law:     Law 1. `a` leaves its bound off, so `a.size` is the caller's number;
+//          `b` must carry the same one (`docs/05-control.md`, "A type may name
+//          an earlier parameter").
+// Position: the parameter type `b: List<Int, a.size>`.
+//
+// `head_of_second` is stamped per argument type of `a`; the call passes
+// `List<Int, 4>`, so `b` is `List<Int, 4>` in the copy and the call checks.
+// Before 2026-09-29 the projection did not parse (E0020 at the `.`).
+//
+// Discriminates: 42 is `b[0]`; `a[0]` would be 1.
+
+mod Main
+
+fn head_of_second(a: List<Int>, b: List<Int, a.size>) -> Int = b[0]
+
+fn main() -> Int {
+  let a: List<Int, 4> = [1, 2, 3, 4];
+  let b: List<Int, 4> = [42, 0, 0, 0];
+  head_of_second(a, b)
+}
+
+# capability
+
+runs: 42

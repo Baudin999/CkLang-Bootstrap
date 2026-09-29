@@ -68,6 +68,7 @@ pub use decls::NOT_COMPOSED;
 mod fns;
 pub use fns::TrailCapacity;
 mod program;
+mod stamps;
 
 #[cfg(test)]
 mod tests;
@@ -219,9 +220,18 @@ fn loaded_sizes(loaded: &LoadedProject, app_root: &Path) -> Result<SizesOutcome,
     // owned `Ty`s / Floor IR, because the layout below takes the interner
     // immutably.
     let inputs = allocs::LowerInputs::new(&analysis, &tables, &mut interner);
+    let mut stamps = stamps::Stamps::new(&tables, &analysis.intrinsics);
     let mut plans: Vec<FilePlan<'_>> = app_module_files(loaded, app_root)
-        .filter_map(|f| plan_file(f, &analysis, (&inputs, &tables), &mut interner))
+        .filter_map(|f| plan_file(f, &analysis, (&inputs, &tables, &mut stamps), &mut interner))
         .collect();
+    plan_all_stamps(
+        loaded,
+        app_root,
+        &analysis,
+        (&inputs, &tables, &mut stamps),
+        &mut plans,
+        &mut interner,
+    );
     plans.sort_by(|a, b| a.path.cmp(&b.path));
     let list_id = super::sizing::list_type_id(&interner);
 
@@ -335,10 +345,10 @@ struct FilePlan<'a> {
 fn plan_file<'a>(
     f: &'a LoadedFile,
     analysis: &ClosureAnalysis,
-    ctx: (&allocs::LowerInputs, &Tables),
+    ctx: (&allocs::LowerInputs, &Tables, &mut stamps::Stamps),
     interner: &mut Interner,
 ) -> Option<FilePlan<'a>> {
-    let (inputs, tables) = ctx;
+    let (inputs, tables, stamps) = ctx;
     let module_id = f
         .module_name()
         .and_then(|m| analysis.linked.modules.module(interner.intern(m)))?;
@@ -358,8 +368,62 @@ fn plan_file<'a>(
         desugared: !f.expansions.blocks.is_empty(),
         registers_tick: program::registers_tick(&resolved, &analysis.intrinsics),
         decls: decls::plan(f, scope, interner, &tables.seat_consts),
-        fns: fns::plan(f, scope, &resolved, (inputs, &facts, tables), interner),
+        fns: fns::plan(
+            f,
+            scope,
+            &resolved,
+            (inputs, &facts, tables),
+            stamps,
+            interner,
+        ),
     })
+}
+
+/// Plan every bound stamp the planned bodies call ([`stamps`]), appending each
+/// to the file that declares its template, until no body mints a new one. The
+/// walk terminates because each template stamps at most `MAX_STAMPS_PER_TEMPLATE`
+/// copies; a stamp whose template is not an app module's is left unplanned,
+/// exactly as a call into the stdlib always was.
+fn plan_all_stamps(
+    loaded: &LoadedProject,
+    app_root: &Path,
+    analysis: &ClosureAnalysis,
+    ctx: (&allocs::LowerInputs, &Tables, &mut stamps::Stamps),
+    plans: &mut [FilePlan<'_>],
+    interner: &mut Interner,
+) {
+    let (inputs, tables, stamps) = ctx;
+    loop {
+        let pending = stamps.take_pending();
+        if pending.is_empty() {
+            return;
+        }
+        for f in app_module_files(loaded, app_root) {
+            let path = crate::load::display_path(&f.path);
+            let Some(plan) = plans.iter_mut().find(|p| p.path == path) else {
+                continue;
+            };
+            let Some(scope) = f
+                .module_name()
+                .and_then(|m| analysis.linked.modules.module(interner.intern(m)))
+                .and_then(|m| analysis.linked.modules.scope(m))
+            else {
+                continue;
+            };
+            let resolved = resolve_module_bodies(
+                &f.tree,
+                &f.src,
+                scope,
+                &analysis.linked.modules,
+                &analysis.effects,
+                interner,
+            );
+            let facts = allocs::FileFacts::new(&resolved, analysis, tables, interner);
+            let ctx = (inputs, &facts, tables);
+            let planned = fns::plan_stamps(f, scope, &resolved, ctx, (&pending, stamps), interner);
+            plan.fns.extend(planned);
+        }
+    }
 }
 
 /// What an actor-declaring page's positions actually point at.

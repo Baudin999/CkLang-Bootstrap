@@ -251,6 +251,8 @@ fn build_value_expr(
         }
         // A parenthesised sub-expression.
         [inner] => build_const_expr(inner, glyph_methods, src, interner),
+        // A projection `a.size` is a signature's, never an impl head's name.
+        [] if ck_syntax::is_projection_atom(node) => None,
         // An atom leaf.
         [] => match atom? {
             (SyntaxKind::Ident, text) => Some(ConstExpr::Param(interner.intern(text))),

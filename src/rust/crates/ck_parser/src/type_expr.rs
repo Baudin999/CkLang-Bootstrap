@@ -278,6 +278,10 @@ impl Parser {
             // A parenthesised value expression — `(` is never a type head, so
             // there is no ambiguity with a type slot.
             SyntaxKind::LParen => true,
+            // `a.size`: an earlier parameter's bound (chapter 5, "A type may
+            // name an earlier parameter"). `.` is never a type glyph, so this
+            // is no ambiguity either.
+            SyntaxKind::Ident if self.nth(1) == SyntaxKind::Dot => true,
             SyntaxKind::Ident | SyntaxKind::IntLit => self.is_value_infix_glyph(self.nth(1)),
             _ => false,
         }
@@ -329,7 +333,8 @@ impl Parser {
     }
 
     /// Parse one value-expression atom into the active frame: a bare `Ident`
-    /// (a value-parameter reference) or `IntLit` (a literal), or a parenthesised
+    /// (a value-parameter reference), a projection `Ident . Ident` (an earlier
+    /// parameter's bound), an `IntLit` (a literal), or a parenthesised
     /// sub-expression `( … )`. `depth` bounds parenthesis nesting; over the cap
     /// (16) emits **E0147**. A non-atom emits **E0019** so the checkpoint always
     /// wraps something.
@@ -343,7 +348,18 @@ impl Parser {
                 // `GenericValueExpr` child, not a bare token the walker must
                 // special-case.
                 self.builder.start_node(SyntaxKind::GenericValueExpr);
+                let ident = self.at(SyntaxKind::Ident);
                 self.bump();
+                // A projection `a.size` stays one atom, `Ident Dot Ident`, so
+                // `a.size + 1` nests it like any other operand.
+                if ident && self.at(SyntaxKind::Dot) {
+                    self.bump(); // `.`
+                    self.expect(
+                        SyntaxKind::Ident,
+                        "E0019",
+                        "expected a field name after `.`",
+                    );
+                }
                 self.builder.finish_node();
             }
             SyntaxKind::LParen => {

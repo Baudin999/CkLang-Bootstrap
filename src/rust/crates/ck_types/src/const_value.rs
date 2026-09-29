@@ -24,6 +24,8 @@ use ck_hir::{Symbol, TypeId};
 ///   inside a generic impl head's stored type arguments (`impl Concat<String<sa>,
 ///   String<sb>, String<sa + sb>>`). It names value parameters bound by the head
 ///   and is const-evaluated to an `Int` at each concrete instantiation.
+/// - [`Param`](ConstValue::Param) — a bound a `fn` signature reads off one of
+///   its own parameters ([`ParamBound`]). Stamping replaces it with an `Int`.
 ///
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum ConstValue {
@@ -37,6 +39,31 @@ pub enum ConstValue {
     /// A symbolic value expression — an impl-head value parameter or arithmetic
     /// over them (`sa`, `sa + sb`, `2 * n`). Never escapes to a resolved type.
     Sym(ConstExpr),
+    /// A bound read off an earlier parameter of the enclosing `fn` signature
+    /// (`docs/05-control.md`, "A type may name an earlier parameter" and "A
+    /// bound may be an argument"). The caller's argument supplies the number,
+    /// so it lives only inside a signature and the body checked against it;
+    /// each stamp substitutes an [`Int`](ConstValue::Int).
+    Param(ParamBound),
+}
+
+/// Which parameter a signature-bound value reads, and how.
+///
+/// `fn read(path: String<64>, bytes: Size) -> List<byte, bytes>` fills the
+/// result's `size` with `{ index: 1, name: bytes, field: None }`: the `Size`
+/// parameter itself. `fn dot(a: List<Int>, b: List<Int, a.size>)` fills `b`'s
+/// with `{ index: 0, name: a, field: Some(size) }`: the value parameter `size`
+/// of `a`'s type. The index is what a call site substitutes by; the names are
+/// what a diagnostic prints.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct ParamBound {
+    /// The parameter's position in the signature.
+    pub index: usize,
+    /// The parameter's name.
+    pub name: Symbol,
+    /// The value parameter read off the parameter's type (`size` in
+    /// `a.size`), or `None` for a `Size` parameter read as itself.
+    pub field: Option<Symbol>,
 }
 
 /// A **type-level value expression** in a generic impl head — the minimal

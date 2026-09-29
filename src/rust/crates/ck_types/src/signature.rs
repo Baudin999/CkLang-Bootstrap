@@ -81,9 +81,27 @@ pub struct FnSignature {
     /// body's inner call discharges against
     /// (`docs/impl/type-system/TY4-constraints-and-coherence.md#predicate-hypothesis-discharge--the-where-bound-carries-through-the-body`).
     pub predicates: Vec<crate::predicate::Predicate>,
+    /// One [`crate::GenericParamKind::Param`] binder per parameter, in order:
+    /// the scope a later parameter, the return type and the body read a bound
+    /// from (`docs/05-control.md`, "A type may name an earlier parameter").
+    pub param_binders: Vec<crate::lift::GenericParam>,
 }
 
 impl FnSignature {
+    /// Every bound the parameter and return types read off a parameter
+    /// ([`crate::ParamBound`]), sorted and deduplicated. Non-empty exactly
+    /// when the `fn` is a template stamped per call.
+    #[must_use]
+    pub fn named_bounds(&self) -> Vec<crate::ParamBound> {
+        let mut out = Vec::new();
+        for ty in self.params.iter().chain([&self.ret]) {
+            crate::param_bound::collect_param_bounds(ty, &mut out);
+        }
+        out.sort();
+        out.dedup();
+        out
+    }
+
     /// Just the [`TypeVarId`]s of `type_params`, in declaration order — the
     /// shape `Instantiation::new` reads. A **value** binder (`n: Size`) has no
     /// type variable and contributes nothing: it awaits a literal at
@@ -282,11 +300,25 @@ fn lift_fn_signature_for(
     ));
     table.next_var = next_var;
 
-    let params: Vec<Ty> = fn_decl
-        .params()
-        .map(|p| lift_type_ref(p.ty(), src, scope, interner, &binders))
-        .collect();
-    let ret = lift_type_ref(fn_decl.return_type(), src, scope, interner, &binders);
+    // A parameter is in scope for every parameter after it and for the return
+    // type, never for itself or an earlier one: the lift of parameter `i` sees
+    // the binders of `0..i`. `param_args` refuses a later name (E0766).
+    let mut param_binders: Vec<GenericParam> = Vec::new();
+    let mut params: Vec<Ty> = Vec::new();
+    for (index, p) in fn_decl.params().enumerate() {
+        let scope_here = [binders.as_slice(), &param_binders].concat();
+        params.push(lift_type_ref(p.ty(), src, scope, interner, &scope_here));
+        // A method's parameters bind nothing (`param_scope`, `in_methods`).
+        if let Some(name) = p.name()
+            && f.enclosing_impl.is_none()
+        {
+            let sym = interner.intern(name.text(src));
+            param_binders.push(GenericParam::param(sym, index, name.span));
+        }
+    }
+    let scope_after = [binders.as_slice(), &param_binders].concat();
+    let mut ret = lift_type_ref(fn_decl.return_type(), src, scope, interner, &scope_after);
+    crate::param_bound::settle_signature(&mut params, &mut ret);
     // TY4b: lift the `where`-clause predicates against the fn's own binders, so
     // each constrained side resolves to a canonical `Ty::Var`.
     let predicates =
@@ -298,6 +330,7 @@ fn lift_fn_signature_for(
             ret,
             type_params: binders,
             predicates,
+            param_binders,
         },
     );
 }

@@ -130,6 +130,10 @@ pub struct TypeckResults {
     /// (`List`'s `(| position, len |)`): the slot the frame holds, because
     /// the caller's plex holds the elements ([`Self::frame_slots`]).
     pub bound_free_params: HashMap<LocalId, Ty>,
+    /// Each call to a `fn` whose signature bounds a type by a parameter,
+    /// keyed by the callee: the value this call supplied for each bound
+    /// (`crate::param_bound`). A stamp's key reads it.
+    pub param_bound_args: HashMap<ExprId, Vec<(crate::ParamBound, crate::ConstValue)>>,
 }
 
 /// One `impl` head's closed instantiation at a resolved method call — the impl
@@ -236,6 +240,9 @@ pub fn check_fn_body(
     let return_type_span = fn_decl
         .return_type()
         .map_or(fn_decl_name_span(fn_decl), |t| t.node().span);
+    // The body sees the signature's parameters as well as its `<…>` binders:
+    // `let out: List<Int, count> = [];` names the parameter `count`.
+    let generics = [signature.type_params.as_slice(), &signature.param_binders].concat();
     let mut cx = Walker::new(
         body,
         fn_decl.body(),
@@ -248,7 +255,7 @@ pub fn check_fn_body(
         payload_types,
         seat_types,
         scope,
-        &signature.type_params,
+        &generics,
         &signature.predicates,
         signature.ret.clone(),
         return_type_span,
@@ -256,6 +263,7 @@ pub fn check_fn_body(
         interner,
         diagnostics,
     );
+    cx.named_bounds = signature.named_bounds();
     cx.seed_parameters(fn_decl, signature);
     let root = body.root();
     cx.check(root, &signature.ret, return_type_span);
@@ -330,6 +338,10 @@ pub(crate) struct Walker<'a> {
     /// signature `Var`s; incremented through [`Instantiation::new`] at every
     /// generic call site.
     pub(crate) next_var: u32,
+    /// The bounds the enclosing signature reads off its own parameters: the
+    /// values a stamp of this `fn` fixes, so the body may pass them on as
+    /// known (`crate::param_bound`).
+    pub(crate) named_bounds: Vec<crate::ParamBound>,
 }
 
 impl<'a> Walker<'a> {
@@ -386,6 +398,7 @@ impl<'a> Walker<'a> {
             interner,
             callee_def_spans: HashMap::new(),
             next_var,
+            named_bounds: Vec::new(),
         }
     }
 }
@@ -756,6 +769,13 @@ impl Walker<'_> {
             return *ret;
         }
         let secondary = self.callee_secondary_span(callee);
+        if params
+            .iter()
+            .chain([&*ret])
+            .any(crate::param_bound::names_a_param_bound)
+        {
+            return self.synth_param_bound_call(callee, args, (&params, &ret), secondary);
+        }
         crate::method_call::check_arg_assignability(self, args, &params, secondary);
         *ret
     }

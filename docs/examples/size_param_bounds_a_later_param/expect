@@ -1,0 +1,3 @@
+# ch.5 — DELIVERED: a Size parameter bounds a later parameter's type; the call names the bound.
+check clean
+outcome runs: 7

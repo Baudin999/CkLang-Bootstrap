@@ -1,0 +1,37 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a template bounded by a `Size` parameter passes that parameter to
+//       another.
+//
+// Law:     Law 1. Inside each stamp of `wrap`, `n` is the number the stamp
+//          was minted for, so `zeros(n)` names a bound the compiler has
+//          (`docs/05-control.md`, "A bound may be an argument").
+// Position: the argument `n` at `zeros(n)`, inside `wrap`.
+//
+// `wrap [stamp: 8]` settles the value `zeros(n)` supplies to 8, and that
+// stamp's own call mints `zeros [stamp: 8]`. The check types the call's
+// result as `List<Int, n>` in `wrap`'s terms, which is `wrap`'s declared
+// return. A `fn` whose signature bounds no type by `n` does not get this:
+// there `n` is a run-time value and the call is E0767.
+//
+// Discriminates: 8 comes through two stamps. An unsettled bound would stop
+// at stamping (`monomorphize: UnsettledBound`) or in codegen.
+
+mod Main
+
+fn zeros(count: Size) -> List<Int, count> {
+  let out: List<Int, count> = [];
+  out
+}
+
+fn wrap(n: Size) -> List<Int, n> = zeros(n)
+
+fn main() -> Int {
+  let xs = wrap((8)::Size);
+  (xs.size)::Int
+}
+
+# capability
+
+runs: 8

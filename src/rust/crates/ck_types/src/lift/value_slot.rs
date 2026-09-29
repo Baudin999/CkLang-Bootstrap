@@ -15,7 +15,7 @@ use crate::lift::{
     GenericParamMap, first_node_of_kind, lift_required_type_ref, parse_int_literal,
     resolve_named_type, type_path_segments,
 };
-use crate::{ConstValue, Ty};
+use crate::{ConstValue, ParamBound, Ty};
 
 /// Lift a [`GenericArgs`](SyntaxKind::GenericArgs) list into the `args` of a
 /// nominal, in source order. Each slot is one of:
@@ -64,7 +64,13 @@ pub(crate) fn lift_generic_args(
                 // one filled by a module `const` name (`List<byte, WINDOW>`) is
                 // that const's folded number (`value_slot_const`). Both look
                 // like a type expression to the parser and are neither.
-                if let Some(tag) =
+                // A parameter of the enclosing signature comes first: it is
+                // the innermost scope, so it shadows a like-named `const`.
+                if let Some(bound) =
+                    value_slot_param(n.as_ref(), params.get(slot), src, scope, interner, generics)
+                {
+                    args.push(bound);
+                } else if let Some(tag) =
                     value_slot_tag(n.as_ref(), params.get(slot), src, scope, interner)
                 {
                     args.push(tag);
@@ -346,4 +352,68 @@ pub(crate) fn value_slot_expr(
         ty: Box::new(ty),
         value: ConstValue::Int(value),
     })
+}
+
+/// The [`Ty::Value`] for a value slot that names a **parameter of the
+/// enclosing signature** (`docs/05-control.md`, "A type may name an earlier
+/// parameter" and "A bound may be an argument"): `bytes` in `List<byte,
+/// bytes>` when `bytes: Size` is a parameter, or `a.size` when `a` is. The
+/// value is [`ConstValue::Param`]: the caller's argument supplies the number,
+/// and a stamp substitutes it.
+///
+/// `None` unless `param` is a value parameter and `node` is a lone name or a
+/// projection whose head is a [`crate::GenericParamKind::Param`] binder in
+/// `generics`. Whether that parameter may bound the slot (it is `Size`, it is
+/// earlier, its type has that value parameter) is [`crate::param_args`]'s
+/// question: the lift only reads what the source names.
+pub(crate) fn value_slot_param(
+    node: &SyntaxNode,
+    param: Option<&GenericParamDecl>,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+    generics: GenericParamMap<'_>,
+) -> Option<Ty> {
+    let Some(GenericParamDecl {
+        kind: ParamKind::Value { .. },
+        ..
+    }) = param
+    else {
+        return None;
+    };
+    let (head, field) = match ck_syntax::value_slot_projection(node) {
+        Some((p, f)) => (
+            &src[p.start.to_usize()..p.end.to_usize()],
+            Some(&src[f.start.to_usize()..f.end.to_usize()]),
+        ),
+        None => (lone_name(node, src)?, None),
+    };
+    let name = interner.intern(head);
+    let index = generics
+        .iter()
+        .rev()
+        .find(|b| b.name == name)
+        .and_then(crate::GenericParam::param_index)?;
+    let field = field.map(|f| interner.intern(f));
+    let (slot, ty) = value_param_binding(param, scope, interner);
+    Some(Ty::Value {
+        name: slot,
+        ty: Box::new(ty),
+        value: ConstValue::Param(ParamBound { index, name, field }),
+    })
+}
+
+/// The one name a value slot spells as a bare `TypeExpr` (`bytes`), or `None`
+/// for a path, a generic application or any other node.
+fn lone_name<'a>(node: &'a SyntaxNode, src: &'a str) -> Option<&'a str> {
+    if node.kind != SyntaxKind::TypeExpr
+        || first_node_of_kind(node, SyntaxKind::GenericArgs).is_some()
+    {
+        return None;
+    }
+    let path = first_node_of_kind(node, SyntaxKind::TypePath)?;
+    match type_path_segments(path, src).as_slice() {
+        [name] => Some(name),
+        _ => None,
+    }
 }

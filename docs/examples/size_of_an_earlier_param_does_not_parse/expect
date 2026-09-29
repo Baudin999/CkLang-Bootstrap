@@ -1,2 +1,0 @@
-# ch.5 — DESIGNED: a type naming an earlier parameter's .size does not parse. This fixture FAILS when the gap closes.
-check E0020

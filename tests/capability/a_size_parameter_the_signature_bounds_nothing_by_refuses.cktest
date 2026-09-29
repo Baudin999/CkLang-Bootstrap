@@ -1,0 +1,27 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a body type bounded by a `Size` parameter the signature bounds no
+//       type by.
+//
+// Law:     Law 1. Only a signature that bounds a type by `n` makes the `fn` a
+//          template stamped per value of `n` (`docs/05-control.md`, "A bound
+//          may be an argument"). `f`'s signature does not, so there is one
+//          copy of `f` and `n` is known only when it runs: a capacity learned
+//          at run time.
+// Position: `n` in the body's `let xs: List<Int, n>`.
+//
+// E0767, the same fact as a run-time `Size` argument, spanned on the name.
+
+mod Main
+
+fn f(n: Size) -> Int {
+  let xs: List<Int, n> = [];
+  0
+}
+
+fn main() -> Int = f(3::Size)
+
+# capability
+
+typecheck: E0767

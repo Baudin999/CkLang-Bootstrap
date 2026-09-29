@@ -45,6 +45,8 @@ mod if_expr;
 pub use if_expr::IfExpr;
 mod tuple;
 pub use tuple::TupleExpr;
+mod value_projection;
+pub use value_projection::{is_projection_atom, value_slot_projection};
 mod with_expr;
 pub use with_expr::{WithExpr, WithMutExpr};
 mod loops;

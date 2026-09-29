@@ -293,13 +293,49 @@ the parameter itself when its type is `Size`. There are no size binders on a
 `fn`. A type declaration keeps its size parameter, because
 `newtype List<T, size: Size>` is where `.size` comes from.
 
-> **DESIGNED:** neither form is delivered. `b: List<Int, a.size>` does not
-> parse, `E0020` (`size_of_an_earlier_param_does_not_parse`). A `Size`
-> parameter in a type is `E0742` (`size_param_in_a_type_refuses`), and the
-> diagnostic still offers the binder the book no longer has. The bootstrap's
-> own spelling is the binder, `fn total<n: Size>(xs: List<Int, n>)`: it checks
-> and stops at `codegen: Unsupported` (cell `const_generic_fn_call`), and a
-> binder read in the body is `E0301` (`while_bound_names_a_size_binder`).
+**DELIVERED.** Both forms compile and run.
+
+- A type names an earlier parameter's `.size`
+  (`size_of_an_earlier_param_bounds_a_later_one`, cell
+  `an_earlier_parameters_size_bounds_a_later_parameter`). A `b` whose bound
+  is not `a`'s is `E0702` at the call
+  (`size_of_an_earlier_param_refuses_another_bound`, cell
+  `a_bound_other_than_an_earlier_parameters_size_refuses`).
+- A `Size` parameter bounds a later parameter
+  (`size_param_bounds_a_later_param`, cell
+  `a_size_parameter_bounds_a_later_parameter`) and the return type
+  (`size_param_bounds_the_return_type`, cell
+  `a_size_parameter_bounds_the_return_type`). The call's result is typed at
+  the bound the call names, so `let xs = zeros((8)::Size);` needs no
+  annotation.
+- A run-time value as that argument is `E0767`
+  (`size_argument_known_at_run_time_refuses`, cell
+  `a_run_time_size_argument_refuses`). The argument is written `(8)::Size`,
+  not `8`: nothing widens by itself ([chapter 3](03-types.md)).
+- A type that names a later parameter, or the parameter it types, is `E0766`
+  (cell `a_type_naming_a_later_parameter_refuses`).
+- Inside a stamp the `Size` parameter is its number, so a template may pass it
+  on to another (cell `a_size_template_passes_its_parameter_on`). A `fn` whose
+  signature bounds no type by it gets one copy, and there a type naming it is
+  `E0767` (cell `a_size_parameter_the_signature_bounds_nothing_by_refuses`).
+- `ckc sizes` prices each stamp on its own row, `fn zeros [stamp: 8]`, so a
+  program that calls a template has a bounded footprint and `ckc check`
+  answers clean.
+
+> **DESIGNED:** arithmetic over a parameter's bound (`List<Int, a.size + 1>`)
+> parses and is `E0742` (`size_arithmetic_over_a_param_does_not_fold`).
+> `Project::measured.myfile` as the argument is not yet a number the compiler
+> has: a `const` record's field does not fold, so a local
+> `const measured: Sizes` read as `measured.n` is `E0767`
+> (`size_argument_from_a_const_record_field_does_not_fold`, and
+> [chapter 12](12-init.md) for `Project::`). A method's signature, in an
+> `impl` or a `trait`, cannot read a bound off its parameters: the method-call
+> path does not stamp per call, so the type keeps its `E0742`
+> (`size_param_in_a_method_signature_refuses`). The bootstrap's older binder
+> spelling, `fn total<n: Size>(xs: List<Int, n>)`, still checks and stops at
+> `codegen: Unsupported` (cell `const_generic_fn_call`), and a binder read in
+> the body is `E0301` (`while_bound_names_a_size_binder`). It was not
+> extended.
 
 ### `for`
 

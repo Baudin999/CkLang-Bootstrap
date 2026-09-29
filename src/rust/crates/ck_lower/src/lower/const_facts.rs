@@ -70,7 +70,8 @@ impl Lowering<'_> {
     /// the number is a fact of the receiver's TYPE, so the receiver is never
     /// evaluated and no word of it is read.
     ///
-    /// A read off a bound-free parameter that no stamp settled has no number.
+    /// A read off a bound-free parameter, or off a type whose bound a signature
+    /// reads off a parameter, that no stamp settled has no number.
     /// It stays a spanned `Unsupported` node, the pass's honest placeholder:
     /// codegen refuses it, and a size walk sees an immediate that allocates
     /// nothing, which is what every stamp of it is. The emit paths never hand
@@ -88,7 +89,9 @@ impl Lowering<'_> {
                 }),
                 Err(_) => ExprKind::Unsupported,
             },
-            ck_types::BoundRead::Param { .. } => ExprKind::Unsupported,
+            ck_types::BoundRead::Param { .. } | ck_types::BoundRead::Sig(_) => {
+                ExprKind::Unsupported
+            }
         };
         let id = self.builder.alloc(kind, span);
         self.record_type(id, hid);

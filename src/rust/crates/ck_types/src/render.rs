@@ -64,7 +64,9 @@ fn write_const_expr(
 /// Render one value argument by its form: a literal (`12`), a concrete tag as
 /// its variant's name (`Money<USD>` shows `Currency::USD`), or a symbolic size
 /// expression as its tree (`String<sa + sb>` — user-facing only in an impl-head
-/// diagnostic; every resolved type carries the `Int` form).
+/// diagnostic; every resolved type carries the `Int` form), or a bound a
+/// signature reads off a parameter as the signature spells it (`bytes`,
+/// `a.size`).
 fn write_const_value(
     value: &ConstValue,
     interner: &Interner,
@@ -74,6 +76,14 @@ fn write_const_value(
         ConstValue::Int(n) => write!(f, "{n}"),
         ConstValue::Tag(tid) => f.write_str(interner.resolve(interner.type_data(*tid).name)),
         ConstValue::Sym(expr) => write_const_expr(expr, interner, f),
+        // As the signature spells it: `bytes`, `a.size`.
+        ConstValue::Param(p) => {
+            f.write_str(interner.resolve(p.name))?;
+            match p.field {
+                Some(field) => write!(f, ".{}", interner.resolve(field)),
+                None => Ok(()),
+            }
+        }
     }
 }
 

@@ -1,0 +1,2 @@
+# ch.5 — DELIVERED: `b: List<Int, a.size>` refuses a `b` whose bound is not `a`'s, at compile time.
+check E0702

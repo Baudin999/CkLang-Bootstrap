@@ -450,3 +450,21 @@ fn fn_tree_is_byte_complete() {
     let covered = covered_bytes(&out.tree);
     assert_eq!(covered, src.len());
 }
+
+/// `docs/05-control.md`, "A type may name an earlier parameter": `a.size` in a
+/// value slot is one `GenericValueExpr` atom, `Ident Dot Ident`, and nests
+/// under arithmetic like any operand. It used to stop at the `.` with E0020.
+#[test]
+fn an_earlier_parameters_size_parses_in_a_value_slot() {
+    let src = "mod M\nfn f(a: List<Int>, b: List<Int, a.size + 1>) -> List<Int, a.size> {}\n";
+    let out = parse_str(src);
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
+    let ret = find_first(&out.tree, SyntaxKind::ReturnType).expect("ReturnType");
+    let atom = find_first(ret, SyntaxKind::GenericValueExpr).expect("projection atom");
+    assert!(ck_syntax::value_slot_projection(atom).is_some());
+    assert_eq!(covered_bytes(&out.tree), src.len());
+}

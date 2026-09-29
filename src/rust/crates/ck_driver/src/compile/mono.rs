@@ -25,7 +25,7 @@
 use ck_codegen::IntrinsicTargets;
 use ck_hir::{ExprKind, FnData, FnId, FnKind, Interner, ItemRef, Resolution};
 use ck_lower::{GenericStamps, MethodImpls};
-use ck_types::{Ty, TypeckResults, bound_free_slots};
+use ck_types::{ConstValue, ParamBound, Ty, TypeckResults, bound_free_slots};
 
 use super::{CompileError, Tables};
 
@@ -61,10 +61,15 @@ pub enum MonoError {
     /// argument carries no bound to stamp it with: a bound-free value that is
     /// not the calling template's own parameter. Carries the argument's span.
     BoundFreeArgument(ck_span::Span),
-    /// A bound template reached as itself, on a path that has no argument
-    /// type to stamp it with: an effect operation's provider, which dispatch
-    /// binds per operation rather than per call. Carries the template's name.
+    /// A bound template reached as itself, on a path that has no call to
+    /// stamp it from: an effect operation's provider, which dispatch binds per
+    /// operation rather than per call. Carries the template's name.
     UnstampedTemplate(String),
+    /// A call to a template whose signature bounds a type by a `Size`
+    /// parameter, reached with no number for it: the checker refused the
+    /// argument (`E0767`), so this is a driver path that ran past a refusal.
+    /// Carries the call's span.
+    UnsettledBound(ck_span::Span),
 }
 
 impl MonoError {
@@ -80,6 +85,7 @@ impl MonoError {
             Self::StampCap(..) => "StampCap",
             Self::BoundFreeArgument(_) => "BoundFreeArgument",
             Self::UnstampedTemplate(_) => "UnstampedTemplate",
+            Self::UnsettledBound(_) => "UnsettledBound",
         }
     }
 }
@@ -114,9 +120,15 @@ impl std::fmt::Display for MonoError {
             ),
             Self::UnstampedTemplate(name) => write!(
                 f,
-                "ckc: `{name}` reads a bound-free parameter's bound, so it is stamped once \
-                 per argument type, and this path reached it with no argument type to stamp \
-                 it with (an effect operation's provider is bound per operation, not per call)"
+                "ckc: `{name}` is a bound template, stamped once per call from the bounds its \
+                 arguments carry, and this path reached it with no call to stamp it from (an \
+                 effect operation's provider is bound per operation, not per call)"
+            ),
+            Self::UnsettledBound(span) => write!(
+                f,
+                "ckc: monomorphization failed: the call at {span:?} supplies no number for a \
+                 `Size` parameter its callee bounds a type by (a bound is a number the \
+                 compiler has, never a run-time value)"
             ),
             Self::BoundFreeArgument(span) => write!(
                 f,
@@ -365,22 +377,36 @@ impl MonoTable {
         self.templates.contains_key(&fn_id)
     }
 
-    /// A stamp's bound-free parameters, each paired with the argument type the
-    /// stamp was minted for: the tail of `args` after the `n_type_params`
-    /// turbofish pins, in parameter order. Empty unless `orig` is a template.
-    pub(crate) fn stamp_bounds(
-        &self,
-        orig: FnId,
-        args: &[Ty],
-        n_type_params: usize,
-    ) -> Vec<(usize, Ty)> {
-        self.templates.get(&orig).map_or_else(Vec::new, |params| {
-            params
-                .iter()
-                .copied()
-                .zip(args.iter().skip(n_type_params).cloned())
-                .collect()
-        })
+    /// What one stamp fixes, read back off its key: each bound-free parameter
+    /// paired with the argument type the stamp was minted for, and each
+    /// `Size` parameter the signature names paired with its value. The key is
+    /// `args` after the `n_type_params` turbofish pins, in that order. Empty
+    /// unless `orig` is a template.
+    pub(crate) fn bound_stamp(&self, orig: FnId, args: &[Ty], n_type_params: usize) -> BoundStamp {
+        let Some(key) = self.templates.get(&orig) else {
+            return BoundStamp::default();
+        };
+        let mut rest = args.iter().skip(n_type_params);
+        let bounds = key
+            .bound_free
+            .iter()
+            .copied()
+            .zip(rest.by_ref().take(key.bound_free.len()).cloned())
+            .collect();
+        let sizes = key
+            .sizes
+            .iter()
+            .copied()
+            .zip(rest)
+            .filter_map(|(b, t)| match t {
+                Ty::Value {
+                    value: ConstValue::Int(v),
+                    ..
+                } => Some((b, *v)),
+                _ => None,
+            })
+            .collect();
+        BoundStamp { bounds, sizes }
     }
 
     /// The bound half of a call's stamp key: the argument type at each of the
@@ -393,15 +419,16 @@ impl MonoTable {
     fn bound_args(
         &self,
         target: FnId,
+        callee: ck_hir::ExprId,
         args: &[ck_hir::ExprId],
         cx: (&ck_hir::Body, &TypeckResults, &Interner),
     ) -> Result<Option<Vec<Ty>>, CompileError> {
         let (hir, types, interner) = cx;
-        let Some(params) = self.templates.get(&target) else {
+        let Some(key) = self.templates.get(&target) else {
             return Ok(None);
         };
-        let mut out = Vec::with_capacity(params.len());
-        for &i in params {
+        let mut out = Vec::with_capacity(key.bound_free.len() + key.sizes.len());
+        for &i in &key.bound_free {
             let Some(&arg) = args.get(i) else {
                 return Ok(None);
             };
@@ -416,7 +443,57 @@ impl MonoTable {
                 }
             }
         }
+        // Each `Size` bound the call supplied, settled to a number by the
+        // caller's own stamp when the caller passed its parameter on.
+        let supplied = types
+            .param_bound_args
+            .get(&callee)
+            .map_or(&[][..], Vec::as_slice);
+        for bound in &key.sizes {
+            match supplied.iter().find(|(b, _)| b == bound) {
+                Some((_, value @ ConstValue::Int(_))) => out.push(Ty::Value {
+                    name: bound.name,
+                    ty: Box::new(Ty::Unit),
+                    value: value.clone(),
+                }),
+                _ => {
+                    return Err(CompileError::Monomorphize(MonoError::UnsettledBound(
+                        hir.expr(callee).span,
+                    )));
+                }
+            }
+        }
         Ok(Some(out))
+    }
+
+    /// The checked results one stamp of `orig` at `args` lowers with: the
+    /// template's `types` with its turbofish pins substituted and its bounds
+    /// settled ([`apply_bound_stamp`] over the stamp's settled signature). The
+    /// ONE rewrite the emit path and the size query both run.
+    pub(crate) fn stamped_results(
+        &self,
+        tables: &Tables,
+        (orig, args): (FnId, &[Ty]),
+        types: TypeckResults,
+        hir: &ck_hir::Body,
+    ) -> TypeckResults {
+        let Some(sig) = tables.signatures.fn_signature(orig) else {
+            return types;
+        };
+        let subst: Vec<(ck_types::TypeVarId, Ty)> = sig
+            .type_param_vars()
+            .into_iter()
+            .zip(args.iter().cloned())
+            .collect();
+        let bound = self.bound_stamp(orig, args, subst.len());
+        let mut params: Vec<Ty> = sig
+            .params
+            .iter()
+            .map(|p| ck_types::substitute_ty(p, &subst))
+            .collect();
+        let mut ret = ck_types::substitute_ty(&sig.ret, &subst);
+        bound.settle_signature(&mut params, &mut ret);
+        apply_bound_stamp(types.substituted(&subst), hir, &bound, &params)
     }
 
     /// The stamp already minted for `(orig, args)`, if any.
@@ -539,7 +616,7 @@ fn stamp_key(
         (None, ExprKind::Ref(Resolution::Item(ItemRef::Fn(id)))) => *id,
         (None, _) => return Ok(None),
     };
-    let bounds = table.bound_args(target, args, cx)?;
+    let bounds = table.bound_args(target, callee, args, cx)?;
     Ok(match (generic, bounds) {
         (None, None) => None,
         (generic, bounds) => {
@@ -598,19 +675,64 @@ fn mint_stamp(
     Ok(stamped)
 }
 
-/// Ruling 3 (`docs/05-control.md`): the checked results one stamped copy
-/// lowers with, its bound-free parameters retyped to the argument types in
-/// `bounds` (`MonoTable::stamp_bounds`). A copy with no bounds is returned
+/// What one bound stamp fixes ([`MonoTable::bound_stamp`]).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct BoundStamp {
+    /// Each bound-free parameter's position and the argument type it takes.
+    pub(crate) bounds: Vec<(usize, Ty)>,
+    /// Each `Size` parameter the signature bounds a type by, and its value.
+    pub(crate) sizes: Vec<(ParamBound, u64)>,
+}
+
+impl BoundStamp {
+    /// Retype one stamp's signature: each bound-free parameter to its
+    /// argument type, then every bound read off a parameter to its number,
+    /// parameter by parameter (a parameter names only earlier ones), then the
+    /// return type.
+    pub(crate) fn settle_signature(&self, params: &mut [Ty], ret: &mut Ty) {
+        for (i, ty) in &self.bounds {
+            if let Some(p) = params.get_mut(*i) {
+                *p = ty.clone();
+            }
+        }
+        for i in 0..params.len() {
+            let settled =
+                ck_types::map_param_bounds(&params[i], &|b| self.value_of(b, &params[..i]));
+            params[i] = settled;
+        }
+        *ret = ck_types::map_param_bounds(ret, &|b| self.value_of(b, params));
+    }
+
+    /// The number `bound` is in this stamp, read off the stamp's parameter
+    /// types `params` (the ONE reading, `ck_types::bound_value`).
+    fn value_of(&self, bound: &ParamBound, params: &[Ty]) -> Option<ConstValue> {
+        ck_types::bound_value(bound, params, &|i| {
+            self.sizes
+                .iter()
+                .find(|(b, _)| b.index == i)
+                .map(|(_, v)| ConstValue::Int(*v))
+        })
+    }
+}
+
+/// `docs/05-control.md` ruling 3 and "A bound may be an argument": the
+/// checked results one stamped copy lowers with. Its bound-free parameters
+/// are retyped to the argument types the stamp was minted for, then every
+/// bound the body's types read off a parameter is settled to its number,
+/// read off `params`, the stamp's settled parameter types
+/// ([`BoundStamp::settle_signature`]). A copy with no bounds is returned
 /// untouched.
 pub(crate) fn apply_bound_stamp(
     types: TypeckResults,
     hir: &ck_hir::Body,
-    bounds: &[(usize, Ty)],
+    stamp: &BoundStamp,
+    params: &[Ty],
 ) -> TypeckResults {
-    if bounds.is_empty() {
+    if stamp.bounds.is_empty() && stamp.sizes.is_empty() {
         return types;
     }
-    let locals: Vec<(ck_hir::LocalId, Ty)> = bounds
+    let locals: Vec<(ck_hir::LocalId, Ty)> = stamp
+        .bounds
         .iter()
         .filter_map(|(i, ty)| {
             types
@@ -621,7 +743,9 @@ pub(crate) fn apply_bound_stamp(
                 .map(|l| (l, ty.clone()))
         })
         .collect();
-    types.bound_stamped(hir, &locals)
+    types
+        .bound_stamped(hir, &locals)
+        .param_stamped(&|b| stamp.value_of(b, params))
 }
 
 /// Whether `ty` still contains a type variable anywhere — the "not concrete"

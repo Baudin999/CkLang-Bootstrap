@@ -1,9 +1,13 @@
 # 12. `init`
 
 > **Status: DESIGNED.** The bootstrap implements neither the `init` root nor the
-> `main` line in `project.ck`, nor `List<T, ?>`, nor a return type bounded by a
-> `Size` parameter. Probes `01`, `02` and `14` in `CkLang:tests/gaps/` carry
-> the pieces it waits on. Nothing in this chapter has a fixture.
+> `main` line in `project.ck`, nor `List<T, ?>`. Probes `01`, `02` and `14` in
+> `CkLang:tests/gaps/` carry the pieces it waits on. Nothing in this chapter
+> has a fixture of its own. The signature `read` uses below, a return type
+> bounded by a `Size` parameter, is DELIVERED in [chapter 5](05-control.md)
+> (`size_param_bounds_the_return_type`); `Project::measured.myfile` as its
+> argument is not, because `Project::` is not a module code can name (probe
+> `14`).
 
 Some numbers a program needs are not in its source. `reading_files` copies
 `myfile.md`, and the plex it reads into must be exactly as big as the file. The

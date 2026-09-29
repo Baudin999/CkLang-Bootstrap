@@ -1,2 +1,0 @@
-# ch.5 — DESIGNED: a Size parameter cannot bound a type. This fixture FAILS when the gap closes.
-check E0742

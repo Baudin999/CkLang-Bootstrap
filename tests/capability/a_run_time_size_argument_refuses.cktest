@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a `Size` argument known only at run time, where the callee bounds a
+//       type by it.
+//
+// Law:     Law 1. A capacity is a number the compiler computes from source. A
+//          `Size` argument that bounds a type must fold: a literal, a
+//          `const`, arithmetic over them, or a `.size` (`docs/05-control.md`,
+//          "A bound may be an argument"). `n` is `pick`'s parameter, a value
+//          that exists only when `pick` runs.
+// Position: the argument `(n)::Size` at the call `first((n)::Size, xs)`.
+//
+// E0767, on the argument. The coercion is there because nothing widens by
+// itself (chapter 3); without it the call is also E0702, and the cell would
+// be pinned to the wrong fact.
+
+mod Main
+
+fn first(count: Size, xs: List<Int, count>) -> Int = xs[0]
+
+fn pick(n: Int) -> Int {
+  let xs: List<Int, 4> = [42, 8, 9, 10];
+  first((n)::Size, xs)
+}
+
+fn main() -> Int = pick(4)
+
+# capability
+
+typecheck: E0767

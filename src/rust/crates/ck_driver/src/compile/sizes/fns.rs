@@ -77,7 +77,9 @@ use ck_types::{
 };
 
 use super::super::Tables;
+use super::super::mono::PendingStamp;
 use super::allocs;
+use super::stamps::{Stamps, retarget};
 
 use crate::query::{Node, kind};
 
@@ -162,6 +164,9 @@ pub(super) struct FnPlan {
     /// The fn's Floor IR, kept from phase A so phase B can price what it
     /// allocates ([`super::allocs`]). `None` for a declaration with no body.
     floor: Option<allocs::LoweredBody>,
+    /// A bound template: priced per call on its stamps' rows
+    /// ([`super::stamps`]), so its own row carries a bound nobody supplied.
+    template: bool,
 }
 
 /// Plan every `fn`, `test fn` and impl method of `f`, in source order.
@@ -170,6 +175,7 @@ pub(super) fn plan(
     scope: &ModuleScope,
     resolved: &ResolvedModule,
     ctx: (&allocs::LowerInputs, &allocs::FileFacts, &Tables),
+    stamps: &mut Stamps,
     interner: &mut Interner,
 ) -> Vec<FnPlan> {
     let rows = collect_rows(f, scope, interner);
@@ -185,7 +191,7 @@ pub(super) fn plan(
     };
     let mut out = Vec::with_capacity(rows.len());
     for r in &rows {
-        let (locals, floor) = frame_of(f, scope, resolved, ctx, r, interner);
+        let (locals, floor, calls) = frame_of(f, scope, resolved, ctx, (r, None, stamps), interner);
         out.push(FnPlan {
             kind: r.kind,
             label: r.label.clone(),
@@ -200,9 +206,53 @@ pub(super) fn plan(
             } else {
                 None
             },
-            callee_ids: super::super::recursion::callee_fn_ids(r.fn_id, resolved),
+            callee_ids: retarget(
+                super::super::recursion::callee_fn_ids(r.fn_id, resolved),
+                &calls,
+            ),
             generated: f.expansions.is_generated_fn(r.span.start.to_usize()),
             floor,
+            template: stamps.is_template(r.fn_id),
+        });
+    }
+    out
+}
+
+/// Plan each of `pending` whose template `f` declares: the template's body,
+/// checked once, then rewritten to the stamp's types ([`Stamps::stamped_types`])
+/// and priced as its own row. Its calls run to the stamps they reach, which
+/// may mint more; the caller plans those in turn.
+pub(super) fn plan_stamps(
+    f: &LoadedFile,
+    scope: &ModuleScope,
+    resolved: &ResolvedModule,
+    ctx: (&allocs::LowerInputs, &allocs::FileFacts, &Tables),
+    (pending, stamps): (&[PendingStamp], &mut Stamps),
+    interner: &mut Interner,
+) -> Vec<FnPlan> {
+    let rows = collect_rows(f, scope, interner);
+    let mut out = Vec::new();
+    for stamp in pending {
+        let Some(r) = rows.iter().find(|r| r.fn_id == stamp.orig) else {
+            continue;
+        };
+        let (locals, floor, calls) =
+            frame_of(f, scope, resolved, ctx, (r, Some(stamp), stamps), interner);
+        out.push(FnPlan {
+            kind: r.kind,
+            label: super::stamps::label(&r.label, &stamp.args, interner),
+            span: r.span,
+            locals,
+            depth: r.decl.recursion_depth(&f.src),
+            fn_id: stamp.stamped,
+            entry: None,
+            callee_ids: retarget(
+                super::super::recursion::callee_fn_ids(r.fn_id, resolved),
+                &calls,
+            ),
+            generated: f.expansions.is_generated_fn(r.span.start.to_usize()),
+            floor,
+            template: false,
         });
     }
     out
@@ -220,14 +270,14 @@ fn frame_of(
     scope: &ModuleScope,
     resolved: &ResolvedModule,
     ctx: (&allocs::LowerInputs, &allocs::FileFacts, &Tables),
-    row: &Row<'_>,
+    (row, stamp, stamps): (&Row<'_>, Option<&PendingStamp>, &mut Stamps),
     interner: &mut Interner,
-) -> (Vec<Ty>, Option<allocs::LoweredBody>) {
+) -> FrameOf {
     let Some(&idx) = resolved.bodies_by_fn.get(&row.fn_id) else {
-        return (Vec::new(), None);
+        return (Vec::new(), None, Vec::new());
     };
     let Some(body_node) = row.decl.body() else {
-        return (Vec::new(), None);
+        return (Vec::new(), None, Vec::new());
     };
     let resolved_body = &resolved.bodies[idx];
     let hir = lower_body(body_node, resolved_body, &f.src, interner);
@@ -241,6 +291,12 @@ fn frame_of(
         scope,
         interner,
     );
+    let types = match stamp {
+        Some(s) => stamps.stamped_types(s, types, &hir, ctx.2),
+        None => types,
+    };
+    let current = stamp.map(|s| (s.orig, s.args.as_slice()));
+    let calls = stamps.calls(&hir, &types, current, interner);
     let floor = allocs::lower(
         f,
         scope,
@@ -249,8 +305,11 @@ fn frame_of(
         ctx,
         interner,
     );
-    (types.frame_slots(), floor)
+    (types.frame_slots(), floor, calls)
 }
+
+/// One body's frame slots, its Floor IR, and the bound stamps it calls.
+type FrameOf = (Vec<Ty>, Option<allocs::LoweredBody>, Vec<(FnId, FnId)>);
 
 /// One declared function, before its signature and callees are attached.
 struct Row<'a> {
@@ -683,6 +742,13 @@ fn render_one(
             format!("rec<{n}>: a bounded cycle reserves frame x (N+1)"),
         ));
     }
+    if p.template {
+        node.push(Node::new(kind::NOTE, TEMPLATE_NOTE));
+    }
     unbounded_children(&stack.unbounded, &mut node);
     node
 }
+
+/// What a bound template's own row says: its caller supplies the bound, so the
+/// row is the template, and each call is priced on a stamp's row.
+const TEMPLATE_NOTE: &str = "a template stamped per call: each stamp is priced on its own row";

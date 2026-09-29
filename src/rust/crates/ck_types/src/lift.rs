@@ -62,6 +62,12 @@ pub enum GenericParamKind {
     /// type's head name, stored by [`Symbol`] exactly as
     /// [`ck_hir::ParamKind::Value`] stores a type declaration's.
     Value { ty: Symbol },
+    /// A **parameter** of the enclosing `fn` signature, at position `index`,
+    /// in scope for the parameters after it, the return type and the body
+    /// (`docs/05-control.md`, "A type may name an earlier parameter"). It
+    /// binds no type: a value slot reads it as itself (`bytes: Size`) or
+    /// through its type's value parameter (`a.size`).
+    Param { index: usize },
 }
 
 /// One generic-parameter binder in scope at a lift site: the interned binder
@@ -106,7 +112,26 @@ impl GenericParam {
     pub const fn var(&self) -> Option<TypeVarId> {
         match self.kind {
             GenericParamKind::Type { var } => Some(var),
-            GenericParamKind::Value { .. } => None,
+            GenericParamKind::Value { .. } | GenericParamKind::Param { .. } => None,
+        }
+    }
+
+    /// A signature parameter at position `index`, named `name` at `decl_span`.
+    #[must_use]
+    pub const fn param(name: Symbol, index: usize, decl_span: Span) -> Self {
+        Self {
+            name,
+            kind: GenericParamKind::Param { index },
+            decl_span,
+        }
+    }
+
+    /// The signature position of a parameter binder; `None` for a `<…>` one.
+    #[must_use]
+    pub const fn param_index(&self) -> Option<usize> {
+        match self.kind {
+            GenericParamKind::Param { index } => Some(index),
+            GenericParamKind::Type { .. } | GenericParamKind::Value { .. } => None,
         }
     }
 
@@ -537,7 +562,11 @@ pub(crate) fn lookup_generic_param<'a>(
         return None;
     }
     let sym = interner.intern(name);
-    generics.iter().find(|p| p.name == sym)
+    // A signature parameter is a value, never a type head: `byte: Int` as a
+    // parameter leaves the scalar `byte` a type.
+    generics
+        .iter()
+        .find(|p| p.name == sym && p.param_index().is_none())
 }
 
 /// The [`Ty`] a bound binder contributes at a **type** position. A type binder

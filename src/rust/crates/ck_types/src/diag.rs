@@ -850,7 +850,10 @@ mod constraints;
 pub use constraints::{e0710_concrete, e0710_discharge, e0712, e0750};
 
 mod values;
-pub use values::{e0741, e0742, e0745, e0746, e0747, e0748, e0749, e0752, e0757, e0764, e0765};
+pub use values::{
+    e0741, e0742, e0745, e0746, e0747, e0748, e0749, e0752, e0757, e0764, e0765, e0766, e0767,
+    e0767_in_body,
+};
 
 mod traits;
 pub use traits::{e0751_arity, e0751_param, e0751_return, e0753, e0753_impl_head};

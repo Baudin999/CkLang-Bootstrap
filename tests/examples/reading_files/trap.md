@@ -12,6 +12,8 @@ ckc check tests/examples/reading_files --traps
 **Nothing reconciles this file.** `tests/examples/` is read by no gate, so a
 trap here that closes stays listed until someone re-runs the command above.
 Measured 2026-09-29 with `ckc` built at `b9f700d9`: 1 error, in `Setup.ck`.
+Re-measured the same day on the commit that delivered chapter 5's bounds read
+off parameters: the same 1 error, the same block.
 The block below matches that output exactly, both ways, under the
 `parse_trap_md` rules of `ck_driver/tests/corpus.rs`. A file with no block drew
 no diagnostic, and that is not a claim that it is clean: `check` stops at name
@@ -24,9 +26,9 @@ time.
 
 `ckc build` stops at the same error. Since `read` answers its plex (chapter 5,
 "A bound may be an argument"), no layer below builds either: the deepest one
-stops in codegen. The previous shape, `read(path, into)`, built and copied
-the file at its layer 4; that result is kept under "Measured on the previous
-shape".
+stops at stamping, `monomorphize: UnstampedTemplate`. The previous shape,
+`read(path, into)`, built and copied the file at its layer 4; that result is
+kept under "Measured on the previous shape".
 
 ### Setup.ck
 
@@ -47,21 +49,20 @@ Each layer below was measured on a scratch copy with every layer above it
 removed. None of these diagnostics is in a trap block, because `check` on this
 directory never emits them.
 
-**Layer 1: `Setup` builds a local `record Sizes { myfile: Size }`.** `--traps`
-then calls the copy clean, and plain `check` prints 4 errors. A trap block
-cannot declare them. Re-measured 2026-09-29 on the commit that delivered
-chapter 5 rulings 2 and 3; it printed 6 before.
+**Layer 1: `Setup` builds a local `record Sizes { myfile: Size }`.** Plain
+`check` and `--traps` both call the copy clean. Re-measured 2026-09-29 on the
+commit that delivered chapter 5's bounds read off parameters. Before it,
+plain `check` printed 4 errors here, `E0742` ×4 at `File.ck:25`, `:43` and
+`FileSystem.ck:47`, `:54`: `List<byte, bytes>`, a `Size` parameter bounding a
+type. That is delivered now (fixture `size_param_bounds_the_return_type`), and
+`read` is a template stamped once per call's `bytes`.
 
-| where | error | gap |
-|---|---|---|
-| `File.ck:25`, `:43`, `FileSystem.ck:47`, `:54` | `E0742` ×4 | `List<byte, bytes>`: a `Size` parameter bounding a type; fixture `size_param_in_a_type_refuses` |
+`from.size` at `FileSystem.ck:72`, `:73` was `E0718` ×2 here before that. It
+type-checks: `from` is a bound-free parameter and its `size` is the caller's
+bound (chapter 5 ruling 3, fixture `size_field_of_a_bound_free_param`).
 
-`from.size` at `FileSystem.ck:72`, `:73` was `E0718` ×2 here. It type-checks
-now: `from` is a bound-free parameter and its `size` is the caller's bound
-(chapter 5 ruling 3, fixture `size_field_of_a_bound_free_param`).
-
-**Layer 2: `List<byte, 68>` for `List<byte, bytes>`, `Program.ck` compiled
-as `App.ck`.** The copy renames it `mod App`, adds
+**Layer 2: `Program.ck` compiled as `App.ck`.** `List<byte, bytes>` stays as
+written. The copy renames it `mod App`, adds
 `App.ckh` declaring `start`, and adds `Main.ck` with
 `fn main() -> Int { App::start() }` (see "Known issue" below).
 
@@ -77,23 +78,26 @@ error:
 | `fn main`, from `Program.ck:29` | `E0760`, "unresolved type" | `let myfile = File::read(…)`: an operation's result bound by an unannotated `let`, written bare as chapter 12 writes it; cell `a_stateful_provider_operation_dispatches_from_a_free_fn` |
 
 **Layer 4: `let myfile: List<byte, 68> = File::read(…)`, annotated on the copy only.** `check` and
-`--traps` call every file clean. `build` stops in codegen, "unsupported Floor
-IR form", at the call `File::read(path, (68)::Size)` (`Program.ck:29`).
-Dropping the `Size` parameter changes nothing: an effect operation that
-answers a `List` does not lower. A plain `fn` answering `List<Int, 4>` does,
-so the gap is the dispatched return. No capability cell pins it.
+`--traps` call every file clean. `build` stops before codegen:
+`monomorphize: UnstampedTemplate`, "`read` is a bound template". Both
+providers are templates now. `FileSystem::read` bounds its result by its
+`Size` parameter `bytes`, so it is stamped once per call's `bytes`;
+`FileSystem::write` reads `from.size`, so it is stamped once per argument
+type. Effect dispatch binds one provider fn per operation, not per call, so
+neither has a call to be stamped from. Replacing `from.size` with `68` leaves
+`read`'s stop as it is. No capability cell pins it.
 
-**`from.size` past check.** With `from.size` left as written, layer 4 stops
-before codegen: `monomorphize: UnstampedTemplate`. `FileSystem::write` reads
-its parameter's bound, so it is stamped once per argument type, and
-`File::write(…, myfile)` reaches it through effect dispatch, which binds one
-provider fn per operation, not per call. Replacing `from.size` with `68`
-brings back the codegen stop above. No capability cell pins either.
+Until 2026-09-29 `read` was no template (its signature was `E0742`), and with
+`from.size` replaced this layer stopped in codegen, "unsupported Floor IR
+form", at `File::read(path, (68)::Size)`: an effect operation that answers a
+`List` does not lower, while a plain `fn` answering `List<Int, 4>` does. That
+stop is behind the stamping one now and was not re-measured. No capability
+cell pins it.
 
-So two compiler gaps stand between this directory and `check` clean
-(`E0742`, probe `14`), plus `E0760` on the bare `let myfile`, and two more
-between `check` and a binary: a template provider reached through dispatch,
-and a list returned through an effect.
+So one compiler gap stands between this directory and `check` clean (probe
+`14`), plus `E0760` on the bare `let myfile`, and two more between `check`
+and a binary: a template provider reached through dispatch, and a list
+returned through an effect.
 
 ### Measured on the previous shape
 

@@ -336,16 +336,14 @@ fn resolve_work<'t>(
         .iter()
         .map(|p| ck_types::substitute_ty(p, &subst))
         .collect();
-    // Ruling 3: a bound stamp's parameters are the argument types it was
-    // minted for.
+    let mut ret = ck_types::substitute_ty(&signature.ret, &subst);
+    // Ruling 3 and chapter 5's argument bound: a bound stamp's parameters are
+    // the argument types it was minted for, and every bound read off a
+    // parameter is the number its call supplied.
     if let Some(s) = stamp {
-        for (i, ty) in mono.stamp_bounds(fn_id, &s.args, subst.len()) {
-            if let Some(p) = params.get_mut(i) {
-                *p = ty;
-            }
-        }
+        mono.bound_stamp(fn_id, &s.args, subst.len())
+            .settle_signature(&mut params, &mut ret);
     }
-    let ret = ck_types::substitute_ty(&signature.ret, &subst);
     // FC-a: a return type's crossing shape (`Unit` void, a scalar word, a
     // record's flattened word sequence, a union's tag/frame) is codegen's ABI
     // concern, read from the settled snapshots — no driver-side gate refuses a
@@ -392,10 +390,7 @@ fn lower_callee_body(
     // substituted throughout the checked results — deterministic template
     // stamping, never a re-check (plan.md §5).
     let types = match stamp {
-        Some((subst, args)) => {
-            let bounds = mono.stamp_bounds(fn_id, args, subst.len());
-            crate::compile::mono::apply_bound_stamp(types.substituted(subst), &hir, &bounds)
-        }
+        Some((_, args)) => mono.stamped_results(cx.tables, (fn_id, args), types, &hir),
         None => types,
     };
     let mut new_pending = Vec::new();

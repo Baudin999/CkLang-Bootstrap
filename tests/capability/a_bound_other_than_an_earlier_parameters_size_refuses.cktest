@@ -1,0 +1,28 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `b: List<Int, a.size>` given a `b` whose bound is not `a`'s.
+//
+// Law:     Law 1 and Law 4. A bound is part of a type's identity, so
+//          `List<Int, 8>` is not `List<Int, 4>`; `dot` refuses at compile
+//          time a `b` whose bound is not `a`'s (`docs/05-control.md`, "A type
+//          may name an earlier parameter").
+// Position: the argument `b` at the call `head_of_second(a, b)`.
+//
+// The checker reads `a.size` off the first argument's type (4), substitutes
+// it into the second parameter, and checks the argument against
+// `List<Int, 4>` as any argument is checked: E0702.
+
+mod Main
+
+fn head_of_second(a: List<Int>, b: List<Int, a.size>) -> Int = b[0]
+
+fn main() -> Int {
+  let a: List<Int, 4> = [1, 2, 3, 4];
+  let b: List<Int, 8> = [42, 0, 0, 0];
+  head_of_second(a, b)
+}
+
+# capability
+
+typecheck: E0702

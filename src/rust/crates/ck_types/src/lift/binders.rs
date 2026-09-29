@@ -218,6 +218,9 @@ pub(crate) fn value_slot_names<'a>(
         }
         // Arithmetic: `sa + sb`, `2 * n`, `(n - 1)`. Literals contribute no
         // name; every operand name does, at whatever depth it sits.
+        // A projection `a.size` binds nothing and is bound by no binder: a
+        // parameter scope answers for it (`param_args`).
+        SyntaxKind::GenericValueExpr if ck_syntax::is_projection_atom(node) => None,
         SyntaxKind::GenericValueExpr => {
             let mut names = Vec::new();
             for child in &node.children {

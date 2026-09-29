@@ -1,0 +1,36 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a return type bounded by a `Size` parameter, with an empty plex of
+//       that bound built in the body.
+//
+// Law:     Law 1 and Law 4. `zeros(8)` answers `List<Int, 8>` because the
+//          call says 8, and nothing is inferred from where the result goes
+//          (`docs/05-control.md`, "A bound may be an argument"). Inside the
+//          stamp `count` is that number, so `let out: List<Int, count> = []`
+//          is an empty plex with capacity 8.
+// Position: the return type `-> List<Int, count>`, the body's `let` type, and
+//          the read `xs.size` in the caller.
+//
+// The call's result types as `List<Int, 8>` at the check, so the bare
+// `let xs` needs no annotation and `xs.size` folds to 8 there. The copy
+// `zeros [stamp: 8]` is priced on its own row by `ckc sizes`, which is why
+// `ckc check` finds `fn main`'s footprint bounded (no E0760).
+//
+// Discriminates: 8 is the bound, not the length. `xs.len()` would be 0.
+
+mod Main
+
+fn zeros(count: Size) -> List<Int, count> {
+  let out: List<Int, count> = [];
+  out
+}
+
+fn main() -> Int {
+  let xs = zeros((8)::Size);
+  (xs.size)::Int
+}
+
+# capability
+
+runs: 8

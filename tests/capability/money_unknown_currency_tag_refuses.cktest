@@ -28,7 +28,7 @@
 // so nothing correct was caught by this.
 //
 // WHY E0757 AND NOT E0742. It refused as **E0742** first, and that code's text
-// reads "…takes a number the compiler has — a literal, a module `const` that
+// then read "…takes a number the compiler has — a literal, a module `const` that
 // folds, arithmetic over them, or a size binder an enclosing `<…>` declares".
 // Every clause of it is false of THIS slot: `Money<currency: Currency>` does not
 // take a number, `USD` is legal there and is no more a number than `ZZZ` is, and

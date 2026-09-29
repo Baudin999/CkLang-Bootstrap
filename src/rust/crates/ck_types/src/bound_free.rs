@@ -37,6 +37,11 @@ pub enum BoundRead {
         /// The value parameter read (`size`).
         name: Symbol,
     },
+    /// The receiver's type carries a bound its signature reads off a
+    /// parameter (`xs: List<Int, count>`, then `xs.size` is `count`): the
+    /// caller supplies the number and a stamp settles it
+    /// ([`crate::TypeckResults::param_stamped`]).
+    Sig(crate::ParamBound),
 }
 
 /// The VALUE parameter slots `ty` leaves unfilled, as `(slot, name)` — empty

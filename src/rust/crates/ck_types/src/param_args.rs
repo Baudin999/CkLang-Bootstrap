@@ -78,6 +78,7 @@ use ck_syntax::{SyntaxChild, SyntaxKind, SyntaxNode};
 
 use crate::diag::{e0742, e0752, e0757};
 use crate::lift::GenericParam;
+use crate::param_scope::{ParamScope, SlotReading};
 
 /// Walk `tree` and diagnose every unbound name in a value-parameter slot
 /// (**E0742**). Called once per module by the type-check drivers; the walk is
@@ -89,7 +90,8 @@ pub fn check_value_param_args(
     interner: &mut Interner,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    walk(tree, &[], src, scope, interner, diagnostics);
+    let params = ParamScope::default();
+    walk(tree, &[], params, src, scope, interner, diagnostics);
 }
 
 /// Walk one node under the binder scope `binders`, extending that scope with
@@ -104,6 +106,7 @@ pub fn check_value_param_args(
 fn walk(
     node: &SyntaxNode,
     binders: &[GenericParam],
+    params: ParamScope<'_, '_>,
     src: &str,
     scope: &ModuleScope,
     interner: &mut Interner,
@@ -122,12 +125,66 @@ fn walk(
         &nested
     };
     if node.kind == SyntaxKind::TypeExpr {
-        check_type_expr(node, here, src, scope, interner, diagnostics);
+        check_type_expr(node, (here, params), src, scope, interner, diagnostics);
+    }
+    let params = params.entering(node);
+    if let Some(list) = crate::param_scope::param_list(node)
+        && params.binds_params()
+    {
+        walk_signature(node, list, here, src, scope, interner, diagnostics);
+        return;
     }
     for child in &node.children {
         if let SyntaxChild::Node(n) = child {
-            walk(n.as_ref(), here, src, scope, interner, diagnostics);
+            walk(n.as_ref(), here, params, src, scope, interner, diagnostics);
         }
+    }
+}
+
+/// Walk a declaration that has parameters: a parameter is in scope for the
+/// parameters after it, the return type and the body, and nowhere before
+/// itself ([`crate::param_scope`]). Children before the list see none.
+#[allow(clippy::too_many_arguments)] // the walk's own threading (binders, source, scope, interner, sink) plus the declaration and its list.
+fn walk_signature(
+    node: &SyntaxNode,
+    list: &SyntaxNode,
+    binders: &[GenericParam],
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let all = crate::param_scope::sig_params(list, src, interner);
+    let ret = node.children.iter().find_map(|c| match c {
+        SyntaxChild::Node(n) if n.kind == SyntaxKind::ReturnType => {
+            n.children.iter().find_map(|c| match c {
+                SyntaxChild::Node(t) => ck_syntax::TypeRef::from_node(t.as_ref()),
+                SyntaxChild::Token(_) => None,
+            })
+        }
+        _ => None,
+    });
+    let named = crate::param_scope::named_params(&all, ret, (binders, src, scope), interner);
+    let mut past_list = false;
+    for child in &node.children {
+        let SyntaxChild::Node(n) = child else {
+            continue;
+        };
+        if std::ptr::eq(n.as_ref(), list) {
+            past_list = true;
+            let mut index = 0;
+            for p in &list.children {
+                let SyntaxChild::Node(p) = p else { continue };
+                let here = ParamScope::new(&all, index, false, &named);
+                walk(p.as_ref(), binders, here, src, scope, interner, diagnostics);
+                index += usize::from(p.kind == SyntaxKind::Param);
+            }
+            continue;
+        }
+        let visible = if past_list { all.len() } else { 0 };
+        let in_body = past_list && n.kind != SyntaxKind::ReturnType;
+        let here = ParamScope::new(&all, visible, in_body, &named);
+        walk(n.as_ref(), binders, here, src, scope, interner, diagnostics);
     }
 }
 
@@ -137,7 +194,7 @@ fn walk(
 /// other checks' concerns (or fail-soft by the lift's contract).
 fn check_type_expr(
     node: &SyntaxNode,
-    binders: &[GenericParam],
+    (binders, params): (&[GenericParam], ParamScope<'_, '_>),
     src: &str,
     scope: &ModuleScope,
     interner: &mut Interner,
@@ -161,6 +218,7 @@ fn check_type_expr(
     let Some(type_id) = crate::lift::resolve_head_type_id(head, scope, interner) else {
         return;
     };
+    let sig = params;
     let params: Vec<GenericParamDecl> = interner.generic_params(type_id).to_vec();
     if params.is_empty() {
         return;
@@ -184,7 +242,7 @@ fn check_type_expr(
                     n.as_ref(),
                     params.get(slot),
                     head,
-                    binders,
+                    (binders, sig),
                     src,
                     scope,
                     interner,
@@ -256,7 +314,7 @@ fn check_value_slot_node(
     node: &SyntaxNode,
     param: Option<&GenericParamDecl>,
     head: &str,
-    binders: &[GenericParam],
+    (binders, sig): (&[GenericParam], ParamScope<'_, '_>),
     src: &str,
     scope: &ModuleScope,
     interner: &mut Interner,
@@ -271,6 +329,15 @@ fn check_value_slot_node(
     else {
         return;
     };
+    // An earlier parameter is the innermost scope, as it is in the lift.
+    match sig.read_slot(node, param_decl, (binders, src, scope), interner) {
+        SlotReading::Bound => return,
+        SlotReading::Refused(d) => {
+            diagnostics.push(d);
+            return;
+        }
+        SlotReading::NotAParam => {}
+    }
     if crate::lift::value_slot_tag(node, Some(param_decl), src, scope, interner).is_some()
         || crate::lift::value_slot_const(node, Some(param_decl), src, scope, interner).is_some()
         || crate::lift::value_slot_expr(node, Some(param_decl), src, scope, interner).is_some()
@@ -349,7 +416,7 @@ fn first_node_of_kind(node: &SyntaxNode, kind: SyntaxKind) -> Option<&SyntaxNode
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use ck_hir::{ItemRef, ModuleData, Symbol, SymbolEntry, TypeData, Visibility};
     use ck_lex::lex;
@@ -515,7 +582,7 @@ mod tests {
         }
     }
 
-    fn diagnostics_for(src: &str) -> Vec<Diagnostic> {
+    pub(crate) fn diagnostics_for(src: &str) -> Vec<Diagnostic> {
         let mut interner = Interner::new();
         let scope = param_scope(&mut interner);
         let out = parse(FileId(0), lex(FileId(0), src));
@@ -537,7 +604,9 @@ mod tests {
 
     #[test]
     fn non_literal_value_argument_fires_e0742() {
-        let diags = diagnostics_for("mod M\nfn f(n: Size, s: Name<n>) -> Unit { }\n");
+        // `n` names nothing here; the parameter is `m` (an earlier `Size`
+        // parameter would bound the slot, `param_scope`'s tests).
+        let diags = diagnostics_for("mod M\nfn f(m: Size, s: Name<n>) -> Unit { }\n");
         assert_eq!(diags.len(), 1, "one offending slot: {diags:?}");
         assert_eq!(diags[0].code, "E0742");
         assert!(diags[0].message.contains("`size`"), "{}", diags[0].message);

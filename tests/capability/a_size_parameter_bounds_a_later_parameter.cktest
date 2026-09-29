@@ -1,0 +1,35 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a `Size` parameter bounds the type of a later parameter.
+//
+// Law:     Law 1. Every bound in a signature comes from a parameter; `count`
+//          is one whose type is the slot's own (`List`'s `size: Size`), so
+//          `List<Int, count>` is the caller's number (`docs/05-control.md`,
+//          "A bound may be an argument").
+// Position: the parameter type `xs: List<Int, count>`, and the call
+//          `first(4::Size, xs)` that names the bound.
+//
+// `first` is a template stamped once per value of `count`
+// (`ck_driver::compile::bound_templates`); this call stamps it at 4, so `xs`
+// is `List<Int, 4>` inside the copy and the argument matches. The literal is
+// written `4::Size`: nothing widens by itself (chapter 3), and the call's
+// bound must be a number the compiler has, which a literal is. Before
+// 2026-09-29 the parameter type was E0742 and the message still offered a
+// `fn` size binder the book no longer has.
+//
+// Discriminates: 42 is `xs[0]`. A refusal would not run, and a stamp at the
+// wrong bound is E0702 at the call.
+
+mod Main
+
+fn first(count: Size, xs: List<Int, count>) -> Int = xs[0]
+
+fn main() -> Int {
+  let xs: List<Int, 4> = [42, 8, 9, 10];
+  first(4::Size, xs)
+}
+
+# capability
+
+runs: 42

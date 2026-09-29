@@ -107,6 +107,15 @@ pub fn e0747(receiver_kind: &str, coercion_hint: &str, primary: Span) -> Diagnos
 /// instantiation, so every concrete layout is still a number computed from
 /// source.
 ///
+/// A bound may also come from the enclosing signature (`docs/05-control.md`,
+/// "A type may name an earlier parameter"): an earlier parameter whose type is
+/// the slot's (`bytes: Size`), or an earlier parameter's value parameter
+/// (`a.size`). The message names those spellings and no `fn` size binder: the
+/// book has none (a type declaration's own `<size: Size>` still binds, and is
+/// never where this fires). It says "free `fn`" because a method's parameters
+/// bind nothing (`crate::param_scope`): the method-call path does not stamp
+/// per call, so a method signature naming one keeps this refusal.
+///
 /// Fires on `Name<n>` where the head's declaration reads
 /// `newtype Name<size: Size>` and nothing binds `n` — including a `const` the
 /// fold could NOT settle, arithmetic it could not settle (`Name<WOBBLY + 1>`),
@@ -133,8 +142,9 @@ pub fn e0742(param: &str, head: &str, arg: &str, primary: Span) -> Diagnostic {
         "E0742",
         format!(
             "the value parameter `{param}` of `{head}` takes a number the compiler has — \
-             a literal, a module `const` that folds, arithmetic over them, or a size \
-             binder an enclosing `<…>` declares; `{arg}` is none of those"
+             a literal, a module `const` that folds, arithmetic over them, or an earlier \
+             parameter of a free `fn` (one of the slot's type, or its `.{param}`); \
+             `{arg}` is none of those"
         ),
         primary,
     )
@@ -305,4 +315,61 @@ pub fn e0765(source: &Ty, target: &Ty, primary: Span, interner: &Interner) -> Di
         ),
         primary,
     )
+}
+
+/// **E0766** — a type in a signature names a parameter that is not an
+/// **earlier** one (`docs/05-control.md`, "A type may name an earlier
+/// parameter"). `fn f(a: List<Int, b.size>, b: List<Int>)` reads `b` before it
+/// exists; a parameter's own type cannot name the parameter either. Span on
+/// the name, secondary on the parameter it names.
+#[must_use]
+pub fn e0766(name: &str, primary: Span, param: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0766",
+        format!(
+            "`{name}` is not an earlier parameter: a parameter's type may name only \
+             the parameters before it"
+        ),
+        primary,
+    )
+    .with_label(param, "parameter declared here")
+}
+
+/// **E0767** — a `Size` argument that bounds the callee's signature is not a
+/// value the compiler knows (`docs/05-control.md`, "A bound may be an
+/// argument"). The call names the bound, and the bound is a capacity, so it
+/// must fold: a literal, a `const`, arithmetic over them, or a `.size`. A
+/// run-time `Int` would be a capacity learned at run time (Law 1). Span on the
+/// argument, secondary on the callee.
+#[must_use]
+pub fn e0767(param: &str, primary: Span, callee: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0767",
+        format!(
+            "the argument for `{param}` bounds a type in the callee's signature, so it \
+             must be a number the compiler has: a literal, a `const`, arithmetic over \
+             them, or a `.size`; this one is known only at run time"
+        ),
+        primary,
+    )
+    .with_label(callee, "callee declared here")
+}
+
+/// **E0767**, in a body: a type names a `Size` parameter the signature bounds
+/// no type by. The fact is the one [`e0767`] states: the value is known only at
+/// run time, so it cannot be a capacity. Only a parameter the signature names
+/// in a type makes the `fn` a template stamped per value, which is what makes
+/// the parameter a constant inside each stamp.
+#[must_use]
+pub fn e0767_in_body(param: &str, primary: Span, decl: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0767",
+        format!(
+            "`{param}` bounds no type in its fn's signature, so the fn is not stamped per \
+             value and `{param}` is known only at run time; a bound must be a number the \
+             compiler has"
+        ),
+        primary,
+    )
+    .with_label(decl, "parameter declared here")
 }
