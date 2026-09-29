@@ -1,0 +1,50 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "the_boot_shell_answers_zero_when_the_entry_does";
+const deps: List<String> = [];
+
+config {
+  instances: [
+    (| Worker::Worker, 1 |),
+  ],
+}
+
+# page: /Worker.ck
+
+mod Worker
+
+actor Worker {
+
+  let mut n: u8 = 0::u8;
+
+  fn spawn() -> Unit {
+    n with mut (n + 1::u8);
+  }
+}
+
+# page: /Main.ckh
+
+mod Main
+
+fn main() -> Int
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a program with a roster whose entry answers 0 exits 0.
+//
+// Law:     the exit code is `main`'s answer, with a roster and without one
+//          (owner ruling, 2026-09-29).
+// Position: one declared instance, `Main::main` answering 0. The guard for
+//          `the_boot_shell_answers_the_entrys_exit_code`: the shell hands back
+//          the entry's `Int` and invents no code of its own.
+
+mod Main
+
+fn main() -> Int = 0
+
+# capability
+
+runs: 0

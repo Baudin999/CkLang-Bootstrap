@@ -203,8 +203,13 @@ A valid block checks clean (`config_names_the_entry`, cell
 
 The fixture `config_main_names_the_entry` runs `main: App::run` to its exit
 code. An actor app with no entry fn is the other shape: `Bootstrap.ck` spawns
-`Main::Main` and runs its lifecycle. With instances declared, the boot shell
-discards the entry's answer and the program exits 0.
+`Main::Main` and runs its lifecycle.
+
+*(DELIVERED)* The exit code is the entry's answer, with instances declared or
+without. The boot shell calls the entry as its tail, so a booted `Main::main`
+answering 42 exits 42 (fixture `boot_shell_answers_the_entrys_exit_code`, cell
+`the_boot_shell_answers_the_entrys_exit_code`). An entry answering `Unit`
+exits 0 either way (cell `program_boot_reaches_a_fn_main_entry`).
 
 *(DESIGNED)* Acting on `init`. It runs first, at build time, and measures what
 the source cannot know, such as a file's size. The build writes its answer

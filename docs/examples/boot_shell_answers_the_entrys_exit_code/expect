@@ -1,0 +1,5 @@
+# ch.2 — with one declared instance the program boots through the shell, and
+# still exits with `Main::main`'s answer, 42. Mirrors cell
+# `the_boot_shell_answers_the_entrys_exit_code`.
+check clean
+outcome runs: 42

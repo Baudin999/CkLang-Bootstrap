@@ -42,8 +42,8 @@ fn run() -> Int
 // Position: `main: App::run` with one declared instance, so the program boots
 //          through the shell. `runs: 132` is the machine trap of `1 / z` with
 //          `z` zero (`integer_division_by_zero_traps`), reached only inside
-//          `App::run`. A shell that called nothing, or called `Main::main`,
-//          would exit 0: the shell discards the entry's value.
+//          `App::run`. A shell that called nothing, or called a `Main::main`,
+//          would not trap.
 
 mod App
 

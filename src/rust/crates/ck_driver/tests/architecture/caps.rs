@@ -456,8 +456,13 @@ pub(crate) const R4_ALLOWLIST: &[(&str, &str, &str)] = &[
 /// shell's hand-off is expanded at load time; E0608 and the new E0614 moved
 /// to `ck_driver::compile::entry_abi` beside E0763, and the `tests` flag that
 /// only E0608 read went with them. `desugar` holds at 5232.
+///
+/// The boot shell answers the entry's exit code (2026-09-29): `ck_load/src`
+/// holds at 9964, `desugar` 5232 -> 5228. The loader reads whether the entry
+/// answers `Int` (`loader/entry.rs`, +4) and the entry site emits the shell's
+/// tail; one `boot.rs` test helper that only threaded arguments is folded.
 pub(crate) const TOTAL_LOC_RATCHETS: &[(&str, usize)] =
-    &[("ck_load/src", 9964), ("ck_load/src/desugar", 5232)];
+    &[("ck_load/src", 9964), ("ck_load/src/desugar", 5228)];
 
 #[test]
 fn r11_every_directory_total_equals_its_ratchet() {

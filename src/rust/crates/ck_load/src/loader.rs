@@ -364,7 +364,7 @@ pub(crate) fn finish(mut ctx: Ctx<'_>) -> LoadedProject {
             ctx.diagnostics.push(d);
         }
     }
-    let entry = ctx.app_entry();
+    let entry = ctx.app_entry().map(|(m, f, _)| (m, f));
     LoadedProject {
         files: ctx.files,
         diagnostics: ctx.diagnostics,
@@ -605,7 +605,7 @@ impl Ctx<'_> {
         let shell = crate::desugar::boot::Shell {
             roster: &roster,
             registered: &registered,
-            entry: entry.as_ref().map(|(m, f)| (m.as_str(), f.as_str())),
+            entry: &entry,
         };
         for i in 0..self.files.len() {
             // An actor page is the desugar's output; a config file is not a

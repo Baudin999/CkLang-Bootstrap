@@ -12,7 +12,7 @@
 //! ```text
 //! let sup: ActorRef<Supervisor::Supervisor> = Actor::start::<Supervisor::Supervisor>();
 //! Program::boot(sup.id);
-//! Program::entry();
+//! Program::entry()
 //! ```
 //!
 //! — the ROOT before the roster before the entry. So the root is plex field 0
@@ -110,22 +110,22 @@ const ROOT_SITE: &str = "Actor::start";
 /// entry, not a topology class".
 ///
 /// `Program::entry()` is written by the entry shell a program with an entry fn
-/// boots through (`BootEntry.ck`). It expands to a plain call of that fn, so the
-/// entry is something the shell CALLS rather than something that REPLACES the
-/// shell, which is what lets the boot run first for this app shape too.
+/// boots through (`BootEntry.ck`), as the shell's tail. It expands to a call of
+/// that fn, whose answer is the exit code, so the entry is something the shell
+/// CALLS rather than something that REPLACES it, and the boot runs first.
 const ENTRY_SITE: &str = "Program::entry";
 
 /// What the shell expansion knows: the declared roster, which roster paths
 /// REGISTER when they start (and therefore hold a placed field —
 /// `Roster::instance_ids`'s `registered` input, the closure-wide set the
 /// loader assembles from every page's `registered_actors`), and the program's
-/// entry fn `(module, fn)` (`None` when the app declares none, and in the
+/// entry fn `(module, fn, answers Int)` (`None` when the app declares none, and in the
 /// stdlib-only closure, which has no app at all).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Shell<'a> {
     pub roster: &'a Roster,
     pub registered: &'a [String],
-    pub entry: Option<(&'a str, &'a str)>,
+    pub entry: &'a Option<(String, String, bool)>,
 }
 
 /// One generated `0::usize` placement placeholder — a byte range into the
@@ -185,8 +185,8 @@ pub(crate) fn is_shell(src: &str, tree: &SyntaxNode) -> bool {
 /// Expand an entry shell's sites in `src`, returning the regenerated page — or
 /// `None` if the page carries none of them, which is every page but a shell.
 ///
-/// Every site SELF-DELETES when it has nothing to say: an empty roster emits no
-/// `ck_start` and places no root, and an absent entry fn emits no hand-off.
+/// Every site says nothing when it has nothing to say: an empty roster emits no
+/// `ck_start` and places no root, and an absent entry fn answers 0.
 /// That is the opt-in law as a property of the text, and it is why a page
 /// carrying a site still compiles in a closure that supplies neither fact.
 pub(crate) fn expand(src: &str, tree: &SyntaxNode, shell: Shell<'_>) -> Option<Expanded> {
@@ -242,8 +242,8 @@ enum Emitter<'a> {
     /// The declared instances, one start statement each, against the closure's
     /// registered-actor set (which start is placed and which is transient).
     Boot(&'a Roster, &'a [String]),
-    /// The program's entry fn, `(module, fn)`, called by the shell.
-    Entry(Option<(&'a str, &'a str)>),
+    /// The entry fn, `(module, fn, answers Int)`: the shell's tail, its exit code.
+    Entry(&'a Option<(String, String, bool)>),
 }
 
 impl Emitter<'_> {
@@ -283,8 +283,9 @@ impl Emitter<'_> {
                 let (src, seats) = emit(roster, registered, arg, indent);
                 (src, seats, None)
             }
-            Self::Entry(None) => (String::new(), Vec::new(), None),
-            Self::Entry(Some((m, f))) => (format!("{indent}{m}::{f}();\n"), Vec::new(), None),
+            Self::Entry(Some((m, f, true))) => (format!("{indent}{m}::{f}()"), Vec::new(), None),
+            Self::Entry(Some((m, f, _))) => (format!("{indent}{{ {m}::{f}(); 0 }}"), vec![], None),
+            Self::Entry(None) => (format!("{indent}0"), Vec::new(), None),
         }
     }
 }
@@ -485,26 +486,17 @@ mod tests {
     fn shell_page(
         body: &str,
         roster: &Roster,
-        entry: Option<(&str, &str)>,
+        entry: Option<(&str, &str, bool)>,
     ) -> Option<(String, Vec<PlexSeat>)> {
         let registered: Vec<String> = roster.instances.iter().map(|i| i.actor.clone()).collect();
-        expand_with(body, roster, &registered, entry)
-    }
-
-    fn expand_with(
-        body: &str,
-        roster: &Roster,
-        registered: &[String],
-        entry: Option<(&str, &str)>,
-    ) -> Option<(String, Vec<PlexSeat>)> {
-        expand_src(&page(body), roster, registered, entry).map(|e| (e.src, e.plex_seats))
+        expand_src(&page(body), roster, &registered, entry).map(|e| (e.src, e.plex_seats))
     }
 
     fn expand_src(
         src: &str,
         roster: &Roster,
         registered: &[String],
-        entry: Option<(&str, &str)>,
+        entry: Option<(&str, &str, bool)>,
     ) -> Option<Expanded> {
         let file = FileId(0);
         let tree = parse(file, lex(file, src)).tree;
@@ -514,7 +506,7 @@ mod tests {
             Shell {
                 roster,
                 registered,
-                entry,
+                entry: &entry.map(|(m, f, int)| (m.to_owned(), f.to_owned(), int)),
             },
         )
     }
@@ -663,8 +655,9 @@ mod tests {
     #[test]
     fn a_transient_row_is_not_placed() {
         let r = roster(&[("T::T", 1), ("K::K", 1)]);
-        let (out, seats) =
-            expand_with("  Program::boot(sup);\n", &r, &["K::K".to_owned()], None).unwrap();
+        let k = ["K::K".to_owned()];
+        let e = expand_src(&page("  Program::boot(sup);\n"), &r, &k, None).unwrap();
+        let (out, seats) = (e.src, e.plex_seats);
         assert_eq!(
             out,
             page("  T::ck_start(sup);\n  K::ck_start_at(sup, 0::usize);\n")
@@ -704,18 +697,21 @@ mod tests {
     }
 
     #[test]
-    fn the_entry_site_calls_the_apps_own_fn_main() {
-        let main = Some(("Main", "main"));
-        let (out, _) = shell_page("  Program::entry();\n", &roster(&[]), main).unwrap();
-        assert_eq!(out, page("  Main::main();\n"));
+    fn the_entry_site_answers_the_apps_own_exit_code() {
+        let int = Some(("Main", "main", true));
+        let (out, _) = shell_page("  Program::entry()\n", &roster(&[]), int).unwrap();
+        assert_eq!(out, page("  Main::main()\n"));
+        let unit = Some(("Main", "main", false));
+        let (out, _) = shell_page("  Program::entry()\n", &roster(&[]), unit).unwrap();
+        assert_eq!(out, page("  { Main::main(); 0 }\n"));
     }
 
     #[test]
-    fn the_entry_site_deletes_itself_without_an_app_entry() {
+    fn the_entry_site_answers_zero_without_an_app_entry() {
         // The stdlib-only closure supplies no app, so the shell must still
         // compile with nothing to hand off to.
-        let (out, _) = shell_page("  Program::entry();\n", &roster(&[]), None).unwrap();
-        assert_eq!(out, page(""));
+        let (out, _) = shell_page("  Program::entry()\n", &roster(&[]), None).unwrap();
+        assert_eq!(out, page("  0\n"));
     }
 
     #[test]
@@ -723,9 +719,9 @@ mod tests {
         // Each expansion moves every byte after it, so the second site's span
         // has to be re-derived from the text the first produced.
         let (out, seats) = shell_page(
-            "  Program::boot(sup.id);\n  Program::entry();\n",
+            "  Program::boot(sup.id);\n  Program::entry()\n",
             &roster(&[("W::W", 2)]),
-            Some(("App", "run")),
+            Some(("App", "run", true)),
         )
         .unwrap();
         assert_eq!(
@@ -733,7 +729,7 @@ mod tests {
             page(
                 "  W::ck_start_at(sup.id, 0::usize);\n  \
                  W::ck_start_at(sup.id, 0::usize);\n  \
-                 App::run();\n"
+                 App::run()\n"
             )
         );
         // THE RANGE INVARIANT: the boot site is expanded LAST, so its seats
@@ -744,14 +740,14 @@ mod tests {
     }
 
     #[test]
-    fn a_shell_with_both_sites_and_neither_fact_empties_cleanly() {
+    fn a_shell_with_both_sites_and_neither_fact_answers_zero() {
         let (out, seats) = shell_page(
-            "  Program::boot(sup.id);\n  Program::entry();\n",
+            "  Program::boot(sup.id);\n  Program::entry()\n",
             &roster(&[]),
             None,
         )
         .unwrap();
-        assert_eq!(out, page(""), "both sites self-delete");
+        assert_eq!(out, page("  0\n"), "the boot self-deletes, the entry is 0");
         assert!(seats.is_empty(), "nothing declared, nothing placed");
         let file = FileId(0);
         assert!(parse(file, lex(file, &out)).diagnostics.is_empty());

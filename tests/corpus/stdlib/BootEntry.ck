@@ -23,17 +23,24 @@
 // `ck_load::desugar::boot` replaces it with a plain call of the program's
 // entry: `config`'s `main`, else `Main::main`.
 //
+// THE SHELL ANSWERS THE ENTRY'S EXIT CODE. The call is `main`'s tail, so an
+// entry answering `Int` exits with that `Int`, exactly as it does with no
+// roster. An entry answering `Unit` is called as a statement and the shell
+// answers 0, which is that entry's exit code with no roster too. Dropping the
+// code would make every refusal a program reports look like success.
+//
 // OPT-IN, UNCHANGED. This shell is selected only when the program declares at
 // least one instance. An app with no `instances` key (or an empty one)
 // keeps its own `fn main` as the entry, exactly as before — so every existing
 // program is byte-identical, which is what the 37 committed sizes pins check.
-// Both sites here self-delete when they have nothing to say, so this page also
-// compiles in the stdlib-only closure, where there is no app to supply either.
+// With nothing to say, the boot site self-deletes and the entry site answers
+// 0, so this page also compiles in the stdlib-only closure, where there is no
+// app to supply either.
 
 mod BootEntry
 
-fn main() -> Unit {
+fn main() -> Int {
   let sup: ActorRef<Supervisor::Supervisor> = Actor::start::<Supervisor::Supervisor>();
   Program::boot(sup.id);
-  Program::entry();
+  Program::entry()
 }

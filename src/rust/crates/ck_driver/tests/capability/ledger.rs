@@ -235,7 +235,14 @@
 // of a branch, and `list_store_evaluates_its_index_then_its_value` (runs 42),
 // which pins the store's order: index, value, then the guard. The two
 // `_is_trappable` cells now match the variant they catch. BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 564;
+//
+// The boot shell answers the entry's exit code, 2026-09-29: 564 -> 566 (owner
+// ruling: the exit code is `main`'s answer, with a roster or without). The
+// shell called the entry as a statement and a rostered program exited 0.
+// Two cells, both WORKS: `the_boot_shell_answers_the_entrys_exit_code`
+// (runs 42) and its guard `the_boot_shell_answers_zero_when_the_entry_does`
+// (runs 0). No cell pinned the wrong code, so BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 566;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**
