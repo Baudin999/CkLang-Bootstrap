@@ -21,6 +21,49 @@ says so directly: the top-level alternation carries neither, and the pinned cell
 A file holding nothing but `mod Main` is legal and checks clean. The declaration
 list may be empty.
 
+## Folders are namespaces
+
+> **Status: DESIGNED. NOT IMPLEMENTED.** Discovery is flat today: the loader
+> reads the project root and never walks a nested folder into a module path.
+> `util::Two::two()` from a root `Main.ck`, with `util/Two.ck` beside it, is
+> `E0301`, "cannot find module or effect `util`" (fixture
+> `docs/examples/folder_is_not_a_namespace`, which fails the day it resolves).
+
+**A folder is a namespace.** `compiler/Lex.ck`, holding `mod Lex`, is the
+module `compiler::Lex`. Nothing declares it: the path is the declaration.
+
+**A lowercase segment is a folder and a capitalised one is a module.** So a
+path reads folder, module, declaration, and the case says which is which:
+
+```ck
+let peer: ActorRef<compiler::Compiler::Compiler> = Actor::start::<compiler::Compiler::Compiler>();
+peer.send(compiler::Compiler::Next { from: 0 });
+```
+
+No file is special. A folder is never itself a module, so there is no
+`mod.rs` and no `__init__.py`. `compiler/Compiler.ck` is `compiler::Compiler`,
+an ordinary module that happens to share its folder's name.
+
+**Every reference to another module is its full path**, including from a
+sibling in the same folder. `compiler/Compiler.ck` calls `compiler::Lex::lex`,
+never `Lex::lex`. There is no `using` and no relative name, so one module has
+one spelling, and `grep compiler::Lex::lex` finds every call. A module's own
+declarations stay bare inside it, as they are today.
+
+**A folder with its own `project.ck` is a unit**, a dependency listed in `deps`
+by path. Its prefix comes from the same rule, its folder's name. That prefix is
+what lets a project's `console::Console` stand beside the standard library's
+`Console`, which carries no prefix. Without it the two are `E0602`, "module
+declared in two places".
+
+`tests/examples/compiler001` is laid out this way: the root holds the entry,
+the instance manifest and the wiring, `compiler/` is a folder of the program,
+and `console/` is a unit.
+
+**Open: a local that shares a namespace's name.** With a `compiler/` folder, a
+local `let compiler = …` makes `compiler.send(compiler::…)` use one name for
+two things. Law 2 says refuse it. No diagnostic is designed yet.
+
 ## Two file kinds
 
 | extension | what it holds |

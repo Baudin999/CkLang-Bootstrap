@@ -245,13 +245,13 @@ Here is a compiler whose memory is not a function of its input:
 
 ```ck
 fn answer(path: String<64>) -> Int {
-  let source: List<byte,    Project::measured.source> = zeroed;
-  let tokens: List<Token,   Project::measured.tokens> = zeroed;
-  let nodes:  List<Node,    Project::measured.nodes>  = zeroed;
-  let env:    List<Binding, Project::measured.binds>  = zeroed;
-  let ops:    List<Kind,    Project::measured.ops>    = zeroed;
-  let args:   List<Int,     Project::measured.args>   = zeroed;
-  let values: List<Int,     Project::measured.nodes>  = zeroed;
+  let source: List<byte,    Project::measured.source> = [];
+  let tokens: List<Token,   Project::measured.tokens> = [];
+  let nodes:  List<Node,    Project::measured.nodes>  = [];
+  let env:    List<Binding, Project::measured.binds>  = [];
+  let ops:    List<Kind,    Project::measured.ops>    = [];
+  let args:   List<Int,     Project::measured.args>   = [];
+  let values: List<Int,     Project::measured.nodes>  = [];
 
   let live = read_exactly(path, source, probe);
   Lex::lex(source, live, tokens);

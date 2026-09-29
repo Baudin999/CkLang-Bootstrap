@@ -6,8 +6,8 @@ mod Main
 
 actor Main {
   fn spawn() -> Unit {
-    let compiler: ActorRef<Compiler::Compiler> = Actor::start::<Compiler::Compiler>();
-    compiler.send(Compiler::Next { from: 0 });
+    let peer: ActorRef<compiler::Compiler::Compiler> = Actor::start::<compiler::Compiler::Compiler>();
+    peer.send(compiler::Compiler::Next { from: 0 });
     stop();
   }
 }

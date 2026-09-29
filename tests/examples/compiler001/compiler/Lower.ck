@@ -13,37 +13,37 @@ mod Lower
 /// The one place the heap grows, so the one function here that names
 /// `effect Heap`. `lower` calls it and names nothing: rows name what a body
 /// does directly.
-fn emit(ops: List<Mini::Op, ?>, op: Mini::Op) -> Unit effect Heap {
+fn emit(ops: List<compiler::Mini::Op, ?>, op: compiler::Mini::Op) -> Unit effect Heap {
   ops with mut ops ++ [op];
 }
 
 /// Append the IR of `nodes[..count]` to `ops`, marking in `names` what it
 /// binds and reads. Raises `Twice`.
-fn lower(nodes: List<Mini::Node>, count: Int, ops: List<Mini::Op, ?>, names: Link::Names) -> Unit {
+fn lower(nodes: List<compiler::Mini::Node>, count: Int, ops: List<compiler::Mini::Op, ?>, names: compiler::Link::Names) -> Unit {
   let mut i: Int = 0;
   while<nodes.size> i < count {
     let n = nodes[i];
     match n.shape {
-      Mini::Shape::Lit  -> emit(ops, Mini::Op::Push(n.value)),
-      Mini::Shape::Name -> {
-        names.read[n.value] with mut true;
-        emit(ops, Mini::Op::Load(n.value));
+      compiler::Mini::Shape::Lit  -> emit(ops, compiler::Mini::Op::Push(n.value)),
+      compiler::Mini::Shape::Name -> {
+        compiler::Link::note(names.read, n.value);
+        emit(ops, compiler::Mini::Op::Load(n.value));
       },
-      Mini::Shape::Add  -> emit(ops, Mini::Op::Add),
-      Mini::Shape::Mul  -> emit(ops, Mini::Op::Mul),
-      Mini::Shape::Let  -> {
+      compiler::Mini::Shape::Add  -> emit(ops, compiler::Mini::Op::Add),
+      compiler::Mini::Shape::Mul  -> emit(ops, compiler::Mini::Op::Mul),
+      compiler::Mini::Shape::Let  -> {
         bind(names, n.value);
-        emit(ops, Mini::Op::Store(n.value));
+        emit(ops, compiler::Mini::Op::Store(n.value));
       },
     }
     i with mut i + 1;
   }
 }
 
-fn bind(names: Link::Names, letter: Int) -> Unit effect Panic {
-  if names.bound[letter] {
-    Panic::raise(Mini::Refusal::Twice,
+fn bind(names: compiler::Link::Names, letter: Int) -> Unit effect Panic {
+  if Searchable::contains(letter, names.bound) {
+    Panic::raise(compiler::Mini::Refusal::Twice,
       "a name is bound once in the whole program; this letter already has a `let`, in this file or another");
   }
-  names.bound[letter] with mut true;
+  compiler::Link::note(names.bound, letter);
 }

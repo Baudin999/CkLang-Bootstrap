@@ -5,5 +5,5 @@
 mod Program
 
 const instances: List<Tuple<TypeRef, Int>> = [
-  (| Console::Console, 1 |)
+  (| console::Console::Console, 1 |)
 ];

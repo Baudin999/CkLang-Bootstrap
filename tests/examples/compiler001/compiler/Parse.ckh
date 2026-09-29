@@ -6,4 +6,4 @@ Tokens to a tree in post-order, with no recursion. Impl in Parse.ck.
 
 /// <summary>Parse `toks` into `into` and answer how many nodes it wrote. Raises
 /// `Expected`.</summary>
-fn parse(toks: List<Mini::Token>, into: List<Mini::Node, toks.size - 1>) -> Int
+fn parse(toks: List<compiler::Mini::Token>, into: List<compiler::Mini::Node, toks.size - 1>) -> Int

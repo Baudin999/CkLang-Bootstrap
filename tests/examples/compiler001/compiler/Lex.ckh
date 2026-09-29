@@ -6,4 +6,4 @@ Bytes to tokens. Impl in Lex.ck.
 
 /// <summary>Cut `src` into `into`, `End` last. `into` is sized from `src`, so it
 /// cannot overrun. Raises `UnknownByte`, `LongName`, `NumberTooWide`.</summary>
-fn lex(src: List<byte>, into: List<Mini::Token, src.size + 1>) -> Unit
+fn lex(src: List<byte>, into: List<compiler::Mini::Token, src.size + 1>) -> Unit

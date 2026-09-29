@@ -1,4 +1,4 @@
-// Terminal — the terminal, as an effect. A caller names `effect Terminal` and
+// Terminal — the terminal, as an effect. A caller names `effect console::Terminal` and
 // never learns what answers; `Console` does (config.dev.ck).
 //
 // Output is built a line at a time and reaches the terminal only when the line

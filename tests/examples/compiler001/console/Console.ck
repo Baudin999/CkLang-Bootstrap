@@ -16,8 +16,8 @@ data Refusal composes Error {
   LineTooLong,    // a typed line wider than the caller's plex
 }
 
-actor Console provides Terminal {
-  let mut line: List<byte, WIDTH> = zeroed;
+actor Console provides console::Terminal {
+  let mut line: List<byte, WIDTH> = [];
   let mut used: Int = 0;
 
   fn spawn() -> Unit {}

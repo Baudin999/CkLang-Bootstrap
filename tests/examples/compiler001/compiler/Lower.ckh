@@ -6,4 +6,4 @@ The tree to stack IR, in one forward walk. Impl in Lower.ck.
 
 /// <summary>Append the IR of `nodes[..count]` to the heap plex `ops`, marking
 /// in `names` what it binds and reads. Raises `Twice`.</summary>
-fn lower(nodes: List<Mini::Node>, count: Int, ops: List<Mini::Op, ?>, names: Link::Names) -> Unit
+fn lower(nodes: List<compiler::Mini::Node>, count: Int, ops: List<compiler::Mini::Op, ?>, names: compiler::Link::Names) -> Unit

@@ -2,6 +2,6 @@
 // Resolution only, at compile time: `Effect <- Provider`.
 
 config {
-  Sources  <- FileSystem
-  Terminal <- Console
+  compiler::Sources  <- compiler::FileSystem
+  console::Terminal  <- console::Console
 }

@@ -211,15 +211,15 @@ The whole bounded compiler, after prep has run:
 
 ```ck
 fn answer(path: String<64>) -> Int {
-  let source: List<byte,    Project::measured.source> = zeroed;
-  let probe:  List<byte,    1>                        = zeroed;
-  let tokens: List<Token,   Project::measured.tokens> = zeroed;
-  let nodes:  List<Node,    Project::measured.nodes>  = zeroed;
-  let env:    List<Binding, Project::measured.binds>  = zeroed;
-  let ops:    List<Kind,    Project::measured.ops>    = zeroed;
-  let args:   List<Int,     Project::measured.args>   = zeroed;
-  let binds:  List<Int,     Project::measured.nodes>  = zeroed;
-  let values: List<Int,     Project::measured.nodes>  = zeroed;
+  let source: List<byte,    Project::measured.source> = [];
+  let probe:  List<byte,    1>                        = [];
+  let tokens: List<Token,   Project::measured.tokens> = [];
+  let nodes:  List<Node,    Project::measured.nodes>  = [];
+  let env:    List<Binding, Project::measured.binds>  = [];
+  let ops:    List<Kind,    Project::measured.ops>    = [];
+  let args:   List<Int,     Project::measured.args>   = [];
+  let binds:  List<Int,     Project::measured.nodes>  = [];
+  let values: List<Int,     Project::measured.nodes>  = [];
 
   let live = read_exactly(path, source, probe);
   Lex::lex(source, live, tokens);
@@ -293,7 +293,6 @@ The proposals it is waiting on:
 |---|---|
 | a **constant expression** is first-class wherever a literal is | `List<T, Project::measured.nodes>`, `while<n>` over a const-generic, `if at >= m` |
 | `Project::…` resolves at all | the manifest is a module the program can name |
-| `zeroed` | a plex at rest, as an initializer |
 | `Floor::read(fd, plex)` | the leaf takes a plex, not a `Region` plus a length beside it |
 | `xs[a..b]` | a range as an **index**, answering a plex |
 | `effect X unspecified` / `List<T, ?>` | prep's two operations, and the enforcement point |

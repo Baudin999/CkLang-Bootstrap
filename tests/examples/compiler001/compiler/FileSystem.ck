@@ -4,15 +4,15 @@
 // not an actor. With Console.ck, it is one of the two modules that call
 // `Floor`.
 
-mod FileSystem provides Sources
+mod FileSystem provides compiler::Sources
 
 /// One `linux_dirent64`: 19 header bytes, a name of up to 255, and padding.
 const RECORD: Size = 512;
 
-fn entry(dir: String<64>, from: i64) -> Sources::Entry effect Panic {
+fn entry(dir: String<64>, from: i64) -> compiler::Sources::Entry effect Panic {
   let fd = Floor::openat(-100, dir, 65536, 0);        // AT_FDCWD, O_RDONLY | O_DIRECTORY
   if fd < 0 {
-    Panic::raise(Sources::SourceRefusal::Unreadable,
+    Panic::raise(compiler::Sources::SourceRefusal::Unreadable,
       "the source directory will not open; there is nothing to compile");
   }
   defer Floor::close(fd);
@@ -20,32 +20,32 @@ fn entry(dir: String<64>, from: i64) -> Sources::Entry effect Panic {
   Floor::lseek(fd, from, 0);                          // SEEK_SET, to the entry `from` names
   let rec = Floor::getdents(fd, RECORD);              // the entry, first in the plex
   if rec.len() == 0 {
-    Sources::Entry::End
+    compiler::Sources::Entry::End
   } else if (rec[18] == (8)::byte) && is_mini(rec) {  // d_type DT_REG
     let name = name_of(rec);
-    Sources::Entry::Source(name, offset_of(rec))
+    compiler::Sources::Entry::Source(name, offset_of(rec))
   } else {
-    Sources::Entry::Skip(offset_of(rec))
+    compiler::Sources::Entry::Skip(offset_of(rec))
   }
 }
 
 fn load(dir: String<64>, name: String<64>, most: Size) -> List<byte, most> effect Panic {
   let dfd = Floor::openat(-100, dir, 65536, 0);       // AT_FDCWD, O_RDONLY | O_DIRECTORY
   if dfd < 0 {
-    Panic::raise(Sources::SourceRefusal::Unreadable,
+    Panic::raise(compiler::Sources::SourceRefusal::Unreadable,
       "the source directory will not open; there is nothing to compile");
   }
   defer Floor::close(dfd);
 
   let fd = Floor::openat(dfd, name, 0, 0);            // O_RDONLY, relative to `dir`
   if fd < 0 {
-    Panic::raise(Sources::SourceRefusal::Unreadable,
+    Panic::raise(compiler::Sources::SourceRefusal::Unreadable,
       "a source the directory listed will not open; it changed under the compiler");
   }
   defer Floor::close(fd);
 
   if Floor::lseek(fd, 0, 2) > (most)::i64 {           // SEEK_END answers the size
-    Panic::raise(Sources::SourceRefusal::TooLarge,
+    Panic::raise(compiler::Sources::SourceRefusal::TooLarge,
       "this source is longer than a Mini source may be; it is refused, not cut");
   }
   Floor::lseek(fd, 0, 0);                             // SEEK_SET, back to the start
@@ -85,7 +85,7 @@ fn is_mini(rec: List<byte>) -> Bool {
 fn name_of(rec: List<byte>) -> String<64> effect Panic {
   let e = name_end(rec);
   if (e - 19) > 64 {
-    Panic::raise(Sources::SourceRefusal::LongName,
+    Panic::raise(compiler::Sources::SourceRefusal::LongName,
       "a source name wider than 64 bytes has no `String<64>` to live in; rename the file");
   }
   match String::from_bytes(rec[19..e]) {

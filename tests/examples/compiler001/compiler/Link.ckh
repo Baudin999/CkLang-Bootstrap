@@ -1,0 +1,20 @@
+mod Link
+
+"""
+Whether every name the program reads is bound somewhere in it. Impl in Link.ck.
+"""
+
+/// <summary>The letters the program binds and the letters it reads, each
+/// written once, in the order first met. At most 26 of each: the alphabet
+/// sets that bound, not the input, so this is ordinary state.</summary>
+record Names {
+  bound: List<Int, compiler::Mini::LETTERS>,
+  read:  List<Int, compiler::Mini::LETTERS>,
+}
+
+/// <summary>Append `letter` to `letters` unless it is already there.</summary>
+fn note(letters: List<Int>, letter: Int) -> Unit
+
+/// <summary>Refuse a program that reads a letter nothing binds. Raises
+/// `compiler::Mini::Refusal::Unbound`.</summary>
+fn check(names: Names) -> Unit effect Panic

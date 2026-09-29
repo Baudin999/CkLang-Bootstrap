@@ -17,7 +17,7 @@ fn at(src: List<byte>, i: Int) -> Int = (src[i])::Int
 
 /// Cut `src` into `into`, `End` last. Raises `UnknownByte`, `LongName`,
 /// `NumberTooWide`.
-fn lex(src: List<byte>, into: List<Mini::Token, src.size + 1>) -> Unit {
+fn lex(src: List<byte>, into: List<compiler::Mini::Token, src.size + 1>) -> Unit {
   let live: Int = (src.len())::Int;
   let mut i:    Int = 0;
   let mut kept: Int = 0;
@@ -28,7 +28,7 @@ fn lex(src: List<byte>, into: List<Mini::Token, src.size + 1>) -> Unit {
       i with mut i + 1;
     } else if is_digit(b) {
       let end = run_of(src, i, live, is_digit);
-      let t = Mini::Token { kind: Mini::Kind::Number, value: number(src, i, end) };
+      let t = compiler::Mini::Token { kind: compiler::Mini::Kind::Number, value: number(src, i, end) };
       into[kept] with mut t;
       kept with mut kept + 1;
       i with mut end;
@@ -40,12 +40,12 @@ fn lex(src: List<byte>, into: List<Mini::Token, src.size + 1>) -> Unit {
       i with mut end;
     } else {
       let k = glyph(b);
-      into[kept] with mut Mini::Token { kind: k, value: 0 };
+      into[kept] with mut compiler::Mini::Token { kind: k, value: 0 };
       kept with mut kept + 1;
       i with mut i + 1;
     }
   }
-  into[kept] with mut Mini::Token { kind: Mini::Kind::End, value: 0 };
+  into[kept] with mut compiler::Mini::Token { kind: compiler::Mini::Kind::End, value: 0 };
 }
 
 /// Where the run of `class` bytes starting at `from` ends.
@@ -65,7 +65,7 @@ fn number(src: List<byte>, from: Int, end: Int) -> Int effect Panic {
   while<src.size> i < end {
     let d = at(src, i) - 48;
     if value > ((9223372036854775807 - d) / 10) {
-      Panic::raise(Mini::Refusal::NumberTooWide,
+      Panic::raise(compiler::Mini::Refusal::NumberTooWide,
         "a Mini number is a signed 64-bit whole; this literal has more digits than that holds");
     }
     value with mut (value * 10) + d;
@@ -75,13 +75,13 @@ fn number(src: List<byte>, from: Int, end: Int) -> Int effect Panic {
 }
 
 /// A run of letters: `let`, or a one-letter name.
-fn word(src: List<byte>, from: Int, end: Int) -> Mini::Token effect Panic {
+fn word(src: List<byte>, from: Int, end: Int) -> compiler::Mini::Token effect Panic {
   if (end - from) == 1 {
-    Mini::Token { kind: Mini::Kind::Name, value: at(src, from) - 97 }
+    compiler::Mini::Token { kind: compiler::Mini::Kind::Name, value: at(src, from) - 97 }
   } else if is_let(src, from, end) {
-    Mini::Token { kind: Mini::Kind::Let, value: 0 }
+    compiler::Mini::Token { kind: compiler::Mini::Kind::Let, value: 0 }
   } else {
-    Panic::raise(Mini::Refusal::LongName,
+    Panic::raise(compiler::Mini::Refusal::LongName,
       "a Mini name is one lowercase letter, `a` to `z`; `let` is the only longer word")
   }
 }
@@ -90,11 +90,11 @@ fn is_let(src: List<byte>, from: Int, end: Int) -> Bool =
   ((end - from) == 3) && ((at(src, from) == 108) && ((at(src, from + 1) == 101) && (at(src, from + 2) == 116)))
 
 /// The one-byte lexemes, in one place.
-fn glyph(b: Int) -> Mini::Kind effect Panic =
+fn glyph(b: Int) -> compiler::Mini::Kind effect Panic =
   match b {
-    61 -> Mini::Kind::Equals,
-    43 -> Mini::Kind::Plus,
-    42 -> Mini::Kind::Star,
-    _  -> Panic::raise(Mini::Refusal::UnknownByte,
+    61 -> compiler::Mini::Kind::Equals,
+    43 -> compiler::Mini::Kind::Plus,
+    42 -> compiler::Mini::Kind::Star,
+    _  -> Panic::raise(compiler::Mini::Refusal::UnknownByte,
       "Mini is digits, lowercase letters, `let`, `=`, `+` and `*`; this byte begins none of them"),
   }
