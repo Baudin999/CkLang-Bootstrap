@@ -1,4 +1,4 @@
-# Redesign lists
+# Redesign lists, and the generics under them
 
 `ckc` implements "a list" several times over. Three sources decide an
 element's layout, three paths lower an index read (one of them guarded),
@@ -8,8 +8,25 @@ The paths agree only on the value, two words `(position, len)` from
 silent wrong answers. This plan consolidates onto one representation, one
 receiver and one store, then deletes the rest.
 
-Source: the collections review of 2026-09-29. Its probes ran on a binary
+A great list needs generics that work, and they do not: stamping per type
+works through one channel only, a free fn called with a turbofish. Method
+calls, effect operations, generic layouts, lambdas and list patterns were
+never wired. The G phases fix that underneath the list phases.
+
+Sources: the collections review and the generics review of 2026-09-29, and
+what phase 1's first attempt measured. The reviews' probes ran on a binary
 built before `634e05c5`, so a phase re-measures before it trusts one.
+
+## Order
+
+Phases run in this order, one at a time, each merged before the next starts:
+
+G0, 2, G1, G2, G5a, G8, 1, G3, 3, 4, 5, G4, 6, 7, G5b, G6, G7, 8, 9, 10, 15,
+11, 12, 13, 14.
+
+G5a comes before 1 because phase 1's element-generic impls (R10) need the
+method channel to stamp. G3 needs 1's type-argument key. G4 is the law of
+phase 5 applied to every frame-shaped value. G7 needs 4 and 6.
 
 ## How this file works
 
@@ -38,8 +55,13 @@ them; a veto rewrites the phases that cite it.
 | R5 | what a String is | a list of `byte` on the one path; raw `List((| p, l |))`/`String((| … |))` construction only in stdlib units, guarded `len ≤ size` | Law 2, one path; Law 4, `Types.ck:238` narrows without a check today |
 | R6 | what `for` walks | any collection value, bounded by its type's `size`; a range with a run-time endpoint stays refused | Law 1 |
 | R7 | `++` | reserves `sa + sb` from the result type, copies `len × stride`, never calls `mmap` | Law 1, `Alloc::os_acquire` in `Prelude.ck:552` is unpriced memory |
-| R8 | appending | OWNER. Today `xs[xs.len()] with mut v`. Phase 13 asks | |
-| R9 | Map and Set | not before lists are one path. Phase 14 asks | |
+| R8 | appending | decided at phase 13 from the Laws, after 10 lands | |
+| R9 | Map and Set | decided at phase 14, after lists are one path | |
+| R10 | how one list method serves every element | element-generic impl heads, `impl<T> Collection<List<T, n>, T>`, stamped per element with the stride folded to a literal; a generic-element row and a concrete row for one trait and head are E0709 together, so a probe hits at most one row | Law 1, a hand-written stride per element is a number nobody proved; replaces ch.7 "No blanket impls" for element types (owner, 2026-09-29) |
+| R11 | do arguments pin type parameters | yes, one direction: parameter types unify against argument types, never against the result; the turbofish stays for result-only parameters | Law 2, trait methods already pin from operands (owner, 2026-09-29; reverses `plan.md` §5) |
+| R12 | what a `Fn` parameter is | a stamp-key slot: the argument is a named fn or a lambda capturing only compile-time names; `f(x)` in a stamp is a direct call | ch.7 "No dynamic dispatch"; Law 5, a bounded call tree has no pointer calls |
+| R13 | `<n: Size>` on a fn | refused at typecheck; a size comes from a parameter's `.size` or a `Size` parameter | Law 2; ch.5 already says there are no size binders on a fn |
+| R14 | a list pattern's rest binder | `rest` is `List<T, N - fixed>`; E0702 against `List<T, N>` is correct | Law 4, `.size` must not lie |
 
 ## Quality bar, for every phase
 
@@ -50,28 +72,34 @@ them; a veto rewrites the phases that cite it.
   allow-list.
 - Every behavioural claim in `docs/` touched by the phase is re-marked in the
   same commit, with a fixture.
+- If the cpu-guard hook blocks the rotating-mask recipe, run exactly the
+  fallback command the hook prints.
 - `CELL_COUNT` and `BROKEN_CELL_COUNT` move with a dated paragraph in
   `ck_driver/tests/capability/ledger.rs`.
 
 ## 1. Dispatch sees the element type
 
-The only class of defect that type-checks and answers a wrong number. The
-coherence key is the head constructor only, so the `List<Int, n>` impls serve
-`List<byte>` at a hard-coded stride of 8: `Sliceable::drop(1, xs)` on
-`List<byte, 16>` then `d[0]` answers 9, not 2; `a ++ b` on two `List<byte, 2>`
-then `c[3]` answers 0, not 4. Independent of every other phase.
+The only class of defect that type-checks and answers a wrong number.
+Re-measured at `cc886cf0` on a fresh build: `drop(1)` and `tail` on
+`List<byte, 16>` answer 0 for 2; `a ++ b` on two `List<byte, 2>` answers 0 for
+4; `drop(1)` on `List<P, 4>` of `P { a, b }` reads `d[0].a` as 10, the
+neighbouring field. Every element that is not 8 bytes is hit. Needs G5a.
 
-- [ ] `ck_types` `coherence_key.rs`: the key carries the element type argument.
-- [ ] `ck_types` `impl_conformance.rs:271`: compare type arguments whenever the
-      impl states them, not only when both sides carry them.
-- [ ] `Types.ck:42`: `trait Collection` gains its element parameter, so
-      `impl Collection<List<Int, n>, Int>` stops putting `Int` in the `size`
-      slot. Update every impl and call site.
-- [ ] `List.ck:133-138`, `Prelude.ck:552`: stride-free methods become generic
-      over the element; stride-dependent ones get one impl per element type,
-      or refuse at coherence when none exists. No hard-coded 8.
-- [ ] New cells, WORKS: drop on bytes answers 2, concat on bytes answers 4.
-      `collection_len_on_a_non_int_element_list` stays green.
+- [ ] `coherence_key.rs:84-104`: `slot_key` discriminates type arguments, not
+      only `ConstValue::Tag`. `ProjectCoherenceTable::decide` and `impl_of`
+      (`coherence.rs:112`, `:217`) probe with the same key.
+- [ ] `impl_conformance.rs:279-284`: a bare `List` in a method signature no
+      longer conforms to any `List<…>`.
+- [ ] R10: element-generic impl heads (the binder list `lift/binders.rs:50`
+      already reads for impl nodes), E0709 between a generic and a concrete
+      row. `List.ck`'s impls become one element-generic impl per trait; the
+      stride is folded per stamp. Delete the per-element duplication and the
+      hard-coded 8 in `List.ck:133-138` and `Prelude.ck:552`.
+- [ ] `docs/07-traits.md` "What is not here": "No blanket impls" becomes the
+      R10 rule, with a fixture.
+- [ ] Cells, WORKS: drop and tail on bytes answer 2, concat on bytes answers
+      4, drop on records reads `a`. `collection_len_on_a_non_int_element_list`
+      stays WORKS, now through the generic impl.
 - [ ] `./scripts/test.sh` green.
 
 ## 2. The index bound folds both ways
@@ -187,6 +215,11 @@ die in codegen, and `xs.len() == 3` is E0702. Applies R4.
       `(… .len())::Int` that fed an index goes.
 - [ ] One spelling of `len`: `xs.len()` and `Collection::len(xs)` are two
       today. Pick the one the book uses, delete the other, fix the book.
+- [ ] Two traits are named `Collection`: `Types.ck:42` (`<T, size: Size>`) and
+      `List.ckh:77` (`<C, T>`), resolved first-declared-wins
+      (`ck_hir/src/leaf.rs:328`), and a duplicate trait name across modules
+      raises nothing (`ck_resolve/src/lib.rs:341`). Keep one, delete the
+      other, and refuse the duplicate.
 - [ ] New cells: `xs[true]` and `g[0]` refused at typecheck, `xs.len() == 3`
       with a literal runs.
 - [ ] `./scripts/test.sh` green.
@@ -242,14 +275,148 @@ reads it.
       its caller (index and loop-bound raises alike). Own phase once lists
       land.
 
-## 13. OWNER: an append verb
+## 13. An append verb
 
-`xs[xs.len()] with mut v` names an index to mean "append". Options: keep it;
-let `xs with mut xs ++ [v]` type-check into a same-bound slot and refuse at
-run time when full; or a new verb. Nothing above waits on this.
+`xs[xs.len()] with mut v` names an index to mean "append". Decide from the
+Laws once phase 10 has settled `++`, then deliver it.
 
-## 14. OWNER: Map and Set
+## 14. Map and Set
 
 `Types.ck:94-95` declare them with no representation, literal or impl, and no
 cell exists. Candidate: a sorted bounded array over the list descriptor, no
-new layout, exact STEP count. Rule after phase 10.
+new layout, exact STEP count. Decide after phase 10, then deliver.
+
+## 15. One list path, machine-enforced
+
+Nothing stops a second list path from growing back.
+
+- [ ] An `architecture` rule: only the list-lowering module emits list element
+      loads, stores and `len` reads; a second site fails the target.
+- [ ] The `architecture` target joins `./scripts/test.sh`, so the rule is a
+      gate and not a hope. Every existing failure is fixed first, including
+      `lower_provider_fn` (phase 12).
+- [ ] `./scripts/test.sh` green.
+
+## G0. The truth pass
+
+Claims that contradict delivered behaviour, and one re-marking. Independent.
+
+- [ ] `docs/03-types.md:548-560` teaches `fn sum<n>(…)` and `explore::<n - 1>`
+      with no mark; they are refused under R13. Rewrite to the bound-free
+      spelling.
+- [ ] `list_fn_map`'s comment says `Fn(A) -> B` does not parse; `List.ck` says
+      `++` is E0728 and a slot write is unwritable. Correct both.
+- [ ] `list_rest_binder_narrows_the_bound` → WORKS at `typecheck: E0702` (R14),
+      `BROKEN_CELL_COUNT` − 1.
+- [ ] `./scripts/test.sh` green.
+
+## G1. Lambdas become HIR
+
+A lambda falls to `ExprKind::Unsupported` (`ck_resolve/src/lower/mod.rs:167`)
+and types as `Ty::Unknown` (`check.rs:597`), so its body is never checked:
+`apply((n: Int) => true, 32)` with `f: Fn(Int) -> Int` type-checks clean.
+
+- [ ] `ExprKind::Lambda`, typed `Ty::Fn`, body checked against the parameter.
+- [ ] Cell: the p01 program refused at typecheck, WORKS.
+- [ ] `./scripts/test.sh` green.
+
+## G2. The fn size binder is refused
+
+`<n: Size>` on a fn draws no variable (`signature.rs:287-292`), nothing keys
+or pins it (`total::<3>(xs)` is E0708 "provides 0 type arguments"), and the fn
+lowers as a plain fn. Applies R13.
+
+- [ ] Typecheck refuses a size binder on a fn, naming `.size` and `Size`
+      parameters as the spelling.
+- [ ] `List.ck`'s five helpers rewritten bound-free (`acc: List<Int, xs.size>`).
+- [ ] `const_generic_fn_call` → WORKS as the refusal, `BROKEN_CELL_COUNT` − 1.
+      Re-measure the `list_fn_*` cells.
+- [ ] `./scripts/test.sh` green.
+
+## G3. Layouts are keyed by instantiation
+
+Payload and record layouts are keyed by `TypeId` alone (`maps.rs:236`, `:276`,
+`:323`; `record_abi.rs:52-58`), so `Option<Int>`, `wrap::<Int>(42)` and a
+returned `Box<Int>` are refused. Needs 1.
+
+- [ ] Layout and ABI tables keyed by the instantiated type, reusing phase 1's
+      type-argument key.
+- [ ] Cells from the review's p05, p11, q12, each `runs: 42`. `list_fn_at`,
+      `head`, `last` should flip; re-measure `contains`.
+- [ ] `./scripts/test.sh` green.
+
+## G4. One `let mut` store
+
+`let mut` has three hand-coded shapes (`mut_lower.rs:147-203`); a union or an
+`Option` is `MutLocalShape`. Phase 5's law for every frame-shaped value.
+Needs 5.
+
+- [ ] Any frame-shaped value is a `let mut` through the record path.
+- [ ] Cells: `let mut o: Option<Int>` and `let mut` of a monomorphic union.
+      Re-measure `list_fn_find`, `index_of`.
+- [ ] `./scripts/test.sh` green.
+
+## G5a. The method channel stamps
+
+Trait and method calls resolve on the unstamped template: a `Var` receiver
+gets `impl_id: None` (`method_call.rs:665`), the stamp clones it
+(`stamp.rs:39`), the dispatch table skips it (`mono.rs:180`), and impl-head
+instantiations are computed and dropped (`check.rs:96-118`). Across modules
+the raw template is lowered (`cross_module.rs:378`).
+
+- [ ] The stamp key carries impl-head and method-level arguments; coherence
+      re-runs per stamp for symbolic receivers.
+- [ ] Delete the source-text scrape in `settle_pinned_trait_calls`
+      (`mono.rs:305`).
+- [ ] `cross_module.rs` gets the same unstamped-template guard as
+      `user_fns.rs:320-331`.
+- [ ] `bounded_generic_dispatch_does_not_lower`,
+      `impl_method_signature_size_param` → WORKS, `BROKEN_CELL_COUNT` − 2.
+      New cells from q14 and q16. The `size_param_in_a_method_signature_refuses`
+      fixture flips; `docs/05-control.md` re-marked.
+- [ ] `./scripts/test.sh` green.
+
+## G5b. Effect operations resolve before stamping
+
+`OpDispatch` binds operations in codegen (`ck_codegen/src/resolution.rs:342`),
+after LC6, so a template provider reached through dispatch is
+`monomorphize: UnstampedTemplate` and an operation answering a `List` does not
+lower (`tests/examples/reading_files/trap.md`).
+
+- [ ] Operation dispatch moves into the driver before LC6.
+- [ ] Cells: the `reading_files` provider shape; an operation answering a list.
+- [ ] `./scripts/test.sh` green.
+
+## G6. `Fn` parameters are stamped
+
+Applies R12. Needs G1 and G5a.
+
+- [ ] A `Fn` argument is a stamp-key slot; a lambda lifts to a synthetic
+      `FnId`; `f(x)` in the stamp is a direct `Call`.
+- [ ] `list_fn_type_spelling`, `reduce`, `sum`, `all`, `any` → WORKS.
+      `fn_type_param_names_a_handler` → WORKS with its rationale rewritten;
+      `fn_type_as_record_field` refused at typecheck.
+- [ ] `./scripts/test.sh` green.
+
+## G7. List patterns lower
+
+No lowering arm for list patterns (`ck_lower/src/lower/match_test.rs:347`), so
+`[v, ..rest]` and every recursive list fn stop at `UnsupportedMatch`. Needs 4
+and 6.
+
+- [ ] A list pattern lowers as a length test, a guarded element read and a
+      tail view.
+- [ ] `list_cons_match_arm` and a bound-free `fn rec<8>` over `[v, ..rest]`
+      → WORKS. `reverse`, `map`, `filter` follow; `zip` is re-measured.
+- [ ] `./scripts/test.sh` green.
+
+## G8. Arguments pin type parameters
+
+Free-fn calls are turbofish-only (`generic_call.rs:8`, `:59`): `id(42)` is
+E0706 and E0722, two codes for one cause, while trait methods pin from
+operands. Applies R11. Needs G5a.
+
+- [ ] Parameter types unify against argument types, one direction; the
+      turbofish remains for result-only parameters.
+- [ ] Cell: `id(42)` runs 42. One diagnostic when nothing pins.
+- [ ] `./scripts/test.sh` green.
