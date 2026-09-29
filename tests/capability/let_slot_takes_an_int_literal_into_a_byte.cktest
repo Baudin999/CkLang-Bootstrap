@@ -1,0 +1,25 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `let x: u8 = 7;`, read back.
+//
+// Law:     `Int` and `u8` are one class, integral, so the class clause of the
+//          `let` slot (`ck_types::scalar::crosses_class`) lets the literal
+//          through, and the known-value clause finds 7 inside 0 to 255.
+// Position: the `let` annotation, over an integer literal of another width.
+//
+// Guard for the `let_slot_refuses_*` class cells: a class test that
+// compared types for equality instead of class would refuse this program.
+//
+// Discriminates: 7 + 35 = 42. A refusal names E0702.
+
+mod Main
+
+fn main() -> Int {
+  let x: u8 = 7;
+  (x)::Int + 35
+}
+
+# capability
+
+runs: 42

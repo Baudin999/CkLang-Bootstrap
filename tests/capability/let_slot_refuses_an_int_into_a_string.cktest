@@ -1,0 +1,26 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `let s: String = 7;` is E0702 at check.
+// CELL: an integer literal in a `let` slot annotated `String`.
+//
+// Law:     Law 4: a number becomes text only through `Show::show`, never
+//          through a slot. `ck_types::scalar::crosses_class` puts every
+//          non-scalar nominal in its own class, so an integer leaf into
+//          `String` is refused with E0702, the argument-path code.
+// Position: the `let` annotation, over an integer literal.
+//
+// Before: check clean and the program ran to 7 (measured 2026-09-29): `s` is
+// never read, so nothing downstream met the word in a `String` slot.
+//
+// Discriminates: a slot that still said nothing answers `runs: 7`.
+
+mod Main
+
+fn main() -> Int {
+  let s: String = 7;
+  7
+}
+
+# capability
+
+typecheck: E0702

@@ -128,7 +128,17 @@
 // two guards are `a_negative_const_refuses_as_a_list_bound` (E0742) and
 // `a_const_negating_the_minimum_word_refuses` (checked negation). All six
 // WORKS; no BROKEN cell pinned the old behaviour, so BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 518;
+//
+// The `let` slot compares classes, 2026-09-29: 518 -> 522. `let x: Int = "hi";`
+// checked clean and died at `codegen: Unsupported`. The slot now refuses a
+// value of another scalar class with E0702, the argument-path code
+// (`ck_types::scalar::crosses_class`). Three refusals,
+// `let_slot_refuses_a_string_into_an_int`,
+// `let_slot_refuses_an_int_into_a_string` and
+// `let_slot_refuses_an_int_into_a_float`, and one guard,
+// `let_slot_takes_an_int_literal_into_a_byte`. The `Bool` case is the renamed
+// BROKEN cell, see `BROKEN_CELL_COUNT`.
+pub(crate) const CELL_COUNT: usize = 522;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**
@@ -163,7 +173,13 @@ pub(crate) const CELL_COUNT: usize = 518;
 // as an immediate, so the cell runs 42. The same commit delivers the
 // bound-free parameter's read (`docs/05-control.md` ruling 3), which is why
 // the fold lives in one table the stamps also write.
-pub(crate) const BROKEN_CELL_COUNT: usize = 76;
+//
+// The `let` slot compares classes, 2026-09-29: 76 -> 75.
+// `let_annotation_is_not_compared_to_its_initializer` ran `let b: Bool = 5` to
+// 42. It is now E0702 at check and WORKS-AS-REFUSAL, renamed
+// `let_annotation_is_compared_to_its_initializer`, with `= 1` and a
+// `match` that reads the binding.
+pub(crate) const BROKEN_CELL_COUNT: usize = 75;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

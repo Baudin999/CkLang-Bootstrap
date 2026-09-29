@@ -112,6 +112,19 @@ let s: String = "hi";     // widened into the slot; `s` is `String<64>`
 greet(s)                  // and crosses the boundary by identity
 ```
 
+*(DELIVERED — fixture `docs/examples/let_slot_crosses_no_class`.)* What the
+slot does not do is change a value's class. Text, truth, integers and floats
+are four classes, and a `let` annotation of one refuses a value of another with
+the argument boundary's `E0702`:
+
+```ck
+let n: Int = "hi";        // E0702
+let b: Bool = 1;          // E0702
+let s: String = 7;        // E0702
+let f: f64 = 1;           // E0702
+let x: u8 = 7;            // fine: one class, and 7 fits
+```
+
 ### Narrowing is refused, not truncated
 
 *(DELIVERED — fixture `docs/examples/bounded_narrowing_refuses`.)* The gate is

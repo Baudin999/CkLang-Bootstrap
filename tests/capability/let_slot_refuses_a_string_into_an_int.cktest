@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `let x: Int = "hi";` is E0702 at check.
+// CELL: a `String` value in a `let` slot annotated with an integer leaf.
+//
+// Law:     Law 4: no implicit conversion, and a `String` has none into an
+//          integer at all. The `let` slot now compares the initializer's
+//          class with the annotation's before any other clause
+//          (`ck_types::check_block::coerce_into_slot`,
+//          `ck_types::scalar::crosses_class`), and refuses with E0702, the
+//          code a `String` argument to an `Int` parameter gets.
+// Position: the `let` annotation, over a string literal.
+//
+// Before: `ckc check` called this clean. The slot compared nothing across
+// classes, so the program reached lowering, and with `x` read it died at
+// `codegen: Unsupported` (measured 2026-09-29).
+//
+// Discriminates: `(x)` is read, so a compiler that let the slot through names
+// a codegen variant, not a typecheck code.
+
+mod Main
+
+fn main() -> Int {
+  let x: Int = "hi";
+  x
+}
+
+# capability
+
+typecheck: E0702

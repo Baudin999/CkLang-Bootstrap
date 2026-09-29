@@ -22,6 +22,8 @@ miscompiles are among the two, so the blast radius reaches past the front end:
    resolves to nothing is not an error; it lifts to `Ty::Unknown` and everything
    downstream agrees with everything.
 2. **`assignable` is never called on a `let`.** The annotation is decorative.
+   (Since 2026-09-29 a value of another scalar class is refused, E0702;
+   two non-scalar types, a record into another record, are still not compared.)
 3. **A type ARGUMENT does not discriminate assignability.** `Money<EUR>` and
    `Money<USD>` compare equal, defeating the entire reason the currency is a
    type parameter.
@@ -45,7 +47,7 @@ two that no fix to holes 1 through 4 will touch.
 |---|---|---|
 | `let_annotation_names_an_undeclared_type` | `runs: 42` | binds at a type that does not exist |
 | `fn_signature_names_an_undeclared_type` | `runs: 42` | three signature positions, all undeclared |
-| `let_annotation_is_not_compared_to_its_initializer` | `runs: 42` | `let b: Bool = 5` |
+| `let_annotation_is_compared_to_its_initializer` | `typecheck: E0702` | `let b: Bool = 1`, FIXED 2026-09-29 (was `..._is_not_compared_...`, `runs: 42`) |
 | `money_cross_currency_assignment_is_accepted` | `runs: 42` | EUR bound to a USD slot |
 | `type_member_of_a_record_is_captured_by_a_like_named_nominal` | `runs: 42` | `Person::Age` silently becomes an UNRELATED type |
 | `type_member_of_a_record_lifts_to_unknown` | `codegen: Unsupported` | the same projection, no like-named decoy |
@@ -199,7 +201,8 @@ not convenience order.
    two cells outright and stops `Unknown` from being manufactured, which is
    what makes holes 2 and 4 invisible.
 4. **Call `assignable` on `let`, and make a type ARGUMENT part of identity.**
-   Clears `let_annotation_is_not_compared_to_its_initializer`,
+   Clears `let_annotation_is_not_compared_to_its_initializer` (done
+   2026-09-29 for a class mismatch; renamed `..._is_compared_...`),
    `money_cross_currency_assignment_is_accepted`, and
    `tag_newtype_ctor_result_is_under_determined` — the last of which is the
    same under-determination reaching the backend instead of the runtime.

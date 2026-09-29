@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `let f: f64 = 1;` is E0702 at check.
+// CELL: an integer literal in a `let` slot annotated with a float leaf.
+//
+// Law:     `ck_types::scalar::same_class` keeps float and integral apart:
+//          no machine op converts between them by coercion, and the `::`
+//          surface's own comment says a cross int/float conversion is an
+//          explicit call, not a coercion. The `let` slot now refuses the
+//          crossing with E0702 (`crosses_class`).
+// Position: the `let` annotation, over an integer literal.
+//
+// Before: check clean and the program ran to 7, with a word in an `f64`
+// slot nobody asked to convert (measured 2026-09-29).
+//
+// Not changed here: `(one())::f64` on a call result still keeps its `Int`
+// type silently at the `::` surface (`value_turbofish::coerce_scalar_into`'s
+// "other numeric class" arm). That is the turbofish's clause, not the slot's.
+//
+// Discriminates: a slot that still said nothing answers `runs: 7`.
+
+mod Main
+
+fn main() -> Int {
+  let f: f64 = 1;
+  7
+}
+
+# capability
+
+typecheck: E0702

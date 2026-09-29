@@ -97,6 +97,36 @@ pub(crate) fn same_class(from: &Ty, to: &Ty, interner: &Interner) -> bool {
         || (is_intlike(from, interner) && is_intlike(to, interner))
 }
 
+/// Whether a value of type `from` bound into a slot of type `to` crosses a
+/// scalar class: `let x: Int = "hi"`, `let b: Bool = 1`, `let s: String = 7`.
+/// Both sides must be nominal and at least one a scalar leaf; a generic, a
+/// union, a tuple or `Unknown` is another clause's business.
+///
+/// The classes are truth (`Bool`), float, integral, and every non-scalar
+/// nominal. Integral here is every leaf an integer literal enters
+/// ([`accepts_int_literal`]), so `bit` counts: `let b: bit = 1` is a fit
+/// question (E0764 for `5`), not a class one. The caller asks
+/// [`crate::assignable`] first, so `Bool` into `Bool` never reaches this.
+#[must_use]
+pub(crate) fn crosses_class(from: &Ty, to: &Ty, interner: &Interner) -> bool {
+    #[derive(PartialEq)]
+    enum Class {
+        Truth,
+        Float,
+        Integral,
+        Other,
+    }
+    let class = |ty: &Ty| match leaf_repr_of(ty, interner) {
+        None => Class::Other,
+        Some(_) if is_bool_ty(ty, interner) => Class::Truth,
+        Some(repr) if repr.float => Class::Float,
+        Some(_) => Class::Integral,
+    };
+    let both_nominal = matches!(from, Ty::Nominal { .. }) && matches!(to, Ty::Nominal { .. });
+    let (a, b) = (class(from), class(to));
+    both_nominal && (a != Class::Other || b != Class::Other) && a != b
+}
+
 /// The declared `Bool` leaf as a [`Ty`] — what a `true`/`false` literal, a
 /// condition, and a comparison result type as. [`Ty::Unknown`] (fail-soft,
 /// absorbing) until the floor unit is loaded.
@@ -232,5 +262,45 @@ pub(crate) mod tests {
         assert!(is_float_scalar(&ty("f8", &mut i), &i));
         assert!(is_float_scalar(&default_float_ty(&i), &i));
         assert!(!is_float_scalar(&int, &i));
+    }
+
+    #[test]
+    fn a_let_slot_crosses_a_class_only_between_classes() {
+        let mut i = Interner::new();
+        register_test_leaves(&mut i);
+        let ty = |name: &str, i: &mut Interner| {
+            let sym = i.intern(name);
+            Ty::nominal(i.well_known_scalar(sym).unwrap(), Vec::new())
+        };
+        let span = Span::new(FileId(u32::MAX), BytePos(0), BytePos(0));
+        let text_sym = i.intern("Text");
+        let text = Ty::nominal(
+            i.alloc_type(TypeData {
+                name: text_sym,
+                span,
+            }),
+            Vec::new(),
+        );
+        let (int, byte, bit) = (ty("Int", &mut i), ty("u8", &mut i), ty("bit", &mut i));
+        let (truth, float, ch) = (ty("Bool", &mut i), ty("f64", &mut i), ty("Char", &mut i));
+        // One class, integral, `bit` and `Char` included: a fit question.
+        for to in [&byte, &bit, &ch] {
+            assert!(!crosses_class(&int, to, &i));
+        }
+        // Across: text, truth and float, against the integers and each other.
+        for (from, to) in [
+            (&text, &int),
+            (&int, &text),
+            (&int, &truth),
+            (&truth, &int),
+            (&int, &float),
+            (&float, &int),
+            (&truth, &float),
+        ] {
+            assert!(crosses_class(from, to, &i));
+        }
+        // Two non-scalars, or an `Unknown`, are another clause's business.
+        assert!(!crosses_class(&text, &text, &i));
+        assert!(!crosses_class(&Ty::Unknown, &int, &i));
     }
 }

@@ -1,0 +1,2 @@
+# ch.3 — a `let` slot coerces within a class and refuses across one
+check E0702

@@ -251,7 +251,8 @@ impl Walker<'_> {
         if mutable && let Some(local) = mut_binder_local(pattern) {
             self.results.mut_locals.insert(local);
         }
-        let annotation = self.let_annotation(let_span);
+        let slot = self.let_annotation(let_span);
+        let annotation = slot.as_ref().map(|(ty, _)| ty.clone());
         // The initializer SELF-TYPES (`plan_values_02.md` §1.1): the annotation
         // is the type of the slot, never of the value — nothing retypes a
         // literal, and the binding's coercion into the slot is lowering's one
@@ -268,7 +269,7 @@ impl Walker<'_> {
             ann.clone()
         } else {
             let synth = self.synth(value);
-            self.coerce_into_slot(value, &synth, annotation.as_ref());
+            self.coerce_into_slot(value, &synth, slot.as_ref());
             synth
         };
         // The type a binder takes: the user's *annotated* intent when present, the
@@ -348,12 +349,28 @@ impl Walker<'_> {
     /// - any other list whose element type differs from the slot's has no
     ///   operation (**E0765**): an `Int` buffer read at a `byte` stride is a
     ///   wrong answer, not a coercion.
-    fn coerce_into_slot(&mut self, value: ExprId, synth: &Ty, annotation: Option<&Ty>) {
-        let Some(ann) = annotation else { return };
+    ///
+    /// Before all of them, a value of another scalar class has no operation
+    /// into the slot at all ([`crate::scalar::crosses_class`], **E0702**, the
+    /// code a wrong-typed argument or record field gets): `let x: Int = "hi"`,
+    /// `let b: Bool = 1` and `let s: String = 7` are refused at check, where
+    /// they used to reach codegen.
+    fn coerce_into_slot(&mut self, value: ExprId, synth: &Ty, slot: Option<&(Ty, Span)>) {
+        let Some((ann, ann_span)) = slot else { return };
         if matches!(synth, Ty::Unknown) {
             return; // already refused where it was synthesized
         }
         let span = self.body.expr(value).span;
+        if !assignable(synth, ann) && crate::scalar::crosses_class(synth, ann, self.interner) {
+            self.diagnostics.push(crate::diag::e0702(
+                synth,
+                ann,
+                span,
+                *ann_span,
+                self.interner,
+            ));
+            return;
+        }
         if let Some(known) = self.known_int(value) {
             crate::coerce::refuse_unfit_known(known, ann, span, self.interner, self.diagnostics);
             return;
@@ -394,18 +411,19 @@ impl Walker<'_> {
     /// annotation only matters when one is present, so the walk pays the CST
     /// lookup only for the `let`s that carry one. Returns `None` for a bare
     /// `let x = e` (or a malformed body with no CST).
-    fn let_annotation(&mut self, let_span: Span) -> Option<Ty> {
+    fn let_annotation(&mut self, let_span: Span) -> Option<(Ty, Span)> {
         let root = self.body_cst?;
         let node =
             crate::value_turbofish::find_node_with_span(root, let_span, SyntaxKind::LetStmt)?;
         let tref = LetStmt::from_node(node)?.ty()?;
-        Some(lift_required_type_ref(
+        let ty = lift_required_type_ref(
             tref,
             self.src,
             self.scope,
             self.interner,
             self.caller_generics,
-        ))
+        );
+        Some((ty, tref.node().span))
     }
 }
 
