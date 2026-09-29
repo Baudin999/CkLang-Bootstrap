@@ -173,6 +173,18 @@ The work:
   `collection_at_on_a_string_does_not_lower` → WORKS.
 - `tests/examples/compiler001` rewritten against V1 to V4 and `check`ed.
 
+## Integer follow-ups
+
+Left by V5, each its own small change:
+- A `u64` past 2^63 is not known to a `const` or the known-value walk, which
+  carry an `i64` (R19): `const BIG: u64 = 9223372036854775808` does not fold,
+  and an operator over one is checked at run time only. The fix carries the
+  held word and its repr, as the bounded evaluator does.
+- `Floor::address_at` is `intrinsic.iadd(base.offset, offset)` over a
+  projected operand, a reshaped leaf the integer guard does not read, so a sum
+  past `usize` wraps to a low address. It needs the guard its `iadd` would
+  have, with the `usize` repr it already folds at.
+
 ## Gates that no gate runs
 
 `frame_reconcile` drifted from 223 to 273 shortfalls between August and V5
