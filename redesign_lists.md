@@ -29,10 +29,11 @@ one.
 
 ## Order
 
-V1, V2, V3, V4, V5. V1 and V5 are in flight.
+V2, V3, V4, V5. V5 is in flight.
 
 ## Done
 
+- [x] **V1. A list works in every position.** One guarded element read and one place walk for every position, `len` in the descriptor, layout and reservation from the type, deep copies wherever a value is stored or read out of memory, E0746 at the root of any write path; the codegen list tier, the mock-state tier and the `len` register deleted. `a700d41e`
 - [x] **G. Generics that stamp.** One method channel stamped per call across modules, with one capture walk and `impl<T>` refusals; lambdas typed; no fn size binder (E0768); arguments pin type parameters; the stdlib type-checks under a new gate leg. `eda5b1ce`..`6aa290a9`
 - [x] **R1. The write guard knows the capacity.** A write needs `i <= len` and `i < N`, an append is one add, a store evaluates index, value, `len`, guard in that order, and a reservation that overflows refuses; closes the out-of-bounds write `634e05c5` left. `a6a27e41`
 - [x] **2. The index bound folds both ways.** E0756 folds the index through `known_int`, so a const, arithmetic or a negative index is refused below zero and at or past `size`; the literal-only reader is deleted. `6789b424`
@@ -72,44 +73,6 @@ them; a veto rewrites the phases that cite it.
 - Every book claim a vertical changes is re-marked in the same commit, with a
   fixture.
 - Builds run through `scripts/cargo-guard.sh`; gates run on E-cores only.
-
-## V1. A list works in every position
-
-Acceptance, each a WORKS cell:
-- `let mut xs: List<Int, 4> = []; xs[0] with mut 40;` then reads 40;
-- a list in a record field, in actor state across two messages, in a message
-  payload, returned from a call (`make()[1]`), nested (`xss[1][0]`), each
-  read, appended and past-`len` refused;
-- `let ys = xs` of a `let mut` list, then a write to `xs`: `ys` is unchanged;
-- a `let mut` union (`let mut o: Option<Int>` moved to V2: a generic union
-  has no frame until layouts are keyed by instantiation).
-
-The work:
-- The layout comes from the declared type, always (`seed_lists`,
-  `list_lower.rs:430`); `plan_shape`'s first-element planning
-  (`list_lower.rs:241`, `:381`) and `ListShape::Empty` go.
-- A list reserves its type's `size × stride` (R1), one number shared by the
-  reservation and the write guard's capacity (`mut_lower.rs:193`
-  `bound.unwrap_or(count)` goes).
-- `len` lives in the descriptor in memory (R2); every `let mut` value is one
-  frame store, records, lists, unions and `Option` alike (`mut_lower.rs:147-203`
-  shapes go, as do `declare_mut_list`, `mut_list_value`, the register key).
-- One receiver and one place, chosen by type: any expression of list type
-  reads through the guarded element read; `with mut` takes any place path
-  (`list_slot.rs:130`, `mut_lower.rs:273-320`). A read lowers its index before
-  it reads `len`.
-- A whole-value read of a mutable list copies (R3); `list_view_shares_the_buffer`
-  rewritten to the rule.
-- Delete the transitional tier: `ExprKind::Index` fallback (`list_slot.rs:108`),
-  `codegen/list.rs`, `ListMethods`, `ListMutate`, the mock list header,
-  `emit_list_buffer`, `emit_append`, the six `ListMethods::default()` sites.
-- An `architecture` rule: only the list-lowering module emits list element
-  loads, stores and `len` reads.
-- Cells that move: `list_index_into_an_empty_literal`, `list_as_record_field`,
-  `list_local_whole_value_rebind_does_not_lower`,
-  `record_list_element_store_does_not_lower`,
-  `let_mut_list_local_from_a_call_does_not_lower`,
-  `positional_tuple_list_element_index_read`.
 
 ## V2. The list library is generic
 
