@@ -277,7 +277,8 @@ impl Walker<'_> {
     /// unbounded receiver type (no `N`), a non-decimal literal spelling. Silent
     /// too on the FILL LEVEL — how many elements were written is dynamic
     /// (`0..=N`, docs/stdlib.md) and this is not the place that question is
-    /// answered.
+    /// answered: the run-time length guard beside this check is (`ck_lower`'s
+    /// `list_slot`, owner ruling 2026-09-29).
     fn check_index_in_bound(&mut self, args: &[Ty], index: ExprId) {
         let Some(bound) = crate::coerce::container_bound(args) else {
             return;

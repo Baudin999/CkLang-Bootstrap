@@ -405,6 +405,41 @@ module function by that name, and that is Law 2 rather than an omission: `len`
 belongs to `Collection`, and a second spelling in a module would be a second
 meaning.
 
+**An index lives below `len`, not below `size`** (owner ruling, 2026-09-29).
+*(DELIVERED — fixtures `docs/examples/list_writes_append_or_overwrite`,
+`runs: 42`, and `docs/examples/list_read_past_length_refuses`, `runs: 101`.)*
+
+- A read `xs[i]` is lawful only for `i < len`.
+- A write `xs[i] with mut v` is lawful only for `i <= len`. Below `len` it
+  overwrites. At `len` it appends, and `len` becomes `len + 1`.
+- A write above `len` is refused, because it would leave a hole of slots
+  nobody wrote below `i`.
+
+```ck
+let mut xs: List<Int, 4> = [40];   // len 1
+xs[1] with mut 1;                  // append: 1 == len, len becomes 2
+xs[1] with mut 2;                  // overwrite: 1 < len
+let sum = xs[0] + xs[1];           // 42: both slots were written
+sum + xs[2]                        // refused: 2 == len, nobody wrote slot 2
+```
+
+A slot nobody wrote holds no value. Reading one could only answer with
+whatever bytes sit there, and a 0 read out of it is indistinguishable from a 0
+someone stored, so it would hide the bug that caused it (Law 4). The compiler
+does not know `len`, so both refusals happen at run time: the refused read
+raises `IndexBound::ReadPastLength`, the refused write
+`IndexBound::WritePastLength`, both declared in `tests/corpus/stdlib/Bounds.ck`
+beside `while<N>`'s `IterationBound`. They are ordinary raises: a `trap` catches
+them *(DELIVERED — capability cells
+`list_index_past_the_written_length_is_trappable` and
+`list_element_store_past_the_written_length_is_trappable`)*, and untrapped the
+program exits 101. The index is compared unsigned, so a negative index is past
+the length too *(DELIVERED — capability cell `list_index_below_zero`)*.
+
+The capacity check is separate and stays where it was: an index written as a
+literal at or past `size` is `E0756` at compile time *(DELIVERED — capability
+cell `list_index_past_the_bound_refuses`)*.
+
 > **A note on which standard library you are reading.** This works against **this
 > repo's oracle** (`tests/corpus/stdlib`), which carries the `Collection` impls.
 > The *self-hosted* standard library in the sibling repo does not yet — see

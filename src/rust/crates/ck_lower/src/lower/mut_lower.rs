@@ -185,10 +185,12 @@ impl Lowering<'_> {
         // The declared bound is the reservation; the literal's count is the
         // fill level (`list_lower`). Judged on the BINDER's type — the one
         // place the bound is written.
+        // Its LENGTH, the one word an append moves, rides a hidden `let mut`
+        // key by the register law below (`list_len`, owner ruling 2026-09-29).
         if to.as_ref().is_some_and(|ty| self.is_list_ty(ty)) {
             let bound = to.as_ref().and_then(Self::list_bound_of_ty);
-            self.lower_let_mut_list_binder(user, value, bound, span)?;
-            self.mut_lists.insert(user);
+            let (buffer, count) = self.lower_let_mut_list_binder(user, value, bound, span)?;
+            self.declare_mut_list(user, buffer, count, span);
             return Ok(());
         }
         let ok = to
@@ -216,7 +218,19 @@ impl Lowering<'_> {
     /// a plain `let` list is the honest [`LowerError::WithMutTarget`], the same
     /// answer an immutable record field path gets.
     pub(super) fn is_mut_list(&self, local: LocalId) -> bool {
-        self.mut_lists.contains(&local)
+        self.mut_lists.contains_key(&local)
+    }
+
+    /// Declare a pass-synthesized `let mut` word `key` seeded with `value` —
+    /// the register law's binder without a HIR initializer (a list's length).
+    pub(super) fn declare_mut_word(&mut self, key: LocalId, value: ExprId, span: Span) {
+        let cur = self.push_mut_value(value, span);
+        self.mut_locals.declare(key, cur);
+    }
+
+    /// Repoint a `let mut` word `key` at `cur` — an SSA rebind, no store.
+    pub(super) fn rebind_mut_word(&mut self, key: LocalId, cur: LocalId) {
+        self.mut_locals.rebind(key, cur);
     }
 
     /// Whether `ty` is the `List` nominal — read off the stdlib declaration's
@@ -292,7 +306,7 @@ impl Lowering<'_> {
             && let hir::ExprKind::Ref(hir::Resolution::Local(local)) = self.hir.expr(receiver).kind
             && self.is_mut_list(local)
         {
-            return self.store_list_element(hid, local, (receiver, index), value, span);
+            return self.store_list_element(hid, local, index, value, span);
         }
         // `record with mut <value>` over a `let mut` record local: the whole
         // record is written over its own frame in place — the brace patch and

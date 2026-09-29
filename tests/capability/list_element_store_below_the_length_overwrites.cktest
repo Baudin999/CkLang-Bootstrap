@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: stores BELOW the written length — overwrites — and the length they
+// leave alone.
+//
+// Law:     capacity is not length (owner ruling, 2026-09-29). A write
+//          `xs[i] with mut v` with `i < len` overwrites slot `i` and leaves
+//          `len` where it was; only a write at `len` appends.
+// Position: both stores' INDEXES (0 and 1) are below the written length (2).
+//
+// `[1, 2]` becomes `[40, 2]` and stays two long: the program exits 42 only if
+// both slots read back and `len` is still 2. A store that grew the length on
+// an overwrite exits 7.
+
+mod Main
+
+fn main() -> Int {
+  let mut xs: List<Int, 4> = [1, 2];
+  xs[0] with mut 40;
+  xs[1] with mut 2;
+  match xs.value.len == 2::usize {
+    true -> xs[0] + xs[1],
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

@@ -72,6 +72,14 @@ impl Lowering<'_> {
         {
             return Ok(self.lower_mut_local_read(hid, local));
         }
+        // A `let mut` list local's whole value is composed from its buffer and
+        // its length's CURRENT backing, so an append the list saw is in the
+        // descriptor every reader gets (`list_slot`).
+        if let hir::Resolution::Local(local) = res
+            && self.is_mut_list(local)
+        {
+            return self.mut_list_value(hid, local);
+        }
         // A module-`const` reference folds to its driver-settled compile-time
         // value — the same immediate its literal would be (Law 1, T4).
         let span = self.hir.expr(hid).span;

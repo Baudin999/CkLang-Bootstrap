@@ -10,7 +10,7 @@ use crate::floor_ir::{self, BlockId, Terminator};
 
 use super::synthetic::synthetic_base;
 use super::{
-    ArenaFacts, ConstFacts, GenericStamps, ListMethods, LoopFacts, LowerError, Lowering,
+    ArenaFacts, BoundsFacts, ConstFacts, GenericStamps, ListMethods, LowerError, Lowering,
     MethodImpls, RaiseFacts, SeatFacts, TrailFacts, VariantFacts,
 };
 
@@ -89,7 +89,7 @@ pub fn lower_body_with(
         &ConstFacts::default(),
         &RaiseFacts::default(),
         ArenaFacts::default(),
-        LoopFacts::default(),
+        BoundsFacts::default(),
         &super::seats::SeatFacts::default(),
         TrailFacts::default(),
     )
@@ -99,7 +99,7 @@ pub fn lower_body_with(
 /// [`lower_body_with`] **plus** the LC10 [`RaiseFacts`] (the `Panic::raise`
 /// ops, the may-raise fn set, and the per-type raise facts — `raise_lower`)
 /// **plus** the FS5-Arena [`ArenaFacts`] (the alloc-retarget target —
-/// `alloc_lower`) **plus** the MA1.2 [`LoopFacts`] (the `while<N>`
+/// `alloc_lower`) **plus** the MA1.2 [`BoundsFacts`] (the `while<N>`
 /// bound-exceeded target — `loop_lower`; unarmed, a loop errors honestly
 /// rather than lowering an unenforced bound). An inert (default) table keeps
 /// each slice out of the way: raise calls lower as plain calls, `trap` stays
@@ -127,7 +127,7 @@ pub fn lower_body_full(
     const_facts: &ConstFacts,
     raise_facts: &RaiseFacts,
     arena_facts: ArenaFacts,
-    loop_facts: LoopFacts,
+    bounds_facts: BoundsFacts,
     seats: &SeatFacts,
     trail: TrailFacts,
 ) -> Result<floor_ir::Body, LowerError> {
@@ -146,7 +146,7 @@ pub fn lower_body_full(
         const_facts,
         raise_facts,
         arena_facts,
-        loop_facts,
+        bounds_facts,
         seats,
         trail_capacity: trail.capacity,
         // A body with no user declaration (an entry shell, a synthesized
@@ -161,7 +161,7 @@ pub fn lower_body_full(
         mut_records: std::collections::HashSet::new(),
         mut_locals: super::mut_lower::MutLocals::default(),
         list_locals: HashMap::new(),
-        mut_lists: std::collections::HashSet::new(),
+        mut_lists: HashMap::new(),
         scopes: Vec::new(),
         checked_call_ok: None,
         body_ty: types.types.get(&root).cloned(),

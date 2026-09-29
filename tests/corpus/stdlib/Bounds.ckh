@@ -19,3 +19,14 @@ raise, and untrapped it crashes the actor with the boundary report.
 /// passed. Called by the compiler-lowered loop guard; never returns
 /// normally.</summary>
 fn exceeded() -> Unit effect Panic
+
+/// <summary>Raise `IndexBound::ReadPastLength` — a list read `xs[i]` named a
+/// slot at or past the list's length. Called by the compiler-lowered index
+/// guard; never returns normally.</summary>
+fn read_past_length() -> Unit effect Panic
+
+/// <summary>Raise `IndexBound::WritePastLength` — a list write `xs[i] with
+/// mut v` named a slot past the list's length, which would leave a hole of
+/// unwritten slots. Called by the compiler-lowered index guard; never returns
+/// normally.</summary>
+fn write_past_length() -> Unit effect Panic

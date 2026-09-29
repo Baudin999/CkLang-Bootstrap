@@ -145,6 +145,21 @@ impl Lowering<'_> {
         span: Span,
     ) -> Result<ExprId, LowerError> {
         let (buffer, count) = parts;
+        let len = self
+            .builder
+            .alloc(ExprKind::Const(ConstVal::int_word(i64::from(count))), span);
+        self.list_descriptor_of(buffer, len, span)
+    }
+
+    /// The `(position, len)` descriptor over `buffer` with a `len` word the
+    /// caller computed — a literal's constant count ([`Self::list_descriptor`])
+    /// or a `let mut` list's current length (`list_slot`).
+    pub(super) fn list_descriptor_of(
+        &mut self,
+        buffer: LocalId,
+        len: ExprId,
+        span: Span,
+    ) -> Result<ExprId, LowerError> {
         let layout = self
             .builder
             .list_id()
@@ -152,9 +167,6 @@ impl Lowering<'_> {
             .filter(|layout| layout.crossing == Crossing::Flat)
             .ok_or(LowerError::ListLayout(span))?;
         let position = self.local_ref(buffer, span);
-        let len = self
-            .builder
-            .alloc(ExprKind::Const(ConstVal::int_word(i64::from(count))), span);
         Ok(self.builder.alloc(
             ExprKind::FlatValue {
                 layout,

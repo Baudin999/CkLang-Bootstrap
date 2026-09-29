@@ -370,7 +370,7 @@ fn lower_test_floor(
         &analysis.consts,
         &raise_facts,
         seam.arena,
-        seam.loops,
+        seam.bounds,
         // A `test fn` is never a §2a-generated `impl Actor<T>` body — no seats.
         &ck_lower::SeatFacts::default(),
         // The hoisted test entry has no user declaration of its own, so the

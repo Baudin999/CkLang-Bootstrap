@@ -1,0 +1,36 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a list appended to slot by slot inside a `while<N>` loop, at a
+// RUNTIME index, and the length that rides the loop out.
+//
+// Law:     capacity is not length (owner ruling, 2026-09-29): each store at
+//          `i == len` appends and grows `len`. A `let mut` list's length is a
+//          mutable word, so it threads through the loop head like any `let
+//          mut` scalar (the register law, `mut_lower`).
+// Position: the store's INDEX is a loop-carried `let mut` that always equals
+//          the current length, so every iteration appends.
+//
+// `[9]` grows to `[9, 10, 11, 12]`: exit 42 needs the length to be 4 after the
+// loop and all four slots to read back. A length that did not ride the back
+// edge would refuse the second append (exit 101); one that did not ride the
+// exit would fail the `len` test (exit 7).
+
+mod Main
+
+fn main() -> Int {
+  let mut xs: List<Int, 4> = [9];
+  let mut i: Int = 1;
+  while<10> i < 4 {
+    xs[i] with mut i + 9;
+    i with mut i + 1;
+  }
+  match xs.value.len == 4::usize {
+    true -> (xs[0] + xs[1]) + (xs[2] + xs[3]),
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

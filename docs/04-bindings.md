@@ -113,9 +113,11 @@ fn main() -> Int {
 }
 ```
 
-`squares[i] with mut …` writes one slot in place. There is no allocation, no
-growth, and no bounds question at run time: `squares` is `List<Int, 4>`, and 4
-is a number the compiler knows.
+`squares[i] with mut …` writes one slot in place. There is no allocation and no
+growth: `squares` is `List<Int, 4>`, and 4 is a number the compiler knows. What
+is checked at run time is the length. The literal wrote all four slots, so each
+store here is an overwrite below `len`, and a store past `len` would raise
+*(DELIVERED — [chapter 3](03-types.md#capacity-is-not-length).)*
 
 **Without `mut`, the write is refused.** `let at: Int = 0;` followed by
 `at with mut at + 1;` is `E0746`, and the same write into a plain `let` list's

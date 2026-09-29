@@ -3,7 +3,7 @@
 //!
 //! Each fixture builds the typed HIR body by hand (the `lowering.rs` style —
 //! this drives the pass directly without re-exercising the front-end), lowers
-//! it with an ARMED [`ck_lower::LoopFacts`] (the pre-armed unit-test shape the
+//! it with an ARMED [`ck_lower::BoundsFacts`] (the pre-armed unit-test shape the
 //! arena facts established), and asserts the CFG: the entry jump materializing
 //! the counter param, the per-iteration condition `Branch`, the `i < N` guard
 //! over the declared bound, the injected `Call(Bounds::exceeded)` + its
@@ -16,7 +16,7 @@ use ck_types::{Ty, TypeckResults};
 
 use ck_lower::floor_ir::{self, ConstVal, ScalarBinOp, Terminator};
 use ck_lower::{
-    ArenaFacts, GenericStamps, ListMethods, LoopFacts, LowerError, RaiseFacts, VariantFacts,
+    ArenaFacts, BoundsFacts, GenericStamps, ListMethods, LowerError, RaiseFacts, VariantFacts,
     lower_body_full,
 };
 
@@ -97,7 +97,7 @@ fn while_body() -> (Body, TypeckResults, &'static str) {
     (hir, types, src)
 }
 
-fn lower(facts: LoopFacts) -> Result<floor_ir::Body, LowerError> {
+fn lower(facts: BoundsFacts) -> Result<floor_ir::Body, LowerError> {
     let (hir, types, src) = while_body();
     lower_body_full(
         &hir,
@@ -124,7 +124,7 @@ fn lower(facts: LoopFacts) -> Result<floor_ir::Body, LowerError> {
 /// `42` returned after the exit.
 #[test]
 fn while_lowers_to_a_back_edged_cfg_with_the_enforced_guard() {
-    let floor = lower(LoopFacts::armed(EXCEEDED)).expect("lowers armed");
+    let floor = lower(BoundsFacts::armed(EXCEEDED)).expect("lowers armed");
 
     // The projection: every node spanned.
     assert!(floor.iter().all(|e| e.span.start < e.span.end));
@@ -188,7 +188,7 @@ fn while_lowers_to_a_back_edged_cfg_with_the_enforced_guard() {
 /// an unenforced declared bound never lowers (it would spin).
 #[test]
 fn while_without_the_bounds_unit_is_an_honest_error() {
-    let err = lower(LoopFacts::default()).expect_err("must not lower unenforced");
+    let err = lower(BoundsFacts::default()).expect_err("must not lower unenforced");
     assert!(matches!(err, LowerError::LoopUnsupported(_)), "got {err:?}");
 }
 
@@ -249,7 +249,7 @@ fn for_range_body() -> (Body, TypeckResults, &'static str) {
     (hir, types, src)
 }
 
-fn lower_for(facts: LoopFacts) -> Result<floor_ir::Body, LowerError> {
+fn lower_for(facts: BoundsFacts) -> Result<floor_ir::Body, LowerError> {
     let (hir, types, src) = for_range_body();
     lower_body_full(
         &hir,
@@ -278,7 +278,7 @@ fn lower_for(facts: LoopFacts) -> Result<floor_ir::Body, LowerError> {
 #[test]
 fn for_over_a_literal_range_lowers_to_a_back_edged_cfg_without_a_guard() {
     // A `for` needs no armed Bounds fn — bounded by construction.
-    let floor = lower_for(LoopFacts::default()).expect("lowers unarmed");
+    let floor = lower_for(BoundsFacts::default()).expect("lowers unarmed");
     assert!(floor.iter().all(|e| e.span.start < e.span.end));
 
     let mut back_edge = false;
@@ -380,7 +380,7 @@ fn for_over_a_dynamic_iterable_is_an_honest_error() {
         &ck_lower::ConstFacts::default(),
         &RaiseFacts::default(),
         ArenaFacts::default(),
-        LoopFacts::default(),
+        BoundsFacts::default(),
         &ck_lower::SeatFacts::default(),
         ck_lower::TrailFacts::default(),
     )

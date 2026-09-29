@@ -1,22 +1,28 @@
 # page: /Main.ck
 
 // STATUS: WORKS
-// CELL: a store into a slot the literal never wrote, but inside the bound —
-// the FILL LEVEL vs the BOUND, stated by a machine.
+// CELL: a store into a slot past the written length, but inside the bound,
+// that would leave a HOLE below it.
 //
-// Law:     `List<T, N>` carries `N` as a maximum, not a length
-//          (`list_bound_is_a_maximum`); a value's length is dynamic, `0..=N`
-//          (docs/stdlib.md:629). D1 adds the consequence for a MUTABLE
-//          binding: every slot below `N` can be written, so every slot below
-//          `N` is reserved — the reservation follows the bound, the fill level
-//          follows the elements.
-// Position: the store's INDEX is between the written length (2) and the
-//          bound (4).
+// Law:     capacity is not length (owner ruling, 2026-09-29). A write
+//          `xs[i] with mut v` is lawful only for `i <= len`: `i < len`
+//          overwrites, `i == len` appends and grows `len` by one, and
+//          `i > len` is refused, because slot 2 would stay unwritten below
+//          slot 3 and a later read of it would have no value to answer with.
+// Position: the store's INDEX (3) is past the written length (2) and inside
+//          the bound (4).
 //
-// Two elements written into a four-slot type; slot 3 is then stored and read
-// back as 42. If the reservation followed the literal's count rather than the
-// declared bound — as an immutable list's does, exactly because nothing can
-// write it — this store would land past the buffer.
+// Until this ruling the store landed, slot 2 stayed a reservation zero, and
+// the program ran to 42. Now the write guard calls
+// `Bounds::write_past_length`, which raises `IndexBound::WritePastLength`;
+// nothing traps it, so the process dies with the crash code, 101, a value the
+// program cannot otherwise return. The reservation is still the declared
+// bound (D1), which is why the store is not E0756: the slot exists, it is the
+// hole below it that is refused.
+//
+// The lawful neighbours: `list_element_store_at_the_length_appends` writes at
+// `len`, `list_element_store_below_the_length_overwrites` below it. The
+// trapped twin is `list_element_store_past_the_written_length_is_trappable`.
 
 mod Main
 
@@ -28,4 +34,4 @@ fn main() -> Int {
 
 # capability
 
-runs: 42
+runs: 101

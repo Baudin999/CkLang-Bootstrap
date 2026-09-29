@@ -99,7 +99,7 @@ fn try_lower(hir: &Body, method_impls: &MethodImpls) -> ck_lower::floor_ir::Body
         &ck_lower::ConstFacts::default(),
         &RaiseFacts::default(),
         ArenaFacts::default(),
-        ck_lower::LoopFacts::default(),
+        ck_lower::BoundsFacts::default(),
         &ck_lower::SeatFacts::default(),
         ck_lower::TrailFacts::default(),
     )

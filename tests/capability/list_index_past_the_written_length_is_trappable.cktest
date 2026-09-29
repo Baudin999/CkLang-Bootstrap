@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the read-past-the-length raise, TRAPPED.
+//
+// Law:     capacity is not length (owner ruling, 2026-09-29): a read past the
+//          length raises `IndexBound::ReadPastLength` through the ordinary
+//          raise machinery (`Bounds::read_past_length`, a `Panic::raise` in
+//          CkLang), so a `trap` in the enclosing scope intercepts it like any
+//          raise — the `while<N>` bound's `IterationBound::Exceeded` shape.
+// Position: the trap is installed before the refused read, in the same fn.
+//
+// Exit 42 comes only from the handler: the read itself names slot 5 of a
+// two-element list, and an unguarded read would exit 0 (the reservation's
+// zero). An untrapped raise would exit 101, which is
+// `list_index_past_the_written_length`, this program without the trap.
+
+mod Main
+
+fn main() -> Int {
+  trap(e: IndexBound) {
+    42
+  }
+  let xs: List<Int, 8> = [40, 2];
+  xs[5]
+}
+
+# capability
+
+runs: 42

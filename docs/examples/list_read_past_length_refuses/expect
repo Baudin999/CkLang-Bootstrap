@@ -1,0 +1,5 @@
+# ch.3 — capacity is not length: `xs[2]` of a two-element `List<Int, 4>`
+# raises `IndexBound::ReadPastLength`; untrapped, the program exits 101.
+# Mirrors capability cell `list_index_past_the_written_length` (runs: 101).
+check clean
+outcome runs: 101

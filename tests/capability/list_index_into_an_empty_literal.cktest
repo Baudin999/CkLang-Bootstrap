@@ -16,9 +16,11 @@
 // The two halves are each proven elsewhere and only the COMBINATION refuses:
 // `descriptor_list_len_empty` binds the very same `[]` and reads its `len`
 // (runs 42), and `list_index_past_the_written_length` indexes a slot inside
-// the bound and outside the elements over a NON-empty literal (runs 42, the
-// reservation's zero slot). Take the elements to zero and the layout pass has
-// no element representation to plan from, so the read has no scalar to load.
+// the bound and outside the elements over a NON-empty literal (runs 101: the
+// length guard raises, owner ruling 2026-09-29). Take the elements to zero and
+// the layout pass has no element representation to plan from, so the read
+// never reaches its guard. Under the ruling this read is past a length of 0,
+// so the intended outcome is that same raise.
 //
 // This is the same `ListLayout` carrier `record_as_list_element` stands on,
 // entered from the other side: there the element is too WIDE to plan, here

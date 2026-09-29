@@ -123,13 +123,20 @@ pub enum LowerError {
     /// dispatch would need a per-member value shape (a later slice).
     TrapBinder(Span),
     /// A loop the pass cannot lower: a `while<N>` on a path without the
-    /// live stdlib's `Bounds.ck` (an UNARMED [`super::LoopFacts`]: the
+    /// live stdlib's `Bounds.ck` (an UNARMED [`super::BoundsFacts`]: the
     /// declared bound cannot be ENFORCED, and an unenforced bound would
     /// spin), or a parser-recovered malformed bound. An explicit error (not
     /// the transitional `Unsupported` node) because a loop in statement
     /// position would otherwise be silently dropped through an unread
     /// placeholder. Loops themselves lower since MA1.2 (`loop_lower`).
     LoopUnsupported(Span),
+    /// A list index `xs[i]` (a read or a `with mut` store) on a path without
+    /// the live stdlib's `Bounds.ck` index raises (an UNARMED
+    /// [`super::BoundsFacts`]). The length guard cannot call its raise, and
+    /// an unguarded read past the length answers with whatever bytes sit in
+    /// a slot nobody wrote (owner ruling, 2026-09-29). Carries the index
+    /// expression's span.
+    IndexUnguarded(Span),
     /// A `for` iterable (or binder) outside the MA1.2b lowered frame. Two
     /// iterable shapes lower — a literal-endpoint integer range and a list
     /// LITERAL of one-word scalar elements, both statically bounded. A
@@ -234,6 +241,7 @@ impl LowerError {
             Self::RaiseCallPosition(_) => "RaiseCallPosition",
             Self::TrapBinder(_) => "TrapBinder",
             Self::LoopUnsupported(_) => "LoopUnsupported",
+            Self::IndexUnguarded(_) => "IndexUnguarded",
             Self::ForIterable(_) => "ForIterable",
             Self::SendUnsupported(_) => "SendUnsupported",
             Self::ReceiveMessage(_) => "ReceiveMessage",
@@ -329,6 +337,7 @@ impl std::fmt::Display for LowerError {
                  (the declared bound is ENFORCED — its exceeded path calls \
                  `Bounds::exceeded`; an unenforced bound would spin)"
             ),
+            Self::IndexUnguarded(span) => write_index_unguarded(f, *span),
             Self::SendUnsupported(span) => write!(
                 f,
                 "the `send` at {span:?} does not lower yet: an `ActorRef`'s \
@@ -364,6 +373,18 @@ fn write_unsupported_match(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::
          lower yet, and a type-assert arm needs a binder and an `or`-union \
          scrutinee (a single `data` union's value is one word — there is no \
          payload to bind)"
+    )
+}
+
+/// [`LowerError::IndexUnguarded`]'s rendering (split from `Display::fmt` under
+/// the pedantic fn-length cap, like the family below).
+fn write_index_unguarded(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt::Result {
+    write!(
+        f,
+        "the list index at {span:?} does not lower: an index lowers only \
+         against a closure with the live stdlib's `Bounds.ck` (the list's \
+         length is ENFORCED — a read past it calls `Bounds::read_past_length`, \
+         a write past it `Bounds::write_past_length`)"
     )
 }
 

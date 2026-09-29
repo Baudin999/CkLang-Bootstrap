@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a list appended to, then handed WHOLE to a fn that reads the
+// appended slot.
+//
+// Law:     capacity is not length (owner ruling, 2026-09-29): an append grows
+//          `len`, and a list is the `(position, len)` pair `Types.ck`
+//          declares, so the grown length is part of the value every reader
+//          gets, not a fact only the appending fn knows.
+// Position: the READ of the appended slot is in the callee, which sees only
+//          the parameter's descriptor.
+//
+// `total` reads `xs[1]`. It exits 42 only if the descriptor it was passed
+// carries length 2; a descriptor still carrying the literal's length 1 would
+// refuse the read and exit 101.
+
+mod Main
+
+fn total(xs: List<Int, 4>) -> Int {
+  xs[0] + xs[1]
+}
+
+fn main() -> Int {
+  let mut xs: List<Int, 4> = [40];
+  xs[1] with mut 2;
+  total(xs)
+}
+
+# capability
+
+runs: 42

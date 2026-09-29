@@ -1,24 +1,27 @@
 # page: /Main.ck
 
-// STATUS: OPEN — no length check fires and the read lands inside the reservation.
-//         Recorded as today's behaviour, not endorsed; whether a dynamic-length
-//         check should exist is an owner call.
+// STATUS: WORKS
 // CELL: an index BEYOND the elements written, but inside the type's bound.
 //
-// Law:     the bound sizes the RESERVATION (LC4: a list is a buffer-pointer
-//          word over `N` slots); the length is dynamic. `xs[5]` over a
-//          `List<Int, 8>` holding two elements is therefore inside the
-//          allocation and outside the data.
-// Position: the INDEX is between the written length and the bound.
+// Law:     capacity is not length (owner ruling, 2026-09-29). A list has a
+//          capacity (`size`, in its type) and a length (`len`, how many slots
+//          were written), and a read `xs[i]` is lawful only for `i < len`. A
+//          slot nobody wrote holds no value: reading one is refused, never
+//          answered with whatever bytes are there and never with an invented 0.
+// Position: the INDEX is between the written length (2) and the bound (8).
 //
-// What this cell pins is a NEGATIVE: **no length check fires.** Nothing
-// traps, nothing raises, the program runs to completion. That is the honest
-// record of today's compiler, not an endorsement — the read lands on the
-// reservation's zero slot, which is why the sum is 42. If a dynamic-length
-// check ever lands, this cell moves, and moving it is the point.
+// Until this ruling the read landed on the reservation's zero slot and the
+// program ran to 42. That 0 is indistinguishable from a 0 someone stored, so
+// it hid the bug that caused it (Law 4). Now the length guard calls
+// `Bounds::read_past_length`, which raises `IndexBound::ReadPastLength`;
+// nothing traps it, so the process dies with the crash code. 101 is not a
+// value this program can return: a guard that let the read through would exit
+// 42 or more.
 //
-// Contrast `list_bound_is_a_maximum`, which reads the two elements that were
-// actually written: same list, same law, opposite side of the length.
+// The capacity check, E0756, is unchanged and sits beside this one
+// (`list_index_past_the_bound_refuses`). The trapped twin is
+// `list_index_past_the_written_length_is_trappable`; the lawful side of the
+// same line is `list_index_at_the_last_written_slot`.
 
 mod Main
 
@@ -29,4 +32,4 @@ fn main() -> Int {
 
 # capability
 
-runs: 42
+runs: 101

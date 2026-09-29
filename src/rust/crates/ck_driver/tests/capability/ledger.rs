@@ -146,7 +146,24 @@
 // `an_expression_bodied_fn_returns_a_list_literal` and
 // `an_expression_bodied_fn_returns_a_coerced_byte_list_literal`. No BROKEN
 // cell pinned it; the defect lived only in a WORKS cell's prose. BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 524;
+//
+// Capacity is not length, 2026-09-29: 524 -> 531. Owner ruling: a read `xs[i]`
+// is lawful only for `i < len`, a write only for `i <= len`, and `i == len`
+// appends. Both refusals are run-time raises through `Bounds.ck`
+// (`IndexBound::ReadPastLength` / `WritePastLength`). Two cells moved from
+// `runs: 42` to `runs: 101`: `list_index_past_the_written_length` (was OPEN,
+// now WORKS) and `list_element_store_past_the_written_length`. Seven land, all
+// WORKS: `list_element_store_at_the_length_appends`,
+// `list_element_store_below_the_length_overwrites`,
+// `list_index_at_the_last_written_slot`,
+// `list_index_past_the_written_length_is_trappable`,
+// `list_element_store_past_the_written_length_is_trappable`,
+// `list_appended_by_a_loop_carries_its_length` and
+// `list_appended_then_passed_carries_its_length`. The BROKEN cell
+// `list_index_below_zero` moved from `runs: 0` to `runs: 101`, because the
+// guard compares unsigned; its target is still E0756 at compile time, so
+// BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 531;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**

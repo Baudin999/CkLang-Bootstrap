@@ -1,0 +1,25 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a read at `len - 1`, the last slot that was written.
+//
+// Law:     capacity is not length (owner ruling, 2026-09-29). A read `xs[i]`
+//          is lawful for every `i < len`, and `len - 1` is the last of them.
+// Position: the INDEX (1) is the last written slot of `[40, 2]`, in a list
+//          whose bound (8) is well past it.
+//
+// The lawful side of `list_index_past_the_written_length`: same list, same
+// type, one slot to the left of the line. A guard that compared `<=` where it
+// should compare `<`, or against the bound instead of the length, would not
+// separate the two cells.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [40, 2];
+  xs[1] + 40
+}
+
+# capability
+
+runs: 42

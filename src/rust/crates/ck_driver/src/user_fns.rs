@@ -453,7 +453,7 @@ fn lower_callee_body(
         cx.consts,
         raise_facts,
         cx.seam.arena,
-        cx.seam.loops,
+        cx.seam.bounds,
         &seats,
         // The crash trail: the unit's capacity + this fn's DECLARATION span —
         // a span, never a name (ruling #46 (3): no strings in the binary).

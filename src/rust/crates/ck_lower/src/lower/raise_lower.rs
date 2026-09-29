@@ -408,7 +408,7 @@ impl Lowering<'_> {
 
     /// Bind an already-lowered value to a fresh temp local (forcing its
     /// evaluation order ahead of whatever follows), tracking its word width.
-    fn bind_temp(&mut self, value: ExprId, span: Span) -> LocalId {
+    pub(super) fn bind_temp(&mut self, value: ExprId, span: Span) -> LocalId {
         let words = self
             .floor_repr(value)
             .map_or(1, |r| r.word_count() as usize);

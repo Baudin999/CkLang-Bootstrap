@@ -7,7 +7,7 @@
 //
 // Law:     Law 1 — the reservation is a number the compiler computes from
 //          source. A `let mut` list reserves its declared bound `N`
-//          (`list_element_store_past_the_written_length`) by writing `N` slots
+//          (`list_appended_by_a_loop_carries_its_length`) by writing `N` slots
 //          at the literal that binds it. A call result carries a buffer some
 //          other body sized, and the bound in the ANNOTATION is a maximum, not
 //          a claim about that buffer — so the slots below `N` this binding

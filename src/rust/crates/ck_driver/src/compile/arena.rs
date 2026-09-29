@@ -27,8 +27,9 @@ use super::ClosureAnalysis;
 pub(crate) struct SeamFacts {
     /// The FS5-Arena alloc-retarget table.
     pub(crate) arena: ck_lower::ArenaFacts,
-    /// The MA1.2 loop-bound table (the `while<N>` exceeded target).
-    pub(crate) loops: ck_lower::LoopFacts,
+    /// The `Bounds` raise table: the MA1.2 `while<N>` exceeded target and the
+    /// list index guard's read/write targets.
+    pub(crate) bounds: ck_lower::BoundsFacts,
     /// The crash trail's derived `Ring` capacity in frames (ruling #46 (2),
     /// `sizes::loaded_trail_capacity`): it sizes the raise cell and bounds
     /// every trail append. `0` — the default, and the honest answer for an
@@ -53,8 +54,7 @@ pub(super) fn seam_facts(
         // The run path is not a test compile: the test cell never exists in a
         // `ckc run` binary, so its forms stay inert here (`compile::testfloor`
         // is the one site that arms them).
-        loops: bounds_wiring(analysis, interner)
-            .map_or_else(ck_lower::LoopFacts::new, ck_lower::LoopFacts::armed),
+        bounds: bounds_wiring(analysis, interner),
     }
 }
 
@@ -84,25 +84,40 @@ pub(super) fn arena_wiring(
     Some(ArenaWiring { alloc, install })
 }
 
-/// Locate the closure's `Bounds::exceeded` (MA1.2 — the live stdlib's loop
-/// bound-exceeded raise, a REAL CkLang `Panic::raise(IterationBound::…)`),
-/// if the loaded closure declares it with a real CkLang body. Arms
-/// [`ck_lower::LoopFacts`]: the `while<N>` guard calls it when the declared
-/// bound is passed — the same locate-by-name seam as [`arena_wiring`]. A
-/// closure without it stays inert, and a loop then errors honestly rather
-/// than lowering an unenforced bound.
-pub(super) fn bounds_wiring(analysis: &ClosureAnalysis, interner: &mut Interner) -> Option<FnId> {
+/// Locate the closure's `Bounds` raise fns, each a REAL CkLang
+/// `Panic::raise(…)` with a real CkLang body, and arm
+/// [`ck_lower::BoundsFacts`] with them: `exceeded` (MA1.2 — the `while<N>`
+/// guard calls it when the declared bound is passed) and the
+/// `read_past_length` / `write_past_length` pair (owner ruling, 2026-09-29 —
+/// the list index guard calls them when an index passes the list's length).
+/// The same locate-by-name seam as [`arena_wiring`]. A closure without them
+/// stays inert, and a loop or a list index then errors honestly rather than
+/// lowering an unenforced bound.
+pub(super) fn bounds_wiring(
+    analysis: &ClosureAnalysis,
+    interner: &mut Interner,
+) -> ck_lower::BoundsFacts {
     let module_sym = interner.intern("Bounds");
-    let module_id = analysis.linked.modules.module(module_sym)?;
-    let scope = analysis.linked.modules.scope(module_id)?;
-    let sym = interner.intern("exceeded");
-    let ItemRef::Fn(fn_id) = scope.lookup(sym).map(|e| e.item)? else {
-        return None;
+    let Some(scope) = analysis
+        .linked
+        .modules
+        .module(module_sym)
+        .and_then(|id| analysis.linked.modules.scope(id))
+    else {
+        return ck_lower::BoundsFacts::new();
     };
-    (!analysis.intrinsics.contains(fn_id)).then_some(fn_id)
+    let facts = arena_fn(analysis, scope, interner, "exceeded")
+        .map_or_else(ck_lower::BoundsFacts::new, ck_lower::BoundsFacts::armed);
+    let read = arena_fn(analysis, scope, interner, "read_past_length");
+    let write = arena_fn(analysis, scope, interner, "write_past_length");
+    match (read, write) {
+        (Some(read), Some(write)) => facts.with_index(read, write),
+        _ => facts,
+    }
 }
 
-/// The `Arena` module's fn `name`, when it resolves to a non-intrinsic `fn`.
+/// The fn `name` in a stdlib unit's `scope` (`Arena`, `Bounds`), when it
+/// resolves to a non-intrinsic `fn`.
 fn arena_fn(
     analysis: &ClosureAnalysis,
     scope: &ck_hir::ModuleScope,

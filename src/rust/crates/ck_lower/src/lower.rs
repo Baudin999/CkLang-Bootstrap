@@ -113,7 +113,7 @@ struct Lowering<'a> {
     /// the CkLang `Arena::alloc` ([`ArenaFacts`]).
     arena_facts: ArenaFacts,
     /// The MA1.2 loop-bound facts (the `Bounds::exceeded` target).
-    loop_facts: LoopFacts,
+    bounds_facts: BoundsFacts,
     /// The product of the enclosing loops' declared bounds — the worst-case
     /// run count of an arena-allocation site emitted here (MA1.2, plan.md
     /// §4's loop-sizing rule). `1` outside any loop; `arena_alloc_local`
@@ -162,7 +162,13 @@ struct Lowering<'a> {
     /// reason: `xs[i] with mut e` stores into the reserved buffer in place, and
     /// only a MUTABLE binding may be aimed at. A plain `let` list local reads
     /// through the identical `Offset`, and is refused as a mutation target.
-    mut_lists: std::collections::HashSet<LocalId>,
+    ///
+    /// Each entry names the list's buffer local and the hidden `let mut` key
+    /// its LENGTH rides (`list_len::MutList`): an append at `xs[len]` grows
+    /// the length, so the length is a mutable word threaded by the register
+    /// law, and a whole-value read of `xs` composes its descriptor from the
+    /// buffer and the length's current backing.
+    mut_lists: HashMap<LocalId, list_len::MutList>,
     /// The LC10 scope stack — one frame per lexical block, holding its
     /// registered `defer`s and installed `trap`s (`raise_lower`).
     scopes: Vec<raise_facts::RaiseScope>,
@@ -420,16 +426,17 @@ impl Lowering<'_> {
 
 mod alloc_lower;
 mod arena_facts;
+mod bounds_facts;
 mod const_facts;
 mod convert_lower;
 mod entry;
 mod error;
 mod facts;
 mod frame;
+mod list_len;
 mod list_lower;
 mod list_slot;
 mod literals;
-mod loop_facts;
 mod loop_lower;
 mod match_lower;
 mod match_test;
@@ -451,12 +458,12 @@ mod synthetic;
 mod union_lower;
 
 pub use arena_facts::ArenaFacts;
+pub use bounds_facts::BoundsFacts;
 pub use const_facts::{ConstFacts, read_bool_literal, read_int_literal};
 pub use entry::{lower_body, lower_body_full, lower_body_with};
 pub use error::LowerError;
 pub use facts::{PayloadSlot, VariantFacts, VariantLayout};
 use literals::read_int;
-pub use loop_facts::LoopFacts;
 pub use method_impls::MethodImpls;
 pub use raise_facts::{ErrTypeFacts, ErrValueShape, RaiseFacts, TrailFacts};
 pub use seats::{PlexField, SeatFacts};

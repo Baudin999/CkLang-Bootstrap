@@ -139,8 +139,7 @@ pub(super) fn compile_tests_freestanding(
         arena: arena.map_or_else(ck_lower::ArenaFacts::new, |a| {
             ck_lower::ArenaFacts::armed(a.alloc)
         }),
-        loops: super::arena::bounds_wiring(&analysis, &mut interner)
-            .map_or_else(ck_lower::LoopFacts::new, ck_lower::LoopFacts::armed),
+        bounds: super::arena::bounds_wiring(&analysis, &mut interner),
         // The `ckc test` unit's roots are its `test fn`s, and the fold prices
         // the indirect dispatch `Test::run_one` reaches them through (2b) —
         // so this unit gets a real capacity, off the same one fold.

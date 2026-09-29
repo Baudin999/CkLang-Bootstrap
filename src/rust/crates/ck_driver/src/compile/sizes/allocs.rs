@@ -147,7 +147,7 @@ pub(super) fn lower(
             &inputs.consts,
             &file.raise,
             inputs.seam.arena,
-            inputs.seam.loops,
+            inputs.seam.bounds,
             &seats,
             ck_lower::TrailFacts::for_body(inputs.seam.trail_capacity, decl.name().map(|n| n.span)),
         ) {

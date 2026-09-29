@@ -1,0 +1,6 @@
+# ch.3 — capacity is not length: `xs[1]` at len 1 appends, then overwrites,
+# and both written slots read back. Mirrors capability cells
+# `list_element_store_at_the_length_appends` and
+# `list_element_store_below_the_length_overwrites` (runs: 42).
+check clean
+outcome runs: 42

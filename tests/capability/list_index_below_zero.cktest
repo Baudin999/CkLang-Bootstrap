@@ -1,8 +1,9 @@
 # page: /Main.ck
 
 // STATUS: BROKEN — E0756 covers only the upper direction; a folding index
-// below zero reads one word before the reservation and runs (Law 4
-// asymmetry; the selfhost refuses both directions, err 15).
+// below zero is refused at RUN time by the length guard instead of at
+// compile time (Law 1 asymmetry; the selfhost refuses both directions at
+// compile time, err 15).
 //
 // CELL: an index BELOW the first slot, written in source as a folding
 // expression.
@@ -14,14 +15,16 @@
 // Position: the INDEX is the OTHER side of the same envelope — `0 - 1` folds
 //          to a number the compiler has, and it names no slot either.
 //
-// What this cell pins is a NEGATIVE: **no refusal fires.** The index law is
-// exact above and lax below, so the read lands one word BEFORE the
-// reservation and the program runs to completion — exit 0, stable across
-// runs. That is the honest record of today's compiler, not an endorsement:
-// Law 4 says over-cover is as wrong as under-cover, so an envelope that is a
-// compile error on one side and a memory read on the other is exactly the
-// asymmetry that has to close. The day E0756 covers both directions this cell
-// moves to `typecheck: E0756`, and moving it is the point.
+// What this cell pins: **no compile-time refusal fires.** The index law is
+// exact above and lax below. Until 2026-09-29 the read then landed one word
+// BEFORE the reservation and the program ran to exit 0. The length guard
+// (owner ruling, 2026-09-29: a read is lawful only for `i < len`) compares
+// the index UNSIGNED, so `-1` is past the length and the read raises
+// `IndexBound::ReadPastLength`; untrapped, the process dies with 101. No
+// memory outside the list is read any more, which is why the pinned outcome
+// moved, but the refusal is a run-time raise for a number the compiler
+// already has. The day E0756 covers both directions this cell moves to
+// `typecheck: E0756`, and moving it is the point.
 //
 // The self-hosted compiler already answers the closed law: its fold refuses
 // every index outside `0..N-1` on the shared table's envelope row (err 15,
@@ -37,4 +40,4 @@ fn main() -> Int {
 
 # capability
 
-runs: 0
+runs: 101

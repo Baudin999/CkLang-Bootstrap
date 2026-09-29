@@ -448,7 +448,7 @@ fn lower_provider_fn<'a>(
         const_facts,
         raise_facts,
         seam.arena,
-        seam.loops,
+        seam.bounds,
         &seats,
         ck_lower::TrailFacts::for_body(seam.trail_capacity, fn_decl.name().map(|n| n.span)),
     )

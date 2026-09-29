@@ -4,13 +4,14 @@
 //         payload layout.
 // CELL: `List::at` — the element at an index, or `None`.
 //
-// Law:     the TOTAL counterpart to `xs[i]`, which checks nothing.
+// Law:     the TOTAL counterpart to `xs[i]`, which raises past the length.
 // Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
 //          which is the only position a library function has.
 //
 // Read against `list_index_past_the_written_length`, where `xs[5]` on a
-// two-element `List<Int, 8>` runs and returns a slot that was never written.
-// `at` is the spelling that cannot do that: past the length is `None`.
+// two-element `List<Int, 8>` raises `IndexBound::ReadPastLength` (owner
+// ruling, 2026-09-29). `at` is the spelling that answers instead of raising:
+// past the length is `None`.
 
 mod Main
 

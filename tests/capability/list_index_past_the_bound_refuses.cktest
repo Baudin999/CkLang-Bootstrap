@@ -13,7 +13,8 @@
 // `List<Int, 4>` has slots 0..4; `xs[4]` names none of them. E0756 is the
 // INDEX-vs-BOUND fact and only that: it says nothing about the fill level,
 // which is dynamic (`list_index_past_the_written_length` — inside the bound,
-// past the elements — is a different question and is not touched here), and
+// past the elements — is a different question, answered by a run-time
+// length guard beside this check), and
 // nothing about a runtime index, which carries no provable number
 // (`list_scalar_runtime_index`).
 

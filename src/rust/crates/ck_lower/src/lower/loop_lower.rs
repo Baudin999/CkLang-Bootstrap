@@ -23,7 +23,7 @@
 //! beginning while the condition still holds calls the live stdlib's
 //! `Bounds::exceeded`, whose `Panic::raise(IterationBound::Exceeded, …)`
 //! rides the LC10 machinery — trappable, and untrapped it crashes the actor
-//! at the boundary (exit 101). An UNARMED [`super::LoopFacts`] (no live
+//! at the boundary (exit 101). An UNARMED [`super::BoundsFacts`] (no live
 //! `Bounds.ck` in the closure) errors honestly instead of lowering an
 //! unenforced bound.
 //!
@@ -68,7 +68,7 @@ impl Lowering<'_> {
         let Some(bound) = bound else {
             return Err(LowerError::LoopUnsupported(span));
         };
-        if self.loop_facts.exceeded_target().is_none() {
+        if self.bounds_facts.exceeded_target().is_none() {
             return Err(LowerError::LoopUnsupported(span));
         }
 
@@ -185,7 +185,7 @@ impl Lowering<'_> {
         );
         self.current = exceeded;
         let exceeded_fn = self
-            .loop_facts
+            .bounds_facts
             .exceeded_target()
             .ok_or(LowerError::LoopUnsupported(span))?;
         let callee = self.builder.alloc(

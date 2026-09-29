@@ -10,7 +10,7 @@
 //! which is why `xs[i]` names one location in every position it appears in
 //! rather than three that happen to agree.
 //!
-//! The read is three steps, each one place:
+//! The read is four steps, each one place:
 //!
 //! 1. [`Lowering::index_receiver`] — WHICH receivers are list-shaped to the
 //!    pass: a list literal (its buffer materialized there) or a list local,
@@ -20,21 +20,41 @@
 //!    (`s.items[i]`) — keeps the transitional
 //!    [`ExprKind::Index`](crate::floor_ir::ExprKind::Index) node for the
 //!    codegen-owned tier, whose global handles the pass cannot reach.
-//! 2. `element_address` — WHERE the element is (above).
-//! 3. [`Lowering::lower_element_read`] — WHAT the read at that address is, which
+//! 2. `guarded_index` (`list_len`) — WHETHER the slot holds a value (below).
+//! 3. `element_address` — WHERE the element is (above).
+//! 4. [`Lowering::lower_element_read`] — WHAT the read at that address is, which
 //!    is the element SHAPE's answer and not the index's: a scalar element is a
 //!    `Load` of its repr, a **record** element IS the address (a record value is
 //!    a frame base pointer, and the element's frame is laid out in place inside
 //!    the buffer), an empty list has no element to address at all.
 //!
+//! **Capacity is not length** (owner ruling, 2026-09-29). A list has a
+//! capacity (`size`, in its type) and a length (`len`, how many slots were
+//! written). A read `xs[i]` is lawful only for `i < len`: a slot nobody wrote
+//! holds no value, and a 0 read out of one is indistinguishable from a 0
+//! someone stored, so it would hide the bug that caused it (Law 4). A write
+//! `xs[i] with mut v` is lawful only for `i <= len`: below overwrites, at
+//! appends and grows `len` by one, above would leave a hole of unwritten
+//! slots. Neither length is known to the checker, so both refusals are
+//! run-time raises through the live stdlib's `Bounds.ck`
+//! (`IndexBound::ReadPastLength` / `IndexBound::WritePastLength`), the
+//! `while<N>` guard's shape: an ordinary call, trappable, and untrapped it
+//! crashes at the boundary. The compare is UNSIGNED, so a negative index is
+//! past the length too. The capacity check (E0756, `ck_types`) is unchanged
+//! and sits beside it.
+//!
 //! The **writable bounded collection** (D1, `plan.md` §1 / `gap_selfhost.md`)
-//! is the write half. The mutability decides exactly two things, and nothing
+//! is the write half. The mutability decides three things, and nothing
 //! else about a list changes with it:
 //!
 //! - **the reservation.** An immutable list reserves its elements; a `let mut`
 //!   list reserves its declared bound `N`, because every slot below `N` can be
 //!   written. The element count remains the descriptor's `len` — the FILL
 //!   LEVEL, a dynamic `0..=N`, distinct from the bound.
+//! - **the length.** A `let mut` list's length is a hidden `let mut` word
+//!   (`list_len::MutList`) threaded by the register law (`mut_lower`), because an
+//!   append moves it. A whole-value read of the list composes its descriptor
+//!   from the buffer and that word's current backing.
 //! - **the mutation target.** `xs[i] with mut e` is the ONE mutation operator
 //!   (docs/syntax.md · "Mutation: `with` and `with mut`") aimed at the INDEX
 //!   projection, exactly as `w.a with mut e` aims it at a field path. No new
@@ -54,15 +74,25 @@ use ck_span::Span;
 use crate::floor_ir::{ExprId, ExprKind, LetBinding, StmtKind};
 use crate::layout::ValueRepr;
 
+use super::list_len::IndexGuard;
 use super::list_lower::{DESCRIPTOR_WORDS, ListShape};
 use super::{LowerError, Lowering};
 
+/// An index receiver, classified: the word its element addresses are taken
+/// from, the word its length is read from, and the element shape.
+struct Receiver {
+    base: ExprId,
+    len: ExprId,
+    shape: ListShape,
+}
+
 impl Lowering<'_> {
     /// Lower an index-read `xs[i]`: off a list receiver the pass can classify
-    /// ([`Self::index_receiver`]) it desugars to the element's strided address
-    /// and the read that address carries ([`Self::lower_element_read`]); off
-    /// anything else (the mock-region `List` fields) it keeps the transitional
-    /// [`ExprKind::Index`] node for the codegen-owned tier.
+    /// ([`Self::index_receiver`]) it desugars to the length guard, the
+    /// element's strided address and the read that address carries
+    /// ([`Self::lower_element_read`]); off anything else (the mock-region
+    /// `List` fields) it keeps the transitional [`ExprKind::Index`] node for
+    /// the codegen-owned tier.
     pub(super) fn lower_index(
         &mut self,
         hid: HirExprId,
@@ -70,8 +100,8 @@ impl Lowering<'_> {
         index: HirExprId,
     ) -> Result<ExprId, LowerError> {
         let span = self.hir.expr(hid).span;
-        if let Some((list, shape)) = self.index_receiver(receiver, span)? {
-            return self.lower_element_read(hid, (list, &shape), index, span);
+        if let Some(recv) = self.index_receiver(hid, receiver, span)? {
+            return self.lower_element_read(hid, recv, index, span);
         }
         // Any other receiver (the mock-region `List` fields) keeps the
         // transitional [`ExprKind::Index`] node for the codegen-owned tier.
@@ -84,39 +114,51 @@ impl Lowering<'_> {
         Ok(id)
     }
 
-    /// The descriptor VALUE an index receiver is read through, plus the element
-    /// shape it carries — the ONE place a `[]` receiver is classified, so no
-    /// read can recognize a receiver another read does not.
+    /// The address and length words an index receiver is read through, plus
+    /// the element shape it carries — the ONE place a `[]` receiver is
+    /// classified, so no read can recognize a receiver another read does not.
     ///
     /// Off a list **literal** the buffer is materialized here and a descriptor
     /// composed over it; off a `let`-bound or parameter list **local** (LC4, the
     /// list twin of a record local) the value is the local's descriptor, with
-    /// the element shape it recorded. Either way what reaches the index is a
-    /// descriptor VALUE, and its address half is projected the one way.
-    /// `None` for any other receiver — the mock-region `List` fields, whose read
-    /// stays transitional.
+    /// the element shape it recorded. Either way both words come off that
+    /// descriptor VALUE the one way ([`Self::descriptor_words`]). A `let mut`
+    /// list local is read off its parts instead: its buffer, and its length's
+    /// current backing, which an append may have grown past the descriptor it
+    /// was bound to. `None` for any other receiver — the mock-region `List`
+    /// fields, whose read stays transitional.
     fn index_receiver(
         &mut self,
+        hid: HirExprId,
         receiver: HirExprId,
         span: Span,
-    ) -> Result<Option<(ExprId, ListShape)>, LowerError> {
+    ) -> Result<Option<Receiver>, LowerError> {
         if matches!(self.hir.expr(receiver).kind, hir::ExprKind::List { .. }) {
             let (buffer, count, shape) = self.lower_list_literal(receiver)?;
             let list = self.list_descriptor((buffer, count), span)?;
-            return Ok(Some((list, shape)));
+            let (base, len) = self.descriptor_words(hid, list, span)?;
+            return Ok(Some(Receiver { base, len, shape }));
         }
-        if let hir::ExprKind::Ref(hir::Resolution::Local(local)) = &self.hir.expr(receiver).kind
-            && let Some(shape) = self.list_locals.get(local).cloned()
-        {
-            let list = self.local_ref(*local, span);
-            self.record_type(list, receiver);
-            return Ok(Some((list, shape)));
+        let hir::ExprKind::Ref(hir::Resolution::Local(local)) = self.hir.expr(receiver).kind else {
+            return Ok(None);
+        };
+        let Some(shape) = self.list_locals.get(&local).cloned() else {
+            return Ok(None);
+        };
+        if let Some(list) = self.mut_lists.get(&local).copied() {
+            let base = self.local_ref(list.buffer, span);
+            let len = self.mut_list_len(list, span);
+            return Ok(Some(Receiver { base, len, shape }));
         }
-        Ok(None)
+        let list = self.local_ref(local, span);
+        self.record_type(list, receiver);
+        let (base, len) = self.descriptor_words(hid, list, span)?;
+        Ok(Some(Receiver { base, len, shape }))
     }
 
-    /// Emit an index-read `xs[i]` off a descriptor value + its element shape.
-    /// The element's strided address is [`Self::element_address`]; what the read
+    /// Emit an index-read `xs[i]` off a classified receiver. The index is
+    /// guarded against the length first (`guarded_index`, `list_len`), then the
+    /// element's strided address is [`Self::element_address`]; what the read
     /// AT that address is comes from the element's shape:
     ///
     /// - a **scalar** (or `String`) element is a [`ExprKind::Load`] of its repr
@@ -134,21 +176,22 @@ impl Lowering<'_> {
     fn lower_element_read(
         &mut self,
         hid: HirExprId,
-        list: (ExprId, &ListShape),
+        recv: Receiver,
         index: HirExprId,
         span: Span,
     ) -> Result<ExprId, LowerError> {
-        let (list, shape) = list;
+        let Receiver { base, len, shape } = recv;
         if matches!(shape, ListShape::Empty) {
             return Err(LowerError::ListLayout(span));
         }
-        let address = self.element_address(hid, list, index, (shape.stride(), span))?;
+        let idx = self.guarded_index(index, len, IndexGuard::Read, span)?;
+        let address = self.element_address(base, idx, (shape.stride(), span));
         let id = match shape {
             ListShape::Scalar(repr) => self.builder.alloc(
                 ExprKind::Load {
                     addr: address,
                     offset: 0,
-                    repr: repr.clone(),
+                    repr,
                 },
                 span,
             ),
@@ -160,64 +203,62 @@ impl Lowering<'_> {
     }
 
     /// `position + index * stride` — the indexed element's base address, off
-    /// the list descriptor's address half ([`Self::descriptor_address`]). The
-    /// one address an element READ, an element STORE and the `xs[i].f`
-    /// projection are all taken from, so `xs[i]` names one location in every
-    /// position it appears in.
+    /// the receiver's address word. The one address an element READ, an
+    /// element STORE and the `xs[i].f` projection are all taken from, so
+    /// `xs[i]` names one location in every position it appears in.
     /// `shape` is `(the element stride, the read's span)`.
-    pub(super) fn element_address(
-        &mut self,
-        hid: HirExprId,
-        list: ExprId,
-        index: HirExprId,
-        shape: (u32, Span),
-    ) -> Result<ExprId, LowerError> {
+    fn element_address(&mut self, base: ExprId, idx: LocalId, shape: (u32, Span)) -> ExprId {
         let (stride, span) = shape;
-        let base = self.descriptor_address(hid, list, span)?;
-        let idx = self.lower_expr(index)?;
-        Ok(self.builder.alloc(
+        let index = self.local_ref(idx, span);
+        self.builder.alloc(
             ExprKind::Offset {
                 base,
-                index: idx,
+                index,
                 stride,
             },
             span,
-        ))
+        )
     }
 
-    /// The **address half** of a flat descriptor value — its first declared
-    /// component, the one an element `Offset` is taken from. Materializes the
-    /// flat value into a frame and loads the slot back out: the same flat→frame
-    /// bridge the rep read `v.value` takes (`newtype_lower`), so there is one
-    /// way to reach a descriptor's words and this is it.
+    /// The **address and length words** of a flat descriptor value — its first
+    /// two declared components, the one an element `Offset` is taken from and
+    /// the one its length guard compares against. Materializes the flat value
+    /// into a frame and loads both slots back out: the same flat→frame bridge
+    /// the rep read `v.value` takes (`newtype_lower`), so there is one way to
+    /// reach a descriptor's words and this is it.
     ///
     /// Positional, not by name: the declaration's first component is the
-    /// address, and the pass reads the slot the layout put there.
-    fn descriptor_address(
+    /// address and its second the length, and the pass reads the slots the
+    /// layout put there.
+    fn descriptor_words(
         &mut self,
         hid: HirExprId,
         value: ExprId,
         span: Span,
-    ) -> Result<ExprId, LowerError> {
+    ) -> Result<(ExprId, ExprId), LowerError> {
         let Some(ValueRepr::Flat(layout)) = self.floor_repr(value) else {
             return Err(LowerError::ListLayout(span));
         };
-        let slot = layout
-            .fields
-            .first()
-            .cloned()
-            .ok_or(LowerError::ListLayout(span))?;
+        let [position, len, ..] = layout.fields.as_slice() else {
+            return Err(LowerError::ListLayout(span));
+        };
+        let (position, len) = (position.clone(), len.clone());
         let base = self.bind_frame_base(hid, layout.size, span);
         self.push_store(base, 0, value, span);
-        let addr = self.local_ref(base, span);
-        Ok(self.builder.alloc(
-            ExprKind::Load {
-                addr,
-                offset: slot.offset,
-                repr: slot.repr,
-            },
-            span,
-        ))
+        let load = |this: &mut Self, slot: crate::layout::FieldSlot| {
+            let addr = this.local_ref(base, span);
+            this.builder.alloc(
+                ExprKind::Load {
+                    addr,
+                    offset: slot.offset,
+                    repr: slot.repr,
+                },
+                span,
+            )
+        };
+        let address = load(self, position);
+        let len = load(self, len);
+        Ok((address, len))
     }
 
     /// Bind `let local = [ … ]`: materialize the list literal's buffer, bind
@@ -230,23 +271,25 @@ impl Lowering<'_> {
         value: HirExprId,
         span: Span,
     ) -> Result<(), LowerError> {
-        self.bind_list_local(local, value, None, span)
+        self.bind_list_local(local, value, None, span).map(|_| ())
     }
 
     /// Bind `let mut local: List<T, N> = [ … ]` — the D1 door.
     ///
-    /// Identical to the immutable binder but for the two things the mutability
-    /// decides (see the module header): the buffer reserves the declared bound
-    /// `N`, and the local is recorded as a MUTABLE list so `local[i] with mut
-    /// …` may aim at it. A missing bound reserves the literal's count, which is
-    /// what an unannotated binder's synthesized `List<T, count>` already says.
+    /// Identical to the immutable binder but for what the mutability decides
+    /// (see the module header): the buffer reserves the declared bound `N`,
+    /// and the caller (`mut_lower`) records the local as a MUTABLE list over
+    /// the returned `(buffer, count)`, its length seeded with the count, so
+    /// `local[i] with mut …` may aim at it. A missing bound reserves the
+    /// literal's count, which is what an unannotated binder's synthesized
+    /// `List<T, count>` already says.
     pub(super) fn lower_let_mut_list_binder(
         &mut self,
         local: LocalId,
         value: HirExprId,
         bound: Option<u32>,
         span: Span,
-    ) -> Result<(), LowerError> {
+    ) -> Result<(LocalId, u32), LowerError> {
         self.bind_list_local(local, value, bound, span)
     }
 
@@ -257,13 +300,14 @@ impl Lowering<'_> {
     /// The shape recorded here and the one `seed_lists` reads off the binder's
     /// type are then the same shape, which is what lets the list cross a `let`
     /// or a `fn` result and still be read at the stride it was written at.
+    /// Returns the buffer local and the literal's element count.
     fn bind_list_local(
         &mut self,
         local: LocalId,
         value: HirExprId,
         reserve: Option<u32>,
         span: Span,
-    ) -> Result<(), LowerError> {
+    ) -> Result<(LocalId, u32), LowerError> {
         let slot_elem = self
             .types
             .locals
@@ -281,29 +325,29 @@ impl Lowering<'_> {
         );
         self.list_locals.insert(local, shape);
         self.local_words.insert(local, DESCRIPTOR_WORDS);
-        Ok(())
+        Ok((buffer, count))
     }
 
-    /// Lower `xs[i] with mut e` over a **`let mut` list local**: the element's
-    /// strided address + one [`crate::floor_ir::ExprKind::Store`] of the
-    /// value's word(s) — the index twin of the record field path's in-place
-    /// store (`mut_lower`).
+    /// Lower `xs[i] with mut e` over a **`let mut` list local**: the write
+    /// guard (`i <= len`, `guarded_index` in `list_len`), the element's strided
+    /// address, one [`crate::floor_ir::ExprKind::Store`] of the value's
+    /// word(s) — the index twin of the record field path's in-place store
+    /// (`mut_lower`) — and, when `i == len`, the append's grown length
+    /// (`grow_on_append`, `list_len`).
     ///
     /// The address is [`Lowering::element_address`], the same arithmetic the
     /// index-READ takes, so a store and a read of `xs[i]` name the one location
     /// by construction. Scalar elements this slice: a record element would need
     /// the per-field store the literal writer already does, which is the wide-
     /// element slice — an honest [`LowerError::ListLayout`], never a guess.
-    /// `target` is `(the indexed receiver, the index expression)`.
     pub(super) fn store_list_element(
         &mut self,
         hid: HirExprId,
         local: LocalId,
-        target: (HirExprId, HirExprId),
+        index: HirExprId,
         value: HirExprId,
         span: Span,
     ) -> Result<ExprId, LowerError> {
-        let (receiver, index) = target;
         self.reject_payload_value(value)?;
         let shape = self
             .list_locals
@@ -313,11 +357,18 @@ impl Lowering<'_> {
         if !matches!(shape, ListShape::Scalar(_)) {
             return Err(LowerError::ListLayout(span));
         }
-        let list = self.local_ref(local, span);
-        self.record_type(list, receiver);
-        let address = self.element_address(hid, list, index, (shape.stride(), span))?;
+        let list = self
+            .mut_lists
+            .get(&local)
+            .copied()
+            .ok_or(LowerError::ListLayout(span))?;
+        let len = self.mut_list_len(list, span);
+        let idx = self.guarded_index(index, len, IndexGuard::Write, span)?;
+        let base = self.local_ref(list.buffer, span);
+        let address = self.element_address(base, idx, (shape.stride(), span));
         let value_id = self.lower_mut_init(value, None, span)?;
         self.push_store_at(address, 0, value_id, span);
+        self.grow_on_append(list, idx, span);
         let dummy = self.int_const(0, span);
         self.record_type(dummy, hid);
         Ok(dummy)
