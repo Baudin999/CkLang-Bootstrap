@@ -177,7 +177,21 @@
 // `config_root_that_is_not_a_fn_path_refuses` (E0612),
 // `config_block_outside_the_configuration_pages_refuses` (E0613) and
 // `config_block_under_another_head_word_refuses` (E0013). BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 541;
+//
+// `Project::` is nameable, and a const record's field is known, 2026-09-29:
+// 541 -> 548 (owner rulings). The entry `project.ck` is linked as the module
+// `Project`, its own header; a field of a const record whose initializer
+// folds is a known value, one rule across `ck_resolve`'s const fold, the
+// checker's `known_value`, a size slot and the driver's immediates. Seven
+// cells, all WORKS: `project_manifest_is_the_module_project` (runs 140),
+// `project_record_is_a_type_and_a_literal` (runs 4),
+// `project_const_field_is_a_size_argument` (runs 68, was E0767),
+// `project_const_field_bounds_a_list` (runs 68, was E0020),
+// `a_local_const_record_field_is_a_size_argument` (runs 8, was E0767),
+// `config_names_both_roots` (runs 68: `init` answers a manifest record), and
+// the refusal `project_name_it_does_not_declare_refuses` (E0301). No BROKEN
+// cell pinned any of it, so BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 548;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**

@@ -484,9 +484,10 @@ beside `Proved` and `Refuted`.
 3. **Reservation.** Either the actor maps all of `N` when it starts, relying
    on the kernel to commit pages lazily, or the heap grows in chunks, which
    brings back a run-time allocation path. Not decided.
-4. **Rule 1 needs derived bounds.** The diagnostic can only name
-   `List<Token, Project::measured.source>` once constant expressions work in
-   size positions ([chapter 16](16-gaps.md), "the one defect with six faces").
+4. **Rule 1 needs derived bounds.** The diagnostic names
+   `List<Token, Project::measured.source>`, a bound that is itself DELIVERED:
+   a const record's field is a number the compiler has in a size position
+   (cell `project_const_field_bounds_a_list`). The diagnostic is DESIGNED.
 
 ---
 

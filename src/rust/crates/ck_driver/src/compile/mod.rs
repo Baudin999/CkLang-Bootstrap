@@ -529,11 +529,14 @@ fn find_fn_main<'a>(tree: &'a SyntaxNode, src: &str) -> Option<FnDecl<'a>> {
         })
 }
 
-/// The link [`FileRole`] of a loaded closure file: a `.ckh` header links as a
-/// header page, everything else as an impl page (mirrors [`crate::load`]).
-fn file_role(f: &LoadedFile) -> FileRole {
+/// The link [`FileRole`] of a loaded closure file, the one mapping every
+/// linking site uses: a `.ckh` header links as a header page, the entry's
+/// `project.ck` as the manifest module `Project` (its own header), everything
+/// else as an impl page.
+pub(crate) fn file_role(f: &LoadedFile) -> FileRole {
     match f.kind {
         LoadedKind::Module { is_header: true } => FileRole::Header,
+        LoadedKind::Project => FileRole::Manifest,
         _ => FileRole::Impl,
     }
 }

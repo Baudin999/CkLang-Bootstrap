@@ -28,12 +28,12 @@
 //! places holding one number, which is the thing this language exists to
 //! abolish.
 
-use crate::{ConstId, Interner};
+use crate::{ConstId, Interner, Symbol};
 
 /// A module `const`'s folded compile-time value — the closed frame the fold
-/// admits. Anything wider (a record, a list) simply never lands in the table,
-/// and a reader treats absence as "not a compile-time value", never as a
-/// guess.
+/// admits. Anything wider (a record, a list) never lands in the table, and a
+/// reader treats absence as "not a compile-time value", never as a guess. A
+/// const record's FIELDS do land, one scalar each ([`Interner::const_field`]).
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum ConstScalar {
     /// An integer value, at word width. The declared repr is NOT applied here —
@@ -82,5 +82,40 @@ impl Interner {
             ConstScalar::Int(bits) => Some(bits),
             ConstScalar::Bool(_) | ConstScalar::Str(_) => None,
         }
+    }
+
+    /// Record that the field `field` of the record `const` `id` folds to
+    /// `value` — a field of a const record whose initializer folds is a known
+    /// value, one rule for the checker, a size slot and a const initializer.
+    pub fn register_const_field(&mut self, id: ConstId, field: Symbol, value: ConstScalar) {
+        self.const_fields.insert((id, field), value);
+    }
+
+    /// The folded value of `id.field`, or `None` when `id` is not a record
+    /// const or that field's initializer did not fold.
+    #[must_use]
+    pub fn const_field(&self, id: ConstId, field: Symbol) -> Option<ConstScalar> {
+        self.const_fields.get(&(id, field)).cloned()
+    }
+
+    /// `id.field` as an integer — the size-position reader of a const record's
+    /// field. `None` for a `Bool` or `String` field, as [`Self::const_int`].
+    #[must_use]
+    pub fn const_field_int(&self, id: ConstId, field: Symbol) -> Option<i64> {
+        match self.const_field(id, field)? {
+            ConstScalar::Int(bits) => Some(bits),
+            ConstScalar::Bool(_) | ConstScalar::Str(_) => None,
+        }
+    }
+
+    /// Register `Module::name` → `id`, first declaration wins.
+    pub fn register_qualified_const(&mut self, qualified: Symbol, id: ConstId) {
+        self.qualified_consts.entry(qualified).or_insert(id);
+    }
+
+    /// The const a module-qualified name (`Project::measured`) names.
+    #[must_use]
+    pub fn qualified_const(&self, qualified: Symbol) -> Option<ConstId> {
+        self.qualified_consts.get(&qualified).copied()
     }
 }

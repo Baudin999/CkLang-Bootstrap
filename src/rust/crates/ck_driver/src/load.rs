@@ -379,7 +379,7 @@ pub(crate) struct CheckedClosure {
 fn app_file_count(loaded: &LoadedProject, app_root: &Path) -> usize {
     loaded
         .module_files()
-        .filter(|f| f.path.starts_with(app_root))
+        .filter(|f| f.path.starts_with(app_root) && f.kind != LoadedKind::Project)
         .count()
 }
 
@@ -550,12 +550,7 @@ fn closure_load_impl(
         loaded.module_files().map(|f| ModuleFile {
             tree: &f.tree,
             src: &f.src,
-            role: match f.kind {
-                LoadedKind::Module { is_header: true } => FileRole::Header,
-                // Impl modules and (never-yielded) manifests both link as Impl;
-                // `module_files()` excludes manifests, so this only sees `.ck`.
-                _ => FileRole::Impl,
-            },
+            role: crate::compile::file_role(f),
         }),
         &mut interner,
     );
@@ -762,7 +757,10 @@ fn resolve_app_bodies(
     let mut ops = Vec::new();
     let mut graph = crate::effect_rows::Frames::default();
     for f in loaded.module_files() {
-        let is_impl = matches!(f.kind, LoadedKind::Module { is_header: false });
+        let is_impl = matches!(
+            f.kind,
+            LoadedKind::Module { is_header: false } | LoadedKind::Project
+        );
         if !is_impl || !f.path.starts_with(app_root) {
             continue;
         }

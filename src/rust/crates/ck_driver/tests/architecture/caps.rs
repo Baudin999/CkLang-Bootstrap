@@ -436,8 +436,16 @@ pub(crate) const R4_ALLOWLIST: &[(&str, &str, &str)] = &[
 /// token-scanning `config.rs` it replaces lived. Not payable by deletion in
 /// this crate: nothing here read a config file before. F3's queued
 /// `Program.ck` shrink still lands in this row.
+///
+/// `Project` (2026-09-29) — the fourth RAISE, `ck_load/src` 9968 -> 10017
+/// (+49); `desugar` does not move. Owner ruling: the entry's `project.ck` is
+/// an ordinary module, linked as `Project`. `loader.rs` +10: the
+/// `LoadedKind::Project` variant, `module_files` yielding it, and
+/// `read_manifest` choosing it for the entry only. `loader/tests.rs` +39: the
+/// test that only the ENTRY manifest joins (a dependency's would be a second
+/// `Project`), and the FileId-order expectation that now includes it.
 pub(crate) const TOTAL_LOC_RATCHETS: &[(&str, usize)] =
-    &[("ck_load/src", 9968), ("ck_load/src/desugar", 5232)];
+    &[("ck_load/src", 10017), ("ck_load/src/desugar", 5232)];
 
 #[test]
 fn r11_every_directory_total_equals_its_ratchet() {

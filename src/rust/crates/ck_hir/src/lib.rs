@@ -302,6 +302,15 @@ pub struct Interner {
     /// driver's codegen-immediate fold. Absent = "not a compile-time number".
     /// Methods + the law's story: [`const_scalar`].
     const_values: HashMap<ConstId, ConstScalar>,
+    /// Each field of a `const` RECORD whose initializer folds, keyed by the
+    /// const and the field name: `measured.myfile` in `const measured: Sizes =
+    /// Sizes { myfile: 68 }`. Same writer, same readers, same law as
+    /// [`Self::const_values`] (methods in [`const_scalar`]).
+    const_fields: HashMap<(ConstId, Symbol), ConstScalar>,
+    /// A const's module-qualified name (`Project::measured`) → its handle, so
+    /// a type-position value slot, which holds no module table, can read a
+    /// qualified const. Written by the same fold.
+    qualified_consts: HashMap<Symbol, ConstId>,
     /// A `record`'s body fields in source order, keyed by its [`TypeId`].
     /// Populated by N1 (the `TY4c` prerequisite); absent for a non-record type
     /// or a record with no fields. The type stage reads it for field-access

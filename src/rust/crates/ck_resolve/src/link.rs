@@ -264,12 +264,13 @@ fn build_module_scope(
             diagnostics,
         );
     }
-    if let Some(impl_) = first(FileRole::Impl) {
+    // The entry manifest takes the impl slot: it is the module's only file.
+    if let Some(impl_) = first(FileRole::Impl).or_else(|| first(FileRole::Manifest)) {
         collect_file_decls(
             &mut scope,
             impl_.tree,
             impl_.src,
-            FileRole::Impl,
+            impl_.role,
             interner,
             diagnostics,
         );
@@ -417,7 +418,7 @@ fn duplicate_module_diags(group: &Group<'_>, interner: &Interner) -> Vec<Diagnos
     for (file, span) in &group.files {
         let first = match file.role {
             FileRole::Header => &mut first_header,
-            FileRole::Impl => &mut first_impl,
+            FileRole::Impl | FileRole::Manifest => &mut first_impl,
         };
         match *first {
             None => *first = Some(*span),

@@ -1,0 +1,33 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "project_name_it_does_not_declare_refuses";
+const deps: List<String> = [];
+
+record Sizes {
+  myfile: Size,
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS — refusing is the law: `Project` is an ordinary module, so a
+//         name it does not declare resolves to nothing.
+// CELL: `Project::Nope` in value position.
+//
+// Law:     the manifest is the module `Project`, resolved like any other, so
+//          a member it does not declare is E0301, "cannot find `Nope` in
+//          module `Project`" (before this, `Project` itself was the name
+//          E0301 could not find).
+// Position: a `let` initializer.
+
+mod Main
+
+fn main() -> Int {
+  let x = Project::Nope;
+  7
+}
+
+# capability
+
+typecheck: E0301

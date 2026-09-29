@@ -12,10 +12,14 @@ fn codes(p: &LoadedProject) -> Vec<&'static str> {
     c
 }
 
-/// The `mod`-named module files the loader linked, sorted by source path.
+/// The `mod`-named module files the loader DISCOVERED, sorted by source path.
+/// The entry's `project.ck` is linked too, as `Project`, but it is read as the
+/// manifest rather than discovered; [`entry_manifest_is_the_module_project`]
+/// is its own test.
 fn module_names(p: &LoadedProject) -> Vec<String> {
     let mut names: Vec<String> = p
         .module_files()
+        .filter(|f| matches!(f.kind, LoadedKind::Module { .. }))
         .filter_map(|f| module_header_name(&f.tree, &f.src).map(|(n, _)| n))
         .collect();
     names.sort();
@@ -175,6 +179,35 @@ fn excludes_manifest_and_config_files() {
     let loaded = load_project(&fs, Path::new("/app"), None);
     assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
     assert_eq!(module_names(&loaded), ["Main"]);
+}
+
+#[test]
+fn entry_manifest_is_the_module_project() {
+    // Only the ENTRY's manifest joins the closure: the dependency's is read
+    // for its `deps` and stays out, or two units would both be `Project`.
+    let fs: MemFs = [
+        ("/app/project.ck", manifest("app", "\"../lib\"")),
+        ("/app/Main.ck", "mod Main\n".to_owned()),
+        ("/lib/project.ck", manifest("lib", "")),
+        ("/lib/Lib.ck", "mod Lib\n".to_owned()),
+    ]
+    .into_iter()
+    .collect();
+    let loaded = load_project(&fs, Path::new("/app"), None);
+    let linked: Vec<(&Path, LoadedKind)> = loaded
+        .module_files()
+        .filter(|f| f.kind == LoadedKind::Project)
+        .map(|f| (f.path.as_path(), f.kind))
+        .collect();
+    assert_eq!(
+        linked,
+        [(Path::new("/app/project.ck"), LoadedKind::Project)]
+    );
+    let dep = loaded
+        .files
+        .iter()
+        .find(|f| f.path == Path::new("/lib/project.ck"));
+    assert_eq!(dep.map(|f| f.kind), Some(LoadedKind::Manifest));
 }
 
 #[test]
@@ -380,10 +413,16 @@ fn stdlib_loads_first_for_stable_file_ids() {
 
     let loaded = load_project(&fs, Path::new("/app"), Some(Path::new("/std")));
     let module_paths: Vec<&Path> = loaded.module_files().map(|f| f.path.as_path()).collect();
+    // The entry's `project.ck` is the module `Project`, read before the
+    // unit's modules are discovered, so it sits between the two.
     assert_eq!(
         module_paths,
-        [Path::new("/std/Alloc.ck"), Path::new("/app/Main.ck")],
-        "stdlib module precedes the project module in FileId order",
+        [
+            Path::new("/std/Alloc.ck"),
+            Path::new("/app/project.ck"),
+            Path::new("/app/Main.ck")
+        ],
+        "stdlib module precedes the project's modules in FileId order",
     );
 }
 

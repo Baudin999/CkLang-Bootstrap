@@ -468,3 +468,19 @@ fn an_earlier_parameters_size_parses_in_a_value_slot() {
     assert!(ck_syntax::value_slot_projection(atom).is_some());
     assert_eq!(covered_bytes(&out.tree), src.len());
 }
+
+/// `docs/12-init.md`: a qualified const record's field, `Project::measured.myfile`,
+/// is one value atom, `Ident :: Ident . Ident`. It used to stop at the `.`
+/// with E0020. It is no parameter projection, so `value_slot_projection`
+/// leaves it to the const fold.
+#[test]
+fn a_qualified_const_field_parses_in_a_value_slot() {
+    let src = "mod M\nfn f() -> List<byte, Project::measured.myfile> {}\n";
+    let out = parse_str(src);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    let ret = find_first(&out.tree, SyntaxKind::ReturnType).expect("ReturnType");
+    let atom = find_first(ret, SyntaxKind::GenericValueExpr).expect("field atom");
+    assert!(ck_syntax::is_projection_atom(atom));
+    assert!(ck_syntax::value_slot_projection(atom).is_none());
+    assert_eq!(covered_bytes(&out.tree), src.len());
+}

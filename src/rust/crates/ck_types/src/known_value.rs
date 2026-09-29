@@ -11,6 +11,10 @@
 //! [`ck_resolve::read_int_text`]), so a value is known here by exactly the law
 //! a `const` initializer is.
 //!
+//! A field of a `const` record is in the frame when its own initializer is:
+//! `measured.myfile` for `const measured: Sizes = Sizes { myfile: 68 }` is 68,
+//! read off the fold's per-field registry ([`ck_hir::Interner::const_field`]).
+//!
 //! A `let` local is NOT in the frame, whatever its initializer: `let a = 300;
 //! (a + 211)::u8` narrows at runtime, as it did before the ruling. Neither is a
 //! call result; the `const` frame folds none.
@@ -52,6 +56,17 @@ impl Walker<'_> {
         match &node.kind {
             ExprKind::Lit(Lit::Int) => self.int_literal_value(node.span),
             ExprKind::Ref(Resolution::Item(ItemRef::Const(id))) => self.interner.const_int(*id),
+            // A field of a const record whose initializer folds is known by the
+            // same fold (`measured.myfile`, `Project::measured.myfile`).
+            ExprKind::FieldAccess {
+                receiver,
+                field_name,
+            } => match &self.body.expr(*receiver).kind {
+                ExprKind::Ref(Resolution::Item(ItemRef::Const(id))) => {
+                    self.interner.const_field_int(*id, *field_name)
+                }
+                _ => None,
+            },
             // Operators are data-last method calls: `a + b` is `add` with `b`
             // the receiver and `a` the single argument.
             ExprKind::MethodCall {

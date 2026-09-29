@@ -199,6 +199,13 @@ impl Lowering<'_> {
         if let Some(read) = self.types.bound_reads.get(&hid).copied() {
             return Ok(self.lower_bound_read(hid, read));
         }
+        // A folded field of a const record is its immediate (`measured.myfile`).
+        if let hir::ExprKind::Ref(hir::Resolution::Item(hir::ItemRef::Const(cid))) =
+            self.hir.expr(receiver).kind
+            && let Some(val) = self.const_facts.get_field(cid, field_name).cloned()
+        {
+            return Ok(self.lower_const_val(hid, &val, self.hir.expr(hid).span));
+        }
         if self.hir_record_like(receiver) {
             return self.lower_record_field(hid, receiver, field_name);
         }

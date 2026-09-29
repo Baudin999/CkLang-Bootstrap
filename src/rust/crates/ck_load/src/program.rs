@@ -525,7 +525,7 @@ mod instance_id_tests {
 /// file are the same state, which is exactly what makes the boot opt-in
 /// (`crate::program::Roster`). The file is CkLang data, ingested as a
 /// [`LoadedKind::Manifest`] so it never joins the linker's input — the same
-/// standing `project.ck` has, and the reason
+/// standing a dependency's `project.ck` has, and the reason
 /// [`discovery::is_module_source`](super::loader::discovery) excludes it.
 pub(crate) fn read_roster(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'_>) {
     read_manifest_roster(fs, &root.join(crate::program::FILE), ctx);
@@ -561,7 +561,7 @@ pub(crate) fn read_test_roster(fs: &dyn FileSystem, stdlib: &Path, ctx: &mut Ctx
 /// the same state, which is exactly what makes the boot opt-in
 /// (`crate::program::Roster`). The file is CkLang data, ingested as a
 /// [`LoadedKind::Manifest`] so it never joins the linker's input — the same
-/// standing `project.ck` has, and the reason
+/// standing a dependency's `project.ck` has, and the reason
 /// [`discovery::is_module_source`](super::loader::discovery) excludes it.
 fn read_manifest_roster(fs: &dyn FileSystem, path: &Path, ctx: &mut Ctx<'_>) {
     let Ok(src) = fs.read(path) else { return };

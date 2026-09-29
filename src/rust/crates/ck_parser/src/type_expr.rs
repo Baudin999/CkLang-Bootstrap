@@ -282,6 +282,14 @@ impl Parser {
             // name an earlier parameter"). `.` is never a type glyph, so this
             // is no ambiguity either.
             SyntaxKind::Ident if self.nth(1) == SyntaxKind::Dot => true,
+            // `Project::measured.myfile`: a qualified const record's field.
+            SyntaxKind::Ident
+                if self.nth(1) == SyntaxKind::Colon2
+                    && self.nth(2) == SyntaxKind::Ident
+                    && self.nth(3) == SyntaxKind::Dot =>
+            {
+                true
+            }
             SyntaxKind::Ident | SyntaxKind::IntLit => self.is_value_infix_glyph(self.nth(1)),
             _ => false,
         }
@@ -350,6 +358,11 @@ impl Parser {
                 self.builder.start_node(SyntaxKind::GenericValueExpr);
                 let ident = self.at(SyntaxKind::Ident);
                 self.bump();
+                // `Module::name.field`: the qualifier stays inside the atom.
+                if ident && self.at(SyntaxKind::Colon2) && self.nth(1) == SyntaxKind::Ident {
+                    self.bump(); // `::`
+                    self.bump(); // name
+                }
                 // A projection `a.size` stays one atom, `Ident Dot Ident`, so
                 // `a.size + 1` nests it like any other operand.
                 if ident && self.at(SyntaxKind::Dot) {

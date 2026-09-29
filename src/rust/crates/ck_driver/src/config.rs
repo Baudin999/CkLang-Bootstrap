@@ -97,7 +97,7 @@ impl ProjectConfig {
     /// off the load, the environment's overriding.
     #[must_use]
     pub(crate) fn read(loaded: &LoadedProject, app_root: &Path, env: &str) -> Self {
-        let manifest = block_of(loaded, app_root, "project.ck", LoadedKind::Manifest);
+        let manifest = block_of(loaded, app_root, "project.ck", LoadedKind::Project);
         let env_file = block_of(
             loaded,
             app_root,

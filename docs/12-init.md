@@ -1,16 +1,22 @@
 # 12. `init`
 
-> **Status: DESIGNED, with its first piece DELIVERED.** `project.ck` names the
-> roots in its `config` block, and the compiler parses, resolves and
-> type-checks them against the stdlib's `record Config` (DELIVERED,
-> [chapter 2](02-programs.md#the-two-roots)). Running `init` at build time,
-> writing the fence, and entering at `main` are DESIGNED; so is `List<T, ?>`.
-> Probes `01`, `02` and `14` in `CkLang:tests/gaps/` carry the pieces it waits
-> on. The signature `read` uses below, a return type bounded by a `Size`
-> parameter, is DELIVERED in [chapter 5](05-control.md)
-> (`size_param_bounds_the_return_type`); `Project::measured.myfile` as its
-> argument is not, because `Project::` is not a module code can name (probe
-> `14`).
+> **Status: DESIGNED, with the compile-time half DELIVERED.** `project.ck` is
+> the module `Project`, so the program names its record and its fence:
+> `Project::Sizes` is a type and a literal, and `Project::measured.myfile` is
+> a number the compiler has, as a `Size` argument and inside `List<byte, …>`
+> (DELIVERED, fixture `project_const_field_bounds_a_list`, cells
+> `project_manifest_is_the_module_project`,
+> `project_const_field_is_a_size_argument`,
+> `project_const_field_bounds_a_list`). The roots in its `config` block are
+> parsed, resolved and type-checked against the stdlib's `record Config`
+> (DELIVERED, [chapter 2](02-programs.md#the-two-roots), cell
+> `config_names_both_roots`). Running `init` at build time, writing the
+> fence, and entering at `main` are DESIGNED; so is `List<T, ?>`. Probes
+> `02` (a projection in a size) and `14` (`Project::`) in `CkLang:tests/gaps/`
+> were measured against the pinned compiler; this repo's `ckc` closes both,
+> and the sibling sees it with the next pin. The signature `read`
+> uses below, a return type bounded by a `Size` parameter, is DELIVERED in
+> [chapter 5](05-control.md) (`size_param_bounds_the_return_type`).
 
 Some numbers a program needs are not in its source. `reading_files` copies
 `myfile.md`, and the plex it reads into must be exactly as big as the file. The
@@ -151,6 +157,13 @@ Both are one operation, `fn read(path: String<64>, bytes: Size) -> List<byte, by
 The call names the bound; the return type reads it off the `Size` parameter
 ([chapter 5](05-control.md)). After either form `myfile.len` is the number of
 bytes that arrived.
+
+*(DELIVERED)* Both spellings of the bound check: a field of a const record
+whose initializer folds is a known value, so `Project::measured.myfile` is 68
+in the argument and in the type (cells `project_const_field_is_a_size_argument`,
+`project_const_field_bounds_a_list`). What `File::read` does when it is reached
+through the `File` effect is a separate gap (`tests/examples/reading_files`,
+`what_to_fix.md`).
 
 ---
 

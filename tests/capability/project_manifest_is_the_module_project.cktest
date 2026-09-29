@@ -1,0 +1,54 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "project_manifest_is_the_module_project";
+const deps: List<String> = [];
+
+record Sizes {
+  myfile: Size,
+}
+
+const measured: Sizes = Sizes {
+  myfile: 68,
+};
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the whole of `docs/12-init.md`'s reading of the fence, in one program:
+//       `Project::` as a type, a record literal, a `Size` argument and a
+//       size position.
+//
+// Law:     owner ruling 2026-09-29: `project.ck` is an ordinary module. The
+//          ENTRY project's manifest is linked as the module `Project`, its own
+//          header, so every declaration in it is public. A field of a const
+//          record whose initializer folds is a known value (one rule across
+//          `ck_resolve`'s const fold, the checker's `known_value` and the
+//          driver's immediates), so `Project::measured.myfile` is 68 wherever
+//          a number the compiler has is required.
+// Position: `Project::Sizes` in a return type and a literal;
+//          `Project::measured.myfile` as a `Size` argument and inside
+//          `List<byte, …>`.
+//
+// 68 + 68 + 4 = 140. The sum is parenthesized because same-precedence
+// operators do not chain (E0146).
+
+mod Main
+
+fn bound() -> Project::Sizes = Project::Sizes { myfile: 4::Size }
+
+fn zeros(count: Size) -> List<Int, count> {
+  let out: List<Int, count> = [];
+  out
+}
+
+fn main() -> Int {
+  let xs: List<byte, Project::measured.myfile> = [];
+  let ys = zeros(Project::measured.myfile);
+  ((xs.size)::Int + (ys.size)::Int) + (bound().myfile)::Int
+}
+
+# capability
+
+runs: 140

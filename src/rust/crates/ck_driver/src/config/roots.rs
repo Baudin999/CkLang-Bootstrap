@@ -27,9 +27,10 @@
 //! `Measured`, the record's type parameter, is not instantiated at a use site:
 //! it stands for "a record the entry project's `project.ck` declares", which no
 //! type can say, and the lift leaves a type parameter inside a `Fn` type
-//! unresolved. So a field answering a type parameter is read off the schema's
-//! declaration, and until the manifest is a module code can name, the rule
-//! reads the WRITTEN return type: `Project::R`, `R` a record in `project.ck`.
+//! unresolved (a record literal over such a field is E0706, "cannot determine
+//! type argument"). So a field answering a type parameter is read off the
+//! schema's declaration, and the named fn's lifted return type must be a
+//! record declared in the module `Project`, the entry's `project.ck`.
 
 use std::path::Path;
 
@@ -115,7 +116,7 @@ pub(crate) fn root_signature_diagnostics(
         let why = if field.answers_param {
             if sig.params.len() != field.arity {
                 Some("takes other parameters".to_owned())
-            } else if answers_a_manifest_record(loaded, app_root, module, func) {
+            } else if is_manifest_record(loaded, &sig.ret, interner) {
                 None
             } else {
                 Some("does not answer a record declared in `project.ck`".to_owned())
@@ -213,46 +214,20 @@ fn named_fn(
     }
 }
 
-/// Whether `module::func`'s WRITTEN return type is `Project::R` for a record
-/// `R` the entry project's `project.ck` declares.
-fn answers_a_manifest_record(
-    loaded: &LoadedProject,
-    app_root: &Path,
-    module: &str,
-    func: &str,
-) -> bool {
-    let manifest_path = app_root.join("project.ck");
-    let Some(manifest) = loaded
-        .files
-        .iter()
-        .find(|f| f.kind == LoadedKind::Manifest && f.path == manifest_path)
-    else {
+/// Whether `ret` is a record the entry project's `project.ck` declares: the
+/// reading of `Measured`. Through the checker's own `Ty`, now that the
+/// manifest is the module `Project`: the record's declaration span lies in
+/// the one file the loader linked as that module.
+fn is_manifest_record(loaded: &LoadedProject, ret: &Ty, interner: &Interner) -> bool {
+    let Ty::Nominal { id, .. } = ret else {
         return false;
     };
-    let records: Vec<&str> = child_nodes(&manifest.tree)
-        .filter_map(|n| match DeclHead::from_node(n) {
-            Some(DeclHead::Record(r)) => Some(r.name()?.text(&manifest.src)),
-            _ => None,
-        })
-        .collect();
-    let written = loaded
-        .module_files()
-        .filter(|f| {
-            matches!(f.kind, LoadedKind::Module { is_header: false })
-                && f.module_name() == Some(module)
-        })
-        .find_map(|f| {
-            child_nodes(&f.tree).find_map(|n| match DeclHead::from_node(n) {
-                Some(DeclHead::Fn(d)) if d.name()?.text(&f.src) == func => {
-                    Some(written_text(d.return_type()?.node(), &f.src))
-                }
-                _ => None,
-            })
-        });
-    written
-        .as_deref()
-        .and_then(|w| w.strip_prefix("Project::"))
-        .is_some_and(|r| records.contains(&r))
+    let file = interner.type_data(*id).span.file;
+    interner.is_record(*id)
+        && loaded
+            .files
+            .get(file.0 as usize)
+            .is_some_and(|f| f.kind == LoadedKind::Project)
 }
 
 /// **E0609** — a key `record Config` does not declare.

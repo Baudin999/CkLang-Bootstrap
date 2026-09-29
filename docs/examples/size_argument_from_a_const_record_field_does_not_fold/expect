@@ -1,2 +1,0 @@
-# ch.5 — DESIGNED: a `const` record's field is not yet a number the compiler has. This fixture FAILS when the gap closes.
-check E0767

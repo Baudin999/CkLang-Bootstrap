@@ -1,0 +1,31 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "project_record_is_a_type_and_a_literal";
+const deps: List<String> = [];
+
+record Sizes {
+  myfile: Size,
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a record the manifest declares, named from another module.
+//
+// Law:     the entry `project.ck` is the module `Project`, and a manifest is
+//          its own header: `Sizes` is public without a `.ckh`. Before, the
+//          literal was E0301 (`Project` is not a module) and the return type
+//          drew nothing.
+// Position: `Project::Sizes` as a return type and as a record literal's head.
+
+mod Main
+
+fn bound() -> Project::Sizes = Project::Sizes { myfile: 4::Size }
+
+fn main() -> Int = (bound().myfile)::Int
+
+# capability
+
+runs: 4

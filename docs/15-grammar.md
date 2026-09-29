@@ -158,6 +158,13 @@ generic_params ::=  '<' generic_param sep ',' max 8 '>'
 return_ty      ::=  '->' type_expr
 ```
 
+`ckc` also reads a **projection** as a `generic_atom`, which `Grammar.ckx` does
+not carry yet: `ident '.' ident`, a parameter's bound (`a.size`,
+[chapter 5](05-control.md)), and `ident ( '::' ident )? '.' ident`, a field
+of a const record (`Project::measured.myfile`, [chapter 12](12-init.md))
+*(DELIVERED — cells `a_local_const_record_field_is_a_size_argument`,
+`project_const_field_bounds_a_list`)*.
+
 `generic_arg` is ordered with a declared LL(2) rule: `_` and a literal head
 decide in one token; an `ident` followed by a `glyph` is a **value**, an `ident`
 followed by anything else is a **type** — which is why `type_expr` is last.

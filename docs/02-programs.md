@@ -137,6 +137,16 @@ reported like any page's *(DELIVERED — cell `manifest_parse_error_is_reported`
 `tickInterval` off the parsed tree. It is the *convention* that is
 load-bearing, not a carve-out.
 
+**The entry project's manifest is the module `Project`** *(DELIVERED —
+fixture `project_const_field_bounds_a_list`, cells
+`project_record_is_a_type_and_a_literal`,
+`project_name_it_does_not_declare_refuses`)*. A manifest is its own header:
+every declaration in it is public, so `Project::Sizes` is a type and a
+literal anywhere in the program. Only the entry's manifest joins: the
+stdlib's and every dependency's are read for their `deps` and stay out, or
+two units would each be `Project` (`ck_load` unit test
+`entry_manifest_is_the_module_project`).
+
 ### The two roots
 
 A project may name **two** entry points. They live in the manifest's `config`

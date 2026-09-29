@@ -15,14 +15,15 @@ Measured 2026-09-29 with `ckc` built at `b9f700d9`: 1 error, in `Setup.ck`.
 Re-measured the same day on the commit that delivered chapter 5's bounds read
 off parameters: the same 1 error, the same block. Re-measured on the commit
 that moved the roots into `project.ck`'s `config` block: 2 errors, the new one
-in `project.ck`.
+in `project.ck`. Re-measured on the commit that made `project.ck` the module
+`Project`: 1 error, in `project.ck`; `Setup.ck`'s `E0301` closed.
 The block below matches that output exactly, both ways, under the
 `parse_trap_md` rules of `ck_driver/tests/corpus.rs`. A file with no block drew
 no diagnostic, and that is not a claim that it is clean: `check` stops at name
 resolution and never type-checks the other files.
 
 **The block is not the whole debt.** It lists what `check` reports, and
-`check` reports one file out of six. The sections after it list what it hides,
+`check` stops at the first stage that reports. The sections after it list what it hides,
 each one measured by peeling a scratch copy of this example one layer at a
 time.
 
@@ -32,18 +33,10 @@ stops at stamping, `monomorphize: UnstampedTemplate`. The previous shape,
 `read(path, into)`, built and copied the file at its layer 4; that result is
 kept under "Measured on the previous shape".
 
-### Setup.ck
-
-```trap
-E0301: 15, 3
-```
-
-| trap | source | gap |
-|---|---|---|
-| `E0301: 15, 3` | `Project::Sizes { myfile: myfile }` | the manifest is not a module the program can name; probe `14` |
-
-The return type `Project::Sizes` on line 13 draws nothing. Only the
-constructor on line 15 is refused.
+`Setup.ck` has no block since `project.ck` became the module `Project`:
+`Project::Sizes { myfile: (myfile)::Size }` was `E0301: 15, 3` until then
+(cells `project_record_is_a_type_and_a_literal`,
+`project_manifest_is_the_module_project`).
 
 ### project.ck
 
@@ -57,6 +50,9 @@ E0610: 25, 9
 
 `init: Setup::measure` resolves. Its signature check, `Fn() -> Measured`,
 runs in the type stage, which does not run while resolution reports errors.
+With the `main` line removed on a scratch copy, `check` calls the copy
+clean: `Setup::measure` answers `Project::Sizes`, a record `project.ck`
+declares, as the schema requires.
 
 ### What check hides
 
@@ -76,21 +72,24 @@ type. That is delivered now (fixture `size_param_bounds_the_return_type`), and
 type-checks: `from` is a bound-free parameter and its `size` is the caller's
 bound (chapter 5 ruling 3, fixture `size_field_of_a_bound_free_param`).
 
-**Layer 2: `Program.ck` compiled as `App.ck`.** `List<byte, bytes>` stays as
-written. The copy renames it `mod App`, adds
-`App.ckh` declaring `start`, and adds `Main.ck` with
-`fn main() -> Int { App::start() }` (see "Known issue" below).
-
-| where | error | gap |
-|---|---|---|
-| `Program.ck:26`, `:29` | `E0301` ×2 | `Project::measured.myfile` as an argument: the manifest is not a module code can name; probe `14`, the same gap as `Setup.ck` |
-
-**Layer 3: `(68)::Size` for `Project::measured.myfile`.** `check` prints one
-error:
+**Layer 2: `Program.ck` compiled as `App.ck`, and no `main` root.** The copy
+drops `main: Program::start` from the `config` block, renames the page
+`mod App`, adds `App.ckh` declaring `start`, and adds `Main.ck` with
+`fn main() -> Int { App::start() }` (see "Known issue" below). Re-measured on
+the commit that made `project.ck` the module `Project`: the two `E0301` at
+`Program.ck:26`, `:29` are gone, because `Project::measured.myfile` is a
+number the compiler has (cell `project_const_field_is_a_size_argument`).
+`check` prints one error, the one layer 3 used to reach:
 
 | where | error | gap |
 |---|---|---|
 | `fn main`, from `Program.ck:29` | `E0760`, "unresolved type" | `let myfile = File::read(…)`: an operation's result bound by an unannotated `let`, written bare as chapter 12 writes it; cell `a_stateful_provider_operation_dispatches_from_a_free_fn` |
+
+`build` on that copy stops at `monomorphize: UnstampedTemplate`, "`read` is a
+bound template", as layer 4 describes.
+
+**Layer 3** was `(68)::Size` in place of `Project::measured.myfile`. It is
+the same as layer 2 now, since the projection folds.
 
 **Layer 4: `let myfile: List<byte, 68> = File::read(…)`, annotated on the copy only.** `check` and
 `--traps` call every file clean. `build` stops before codegen:
@@ -109,10 +108,11 @@ form", at `File::read(path, (68)::Size)`: an effect operation that answers a
 stop is behind the stamping one now and was not re-measured. No capability
 cell pins it.
 
-So one compiler gap stands between this directory and `check` clean (probe
-`14`), plus `E0760` on the bare `let myfile`, and two more between `check`
-and a binary: a template provider reached through dispatch, and a list
-returned through an effect.
+So `Program.ck` being uncompiled (row 6, an owner decision) stands between
+this directory and `check` clean, then `E0760` on the bare `let myfile`, and
+two more between `check` and a binary: a template provider reached through
+dispatch, and a list returned through an effect. `Project::` (probe `14`) is
+closed.
 
 ### Measured on the previous shape
 

@@ -24,9 +24,9 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use ck_hir::{
     ExprId, ExprKind, FnId, Interner, ItemRef, LeafRepr, ModuleScope, Resolution, Symbol,
 };
-use ck_load::{DiskFs, LoadedFile, LoadedKind, LoadedProject, load_project, unit_fingerprint};
+use ck_load::{DiskFs, LoadedFile, LoadedProject, load_project, unit_fingerprint};
 use ck_resolve::{
-    FileRole, LinkedProject, ModuleFile, ModuleSource, ProjectEffectTable, ResolvedModule,
+    LinkedProject, ModuleFile, ModuleSource, ProjectEffectTable, ResolvedModule,
     collect_project_effects, link_project, lower_body, resolve_module_bodies,
 };
 use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
@@ -336,7 +336,7 @@ fn build_harness_core(stdlib_root: &Path) -> (MatcherHarness, LoadedProject, Lin
         loaded.module_files().map(|f| ModuleFile {
             tree: &f.tree,
             src: &f.src,
-            role: role_of(f.kind),
+            role: crate::compile::file_role(f),
         }),
         &mut interner,
     );
@@ -605,12 +605,4 @@ fn scalar_of(ty: &Ty, interner: &Interner) -> Option<LeafRepr> {
         return None;
     };
     interner.leaf_repr(*id)
-}
-
-/// A `.ckh` page is a module header; every other loaded `.ck` is an impl.
-fn role_of(kind: LoadedKind) -> FileRole {
-    match kind {
-        LoadedKind::Module { is_header: true } => FileRole::Header,
-        _ => FileRole::Impl,
-    }
 }

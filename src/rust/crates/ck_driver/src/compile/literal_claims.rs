@@ -37,8 +37,8 @@ use std::path::Path;
 
 use ck_diag::Diagnostic;
 use ck_hir::{FnId, Interner, ItemRef, ModuleScope, TypeId};
-use ck_load::{DiskFs, LoadedKind, LoadedProject, load_project};
-use ck_resolve::{FileRole, LinkedProject, ModuleFile, link_project};
+use ck_load::{DiskFs, LoadedProject, load_project};
+use ck_resolve::{LinkedProject, ModuleFile, link_project};
 use ck_span::Span;
 use ck_syntax::{
     CallExpr, DeclHead, ImplDecl, ListExpr, LiteralExpr, PathExpr, SyntaxChild, SyntaxKind,
@@ -139,10 +139,7 @@ pub fn settle_stdlib_claims(root: &Path) -> (LiteralClaimTable, Vec<Diagnostic>)
         loaded.module_files().map(|f| ModuleFile {
             tree: &f.tree,
             src: &f.src,
-            role: match f.kind {
-                LoadedKind::Module { is_header: true } => FileRole::Header,
-                _ => FileRole::Impl,
-            },
+            role: super::file_role(f),
         }),
         &mut interner,
     );

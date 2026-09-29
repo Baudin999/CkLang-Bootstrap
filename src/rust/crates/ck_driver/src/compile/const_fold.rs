@@ -260,6 +260,7 @@ pub(crate) fn fold_closure_consts(
             let Some(text) = c.ty().and_then(|t| ascription_text(&f.src, t.node().span)) else {
                 continue;
             };
+            admit_record_fields(loaded, (id, text), scope, interner, &mut facts);
             let Some(shape) = declared_shape(text, scope, interner) else {
                 continue;
             };
@@ -270,6 +271,45 @@ pub(crate) fn fold_closure_consts(
         }
     }
     facts
+}
+
+/// Admit each folded field of a const RECORD (`const measured: Sizes =
+/// Sizes { myfile: 68 }`) against the field's declared type in the record's
+/// declaration, by the same [`declared_shape`] law a scalar const takes. The
+/// value is the one `ck_resolve` fold's ([`Interner::const_field`]); a field
+/// that did not fold, or does not fit, stays out and a read of it refuses.
+fn admit_record_fields(
+    loaded: &LoadedProject,
+    (id, ascription): (ck_hir::ConstId, &str),
+    scope: &ModuleScope,
+    interner: &mut Interner,
+    facts: &mut ConstFacts,
+) {
+    let record = ascription.rsplit("::").next().unwrap_or(ascription);
+    let fields: Vec<(String, String)> = loaded
+        .module_files()
+        .flat_map(|f| child_nodes(&f.tree).map(move |n| (f, n)))
+        .find_map(|(f, n)| match DeclHead::from_node(n) {
+            Some(DeclHead::Record(r)) if r.name()?.text(&f.src) == record => Some(
+                r.fields()
+                    .filter_map(|field| {
+                        let ty = ascription_text(&f.src, field.ty()?.node().span)?;
+                        Some((field.name()?.text(&f.src).to_owned(), ty.to_owned()))
+                    })
+                    .collect(),
+            ),
+            _ => None,
+        })
+        .unwrap_or_default();
+    for (name, ty) in fields {
+        let field = interner.intern(&name);
+        let Some(shape) = declared_shape(&ty, scope, interner) else {
+            continue;
+        };
+        if let Some(value) = interner.const_field(id, field).and_then(|v| shape.admit(v)) {
+            facts.insert_field(id, field, value);
+        }
+    }
 }
 
 /// The declared-ascription frame the fold admits — a leaf whose values the fold
@@ -356,8 +396,9 @@ fn declared_shape(
         "Bool" => DeclaredShape::Bool,
         "Int" | "i64" => DeclaredShape::Int(LeafRepr::word_int()),
         "u64" | "usize" => DeclaredShape::Int(LeafRepr::unsigned_word(64)),
+        // `Types.ck`: `type Size = u16`, the bound on every collection.
+        "Size" | "u16" => DeclaredShape::Int(LeafRepr::unsigned_word(16)),
         "u8" | "byte" => DeclaredShape::Int(LeafRepr::unsigned_word(8)),
-        "u16" => DeclaredShape::Int(LeafRepr::unsigned_word(16)),
         "u32" => DeclaredShape::Int(LeafRepr::unsigned_word(32)),
         "i8" => DeclaredShape::Int(signed_word(8)),
         "i16" => DeclaredShape::Int(signed_word(16)),

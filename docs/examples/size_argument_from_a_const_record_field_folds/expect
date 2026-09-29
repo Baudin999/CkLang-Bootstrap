@@ -1,0 +1,3 @@
+# ch.5 — DELIVERED: a field of a `const` record whose initializer folds is a number the compiler has, so it is a `Size` argument. Was E0767.
+check clean
+outcome runs: 4

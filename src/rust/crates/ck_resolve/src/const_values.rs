@@ -115,6 +115,9 @@ pub(crate) fn fold_module_consts<'a>(
             let Some(ItemRef::Const(id)) = scope.lookup(sym).map(|e| e.item) else {
                 continue;
             };
+            let owner = interner.resolve(interner.module_data(module).name);
+            let qualified = interner.intern(&format!("{owner}::{}", name.text(src)));
+            interner.register_qualified_const(qualified, id);
             inits.insert(id, Init { value, src, module });
         }
     }
@@ -131,7 +134,77 @@ pub(crate) fn fold_module_consts<'a>(
         if let Some(value) = eval_const(id, &inits, modules, interner, &mut memo, &mut visiting) {
             interner.register_const_value(id, value);
         }
+        // A const RECORD folds field by field: each field whose initializer is
+        // in the frame is a known value (`measured.myfile`).
+        let fields: Vec<String> = record_fields(inits[&id].value, inits[&id].src)
+            .map(|(name, _)| name.to_owned())
+            .collect();
+        for field in fields {
+            let mut visiting = HashSet::new();
+            let ctx = (&inits, modules);
+            if let Some(value) = eval_field(id, &field, ctx, interner, &mut memo, &mut visiting, 0)
+            {
+                let sym = interner.intern(&field);
+                interner.register_const_field(id, sym, value);
+            }
+        }
     }
+}
+
+/// The `(field name, initializer)` pairs of a record-literal node
+/// `R { f: v, … }`; empty for any other node.
+fn record_fields<'n>(
+    node: &'n SyntaxNode,
+    src: &'n str,
+) -> impl Iterator<Item = (&'n str, &'n SyntaxNode)> {
+    let list = (node.kind == SyntaxKind::RecordExpr)
+        .then(|| child_nodes(node).find(|n| n.kind == SyntaxKind::RecordExprFieldList))
+        .flatten();
+    list.into_iter()
+        .flat_map(child_nodes)
+        .filter(|n| n.kind == SyntaxKind::RecordExprField)
+        .filter_map(move |f| {
+            let name = f.children.iter().find_map(|c| match c {
+                SyntaxChild::Token(t) if t.kind == SyntaxKind::Ident => {
+                    src.get(t.span.start.to_usize()..t.span.end.to_usize())
+                }
+                _ => None,
+            })?;
+            Some((name, child_nodes(f).next()?))
+        })
+}
+
+/// The folded value of the field `field` of the record const `target`: the
+/// field's own initializer, evaluated in the const's module. `None` when the
+/// const is not a record literal, has no such field, or the field does not
+/// fold. A field reading its own const is a cycle, and does not fold.
+fn eval_field(
+    target: ConstId,
+    field: &str,
+    (inits, modules): (&HashMap<ConstId, Init<'_>>, &ProjectModuleTable),
+    interner: &mut Interner,
+    memo: &mut HashMap<ConstId, Option<ConstScalar>>,
+    visiting: &mut HashSet<ConstId>,
+    depth: u32,
+) -> Option<ConstScalar> {
+    let init = inits.get(&target)?;
+    let (_, value) = record_fields(init.value, init.src).find(|(name, _)| *name == field)?;
+    if !visiting.insert(target) {
+        return None;
+    }
+    let result = eval_expr(
+        value,
+        init.src,
+        init.module,
+        inits,
+        modules,
+        interner,
+        memo,
+        visiting,
+        depth + 1,
+    );
+    visiting.remove(&target);
+    result
 }
 
 /// The folded value of const `id`, memoized. `None` — no initializer collected,
@@ -198,6 +271,25 @@ fn eval_expr(
         SyntaxKind::PathExpr => {
             let target = const_of_path(node, src, module, modules, interner)?;
             eval_const(target, inits, modules, interner, memo, visiting)
+        }
+        // `measured.myfile`, `Project::measured.myfile`: a const record's field.
+        SyntaxKind::MemberExpr => {
+            let receiver = child_nodes(node).next()?;
+            if receiver.kind != SyntaxKind::PathExpr {
+                return None;
+            }
+            let field = ck_syntax::MemberExpr::from_node(node)?.field_name()?;
+            let target = const_of_path(receiver, src, module, modules, interner)?;
+            let ctx = (inits, modules);
+            eval_field(
+                target,
+                field.text(src),
+                ctx,
+                interner,
+                memo,
+                visiting,
+                depth,
+            )
         }
         SyntaxKind::UnaryExpr => {
             let operand = child_nodes(node).next()?;
@@ -461,12 +553,51 @@ fn fold_value_expr(
             fold_arith(op, lhs, rhs)
         }
         (Some(inner), None, None) => fold_value_expr(inner, src, scope, interner, depth + 1),
-        // A projection `a.size` names a parameter's bound, which no `const`
-        // frame holds: it is never the const `a`.
-        (None, None, None) if ck_syntax::is_projection_atom(node) => None,
+        // A projection is a const record's field when its head names a const
+        // (`measured.myfile`, `Project::measured.myfile`); `a.size` over a
+        // parameter names a bound no `const` frame holds, and reads `None`.
+        (None, None, None) if ck_syntax::is_projection_atom(node) => {
+            fold_field_atom(node, src, scope, interner)
+        }
         (None, None, None) => fold_value_atom(node, src, scope, interner),
         _ => None,
     }
+}
+
+/// The value of a projection atom whose head names a record `const`: `Ident`
+/// resolves through the referencing module's scope, `Module::Ident` through the
+/// qualified-const registry this fold wrote. `None` for anything else, which
+/// includes a parameter's `a.size`.
+fn fold_field_atom(
+    node: &SyntaxNode,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+) -> Option<i64> {
+    let words: Vec<(SyntaxKind, &str)> = node
+        .children
+        .iter()
+        .filter_map(|c| match c {
+            SyntaxChild::Token(t) if matches!(t.kind, SyntaxKind::Ident | SyntaxKind::Dot) => src
+                .get(t.span.start.to_usize()..t.span.end.to_usize())
+                .map(|text| (t.kind, text)),
+            _ => None,
+        })
+        .collect();
+    let id = match words.as_slice() {
+        [(_, name), (SyntaxKind::Dot, _), _] => match scope.lookup(interner.intern(name))?.item {
+            ItemRef::Const(id) => id,
+            _ => return None,
+        },
+        [(_, owner), (_, name), (SyntaxKind::Dot, _), _] => {
+            let qualified = interner.intern(&format!("{owner}::{name}"));
+            interner.qualified_const(qualified)?
+        }
+        _ => return None,
+    };
+    let (_, field) = words.last()?;
+    let field = interner.intern(field);
+    interner.const_field_int(id, field)
 }
 
 /// The value of an atom leaf: an `IntLit` token, or an `Ident` naming a module

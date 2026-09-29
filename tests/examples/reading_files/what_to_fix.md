@@ -4,7 +4,8 @@ Everything still wrong with this example, measured 2026-09-29 against `ckc`
 built at `b9f700d9`, and re-measured the same day on the commit that delivered
 chapter 5's bounds read off parameters, which closed row 2, and again on the
 commit that moved the roots into `project.ck`'s `config` block, which gave
-row 6 a diagnostic. `trap.md` holds the same facts with the peeling steps
+row 6 a diagnostic, and on the commit that made `project.ck` the module
+`Project`, which closed row 1. `trap.md` holds the same facts with the peeling steps
 that found them; this page groups them by what would fix them.
 
 ## To compile and run
@@ -16,7 +17,7 @@ checks now; no layer of it builds yet. `trap.md` has the peel.
 
 | step | closes | fix lives in | evidence |
 |---|---|---|---|
-| 1 | row 1, `Project::` not in scope, in `Setup.ck` and as `read`'s argument | bootstrap: make the manifest a module code can name | probe `14` |
+| 1 | row 1, `Project::` not in scope, in `Setup.ck` and as `read`'s argument | closed 2026-09-29: the entry `project.ck` is the module `Project`, and a const record's field is a known value | cells `project_manifest_is_the_module_project`, `project_const_field_is_a_size_argument` |
 | 2 | row 2, `List<byte, bytes>` refused | closed 2026-09-29: a `Size` parameter bounds a type, and `read` is stamped per call | fixture `size_param_bounds_the_return_type` |
 | 3 | row 3, `read` and `write` reached through effect dispatch | bootstrap: stamp a template provider per call, not per operation. The type-stage half closed on 2026-09-29 (`E0718` on `from.size`, `E0742` on `bytes`) | `monomorphize: UnstampedTemplate` on `read`, layer 4 copy; needs a capability cell first. The next stop |
 | 4 | row 4, `let myfile = File::read(…)` is `E0760` | bootstrap: resolve an operation's result type in the size walk. The example leaves it bare, as chapter 12 writes it; an annotation would state the bound twice | cell `a_stateful_provider_operation_dispatches_from_a_free_fn` |
@@ -24,17 +25,22 @@ checks now; no layer of it builds yet. `trap.md` has the peel.
 | 6 | row 6, `Program.ck` never compiled | owner decision: the name stays by ruling today | `ck_load/src/program.rs:60` |
 | 7 | row 7, the `main` root is not acted on | the roots moved into `project.ck`'s `config` block and are checked (2026-09-29); what is left is honouring `main` as the entry, and it needs row 6 first, because `main: Program::start` is now `E0610` | `build`: "no `actor` or `fn main` declared" |
 
-Steps 1, 4 and 6 get `check` clean (2 is done); 3 and 5 get a binary. The
-next stop is step 1, making `project.ck` the module `Project`. Every bootstrap
+Steps 4 and 6 get `check` clean (1 and 2 are done); 3 and 5 get a binary.
+The next stop is step 6: `check` now reports only `main: Program::start`
+(`E0610`), and the fn it names lives in the `Program.ck` the loader never
+compiles. That is the owner's call, not a compiler fix; renaming the page, as
+the layer 2 peel does, moves the stop to step 4's `E0760`. Every bootstrap
 step is Rust in this repo, and CLAUDE.md §2 lands each with its capability
 cell.
 
-## Reported by `ckc check` (2 errors)
+## Reported by `ckc check` (1 error)
 
 | # | where | error | gap |
 |---|---|---|---|
-| 1 | `Setup.ck:15:3` | `E0301` | `Project::` is not a module the code can name (probe `14`) |
 | 6 | `project.ck:25:9` | `E0610` | `main: Program::start` names a fn the closure does not hold, because `Program.ck` is never compiled |
+
+Row 1, `Setup.ck:15:3` `E0301` (`Project::` not a module), closed on
+2026-09-29.
 
 ## Hidden behind it
 
@@ -69,6 +75,12 @@ cell before anyone can decide whether it blocks `ckc.ck`.
 | 14 | after `read` fills `out` through a `Region`, nothing sets `out.value.len`, so the list claims to hold 0 bytes (read off the code, not measured) | a floor leaf or list operation that sets the length after a raw fill |
 
 ## Fixed
+
+- `Project::Sizes` and `Project::measured.myfile` were `E0301`: the manifest
+  was no module. The entry's `project.ck` is now the module `Project`, its own
+  header, and a field of a const record whose initializer folds is a number
+  the compiler has, so `Project::measured.myfile` is 68 as `read`'s argument
+  and inside `List<byte, …>`.
 
 - The roots were two lines, `init Setup::measure` and `main Program::start`,
   that the grammar refused (`E0013`) and the loader never reported, because it

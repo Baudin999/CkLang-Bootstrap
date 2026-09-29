@@ -1,0 +1,42 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "project_const_field_is_a_size_argument";
+const deps: List<String> = [];
+
+record Sizes {
+  myfile: Size,
+}
+
+const measured: Sizes = Sizes {
+  myfile: 68,
+};
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a field of the manifest's const record as a `Size` argument.
+//
+// Law:     a `Size` argument that bounds the callee's signature must be a
+//          number the compiler has (`docs/05-control.md`, "A bound may be an
+//          argument"). A field of a const record whose initializer folds is
+//          one: the const fold settles `measured.myfile` to 68 during linking,
+//          and the checker's known-value walk reads it there. Was E0767.
+// Position: the argument of `zeros`.
+
+mod Main
+
+fn zeros(count: Size) -> List<Int, count> {
+  let out: List<Int, count> = [];
+  out
+}
+
+fn main() -> Int {
+  let ys = zeros(Project::measured.myfile);
+  (ys.size)::Int
+}
+
+# capability
+
+runs: 68

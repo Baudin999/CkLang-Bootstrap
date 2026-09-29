@@ -1,0 +1,40 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a field of a const record declared in the same module, as a `Size`
+//       argument and in a size position.
+//
+// Law:     a field of a const record whose initializer folds is a known value,
+//          by one rule: `ck_resolve`'s const fold settles each field during
+//          linking, the checker's `known_value` and a value slot read that
+//          registry, and the driver admits the field against its declared
+//          type (`Size`, `u16`) for the immediate. Was E0767 at the argument
+//          (book fixture `size_argument_from_a_const_record_field_does_not_fold`)
+//          and E0742 in the slot.
+// Position: `measured.n` as the argument of `zeros` and as the bound of a
+//          `List<Int, …>`.
+
+mod Main
+
+record Sizes {
+   n: Size,
+}
+
+const measured: Sizes = Sizes {
+   n: 4,
+};
+
+fn zeros(count: Size) -> List<Int, count> {
+   let out: List<Int, count> = [];
+   out
+}
+
+fn main() -> Int {
+   let xs = zeros(measured.n);
+   let ys: List<Int, measured.n> = [];
+   (xs.size)::Int + (ys.size)::Int
+}
+
+# capability
+
+runs: 8

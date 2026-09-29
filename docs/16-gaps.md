@@ -62,11 +62,19 @@ Six probes, one fix. Close it and every "two places, one number" comment in the
 tree goes with them.
 
 The rule is sharper than it first looks. A bare path in a size position —
-`List<Int, N>` — already parses. A **projection** — `List<Int, r.a>` — does not;
-it fails at the `.`, inside the generic list. So the rule is not "constants in
-size positions," which would leave projection as a special case. It is
-**constant expressions in size positions, projections included.** Supporting the
-path but not the projection would itself be the carve-out Law 2 forbids.
+`List<Int, N>` — parses. The probes found that a **projection** —
+`List<Int, r.a>` — failed at the `.`, inside the generic list. So the rule is
+not "constants in size positions," which would leave projection as a special
+case. It is **constant expressions in size positions, projections included.**
+Supporting the path but not the projection would itself be the carve-out Law 2
+forbids.
+
+This repo's `ckc` now carries the projection: a parameter's `a.size`
+([chapter 5](05-control.md)), and a field of a const record whose initializer
+folds, local or `Project::`-qualified (DELIVERED, cells
+`a_local_const_record_field_is_a_size_argument` and
+`project_const_field_bounds_a_list`). The table is the probes' measurement
+against the pinned compiler, which does not have either yet.
 
 **This is the gap to fix first**, and the reason is structural: generated bounds
 are constants by nature, so a language that cannot spell a size with the constant
@@ -188,12 +196,12 @@ ring is the shape waiting for it.
 ### `init` and the two roots
 
 The `init` and `main` roots are named in `project.ck`'s `config` block and
-checked against the stdlib's `record Config` (DELIVERED,
-[chapter 2](02-programs.md#the-two-roots)). Running `init`, writing the fence,
-entering at `main`, and `List<T, ?>` are designed and not implemented. See
-[chapters 12](12-init.md) and [17](17-calculator.md). A type bounded by an earlier parameter is delivered
-([chapter 5](05-control.md)); the manifest's `Project::measured.myfile` is
-not yet a bound a call can name.
+checked against the stdlib's `record Config`, and the manifest is the module
+`Project`, so `Project::measured.myfile` is a bound a call and a type can name
+(DELIVERED, [chapters 2](02-programs.md#the-two-roots) and [12](12-init.md)).
+Running `init`, writing the fence, entering at `main`, and `List<T, ?>` are
+designed and not implemented. See [chapters 12](12-init.md) and
+[17](17-calculator.md).
 
 ### `heap<N>`, `List<T, ?>` and `effect Heap`
 

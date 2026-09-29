@@ -121,6 +121,11 @@ fn qualified_path_heads(tree: &SyntaxNode) -> Vec<NameToken> {
 }
 
 fn collect_qualified_heads(node: &SyntaxNode, heads: &mut Vec<NameToken>) {
+    // A `config` block names the roots (`init: Setup::measure`); it is read by
+    // the driver, not run by the manifest, so it is no dependency of `Project`.
+    if node.kind == ck_syntax::SyntaxKind::ConfigBlock {
+        return;
+    }
     if let Expr::Reference(path) = classify_expr(node)
         && path.is_qualified()
         && let Some(head) = path.head()

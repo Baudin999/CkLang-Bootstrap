@@ -1,0 +1,38 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "project_const_field_bounds_a_list";
+const deps: List<String> = [];
+
+record Sizes {
+  myfile: Size,
+}
+
+const measured: Sizes = Sizes {
+  myfile: 68,
+};
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a field of the manifest's const record in a size position.
+//
+// Law:     Law 1: a capacity is a number the compiler computes from source. A
+//          value slot takes a literal, a folding const, arithmetic over them,
+//          and now a folding field of a const record, read off the same
+//          registry (`ck_resolve::fold_generic_value_expr`). The qualified
+//          form `Project::measured.myfile` parses as one value atom. Before,
+//          it did not parse (E0020), and a local `measured.myfile` was E0742.
+// Position: the bound of `List<byte, …>` in a `let` annotation.
+
+mod Main
+
+fn main() -> Int {
+  let xs: List<byte, Project::measured.myfile> = [];
+  (xs.size)::Int
+}
+
+# capability
+
+runs: 68

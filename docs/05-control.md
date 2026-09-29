@@ -321,16 +321,18 @@ the parameter itself when its type is `Size`. There are no size binders on a
 - `ckc sizes` prices each stamp on its own row, `fn zeros [stamp: 8]`, so a
   program that calls a template has a bounded footprint and `ckc check`
   answers clean.
+- A field of a `const` record whose initializer folds is a number the compiler
+  has, so a local `const measured: Sizes` read as `measured.n` is a `Size`
+  argument (`size_argument_from_a_const_record_field_folds`, cell
+  `a_local_const_record_field_is_a_size_argument`) and a bound. So is
+  `Project::measured.myfile`, the manifest's field
+  ([chapter 12](12-init.md), cell `project_const_field_is_a_size_argument`).
 
 > **DESIGNED:** arithmetic over a parameter's bound (`List<Int, a.size + 1>`)
-> parses and is `E0742` (`size_arithmetic_over_a_param_does_not_fold`).
-> `Project::measured.myfile` as the argument is not yet a number the compiler
-> has: a `const` record's field does not fold, so a local
-> `const measured: Sizes` read as `measured.n` is `E0767`
-> (`size_argument_from_a_const_record_field_does_not_fold`, and
-> [chapter 12](12-init.md) for `Project::`). A method's signature, in an
-> `impl` or a `trait`, cannot read a bound off its parameters: the method-call
-> path does not stamp per call, so the type keeps its `E0742`
+> parses and is `E0742` (`size_arithmetic_over_a_param_does_not_fold`). A
+> method's signature, in an `impl` or a `trait`, cannot read a bound off its
+> parameters: the method-call path does not stamp per call, so the type keeps
+> its `E0742`
 > (`size_param_in_a_method_signature_refuses`). The bootstrap's older binder
 > spelling, `fn total<n: Size>(xs: List<Int, n>)`, still checks and stops at
 > `codegen: Unsupported` (cell `const_generic_fn_call`), and a binder read in

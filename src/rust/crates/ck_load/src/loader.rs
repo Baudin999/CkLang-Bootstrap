@@ -56,8 +56,13 @@ use crate::manifest::{self, Manifest};
 /// header (`.ckh`) or private impl (`.ck`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoadedKind {
-    /// The unit's `project.ck` manifest (not a module; not linked).
+    /// A `project.ck` manifest of the injected stdlib or a dependency, and
+    /// `Program.ck`: read by the loader, not linked.
     Manifest,
+    /// The ENTRY project's `project.ck`, linked as the module `Project` so the
+    /// program can name its records and its fence (`docs/12-init.md`). Only
+    /// the entry's: a dependency's manifest would be a second `Project`.
+    Project,
     /// The entry project's `config.{env}.ck`: `config` blocks and nothing else,
     /// parsed by `ck_parser::parse_config` (no `mod` header; not linked).
     Config,
@@ -226,11 +231,11 @@ pub struct LoadedProject {
 }
 
 impl LoadedProject {
-    /// The module files only (manifests excluded) — the linker's input.
+    /// The module files, the entry's `Project` included — the linker's input.
     pub fn module_files(&self) -> impl Iterator<Item = &LoadedFile> {
         self.files
             .iter()
-            .filter(|f| matches!(f.kind, LoadedKind::Module { .. }))
+            .filter(|f| matches!(f.kind, LoadedKind::Module { .. } | LoadedKind::Project))
     }
 
     /// The source path the given [`FileId`] was loaded from, for rendering a
@@ -749,7 +754,7 @@ pub(crate) fn load_unit(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'_>, ent
     if !ctx.visited.insert(root.to_path_buf()) {
         return; // already loaded via another dependency path.
     }
-    let manifest = read_manifest(fs, root, ctx);
+    let manifest = read_manifest(fs, root, ctx, entry);
     if entry && let Some((ns, span)) = manifest.tick_interval {
         if ns < crate::MIN_TICK_INTERVAL_NS {
             ctx.diagnostics.push(tick_interval_too_small(ns, span));
@@ -801,12 +806,17 @@ fn tick_interval_too_small(ns: u64, span: Span) -> Diagnostic {
 /// Read and parse `<root>/project.ck`, returning its [`Manifest`]. A missing
 /// manifest yields an empty one (no name, no deps) so a manifest-less directory
 /// still loads as a single bare unit rather than failing the whole build.
-fn read_manifest(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'_>) -> Manifest {
+fn read_manifest(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'_>, entry: bool) -> Manifest {
     let path = root.join("project.ck");
     let Ok(src) = fs.read(&path) else {
         return Manifest::default();
     };
-    let file = ctx.ingest(path, src, LoadedKind::Manifest);
+    let kind = if entry {
+        LoadedKind::Project
+    } else {
+        LoadedKind::Manifest
+    };
+    let file = ctx.ingest(path, src, kind);
     let stored = &ctx.files[file.0 as usize];
     manifest::extract(&stored.tree, &stored.src)
 }

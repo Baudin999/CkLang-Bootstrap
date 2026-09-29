@@ -108,10 +108,9 @@ pub struct CollectedModule {
     pub diagnostics: Vec<Diagnostic>,
 }
 
-/// Which file of a two-file module a set of declarations comes from. A regular
-/// module's public surface lives in its `Name.ckh` header; its bodies and
-/// privates in `Name.ck`. Self-specifying single-file modules (and the v0
-/// single-file fixtures N1 was first exercised on) are [`FileRole::Impl`].
+/// Which file of a two-file module a set of declarations comes from: public
+/// surface in `Name.ckh`, bodies and privates in `Name.ck`. Single-file modules
+/// (and the v0 fixtures N1 was first exercised on) are [`FileRole::Impl`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FileRole {
     /// A `.ckh` header — its declarations are the module's public API.
@@ -119,6 +118,8 @@ pub enum FileRole {
     /// A `.ck` impl — declarations merge onto their header counterpart
     /// (flipping `has_impl`) or, lacking one, enter the module as private.
     Impl,
+    /// The entry `project.ck`, module `Project`: its own header, all public.
+    Manifest,
 }
 
 /// Collect a single-file module's top-level declarations into a [`ModuleScope`].
@@ -208,6 +209,7 @@ pub(crate) fn collect_file_decls(
         let (vis, has_header, has_impl) = match role {
             FileRole::Header => (Visibility::Public, true, false),
             FileRole::Impl => (Visibility::Private, false, true),
+            FileRole::Manifest => (Visibility::Public, true, true),
         };
         let item = alloc_item(&head, sym, name_tok.span, src, interner);
         // The MODULE-QUALIFIED roster row (`Mod::Type` → id), beside the bare

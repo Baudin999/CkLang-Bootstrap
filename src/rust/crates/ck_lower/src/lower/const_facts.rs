@@ -12,7 +12,7 @@
 
 use std::collections::HashMap;
 
-use ck_hir::ConstId;
+use ck_hir::{ConstId, Symbol};
 use ck_span::Span;
 
 use crate::floor_ir::{ConstVal, ExprId, ExprKind};
@@ -26,6 +26,9 @@ use ck_hir::ExprId as HirExprId;
 #[derive(Clone, Debug, Default)]
 pub struct ConstFacts {
     map: HashMap<ConstId, ConstVal>,
+    /// The folded fields of const RECORDS, `(const, field)` → value: a field
+    /// of a const record whose initializer folds lowers to its immediate.
+    fields: HashMap<(ConstId, Symbol), ConstVal>,
 }
 
 impl ConstFacts {
@@ -38,6 +41,17 @@ impl ConstFacts {
     #[must_use]
     pub fn get(&self, id: ConstId) -> Option<&ConstVal> {
         self.map.get(&id)
+    }
+
+    /// Record one folded field of a const record.
+    pub fn insert_field(&mut self, id: ConstId, field: Symbol, value: ConstVal) {
+        self.fields.insert((id, field), value);
+    }
+
+    /// The folded value of `id.field`, if that field's initializer folded.
+    #[must_use]
+    pub fn get_field(&self, id: ConstId, field: Symbol) -> Option<&ConstVal> {
+        self.fields.get(&(id, field))
     }
 }
 
@@ -110,9 +124,15 @@ impl Lowering<'_> {
         cid: ck_hir::ConstId,
         span: Span,
     ) -> Result<ExprId, LowerError> {
-        let Some(val) = self.const_facts.get(cid) else {
+        let Some(val) = self.const_facts.get(cid).cloned() else {
             return Err(LowerError::ConstUnfoldable(span));
         };
+        Ok(self.lower_const_val(hid, &val, span))
+    }
+
+    /// The immediate a folded const value lowers to, coerced to the site's
+    /// type — shared by a const reference and a const record's field read.
+    pub(super) fn lower_const_val(&mut self, hid: HirExprId, val: &ConstVal, span: Span) -> ExprId {
         let (kind, intrinsic) = match val {
             ConstVal::Int { bits, ty } => (
                 ExprKind::Const(ConstVal::Int {
@@ -125,12 +145,12 @@ impl Lowering<'_> {
         };
         let id = self.builder.alloc(kind, span);
         self.record_type(id, hid);
-        Ok(match intrinsic {
+        match intrinsic {
             Some(from) => {
                 let to = self.types.types.get(&hid).cloned();
                 self.coerce(id, Some(from), to, span)
             }
             None => id,
-        })
+        }
     }
 }

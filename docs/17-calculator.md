@@ -298,7 +298,7 @@ The proposals it is waiting on:
 | proposal | what it is |
 |---|---|
 | a **constant expression** is first-class wherever a literal is | `List<T, Project::measured.nodes>`, `while<n>` over a const-generic, `if at >= m` |
-| `Project::…` resolves at all | the manifest is a module the program can name |
+| `Project::…` resolves at all | the manifest is a module the program can name; DELIVERED in this repo's `ckc` (cell `project_manifest_is_the_module_project`), not in the pin the count above was measured with |
 | `Floor::read(fd, plex)` | the leaf takes a plex, not a `Region` plus a length beside it |
 | `xs[a..b]` | a range as an **index**, answering a plex |
 | `effect X unspecified` / `List<T, ?>` | prep's two operations, and the enforcement point |
