@@ -298,10 +298,10 @@ pub(crate) fn synth_local_ref(
             // instructions). Both clauses live behind their own single law
             // (`crate::coerce` / `coerce_scalar_into`), and a pair neither
             // governs comes back unchanged.
-            return crate::coerce::coerce_container_into(
+            return coerce_nonscalar_into(
                 local_ty,
                 &pinned,
-                span,
+                (ref_span, span),
                 interner,
                 diagnostics,
             );
@@ -380,6 +380,30 @@ fn coerce_scalar_into(
     }
 }
 
+/// Coerce a NON-SCALAR receiver: a record crosses into no other type, and
+/// nothing crosses into a record (**E0702** at the value, the refusal the
+/// `let` slot and the argument boundary give the same pair,
+/// [`scalar::crosses_class`]); anything else is §1.4's container clause
+/// ([`crate::coerce::coerce_container_into`]). `(make_b())::RecordA` used to
+/// keep `RecordB` under `RecordA`'s name.
+fn coerce_nonscalar_into(
+    source: Ty,
+    target: &Ty,
+    (value_span, target_span): (Span, Span),
+    interner: &Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Ty {
+    let is_record = |ty: &Ty| matches!(ty, Ty::Nominal { id, .. } if interner.is_record(*id));
+    if (is_record(&source) || is_record(target))
+        && !crate::assignable(&source, target)
+        && scalar::crosses_class(&source, target, interner)
+    {
+        diagnostics.push(e0702(&source, target, value_span, target_span, interner));
+        return Ty::Unknown;
+    }
+    crate::coerce::coerce_container_into(source, target, target_span, interner, diagnostics)
+}
+
 /// Synthesize a general postfix coercion `value::Type` (`plan_values_02.md`
 /// §1b) — the letter-led surface folded onto any value that is *not* a literal
 /// or list (those read their target off their own CST child). `value_ty` is the
@@ -417,10 +441,10 @@ pub(crate) fn synth_coercion(
     // is neither keeps its type, exactly as before. Every scalar leaf, `Bool`
     // included, rides the scalar law, so `(true)::Int` crosses a class (E0702).
     if scalar::leaf_repr_of(&value_ty, interner).is_none() {
-        return crate::coerce::coerce_container_into(
+        return coerce_nonscalar_into(
             value_ty,
             &target,
-            target_ref.node().span,
+            (coerce_span, target_ref.node().span),
             interner,
             diagnostics,
         );

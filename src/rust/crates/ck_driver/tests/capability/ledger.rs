@@ -382,7 +382,21 @@
 // `a_local_coerced_to_a_float_refuses`, `a_float_coerced_to_an_int_refuses`,
 // `a_bool_coerced_to_an_int_refuses`, and the guard
 // `a_call_result_coerced_to_a_byte_still_narrows` (runs 2). BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 616;
+//
+// A record converts into no other record, 2026-09-29: 616 -> 622. `let a:
+// RecordA = make_b();` over two records with the same fields checked clean
+// and read `a.x` off a `RecordB`; so did a `RecordB` literal in that slot,
+// `(make_b())::RecordA` and `b::RecordA`. The argument boundary already
+// refused the pair. `scalar::crosses_class` now counts each record type as a
+// class of its own, and the `::` surfaces route a record receiver or target
+// through it. Six cells, all WORKS, the four refusals measured `runs: 5` at
+// 66cf9eb9: `let_slot_refuses_another_record_type_from_a_call`,
+// `let_slot_refuses_a_record_literal_of_another_type`,
+// `coercion_turbofish_refuses_another_record_type`,
+// `a_local_coerced_to_another_record_type_refuses`; the argument boundary,
+// already E0702, `a_record_argument_of_another_record_type_refuses`; and the
+// guard `let_slot_takes_the_same_record_type` (runs 5). BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 622;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**

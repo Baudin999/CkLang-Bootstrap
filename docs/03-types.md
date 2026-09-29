@@ -307,6 +307,25 @@ Read with `.`:
 b.tag
 ```
 
+*(DELIVERED — fixture `docs/examples/record_types_do_not_convert`.)* A record
+value knows its type, and no record converts into another, whatever their
+fields. Two records with the same fields are two types. Every surface refuses
+the pair with E0702, the argument boundary's code:
+
+```ck
+record RecordA { x: Int }
+record RecordB { x: Int }
+
+let a: RecordA = make_b();          // E0702, `make_b` answers RecordB
+let l: RecordA = RecordB { x: 5 };  // E0702
+let c = (make_b())::RecordA;        // E0702
+take_a(RecordB { x: 5 });           // E0702
+let same: RecordA = make_a();       // fine: the value's own type
+```
+
+Before 2026-09-29 the `let` slot and `::` accepted the first three lines and
+the program read `a.x` off a `RecordB`.
+
 A record's fields may carry defaults (`record R { a: Int = 1 }`). A record may
 declare up to 64 fields — a declared language limit, seeded from the corpus and
 ratcheted, not a magic number.

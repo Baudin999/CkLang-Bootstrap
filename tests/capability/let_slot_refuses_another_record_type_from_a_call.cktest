@@ -1,0 +1,35 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `let a: RecordA = make_b();` is E0702.
+// CELL: a `let` slot annotated with one record type, over a call that
+//       answers another record type with the same fields.
+//
+// Law:     a record value knows its type, record types never convert into
+//          each other, and there is no duck typing (owner rulings). The
+//          argument boundary already refused this pair with E0702
+//          (`a_record_argument_of_another_record_type_refuses`); the slot now
+//          does too. `ck_types::scalar::crosses_class` counts each record
+//          type as a class of its own, type arguments included.
+// Position: the `let` annotation, over a call result.
+//
+// Before: check clean and the program ran to 5 (measured 2026-09-29 at
+// 66cf9eb9): the slot compared only scalar classes, and two records were
+// both "other".
+//
+// Discriminates: a slot that never compared records answers `runs: 5`.
+
+mod Main
+
+record RecordA { x: Int }
+record RecordB { x: Int }
+
+fn make_b() -> RecordB = RecordB { x: 5 }
+
+fn main() -> Int {
+  let a: RecordA = make_b();
+  a.x
+}
+
+# capability
+
+typecheck: E0702

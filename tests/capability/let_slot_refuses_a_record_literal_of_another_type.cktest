@@ -1,0 +1,28 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `let a: RecordA = RecordB { x: 5 };` is E0702.
+// CELL: a `let` slot annotated with one record type, over a record literal of
+//       another.
+//
+// Law:     as `let_slot_refuses_another_record_type_from_a_call`: the literal
+//          names its type, and that type is not the slot's.
+// Position: the `let` annotation, over a record literal.
+//
+// Before: check clean and the program ran to 5 (measured 2026-09-29 at
+// 66cf9eb9).
+//
+// Discriminates: a slot that never compared records answers `runs: 5`.
+
+mod Main
+
+record RecordA { x: Int }
+record RecordB { x: Int }
+
+fn main() -> Int {
+  let a: RecordA = RecordB { x: 5 };
+  a.x
+}
+
+# capability
+
+typecheck: E0702

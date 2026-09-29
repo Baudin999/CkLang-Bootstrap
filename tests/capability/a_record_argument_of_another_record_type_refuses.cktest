@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `take(RecordB { x: 5 })` into `a: RecordA` is
+// E0702.
+// CELL: a record literal of one type passed where a parameter declares
+//       another.
+//
+// Law:     no record converts into another. The argument boundary compares
+//          with `assignable`, which is identity for two nominals, so this
+//          pair was refused before the `let` slot was; the cell pins the
+//          boundary the slot now agrees with.
+// Position: a call argument.
+//
+// Measured 2026-09-29 at 66cf9eb9: already E0702. Pinned, not moved.
+//
+// Discriminates: a boundary that compared fields instead of types answers
+// `runs: 5`.
+
+mod Main
+
+record RecordA { x: Int }
+record RecordB { x: Int }
+
+fn take(a: RecordA) -> Int = a.x
+
+fn main() -> Int {
+  take(RecordB { x: 5 })
+}
+
+# capability
+
+typecheck: E0702

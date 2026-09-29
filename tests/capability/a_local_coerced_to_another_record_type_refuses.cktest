@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `b::RecordA` over a `RecordB` local is E0702.
+// CELL: the local-path `::` surface from one record type to another.
+//
+// Law:     as `coercion_turbofish_refuses_another_record_type`, on the
+//          two-segment path the checker reads as a coercion
+//          (`value_turbofish::synth_local_ref`).
+// Position: `local::RecordA`.
+//
+// Before: check clean and the program ran to 5 (measured 2026-09-29 at
+// 66cf9eb9).
+//
+// Discriminates: the silent container clause answers `runs: 5`.
+
+mod Main
+
+record RecordA { x: Int }
+record RecordB { x: Int }
+
+fn make_b() -> RecordB = RecordB { x: 5 }
+
+fn main() -> Int {
+  let b = make_b();
+  let a = b::RecordA;
+  a.x
+}
+
+# capability
+
+typecheck: E0702

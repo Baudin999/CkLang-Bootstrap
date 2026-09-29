@@ -354,7 +354,8 @@ impl Walker<'_> {
     /// into the slot at all ([`crate::scalar::crosses_class`], **E0702**, the
     /// code a wrong-typed argument or record field gets): `let x: Int = "hi"`,
     /// `let b: Bool = 1` and `let s: String = 7` are refused at check, where
-    /// they used to reach codegen.
+    /// they used to reach codegen. Each record type is a class of its own, so
+    /// `let a: RecordA = make_b()` is refused too.
     fn coerce_into_slot(&mut self, value: ExprId, synth: &Ty, slot: Option<&(Ty, Span)>) {
         let Some((ann, ann_span)) = slot else { return };
         if matches!(synth, Ty::Unknown) {

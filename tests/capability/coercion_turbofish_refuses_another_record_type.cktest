@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `(make_b())::RecordA` is E0702.
+// CELL: the general postfix `::` from one record type to another.
+//
+// Law:     `::` and the `let` slot are one coercion, and no record converts
+//          into another. A non-scalar receiver went straight to the container
+//          clause, which does not govern a record pair and handed the value
+//          back under the target's name; `value_turbofish::coerce_nonscalar_into`
+//          now refuses a pair with a record on either side that
+//          `crosses_class`.
+// Position: `(call)::RecordA`.
+//
+// Before: check clean and the program ran to 5 (measured 2026-09-29 at
+// 66cf9eb9).
+//
+// Discriminates: the silent container clause answers `runs: 5`.
+
+mod Main
+
+record RecordA { x: Int }
+record RecordB { x: Int }
+
+fn make_b() -> RecordB = RecordB { x: 5 }
+
+fn main() -> Int {
+  let a = (make_b())::RecordA;
+  a.x
+}
+
+# capability
+
+typecheck: E0702

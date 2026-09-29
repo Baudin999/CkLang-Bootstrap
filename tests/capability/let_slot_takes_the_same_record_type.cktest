@@ -1,0 +1,26 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the guard of the record slot refusal: `let a: RecordA = make_a();`
+//       over `fn make_a() -> RecordA`.
+//
+// Law:     a slot of the value's own record type is identity and accepted.
+// Position: the `let` annotation, over a call result of the same record type.
+//
+// Discriminates: a slot that refused every record answers a `typecheck:`
+// line.
+
+mod Main
+
+record RecordA { x: Int }
+
+fn make_a() -> RecordA = RecordA { x: 5 }
+
+fn main() -> Int {
+  let a: RecordA = make_a();
+  a.x
+}
+
+# capability
+
+runs: 5

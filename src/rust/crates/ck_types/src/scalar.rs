@@ -98,32 +98,42 @@ pub(crate) fn same_class(from: &Ty, to: &Ty, interner: &Interner) -> bool {
 }
 
 /// Whether a value of type `from` bound into a slot of type `to` crosses a
-/// scalar class: `let x: Int = "hi"`, `let b: Bool = 1`, `let s: String = 7`.
-/// Both sides must be nominal and at least one a scalar leaf; a generic, a
-/// union, a tuple or `Unknown` is another clause's business.
+/// class: `let x: Int = "hi"`, `let b: Bool = 1`, `let s: String = 7`,
+/// `let a: RecordA = make_b()`. Both sides must be nominal and at least one a
+/// scalar leaf or a record; a generic, a union, a tuple or `Unknown` is
+/// another clause's business.
 ///
-/// The classes are truth (`Bool`), float, integral, and every non-scalar
-/// nominal. Integral here is every leaf an integer literal enters
+/// The classes are truth (`Bool`), float, integral, each record type, and
+/// every other nominal. Integral here is every leaf an integer literal enters
 /// ([`accepts_int_literal`]), so `bit` counts: `let b: bit = 1` is a fit
-/// question (E0764 for `5`), not a class one. The caller asks
-/// [`crate::assignable`] first, so `Bool` into `Bool` never reaches this.
+/// question (E0764 for `5`), not a class one. A record is a class of its own,
+/// type arguments included: a record value knows its type and no record
+/// converts into another, so the slot refuses what the argument boundary
+/// refuses. The caller asks [`crate::assignable`] first, so `Bool` into
+/// `Bool` never reaches this.
 #[must_use]
 pub(crate) fn crosses_class(from: &Ty, to: &Ty, interner: &Interner) -> bool {
     #[derive(PartialEq)]
-    enum Class {
+    enum Class<'t> {
         Truth,
         Float,
         Integral,
+        Record(&'t Ty),
         Other,
     }
-    let class = |ty: &Ty| match leaf_repr_of(ty, interner) {
-        None => Class::Other,
-        Some(_) if is_bool_ty(ty, interner) => Class::Truth,
-        Some(repr) if repr.float => Class::Float,
-        Some(_) => Class::Integral,
-    };
+    fn class<'t>(ty: &'t Ty, interner: &Interner) -> Class<'t> {
+        match leaf_repr_of(ty, interner) {
+            None if matches!(ty, Ty::Nominal { id, .. } if interner.is_record(*id)) => {
+                Class::Record(ty)
+            }
+            None => Class::Other,
+            Some(_) if is_bool_ty(ty, interner) => Class::Truth,
+            Some(repr) if repr.float => Class::Float,
+            Some(_) => Class::Integral,
+        }
+    }
     let both_nominal = matches!(from, Ty::Nominal { .. }) && matches!(to, Ty::Nominal { .. });
-    let (a, b) = (class(from), class(to));
+    let (a, b) = (class(from, interner), class(to, interner));
     both_nominal && (a != Class::Other || b != Class::Other) && a != b
 }
 

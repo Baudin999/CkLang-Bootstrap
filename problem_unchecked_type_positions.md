@@ -22,8 +22,9 @@ miscompiles are among the two, so the blast radius reaches past the front end:
    resolves to nothing is not an error; it lifts to `Ty::Unknown` and everything
    downstream agrees with everything.
 2. **`assignable` is never called on a `let`.** The annotation is decorative.
-   (Since 2026-09-29 a value of another scalar class is refused, E0702;
-   two non-scalar types, a record into another record, are still not compared.)
+   (Since 2026-09-29 a value of another scalar class is refused, E0702, and
+   so is a record of another record type; two other non-scalar types, a tuple
+   into a scalar, are still not compared.)
 3. **A type ARGUMENT does not discriminate assignability.** `Money<EUR>` and
    `Money<USD>` compare equal, defeating the entire reason the currency is a
    type parameter.
