@@ -486,6 +486,31 @@ impl Ord<Geo> {
 // float→text (dtoa), which is LAW-deferred to its own slice (plan_traits §7 —
 // precision is a compile-time const supplied to the show operation); never faked.
 
+// ── DataSize — a byte count, `u64`. The literal is binary-prefixed only:
+//    `64KiB` `100MiB` `2GiB` `1TiB` fold to 2^10, 2^20, 2^30, 2^40 bytes. The
+//    decimal `MB` (10^6) is NOT claimed, so `100MB` does not lex: the two read
+//    alike and differ by 4.8% at `M`, and a budget off by 4.8% is a quiet lie
+//    (Law 4). One marker, `iB`, and the prefix letter is a Char capture — no
+//    optional group, so the claim is clear of the optional-capture park
+//    (debt #71). A bare byte count is the ctor, `DataSize(4096)`. ──
+newtype DataSize = u64 composes Literal, Add, Ord, Equals
+
+impl Literal<DataSize> {
+   const markers = [ Marker::Suffix("iB") ]
+   const pattern = `<n: digit+> <p: IEC>`                                  // 100MiB
+   // 'K'=75 'M'=77 'G'=71; `IEC` admits exactly four letters, so the
+   // wildcard arm is 'T'=84.
+   fn from_literal(x: (| n: Int, p: Char |)) -> DataSize = DataSize((x.n * match x.p::Int {
+      75 -> 1024,
+      77 -> 1048576,
+      71 -> 1073741824,
+      _  -> 1099511627776,
+   })::u64)
+}
+impl Add<DataSize, DataSize, DataSize> { fn add(a: DataSize, b: DataSize) -> DataSize = DataSize(a.value + b.value) }
+impl Ord<DataSize> { fn lt(a: DataSize, b: DataSize) -> Bool = a.value < b.value   fn le(a: DataSize, b: DataSize) -> Bool = a.value <= b.value   fn gt(a: DataSize, b: DataSize) -> Bool = a.value > b.value   fn ge(a: DataSize, b: DataSize) -> Bool = a.value >= b.value }
+impl Equals<DataSize> { fn equals(a: DataSize, b: DataSize) -> Bool = a.value == b.value   fn not_equals(a: DataSize, b: DataSize) -> Bool = a.value != b.value }
+
 // ── Length — ROSTER STUB, deliberately not expanded. Length's unit set and
 //    conversion factors are NOT owner-locked; writing per-unit impls now would be
 //    inventing unlocked design. Lands complete with its OWN per-unit impls once the

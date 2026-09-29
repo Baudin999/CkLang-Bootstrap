@@ -194,7 +194,15 @@
 // passing, not reading), and the two limits a `let` keeps,
 // `a_bound_free_let_cannot_supply_a_bound` and
 // `a_bound_free_let_has_no_size_to_read`.
-pub(crate) const CELL_COUNT: usize = 487;
+//
+// `DataSize`, 2026-09-29: 487 -> 490 (owner request). `Types.ck` gains a byte
+// count whose literal is binary-prefixed, `64KiB` through `1TiB`, and
+// `LiteralDSL.ck` gains the `IEC` bareword its prefix letter is captured by.
+// Three cells land with it, all WORKS:
+// `datasize_literal_folds_each_binary_prefix`,
+// `datasize_adds_and_orders_by_its_byte_count`, and the refusal
+// `datasize_decimal_suffix_does_not_lex`. BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 490;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**

@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `+`, `<` and `==` over `DataSize` values written as literals.
+//
+// Law:     `DataSize` composes `Add`, `Ord` and `Equals`, one concrete impl
+//          each (Types.ck), all delegating to the `u64` byte count. Units
+//          mix freely because the representation is always bytes:
+//          `512KiB + 512KiB` is `1MiB`.
+// Position: operands of binary operators, each a `let` bound from a literal.
+//
+// The sum crosses a prefix boundary on purpose. An `Add` that kept the
+// prefix and added the digits would answer `1024KiB`, which is also `1MiB`,
+// so the equality alone cannot tell; the `<` against `1GiB` and the
+// `!=` against `2MiB` pin the magnitude.
+
+mod Main
+
+fn main() -> Int {
+  let half: DataSize = 512KiB;
+  let one: DataSize = 1MiB;
+  let two: DataSize = 2MiB;
+  let big: DataSize = 1GiB;
+  let sum = half + half;
+  let ok = ((sum == one) && (sum != two)) && (sum < big);
+  match ok { true -> 42, false -> 7 }
+}
+
+# capability
+
+runs: 42

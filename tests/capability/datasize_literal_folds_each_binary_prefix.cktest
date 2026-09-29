@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the `DataSize` literal at each of its four binary prefixes, `1KiB`
+//       `1MiB` `1GiB` `1TiB`, folded and read back as byte counts.
+//
+// Law:     `impl Literal<DataSize>` (Types.ck) claims `Marker::Suffix("iB")`
+//          over `<n: digit+> <p: IEC>`, where `IEC` is the shipped bareword
+//          `'K' | 'M' | 'G' | 'T'` (LiteralDSL.ck), a Char capture. The fold
+//          multiplies by 2^10, 2^20, 2^30 or 2^40 on the captured letter.
+// Position: the value of a `let` at the claimed type, projected through
+//          `.value`.
+//
+// All four in one cell because the prefix letter is the only thing that
+// differs: a fold that maps two letters to one multiplier, or drops the
+// letter and answers `n` bytes, lands on 7 instead of 42. Refusing the
+// decimal `MB` is the sibling cell, `datasize_decimal_suffix_does_not_lex`.
+
+mod Main
+
+fn main() -> Int {
+  let k: DataSize = 1KiB;
+  let m: DataSize = 1MiB;
+  let g: DataSize = 1GiB;
+  let t: DataSize = 1TiB;
+  let small = (k.value == 1024::u64) && (m.value == 1048576::u64);
+  let large = (g.value == 1073741824::u64) && (t.value == 1099511627776::u64);
+  match small && large { true -> 42, false -> 7 }
+}
+
+# capability
+
+runs: 42

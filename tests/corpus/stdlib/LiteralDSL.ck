@@ -129,12 +129,13 @@ data Form {
 // ═══════════════════════════════════════════════════════════════════════════
 //  Sub-patterns compose as ordinary `const Pattern`s — pure CkLang, referenced by
 //  bareword inside a `<name: …>` capture. Their capture type is their shape's type
-//  (the table above): `NS`/`EW` → Char, `deg` → Float. Add your own the same way.
+//  (the table above): `NS`/`EW`/`IEC` → Char, `deg` → Float. Add your own the same way.
 // ═══════════════════════════════════════════════════════════════════════════
 
 const NS:  Pattern = `'N' | 'S'`;               // Char
 const EW:  Pattern = `'E' | 'W'`;               // Char
 const deg: Pattern = `digit+ '.' digit+`;       // Float
+const IEC: Pattern = `'K' | 'M' | 'G' | 'T'`;   // Char — the binary-prefix letter of `KiB`..`TiB`
 
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -219,10 +220,10 @@ fn ident_end(pat: Region, ps: Int, pe: Int) -> Int {
 }
 
 // Classify the identifier at `ps`: a class code 0..5 (digit/hex/alpha/alnum/
-// sign/ws), a shipped bareword sub-pattern (6=deg, 7=NS, 8=EW), or -1 unknown.
+// sign/ws), a shipped bareword sub-pattern (6=deg, 7=NS, 8=EW, 9=IEC), or -1 unknown.
 // By leading-byte (+ a distinguishing byte where two names share a prefix:
 // 'd'igit vs 'd'eg on byte 1; 'al'pha vs 'al'num on byte 2). 'd'=100 'i'=105
-// 'h'=104 'a'=97 'p'=112 's'=115 'w'=119 'N'=78 'E'=69.
+// 'h'=104 'a'=97 'p'=112 's'=115 'w'=119 'N'=78 'E'=69 'I'=73.
 fn ident_code(pat: Region, ps: Int) -> Int {
   let c0 = cb(pat, ps);
   if c0 == 100 {
@@ -239,6 +240,8 @@ fn ident_code(pat: Region, ps: Int) -> Int {
     7
   } else if c0 == 69 {
     8
+  } else if c0 == 73 {
+    9
   } else {
     0 - 1
   }
@@ -357,10 +360,22 @@ fn alt2(txt: Region, txt_len: Int, qi: Int, a: Int, b: Int) -> Int {
   }
 }
 
+// Match a four-char single-char alternation (the shipped `IEC` bareword,
+// `'K' | 'M' | 'G' | 'T'`) against `txt` from `qi`. Returns 1 or -1.
+fn alt4(txt: Region, txt_len: Int, qi: Int, a: Int, b: Int, c: Int, d: Int) -> Int {
+  match qi < txt_len {
+    false -> 0 - 1
+    true -> {
+      let x = cb(txt, qi);
+      match (x == a || x == b) || (x == c || x == d) { true -> 1  false -> 0 - 1 }
+    }
+  }
+}
+
 // Match one capture's inner pattern `pat[ps0..pe)` against `txt` from `qi`.
 // Returns the matched text length, or -1. Dispatches on the inner's leading
-// identifier: a class + quantifier, or a shipped bareword (deg / NS / EW).
-// 'N'=78 'S'=83 'E'=69 'W'=87.
+// identifier: a class + quantifier, or a shipped bareword (deg / NS / EW / IEC).
+// 'N'=78 'S'=83 'E'=69 'W'=87 'K'=75 'M'=77 'G'=71 'T'=84.
 fn inner_match(pat: Region, ps0: Int, pe: Int, txt: Region, txt_len: Int, qi: Int) -> Int {
   let ps = skip_ws(pat, pe, ps0);
   let code = ident_code(pat, ps);
@@ -370,9 +385,12 @@ fn inner_match(pat: Region, ps0: Int, pe: Int, txt: Region, txt_len: Int, qi: In
       true -> alt2(txt, txt_len, qi, 78, 83)
       false -> match code == 8 {
         true -> alt2(txt, txt_len, qi, 69, 87)
-        false -> match code >= 0 {
-          true  -> class_quant(pat, ps, pe, txt, txt_len, qi, code)
-          false -> 0 - 1
+        false -> match code == 9 {
+          true -> alt4(txt, txt_len, qi, 75, 77, 71, 84)
+          false -> match code >= 0 {
+            true  -> class_quant(pat, ps, pe, txt, txt_len, qi, code)
+            false -> 0 - 1
+          }
         }
       }
     }
@@ -480,7 +498,7 @@ fn inner_tag(pat: Region, ps0: Int, pe: Int) -> Int {
   let ps = skip_ws(pat, pe, ps0);
   let code = ident_code(pat, ps);
   match code == 6 { true -> 1  false ->
-  match code == 7 || code == 8 { true -> 2  false ->
+  match (code == 7 || code == 8) || code == 9 { true -> 2  false ->
   match code == 0 || code == 1 { true -> 0  false ->
   match code == 2 || code == 3 { true -> 3  false -> 0 - 1 }}}}
 }

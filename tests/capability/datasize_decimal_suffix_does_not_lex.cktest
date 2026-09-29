@@ -1,0 +1,25 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the decimal spelling `100MB` where a `DataSize` is wanted.
+//
+// Law:     Law 4, exactness. `MB` is 10^6 and `MiB` is 2^20; the two read
+//          alike and differ by 4.8% at `M`. `impl Literal<DataSize>`
+//          (Types.ck) claims only the binary `iB` suffix, so a decimal size
+//          has no claim to reach and never folds to either number.
+// Position: the value of a `let` at the claimed type.
+//
+// Refusing is the law here, so the refusal is WORKS. The day a decimal claim
+// lands, this cell fails, and the choice between the two families is made
+// again in the open rather than by whichever the reader assumed.
+
+mod Main
+
+fn main() -> Int {
+  let budget: DataSize = 100MB;
+  42
+}
+
+# capability
+
+typecheck: E0008, E0048, E0048, E0055
