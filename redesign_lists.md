@@ -21,7 +21,7 @@ built before `634e05c5`, so a phase re-measures before it trusts one.
 
 Phases run in this order, one at a time, each merged before the next starts:
 
-G0, 2, G1, G2, G5a, G8, 1, G3, 3, 4, 5, G4, 6, 7, G5b, G6, G7, 8, 9, 10, 15,
+G0, G1, G2, G5a, G8, 1, G3, 3, 4, 5, G4, 6, 7, G5b, G6, G7, 8, 9, 10, 15,
 11, 12, 13, 14.
 
 G5a comes before 1 because phase 1's element-generic impls (R10) need the
@@ -40,6 +40,8 @@ A phase that finds a silent wrong answer pins it as a cell that arrives WORKS
 in the same commit. `BROKEN_CELL_COUNT` only goes down.
 
 ## Done
+
+- [x] **2. The index bound folds both ways.** E0756 folds the index through `known_int`, so a const, arithmetic or a negative index is refused below zero and at or past `size`; the literal-only reader is deleted. `6789b424`
 
 ## Rulings
 
@@ -100,20 +102,6 @@ neighbouring field. Every element that is not 8 bytes is hit. Needs G5a.
 - [ ] Cells, WORKS: drop and tail on bytes answer 2, concat on bytes answers
       4, drop on records reads `a`. `collection_len_on_a_non_int_element_list`
       stays WORKS, now through the generic impl.
-- [ ] `./scripts/test.sh` green.
-
-## 2. The index bound folds both ways
-
-Small and independent. E0756 reads only decimal literals
-(`check_lit.rs:282-298`), so `xs[k]` with a const `k` past the bound and
-`xs[0 - 1]` are not refused.
-
-- [ ] `check_lit.rs`: E0756 goes through `known_int` (`known_value.rs:43`) and
-      refuses below zero as well as at or past `size`.
-- [ ] `list_index_below_zero` becomes WORKS at `typecheck: E0756`;
-      `BROKEN_CELL_COUNT` − 1. New cell: a const index past the bound.
-- [ ] `docs/03-types.md`: the claim citing `list_index_below_zero` as delivered
-      becomes true; check its wording.
 - [ ] `./scripts/test.sh` green.
 
 ## 3. The element layout comes from the type
