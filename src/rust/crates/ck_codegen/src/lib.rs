@@ -15,10 +15,8 @@
 //! `FlatValue` → its component words (`value`, private). `record.rs` died with LC3;
 //! `concat.rs` (the flagged anti-pattern: String `+` composed in codegen)
 //! died with LC4 — lists, index-reads, and String `+` all desugar in the
-//! pass; layout lives in [`ck_lower::layout`]. What remains transitional is
-//! the **mock-region residue** (E3–E5: untyped mock bodies addressing
-//! codegen-owned global handles — `list`, `mock_state`, `mock_layout`),
-//! which retires with mock typing / LC5.
+//! pass; layout lives in [`ck_lower::layout`], and codegen has no list tier
+//! and no mock-state tier at all.
 //!
 //! **Entry shapes (one link mode since FS8).** Every binary is freestanding:
 //! [`freestanding`] emits the no-libc `ck_entry` for a `fn main` program (and,
@@ -59,9 +57,6 @@ mod frames;
 mod freestanding;
 mod indirect;
 mod leaf;
-mod list;
-mod mock_layout;
-mod mock_state;
 mod raise;
 mod record_value;
 mod resolution;
@@ -75,17 +70,13 @@ mod value;
 pub use actor::ActorBehavior;
 pub use frames::{EmittedFrames, EmittedObject};
 pub use freestanding::emit_fn_main_object_freestanding;
-pub use mock_layout::{ElemField, ElemLayout};
-pub use mock_state::{MockField, MockStateInput};
 pub use resolution::{
     AssertOps, IntrinsicReshape, IntrinsicTargets, MemTypes, OpDispatch, VariantTags,
 };
 pub use test_object::{
-    FreestandingTestEntry, SharedTestArtifacts, TestFn, TestMock, emit_tests_object_freestanding,
+    FreestandingTestEntry, SharedTestArtifacts, TestFn, emit_tests_object_freestanding,
 };
 pub use user_fn::UserFn;
-
-use mock_state::MockStateCx;
 
 use arg::emit_arg;
 
@@ -103,18 +94,10 @@ pub(crate) use cfg::{ReturnMode, emit_cfg_body};
 pub(crate) type LocalSlots = HashMap<LocalId, Vec<Value>>;
 
 /// The empty [`MemTypes`] map every body that touches no `Memory` machine-op leaf
-/// threads (`'static`, so one instance backs the actor / test / mock-init paths
+/// threads (`'static`, so one instance backs the actor and test paths
 /// regardless of lifetime). Only the FS4 `fn main` memory path threads a
 /// populated map (built by the driver).
 static EMPTY_MEM_TYPES: LazyLock<resolution::MemTypes> = LazyLock::new(resolution::MemTypes::new);
-
-/// The empty [`IntrinsicReshape`] every entry / actor / mock / test body threads:
-/// none of those paths emits a floor leaf whose body reshapes an operand (the one
-/// reshaping leaf, `Floor::address_at`, is only ever called from the arena / alloc
-/// user fns, emitted on the [`user_fn`] path). `'static`, so one instance backs
-/// them all regardless of lifetime; only the user-fn path threads a populated map.
-static EMPTY_RESHAPE: LazyLock<resolution::IntrinsicReshape> =
-    LazyLock::new(resolution::IntrinsicReshape::new);
 
 /// The user trap code the impossible exhaustive-match fallthrough carries
 /// ([`Terminator::Trap`]). The front-end proved the closed tag set covered
@@ -246,7 +229,7 @@ pub(crate) struct UnitMainBody<'a> {
     /// The [`FnId`] of the body being emitted, when it is a user fn (a
     /// monomorphized LC6 stamp included) — the active stamp key
     /// [`MemTypes::lookup`] reads so a stamp reads its own substituted width.
-    /// `None` for the freestanding / actor / test / mock entry bodies (never
+    /// `None` for the freestanding / actor / test entry bodies (never
     /// stamps; their widths are the plain `(span, None)` entries).
     active_fn: Option<FnId>,
     /// The intrinsic-body operand reshape map: for a floor leaf whose
@@ -256,10 +239,6 @@ pub(crate) struct UnitMainBody<'a> {
     /// arena / alloc user fns — the only callers of a reshaping leaf.
     reshape: &'a IntrinsicReshape,
     pointer: Type,
-    /// The mock-state access for this body (E3): the region a test-fn effect
-    /// param names, or the state field an op-body bare sibling ref names. Empty
-    /// for every body that touches no mock state.
-    mock: &'a MockStateCx,
     /// Where a `Floor::tick` records its site tag + handler; `None` on an entry
     /// shape with no recurrence, where a tick is honest `Unsupported`.
     ticks: Option<&'a tick::TickSites>,
@@ -269,10 +248,8 @@ pub(crate) struct UnitMainBody<'a> {
     crash: raise::CrashSink,
     /// The FS-test **codegen-tier alloc retarget**: the emitted CkLang
     /// `Arena::alloc`'s Cranelift id, when the freestanding test path armed
-    /// it. The codegen-owned allocations (the mock-region residue: region
-    /// init, list buffers, `.append` copy-grow — plus a residual `Alloc`
-    /// node) call it over the current-arena cell, and the byte copy/compare
-    /// lay CFG loops. `None` on a path with no test floor — a codegen-tier
+    /// it. An `Alloc` node on that path calls it over the current-arena cell,
+    /// and the byte compare lays a CFG loop. `None` on a path with no test floor — a codegen-tier
     /// allocation there is an honest error (FS8: no `ck_rt_alloc` fallback).
     alloc_target: Option<FuncId>,
     /// The hidden **return-area pointer** for a `fn` whose by-value return is too
@@ -285,8 +262,8 @@ pub(crate) struct UnitMainBody<'a> {
 }
 
 /// Emit one Floor IR expression for its **effect** (its value, if any, is
-/// discarded). The frame: an intrinsic / user-fn / assert `Call`, or a
-/// mock-state list mutation. Any other form is outside the effect frame.
+/// discarded). The frame: an intrinsic / user-fn / assert `Call`, a `Store`,
+/// an indirect call. Any other form is outside the effect frame.
 pub(crate) fn emit_effect(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
@@ -323,10 +300,6 @@ pub(crate) fn emit_effect(
         // A folded constant in effect position is a no-op: the LC10 raise
         // desugaring's dead-continuation dummy (`raise_lower`) — nothing to run.
         ExprKind::Const(_) => Ok(()),
-        // A mock-state list mutation evaluated for effect (E4): `xs.append(e);`
-        // / `xs.clear();` in a mock op or seed body. It yields no value — the
-        // Unit-effect frame — so the walk discards its (absent) result.
-        ExprKind::ListMutate { .. } => list::emit_list_mutate(fb, module, inputs, locals, id),
         // A memory-primitive store (LC3): a desugared record field init /
         // `with`-override, mechanical (offset computed by the pass).
         ExprKind::Store { .. } => value::emit_store(fb, module, inputs, locals, id),

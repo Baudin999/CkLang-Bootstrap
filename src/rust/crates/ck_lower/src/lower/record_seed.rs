@@ -37,14 +37,6 @@ impl Lowering<'_> {
         for (local, layout) in seeds {
             self.record_locals.insert(local, layout);
             self.local_words.insert(local, 1);
-            // The region law (§0/§2a): a record-typed local — the receiver
-            // param foremost — is an in-place `with mut` target; records pass
-            // by reference, so the store lands in the memory the caller passed
-            // (the actor region for a §2a receiver). A `let`-bound record is
-            // re-registered by its binder path unchanged; marking it here
-            // additionally makes its fields in-place-mutable, the same one
-            // record + `with mut` law.
-            self.mut_records.insert(local);
         }
     }
 

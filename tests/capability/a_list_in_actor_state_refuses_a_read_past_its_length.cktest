@@ -1,0 +1,57 @@
+# page: /Keeper.ck
+
+mod Keeper
+
+record Put { n: Int }
+
+actor Keeper {
+  let mut xs: List<Int, 4> = [];
+  let mut count: Int = 0;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Put>(m: Put) -> Unit {
+    xs[count] with mut m.n;
+    count with mut count + 1;
+    settle(count);
+  }
+
+  fn settle(n: Int) -> Unit {
+    match n == 2 {
+      true  -> { check(); }
+      false -> { idle(); }
+    }
+  }
+
+  fn idle() -> Unit {}
+
+  fn check() -> Unit {
+    let d = xs[2];
+    stop();
+  }
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a read past the length of a list in actor state.
+//
+// Law:     capacity is not length (owner ruling, 2026-09-29). Two messages
+//          appended two elements to a state list of capacity 4; slot 2 holds
+//          nothing, so its read raises `IndexBound::ReadPastLength` inside
+//          the handler, exit 101.
+// Position: the receiver is actor state, read in a helper of the handler.
+
+mod Main
+
+actor Main {
+  fn spawn() -> Unit {
+    let k: ActorRef<Keeper::Keeper> = Actor::start::<Keeper::Keeper>();
+    k.send(Keeper::Put { n: 40 });
+    k.send(Keeper::Put { n: 2 });
+  }
+}
+
+# capability
+
+runs: 101

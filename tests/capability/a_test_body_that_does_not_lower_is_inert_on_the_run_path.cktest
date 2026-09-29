@@ -4,8 +4,9 @@
 //         body that cannot lower at all must still not cost the run path a
 //         single diagnostic.
 //
-// CELL: `q.Home.Street with mut …` — the `lower: WithMutTarget` construct —
-//       written INSIDE a top-level `test fn`, observed on the `ckc run` entry.
+// CELL: `for i in 0..n` over a run-time endpoint, the `lower: ForIterable`
+//       construct, written INSIDE a top-level `test fn`, observed on the
+//       `ckc run` entry.
 //
 // Law:     `docs/testing.md` gives `test fn` one runner, the test binary. A
 //          normal run contributes nothing from a test body — not a call, not a
@@ -18,11 +19,11 @@
 // from `fn main`'s own body, so a clean-but-empty run cannot be mistaken for a
 // pass. And the stage discriminates: the moment the run path lowered test
 // bodies, this cell would stop being a run at all and report
-// `lower: WithMutTarget` — a REGRESSION in the harness's own words, printed
+// `lower: ForIterable` — a REGRESSION in the harness's own words, printed
 // with the exact line to write.
 //
 // THE PAIR. `a_test_body_that_does_not_lower_stops_the_test_entry` carries the
-// BYTE-IDENTICAL page under `entry: test` and stops at `lower: WithMutTarget`.
+// BYTE-IDENTICAL page under `entry: test` and stops at `lower: ForIterable`.
 // Same source, two entries, two outcomes — which is what the `entry:` selector
 // exists to say (owner ruling #26): the entry chooses where the observation is
 // taken, never what the outcome means. The existing pair
@@ -36,18 +37,19 @@
 // (2026-08-17); both halves of the pair were re-aimed together at a construct
 // that still does not lower — the page stays byte-identical, which is the whole
 // discriminator.
+// The nested field path `q.Home.Street with mut …` started lowering with the
+// place paths of `redesign_lists.md` V1 (2026-09-29); both halves moved to a
+// `for` over a run-time range, which ruling R6 keeps refused.
 
 mod Main
 
-record Address { Street: Int }
-record Person { Age: Int, Home: Address }
-
 fn main() -> Int { 42 }
 
-test fn a_body_nested_with_mut_target() -> Unit effect Assert {
-  let mut q: Person = Person { Age: 1, Home: Address { Street: 40 } };
-  q.Home.Street with mut q.Home.Street + 1;
-  Assert::check(q.Home.Street == 41, "the nested store landed");
+test fn a_body_with_a_run_time_range() -> Unit effect Assert {
+  let n: Int = 3;
+  for i in 0..n {
+    Assert::check(i < n, "the index stays below the endpoint");
+  }
 }
 
 # capability

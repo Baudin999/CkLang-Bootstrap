@@ -106,6 +106,10 @@ mod grammar_dsl;
 /// `#[expect]` suppression carries its written justification; split to a
 /// sibling module to hold this file under its own R3 cap.
 mod lints;
+/// L1 (`redesign_lists.md` V1) — a list's descriptor words are read only in
+/// the list tier, so an element load, an element store and a length read have
+/// one path.
+mod lists;
 mod literals; // front-end floor-drift lock (`plan_literals` §0)
 /// O1/O2 (operators B1, `plan_operators.md` §6.1) — the parser holds no
 /// hard-coded operator symbol/precedence/fixity; split to a sibling module to

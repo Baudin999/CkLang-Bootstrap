@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a `let mut` list local whose initializer is a CALL, then appended.
+//
+// Law:     Law 1, a reservation is a number the compiler computes from
+//          source. A `let mut` list reserves its declared bound `N` (ruling
+//          R1) in a frame of its own and copies its initializer's elements
+//          into it (ruling R3); what some other body sized is never the
+//          buffer this binding writes.
+// Position: the `let mut` binder's INITIALIZER is a call.
+//
+// Was `let_mut_list_local_from_a_call_does_not_lower` (BROKEN, `lower:
+// ListLayout`): the binder reserved by writing its literal, so a call's
+// result had no reservation to write into. The binding reserves `N` now, and
+// the append at slot 3 lands inside it: 3 + 39.
+
+mod Main
+
+fn make() -> List<Int, 4> = {
+  [1, 2, 3]
+}
+
+fn main() -> Int {
+  let mut xs: List<Int, 4> = make();
+  xs[3] with mut 39;
+  xs[2] + xs[3]
+}
+
+# capability
+
+runs: 42

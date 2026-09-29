@@ -1,0 +1,23 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: an append to a full inner list.
+//
+// Law:     a write is lawful only for `i < size` (R1). `xss[0]` is a
+//          `List<Int, 2>` holding 2, so an append at slot 2 raises
+//          `IndexBound::WritePastLength`, exit 101. The capacity is the inner
+//          element type's, read through the outer list.
+// Position: the store target is `xss[0][i]`; `i` is a run-time value.
+
+mod Main
+
+fn main() -> Int {
+  let mut xss: List<List<Int, 2>, 2> = [[1, 2], [3]];
+  let mut i: Int = 2;
+  xss[0][i] with mut 5;
+  xss[0][0]
+}
+
+# capability
+
+runs: 101

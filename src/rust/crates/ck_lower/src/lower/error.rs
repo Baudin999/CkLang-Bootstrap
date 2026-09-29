@@ -10,7 +10,7 @@ mod render;
 use render::{
     write_for_iterable, write_lambda, write_mut_local_shape, write_receive_message,
     write_receive_pattern, write_receive_return, write_receive_sender, write_receive_state,
-    write_state_default, write_state_width, write_with_mut_target,
+    write_state_default, write_state_width, write_value_shape, write_with_mut_target,
 };
 
 /// [`LowerError::ConstUnfoldable`]'s hint — outside `fmt` so the function
@@ -115,6 +115,10 @@ pub enum LowerError {
     /// codegen already rejected pre-LC4), a reservation whose byte count
     /// overflows a `u32`, or an unsettled `usize` / `Bool` leaf.
     ListLayout(Span),
+    /// A value moved whole between two pieces of memory (a read out of a
+    /// place, a copy into one) whose checked type names no representation the
+    /// pass can move: no recorded type, or a type outside the frame law.
+    ValueShape(Span),
     /// A `Panic::raise` outside the LC10 frame: the three-arg cause overload
     /// (the cause chain rides the FS6 meta work), or a payload that is
     /// neither a bare-variant word nor a driver-planned record of
@@ -251,6 +255,7 @@ impl LowerError {
             Self::UnknownField(_) => "UnknownField",
             Self::Destructure(_) => "Destructure",
             Self::ListLayout(_) => "ListLayout",
+            Self::ValueShape(_) => "ValueShape",
             Self::RaiseShape(_) => "RaiseShape",
             Self::RaiseCallPosition(_) => "RaiseCallPosition",
             Self::TrapBinder(_) => "TrapBinder",
@@ -326,6 +331,7 @@ impl std::fmt::Display for LowerError {
                 "cannot plan the list layout at {span:?}: an element's representation is \
                  outside the frame law, or the index-read has no scalar element to load (LC4)"
             ),
+            Self::ValueShape(span) => write_value_shape(f, *span),
             Self::RaiseShape(span) => write!(
                 f,
                 "the `Panic::raise` at {span:?} is outside the LC10 frame: the payload must \

@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a STORE into a record list element, `ns[i] with mut <record>`.
+//
+// Law:     `xs[i] with mut e` is the one mutation operator aimed at the index
+//          projection, and the address it stores at is the `position + i ×
+//          stride` the READ is taken from. A record element is laid in place
+//          under its declared row, so the store writes the record's fields
+//          into the element's bytes (`redesign_lists.md` V1).
+// Position: the element being written is a record FRAME, not a word.
+//
+// Was `record_list_element_store_does_not_lower` (OPEN, `lower:
+// ListLayout`): the store only knew one-word elements. It now writes the
+// literal's fields by the row's offsets, the same store the literal's
+// construction does, so the write and every reader agree on the bytes.
+
+mod Main
+
+record Node { id: Int }
+
+fn main() -> Int {
+  let mut ns: List<Node, 2> = [Node { id: 1 }, Node { id: 2 }];
+  ns[1] with mut Node { id: 41 };
+  ns[1].id
+}
+
+# capability
+
+runs: 41

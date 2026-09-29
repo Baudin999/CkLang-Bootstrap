@@ -228,6 +228,11 @@ pub struct FieldSlot {
     pub offset: u32,
     /// The field's word shape.
     pub repr: ValueRepr,
+    /// The field's type, when the layout was planned from types — a record's
+    /// declared field types, a tuple's components, a literal's recorded value
+    /// types. A union frame's word slots have none. A copy reads it to give
+    /// every list the copied value holds a buffer of its own (ruling R15).
+    pub ty: Option<Ty>,
 }
 
 /// How a value of a planned layout crosses — the three crossing laws, one tag.
@@ -337,13 +342,12 @@ pub fn value_repr(
         ExprKind::FlatValue { layout, .. } => Some(ValueRepr::Flat(Arc::clone(layout))),
         // Every ADDRESS-yielding form is one raw pointer word, whatever comes
         // to live behind it: a frame slot (LC3), an arena block (LC4), a
-        // program-global cell (LC10), the transitional mock list node. A SHAPE
-        // fact that outranks the recorded type — the newtype ctor's scratch
-        // frame is typed `String` yet is an address, not the descriptor.
-        ExprKind::List { .. }
-        | ExprKind::Alloc { .. }
-        | ExprKind::FrameAlloc { .. }
-        | ExprKind::CellBase { .. } => Some(ValueRepr::Ptr),
+        // program-global cell (LC10). A SHAPE fact that outranks the recorded
+        // type — a `let mut` list's frame is typed with the list yet is an
+        // address, not the descriptor.
+        ExprKind::Alloc { .. } | ExprKind::FrameAlloc { .. } | ExprKind::CellBase { .. } => {
+            Some(ValueRepr::Ptr)
+        }
         // A desugared field projection carries its repr on the node (LC3).
         ExprKind::Load { repr, .. } => Some(repr.clone()),
         // A reference to a local. An AGGREGATE-typed local (a frame base would
@@ -471,22 +475,6 @@ pub fn value_repr_of_ty(exprs: &impl TypeShapes, ty: &Ty) -> Option<ValueRepr> {
     ty_repr(exprs, Some(ty))
 }
 
-/// The byte width of one value in the static frame layout — a record literal is
-/// the sum of its planned fields, every other form its representation's width.
-/// This is the list **element stride** (P2.4) and the record field size: one
-/// law, one home.
-#[must_use]
-pub fn value_width(
-    exprs: &impl FloorExprs,
-    id: ExprId,
-    local_words: LocalWords<'_>,
-) -> Option<u32> {
-    if let ExprKind::Record { fields } = exprs.kind(id) {
-        return plan_record_fields(exprs, fields, local_words).map(|l| l.size);
-    }
-    value_repr(exprs, id, local_words).map(|r| r.byte_width())
-}
-
 /// Plan a record frame from its field initializers, in field order: each field
 /// takes the next contiguous slot (offset = running byte sum of the widths
 /// before it). `None` when any field value's representation is outside the
@@ -506,6 +494,7 @@ pub fn plan_record_fields(
             name: field.name,
             offset: cursor,
             repr,
+            ty: exprs.recorded_ty(field.value).cloned(),
         });
         cursor += width;
     }

@@ -46,19 +46,10 @@ fn store(n: Int) -> Unit effect Bag {
   Bag::push(n);
 }
 
-// Test ONE stores `1` into its own fresh region and reads it back at index 0.
-test fn stores_one(b: Bag) effect Assert {
-  store(1);
-  Assert::equal(b.xs[0], 1, "test one sees its own store at index 0");
-}
-
-// Test TWO stores `2` into its own fresh region and reads it back at index 0. A
-// shared/bled region from `stores_one` would put `1` at index 0 and flip this
-// assert to `passed: false`; a fresh region makes it hold.
-test fn stores_two(b: Bag) effect Assert {
-  store(2);
-  Assert::equal(b.xs[0], 2, "test two sees a fresh region, its own store at index 0");
-}
+// No `test fn` here reads this mock's state any more: codegen's mock-state
+// tier, the only thing that could lower `s.field` on a mock parameter, was
+// never wired (the driver passed no mock regions) and was deleted with
+// `redesign_lists.md` V1. The effect-mock wiring (#45) brings the tests back.
 
 actor Main {
   fn spawn() {}

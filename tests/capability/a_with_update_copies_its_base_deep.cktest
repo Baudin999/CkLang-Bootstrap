@@ -1,0 +1,27 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `let mut b = a with { n: 5 }`, then a store into `b`'s list field.
+//
+// Law:     a `with` update is a new record, and a copy is deep (R15): its list
+//          field owns a buffer of its own, so the store into `b.xs[0]` leaves
+//          `a.xs` alone.
+// Position: the list field is not overridden; it comes from the base.
+//
+// `a.xs[0]` keeps 1 and `b.n` is 5: 1 + 5 + 36. A word-for-word base copy
+// would share `a.xs`'s buffer and answer 81.
+
+mod Main
+
+record G { xs: List<Int, 2>, n: Int }
+
+fn main() -> Int {
+  let a = G { xs: [1, 2], n: 0 };
+  let mut b = a with { n: 5 };
+  b.xs[0] with mut 40;
+  (a.xs[0] + b.n) + 36
+}
+
+# capability
+
+runs: 42

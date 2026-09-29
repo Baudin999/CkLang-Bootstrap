@@ -1,0 +1,20 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: an element of a list of lists, `xss[1][0]`.
+//
+// Law:     a list element that is itself a list is its descriptor, laid in
+//          the outer buffer at the outer stride; the inner read goes through
+//          the same guarded element read as any other receiver.
+// Position: the receiver of the second index is the first index.
+
+mod Main
+
+fn main() -> Int {
+  let xss: List<List<Int, 2>, 2> = [[1, 2], [42, 3]];
+  xss[1][0]
+}
+
+# capability
+
+runs: 42

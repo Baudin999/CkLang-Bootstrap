@@ -1,0 +1,5 @@
+# ch.4 — a `with mut` whose place path is rooted at a plain `let` is E0746,
+# named at the root, the field path as well as the bare local. Mirrors
+# capability cell `list_element_store_into_a_plain_let_refuses`.
+check E0746
+outcome typecheck: E0746

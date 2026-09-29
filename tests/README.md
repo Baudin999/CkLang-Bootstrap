@@ -109,7 +109,7 @@ Rules:
   to `ckc run`, where the body is inert and the cell would have recorded a
   vacuous `runs:`. The pair
   `a_test_body_that_does_not_lower_stops_the_test_entry` (`entry: test` →
-  `lower: WithMutTarget`) and
+  `lower: ForIterable`) and
   `a_test_body_that_does_not_lower_is_inert_on_the_run_path` (`runs: 42`)
   carries the byte-identical page and is the mechanism's proof: same source,
   two entries, two outcomes.

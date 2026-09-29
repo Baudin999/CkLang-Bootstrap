@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `let mut b = a` of an immutable record, then a field store into `b`.
+//
+// Law:     every `let mut` value is one frame store the binder owns
+//          (`redesign_lists.md` V1). A record already bound elsewhere is
+//          copied into a frame of `b`'s own; binding `a`'s frame would let
+//          `b.x with mut …` change `a`, a binding that never mutated (Law 4).
+// Position: the `let mut` initializer is another binding, not a construction.
+//
+// The copy is deep (R15): `b.xs` gets a buffer of its own, so the store into
+// `b.xs[0]` leaves `a.xs` alone too.
+//
+// `a.x` is still 1 and `a.xs[0]` still 2 after both stores into `b`: 1 + 2 +
+// 39. Before V1 the binder took `a`'s frame and the scalar half answered 81.
+
+mod Main
+
+record R { x: Int, xs: List<Int, 2> }
+
+fn main() -> Int {
+  let a = R { x: 1, xs: [2] };
+  let mut b = a;
+  b.x with mut 40;
+  b.xs[0] with mut 40;
+  (a.x + a.xs[0]) + 39
+}
+
+# capability
+
+runs: 42

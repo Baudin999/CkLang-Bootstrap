@@ -3,7 +3,7 @@
 //!
 //! A value that does not fit a register lives at an ADDRESS: a record frame
 //! (LC3), a payload union's tagged frame (LC5), a list's element buffer (LC4),
-//! a `let mut` list's reserved buffer (D1). Every one of them is the same three
+//! a `let mut` value's own frame (`mut_frame`). Every one of them is the same three
 //! moves — bind a base, take a reference to it, write words at an offset from
 //! it — so they live together here rather than in whichever tier happened to
 //! need them first (they were `record_lower`'s tail; nothing about them is
@@ -18,7 +18,9 @@
 use ck_hir::{self as hir, ExprId as HirExprId, LocalId};
 use ck_span::Span;
 
-use crate::floor_ir::{ExprId, ExprKind, LetBinding, StmtKind};
+use ck_types::Ty;
+
+use crate::floor_ir::{ExprId, ExprKind, StmtKind};
 
 use super::Lowering;
 
@@ -32,16 +34,16 @@ impl Lowering<'_> {
     pub(super) fn bind_frame_base(&mut self, hid: HirExprId, size: u32, span: Span) -> LocalId {
         let alloc = self.builder.alloc(ExprKind::FrameAlloc { size }, span);
         self.record_type(alloc, hid);
-        let base = self.fresh_local();
-        self.push_stmt(
-            StmtKind::Let {
-                binding: LetBinding::Simple(Some(base)),
-                value: alloc,
-            },
-            span,
-        );
-        self.local_words.insert(base, 1);
-        base
+        self.bind_scalar(alloc, span)
+    }
+
+    /// [`Self::bind_frame_base`] for a frame the pass reserves for a value of
+    /// the type `ty` rather than for a source construct — a `let mut` value's
+    /// own frame (`mut_frame`), a list's spilled descriptor (`list_lower`).
+    pub(super) fn bind_frame(&mut self, size: u32, ty: &Ty, span: Span) -> LocalId {
+        let alloc = self.builder.alloc(ExprKind::FrameAlloc { size }, span);
+        self.builder.record_type(alloc, ty.clone());
+        self.bind_scalar(alloc, span)
     }
 
     /// Push `Store(Ref(base), offset, value)` as an effect statement.

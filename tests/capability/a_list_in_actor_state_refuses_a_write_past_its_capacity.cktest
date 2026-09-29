@@ -1,0 +1,42 @@
+# page: /Keeper.ck
+
+mod Keeper
+
+record Put { n: Int }
+
+actor Keeper {
+  let mut xs: List<Int, 2> = [];
+  let mut count: Int = 0;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Put>(m: Put) -> Unit {
+    xs[count] with mut m.n;
+    count with mut count + 1;
+  }
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: an append to a full list held in actor state.
+//
+// Law:     a write is lawful only for `i < size` (R1). The state list holds 2;
+//          the third message's append lands at slot 2 and raises
+//          `IndexBound::WritePastLength` inside the handler, exit 101.
+// Position: the store target is a state field's list, across three messages.
+
+mod Main
+
+actor Main {
+  fn spawn() -> Unit {
+    let k: ActorRef<Keeper::Keeper> = Actor::start::<Keeper::Keeper>();
+    k.send(Keeper::Put { n: 1 });
+    k.send(Keeper::Put { n: 2 });
+    k.send(Keeper::Put { n: 3 });
+  }
+}
+
+# capability
+
+runs: 101

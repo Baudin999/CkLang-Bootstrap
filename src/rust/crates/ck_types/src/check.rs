@@ -385,6 +385,14 @@ impl Walker<'_> {
                 .and_then(|name| local_for_span(&self.resolved.locals, name.span));
             self.results.param_locals.push(local);
             let Some(local_id) = local else { continue };
+            // The actor receiver is the one writable parameter: the actor's
+            // state is the record it names (`SeatTypes::is_receiver`).
+            if param
+                .name()
+                .is_some_and(|n| self.seat_types.is_receiver(n.span))
+            {
+                self.results.mut_locals.insert(local_id);
+            }
             let ty = signature.params.get(idx).cloned().unwrap_or(Ty::Unknown);
             if let Some(shape) =
                 crate::bound_free::runtime_shape(&ty, self.field_types, self.interner)

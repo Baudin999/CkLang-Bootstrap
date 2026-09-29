@@ -1,0 +1,26 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `let mut b = xs[0]` of a record element, then a store into `b`.
+//
+// Law:     every `let mut` binder owns its frame (V1). A record element lies
+//          in place in the list's buffer, so `b` copies it; a store into `b`
+//          leaves the element alone.
+// Position: the initializer is an index step, not a construction.
+//
+// `xs[0].id` keeps 1: 1 + 41. Binding the element's address would answer 81.
+
+mod Main
+
+record N { id: Int }
+
+fn main() -> Int {
+  let mut xs: List<N, 2> = [N { id: 1 }];
+  let mut b = xs[0];
+  b.id with mut 40;
+  xs[0].id + 41
+}
+
+# capability
+
+runs: 42

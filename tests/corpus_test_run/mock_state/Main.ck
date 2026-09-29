@@ -41,16 +41,10 @@ fn do_peek() -> Unit effect Store {
   Store::peek()
 }
 
-// The test binds the mock as a parameter `s`. Calling `do_peek()` reaches
-// `Store::peek`, which reads `count` from the mock's state region (proof i). The
-// test then reads the same region via `s.count` (scalar, proof ii) and
-// `s.items[0]` (a list-state element, proof ii). All three asserts hold, so the
-// test PASSES.
-test fn reads_mock_state(s: Store) effect Assert {
-  do_peek();
-  Assert::equal(s.count, 3, "test reads scalar state");
-  Assert::equal(s.items[0], 10, "test reads list-state element");
-}
+// No `test fn` here reads this mock's state any more: codegen's mock-state
+// tier, the only thing that could lower `s.field` on a mock parameter, was
+// never wired (the driver passed no mock regions) and was deleted with
+// `redesign_lists.md` V1. The effect-mock wiring (#45) brings the tests back.
 
 actor Main {
   fn spawn() {}

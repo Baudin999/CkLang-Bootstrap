@@ -45,7 +45,15 @@ use ck_driver::door::CARRIERS;
 /// see the note where its `Carrier` stood in `ck_driver::door`. The count is
 /// shrink-only either way, but the two reasons are not interchangeable and a
 /// reader must not mistake this row for progress.
-const CARRIER_COUNT: usize = 10;
+///
+/// Codegen's mock-state tier deleted (2026-09-29, `redesign_lists.md` V1):
+/// 10 → 5, and like `ml_othello` this is not a closed gap. The driver never
+/// handed codegen a mock region, so no `test fn` reading mock state could run;
+/// the tier and the unexecutable `test fn`s of `greeter`, `greeter_two_tests`,
+/// `mock_mutate`, `mock_state` and `mock_two_tests` went together. Their
+/// carriers had nothing left to carry. `mock_dispatch` keeps its test and its
+/// row until the effect-mock wiring (#45).
+const CARRIER_COUNT: usize = 5;
 
 #[test]
 fn d1_carrier_ledger_only_shrinks() {

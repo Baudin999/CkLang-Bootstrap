@@ -74,6 +74,7 @@ fn nested_record_layouts() -> RecordLayouts {
         name: Symbol(name),
         offset,
         repr,
+        ty: None,
     };
     let u8_leaf = LeafRepr {
         size: 8,

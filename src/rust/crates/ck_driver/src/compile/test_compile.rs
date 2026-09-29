@@ -355,7 +355,6 @@ fn lower_test_floor(
         hir,
         types,
         &f.src,
-        ck_lower::ListMethods::default(),
         &[],
         &variant_facts,
         &record_layouts,

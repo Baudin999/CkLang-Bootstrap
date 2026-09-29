@@ -22,12 +22,12 @@
 //!   CFG byte-copy loops. Every operator in a mock body rewrites through the
 //!   same T-1b table (mock-op bodies are typed since the operators-B2
 //!   finishing pass); there is no untyped/transitional operator path left.
-//! - **lists + index-reads** (LC4, `list_lower`) — a list literal in a
-//!   block-rooted body becomes an arena `Alloc` + strided `Store`s; an
-//!   index-read off it an `Offset` + `Load`; a field projection off an
-//!   indexed record element a `Load` at the field's planned offset. The one
-//!   transitional exception is a mock `state { }` field initializer's
-//!   bare-root list, which codegen's region init consumes whole.
+//! - **lists** (`list_lower`, `list_slot`, `list_len`) — a list literal
+//!   becomes an arena reservation of its type's `size × stride` plus strided
+//!   `Store`s; an index read off any list-typed receiver a length guard, an
+//!   `Offset` and a `Load`; a `with mut` store the write guard, the store and
+//!   the grown length, written back into the descriptor at its place
+//!   (`place`).
 //! - **block flattening** — nested HIR `Block`s dissolve into the current
 //!   Floor block's statement list; the body's tail becomes the
 //!   [`Terminator::Return`] operand.
@@ -74,8 +74,6 @@ use ck_types::{Ty, TypeckResults};
 use crate::floor_ir::{self, BlockId, ExprId, ExprKind, Stmt, StmtKind};
 use crate::layout::RecordLayout;
 
-pub use list_lower::ListMethods;
-
 /// Per-body lowering state: the source HIR body being walked, its recorded
 /// types, its source text, the driver-settled inputs, the Floor IR builder
 /// being filled, the **current block** statements append to (a `match` splits
@@ -86,7 +84,6 @@ struct Lowering<'a> {
     hir: &'a hir::Body,
     types: &'a TypeckResults,
     src: &'a str,
-    methods: ListMethods,
     local_names: &'a [Symbol],
     variant_facts: &'a VariantFacts,
     /// The FC-a record value-type ABI table: every record `TypeId`'s flattened
@@ -132,16 +129,6 @@ struct Lowering<'a> {
     /// (LC3) — what makes `p.x`, `p with { … }`, and `let R { … } = p` lower
     /// to offset `Load`s/`Store`s off `p`'s frame.
     record_locals: HashMap<LocalId, Arc<RecordLayout>>,
-    /// The subset of [`Self::record_locals`] bound by a **`let mut` record**
-    /// binder (or the actor-`state` desugar's synthesized state record): a
-    /// record value mutated **in place**. A field read is the ordinary record
-    /// projection `Load`; a `record.field with mut e` / `record with mut { … }`
-    /// stores over the field's slot(s) in the same frame — no copy, the record
-    /// value law extended from scalar `with mut` to a frame. There is ZERO
-    /// difference between `let x: Int = 1` + `x with mut …` and a `let mut`
-    /// record field's in-place store (owner, 2026-07-21: the actor `state`
-    /// block IS a `let mut state: State` record).
-    mut_records: std::collections::HashSet<LocalId>,
     /// The region-seat facts for the §2a-generated `impl Actor<T>` bodies
     /// (`lower::seats`): a seated record literal lowers over the acquired
     /// region base instead of a fresh frame, and a marked release call frees
@@ -154,23 +141,11 @@ struct Lowering<'a> {
     /// mutable local threads through loop heads / match merges as a block param
     /// — never a memory slot (`mut_lower`).
     mut_locals: mut_lower::MutLocals,
-    /// The element shape of each local bound to a list-literal buffer (LC4) —
-    /// the list twin of [`Self::record_locals`], so `xs[i]` off a `let`-bound
-    /// list local desugars to the same `Offset` + `Load` as an index off the
-    /// literal itself, reading the element stride/repr this local recorded.
-    list_locals: HashMap<LocalId, list_lower::ListShape>,
-    /// The subset of [`Self::list_locals`] bound at `let mut` (D1, plan.md §1)
-    /// — the list twin of [`Self::mut_records`], and it exists for the same
-    /// reason: `xs[i] with mut e` stores into the reserved buffer in place, and
-    /// only a MUTABLE binding may be aimed at. A plain `let` list local reads
-    /// through the identical `Offset`, and is refused as a mutation target.
-    ///
-    /// Each entry names the list's buffer local and the hidden `let mut` key
-    /// its LENGTH rides (`list_len::MutList`): an append at `xs[len]` grows
-    /// the length, so the length is a mutable word threaded by the register
-    /// law, and a whole-value read of `xs` composes its descriptor from the
-    /// buffer and the length's current backing.
-    mut_lists: HashMap<LocalId, list_len::MutList>,
+    /// Every `let mut` local bound to a frame of its own (`mut_frame`) — a
+    /// list, a union, a tuple, any value wider than a register word. Each is
+    /// a place (`place`): a read copies what could alias, a `with mut` stores
+    /// into the frame, and nothing about it threads through a loop head.
+    mut_frames: std::collections::HashSet<LocalId>,
     /// The LC10 scope stack — one frame per lexical block, holding its
     /// registered `defer`s and installed `trap`s (`raise_lower`).
     scopes: Vec<raise_facts::RaiseScope>,
@@ -230,18 +205,18 @@ impl Lowering<'_> {
             // per-override `Store`s (LC3); the projection forms stay a spanned
             // `Unsupported` (codegen rejects them honestly, as before).
             hir::ExprKind::With { .. } => return self.lower_with_value(hid),
-            // Lists + index-reads desugar in `list_lower` (LC4); only the
-            // mock residue keeps the transitional nodes.
+            // A list literal is built in `list_lower`; an index read of any
+            // list-typed receiver reads through `list_slot`.
             hir::ExprKind::List { .. } => return self.lower_list_value(hid),
             hir::ExprKind::Index { receiver, index } => {
                 return self.lower_index(hid, *receiver, *index);
             }
             hir::ExprKind::MethodCall {
                 receiver,
-                method,
                 method_span,
                 args,
-            } => self.lower_method_call(*receiver, *method, *method_span, args)?,
+                ..
+            } => self.lower_method_call(*receiver, *method_span, args)?,
             // The scalar `match` → decision tree (LC2): the desugaring owns its
             // own blocks and returns the merge-param reference directly.
             hir::ExprKind::Match { scrutinee, arms } => {
@@ -437,6 +412,8 @@ mod entry;
 mod error;
 mod facts;
 mod frame;
+mod frame_copy;
+mod list_copy;
 mod list_len;
 mod list_lower;
 mod list_slot;
@@ -445,9 +422,11 @@ mod loop_lower;
 mod match_lower;
 mod match_test;
 mod method_impls;
+mod mut_frame;
 mod mut_lower;
 mod newtype_lower;
 mod payload_lower;
+mod place;
 mod raise_facts;
 mod raise_lower;
 mod raise_prop;

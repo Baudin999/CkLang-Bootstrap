@@ -1,0 +1,28 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `let h = p.home` of a nested record, then a store into `p.home`.
+//
+// Law:     a whole record read out of memory is a copy of its own (R15). A
+//          record field is stored inline in its parent's frame, so binding
+//          `h` to that address would let `p.home.street with mut 20` change
+//          `h`, a binding that never mutated (Law 4).
+// Position: the read is a field step; the write is two field steps deep.
+//
+// `h.street` keeps 1: 1 + 41. An in-place sub-address would answer 61.
+
+mod Main
+
+record A { street: Int }
+record P { home: A }
+
+fn main() -> Int {
+  let mut p = P { home: A { street: 1 } };
+  let h = p.home;
+  p.home.street with mut 20;
+  h.street + 41
+}
+
+# capability
+
+runs: 42

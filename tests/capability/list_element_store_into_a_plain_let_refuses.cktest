@@ -9,10 +9,13 @@
 //          still name a mutable binding.
 // Position: the target's SHAPE is admitted; its BINDING is not.
 //
-// `lower: WithMutTarget` — the same variant an immutable record's field path
-// gets, because it is the same refusal. The identical program on a `let mut`
-// binding runs (`list_element_store_writes_its_slot`), so this cell pins the
-// mutability discipline and not a missing capability.
+// `typecheck: E0746`, named at the root `xs`: the checker refuses a `with mut`
+// whose place path is rooted at a plain `let` or a parameter, the same code a
+// bare `xs with mut …` gets (ruling R16, `redesign_lists.md`). It was
+// `lower: WithMutTarget` until the checker read the root of an index path
+// (2026-09-29). The identical program on a `let mut` binding runs
+// (`list_element_store_writes_its_slot`), so this cell pins the mutability
+// discipline and not a missing capability.
 
 mod Main
 
@@ -24,4 +27,4 @@ fn main() -> Int {
 
 # capability
 
-lower: WithMutTarget
+typecheck: E0746

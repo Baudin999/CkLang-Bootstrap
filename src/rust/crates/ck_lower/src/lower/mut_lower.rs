@@ -29,25 +29,26 @@
 //! the head dominates it and its param value is live there — no exit param and
 //! no `Branch`-carried arg needed (`Branch` carries none by design).
 //!
-//! A **`let mut` RECORD** local rides a frame, not a register (a record is a
-//! sized value, not a word): the binder allocates the frame (the ordinary
-//! record ctor), a field read is the record projection `Load`, and every
-//! mutation writes THAT frame, never re-points the local at another one —
-//! `record.field with mut …` and `record with mut { … }` store over the named
-//! slots, and the whole-value `record with mut <expr>` copies the replacement's
-//! frame word for word over it ([`Lowering::copy_record_into`]). Re-pointing
-//! would be one line and would alias two live records onto one frame, so the
-//! copy is the point. Only body-local `let mut` scalars ride registers.
+//! Every other `let mut` value is **one frame store** (`redesign_lists.md`
+//! V1): it lives at an address the binder owns, and every mutation writes that
+//! memory, never re-points the local. A record rides the frame its
+//! construction built, or a copy of the record another binding holds —
+//! `record.field with mut …`, `record with mut { … }` and the whole-value
+//! `record with mut <expr>` all store into that frame through its place
+//! (`mut_frame::assign_place`, `frame_copy`). A list, a union, a tuple and every other
+//! wide value rides a frame of its own (`mut_frame`): a list's length is word
+//! 1 of its descriptor there (ruling R2), and a whole value read out of it is
+//! a copy (ruling R3). Nothing but a one-word `Int` rides a register.
 //! (An actor-scope `let mut` is a field of the §2a-desugared actor record —
 //! `plan_actor_state.md` §2a — so no actor-special state path exists here.)
 
 use std::collections::BTreeMap;
 
-use ck_hir::{self as hir, ExprId as HirExprId, LocalId, Symbol};
+use ck_hir::{self as hir, ExprId as HirExprId, LocalId};
 use ck_span::Span;
 use ck_types::Ty;
 
-use crate::floor_ir::{BlockId, ExprId, ExprKind, LetBinding, StmtKind};
+use crate::floor_ir::{BlockId, ExprId, LetBinding, StmtKind};
 use crate::layout::{ValueRepr, value_repr_of_ty};
 
 use super::{LowerError, Lowering};
@@ -139,122 +140,72 @@ pub(super) struct LoopCarry {
 }
 
 impl Lowering<'_> {
-    /// Bind `let mut user = value` by the register law: lower + §1.3-coerce the
-    /// initializer into the binder's written type (the same one coercion the
-    /// immutable binder runs), bind it to a fresh backing local, and record the
-    /// declaration. One `Int` word this slice (a block param is one typed word),
-    /// judged on the BINDER's checked type — a wider/narrower binder is the
-    /// honest [`LowerError::MutLocalShape`], checked before anything lowers.
+    /// Bind `let mut user = value`: a one-word `Int` by the register law —
+    /// lower + §1.3-coerce the initializer into the binder's written type (the
+    /// one coercion the immutable binder runs), bind it to a fresh backing
+    /// local, and record the declaration; a declared record into the frame
+    /// its construction builds; every other value into a frame of its own
+    /// (`mut_frame`). Judged on the BINDER's checked type.
     pub(super) fn lower_let_mut_binder(
         &mut self,
         user: LocalId,
         value: HirExprId,
         span: Span,
     ) -> Result<(), LowerError> {
-        let to = self.types.locals.get(&user).cloned();
-        // The generic `let mut` RECORD local (owner, 2026-07-21: the actor
-        // `state` block IS a `let mut state: State` record). A record-typed
-        // binder — or a record-like initializer — binds a frame the record
-        // machinery already builds (LC3, `record_lower`); it is registered as a
-        // mutable record local so `state.f with mut …` / `state with mut { … }`
-        // store over the same frame in place. There is no actor-special path:
-        // this is the ONE record + `let mut` law, judged on the value shape.
-        let is_record = matches!(
-            to.as_ref().map(|ty| value_repr_of_ty(&self.builder, ty)),
-            Some(Some(ValueRepr::Record(_)))
-        );
-        if is_record || self.hir_record_like(value) {
-            let (base, layout) = self.lower_record_like(value)?;
-            let base_ref = self.local_ref(base, span);
-            self.record_type(base_ref, value);
-            self.push_stmt(
-                StmtKind::Let {
-                    binding: LetBinding::Simple(Some(user)),
-                    value: base_ref,
-                },
-                span,
-            );
-            self.record_locals.insert(user, layout);
-            self.local_words.insert(user, 1);
-            self.mut_records.insert(user);
-            return Ok(());
+        let to = self
+            .types
+            .locals
+            .get(&user)
+            .cloned()
+            .ok_or(LowerError::MutLocalShape(span))?;
+        match value_repr_of_ty(&self.builder, &to) {
+            // The generic `let mut` RECORD local (owner, 2026-07-21: the actor
+            // `state` block IS a `let mut state: State` record): a declared
+            // record binds the frame the record machinery builds (LC3,
+            // `record_lower`), and `state.f with mut …` / `state with mut { … }`
+            // store over that same frame in place.
+            Some(ValueRepr::Record(row)) if row.by_ref() => {
+                self.lower_let_mut_record(user, value, span)
+            }
+            Some(ValueRepr::Int) => {
+                let value_id = self.lower_mut_init(value, Some(to), span)?;
+                let cur = self.push_mut_value(value_id, span);
+                self.mut_locals.declare(user, cur);
+                Ok(())
+            }
+            Some(_) => self.lower_let_mut_frame(user, value, &to, span),
+            None => Err(LowerError::MutLocalShape(span)),
         }
-        // The generic `let mut` LIST local (D1, plan.md §1): a list value is a
-        // two-word `(position, len)` descriptor over a reserved buffer, not a
-        // register word, so it rides MEMORY exactly as the record above does.
-        // The declared bound is the reservation and the write guard's capacity;
-        // the literal's count is the fill level (`list_lower`). Judged on the
-        // BINDER's type, the one place the bound is written.
-        // Its LENGTH, the one word an append moves, rides a hidden `let mut`
-        // key by the register law below (`list_len`, owner ruling 2026-09-29).
-        if to.as_ref().is_some_and(|ty| self.is_list_ty(ty)) {
-            let bound = to.as_ref().and_then(Self::list_bound_of_ty);
-            let (buffer, count) = self.lower_let_mut_list_binder(user, value, bound, span)?;
-            self.declare_mut_list(user, (buffer, bound.unwrap_or(count)), count, span)?;
-            return Ok(());
-        }
-        let ok = to
-            .as_ref()
-            .is_some_and(|ty| value_repr_of_ty(&self.builder, ty) == Some(ValueRepr::Int));
-        if !ok {
-            return Err(LowerError::MutLocalShape(span));
-        }
-        let value_id = self.lower_mut_init(value, to, span)?;
-        let cur = self.push_mut_value(value_id, span);
-        self.mut_locals.declare(user, cur);
-        Ok(())
     }
 
-    /// Whether `local` is a **`let mut` record** local — a record value mutated
-    /// in place (the [`Lowering::mut_records`] set). Guards the record arms of
-    /// [`Self::lower_with_mut`].
-    pub(super) fn is_mut_record(&self, local: LocalId) -> bool {
-        self.mut_records.contains(&local)
-    }
-
-    /// Whether `local` is a **`let mut` list** local — a bounded collection
-    /// whose elements are stored in place (the [`Lowering::mut_lists`] set).
-    /// Guards the index arm of [`Self::lower_with_mut`]: an element store into
-    /// a plain `let` list is the honest [`LowerError::WithMutTarget`], the same
-    /// answer an immutable record field path gets.
-    pub(super) fn is_mut_list(&self, local: LocalId) -> bool {
-        self.mut_lists.contains_key(&local)
-    }
-
-    /// Declare a pass-synthesized `let mut` word `key` seeded with `value` —
-    /// the register law's binder without a HIR initializer (a list's length).
-    pub(super) fn declare_mut_word(&mut self, key: LocalId, value: ExprId, span: Span) {
-        let cur = self.push_mut_value(value, span);
-        self.mut_locals.declare(key, cur);
-    }
-
-    /// Repoint a `let mut` word `key` at `cur` — an SSA rebind, no store.
-    pub(super) fn rebind_mut_word(&mut self, key: LocalId, cur: LocalId) {
-        self.mut_locals.rebind(key, cur);
-    }
-
-    /// Whether `ty` is the `List` nominal — read off the stdlib declaration's
-    /// own [`TypeId`](ck_hir::TypeId) (`builder.list_id()`), never off a name,
-    /// so no constructor is special-cased in Rust.
-    fn is_list_ty(&self, ty: &Ty) -> bool {
-        matches!(ty, Ty::Nominal { id, .. } if Some(*id) == self.builder.list_id())
-    }
-
-    /// The declared bound `N` of a `List<T, N>` — its sole type-level VALUE
-    /// argument, the number the compiler computes the reservation from (Law 1).
-    /// `None` for a `List<T>` written without one; that binder reserves what it
-    /// was given, which is what its synthesized type already says.
-    fn list_bound_of_ty(ty: &Ty) -> Option<u32> {
-        let Ty::Nominal { args, .. } = ty else {
-            return None;
+    /// Bind a `let mut` record local to a frame it owns, registered so field
+    /// stores land in it: the frame a construction builds, or a copy of a
+    /// record another binding holds. Binding that other frame itself would let
+    /// a store through this local change a binding that never mutated (Law 4).
+    fn lower_let_mut_record(
+        &mut self,
+        user: LocalId,
+        value: HirExprId,
+        span: Span,
+    ) -> Result<(), LowerError> {
+        let (base, layout) = if self.is_fresh_frame(value) {
+            self.lower_record_like(value)?
+        } else {
+            let (source, frame) = self.frame_source(value)?;
+            (self.copied_frame(&source, &frame, span)?, frame)
         };
-        args.iter().find_map(|a| match a {
-            Ty::Value {
-                value: ck_types::ConstValue::Int(n),
-                ..
-            } => u32::try_from(*n).ok(),
-            _ => None,
-        })
+        let base_ref = self.local_ref(base, span);
+        self.record_type(base_ref, value);
+        self.push_stmt(
+            StmtKind::Let {
+                binding: LetBinding::Simple(Some(user)),
+                value: base_ref,
+            },
+            span,
+        );
+        self.record_locals.insert(user, layout);
+        self.local_words.insert(user, 1);
+        Ok(())
     }
 
     /// A bare `let mut` read: a fresh `Ref` to the current backing local, typed
@@ -267,9 +218,14 @@ impl Lowering<'_> {
         id
     }
 
-    /// Lower `target with mut value`: a `let mut` local rebinds by the register
-    /// law ([`Self::rebind_mut_local`]); anything else is the honest
-    /// [`LowerError::WithMutTarget`].
+    /// Lower `target with mut value` — the one mutation operator
+    /// (`docs/syntax.md` · "Mutation: `with` and `with mut`"), aimed at a
+    /// place. A register `let mut` rebinds by the register law
+    /// ([`Self::rebind_mut_local`]); an index path stores one element
+    /// (`list_slot`); a record local is written over its own frame; every
+    /// other place path — a `let mut` frame, a field, an element, actor state
+    /// — takes the value at the place (`mut_frame`). Anything that names no
+    /// place is the honest [`LowerError::WithMutTarget`].
     pub(super) fn lower_with_mut(
         &mut self,
         hid: HirExprId,
@@ -277,172 +233,20 @@ impl Lowering<'_> {
         value: HirExprId,
     ) -> Result<ExprId, LowerError> {
         let span = self.hir.expr(hid).span;
-        if let hir::ExprKind::Ref(hir::Resolution::Local(local)) = self.hir.expr(target).kind
-            && self.mut_locals.is_mut(local)
-        {
-            return self.rebind_mut_local(hid, local, value, span);
+        match self.hir.expr(target).kind {
+            hir::ExprKind::Ref(hir::Resolution::Local(local)) if self.mut_locals.is_mut(local) => {
+                return self.rebind_mut_local(hid, local, value, span);
+            }
+            hir::ExprKind::Index { receiver, index } => {
+                return self.store_list_element(hid, receiver, index, value);
+            }
+            _ => {}
         }
-        // `record.field with mut e` over a `let mut` record local: an in-place
-        // store over that field's slot in the same frame (no copy).
-        if let hir::ExprKind::FieldAccess {
-            receiver,
-            field_name,
-        } = self.hir.expr(target).kind
-            && let hir::ExprKind::Ref(hir::Resolution::Local(local)) = self.hir.expr(receiver).kind
-            && self.is_mut_record(local)
-        {
-            let layout = std::sync::Arc::clone(&self.record_locals[&local]);
-            let slot = layout
-                .field(field_name)
-                .ok_or(LowerError::WithMutTarget(self.hir.expr(target).span))?;
-            let offset = slot.offset;
-            return self.store_record_field(hid, local, offset, value, span);
-        }
-        // `xs[i] with mut e` over a `let mut` list local: an in-place store at
-        // the element's strided address (`list_lower`) — the INDEX projection
-        // as a mutation target, exactly parallel to the field path above. One
-        // mutation operator, two projections; no second spelling exists.
-        if let hir::ExprKind::Index { receiver, index } = self.hir.expr(target).kind
-            && let hir::ExprKind::Ref(hir::Resolution::Local(local)) = self.hir.expr(receiver).kind
-            && self.is_mut_list(local)
-        {
-            return self.store_list_element(hid, local, index, value, span);
-        }
-        // `record with mut <value>` over a `let mut` record local: the whole
-        // record is written over its own frame in place — the brace patch and
-        // the record-VALUED replacement are the same law
-        // ([`Self::store_whole_record`]).
-        if let hir::ExprKind::Ref(hir::Resolution::Local(local)) = self.hir.expr(target).kind
-            && self.is_mut_record(local)
-        {
-            return self.store_whole_record(hid, local, value, span);
-        }
-        Err(LowerError::WithMutTarget(self.hir.expr(target).span))
-    }
-
-    /// Store `value` over `slot` in the mutable record frame based at `base` —
-    /// the shared in-place field update (`record.field with mut …` and the
-    /// actor-state field desugar both land here). Yields the folded `Unit`
-    /// dummy (`with mut` mutates, it produces no value).
-    fn store_record_field(
-        &mut self,
-        hid: HirExprId,
-        base: LocalId,
-        offset: u32,
-        value: HirExprId,
-        span: Span,
-    ) -> Result<ExprId, LowerError> {
-        self.reject_payload_value(value)?;
-        // The value was checked to match the field's declared type; lowering it
-        // yields the word(s) the slot holds (`None` → the identity coercion).
-        let value_id = self.lower_mut_init(value, None, span)?;
-        self.push_store(base, offset, value_id, span);
-        let dummy = self.int_const(0, span);
-        self.record_type(dummy, hid);
-        Ok(dummy)
-    }
-
-    /// `record with mut <value>` over a mutable record local — the WHOLE-VALUE
-    /// half of the mutation operator. Two value shapes, ONE law: the target's
-    /// own frame is written IN PLACE, never re-pointed at another frame. (A
-    /// record local's value IS a frame base; re-pointing it would need the
-    /// register law's block-param threading for a value that does not ride a
-    /// register, which is the list local's open cell, not this one.)
-    ///
-    /// - the headless brace `{ f: e, … }` stores each override over its slot
-    ///   ([`Self::store_record_overrides`]);
-    /// - any other record-valued expression — a record-returning call, another
-    ///   record local, a `with`-update — materializes as a frame and is copied
-    ///   word for word into the target's ([`Self::copy_record_into`]). That is
-    ///   `record_lower::lower_with_update`'s copy aimed at an EXISTING frame
-    ///   instead of a fresh one; a whole-value replace is a copy either way, so
-    ///   there is no second spelling of what "replace this record" means.
-    ///
-    /// Anything else on the right is the honest [`LowerError::WithMutTarget`].
-    fn store_whole_record(
-        &mut self,
-        hid: HirExprId,
-        local: LocalId,
-        value: HirExprId,
-        span: Span,
-    ) -> Result<ExprId, LowerError> {
-        // The override brace borrows the HIR arena (`'a`), not `&self`, so
-        // collecting it here leaves the per-field lowering free to take
-        // `&mut self` (as `lower_with_update` does).
-        let overrides: Option<Vec<(Symbol, HirExprId, Span)>> =
-            super::record_shape::headless_brace(self.hir, value)
-                .map(|fs| fs.iter().map(|f| (f.name, f.value, f.name_span)).collect());
-        if let Some(overrides) = overrides {
-            return self.store_record_overrides(hid, local, overrides, span);
-        }
-        if !self.hir_record_like(value) {
-            return Err(LowerError::WithMutTarget(self.hir.expr(value).span));
-        }
-        self.reject_payload_value(value)?;
-        self.copy_record_into(local, value)?;
-        let dummy = self.int_const(0, span);
-        self.record_type(dummy, hid);
-        Ok(dummy)
-    }
-
-    /// Copy a record-like `value`'s frame into the frame `dst` is based at,
-    /// field by NAME and word for word. Both sides name the same checked record
-    /// type, so the copy is exact in both directions (Law 4): a differing field
-    /// COUNT, a field the source does not carry, or a slot whose word shape
-    /// disagrees is a frame-integrity failure ([`LowerError::RecordLayout`]) —
-    /// never a partial copy, never a guessed offset.
-    fn copy_record_into(&mut self, dst: LocalId, value: HirExprId) -> Result<(), LowerError> {
-        let span = self.hir.expr(value).span;
-        let layout = std::sync::Arc::clone(&self.record_locals[&dst]);
-        // The source is materialized FIRST and whole: `w with mut f(w)` reads
-        // the target through the call, so the replacement's words must all
-        // exist before the first store lands on top of them.
-        let (src, src_layout) = self.lower_record_like(value)?;
-        if src_layout.fields.len() != layout.fields.len() {
-            return Err(LowerError::RecordLayout(span));
-        }
-        for slot in &layout.fields {
-            let from = src_layout
-                .field(slot.name)
-                .filter(|f| f.repr == slot.repr)
-                .ok_or(LowerError::RecordLayout(span))?;
-            let offset = from.offset;
-            let addr = self.local_ref(src, span);
-            let load = self.builder.alloc(
-                ExprKind::Load {
-                    addr,
-                    offset,
-                    repr: slot.repr.clone(),
-                },
-                span,
-            );
-            self.push_store(dst, slot.offset, load, span);
-        }
-        Ok(())
-    }
-
-    /// Store each override field of a headless brace over its slot in the
-    /// mutable record frame based at `local`, in place (`record with mut { … }`).
-    fn store_record_overrides(
-        &mut self,
-        hid: HirExprId,
-        local: LocalId,
-        overrides: Vec<(Symbol, HirExprId, Span)>,
-        span: Span,
-    ) -> Result<ExprId, LowerError> {
-        let layout = std::sync::Arc::clone(&self.record_locals[&local]);
-        for (name, field_value, name_span) in overrides {
-            self.reject_payload_value(field_value)?;
-            let slot = layout
-                .field(name)
-                .cloned()
-                .ok_or(LowerError::UnknownField(name_span))?;
-            let value_id = self.lower_mut_init(field_value, None, span)?;
-            self.push_store(local, slot.offset, value_id, span);
-        }
-        let dummy = self.int_const(0, span);
-        self.record_type(dummy, hid);
-        Ok(dummy)
+        let Some(place) = self.place_of(target)? else {
+            return Err(LowerError::WithMutTarget(self.hir.expr(target).span));
+        };
+        self.assign_place(&place, value)?;
+        Ok(self.unit_dummy(hid, span))
     }
 
     /// Rebind a `let mut` local by the register law: evaluate + coerce the value

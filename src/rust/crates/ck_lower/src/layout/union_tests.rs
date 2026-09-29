@@ -23,6 +23,7 @@ fn record_row(id: u32, words: u32) -> (TypeId, Arc<RecordLayout>) {
             name: Symbol(k),
             offset: k * WORD_BYTES,
             repr: ValueRepr::Int,
+            ty: None,
         })
         .collect();
     (

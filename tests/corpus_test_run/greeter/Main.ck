@@ -72,32 +72,7 @@ actor Main {
   test {}
 }
 
-// --- Test: the effect's own mock, resolved implicitly ----------------------
-//
-// In a test the effect resolves to its built-in `test` mock instead of a
-// production provider — automatically, by being in a test (docs/effects.md ·
-// "Writing tests"). Naming `(l: Log)` hands the test the mock's state so it can
-// assert on the captured lines: the stdlib `Log` mock records each emitted line as
-// a `LogLine { level, message }` in `entries: List<LogLine>` (docs/stdlib/effect_log.md
-// · "The test mock"). Inspection reads that state field directly — there is no getter
-// (docs/effects.md · "Mocks as parameters"). Recording the level, not just the text,
-// is what lets the test below assert the greeting logged at `Info`. Body matches
-// docs/effects.md's `say_hello` test.
-//
-// To customize the mock you do NOT redefine `Log` or bind a provider — you
-// derive a test-only effect with `with`: `effect ExtraTestLog with Log { test { … } }`
-// reuses Log's interface and supplies only a different mock, then a test names
-// it (`test fn f(l: ExtraTestLog)`). Same `with` as records: replace the named
-// members, keep the rest. (`ExtraTestLog` is a new, unique effect name, so it
-// does not collide with `Log` the way a second `effect Log` would.)
-test fn greet_uses_the_name(l: Log) effect Assert {
-  greet("Vincent"::String);
-  Assert::equal(l.entries[0].message, "Hi, Vincent", "greets the given name");
-  Assert::equal(l.entries[0].level, Log::LogLevel::Info, "greeting is logged at Info level");
-}
-
-//test fn greet_uses_the_name2(l: Log) {
-//  greet("Peter Pan");
-//  Assert::equal(l.entries[0].message, "Peter Pan", "greets the given name");
-//  Assert::equal(l.entries[0].level, Log::LogLevel::Info, "greeting is logged at Info level");
-//}
+// No `test fn` here reads this mock's state any more: codegen's mock-state
+// tier, the only thing that could lower `s.field` on a mock parameter, was
+// never wired (the driver passed no mock regions) and was deleted with
+// `redesign_lists.md` V1. The effect-mock wiring (#45) brings the tests back.

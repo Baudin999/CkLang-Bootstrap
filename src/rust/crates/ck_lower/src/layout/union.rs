@@ -102,6 +102,7 @@ fn union_frame(reprs: &[Option<ValueRepr>]) -> Option<Arc<RecordLayout>> {
                 name: Symbol(0),
                 offset: k * WORD_BYTES,
                 repr: ValueRepr::Int,
+                ty: None,
             })
             .collect(),
         size: words * WORD_BYTES,

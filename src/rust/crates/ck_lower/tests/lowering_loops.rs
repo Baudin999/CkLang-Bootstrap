@@ -16,8 +16,7 @@ use ck_types::{Ty, TypeckResults};
 
 use ck_lower::floor_ir::{self, ConstVal, ScalarBinOp, Terminator};
 use ck_lower::{
-    ArenaFacts, BoundsFacts, GenericStamps, ListMethods, LowerError, RaiseFacts, VariantFacts,
-    lower_body_full,
+    ArenaFacts, BoundsFacts, GenericStamps, LowerError, RaiseFacts, VariantFacts, lower_body_full,
 };
 
 fn span(start: u32, end: u32) -> Span {
@@ -103,7 +102,6 @@ fn lower(facts: BoundsFacts) -> Result<floor_ir::Body, LowerError> {
         &hir,
         &types,
         src,
-        ListMethods::default(),
         &[],
         &VariantFacts::default(),
         &ck_lower::layout::RecordLayouts::default(),
@@ -255,7 +253,6 @@ fn lower_for(facts: BoundsFacts) -> Result<floor_ir::Body, LowerError> {
         &hir,
         &types,
         src,
-        ListMethods::default(),
         &[],
         &VariantFacts::default(),
         &ck_lower::layout::RecordLayouts::default(),
@@ -370,7 +367,6 @@ fn for_over_a_dynamic_iterable_is_an_honest_error() {
         &hir,
         &types,
         src,
-        ListMethods::default(),
         &[],
         &VariantFacts::default(),
         &ck_lower::layout::RecordLayouts::default(),

@@ -12,7 +12,7 @@
 
 use std::collections::HashMap;
 
-use cranelift_codegen::ir::{InstBuilder, Type};
+use cranelift_codegen::ir::Type;
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
 use cranelift_object::ObjectModule;
@@ -23,7 +23,7 @@ use ck_lower::floor_ir;
 
 use super::{
     AssertOps, CodegenError, EMPTY_MEM_TYPES, IntrinsicReshape, IntrinsicTargets, LocalSlots,
-    OpDispatch, ReturnMode, UnitMainBody, UserFn, VariantTags, mock_state,
+    OpDispatch, ReturnMode, UnitMainBody, UserFn, VariantTags,
 };
 
 /// The actor `spawn` body to lower into the behavior function, alongside the
@@ -57,8 +57,7 @@ pub struct ActorBehavior<'a> {
 }
 
 /// Lower a `spawn`/test behavior body into the local `extern "C"` function
-/// `symbol` (no params, no return): initialize each mocked effect's state region
-/// (E3), run its `seed fn`s (E4), then walk the body for effect and return. Shared
+/// `symbol` (no params, no return): walk the body for effect and return. Shared
 /// with [`super::test_object`] (each `test fn` is one behavior function).
 #[allow(clippy::too_many_arguments)] // FS-test grew the codegen-tier alloc retarget beside the LC10 crash sink; both are per-path facts of the one behavior emit.
 pub(super) fn emit_behavior_fn(
@@ -67,7 +66,6 @@ pub(super) fn emit_behavior_fn(
     behavior: &ActorBehavior<'_>,
     user_fns: &HashMap<FnId, FuncId>,
     symbol: &str,
-    mocks: &[mock_state::MockRegionEmit<'_>],
     crash: super::raise::CrashSink,
     alloc_target: Option<FuncId>,
 ) -> Result<FuncId, CodegenError> {
@@ -75,9 +73,6 @@ pub(super) fn emit_behavior_fn(
     let func_id = module
         .declare_function(symbol, Linkage::Local, &sig)
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
-    // E3: the whole-region access for each mocked effect param this test names —
-    // so `s.field` in the body projects the region through its global handle.
-    let cx = mock_state::test_body_cx(mocks);
     let inputs = UnitMainBody {
         body: behavior.body,
         src: behavior.src,
@@ -92,7 +87,6 @@ pub(super) fn emit_behavior_fn(
         active_fn: None,
         reshape: behavior.reshape,
         pointer,
-        mock: &cx,
         ticks: None, // the ONE recurrence is the program entry's
         crash,
         alloc_target,
@@ -108,22 +102,8 @@ pub(super) fn emit_behavior_fn(
         fb.switch_to_block(entry);
         fb.seal_block(entry);
         // The `spawn`/test behavior has no parameters, so its local slot map is
-        // empty. Initialize each mock's state region first (E3): allocate + fill
-        // from its `state { }` initializers, so every later read sees fresh state.
+        // empty.
         let mut locals = LocalSlots::new();
-        for m in mocks {
-            mock_state::init_region(&mut fb, module, pointer, &m.region, m.fields, alloc_target)?;
-        }
-        // E4: run each mock's `seed fn`s once, after every region is initialized
-        // and before the test body — setup-only, the test never calls them
-        // (`seed_keyword` / `mock_testing_model`). A seed takes no arguments and
-        // returns Unit, so its call passes and discards nothing.
-        for m in mocks {
-            for &seed in m.seed_fns {
-                let seed_ref = module.declare_func_in_func(user_fns[&seed], fb.func);
-                fb.ins().call(seed_ref, &[]);
-            }
-        }
         super::emit_cfg_body(&mut fb, module, &inputs, &mut locals, ReturnMode::UnitVoid)?;
         fb.finalize();
     }

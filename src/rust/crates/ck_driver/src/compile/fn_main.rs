@@ -749,7 +749,6 @@ fn lower_main_floor(
         &hir,
         &types,
         &f.src,
-        ck_lower::ListMethods::default(),
         &super::local_binder_names(resolved_body),
         &variant_facts,
         &record_layouts,

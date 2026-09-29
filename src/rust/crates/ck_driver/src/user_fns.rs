@@ -404,7 +404,6 @@ fn lower_callee_body(
         &hir,
         &types,
         cx.src,
-        ck_lower::ListMethods::default(),
         &[],
         &variant_facts,
         record_layouts,

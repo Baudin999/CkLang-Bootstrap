@@ -109,6 +109,8 @@ pub struct LoadedFile {
     pub type_seats: Vec<crate::desugar::TypeSeat>,
     /// The generated block-sizing width seats (`crate::desugar::WidthSeat`).
     pub width_seats: Vec<crate::desugar::WidthSeat>,
+    /// The generated receiver binders (`crate::desugar::DesugaredModule::receivers`).
+    pub receivers: Vec<(usize, usize)>,
     /// One row per `receive` slot — the mailbox the §2a expansion reserved
     /// (`crate::desugar::MailboxSpec`); sizing folds these, so the emitted text
     /// and the reported number read one `concurrency N`.
@@ -474,6 +476,7 @@ impl Ctx<'_> {
         let mut releases = Vec::new();
         let mut type_seats = Vec::new();
         let mut width_seats = Vec::new();
+        let mut receivers = Vec::new();
         let mut mailboxes = Vec::new();
         let mut send_sites = Vec::new();
         let mut actor_provides = Vec::new();
@@ -503,6 +506,7 @@ impl Ctx<'_> {
             releases = d.releases;
             type_seats = d.type_seats;
             width_seats = d.width_seats;
+            receivers = d.receivers;
             mailboxes = d.mailboxes;
             send_sites = d.send_sites;
             actor_provides = d.actor_provides;
@@ -534,6 +538,7 @@ impl Ctx<'_> {
             releases,
             type_seats,
             width_seats,
+            receivers,
             mailboxes,
             send_sites,
             actor_provides,

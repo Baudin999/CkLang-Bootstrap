@@ -20,9 +20,7 @@ use ck_span::{BytePos, FileId, Span};
 use ck_types::TypeckResults;
 
 use ck_lower::floor_ir::ExprKind;
-use ck_lower::{
-    ArenaFacts, GenericStamps, ListMethods, MethodImpls, RaiseFacts, VariantFacts, lower_body_full,
-};
+use ck_lower::{ArenaFacts, GenericStamps, MethodImpls, RaiseFacts, VariantFacts, lower_body_full};
 
 fn span(start: u32, end: u32) -> Span {
     Span::new(FileId(0), BytePos(start), BytePos(end))
@@ -89,7 +87,6 @@ fn try_lower(hir: &Body, method_impls: &MethodImpls) -> ck_lower::floor_ir::Body
         hir,
         &TypeckResults::default(),
         "{ a.add(b) }",
-        ListMethods::default(),
         &[],
         &VariantFacts::default(),
         &ck_lower::layout::RecordLayouts::default(),

@@ -1,0 +1,4 @@
+# ch.4 — an immutable list's view is a span over the same buffer: `tail` is
+# `position + stride`. Mirrors capability cell `list_view_shares_the_buffer`.
+check clean
+outcome runs: 42

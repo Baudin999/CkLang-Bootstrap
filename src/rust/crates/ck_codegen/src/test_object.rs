@@ -17,26 +17,22 @@ use cranelift_codegen::ir::{AbiParam, Type, types};
 use cranelift_module::{FuncId, Module, default_libcall_names};
 use cranelift_object::{ObjectBuilder, ObjectModule};
 
-use ck_hir::{FnId, LocalId};
+use ck_hir::FnId;
 
 use ck_lower::floor_ir;
 
 use super::actor::emit_behavior_fn;
-use super::mock_state::{
-    MockRegionEmit, MockStateCx, MockStateInput, StateRegion, build_region, op_body_cx,
-};
 use super::{
     ActorBehavior, AssertOps, BackendOpt, CodegenError, IntrinsicReshape, IntrinsicTargets,
     OpDispatch, UserFn, VariantTags, user_fn,
 };
 
 /// One discovered top-level `test fn` ready for codegen: its display name, the
-/// lowered Floor IR of its body, that body's source, and the stateful mocked
-/// effects it names as parameters. The resolution maps (intrinsics / dispatch /
-/// asserts / variants), the user functions, and the mock-state region material
-/// are **shared** across every test in the one object ([`SharedTestArtifacts`],
-/// P2.6) — a user fn or mock op fn called by several tests is emitted once, not
-/// per test — so this per-test struct carries only what actually differs.
+/// lowered Floor IR of its body, and that body's source. The resolution maps
+/// (intrinsics / dispatch / asserts / variants) and the user functions are
+/// **shared** across every test in the one object ([`SharedTestArtifacts`],
+/// P2.6) — a user fn called by several tests is emitted once, not per test —
+/// so this per-test struct carries only what actually differs.
 pub struct TestFn<'a> {
     /// The test's display name (its `fn` name).
     pub name: &'a str,
@@ -44,40 +40,18 @@ pub struct TestFn<'a> {
     pub body: &'a floor_ir::Body,
     /// The body's source text, for recovering literal values from spans.
     pub src: &'a str,
-    /// The stateful mocked effects this test names as parameters (E3): each pairs
-    /// a shared region `key` with the test's own parameter [`LocalId`] projecting
-    /// it (`s.field`). The region's global handle + layout + op code are shared
-    /// per effect; this test re-inits the region at its entry and reads it through
-    /// `param_local`.
-    pub mocks: &'a [TestMock],
-}
-
-/// One stateful mocked effect a `test fn` names: the shared region `key` (the
-/// effect id) and the test's own parameter [`LocalId`] projecting the region in
-/// the test body. Region code + layout are shared per effect (P2.6); only this
-/// projecting param is per-test.
-pub struct TestMock {
-    /// The shared region key (the effect id) — matches a [`MockStateInput::key`].
-    pub key: u32,
-    /// The `test fn` parameter [`LocalId`] naming this effect (whole-region access
-    /// in the test body).
-    pub param_local: LocalId,
 }
 
 /// The material shared by **every** `test fn` in the one test object (P2.6): the
-/// deduped union of user + mock op fns (emitted once), the per-effect mock-state
-/// region inputs (declared once, re-init per test), and the resolution maps every
-/// body lowers through. Emitting shared code once is what keeps two tests that
-/// call the same user fn (`greet`) — or dispatch to the same mock op (`Log::info`)
-/// — from emitting a duplicate `ck_user_fn_<id>` / `ck_mock_state_<id>` symbol.
+/// deduped union of user fns (emitted once) and the resolution maps every body
+/// lowers through. Emitting shared code once is what keeps two tests that call
+/// the same user fn (`greet`) from emitting a duplicate `ck_user_fn_<id>`
+/// symbol.
 pub struct SharedTestArtifacts<'a> {
-    /// The deduped union of every user function reachable from any test body plus
-    /// every bundled mock op / `seed fn` (each with a stable [`FnId`]). Declared +
+    /// The deduped union of every user function reachable from any test body
+    /// (each with a stable [`FnId`]). Declared +
     /// defined once; every test's behavior resolves calls through the one map.
     pub user_fns: &'a [UserFn<'a>],
-    /// One [`MockStateInput`] per stateful mocked effect (keyed by effect id): its
-    /// region layout, global handle, field initializers, and op/seed fn ids.
-    pub mock_states: &'a [MockStateInput<'a>],
     /// Which callee `FnId`s are floor intrinsics and their `(module, op)` names.
     pub intrinsics: &'a IntrinsicTargets,
     /// Compile-time DI for the interface ops the bodies call — one merged dispatch
@@ -91,68 +65,6 @@ pub struct SharedTestArtifacts<'a> {
     /// The intrinsic-body operand reshape map: `Floor::address_at`'s `base.offset`
     /// projection, replayed when the shared arena / alloc user fns lower.
     pub reshape: &'a IntrinsicReshape,
-}
-
-/// Lay out every stateful mocked effect's region **once** for the whole object
-/// (P2.6), keyed by effect id: each declares its one per-effect global
-/// base-pointer handle (`ck_mock_state_<key>`) and the record-style field layout.
-/// Every test that mocks the effect shares this region, re-initializing it at its
-/// own (sequential) entry.
-fn build_regions(
-    module: &mut ObjectModule,
-    pointer: Type,
-    mock_states: &[MockStateInput<'_>],
-) -> Result<HashMap<u32, StateRegion>, CodegenError> {
-    let mut regions = HashMap::with_capacity(mock_states.len());
-    for input in mock_states {
-        regions.insert(input.key, build_region(module, pointer, input)?);
-    }
-    Ok(regions)
-}
-
-/// The op-body field access cx per mock op / seed fn (E3 read + E4 mutate): each
-/// of an effect's op fns *and* `seed fn`s reads/mutates that effect's state
-/// fields as bare siblings, so each maps to that region's [`op_body_cx`]. Fully
-/// owned (clones the `Rc` slot layout). Built once for the shared op-fn emission.
-fn build_op_cx(
-    mock_states: &[MockStateInput<'_>],
-    regions: &HashMap<u32, StateRegion>,
-) -> HashMap<FnId, MockStateCx> {
-    let mut op_cx = HashMap::new();
-    for input in mock_states {
-        let Some(region) = regions.get(&input.key) else {
-            continue;
-        };
-        for &fn_id in input.op_fns.iter().chain(&input.seed_fns) {
-            op_cx.insert(fn_id, op_body_cx(region));
-        }
-    }
-    op_cx
-}
-
-/// Pair each of one test's named stateful mocks with the shared region it
-/// projects — cloning the per-effect region handle (cheap) and borrowing that
-/// effect's field initializers + seed fns from the shared inputs — into the
-/// [`MockRegionEmit`]s the behavior fn consumes (region re-init at test entry +
-/// `s.field` projection through `param_local`).
-fn test_mock_emits<'a>(
-    test_mocks: &[TestMock],
-    mock_states: &'a [MockStateInput<'a>],
-    regions: &HashMap<u32, StateRegion>,
-) -> Vec<MockRegionEmit<'a>> {
-    test_mocks
-        .iter()
-        .filter_map(|tm| {
-            let input = mock_states.iter().find(|i| i.key == tm.key)?;
-            let region = regions.get(&tm.key)?.clone();
-            Some(MockRegionEmit {
-                region,
-                param_local: tm.param_local,
-                fields: &input.fields,
-                seed_fns: &input.seed_fns,
-            })
-        })
-        .collect()
 }
 
 /// The driver-synthesized **freestanding** test entry (FS-test): the synthetic
@@ -183,11 +95,10 @@ pub struct FreestandingTestEntry<'a> {
 }
 
 /// Emit the **freestanding** test object (FS-test) — the no-libc/no-`ck_rt`
-/// twin of [`emit_tests_object`]: the shared mock regions + user fns emit
-/// once for the whole object (with the codegen-tier alloc retarget armed —
-/// mock allocations call the CkLang `Arena::alloc` over the current-arena
-/// cell, byte copies/compares lay CFG loops), each `test fn` lowers to a
-/// behavior fn (mock region init + seeds + body), and the exported `ck_entry`
+/// twin of [`emit_tests_object`]: the shared user fns emit once for the whole
+/// object (with the codegen-tier alloc retarget armed — an `Alloc` node calls
+/// the CkLang `Arena::alloc` over the current-arena cell, byte compares lay
+/// CFG loops), each `test fn` lowers to a behavior fn, and the exported `ck_entry`
 /// walks the driver-synthesized entry body — `Test::run_one` per test —
 /// returning the summed failure count the hand-asm `_start` forwards as the
 /// suite exit status.
@@ -207,8 +118,6 @@ pub fn emit_tests_object_freestanding(
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
     let mut module = ObjectModule::new(object_builder);
 
-    let regions = build_regions(&mut module, pointer, shared.mock_states)?;
-    let op_cx = build_op_cx(shared.mock_states, &regions);
     // The suite's tick registration sites, filled in as the bodies emit — the
     // SAME collector the `fn main` path uses. An actor started from a `test fn`
     // arms its drive through `Floor::tick` inside its generated `ck_arm`, which
@@ -230,7 +139,6 @@ pub fn emit_tests_object_freestanding(
             shared.reshape,
             Some(&sites),
         ),
-        &op_cx,
         entry.alloc,
     )?;
     let alloc_target = resolve_alloc_target(entry.alloc, &user_ids)?;
@@ -245,7 +153,6 @@ pub fn emit_tests_object_freestanding(
             (index, test),
             shared,
             (&user_ids, alloc_target),
-            &regions,
         )?;
         entry_ids.insert(*behavior_fn, func);
     }
@@ -294,7 +201,6 @@ fn emit_one_test_freestanding(
     test: (usize, &TestFn<'_>),
     shared: &SharedTestArtifacts<'_>,
     ids: (&HashMap<FnId, FuncId>, Option<FuncId>),
-    regions: &HashMap<u32, StateRegion>,
 ) -> Result<FuncId, CodegenError> {
     let (index, test) = test;
     let (user_ids, alloc_target) = ids;
@@ -308,7 +214,6 @@ fn emit_one_test_freestanding(
         variants: shared.variants,
         reshape: shared.reshape,
     };
-    let mocks = test_mock_emits(test.mocks, shared.mock_states, regions);
     let symbol = format!("ck_test_behavior_{index}");
     emit_behavior_fn(
         module,
@@ -316,7 +221,6 @@ fn emit_one_test_freestanding(
         &behavior,
         user_ids,
         &symbol,
-        &mocks,
         super::raise::CrashSink::None,
         alloc_target,
     )
@@ -354,7 +258,6 @@ fn define_freestanding_entry(
     let (entry_ids, alloc_target, sites) = ids;
     let mut sig = module.make_signature();
     sig.returns.push(AbiParam::new(types::I64));
-    let empty_mock = super::MockStateCx::default();
     let crash = super::raise::program_sink(entry.entry, shared.user_fns);
     let inputs = super::UnitMainBody {
         body: entry.entry,
@@ -370,7 +273,6 @@ fn define_freestanding_entry(
         active_fn: None,
         reshape: shared.reshape,
         pointer,
-        mock: &empty_mock,
         // The suite's own registration sites — an actor started from a `test
         // fn` arms its drive here and the ONE recurrence fires it.
         ticks: Some(sites),

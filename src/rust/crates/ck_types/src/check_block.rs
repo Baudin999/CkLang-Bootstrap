@@ -440,6 +440,6 @@ impl Walker<'_> {
 /// only the empty former qualifies: every complete value (a scalar literal
 /// included) self-types on its own (§1.1) and reaches its slot through
 /// lowering's one coercion, never a checker retype.
-fn empty_list_former(expr: &ck_hir::Expr) -> bool {
+pub(crate) fn empty_list_former(expr: &ck_hir::Expr) -> bool {
     matches!(&expr.kind, ExprKind::List { elements } if elements.is_empty())
 }

@@ -1,0 +1,26 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: an append to a full list held in a record field.
+//
+// Law:     a write `xs[i] with mut v` is lawful only for `i < size` (the
+//          write guard knows the capacity, R1). The field's type bounds it at
+//          4 and its literal wrote 4, so an append at `i == 4` has no slot to
+//          land in and raises `IndexBound::WritePastLength`, exit 101.
+// Position: the store target is `g.xs[i]`, the capacity read off the field's
+//          type. `i` is a run-time value, so E0756 cannot refuse it earlier.
+
+mod Main
+
+record G { xs: List<Int, 4> }
+
+fn main() -> Int {
+  let mut g = G { xs: [1, 2, 3, 4] };
+  let mut i: Int = 4;
+  g.xs[i] with mut 5;
+  g.xs[0]
+}
+
+# capability
+
+runs: 101

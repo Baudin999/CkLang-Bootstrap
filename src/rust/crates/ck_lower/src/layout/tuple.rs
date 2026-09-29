@@ -37,6 +37,7 @@ pub(super) fn plan_tuple<'t>(
             name,
             offset: cursor,
             repr,
+            ty: Some(comp.clone()),
         });
         cursor += width;
     }

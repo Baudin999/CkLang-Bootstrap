@@ -34,16 +34,7 @@ actor Main {
   test {}
 }
 
-// Test ONE: greet "Vincent" and read its own captured line back at index 0.
-test fn greet_uses_the_name(l: Log) effect Assert {
-  greet("Vincent"::String);
-  Assert::equal(l.entries[0].message, "Hi, Vincent", "first test greets Vincent");
-  Assert::equal(l.entries[0].level, Log::LogLevel::Info, "first greeting logged at Info");
-}
-
-// Test TWO: greet "Ada" into its OWN fresh mock state. A bled region from the
-// first test would put "Hi, Vincent" at index 0 and flip this assert to failed.
-test fn greet_uses_the_name2(l: Log) effect Assert {
-  greet("Ada"::String);
-  Assert::equal(l.entries[0].message, "Hi, Ada", "second test sees fresh state, greets Ada");
-}
+// No `test fn` here reads this mock's state any more: codegen's mock-state
+// tier, the only thing that could lower `s.field` on a mock parameter, was
+// never wired (the driver passed no mock regions) and was deleted with
+// `redesign_lists.md` V1. The effect-mock wiring (#45) brings the tests back.

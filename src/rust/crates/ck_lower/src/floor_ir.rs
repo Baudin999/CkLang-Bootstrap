@@ -52,20 +52,15 @@
 //! `Supervisor.ck`'s call-compiled-behavior (`FS7a`) consumes the same
 //! primitive; the LC7 gate constructs the shape synthetically.
 //!
-//! Since LC4 the **list / String-`+` tier desugars in the pass too**: a list
-//! literal is an [`ExprKind::Alloc`] (the arena leaf call) plus strided
-//! [`ExprKind::Store`]s, an index-read an [`ExprKind::Offset`] +
-//! [`ExprKind::Load`], and a String-typed `+` an `Alloc(len_l + len_r)` plus
-//! two **CFG byte-copy loops** (the first back-edges in the IR — see
-//! [`BlockId`]) yielding an [`ExprKind::FlatValue`] two-word result. Since LC5
+//! Since LC4 the **list tier desugars in the pass too**: a list literal is an
+//! [`ExprKind::Alloc`] (the arena leaf call) plus strided [`ExprKind::Store`]s,
+//! an index-read an [`ExprKind::Offset`] + [`ExprKind::Load`], and a list copy
+//! a **CFG byte-copy loop** (a back-edge in the IR — see [`BlockId`]) under an
+//! [`ExprKind::FlatValue`] two-word result. Since LC5
 //! mixed unions desugar as **tagged records** over the LC3 primitives (no new
-//! node). The transitional remainder is the **mock-region residue** (E3–E5;
-//! mock-op bodies are typed since the operators-B2 finishing pass — the
-//! residue is a lowering-tier survival, not an untyped sliver):
-//! [`ExprKind::List`] only as a mock `state { }` field-initializer's bare
-//! root, [`ExprKind::Index`] / [`ExprKind::FieldAccess`] only over
-//! mock-region receivers, [`ExprKind::Record`] only as a mock `.append`
-//! argument, and [`ExprKind::ListMutate`] whole.
+//! node). Two high-level nodes survive: [`ExprKind::FieldAccess`] for a type
+//! attribute read the driver folds (`u64.size`) and a record-typed call's
+//! field, and [`ExprKind::Record`] as a tuple literal's frame.
 //!
 //! PROJECTION INVARIANT (mirrors the HIR's): every Floor IR node carries the
 //! source [`Span`] of the HIR node it lowered from; a node synthesized by a
@@ -289,58 +284,23 @@ pub enum ExprKind {
     /// (P2.2). Since LC3 every record-like position desugars to
     /// [`FrameAlloc`](ExprKind::FrameAlloc) + [`Store`](ExprKind::Store)s, and
     /// since LC4 a list element desugars to per-field strided `Store`s too —
-    /// this node survives **only** as a mock `.append` argument (the E4/E5
-    /// residue), where codegen stores it through the layout imported from
-    /// [`crate::layout`].
+    /// this node survives **only** as a tuple literal (`lower_tuple`), which
+    /// codegen stores through the layout imported from [`crate::layout`].
     Record {
         /// The field initializers, in source order.
         fields: Vec<FieldInit>,
     },
     /// `receiver.field_name` — a record field projection (P2.2). Since LC3 a
     /// projection off a frame record desugars to a [`Load`](ExprKind::Load) in
-    /// the pass, and since LC4 a projection off an indexed list-literal
-    /// element does too; this node survives **only** over the mock-state
-    /// region and region-list receivers (`s.count`, `s.entries[0].message` —
-    /// E3/E5), which read through a codegen-owned global handle.
+    /// the pass, and since LC4 a projection off an indexed list element does
+    /// too; this node survives for a type attribute read the driver folds
+    /// (`u64.size`) and a field of a record-typed value that is no place
+    /// (`mk().x`).
     FieldAccess {
         /// The receiver expression (`r` in `r.f`).
         receiver: ExprId,
         /// The projected field's interned name (`f` in `r.f`).
         field_name: Symbol,
-    },
-    /// A `[e, …]` list-literal construction (P2.4), elements in source order.
-    /// **Mock residue since LC4**: the pass desugars every list literal to
-    /// [`Alloc`](ExprKind::Alloc) + strided `Store`s, a body root included
-    /// (2026-09-29), and produces this node nowhere. Codegen's mock-region init
-    /// still consumes it whole (element count → the header `len`, elements →
-    /// the region buffer) for a mock `state { }` field initializer, which no
-    /// driver path lowers until the effect-mock wiring (#45) lands.
-    List {
-        /// The element initializers, in source order.
-        elements: Vec<ExprId>,
-    },
-    /// `receiver[index]` — an index-read (P2.4). **Mock residue since LC4**:
-    /// an index off a list literal desugars to `Offset` + `Load` in the pass;
-    /// this node survives only over a mock-region `List` field receiver
-    /// (`s.items[i]` — E3/E4), read through the codegen-owned global handle.
-    Index {
-        /// The indexed receiver expression (`xs` in `xs[i]`).
-        receiver: ExprId,
-        /// The index expression (`i` in `xs[i]`).
-        index: ExprId,
-    },
-    /// A **list mutation** on a mock-state list field (E4) — the lowered form
-    /// of the `receiver.append(elem)` / `receiver.clear()` method-call sugar.
-    /// The pass classifies the method name (it holds the interned names; see
-    /// [`crate::ListMethods`]) so codegen dispatches on the enum alone.
-    ListMutate {
-        /// The receiver expression — the mutated list field.
-        receiver: ExprId,
-        /// Which in-place mutation this is.
-        method: ListMethod,
-        /// The non-receiver argument expressions: one element for `append`,
-        /// none for `clear`.
-        args: Vec<ExprId>,
     },
     /// The base address of a named, writable, zero-initialized program-global
     /// cell — one per `symbol`, `Linkage::Local`, defined by codegen on first
@@ -357,18 +317,6 @@ pub enum ExprKind {
     /// A HIR form not yet lowered. Still spanned, so the projection holds and
     /// nothing is silently dropped; a later slice adds the real desugaring.
     Unsupported,
-}
-
-/// Which in-place list mutation an [`ExprKind::ListMutate`] performs (slice E4).
-/// The pass resolves the method **name** (an interned [`Symbol`]) into this
-/// enum, so codegen reads only the variant — the name never leaves lowering.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum ListMethod {
-    /// `receiver.append(elem)` — append one element, growing the list's arena
-    /// buffer and advancing its header `len`.
-    Append,
-    /// `receiver.clear()` — empty the list, resetting its header `len` to `0`.
-    Clear,
 }
 
 /// One `name: value` field initializer inside an [`ExprKind::Record`] literal —
@@ -496,21 +444,6 @@ impl Body {
     /// asserting the projection (every node carries a real span).
     pub fn iter(&self) -> impl Iterator<Item = &Expr> {
         self.exprs.iter()
-    }
-
-    /// The body's single trailing **value** expression, when the body is one
-    /// straight-line value: exactly one block, no params, no statements, ending
-    /// in `Return(Some(v))`. The shape a mock `state { }` field initializer
-    /// lowers to; `None` for anything else (the caller then rejects honestly).
-    #[must_use]
-    pub fn value_root(&self) -> Option<ExprId> {
-        match self.blocks.as_slice() {
-            [one] if one.params.is_empty() && one.stmts.is_empty() => match one.terminator {
-                Terminator::Return(Some(v)) => Some(v),
-                _ => None,
-            },
-            _ => None,
-        }
     }
 
     /// Whether the body is the empty block — no statements, no value (the shape

@@ -156,8 +156,10 @@ fn record_node_with_field(value: ExprId) -> ExprKind {
         }],
     }
 }
+/// A list reservation (`Alloc`). The walk prices it by its recorded type and
+/// never reads its size operand, so the operand names the first node.
 fn list_node() -> ExprKind {
-    ExprKind::List { elements: vec![] }
+    ExprKind::Alloc { size: ExprId(0) }
 }
 // ---- allocating: records --------------------------------------------------
 

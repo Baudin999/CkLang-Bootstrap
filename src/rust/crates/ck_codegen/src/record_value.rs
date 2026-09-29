@@ -49,7 +49,7 @@ fn offset_ptr(fb: &mut FunctionBuilder, base: Value, offset: u32) -> Value {
     fb.ins().iadd(base, delta)
 }
 
-/// Emit a `Record` / `Load` / `FieldAccess` / `Index` node in scalar
+/// Emit a `Record` / `Load` / `FieldAccess` node in scalar
 /// (base-word) position: a record-typed node (a record literal, a record-typed
 /// projection) materializes its frame base ([`emit_record_value`]); every other
 /// shape is the one-word read ([`emit_single_read`]).
@@ -157,11 +157,9 @@ pub(super) fn store_record_flat(
 
 /// Project a **transitional** `FieldAccess`, appending its value word(s) to
 /// `out`. Since LC3/LC4 every frame-record and list-literal-element projection
-/// desugars to a `Load` in the pass, so the receivers that remain are the
-/// codegen-owned mock ones — a mock-state region field (`s.count`, E3) and a
-/// record element of a region list (`s.entries[0].message`, E5) — plus the L1
-/// record-typed receiver (`mk().x`, a chain's `o.inner.v`). Anything else is an
-/// honest error.
+/// desugars to a `Load` in the pass, so what remains is a type attribute read
+/// the driver folded (`u64.size`) and the L1 record-typed receiver (`mk().x`,
+/// a chain's `o.inner.v`). Anything else is an honest error.
 pub(super) fn emit_field_values(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
@@ -186,12 +184,6 @@ pub(super) fn emit_field_values(
     // covers both.
     if let Some(value) = inputs.mem_types.const_fold_at(node.span, inputs.active_fn) {
         out.push(fb.ins().iconst(types::I64, value));
-        return Ok(());
-    }
-    if super::mock_state::try_emit_region_field(fb, module, inputs, *receiver, *field_name, out)? {
-        return Ok(());
-    }
-    if super::list::try_emit_region_record_field(fb, module, inputs, locals, access_id, out)? {
         return Ok(());
     }
     if emit_record_field(fb, module, inputs, locals, *receiver, *field_name, out)? {

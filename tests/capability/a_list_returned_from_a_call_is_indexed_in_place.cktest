@@ -1,0 +1,21 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: an index read straight off a call's result, `make()[1]`.
+//
+// Law:     any expression of list type reads through the one guarded element
+//          read (`redesign_lists.md` V1). A call's result is a list value
+//          like any other; nothing binds it first.
+// Position: the receiver is a call.
+
+mod Main
+
+fn make() -> List<Int, 4> = [1, 42, 3]
+
+fn main() -> Int {
+  make()[1]
+}
+
+# capability
+
+runs: 42

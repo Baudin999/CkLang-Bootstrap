@@ -1,0 +1,55 @@
+# page: /Sink.ck
+
+mod Sink
+
+record Batch { xs: List<Int, 4> }
+
+actor Sink {
+  fn spawn() -> Unit {}
+
+  // Divides by zero exactly when the payload arrived whole and its copy took
+  // the append. `m` is a parameter, immutable (E0746), so the append goes
+  // into a `let mut` copy of the payload's list.
+  fn receive<Batch>(m: Batch) -> Unit {
+    let mut xs: List<Int, 4> = m.xs;
+    xs[2] with mut 0;
+    let d = match m.xs.value.len == 2::usize {
+      true -> 1 / (((xs[0] + xs[1]) + xs[2]) - 42),
+      false -> 0
+    };
+    stop();
+  }
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a list in a MESSAGE PAYLOAD, built by an append, sent, read and
+//       appended to on the far side.
+//
+// Law:     a list stored into a record owns its buffer (rulings R3 and R15):
+//          the sender's `let mut` list is copied into the message it builds,
+//          and the receiver's `let mut` binding copies the payload's list.
+// Position: the sender appends before sending; the receiver copies the
+//          payload's list, appends at its length and reads all three slots.
+//
+// `runs: 132` is the SIGFPE of the zero divisor `40 + 2 + 0 - 42`, reached
+// only when the payload still has length 2 after the receiver's append (its
+// copy took it), carries both of the sender's elements, and the append landed. A wrong element leaves the divisor
+// non-zero and the program exits 0 (measured with `- 43`); a wrong length
+// raises, exit 101.
+
+mod Main
+
+actor Main {
+  fn spawn() -> Unit {
+    let k: ActorRef<Sink::Sink> = Actor::start::<Sink::Sink>();
+    let mut xs: List<Int, 4> = [40];
+    xs[1] with mut 2;
+    k.send(Sink::Batch { xs: xs });
+  }
+}
+
+# capability
+
+runs: 132

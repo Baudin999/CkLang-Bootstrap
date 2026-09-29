@@ -1,0 +1,42 @@
+# page: /Sink.ck
+
+mod Sink
+
+record Batch { xs: List<Int, 2> }
+
+actor Sink {
+  fn spawn() -> Unit {}
+
+  // `m` is immutable; the append goes to a `let mut` copy of its list, whose
+  // capacity is the payload field's type's, 2.
+  fn receive<Batch>(m: Batch) -> Unit {
+    let mut xs: List<Int, 2> = m.xs;
+    let mut i: Int = 2;
+    xs[i] with mut 5;
+    stop();
+  }
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: an append past the capacity of a list that arrived in a payload.
+//
+// Law:     a write is lawful only for `i < size` (R1). The payload's list is
+//          full at 2; its copy keeps the type's capacity, so the append at
+//          slot 2 raises `IndexBound::WritePastLength` in the receiver, exit
+//          101.
+// Position: the list crossed the actor boundary in a message record.
+
+mod Main
+
+actor Main {
+  fn spawn() -> Unit {
+    let k: ActorRef<Sink::Sink> = Actor::start::<Sink::Sink>();
+    k.send(Sink::Batch { xs: [40, 2] });
+  }
+}
+
+# capability
+
+runs: 101

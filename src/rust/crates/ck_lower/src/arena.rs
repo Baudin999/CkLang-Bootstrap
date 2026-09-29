@@ -12,13 +12,13 @@
 //! for it." An expression counts here **only if it places a value in the arena** —
 //! reconciled one-for-one with the codegen that emits the allocation:
 //!
-//! - **Record construction** ([`ExprKind::FrameAlloc`], desugared LC3; the
-//!   transitional [`ExprKind::Record`] mock-append argument counts the same):
-//!   its size is the record type's [`type_size`] (Σ of field widths).
-//! - **List literal** ([`ExprKind::Alloc`], desugared LC4; the transitional
-//!   [`ExprKind::List`] mock-initializer root counts the same) — an arena
+//! - **Record construction** ([`ExprKind::FrameAlloc`], desugared LC3; a
+//!   tuple literal's [`ExprKind::Record`] counts the same): its size is the
+//!   record type's [`type_size`] (Σ of field widths). A `let mut` value's own
+//!   frame is a `FrameAlloc` stamped with its type, priced the same way.
+//! - **List reservation** ([`ExprKind::Alloc`], desugared LC4) — an arena
 //!   buffer via the alloc leaf: its size is the list type's [`type_size`]
-//!   (handle + `N × stride`).
+//!   (descriptor + `N × stride`), exactly the `N` slots it reserves.
 //! - **`String` concatenation** — since operators-B2, `+` is `MethodCall`
 //!   sugar over `Concat` (T-1b) in every body, mock included (mock-op bodies
 //!   are typed since the operators-B2 finishing pass); the desugared
@@ -152,13 +152,10 @@ fn alloc_size_of(
         ExprKind::FrameAlloc { .. } | ExprKind::Record { .. } => {
             Some(typed_alloc(body, id, layout, "record"))
         }
-        // A desugared arena allocation (LC4 `Alloc` — a list buffer or a
-        // concat block): the pass stamped the allocated value's checked type
-        // (the list type / `String`), so the walk sizes it exactly as it
-        // sized the pre-LC4 `List` / String-`+` node. An untyped `Alloc`
-        // (a list in an unchecked mock body) is honestly unbounded, exactly
-        // like the untyped `List` node it desugared from.
-        ExprKind::Alloc { .. } | ExprKind::List { .. } => Some(scaled(
+        // A desugared arena allocation (LC4 `Alloc` — a list reservation):
+        // the pass stamped the reserved list type, so the walk sizes it by
+        // that type. An untyped `Alloc` is honestly unbounded.
+        ExprKind::Alloc { .. } => Some(scaled(
             typed_alloc(body, id, layout, "list"),
             body.alloc_factor(id),
         )),

@@ -1,0 +1,24 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a `let mut` `Bool`, rewritten by `with mut`.
+//
+// Law:     R17: a one-word `Int` rides a register (owner ruling, 2026-07-18);
+//          every other `let mut` value, a `Bool` included, is one frame store
+//          the binder owns (`redesign_lists.md` V1).
+// Position: the binder's type is the one-byte `Bool`.
+
+mod Main
+
+fn main() -> Int {
+  let mut b: Bool = false;
+  b with mut true;
+  match b {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

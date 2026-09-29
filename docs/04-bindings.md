@@ -119,16 +119,59 @@ is checked at run time is the length. The literal wrote all four slots, so each
 store here is an overwrite below `len`, and a store past `len` would raise
 *(DELIVERED — [chapter 3](03-types.md#capacity-is-not-length).)*
 
-**Without `mut`, the write is refused.** `let at: Int = 0;` followed by
-`at with mut at + 1;` is `E0746`, and the same write into a plain `let` list's
-slot stops at `lower: WithMutTarget` (cell
-`list_element_store_into_a_plain_let_refuses`).
+A place path, any number of steps deep *(DELIVERED — fixture
+`docs/examples/with_mut_through_a_place_path`, `runs: 42`)*. A list in a
+record field, a list inside a list, and a field of a field are each one
+address, and `with mut` writes there:
 
-> **Defect:** a record **field** of a plain `let` is not refused. With `let acct`
-> instead of `let mut acct`, the first program above compiles, writes, and
-> returns 150. `E0746` covers only a bare local (`ck_types/src/construct.rs`,
-> `synth_with_mut`). Fixture `with_mut_field_of_a_plain_let_runs` pins it and
-> fails the day it is refused.
+```ck
+record Address { street: Int }
+record Person { home: Address, scores: List<Int, 4> }
+
+fn main() -> Int {
+  let mut p = Person { home: Address { street: 1 }, scores: [10]::List<Int, 4> };
+  p.home.street with mut 20;                  // a field of a field
+  p.scores[1] with mut 10;                    // an append to a field's list
+  let mut grid: List<List<Int, 2>, 2> = [[1], [1]];
+  grid[1][1] with mut 1;                      // an append to an inner list
+  (p.home.street + (p.scores[0] + p.scores[1])) + (grid[1][0] + grid[1][1])  // 42
+}
+```
+
+An append grows the length where the list lives: in the record's frame for
+`p.scores`, in the outer list's buffer for `grid[1]`, in the actor's state for
+a state field (capability cell
+`a_list_in_actor_state_keeps_its_appends_across_messages`).
+
+**A whole read of a `let mut` list is a copy** *(DELIVERED — fixture
+`docs/examples/a_mut_list_read_whole_is_a_copy`, `runs: 42`)*. A `let mut`
+list owns its buffer, so `let ys = xs` takes a copy and a later write to `xs`
+does not show through `ys`:
+
+```ck
+let mut xs: List<Int, 4> = [1, 2];
+let ys = xs;
+xs[0] with mut 40;
+ys[0] + 41                                     // 42: ys still holds 1
+```
+
+A list stored into a record is the record's own copy, and a list read whole
+out of a record's field is a copy too *(DELIVERED — fixture
+`docs/examples/a_record_holds_its_own_copy_of_a_list`, `runs: 42`)*. A copy
+is deep: a list of lists, or a record holding a list, gets a buffer of its own
+at every depth (capability cells `a_let_of_a_mut_nested_list_is_a_deep_copy`,
+`a_list_of_list_bearing_records_is_a_deep_copy`). An immutable list shares its
+buffer with every view of it, because nothing can write it: `tail` of an
+immutable list is a span over the same buffer *(DELIVERED — fixture
+`docs/examples/an_immutable_list_view_shares_its_buffer`, `runs: 42`)*.
+
+**Without `mut`, the write is refused** *(DELIVERED — fixture
+`docs/examples/with_mut_field_of_a_plain_let_refuses`, `typecheck: E0746`)*.
+The root of the place path must be a `let mut` binding: `at with mut at + 1`,
+`acct.balance with mut …` and `xs[2] with mut …` over a plain `let` are each
+`E0746`, named at the root (cell `list_element_store_into_a_plain_let_refuses`).
+A parameter is no root either. The one writable parameter is an actor's
+receiver, the record its state lives in, which the §2a expansion marks.
 
 ### `with` as a copy
 

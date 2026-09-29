@@ -1,0 +1,26 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a `let mut` list bound to `[]`, appended at slot 0 and read back.
+//
+// Law:     a list reserves its type's `size × stride` (ruling R1,
+//          `redesign_lists.md`), and its layout comes from the declared type,
+//          never from a first element. `[]` has no element to plan from.
+// Position: the `let mut` binder's initializer is the empty literal, and the
+//          append is the first write the list sees.
+//
+// `xs[0]` reads 40 only if the store landed in slot 0 of a real reservation
+// and the append grew the length from 0 to 1. A length left at 0 makes the
+// read raise, exit 101.
+
+mod Main
+
+fn main() -> Int {
+  let mut xs: List<Int, 4> = [];
+  xs[0] with mut 40;
+  xs[0] + 2
+}
+
+# capability
+
+runs: 42

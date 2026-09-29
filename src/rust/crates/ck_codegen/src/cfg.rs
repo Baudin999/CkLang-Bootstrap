@@ -55,7 +55,7 @@ pub(crate) enum ReturnMode {
 
 /// The mechanical Floor CFG → Cranelift walk every entry wrapper shares. Called
 /// with the builder positioned in the wrapper's (already sealed) entry block,
-/// after its preamble (boot call / parameter binds / mock-region init): creates
+/// after its preamble (boot call / parameter binds): creates
 /// one Cranelift block per Floor block, jumps into the Floor entry, then emits
 /// each block in id order — params bound into `locals`, statements, then the
 /// terminator (`Jump` → `jump`, `Branch` → `brif`, `Trap` → `trap`, `Return` →

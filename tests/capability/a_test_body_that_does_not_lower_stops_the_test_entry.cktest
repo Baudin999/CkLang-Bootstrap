@@ -3,9 +3,9 @@
 // STATUS: WORKS — a construct that does not lower is an honest F1 diagnostic
 //         wherever it is emitted, and `ckc test` emits `test fn` bodies.
 //
-// CELL: `q.Home.Street with mut …` — a NESTED field-path `with mut` target,
-//       the `lower: WithMutTarget` construct — written INSIDE a top-level
-//       `test fn`, observed on the `ckc test` entry.
+// CELL: `for i in 0..n` over a run-time endpoint, the `lower: ForIterable`
+//       construct, written INSIDE a top-level `test fn`, observed on the
+//       `ckc test` entry.
 //
 // Law:     a leaf with no lowering is a compile error, never a guessed
 //          emission (FS8); nothing in that law mentions the entry shape, so a
@@ -29,36 +29,36 @@
 // `a_test_body_that_does_not_lower_is_inert_on_the_run_path` carries the
 // BYTE-IDENTICAL page and declares `runs: 42`. Same source, two entries, two
 // outcomes: the run path never lowers the body (so the app runs to 42), the
-// test path does (so it stops at `WithMutTarget`). Neither cell alone shows
+// test path does (so it stops at `ForIterable`). Neither cell alone shows
 // that; together they pin the emission boundary from both sides, and a slice
 // that started emitting test bodies onto the run path would break the twin
 // while this one stayed green.
 //
-// The construct is deliberately the one already pinned at `fn main` by a cell
-// of its own (`record_nested_field_path_store_does_not_lower`, same
-// `lower: WithMutTarget`), so this cell adds exactly one variable — the entry —
-// and retires WITH it: when the nested path lowers, both cells move in the same
-// commit.
+// The construct is a refusal that stays: ruling R6 (`redesign_lists.md`)
+// keeps a range with a run-time endpoint refused, since its trip count is no
+// number the compiler computes (Law 1). So this cell adds exactly one
+// variable, the entry, and does not retire with a lowering slice.
 //
 // Recorded with the `entry:` selector slice (2026-08-13). The construct was
 // `w with mut bump(w)` until the whole-value record replace landed
 // (2026-08-17); the cell was re-aimed at a construct that still does not lower,
 // because the law it pins is the emission boundary, not that one gap.
+// The nested field path `q.Home.Street with mut …` it moved to next started
+// lowering with the place paths of `redesign_lists.md` V1 (2026-09-29), and
+// the cell moved to the run-time range, which R6 keeps refused.
 
 mod Main
 
-record Address { Street: Int }
-record Person { Age: Int, Home: Address }
-
 fn main() -> Int { 42 }
 
-test fn a_body_nested_with_mut_target() -> Unit effect Assert {
-  let mut q: Person = Person { Age: 1, Home: Address { Street: 40 } };
-  q.Home.Street with mut q.Home.Street + 1;
-  Assert::check(q.Home.Street == 41, "the nested store landed");
+test fn a_body_with_a_run_time_range() -> Unit effect Assert {
+  let n: Int = 3;
+  for i in 0..n {
+    Assert::check(i < n, "the index stays below the endpoint");
+  }
 }
 
 # capability
 
 entry: test
-lower: WithMutTarget
+lower: ForIterable

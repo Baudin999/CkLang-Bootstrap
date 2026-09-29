@@ -26,7 +26,7 @@ use ck_lower::floor_ir;
 
 use super::{
     AssertOps, BackendOpt, CodegenError, IntrinsicReshape, IntrinsicTargets, LocalSlots, MemTypes,
-    MockStateCx, OpDispatch, ReturnMode, UnitMainBody, UserFn, VariantTags, host_isa_with, tick,
+    OpDispatch, ReturnMode, UnitMainBody, UserFn, VariantTags, host_isa_with, tick,
 };
 
 /// The freestanding program entry (FS1): the symbol the hand-asm `_start` calls,
@@ -87,7 +87,6 @@ pub fn emit_fn_main_object_freestanding(
     let mut sig = module.make_signature();
     sig.returns.push(AbiParam::new(types::I64));
 
-    let empty_mock = MockStateCx::default();
     // LC10: a may-raise freestanding `fn main` reports an unhandled raise on
     // stderr and exits `CRASH_EXIT`; a raise-free program keeps `None`.
     let crash = super::raise::program_sink(body, user_fns);
@@ -104,7 +103,6 @@ pub fn emit_fn_main_object_freestanding(
         // A `fn main` may call a reshaping leaf over its own region — real reshape.
         reshape,
         pointer,
-        mock: &empty_mock,
         ticks: Some(&sites),
         crash,
         alloc_target: None, // the codegen-tier retarget is the test path's (FS-test)
@@ -141,11 +139,7 @@ fn emit_program_user_fns(
     CodegenError,
 > {
     super::user_fn::emit_user_fns(
-        module,
-        pointer,
-        user_fns,
-        maps,
-        &HashMap::new(),
+        module, pointer, user_fns, maps,
         None, // the `fn main` path retargets allocations in the PASS (FS5-Arena)
     )
 }

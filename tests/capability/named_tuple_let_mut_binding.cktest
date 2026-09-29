@@ -1,39 +1,25 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — the one `let mut` record law has no frame layout for a
-//         named tuple; the immutable `let` of the same value runs
-// CELL: a NAMED TUPLE bound at `let mut`.
+// STATUS: WORKS
+// CELL: a NAMED TUPLE bound at `let mut`, then written through a field.
 //
-// Law:     "there is ZERO difference between `let x: u8 = 1` and
-//          `state { x: u8 }`… whatever the compiler does for a `let mut` record
-//          local is exactly what actor `state` does" (CLAUDE.md, the actor
-//          model). A named tuple is a bounded POD like a record, so the ONE
-//          record + `let mut` law should cover it.
-// Position: the `let mut` BINDING — the frame-backed mutable local.
+// Law:     every `let mut` value that is not a register word is one frame
+//          store (`redesign_lists.md` V1): the binder owns a frame of the
+//          tuple's size, and its labels are field names of that frame.
+// Position: the `let mut` BINDING, then a field store `t.b with mut …`.
 //
-// FINDING (probed 2026-08-12, not asserted): `LowerError::RecordLayout` — "a
-// field value's representation is outside the LC3 frame law". Note the body:
-// this cell only READS the local. The binding alone is enough, so it is the
-// mutable frame slot for a named tuple that has no layout, not the store.
-// Probed the same session and stopping at the same variant, hence no separate
-// cells for them:
-//
-//   let mut t: (| a: Int, b: Int |) = (| a: 40, b: 1 |);
-//   t.b with mut t.b + 1;              // field store   → lower: RecordLayout
-//   t with mut (| a: 40, b: 2 |);      // brace override → lower: RecordLayout
-//
-// The immutable `let` of the same value runs (`named_tuple_let_binding`), and
-// the equivalent `record` runs in both mutable forms
-// (`record_let_mut_field_store`, `record_let_mut_brace`). So this is the named
-// tuple missing from the one `let mut` record law, not a general limit.
+// Was BROKEN at `lower: RecordLayout`: the `let mut` path knew declared
+// records only, and a named tuple has no declaration. It is planned from its
+// type now, like every other frame value.
 
 mod Main
 
 fn main() -> Int {
-  let mut t: (| a: Int, b: Int |) = (| a: 40, b: 2 |);
+  let mut t: (| a: Int, b: Int |) = (| a: 40, b: 1 |);
+  t.b with mut t.b + 1;
   t.a + t.b
 }
 
 # capability
 
-lower: RecordLayout
+runs: 42

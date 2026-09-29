@@ -58,6 +58,10 @@ them; a veto rewrites the phases that cite it.
 | R12 | what a `Fn` parameter is | a stamp-key slot: the argument is a named fn or a lambda capturing only compile-time names; `f(x)` in a stamp is a direct call | ch.7 "No dynamic dispatch"; Law 5, a bounded call tree has no pointer calls |
 | R13 | `<n: Size>` on a fn | refused at typecheck; a size comes from a parameter's `.size` or a `Size` parameter | Law 2; ch.5 already says there are no size binders on a fn |
 | R14 | a list pattern's rest binder | `rest` is `List<T, N - fixed>`; E0702 against `List<T, N>` is correct | Law 4, `.size` must not lie |
+| R15 | what owns a list's buffer | the memory it is stored in. A `let mut` frame, a record and a list element each own a reservation of their type; a list stored there is copied in unless it was just built there, a whole list, record, union or tuple read out of memory is copied out, and every copy is deep: a list of lists, a record holding a list, each gets buffers of its own. An immutable list shares its buffer with every view of it | Law 4, R3 applied to every place: a field or an element aliasing another binding's buffer is the same quiet lie |
+| R16 | what `with mut` aims at | a place path whose ROOT is a writable binding: a `let mut` local, or the actor receiver the §2a expansion marks (the state is its record). Field and element steps below the root are the path. A plain `let` and a parameter are no writable root (E0746 at the root); a call's result is none either (`WithMutTarget`) | Law 2, one store for local, field, state and payload; Law 4, an immutable binding does not change |
+| R17 | where a `let mut` value lives | OWNER (the register law, 2026-07-18): a one-word `Int` rides a register; every other value, `Bool`, a bare variant, a narrow int, a `String`, a tuple, a union, a list, lives in a frame the binder owns | not forced. Law 2 argues for one store, which would put the `Int` in a frame too and leave a register to codegen as an optimisation; the register law rules that promotion out ("the threading decision lives in the PASS, codegen stays dumb") for the primes loop's 12%. The Laws do not settle which, so the owner's ruling stands |
+| R18 | `[]` in a record field | resolves to the field's type, as a `let` annotation resolves it | Law 2, a field is a typed slot like a `let` |
 
 ## Quality bar
 
@@ -77,7 +81,8 @@ Acceptance, each a WORKS cell:
   payload, returned from a call (`make()[1]`), nested (`xss[1][0]`), each
   read, appended and past-`len` refused;
 - `let ys = xs` of a `let mut` list, then a write to `xs`: `ys` is unchanged;
-- `let mut o: Option<Int>` and a `let mut` union.
+- a `let mut` union (`let mut o: Option<Int>` moved to V2: a generic union
+  has no frame until layouts are keyed by instantiation).
 
 The work:
 - The layout comes from the declared type, always (`seed_lists`,
@@ -133,6 +138,18 @@ The work:
   parameters; the four CST span readers in the checker go.
 - Every `list_fn_*` cell moves to WORKS; the Dijkstra corpus app's trap is
   re-measured.
+- `let mut o: Option<Int>` (moved here from V1): the `let mut` frame store
+  is there (`a_let_mut_union_is_rewritten_in_its_own_frame`), but a generic
+  union has no frame until layouts are keyed by instantiation, so it stops at
+  `lower: PayloadLayout`, as `list_fn_find` and `list_fn_index_of` do.
+- A list in a record field reserves its buffer in the global bump arena, not
+  in the record's memory. An actor-state list therefore lives outside the
+  actor region, and `ck_put` copies only a payload's descriptor, so a receiver
+  reads its sender's buffer. Law 1 wants the reservation inside the frame that
+  owns it (V1 review, C6).
+- `positional_tuple_list_element_index_read` stays BROKEN after V1: the
+  checker binds `let xs: List<Tuple<Int, Int>, 2>` at `Unknown` (`ckc check`
+  reports E0760), so lowering has no element type to lay out.
 
 ## V3. Lists are counted and walked one way
 
@@ -143,6 +160,12 @@ spelling of `len`.
 The work:
 - `for` walks any collection value, bounded by its type's `size` (R6), through
   V1's element read; the literal-only path (`loop_lower.rs:265-335`) goes.
+- `xs.len()` on a `let mut` list or a field is a whole-value read and copies
+  the list (R15), so `xs[xs.len()] with mut v` pays a copy per append, and
+  each copy reserves arena memory that is never freed: in an actor handler it
+  grows the never-reset arena once per message. The one `len` spelling reads
+  word 1 where the list lies, as the rep read `xs.value.len` does since V1
+  (`list_slot::lower_view`).
 - `len` and an index are `usize` (R4); an integer literal coerces into the
   index slot; `known_int` folds `usize` arithmetic so E0756 still fires; every
   `(… .len())::Int` in the stdlib, corpus and examples goes.

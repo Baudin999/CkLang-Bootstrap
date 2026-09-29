@@ -1,0 +1,5 @@
+# ch.4 — a whole read of a `let mut` list is a copy (ruling R3): the write to
+# `xs` after `let ys = xs` does not show through `ys`. Mirrors capability cell
+# `a_let_of_a_mut_list_is_a_copy`.
+check clean
+outcome runs: 42

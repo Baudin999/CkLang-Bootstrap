@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `let t = s` of a `let mut` payload union, then a write to `s`.
+//
+// Law:     a union value is the address of its frame, so a whole read out of
+//          a `let mut` union copies the frame (ruling R3's reason, Law 4).
+// Position: the read is a `let` initializer; the write comes after it.
+//
+// `t` keeps `Line(7)` and `s` becomes `Line(35)`: 7 + 35. A shared frame
+// answers 70.
+
+mod Main
+
+data Shape { Dot, Line(Int) }
+
+fn main() -> Int {
+  let mut s: Shape = Shape::Line(7);
+  let t = s;
+  s with mut Shape::Line(35);
+  match t {
+    Shape::Line(n) -> match s {
+      Shape::Line(m) -> n + m,
+      Shape::Dot -> 1
+    },
+    Shape::Dot -> 2
+  }
+}
+
+# capability
+
+runs: 42

@@ -372,13 +372,10 @@ fn emit_object(
             name: &lt.name,
             body: &lt.floor,
             src: lt.src,
-            // Effect mocks are not part of this slice — see the module docs.
-            mocks: &[],
         })
         .collect();
     let shared = ck_codegen::SharedTestArtifacts {
         user_fns: shared_fns,
-        mock_states: &[],
         intrinsics: &analysis.intrinsics,
         dispatch,
         asserts,

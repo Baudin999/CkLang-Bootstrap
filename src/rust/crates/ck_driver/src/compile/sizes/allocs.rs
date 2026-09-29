@@ -138,7 +138,6 @@ pub(super) fn lower(
             hir,
             types,
             &f.src,
-            ck_lower::ListMethods::default(),
             &[],
             &variants,
             &inputs.layouts,

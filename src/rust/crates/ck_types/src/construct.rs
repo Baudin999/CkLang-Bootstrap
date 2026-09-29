@@ -208,20 +208,22 @@ pub(crate) fn synth_with(cx: &mut Walker<'_>, base: ExprId, value: ExprId, span:
 ///   completeness — unpatched fields keep their value).
 ///
 /// The result is always `Unit`: `with mut` mutates, it does not produce a
-/// value. Whether the target is actually a mutable (`uniq`) binding is the
-/// lowering's job this slice (actor state fields lower; other targets are an
-/// honest `LowerError`), pending the M4 ownership checker.
+/// value. The target's root must be a mutable binding, a `let mut` local or
+/// the actor receiver; any other root is E0746, checked here and not left to
+/// lowering.
 pub(crate) fn synth_with_mut(cx: &mut Walker<'_>, target: ExprId, value: ExprId) -> Ty {
-    // The declared-mut discipline (this slice): a `with mut` may rebind only a
-    // mutable binding — a `let mut` local or an actor `state` field, the two
-    // members of `mut_locals`. A `with mut` on a plain `let` / parameter local
-    // is **E0746**. Non-local targets (a field path, a `Buffer` slot) are not
-    // covered by this rule — their mutability is a later slice's concern, so
-    // they fall through to the lowering's honest `WithMutTarget` as before.
-    if let ExprKind::Ref(Resolution::Local(local)) = cx.body.expr(target).kind
+    // The declared-mut discipline: a `with mut` writes through a place path,
+    // and the path's ROOT must be a mutable binding — a `let mut` local or the
+    // actor receiver, the members of `mut_locals` (ruling R16,
+    // `redesign_lists.md`). `x with mut …`, `x.f with mut …` and
+    // `x[i].f with mut …` over a plain `let` or a parameter `x` are all
+    // **E0746**, named at the root. A path rooted at no binding (a call's
+    // result) falls through to the lowering's honest `WithMutTarget`.
+    let root = place_root(cx, target);
+    if let ExprKind::Ref(Resolution::Local(local)) = cx.body.expr(root).kind
         && !cx.results.mut_locals.contains(&local)
     {
-        let span = cx.body.expr(target).span;
+        let span = cx.body.expr(root).span;
         let name = cx
             .src
             .get(span.start.0 as usize..span.end.0 as usize)
@@ -254,6 +256,19 @@ pub(crate) fn synth_with_mut(cx: &mut Walker<'_>, target: ExprId, value: ExprId)
         ));
     }
     Ty::Unit
+}
+
+/// The expression a place path is rooted at: `x` for `x`, `x.f`, `x[i]` and
+/// any chain of field and index steps below it.
+fn place_root(cx: &Walker<'_>, mut path: ExprId) -> ExprId {
+    loop {
+        match cx.body.expr(path).kind {
+            ExprKind::FieldAccess { receiver, .. } | ExprKind::Index { receiver, .. } => {
+                path = receiver;
+            }
+            _ => return path,
+        }
+    }
 }
 
 /// The [`TypeId`] a record-literal head resolves to: a nominal record
@@ -308,8 +323,19 @@ fn check_supplied_fields(
 ) -> Vec<Symbol> {
     let mut supplied = Vec::with_capacity(fields.len());
     for f in fields {
-        let value_ty = cx.synth(f.value);
-        if let Some(fid) = record_field_id(type_id, f.name, cx.scope, cx.interner) {
+        let fid = record_field_id(type_id, f.name, cx.scope, cx.interner);
+        // A field is a typed slot: the empty former `[]` there resolves to the
+        // field's type exactly as a `let` annotation resolves it
+        // (`plan_values_02.md` §2a) — it has no self-type of its own to keep.
+        let value_ty = match fid {
+            Some(fid) if crate::check_block::empty_list_former(cx.body.expr(f.value)) => {
+                let field_ty = field_type_of_id(fid, cx.field_types);
+                cx.record_type(f.value, field_ty.clone());
+                field_ty
+            }
+            _ => cx.synth(f.value),
+        };
+        if let Some(fid) = fid {
             let field_ty = field_type_of_id(fid, cx.field_types);
             if !assignable(&value_ty, &field_ty) {
                 let decl_span = cx.interner.field_data(fid).span;

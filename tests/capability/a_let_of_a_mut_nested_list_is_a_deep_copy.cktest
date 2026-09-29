@@ -1,0 +1,25 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `let g2 = grid` of a `let mut` list of lists, then a write to an
+//       inner list of `grid`.
+//
+// Law:     a copy is deep (R15): the inner lists of the copy own buffers of
+//          their own, so a write to `grid[1][0]` does not show through `g2`.
+// Position: the write is two index steps below the copied binding.
+//
+// `g2[1][0]` keeps 3: 3 + 39. A copy that moved only the outer buffer's bytes
+// would share the inner buffers and answer 48.
+
+mod Main
+
+fn main() -> Int {
+  let mut grid: List<List<Int, 2>, 2> = [[1, 2], [3, 4]];
+  let g2 = grid;
+  grid[1][0] with mut 9;
+  g2[1][0] + 39
+}
+
+# capability
+
+runs: 42

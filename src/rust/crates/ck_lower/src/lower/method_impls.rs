@@ -12,15 +12,14 @@
 //! `Call(Ref(Item(Fn)))` with data-last arguments (`args…, receiver`).
 //!
 //! An empty table is the honest default: an unresolved method call (or one on a
-//! path the driver did not settle) keeps the pre-T-1b behaviour — a list-mutation
-//! method desugars, anything else is a spanned `Unsupported` codegen rejects.
+//! path the driver did not settle) is a spanned `Unsupported` codegen rejects.
 
 use std::collections::HashMap;
 
-use ck_hir::{self as hir, ExprId as HirExprId, FnId, Symbol};
+use ck_hir::{self as hir, ExprId as HirExprId, FnId};
 use ck_span::Span;
 
-use crate::floor_ir::{ExprKind, ListMethod};
+use crate::floor_ir::ExprKind;
 
 use super::{LowerError, Lowering};
 
@@ -34,9 +33,7 @@ impl Lowering<'_> {
     /// `MethodCall → Unsupported` dead-end for a resolved trait method is now
     /// dead; discovery (`user_callees`) auto-finds the emitted `Ref`.
     ///
-    /// A call the driver did not settle keeps the pre-T-1b behaviour: a mock
-    /// list-mutation method (`append` / `clear`, E4) desugars to a
-    /// [`ExprKind::ListMutate`]; a `send` is the `MA2c` honest error (message
+    /// A call the driver did not settle: a `send` is the `MA2c` honest error (message
     /// delivery is MA3's slice — an explicit spanned
     /// [`LowerError::SendUnsupported`], recognized by its source spelling so no
     /// driver threads an interned symbol for a method that never lowers); any
@@ -44,7 +41,6 @@ impl Lowering<'_> {
     pub(super) fn lower_method_call(
         &mut self,
         receiver: HirExprId,
-        method: Symbol,
         method_span: Span,
         args: &[HirExprId],
     ) -> Result<ExprKind, LowerError> {
@@ -82,14 +78,7 @@ impl Lowering<'_> {
         if self.span_text(method_span) == "send" {
             return Err(LowerError::SendUnsupported(method_span));
         }
-        match self.classify_method(method) {
-            Some(list_method) => Ok(ExprKind::ListMutate {
-                receiver: self.lower_expr(receiver)?,
-                method: list_method,
-                args: self.lower_all(args)?,
-            }),
-            None => Ok(ExprKind::Unsupported),
-        }
+        Ok(ExprKind::Unsupported)
     }
 
     /// The source text under `span` — the method-name reader for
@@ -99,18 +88,6 @@ impl Lowering<'_> {
         self.src
             .get(span.start.to_usize()..span.end.to_usize())
             .unwrap_or("")
-    }
-
-    /// Classify a method-call name into a [`ListMethod`], or `None` if it is
-    /// neither `append` nor `clear`.
-    fn classify_method(&self, method: Symbol) -> Option<ListMethod> {
-        if Some(method) == self.methods.append {
-            Some(ListMethod::Append)
-        } else if Some(method) == self.methods.clear {
-            Some(ListMethod::Clear)
-        } else {
-            None
-        }
     }
 }
 

@@ -9,8 +9,8 @@
 //!
 //! The fixture builds the typed HIR of `fn at(xs: List<Int, 4>) -> Int
 //! { xs[0] }` by hand (the `lowering.rs` style): a list PARAMETER, so the
-//! receiver is seeded off its type (`seed_lists`) and the index reaches the
-//! guard without a literal to materialize.
+//! receiver's layout comes from its type and the index reaches the guard
+//! without a literal to materialize.
 
 use std::sync::Arc;
 
@@ -20,8 +20,7 @@ use ck_types::{ConstValue, Ty, TypeckResults};
 
 use ck_lower::layout::{Crossing, FieldSlot, RecordLayout, RecordLayouts, ValueRepr};
 use ck_lower::{
-    ArenaFacts, BoundsFacts, GenericStamps, ListMethods, LowerError, RaiseFacts, VariantFacts,
-    lower_body_full,
+    ArenaFacts, BoundsFacts, GenericStamps, LowerError, RaiseFacts, VariantFacts, lower_body_full,
 };
 
 fn span(start: u32, end: u32) -> Span {
@@ -69,6 +68,7 @@ fn list_layouts() -> RecordLayouts {
         name: Symbol(name),
         offset,
         repr: ValueRepr::Int,
+        ty: None,
     };
     let row = RecordLayout {
         fields: vec![slot(2, 0), slot(3, 8)],
@@ -110,7 +110,6 @@ fn list_index_without_the_bounds_unit_is_an_honest_error() {
         &hir,
         &types,
         src,
-        ListMethods::default(),
         &[],
         &VariantFacts::default(),
         &list_layouts(),

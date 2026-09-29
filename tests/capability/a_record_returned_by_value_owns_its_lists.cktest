@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `let b = id(a)` of a record returned by value, then a store into
+//       `a`'s list field.
+//
+// Law:     a record crosses a call as its words, and a list field's words are
+//          a descriptor, so the result names `a`'s buffer. A `let` of such a
+//          result copies it deep (R15): a later write to `a` does not show
+//          through `b` (Law 4).
+// Position: the list crosses a `fn` boundary inside a record.
+//
+// `b.xs[0]` keeps 1: 1 + 41. Binding the result's words as they came was
+// measured at 81 before the copy.
+
+mod Main
+
+record G { xs: List<Int, 2> }
+
+fn id(g: G) -> G = g
+
+fn main() -> Int {
+  let mut a = G { xs: [1, 2] };
+  let b = id(a);
+  a.xs[0] with mut 40;
+  b.xs[0] + 41
+}
+
+# capability
+
+runs: 42

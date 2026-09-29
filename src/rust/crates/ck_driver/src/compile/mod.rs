@@ -778,7 +778,6 @@ fn lower_entry_body(
         body,
         types,
         src,
-        ck_lower::ListMethods::default(),
         &[],
         &ck_lower::VariantFacts::default(),
         (interner.string_id(), interner.list_id()),

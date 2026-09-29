@@ -1,0 +1,29 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `xs with mut ys`, the WHOLE-VALUE replace aimed at a `let mut` list.
+//
+// Law:     `with mut <expr>` is the whole-value replace form
+//          (docs/syntax.md, "Mutation: `with` and `with mut`"). A `let mut`
+//          list owns its reservation (ruling R3), so the replace copies the
+//          new elements into it and takes their length; it never re-points
+//          the local at the value's buffer.
+// Position: the mutation target is the binding itself.
+//
+// Was `list_local_whole_value_rebind_does_not_lower` (`lower:
+// WithMutTarget`): a list local's length rode a register key and its
+// descriptor was a plain `let`, so there was nothing to write the new value
+// into. Since V1 the list lives in a frame of its own and the replace is one
+// store path.
+
+mod Main
+
+fn main() -> Int {
+  let mut xs: List<Int, 4> = [1, 2, 3, 4];
+  xs with mut [40, 2, 0, 0];
+  xs[0] + xs[1]
+}
+
+# capability
+
+runs: 42

@@ -72,13 +72,14 @@ impl Lowering<'_> {
         {
             return Ok(self.lower_mut_local_read(hid, local));
         }
-        // A `let mut` list local's whole value is composed from its buffer and
-        // its length's CURRENT backing, so an append the list saw is in the
-        // descriptor every reader gets (`list_slot`).
+        // A `let mut` value that lives in a frame of its own is read out of
+        // it whole — a copy wherever the value could alias the frame (ruling
+        // R3, `place`).
         if let hir::Resolution::Local(local) = res
-            && self.is_mut_list(local)
+            && self.mut_frames.contains(&local)
+            && let Some(place) = self.place_of(hid)?
         {
-            return self.mut_list_value(hid, local);
+            return self.read_place(hid, &place);
         }
         // A module-`const` reference folds to its driver-settled compile-time
         // value — the same immediate its literal would be (Law 1, T4).
@@ -345,11 +346,20 @@ impl Lowering<'_> {
     /// variant of one. The LC5 honesty gate: such a value is a frame pointer,
     /// so positions that would silently alias or word-compare it are rejected.
     pub(super) fn is_mixed_union_typed(&self, hid: HirExprId) -> bool {
-        match self.types.types.get(&hid) {
-            Some(Ty::Union(members)) => members
+        self.types
+            .types
+            .get(&hid)
+            .is_some_and(|ty| self.is_mixed_union_ty(ty))
+    }
+
+    /// Whether `ty` is a mixed-union type — the parent union or a narrowed
+    /// single variant of one ([`Self::is_mixed_union_typed`]'s type half).
+    pub(super) fn is_mixed_union_ty(&self, ty: &Ty) -> bool {
+        match ty {
+            Ty::Union(members) => members
                 .iter()
                 .any(|m| matches!(m, Ty::Nominal { id, .. } if self.variant_facts.is_mixed(*id))),
-            Some(Ty::Nominal { id, .. }) => self.variant_facts.is_mixed(*id),
+            Ty::Nominal { id, .. } => self.variant_facts.is_mixed(*id),
             _ => false,
         }
     }

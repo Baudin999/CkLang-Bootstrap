@@ -1,6 +1,6 @@
-//! The list tier's **length** — the guard every index passes and the word a
-//! `let mut` list's appends grow. Split from `list_slot`, which is WHERE an
-//! element is; this file is WHETHER the slot holds a value.
+//! The list tier's **length** — the guard every index passes and the word an
+//! append grows. Split from `list_slot`, which is WHERE an element is; this
+//! file is WHETHER the slot holds a value.
 //!
 //! **Capacity is not length** (owner ruling, 2026-09-29). A read `xs[i]` is
 //! lawful only for `i < len`, a write `xs[i] with mut v` only for `i <= len`
@@ -8,12 +8,11 @@
 //! is the one guard both take, and [`Lowering::grow_on_append`] is the
 //! append's length step.
 //!
-//! A `let mut` list's length is a hidden `let mut` word ([`MutList::len`]),
-//! seeded with the literal's count ([`Lowering::declare_mut_list`]) and
-//! rebound by the register law (`mut_lower`), so it threads through loop heads
-//! and match merges like any mutable scalar. A whole-value read of the list
-//! ([`Lowering::mut_list_value`]) composes its descriptor from the buffer and
-//! that word's current backing, so a callee handed the list sees its appends.
+//! **The length lives in memory** (ruling R2): word 1 of the descriptor, at
+//! the list's place, like a mutable record's field. An append stores the
+//! grown length there, so a local, a record field, actor state and a list
+//! element are one store, and nothing about a list's length threads through a
+//! loop head or a match merge.
 //!
 //! Every length word is the floor's `usize` (ruling R4, `redesign_lists.md`):
 //! its repr is the one every length op runs at, unsigned so a negative index
@@ -26,22 +25,8 @@ use ck_span::Span;
 
 use crate::floor_ir::{BlockId, ConstVal, ExprId, ExprKind, ScalarBinOp, StmtKind, Terminator};
 
+use super::place::Place;
 use super::{LowerError, Lowering};
-
-/// A `let mut` list local's moving parts: the buffer its elements live in
-/// (reserved at the declared bound, never re-pointed), how many slots that
-/// reservation holds, and the hidden `let mut` key its LENGTH rides, so an
-/// append can grow it by the register law.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct MutList {
-    /// The synthetic local bound to the reserved buffer's base address.
-    pub(super) buffer: LocalId,
-    /// The slots the buffer reserves — the binder's declared `N`, the most
-    /// the length may reach (Law 1, a number computed from source).
-    pub(super) capacity: u32,
-    /// The hidden `let mut` key the length's current backing is found by.
-    pub(super) len: LocalId,
-}
 
 /// Which bounds a guard enforces. A read needs a written slot (`i < len`).
 /// A write needs no hole below it (`i <= len`) and a slot the reservation
@@ -56,60 +41,6 @@ pub(super) enum IndexGuard {
 }
 
 impl Lowering<'_> {
-    /// Record `user` as a `let mut` list over `buffer`, which reserves
-    /// `capacity` slots, its length a fresh hidden `let mut` key seeded with
-    /// the literal's `count`.
-    pub(super) fn declare_mut_list(
-        &mut self,
-        user: LocalId,
-        (buffer, capacity): (LocalId, u32),
-        count: u32,
-        span: Span,
-    ) -> Result<(), LowerError> {
-        let seed = self.len_const(count, span)?;
-        let len = self.fresh_local();
-        self.declare_mut_word(len, seed, span);
-        self.mut_lists.insert(
-            user,
-            MutList {
-                buffer,
-                capacity,
-                len,
-            },
-        );
-        Ok(())
-    }
-
-    /// The current backing of a `let mut` list's hidden LENGTH key — the word
-    /// its length guard compares against and its whole-value read carries.
-    pub(super) fn mut_list_len(&mut self, list: MutList, span: Span) -> ExprId {
-        let cur = self.mut_locals.backing(list.len);
-        let id = self.local_ref(cur, span);
-        let word_ty = self.builder.word_ty();
-        self.builder.record_type(id, word_ty);
-        id
-    }
-
-    /// A whole-value read of a `let mut` list local: the `(position, len)`
-    /// descriptor over its buffer with its length's CURRENT backing, so an
-    /// append the list has seen is in every value read of it afterwards.
-    pub(super) fn mut_list_value(
-        &mut self,
-        hid: HirExprId,
-        local: LocalId,
-    ) -> Result<ExprId, LowerError> {
-        let span = self.hir.expr(hid).span;
-        let list = self
-            .mut_lists
-            .get(&local)
-            .copied()
-            .ok_or(LowerError::ListLayout(span))?;
-        let len = self.mut_list_len(list, span);
-        let value = self.list_descriptor_of(list.buffer, len, span)?;
-        self.record_type(value, hid);
-        Ok(value)
-    }
-
     /// Lower an index `i` once and bind it, so every test of the guard and
     /// the element's address read the one evaluation.
     pub(super) fn bind_index(
@@ -198,21 +129,19 @@ impl Lowering<'_> {
         Ok(())
     }
 
-    /// After a guarded store at `idx`: the list's length becomes
-    /// `len + (idx == len)`, one more on an append and the same on an
-    /// overwrite. Straight-line, no branch: the truth word widened to the
-    /// length's repr is the step. The length key is rebound to the result by
-    /// the register law, so a loop or a merge downstream threads it like any
-    /// `let mut` word (cells `list_appended_by_a_loop_carries_its_length`,
+    /// After a guarded store at `idx` into the list at `list`, whose length
+    /// was `len` before it: the length becomes `len + (idx == len)`, one more
+    /// on an append and the same on an overwrite, stored back into the
+    /// descriptor. Straight-line, no branch: the truth word widened to the
+    /// length's repr is the step (cells
+    /// `list_appended_by_a_loop_carries_its_length`,
     /// `list_append_in_one_match_arm_carries_its_length`).
     pub(super) fn grow_on_append(
         &mut self,
-        list: MutList,
-        idx: LocalId,
+        list: &Place,
+        (idx, len): (LocalId, LocalId),
         span: Span,
     ) -> Result<(), LowerError> {
-        let len = self.mut_list_len(list, span);
-        let len = self.bind_temp(len, span);
         let a = self.local_ref(idx, span);
         let b = self.len_ref(len, span);
         let at_end = self.len_op(ScalarBinOp::Eq, a, b, span)?;
@@ -229,14 +158,14 @@ impl Lowering<'_> {
         self.builder.record_type(step, word_ty);
         let a = self.len_ref(len, span);
         let grown = self.len_op(ScalarBinOp::Add, a, step, span)?;
-        let next = self.bind_temp(grown, span);
-        self.rebind_mut_word(list.len, next);
+        let offset = list.offset + self.len_word_offset(span)?;
+        self.push_store(list.base, offset, grown, span);
         Ok(())
     }
 
     /// `a op b` at the length's repr, typed with what it answers: the truth
     /// word for a comparison, the length word for the add.
-    fn len_op(
+    pub(super) fn len_op(
         &mut self,
         op: ScalarBinOp,
         a: ExprId,
@@ -257,7 +186,7 @@ impl Lowering<'_> {
     }
 
     /// A length-word immediate `n`, at the length's repr and type.
-    fn len_const(&mut self, n: u32, span: Span) -> Result<ExprId, LowerError> {
+    pub(super) fn len_const(&mut self, n: u32, span: Span) -> Result<ExprId, LowerError> {
         let ty = self.len_repr(span)?;
         let bits = i64::from(n);
         let id = self
@@ -269,7 +198,7 @@ impl Lowering<'_> {
     }
 
     /// A fresh reference to the bound length word `len`, typed `usize`.
-    fn len_ref(&mut self, len: LocalId, span: Span) -> ExprId {
+    pub(super) fn len_ref(&mut self, len: LocalId, span: Span) -> ExprId {
         let id = self.local_ref(len, span);
         let word_ty = self.builder.word_ty();
         self.builder.record_type(id, word_ty);

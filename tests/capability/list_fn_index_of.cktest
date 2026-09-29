@@ -9,6 +9,13 @@
 //
 // Returns `Option<usize>` rather than a `-1`: the absent case is a value of the
 // return type, not a magic number the caller must know to check.
+//
+// The wall moved on 2026-09-29 (`redesign_lists.md` V1): `let mut found:
+// Option<usize>` used to stop at `lower: MutLocalShape`, because a `let mut`
+// knew register words and records only. Every other value now binds a frame of
+// its own, and this one stops where the frame's size is asked for: `Option<T>`
+// is a generic union, whose frame the driver cannot plan until layouts are
+// keyed by instantiation (V2), so `lower: PayloadLayout`.
 
 mod Main
 
@@ -20,4 +27,4 @@ fn main() -> Int {
 
 # capability
 
-lower: MutLocalShape
+lower: PayloadLayout

@@ -1,0 +1,7 @@
+# ch.4 — `with mut` takes any place path: a slot of a list in a record field,
+# a slot of a list in a list, a field of a field. Mirrors capability cells
+# `a_list_in_a_record_field_takes_an_append_in_place`,
+# `a_nested_list_element_takes_an_append` and
+# `record_nested_field_path_store_writes_in_place`.
+check clean
+outcome runs: 42

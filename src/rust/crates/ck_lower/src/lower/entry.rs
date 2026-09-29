@@ -10,8 +10,8 @@ use crate::floor_ir::{self, BlockId, Terminator};
 
 use super::synthetic::synthetic_base;
 use super::{
-    ArenaFacts, BoundsFacts, ConstFacts, GenericStamps, ListMethods, LowerError, Lowering,
-    MethodImpls, RaiseFacts, SeatFacts, TrailFacts, VariantFacts,
+    ArenaFacts, BoundsFacts, ConstFacts, GenericStamps, LowerError, Lowering, MethodImpls,
+    RaiseFacts, SeatFacts, TrailFacts, VariantFacts,
 };
 
 /// A fresh [`floor_ir::BodyBuilder`] carrying the checker's settled
@@ -28,8 +28,8 @@ fn settled_builder(root_span: ck_span::Span, types: &TypeckResults) -> floor_ir:
 ///
 /// `types` supplies the per-`ExprId` computed types the checker recorded for
 /// `hir`; `src` is the body's source text (literal values fold here — LC2).
-/// The [`ListMethods`] / binder-name / variant-fact inputs are empty; a body
-/// that needs them uses [`lower_body_with`].
+/// The binder-name / variant-fact inputs are empty; a body that needs them
+/// uses [`lower_body_with`].
 ///
 /// # Errors
 /// A [`LowerError`] for a construct the pass cannot desugar (see the enum).
@@ -42,7 +42,6 @@ pub fn lower_body(
         hir,
         types,
         src,
-        ListMethods::default(),
         &[],
         &VariantFacts::default(),
         (None, None),
@@ -50,9 +49,8 @@ pub fn lower_body(
     )
 }
 
-/// Lower one typed HIR body with the full driver-settled inputs: the interned
-/// mock-mutation method names (`methods`, E4), the per-[`LocalId`] binder
-/// names (`local_names`, R2c record destructures — `ck_lower` holds no
+/// Lower one typed HIR body with the full driver-settled inputs: the
+/// per-[`LocalId`] binder names (`local_names`, R2c record destructures — `ck_lower` holds no
 /// interner), the variant fact table (`variant_facts`, R2d/LC5 — arm
 /// tags, the per-union mixed repr rule, and the tagged-record layouts), and
 /// the monomorphization stamp table (`generic_stamps`, LC6 — each generic
@@ -61,15 +59,10 @@ pub fn lower_body(
 ///
 /// # Errors
 /// A [`LowerError`] for a construct the pass cannot desugar (see the enum).
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the driver-settled inputs are each positional (methods + binder names + variant facts + the well-known `List` id + generic stamps); bundling them would only hide the one-fact-per-input convention `lower_body_full` already follows"
-)]
 pub fn lower_body_with(
     hir: &hir::Body,
     types: &TypeckResults,
     src: &str,
-    methods: ListMethods,
     local_names: &[Symbol],
     variant_facts: &VariantFacts,
     well_known: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
@@ -79,7 +72,6 @@ pub fn lower_body_with(
         hir,
         types,
         src,
-        methods,
         local_names,
         variant_facts,
         &crate::layout::RecordLayouts::default(),
@@ -117,7 +109,6 @@ pub fn lower_body_full(
     hir: &hir::Body,
     types: &TypeckResults,
     src: &str,
-    methods: ListMethods,
     local_names: &[Symbol],
     variant_facts: &VariantFacts,
     record_layouts: &crate::layout::RecordLayouts,
@@ -138,7 +129,6 @@ pub fn lower_body_full(
         hir,
         types,
         src,
-        methods,
         local_names,
         variant_facts,
         record_layouts,
@@ -159,10 +149,8 @@ pub fn lower_body_full(
         next_synthetic: synthetic_base(hir, local_names),
         local_words: HashMap::new(),
         record_locals: HashMap::new(),
-        mut_records: std::collections::HashSet::new(),
         mut_locals: super::mut_lower::MutLocals::default(),
-        list_locals: HashMap::new(),
-        mut_lists: HashMap::new(),
+        mut_frames: std::collections::HashSet::new(),
         scopes: Vec::new(),
         checked_call_ok: None,
         body_ty: types.types.get(&root).cloned(),
@@ -186,15 +174,11 @@ fn drive(
     let body = cx.hir;
     let root = body.root();
     cx.builder.set_string_id(well_known.0); // to NAME a synthesized constant
-    cx.builder.set_list_id(well_known.1); // so a list-typed PARAMETER can be seeded
+    cx.builder.set_list_id(well_known.1); // so a list-typed value is recognized by its id
     // FC-a: carry the record ABI snapshot for codegen + pre-seed record locals.
     cx.seed_records();
-    // The list twin, same gap one law over: a list PARAMETER carries no
-    // literal to read its element shape off, so it comes from the type.
-    cx.seed_lists();
-    // The resolver's invariant makes a fn body's root a `Block`; a mock
-    // `state { }` field initializer's root is its bare value expression. Both
-    // flatten to `Return`-terminated straight-line code unless a `match` (or
+    // A block-bodied fn's root is a `Block`; an expression-bodied fn's
+    // (`fn f() -> Int = 42`) is its bare value expression. Both flatten to `Return`-terminated straight-line code unless a `match` (or
     // an LC10 trap merge) splits the flow.
     let tail = match &body.expr(root).kind {
         hir::ExprKind::Block { stmts, tail } => cx.lower_scope_block(stmts, *tail, root_span)?,

@@ -10,17 +10,16 @@
 //! loads/stores at pass-computed offsets, [`ExprKind::Offset`] to
 //! `base + index * stride`, [`ExprKind::FlatValue`] to its component
 //! words. **No offset or width is derived here**: the layout law lives in
-//! [`ck_lower::layout`] and the transitional mock paths import it
-//! ([`value_repr`] / [`value_width`] are thin span-erroring wrappers over it).
+//! [`ck_lower::layout`] ([`value_repr`] is a thin span-erroring wrapper over
+//! it).
 //!
 //! [`super::arg::emit_arg`] is the flat value-list materializer every call site
 //! shares (a `String` is its `(ptr, len)` pair, an `Int` one word);
 //! [`emit_scalar_value`] the one-word value walk (the `Assert` operands,
 //! branch conditions, `let` scalars, call leaves); [`super::arg::store_value_at`]
-//! the static-frame writer the transitional mock tier still stores records
-//! through; [`emit_field_values`] the residual `FieldAccess` path —
-//! mock-state region reads only, since every frame-record and list-element
-//! projection now arrives as a `Load`. The materializer pair lives in
+//! the static-frame writer every `Store` goes through; [`emit_field_values`]
+//! the residual `FieldAccess` path — a folded type attribute and a record-typed
+//! call's field, since every place projection now arrives as a `Load`. The materializer pair lives in
 //! [`super::arg`], split out to hold this file under its R3 line cap.
 
 use cranelift_codegen::ir::{
@@ -319,21 +318,8 @@ pub(super) fn value_repr(
         .ok_or(CodegenError::Unsupported(inputs.body.expr(id).span))
 }
 
-/// The byte width of one Floor value in the static frame layout — the shared
-/// [`layout::value_width`] law (a record literal is its planned sum; this is
-/// the transitional list element stride, P2.4/E4).
-pub(super) fn value_width(
-    inputs: &UnitMainBody<'_>,
-    locals: &LocalSlots,
-    id: ExprId,
-) -> Result<u32, CodegenError> {
-    let words = |local: LocalId| locals.get(&local).map(Vec::len);
-    layout::value_width(inputs.body, id, &words)
-        .ok_or(CodegenError::Unsupported(inputs.body.expr(id).span))
-}
-
 /// Plan a transitional record literal's frame via the shared
-/// [`layout::plan_record_fields`] law (the list/mock tier's element layout).
+/// [`layout::plan_record_fields`] law (a tuple literal's frame).
 pub(super) fn plan_fields(
     inputs: &UnitMainBody<'_>,
     locals: &LocalSlots,
@@ -392,11 +378,8 @@ pub(super) fn emit_scalar_value(
             super::cell::cell_addr(fb, module, inputs.pointer, symbol, *size)
         }
         // A record value materializes its frame base; every other read is one
-        // word (mock regions / list elements) — see [`super::record_value`].
-        ExprKind::Record { .. }
-        | ExprKind::Load { .. }
-        | ExprKind::FieldAccess { .. }
-        | ExprKind::Index { .. } => {
+        // word (a `Load`, a mock-region field) — see [`super::record_value`].
+        ExprKind::Record { .. } | ExprKind::Load { .. } | ExprKind::FieldAccess { .. } => {
             super::record_value::emit_read_or_record(fb, module, inputs, locals, id)
         }
         // The indirect-call tier (LC7) — mechanical (`super::indirect`).
@@ -436,8 +419,8 @@ fn emit_scalar_ref(
 }
 
 /// Emit a one-word read — a memory-primitive `Load` (LC3/LC4) or a residual
-/// mock-region `FieldAccess` / `Index` — requiring exactly one value word (a
-/// two-word `String` read in scalar position is an honest error).
+/// mock-region `FieldAccess` — requiring exactly one value word (a two-word
+/// `String` read in scalar position is an honest error).
 pub(super) fn emit_single_read(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
@@ -448,11 +431,10 @@ pub(super) fn emit_single_read(
     let node = inputs.body.expr(id);
     let mut values = Vec::new();
     match &node.kind {
-        ExprKind::Load { .. } => emit_load_words(fb, module, inputs, locals, id, &mut values)?,
         ExprKind::FieldAccess { .. } => {
             super::record_value::emit_field_values(fb, module, inputs, locals, id, &mut values)?;
         }
-        _ => super::list::emit_index_values(fb, module, inputs, locals, id, &mut values)?,
+        _ => emit_load_words(fb, module, inputs, locals, id, &mut values)?,
     }
     single_value(&values, node.span)
 }

@@ -1,0 +1,26 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a `let mut` payload union, rewritten whole by `with mut`.
+//
+// Law:     every `let mut` value that is not a register word is one frame
+//          store (`redesign_lists.md` V1): the binder owns a frame of the
+//          union's size, and `with mut` writes the new value's words into it.
+// Position: the union changes variant, from `Dot` to `Line(42)`.
+
+mod Main
+
+data Shape { Dot, Line(Int) }
+
+fn main() -> Int {
+  let mut s: Shape = Shape::Dot;
+  s with mut Shape::Line(42);
+  match s {
+    Shape::Line(n) -> n,
+    Shape::Dot -> 7
+  }
+}
+
+# capability
+
+runs: 42

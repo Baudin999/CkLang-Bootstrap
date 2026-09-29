@@ -154,3 +154,13 @@ pub(super) fn write_receive_return(
          for effect and discards the word)"
     )
 }
+
+/// [`super::LowerError::ValueShape`]'s rendering (split from `Display::fmt`
+/// under the pedantic fn-length cap).
+pub(super) fn write_value_shape(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt::Result {
+    write!(
+        f,
+        "cannot move the value at {span:?} whole: its type names no representation \
+         the frame law lays out"
+    )
+}

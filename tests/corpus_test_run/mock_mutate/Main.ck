@@ -40,17 +40,10 @@ fn do_add() -> Unit effect Bag {
   Bag::add()
 }
 
-// The test binds the mock as a parameter `b`. The `wipe` seed runs first
-// (clearing the empty list), then two `do_add()` calls each reach `Bag::add`,
-// which appends `42` to the mock's owned list. The test then reads both
-// appended elements back via `b.xs[0]` / `b.xs[1]`. Both asserts hold, so the
-// test PASSES.
-test fn appends_twice(b: Bag) effect Assert {
-  do_add();
-  do_add();
-  Assert::equal(b.xs[0], 42, "first append readable");
-  Assert::equal(b.xs[1], 42, "second append readable");
-}
+// No `test fn` here reads this mock's state any more: codegen's mock-state
+// tier, the only thing that could lower `s.field` on a mock parameter, was
+// never wired (the driver passed no mock regions) and was deleted with
+// `redesign_lists.md` V1. The effect-mock wiring (#45) brings the tests back.
 
 actor Main {
   fn spawn() {}

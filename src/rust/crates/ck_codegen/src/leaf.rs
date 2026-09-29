@@ -1,13 +1,13 @@
-//! The codegen-tier **allocation + byte-loop leaves** the mock residue
-//! composes with, split out of the deleted `concat.rs` (LC4: String `+`
+//! The codegen-tier **allocation + byte-loop leaves**, split out of the deleted `concat.rs` (LC4: String `+`
 //! desugars in the pass; no concat logic lives in codegen anymore).
 //!
 //! Since FS8 there is no external leaf here at all: [`emit_alloc`] calls the
 //! emitted CkLang `Arena::alloc` over the current-arena cell (the pass's
-//! `Alloc` → `Call(Arena::alloc)` seam applied at the codegen tier for the
-//! codegen-owned mock-residue allocations), and the byte copy/compare are
-//! plain CFG loops ([`emit_byte_copy`] / [`emit_bytes_eq`]). The pre-FS8
-//! imports (`ck_rt_alloc`, libc `memcpy`/`memcmp`) died with the libc link.
+//! `Alloc` → `Call(Arena::alloc)` seam applied at the codegen tier for an
+//! `Alloc` node on the test path), and the byte compare is a plain
+//! CFG loop ([`emit_bytes_eq`]). The pre-FS8 imports (`ck_rt_alloc`, libc
+//! `memcpy`/`memcmp`) died with the libc link; a list copy is the pass's
+//! (`ck_lower`'s list tier).
 
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::{BlockArg, InstBuilder, MemFlagsData, Type, Value, types};
@@ -26,7 +26,7 @@ use super::CodegenError;
 /// **by reference** — ONE base word — so this passes the cell's address (which
 /// IS the `Region`'s base: `Arena::install` wrote `offset` at word 0, `size` at
 /// word 1) plus `n`, matching the callee's `(region_base, bytes)` signature.
-/// The LC10 post-call raise check is NOT emitted here: a mock-region OOM leaves
+/// The LC10 post-call raise check is NOT emitted here: an OOM here leaves
 /// the raise cell pending and surfaces at the entry boundary's crash check —
 /// stated honestly.
 ///
@@ -54,47 +54,6 @@ pub(super) fn emit_alloc(
     let alloc_ref = module.declare_func_in_func(alloc, fb.func);
     let alloc_call = fb.ins().call(alloc_ref, &[cell, n]);
     Ok(fb.inst_results(alloc_call)[0])
-}
-
-/// A **CFG byte-copy loop** — the freestanding replacement for the libc
-/// `memcpy` import (FS-test): `for i in 0..n { dst[i] = src[i] }`, the same
-/// three-block loop shape the pass's LC4 `byte_copy_loop` lays, emitted at the
-/// Cranelift tier because the mock-residue copy is codegen-owned. A zero `n`
-/// skips the body entirely.
-pub(super) fn emit_byte_copy(
-    fb: &mut FunctionBuilder,
-    pointer: Type,
-    parts: (Value, Value, Value),
-) {
-    let (dst, src, n) = parts;
-    let head = fb.create_block();
-    let body = fb.create_block();
-    let exit = fb.create_block();
-    fb.append_block_param(head, pointer);
-
-    let zero = fb.ins().iconst(pointer, 0);
-    fb.ins().jump(head, &[BlockArg::Value(zero)]);
-
-    fb.switch_to_block(head);
-    let i = fb.block_params(head)[0];
-    let more = fb.ins().icmp(IntCC::SignedLessThan, i, n);
-    fb.ins().brif(more, body, &[], exit, &[]);
-
-    fb.switch_to_block(body);
-    fb.seal_block(body);
-    let src_addr = fb.ins().iadd(src, i);
-    let byte = fb
-        .ins()
-        .load(types::I8, MemFlagsData::trusted(), src_addr, 0);
-    let dst_addr = fb.ins().iadd(dst, i);
-    fb.ins().store(MemFlagsData::trusted(), byte, dst_addr, 0);
-    let one = fb.ins().iconst(pointer, 1);
-    let next = fb.ins().iadd(i, one);
-    fb.ins().jump(head, &[BlockArg::Value(next)]);
-    fb.seal_block(head);
-
-    fb.switch_to_block(exit);
-    fb.seal_block(exit);
 }
 
 /// A **CFG byte-compare loop** — the freestanding replacement for the libc

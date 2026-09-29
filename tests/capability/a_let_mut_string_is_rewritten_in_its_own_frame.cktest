@@ -1,0 +1,24 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a `let mut` `String`, rewritten by `with mut`.
+//
+// Law:     R17: every `let mut` value but a one-word `Int` is one frame store
+//          (`redesign_lists.md` V1). A `String`'s value is its two descriptor
+//          words; the binder's frame holds them, and `with mut` stores the new
+//          pair there.
+// Position: the binder's type is `String`, bound `String<64>`.
+//
+// `Bytes::str_len(s)` is 5 after the rewrite: 5 + 37.
+
+mod Main
+
+fn main() -> Int {
+  let mut s: String = "hi";
+  s with mut ("hello")::String<64>;
+  Bytes::str_len(s) + 37
+}
+
+# capability
+
+runs: 42

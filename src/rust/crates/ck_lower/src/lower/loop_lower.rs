@@ -42,6 +42,7 @@ use ck_span::Span;
 
 use crate::floor_ir::{BlockId, ConstVal, ExprId, ExprKind, ScalarBinOp, StmtKind, Terminator};
 
+use super::list_lower::ElemRead;
 use super::mut_lower::LoopCarry;
 use super::{LowerError, Lowering};
 
@@ -328,8 +329,8 @@ impl Lowering<'_> {
     }
 
     /// A `for` over a list LITERAL: build the buffer once (outside the loop —
-    /// its allocation prices ×1), then iterate `0..count` loading the element
-    /// at `buffer + i × stride` into the binder. Scalar (one-word) elements
+    /// its allocation prices ×1), then iterate `0..count` binding the element
+    /// at slot `i` (`list_slot`). Scalar (one-word) elements
     /// only — a `String` (two words) or record element is an honest
     /// [`LowerError::ForIterable`] until the wide-element slice.
     fn lower_for_list(
@@ -340,18 +341,16 @@ impl Lowering<'_> {
         body: HirExprId,
     ) -> Result<ExprId, LowerError> {
         let span = self.hir.expr(hid).span;
+        let layout = self.list_layout_of(iterable)?;
+        if !matches!(&layout.read, ElemRead::Words(repr) if repr.word_count() == 1) {
+            return Err(LowerError::ForIterable(span));
+        }
         let ck_hir::ExprKind::List { elements } = &self.hir.expr(iterable).kind else {
             return Err(LowerError::ForIterable(span));
         };
-        let count = u64::try_from(elements.len()).unwrap_or(u64::MAX);
-        let (buffer, _count, shape) = self.lower_list_literal(iterable)?;
-        let super::list_lower::ListShape::Scalar(repr) = shape else {
-            return Err(LowerError::ForIterable(span));
-        };
-        if repr.word_count() != 1 {
-            return Err(LowerError::ForIterable(span));
-        }
-        let stride = repr.byte_width();
+        let count = u64::try_from(elements.len()).map_err(|_| LowerError::ForIterable(span))?;
+        let list = self.lower_list_literal(iterable, &layout)?;
+        let list = self.spill_list(list, span)?;
         let (head, body_block, exit, i) = self.loop_frame(span);
         let carry = self.open_loop_carry(head);
         let count_i64 = i64::try_from(count).unwrap_or(i64::MAX);
@@ -363,26 +362,9 @@ impl Lowering<'_> {
         );
         self.point_carry_to_params(&carry);
 
-        // body: binder = Load(buffer + i × stride), the body, the back-edge.
+        // body: binder = the element at slot `i`, the body, the back-edge.
         self.current = body_block;
-        let base = self.local_ref(buffer, span);
-        let index = self.local_ref(i, span);
-        let addr = self.builder.alloc(
-            ExprKind::Offset {
-                base,
-                index,
-                stride,
-            },
-            span,
-        );
-        let element = self.builder.alloc(
-            ExprKind::Load {
-                addr,
-                offset: 0,
-                repr,
-            },
-            span,
-        );
+        let element = self.element_at(&list, i, &layout, span)?;
         self.bind_loop_pattern(pattern, element, span)?;
         let outer = self.loop_factor;
         self.emit_loop_back_edge((body_block, head), (i, body), (count, outer), &carry, span)?;

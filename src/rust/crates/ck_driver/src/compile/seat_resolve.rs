@@ -74,6 +74,15 @@ pub(crate) fn resolve_desugar_seats(
                 }
             }
         }
+        for &(lo, hi) in &f.receivers {
+            let lo = u32::try_from(lo).unwrap_or(u32::MAX);
+            let hi = u32::try_from(hi).unwrap_or(u32::MAX);
+            seat_types.insert_receiver(Span::new(
+                f.file,
+                ck_span::BytePos(lo),
+                ck_span::BytePos(hi),
+            ));
+        }
         if f.type_seats.is_empty() && f.width_seats.is_empty() {
             continue;
         }

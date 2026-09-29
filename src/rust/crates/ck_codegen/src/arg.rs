@@ -1,13 +1,13 @@
 //! The **argument / value-list materializer** — the flat Cranelift value-list
-//! every call site shares, plus the static-frame writer the transitional mock
-//! tier stores records through. Split out of [`super::value`] to hold that file
+//! every call site shares, plus the static-frame writer every `Store` goes
+//! through. Split out of [`super::value`] to hold that file
 //! under its R3 per-crate line cap; the emit walk it composes with
 //! ([`emit_scalar_value`], [`emit_load_words`], [`plan_fields`],
 //! [`word_offset`]) stays there.
 //!
 //! [`emit_arg`] lowers one value to its flat word list (a `String` is its
 //! `(ptr, len)` pair, an `Int` one word); [`store_value_at`] writes one value's
-//! word(s) into a base pointer at a planned offset (the mock residue since LC4).
+//! word(s) into a base pointer at a planned offset.
 
 use cranelift_codegen::ir::{InstBuilder, MemFlagsData, Value};
 use cranelift_frontend::FunctionBuilder;
@@ -23,12 +23,9 @@ use super::value::{emit_load_words, emit_scalar_value, plan_fields, word_offset}
 use super::{CodegenError, LocalSlots, UnitMainBody};
 
 /// Store one value's word(s) into a base pointer at `base_offset` — the write
-/// half of the static frame layout, retained for the **mock residue** only
-/// since LC4 (the region init and `.append`: run-path stores arrive as
-/// pass-emitted `Store` primitives). A transitional **record** literal (a
-/// mock `.append` argument) stores its fields at their planned sub-offsets
-/// (layout imported from the pass — [`plan_fields`]); a **list** (a mock
-/// `state { }` initializer root) stores its single buffer-pointer word; every
+/// half of the static frame layout, under every pass-emitted `Store`. A **record** node (a tuple literal) stores its fields at
+/// their planned sub-offsets (layout imported from the pass —
+/// [`plan_fields`]); a record-typed value copies its flattened words; every
 /// other value materializes its word list via [`emit_arg`] and stores
 /// consecutively.
 pub(crate) fn store_value_at(
@@ -47,12 +44,6 @@ pub(crate) fn store_value_at(
             let offset = base_offset + word_offset(slot.offset);
             store_value_at(fb, module, inputs, locals, field.value, base, offset)?;
         }
-        return Ok(());
-    }
-    if let ExprKind::List { .. } = &node.kind {
-        let (buffer, _stride) = super::list::emit_list_buffer(fb, module, inputs, locals, id)?;
-        fb.ins()
-            .store(MemFlagsData::trusted(), buffer, base, base_offset);
         return Ok(());
     }
     // A record-typed value that is NOT a literal (a record-returning call, a
@@ -98,7 +89,7 @@ pub(crate) fn emit_arg(
             Ok(())
         }
         ExprKind::Ref(Resolution::Local(local_id)) => {
-            emit_local_arg(fb, module, inputs, locals, *local_id, node.span, out)
+            emit_local_arg(locals, *local_id, node.span, out)
         }
         // A bare-variant reference (`Color::Green`) is its integer tag — one
         // `i64` word (P2.3), embedding into an effect op exactly like an `Int`.
@@ -109,7 +100,7 @@ pub(crate) fn emit_arg(
         ExprKind::FlatValue { words, .. } => {
             emit_flat_words(fb, module, inputs, locals, words, out)
         }
-        // A field projection (a mock-region read, or an L1 record-typed
+        // A field projection (a type attribute read, or an L1 record-typed
         // receiver) pushes its value word(s) straight onto the argument list.
         ExprKind::FieldAccess { .. } => {
             super::record_value::emit_field_values(fb, module, inputs, locals, id, out)
@@ -117,11 +108,6 @@ pub(crate) fn emit_arg(
         // A desugared frame-field / list-element read (LC3/LC4): its
         // pass-computed word(s) push straight onto the argument list.
         ExprKind::Load { .. } => emit_load_words(fb, module, inputs, locals, id, out),
-        // A transitional index-read off a mock-region list (E3/E4): its
-        // element value(s) push straight onto the argument list.
-        ExprKind::Index { .. } => {
-            super::list::emit_index_values(fb, module, inputs, locals, id, out)
-        }
         // An intrinsic-leaf / value-returning-user call in argument position
         // (FS4): `Floor::mmap(64)` as the base address, `address_at` / `load`
         // nested in another call, or a value-returning user fn. A leaf yields one
@@ -184,22 +170,14 @@ fn emit_variant_tag_arg(
     Ok(())
 }
 
-/// Push a `Ref`-to-local argument's value words onto `out`. A bare sibling
-/// reference to a mock-state field inside a mock op body (`count`, E3) reads
-/// through the region's global base-pointer handle; otherwise the local's bound
-/// value list (a `String`'s `(ptr, len)`, an `Int`'s one word) is pushed verbatim.
+/// Push a `Ref`-to-local argument's value words onto `out`: the local's bound
+/// value list (a `String`'s `(ptr, len)`, an `Int`'s one word), verbatim.
 fn emit_local_arg(
-    fb: &mut FunctionBuilder,
-    module: &mut ObjectModule,
-    inputs: &UnitMainBody<'_>,
     locals: &LocalSlots,
     local_id: LocalId,
     span: Span,
     out: &mut Vec<Value>,
 ) -> Result<(), CodegenError> {
-    if super::mock_state::try_emit_field_ref(fb, module, inputs, local_id, out) {
-        return Ok(());
-    }
     let values = locals
         .get(&local_id)
         .ok_or(CodegenError::Unsupported(span))?;

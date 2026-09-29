@@ -1,0 +1,25 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a copy of a list whose elements are records holding a list.
+//
+// Law:     a copy is deep (R15): each record element's list field gets a
+//          buffer of its own in the copy.
+// Position: the write is `rs[0].xs[0]`, a field of an element of the source.
+//
+// `copy[0].xs[0]` keeps 1: 1 + 41. A shallow copy would answer 50.
+
+mod Main
+
+record R { xs: List<Int, 2> }
+
+fn main() -> Int {
+  let mut rs: List<R, 2> = [R { xs: [1, 2] }];
+  let copy = rs;
+  rs[0].xs[0] with mut 9;
+  copy[0].xs[0] + 41
+}
+
+# capability
+
+runs: 42

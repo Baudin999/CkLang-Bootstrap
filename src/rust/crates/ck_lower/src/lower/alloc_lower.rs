@@ -22,8 +22,9 @@
 //!    walk runs the frame's defers, can land in a `trap`, and otherwise
 //!    propagates to the entry boundary's crash report.
 
-use ck_hir::{ExprId as HirExprId, ItemRef, LocalId, Resolution};
+use ck_hir::{ItemRef, LocalId, Resolution};
 use ck_span::Span;
+use ck_types::Ty;
 
 use crate::arena_cell;
 use crate::floor_ir::{ExprId, ExprKind, LetBinding, StmtKind};
@@ -49,18 +50,18 @@ impl Lowering<'_> {
 
     /// Desugar one arena allocation of `size` bytes (an already-lowered
     /// one-word size expression), returning the synthetic local bound to the
-    /// allocated block's base pointer. `hid` is the allocated construct's HIR
-    /// node — its checked type stamps the allocation (the arena-footprint
-    /// walk / layout law read it), exactly as before.
+    /// allocated block's base pointer. `ty` is the type of the value the block
+    /// holds — it stamps the allocation, which the arena-footprint walk prices
+    /// by it.
     pub(super) fn arena_alloc_local(
         &mut self,
-        hid: HirExprId,
+        ty: &Ty,
         size: crate::floor_ir::ExprId,
         span: Span,
     ) -> Result<LocalId, LowerError> {
         let Some(alloc_fn) = self.arena_facts.alloc_target() else {
             let alloc = self.builder.alloc(ExprKind::Alloc { size }, span);
-            self.record_type(alloc, hid);
+            self.builder.record_type(alloc, ty.clone());
             self.builder.record_alloc_factor(alloc, self.loop_factor);
             return Ok(self.bind_scalar(alloc, span));
         };
@@ -89,7 +90,7 @@ impl Lowering<'_> {
             },
             span,
         );
-        self.record_type(call, hid);
+        self.builder.record_type(call, ty.clone());
         // MA1.2: a site inside a loop runs up to `loop_factor` times — the
         // footprint walk prices it × the factor (plan.md §4's loop-sizing
         // rule; frame slots stay ×1 by construction).

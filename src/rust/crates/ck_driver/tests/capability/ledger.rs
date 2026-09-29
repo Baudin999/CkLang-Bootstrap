@@ -412,7 +412,51 @@
 // guards `an_unused_record_field_of_a_binder_type_is_known`,
 // `an_unused_record_field_of_a_positional_tuple_type_is_known` and
 // `an_unused_record_field_of_type_typeref_is_known` (runs 7). BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 630;
+//
+// A list works in every position, 2026-09-29: 630 -> 665 (`redesign_lists.md`
+// V1). A list's layout comes from its declared type, it reserves `size ×
+// stride`, its length is word 1 of its descriptor wherever it lives, a `with
+// mut` takes any place path rooted at a `let mut` binding or the actor
+// receiver, and every copy of a value holding a list is deep. Thirty-five
+// cells land, all WORKS.
+// Positions: `a_mut_list_bound_to_an_empty_literal_takes_its_first_append`;
+// a record field (`a_list_in_a_record_field_takes_an_append_in_place`,
+// `…_refuses_a_read_past_its_length`, `…_refuses_a_write_past_its_capacity`);
+// actor state (`a_list_in_actor_state_keeps_its_appends_across_messages`,
+// runs 132, `…_refuses_a_read_past_its_length`,
+// `…_refuses_a_write_past_its_capacity`); a payload
+// (`a_list_in_a_message_payload_is_read_and_appended`, runs 132,
+// `…_refuses_a_read_past_its_length`, `…_refuses_a_write_past_its_capacity`);
+// a call's result (`a_list_returned_from_a_call_is_indexed_in_place`,
+// `…_refuses_a_read_past_its_length`); nesting
+// (`a_nested_list_element_is_indexed_twice`, `…_takes_an_append`,
+// `…_refuses_a_read_past_its_length`, `…_refuses_a_write_past_its_capacity`,
+// `a_nested_list_store_evaluates_its_indices_then_its_value`); whole-list
+// stores (`a_whole_list_with_mut_into_a_field_copies_into_its_reservation`,
+// `a_whole_list_with_mut_into_an_element_copies_into_a_reservation`).
+// Ownership: `a_let_of_a_mut_list_is_a_copy`,
+// `a_list_read_out_of_a_record_field_is_a_copy`,
+// `a_record_built_from_a_list_owns_its_copy`, `a_brace_override_copies_its_list`,
+// `a_let_of_a_mut_nested_list_is_a_deep_copy`,
+// `a_list_of_list_bearing_records_is_a_deep_copy`,
+// `a_record_read_out_of_a_field_is_a_copy`, `a_with_update_copies_its_base_deep`,
+// `a_record_returned_by_value_owns_its_lists` (runs 81 before the copy).
+// The frame store: `a_let_mut_union_is_rewritten_in_its_own_frame`,
+// `a_let_mut_bool_is_rewritten_in_its_own_frame`,
+// `a_let_mut_string_is_rewritten_in_its_own_frame`,
+// `a_let_of_a_mut_union_is_a_copy`, `a_let_of_a_mut_tuple_is_a_copy`,
+// `a_let_mut_record_from_another_binding_owns_its_copy` (runs 81 before),
+// `a_let_mut_record_from_a_list_element_owns_its_copy`.
+// Four cells are renamed because their names stated a refusal that is gone:
+// `list_local_whole_value_rebind_copies_into_its_reservation`,
+// `record_list_element_store_writes_its_frame`,
+// `let_mut_list_local_from_a_call_copies_into_its_reservation` and
+// `record_nested_field_path_store_writes_in_place`. The test-body twins
+// `a_test_body_that_does_not_lower_*` moved to a run-time range, which ruling
+// R6 keeps refused. `list_element_store_into_a_plain_let_refuses` refuses at
+// `typecheck: E0746` now, the root of its place path (R16). See
+// `BROKEN_CELL_COUNT` for the six that closed.
+pub(crate) const CELL_COUNT: usize = 665;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**
@@ -515,7 +559,21 @@ pub(crate) const CELL_COUNT: usize = 630;
 // WORKS-AS-REFUSAL at `typecheck: E0301, E0301, E0301`. Its body sibling
 // `let_annotation_names_an_undeclared_type` stays BROKEN: the walk does not
 // read `fn` bodies yet.
-pub(crate) const BROKEN_CELL_COUNT: usize = 68;
+//
+// A list works in every position, 2026-09-29: 68 -> 62 (`redesign_lists.md`
+// V1). Six BROKEN cells are WORKS: `list_index_into_an_empty_literal` (runs
+// 101, was `lower: ListLayout`), `list_as_record_field` (runs 42, was
+// `codegen: Unsupported`), `named_tuple_let_mut_binding` (runs 42, was
+// `lower: RecordLayout`), and three renamed ones,
+// `list_local_whole_value_rebind_copies_into_its_reservation` (was
+// `lower: WithMutTarget`),
+// `let_mut_list_local_from_a_call_copies_into_its_reservation` (was
+// `lower: ListLayout`) and `record_nested_field_path_store_writes_in_place`
+// (was `lower: WithMutTarget`). The OPEN
+// `record_list_element_store_writes_its_frame` is WORKS too. `list_fn_index_of`
+// stays BROKEN at `lower: PayloadLayout` (was `MutLocalShape`: a `let mut
+// Option<T>` now asks for a frame the generic union has none of, V2).
+pub(crate) const BROKEN_CELL_COUNT: usize = 62;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's
 /// migration debt. **Target 0; may only go DOWN.**

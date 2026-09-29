@@ -109,6 +109,7 @@ fn resolve_newtype_rep(
             name: interner.field_data(fid).name,
             offset: cursor,
             repr,
+            ty: Some(component_ty.clone()),
         });
         cursor += width;
     }
@@ -146,6 +147,7 @@ pub(crate) fn resolve_record(
             name: interner.field_data(fid).name,
             offset: cursor,
             repr,
+            ty: Some(field_ty.clone()),
         });
         cursor += width;
     }
@@ -207,6 +209,7 @@ fn field_repr(
                 name: ck_hir::Symbol(0),
                 offset: cursor,
                 repr,
+                ty: Some((*comp).clone()),
             });
             cursor += width;
         }

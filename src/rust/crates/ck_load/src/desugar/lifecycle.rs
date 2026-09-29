@@ -733,7 +733,7 @@ fn emit_start_body(
     marks: &mut Marks,
 ) {
     let registered = !concurrencies.is_empty();
-    out.push_str("  let c = ");
+    out.push_str("  let mut c = ");
     let lit_start = out.len();
     out.push_str(&record_literal(name, "sup", bindings));
     marks.seats.push(RegionSeat {

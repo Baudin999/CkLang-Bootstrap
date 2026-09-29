@@ -1,0 +1,26 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: an append into an element of a `let mut` list of lists.
+//
+// Law:     `with mut` takes any place path. `xss[1]` is a place inside the
+//          outer list's reservation, and the inner list's length is word 1
+//          of its descriptor there (ruling R2). Each inner list owns a
+//          reservation of its element type's size, 2, even though its literal
+//          `[3]` wrote one element (ruling R1).
+// Position: the store target is `xss[1][1]`, an index step off an index step.
+//
+// 42 needs the append in slot 1 and the grown length: with the inner length
+// left at 1 the read of `xss[1][1]` raises, exit 101.
+
+mod Main
+
+fn main() -> Int {
+  let mut xss: List<List<Int, 2>, 2> = [[1], [3]];
+  xss[1][1] with mut 39;
+  xss[1][1] + xss[1][0]
+}
+
+# capability
+
+runs: 42

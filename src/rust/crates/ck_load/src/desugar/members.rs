@@ -15,17 +15,14 @@ use ck_syntax::SyntaxNode;
 
 use super::{FnParts, Marks, TouchCx};
 
-/// Write one generated fn's RECEIVER parameter (`c: Foo`) — the `c` an
-/// author's own code reads its state through, in every body the §2a rewrite
-/// produces (`spawn`, each `receive`, each `Ops` method, `despawn`).
-///
-/// It carried a span MARK until owner ruling #47: the caller's receiver was
-/// what a stateful provider operation reached the Supervisor through, so the
-/// lowering had to know which local it was. The Supervisor is placed now, the
-/// forwarder takes no caller context, and the mark channel died with its one
-/// consumer — the parameter is just a parameter again.
-pub(super) fn receiver_param(out: &mut String, _marks: &mut Marks, ty: &str) {
-    let _ = write!(out, "c: {ty}");
+/// Write one generated fn's RECEIVER parameter (`c: Foo`), the `c` an author's
+/// own code reads and writes its state through, and mark its binder: the one
+/// parameter the checker admits as a `with mut` root (ruling R16).
+pub(super) fn receiver_param(out: &mut String, marks: &mut Marks, ty: &str) {
+    let start = out.len();
+    out.push('c');
+    marks.receivers.push((start, out.len()));
+    let _ = write!(out, ": {ty}");
 }
 
 /// The user spawn → `impl ActorSpawn<Foo>` (an empty one is generated for a

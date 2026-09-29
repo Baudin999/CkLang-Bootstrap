@@ -1,18 +1,19 @@
 # page: /Main.ck
 
-// STATUS: BROKEN — the pass plans the projection and hands the backend a Floor IR
-//         shape it has no emission for.
+// STATUS: WORKS
 // CELL: a LIST as a RECORD FIELD, indexed through the projection.
 //
 // Law:     a record field stores its value INLINE at the field's offset
-//          (records_02's nesting law); a list is LC4's buffer word.
-// Position: the FIELD holds a list, and the index-read chains off the
+//          (records_02's nesting law), so a list field is its two descriptor
+//          words; any expression of list type reads through the one guarded
+//          element read (`redesign_lists.md` V1).
+// Position: the field holds a list, and the index read chains off the
 //          projection (`g.xs[2]`).
 //
-// This one gets FURTHER than `record_as_list_element`: the pass plans it and
-// hands codegen a Floor IR shape the backend has no emission for. It is the
-// matrix's only codegen-stage cell today — the reason the outcome grammar
-// separates `lower:` from `codegen:` rather than collapsing both to "fails".
+// Before V1 the index read recognized only a local or a literal receiver, and
+// this one reached codegen as the transitional `Index` node, which had no
+// emission for it (`codegen: Unsupported`). The node is deleted; the read
+// goes through the field's place.
 
 mod Main
 
@@ -25,4 +26,4 @@ fn main() -> Int {
 
 # capability
 
-codegen: Unsupported
+runs: 42

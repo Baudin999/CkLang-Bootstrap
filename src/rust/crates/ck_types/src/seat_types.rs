@@ -20,7 +20,7 @@
 //! driver resolves them through the ordinary [`crate::lift_type_ref`] law. An
 //! empty table is every ordinary body, byte-identical to the unseated path.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 use ck_span::Span;
@@ -45,6 +45,9 @@ use crate::Ty;
 #[derive(Debug, Default, Clone)]
 pub struct SeatTypes {
     map: BTreeMap<Span, Ty>,
+    /// The generated actor receiver binders (`c` in `c: Foo`), the one kind
+    /// of parameter a `with mut` path may be rooted at.
+    receivers: BTreeSet<Span>,
 }
 
 impl SeatTypes {
@@ -80,6 +83,17 @@ impl SeatTypes {
             .iter()
             .find(|(k, _)| k.file == span.file && k.end == span.end)
             .map(|(_, ty)| ty)
+    }
+
+    /// Record that the parameter binder at `span` is an actor receiver.
+    pub fn insert_receiver(&mut self, span: Span) {
+        self.receivers.insert(span);
+    }
+
+    /// Whether the parameter binder at `span` is an actor receiver.
+    #[must_use]
+    pub fn is_receiver(&self, span: Span) -> bool {
+        self.receivers.contains(&span)
     }
 
     /// Whether the table holds no seats.

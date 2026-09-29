@@ -1,0 +1,23 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a read past the length of a list in a record field.
+//
+// Law:     capacity is not length (owner ruling, 2026-09-29). The field's
+//          type bounds it at 4, its literal wrote 2, and `g.xs[2]` names a
+//          slot nobody wrote, so the read guard raises
+//          `IndexBound::ReadPastLength`.
+// Position: the receiver is a field projection, not a local.
+
+mod Main
+
+record G { xs: List<Int, 4> }
+
+fn main() -> Int {
+  let g = G { xs: [1, 2]::List<Int, 4> };
+  g.xs[2]
+}
+
+# capability
+
+runs: 101

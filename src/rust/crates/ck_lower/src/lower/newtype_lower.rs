@@ -91,7 +91,7 @@ impl Lowering<'_> {
             self.record_type(value, hid);
             return Ok(value);
         };
-        let value = self.lower_expr(receiver)?;
+        let value = self.lower_view(receiver)?;
         // Frame integrity: the flat receiver must carry exactly the rep's words
         // (TY4c already typed the read; a mismatch here is a defensive honest
         // error, never a partially-populated frame).

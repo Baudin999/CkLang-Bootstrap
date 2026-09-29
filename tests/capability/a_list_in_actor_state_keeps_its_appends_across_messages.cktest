@@ -1,0 +1,65 @@
+# page: /Keeper.ck
+
+mod Keeper
+
+record Put { n: Int }
+
+actor Keeper {
+  let mut xs: List<Int, 4> = [];
+  let mut count: Int = 0;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Put>(m: Put) -> Unit {
+    xs[count] with mut m.n;
+    count with mut count + 1;
+    settle(count);
+  }
+
+  fn settle(n: Int) -> Unit {
+    match n == 2 {
+      true  -> { check(); }
+      false -> { idle(); }
+    }
+  }
+
+  fn idle() -> Unit {}
+
+  // Divides by zero exactly when both appends are there.
+  fn check() -> Unit {
+    let d = 1 / ((xs[0] + xs[1]) - 42);
+    stop();
+  }
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a list in ACTOR STATE, appended by one message and read by the next.
+//
+// Law:     actor state is a field of the actor's record (`plan_actor_state.md`
+//          §2a), so a state list is a list in a record field, and its length
+//          lives in the descriptor there (ruling R2). Nothing about it rides
+//          a register that a handler's return would drop.
+// Position: two `Put` messages; the second reads what the first appended.
+//
+// WHY `runs: 132`. 132 is the SIGFPE of an integer division by zero. The
+// divisor is `xs[0] + xs[1] - 42`, and it is zero only if the first message's
+// 40 and the second's 2 are both in the list when the second message runs. A
+// lost length makes `xs[0]` or `xs[1]` raise (exit 101); a lost element makes
+// the divisor non-zero, the handler stops the actor, and the program exits 0.
+// With the divisor written `- 43` the program was measured at `runs: 0`.
+
+mod Main
+
+actor Main {
+  fn spawn() -> Unit {
+    let k: ActorRef<Keeper::Keeper> = Actor::start::<Keeper::Keeper>();
+    k.send(Keeper::Put { n: 40 });
+    k.send(Keeper::Put { n: 2 });
+  }
+}
+
+# capability
+
+runs: 132

@@ -19,9 +19,7 @@ use ck_types::TypeckResults;
 
 use ck_lower::floor_ir::{self, ConstVal, ScalarBinOp, Terminator};
 use ck_lower::layout::ValueRepr;
-use ck_lower::{
-    ListMethods, LowerError, PayloadSlot, VariantFacts, VariantLayout, lower_body, lower_body_with,
-};
+use ck_lower::{LowerError, PayloadSlot, VariantFacts, VariantLayout, lower_body, lower_body_with};
 
 fn span(start: u32, end: u32) -> Span {
     Span::new(FileId(0), BytePos(start), BytePos(end))
@@ -148,7 +146,6 @@ fn payload_match_lowers_to_tag_compare_and_slot_binder_load() {
         &hir,
         &TypeckResults::default(),
         src,
-        ListMethods::default(),
         &[],
         &facts,
         (None, None),
@@ -215,7 +212,6 @@ fn payload_ctor_lowers_to_a_tagged_record_frame() {
         &hir,
         &TypeckResults::default(),
         src,
-        ListMethods::default(),
         &[],
         &facts,
         (None, None),
@@ -268,7 +264,6 @@ fn inexpressible_mixed_union_ctor_is_an_honest_lower_error() {
         &hir,
         &TypeckResults::default(),
         src,
-        ListMethods::default(),
         &[],
         &facts,
         (None, None),
@@ -343,7 +338,6 @@ fn union_arg_crosses_a_user_call_by_value() {
         &hir,
         &types,
         "{ f(Maybe::Some(1)) }",
-        ListMethods::default(),
         &[],
         &maybe_facts(None),
         (None, None),
@@ -394,7 +388,6 @@ fn union_return_crosses_by_value_no_arena_copy() {
         &hir,
         &types,
         "{ Maybe::Some(42) }",
-        ListMethods::default(),
         &[],
         &maybe_facts(None),
         (None, None),
@@ -461,7 +454,6 @@ fn union_op_argument_stays_an_honest_error() {
         &hir,
         &types,
         "{ o(Maybe::Some(1)) }",
-        ListMethods::default(),
         &[],
         &maybe_facts(None),
         (None, None),

@@ -1,0 +1,29 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a record built from an immutable list, then a write through the
+//       record's field.
+//
+// Law:     a list stored into memory owns its buffer (rulings R3 and R15).
+//          The immutable `ys` is a span nobody may write; the field of the
+//          `let mut` record is written below, so the construction copies `ys`
+//          into a reservation of the field's type.
+// Position: the list crosses into the record at its construction.
+//
+// `ys` keeps 1 and 2 after `g.xs[0]` became 40: 1 + 2 + 39. A shared buffer
+// answers 81 and changes an immutable binding.
+
+mod Main
+
+record G { xs: List<Int, 4> }
+
+fn main() -> Int {
+  let ys: List<Int, 4> = [1, 2];
+  let mut g = G { xs: ys };
+  g.xs[0] with mut 40;
+  (ys[0] + ys[1]) + 39
+}
+
+# capability
+
+runs: 42

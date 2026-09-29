@@ -19,11 +19,12 @@
 //!
 //! **Record-like positions** are deterministic HIR shapes: a headed record
 //! literal, a `with`-override whose value is the headless brace, and a
-//! reference to a record-bound local (`record_locals`). A record anywhere else
-//! (a list element, a mock `.append` argument) stays the transitional
-//! [`ExprKind::Record`] node for the LC4/mock codegen tier; a `FieldAccess` off
-//! anything else stays transitional likewise. What is record-like but cannot be
-//! planned is an honest [`LowerError`], never a guess.
+//! reference to a record-bound local (`record_locals`). A record list
+//! element is written by the list tier under its declared row (`list_lower`);
+//! a `FieldAccess` off anything that is no record stays a `FieldAccess` node
+//! (a type attribute read, `u64.size`, which the driver folds). What is
+//! record-like but cannot be planned is an honest [`LowerError`], never a
+//! guess.
 
 use std::sync::Arc;
 
@@ -104,7 +105,7 @@ impl Lowering<'_> {
             // the record — the LC5 ABI scope-out, an honest error.
             self.reject_payload_value(field.value)?;
             let value_span = self.hir.expr(field.value).span;
-            lowered.push((field.name, self.lower_expr(field.value)?, value_span));
+            lowered.push((field.name, self.lower_stored(field.value)?, value_span));
         }
         let layout = self.plan_lowered_fields(&lowered)?;
         let base = self.ctor_base(hid, span, layout.size);
@@ -130,18 +131,15 @@ impl Lowering<'_> {
         let span = self.hir.expr(hid).span;
         let (src, layout) = self.lower_record_like(base)?;
         let dst = self.bind_frame_base(hid, layout.size, span);
-        for slot in &layout.fields {
-            let addr = self.local_ref(src, span);
-            let load = self.builder.alloc(
-                ExprKind::Load {
-                    addr,
-                    offset: slot.offset,
-                    repr: slot.repr.clone(),
-                },
-                span,
-            );
-            self.push_store(dst, slot.offset, load, span);
-        }
+        // The base is copied deep (R15): a list field of the new record owns
+        // a buffer of its own, so writing it leaves the base alone.
+        let ty = self.checked_ty(hid, span)?;
+        let at = |base| super::place::Place {
+            base,
+            offset: 0,
+            ty: ty.clone(),
+        };
+        self.copy_frame((&at(src), &layout), (&at(dst), &layout), span)?;
         let overrides = headless_brace(self.hir, value).unwrap_or_default();
         for field in overrides {
             self.lower_override(dst, &layout, field)?;
@@ -164,7 +162,7 @@ impl Lowering<'_> {
         // copied record — the LC5 ABI scope-out, an honest error.
         self.reject_payload_value(field.value)?;
         let value_span = self.hir.expr(field.value).span;
-        let value = self.lower_expr(field.value)?;
+        let value = self.lower_stored(field.value)?;
         let Some(slot) = layout.field(field.name).cloned() else {
             return Err(LowerError::UnknownField(field.name_span));
         };
@@ -179,9 +177,9 @@ impl Lowering<'_> {
     }
 
     /// Lower a `receiver.field` projection: off a record-like receiver it
-    /// desugars to a [`ExprKind::Load`] ([`Self::lower_record_field`]); any
-    /// other receiver (the mock-state region reads) keeps the transitional
-    /// `FieldAccess` node for the codegen-owned tier.
+    /// desugars to a [`ExprKind::Load`] ([`Self::lower_record_field`]); the
+    /// only other receiver is a driver-folded type attribute read
+    /// (`u64.size`), which keeps the `FieldAccess` node.
     ///
     /// An indexed list element `xs[i].field` needs no arm of its own: a record
     /// element's read IS its strided address (`list_lower`), so the receiver is
@@ -205,6 +203,18 @@ impl Lowering<'_> {
             && let Some(val) = self.const_facts.get_field(cid, field_name).cloned()
         {
             return Ok(self.lower_const_val(hid, &val, self.hir.expr(hid).span));
+        }
+        // A list, record, union or tuple read whole out of a field of memory
+        // is a copy of its own (rulings R3 and R15), so a later write to the
+        // field does not show through the value read here.
+        if self
+            .types
+            .types
+            .get(&hid)
+            .is_some_and(|ty| self.owns_frame_or_list(ty))
+            && let Some(place) = self.place_of(hid)?
+        {
+            return self.read_place(hid, &place);
         }
         if self.hir_record_like(receiver) {
             return self.lower_record_field(hid, receiver, field_name);
@@ -354,7 +364,7 @@ impl Lowering<'_> {
         span: Span,
     ) -> Result<(), LowerError> {
         if self.hir_record_like(value) {
-            let (base, layout) = self.lower_record_like(value)?;
+            let (base, layout) = self.bound_frame(value, span)?;
             let base_ref = self.local_ref(base, span);
             self.record_type(base_ref, value);
             self.push_stmt(
@@ -368,9 +378,19 @@ impl Lowering<'_> {
             self.local_words.insert(local, 1);
             return Ok(());
         }
-        // A `let`-bound list literal (LC4, the list twin of a record local).
+        // A list literal bound by `let` is built in the slot's type: its
+        // element type, and its bound where the slot writes one.
         if matches!(self.hir.expr(value).kind, hir::ExprKind::List { .. }) {
-            return self.lower_let_list_binder(local, value, span);
+            let layout = self.slot_list_layout(local, value)?;
+            let list = self.lower_list_literal(value, &layout)?;
+            self.push_stmt(
+                StmtKind::Let {
+                    binding: LetBinding::Simple(Some(local)),
+                    value: list,
+                },
+                span,
+            );
+            return Ok(());
         }
         let value = self.lower_expr(value)?;
         // The `let` slot is the second coercion surface (§1.3/§1.5): the ONE
@@ -490,6 +510,7 @@ impl Lowering<'_> {
                 name,
                 offset: cursor,
                 repr,
+                ty: self.builder.type_of(value).cloned(),
             });
             cursor += width;
         }

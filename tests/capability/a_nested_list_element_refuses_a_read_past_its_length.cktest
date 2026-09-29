@@ -1,0 +1,21 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a read past the length of an inner list.
+//
+// Law:     capacity is not length (owner ruling, 2026-09-29). The inner list
+//          `[42]` has capacity 2 and length 1, so `xss[1][1]` raises
+//          `IndexBound::ReadPastLength`, exit 101. The outer read `xss[1]`
+//          is inside its own length and passes.
+// Position: the refused read is the inner one of two.
+
+mod Main
+
+fn main() -> Int {
+  let xss: List<List<Int, 2>, 2> = [[1, 2], [42]];
+  xss[1][1]
+}
+
+# capability
+
+runs: 101

@@ -8,11 +8,11 @@
 # The inventory may only SHRINK — scope and reasoning are in the gate's
 # module docs.
 #
-# TOTALS  apps: 10  components: 22
+# TOTALS  apps: 5  components: 15
 #
 # BY REASON
 #     14  un-instantiated generic parameter
-#      8  unresolved type
+#      1  unresolved type
 
 corpus_test_run/generic_cross_module
   fn identity  call.0.0: ? — un-instantiated generic parameter
@@ -32,25 +32,8 @@ corpus_test_run/generic_thread
   fn wrap  call.0.0: ? — un-instantiated generic parameter
   fn wrap  call.1.0: ? — un-instantiated generic parameter
 
-corpus_test_run/greeter
-  test fn greet_uses_the_name  call.13.0: _ — unresolved type
-
-corpus_test_run/greeter_two_tests
-  test fn greet_uses_the_name  call.13.0: _ — unresolved type
-  test fn greet_uses_the_name2  call.14.0: _ — unresolved type
-
 corpus_test_run/mock_dispatch
   test fn ping_dispatches  call.1.0: _ — unresolved type
-
-corpus_test_run/mock_mutate
-  test fn appends_twice  call.1.0: _ — unresolved type
-
-corpus_test_run/mock_state
-  test fn reads_mock_state  call.1.0: _ — unresolved type
-
-corpus_test_run/mock_two_tests
-  test fn stores_one  call.1.0: _ — unresolved type
-  test fn stores_two  call.2.0: _ — unresolved type
 
 corpus_test_run/turbofish_two_surface
   fn id  call.0.0: ? — un-instantiated generic parameter

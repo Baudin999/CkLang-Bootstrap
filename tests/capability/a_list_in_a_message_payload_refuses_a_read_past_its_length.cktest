@@ -1,0 +1,37 @@
+# page: /Sink.ck
+
+mod Sink
+
+record Batch { xs: List<Int, 4> }
+
+actor Sink {
+  fn spawn() -> Unit {}
+
+  fn receive<Batch>(m: Batch) -> Unit {
+    let d = m.xs[2];
+    stop();
+  }
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a read past the length of a list in a message payload.
+//
+// Law:     capacity is not length (owner ruling, 2026-09-29). The payload's
+//          list has capacity 4 and length 2, so `m.xs[2]` raises
+//          `IndexBound::ReadPastLength` in the receiver, exit 101.
+// Position: the receiver is a field of the handler's message parameter.
+
+mod Main
+
+actor Main {
+  fn spawn() -> Unit {
+    let k: ActorRef<Sink::Sink> = Actor::start::<Sink::Sink>();
+    k.send(Sink::Batch { xs: [40, 2]::List<Int, 4> });
+  }
+}
+
+# capability
+
+runs: 101

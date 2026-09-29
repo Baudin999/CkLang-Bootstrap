@@ -115,8 +115,8 @@ head conforms.
 The walls that actually remain are the ones §1 used to say nothing ever reached:
 the Option payload layout (`lower: PayloadLayout` — `at`, `head`, `last`), the
 cons match pattern (`reverse`, `map`, `filter`, `zip`, behind the pattern tail
-of item 4 in §6), and the `let mut` local shape (`lower: MutLocalShape` — `find`,
-`index_of`; `reduce` stops before it, item 5). None of the three is list-shaped.
+of item 4 in §6), and the `Option<T>` accumulator (`lower: PayloadLayout` —
+`index_of`; `find` and `reduce` stop before it at `lower: Lambda`, item 5). None of the three is list-shaped.
 
 ## 2 · `rec<n>` does not parse — E0121
 
@@ -227,8 +227,11 @@ and **none of it is list-shaped any more**:
   (R14, `redesign_lists.md`), so a recursion takes a bound-free parameter;
   handing the tail back to a `List<T, n>` parameter is E0702 and correct
   (`list_rest_binder_narrows_the_bound`).
-- **5. the `let mut` local shape lowers** (`lower: MutLocalShape`) — `find`,
-  `index_of`, `reduce`. `reduce` and the five folds written as one call to it
+- **5. a `let mut` `Option<T>` accumulator lowers** (`lower: PayloadLayout`,
+  measured 2026-09-29) — `index_of`, and `find` once its lambda lowers. Every
+  `let mut` value binds a frame of its own since `redesign_lists.md` V1; a
+  generic union has no frame to bind until layouts are keyed by instantiation
+  (V2). `reduce` and the five folds written as one call to it
   (`sum`, `max`, `min`, `all`, `any`) stop earlier today,
   `monomorphize: UnsubstitutedVar`: `reduce<Acc>`'s accumulator is the method's
   own binder, and no argument pins it yet (R11).
@@ -236,10 +239,11 @@ and **none of it is list-shaped any more**:
   `all`, `any`, `reduce`, `find`. The callee is known at the call site, so it
   becomes a direct call.
 - **7. an empty reservation** — not a wall, a cost. The slot write exists,
-  `out[i] with mut v` (`list_element_store_at_the_length_appends`), but
-  `let mut out: List<Int, n> = []` does not lower
-  (`list_index_into_an_empty_literal`), so the four element-placing producers
-  recurse where one reservation and n stores is the right shape.
+  `out[i] with mut v` (`list_element_store_at_the_length_appends`), and since
+  `redesign_lists.md` V1 `let mut out: List<Int, 4> = []` lowers and reserves
+  its bound (`a_mut_list_bound_to_an_empty_literal_takes_its_first_append`).
+  The four element-placing producers still recurse where one reservation and n
+  stores is the right shape; rewriting them is V2's.
 
 Item 6 previously read "**LC8 closure conversion**". **That was wrong**, and it
 is corrected rather than quietly edited because the error had a direction: it

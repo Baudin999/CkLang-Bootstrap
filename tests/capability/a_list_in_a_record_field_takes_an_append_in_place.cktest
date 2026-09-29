@@ -1,0 +1,28 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a list in a RECORD FIELD, appended through the field path.
+//
+// Law:     `with mut` takes any place path (`redesign_lists.md` V1), and a
+//          list's length is word 1 of its descriptor, stored where the list
+//          lives (ruling R2). For a field, that is inside the record's frame.
+// Position: the store target is `g.xs[2]`, an index step off a field step.
+//
+// The literal `[1, 2]` has length 2, so `g.xs[2]` is an append. `g.xs[2]`
+// reads back 40 only if the store landed and the grown length was written
+// into the field's descriptor. A length kept anywhere else would leave the
+// field at 2 and the read would raise, exit 101.
+
+mod Main
+
+record G { xs: List<Int, 4> }
+
+fn main() -> Int {
+  let mut g = G { xs: [1, 2]::List<Int, 4> };
+  g.xs[2] with mut 40;
+  g.xs[2] + g.xs[1]
+}
+
+# capability
+
+runs: 42

@@ -425,7 +425,6 @@ fn lower_provider_fn<'a>(
         &hir,
         &types,
         &f.src,
-        ck_lower::ListMethods::default(),
         &[],
         &variant_facts,
         record_layouts,

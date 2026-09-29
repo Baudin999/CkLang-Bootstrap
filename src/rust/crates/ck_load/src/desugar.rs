@@ -91,6 +91,9 @@ pub struct DesugaredModule {
     /// placeholder the lowering rewrites to the ABI byte width of the type at
     /// `type_ref` — the slot sizing surface text cannot spell.
     pub width_seats: Vec<WidthSeat>,
+    /// Generated actor RECEIVER binders (`c` in `c: Foo`), the one kind of
+    /// parameter the checker admits as a `with mut` root (ruling R16).
+    pub receivers: Vec<(usize, usize)>,
     /// One entry per `receive` slot of every actor this page expanded, in
     /// generation order — the mailbox the expansion reserved for it. The
     /// driver's arena sizing reads the SAME `concurrency` the emitted text was
@@ -229,6 +232,7 @@ pub fn desugar_actors(
         releases: marks.releases,
         type_seats: marks.type_seats,
         width_seats: marks.width_seats,
+        receivers: marks.receivers,
         mailboxes: marks.mailboxes,
         expansions: marks.expansions,
         send_sites: marks.send_sites,
@@ -246,6 +250,7 @@ pub(crate) struct Marks {
     pub(crate) releases: Vec<ReleaseSeat>,
     pub(crate) type_seats: Vec<TypeSeat>,
     pub(crate) width_seats: Vec<WidthSeat>,
+    pub(crate) receivers: Vec<(usize, usize)>,
     pub(crate) mailboxes: Vec<MailboxSpec>,
     pub(crate) expansions: Expansions,
     pub(crate) send_sites: Vec<SendSite>,

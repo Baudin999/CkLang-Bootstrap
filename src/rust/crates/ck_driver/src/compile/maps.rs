@@ -351,6 +351,7 @@ fn union_frame(size: u32) -> RecordLayout {
             name: Symbol(0),
             offset: k * WORD_BYTES,
             repr: ValueRepr::Int,
+            ty: None,
         })
         .collect();
     RecordLayout {

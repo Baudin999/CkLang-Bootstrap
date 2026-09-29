@@ -42,7 +42,7 @@ use ck_lower::layout::{ClifRepr, RecordLayouts, ValueRepr};
 
 use super::{
     AssertOps, CodegenError, EmittedFrames, IntrinsicReshape, IntrinsicTargets, LocalSlots,
-    MemTypes, MockStateCx, OpDispatch, ReturnMode, UnitMainBody, VariantTags,
+    MemTypes, OpDispatch, ReturnMode, UnitMainBody, VariantTags,
 };
 
 /// The six compile-time resolution maps every user-fn body lowers through — the
@@ -266,7 +266,6 @@ pub(super) fn emit_user_fns(
     pointer: Type,
     user_fns: &[UserFn<'_>],
     maps: BodyMaps<'_>,
-    op_cx: &HashMap<FnId, MockStateCx>,
     alloc: Option<FnId>,
 ) -> Result<(HashMap<FnId, FuncId>, EmittedFrames), CodegenError> {
     // A fn reachable through more than one discovery source — e.g. `Arena::alloc`
@@ -291,14 +290,9 @@ pub(super) fn emit_user_fns(
         })?),
         None => None,
     };
-    let empty = MockStateCx::default();
     let mut frames = EmittedFrames::new();
     for uf in &unique {
-        // A mock op fn (E3) reads its effect's state fields as bare siblings, so
-        // its body lowers with that effect's field access cx; any other user fn
-        // touches no mock state (the empty default).
-        let cx = op_cx.get(&uf.fn_id).unwrap_or(&empty);
-        let frame = emit_user_fn_body(module, pointer, uf, &ids, maps, (cx, alloc_target))?;
+        let frame = emit_user_fn_body(module, pointer, uf, &ids, maps, alloc_target)?;
         frames.insert(uf.fn_id, frame);
     }
     Ok((ids, frames))
@@ -320,9 +314,8 @@ fn emit_user_fn_body(
     uf: &UserFn<'_>,
     user_fns: &HashMap<FnId, FuncId>,
     maps: BodyMaps<'_>,
-    cx: (&MockStateCx, Option<FuncId>),
+    alloc_target: Option<FuncId>,
 ) -> Result<u32, CodegenError> {
-    let (mock, alloc_target) = cx;
     let (intrinsics, dispatch, asserts, variants, mem_types, reshape, ticks) = maps;
     let sig = user_fn_signature(module, pointer, uf);
     let func_id = user_fns[&uf.fn_id];
@@ -348,7 +341,6 @@ fn emit_user_fn_body(
             active_fn: Some(uf.fn_id), // per-stamp width key; falls back to `(span, None)`
             reshape,
             pointer,
-            mock,
             ticks,
             // A user fn never checks the boundary — its CALLER checks the
             // cell after the call (LC10's error-return transform).

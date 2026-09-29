@@ -269,7 +269,16 @@ pub(crate) const MAX_FILE_LOC: usize = 862;
 /// `lower/error.rs` to 544, so its long `Display` renderings moved to
 /// `lower/error/render.rs`. `lower.rs` is 474 now; the worst file is
 /// `lower/mut_lower.rs` at 539.
-pub(crate) const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 594), ("ck_lower", 539)];
+///
+/// A list works in every position (2026-09-29, `redesign_lists.md` V1): both
+/// ratchet DOWN. `ck_codegen` 594 -> 574: its list tier (`list.rs`,
+/// `mock_layout.rs`) and its dead mock-state tier (`mock_state.rs`) are
+/// deleted, so the worst file is now `user_fn.rs` at 574. `ck_lower` 539 ->
+/// 531: the `let mut` list's register key left `mut_lower.rs` (539) for the
+/// frame store (`mut_frame.rs`), the list tier split one act per file
+/// (`list_copy.rs`, `place.rs`) and the one value copy is `frame_copy.rs`;
+/// the worst file is `record_lower.rs` at 531.
+pub(crate) const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 574), ("ck_lower", 531)];
 
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.
@@ -466,8 +475,18 @@ pub(crate) const R4_ALLOWLIST: &[(&str, &str, &str)] = &[
 /// holds at 9964, `desugar` 5232 -> 5228. The loader reads whether the entry
 /// answers `Int` (`loader/entry.rs`, +4) and the entry site emits the shell's
 /// tail; one `boot.rs` test helper that only threaded arguments is folded.
+///
+/// A `with mut` root is a writable binding (2026-09-29, ruling R16 in
+/// `redesign_lists.md`) — a RAISE, `ck_load/src` 9964 -> 9971 (+7), while
+/// `desugar` shrinks 5228 -> 5225. The checker refuses a place path rooted at a
+/// plain `let` or a parameter (E0746), and the one parameter that stays
+/// writable, the actor receiver, is known only to the expansion that writes
+/// it: `members::receiver_param` marks the binder (-3, its doc shortened),
+/// `desugar.rs` carries the marks (+5) and `loader.rs` hands them to the
+/// checker (+5). Not payable by deletion here: nothing in the loader carried a
+/// receiver before, and no other channel names a parameter.
 pub(crate) const TOTAL_LOC_RATCHETS: &[(&str, usize)] =
-    &[("ck_load/src", 9964), ("ck_load/src/desugar", 5228)];
+    &[("ck_load/src", 9971), ("ck_load/src/desugar", 5225)];
 
 #[test]
 fn r11_every_directory_total_equals_its_ratchet() {
