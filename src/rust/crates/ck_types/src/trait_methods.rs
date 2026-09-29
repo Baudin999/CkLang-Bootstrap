@@ -92,6 +92,10 @@ pub struct TraitMethodSig {
     /// method (which never matches a `r.f(…)` call, so the fallback is never the
     /// label of a real diagnostic).
     pub recv_param_span: Span,
+    /// The method's own `<…>` type binders (`Acc` in `reduce<Acc>`), whose
+    /// variables its params and return name beside the trait's. A call's
+    /// operands pin them (R11); one they do not reach is E0706 at the call.
+    pub own_binders: Vec<GenericParam>,
 }
 
 /// The project-global trait-method cache: the method-signature list of every
@@ -201,11 +205,10 @@ pub fn build_trait_methods<'a>(
                     .filter_map(|m| {
                         lift_method(
                             m,
-                            page.src,
-                            scope,
+                            (page.src, scope),
                             interner,
-                            generics,
-                            &type_param_vars,
+                            (generics, &type_param_vars),
+                            &mut next_var,
                             &mut diagnostics,
                         )
                     })
@@ -221,10 +224,12 @@ pub fn build_trait_methods<'a>(
 
 /// Lift one trait-method `FnDecl` (a `TraitMethod` node projected as a
 /// [`ck_syntax::FnDecl`]) into a [`TraitMethodSig`]. Parameter and return types
-/// lift against `generics` — the one-entry map binding the trait's primary type
-/// parameter — so a `-> T` (or a `t: T` receiver) lifts to its [`Ty::Var`]; any
-/// other type-parameter name falls through to `Unknown` (see the module note).
-/// A method missing its name token is skipped — the parser already recovered it.
+/// lift against `generics` — the trait's type parameters — and the method's own
+/// `<…>` type binders (`reduce<Acc>`), each drawn from `next_var`, so a `-> T`
+/// or an `init: Acc` lifts to its [`Ty::Var`]. The trait's are bound by the
+/// selected impl, the method's own by the call's operands (R11,
+/// `method_call::build_candidate`). A method missing its name token is skipped
+/// — the parser already recovered it.
 ///
 /// Under data-last binding the receiver is the **last** parameter, so its span
 /// (for the E0702 secondary) is `params.last()`'s. The declaration-time
@@ -232,13 +237,22 @@ pub fn build_trait_methods<'a>(
 /// not in final position pushes a diagnostic onto `diagnostics`.
 fn lift_method(
     method: ck_syntax::FnDecl<'_>,
-    src: &str,
-    scope: &ck_hir::ModuleScope,
+    (src, scope): (&str, &ck_hir::ModuleScope),
     interner: &mut Interner,
-    generics: &[GenericParam],
-    type_param_vars: &[TypeVarId],
+    (trait_generics, type_param_vars): (&[GenericParam], &[TypeVarId]),
+    next_var: &mut u32,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<TraitMethodSig> {
+    // A trait method's `<…>` list binds types only, as a `fn`'s does: a value
+    // binder is refused where it is declared (E0768) and binds nothing here.
+    crate::param_bound::refuse_fn_value_binders(method, src, diagnostics);
+    let own_binders: Vec<GenericParam> =
+        crate::lift::binder_list(method.generic_params(), src, interner, next_var)
+            .into_iter()
+            .filter(|b| !b.is_value())
+            .collect();
+    let generics: Vec<GenericParam> = trait_generics.iter().chain(&own_binders).copied().collect();
+    let generics = generics.as_slice();
     // The primary (receiver-binding / E0730) parameter is the first type
     // parameter; `None` for a trait with none.
     let primary_var = type_param_vars.first().copied();
@@ -269,6 +283,7 @@ fn lift_method(
         primary_var,
         type_param_vars: type_param_vars.to_vec(),
         recv_param_span,
+        own_binders,
     })
 }
 
@@ -382,6 +397,7 @@ mod tests {
                 primary_var: None,
                 type_param_vars: vec![],
                 recv_param_span: span(),
+                own_binders: Vec::new(),
             }],
         );
 
@@ -424,6 +440,7 @@ mod tests {
                 primary_var: Some(primary),
                 type_param_vars: vec![primary],
                 recv_param_span: span(),
+                own_binders: Vec::new(),
             }],
         );
 
@@ -495,6 +512,7 @@ mod tests {
                 primary_var: Some(primary),
                 type_param_vars: vec![primary],
                 recv_param_span: span(),
+                own_binders: Vec::new(),
             }],
         );
 
@@ -564,6 +582,7 @@ mod tests {
                 primary_var: Some(primary),
                 type_param_vars: vec![primary],
                 recv_param_span: span(),
+                own_binders: Vec::new(),
             }],
         );
 

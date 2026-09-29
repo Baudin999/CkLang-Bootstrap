@@ -2,13 +2,13 @@
 
 mod VariantCtorGenericUnpinned
 
-data Maybe<T> {
-  Some(T),
-  None,
+data Either<A, B> {
+  Left(A),
+  Right(B),
 }
 
-fn make() -> Maybe<Int> {
-  Maybe::Some(42)
+fn make() -> Either<Int, Int> {
+  Either::Left(42)
 }
 
 # trap
@@ -22,17 +22,17 @@ note: type parameter declared here
   |
 1 | mod VariantCtorGenericUnpinned
 2 |
-3 | data Maybe<T> {
-  |      ^^^^^ note
-4 |   Some(T),
-5 |   None,
+3 | data Either<A, B> {
+  |      ^^^^^^ note
+4 |   Left(A),
+5 |   Right(B),
 
-error[E0706]: cannot determine type argument `T` for `Maybe::Some`
+error[E0706]: cannot determine type argument `B` for `Either::Left`
   note: type parameter declared here
   --> /src/VariantCtorGenericUnpinned.ck:9:3
    |
  7 |
- 8 | fn make() -> Maybe<Int> {
- 9 |   Maybe::Some(42)
-   |   ^^^^^^^^^^^ E0706
+ 8 | fn make() -> Either<Int, Int> {
+ 9 |   Either::Left(42)
+   |   ^^^^^^^^^^^^ E0706
 10 | }

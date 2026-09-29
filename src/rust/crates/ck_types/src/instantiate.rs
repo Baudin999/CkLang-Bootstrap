@@ -1,28 +1,27 @@
-//! Generic-call instantiation — TY3's core machinery, narrowed to the
-//! manifest-only rule (plan.md §5, LC6).
+//! Generic-call instantiation — TY3's core machinery.
 //!
 //! When the body walker reaches a call whose callee is a generic `fn`, it
 //! produces a **fresh instantiation**: each canonical [`TypeVarId`] in the
 //! signature is renamed to a freshly allocated `TypeVarId` (so two call sites
-//! of `map` do not share `Var`s), then bindings come from exactly ONE source:
+//! of `map` do not share `Var`s), then bindings come from two sources, in
+//! order:
 //!
 //! 1. **Turbofish** — `parse_all::<Int>(xs)` pins `T = Int` positionally.
 //!    Inside a generic body the turbofish may name the caller's own binder
 //!    (`inner::<T>(x)`), which lifts to that binder's canonical `Var` — the
 //!    symbolic pin the `TY4b` hypothesis-discharge reads.
+//! 2. **Arguments** (R11, `redesign_lists.md`; owner, 2026-09-29, reversing
+//!    plan.md §5) — each parameter type is matched against its argument's
+//!    type, one direction ([`pins_from_arguments`]): `id(42)` pins `T = Int`.
+//!    A slot the turbofish pinned stays pinned; an open slot several arguments
+//!    reach takes the type the others flow into, and an argument that
+//!    disagrees is the ordinary E0702 against the pinned parameter.
 //!
-//! **Arguments never pin** (the owner's 2026-07-02 lock, plan.md §5; the
-//! landed precedent is [`crate::variant_ctor`]'s E0706): argument types are
-//! synthesized and *checked* against the substituted parameters, but they are
-//! never a binding source — no structural match, no backwards inference. There
-//! is likewise **no** expected-return source (the 2026-05-28 synthesis-only
+//! There is **no** expected-return source (the 2026-05-28 synthesis-only
 //! lock): the LHS annotation of a `let`, the declared return of the enclosing
-//! fn — neither contributes. If the turbofish does not pin a type parameter,
-//! the call is a hard **E0706** per parameter.
-//!
-//! With one positional source, conflicting bindings cannot arise — the E0707
-//! diagnostic and the argument-side collection machinery retired with the
-//! lock (LC6).
+//! fn — neither contributes. So the turbofish is what remains for a parameter
+//! only the result names (`zero::<Int>()`); one nothing pins is **E0706**, and
+//! the call's result is [`Ty::Unknown`] so no second diagnostic follows.
 
 use std::collections::HashMap;
 
@@ -115,6 +114,29 @@ impl Instantiation {
         self.bindings.get(&var).cloned()
     }
 
+    /// Pin each still-open slot from the call's arguments, one direction
+    /// ([`pins_from_arguments`]): `params` are the instantiated parameter types,
+    /// `arg_tys` the synthesized argument types, position for position.
+    pub fn pin_from_arguments(&mut self, params: &[Ty], arg_tys: &[Ty]) {
+        let open = |v: TypeVarId| self.fresh.contains(&v) && !self.bindings.contains_key(&v);
+        for (var, ty) in pins_from_arguments(params, arg_tys, &open) {
+            self.bind(var, ty);
+        }
+    }
+
+    /// Apply the bindings as [`Self::apply`] does, with every slot nothing
+    /// pinned read as [`Ty::Unknown`]: the call's result type once its
+    /// E0706 has fired, so a slot's one cause draws one diagnostic.
+    #[must_use]
+    pub fn close(&self, ty: &Ty) -> Ty {
+        rewrite(ty, &|v| {
+            self.bindings
+                .get(&v)
+                .cloned()
+                .or_else(|| self.fresh.contains(&v).then_some(Ty::Unknown))
+        })
+    }
+
     /// The `Var`s with no **concrete** binding: unpinned slots and symbolic
     /// caller-binder pins alike. Each fires one **E0706** at the call site
     /// unless the unbound reporter's caller-binder exemption applies.
@@ -143,6 +165,92 @@ impl Instantiation {
     #[must_use]
     pub fn apply(&self, ty: &Ty) -> Ty {
         rewrite(ty, &|v| self.bindings.get(&v).cloned())
+    }
+}
+
+/// Pin the `open` variables of `params` from the call's `args`, one direction
+/// (R11): each parameter's shape is matched against its argument's, and an
+/// open `Var` where the argument has a type is a candidate for that type
+/// ([`candidates_from_argument`]). Nothing flows back into an argument, and
+/// nothing comes from where the result goes.
+///
+/// A variable with several candidates takes the one every other flows into
+/// (`assignable`): `reduce(Option::None, (acc: Option<Int>, v: Int) => …)`
+/// offers the bare variant `Option::None` and the union `Option<Int>`, and
+/// the union is the type both arguments are. Candidates no one of which holds
+/// the rest take the first, and the arguments that disagree with it are the
+/// ordinary E0702.
+pub(crate) fn pins_from_arguments(
+    params: &[Ty],
+    args: &[Ty],
+    open: &dyn Fn(TypeVarId) -> bool,
+) -> Vec<(TypeVarId, Ty)> {
+    let mut candidates = Vec::new();
+    for (param, arg) in params.iter().zip(args) {
+        candidates_from_argument(param, arg, open, &mut candidates);
+    }
+    let mut pins: Vec<(TypeVarId, Ty)> = Vec::new();
+    for (var, _) in &candidates {
+        if pins.iter().any(|(p, _)| p == var) {
+            continue;
+        }
+        let of_var: Vec<&Ty> = candidates
+            .iter()
+            .filter(|(v, _)| v == var)
+            .map(|(_, t)| t)
+            .collect();
+        let widest = of_var
+            .iter()
+            .find(|c| of_var.iter().all(|o| crate::assignable(o, c)))
+            .unwrap_or(&of_var[0]);
+        pins.push((*var, (*widest).clone()));
+    }
+    pins
+}
+
+/// Every candidate binding one argument offers: the parameter's shape is
+/// matched against the argument's type. An argument that is [`Ty::Unknown`]
+/// (an error already reported) or [`Ty::Nothing`] (it never arrives) offers
+/// nothing. A union parameter is not matched: which member an argument fills
+/// is not a question one direction can answer.
+fn candidates_from_argument(
+    param: &Ty,
+    arg: &Ty,
+    open: &dyn Fn(TypeVarId) -> bool,
+    out: &mut Vec<(TypeVarId, Ty)>,
+) {
+    let each = |ps: &[Ty], args: &[Ty], out: &mut Vec<(TypeVarId, Ty)>| {
+        if ps.len() == args.len() {
+            for (p, a) in ps.iter().zip(args) {
+                candidates_from_argument(p, a, open, out);
+            }
+        }
+    };
+    match (param, arg) {
+        (_, Ty::Unknown | Ty::Nothing) => {}
+        (Ty::Var(v), _) => {
+            if open(*v) {
+                out.push((*v, arg.clone()));
+            }
+        }
+        (Ty::Nominal { id: p, args: pa }, Ty::Nominal { id: a, args: aa }) if p == a => {
+            each(pa, aa, out);
+        }
+        (Ty::Tuple(pa), Ty::Tuple(aa)) => each(pa, aa, out),
+        (
+            Ty::Fn {
+                params: pp,
+                ret: pr,
+            },
+            Ty::Fn {
+                params: ap,
+                ret: ar,
+            },
+        ) => {
+            each(pp, ap, out);
+            candidates_from_argument(pr, ar, open, out);
+        }
+        _ => {}
     }
 }
 

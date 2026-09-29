@@ -12,11 +12,12 @@
 // lives inside List.ck. So this cell measures the bound-inference wall without
 // the closure walls stacked on top, which is why it is worth its own row.
 //
-// Where it stops: its body is one call to `Foldable::reduce<Acc>`, whose
-// accumulator is the method's own binder. Nothing at a method call pins one
-// (arguments pin no type parameter yet, R11 in `redesign_lists.md`), so the
-// dispatch keeps `Acc` open and the stamp refuses it,
-// `monomorphize: UnsubstitutedVar`, before any wall behind it.
+// Where it stops: its body is one call to `Foldable::reduce<Acc>`, and the
+// argument `0` pins `Acc = Int` (R11, `redesign_lists.md`), so `reduce` is
+// stamped at it. The lambda it passes, `(acc: Int, v: Int) => acc + v`, has no
+// lowering of its own (`lower: Lambda`): it lowers only as the direct call a
+// stamp of its `Fn` parameter makes, and `Fn` parameters are not stamped yet
+// (R12).
 
 mod Main
 
@@ -28,4 +29,4 @@ fn main() -> Int {
 
 # capability
 
-monomorphize: UnsubstitutedVar
+lower: Lambda

@@ -1,0 +1,38 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `make<A>` names `A` only in its return, so no
+//         operand pins it: one E0706 at the call and nothing else.
+// CELL: a trait method's own type binder that no operand of the call reaches.
+//
+// Law:     R11 pins a method's own binders from its operands only, as it pins
+//          a `fn`'s (`ck_types::method_call::build_candidate`). A binder left
+//          open is E0706, and the call's types read it as unknown, so the
+//          trait table's variables never reach a body.
+// Position: `Maker::make(b)`, the initializer of `o` in `main`.
+//
+// Before, the checker let the open binder through and lowering refused it as
+// `monomorphize: UnsubstitutedVar`: two refusals, in two phases, for one cause.
+
+mod Main
+
+record Box {
+  v: Int,
+}
+
+trait Maker<C> {
+  fn make<A>(c: C) -> Option<A>
+}
+
+impl Maker<Box> {
+  fn make<A>(c: Box) -> Option<A> = Option::None
+}
+
+fn main() -> Int {
+  let b = Box { v: 1 };
+  let o = Maker::make(b);
+  42
+}
+
+# capability
+
+typecheck: E0706

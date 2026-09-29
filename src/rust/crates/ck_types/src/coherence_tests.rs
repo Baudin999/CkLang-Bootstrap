@@ -156,6 +156,7 @@ fn non_primary_type_parameter_binds_from_the_impl_arguments() {
             primary_var: Some(var_t),
             type_param_vars: vec![var_t, var_u],
             recv_param_span: span(),
+            own_binders: Vec::new(),
         },
     );
 

@@ -6,9 +6,9 @@
 // same literal with no turbofish.
 //
 // Law:     an unpinned type parameter is E0706, at a record literal exactly as
-//          at a generic call and at a `data`-variant constructor. Arguments
-//          never pin (owner, 2026-07-02); a record's field values are
-//          arguments. One E0706 per undetermined parameter.
+//          at a generic call and at a `data`-variant constructor. `T` is
+//          phantom here: no field's type names it, so nothing but a turbofish
+//          could pin it. One E0706 per undetermined parameter.
 // Position: the tail expression of a top-level `fn` declared `-> Box<Thing>`.
 //
 // The pair is the point: with the pin the literal types `Box<Thing>` and the

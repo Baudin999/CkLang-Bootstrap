@@ -311,26 +311,35 @@ fn expr_mentions(expr: &ConstExpr, name: Symbol) -> bool {
 
 /// The dispatch of a call that selected `impl_id`: its method named `method`,
 /// at `impl_args` for the impl's binders. A method's own `<…>` binders follow
-/// the impl's in its signature; nothing at a method call pins them, so each
-/// stays its own variable and a stamp refuses it rather than guess.
+/// the impl's in its signature, and the call's `operands` (data-last, the
+/// receiver last) pin them as arguments pin any type parameter (R11,
+/// `crate::instantiate::pins_from_arguments`): `reduce<Acc>(init: Acc, …)` at
+/// `init = 0` is `Acc = Int`. One no operand reaches stays its own variable,
+/// and a stamp refuses it rather than guess.
 pub(crate) fn impl_dispatch(
     impl_id: ImplId,
     method: Symbol,
-    impl_args: &[Ty],
+    (impl_args, operands): (&[Ty], &[Ty]),
     signatures: &SignatureTable,
     interner: &Interner,
 ) -> Option<GenericInst> {
     let fn_id = interner.impl_method(impl_id, method)?;
     let sig = signatures.fn_signature(fn_id)?;
+    let own = sig.type_params.get(impl_args.len()..).unwrap_or_default();
+    let open = |v: TypeVarId| own.iter().any(|b| b.var() == Some(v));
+    let pins = crate::instantiate::pins_from_arguments(&sig.params, operands, &open);
     let args = sig
         .type_params
         .iter()
         .enumerate()
         .map(|(i, b)| {
-            impl_args
-                .get(i)
-                .cloned()
-                .unwrap_or_else(|| b.var().map_or(Ty::Unknown, Ty::Var))
+            impl_args.get(i).cloned().unwrap_or_else(|| {
+                b.var().map_or(Ty::Unknown, |v| {
+                    pins.iter()
+                        .find(|(p, _)| *p == v)
+                        .map_or(Ty::Var(v), |(_, t)| t.clone())
+                })
+            })
         })
         .collect();
     Some(GenericInst { fn_id, args })

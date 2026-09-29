@@ -292,6 +292,8 @@ impl Lowering<'_> {
             // E0735 rejects any other position); reaching here bare is
             // defensive.
             hir::ExprKind::Range { .. } => Err(LowerError::LoopUnsupported(span)),
+            // A lambda lowers only as a stamped `Fn` parameter's direct call.
+            hir::ExprKind::Lambda { .. } => Err(LowerError::Lambda(span)),
             // The general postfix coercion `value::Type` (§1b) rides the ONE
             // `coerce` entry (`convert_lower`) — see [`Self::lower_coerce`].
             &hir::ExprKind::Coerce { value } => self.lower_coerce(hid, value),

@@ -5,92 +5,100 @@
 //! `Call { callee: Ref(Resolution::Variant), args }`. Outside callee position a
 //! variant reference synthesizes its nominal record
 //! ([`crate::value_turbofish::synth_variant_ref`]) — correct for the bare
-//! (payload-free) value, but a non-`Fn` callee fires E0704. This module gives
-//! the **callee position** its constructor type instead: a payload-bearing
-//! variant in callee position synthesizes `Fn(payload…) -> ParentUnion`, so the
-//! ordinary call machinery (E0701 arity / E0702 argument mismatch) types the
-//! construction and the call synthesizes to the parent's lowered union.
+//! (payload-free) value, but a non-`Fn` callee fires E0704. This module types
+//! the **call** instead: a payload-bearing variant in callee position is the
+//! constructor `Fn(payload…) -> ParentUnion`, checked (E0701 arity / E0702
+//! argument mismatch) like any call, and the call synthesizes to the parent's
+//! lowered union.
 //!
-//! Synthesis-only, per the lock: the constructor type comes **from the
-//! declaration** (the [`crate::PayloadTypeTable`] payload lift + the parent's
-//! variant set), never from the arguments. A generic parent's params are pinned
-//! by the variant turbofish (`Maybe::Some::<Int>(42)` — the `data`-variant
-//! turbofish slot); with no pin the call is **E0706** per parameter (no
-//! backwards inference from the payload arguments), failing soft to `Unknown`.
+//! A generic parent's parameters are pinned as a generic `fn`'s are: by the
+//! variant turbofish first (`Maybe::Some::<Int>(42)`, the `data`-variant
+//! turbofish slot), then by the arguments, one direction (R11,
+//! `redesign_lists.md`; `crate::instantiate::pins_from_arguments`):
+//! `Maybe::Some(42)` pins `T = Int` from the payload. A parameter nothing pins
+//! (`Maybe::None` names no payload) is **E0706**, failing soft to `Unknown`.
+//! Each argument is synthesized once.
 //!
 //! A payload-**free** variant in callee position (`Maybe::None(1)`) is *not* a
-//! constructor — [`synth_variant_ctor`] returns `None`, the callee synthesizes
+//! constructor — [`synth_variant_call`] returns `None`, the callee synthesizes
 //! its nominal as before, and E0704 still fires: a bare variant is a value, not
 //! a call.
 
-use ck_hir::{ExprId, TypeId};
+use ck_hir::{ExprId, ExprKind, Resolution, TypeId};
 use ck_syntax::TypeRef;
 
-use crate::Ty;
 use crate::check::Walker;
-use crate::diag::{e0706, e0708};
+use crate::diag::{e0701, e0706, e0708};
 use crate::lift::lift_required_type_ref;
 use crate::turbofish::turbofish_type_refs;
 use crate::value_turbofish::find_variant_turbofish;
+use crate::{Ty, TypeVarId};
 
-/// Synthesize the constructor `Fn(payload…) -> ParentUnion` for a
-/// payload-bearing variant in **callee position**. `None` when `vid` carries no
-/// positional payload — the caller falls back to the ordinary reference
-/// synthesis (nominal record ⇒ E0704), keeping the bare-variant path exactly
-/// as it was.
-///
-/// A diagnosed pin failure (E0706 unpinned parent param / E0708 turbofish
-/// arity) returns `Some(Ty::Unknown)`: the error is already reported, and the
-/// absorbing-`Unknown` rule suppresses the E0704/E0702 cascade downstream.
-pub(crate) fn synth_variant_ctor(cx: &mut Walker<'_>, vid: TypeId, callee: ExprId) -> Option<Ty> {
+/// Type the call `callee(args…)` when `callee` names a payload-bearing variant,
+/// recording the constructor type on the callee. `None` for any other callee,
+/// which the ordinary call path types (a payload-free variant included, which
+/// is a value and draws E0704 there).
+pub(crate) fn synth_variant_call(
+    cx: &mut Walker<'_>,
+    callee: ExprId,
+    args: &[ExprId],
+    call_span: ck_span::Span,
+) -> Option<Ty> {
+    let ExprKind::Ref(Resolution::Variant(vid)) = cx.body.expr(callee).kind else {
+        return None;
+    };
     if !cx.payload_types.carries_payload(vid) {
         return None;
     }
     let parent = cx.interner.variant_parent(vid)?;
-    let Some(pinned) = pin_parent_args(cx, vid, parent, callee) else {
-        // Pin failure already diagnosed (E0706 / E0708) — fail soft so the
-        // callee absorbs and no derived E0704 / E0702 fires.
+    let turbofish = turbofish_pins(cx, parent, callee);
+    let arg_tys: Vec<Ty> = args.iter().map(|a| cx.synth(*a)).collect();
+    let pinned = match turbofish {
+        Pins::Written(pinned) => Some(pinned),
+        Pins::Refused => None,
+        Pins::Absent => pin_from_arguments(cx, (vid, parent), callee, &arg_tys),
+    };
+    let Some(pinned) = pinned else {
+        // A pin failure is already diagnosed (E0706 / E0708): the call fails
+        // soft, so no derived E0702 fires.
+        cx.record_type(callee, Ty::Unknown);
         return Some(Ty::Unknown);
     };
     let params = cx.payload_types.instantiate(vid, &pinned)?;
-    let ret = Ty::nominal(vid, pinned.clone());
-    Some(Ty::func(params, ret))
+    let ret = Ty::nominal(vid, pinned);
+    cx.record_type(callee, Ty::func(params.clone(), ret.clone()));
+    let secondary = cx.callee_secondary_span(callee);
+    if params.len() != args.len() {
+        cx.diagnostics
+            .push(e0701(params.len(), args.len(), call_span, secondary));
+        return Some(ret);
+    }
+    crate::method_call::check_arg_types(cx, args, &arg_tys, &params, secondary);
+    Some(ret)
 }
 
-/// The parent's type arguments at this construction site, from the variant
-/// turbofish (the universal pin). A monomorphic parent needs none; a generic
-/// parent with no turbofish is E0706 per parameter (synthesis-only — the
-/// arguments never pin), a turbofish of the wrong arity is E0708; both
-/// diagnosed cases return `None` so the constructor fails soft to `Unknown`
-/// via [`synth_variant_ctor`]'s `Some(Ty::Unknown)` collapse.
-fn pin_parent_args(
-    cx: &mut Walker<'_>,
-    vid: TypeId,
-    parent: TypeId,
-    callee: ExprId,
-) -> Option<Vec<Ty>> {
+/// What the variant turbofish says about the parent's parameters.
+enum Pins {
+    /// The turbofish pins every parameter (none needed for a monomorphic
+    /// parent).
+    Written(Vec<Ty>),
+    /// A turbofish of the wrong arity: E0708, already pushed.
+    Refused,
+    /// No turbofish on a generic parent: the arguments pin.
+    Absent,
+}
+
+/// Read the variant turbofish (the universal pin) against the parent's
+/// parameter count.
+fn turbofish_pins(cx: &mut Walker<'_>, parent: TypeId, callee: ExprId) -> Pins {
     let callee_span = cx.body.expr(callee).span;
     let generic_count = cx.interner.generic_params(parent).len();
     let Some(turbofish_cst) = find_variant_turbofish(cx.body_cst, callee_span) else {
-        if generic_count == 0 {
-            return Some(Vec::new());
-        }
-        // No pin for a generic parent: E0706 for every parameter, anchored on
-        // the constructor path. `GenericParamDecl` carries no span, so the
-        // secondary anchors on the parent `data` declaration.
-        let ctor = ctor_name(cx, vid, parent);
-        let parent_span = cx.interner.type_data(parent).span;
-        let param_names: Vec<String> = cx
-            .interner
-            .generic_params(parent)
-            .iter()
-            .map(|p| cx.interner.resolve(p.name).to_owned())
-            .collect();
-        for name in param_names {
-            cx.diagnostics
-                .push(e0706(&name, &ctor, callee_span, parent_span));
-        }
-        return None;
+        return if generic_count == 0 {
+            Pins::Written(Vec::new())
+        } else {
+            Pins::Absent
+        };
     };
     let arg_refs: Vec<TypeRef<'_>> = turbofish_type_refs(turbofish_cst).collect();
     if arg_refs.len() != generic_count {
@@ -106,9 +114,9 @@ fn pin_parent_args(
             cx.interner.type_data(parent).span,
         );
         cx.diagnostics.push(diag);
-        return None;
+        return Pins::Refused;
     }
-    Some(
+    Pins::Written(
         arg_refs
             .into_iter()
             .map(|tref| {
@@ -116,6 +124,60 @@ fn pin_parent_args(
             })
             .collect(),
     )
+}
+
+/// Pin the parent's parameters from the arguments: each payload type, with
+/// the parent's i-th parameter instantiated as a fresh variable of this
+/// walker, is matched against its argument's type. The fresh variables are
+/// the open ones by identity, never by number: an argument may carry the
+/// caller's own `Var`s, whose numbers the payload table's positional ones
+/// would alias. E0706 for each parameter no argument reaches, anchored on the
+/// constructor path; `None` if any.
+fn pin_from_arguments(
+    cx: &mut Walker<'_>,
+    (vid, parent): (TypeId, TypeId),
+    callee: ExprId,
+    arg_tys: &[Ty],
+) -> Option<Vec<Ty>> {
+    let count = cx.interner.generic_params(parent).len();
+    let positional: Vec<Ty> = (0..count)
+        .map(|_| {
+            let v = TypeVarId(cx.next_var);
+            cx.next_var += 1;
+            Ty::Var(v)
+        })
+        .collect();
+    let templates = cx.payload_types.instantiate(vid, &positional)?;
+    let open = |v: TypeVarId| positional.contains(&Ty::Var(v));
+    let pins = crate::instantiate::pins_from_arguments(&templates, arg_tys, &open);
+    let pinned: Vec<Option<Ty>> = positional
+        .iter()
+        .map(|p| {
+            let Ty::Var(v) = p else { return None };
+            pins.iter().find(|(b, _)| b == v).map(|(_, t)| t.clone())
+        })
+        .collect();
+    if pinned.iter().all(Option::is_some) {
+        return Some(pinned.into_iter().flatten().collect());
+    }
+    // `GenericParamDecl` carries no span, so the secondary anchors on the
+    // parent `data` declaration.
+    let ctor = ctor_name(cx, vid, parent);
+    let callee_span = cx.body.expr(callee).span;
+    let parent_span = cx.interner.type_data(parent).span;
+    let unpinned: Vec<String> = cx
+        .interner
+        .generic_params(parent)
+        .iter()
+        .zip(&pinned)
+        .filter(|(_, p)| p.is_none())
+        .map(|(g, _)| cx.interner.resolve(g.name).to_owned())
+        .collect();
+    for name in unpinned {
+        cx.diagnostics
+            .push(e0706(&name, &ctor, callee_span, parent_span));
+    }
+    None
 }
 
 /// The constructor's display name, `Parent::Variant` — the namespaced form the

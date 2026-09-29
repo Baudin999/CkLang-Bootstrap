@@ -31,7 +31,7 @@ use crate::check::Walker;
 use crate::coherence::ProjectCoherenceTable;
 use crate::coherence_key::{SlotKey, slot_key};
 use crate::const_eval::{ConstEvalCtx, ConstEvalErr, subst_and_eval_ty};
-use crate::diag::{e0702, e0720, e0728, e0729, e0748, e0749};
+use crate::diag::{e0702, e0706, e0720, e0728, e0729, e0748, e0749};
 use crate::impl_inst::{HeadBinds, impl_dispatch};
 use crate::predicate::{Predicate, PredicateBound};
 use crate::trait_methods::{TraitMethodSig, TraitMethodTable};
@@ -102,13 +102,13 @@ pub(crate) fn synth_method_call(
         // The dispatch: the impl method the operands selected, at what this
         // call made each of the impl's binders. A symbolic receiver selects no
         // impl here; each stamp of the enclosing template resolves it again.
-        let dispatch =
-            impl_id.and_then(|i| impl_dispatch(i, method, impl_args, cx.signatures, cx.interner));
+        let tys: Vec<Ty> = arg_tys.iter().cloned().chain([recv_ty.clone()]).collect();
+        let dispatch = impl_id
+            .and_then(|i| impl_dispatch(i, method, (impl_args, &tys), cx.signatures, cx.interner));
         // A method that reads a bound off its parameters is checked in this
         // call's bounds; any other against the trait's signature.
         if let Some(d) = &dispatch {
             let operands: Vec<ExprId> = args.iter().copied().chain([receiver]).collect();
-            let tys: Vec<Ty> = arg_tys.iter().cloned().chain([recv_ty.clone()]).collect();
             bound_ret = cx.settle_method_bounds(call_id, d, (&operands, &tys), *arg_secondary);
         }
         if bound_ret.is_none() {
@@ -582,8 +582,36 @@ fn build_candidate(
     ev: &ConstEvalCtx<'_>,
     method_span: Span,
 ) -> Candidate {
-    let (subst_map, impl_args, capture_diag) =
+    let (mut subst_map, impl_args, capture_diag) =
         capture_and_subst(recv_ty, trait_id, sig, operands, coherence, ev, method_span);
+    // The method's own `<…>` binders (`reduce<Acc>`) are pinned by the
+    // operands, one direction (R11). One no operand reaches is E0706, and the
+    // call's types read it as `Unknown`: the trait table numbers its variables
+    // apart from every body, so none may reach a body's types.
+    let own = |v: TypeVarId| sig.own_binders.iter().any(|b| b.var() == Some(v));
+    subst_map.extend(crate::instantiate::pins_from_arguments(
+        &sig.params,
+        operands,
+        &own,
+    ));
+    let mut capture_diag = capture_diag;
+    for binder in &sig.own_binders {
+        let Some(var) = binder.var() else { continue };
+        if subst_map.iter().any(|(v, _)| *v == var) {
+            continue;
+        }
+        subst_map.push((var, Ty::Unknown));
+        capture_diag.get_or_insert_with(|| {
+            let trait_name = ev.interner.resolve(ev.interner.trait_data(trait_id).name);
+            let callee = format!("{trait_name}::{}", ev.interner.resolve(sig.name));
+            e0706(
+                ev.interner.resolve(binder.name),
+                &callee,
+                method_span,
+                binder.decl_span,
+            )
+        });
+    }
     let subst = |t: &Ty| crate::instantiate::subst_vars(t, &subst_map);
     // T-1b: the concrete impl the operand types select (the SAME input-position
     // key `capture_and_subst` binds through); a symbolic `Var` receiver has no

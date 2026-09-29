@@ -12,11 +12,15 @@
 // list gives and which one short-circuits. Writing both makes the asymmetry
 // visible instead of hiding it in a flag.
 //
-// Where it stops: its body is one call to `Foldable::reduce<Acc>`, whose
-// accumulator is the method's own binder. Nothing at a method call pins one
-// (arguments pin no type parameter yet, R11 in `redesign_lists.md`), so the
-// dispatch keeps `Acc` open and the stamp refuses it,
-// `monomorphize: UnsubstitutedVar`, before any wall behind it.
+// Where it stops: the lambda at the call site is lowered first, and a lambda
+// has no lowering of its own (`lower: Lambda`): it lowers only as the direct
+// call a stamp of its `Fn` parameter makes of it, and `Fn` parameters are not
+// stamped yet (R12).
+//
+// Behind it: `all`'s body is one call to `Foldable::reduce<Acc>`, and the
+// argument `true` pins `Acc = Bool` (R11, `redesign_lists.md`), so `reduce` is
+// stamped at it. That copy's `let mut acc: Acc` is a `let mut` of a sub-word
+// `Bool`, which the register law does not store yet: `lower: MutLocalShape`.
 
 mod Main
 
@@ -28,4 +32,4 @@ fn main() -> Int {
 
 # capability
 
-monomorphize: UnsubstitutedVar
+lower: Lambda

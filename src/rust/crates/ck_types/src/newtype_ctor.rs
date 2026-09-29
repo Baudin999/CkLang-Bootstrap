@@ -30,28 +30,20 @@ use ck_hir::{ExprId, ExprKind, Interner, ItemRef, Resolution, TypeId};
 use crate::Ty;
 use crate::check::Walker;
 
-/// The **constructor type** of a call's callee, if the callee is a type or
-/// variant reference in callee position — the one dispatch `check.rs::synth_call`
-/// consults before falling through to the ordinary reference synthesis. Two
-/// disjoint forks, keyed on the callee's [`Resolution`] (a type name and a
-/// variant name never share a resolution, so the arms are parallel, not a
-/// precedence):
-///
-/// - a **newtype** name (`Item(Type)`) synthesizes `Fn(R) -> N`
-///   ([`synth_newtype_ctor`]) — the `Types.ck` convention's construction twin of
-///   the `v.value` rep accessor. A rep-less type callee yields `None`.
-/// - a **`data` variant** (`Variant`) synthesizes `Fn(payload…) -> ParentUnion`
-///   ([`crate::variant_ctor::synth_variant_ctor`]). A payload-free variant is
-///   `None` (a bare value, not a call — ⇒ E0704 downstream).
+/// The **constructor type** of a call's callee, if the callee is a newtype
+/// name in callee position — the dispatch `check.rs::synth_call` consults before
+/// falling through to the ordinary reference synthesis. A newtype name
+/// (`Item(Type)`) synthesizes `Fn(R) -> N` ([`synth_newtype_ctor`]) — the
+/// `Types.ck` convention's construction twin of the `v.value` rep accessor. A
+/// rep-less type callee yields `None`. A `data` variant's call is typed whole by
+/// [`crate::variant_ctor::synth_variant_call`], because its arguments pin the
+/// parent's parameters.
 ///
 /// `None` for every other callee (a `fn` ref, a local, `Unresolved`), which
 /// keeps the bare-value path unchanged.
 pub(crate) fn synth_call_ctor(cx: &mut Walker<'_>, callee: ExprId) -> Option<Ty> {
     match cx.body.expr(callee).kind {
         ExprKind::Ref(Resolution::Item(ItemRef::Type(id))) => synth_newtype_ctor(cx, id, callee),
-        ExprKind::Ref(Resolution::Variant(vid)) => {
-            crate::variant_ctor::synth_variant_ctor(cx, vid, callee)
-        }
         _ => None,
     }
 }

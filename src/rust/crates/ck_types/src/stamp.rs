@@ -296,10 +296,11 @@ impl TypeckResults {
             else {
                 continue;
             };
+            let operands: Vec<Ty> = arg_tys.into_iter().chain([recv_ty]).collect();
             if let Some(dispatch) = crate::impl_inst::impl_dispatch(
                 impl_id,
                 *method,
-                &impl_args,
+                (&impl_args, &operands),
                 ev.signatures,
                 ev.cx.interner,
             ) {

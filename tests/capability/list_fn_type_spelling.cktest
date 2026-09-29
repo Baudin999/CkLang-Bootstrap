@@ -1,7 +1,7 @@
 # page: /Main.ck
 
 // STATUS: BROKEN — the `Fn(T, U) -> R` spelling parses; the LAMBDA it names has no
-//         emission, so the type is ahead of the lowering.
+//         lowering, so the type is ahead of the lowering.
 // CELL: the FUNCTION TYPE — how a parameter that receives a lambda is spelled.
 //
 // Law:     lambdas are values (docs/syntax.md:417 — "pass to higher-order
@@ -17,13 +17,15 @@
 // error, not an alternative. `tests/corpus/stdlib/List.ck` is written against
 // the structural form throughout.
 //
-// It stops at codegen, and not for the type's sake — the LAMBDA is what has no
-// emission. `(n: Int) => n + 10` fails identically when bound to a plain local
+// It stops at lowering, and not for the type's sake: the LAMBDA is what has no
+// lowering of its own (`lower: Lambda`). It lowers only as the direct call a
+// stamp of its `Fn` parameter makes, and `Fn` parameters are not stamped yet
+// (R12). `(n: Int) => n + 10` fails identically when bound to a plain local
 // with no function type in sight. The type spelling is ahead of the lowering.
 //
 // NOTE this cell is about the LAMBDA, not about calling through the parameter.
 // The sibling cell `fn_type_param_names_a_handler` passes a NAMED function and
-// lands on the same codegen refusal for the other reason — the no-fn-pointer
+// lands on a codegen refusal for the other reason — the no-fn-pointer
 // lock (`plan_actor.md` §5, "No LC8 gate"). Neither is waiting on closure
 // conversion; a call through a function-typed VALUE is refused by design, and
 // the sanctioned mechanism is `Floor::tick`'s: the callee is statically known
@@ -37,4 +39,4 @@ fn main() -> Int = apply((n: Int) => n + 10, 32)
 
 # capability
 
-codegen: Unsupported
+lower: Lambda

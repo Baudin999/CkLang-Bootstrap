@@ -57,20 +57,25 @@ impl Parser {
             // `TypeExpr`. Keeping these as direct siblings of `ImplDecl`
             // mirrors the locked grammar shape one-for-one.
             self.parse_type_path();
+            // The `<TypeArgs>` clause is required by the locked design (todo
+            // #4). Bare `impl Show { ... }` is a parse error — there is no
+            // type-argument-less impl form because a trait without type
+            // parameters cannot constrain anything (see `docs/traits.md`).
+            if self.at(SyntaxKind::LAngle) {
+                self.parse_generic_args();
+            } else {
+                self.emit_error_at_cursor(
+                    "E0043",
+                    "expected `<...>` type arguments after impl trait name",
+                );
+            }
         } else {
+            // A missing trait name is the one error: the arguments it would
+            // have taken are not asked for as well.
             self.emit_error_at_cursor("E0042", "expected trait name (identifier) after `impl`");
-        }
-        // The `<TypeArgs>` clause is required by the locked design (todo
-        // #4). Bare `impl Show { ... }` is a parse error — there is no
-        // type-argument-less impl form because a trait without type
-        // parameters cannot constrain anything (see `docs/traits.md`).
-        if self.at(SyntaxKind::LAngle) {
-            self.parse_generic_args();
-        } else {
-            self.emit_error_at_cursor(
-                "E0043",
-                "expected `<...>` type arguments after impl trait name",
-            );
+            if self.at(SyntaxKind::LAngle) {
+                self.parse_generic_args();
+            }
         }
         if self.at(SyntaxKind::LBrace) {
             self.parse_impl_body();

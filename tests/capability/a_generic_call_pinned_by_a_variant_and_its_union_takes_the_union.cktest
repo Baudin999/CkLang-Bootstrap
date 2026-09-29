@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a generic call whose two arguments are a bare variant and a whole
+//       union the variant belongs to.
+//
+// Law:     R11: arguments pin a type parameter, and when they disagree the
+//          widest one every other argument is assignable to settles it
+//          (`ck_types::instantiate::pins_from_arguments`). `Option::None` is
+//          assignable to `Option<Int>`, so `T = Option<Int>`.
+// Position: `pick(Option::None, o)`, the initializer of the `Option<Int>`
+//           binding in `unused`, a fn nothing calls.
+//
+// The clean check is the evidence: had `T` pinned to the variant
+// `Option::None`, the argument `o` would be E0702. `unused` is never reached,
+// because a generic fn stamped at `Option<Int>` does not lower yet
+// (`lower: PayloadLayout`, the gap `list_fn_head` and its siblings hold).
+
+mod Main
+
+fn pick<T>(a: T, b: T) -> T = b
+
+fn unused(o: Option<Int>) -> Option<Int> {
+  let p: Option<Int> = pick(Option::None, o);
+  p
+}
+
+fn main() -> Int = 42
+
+# capability
+
+runs: 42

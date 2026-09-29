@@ -102,13 +102,15 @@ pub fn e0704(callee_ty: &Ty, primary: Span, callee_def: Span, interner: &Interne
     .with_label(callee_def, "bound here")
 }
 
-/// **E0706** — a generic type argument was not pinned by the turbofish (the
-/// sole instantiation source — arguments never pin, plan.md §5 / LC6).
+/// **E0706** — a generic type argument was pinned neither by the turbofish nor
+/// by an argument (R11): a parameter only the result names, with no turbofish.
 /// Primary on the call expression, secondary on the type-parameter's
 /// declaration in the callee header.
 ///
-/// (**E0707** — conflicting bindings — retired with LC6: with one positional
-/// binding source, two sources can no longer disagree.)
+/// (**E0707** — conflicting bindings — retired with LC6. Arguments that offer
+/// a slot different types settle on the one the others flow into, and one that
+/// disagrees is E0702 at that argument, so no binding conflict has its own
+/// code.)
 #[must_use]
 pub fn e0706(param_name: &str, callee_name: &str, primary: Span, param_decl: Span) -> Diagnostic {
     Diagnostic::error(

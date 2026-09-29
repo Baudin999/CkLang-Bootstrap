@@ -9,14 +9,16 @@
 // Position: the CALL SITE — an ordinary app naming the stdlib `List` module,
 //          which is the only position a library function has.
 //
-// The first higher-order cell, and the one that names three walls at once. The
+// The first higher-order cell, and the one that names four walls at once. The
 // `Fn(Int) -> Int` spelling parses (`list_fn_type_spelling`) and the impl head
 // binds `n`; the lambda types as `Fn(Int) -> Int` and fills the slot. The walls,
-// in pipeline order: `map` is stamped at `n = 8` and hands its list to the
+// in the order this cell meets them: the lambda at the call site has no
+// lowering of its own (`lower: Lambda`, where this cell stops; it lowers only
+// as the direct call a stamp of its `Fn` parameter makes, R12); `map` is stamped at `n = 8` and hands its list to the
 // bound-free helper `map_ints`, stamped per argument bound, and inside that
 // stamp `rest` from `[v, ..rest]` keeps the template's bound-free type, so the
 // recursive `map_ints(f, rest)` has no bound to stamp by
-// (`monomorphize: BoundFreeArgument`, where this cell stops); `f(v)` calls an
+// (`monomorphize: BoundFreeArgument`); `f(v)` calls an
 // `Fn` parameter nothing stamps; and the pattern itself has no lowering arm.
 
 mod Main
@@ -29,4 +31,4 @@ fn main() -> Int {
 
 # capability
 
-monomorphize: BoundFreeArgument
+lower: Lambda

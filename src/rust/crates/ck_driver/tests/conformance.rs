@@ -84,7 +84,15 @@ use ck_cktest::{
 /// `tests/types/coercion_scalar_to_string.cktest` under full `# trap` coverage (it
 /// contributes 0), so the actual untrapped total sits one below the prior cap —
 /// tightened here to match (ratchets only ever tighten).
-const MAX_UNTRAPPED_DIAGNOSTICS: usize = 87;
+///
+/// 86 (was 87, 2026-09-29, arguments pin type parameters, R11): the renamed
+/// `tests/types/args_pin_type_parameters.cktest` drew two E0706s when only the
+/// turbofish pinned; `id(0)` now pins and checks clean, and `pair(1, "hi")`
+/// pins `T = Int` from its first argument and draws one E0702 at the second.
+///
+/// 85 (was 86, 2026-09-29, the generics review): that E0702 is the fixture's
+/// point, so it is trapped (`E0702: 13, 19`) and contributes 0.
+const MAX_UNTRAPPED_DIAGNOSTICS: usize = 85;
 
 /// Enforces the [`MAX_UNTRAPPED_DIAGNOSTICS`] ratchet. Fails if the suite has
 /// *more* untrapped diagnostics than the cap (regression) **or fewer** (the cap

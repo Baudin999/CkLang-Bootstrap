@@ -592,6 +592,14 @@ Floor::iadd::<i8>(a, b)
 Actor::start::<Counter::Counter>()
 ```
 
+An argument pins a type parameter too, one direction: each parameter's type is
+matched against its argument's, so `id(42)` is `id::<Int>(42)`, and
+`Option::Some(42)` is an `Option<Int>` *(DELIVERED — fixture
+`docs/examples/argument_pins_a_type_parameter`)*. Nothing is read from where
+the result goes, so a parameter only the result names needs the turbofish,
+`none::<Int>()`; without one it is `E0706` *(DELIVERED — fixture
+`result_only_parameter_needs_the_turbofish`)*.
+
 ## Sizes are visible
 
 Every type declaration is priced by `ckc sizes`, and nothing is padded to a

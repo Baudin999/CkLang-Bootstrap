@@ -11,6 +11,12 @@
 // Short-circuits: the recursion returns on the first match rather than walking
 // the bound. The `rec<…>` marker still prices the worst case, which is the point
 // of a declared bound — it is a reservation, not a prediction.
+//
+// Where it stops: the lambda at the call site is lowered first, and a lambda
+// has no lowering of its own (`lower: Lambda`): it lowers only as the direct
+// call a stamp of its `Fn` parameter makes of it, and `Fn` parameters are not
+// stamped yet (R12). Behind it, the stamped body's
+// `let mut` does not lower (`lower: MutLocalShape`).
 
 mod Main
 
@@ -22,4 +28,4 @@ fn main() -> Int {
 
 # capability
 
-lower: MutLocalShape
+lower: Lambda

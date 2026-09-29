@@ -24,11 +24,9 @@
 // spelling, a `Size` parameter. The `<64>` in `fn rec<64>` is the RECURSION
 // BOUND, a different slot.
 //
-// STATUS, measured: `ckc check` of the stdlib reports this module clean but
-// for four E0706s, on the `Option::Some(v)` calls in `max` and `min`: a
-// variant constructor reads no type argument off its payload until arguments
-// pin a type parameter (R11). Every trait, every impl head, every signature
-// and every other body type-checks. That is the whole
+// STATUS, gated: `ckc check` of the stdlib reports this module clean — every
+// trait, every impl head, every signature and every body type-checks, and
+// `scripts/test-stdlib.sh` fails the gate the day one does not. That is the whole
 // gain of the trait shape; the free-function draft this replaced raised 70
 // errors and could not be called at all (E0706 on every call site, because an
 // impl head BINDS the bound where inference cannot recover it).

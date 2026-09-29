@@ -264,7 +264,12 @@ pub(crate) const MAX_FILE_LOC: usize = 862;
 /// file at exactly 540, which is why the read joined an existing module rather
 /// than opening a new one: one more `mod` line in that hub is one line over the
 /// cap. The next `ck_lower` module to be added has to split `lower.rs` first.
-pub(crate) const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 594), ("ck_lower", 540)];
+///
+/// The lambda wall (2026-09-29): 540 → 539. `LowerError::Lambda` pushed
+/// `lower/error.rs` to 544, so its long `Display` renderings moved to
+/// `lower/error/render.rs`. `lower.rs` is 474 now; the worst file is
+/// `lower/mut_lower.rs` at 539.
+pub(crate) const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 594), ("ck_lower", 539)];
 
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.

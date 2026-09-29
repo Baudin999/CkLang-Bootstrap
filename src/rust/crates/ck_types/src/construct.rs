@@ -78,12 +78,13 @@ pub(crate) fn synth_record(
 /// construction and neither side re-derives the argument grammar (a value
 /// argument like the `12` in `Tape<Int, 12>` therefore lifts here too).
 ///
-/// Synthesis-only, per the owner's 2026-07-02 lock: neither the field values nor
-/// the enclosing fn's declared return contributes. `ActorRef<T>` is *phantom* in
-/// `T` — its one field is an `ActorId` — so no field could pin it even in
-/// principle; the turbofish is the only source, exactly as at a generic call and
-/// at a `data` variant constructor. An unpinned parameter is **E0706**, a
-/// wrong-arity turbofish **E0708**; both return `None`.
+/// The enclosing fn's declared return never contributes. The field values do
+/// not pin yet either: R11 (`redesign_lists.md`) makes them arguments, as a
+/// call's arguments and a variant's payload are since G8, and the literal's
+/// share is recorded under G3. `ActorRef<T>` is *phantom* in `T` — its one field
+/// is an `ActorId` — so no field could pin it even in principle. An unpinned
+/// parameter is **E0706**, a wrong-arity turbofish **E0708**; both return
+/// `None`.
 fn pin_literal_args(cx: &mut Walker<'_>, type_id: TypeId, span: Span) -> Option<Vec<Ty>> {
     let param_count = cx.interner.generic_params(type_id).len();
     let decl_span = cx.interner.type_data(type_id).span;

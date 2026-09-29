@@ -1,0 +1,28 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `Actor::start::<NotAnActor>()` pins a record no
+//         `impl Actor<NotAnActor>` exists for: E0728 at the call.
+// CELL: a turbofish-pinned call of a stdlib trait whose pin keys no row.
+//
+// Law:     a pinned trait call dispatches by its pin through the one coherence
+//          law (`ck_types::pinned_call`). `Actor` is not declared in `Main`, so
+//          the trait resolves through the project's trait roster, the second
+//          step of `coherence::lookup_trait`; a pin with no row is E0728.
+// Position: the call `Actor::start::<NotAnActor>()`, the initializer of `r`.
+//
+// The sibling `a_pinned_trait_call_with_no_impl_for_its_pin_refuses` covers a
+// trait the module declares itself. Before either, this call fell through to
+// an unknown type with no diagnostic and checked clean.
+
+mod Main
+
+record NotAnActor { x: Int }
+
+fn main() -> Int {
+  let r = Actor::start::<NotAnActor>();
+  42
+}
+
+# capability
+
+typecheck: E0728

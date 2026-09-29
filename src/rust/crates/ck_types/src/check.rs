@@ -20,8 +20,8 @@
 //! - **E0702** — argument-type mismatch.
 //! - **E0703** — trailing-expression type mismatches the declared return.
 //! - **E0704** — callee synthesizes to something that is not a function type.
-//! - **E0706** — generic type argument could not be pinned (TY3; since LC6
-//!   the turbofish is the only pin — arguments never bind, plan.md §5).
+//! - **E0706** — generic type argument pinned neither by the turbofish nor by
+//!   an argument (TY3, R11).
 //! - **E0708** — turbofish arity does not match the callee's generic-parameter list (TY3).
 //!
 //! (**E0707** — conflicting bindings — retired with LC6: one positional
@@ -88,8 +88,8 @@ pub struct TypeckResults {
     /// per binder of its signature (LC6). Keyed by the calling node: the
     /// callee `Ref` of a `Call`, the `MethodCall` itself for a method call.
     ///
-    /// - A generic `fn` call records its turbofish pins (arguments never pin,
-    ///   plan.md §5); a call with an unpinned parameter has no entry (its
+    /// - A generic `fn` call records its pins, the turbofish's and then the
+    ///   arguments' (R11); a call with an unpinned parameter has no entry (its
     ///   E0706 already fired).
     /// - A method call records the impl method the operands selected, at what
     ///   the call made each of the impl's binders (`crate::impl_inst`): `T =
@@ -691,6 +691,9 @@ impl Walker<'_> {
         if let Some(ty) = crate::pinned_call::synth_pinned_trait_call(self, callee, args) {
             return ty;
         }
+        if let Some(ty) = crate::variant_ctor::synth_variant_call(self, callee, args, call_span) {
+            return ty;
+        }
 
         // Generic-callee fast path: if the callee resolves to a `fn` with
         // declared type params, divert to the instantiation walker. We do
@@ -708,12 +711,11 @@ impl Walker<'_> {
         }
 
         // Constructor typing: a **called** newtype name (`String((| pos, len |))`)
-        // or `data` variant (`Maybe::Some(42)`) synthesizes its constructor type
-        // from the declaration ([`crate::newtype_ctor::synth_call_ctor`], which
-        // routes the two disjoint forks). Recorded via `record_type`, not
-        // `synth`: callee position is the one place a type / variant ref means
-        // its constructor. Any other callee (`fn`, local) keeps the bare-value
-        // path.
+        // synthesizes its constructor type from the declaration
+        // ([`crate::newtype_ctor::synth_call_ctor`]; a `data` variant's call was
+        // typed above). Recorded via `record_type`, not `synth`: callee position
+        // is the one place a type ref means its constructor. Any other callee
+        // (`fn`, local) keeps the bare-value path.
         let callee_ty = match crate::newtype_ctor::synth_call_ctor(self, callee) {
             Some(ctor) => {
                 self.record_type(callee, ctor.clone());

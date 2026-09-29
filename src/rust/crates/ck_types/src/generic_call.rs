@@ -4,14 +4,13 @@
 //! stay under the R3 per-file line cap, mirroring [`crate::method_call`] /
 //! [`crate::match_check`] / [`crate::construct`].
 //!
-//! Instantiation is **manifest-only** (plan.md §5, LC6): the turbofish is the
-//! ONE binding source, and **arguments never pin** — they are synthesized and
-//! checked against the substituted parameters, never structurally matched
-//! into the binding map (the landed [`crate::variant_ctor`] E0706 precedent,
-//! generalized to every generic call). The steps: (1) instantiate fresh
-//! `Var`s and substitute, (2) read the turbofish, (3) diagnose unpinned
-//! parameters (E0706), (4) synthesize + check the arguments post-substitution,
-//! (5) check the callee's `where`-predicates, and (6) record the closed
+//! A type parameter is pinned by the turbofish, then by the arguments (R11,
+//! `redesign_lists.md`): each parameter type is matched against its
+//! argument's, one direction (`crate::instantiate`). The steps: (1)
+//! instantiate fresh `Var`s and substitute, (2) read the turbofish, (3)
+//! synthesize the arguments once and pin what they reach, (4) diagnose what
+//! nothing pinned (E0706), (5) check the arguments post-substitution, (6)
+//! check the callee's `where`-predicates, and (7) record the closed
 //! instantiation in the side-table ([`crate::GenericInst`]) — the fact the
 //! LC6 monomorphizer stamps from.
 
@@ -56,8 +55,9 @@ impl Walker<'_> {
             );
         }
 
-        // The turbofish — THE pin. Arguments never pin (plan.md §5), so the
-        // binding map is final as soon as the reader returns.
+        // The turbofish pins first, then the arguments (R11): each argument
+        // is synthesized once, here, and what its type reaches of an open
+        // parameter pins it.
         read_turbofish_bindings(
             self.body,
             self.body_cst,
@@ -71,9 +71,11 @@ impl Walker<'_> {
             self.diagnostics,
             &mut inst,
         );
+        let arg_tys: Vec<Ty> = args.iter().map(|a| self.synth(*a)).collect();
+        inst.pin_from_arguments(&params, &arg_tys);
         self.report_generic_unbound(sig, &inst, fn_id, call_span);
         self.record_instantiation(callee, fn_id, &inst);
-        self.check_args_post_subst(callee, args, &params, &inst);
+        self.check_args_post_subst(callee, (args, &arg_tys), &params, &inst);
         // TY4b: every `where`-predicate of the callee, evaluated against the
         // final instantiation — a concrete pin looks its bound up, a symbolic
         // caller-binder pin discharges against the caller's `where`-clause
@@ -93,7 +95,7 @@ impl Walker<'_> {
             self.diagnostics,
         );
 
-        inst.apply(&ret_template)
+        inst.close(&ret_template)
     }
 
     /// Build a fresh [`Instantiation`] for `sig` and substitute its canonical
@@ -138,10 +140,10 @@ impl Walker<'_> {
         inst.apply(ret_template)
     }
 
-    /// Emit one **E0706** per type parameter the turbofish left unpinned —
-    /// arguments never pin, so an absent turbofish means every parameter
-    /// fires. The secondary span points at the binder's declaration in the
-    /// callee header.
+    /// Emit one **E0706** per type parameter neither the turbofish nor an
+    /// argument pinned — a parameter only the result names, with no turbofish.
+    /// The secondary span points at the binder's declaration in the callee
+    /// header.
     ///
     /// A slot pinned **symbolically** to one of the enclosing fn's own type
     /// parameters (`inner::<T>(x)` inside `fn outer<T>`) is *not* unbound —
@@ -195,26 +197,24 @@ impl Walker<'_> {
             .insert(callee, GenericInst { fn_id, args });
     }
 
-    /// Apply the resolved bindings to each parameter, then synthesize each
-    /// argument (recording its side-table entry) and check it against the
-    /// substituted form. A residual `Var` (an unbound slot) softens to
-    /// `Unknown` so `assignable`'s short-circuit suppresses the cascading
-    /// E0702 — the canonical diagnostic is the E0706 already emitted by
-    /// [`Self::report_generic_unbound`].
+    /// Apply the resolved bindings to each parameter and check the argument's
+    /// already-synthesized type against it. A residual `Var` (an unbound slot)
+    /// softens to `Unknown` so `assignable`'s short-circuit suppresses the
+    /// cascading E0702 — the canonical diagnostic is the E0706 already emitted
+    /// by [`Self::report_generic_unbound`].
     fn check_args_post_subst(
         &mut self,
         callee: ExprId,
-        args: &[ExprId],
+        (args, arg_tys): (&[ExprId], &[Ty]),
         params: &[Ty],
         inst: &Instantiation,
     ) {
-        for (idx, arg) in args.iter().enumerate() {
-            let arg_ty = self.synth(*arg);
+        for (idx, (arg, arg_ty)) in args.iter().zip(arg_tys).enumerate() {
             let final_param = inst.apply(&params[idx]);
             let softened = soften_unbound(&final_param);
-            if !crate::param_accepts(&arg_ty, &softened) {
+            if !crate::param_accepts(arg_ty, &softened) {
                 self.diagnostics.push(e0702(
-                    &arg_ty,
+                    arg_ty,
                     &final_param,
                     self.body.expr(*arg).span,
                     self.callee_secondary_span(callee),

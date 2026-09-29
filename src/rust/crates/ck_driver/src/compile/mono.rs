@@ -5,8 +5,8 @@
 //! runtime value, never dictionary/vtable passing. The driver enumerates each
 //! `(fn × concrete type-args)` tuple reachable from the entry (the manifest
 //! instantiations the typecheck recorded per call site,
-//! [`ck_types::TypeckResults::generic_insts`] — turbofish-pinned only,
-//! arguments never pin) and mints ONE stamped [`FnId`] per tuple through the
+//! [`ck_types::TypeckResults::generic_insts`] — pinned by the turbofish or by
+//! the arguments, R11) and mints ONE stamped [`FnId`] per tuple through the
 //! interner. The lowering pass then retargets each call's callee to its
 //! stamp via the span-keyed [`GenericStamps`] channel (mirroring
 //! [`super::maps::build_variant_facts`]'s driver-settles / pass-reads
@@ -107,8 +107,8 @@ impl std::fmt::Display for MonoError {
             Self::UnsubstitutedVar(span) => write!(
                 f,
                 "ckc: monomorphization failed: the generic call at {span:?} kept an \
-                 unsubstituted type variable — instantiation must be manifest \
-                 (turbofish-pinned; arguments never pin)"
+                 unsubstituted type variable — a type argument is pinned by the \
+                 turbofish or by an argument, and this one was pinned by neither"
             ),
             Self::SelfRecursion(span) => write!(
                 f,

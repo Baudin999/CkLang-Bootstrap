@@ -335,7 +335,27 @@
 // `an_impl_binder_its_head_never_names_refuses` (E0770),
 // `a_size_binder_in_an_impl_binder_list_refuses` (E0768) and
 // `a_generic_row_beside_a_concrete_row_is_e0709` (E0709, R10).
-pub(crate) const CELL_COUNT: usize = 594;
+//
+// Arguments pin type parameters, 2026-09-29: 594 -> 604. Ruling R11: a
+// parameter type is matched against its argument's, one direction, at a
+// generic fn call, a method's own binder and a `data` constructor alike; a
+// slot several arguments reach takes the type the others flow into. Four cells
+// land: `a_generic_call_is_pinned_by_its_argument` and
+// `a_methods_own_type_parameter_is_pinned_by_its_argument` (WORKS, runs 42),
+// `a_type_parameter_nothing_pins_refuses_once` (E0706 alone, was E0706 and
+// E0722) and `a_variant_payload_pins_its_parent_parameter` (E0722 naming the
+// pinned `Option::Some<i64>`, was E0706). Six more land, and every one
+// refuses where it states: `a_pinned_trait_call_with_no_impl_for_its_pin_refuses`
+// and `a_pinned_stdlib_trait_call_with_no_impl_for_its_pin_refuses` (E0728,
+// a trait from the module's scope and one from the project roster),
+// `a_trait_method_binder_no_operand_reaches_refuses_once` (E0706,
+// was E0706 at check and `monomorphize: UnsubstitutedVar` behind it),
+// `a_size_binder_on_a_trait_method_refuses` (E0768),
+// `a_generic_call_pinned_by_two_bare_variants_refuses` (E0702, the ruled
+// behaviour: no argument names the union) and its guard
+// `a_generic_call_pinned_by_a_variant_and_its_union_takes_the_union` (WORKS,
+// runs 42). BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 604;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**
@@ -419,6 +439,17 @@ pub(crate) const CELL_COUNT: usize = 594;
 // `tag_newtype_ctor_result_is_under_determined` at `codegen: Backend`): a
 // newtype constructor's result is the instantiation its turbofish names, the
 // pin `List.ck`'s `take` and `drop` need to type-check under `String<n>`.
+//
+// Arguments pin type parameters, 2026-09-29: 69 holds. `reduce<Acc>`'s own
+// binder is pinned by its first argument now, so the six fold cells move past
+// `monomorphize: UnsubstitutedVar`: `list_fn_max` and `list_fn_min` to
+// `lower: PayloadLayout` (an `Option<Int>` accumulator), the other four to
+// the lambda. A lambda reaching lowering is now the named wall `lower: Lambda`
+// instead of the `Unsupported` placeholder codegen refused, so eight cells
+// state it: `list_fn_sum`, `list_fn_reduce`, `list_fn_type_spelling` (were
+// `codegen: Unsupported`), `list_fn_all`, `list_fn_any`, `list_fn_find` (were
+// `lower: MutLocalShape`, now behind it), `list_fn_map` and `list_fn_filter`
+// (were `monomorphize: BoundFreeArgument`, now behind it). All stay BROKEN.
 pub(crate) const BROKEN_CELL_COUNT: usize = 69;
 
 /// How many cells carry no `// STATUS:` marker at all — the convention's

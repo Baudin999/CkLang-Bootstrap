@@ -1,0 +1,25 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — neither bare variant is assignable to the other,
+//         so `T` pins to the first and the second argument is E0702.
+// CELL: a generic call whose two arguments are two bare variants of one union.
+//
+// Law:     R11 pins one direction, from the arguments, and never joins them:
+//          `Option::Some(1)` and `Option::None` are two variant types and no
+//          argument names the union that holds both. The ruled answer is the
+//          refusal; the call site writes `pair::<Option<Int>>(…)` to pick the
+//          union.
+// Position: the second argument of `pair(Option::Some(1), Option::None)`.
+
+mod Main
+
+fn pair<T>(a: T, b: T) -> T = a
+
+fn main() -> Int {
+  let p = pair(Option::Some(1), Option::None);
+  42
+}
+
+# capability
+
+typecheck: E0702

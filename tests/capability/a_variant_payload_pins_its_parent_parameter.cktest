@@ -1,0 +1,24 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `Option::Some(42)` is an `Option<Int>`, so it is
+//         outside the declared `Option<Bool>`: E0722.
+// CELL: a generic `data` constructor called with no turbofish.
+//
+// Law:     R11: a constructor's payload is its argument, and pins the parent's
+//          parameter as a call's argument does. `Option::Some(42)` pins `T =
+//          Int`.
+// Position: `Option::Some(42)` as the tail of `fn f() -> Option<Bool>`.
+//
+// The refusal is the evidence: E0722 names `Option::Some<i64>`, which only a
+// pinned `T` can produce. Before, the constructor was E0706 (nothing pinned
+// `T`), and the stdlib's own `Option::Some(v)` calls drew it too.
+
+mod Main
+
+fn f() -> Option<Bool> = Option::Some(42)
+
+fn main() -> Int = 42
+
+# capability
+
+typecheck: E0722

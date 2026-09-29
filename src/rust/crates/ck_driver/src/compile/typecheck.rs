@@ -372,8 +372,8 @@ fn build_closure_tables(
 /// and every impl method whose impl binds something, in the app or the stdlib:
 /// what its checked body mentions of those binders is the stamp key its calls
 /// use ([`super::impl_templates`]), and this is the one check each body gets.
-/// Only app-owned bodies report here; the stdlib answers to `ckc check` of the
-/// stdlib itself. Each module is resolved once; bodies are keyed
+/// Only app-owned bodies report here; the stdlib answers to its own gate
+/// (`scripts/test-stdlib.sh`). Each module is resolved once; bodies are keyed
 /// by `FnId` through `bodies_by_fn`, so the walk never depends on a positional
 /// body cursor (which an actor slot would desync).
 #[allow(clippy::too_many_arguments)] // the per-module check threads the closure inputs (loaded, root, link, effects, tables, surface) plus the interner and diagnostic sink through one entry point.

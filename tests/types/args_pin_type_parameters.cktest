@@ -1,0 +1,44 @@
+# page: /src/ArgsPinTypeParameters.ck
+
+mod ArgsPinTypeParameters
+
+fn id<T>(x: T) -> T {
+  x
+}
+
+fn pair<T>(a: T, b: T) -> T {
+  a
+}
+
+fn caller() -> Int {
+  let a = id(0);
+  let p = pair(1, "hi");
+  0
+}
+
+# trap
+
+E0702: 13, 19
+
+# expected: diagnostics
+
+note: parameter declared here
+ --> /src/ArgsPinTypeParameters.ck:7:4
+  |
+5 | }
+6 |
+7 | fn pair<T>(a: T, b: T) -> T {
+  |    ^^^^ note
+8 |   a
+9 | }
+
+error[E0702]: argument has type `String<2>`, parameter declared with type `i64`
+  note: parameter declared here
+  --> /src/ArgsPinTypeParameters.ck:13:19
+   |
+11 | fn caller() -> Int {
+12 |   let a = id(0);
+13 |   let p = pair(1, "hi");
+   |                   ^^^^ E0702
+14 |   0
+15 | }

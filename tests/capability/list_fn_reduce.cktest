@@ -13,11 +13,11 @@
 // more hand-rolled recursions. Two closure parameters, so the `Fn(Acc, T) -> Acc`
 // spelling is exercised here and nowhere else.
 //
-// Where it stops: `reduce<Acc>` declares its accumulator as the method's own
-// binder, and nothing at a method call pins one (arguments pin no type
-// parameter yet, R11 in `redesign_lists.md`), so the call's dispatch keeps
-// `Acc` open and the stamp refuses it, `monomorphize: UnsubstitutedVar`,
-// before the `let mut acc: Acc` shape behind it.
+// Where it stops: the argument `0` pins `reduce<Acc>`'s own binder,
+// `Acc = Int` (R11, `redesign_lists.md`), so the call dispatches to the copy
+// stamped at it. The lambda passed as `step` has no lowering of its own
+// (`lower: Lambda`): it lowers only as the direct call a stamp of its `Fn`
+// parameter makes, and `Fn` parameters are not stamped yet (R12).
 
 mod Main
 
@@ -29,4 +29,4 @@ fn main() -> Int {
 
 # capability
 
-monomorphize: UnsubstitutedVar
+lower: Lambda

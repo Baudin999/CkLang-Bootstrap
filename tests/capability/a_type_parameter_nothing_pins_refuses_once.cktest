@@ -1,0 +1,29 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — a parameter only the result names, with no
+//         turbofish, is one E0706 and nothing else.
+// CELL: a generic call whose type parameter no argument reaches.
+//
+// Law:     R11 pins from arguments only; the declared return of the enclosing
+//          fn is never a source. `none<T>() -> Option<T>` takes no argument, so
+//          `T` is pinned by a turbofish or by nothing.
+// Position: `none()` as the tail of `fn nothing() -> Option<Int>`.
+//
+// The call's result is `Unknown` once its E0706 fires, so returning it into
+// `Option<Int>` draws no second diagnostic. Before, it drew E0722 beside the
+// E0706: two codes for one cause.
+
+mod Main
+
+fn none<T>() -> Option<T> = Option::None
+
+fn nothing() -> Option<Int> = none()
+
+fn main() -> Int {
+  let o = nothing();
+  42
+}
+
+# capability
+
+typecheck: E0706

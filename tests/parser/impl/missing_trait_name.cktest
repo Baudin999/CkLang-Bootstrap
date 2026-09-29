@@ -8,7 +8,7 @@ impl <Point> {
 
 # trap
 
-E0042: 3, 6
+E0042: 3, 14
 E0301: 4, 33
 
 # expected: cst
@@ -24,14 +24,12 @@ SourceFile [0..62]
   ImplDecl [9..61]
     [9..13]   Impl          "impl"
     [13..14]   Whitespace    " "
-    Error [14..14]
-    GenericArgs [14..21]
+    GenericParams [14..21]
       [14..15]   LAngle        "<"
-      TypeExpr [15..20]
-        TypePath [15..20]
-          [15..20]   Ident         "Point"
+      [15..20]   Ident         "Point"
       [20..21]   RAngle        ">"
     [21..22]   Whitespace    " "
+    Error [22..22]
     [22..23]   LBrace        "{"
     [23..24]   Newline       "\n"
     [24..26]   Whitespace    "  "
@@ -72,12 +70,12 @@ SourceFile [0..62]
 
 error[E0042]: expected trait name (identifier) after `impl`
 error[E0301]: cannot find `x` in this scope
- --> /src/Bad.ck:3:6
+ --> /src/Bad.ck:3:14
   |
 1 | mod Bad
 2 |
 3 | impl <Point> {
-  |      ^ E0042
+  |              ^ E0042
 4 |   fn show(p: Point) -> String { x }
   |                                 ^ E0301
 5 | }

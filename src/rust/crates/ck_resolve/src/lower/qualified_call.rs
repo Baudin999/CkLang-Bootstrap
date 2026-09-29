@@ -36,8 +36,8 @@ impl super::Lowering<'_> {
         let call = call?;
         // A turbofish-PINNED trait call (`Spawn::spawn::<Main::Main>(sup)`,
         // `Actor::start::<Main::Main>()`) dispatches by its PIN, not by an
-        // operand (synthesis-only inference — the turbofish is the universal
-        // pin; arguments never bind), so it must NOT ride the operand-keyed
+        // operand (the pin names the implementing type, which a zero-operand
+        // call has no operand to supply), so it must NOT ride the operand-keyed
         // `MethodCall` path. Fall through to the plain-call lowering: the
         // resolver skips the trait-headed callee and the checker settles the
         // pin against the one coherence law (`ck_types::pinned_call`) — the

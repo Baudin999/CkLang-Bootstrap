@@ -1,0 +1,44 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a trait method with its own `<A>`, called at two argument types.
+//
+// Law:     R11 covers every type parameter: a method's own binder is pinned by
+//          the call's operands exactly as a `fn`'s is. `reduce<Acc>` in
+//          `List.ck` is the library case.
+// Position: `Keeper::keep(true, b)` and `Keeper::keep(41, b)`.
+//
+// The trait's signature types each call (`A = Bool`, then `A = Int`), and the
+// dispatch stamps the impl method once per `A`. Before, the trait signature
+// lifted `A` as unknown, so the calls typed as unknown and the second one's
+// `+` stopped at codegen.
+//
+// Discriminates: the `Bool` copy answers `true` (the 41 arm), and the `Int`
+// copy returns its argument: 41 + 1.
+
+mod Main
+
+record Box {
+  v: Int,
+}
+
+trait Keeper<C> {
+  fn keep<A>(x: A, c: C) -> A
+}
+
+impl Keeper<Box> {
+  fn keep<A>(x: A, c: Box) -> A = x
+}
+
+fn main() -> Int {
+  let b = Box { v: 1 };
+  let flag = Keeper::keep(true, b);
+  match flag {
+    true -> Keeper::keep(41, b) + b.v,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

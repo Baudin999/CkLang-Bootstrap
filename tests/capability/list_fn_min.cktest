@@ -9,11 +9,12 @@
 //
 // See `list_fn_max`.
 //
-// Where it stops: its body is one call to `Foldable::reduce<Acc>`, whose
-// accumulator is the method's own binder. Nothing at a method call pins one
-// (arguments pin no type parameter yet, R11 in `redesign_lists.md`), so the
-// dispatch keeps `Acc` open and the stamp refuses it,
-// `monomorphize: UnsubstitutedVar`, before any wall behind it.
+// Where it stops: its body is one call to `Foldable::reduce<Acc>`. The
+// lambda's annotation `acc: Option<Int>` pins `Acc = Option<Int>`: the bare
+// `Option::None` is assignable to it, so the widest candidate settles the
+// binder (R11, `redesign_lists.md`), and `reduce` is stamped at it.
+// `Option::None` of a generic union has no payload frame yet:
+// `lower: PayloadLayout`.
 
 mod Main
 
@@ -25,4 +26,4 @@ fn main() -> Int {
 
 # capability
 
-monomorphize: UnsubstitutedVar
+lower: PayloadLayout

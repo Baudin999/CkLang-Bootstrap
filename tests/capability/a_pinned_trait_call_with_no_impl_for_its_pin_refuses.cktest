@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `Make::make::<B>()` pins a type with no
+//         `impl Make<B>`: E0728 at the call.
+// CELL: a turbofish-pinned trait call whose pin keys no coherence row.
+//
+// Law:     a pinned trait call dispatches by its pin through the one coherence
+//          law (`ck_types::pinned_call`); a pin with no row has no method to
+//          call, the fact E0728 states for every method lookup.
+// Position: the call `Make::make::<B>()`, the tail of `main`.
+//
+// Before, every way this call failed to dispatch fell through to an unknown
+// type with no diagnostic, so `Actor::start::<NotAnActor>()` checked clean.
+// The trait name resolves as an impl head's does, module scope first.
+
+mod Main
+
+trait Make<T> {
+  fn make() -> Int
+}
+
+record A { x: Int }
+record B { x: Int }
+
+impl Make<A> { fn make() -> Int = 42 }
+
+fn main() -> Int = Make::make::<B>()
+
+# capability
+
+typecheck: E0728

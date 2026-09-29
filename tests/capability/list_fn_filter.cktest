@@ -11,11 +11,18 @@
 // `algorithms_BFS_trapped`'s `out_edges` is one call to this
 // (`g.edges.filter((e: Edge) => e.src == v)`), and it is the single place either
 // search in that app touches the edge list. E0728 there; here, the walls the
-// free function hits. `filter` is stamped at `n = 8` and hands its list to the
+// free function hits.
+//
+// Where it stops: the lambda at the call site is lowered first, and a lambda
+// has no lowering of its own (`lower: Lambda`): it lowers only as the direct
+// call a stamp of its `Fn` parameter makes of it, and `Fn` parameters are not
+// stamped yet (R12).
+//
+// Behind it: `filter` is stamped at `n = 8` and hands its list to the
 // bound-free helper `filter_ints`, stamped per argument bound. Inside that
 // stamp, `rest` from `[v, ..rest]` keeps the template's bound-free type, so the
 // recursive `filter_ints(keep, rest)` has no bound to stamp by
-// (`monomorphize: BoundFreeArgument`). Behind it, the pattern itself does not
+// (`monomorphize: BoundFreeArgument`). Behind that, the pattern itself does not
 // lower (`list_cons_match_arm`).
 
 mod Main
@@ -28,4 +35,4 @@ fn main() -> Int {
 
 # capability
 
-monomorphize: BoundFreeArgument
+lower: Lambda

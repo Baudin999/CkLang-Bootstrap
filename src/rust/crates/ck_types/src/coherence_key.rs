@@ -279,6 +279,7 @@ mod tests {
                 primary_var: Some(a),
                 type_param_vars: vec![a, b, r],
                 recv_param_span: span(),
+                own_binders: Vec::new(),
             },
         );
         // `fn into(t: From) -> To` — From input; To output-only.
@@ -292,6 +293,7 @@ mod tests {
                 primary_var: Some(from),
                 type_param_vars: vec![from, to],
                 recv_param_span: span(),
+                own_binders: Vec::new(),
             },
         );
         assert_eq!(trait_input_positions(&methods, add), vec![0, 1]);

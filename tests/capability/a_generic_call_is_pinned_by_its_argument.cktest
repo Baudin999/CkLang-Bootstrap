@@ -1,0 +1,26 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a generic `fn` called with no turbofish, its type parameter named by
+//       its parameter.
+//
+// Law:     R11 (`redesign_lists.md`; owner, 2026-09-29, reversing plan.md §5):
+//          arguments pin type parameters, one direction. Each parameter type is
+//          matched against its argument's; nothing comes from where the result
+//          goes. Trait methods already pinned from their operands, so a free fn
+//          that did not was a second meaning of one call (Law 2).
+// Position: the call `id(42)`, the whole body of `main`.
+//
+// `id(42)` pins `T = Int` from the literal, is stamped at it, and returns 42.
+// It used to be E0706 (nothing pinned `T`) and E0722 (the unpinned result
+// returned into `Int`): two codes for one cause.
+
+mod Main
+
+fn id<T>(x: T) -> T = x
+
+fn main() -> Int = id(42)
+
+# capability
+
+runs: 42

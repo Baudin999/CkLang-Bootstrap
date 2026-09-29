@@ -1,0 +1,25 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `count<n: Size>` declares a value binder on a
+//         trait method: one E0768 at the binder.
+// CELL: a trait method whose `<…>` list binds a size.
+//
+// Law:     R13: a function binds no size, and a trait method is a function.
+//          The refusal is the one `fn f<n: Size>` gets
+//          (`ck_types::param_bound::refuse_fn_value_binders`), run where the
+//          trait's method table lifts each method.
+// Position: the binder `n` of `count` inside `trait Counter<C>`.
+//
+// No impl and no call reach the method: the declaration alone is refused.
+
+mod Main
+
+trait Counter<C> {
+  fn count<n: Size>(c: C) -> Int
+}
+
+fn main() -> Int = 42
+
+# capability
+
+typecheck: E0768

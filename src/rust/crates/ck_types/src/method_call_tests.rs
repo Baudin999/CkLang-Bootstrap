@@ -66,6 +66,7 @@ fn an_output_only_parameter_types_the_call_from_the_head() {
         primary_var: Some(t),
         type_param_vars: vec![t, u],
         recv_param_span: span(),
+        own_binders: Vec::new(),
     };
     let trait_methods = TraitMethodTable::default();
     let bodies = ConstEvalBodies::new();
@@ -135,6 +136,7 @@ fn an_impl_binder_is_read_off_the_operand_under_it() {
         primary_var: Some(c),
         type_param_vars: vec![c, t],
         recv_param_span: span(),
+        own_binders: Vec::new(),
     };
     let trait_methods = TraitMethodTable::default();
     let bodies = ConstEvalBodies::new();

@@ -9,6 +9,7 @@
 #     scripts/test-corpus-test-run.sh   106 apps: one build, one container, one exec
 #     scripts/test-capability.sh        475 capability cells, no container
 #     scripts/test-docs.sh              the book's DELIVERED claims, reconciled
+#     scripts/test-stdlib.sh            the stdlib oracle type-checks clean
 #
 # EVERY LEG RUNS, ALWAYS. A gate that stops at the first red reports "1 failure"
 # when the truth is three, and which red you see depends on the order they were
@@ -35,25 +36,27 @@
 #
 # Usage: scripts/test.sh [-v|--verbose] [leg ...]
 #   -v          hand `--verbose` to every leg
-#   leg ...     run only these legs, by name: unit | corpus | capability | docs
+#   leg ...     run only these legs, by name: unit | corpus | capability | docs | stdlib
 
 set -euo pipefail
 
 SELF="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 # name | script | what it proves
-LEG_NAMES=(unit corpus capability docs)
+LEG_NAMES=(unit corpus capability docs stdlib)
 declare -A LEG_SCRIPT=(
     [unit]="$SELF/test-unit-tests.sh"
     [corpus]="$SELF/test-corpus-test-run.sh"
     [capability]="$SELF/test-capability.sh"
     [docs]="$SELF/test-docs.sh"
+    [stdlib]="$SELF/test-stdlib.sh"
 )
 declare -A LEG_WHAT=(
     [unit]="the crates' unit tests + doctests"
     [corpus]="tests/corpus_test_run — compile, run, reconcile"
     [capability]="tests/capability — the capability matrix"
     [docs]="docs/ — every DELIVERED claim in the book"
+    [stdlib]="tests/corpus/stdlib — the oracle type-checks clean"
 )
 
 # The oracles still living inside `cargo test`'s integration binaries, with no

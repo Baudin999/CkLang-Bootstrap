@@ -1,0 +1,3 @@
+# ch.3 — DELIVERED: a parameter only the result names needs the turbofish; with none it is one E0706.
+check E0706
+outcome typecheck: E0706

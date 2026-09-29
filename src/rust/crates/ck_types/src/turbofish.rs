@@ -1,5 +1,5 @@
-//! The turbofish reader — the **sole** instantiation source of a generic call
-//! (plan.md §5: manifest-only; arguments never pin).
+//! The turbofish reader — the first instantiation source of a generic call;
+//! the arguments pin what it leaves open (R11, `crate::instantiate`).
 //!
 //! At a generic call site, the user writes `::<T₁, T₂, …>` at the callee to
 //! pin the type arguments explicitly
@@ -11,9 +11,9 @@
 //! **E0708** fires when the turbofish arity does not match the callee's
 //! generic-parameter list — primary on the `Turbofish` span, secondary on
 //! the callee's `<…>` declaration. The mismatched turbofish does *not*
-//! pre-fill; the binding map stays empty so the unpinned-variable diagnostic
-//! (E0706) still fires for every uncovered parameter and the user sees both
-//! pieces of the picture.
+//! pre-fill; the arguments then pin what they reach, and the unpinned-variable
+//! diagnostic (E0706) fires for every parameter still uncovered, so the user
+//! sees both pieces of the picture.
 
 use ck_diag::Diagnostic;
 use ck_hir::{Body, ExprId, FnId, Interner, ModuleScope};
