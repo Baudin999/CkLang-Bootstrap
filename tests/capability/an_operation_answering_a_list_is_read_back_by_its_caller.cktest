@@ -1,0 +1,52 @@
+# page: /Quad.ck
+
+mod Quad
+
+effect Quad {
+  fn four() -> List<byte, 4>
+
+  test {
+    fn four() -> List<byte, 4> = [0, 0, 0, 0]
+  }
+}
+
+# page: /Fixed.ck
+
+mod Fixed provides Quad
+
+fn four() -> List<byte, 4> {
+  let xs: List<byte, 4> = [1, 2, 3, 4];
+  xs
+}
+
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: an effect operation that answers a `List`, from a provider that is
+//       no template, read back element by element by the caller.
+//
+// Law:     docs/10-effects.md, the call's result is the operation's declared
+//          type; a `List<byte, 4>` crosses the dispatched return exactly as it
+//          crosses a plain `fn`'s (`a_byte_list_returned_from_a_fn_reads_at_its_own_stride`).
+// Position: `let xs = Quad::four();` in `fn main`, then `xs[2]` and `xs[3]`.
+//
+// Measured with ckc built at master ca091523: `codegen: Unsupported`, with or
+// without `: List<byte, 4>` on the `let`, while the plain `fn` twin ran. The
+// call expression itself was typed `Unknown`, because operation signatures
+// were never lifted, and codegen had no layout for an `Unknown` multi-word
+// result. Typing the call by its declaration closed it; this cell is the
+// position that stop was measured at (reading_files row 5).
+//
+// `runs: 34` is `xs[2] * 10 + xs[3]`, 3 and 4: both elements read at the
+// `byte` stride, from the provider's own plex.
+
+mod Main
+
+fn main() -> Int effect Quad {
+  let xs = Quad::four();
+  (xs[2])::Int * 10 + (xs[3])::Int
+}
+
+# capability
+
+runs: 34

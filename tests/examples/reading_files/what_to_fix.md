@@ -9,7 +9,8 @@ row 6 a diagnostic, on the commit that made `project.ck` the module
 ordinary module and entered at `config`'s `main`, which closed row 6 and the
 `main` half of row 7, and on the commit that typed an operation call by its
 declared signature, which closed row 4, and on the commit that stamped a
-template provider per dispatched call, which closed row 3. `trap.md` holds the same facts with the peeling steps
+template provider per dispatched call, which closed row 3. Row 5 closed with
+row 4 and was measured closed afterwards. `trap.md` holds the same facts with the peeling steps
 that found them; this page groups them by what would fix them.
 
 ## To compile and run
@@ -25,14 +26,13 @@ checks now; no layer of it builds yet. `trap.md` has the peel.
 | 2 | row 2, `List<byte, bytes>` refused | closed 2026-09-29: a `Size` parameter bounds a type, and `read` is stamped per call | fixture `size_param_bounds_the_return_type` |
 | 3 | row 3, `read` and `write` reached through effect dispatch | closed 2026-09-29: a call to an operation whose provider is a template is stamped at that provider, keyed as a direct call is | cells `a_size_template_provider_is_stamped_per_dispatched_call`, `a_bound_free_template_provider_is_stamped_per_dispatched_call`, `a_template_provider_is_stamped_on_the_test_entry` |
 | 4 | row 4, `let myfile = File::read(…)` was `E0760` | closed 2026-09-29: an operation call is typed by the operation's declared signature, and `bytes` bounds the result per call | cells `an_unannotated_let_takes_an_int_operations_declared_type`, `an_unannotated_let_takes_a_bool_operations_declared_type`, `an_unannotated_let_takes_a_size_bounded_operations_declared_type` |
-| 5 | row 5, a `List` answered by an effect operation does not lower | bootstrap codegen | measured; needs a capability cell first |
+| 5 | row 5, a `List` answered by an effect operation did not lower | closed 2026-09-29 with row 4: the call was typed `Unknown`, and typing it by the operation's declaration lets codegen lay out the result | cell `an_operation_answering_a_list_is_read_back_by_its_caller` |
 | 6 | row 6, `Program.ck` never compiled | closed 2026-09-29: the roster is `config`'s `instances` key and `Program.ck` is an ordinary module | cell `program_page_is_an_ordinary_module` |
 | 7 | row 7, the roots are not acted on | `main` closed 2026-09-29: the program enters at `Program::start`. Left: running `init` at build time and writing the fence | cell `config_main_enters_at_the_named_fn`; `init` is DESIGNED, chapter 12 |
 
-`check` is clean and `build` produces a binary (1, 2, 3, 4 and 6 are done).
+`check` is clean and `build` produces a binary (1 to 6 are done).
 Run natively in this directory, the binary exits 0 and `copy.md` is
-byte-identical to `myfile.md`. Row 5 does not show here: each `File::read`
-call lowers to its own stamp. Every bootstrap step is Rust in this repo, and
+byte-identical to `myfile.md`. Row 5 is closed too. Every bootstrap step is Rust in this repo, and
 CLAUDE.md §2 lands each with its capability cell.
 
 ## Reported by `ckc check` (0 errors)
@@ -49,7 +49,7 @@ closed the same day.
 |---|---|---|---|
 | 2 | `File.ck:25`, `:43`, `FileSystem.ck:47`, `:54` | none since 2026-09-29, was `E0742` ×4 | a `Size` parameter bounding a type: delivered, chapter 5 |
 | 3 | `FileSystem.ck:47`, `:72`, `:73` | none since 2026-09-29, was `monomorphize: UnstampedTemplate` | `read` bounds its result by `bytes` and `write` reads `from.size`; each dispatched call now stamps its provider |
-| 5 | `Program.ck:29` | none here | an effect operation answering a `List`; `read`'s calls lower to their stamps, so the dispatched path this row measured is not reached |
+| 5 | `Program.ck:29` | none since 2026-09-29, was codegen: unsupported | an effect operation answering a `List`; closed with row 4 (cell `an_operation_answering_a_list_is_read_back_by_its_caller`) |
 | 7 | `project.ck` `config` block | none | `init` is parsed and checked but not acted on: it never runs and nothing compares the fence. `main` is the entry since 2026-09-29 |
 
 ## Compiler defects found on the way

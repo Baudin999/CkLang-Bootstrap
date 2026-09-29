@@ -267,7 +267,16 @@
 // was UnstampedTemplate) and
 // `a_template_provider_is_stamped_on_the_test_entry` (1 passed, was
 // UnstampedTemplate). BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 572;
+//
+// An operation answering a `List`, 2026-09-29: 572 -> 573. Measured with ckc
+// built at master ca091523, `let xs = Quad::four();` over a provider that is
+// no template stopped at `codegen: Unsupported`, annotated or not: the call
+// was typed `Unknown` and codegen had no layout for its multi-word result. The
+// commit that typed an operation call by its declaration closed it; this lands
+// the cell at the position it was measured at,
+// `an_operation_answering_a_list_is_read_back_by_its_caller` (runs 34), WORKS.
+// BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 573;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**

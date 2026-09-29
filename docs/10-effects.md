@@ -86,6 +86,11 @@ fn main() -> Int effect Meter {
 }
 ```
 
+A `List` answered by an operation crosses the return as it crosses a `fn`'s:
+`let xs = Quad::four();` binds a `List<byte, 4>` whose elements read at the
+`byte` stride *(DELIVERED, fixture `docs/examples/operation_answers_a_list`,
+cell `an_operation_answering_a_list_is_read_back_by_its_caller`)*.
+
 An operation whose return type names a `Size` parameter is bounded by the
 call's argument, as a `fn`'s is ([chapter 5](05-control.md)):
 `Source::take(4::Size)` answers `List<byte, 4>` *(DELIVERED, cell

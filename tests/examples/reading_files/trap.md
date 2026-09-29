@@ -101,10 +101,11 @@ template is now stamped at that provider, keyed as a direct call is (cells
 
 Until 2026-09-29 `read` was no template (its signature was `E0742`), and with
 `from.size` replaced this layer stopped in codegen, "unsupported Floor IR
-form", at `File::read(path, (68)::Size)`: an effect operation that answers a
-`List` does not lower, while a plain `fn` answering `List<Int, 4>` does. That
-stop is behind the stamping one now and was not re-measured. No capability
-cell pins it.
+form", at `File::read(path, (68)::Size)`: an effect operation that answered a
+`List` did not lower, while a plain `fn` answering `List<Int, 4>` did. The
+call was typed `Unknown`. It lowers since operation calls are typed by their
+declaration (cell `an_operation_answering_a_list_is_read_back_by_its_caller`,
+a provider that is no template, runs 34).
 
 Nothing stands between `check` and a binary now. Row 4's `E0760` on the bare
 `let myfile` and row 3's unstamped template provider are closed. `Project::`
