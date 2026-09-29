@@ -211,6 +211,13 @@ refusal rules and its four open questions are in
 [chapter 11](11-memory.md#heapn-a-budget-for-what-nothing-can-bound). The
 first open question is the Law 4 ruling, which the rest waits on.
 
+### Markup and `View<n>`
+
+JSX-shaped markup as an expression, a view typed by its size the way a string
+is, and a click delivered as a message. None of it parses: the first `<` is
+`E0048` (fixture `markup_does_not_parse`). The design and its four open
+questions are in [chapter 18](18-markup.md).
+
 ### `.ckx` — the grammar cannot compile itself
 
 Six constructs in `Grammar.ckx` are measured unreachable, each pinned by a cell

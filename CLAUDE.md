@@ -93,7 +93,7 @@ the CkLang repo and is the single source of truth" — false the day it was
 written, and a false claim about where the truth lives is worse than no claim
 (Law 3). The pre-deletion tree is recoverable at `07a49fef^`.
 
-What exists now is **the Book of CkLang** (`docs/README.md` + 17 chapters), and
+What exists now is **the Book of CkLang** (`docs/README.md` + 18 chapters), and
 the condition is that it is a GATED artifact, not prose:
 
 - every DELIVERED claim is a runnable project under `docs/examples/`, paired

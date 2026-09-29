@@ -1,0 +1,4 @@
+# ch.18, ch.16: DESIGNED. Markup in operand position does not parse, and the first refusal is AT the `<`:
+# no expression begins with `<` today, which is the room chapter 18 builds in. This fixture FAILS when markup lands.
+check error[E0048]: expected expression
+check Main.ck:4:15

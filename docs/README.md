@@ -109,6 +109,10 @@ Everything reproduced here was run against the pinned toolchain
 16. [What is not delivered](16-gaps.md) — the honest ledger: gaps, broken cells, and the one defect with six faces
 17. [Worked example: the calculator](17-calculator.md) — `init` as constant folding over effects: a nondeterministic build phase, six numbers, a deterministic artifact
 
+**Part VI — Designs**
+
+18. [Markup](18-markup.md) — JSX as an expression, `View<n>` sized like `String<n>`, a click as a message
+
 ---
 
 ## The two repositories
