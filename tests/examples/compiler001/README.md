@@ -21,7 +21,7 @@ order.
 
 ```
 compiler001/
-  project.ck  config.dev.ck  Main.ck  Program.ck    the root: what decides
+  project.ck  config.dev.ck  Main.ck                the root: what decides
   compiler/                                         this program's compiler
   console/                                          a library, its own unit
   programs/  expected.ir                            input and output
@@ -48,7 +48,7 @@ answers each effect.
 | `compiler/Sources.ck`, `Sources.ckh`, `FileSystem.ck` | the effect that finds and loads sources, its contract types, its provider |
 | `compiler/Ir.ck` | one op as one line |
 | `console/Terminal.ck`, `console/Console.ck` | the terminal effect and the actor that streams it |
-| `Main.ck`, `Program.ck`, `project.ck`, `config.dev.ck` | the start, the instance manifest, the project, the wiring |
+| `Main.ck`, `project.ck`, `config.dev.ck` | the start, the project and its instance roster, the wiring |
 
 `FileSystem.ck` and `Console.ck` are the only two modules that call `Floor`.
 Every module another file calls has a `.ckh` naming exactly what it exports,

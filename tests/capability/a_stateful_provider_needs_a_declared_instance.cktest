@@ -44,10 +44,10 @@ actor Counter provides Tally {
 // Law:     owner ruling #31, 2026-08-13 — "an effect bound to an actor provider
 //          with zero or more-than-one declared instance is a refusal in the
 //          E0504/E0505 family". A stateful provider is an ordinary actor in
-//          every clause: its instance count is declared in `Program.ck` (#17 —
+//          every clause: its instance count is declared in `instances` (#17 —
 //          if it CAN be used, its memory already exists), so a provider nothing
 //          declares has nothing to resolve to.
-// Position: ZERO declared instances — this app ships no `Program.ck` at all.
+// Position: ZERO declared instances — this app writes no `instances` key.
 //          The siblings are `a_stateful_provider_with_two_instances_is_a_tie`
 //          (E0504) and `a_transient_stateful_provider_cannot_service` (E0505,
 //          declared but receive-less).
@@ -59,7 +59,7 @@ actor Counter provides Tally {
 // decide is the ROSTER — and this app declares nothing.
 //
 // E0505's body carries the exact fix, matrix-style (#36's condition): the
-// roster line `(| Counter::Counter, 1 |)` to write into `Program.ck`'s
+// roster line `(| Counter::Counter, 1 |)` to write into `config`'s
 // `instances`. A refusal whose fix is one honest line hands the author that
 // line.
 

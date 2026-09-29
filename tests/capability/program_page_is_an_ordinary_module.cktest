@@ -1,0 +1,39 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "program_page_is_an_ordinary_module";
+const deps: List<String> = [];
+
+# page: /Program.ckh
+
+mod Program
+
+fn seven() -> Int
+
+# page: /Program.ck
+
+// STATUS: WORKS
+// CELL: a page named `Program.ck` is a module like any other.
+//
+// Law:     nothing is magic (owner ruling, 2026-09-29). The loader used to
+//          reserve this file name for the instance manifest and never compile
+//          it, so a `mod Program` page drew no diagnostic and a call into it
+//          named nothing. The roster is `config`'s `instances` key now
+//          (`program_declares_actor_instances`), and the name is free.
+// Position: `mod Program` with a header, called from `Main`. The run reaching
+//          7 is the proof: an uncompiled `Program` would be E0301 at the call.
+
+mod Program
+
+fn seven() -> Int = 7
+
+# page: /Main.ck
+
+mod Main
+
+fn main() -> Int = Program::seven()
+
+# capability
+
+runs: 7

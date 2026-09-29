@@ -328,9 +328,7 @@ representation rather than an interface. Labels are optional; both
 
 ```ck
 const K: Int = 4;
-const instances: List<Tuple<TypeRef, Int>> = [
-  (| AssertActor::AssertActor, 1 |)
-];
+const name: String = "cklang";
 ```
 
 The trailing `;` is mandatory; without it the declaration is `E0086`.

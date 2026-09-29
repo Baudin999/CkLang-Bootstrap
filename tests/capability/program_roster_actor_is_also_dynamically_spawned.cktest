@@ -5,8 +5,6 @@ mod Project
 const name: String = "program_roster_actor_is_also_dynamically_spawned";
 const deps: List<String> = [];
 
-# page: /Program.ck
-
 // CELL: an actor type that is BOTH declared in the roster and spawned
 // dynamically.
 //
@@ -46,12 +44,12 @@ const deps: List<String> = [];
 // acquiring path left to mix with, and S3 retires E0762 outright or generalizes
 // it to whatever residual two-kill shape survives.
 
-mod Program
-
-const instances: List<Tuple<TypeRef, Int>> = [
-  (| Chore::Chore, 1 |),
-  (| Worker::Worker, 2 |)
-];
+config {
+  instances: [
+    (| Chore::Chore, 1 |),
+    (| Worker::Worker, 2 |),
+  ],
+}
 
 # page: /Chore.ck
 

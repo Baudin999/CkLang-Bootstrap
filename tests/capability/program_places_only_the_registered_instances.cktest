@@ -5,8 +5,6 @@ mod Project
 const name: String = "program_places_only_the_registered_instances";
 const deps: List<String> = [];
 
-# page: /Program.ck
-
 // STATUS: WORKS — the boundary of placement, in one roster.
 //
 // CELL: a roster declaring BOTH a transient row and a registering one.
@@ -37,12 +35,12 @@ const deps: List<String> = [];
 // instance is which — gated with the byte numbers in
 // `ck_driver/tests/sizes_query.rs`.
 
-mod Program
-
-const instances: List<Tuple<TypeRef, Int>> = [
-  (| Chore::Chore, 1 |),
-  (| Worker::Worker, 1 |)
-];
+config {
+  instances: [
+    (| Chore::Chore, 1 |),
+    (| Worker::Worker, 1 |),
+  ],
+}
 
 # page: /Chore.ck
 

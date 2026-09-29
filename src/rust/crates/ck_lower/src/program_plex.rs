@@ -9,7 +9,7 @@
 //!
 //! # There is no placement law here — there is the record law
 //!
-//! `Program.ck` declares the instances; the program is the plex holding them.
+//! `instances` declares the instances; the program is the plex holding them.
 //! So the roster **is a record**, its instances **are its fields**, and an
 //! instance's address is what a field's address always is: `Σ of the sizes of
 //! everything declared before it`. Nothing in this slice computes an offset by

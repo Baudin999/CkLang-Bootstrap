@@ -1,0 +1,103 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "config_environment_overrides_the_instances";
+const deps: List<String> = [];
+
+// STATUS: WORKS
+// CELL: `config.dev.ck` overrides the roster `project.ck` declares.
+//
+// Law:     `project.ck` holds the defaults and `config.{env}.ck` overrides
+//          them key by key (owner rulings 2026-09-29), and `instances` is a
+//          key like any other: the environment's list replaces the default
+//          whole. The active environment is `dev`.
+// Position: the default declares TWO `Counter`s, which alone is `E0504`, an
+//          unbroken tie (`a_stateful_provider_with_two_instances_is_a_tie`).
+//          The environment declares one. `runs: 132` is only reachable if the
+//          override held: it is the SIGFPE of `1 / (hits - 7)`, reached when
+//          three calls land on the one booted instance and its state persists.
+
+config {
+  instances: [
+    (| Counter::Counter, 2 |),
+  ],
+}
+
+# page: /config.dev.ck
+
+config {
+  instances: [
+    (| Counter::Counter, 1 |),
+  ],
+}
+
+# page: /Tally.ck
+
+mod Tally
+
+effect Tally {
+  fn bump(n: Int) -> Int
+  fn probe(expected: Int) -> Int
+  fn halt() -> Unit
+
+  test {
+    fn bump(n: Int) -> Int {}
+    fn probe(expected: Int) -> Int {}
+    fn halt() -> Unit {}
+  }
+}
+
+# page: /Counter.ck
+
+mod Counter
+
+record Ping {
+  n: Int,
+}
+
+actor Counter provides Tally {
+  let mut hits: Int = 0;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Ping>(m: Ping) -> Unit {
+    hits with mut (hits + m.n);
+  }
+
+  fn bump(n: Int) -> Int {
+    hits with mut (hits + n);
+    hits
+  }
+
+  fn probe(expected: Int) -> Int {
+    let d = 1 / (hits - expected);
+    d
+  }
+
+  fn halt() -> Unit {
+    stop();
+  }
+}
+
+# page: /Main.ckh
+
+mod Main
+
+fn main() -> Int effect Tally
+
+# page: /Main.ck
+
+mod Main
+
+fn main() -> Int effect Tally {
+  Tally::bump(3);
+  Tally::bump(4);
+  Tally::probe(7);
+  Tally::halt();
+  0
+}
+
+# capability
+
+runs: 132

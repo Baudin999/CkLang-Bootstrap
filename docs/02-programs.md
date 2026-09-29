@@ -57,7 +57,7 @@ what lets a project's `console::Console` stand beside the standard library's
 declared in two places".
 
 `tests/examples/compiler001` is laid out this way: the root holds the entry,
-the instance manifest and the wiring, `compiler/` is a folder of the program,
+the instance roster and the wiring, `compiler/` is a folder of the program,
 and `console/` is a unit.
 
 **Open: a local that shares a namespace's name.** With a `compiler/` folder, a
@@ -165,11 +165,13 @@ The stdlib declares what the keys are, `record Config` in `Config.ckh`:
 record Config<Measured> {
   init: Fn() -> Measured,
   main: Fn() -> Int,
+  instances: List<Tuple<TypeRef, Int>>,
 }
 ```
 
 `init` names a nullary function answering a record the manifest declares.
-`main` names a nullary function answering `Int`. A `config.{env}.ck` may hold
+`main` names a nullary function answering `Int`. `instances` is the one data
+key, the instance roster below. A `config.{env}.ck` may hold
 the same block and overrides `project.ck` key by key; the same block also
 carries provider bindings, `Effect <- Provider`, which keep their own spelling
 because they are a map keyed by effect name, not fields.
@@ -181,7 +183,7 @@ because they are a map keyed by effect name, not fields.
 | a key `record Config` does not declare | `E0609` | cell `config_key_the_schema_does_not_declare_refuses` |
 | a root naming no function | `E0610` | `config_root_must_name_a_fn`, cell `config_main_naming_a_missing_fn_refuses` |
 | a root whose signature is not the field's `Fn` | `E0611` | cells `config_main_answering_another_type_refuses`, `config_init_answering_no_manifest_record_refuses` |
-| a value that is not `Module::fn` | `E0612` | cell `config_root_that_is_not_a_fn_path_refuses` |
+| a root whose value is not `Module::fn` | `E0612` | cell `config_root_that_is_not_a_fn_path_refuses` |
 
 A valid block checks clean (`config_names_the_entry`, cell
 `config_block_names_the_entry_and_binds_a_provider`), and a key in
@@ -196,23 +198,33 @@ file's size. The build writes its answer into `project.ck` below a fence, and
 the program reads it as an ordinary const. [Chapter 12](12-init.md) is the
 whole of it.
 
-## The instance manifest
+## The instance roster
 
-A program declares how many instances of each actor it may run. The standard
-library declares its own, in the ordinary form:
+A program declares how many instances of each actor it may run, in the
+`config` key `instances`. The standard library declares its own in its
+`project.ck`, in the ordinary form:
 
 ```ck
-mod Program
-
-const instances: List<Tuple<TypeRef, Int>> = [
-  (| AssertActor::AssertActor, 1 |)
-];
+config {
+  instances: [
+    (| AssertActor::AssertActor, 1 |),
+  ],
+}
 ```
 
-*(DELIVERED.)* The arithmetic here does real work rather than documenting an
-intention: two instances of a single-state provider is an unbroken tie
-(`E0504`), and zero is nothing to service the sink (`E0505`). See
-[chapter 10](10-effects.md).
+*(DELIVERED — cells `program_declares_actor_instances`,
+`config_instances_boot_an_actor_provider`.)* Each row names an actor by its
+path and a count. Unwritten, the roster is empty and the program has no boot
+phase (cell `program_empty_roster_declares_no_boot`). A `config.dev.ck` that
+writes `instances` replaces the default list whole, as it replaces any key
+(cell `config_environment_overrides_the_instances`). The arithmetic does real
+work rather than documenting an intention: two instances of a single-state
+provider is an unbroken tie (`E0504`), and zero is nothing to service the sink
+(`E0505`). See [chapter 10](10-effects.md).
+
+`Program.ck` is not special. It used to be the roster's file, which the loader
+read and never compiled; it is now an ordinary module like any other
+*(DELIVERED — cell `program_page_is_an_ordinary_module`)*.
 
 ## The toolchain
 

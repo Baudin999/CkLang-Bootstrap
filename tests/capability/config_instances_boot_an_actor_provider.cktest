@@ -1,0 +1,101 @@
+# page: /project.ck
+
+mod Project
+
+const name: String = "config_instances_boot_an_actor_provider";
+const deps: List<String> = [];
+
+// STATUS: WORKS
+// CELL: the roster and a provider binding written in one `config` block.
+//
+// Law:     `instances` is a key of the stdlib's `record Config` (owner ruling,
+//          2026-09-29): the roster that used to be `Program.ck` sits in the
+//          same block as `Effect <- Provider`, so one page holds both halves of
+//          the program's DI, which provider answers and how many instances of
+//          it exist.
+// Position: one block, a data key beside a binding. The mirror of
+//          `a_stateful_provider_operation_dispatches_from_a_free_fn`, whose
+//          block holds the roster alone.
+//
+// `runs: 132` is that cell's discriminator: the SIGFPE of `1 / (hits - 7)`,
+// reached only when three operation calls land on the ONE booted `Counter`
+// and its state persists across them. Any other outcome exits 0. The binding
+// names the sole provider, so it decides nothing; it is here to prove that a
+// block holding both shapes parses and that neither shadows the other.
+
+config {
+  Tally <- Counter,
+  instances: [
+    (| Counter::Counter, 1 |),
+  ],
+}
+
+# page: /Tally.ck
+
+mod Tally
+
+effect Tally {
+  fn bump(n: Int) -> Int
+  fn probe(expected: Int) -> Int
+  fn halt() -> Unit
+
+  test {
+    fn bump(n: Int) -> Int {}
+    fn probe(expected: Int) -> Int {}
+    fn halt() -> Unit {}
+  }
+}
+
+# page: /Counter.ck
+
+mod Counter
+
+record Ping {
+  n: Int,
+}
+
+actor Counter provides Tally {
+  let mut hits: Int = 0;
+
+  fn spawn() -> Unit {}
+
+  fn receive<Ping>(m: Ping) -> Unit {
+    hits with mut (hits + m.n);
+  }
+
+  fn bump(n: Int) -> Int {
+    hits with mut (hits + n);
+    hits
+  }
+
+  fn probe(expected: Int) -> Int {
+    let d = 1 / (hits - expected);
+    d
+  }
+
+  fn halt() -> Unit {
+    stop();
+  }
+}
+
+# page: /Main.ckh
+
+mod Main
+
+fn main() -> Int effect Tally
+
+# page: /Main.ck
+
+mod Main
+
+fn main() -> Int effect Tally {
+  Tally::bump(3);
+  Tally::bump(4);
+  Tally::probe(7);
+  Tally::halt();
+  0
+}
+
+# capability
+
+runs: 132

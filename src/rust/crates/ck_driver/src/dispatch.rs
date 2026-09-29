@@ -175,7 +175,7 @@ fn resolve_ops(
 }
 
 /// The refusals a STATEFUL actor-provider operation can hit, all four of them
-/// at the CALL SITE because that is where the facts meet: what `Program.ck`
+/// at the CALL SITE because that is where the facts meet: what `instances`
 /// declares, and whether the compiler could PLACE what it declared.
 ///
 /// Each body hands the author the exact line to write (the #36 precedent — "a
@@ -213,7 +213,7 @@ fn instance_gate(
         InstanceBinding::Transient => Err(Diagnostic::error(
             "E0505",
             format!(
-                "`{provider}` cannot service `{effect}::{op}`: `Program.ck` declares \
+                "`{provider}` cannot service `{effect}::{op}`: `instances` declares \
                  one instance of `{path}`, but `{actor}` declares no `receive` \
                  slot, so it is TRANSIENT — it never registers and its region is \
                  freed at the end of its own `spawn`, leaving no state to \
@@ -229,11 +229,11 @@ fn instance_gate(
         InstanceBinding::Many(n) => Err(Diagnostic::error(
             "E0504",
             format!(
-                "`Program.ck` declares {n} instances of `{path}`, so `{effect}::{op}` \
+                "`instances` declares {n} instances of `{path}`, so `{effect}::{op}` \
                  cannot resolve: one effect, one provider, ONE instance — a tie \
                  the config cannot break, because `config.{{env}}.ck` selects a \
                  PROVIDER and both candidates are the same one. Declare exactly \
-                 one: `(| {path}, 1 |)` in `Program.ck`'s `instances`. (Instance \
+                 one: `(| {path}, 1 |)` in `config`'s `instances`. (Instance \
                  fan-out waits for the round-robin multiplicity decision parked \
                  in docs/actors.md.)",
                 path = row.path,
@@ -277,7 +277,7 @@ fn unreachable_placement(names: (&str, &str, &str), path: &str, span: Span) -> D
             "`{provider}` cannot service `{effect}::{op}` here: its handler reaches \
              actor state, so the call resolves to a PLACED address — the declared \
              instance's field in the program plex, reached through the root \
-             Supervisor's placed registry cell. `Program.ck` declares \
+             Supervisor's placed registry cell. `instances` declares \
              `(| {path}, 1 |)`, but this program's boot places no root, so there \
              is no cell to resolve through and no caller can supply one (an \
              instance's location is a compile-time fact, owner ruling #43 — never \
@@ -291,7 +291,7 @@ fn unreachable_placement(names: (&str, &str, &str), path: &str, span: Span) -> D
 /// **E0505** for a provider whose roster line is missing — the INSTANCE shape of
 /// the one law [`config_selects_non_candidate`] states in full: the selected
 /// provider cannot service this call, because no registered instance can hold
-/// the state. The one refusal whose fix is literally one line of `Program.ck`.
+/// the state. The one refusal whose fix is literally one line of `instances`.
 fn missing_instance(names: (&str, &str, &str), path: &str, what: &str, span: Span) -> Diagnostic {
     let (effect, op, provider) = names;
     Diagnostic::error(
@@ -299,8 +299,8 @@ fn missing_instance(names: (&str, &str, &str), path: &str, what: &str, span: Spa
         format!(
             "`{provider}` cannot service `{effect}::{op}`: its handler reaches \
              actor state, so the call needs a declared INSTANCE to resolve to, \
-             and `Program.ck` {what}. Write the roster line: \
-             `(| {path}, 1 |)` in `Program.ck`'s `instances` (owner ruling #31 \
+             and `instances` {what}. Write the roster line: \
+             `(| {path}, 1 |)` in `config`'s `instances` (owner ruling #31 \
              — a stateful provider is an ordinary actor in every clause, and \
              its instance count is declared like any other's)"
         ),
@@ -459,7 +459,7 @@ fn ambiguous_providers(
 /// - **the instance shape** ([`missing_instance`] and [`instance_gate`]'s
 ///   transient arm): the provider IS selected and DOES supply the operation,
 ///   but the operation is stateful and **no registered instance can hold the
-///   state** — `Program.ck` declares none, or declares one that is transient
+///   state** — `instances` declares none, or declares one that is transient
 ///   (receive-less: never registered, region freed at the end of its own
 ///   `spawn`). A provider with no live state to provide from cannot service the
 ///   call any more than one that never implemented it.

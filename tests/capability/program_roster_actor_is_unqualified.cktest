@@ -5,8 +5,6 @@ mod Project
 const name: String = "program_roster_actor_is_unqualified";
 const deps: List<String> = [];
 
-# page: /Program.ck
-
 // CELL: a roster line naming an actor by a bare, unqualified path.
 //
 // STATUS: WORKS — E0607 fires with its own message, naming the fix.
@@ -23,11 +21,11 @@ const deps: List<String> = [];
 // the wrong shape, and the fix is to qualify it (`Main::Main`), not to go
 // looking for a module that does not exist.
 
-mod Program
-
-const instances: List<Tuple<TypeRef, Int>> = [
-  (| Main, 1 |)
-];
+config {
+  instances: [
+    (| Main, 1 |),
+  ],
+}
 
 # page: /Main.ck
 

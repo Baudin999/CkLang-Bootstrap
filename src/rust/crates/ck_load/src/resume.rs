@@ -32,8 +32,8 @@ use crate::program::{read_roster, read_test_roster};
 ///
 /// `test_stdlib` is `Some(<stdlib root>)` when the closure is being loaded to
 /// build a **test binary**, and it names where the run's OWN instance manifest
-/// lives (`TestProgram.ck`, owner rulings #41/#43 — a test binary is a program,
-/// and the actors its run needs are declared in CkLang like every program's).
+/// lives (the stdlib's `project.ck`, owner rulings #41/#43 — a test binary is a
+/// program, and the actors its run needs are declared like every program's).
 /// `None` on every other path, which is what keeps a non-test binary
 /// byte-identical to one built before the test boot existed.
 #[must_use]
@@ -66,7 +66,7 @@ pub fn load_project_resumed(
     if let Some(stdlib) = test_stdlib {
         read_test_roster(fs, &normalize(stdlib), &mut ctx);
     }
-    read_roster(fs, &root, &mut ctx);
+    read_roster(fs, &root, &mut ctx, crate::LoadedKind::Project);
     load_unit(fs, &root, &mut ctx, true);
     finish(ctx)
 }

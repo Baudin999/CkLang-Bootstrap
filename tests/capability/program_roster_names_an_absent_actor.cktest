@@ -5,8 +5,6 @@ mod Project
 const name: String = "program_roster_names_an_absent_actor";
 const deps: List<String> = [];
 
-# page: /Program.ck
-
 // CELL: a roster line naming an actor no page in the closure declares.
 //
 // STATUS: WORKS — E0607 fires at check, replacing an opaque codegen failure
@@ -28,11 +26,11 @@ const deps: List<String> = [];
 // GENERATED text: a diagnostic about the compiler's own output, pointing at a
 // line the author never wrote.
 
-mod Program
-
-const instances: List<Tuple<TypeRef, Int>> = [
-  (| Ghost::Ghost, 1 |)
-];
+config {
+  instances: [
+    (| Ghost::Ghost, 1 |),
+  ],
+}
 
 # page: /Main.ck
 

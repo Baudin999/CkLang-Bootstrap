@@ -5,8 +5,6 @@ mod Project
 const name: String = "program_instance_count_is_zero";
 const deps: List<String> = [];
 
-# page: /Program.ck
-
 // CELL: a roster line declaring zero instances.
 //
 // STATUS: WORKS — E0606 fires, anchored at the number the author wrote.
@@ -25,11 +23,11 @@ const deps: List<String> = [];
 // this language refuses. The diagnostic is anchored at the NUMBER, not the row
 // — the same discipline E0605 applies to `tickInterval`.
 
-mod Program
-
-const instances: List<Tuple<TypeRef, Int>> = [
-  (| Main::Main, 0 |)
-];
+config {
+  instances: [
+    (| Main::Main, 0 |),
+  ],
+}
 
 # page: /Main.ck
 

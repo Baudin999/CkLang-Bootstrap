@@ -5,8 +5,6 @@ mod Project
 const name: String = "a_killed_placed_instance_is_gone_from_the_registry";
 const deps: List<String> = [];
 
-# page: /Program.ck
-
 // STATUS: WORKS — the kill semantics of a PLACED instance.
 //
 // CELL: an operation on a declared instance AFTER that instance was killed.
@@ -39,11 +37,11 @@ const deps: List<String> = [];
 // The two outcomes are 101 (correct) and 0 (the registry stopped being
 // consulted) — both terminating, so the cell cannot hang the gate either way.
 
-mod Program
-
-const instances: List<Tuple<TypeRef, Int>> = [
-  (| Counter::Counter, 1 |)
-];
+config {
+  instances: [
+    (| Counter::Counter, 1 |),
+  ],
+}
 
 # page: /Tally.ck
 

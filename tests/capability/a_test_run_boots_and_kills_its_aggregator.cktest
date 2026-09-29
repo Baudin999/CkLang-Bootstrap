@@ -3,7 +3,7 @@
 // STATUS: WORKS — a test binary has a BOOT PHASE, and the run owner kills what
 //         it booted.
 //
-// CELL: a `ckc test` binary whose app declares no `Program.ck` of its own —
+// CELL: a `ckc test` binary whose app declares no roster of its own —
 //       the run's boot is entirely the stdlib's.
 //
 // Law:     owner ruling #43 — "this unblocks 3d: the test binary gets a boot
@@ -17,9 +17,9 @@
 //          `Program::boot`, so the root is plex field 0 and the run's declared
 //          instances follow it by the one running Σ (#47).
 // Position: an app with NO roster of its own. The run's aggregator is still
-//          booted, because the roster a test binary boots is
-//          `<stdlib>/TestProgram.ck` — the run's own instance manifest, read
-//          only when a test binary is built (a test binary is a program,
+//          booted, because the roster a test binary boots is the
+//          `instances` key of `<stdlib>/project.ck` — the run's own roster,
+//          read only when a test binary is built (a test binary is a program,
 //          ruling #41). The app-roster position is the ordinary
 //          `program_declares_actor_instances`.
 //

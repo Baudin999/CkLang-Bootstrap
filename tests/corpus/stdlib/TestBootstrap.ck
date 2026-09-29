@@ -3,7 +3,7 @@
 // `Bootstrap.ck` bootstraps a run; this bootstraps a TEST run, and it is the
 // same page written for the other entry shape. A test binary is a program
 // (owner ruling #41), so it boots the way every program boots: start the root
-// Supervisor, execute `Program.ck`'s declared semantics, run the entry, end.
+// Supervisor, execute the declared roster, run the entry, end.
 // The test-binary boot is not a compiler feature — it is this file.
 //
 // THE TWO SITES ARE THE ONES `Bootstrap.ck` WRITES, in the order it writes
@@ -12,13 +12,13 @@
 // (owner rulings #43/#47). Nothing here is a topology the compiler knows; the
 // placement falls out of this page's own text.
 //
-// WHAT THE ROSTER IS, HERE. `<stdlib>/TestProgram.ck` — the run's own instance
-// manifest, in the ordinary `Program.ck` form, read only when a test binary is
-// built. It declares the one `AssertActor` instance every test run needs, so
+// WHAT THE ROSTER IS, HERE. The `instances` key of `<stdlib>/project.ck` — the
+// run's own roster, in the ordinary `config` form, read only when a test binary
+// is built. It declares the one `AssertActor` instance every test run needs, so
 // the boot below starts it BEFORE the first test body can assert, at a
 // compiler-computed location, registered under the root. That is what #43
 // named: "the test binary gets a boot phase, the Assert instance is rostered
-// at a computed location." An app's own `Program.ck` rows follow it, so an app
+// at a computed location." An app's own `instances` rows follow it, so an app
 // under test still boots its own declared instances.
 //
 // THE TAIL IS THE OTHER HALF. `finish` reads the suite tally out of the

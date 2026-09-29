@@ -45,7 +45,7 @@ operations, build list literals, drive a ticking actor. Cells pin each of those
 `a_list_literal_in_a_test_fn_body_runs`, `a_ticking_actor_in_a_test_fn_is_driven`)*.
 
 **A test binary is a program.** One law, no shadow language. It boots the same
-supervisor, reads the same instance manifest, and exits with the suite's failure
+supervisor, reads the same instance roster, and exits with the suite's failure
 count as its exit code.
 
 ---

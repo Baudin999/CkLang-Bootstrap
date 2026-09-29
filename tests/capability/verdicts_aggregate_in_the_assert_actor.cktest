@@ -9,8 +9,8 @@
 //          `Assert::check` sends to the Assert actor; results aggregate in that
 //          actor's state across the run and are reported at the end" (owner
 //          ruling, 2026-08-13). Slice 3d is where that becomes true: the
-//          aggregator is `AssertActor.ck`, an ordinary actor rostered by
-//          `TestProgram.ck` and started by `TestBootstrap.ck`, and the sink
+//          aggregator is `AssertActor.ck`, an ordinary actor rostered by the
+//          stdlib's `instances` and started by `TestBootstrap.ck`, and the sink
 //          reaches it because a declared instance's location is a compile-time
 //          fact (owner ruling #43).
 // Position: several tests in ONE run — the position that can only be answered

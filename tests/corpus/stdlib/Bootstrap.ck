@@ -35,17 +35,18 @@
 // program's DECLARED instances, started under the root Supervisor BEFORE the
 // entry — "boot is neither a compiler-synthesised prologue (Rust magic) nor
 // author `fn main` code (new syntax): it is the DECLARED semantics of
-// Program.ck, executed by Bootstrap.ck — CkLang running CkLang." The line is
+// Program.ck, executed by Bootstrap.ck — CkLang running CkLang." The roster
+// has since moved into `config`'s `instances` key (2026-09-29). The line is
 // ordinary CkLang written here, and `ck_load::desugar::boot` replaces it with
 // one `Mod::ck_start(sup.id)` per declared instance — the same call the
 // child-start rewrite makes inside actor bodies, with the Supervisor's
 // registry base passed explicitly because this IS the site that holds it.
 //
 // It is OPT-IN BY DECLARATION, never ambient: a program declaring no instances
-// (or shipping no `Program.ck` at all) has this statement DELETED, so its
+// (or writing no `instances` key at all) has this statement DELETED, so its
 // binary is byte-identical to one built before the boot existed. The
 // stdlib-only closure takes exactly that path, which is why this page still
-// compiles alone with no `mod Program` anywhere.
+// compiles alone with no roster anywhere.
 //
 // In the stdlib-only closure there is no `mod Main`, so the `Main::Main` pin
 // cannot resolve and both pinned calls stay honestly un-typed (fail-soft) —

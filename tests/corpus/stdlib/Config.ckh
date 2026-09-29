@@ -5,11 +5,18 @@ The schema of a project's `config { … }` block: the typed JSON that
 `project.ck` holds as defaults and a `config.{env}.ck` may override, key by
 key. Impl in Config.ck, which holds nothing: the schema is data.
 
-Every field is a FIXED KEY, written `key: value`, and every field is a `Fn`
-type, so a key's value names a function as `Module::fn`. The compiler checks
-the named function's lifted signature against the field's type
+Every field is a FIXED KEY, written `key: value`. A key of a `Fn` type is a
+root, and its value names a function as `Module::fn`. The compiler checks the
+named function's lifted signature against the field's type
 (`ck_driver::config`): it must exist, take the parameters the `Fn` names, and
 answer its return type. A key this record does not declare is E0609.
+
+`instances` is the one data key: the program's instance roster, one row per
+actor, `(| Worker::Worker, 2 |)` for two instances of `Worker`. The loader reads
+the rows (`ck_load::program`) because the boot they drive is expanded before
+anything is type-checked. `TypeRef` is the owner-ruled D6 admission, a
+const-only value denoting a type; the actor is named by its path, never a
+string. Unwritten, the roster is empty and the program has no boot phase.
 
 Provider bindings are not fields. `Effect <- Provider` keeps its own spelling
 in the same block, because the bindings are a map keyed by effect name and a
@@ -29,7 +36,9 @@ Nothing here is lowered. A `Fn` field has no runtime representation
 /// <summary>The fixed keys of a `config` block.</summary>
 /// <param name="init">Runs at build time; answers the manifest's measured record.</param>
 /// <param name="main">The program's entry; answers its exit code.</param>
+/// <param name="instances">How many instances of each actor the program may run.</param>
 record Config<Measured> {
   init: Fn() -> Measured,
   main: Fn() -> Int,
+  instances: List<Tuple<TypeRef, Int>>,
 }

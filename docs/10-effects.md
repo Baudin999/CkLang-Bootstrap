@@ -176,19 +176,27 @@ is state:
 
 ---
 
-## The instance manifest
+## The instance roster
 
 A stateful provider needs a place for its state to live, and the language will
-not invent one. `Program.ck` says how many instances of each actor a program may
-run:
+not invent one. The `config` key `instances` says how many instances of each
+actor a program may run. `project.ck` holds the default and a
+`config.{env}.ck` may override it, the whole list at once *(DELIVERED — cells
+`config_instances_boot_an_actor_provider`,
+`config_environment_overrides_the_instances`)*:
 
 ```ck
-mod Program
-
-const instances: List<Tuple<TypeRef, Int>> = [
-  (| AssertActor::AssertActor, 1 |)
-];
+config {
+  instances: [
+    (| AssertActor::AssertActor, 1 |),
+  ],
+}
 ```
+
+The key is a field of the stdlib's `record Config`, so it sits in the same
+block as the `Effect <- Provider` bindings: one page holds which provider
+answers and how many instances of it exist. It used to be a `const` in a
+reserved `Program.ck`; that file is an ordinary module now (chapter 2).
 
 The forwarder the compiler generates resolves the instance from **three
 compile-time facts**: the placed root supervisor's cell, the instance's placed

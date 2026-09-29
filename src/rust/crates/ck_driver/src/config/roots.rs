@@ -5,8 +5,13 @@
 //! record Config<Measured> {
 //!   init: Fn() -> Measured,
 //!   main: Fn() -> Int,
+//!   instances: List<Tuple<TypeRef, Int>>,
 //! }
 //! ```
+//!
+//! The `Fn`-typed keys are the roots, and this module checks their values. The
+//! data key `instances` is only checked for being declared here; the loader
+//! reads its rows (`ck_load::program`).
 //!
 //! Two passes, split by what each needs:
 //!
@@ -59,14 +64,16 @@ pub(crate) fn check(
     if config.written.is_empty() {
         return Vec::new();
     }
-    let fields: Vec<String> = schema(loaded).into_iter().map(|f| f.name).collect();
+    let fields = schema(loaded);
+    let names: Vec<String> = fields.iter().map(|f| f.name.clone()).collect();
+    let roots: Vec<&String> = fields.iter().filter(|f| f.is_fn).map(|f| &f.name).collect();
     let mut out = Vec::new();
     for entry in &config.written {
-        if !fields.contains(&entry.key) {
-            out.push(unknown_key(entry, &fields));
+        if !names.contains(&entry.key) {
+            out.push(unknown_key(entry, &names));
         }
     }
-    for entry in config.effective.iter().filter(|e| fields.contains(&e.key)) {
+    for entry in config.effective.iter().filter(|e| roots.contains(&&e.key)) {
         match entry.path.as_deref() {
             Some([module, func]) => {
                 if named_fn(linked, interner, module, func).is_none() {
@@ -101,7 +108,7 @@ pub(crate) fn root_signature_diagnostics(
         })
         .collect();
     let mut out = Vec::new();
-    for field in schema(loaded) {
+    for field in schema(loaded).into_iter().filter(|f| f.is_fn) {
         let Some(entry) = config.entry(&field.name) else {
             continue;
         };
@@ -149,6 +156,9 @@ struct SchemaField {
     answers_param: bool,
     /// How many parameters the written `Fn` takes.
     arity: usize,
+    /// Whether the field is a `Fn` type: a root naming a function, rather than
+    /// data the loader reads.
+    is_fn: bool,
 }
 
 /// The stdlib's `record Config`, read off its declaration. Empty when the
@@ -173,6 +183,7 @@ fn schema(loaded: &LoadedProject) -> Vec<SchemaField> {
                             written: written_text(ty.node(), &f.src),
                             answers_param: ret.is_some_and(|r| params.contains(&r)),
                             arity: ty.fn_param_types().len(),
+                            is_fn: ty.is_fn(),
                         })
                     });
                     Some(fields.collect())

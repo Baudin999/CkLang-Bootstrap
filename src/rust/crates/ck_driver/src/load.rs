@@ -500,7 +500,7 @@ pub(crate) fn closure_load_matched(
 ///
 /// `tests` says the closure is being loaded to build a TEST binary, which
 /// additionally reads the run's own instance manifest
-/// (`<stdlib>/TestProgram.ck`, owner rulings #41/#43) so `TestBootstrap.ck`'s
+/// (`<stdlib>/project.ck`'s `instances`, owner rulings #41/#43) so `TestBootstrap.ck`'s
 /// boot site expands to the starts that make the run's verdict aggregator a
 /// live, PLACED instance. `false` on the run path leaves the file unopened.
 pub(crate) fn closure_load_resumed(
@@ -671,7 +671,7 @@ fn provider_di_diagnostics(
 }
 
 /// The parse diagnostics of every file under `root`, read off the load: each
-/// module, the `project.ck` manifest and `Program.ck`, and the entry's
+/// module, the `project.ck` manifest, and the entry's
 /// `config.{env}.ck` files. A manifest is CkLang and parses under the one
 /// grammar, so its errors are errors (owner ruling, 2026-09-29); it used to be
 /// the one page whose diagnostics were dropped, which is how 215 manifests

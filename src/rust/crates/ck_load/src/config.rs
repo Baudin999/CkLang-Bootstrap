@@ -11,6 +11,11 @@ use ck_span::FileId;
 
 use crate::LoadedKind;
 
+/// The environment whose `config.{env}.ck` overrides `project.ck`. Fixed to
+/// `dev` for the bootstrap; selecting another (`CK_ENV`, `ckc run --env`) is
+/// DESIGNED, and this constant is the one place it would be derived.
+pub const DEFAULT_ENV: &str = "dev";
+
 /// Parse one page: a `config.{env}.ck` by the config-file entry (blocks and
 /// nothing else, no `mod` header), every other page as a module. Either way
 /// the page's `config` blocks are then checked by [`block_diagnostics`].

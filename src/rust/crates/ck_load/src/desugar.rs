@@ -171,7 +171,7 @@ pub struct WidthSeat {
 /// record + trait-impl network. `None` when the page declares no actor — the
 /// caller then keeps the original parse untouched (byte-identical path).
 ///
-/// `roster_paths` is what `Program.ck` DECLARES — every `Module::Actor` path
+/// `roster_paths` is what `instances` DECLARES — every `Module::Actor` path
 /// with at least one instance (`crate::program::Roster`). An actor named there
 /// that also registers is PLACED (owner ruling #43): its region is a field of
 /// the program plex, so it lives for the program's life and its hard kill is a

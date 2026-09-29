@@ -11,7 +11,7 @@
 // tier stays exactly where it is, and the channel underneath it becomes an
 // ordinary provider dispatch to a declared instance (owner rulings #37(b) /
 // #43 / #47): `AssertActor.ck` is the sole `provides Verdict` in the closure,
-// `TestProgram.ck` declares its one instance, and the generated forwarder
+// the stdlib's `instances` declares its one instance, and the generated forwarder
 // resolves it from three compile-time facts — the placed root Supervisor's
 // cell, this instance's placed field, and its roster position.
 //

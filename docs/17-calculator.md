@@ -236,7 +236,7 @@ fn answer(path: String<64>) -> Int {
 ```
 
 No ring, no window, no carry, no lookahead, no seat, no mailbox, no actor, no
-instance manifest. Every plex is a local in one frame, so `ckc sizes` prices the
+instance roster. Every plex is a local in one frame, so `ckc sizes` prices the
 compiler by pricing **one function**.
 
 There is exactly **one `trap`** in the program: every station raises and none of

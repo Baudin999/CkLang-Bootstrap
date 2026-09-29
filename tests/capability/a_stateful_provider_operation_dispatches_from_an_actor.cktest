@@ -5,15 +5,14 @@ mod Project
 const name: String = "a_stateful_provider_operation_dispatches_from_an_actor";
 const deps: List<String> = [];
 
-# page: /Program.ck
-
 // STATUS: WORKS — the case the actor provider form exists FOR, end to end.
 //
 // CELL: a stateful actor-provider operation called from inside the actor
 //       substrate, against a roster declaring exactly one instance.
 //
-// Law:     owner rulings #31 / #37(b) / #38, 2026-08-13. `Program.ck` is the
-//          home of the binding — "the actor's Program.ck-declared instance IS
+// Law:     owner rulings #31 / #37(b) / #38, 2026-08-13. The roster (then
+//          `Program.ck`, now `config`'s `instances`) is the home of the
+//          binding — "the actor's Program.ck-declared instance IS
 //          the instance, one effect, one provider, one instance". The call
 //          resolves through the CALLER's receiver (`c.sup`, the Supervisor the
 //          instance registered under) and the roster POSITION (a compile-time
@@ -49,11 +48,11 @@ const deps: List<String> = [];
 // "explicit-kill-by-the-run-owner": whoever owns the run kills its providers
 // when done. `Tally::halt()` is that kill, spelled as an ordinary operation.
 
-mod Program
-
-const instances: List<Tuple<TypeRef, Int>> = [
-  (| Counter::Counter, 1 |)
-];
+config {
+  instances: [
+    (| Counter::Counter, 1 |),
+  ],
+}
 
 # page: /Tally.ck
 

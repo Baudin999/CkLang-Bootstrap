@@ -31,14 +31,9 @@ use ck_syntax::{ConfigBlock, ConfigEntry};
 mod roots;
 pub(crate) use roots::{check, root_signature_diagnostics};
 
-/// The environment whose `config.{env}.ck` the run/test path reads.
-///
-/// Fixed to `dev` for the bootstrap: greeter (and the corpus) ship
-/// `config.dev.ck`, and `docs/configuration.md` reserves `CK_ENV` / a
-/// `ckc run --env <name>` flag for selecting another — both marked *pending
-/// design* there. This constant is the single extension point: when CLI/env
-/// selection lands, derive the active env here instead of hard-coding it.
-pub(crate) const DEFAULT_ENV: &str = "dev";
+/// The environment whose `config.{env}.ck` the run/test path reads: the
+/// loader's, so the roster and the bindings come from the same file.
+pub(crate) use ck_load::config::DEFAULT_ENV;
 
 /// The active environment's resolution bindings — `Effect <- Provider`, keyed by
 /// effect **name**, `project.ck`'s defaults overridden by `config.{env}.ck`.

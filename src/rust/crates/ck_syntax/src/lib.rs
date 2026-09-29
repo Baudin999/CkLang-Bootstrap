@@ -28,7 +28,7 @@ pub use ast::{
 
 mod config_block;
 pub use config_block::{
-    ConfigBinding, ConfigBlock, ConfigEntry, config_heads, read_config, written_text,
+    ConfigBinding, ConfigBlock, ConfigEntry, config_heads, config_value, read_config, written_text,
 };
 
 mod data_variants;

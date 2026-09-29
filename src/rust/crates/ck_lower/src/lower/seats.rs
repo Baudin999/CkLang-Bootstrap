@@ -20,7 +20,7 @@
 //!   number the driver settles and surface text cannot spell: a message
 //!   record's ABI byte width (`sizeof` is the arena fold and refuses a
 //!   String-bearing record) and a provider instance's roster position (owner
-//!   ruling #38 — a fact of `Program.ck`, not of this page);
+//!   ruling #38 — a fact of `instances`, not of this page);
 //! - a **placement seat** — the const seat's twin for the one number that is
 //!   an ADDRESS rather than a count: a generated `0::usize` placeholder
 //!   standing for one declared roster instance's field address inside the

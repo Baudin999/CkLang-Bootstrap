@@ -94,7 +94,7 @@ Everything reproduced here was run against the pinned toolchain
 
 8. [Errors](08-errors.md) — errors are data; `Panic::raise`, `trap`, and the crash that is lawful
 9. [Actors](09-actors.md) — the computational unit, its one region, its typed mailboxes
-10. [Effects and providers](10-effects.md) — `effect`, `provides`, and the instance manifest
+10. [Effects and providers](10-effects.md) — `effect`, `provides`, and the instance roster
 
 **Part IV — The proofs**
 

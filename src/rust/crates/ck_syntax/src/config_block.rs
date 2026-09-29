@@ -60,13 +60,7 @@ pub fn config_heads<'s>(tree: &SyntaxNode, src: &'s str) -> Vec<(&'s str, Span)>
 #[must_use]
 pub fn read_config(tree: &SyntaxNode, src: &str) -> ConfigBlock {
     let mut out = ConfigBlock::default();
-    let blocks = child_nodes(tree).filter(|n| {
-        n.kind == SyntaxKind::ConfigBlock
-            && significant(n)
-                .first()
-                .is_some_and(|t| text(src, t.span) == "config")
-    });
-    for node in blocks.flat_map(child_nodes) {
+    for node in config_children(tree, src) {
         let toks = significant(node);
         match node.kind {
             SyntaxKind::ConfigEntry => {
@@ -108,6 +102,39 @@ pub fn read_config(tree: &SyntaxNode, src: &str) -> ConfigBlock {
         }
     }
     out
+}
+
+/// The value of the page's `key: value` entry for `key`, as a node: what a
+/// reader takes when the value is data rather than a path, as the instance
+/// roster `instances: [(| Worker::Worker, 2 |)]` is. The last entry wins, the
+/// same rule the merge applies across pages.
+#[must_use]
+pub fn config_value<'t>(tree: &'t SyntaxNode, src: &str, key: &str) -> Option<&'t SyntaxNode> {
+    config_children(tree, src)
+        .filter(|n| n.kind == SyntaxKind::ConfigEntry)
+        .filter(|n| {
+            significant(n)
+                .first()
+                .is_some_and(|k| text(src, k.span) == key)
+        })
+        .filter_map(|n| child_nodes(n).next())
+        .last()
+}
+
+/// Every entry and binding node under the page's blocks headed `config`.
+fn config_children<'t>(
+    tree: &'t SyntaxNode,
+    src: &str,
+) -> impl Iterator<Item = &'t SyntaxNode> + use<'t> {
+    let blocks: Vec<&SyntaxNode> = child_nodes(tree)
+        .filter(|n| {
+            n.kind == SyntaxKind::ConfigBlock
+                && significant(n)
+                    .first()
+                    .is_some_and(|t| text(src, t.span) == "config")
+        })
+        .collect();
+    blocks.into_iter().flat_map(child_nodes)
 }
 
 /// `node`'s significant tokens as written, concatenated: `Project :: Sizes`

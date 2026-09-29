@@ -1,6 +1,6 @@
 // Console — the actor that streams to and from the real terminal, and the
 // provider of `Terminal`. It is an actor because it holds state between calls:
-// the line being built. `Program.ck` declares its one instance.
+// the line being built. The root's `instances` declares its one instance.
 //
 // Its two streams are fd 1 out and fd 0 in, and this is the only module that
 // touches them. Every `Floor` call takes or answers a plex, so no address and

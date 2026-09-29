@@ -138,7 +138,7 @@ impl Lowering<'_> {
     /// cannot spell — a message record's ABI byte width for the §2a routing
     /// text's block sizing (`sizeof` is the arena fold and refuses
     /// String-bearing records), or a provider instance's roster position
-    /// (owner ruling #38 — a fact of `Program.ck`, not of the page the
+    /// (owner ruling #38 — a fact of `instances`, not of the page the
     /// placeholder is written on). `None` for every unmarked expression — the
     /// ordinary-body identity path.
     /// (The PLACEMENT seat below is the same channel and the same question —

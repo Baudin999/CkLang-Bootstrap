@@ -203,7 +203,17 @@
 // `list_index_below_zero_at_run_time`, which keeps the unsigned guard's
 // answer for an index the compiler does not know. The BROKEN cell
 // `list_index_below_zero` is the fifth, see `BROKEN_CELL_COUNT`.
-pub(crate) const CELL_COUNT: usize = 552;
+//
+// The roster moves into `config`, and `Program.ck` is a module, 2026-09-29:
+// 552 -> 555 (owner rulings: nothing is magic). The instance roster is the
+// `instances` key of `record Config`, read from `project.ck` and overridden
+// whole by `config.{env}.ck`; the fourteen cells that carried a `/Program.ck`
+// page carry the rows in their `project.ck` block instead, outcomes unmoved.
+// Three cells, all WORKS: `program_page_is_an_ordinary_module` (runs 7),
+// `config_instances_boot_an_actor_provider` (runs 132, roster and binding in
+// one block) and `config_environment_overrides_the_instances` (runs 132; the
+// default alone is E0504). No BROKEN cell pinned it, so BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 555;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**

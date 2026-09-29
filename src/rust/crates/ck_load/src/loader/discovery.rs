@@ -7,12 +7,30 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use ck_diag::Diagnostic;
-use ck_span::Span;
+use ck_span::{FileId, Span};
 use ck_syntax::{DeclHead, ModuleHeader, SyntaxNode, child_nodes};
 
 use crate::FileSystem;
 
 use super::{Ctx, LoadedKind};
+
+impl Ctx<'_> {
+    /// The page at `path`: the one already ingested, else read and ingested as
+    /// `kind`, so a page the roster read ahead of the walk is not loaded twice.
+    /// `None` when the file is absent.
+    pub(crate) fn page(
+        &mut self,
+        fs: &dyn FileSystem,
+        path: PathBuf,
+        kind: LoadedKind,
+    ) -> Option<FileId> {
+        if let Some(f) = self.files.iter().find(|f| f.path == path) {
+            return Some(f.file);
+        }
+        let src = fs.read(&path).ok()?;
+        Some(self.ingest(path, src, kind))
+    }
+}
 
 /// Discover and pair one unit's module files (L2). The module directory is
 /// `<root>/src` when present, else `<root>`.
@@ -60,9 +78,7 @@ pub(super) fn read_env_configs(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'
         .collect();
     paths.sort();
     for path in paths {
-        if let Ok(src) = fs.read(&path) {
-            ctx.ingest(path, src, LoadedKind::Config);
-        }
+        ctx.page(fs, path, LoadedKind::Config);
     }
 }
 
@@ -91,16 +107,9 @@ fn module_source_paths(fs: &dyn FileSystem, dir: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Whether `path` is a discoverable module file: a `.ck`/`.ckh` that is none of
-/// the three configuration files — the `project.ck` manifest, a `config*.ck`
-/// resolution config, or the `Program.ck` instance manifest.
-///
-/// `Program.ck` joins the list for the same reason the other two are on it: it
-/// is CkLang **data** the loader reads shallowly (`crate::program`), not a
-/// module. Before this it was discovered as an ordinary `mod Program` page and
-/// its instance paths were name-resolved, which is why a valid `Program.ck`
-/// used to change nothing about a build — it was compiled as an unused module
-/// rather than read as a declaration (owner ruling #33's probe, 2026-08-13).
+/// Whether `path` is a discoverable module file: a `.ck`/`.ckh` that is neither
+/// the `project.ck` manifest nor a `config.{env}.ck`. Every other name is a
+/// module, `Program.ck` included (owner ruling, 2026-09-29).
 fn is_module_source(path: &Path) -> bool {
     if !(has_extension(path, "ck") || has_extension(path, "ckh")) {
         return false;
@@ -108,7 +117,7 @@ fn is_module_source(path: &Path) -> bool {
     let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
         return false;
     };
-    name != "project.ck" && name != crate::program::FILE && !name.starts_with("config.")
+    name != "project.ck" && !name.starts_with("config.")
 }
 
 fn has_extension(path: &Path, ext: &str) -> bool {

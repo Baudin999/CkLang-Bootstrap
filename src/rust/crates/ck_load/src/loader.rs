@@ -56,8 +56,8 @@ use crate::manifest::{self, Manifest};
 /// header (`.ckh`) or private impl (`.ck`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoadedKind {
-    /// A `project.ck` manifest of the injected stdlib or a dependency, and
-    /// `Program.ck`: read by the loader, not linked.
+    /// A `project.ck` manifest of the injected stdlib or a dependency: read by
+    /// the loader, not linked.
     Manifest,
     /// The ENTRY project's `project.ck`, linked as the module `Project` so the
     /// program can name its records and its fence (`docs/12-init.md`). Only
@@ -220,8 +220,8 @@ pub struct LoadedProject {
     /// ([`load_project_resumed`]) instead of re-reading, re-lexing and
     /// re-parsing every stdlib file a second time.
     pub visited: BTreeSet<PathBuf>,
-    /// The entry project's declared instance roster (`Program.ck`) — the
-    /// program's boot-time actor instances. Empty when the app declares none.
+    /// The entry project's declared instance roster (`config`'s `instances`) —
+    /// the program's boot-time actor instances. Empty when the app declares none.
     ///
     /// Carried out of the loader so the footprint query can price what boot
     /// starts (`plan_determinism.md` §6: if an actor CAN start, its memory
@@ -313,11 +313,23 @@ fn load_closure(
     // root is recorded on EVERY path, not just the matcher-aware one (where it
     // additionally gates content-aware lexing).
     ctx.app_root.get_or_insert_with(|| root.clone());
-    crate::program::read_roster(fs, &root, &mut ctx);
-    if let Some(stdlib_root) = stdlib {
-        load_unit(fs, &normalize(stdlib_root), &mut ctx, false);
+    // The stdlib first, so its files take the low FileIds whichever entry
+    // point loads the app (the resumed load appends in the same order). When
+    // the entry IS the stdlib there is one unit, walked as the stdlib: its
+    // manifest stays a plain one, and its roster is read before its own actor
+    // pages are expanded against it.
+    let stdlib = stdlib.map(normalize);
+    let entry = stdlib.as_ref() != Some(&root);
+    if let Some(stdlib_root) = stdlib.as_ref().filter(|_| entry) {
+        load_unit(fs, stdlib_root, &mut ctx, false);
     }
-    load_unit(fs, &root, &mut ctx, true);
+    let manifest = if entry {
+        LoadedKind::Project
+    } else {
+        LoadedKind::Manifest
+    };
+    crate::program::read_roster(fs, &root, &mut ctx, manifest);
+    load_unit(fs, &root, &mut ctx, entry);
     finish(ctx)
 }
 
@@ -406,20 +418,16 @@ pub(crate) struct Ctx<'a> {
     /// setting anyway — declares only receive-less actors (the Supervisor),
     /// which register no tick at all.
     pub(crate) tick_ns: Option<u64>,
-    /// The ENTRY project's declared instance roster (`Program.ck`) — how many
-    /// instances of each actor the program may run (owner rulings #33/#34,
-    /// 2026-08-13).
+    /// The ENTRY project's declared instance roster (`config`'s `instances`) —
+    /// how many instances of each actor the program may run (owner rulings
+    /// #33/#34, 2026-08-13).
     ///
-    /// Read in [`load_closure`] BEFORE the closure walk, not in
-    /// [`load_unit`] beside the manifest, and that ordering is the whole
-    /// mechanism: the boot it drives is expanded into the ENTRY SHELL, which
-    /// lives in the injected stdlib (`Bootstrap.ck`) and is therefore ingested
-    /// *before* the app unit. `tick_ns` can be read late because it only ever
-    /// configures the app's own actor pages; the roster cannot, because the
-    /// page it configures is loaded first.
+    /// Read before the entry unit's modules are ingested, because each actor
+    /// page is expanded against it at ingest (a rostered actor is PLACED); the
+    /// entry shell that boots it is expanded later, in [`finish`].
     ///
-    /// Empty is the opt-in boundary: absent `Program.ck` and one declaring no
-    /// instances are deliberately the same state (`crate::program::Roster`).
+    /// Empty is the opt-in boundary: no `instances` key and an empty one are
+    /// deliberately the same state (`crate::program::Roster`).
     pub(crate) roster: crate::program::Roster,
     /// Whether this closure is being loaded to build a **test binary**
     /// (`ckc test`) — set by [`read_test_roster`].
@@ -807,16 +815,14 @@ fn tick_interval_too_small(ns: u64, span: Span) -> Diagnostic {
 /// manifest yields an empty one (no name, no deps) so a manifest-less directory
 /// still loads as a single bare unit rather than failing the whole build.
 fn read_manifest(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'_>, entry: bool) -> Manifest {
-    let path = root.join("project.ck");
-    let Ok(src) = fs.read(&path) else {
-        return Manifest::default();
-    };
     let kind = if entry {
         LoadedKind::Project
     } else {
         LoadedKind::Manifest
     };
-    let file = ctx.ingest(path, src, kind);
+    let Some(file) = ctx.page(fs, root.join("project.ck"), kind) else {
+        return Manifest::default();
+    };
     let stored = &ctx.files[file.0 as usize];
     manifest::extract(&stored.tree, &stored.src)
 }

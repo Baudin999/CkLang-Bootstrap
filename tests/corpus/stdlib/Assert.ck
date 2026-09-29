@@ -45,7 +45,7 @@
 // (3a: a row entry that denotes nothing is E0506), and the sink below now
 // reaches the run's verdict aggregator instead of an ambient cell:
 // `Verdict::observe` is an ordinary provider operation on the ONE declared
-// `AssertActor` instance (`TestProgram.ck`), and a declared instance's location
+// `AssertActor` instance (the stdlib's `instances`), and a declared instance's location
 // is a compile-time fact (owner ruling #43) — the placed root Supervisor's
 // cell, the instance's placed field, its roster position, all three settled by
 // the compiler. So an `Assert::check` at ARBITRARY DEPTH inside a running body

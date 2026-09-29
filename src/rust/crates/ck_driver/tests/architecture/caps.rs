@@ -444,8 +444,14 @@ pub(crate) const R4_ALLOWLIST: &[(&str, &str, &str)] = &[
 /// `read_manifest` choosing it for the entry only. `loader/tests.rs` +39: the
 /// test that only the ENTRY manifest joins (a dependency's would be a second
 /// `Project`), and the FileId-order expectation that now includes it.
+///
+/// The roster moves into `config` (2026-09-29) — a SHRINK, `ck_load/src`
+/// 10017 -> 9993. `Program.ck` is an ordinary module, so the reserved file
+/// name, its `const` reader, and the per-file manifest ingest go; the rows are
+/// read off `config`'s `instances` value (`ck_syntax::config_value`). This is
+/// not F3: `boot.rs`'s site finders and the whole-closure re-parse stand.
 pub(crate) const TOTAL_LOC_RATCHETS: &[(&str, usize)] =
-    &[("ck_load/src", 10017), ("ck_load/src/desugar", 5232)];
+    &[("ck_load/src", 9993), ("ck_load/src/desugar", 5232)];
 
 #[test]
 fn r11_every_directory_total_equals_its_ratchet() {

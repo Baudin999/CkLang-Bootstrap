@@ -20,7 +20,7 @@
 //!
 //! The provider forwarders' **instance seats** settle here too, into the same
 //! const table: each `0::usize` id placeholder becomes the actor's roster
-//! position (owner ruling #38), which is a fact of `Program.ck` and therefore
+//! position (owner ruling #38), which is a fact of `instances` and therefore
 //! unspellable on the page the placeholder is written on. A placeholder whose
 //! roster does not bind exactly one registered instance is left alone — that
 //! program is refused at the call site (E0504/E0505) and never links.

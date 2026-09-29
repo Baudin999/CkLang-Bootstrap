@@ -7,7 +7,7 @@
 //!
 //! # The roster is a record; this file folds the record law over it
 //!
-//! `Program.ck` declares the instances and the program is the plex holding
+//! `instances` declares the instances and the program is the plex holding
 //! them, so an instance's address is what a field's address always is: **Σ of
 //! the sizes of everything declared before it**. There is no placement
 //! arithmetic here beyond that running total, and no second size law: an
@@ -70,7 +70,7 @@ pub(crate) struct ProgramPlex {
 /// One declared instance as a FIELD of the program plex.
 #[derive(Debug, Clone)]
 pub(crate) struct PlacedInstance {
-    /// The roster path (`Worker::Worker`) — how `Program.ck` named it.
+    /// The roster path (`Worker::Worker`) — how `instances` named it.
     pub(crate) path: String,
     /// Its roster-position id (owner ruling #38) — the placeholder's key.
     pub(crate) id: u32,
@@ -253,7 +253,7 @@ fn settle(
 /// Every PLACEABLE actor's own Σ, keyed by the path that named it — the
 /// per-actor fold `ckc sizes` composes, run once per closure actor.
 ///
-/// Two kinds of path name one: a `Program.ck` roster line, and the shell's own
+/// Two kinds of path name one: an `instances` roster line, and the shell's own
 /// root turbofish (owner ruling #47 — the root is an actor and nothing is
 /// special, so it is folded by exactly this Σ and not by a second one).
 ///
@@ -279,7 +279,7 @@ fn actor_sizes<'a>(
             .module(interner.intern(module))
             .and_then(|id| linked.modules.scope(id));
         let Some(scope) = scope else { continue };
-        // Each of this page's registered actors under the path `Program.ck`
+        // Each of this page's registered actors under the path `instances`
         // spells it, plus the ROOT when this page declares it — one loop, one
         // fold, the paths borrowed from the text that wrote them.
         let named = f
@@ -320,7 +320,7 @@ fn actor_sizes<'a>(
 }
 
 /// The roster line's own spelling of `module::actor`, borrowed from
-/// `Program.ck`'s parsed rows so the returned key can outlive the fold.
+/// the roster's parsed rows so the returned key can outlive the fold.
 /// `None` when the roster declares no such actor — it is then not placed.
 fn roster_path<'a>(loaded: &'a LoadedProject, module: &str, actor: &str) -> Option<&'a str> {
     let want = format!("{module}::{actor}");
@@ -345,7 +345,7 @@ fn unplaceable(loaded: &LoadedProject, path: &str) -> Option<Diagnostic> {
         "E0761",
         format!(
             "`{path}` has no calculable footprint, so the compiler cannot place its declared \
-             instances. A `Program.ck` line reserves an actor's memory before the program \
+             instances. An `instances` line reserves an actor's memory before the program \
              starts, and that reservation is a NUMBER: bound every state field and every \
              message type of this actor (`ckc sizes` names the unbounded ones), or remove \
              the line"

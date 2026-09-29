@@ -1,6 +1,6 @@
 //! What the declared roster PROMISES, checked against the loaded closure.
 //!
-//! [`crate::program`] READS `Program.ck`; this module checks what it read. Both
+//! [`crate::program`] READS the `instances` key; this module checks what it read. Both
 //! checks here need the whole closure — every page's `actor` set, every page's
 //! spawn surfaces — so they run once, from [`crate::loader::finish`], rather
 //! than at any single page's ingest.
@@ -41,7 +41,7 @@
 //! # How the mix is seen
 //!
 //! Both sides come from the program's own text. The roster side is the parsed
-//! `Program.ck` path. The spawn side is [`collect_spawn_sites`], which reads
+//! `instances` path. The spawn side is [`collect_spawn_sites`], which reads
 //! each page's WRITTEN tree for the language's two dynamic spawn surfaces
 //! ([`SPAWN_SURFACES`]) and takes the actor from the turbofish pin — the
 //! universal pin, the same `<Mod::Ty>` the roster line spells and the same one
@@ -229,7 +229,7 @@ fn mix(instance: &Instance, files: &[LoadedFile]) -> Option<Diagnostic> {
 /// call, and a diagnostic that picked one would be guessing.
 ///
 /// Anchored at the ROSTER LINE, not at the spawn site: the roster line is the
-/// app's own `Program.ck` (the spawn may be the stdlib shell's), it is the line
+/// app's own `instances` (the spawn may be the stdlib shell's), it is the line
 /// that made the placement promise, and it is where E0607 and E0761 already
 /// anchor — one position for every refusal a roster line earns.
 ///
@@ -245,12 +245,12 @@ fn rostered_and_spawned(
     Diagnostic::error(
         "E0762",
         format!(
-            "`{actor}` is declared in `Program.ck` AND spawned dynamically, and an actor type \
+            "`{actor}` is declared in `instances` AND spawned dynamically, and an actor type \
              cannot be both. A declared instance's region is a FIELD of the program plex, so \
              this actor's `stop` deregisters and releases nothing (owner ruling #43) — and a \
              dynamically spawned instance takes that same `stop`, so the region its `spawn` \
              ACQUIRED is never released. Two lawful shapes, and this is neither.\n\n\
-             The roster line, in `Program.ck`:\n\n    (| {actor}, {count} |)\n\n\
+             The roster line, in `config`'s `instances`:\n\n    (| {actor}, {count} |)\n\n\
              The spawn, in module `{module}` at line {line}:\n\n    {surface}::<{actor}>\n\n\
              Delete the roster line and let every instance be spawned, or delete the spawn and \
              reach the declared instance through the roster (owner ruling #48)",
@@ -278,7 +278,7 @@ fn actor_absent(actor: &str, span: Span) -> Diagnostic {
     Diagnostic::error(
         "E0607",
         format!(
-            "`Program.ck` declares instances of `{actor}`, but no `actor {tail}` is declared \
+            "`instances` declares instances of `{actor}`, but no `actor {tail}` is declared \
              in module `{head}` anywhere in this build's closure. A roster line reserves an \
              actor's memory before the program starts, so an actor that does not exist has no \
              size to reserve. Check the spelling, or add the module to `deps`",
@@ -294,7 +294,7 @@ fn actor_unqualified(actor: &str, span: Span) -> Diagnostic {
     Diagnostic::error(
         "E0607",
         format!(
-            "`Program.ck` names `{actor}` with no module. A roster line names an actor the \
+            "`instances` names `{actor}` with no module. A roster line names an actor the \
              same way every other site does — module-qualified, as `Spawn::spawn::<Mod::Ty>` \
              pins it. Write `{actor}::{actor}` if `{actor}` is both the module and the actor"
         ),

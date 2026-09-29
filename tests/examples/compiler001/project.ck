@@ -10,3 +10,13 @@ mod Project
 
 const name: String = "compiler001";
 const deps: List<String> = ["console"];
+
+// The roster: how many instances of each stateful provider this program runs.
+// `Console` provides `Terminal` and holds a line between calls, so it needs
+// exactly one: zero would leave `Terminal` unanswered, two would tie.
+
+config {
+  instances: [
+    (| console::Console::Console, 1 |),
+  ],
+}

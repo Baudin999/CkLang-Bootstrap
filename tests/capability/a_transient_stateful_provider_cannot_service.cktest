@@ -5,13 +5,11 @@ mod Project
 const name: String = "a_transient_stateful_provider_cannot_service";
 const deps: List<String> = [];
 
-# page: /Program.ck
-
-mod Program
-
-const instances: List<Tuple<TypeRef, Int>> = [
-  (| Counter::Counter, 1 |)
-];
+config {
+  instances: [
+    (| Counter::Counter, 1 |),
+  ],
+}
 
 # page: /Tally.ck
 

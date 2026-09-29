@@ -97,7 +97,7 @@ const BOOT_SITE: &str = "Program::boot";
 /// derivation: the program's own text starts the root before the roster, so the
 /// root is the plex field declared before every declared one — roster position
 /// **0**, the position the running Σ starts at. Nothing is added to
-/// `Program.ck` and no surface is invented; the order is read off the page that
+/// the roster and no surface is invented; the order is read off the page that
 /// wrote both lines.
 ///
 /// Scoped to the shell exactly as the other two sites are: this pass only runs
@@ -310,7 +310,7 @@ impl Emitter<'_> {
 /// field; UN-settled it stays the call it is written as and the root acquires
 /// its own region, exactly as before placement existed. That fail-safe is
 /// load-bearing here in a way it is not for a declared row: a roster line has a
-/// `Program.ck` span for **E0761** to point at, and the root has none — it is
+/// `instances` span for **E0761** to point at, and the root has none — it is
 /// named by a stdlib shell, so an unbounded root is a compiler fault with no
 /// author line to report, and degrading to the acquisition beats a zero address.
 fn emit_root(arg: &str) -> (String, Vec<PlexSeat>, Option<String>) {
@@ -522,7 +522,7 @@ mod tests {
 
     fn roster(rows: &[(&str, u32)]) -> Roster {
         let src = format!(
-            "mod Program\nconst instances: List<Tuple<TypeRef, Int>> = [{}];\n",
+            "mod Project\nconfig {{\n  instances: [{}],\n}}\n",
             rows.iter()
                 .map(|(a, n)| format!("(| {a}, {n} |)"))
                 .collect::<Vec<_>>()
@@ -530,7 +530,7 @@ mod tests {
         );
         let file = FileId(0);
         let tree = parse(file, lex(file, &src)).tree;
-        crate::program::extract(&tree, &src)
+        crate::program::extract(&tree, &src).expect("the key is written")
     }
 
     /// A shell page as the stdlib writes one: the root start, then the boot.

@@ -24,7 +24,7 @@
 // whichever app module declares the entry.
 //
 // OPT-IN, UNCHANGED. This shell is selected only when the program declares at
-// least one instance. An app with no `Program.ck` (or one declaring nothing)
+// least one instance. An app with no `instances` key (or an empty one)
 // keeps its own `fn main` as the entry, exactly as before — so every existing
 // program is byte-identical, which is what the 37 committed sizes pins check.
 // Both sites here self-delete when they have nothing to say, so this page also

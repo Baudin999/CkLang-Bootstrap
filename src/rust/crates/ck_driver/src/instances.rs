@@ -1,5 +1,5 @@
 //! Which DECLARED instance a stateful actor provider's operations resolve to
-//! (owner rulings #31 / #38, 2026-08-13) — the join between `Program.ck`'s
+//! (owner rulings #31 / #38, 2026-08-13) — the join between the `instances` roster's
 //! roster and the §2a desugar's `actor … provides …` rows.
 //!
 //! > An effect bound to an actor provider with zero or more-than-one declared
@@ -21,13 +21,13 @@ use std::collections::HashSet;
 
 use ck_load::{InstanceBinding, LoadedProject};
 
-/// One `actor … provides …` head, joined to what `Program.ck` declares for it.
+/// One `actor … provides …` head, joined to what `instances` declares for it.
 pub(crate) struct InstanceRow {
     /// The page's `mod Name` — the PROVIDER, as the provider table names it.
     pub(crate) module: String,
     /// The desugared record's name — the ACTOR.
     pub(crate) actor: String,
-    /// The roster path (`module::actor`) — how `Program.ck` names it, and the
+    /// The roster path (`module::actor`) — how `instances` names it, and the
     /// text a refusal hands the author to write.
     pub(crate) path: String,
     /// What the roster says.

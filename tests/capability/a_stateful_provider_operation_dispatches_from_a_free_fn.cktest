@@ -5,8 +5,6 @@ mod Project
 const name: String = "a_stateful_provider_operation_dispatches_from_a_free_fn";
 const deps: List<String> = [];
 
-# page: /Program.ck
-
 // STATUS: WORKS — the position that used to be refused, and the ruling that
 //         turned the refusal into a dispatch.
 //
@@ -71,11 +69,11 @@ const deps: List<String> = [];
 // the entry shell, which CALLS this `fn main` (owner rulings #34/#36), and a
 // cross-module call reaches only what the header declares — E0608 otherwise.
 
-mod Program
-
-const instances: List<Tuple<TypeRef, Int>> = [
-  (| Counter::Counter, 1 |)
-];
+config {
+  instances: [
+    (| Counter::Counter, 1 |),
+  ],
+}
 
 # page: /Tally.ck
 

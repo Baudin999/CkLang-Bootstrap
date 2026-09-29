@@ -1,65 +1,41 @@
-//! The instance manifest — `Program.ck`, parsed as CkLang (owner rulings #33 /
-//! #34, 2026-08-13: "Program.ck is the root of our DI and our configuration").
-//!
-//! `project.ck` names the project; `config.{env}.ck` picks a provider;
-//! `Program.ck` declares **how many instances of each actor the program may
-//! run**. All three are CkLang data read shallowly by the loader, never modules
-//! in the closure — configuration is the language, not a second config format
-//! (`docs/modules.md`, `ck_driver::config`).
+//! The instance roster: the `config` key `instances`, which declares **how many
+//! instances of each actor the program may run** (owner rulings #33/#34,
+//! 2026-08-13; moved into `config`, 2026-09-29). `project.ck` holds the
+//! default and a `config.{env}.ck` may override it, the whole list at once, as
+//! any key is overridden; the stdlib's `record Config` types it.
 //!
 //! ```text
-//! mod Program
-//!
-//! const instances: List<Tuple<TypeRef, Int>> = [
-//!   (| Worker::Worker, 2 |),
-//!   (| Logger::Logger, 1 |)
-//! ];
+//! config {
+//!   instances: [
+//!     (| Worker::Worker, 2 |),
+//!     (| Logger::Logger, 1 |),
+//!   ],
+//! }
 //! ```
-//!
-//! # Why this form
-//!
-//! Nothing here is new surface. The pieces are all already spelled:
-//!
-//! - a **named `const`** read out of a manifest module is the `project.ck`
-//!   precedent this file's sibling [`crate::manifest`] already implements;
-//! - the **tuple literal** `(| a, b |)` is one of the three locked tuple forms
-//!   (`CLAUDE.md` §4, `docs/values.md`) and is written throughout the stdlib
-//!   (`List.ck:181`, `Bytes.ck:54`);
-//! - **`TypeRef`** — "a const-only value denoting a type" — is the owner-ruled
-//!   D6 admission (`questions.md` #1, RULED yes 2026-08-13; `plan_grammar.md`
-//!   :622,628,832-833). A const-only instance table is exactly the position D6
-//!   admits it for.
 //!
 //! The actor is named by a **path**, never a string. A string would force the
 //! compiler to match a declared name against a resolved type — the name-probe
 //! shape `CLAUDE.md` §2 names as a stop tell. A path is what every other
-//! actor-naming site writes (`Spawn::spawn::<Main::Main>`, the turbofish as the
-//! universal pin), so the roster reads the same way the boot it drives does.
+//! actor-naming site writes (`Spawn::spawn::<Main::Main>`), so the roster reads
+//! the same way the boot it drives does.
 //!
 //! # The extraction is shallow, and deliberately so
 //!
-//! Like [`crate::manifest`], this does not evaluate the file. It takes the
-//! `instances` constant's **initializer** ([`ConstDecl::value`]) — never the
-//! whole declaration, because the annotation `List<Tuple<TypeRef, Int>>` does
-//! carry `Ident` tokens and would otherwise be read as data — and reads one
-//! row per `TupleExpr` under it: the `Ident`/`::` run is the actor's path, the
-//! `IntLit` is its instance count.
+//! The loader does not evaluate the value. It takes the entry's value node
+//! (`ck_syntax::config_value`) and reads one row per `TupleExpr` under it: the
+//! `Ident`/`::` run is the actor's path, the `IntLit` is its instance count.
 
 use std::path::Path;
 
 use ck_diag::Diagnostic;
 use ck_lex::{SyntaxKind, Token};
 use ck_span::Span;
-use ck_syntax::{DeclHead, SyntaxChild, SyntaxNode, child_nodes};
+use ck_syntax::{SyntaxChild, SyntaxNode};
 
 use crate::FileSystem;
 use crate::loader::{Ctx, LoadedKind};
 
-/// The instance manifest's filename. One name, in one place: the loader reads
-/// it and `loader::discovery` excludes it from the module closure by it.
-pub(crate) const FILE: &str = "Program.ck";
-
-/// The constant the roster is read from. One name, in one place.
+/// The config key the roster is read from. One name, in one place.
 const INSTANCES: &str = "instances";
 
 /// One declared instance line: `(| Worker::Worker, 2 |)`.
@@ -76,12 +52,12 @@ pub struct Instance {
     pub count_span: Span,
 }
 
-/// A parsed `Program.ck` — the program's declared instance roster.
+/// The program's declared instance roster.
 ///
 /// **Empty is the opt-in boundary** (owner ruling #34): a program that declares
-/// no instances has no boot phase and is byte-identical to one with no
-/// `Program.ck` at all. Absence and emptiness are therefore the same state on
-/// purpose, and this type carries no `present` flag to tell them apart.
+/// no instances has no boot phase and is byte-identical to one that writes no
+/// `instances` key at all. Absence and emptiness are therefore the same state
+/// on purpose, and this type carries no `present` flag to tell them apart.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Roster {
     pub instances: Vec<Instance>,
@@ -210,27 +186,17 @@ pub enum InstanceBinding {
     Many(usize),
 }
 
-/// Read the `instances` roster out of a parsed `Program.ck` tree.
-///
-/// Unknown constants and any other declaration are ignored — forward-compatible
-/// exactly as [`crate::manifest::extract`] is, so a later schema may add fields
-/// without breaking older readers.
-pub(crate) fn extract(tree: &SyntaxNode, src: &str) -> Roster {
+/// Read the `instances` roster out of a page's `config` blocks, or `None` when
+/// the page does not write the key: the difference an override needs, since an
+/// environment's `instances: []` replaces the default and silence keeps it.
+pub(crate) fn extract(tree: &SyntaxNode, src: &str) -> Option<Roster> {
+    let value = ck_syntax::config_value(tree, src, INSTANCES)?;
     let mut roster = Roster::default();
-    for node in child_nodes(tree) {
-        let Some(DeclHead::Const(decl)) = DeclHead::from_node(node) else {
-            continue;
-        };
-        if decl.name().is_none_or(|n| n.text(src) != INSTANCES) {
-            continue;
-        }
-        let Some(value) = decl.value() else { continue };
-        collect_rows(value, src, &mut roster.instances);
-    }
-    roster
+    collect_rows(value, src, &mut roster.instances);
+    Some(roster)
 }
 
-/// One [`Instance`] per `TupleExpr` under the initializer, in source order.
+/// One [`Instance`] per `TupleExpr` under the value, in source order.
 fn collect_rows(node: &SyntaxNode, src: &str, out: &mut Vec<Instance>) {
     if node.kind == SyntaxKind::TupleExpr {
         if let Some(row) = read_row(node, src) {
@@ -298,20 +264,23 @@ mod tests {
     use ck_parser::parse;
     use ck_span::FileId;
 
-    fn roster_of(src: &str) -> Roster {
+    fn read(src: &str) -> Option<Roster> {
         let file = FileId(0);
-        let tree = parse(file, lex(file, src)).tree;
-        extract(&tree, src)
+        extract(&parse(file, lex(file, src)).tree, src)
     }
 
-    const HEAD: &str = "mod Program\n\n";
+    /// A page whose `config` block writes `instances: [<rows>]`.
+    fn roster_of(rows: &str) -> Roster {
+        read(&page(rows)).expect("the page writes the key")
+    }
+
+    fn page(rows: &str) -> String {
+        format!("mod Project\n\nconfig {{\n  instances: [{rows}],\n}}\n")
+    }
 
     #[test]
     fn reads_qualified_actor_paths_and_counts() {
-        let r = roster_of(&format!(
-            "{HEAD}const instances: List<Tuple<TypeRef, Int>> = [\n  \
-             (| Worker::Worker, 2 |),\n  (| Logger::Logger, 1 |)\n];\n"
-        ));
+        let r = roster_of("\n    (| Worker::Worker, 2 |),\n    (| Logger::Logger, 1 |),\n  ");
         let rows: Vec<(&str, u32)> = r
             .instances
             .iter()
@@ -321,35 +290,27 @@ mod tests {
     }
 
     #[test]
-    fn the_annotation_is_never_read_as_data() {
-        // `List<Tuple<TypeRef, Int>>` carries four `Ident`s; reading the whole
-        // `const` instead of its initializer would mine them as a row.
-        let r = roster_of(&format!(
-            "{HEAD}const instances: List<Tuple<TypeRef, Int>> = [(| A::B, 3 |)];\n"
-        ));
-        assert_eq!(r.instances.len(), 1);
-        assert_eq!(r.instances[0].actor, "A::B");
-    }
-
-    #[test]
     fn an_empty_list_declares_no_instances() {
-        let r = roster_of(&format!(
-            "{HEAD}const instances: List<Tuple<TypeRef, Int>> = [];\n"
-        ));
-        assert!(r.is_empty(), "an empty roster is the opt-in boundary");
+        assert!(
+            roster_of("").is_empty(),
+            "an empty roster is the opt-in boundary"
+        );
     }
 
+    /// Silence is not emptiness: a page that does not write the key leaves the
+    /// default standing, which is what an environment override relies on.
     #[test]
-    fn other_constants_are_ignored() {
-        let r = roster_of(&format!("{HEAD}const name: String = \"p\";\n"));
-        assert!(r.is_empty());
+    fn a_page_without_the_key_is_silent() {
+        assert_eq!(
+            read("mod Project\n\nconfig {\n  main: Main::main,\n}\n"),
+            None
+        );
+        assert_eq!(read("mod Project\n\nconst name: String = \"p\";\n"), None);
     }
 
     #[test]
     fn started_flattens_a_count_into_one_entry_per_instance() {
-        let r = roster_of(&format!(
-            "{HEAD}const instances: List<Tuple<TypeRef, Int>> = [(| W::W, 3 |), (| L::L, 1 |)];\n"
-        ));
+        let r = roster_of("(| W::W, 3 |), (| L::L, 1 |)");
         let started: Vec<&str> = r.started().collect();
         assert_eq!(started, ["W::W", "W::W", "W::W", "L::L"]);
     }
@@ -357,17 +318,15 @@ mod tests {
     #[test]
     fn the_count_span_covers_the_number_the_author_wrote() {
         // The E0606 anchor must be the count, not the whole row.
-        let src = format!("{HEAD}const instances: List<Tuple<TypeRef, Int>> = [(| W::W, 0 |)];\n");
-        let r = roster_of(&src);
-        let s = r.instances[0].count_span;
+        let src = page("(| W::W, 0 |)");
+        let s = read(&src).unwrap().instances[0].count_span;
         assert_eq!(&src[s.start.to_usize()..s.end.to_usize()], "0");
     }
 
     #[test]
     fn the_actor_span_covers_the_whole_path() {
-        let src = format!("{HEAD}const instances: List<Tuple<TypeRef, Int>> = [(| W::W, 1 |)];\n");
-        let r = roster_of(&src);
-        let s = r.instances[0].actor_span;
+        let src = page("(| W::W, 1 |)");
+        let s = read(&src).unwrap().instances[0].actor_span;
         assert_eq!(&src[s.start.to_usize()..s.end.to_usize()], "W::W");
     }
 }
@@ -382,16 +341,10 @@ mod instance_id_tests {
     use ck_parser::parse;
     use ck_span::FileId;
 
-    fn roster_of(src: &str) -> Roster {
-        let file = FileId(0);
-        let tree = parse(file, lex(file, src)).tree;
-        extract(&tree, src)
-    }
-
     fn roster(rows: &str) -> Roster {
-        roster_of(&format!(
-            "mod Program\n\nconst instances: List<Tuple<TypeRef, Int>> = [\n{rows}\n];\n"
-        ))
+        let src = format!("mod Project\n\nconfig {{\n  instances: [\n{rows}\n  ],\n}}\n");
+        let file = FileId(0);
+        extract(&parse(file, lex(file, &src)).tree, &src).expect("the key is written")
     }
 
     /// Everything registered: ids are 1..N in declaration order, which is boot
@@ -518,56 +471,59 @@ mod instance_id_tests {
     }
 }
 
-/// Read and validate `<root>/Program.ck` — the entry project's instance
-/// manifest (owner rulings #33/#34, 2026-08-13) — into [`Ctx::roster`].
+/// Read the entry project's roster into [`Ctx::roster`]: `instances` from
+/// `<root>/project.ck`, overridden by the active environment's
+/// `config.{env}.ck` when that page writes the key.
 ///
-/// A missing file yields an empty roster: declaring nothing and declaring no
-/// file are the same state, which is exactly what makes the boot opt-in
-/// (`crate::program::Roster`). The file is CkLang data, ingested as a
-/// [`LoadedKind::Manifest`] so it never joins the linker's input — the same
-/// standing a dependency's `project.ck` has, and the reason
-/// [`discovery::is_module_source`](super::loader::discovery) excludes it.
-pub(crate) fn read_roster(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx<'_>) {
-    read_manifest_roster(fs, &root.join(crate::program::FILE), ctx);
+/// It runs before the entry unit's modules are ingested (the `roster` field
+/// says why), so both pages are ingested here, `project.ck` as `manifest` (the
+/// entry's `Project`, or a plain manifest when the entry is the injected stdlib
+/// itself), and the walk finds them already loaded ([`Ctx::page`]). No key and
+/// no page are the same empty roster, the opt-in boundary.
+pub(crate) fn read_roster(
+    fs: &dyn FileSystem,
+    root: &Path,
+    ctx: &mut Ctx<'_>,
+    manifest: LoadedKind,
+) {
+    let env = format!("config.{}.ck", crate::config::DEFAULT_ENV);
+    let mut roster = None;
+    for (name, kind) in [("project.ck", manifest), (env.as_str(), LoadedKind::Config)] {
+        let Some(file) = ctx.page(fs, root.join(name), kind) else {
+            continue;
+        };
+        let stored = &ctx.files[file.0 as usize];
+        roster = extract(&stored.tree, &stored.src).or(roster);
+    }
+    add_rows(ctx, roster.unwrap_or_default());
 }
 
-/// Read the injected stdlib's OWN `Program.ck` into [`Ctx::roster`], AHEAD of
-/// the app's own rows — the roster a TEST binary boots (owner rulings #41/#43).
+/// Read the injected stdlib's OWN roster, its `project.ck`'s `instances`, into
+/// [`Ctx::roster`] AHEAD of the app's rows: the roster a TEST binary boots
+/// (owner rulings #41/#43).
 ///
 /// A test binary is a program, so the actors its run needs are declared the way
-/// every program declares them: `Program.ck`, in CkLang, read by the same
-/// shallow extractor at the same one place. The stdlib's copy declares the
-/// run's verdict aggregator, because the aggregator is the stdlib's and not the
-/// app's — and reading it FIRST is what makes it roster position 1, booted
-/// before anything the app under test declares can assert.
+/// every program declares them. The stdlib's roster declares the run's verdict
+/// aggregator, because the aggregator is the stdlib's and not the app's, and
+/// reading it FIRST makes it roster position 1, booted before anything the app
+/// under test declares can assert. It is the same key `ckc check <stdlib>`
+/// reads when the stdlib is compiled as its own app.
 ///
-/// The stdlib is an ordinary unit here, not a special one: its `Program.ck` is
-/// exactly the manifest it declares when the stdlib is compiled as its own app,
-/// which is why `ckc check <stdlib>` sees the same roster this does.
-///
-/// It is read only when a test binary is being built. On the run path the
-/// injected stdlib's manifest is never opened — `read_roster` reads the APP
-/// root's — so every non-test program keeps the byte-identical binary ruling
-/// #34's opt-in law promises.
+/// Read only when a test binary is being built: on the run path the injected
+/// stdlib's roster is never consulted, so every non-test program keeps the
+/// byte-identical binary ruling #34's opt-in law promises.
 pub(crate) fn read_test_roster(fs: &dyn FileSystem, stdlib: &Path, ctx: &mut Ctx<'_>) {
     ctx.tests = true;
-    read_manifest_roster(fs, &stdlib.join(crate::program::FILE), ctx);
+    let Some(file) = ctx.page(fs, stdlib.join("project.ck"), LoadedKind::Manifest) else {
+        return;
+    };
+    let stored = &ctx.files[file.0 as usize];
+    let roster = extract(&stored.tree, &stored.src).unwrap_or_default();
+    add_rows(ctx, roster);
 }
 
-/// Ingest one `Program.ck`-shaped manifest at `path` and APPEND its rows to
-/// [`Ctx::roster`].
-///
-/// A missing file yields no rows: declaring nothing and declaring no file are
-/// the same state, which is exactly what makes the boot opt-in
-/// (`crate::program::Roster`). The file is CkLang data, ingested as a
-/// [`LoadedKind::Manifest`] so it never joins the linker's input — the same
-/// standing a dependency's `project.ck` has, and the reason
-/// [`discovery::is_module_source`](super::loader::discovery) excludes it.
-fn read_manifest_roster(fs: &dyn FileSystem, path: &Path, ctx: &mut Ctx<'_>) {
-    let Ok(src) = fs.read(path) else { return };
-    let file = ctx.ingest(path.to_path_buf(), src, LoadedKind::Manifest);
-    let stored = &ctx.files[file.0 as usize];
-    let roster = crate::program::extract(&stored.tree, &stored.src);
+/// APPEND `roster`'s rows to [`Ctx::roster`], refusing a zero count (**E0606**).
+fn add_rows(ctx: &mut Ctx<'_>, roster: Roster) {
     for instance in &roster.instances {
         if instance.count == 0 {
             ctx.diagnostics
@@ -577,7 +533,7 @@ fn read_manifest_roster(fs: &dyn FileSystem, path: &Path, ctx: &mut Ctx<'_>) {
     ctx.roster.instances.extend(roster.instances);
 }
 
-/// **E0606** — a `Program.ck` instance line declaring a count of zero.
+/// **E0606** — an `instances` row declaring a count of zero.
 ///
 /// The roster's whole meaning is "this many instances of this actor may run, so
 /// this much memory exists before anything starts" (`plan_determinism.md` §6).
