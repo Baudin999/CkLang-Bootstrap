@@ -780,7 +780,9 @@ pub use leaf::{LeafRepr, LeafReprs};
 // The exact integer fold — the one integer arithmetic every compile-time
 // evaluator runs, at a [`LeafRepr`], housed beside the repr it reads.
 mod int_fold;
-pub use int_fold::{Arity, IntOp, IntRefusal, exact_int, fold_int, fold_neg};
+pub use int_fold::{
+    Arity, IntOp, IntRefusal, convert, exact_int, fold_int, fold_neg, is_conversion,
+};
 
 // The per-module symbol-table surface (`ItemRef` / `SymbolEntry` /
 // `ModuleScope` / `Conflict` / `Visibility`); split out to keep this file

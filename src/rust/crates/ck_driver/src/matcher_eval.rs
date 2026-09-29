@@ -539,26 +539,87 @@ fn capture_one(
     // Floor-leaf scalars: `Floor::load::<u8>` moves one byte, and
     // `Floor::imul::<i64>` must land inside `i64` or the fold refuses. A leaf
     // with no turbofish runs at its result type: `Floor::address_at` answers an
-    // `Address`, a `usize` word, so its `iadd` is unsigned.
+    // `Address`, a `usize` word, so its `iadd` is unsigned. A conversion runs at
+    // its result type and carries its value from its operand's.
     for (i, expr) in body.iter().enumerate() {
-        let ExprKind::Call { callee, .. } = &expr.kind else {
+        let ExprKind::Call { callee, args } = &expr.kind else {
             continue;
         };
         let ExprKind::Ref(Resolution::Item(ItemRef::Fn(callee_fn))) = &body.expr(*callee).kind
         else {
             continue;
         };
-        if !opcodes.contains_key(callee_fn) {
+        let Some(opcode) = opcodes.get(callee_fn) else {
             continue;
-        }
+        };
         let Ok(idx) = u32::try_from(i) else {
             continue;
         };
-        let callee_span = body.expr(*callee).span;
-        let ty = read_call_turbofish_type(&f.tree, callee_span, &f.src, scope, interner)
-            .or_else(|| results.types.get(&ExprId(idx)).cloned());
+        let result = results.types.get(&ExprId(idx)).cloned();
+        let ty = if ck_hir::is_conversion(opcode) {
+            result
+        } else {
+            let callee_span = body.expr(*callee).span;
+            read_call_turbofish_type(&f.tree, callee_span, &f.src, scope, interner).or(result)
+        };
+        let operand = args
+            .first()
+            .and_then(|a| results.types.get(a))
+            .and_then(|t| scalar_of(t, interner))
+            .map(|s| s.repr);
         if let Some(scalar) = ty.and_then(|ty| scalar_of(&ty, interner)) {
+            let scalar = CallScalar { operand, ..scalar };
             provider.insert_call_scalar(fn_id, ExprId(idx), scalar);
+        }
+    }
+    capture_conversions(fn_id, &body, &results, interner, provider);
+}
+
+/// The conversions the bounded evaluator applies in the body of `fn_id`: a
+/// `::` runs at its checked target and carries its value from its operand's
+/// scalar; an annotated `let` carries its value into the binder's type. The
+/// evaluator converts at both, as the binary's fit guard does.
+fn capture_conversions(
+    fn_id: FnId,
+    body: &ck_hir::Body,
+    results: &ck_types::TypeckResults,
+    interner: &Interner,
+    provider: &mut ConstEvalBodies,
+) {
+    let convert_scalar = |from: Option<&Ty>, to: Option<&Ty>| {
+        let from = scalar_of(from?, interner)?;
+        let to = scalar_of(to?, interner)?;
+        (from.repr != to.repr).then_some(CallScalar {
+            operand: Some(from.repr),
+            ..to
+        })
+    };
+    for (i, expr) in body.iter().enumerate() {
+        let Ok(idx) = u32::try_from(i) else {
+            continue;
+        };
+        match &expr.kind {
+            ExprKind::Coerce { value } => {
+                let to = results.types.get(&ExprId(idx));
+                if let Some(scalar) = convert_scalar(results.types.get(value), to) {
+                    provider.insert_call_scalar(fn_id, ExprId(idx), scalar);
+                }
+            }
+            ExprKind::Block { stmts, .. } => {
+                for stmt in stmts {
+                    let ck_hir::StmtKind::Let { pattern, value, .. } = &stmt.kind else {
+                        continue;
+                    };
+                    let ck_hir::PatternKind::Binder(local) = pattern.kind else {
+                        continue;
+                    };
+                    let to = results.locals.get(&local);
+                    if let Some(scalar) = convert_scalar(results.types.get(value), to) {
+                        provider.insert_slot_scalar(fn_id, *value, scalar);
+                    }
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -606,5 +667,9 @@ fn scalar_of(ty: &Ty, interner: &Interner) -> Option<CallScalar> {
         return None;
     };
     let repr = interner.leaf_repr(*id)?;
-    Some(CallScalar { ty: *id, repr })
+    Some(CallScalar {
+        ty: *id,
+        repr,
+        operand: None,
+    })
 }

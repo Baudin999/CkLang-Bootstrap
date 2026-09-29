@@ -8,31 +8,42 @@
 #
   Alloc::os_acquire                                         declared       8  emitted      48  delta     -40
   Alloc::os_release                                         declared      16  emitted      16  delta      +0
-  Alloc::slice                                              declared      32  emitted      16  delta     +16
+  Alloc::slice                                              declared      32  emitted      32  delta      +0
   Bounds::exceeded                                          declared       0  emitted       0  delta      +0
+  Bounds::overflowed                                        declared       0  emitted       0  delta      +0
+  Bounds::shifted_past_width                                declared       0  emitted       0  delta      +0
+  Prelude::Add@i64::add                                     declared      16  emitted       0  delta     +16
+  Prelude::Add@u64::add                                     declared      16  emitted       0  delta     +16
+  Prelude::Equals@i64::equals                               declared      16  emitted       0  delta     +16
+  Prelude::Mul@i64::mul                                     declared      16  emitted       0  delta     +16
+  Prelude::Mul@u64::mul                                     declared      16  emitted       0  delta     +16
+  Prelude::Neg@i64::neg                                     declared       8  emitted       0  delta      +8
+  Prelude::Ord@u64::lt                                      declared      16  emitted       0  delta     +16
+  Prelude::Shr@i64::shr                                     declared      16  emitted       0  delta     +16
+  Prelude::Sub@i64::sub                                     declared      16  emitted       0  delta     +16
   Tensor::backward_a                                        declared     120  emitted      80  delta     +40
   Tensor::backward_b                                        declared     120  emitted      80  delta     +40
-  Tensor::backward_loss                                     declared      80  emitted      64  delta     +16
+  Tensor::backward_loss                                     declared      80  emitted      96  delta     -16
   Tensor::dloss                                             declared       8  emitted       0  delta      +8
   Tensor::err_of                                            declared      16  emitted       0  delta     +16
   Tensor::loss                                              declared       8  emitted       0  delta      +8
   Tensor::masked_grid                                       declared     144  emitted     160  delta     -16
   Tensor::masked_of                                         declared      16  emitted       0  delta     +16
   Tensor::matmul                                            declared     168  emitted     176  delta      -8
-  Tensor::offset_of                                         declared      32  emitted       0  delta     +32
+  Tensor::offset_of                                         declared      32  emitted      32  delta      +0
   Tensor::relu_mask_grid                                    declared     104  emitted     128  delta     -24
   Tensor::relu_mask_of                                      declared       8  emitted       0  delta      +8
-  Tensor::sgd_step                                          declared      24  emitted       0  delta     +24
-  Tensor::sgd_update                                        declared      72  emitted      64  delta      +8
+  Tensor::sgd_step                                          declared      24  emitted      16  delta      +8
+  Tensor::sgd_update                                        declared      72  emitted      96  delta     -24
   Tensor::sse                                               declared      72  emitted      64  delta      +8
-  Xor::bad                                                  declared      24  emitted       0  delta     +24
-  Xor::bad_ne                                               declared      24  emitted       0  delta     +24
-  Xor::first                                                declared      16  emitted       0  delta     +16
-  Xor::forward                                              declared     112  emitted     128  delta     -16
-  Xor::lane                                                 declared      24  emitted       0  delta     +24
+  Xor::bad                                                  declared      24  emitted      16  delta      +8
+  Xor::bad_ne                                               declared      24  emitted      16  delta      +8
+  Xor::first                                                declared      16  emitted      16  delta      +0
+  Xor::forward                                              declared     112  emitted      96  delta     +16
+  Xor::lane                                                 declared      24  emitted      16  delta      +8
   Xor::linear_forward                                       declared      48  emitted      48  delta      +0
-  Xor::linear_step                                          declared      96  emitted     144  delta     -48
-  Xor::mlp_bwd_update                                       declared     192  emitted     176  delta     +16
-  Xor::put                                                  declared      32  emitted       0  delta     +32
+  Xor::linear_step                                          declared      96  emitted     112  delta     -16
+  Xor::mlp_bwd_update                                       declared     192  emitted     144  delta     +48
+  Xor::put                                                  declared      32  emitted      16  delta     +16
 #
-# functions 28  declared 1616 B  emitted 1392 B  short 6  worst -48 B
+# functions 39  declared 1752 B  emitted 1504 B  short 7  worst -40 B

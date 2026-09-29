@@ -31,3 +31,19 @@ fn read_past_length() -> Unit effect Panic
 /// reservation. Called by the compiler-lowered index guard; never returns
 /// normally.</summary>
 fn write_past_length() -> Unit effect Panic
+
+/// <summary>Raise `IntegerBound::Overflow` — an integer operation (`+ - *`, a
+/// negation, a signed division) whose exact answer is not a value of its
+/// type, or a converted value its target type does not hold. Called by the compiler-lowered integer guard; never returns
+/// normally.</summary>
+fn overflowed() -> Unit effect Panic
+
+/// <summary>Raise `IntegerBound::ShiftPastWidth` — a shift whose amount is
+/// outside `0..size` of the shifted type. Called by the compiler-lowered
+/// integer guard; never returns normally.</summary>
+fn shifted_past_width() -> Unit effect Panic
+
+/// <summary>Raise `IntegerBound::DivideByZero` — a division or remainder
+/// whose divisor is zero. Called by the compiler-lowered integer guard; never
+/// returns normally.</summary>
+fn divided_by_zero() -> Unit effect Panic

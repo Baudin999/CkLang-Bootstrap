@@ -18,7 +18,7 @@
 //! with its size bound reduced by the fixed head count (`xs: List<Cat, 7>`).
 //! Design: `docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md`.
 
-use ck_hir::{Arm, Pattern, PatternKind};
+use ck_hir::{Arm, IntOp, LeafRepr, Pattern, PatternKind, fold_int};
 use ck_span::Span;
 
 use crate::check::Walker;
@@ -252,30 +252,46 @@ pub(crate) fn bind_list_element_binders(cx: &mut Walker<'_>, pat: &Pattern, scru
 /// `..rest` capture binds. A list value of `List<T, N>` holds at most `N`
 /// elements; peeling off `fixed` non-rest positional patterns leaves a tail of
 /// at most `N - fixed`, so the rest binder is `List<T, N - fixed>` (the
-/// `Ty::Value` size argument decremented, saturating at 0). The reduction is by
-/// value, mirroring the invariance of every other type argument: `List<T, 7>`
-/// and `List<T, 8>` are distinct types. Fail-soft: a non-nominal scrutinee, or
-/// a `fixed` of 0 (a bare `[..rest]`), returns the scrutinee type unchanged.
+/// `Ty::Value` size argument decremented by the one exact fold at the `Size`
+/// word, [`ck_hir::fold_int`]). The reduction is by value, mirroring the
+/// invariance of every other type argument: `List<T, 7>` and `List<T, 8>` are
+/// distinct types. More fixed heads than the bound is a pattern that never
+/// matches, and `N - fixed` has no `Size` answer: the rest binder has no type
+/// (`Unknown`), never a saturated 0. Fail-soft: a non-nominal scrutinee, or a
+/// `fixed` of 0 (a bare `[..rest]`), returns the scrutinee type unchanged.
 fn list_rest_type(scrutinee: &Ty, fixed: usize) -> Ty {
     let Ty::Nominal { id, args } = scrutinee else {
         return scrutinee.clone();
     };
-    let reduced = args
-        .iter()
-        .map(|a| match a {
+    let mut reduced = Vec::with_capacity(args.len());
+    for a in args {
+        reduced.push(match a {
             Ty::Value {
                 name,
                 ty,
                 value: ConstValue::Int(n),
-            } => Ty::Value {
-                name: *name,
-                ty: ty.clone(),
-                value: ConstValue::Int(n.saturating_sub(fixed as u64)),
-            },
+            } => {
+                let Some(rest) = size_minus(*n, fixed) else {
+                    return Ty::Unknown;
+                };
+                Ty::Value {
+                    name: *name,
+                    ty: ty.clone(),
+                    value: ConstValue::Int(rest),
+                }
+            }
             other => other.clone(),
-        })
-        .collect();
+        });
+    }
     Ty::nominal(*id, reduced)
+}
+
+/// `n - fixed` at the `Size` word, or `None` when it has no answer there.
+fn size_minus(n: u64, fixed: usize) -> Option<u64> {
+    let size = LeafRepr::unsigned_word(64);
+    let n = size.hold(i128::from(n)).ok()?;
+    let fixed = size.hold(i128::try_from(fixed).ok()?).ok()?;
+    u64::try_from(size.read(fold_int(IntOp::Sub, size, n, fixed).ok()?)).ok()
 }
 
 /// The element type of a list scrutinee — its first non-value type argument
@@ -523,11 +539,12 @@ mod tests {
     }
 
     #[test]
-    fn rest_size_saturates_at_zero() {
-        // More fixed heads than the bound can never match, but the type stays
-        // well-formed (saturating) rather than underflowing.
+    fn a_rest_past_the_bound_has_no_type() {
+        // More fixed heads than the bound can never match, and `2 - 5` has no
+        // `Size` answer: no type, never a saturated 0.
         let cat = Ty::nominal(TypeId(1), vec![]);
-        assert_eq!(list_rest_type(&list_ty(cat.clone(), 2), 5), list_ty(cat, 0));
+        assert_eq!(list_rest_type(&list_ty(cat.clone(), 2), 5), Ty::Unknown);
+        assert_eq!(list_rest_type(&list_ty(cat.clone(), 2), 2), list_ty(cat, 0));
     }
 
     #[test]

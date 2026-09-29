@@ -1,0 +1,42 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a `fn` returning a payload union raises on one arm; the caller traps.
+//
+// Law:     docs/08-errors.md: a raise propagates out of any fn whatever it
+//          returns. The raising frame returns a zero per signature slot
+//          (`Terminator::Propagate`), and the caller's check reads the cell
+//          before it reads the union.
+// Position: `pick` returns `Maybe` through a `match`; `main` matches on it.
+//
+// Exit 42 comes only from the trap. A caller that read the zero slots as a
+// `Maybe` would take an arm and answer 40 or 7.
+
+mod Main
+
+data Maybe { Some(Int), None }
+
+data Refused composes Error {
+  TooBig
+}
+
+fn pick(n: Int) -> Maybe effect Panic {
+  match n > 10 {
+    true -> Panic::raise(Refused::TooBig, "past ten")
+    false -> Maybe::Some(n)
+  }
+}
+
+fn main() -> Int {
+  trap(e: Refused) {
+    42
+  }
+  match pick(40) {
+    Maybe::Some(v) -> v
+    Maybe::None -> 7
+  }
+}
+
+# capability
+
+runs: 42

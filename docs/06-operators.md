@@ -36,6 +36,46 @@ Binary-op traits are the fully general `Op<A, B, R>`, so `Time - Time` and
 
 ---
 
+## An integer operator has one answer or none
+
+*(DELIVERED — fixture `docs/examples/integer_overflow_raises`.)* `+ - *`, a
+negation and a signed division answer a value of their type, or they raise
+`IntegerBound::Overflow`. Nothing wraps:
+
+```ck
+fn twice(a: Int) -> Int = a * 2
+
+fn main() -> Int {
+   trap(e: IntegerBound) {
+      42
+   }
+   twice(4611686018427387904)    // 2^63 is no Int: raises, the trap answers 42
+}
+```
+
+The compiler tests the operands before the one machine instruction and raises
+through `Bounds::overflowed`, the same shape as a list read past its length, so
+a `trap` catches it and an untrapped one exits 101. When the compiler knows the
+operands, the refusal is a compile error instead: `9223372036854775807 + 1` is
+E0764, and so is `200::u8 + 100::u8`, because the `u8` add has no 300.
+
+A shift is a bit operation. `1 << 63` is the sign bit and refuses nothing; an
+amount outside the type's width raises `IntegerBound::ShiftPastWidth`, because
+the machine would mask `1 << 64` into `1 << 0`. Multiplication modulo 2^64 is a
+different operation and has its own name, `Floor::imul_mod`, which never
+refuses. *(DELIVERED — cells `integer_division_by_zero_raises`,
+`a_division_by_zero_is_trappable`, `a_known_division_by_zero_refuses` and
+`a_known_shift_past_the_width_refuses`.)* A division or remainder by zero has
+no answer at any type: it raises `IntegerBound::DivideByZero`, which a `trap`
+catches. With both operands known, `LIMIT / 0` and `1 << 64` are E0764, which
+names no number because there is none.
+
+*(DELIVERED — cell `two_raising_operands_run_in_source_order`.)* Operands run
+in source order. In `first(1) + second(1)`, `first` runs first, and when it
+raises, `second` never runs.
+
+---
+
 ## The precedence ladder
 
 Higher binds tighter. C-ordered.

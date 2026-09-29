@@ -1,0 +1,24 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `i64::MIN / -1` at run time, whose exact answer, 2^63, is past `Int`.
+//
+// Law:     V5: a signed division refuses exactly `MIN / -1`, the one quotient
+//          that leaves its type. The guard tests it before `sdiv`, so the
+//          refusal is the trappable `IntegerBound::Overflow` raise and not the
+//          machine's divide trap: before V5 this program died of SIGFPE, exit 136.
+// Position: two parameters; the divisor is written `0 - 1`.
+
+mod Main
+
+fn div(a: Int, b: Int) -> Int = a / b
+
+fn main() -> Int {
+  let lowest = (0 - 9223372036854775807) - 1;
+  let r = div(lowest, 0 - 1);
+  match r < 0 { true -> 7, false -> 42 }
+}
+
+# capability
+
+runs: 101

@@ -16,7 +16,7 @@
 
 use ck_hir::{
     Arity, Body, ExprId, ExprKind, FnId, IntOp, IntRefusal, ItemRef, LeafRepr, Lit, LocalId,
-    Pattern, PatternKind, Resolution, Symbol, TypeId, fold_int, fold_neg,
+    Pattern, PatternKind, Resolution, Symbol, TypeId, convert, fold_int, fold_neg, is_conversion,
 };
 use ck_span::Span;
 
@@ -432,9 +432,9 @@ pub(crate) enum LeafOp {
     Int(IntOp, Arity),
     /// The unary scalar leaves whose answer is always a value of the type.
     BNot,
-    IReduce,
-    SExtend,
-    UExtend,
+    /// A width conversion (`ireduce` / `sextend` / `uextend`): the value
+    /// carried from the call's operand type into its scalar, or refused.
+    Convert,
     /// The binary scalar leaves whose answer is always a value of the type.
     BAnd,
     BOr,
@@ -462,15 +462,15 @@ pub(crate) fn leaf_op(opcode: &str) -> LeafOp {
     if let Some((op, arity)) = IntOp::of_opcode(opcode) {
         return LeafOp::Int(op, arity);
     }
+    if is_conversion(opcode) {
+        return LeafOp::Convert;
+    }
     match opcode {
         "mmap" => LeafOp::Mmap,
         "munmap" => LeafOp::Munmap,
         "load" => LeafOp::Load,
         "store" => LeafOp::Store,
         "bnot" => LeafOp::BNot,
-        "ireduce" => LeafOp::IReduce,
-        "sextend" => LeafOp::SExtend,
-        "uextend" => LeafOp::UExtend,
         "band" => LeafOp::BAnd,
         "bor" => LeafOp::BOr,
         "bxor" => LeafOp::BXor,
@@ -489,15 +489,20 @@ pub(crate) fn leaf_op(opcode: &str) -> LeafOp {
 }
 
 /// The scalar a floor-leaf call runs at: the type its turbofish names
-/// (`Floor::imul::<i64>`), or for a leaf with none its result type
-/// (`Floor::address_at` answers an `Address`, a `usize` word). The type names
-/// a refusal; its repr moves a `load`/`store` and bounds an integer leaf.
+/// (`Floor::imul::<i64>`), or for a leaf with none, and for a conversion, its
+/// result type (`Floor::address_at` answers an `Address`, a `usize` word;
+/// `Floor::ireduce::<u64, u8>` answers a `u8`). The type names a refusal; its
+/// repr moves a `load`/`store`, bounds an integer leaf and is where a
+/// conversion carries its value.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct CallScalar {
     /// The scalar's type.
     pub ty: TypeId,
     /// That type's machine repr.
     pub repr: LeafRepr,
+    /// The repr of the call's first operand, when it is a scalar: where a
+    /// conversion carries its value from.
+    pub operand: Option<LeafRepr>,
 }
 
 /// A floor-leaf call the fold refused: which leaf, at which scalar, and why.
@@ -506,8 +511,9 @@ pub struct CallScalar {
 pub struct LeafRefusal {
     /// Why the operation has no answer.
     pub why: IntRefusal,
-    /// The refusing floor leaf.
-    pub leaf: FnId,
+    /// The refusing floor leaf; `None` for a conversion written as `::` or
+    /// an annotated `let`, which calls no leaf.
+    pub leaf: Option<FnId>,
     /// The scalar it ran at.
     pub scalar: TypeId,
 }
@@ -519,9 +525,10 @@ pub struct LeafRefusal {
 /// An integer operation ([`LeafOp::Int`]) runs through the exact fold at the
 /// site's scalar and is [`EvalError::Refused`] where that fold refuses: `0 - 1`
 /// is `-1` at `i64` and a refusal at `u8`. It needs the site, so without one it
-/// is [`EvalError::Unresolved`], never a guess at a width. Comparisons return a
-/// truth word; conversions are value-domain identities (width is a
-/// `load`/`store` concern). A leaf outside the scalar set — the memory family,
+/// is [`EvalError::Unresolved`], never a guess at a width. Comparisons and the
+/// bitwise ops read their operands at the site's scalar; a conversion carries
+/// its value through [`ck_hir::convert`] or is refused ([`convert_value`]). A
+/// leaf outside the scalar set — the memory family,
 /// or an [`LeafOp::Unknown`] opcode — is [`EvalError::Unresolved`] (fail-soft,
 /// no fabricated value).
 pub(crate) fn fold_scalar_op(
@@ -541,43 +548,73 @@ pub(crate) fn fold_scalar_op(
         return held.map(Value::Int).map_err(|why| {
             EvalError::Refused(LeafRefusal {
                 why,
-                leaf,
+                leaf: Some(leaf),
                 scalar: scalar.ty,
             })
         });
     }
-    // Unary leaves.
-    if let [a] = args {
-        let a = a.as_int()?;
-        match op {
-            LeafOp::BNot => return Ok(Value::Int(!a)),
-            // Width-narrowing / widening collapse to the wide value in this
-            // domain — sound for the in-range operands a bounded program moves.
-            LeafOp::IReduce | LeafOp::SExtend | LeafOp::UExtend => return Ok(Value::Int(a)),
-            _ => {}
-        }
+    let repr = site.map(|(_, s)| s.repr).filter(|r| !r.float);
+    if op == LeafOp::Convert {
+        let (leaf, scalar) = site.ok_or(EvalError::Unresolved)?;
+        let (Some(_), Some(_), [a]) = (repr, scalar.operand, args) else {
+            return Err(EvalError::Unresolved);
+        };
+        return convert_value(a.clone(), scalar, Some(leaf));
     }
-    let [a, b] = args else {
-        return Err(EvalError::BadOperand);
+    // Every other leaf reads its operands at the call's scalar, the machine's
+    // own view of a `size`-bit register: `!5` at `u8` is 250, and `250 < 251`
+    // compares two bytes. A leaf reached with no call site reads the word.
+    let read = |v: &Value| -> Result<i128, EvalError> {
+        let held = v.as_int()?;
+        Ok(repr.map_or(i128::from(held), |r| r.read(held)))
     };
-    let (a, b) = (a.as_int()?, b.as_int()?);
-    let out = match op {
-        LeafOp::BAnd => a & b,
-        LeafOp::BOr => a | b,
-        LeafOp::BXor => a ^ b,
-        LeafOp::IcmpEq => i64::from(a == b),
-        LeafOp::IcmpNe => i64::from(a != b),
-        LeafOp::IcmpSlt => i64::from(a < b),
-        LeafOp::IcmpSle => i64::from(a <= b),
-        LeafOp::IcmpSgt => i64::from(a > b),
-        LeafOp::IcmpSge => i64::from(a >= b),
-        LeafOp::IcmpUlt => i64::from((a as u64) < (b as u64)),
-        LeafOp::IcmpUle => i64::from((a as u64) <= (b as u64)),
-        LeafOp::IcmpUgt => i64::from((a as u64) > (b as u64)),
-        LeafOp::IcmpUge => i64::from((a as u64) >= (b as u64)),
-        _ => return Err(EvalError::Unresolved),
+    // A bit pattern re-read at the scalar is always one of its values.
+    let pattern = |word: i64| repr.map_or(word, |r| r.hold(r.read(word)).unwrap_or(word));
+    let out = match (op, args) {
+        (LeafOp::BNot, [a]) => pattern(!a.as_int()?),
+        (LeafOp::BAnd, [a, b]) => pattern(a.as_int()? & b.as_int()?),
+        (LeafOp::BOr, [a, b]) => pattern(a.as_int()? | b.as_int()?),
+        (LeafOp::BXor, [a, b]) => pattern(a.as_int()? ^ b.as_int()?),
+        (LeafOp::IcmpEq, [a, b]) => i64::from(read(a)? == read(b)?),
+        (LeafOp::IcmpNe, [a, b]) => i64::from(read(a)? != read(b)?),
+        // A signed and an unsigned compare read their operands at the scalar
+        // their where-clause admits, so one comparison of the two values
+        // serves both.
+        (LeafOp::IcmpSlt | LeafOp::IcmpUlt, [a, b]) => i64::from(read(a)? < read(b)?),
+        (LeafOp::IcmpSle | LeafOp::IcmpUle, [a, b]) => i64::from(read(a)? <= read(b)?),
+        (LeafOp::IcmpSgt | LeafOp::IcmpUgt, [a, b]) => i64::from(read(a)? > read(b)?),
+        (LeafOp::IcmpSge | LeafOp::IcmpUge, [a, b]) => i64::from(read(a)? >= read(b)?),
+        (_, [_] | [_, _]) => return Err(EvalError::Unresolved),
+        _ => return Err(EvalError::BadOperand),
     };
     Ok(Value::Int(out))
+}
+
+/// `value` carried into the conversion target `scalar` (its `repr`, from its
+/// `operand` repr): the same value, or [`EvalError::Refused`] when the target
+/// does not hold it, as the running binary's fit guard refuses it. A float
+/// pair, or a non-integer value, carries as it is. `leaf` names the floor leaf
+/// for `Floor::ireduce` and its kin, `None` for `::` and an annotated `let`.
+pub(crate) fn convert_value(
+    value: Value,
+    scalar: CallScalar,
+    leaf: Option<FnId>,
+) -> Result<Value, EvalError> {
+    let (Value::Int(held), Some(from)) = (&value, scalar.operand) else {
+        return Ok(value);
+    };
+    if from.float || scalar.repr.float {
+        return Ok(value);
+    }
+    convert(from, scalar.repr, *held)
+        .map(Value::Int)
+        .map_err(|why| {
+            EvalError::Refused(LeafRefusal {
+                why,
+                leaf,
+                scalar: scalar.ty,
+            })
+        })
 }
 
 #[cfg(test)]
@@ -595,6 +632,7 @@ mod int_leaf_tests {
             signed: false,
             float: false,
         },
+        operand: None,
     };
 
     fn fold(
@@ -616,11 +654,42 @@ mod int_leaf_tests {
             fold("iadd", &[255, 1], Some((LEAF, U8))),
             Err(EvalError::Refused(LeafRefusal {
                 why: IntRefusal::Overflow,
-                leaf: LEAF,
+                leaf: Some(LEAF),
                 scalar: U8.ty,
             }))
         );
         assert_eq!(fold("ineg", &[0], Some((LEAF, U8))), Ok(Value::Int(0)));
+    }
+
+    #[test]
+    fn a_bitwise_leaf_and_a_compare_read_at_the_scalar() {
+        // `!5` at `u8` is 250, and 250 < 251 at `u8`.
+        let not5 = fold("bnot", &[5], Some((LEAF, U8)));
+        assert_eq!(not5, Ok(Value::Int(250)));
+        assert_eq!(
+            fold("icmp_ult", &[250, 251], Some((LEAF, U8))),
+            Ok(Value::Int(1))
+        );
+    }
+
+    #[test]
+    fn a_conversion_carries_the_value_or_refuses() {
+        let to_u8 = CallScalar {
+            operand: Some(LeafRepr::word_int()),
+            ..U8
+        };
+        assert_eq!(
+            fold("ireduce", &[200], Some((LEAF, to_u8))),
+            Ok(Value::Int(200))
+        );
+        assert_eq!(
+            fold("ireduce", &[300], Some((LEAF, to_u8))),
+            Err(EvalError::Refused(LeafRefusal {
+                why: IntRefusal::Overflow,
+                leaf: Some(LEAF),
+                scalar: U8.ty,
+            }))
+        );
     }
 
     #[test]

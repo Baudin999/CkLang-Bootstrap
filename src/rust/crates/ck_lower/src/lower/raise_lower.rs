@@ -5,10 +5,10 @@
 //! the contract):** `Panic::raise(payload, hint)` stores the pending raise
 //! into the program's one writable cell (tag word written last) and the
 //! raising function exits through its registered `defer`s with a dummy
-//! return value. Every **sanctioned** call to a may-raise fn (a statement, a
-//! `let` initializer, or a block tail — anything else is an honest
-//! [`LowerError::RaiseCallPosition`]) is followed by a pass-emitted check of
-//! the cell's tag: pending → walk the enclosing scopes' events newest-first,
+//! return value. Every call to a may-raise fn, wherever it stands, is
+//! followed by a pass-emitted check of the cell's tag, one mechanism for every
+//! position (`call_guard::checked_call`: the value bound, checked, read back):
+//! pending → walk the enclosing scopes' events newest-first,
 //! running each `defer` and testing each `trap` (a tag compare per matchable
 //! type; the wildcard `trap(_)` / `trap(e: _)` matches unconditionally) —
 //! a match jumps into the handler, no match falls off the frame with the
@@ -34,8 +34,8 @@
 //! **Honest scope-outs** (each a spanned [`LowerError`]): the three-arg
 //! `raise` cause overload; a payload that is neither a bare-variant word nor
 //! a driver-planned record of `Int`/`String` fields within the cell's
-//! payload area; a may-raise call in an operand position; a `trap` binder
-//! whose type has no facts (or a union mixing record shapes).
+//! payload area; a `trap` binder whose type has no facts (or a union mixing
+//! record shapes).
 
 use std::sync::Arc;
 
@@ -174,10 +174,9 @@ impl Lowering<'_> {
         self.finalize_scope(&scope, value, span)
     }
 
-    /// Lower a block's tail expression. A tail that is a sanctioned may-raise
-    /// call gets its post-call check here: a `Unit` call converts to an
-    /// effect statement (tail `None`); a value call binds a temp so the check
-    /// runs after the call and before the value is consumed.
+    /// Lower a block's tail expression. A may-raise call carries its own check
+    /// (`call_guard::checked_call`); a `Unit` one has already run as a
+    /// statement and leaves the tail `None`.
     fn lower_tail(&mut self, t: HirExprId) -> Result<Option<ExprId>, LowerError> {
         // FC-a: a record-like tail (a headed literal, a `with`-update, a record
         // local) is materialized to a frame here, so the value returned is a
@@ -192,44 +191,40 @@ impl Lowering<'_> {
             self.record_type(r, t);
             return Ok(Some(r));
         }
-        if !self.is_may_raise_call(t) {
-            // A tail may legitimately produce nothing (a valueless block, a
-            // statement match) — `lower_scope_block` already reports that as
-            // `None`, so a `Unit`-tailed body needs no value to return.
-            return self.lower_optional_value(t);
-        }
-        let span = self.hir.expr(t).span;
-        self.checked_call_ok = Some(t);
-        let id = self.lower_expr(t)?;
-        if matches!(self.types.types.get(&t), Some(Ty::Unit)) {
-            self.push_stmt(StmtKind::Expr(id), span);
-            self.emit_post_call_check(span)?;
+        // A tail may legitimately produce nothing (a valueless block, a
+        // statement match) — `lower_scope_block` already reports that as
+        // `None`, so a `Unit`-tailed body needs no value to return.
+        let value = self.lower_optional_value(t)?;
+        if self.is_may_raise_call(t) && matches!(self.types.types.get(&t), Some(Ty::Unit)) {
             return Ok(None);
         }
-        let tmp = self.bind_temp(id, span);
-        self.emit_post_call_check(span)?;
-        let r = self.local_ref(tmp, span);
-        self.record_type(r, t);
-        Ok(Some(r))
+        Ok(value)
     }
 
-    /// Lower one `<expr>;` statement, with the post-call check when the
-    /// expression is a sanctioned may-raise call.
+    /// Lower one `<expr>;` statement for its effect.
     pub(super) fn lower_expr_stmt(&mut self, e: HirExprId, span: Span) -> Result<(), LowerError> {
-        let checked = self.is_may_raise_call(e);
-        if checked {
-            self.checked_call_ok = Some(e);
-        }
         // A statement match (the guard form) emits its whole CFG and yields no
         // value — there is nothing to push, and pushing a fake one would be the
-        // dead word the `Unit`-is-absence law exists to avoid.
+        // dead word the `Unit`-is-absence law exists to avoid. A value that is
+        // a plain read or a constant has no effect to run either
+        // ([`Self::push_effect`]).
         if let Some(id) = self.lower_optional_value(e)? {
-            self.push_stmt(StmtKind::Expr(id), span);
-        }
-        if checked {
-            self.emit_post_call_check(span)?;
+            self.push_effect(id, span);
         }
         Ok(())
+    }
+
+    /// Push the value `id` as a statement run for its effect. A plain read or
+    /// a constant has none: a checked call (`call_guard`) already ran and
+    /// bound its result, and the read of the binding (or the `Unit` dummy) is
+    /// all that is left of it.
+    pub(super) fn push_effect(&mut self, id: ExprId, span: Span) {
+        if !matches!(
+            self.builder.expr(id).kind,
+            ExprKind::Ref(_) | ExprKind::Const(_)
+        ) {
+            self.push_stmt(StmtKind::Expr(id), span);
+        }
     }
 
     /// Whether `hid` is a call to a may-raise user fn (the calls the
@@ -289,7 +284,7 @@ impl Lowering<'_> {
                 })
                 .collect();
             for (d, s) in defers {
-                self.emit_defer_expr(d, s)?;
+                self.emit_exit_defer(scope, d, s)?;
             }
         }
         if !has_traps {
@@ -358,7 +353,7 @@ impl Lowering<'_> {
                 })
                 .collect();
             for (d, s) in prior {
-                self.emit_defer_expr(d, s)?;
+                self.emit_exit_defer(scope, d, s)?;
             }
             let args = if with_value { vec![hval] } else { vec![] };
             let cur = self.current;

@@ -1,0 +1,41 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a run-time `Int` product past the word, TRAPPED, and it is the
+//       `Overflow` variant.
+//
+// Law:     V5: the refusal is an ordinary raise (`Bounds::overflowed`, a
+//          `Panic::raise` in CkLang), so a `trap` intercepts it like any
+//          other. A hardware trap would not be trappable; this is why the
+//          guard raises instead.
+// Position: the trap is installed in `main`, the product is two frames
+//          down, and the frame between them does more work after the call.
+//
+// Exit 42 comes only from the `Overflow` arm. The middle frame indexes a
+// two-element list with the product plus one: had it run on after the raise,
+// on the dummy word 0, `xs[1]` would read 2 and `main` would answer 2; a
+// `ShiftPastWidth` would answer 9; no trap at all exits 101.
+
+mod Main
+
+fn square(a: Int) -> Int = a * a
+
+fn middle(a: Int) -> Int {
+  let xs: List<Int, 2> = [1, 2];
+  xs[square(a) + 1]
+}
+
+fn main() -> Int {
+  trap(e: IntegerBound) {
+    match e {
+      IntegerBound::Overflow -> 42,
+      IntegerBound::ShiftPastWidth -> 9,
+      IntegerBound::DivideByZero -> 7
+    }
+  }
+  middle(4294967296)
+}
+
+# capability
+
+runs: 42

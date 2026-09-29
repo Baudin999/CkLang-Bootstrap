@@ -202,7 +202,7 @@ A valid block checks clean (`config_names_the_entry`, cell
 | `config { main: App::run }` | `App::run`, even beside a `Main::main` | `config_main_enters_at_the_named_fn` (runs 11) |
 | no key, `Main::main` declared | `Main::main`, even when `App.ck` sorts first and declares a `fn main` | `entry_defaults_to_main_main` (runs 5) |
 | no key, no `Main::main`, a `fn main` in `mod App` | refused, `E0614` | `entry_fn_main_outside_mod_main_refuses` |
-| instances declared | the boot shell calls the named entry | `config_main_is_called_by_the_boot_shell` (runs 132) |
+| instances declared | the boot shell calls the named entry | `config_main_is_called_by_the_boot_shell` (runs 101) |
 | instances declared, entry not in its module's header | refused, `E0608` | `config_main_entry_is_not_exported` |
 
 The fixture `config_main_names_the_entry` runs `main: App::run` to its exit

@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `a % b` at run time with a zero divisor, trapped.
+//
+// Law:     V5, ruling R22: a division or remainder by zero has no answer at
+//          any type; the guard calls `Bounds::divided_by_zero`, an ordinary
+//          raise of `IntegerBound::DivideByZero`, so a `trap` intercepts it.
+// Position: a remainder over two parameters; the trap is in `main`.
+//
+// Exit 42 comes only from the `DivideByZero` arm. The machine's divide trap
+// would end the process at 132, uncatchable.
+
+mod Main
+
+fn rem(a: Int, b: Int) -> Int = a % b
+
+fn main() -> Int {
+  trap(e: IntegerBound) {
+    match e {
+      IntegerBound::Overflow -> 9,
+      IntegerBound::ShiftPastWidth -> 8,
+      IntegerBound::DivideByZero -> 42
+    }
+  }
+  let r = rem(7, 0);
+  7
+}
+
+# capability
+
+runs: 42

@@ -1,0 +1,23 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `1 << 64` over two literals.
+//
+// Law:     V5: a refusal the compiler can see is a compile error (Law 1). A
+//          shift past the width has no answer at all, so there is no number
+//          to name: E0764 in its no-answer form.
+// Position: a `let` initializer in `main`.
+//
+// The run-time twin is `a_shift_past_the_width_raises`. Before V5 the program
+// ran to 7, the machine masking the amount 64 to 0.
+
+mod Main
+
+fn main() -> Int {
+  let r = 1 << 64;
+  7
+}
+
+# capability
+
+typecheck: E0764

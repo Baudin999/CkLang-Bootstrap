@@ -50,6 +50,7 @@ const LOAD: FnId = FnId(13);
 const WORD: CallScalar = CallScalar {
     ty: TypeId(0),
     repr: LeafRepr::word_int(),
+    operand: None,
 };
 
 /// A leaf provider carrying the scalar-arithmetic + memory opcodes the tests
@@ -447,5 +448,85 @@ fn unimplemented_form_is_a_soft_error() {
     assert!(matches!(
         ev.evaluate(CALLER, vec![]),
         Err(EvalError::NotEvaluable(_))
+    ));
+}
+
+/// `u8` narrowed from the `Int` word: the conversion the provider settles for
+/// a `::` or an annotated `let`.
+const TO_U8: CallScalar = CallScalar {
+    ty: TypeId(3),
+    repr: LeafRepr {
+        size: 8,
+        signed: false,
+        float: false,
+    },
+    operand: Some(LeafRepr::word_int()),
+};
+
+/// A body `(n)::u8` over the literal `n`, its `::` carrying [`TO_U8`].
+fn coerce_body(n: &str) -> ConstEvalBodies {
+    let mut p = base_provider();
+    let mut src = Src::default();
+    let mut b = BodyBuilder::new();
+    let lit = b.alloc(ExprKind::Lit(Lit::Int), src.span(n));
+    let coerce = b.alloc(ExprKind::Coerce { value: lit }, src.span("coerce"));
+    p.insert_body(CALLER, b.finish(coerce));
+    p.insert_src(CALLER, src.finish());
+    p.insert_call_scalar(CALLER, coerce, TO_U8);
+    p.prepare();
+    p
+}
+
+/// `(200)::u8` carries 200, and `(300)::u8` refuses at compile time exactly as
+/// the running binary's fit guard raises: the evaluator no longer carries 300
+/// through a byte.
+#[test]
+fn a_coercion_carries_the_value_or_refuses() {
+    let fits = coerce_body("200");
+    assert_eq!(
+        BoundedEvaluator::new(&fits).evaluate(CALLER, vec![]),
+        Ok(Value::Int(200))
+    );
+    let past = coerce_body("300");
+    assert!(matches!(
+        BoundedEvaluator::new(&past).evaluate(CALLER, vec![]),
+        Err(EvalError::Refused(r)) if r.leaf.is_none()
+    ));
+}
+
+/// `let b: u8 = 300; b`: the annotated `let` converts its value into the
+/// binder's type, and 300 is no byte.
+#[test]
+fn an_annotated_let_converts_its_value() {
+    let mut p = base_provider();
+    let mut src = Src::default();
+    let mut b = BodyBuilder::new();
+    let sp = Span::new(FileId(0), BytePos(0), BytePos(1));
+    let lit = b.alloc(ExprKind::Lit(Lit::Int), src.span("300"));
+    let read = b.alloc(ExprKind::Ref(Resolution::Local(LocalId(0))), sp);
+    let block = b.alloc(
+        ExprKind::Block {
+            stmts: vec![Stmt {
+                kind: StmtKind::Let {
+                    pattern: Pattern {
+                        kind: PatternKind::Binder(LocalId(0)),
+                        span: sp,
+                    },
+                    value: lit,
+                    mutable: false,
+                },
+                span: sp,
+            }],
+            tail: Some(read),
+        },
+        sp,
+    );
+    p.insert_body(CALLER, b.finish(block));
+    p.insert_src(CALLER, src.finish());
+    p.insert_slot_scalar(CALLER, lit, TO_U8);
+    p.prepare();
+    assert!(matches!(
+        BoundedEvaluator::new(&p).evaluate(CALLER, vec![]),
+        Err(EvalError::Refused(_))
     ));
 }

@@ -52,8 +52,8 @@ use ck_hir::{
 
 use crate::ConstEvalBodies;
 use crate::bounded_eval_model::{
-    CallScalar, Env, LeafOp, Memory, bind_pattern, eval_ref, fold_scalar_op, region_offset,
-    region_value,
+    CallScalar, Env, LeafOp, Memory, bind_pattern, convert_value, eval_ref, fold_scalar_op,
+    region_offset, region_value,
 };
 pub use crate::bounded_eval_model::{EvalError, Value};
 use crate::prepared_body::{Callee, Entry, Node, PreparedBody};
@@ -234,9 +234,13 @@ impl<'a> BoundedEvaluator<'a> {
             },
             ExprKind::Ref(res) => eval_ref(*res, env),
             ExprKind::Coerce { value } => {
-                // A coercion is a numeric / same-repr identity in the value
-                // domain — width is a memory concern, folded at load/store.
-                self.interpret_expr(prep, *value, env, depth)
+                // A scalar coercion carries its value or refuses it, as the
+                // running binary's fit guard does; any other is an identity.
+                let v = self.interpret_expr(prep, *value, env, depth)?;
+                match prep.node(id) {
+                    Node::Convert(scalar) => convert_value(v, *scalar, None),
+                    _ => Ok(v),
+                }
             }
             ExprKind::Call { args, .. } => self.eval_call(prep, id, args, env, depth),
             ExprKind::MethodCall { receiver, args, .. } => {
@@ -352,7 +356,10 @@ impl<'a> BoundedEvaluator<'a> {
         for stmt in stmts {
             match &stmt.kind {
                 StmtKind::Let { pattern, value, .. } => {
-                    let v = self.interpret_expr(prep, *value, env, depth)?;
+                    let mut v = self.interpret_expr(prep, *value, env, depth)?;
+                    if let Some(scalar) = prep.slot_convert(*value) {
+                        v = convert_value(v, scalar, None)?;
+                    }
                     bind_pattern(pattern, &v, env);
                 }
                 StmtKind::Expr(e) => {

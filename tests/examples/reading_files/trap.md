@@ -152,7 +152,7 @@ creates no `copy.md`. An operation may raise when the provider its dispatch
 picks may (cells `a_provider_raise_at_a_statement_stops_the_next_statement`,
 `a_provider_raise_in_a_let_initializer_stops_the_binding`,
 `a_provider_raise_inside_a_match_arm_stops_the_arm`,
-`a_may_raise_operation_as_an_operand_refuses`).
+`a_may_raise_operation_as_an_operand_is_checked`).
 
 **A sized list passed to an effect operation checks clean.**
 `File::write(…, myfile)` passes `List<byte, 68>` to `from: List<byte>` and

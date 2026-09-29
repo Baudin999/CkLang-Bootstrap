@@ -40,14 +40,23 @@ fn run() -> Int
 //          program's entry (owner ruling #34), and the entry is `config`'s
 //          `main` (owner ruling, 2026-09-29).
 // Position: `main: App::run` with one declared instance, so the program boots
-//          through the shell. `runs: 132` is the machine trap of `1 / z` with
-//          `z` zero (`integer_division_by_zero_traps`), reached only inside
-//          `App::run`. A shell that called nothing, or called a `Main::main`,
-//          would not trap.
+//          through the shell. `runs: 42` is `App::run`'s own trap of the
+//          `DivideByZero` raise of `1 / z` with `z` zero
+//          (`integer_division_by_zero_raises`), reached only inside
+//          `App::run`. A shell that called nothing exits 0, one that called
+//          another entry answers its number, and any crash is 101. (Until V5
+//          the witness was the machine's divide trap, exit 132.)
 
 mod App
 
 fn run() -> Int {
+  trap(e: IntegerBound) {
+    match e {
+      IntegerBound::DivideByZero -> 42,
+      IntegerBound::Overflow -> 9,
+      IntegerBound::ShiftPastWidth -> 8
+    }
+  }
   let z: Int = 0;
   let q: Int = 1 / z;
   q
@@ -55,4 +64,4 @@ fn run() -> Int {
 
 # capability
 
-runs: 132
+runs: 42

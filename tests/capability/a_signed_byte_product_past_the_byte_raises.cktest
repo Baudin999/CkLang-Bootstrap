@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: an `i8` product over two parameters whose exact answer, 128, is one
+//       past `i8::MAX`.
+//
+// Law:     V5, rulings R19 and R22: `smul_overflow` on an `i8` word refuses
+//          the product the byte does not hold, and the refusal is the
+//          trappable `IntegerBound::Overflow`.
+// Position: an infix operator over two `i8` parameters, trapped in `main`.
+//
+// Exit 42 comes only from the `Overflow` arm. The machine multiply wraps 128
+// to -128 at the byte and would run on to 7.
+
+mod Main
+
+fn mul(a: i8, b: i8) -> i8 = a * b
+
+fn main() -> Int {
+  trap(e: IntegerBound) {
+    match e {
+      IntegerBound::Overflow -> 42,
+      IntegerBound::ShiftPastWidth -> 9,
+      IntegerBound::DivideByZero -> 8
+    }
+  }
+  let r = mul(16::i8, 8::i8);
+  7
+}
+
+# capability
+
+runs: 42

@@ -11,14 +11,12 @@
 // Law:     questions.md #3 / the effect-row rule — an untrapped effect error
 //          is a lawful runtime exception with no root catch-all; the entry
 //          boundary observes it and the process dies with `CRASH_EXIT` (101).
-//          LC10 sanctions a may-raise call in exactly three slots — a
-//          statement, a `let` initializer, or a BLOCK TAIL — because each has
-//          somewhere to put the post-call tag check
-//          (`ck_lower::lower::raise_lower`, and the refusal for every other
-//          position is `LowerError::RaiseCallPosition`,
-//          `ring_dequeue_in_a_match_arm`). The block tail is a sanctioned
-//          slot, so this program was never asking for anything the law
-//          withholds.
+//          A may-raise call is followed by the post-call tag check wherever
+//          it stands (ruling R21, `ck_lower::lower::call_guard`; before V5 only
+//          a statement, a `let` initializer and a BLOCK TAIL were checked, and
+//          every other position was `LowerError::RaiseCallPosition`). The
+//          block tail was always a checked slot, so this program was never
+//          asking for anything the law withholds.
 // Position: the block tail of the ENTRY, with a loop-bound raise. Move the
 //           call one slot over — `let n = overrun(); n` — and the same source
 //           exits 101: that is

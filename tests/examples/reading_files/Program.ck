@@ -5,9 +5,8 @@
 //
 // The one thing it does not take on trust is that the file still has that
 // size. `verify` answers before anything is read, and a stale manifest is
-// refused instead of copied. Its answer is bound with `let` before the `match`:
-// a provider may raise, and a scrutinee is an operand, not one of the three
-// sanctioned positions (chapter 8).
+// refused instead of copied. Its answer is bound with `let` before the `match`;
+// a provider may raise, and the call is checked where it stands (chapter 8).
 //
 // `Refusal` is this module's own and private: `Stale` is the program's verdict
 // on the manifest, not something `File` can refuse. What `File` refuses with

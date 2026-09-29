@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `a >> 64` over a `u64`, a logical right shift (`ushr`) whose amount is
+//       outside `0..64`.
+//
+// Law:     V5, ruling R22: the unsigned shift is guarded like the signed one;
+//          the amount is read unsigned against the width.
+// Position: the amount is a parameter; the trap is in `main`.
+//
+// Exit 42 comes only from the `ShiftPastWidth` arm. A masked shift answers 8
+// and would run on to 7.
+
+mod Main
+
+fn shr(a: u64, n: u64) -> u64 = a >> n
+
+fn main() -> Int {
+  trap(e: IntegerBound) {
+    match e {
+      IntegerBound::Overflow -> 9,
+      IntegerBound::ShiftPastWidth -> 42,
+      IntegerBound::DivideByZero -> 8
+    }
+  }
+  let r = shr(8::u64, 64::u64);
+  7
+}
+
+# capability
+
+runs: 42

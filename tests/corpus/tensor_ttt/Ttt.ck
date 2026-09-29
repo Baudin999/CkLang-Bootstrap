@@ -507,14 +507,15 @@ fn wsum(wh: Region) -> Int {
 
 // FNV-1a-64 over `n` Int lanes of `r` from `base`, mirroring emulate.py's `fnv1a`
 // EXACTLY: offset basis 1469598103934665603, prime 1099511628211; `h ^= v` then
-// `h *= prime`. `bxor` is the raw 64-bit xor and `*` is `imul` (wraps two's-complement,
-// == `& MASK64`); a negative weight IS its 64-bit pattern, so no explicit masking.
+// `h *= prime`. `bxor` is the raw 64-bit xor and `imul_mod` the product modulo 2^64
+// (== `& MASK64`; `*` would refuse the overflow, V5); a negative weight IS its
+// 64-bit pattern, so no explicit masking.
 fn fnv_region(r: Region, base: Int, n: Int) -> Int {
   let mut h: Int = 1469598103934665603;
   let mut i: Int = 0;
   while<432> i < n {
     let hx = Floor::bxor::<Int>(h, iget(r, base + i));
-    h with mut hx * 1099511628211;
+    h with mut Floor::imul_mod::<Int>(hx, 1099511628211);
     i with mut i + 1;
   }
   h

@@ -2,11 +2,14 @@
 
 // STATUS: WORKS
 // CELL: the guard of the `::` class refusal: `(big())::u8` over
-//       `fn big() -> Int = 258` stays within the integral class.
+//       `fn big() -> Int = 200` stays within the integral class.
 //
 // Law:     `::` converts within a class, and narrowing a value the compiler
 //          does not know is a run-time operation (owner ruling 2026-09-29
-//          scopes the fit refusal to known values). 258's low byte is 2.
+//          scopes the fit refusal to known values). V5 (ruling R22): the
+//          run-time conversion carries 200, which the byte holds; a value it
+//          does not hold raises (`a_run_time_narrowing_past_the_byte_raises`).
+//          Before V5 this cell narrowed 258 and read back its low byte, 2.
 // Position: `(call)::u8`.
 //
 // Discriminates: a class test that refused every `::` answers a `typecheck:`
@@ -14,7 +17,7 @@
 
 mod Main
 
-fn big() -> Int = 258
+fn big() -> Int = 200
 
 fn main() -> Int {
   let b = (big())::u8;
@@ -23,4 +26,4 @@ fn main() -> Int {
 
 # capability
 
-runs: 2
+runs: 200

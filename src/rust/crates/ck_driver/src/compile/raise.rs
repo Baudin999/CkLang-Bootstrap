@@ -6,11 +6,17 @@
 //!
 //! 1. **The `Panic::raise` ops** — every `Op` resolution in the module's
 //!    resolved bodies that [`ck_types::is_raise_op`] recognizes by name.
-//! 2. **The may-raise fn set** — the transitive closure, over the module's
-//!    resolved reference graph, of fns whose bodies reference a raise op. The
-//!    edge relation is "body references `ItemRef::Fn`" — a deliberate
-//!    over-approximation of "calls" (a bare fn *reference* is not a value
-//!    before LC7, so today every `Fn` reference is a call).
+//! 2. **The may-raise fn set** — the transitive closure, over the closure's
+//!    reference graph, of fns whose bodies raise: a `Panic::raise`, and every
+//!    raise the lowering injects (V5): an integer leaf whose operation can
+//!    refuse (`Floor::iadd`, ruling R22), a conversion of a value the compiler
+//!    does not know (the fit guard, `IntegerBound::Overflow`), a list index
+//!    (`IndexBound`) and a `while<N>` (`IterationBound`). The edge relation is "body references
+//!    `ItemRef::Fn`" — a deliberate over-approximation of "calls" (a bare fn
+//!    *reference* is not a value before LC7, so today every `Fn` reference is
+//!    a call) — plus "body calls a method named `m`", an edge to every impl
+//!    method named `m`, because the impl an operator dispatches to is settled
+//!    only by the type check that runs after this.
 //! 3. **Per-type raise facts** — for every interned type: its global tag
 //!    (`TypeId + 1`), its display name (`Parent::Variant` for a variant), the
 //!    tag set a `trap` binder of it intercepts (a `data` group matches all
@@ -25,12 +31,14 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use ck_hir::{FnId, Interner, ItemRef, OpId, Resolution, TypeId};
-use ck_load::LoadedProject;
+use ck_codegen::{IntrinsicReshape, IntrinsicTargets};
+use ck_hir::{ExprKind, FnId, IntOp, Interner, ItemRef, OpId, Resolution, Symbol, TypeId};
+use ck_load::{LoadedFile, LoadedProject};
 use ck_lower::layout::RecordLayout;
-use ck_lower::{ErrTypeFacts, ErrValueShape, RaiseFacts, raise_cell};
+use ck_lower::{ErrTypeFacts, ErrValueShape, IntLeaf, RaiseFacts, raise_cell};
 use ck_resolve::{
-    LinkedProject, ProjectEffectTable, ResolvedBody, ResolvedModule, resolve_module_bodies,
+    LinkedProject, ProjectEffectTable, ResolvedBody, ResolvedModule, lower_body,
+    resolve_module_bodies,
 };
 use ck_types::FieldTypeTable;
 
@@ -71,6 +79,9 @@ pub(crate) fn build_raise_facts(
     for &op in &closure_may_raise.ops {
         facts.insert_may_raise_op(op);
     }
+    for (&leaf, &op) in &closure_may_raise.int_leaves {
+        facts.insert_int_leaf(leaf, op);
+    }
     insert_type_facts(interner, field_types, &mut facts);
     facts
 }
@@ -85,9 +96,14 @@ pub(crate) fn closure_may_raise(
     loaded: &LoadedProject,
     linked: &LinkedProject,
     effects: &ProjectEffectTable,
+    (intrinsics, reshape): (&IntrinsicTargets, &IntrinsicReshape),
     interner: &mut Interner,
 ) -> MayRaise {
-    let mut out = MayRaise::default();
+    let mut out = MayRaise {
+        int_leaves: int_leaves(intrinsics, reshape),
+        ..MayRaise::default()
+    };
+    let mut methods = MethodNames::default();
     for f in loaded.module_files() {
         let Some(module) = f
             .module_name()
@@ -109,14 +125,162 @@ pub(crate) fn closure_may_raise(
                         out.seeds.insert(fn_id);
                     }
                     Resolution::Op(op) => out.op_edges.entry(fn_id).or_default().push(*op),
+                    // A leaf whose operation can refuse is guarded in its
+                    // caller, and the guard raises there.
+                    Resolution::Item(ItemRef::Fn(callee))
+                        if out.int_leaves.contains_key(callee) =>
+                    {
+                        out.seeds.insert(fn_id);
+                    }
                     Resolution::Item(ItemRef::Fn(callee)) => callees.push(*callee),
                     _ => {}
                 }
             }
         }
+        walk_bodies(
+            f,
+            scope,
+            &resolved,
+            interner,
+            (&mut out.seeds, &mut methods),
+        );
+    }
+    for (fn_id, method) in methods.calls {
+        if let Some(targets) = methods.impls.get(&method) {
+            out.edges.entry(fn_id).or_default().extend(targets);
+        }
     }
     out.settle_dispatch(&HashMap::new());
     out
+}
+
+/// The floor leaves the integer guard stands in front of (ruling R22): every
+/// `IntOp` leaf with a refusal at some signedness (`IntOp::refusals`, the one
+/// answer; a modular product has none), and every conversion. A leaf that
+/// projects an operand (`Floor::address_at`, `reshape`) is no integer guard's:
+/// its operand is a record the guard cannot read.
+fn int_leaves(intrinsics: &IntrinsicTargets, reshape: &IntrinsicReshape) -> HashMap<FnId, IntLeaf> {
+    intrinsics
+        .leaves()
+        .filter(|&(leaf, _)| !reshape.contains(leaf))
+        .filter_map(|(leaf, opcode)| {
+            if ck_hir::is_conversion(opcode) {
+                return Some((leaf, IntLeaf::Convert));
+            }
+            let (op, arity) = IntOp::of_opcode(opcode)?;
+            let refuses = !op.refusals(true).is_empty() || !op.refusals(false).is_empty();
+            refuses.then_some((leaf, IntLeaf::Op(op, arity)))
+        })
+        .collect()
+}
+
+/// Each fn's method calls and each impl method, by name, collected over every
+/// page: the edges they make once all of them are known.
+#[derive(Default)]
+struct MethodNames {
+    calls: Vec<(FnId, Symbol)>,
+    impls: HashMap<Symbol, Vec<FnId>>,
+}
+
+/// Walk one page's fn bodies in HIR for what the resolved references do not
+/// show: a list index, a `while<N>` or a conversion that may narrow seeds its
+/// fn (the lowering guards each with a raise), a method call records its name,
+/// and an impl method records itself under its name.
+///
+/// A conversion is read before the type check, so the seed is syntactic: a
+/// `::` (either spelling, `(e)::T` or a local's `x::T`) or an annotated `let`
+/// whose value is not known ([`known_shape`]). It
+/// over-covers a conversion that widens, or an annotation that is no integer;
+/// such a fn gains a check its callers never take.
+fn walk_bodies(
+    f: &LoadedFile,
+    scope: &ck_hir::ModuleScope,
+    resolved: &ResolvedModule,
+    interner: &mut Interner,
+    (seeds, methods): (&mut HashSet<FnId>, &mut MethodNames),
+) {
+    for (fn_id, decl) in crate::user_fns::fn_decls_by_id(&f.tree, &f.src, scope, interner) {
+        if let Some(name) = decl.name()
+            && interner.impl_method_fn(name.span) == Some(fn_id)
+        {
+            methods
+                .impls
+                .entry(interner.intern(name.text(&f.src)))
+                .or_default()
+                .push(fn_id);
+        }
+        let (Some(node), Some(&idx)) = (decl.body(), resolved.bodies_by_fn.get(&fn_id)) else {
+            continue;
+        };
+        let body = lower_body(node, &resolved.bodies[idx], &f.src, interner);
+        for expr in body.iter() {
+            match &expr.kind {
+                ExprKind::Index { .. } | ExprKind::While { .. } => {
+                    seeds.insert(fn_id);
+                }
+                &ExprKind::Coerce { value } if !known_shape(&body, value, interner) => {
+                    seeds.insert(fn_id);
+                }
+                // The path spelling of a coercion, `len::usize`, is a local
+                // reference the checker typed at its target.
+                ExprKind::Ref(Resolution::Local(_))
+                    if f
+                        .src
+                        .get(expr.span.start.to_usize()..expr.span.end.to_usize())
+                        .is_some_and(|text| text.contains("::")) =>
+                {
+                    seeds.insert(fn_id);
+                }
+                ExprKind::Block { stmts, .. } => {
+                    let narrows = stmts.iter().any(|stmt| match stmt.kind {
+                        ck_hir::StmtKind::Let { value, .. } => {
+                            !known_shape(&body, value, interner) && annotated_let(node, stmt.span)
+                        }
+                        _ => false,
+                    });
+                    if narrows {
+                        seeds.insert(fn_id);
+                    }
+                }
+                ExprKind::MethodCall { method, .. } => methods.calls.push((fn_id, *method)),
+                _ => {}
+            }
+        }
+    }
+}
+
+/// Whether `e` is built from values the compiler knows (a literal, a `const`,
+/// an operator, a `::` or a list literal over them): a conversion of it is
+/// settled at compile time (E0764) and guards nothing at run time.
+fn known_shape(body: &ck_hir::Body, e: ck_hir::ExprId, interner: &Interner) -> bool {
+    match &body.expr(e).kind {
+        ExprKind::Lit(_) | ExprKind::Ref(Resolution::Item(ItemRef::Const(_))) => true,
+        &ExprKind::Coerce { value } => known_shape(body, value, interner),
+        ExprKind::List { elements } => elements.iter().all(|&x| known_shape(body, x, interner)),
+        ExprKind::MethodCall {
+            receiver,
+            method,
+            args,
+            ..
+        } => {
+            IntOp::of_method(interner.resolve(*method)).is_some()
+                && known_shape(body, *receiver, interner)
+                && args.iter().all(|&x| known_shape(body, x, interner))
+        }
+        _ => false,
+    }
+}
+
+/// Whether the `let` statement spanning `span` inside `root` writes a type
+/// annotation (`let x: T = …`), the slot a conversion lands in.
+fn annotated_let(root: &ck_syntax::SyntaxNode, span: ck_span::Span) -> bool {
+    if root.kind == ck_syntax::SyntaxKind::LetStmt && root.span == span {
+        return ck_syntax::LetStmt::from_node(root).is_some_and(|l| l.ty().is_some());
+    }
+    if span.start < root.span.start || span.end > root.span.end {
+        return false;
+    }
+    ck_syntax::child_nodes(root).any(|n| annotated_let(n, span))
 }
 
 /// The closure-global may-raise facts: which `fn`s may raise, and which effect
@@ -130,6 +294,8 @@ pub(crate) fn closure_may_raise(
 pub(crate) struct MayRaise {
     /// The `fn`s that may raise.
     pub(crate) fns: HashSet<FnId>,
+    /// The floor leaves whose integer operation can refuse ([`int_leaves`]).
+    pub(crate) int_leaves: HashMap<FnId, IntLeaf>,
     /// The operations whose dispatched provider may raise.
     pub(crate) ops: HashSet<OpId>,
     /// The `fn`s whose bodies reference `Panic::raise`.

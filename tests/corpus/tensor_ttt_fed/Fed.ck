@@ -480,13 +480,14 @@ fn wsum(wh: Region) -> Int {
 }
 
 // FNV-1a-64 over `n` Int lanes of `r` from `base` (offset basis 1469598103934665603,
-// prime 1099511628211; `bxor` then wrapping `imul`) — faithful to emulate.py.
+// prime 1099511628211; `bxor` then `imul_mod`, the product modulo 2^64) — faithful
+// to emulate.py.
 fn fnv_region(r: Region, base: Int, n: Int) -> Int {
   let mut h: Int = 1469598103934665603;
   let mut i: Int = 0;
   while<432> i < n {
     let hx = Floor::bxor::<Int>(h, iget(r, base + i));
-    h with mut hx * 1099511628211;
+    h with mut Floor::imul_mod::<Int>(hx, 1099511628211);
     i with mut i + 1;
   }
   h

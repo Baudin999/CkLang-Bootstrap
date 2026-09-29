@@ -1,0 +1,25 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `-a` of a `byte` whose value is 12, at run time.
+//
+// Law:     V5: a negation is `0 - a`; at an unsigned type its only answer is
+//          at 0. The guard tests `usub_overflow(0, a)` before `ineg`.
+// Position: a `byte` parameter.
+//
+// Discriminates: the machine `ineg` answers 244, and before V5 the
+// `byte_ops` corpus app pinned exactly that wrap as the answer; it now pins
+// `-0 == 0`.
+
+mod Main
+
+fn neg(a: byte) -> byte = -a
+
+fn main() -> Int {
+  let r = neg(12::byte);
+  match r == 244::byte { true -> 7, false -> 42 }
+}
+
+# capability
+
+runs: 101

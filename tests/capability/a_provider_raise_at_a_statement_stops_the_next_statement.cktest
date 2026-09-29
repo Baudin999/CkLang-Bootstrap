@@ -34,12 +34,15 @@ fn admit(n: Int) -> Int effect Panic {
 //          a place the compiler puts the post-call tag check, and a raise
 //          inside the callee stops the caller there. A dispatched operation is
 //          a call like any other; the caller cannot tell a provider from a fn.
-// Position: `Guard::admit(1);` as a statement in `fn main`, with a division
-//          by zero as the next statement.
+// Position: `Guard::admit(1);` as a statement in `fn main`; the tail after
+//          it raises `Next::Ran`, which `main` traps to 42.
 //
-// `runs: 101` is the untrapped raise reaching the entry boundary. If the
-// statement after the call runs, `boom(0)` divides by zero and the program
-// dies at 132 first. Until 2026-09-29 it did: the post-call check was emitted
+// `runs: 101` is the untrapped `Refused` reaching the entry boundary. If the
+// tail after the call runs, its own raise takes the cell and the trap answers
+// 42 before the boundary is reached, so a missing post-call check cannot hide
+// behind the boundary's. (The witness was a division by zero dying at 132
+// until V5 made a zero divisor raise.) Until 2026-09-29 the tail ran: the
+// post-call check was emitted
 // only after a call to a may-raise `fn`, and an operation call was never one,
 // so `File::write` in `tests/examples/reading_files` created `copy.md` after
 // `File::read` had refused. An operation now may raise when the provider its
@@ -47,11 +50,25 @@ fn admit(n: Int) -> Int effect Panic {
 
 mod Main
 
-fn boom(z: Int) -> Int = 1 / z
+data Next composes Error {
+  Ran
+}
+
+// Raises `Next::Ran`, which `main` traps to 42: reaching it means the code
+// after the raising call ran.
+fn next_raises(n: Int) -> Int effect Panic {
+  match n > 0 {
+    true -> Panic::raise(Next::Ran, "the code after the raising call ran")
+    false -> n
+  }
+}
 
 fn main() -> Int effect Guard {
+  trap(e: Next) {
+    42
+  }
   Guard::admit(1);
-  boom(0)
+  next_raises(1)
 }
 
 # capability

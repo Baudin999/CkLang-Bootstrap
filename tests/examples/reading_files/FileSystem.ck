@@ -27,10 +27,9 @@ fn size(path: String<64>) -> Int effect Panic {
 }
 
 /// `size` and one comparison. One fact, one place: the number comes from the
-/// same `lseek` setup used to fill the fence. `size` may raise, so its answer
-/// is bound first: a may-raise call is lawful as a statement, a `let`
-/// initializer or a block tail, and an operand of `==` is none of the three
-/// (chapter 8, "The three sanctioned positions").
+/// same `lseek` setup used to fill the fence. `size` may raise, and the call
+/// is checked where it stands (chapter 8, "A call that may raise is checked
+/// where it stands"); its answer is bound with `let` for the name.
 fn verify(path: String<64>, expected: Size) -> Bool {
   let actual: Int = size(path);
   actual == (expected)::Int

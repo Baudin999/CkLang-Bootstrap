@@ -36,7 +36,7 @@
 //! slots (`FrameAlloc`) stay ×1 by construction — Cranelift stack slots
 //! reuse per iteration.
 
-use ck_hir::{ExprId as HirExprId, ItemRef, Resolution};
+use ck_hir::ExprId as HirExprId;
 
 use ck_span::Span;
 
@@ -189,21 +189,7 @@ impl Lowering<'_> {
             .bounds_facts
             .exceeded_target()
             .ok_or(LowerError::LoopUnsupported(span))?;
-        let callee = self.builder.alloc(
-            ExprKind::Ref(Resolution::Item(ItemRef::Fn(exceeded_fn))),
-            span,
-        );
-        let call = self.builder.alloc(
-            ExprKind::Call {
-                callee,
-                args: Vec::new(),
-            },
-            span,
-        );
-        self.push_stmt(StmtKind::Expr(call), span);
-        self.emit_post_call_check(span)?;
-        self.builder.terminate(self.current, Terminator::Trap);
-        Ok(())
+        self.emit_bound_raise(exceeded_fn, span)
     }
 
     /// Fill the loop body block (its own LC10 scope — defers run per

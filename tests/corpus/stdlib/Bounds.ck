@@ -52,3 +52,40 @@ fn read_past_length() -> Unit effect Panic {
 fn write_past_length() -> Unit effect Panic {
   Panic::raise(IndexBound::WritePastLength, "a list write `xs[i] with mut v` named no writable slot; write below `len` to overwrite, or at `len` below `size` to append")
 }
+
+// The integer floor (V5, "integers have one semantics"). An integer operation
+// computes at a type, and its answer is a value of that type or there is none:
+// `i64::MAX + 1`, `0 - 1` at `u8` and `i64::MIN / -1` have none. The machine
+// op would wrap, a number nobody wrote (Law 4), so the lowering tests the
+// operands first (ck_lower's `call_guard`) and calls `overflowed` when there
+// is no answer. A shift moves a bit pattern, and bits moved past its end are
+// gone by definition; what has no answer is an amount outside `0..size`, which
+// the machine masks, so `1 << 64` would answer 1: that calls
+// `shifted_past_width`. A division or remainder by zero has no answer at
+// any type: that calls `divided_by_zero`. A conversion (`x::u8`) carries a
+// value, and a value its target type does not hold calls `overflowed`. All
+// three are the `exceeded` shape: an ordinary cross-module CkLang call, never
+// a native leaf.
+
+data IntegerBound composes Error {
+  Overflow,
+  ShiftPastWidth,
+  DivideByZero
+}
+
+// The arithmetic raise: `+ - *`, a negation or a signed division whose exact
+// answer is not a value of its type, or a converted value its target type
+// does not hold.
+fn overflowed() -> Unit effect Panic {
+  Panic::raise(IntegerBound::Overflow, "an integer operation has no answer at its type: the exact result is past the type's range, and nothing wraps")
+}
+
+// The shift raise: a shift amount outside `0..size` of the shifted type.
+fn shifted_past_width() -> Unit effect Panic {
+  Panic::raise(IntegerBound::ShiftPastWidth, "a shift amount is outside the shifted type's width; the machine would mask it to a different shift")
+}
+
+// The division raise: a division or remainder whose divisor is zero.
+fn divided_by_zero() -> Unit effect Panic {
+  Panic::raise(IntegerBound::DivideByZero, "a division or remainder by zero has no answer at any type")
+}

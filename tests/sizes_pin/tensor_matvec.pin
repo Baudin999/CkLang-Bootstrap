@@ -24,9 +24,9 @@ tests/corpus/tensor_matvec
     fn fill_matrix                                48 B (frame slots + body allocations)
       frame (this activation)                     16 B (frame slots + body allocations)
       stack (deepest call chain)                  48 B (frame slots + body allocations)
-    fn main                                       320 B (frame slots + body allocations)
-      frame (this activation)                     272 B (frame slots + body allocations)
-      stack (deepest call chain)                  320 B (frame slots + body allocations)
+    fn main                                       336 B (frame slots + body allocations)
+      frame (this activation)                     288 B (frame slots + body allocations)
+      stack (deepest call chain)                  336 B (frame slots + body allocations)
   tests/corpus/tensor_matvec/Probes.ck
     test fn relu_rectifies_at_zero                0 B (frame slots + body allocations)
       frame (this activation)                     0 B (frame slots + body allocations)

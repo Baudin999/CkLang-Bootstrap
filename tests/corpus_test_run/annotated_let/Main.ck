@@ -8,7 +8,9 @@
 // E0764, refused rather than truncated to 2 (owner ruling 2026-09-29; the
 // refusal is the cell `let_slot_refuses_a_known_value_that_does_not_fit`). No
 // pin, no per-type arm, no floor leaf, and a runtime source (`let m: u8 = n`)
-// is still a genuine runtime `ireduce`.
+// is still a genuine runtime `ireduce`, behind the V5 fit guard: a value the
+// byte does not hold raises `IntegerBound::Overflow`
+// (`a_runtime_list_literal_element_narrows_like_a_scalar_slot`).
 //
 // This corpus uses ONLY the annotated definition form — NO turbofish anywhere —
 // so a green exit 42 proves the SLOT does the coercing (not `::<T>`).
@@ -38,8 +40,10 @@
 //      reads 255. A slot that lost the top bit, or a fit test off by one, flips
 //      this check (exit 7).
 //   8. runtime coercion  `m == t2` — `let m: u8 = big` narrows a RUNTIME `Int`
-//      local (258, crossed through `fn idInt` so no constant remains) via a
-//      genuine runtime `ireduce` into the byte slot: m = 2 (exit 8 on failure).
+//      local (200, crossed through `fn idInt` so no constant remains) via a
+//      genuine runtime `ireduce` into the byte slot, which holds it: m = 200
+//      (exit 8 on failure). Before V5 this check narrowed 258 to its low byte,
+//      2; that value now raises.
 //
 // All eight true -> exit 42; each failure a distinct code (1..8). Gated by
 // `ck_driver/tests/annotated_let_run.rs` (asserts freestanding).
@@ -63,8 +67,8 @@ fn main() -> Int {
   let flag2: Bool = true;
   let crossed = id32(w);
   let t: u8 = 255;
-  let t2: u8 = 2;
-  let big = idInt(258);
+  let t2: u8 = 200;
+  let big = idInt(200);
   let m: u8 = big;
   match x == x2 {
     true -> match n == n2 {

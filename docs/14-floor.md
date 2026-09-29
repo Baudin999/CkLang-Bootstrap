@@ -3,8 +3,10 @@
 > **Status: DELIVERED throughout.** Every signature in this chapter is copied
 > from `tests/corpus/stdlib/Floor.ckh`, this repo's oracle floor — which is
 > identical to the sibling repo's `CkLang:src/cklang/stdlib/Floor.ckh` but for
-> one line, `lseek`, added here first (verified with `diff`). It is part of the closure every `--stdlib` build compiles, so if a
-> row here were wrong, the stdlib would not check.
+> two rows added here first, `lseek` and `imul_mod`, and the V5 section comments
+> that name each integer refusal (verified with `diff`). It is part of the
+> closure every `--stdlib` build compiles, so if a row here were wrong, the
+> stdlib would not check.
 
 At the bottom of the language there is a module called `Floor`, and it is the
 only place in the entire system that may name a machine instruction.
@@ -70,11 +72,20 @@ newtype TickHandle = usize
 fn iadd<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
 fn isub<T>(a: T, b: T) -> T where …
 fn imul<T>(a: T, b: T) -> T where …
+fn imul_mod<T>(a: T, b: T) -> T where …
 fn ineg<T>(a: T) -> T       where …
 ```
 
 Add, subtract, multiply and negate are sign-blind on two's-complement words, so
-one leaf serves both families.
+one leaf serves both families. *(DELIVERED — cells
+`an_int_sum_past_the_word_raises_at_run_time`,
+`a_signed_byte_sum_past_the_byte_raises` and
+`an_unsigned_word_product_past_the_word_raises`.)* An answer the type does
+not hold raises `IntegerBound::Overflow`: the lowering tests the operands
+before the one instruction, reading the overflow flag of the signedness the
+type has. `imul_mod` is the product modulo 2^size, a different operation with
+its own name, and it refuses nothing (cell
+`a_modular_product_is_spelled_by_name`).
 
 ### Divide and remainder — the signedness split
 
@@ -87,7 +98,10 @@ fn urem<T>(a: T, b: T) -> T where T is u8 or byte or u16 or u32 or u64
 
 This is where signed and unsigned genuinely differ, so this is where two leaves
 exist. The split is visible in the `where` clauses rather than hidden in a tag
-the backend reads.
+the backend reads. *(DELIVERED — cells `a_division_by_zero_is_trappable` and
+`int_min_divided_by_minus_one_raises`.)* A zero divisor raises
+`IntegerBound::DivideByZero` from every one of the four, and the signed
+`MIN / -1` raises `IntegerBound::Overflow`.
 
 ### Comparison
 
@@ -99,7 +113,12 @@ widening of the same leaf, never a new opcode.
 ### Bitwise and shifts
 
 `band bor bxor bnot ishl` are sign-blind and include `bit`. Right shift is the
-split: `sshr` for signed, `ushr` for unsigned.
+split: `sshr` for signed, `ushr` for unsigned. *(DELIVERED — cells
+`a_shift_past_the_width_raises`, `an_arithmetic_right_shift_past_the_width_raises`,
+`a_logical_right_shift_past_the_width_raises` and
+`a_negative_shift_amount_raises`.)* A shift amount outside `0..size`, read
+unsigned so a negative one is outside too, raises
+`IntegerBound::ShiftPastWidth`; the machine would mask it to another shift.
 
 ### Width coercion — three leaves, and the names say why
 
@@ -111,7 +130,11 @@ fn uextend<From, To>(x: From) -> To    // zero-extending widening
 
 Widening a signed value and widening an unsigned value are different
 instructions and different meanings, so they are different names. There is no
-`convert` that decides which you meant.
+`convert` that decides which you meant. *(DELIVERED — cells
+`a_run_time_narrowing_past_the_byte_raises` and
+`a_negative_word_into_an_unsigned_word_raises`.)* Each carries the value, and a
+value the target does not hold raises `IntegerBound::Overflow`: `ireduce`
+never keeps the low bits of a number that does not fit.
 
 ### Floats
 
@@ -375,11 +398,12 @@ reason is the one thing about this repo you have to hold in your head:
 | `Types.ck` | 618 lines | 158 lines |
 | `Prelude.ck` | 769 lines | 488 lines |
 
-`Floor.ckh` is identical between them but for `lseek`, which this repo gained
-first and the sibling gains with the next pin, since the pinned `ckc` there
-does not know the opcode. Verified with `diff`, and it is the reason this
-chapter can be read against either, `lseek` aside. The floor is the contract; everything
-above it is a tree under construction.
+`Floor.ckh` is identical between them but for `lseek` and `imul_mod`, which
+this repo gained first and the sibling gains with the next pin, since the
+pinned `ckc` there knows neither opcode, and for the V5 section comments that
+name the integer refusals. Verified with `diff`, and it is the reason this
+chapter can be read against either, those two rows aside. The floor is the
+contract; everything above it is a tree under construction.
 
 The self-hosted library is the smaller one *on purpose*. The tier it excised —
 including the engines behind `Alloc` and `Arena` — "acquired regions at run

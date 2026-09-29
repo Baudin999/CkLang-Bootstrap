@@ -64,7 +64,7 @@ cell before anyone can decide whether it blocks `ckc.ck`.
 
 | # | what was measured | why it matters |
 |---|---|---|
-| 7 | after a provider operation raised, the caller kept running: a `Stdio::line` after `File::read` printed, and `File::write` created `copy.md` before exit 101 | fixed 2026-09-29: an operation may raise when its provider may, and gets the post-call tag check; cells `a_provider_raise_at_a_statement_stops_the_next_statement`, `a_provider_raise_in_a_let_initializer_stops_the_binding`, `a_provider_raise_inside_a_match_arm_stops_the_arm`, `a_may_raise_operation_as_an_operand_refuses` |
+| 7 | after a provider operation raised, the caller kept running: a `Stdio::line` after `File::read` printed, and `File::write` created `copy.md` before exit 101 | fixed 2026-09-29: an operation may raise when its provider may, and gets the post-call tag check; cells `a_provider_raise_at_a_statement_stops_the_next_statement`, `a_provider_raise_in_a_let_initializer_stops_the_binding`, `a_provider_raise_inside_a_match_arm_stops_the_arm`, `a_may_raise_operation_as_an_operand_is_checked` |
 | 8 | `File::write(…, myfile)` passes `List<byte, 68>` to `from: List<byte>` with no `E0702`; the same call to a plain `fn` was `E0702` | fixed 2026-09-29: chapter 5 ruling 2 holds on both paths, fixture `bare_list_param_takes_a_sized_list` |
 | 9 | a `List<byte, 4>` from a literal: `Backend` in codegen alone, and 0 instead of 3 when returned from a `fn`; the `Int` twin is right | fixed 2026-09-29, cells `a_byte_list_literal_reads_back_its_element`, `a_byte_list_returned_from_a_fn_reads_at_its_own_stride` |
 

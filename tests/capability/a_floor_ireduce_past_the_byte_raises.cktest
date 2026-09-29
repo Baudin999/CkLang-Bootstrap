@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `Floor::ireduce::<u64, u8>(n)` called directly, with `n` 300.
+//
+// Law:     V5, ruling R22: the floor's conversion leaves are guarded like its
+//          arithmetic. The guard in front of `ireduce` compares the value with
+//          the byte's bounds and raises `IntegerBound::Overflow`.
+// Position: the leaf called by name over a parameter; the trap is in `main`.
+//
+// Exit 42 comes only from the `Overflow` arm. The bare instruction answers 44
+// and would run on to 7.
+
+mod Main
+
+fn narrow(n: u64) -> u8 = Floor::ireduce::<u64, u8>(n)
+
+fn main() -> Int {
+  trap(e: IntegerBound) {
+    match e {
+      IntegerBound::Overflow -> 42,
+      IntegerBound::ShiftPastWidth -> 9,
+      IntegerBound::DivideByZero -> 8
+    }
+  }
+  let r = narrow(300::u64);
+  7
+}
+
+# capability
+
+runs: 42

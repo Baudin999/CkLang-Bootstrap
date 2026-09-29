@@ -19,7 +19,7 @@ use std::collections::HashMap;
 use ck_hir::{self as hir, ExprId as HirExprId, FnId};
 use ck_span::Span;
 
-use crate::floor_ir::ExprKind;
+use crate::floor_ir::{ExprId, ExprKind};
 
 use super::{LowerError, Lowering};
 
@@ -38,16 +38,24 @@ impl Lowering<'_> {
     /// [`LowerError::SendUnsupported`], recognized by its source spelling so no
     /// driver threads an interned symbol for a method that never lowers); any
     /// other unrecognized method stays a spanned `Unsupported`.
+    ///
+    /// The call carries what any call carries where it stands (`call_guard`):
+    /// an inlined integer leaf its guard, an impl method that may raise its
+    /// check.
     pub(super) fn lower_method_call(
         &mut self,
+        hid: HirExprId,
         receiver: HirExprId,
         method_span: Span,
         args: &[HirExprId],
-    ) -> Result<ExprKind, LowerError> {
+    ) -> Result<ExprId, LowerError> {
+        let span = self.hir.expr(hid).span;
         if let Some(fn_id) = self.method_impls.lookup(method_span) {
-            let recv = self.lower_expr(receiver)?;
-            let mut lowered = self.lower_all(args)?;
-            lowered.push(recv);
+            // Source order: for an operator the receiver is the RIGHT operand
+            // (`a + b` is `b.add(a)`), so it runs after the arguments.
+            let mut operands = args.to_vec();
+            operands.push(receiver);
+            let lowered = self.lower_operands(&operands)?;
             // The direct-to-instruction inline law (`plan_traits.md` §4,
             // `plan_coherence.md` §1a): when the driver settled that this impl
             // method's body is a single floor leaf forwarding its parameters, the
@@ -59,14 +67,23 @@ impl Lowering<'_> {
             // coherence, or codegen change (the shape decision is the driver's, the
             // emission this pass's).
             let target = self.method_impls.inline_leaf(method_span).unwrap_or(fn_id);
+            let lowered = self.guard_int_leaf(target, hid, lowered)?;
             let callee = self.builder.alloc(
                 ExprKind::Ref(hir::Resolution::Item(hir::ItemRef::Fn(target))),
                 method_span,
             );
-            return Ok(ExprKind::Call {
-                callee,
-                args: lowered,
-            });
+            let id = self.builder.alloc(
+                ExprKind::Call {
+                    callee,
+                    args: lowered,
+                },
+                span,
+            );
+            self.record_type(id, hid);
+            if !self.raise_facts.fn_may_raise(target) {
+                return Ok(id);
+            }
+            return self.checked_call(id, hid);
         }
         // A `.send` the load-time desugar did not rewrite (the routing slice,
         // `plan_actor_state.md` §4): the ONLY send transport is the rewritten
@@ -78,7 +95,9 @@ impl Lowering<'_> {
         if self.span_text(method_span) == "send" {
             return Err(LowerError::SendUnsupported(method_span));
         }
-        Ok(ExprKind::Unsupported)
+        let id = self.builder.alloc(ExprKind::Unsupported, span);
+        self.record_type(id, hid);
+        Ok(id)
     }
 
     /// The source text under `span` — the method-name reader for

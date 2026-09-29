@@ -8,23 +8,24 @@
 // narrow is a single `ireduce`, an identity retype (`Int -> usize`, both 64-bit)
 // a zero-instruction no-op. No new floor leaf, no per-receiver arm.
 //
-// This gate cannot pass TRIVIALLY — a no-op (identity) narrow breaks check (1):
+// The three checks, each failing to its own exit code:
 //
-//   1. NARROW on parenthesized arithmetic  `nback == 255` — `(300 + 211) = 511`,
-//      then `::u8` narrows to a byte (`ireduce`; 511 & 0xFF = 255), `nback`
-//      widens it back. A genuine narrow makes `nback` = 255; an identity fold
-//      (no `ireduce`) keeps 511 and this is FALSE — exit 1. This is the
-//      load-bearing proof the postfix coercion actually converts.
-//   2. STRICT-IN feed  `sback == 511` — `(300 + 211)::usize` (Int -> usize, an
+//   1. NARROW on parenthesized arithmetic  `nback == 200` — `(120 + 80) = 200`,
+//      then `::u8` narrows to a byte (`ireduce`), `nback` widens it back to
+//      200 (exit 1 on failure).
+//   2. STRICT-IN feed  `sback == 200` — `(120 + 80)::usize` (Int -> usize, an
 //      identity retype, both 64-bit) is passed to `take(n: usize)` at the call
 //      site — the §1a strict-in surface `foo(x::T)`. A widen back to `Int`
-//      round-trips to 511; a wrong retype breaks it (exit 2).
-//   3. NARROW on a call result  `cback == 255` — `src()::u8` narrows the
-//      returned `511` to the byte `255`; widened back it is 255 (exit 3 on
-//      failure).
+//      round-trips to 200; a wrong retype breaks it (exit 2).
+//   3. NARROW on a call result  `cback == 200` — `src()::u8` narrows the
+//      returned `200` to a byte; widened back it is 200 (exit 3 on failure).
 //
-// Checks 1-3 all TRUE -> exit 42; each failure a distinct non-42 code. Mutating
-// any operand (e.g. `511` -> `200`, which fits a byte) changes the exit code.
+// Since V5 a run-time narrow refuses a value the target does not hold: this
+// app once narrowed 511 to its low byte, 255, and that now raises
+// `IntegerBound::Overflow` (cell `a_run_time_narrowing_past_the_byte_raises`).
+// What it pins is the surface: every receiver shape reaches the one entry.
+//
+// Checks 1-3 all TRUE -> exit 42; each failure a distinct non-42 code.
 // Gated by `ck_driver/tests/coerce_postfix_run.rs`.
 //
 // Every narrowed value stays a scalar SSA local and is widened back to `Int`
@@ -35,20 +36,20 @@ mod Main
 
 fn take(n: usize) -> usize { n }
 
-fn src() -> Int { 511 }
+fn src() -> Int { 200 }
 
 fn main() -> Int {
-  let a = 300;
-  let b = 211;
+  let a = 120;
+  let b = 80;
   let n = (a + b)::u8;
   let nback = n::Int;
   let s = take((a + b)::usize);
   let sback = s::Int;
   let c = src()::u8;
   let cback = c::Int;
-  match nback == 255 {
-    true -> match sback == 511 {
-      true -> match cback == 255 {
+  match nback == 200 {
+    true -> match sback == 200 {
+      true -> match cback == 200 {
         true -> 42
         false -> 3
       }

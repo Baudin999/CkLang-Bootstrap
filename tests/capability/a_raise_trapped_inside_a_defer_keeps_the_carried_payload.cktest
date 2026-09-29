@@ -1,0 +1,72 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a raise on its way out runs a `defer` whose callee raises a different
+//       error and traps it itself.
+//
+// Law:     V5: the callee's raise rewrites every word of the raise cell, tag,
+//          payload, name, hint, site and trail, before its own trap clears
+//          the tag. A propagating defer sets the whole carried cell aside and
+//          copies it back when the body raised nothing, so the walk goes on
+//          carrying the first raise, payload included.
+// Position: `work` raises `Outer::First`; its defer calls `tidy`, which raises
+//          and traps `Inner::Noise`. `main` traps `Outer` and matches on the
+//          payload.
+//
+// Exit 42 comes only from the `Outer::First` arm. With only the tag restored
+// the binder reads `Inner::Noise`'s payload word, the second variant's, and
+// `main` answers 9 (measured with a tag-only set-aside).
+
+mod Main
+
+data Outer composes Error {
+  First,
+  Second
+}
+
+data Inner composes Error {
+  Hum,
+  Noise
+}
+
+fn noisy(n: Int) -> Int effect Panic {
+  match n > 0 {
+    true -> Panic::raise(Inner::Noise, "raised and trapped inside the defer")
+    false -> n
+  }
+}
+
+fn tidy() -> Int {
+  trap(e: Inner) {
+    0
+  }
+  noisy(1)
+}
+
+fn refuse(n: Int) -> Int effect Panic {
+  match n > 0 {
+    true -> Panic::raise(Outer::First, "the raise the defer must not lose")
+    false -> n
+  }
+}
+
+fn work(n: Int) -> Int {
+  defer {
+    let t = tidy();
+  };
+  refuse(n)
+}
+
+fn main() -> Int {
+  trap(e: Outer) {
+    match e {
+      Outer::First -> 42,
+      Outer::Second -> 9
+    }
+  }
+  work(1)
+}
+
+# capability
+
+runs: 42

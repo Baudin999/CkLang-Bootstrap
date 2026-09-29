@@ -1,0 +1,41 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a fn returning a payload union whose arm builds a variant over a
+//       guarded list read, so the fn has a raise path.
+//
+// Law:     R21 (V5): a frame that falls off with a raise pending returns zeros
+//          in the return slots its signature declares
+//          (`Terminator::Propagate`), whatever the return type. The value is
+//          never read: the caller checks the raise cell first.
+// Position: `Maybe::Some(xs[1])` as a `match` arm value, in a fn whose body
+//          is checked at `Maybe::Some or Maybe::None`.
+//
+// Measured at f8e65967: `codegen: Unsupported`. The propagation
+// path returned an `Int` 0 as a dummy for a body typed at the union of the
+// arms' variants, and the multi-word return had no frame to read it from.
+// V5 guards every integer operation too, so the same shape arrived with every
+// `Maybe::Some(x + 2)` (`tests/corpus_test_run/union_copy`).
+
+mod Main
+
+data Maybe { Some(Int), None }
+
+fn pick(b: Bool, x: Int) -> Maybe {
+  let xs: List<Int, 4> = [x, 2];
+  match b {
+    true -> Maybe::Some(xs[1])
+    false -> Maybe::None
+  }
+}
+
+fn main() -> Int {
+  match pick(true, 40) {
+    Maybe::Some(v) -> v + 40
+    Maybe::None -> 7
+  }
+}
+
+# capability
+
+runs: 42

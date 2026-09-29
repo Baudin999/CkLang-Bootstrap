@@ -386,7 +386,7 @@ impl Lowering<'_> {
                 .types
                 .get(&element)
                 .and_then(|t| self.leaf_repr_of_ty(t));
-            self.coerce(value, from, Some(layout.elem.clone()), span)
+            self.coerce(value, from, Some(layout.elem.clone()), span)?
         };
         Ok(ElemValue::Words(self.bind_typed(value, span)))
     }

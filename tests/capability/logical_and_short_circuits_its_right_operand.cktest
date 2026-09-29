@@ -11,9 +11,9 @@
 //          only way to see the difference, since a pure `&&` gives the same
 //          value either way.
 //
-// `boom` divides by a zero-valued local, which aborts the process (exit 132 —
-// pinned by `integer_division_by_zero_traps`, the control that makes this cell
-// mean something). Reaching exit 42 therefore proves the call never happened.
+// `boom` divides by a zero-valued local, which raises `DivideByZero` and ends
+// the process (exit 101, pinned by `integer_division_by_zero_raises`, the
+// control that makes this cell mean something). Reaching exit 42 therefore proves the call never happened.
 // Without that control this fixture would pass just as happily against a
 // compiler that evaluated both sides of a total expression.
 

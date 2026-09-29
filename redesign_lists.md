@@ -65,6 +65,9 @@ them; a veto rewrites the phases that cite it.
 | R18 | `[]` in a record field | resolves to the field's type, as a `let` annotation resolves it | Law 2, a field is a typed slot like a `let` |
 | R19 | at which type compile-time integer arithmetic runs | at the scalar the program runs that step at: a `const` at its declared scalar, a type-level size at `Size`, a known operator at its own type, a literal fold at its leaf call's turbofish or result type; every evaluator calls `ck_hir::fold_int`. The bounded evaluator holds a `u64` past 2^63 as its bit pattern; a `const` and a known value carry an `i64`, so there such a `u64` is not known (a follow-up in V5) | Law 4, an answer the binary would not give is a quiet lie; Law 2, one integer semantics |
 | R20 | what `ishl` is | a bit operation on the `size`-bit pattern: bits moved past the top are gone, as `sshr`/`ushr` drop the bits past the bottom; an amount outside `0..size` refuses, at compile time and at run time | `Floor.ck` puts `ishl` sign-blind beside `band`/`bor` over the full integer set and `bit`, where `× 2^n` would need the signed split the floor gives `sdiv`/`udiv`; Law 4, the machine masks the amount, so `1 << 64` would answer 1 |
+| R21 | where a call that may raise is checked | wherever it stands, by one mechanism (`call_guard::checked_call`): its value is bound, the raise cell checked, and the expression reads the binding; the three sanctioned positions, their hooks and `RaiseCallPosition` go. Operands run in source order, and a `defer` body is checked like any other code: a raise there ends the body at its exit, and a propagating defer whose body can touch the raise cell sets the whole carried cell aside and copies it back when the body raised nothing. A fn may raise when its body raises, reaches a guarded integer leaf, a list index, a `while<N>` or a conversion of a value the compiler does not know, or calls (by reference, or by method name) a fn that may. The method-name edge and the conversion seed are read before the type check, so both over-cover: a call of any impl method named `add` reaches every `add`, and an annotated `let` of any type seeds its fn. A caller of an over-covered fn takes a check that never fires (V2) | Law 4, a caller continuing on a raising frame's dummy is a quiet lie; with R22 nearly every fn may raise, and the position rule would refuse `f(x) + 1` in every program. A call-only chain stays raise-free (`raise_cell_size`) |
+| R22 | how the running binary refuses an integer operation | the lowering tests the operands before the one machine instruction, once per refusal `IntOp::refusals` names (`ScalarBinOp::Refuses`: the machine's overflow flag, `MIN / -1`, a zero divisor, a shift amount outside `0..size` read unsigned), and a refusal calls `Bounds::overflowed` / `shifted_past_width` / `divided_by_zero`, which raise `IntegerBound::Overflow` / `ShiftPastWidth` / `DivideByZero`; trappable, untrapped exit 101. A conversion (`::`, an annotated `let`, `Floor::ireduce`) carries its value or raises `Overflow`; nothing keeps low bits. With every operand known, each refusal is E0764 | Law 4, a wrap or a mask is a quiet lie; the `IndexBound` / `IterationBound` house pattern, because a hardware trap is not trappable |
+| R23 | what code that needs modular arithmetic writes | `Floor::imul_mod`, the product modulo 2^size: the one machine multiply, never guarded, because it always has its residue. Only the multiply exists, because only FNV-1a (the `tensor_ttt` corpus apps) needs one | Law 2, `*` is the integer product and a different operation takes a different name |
 
 ## Quality bar
 
@@ -115,6 +118,19 @@ The work:
 - `positional_tuple_list_element_index_read` stays BROKEN after V1: the
   checker binds `let xs: List<Tuple<Int, Int>, 2>` at `Unknown` (`ckc check`
   reports E0760), so lowering has no element type to lay out.
+- The may-raise closure is built before the type check, from a HIR walk that
+  re-lowers every body (`raise.rs` `walk_bodies`), so it over-covers (R21): a
+  method-name edge reaches every impl method of that name, and the conversion
+  seed takes any annotated `let` whose value is not known. Build it after the
+  type check, from the settled `method_impls` and the checked conversion
+  pairs, and the walk goes (V5 review). Until then a guard the lowering emits
+  in a fn outside the set is `LowerError::GuardOutsideMayRaise`, so a site the
+  reading misses fails the build instead of raising past unchecked callers.
+- A lambda, or an `Fn` value called through a local, adds no may-raise edge:
+  the closure follows references to `fn` items and method names only. When
+  `Fn` parameters become stamp slots (R12), a lambda lifted to a synthetic fn
+  must carry its body's edges, or a raise inside it rides past its caller's
+  check (V5 review).
 
 ## V3. Lists are counted and walked one way
 
@@ -173,9 +189,25 @@ The work:
   overflow at run time (Law 4) instead of wrapping (`format.rs:235`, `:245`).
 - `ishl` semantics decided from `Floor.ck` and matched everywhere.
 
+Follow-ups (V5 review):
+- A `u64` past 2^63 is not known to a `const` or the known-value walk, which
+  carry an `i64` (R19): `const BIG: u64 = 9223372036854775808` does not fold,
+  and an operator over one is checked at run time only. The fix carries the
+  held word and its repr, as the bounded evaluator does.
+- `Floor::address_at` is `intrinsic.iadd(base.offset, offset)` over a
+  projected operand, a reshaped leaf the integer guard does not read, so a sum
+  past `usize` wraps to a low address. It needs the guard its `iadd` would
+  have, with the `usize` repr it already folds at.
+
 ## Before the next pin
 
 No gate reports these:
 - the sibling repo's `Bounds.ck` needs `IndexBound` and its two raises;
+- the sibling repo's `Bounds.ck` needs `IntegerBound` with `overflowed`,
+  `shifted_past_width` and `divided_by_zero`, and its `Floor.ck`/`Floor.ckh`
+  need `imul_mod` (V5):
+  without the raises every integer operation there is `IntegerUnguarded`, and
+  any `ckc.ck` code that relied on a wrap (a hash) raises at run time until it
+  spells `Floor::imul_mod`;
 - six uncommitted `zeroed` removals in the sibling repo's calculators wait on
   the owner.

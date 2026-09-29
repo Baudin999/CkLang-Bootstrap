@@ -7,15 +7,18 @@ record Batch { xs: List<Int, 4> }
 actor Sink {
   fn spawn() -> Unit {}
 
-  // Divides by zero exactly when the payload arrived whole and its copy took
-  // the append. `m` is a parameter, immutable (E0746), so the append goes
-  // into a `let mut` copy of the payload's list.
+  // Reads slot 0 of a one-slot list exactly when the payload arrived whole
+  // and its copy took the append; any other slot raises. A wrong length reads
+  // slot 1, computed at run time so the compiler does not refuse it. `m` is a parameter,
+  // immutable (E0746), so the append goes into a `let mut` copy of the
+  // payload's list.
   fn receive<Batch>(m: Batch) -> Unit {
     let mut xs: List<Int, 4> = m.xs;
     xs[2] with mut 0;
+    let witness: List<Int, 1> = [0];
     let d = match m.xs.value.len == 2::usize {
-      true -> 1 / (((xs[0] + xs[1]) + xs[2]) - 42),
-      false -> 0
+      true -> witness[((xs[0] + xs[1]) + xs[2]) - 42],
+      false -> witness[(xs[0] - xs[0]) + 1]
     };
     stop();
   }
@@ -33,11 +36,12 @@ actor Sink {
 // Position: the sender appends before sending; the receiver copies the
 //          payload's list, appends at its length and reads all three slots.
 //
-// `runs: 132` is the SIGFPE of the zero divisor `40 + 2 + 0 - 42`, reached
-// only when the payload still has length 2 after the receiver's append (its
-// copy took it), carries both of the sender's elements, and the append landed. A wrong element leaves the divisor
-// non-zero and the program exits 0 (measured with `- 43`); a wrong length
-// raises, exit 101.
+// `runs: 0` is the clean stop after reading slot `40 + 2 + 0 - 42` of a
+// one-slot list, reached only when the payload still has length 2 after the
+// receiver's append (its copy took it), carries both of the sender's
+// elements, and the append landed. A wrong element or a wrong length reads
+// past the list and raises, exit 101. (Until V5 the witness was a division by
+// zero dying on the machine trap, exit 132.)
 
 mod Main
 
@@ -52,4 +56,4 @@ actor Main {
 
 # capability
 
-runs: 132
+runs: 0

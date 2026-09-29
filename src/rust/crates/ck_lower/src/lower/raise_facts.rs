@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use ck_hir::{ExprId as HirExprId, FnId, LocalId, OpId, TypeId};
+use ck_hir::{Arity, ExprId as HirExprId, FnId, IntOp, LocalId, OpId, TypeId};
 use ck_span::Span;
 
 use crate::floor_ir::BlockId;
@@ -12,7 +12,14 @@ use crate::layout::RecordLayout;
 
 /// The driver-settled raise facts (`ck_lower` holds no interner — the
 /// `VariantFacts` pattern): which effect ops are `Panic::raise`, which fns
-/// may (transitively) raise, and the per-type tag / name / frame facts.
+/// may (transitively) raise, which floor leaves perform an integer operation
+/// that can refuse, and the per-type tag / name / frame facts.
+///
+/// A call to a may-raise fn or operation is followed by the cell check
+/// wherever it stands (ruling R21). An integer leaf is guarded where it stands
+/// instead ([`Self::int_leaf`], ruling R22), and a fn whose body reaches one
+/// may raise.
+///
 /// The [`Default`] table is **inert**: raise calls lower as plain calls
 /// (codegen rejects them honestly, the pre-LC10 behavior) and `trap`
 /// statements stay [`StmtKind::Unsupported`] — the mock / test / mem paths
@@ -25,6 +32,20 @@ pub struct RaiseFacts {
     /// Effect operations whose dispatched provider may raise: a call to one
     /// gets the post-call check a call to a may-raise `fn` gets.
     may_raise_ops: HashSet<OpId>,
+    /// The floor leaves the integer guard stands in front of: an operation
+    /// that can refuse (`iadd`, `ishl`, …), or a conversion (`ireduce`, …).
+    int_leaves: HashMap<FnId, IntLeaf>,
+}
+
+/// What a guarded floor leaf does: an integer operation, whose refusals are
+/// [`IntOp::refusals`], or a conversion, which refuses a value its result type
+/// does not hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IntLeaf {
+    /// `iadd`, `ineg`, `sdiv`, `ishl`, …
+    Op(IntOp, Arity),
+    /// `ireduce`, `sextend`, `uextend`.
+    Convert,
 }
 
 impl RaiseFacts {
@@ -54,6 +75,11 @@ impl RaiseFacts {
         self.may_raise_ops.insert(op);
     }
 
+    /// Register a floor leaf the integer guard stands in front of.
+    pub fn insert_int_leaf(&mut self, leaf: FnId, what: IntLeaf) {
+        self.int_leaves.insert(leaf, what);
+    }
+
     /// Whether the table is inert — no `Panic::raise` op AND no may-raise fn
     /// was registered, so LC10 lowering stays out of the way entirely. A
     /// module that raises nothing itself but calls a may-raise fn from
@@ -75,6 +101,11 @@ impl RaiseFacts {
 
     pub(super) fn op_may_raise(&self, op: OpId) -> bool {
         self.may_raise_ops.contains(&op)
+    }
+
+    /// What the guarded floor leaf `f` does, when it is one.
+    pub(super) fn int_leaf(&self, f: FnId) -> Option<IntLeaf> {
+        self.int_leaves.get(&f).copied()
     }
 
     pub(super) fn type_facts(&self, id: TypeId) -> Option<&ErrTypeFacts> {
@@ -125,6 +156,10 @@ pub struct TrailFacts {
     /// `None` for a lowered body with no user declaration (an entry shell, a
     /// synthesized wrapper); the body's root span stands in.
     pub fn_site: Option<Span>,
+    /// The fn this body is, when the driver knows it: a guard the lowering
+    /// emits in a fn the may-raise closure left out is an error
+    /// ([`crate::LowerError::GuardOutsideMayRaise`]).
+    pub fn_id: Option<FnId>,
 }
 
 impl TrailFacts {
@@ -132,7 +167,20 @@ impl TrailFacts {
     /// declared (`None` for a body with no user declaration).
     #[must_use]
     pub const fn for_body(capacity: u32, fn_site: Option<Span>) -> Self {
-        Self { capacity, fn_site }
+        Self {
+            capacity,
+            fn_site,
+            fn_id: None,
+        }
+    }
+
+    /// These facts for the fn `fn_id`, whose guards the closure must cover.
+    #[must_use]
+    pub const fn of_fn(self, fn_id: FnId) -> Self {
+        Self {
+            fn_id: Some(fn_id),
+            ..self
+        }
     }
 }
 
@@ -157,6 +205,7 @@ pub(super) struct RaiseScope {
 }
 
 /// A `defer` or `trap` registered in a scope.
+#[derive(Clone)]
 pub(super) enum ScopeEvent {
     /// A registered `defer` — the HIR expression re-lowered at each exit.
     Defer(HirExprId, Span),
@@ -167,6 +216,7 @@ pub(super) enum ScopeEvent {
 /// An installed `trap`: its pre-created handler entry block (filled when the
 /// scope finalizes), the tag set it matches (`None` = wildcard), its binder
 /// and the binder's materialization shape, and the handler body.
+#[derive(Clone)]
 pub(super) struct TrapSite {
     pub(super) entry: BlockId,
     pub(super) tags: Option<Vec<i64>>,

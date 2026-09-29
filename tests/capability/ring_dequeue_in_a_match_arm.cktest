@@ -1,26 +1,22 @@
 # page: /Main.ck
 
-// STATUS: BY DESIGN — LC10 sanctions a may-raise call in the three positions that
-//         have a next statement to check the pending tag in. An arm value is an
-//         operand.
+// STATUS: WORKS
 // CELL: a may-raise ring op used as a `match` arm's VALUE.
 //
-// Law:     LC10 sanctions a call to a (transitively) may-raise fn in exactly
-//          three places — a statement, a `let` initializer, or a block tail —
-//          because the pass emits the pending-raise tag check AFTER the call,
-//          and only those three have a next statement to put it in. An
-//          operand position has nowhere to check, so it is an honest
-//          `LowerError::RaiseCallPosition` (docs/lowering.md · LC10), not a
-//          silent miscompile. A `match` arm's value expression is an operand.
+// Law:     ruling R21 (V5): a call that may raise is followed by the raise
+//          cell's check wherever it stands. The pass binds the call's value,
+//          checks the cell, and the arm reads the binding; an operand is as
+//          checkable as a statement. Until V5 the pass sanctioned only a
+//          statement, a `let` initializer and a block tail, and refused this
+//          arm with `LowerError::RaiseCallPosition`; with every integer
+//          operation able to refuse, nearly every call may raise, and that
+//          rule would have refused `f(x) + 1` in every program.
 // Position: `Ring::dequeue` — which raises on an empty ring — directly as an
 //          arm value.
 //
-// Nearly every Ring and Slots cell in this matrix is written the way it is
-// because of THIS refusal: the calls are bound with `let` and the `match`
-// chain compares the bindings. Recording the wall is what stops the next
-// agent rediscovering it by hitting it, and it is worth knowing that the
-// answer really is a `let` — `ring_capacity_is_a_maximum` is this same
-// program with `let v = Ring::dequeue(ring);` hoisted out, and it runs.
+// Nearly every Ring and Slots cell in this matrix binds these calls with `let`
+// because of the old refusal. `ring_capacity_is_a_maximum` is this same
+// program with `let v = Ring::dequeue(ring);` hoisted out; the two now agree.
 
 mod Main
 
@@ -36,4 +32,4 @@ fn main() -> Int {
 
 # capability
 
-lower: RaiseCallPosition
+runs: 42

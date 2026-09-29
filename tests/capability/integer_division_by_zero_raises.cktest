@@ -1,0 +1,40 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `a / b` with a zero divisor, reached because `&&` DID evaluate its
+//       right operand.
+//
+// Law:     V5 (`redesign_lists.md` ruling R22): a division or remainder by
+//          zero has no answer at any type, so the integer guard in front of
+//          `Floor::sdiv` tests the divisor and calls
+//          `Bounds::divided_by_zero`, an ordinary raise of
+//          `IntegerBound::DivideByZero`. Nothing reaches the machine's divide.
+// Position: the divisor is a LOCAL bound to 0, so the value is not visible to
+//          any constant folding.
+//
+// Exit 101 is the unhandled raise, the same path every other bounded failure
+// in the matrix takes (`ring_full_raises`, `mailbox_ring_full_raises`). Before
+// V5 this program died on the machine's divide trap, exit 132, with no record.
+// `a_division_by_zero_is_trappable` pins that the raise is the
+// `DivideByZero` variant and that a `trap` intercepts it.
+//
+// It also EARNS its place as the control for
+// `logical_and_short_circuits_its_right_operand` and its `||` twin: those two
+// cells claim `boom(z)` was never called, and this cell is the proof that
+// calling it is fatal. Same program, `true` in place of `false`.
+
+mod Main
+
+fn boom(z: Int) -> Bool = (1 / z) == 0
+
+fn main() -> Int {
+  let z: Int = 0;
+  match true && boom(z) {
+    true -> 7,
+    false -> 42
+  }
+}
+
+# capability
+
+runs: 101

@@ -75,6 +75,12 @@ impl IntrinsicTargets {
             .is_some_and(|(_, op)| op == super::tick::OP_TICK)
     }
 
+    /// Every registered floor intrinsic and its opcode — the leaf table the
+    /// driver's raise facts are built from (`compile::raise::FloorLeaves`).
+    pub fn leaves(&self) -> impl Iterator<Item = (FnId, &str)> {
+        self.by_fn.iter().map(|(&f, (_, op))| (f, op.as_str()))
+    }
+
     /// The `(module, op)` qualified name of an intrinsic fn, if `fn_id` is one.
     #[must_use]
     pub(super) fn lookup(&self, fn_id: FnId) -> Option<(&str, &str)> {
@@ -125,6 +131,12 @@ impl IntrinsicReshape {
     /// passes the call argument through.
     pub fn insert(&mut self, fn_id: FnId, plan: Vec<Option<Symbol>>) {
         self.by_fn.insert(fn_id, plan);
+    }
+
+    /// Whether `fn_id`'s body projects one of its operands.
+    #[must_use]
+    pub fn contains(&self, fn_id: FnId) -> bool {
+        self.by_fn.contains_key(&fn_id)
     }
 
     /// The per-operand reshape plan of an intrinsic fn, if the driver settled one.

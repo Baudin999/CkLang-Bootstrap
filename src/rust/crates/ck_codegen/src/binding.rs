@@ -19,7 +19,7 @@ use cranelift_object::ObjectModule;
 
 use ck_span::Span;
 
-use ck_hir::LeafRepr;
+use ck_hir::{IntOp, IntRefusal, LeafRepr};
 use ck_lower::floor_ir::{ExprId, ExprKind, LetBinding, Resolution, ScalarBinOp};
 use ck_lower::layout::{ClifRepr, ValueRepr};
 
@@ -150,7 +150,53 @@ pub(super) fn apply_scalar_op(
         ScalarBinOp::Mul => fb.ins().imul(l, r),
         ScalarBinOp::Div if ty.signed => fb.ins().sdiv(l, r),
         ScalarBinOp::Div => fb.ins().udiv(l, r),
+        ScalarBinOp::Refuses(int, why) => refuses(fb, (int, why), ty, (l, r)),
         cmp => fb.ins().icmp(int_condcode(cmp, ty.signed), l, r),
+    }
+}
+
+/// Whether the integer operation `l int r` meets the refusal `why` at `ty`, as
+/// a truth word: the run-time half of the exact fold (`ck_hir::fold_int`),
+/// refusing exactly the operands it refuses. `+ - *` read the machine's
+/// overflow flag, signed or unsigned per the repr; a signed division refuses
+/// `MIN / -1`; a division or remainder refuses a zero divisor; a shift refuses
+/// an amount the machine would mask, anything outside `0..size` read unsigned
+/// (a negative amount is past the width too). The pairs are exactly
+/// `IntOp::refusals`; the lowering asks for no other.
+fn refuses(
+    fb: &mut FunctionBuilder,
+    (int, why): (IntOp, IntRefusal),
+    ty: LeafRepr,
+    operands: (Value, Value),
+) -> Value {
+    let (l, r) = operands;
+    let signed = ty.signed;
+    match (why, int) {
+        (IntRefusal::DivideByZero, _) => fb.ins().icmp_imm(IntCC::Equal, r, 0),
+        (IntRefusal::ShiftPastWidth, _) => {
+            let width = i64::try_from(ty.size).unwrap_or(i64::MAX);
+            fb.ins()
+                .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, r, width)
+        }
+        (IntRefusal::Overflow, IntOp::Add) if signed => fb.ins().sadd_overflow(l, r).1,
+        (IntRefusal::Overflow, IntOp::Add) => fb.ins().uadd_overflow(l, r).1,
+        (IntRefusal::Overflow, IntOp::Sub) if signed => fb.ins().ssub_overflow(l, r).1,
+        (IntRefusal::Overflow, IntOp::Sub) => fb.ins().usub_overflow(l, r).1,
+        (IntRefusal::Overflow, IntOp::Mul) if signed => fb.ins().smul_overflow(l, r).1,
+        (IntRefusal::Overflow, IntOp::Mul) => fb.ins().umul_overflow(l, r).1,
+        // The only other overflow is a signed quotient's, `MIN / -1`. The
+        // immediates are the operand width's own bit patterns, as `iconst`
+        // takes them: MIN is the top bit alone, -1 every bit.
+        (IntRefusal::Overflow, _) => {
+            let word = fb.func.dfg.value_type(l);
+            let bits = word.bits();
+            let ones = if bits >= 64 { -1 } else { (1i64 << bits) - 1 };
+            let min = fb.ins().iconst(word, 1i64 << (bits - 1));
+            let minus_one = fb.ins().iconst(word, ones);
+            let at_min = fb.ins().icmp(IntCC::Equal, l, min);
+            let by_minus_one = fb.ins().icmp(IntCC::Equal, r, minus_one);
+            fb.ins().band(at_min, by_minus_one)
+        }
     }
 }
 
@@ -165,8 +211,12 @@ fn float_condcode(op: ScalarBinOp) -> FloatCC {
         ScalarBinOp::Gt => FloatCC::GreaterThan,
         ScalarBinOp::Le => FloatCC::LessThanOrEqual,
         ScalarBinOp::Ge => FloatCC::GreaterThanOrEqual,
-        ScalarBinOp::Add | ScalarBinOp::Sub | ScalarBinOp::Mul | ScalarBinOp::Div => {
-            unreachable!("arithmetic op is not a comparison")
+        ScalarBinOp::Add
+        | ScalarBinOp::Sub
+        | ScalarBinOp::Mul
+        | ScalarBinOp::Div
+        | ScalarBinOp::Refuses(..) => {
+            unreachable!("arithmetic op is not a float comparison")
         }
     }
 }
@@ -187,8 +237,12 @@ fn int_condcode(op: ScalarBinOp, signed: bool) -> IntCC {
         ScalarBinOp::Le => IntCC::UnsignedLessThanOrEqual,
         ScalarBinOp::Ge if signed => IntCC::SignedGreaterThanOrEqual,
         ScalarBinOp::Ge => IntCC::UnsignedGreaterThanOrEqual,
-        ScalarBinOp::Add | ScalarBinOp::Sub | ScalarBinOp::Mul | ScalarBinOp::Div => {
-            unreachable!("arithmetic op is not a comparison")
+        ScalarBinOp::Add
+        | ScalarBinOp::Sub
+        | ScalarBinOp::Mul
+        | ScalarBinOp::Div
+        | ScalarBinOp::Refuses(..) => {
+            unreachable!("arithmetic op or refusal test is not an icmp")
         }
     }
 }

@@ -202,7 +202,7 @@ impl Lowering<'_> {
             self.hir.expr(receiver).kind
             && let Some(val) = self.const_facts.get_field(cid, field_name).cloned()
         {
-            return Ok(self.lower_const_val(hid, &val, self.hir.expr(hid).span));
+            return self.lower_const_val(hid, &val, self.hir.expr(hid).span);
         }
         // A list, record, union or tuple read whole out of a field of memory
         // is a copy of its own (rulings R3 and R15), so a later write to the
@@ -404,7 +404,7 @@ impl Lowering<'_> {
             .type_of(value)
             .and_then(|t| self.leaf_repr_of_ty(t));
         let to = self.types.locals.get(&local).cloned();
-        let value = self.coerce(value, from, to, span);
+        let value = self.coerce(value, from, to, span)?;
         if let Some(repr) = self.floor_repr(value) {
             self.local_words.insert(local, repr.word_count() as usize);
         }

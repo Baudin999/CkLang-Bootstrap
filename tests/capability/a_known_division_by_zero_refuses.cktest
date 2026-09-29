@@ -1,0 +1,24 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `LIMIT / 0` with `LIMIT` a folded `const`.
+//
+// Law:     V5: a division by zero has no answer at any type; with both
+//          operands known it is E0764 in its no-answer form, the compile-time
+//          twin of `integer_division_by_zero_raises`.
+// Position: a `let` initializer in `main`.
+//
+// Before V5 the program died on the machine's divide trap, exit 132.
+
+mod Main
+
+const LIMIT: Int = 5;
+
+fn main() -> Int {
+  let q = LIMIT / 0;
+  7
+}
+
+# capability
+
+typecheck: E0764

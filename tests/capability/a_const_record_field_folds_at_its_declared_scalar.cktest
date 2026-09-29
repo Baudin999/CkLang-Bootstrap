@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — the field does not fold, and its read refuses.
+// CELL: a `u8` field of a const record whose initializer, `(200 + 100) - 100`,
+//       ends at 200 but steps through 300.
+//
+// Law:     V5: a const folds at its declared scalar, and a record const's field
+//          at the field's (`ck_resolve` const fold). The `u8` add of 200 and
+//          100 has no answer, so the field does not fold, exactly as the
+//          scalar `const B: u8 = (200 + 100) - 100` does not
+//          (`a_const_whose_step_leaves_its_type_does_not_fold`). A read of a
+//          field that did not fold is `ConstUnfoldable`.
+// Position: the field read in `main`.
+//
+// Before V5 the field folded at the word, through 300, to 200, and the
+// program ran to 200.
+
+mod Main
+
+record Sizes {
+  small: u8
+}
+
+const measured: Sizes = Sizes { small: (200 + 100) - 100 };
+
+fn main() -> Int {
+  (measured.small)::Int
+}
+
+# capability
+
+lower: ConstUnfoldable

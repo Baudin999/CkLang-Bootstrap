@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `(n)::u8` at run time with `n` 300.
+//
+// Law:     V5, ruling R22: a conversion carries a value into another integer
+//          type or refuses it; nothing keeps the low bits. The fit guard
+//          compares the value with the byte's bounds and raises
+//          `IntegerBound::Overflow`.
+// Position: the coercion of a parameter; the trap is in `main`.
+//
+// Exit 42 comes only from the `Overflow` arm. The machine `ireduce` answers
+// 44, 300's low byte, and would run on to 7.
+
+mod Main
+
+fn narrow(n: Int) -> u8 = (n)::u8
+
+fn main() -> Int {
+  trap(e: IntegerBound) {
+    match e {
+      IntegerBound::Overflow -> 42,
+      IntegerBound::ShiftPastWidth -> 9,
+      IntegerBound::DivideByZero -> 8
+    }
+  }
+  let r = narrow(300);
+  7
+}
+
+# capability
+
+runs: 42

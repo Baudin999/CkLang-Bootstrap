@@ -95,8 +95,10 @@ pub(super) fn classify(op: &str) -> Option<Format> {
         return Some(Format::FloatCompare(cc));
     }
     Some(match op {
-        "iadd" | "isub" | "imul" | "sdiv" | "udiv" | "srem" | "urem" | "band" | "bor" | "bxor"
-        | "ishl" | "sshr" | "ushr" | "fadd" | "fsub" | "fmul" | "fdiv" => Format::Binary,
+        "iadd" | "isub" | "imul" | "imul_mod" | "sdiv" | "udiv" | "srem" | "urem" | "band"
+        | "bor" | "bxor" | "ishl" | "sshr" | "ushr" | "fadd" | "fsub" | "fmul" | "fdiv" => {
+            Format::Binary
+        }
         "ineg" | "bnot" | "fneg" => Format::Unary,
         "ireduce" | "sextend" | "uextend" => Format::Convert,
         "fcvt_from_sint" => Format::FromSint,
@@ -234,7 +236,10 @@ fn emit_binary(fb: &mut FunctionBuilder, op: &str, l: Value, r: Value) -> Option
     Some(match op {
         "iadd" => fb.ins().iadd(l, r),
         "isub" => fb.ins().isub(l, r),
-        "imul" => fb.ins().imul(l, r),
+        // The machine multiply IS the product modulo `2^size`, so the modular
+        // leaf is the same one instruction; only `imul` is guarded
+        // (`ck_lower::call_guard`).
+        "imul" | "imul_mod" => fb.ins().imul(l, r),
         "sdiv" => fb.ins().sdiv(l, r),
         "udiv" => fb.ins().udiv(l, r),
         "srem" => fb.ins().srem(l, r),

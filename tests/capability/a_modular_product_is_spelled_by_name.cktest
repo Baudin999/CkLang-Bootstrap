@@ -1,0 +1,24 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `Floor::imul_mod` of `i64::MAX` and 2 at run time: the residue
+//       modulo 2^64, -2.
+//
+// Law:     ruling R23 (V5): multiplication modulo 2^size is a different
+//          operation from `*`, so it has its own name, `Floor::imul_mod`, the
+//          machine multiply with no guard. FNV-1a in the `tensor_ttt` corpus
+//          apps is its user. `*` over the same operands raises.
+// Position: parameters, so no fold reaches them.
+
+mod Main
+
+fn mul_mod(a: Int, b: Int) -> Int = Floor::imul_mod::<Int>(a, b)
+
+fn main() -> Int {
+  let r = mul_mod(9223372036854775807, 2);
+  match r == 0 - 2 { true -> 42, false -> 7 }
+}
+
+# capability
+
+runs: 42

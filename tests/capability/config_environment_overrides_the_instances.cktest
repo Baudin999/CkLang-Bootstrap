@@ -14,9 +14,9 @@ const deps: List<String> = [];
 //          whole. The active environment is `dev`.
 // Position: the default declares TWO `Counter`s, which alone is `E0504`, an
 //          unbroken tie (`a_stateful_provider_with_two_instances_is_a_tie`).
-//          The environment declares one. `runs: 132` is only reachable if the
-//          override held: it is the SIGFPE of `1 / (hits - 7)`, reached when
-//          three calls land on the one booted instance and its state persists.
+//          The environment declares one. `runs: 42` is only reachable if the
+//          override held: it is `(hits - 7) + 42`, 42 when three calls land on
+//          the one booted instance and its state persists.
 
 config {
   instances: [
@@ -71,8 +71,7 @@ actor Counter provides Tally {
   }
 
   fn probe(expected: Int) -> Int {
-    let d = 1 / (hits - expected);
-    d
+    (hits - expected) + 42
   }
 
   fn halt() -> Unit {
@@ -93,11 +92,11 @@ mod Main
 fn main() -> Int effect Tally {
   Tally::bump(3);
   Tally::bump(4);
-  Tally::probe(7);
+  let seen = Tally::probe(7);
   Tally::halt();
-  0
+  seen
 }
 
 # capability
 
-runs: 132
+runs: 42

@@ -1,0 +1,43 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a `fn` returning a record raises on one arm; the caller traps.
+//
+// Law:     docs/08-errors.md: a raise propagates out of any fn whatever it
+//          returns. The raising frame returns a zero per signature slot, and
+//          the caller's check runs before the record is read.
+// Position: `make` returns `Pair` through a `match`; `main` binds it and sums
+//          its fields.
+//
+// Exit 42 comes only from the trap. A caller that read the zero slots as a
+// `Pair` would answer 0.
+
+mod Main
+
+record Pair {
+  a: Int,
+  b: Int
+}
+
+data Refused composes Error {
+  TooBig
+}
+
+fn make(n: Int) -> Pair effect Panic {
+  match n > 10 {
+    true -> Panic::raise(Refused::TooBig, "past ten")
+    false -> Pair { a: n, b: n }
+  }
+}
+
+fn main() -> Int {
+  trap(e: Refused) {
+    42
+  }
+  let p = make(40);
+  p.a + p.b
+}
+
+# capability
+
+runs: 42

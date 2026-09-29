@@ -126,11 +126,22 @@ const BLESS: &str = "CK_FRAME_PIN_BLESS";
 /// standing ratchet, so nothing got worse — there is simply more of the same.
 /// The payback named above (own-the-frame) is unchanged and now owes 23 more
 /// activations.
-const SHORTFALL_FNS: usize = 223;
+///
+/// RAISED 223 -> 266 by V5 (`redesign_lists.md`, 2026-09-29), for two causes
+/// the count cannot tell apart. First, this target is not a leg of
+/// `./scripts/test.sh`, and nobody ran it after `acda5a97`: master drifted to
+/// 273 at `e2ecfcf6`. Second, V5 moves it both ways. `Terminator::Propagate`
+/// replaced the flat dummy return and brought it to 256; the fit guard in
+/// front of a run-time conversion (`f::u64` in `primes`' `strike`) calls
+/// `Bounds::overflowed` on its refused path, and the values live across that
+/// call spill: +10 (`strike` 48 -> 64 B emitted against 57 declared). The
+/// payback is still own-the-frame.
+const SHORTFALL_FNS: usize = 266;
 
 /// The deepest single shortfall in the corpus, in bytes (`emitted - declared`
-/// at its worst). **Ratchet — down only.**
-const WORST_SHORTFALL_BYTES: u64 = 80;
+/// at its worst). **Ratchet — down only.** LOWERED 80 -> 64 by V5, the
+/// deepest shortfall the re-blessed pins hold.
+const WORST_SHORTFALL_BYTES: u64 = 64;
 
 #[test]
 fn every_corpus_app_matches_its_committed_frame_pin() {

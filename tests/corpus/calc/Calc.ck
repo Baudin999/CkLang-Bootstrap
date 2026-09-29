@@ -10,7 +10,7 @@
 //     sub-expression's error is the explicit `err: CalcErr -> { return err; }`
 //     arm — a block-bodied arm, because `return` is a statement and an arm body
 //     is an expression (docs/syntax.md).
-//   - `evaluate` TRAPS the runtime's `IntegerOverflow` raise with a `trap` and
+//   - `evaluate` TRAPS the runtime's `IntegerBound` raise with a `trap` and
 //     converts it into the returned `CalcErr::Overflow` — "the boundary pattern
 //     that turns a raise into the accounted-for return lane" (docs/errors.md ·
 //     "catch").
@@ -46,9 +46,9 @@ fn combine(left: Expr, right: Expr) -> (| l: i64, r: i64 |) or CalcErr {
 // `combine` form a call cycle, so one of the two carries the recursion bound —
 // `fn rec<8> eval`, the AST depth this app's expressions never exceed
 // (recursion_bounds; the spelling that closed docs/open-questions.md). `+`, `*`, and `/`
-// are `i64` arithmetic: on overflow the runtime *raises* `IntegerOverflow`
-// rather than wrapping (docs/stdlib/type_primitives.md · "Integer overflow
-// traps"), and `eval` deliberately does not catch it — that is `evaluate`'s job
+// are `i64` arithmetic: on overflow the runtime *raises* `IntegerBound::Overflow`
+// rather than wrapping (V5, `Bounds.ck`), and `eval` deliberately does not
+// catch it — that is `evaluate`'s job
 // at the boundary. Division by zero is the one failure `eval` itself accounts
 // for: the `true ->` arm yields `CalcErr::DivByZero` as the arm's value, so it
 // leaves through the normal `or CalcErr` return (a RETURNED error — never
@@ -81,10 +81,10 @@ fn rec<8> eval(expr: Expr) -> i64 or CalcErr {
 
 // --- The boundary: trap the overflow raise, return it ----------------------
 //
-// `evaluate` installs a `trap(ov: IntegerOverflow)` *before* it calls `eval`,
+// `evaluate` installs a `trap(ov: IntegerBound)` *before* it calls `eval`,
 // so the handler is in scope for any raise the evaluation produces
 // (docs/errors.md · "catch": a catch applies to raises after it in the
-// enclosing lexical scope). On overflow the runtime raises `IntegerOverflow`;
+// enclosing lexical scope). On overflow the runtime raises `IntegerBound`;
 // this catch resolves it by `return`ing a domain `CalcErr::Overflow` — the
 // raise-to-return conversion docs/errors.md calls the boundary pattern. With no
 // overflow, `eval(expr)` is `evaluate`'s result, carrying through any RETURNED
@@ -92,7 +92,7 @@ fn rec<8> eval(expr: Expr) -> i64 or CalcErr {
 // callers `match` one union and never install a `trap` of their own — the
 // shape "drive raises to zero" aims for (docs/errors.md).
 fn evaluate(expr: Expr) -> i64 or CalcErr {
-  trap(ov: IntegerOverflow) {
+  trap(ov: IntegerBound) {
     return CalcErr::Overflow("arithmetic overflowed the i64 range during evaluation");
   }
   eval(expr)

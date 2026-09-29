@@ -25,7 +25,8 @@ a byte / a `u16`, so a mis-width would flip a check). The `u32`-slotted `w`
 crosses `fn id32(v: u32) -> u32` (param + return, one 4-byte word; the
 boundary itself coerces nothing — §1a). `let t: u8 = 255` proves the top
 value fits (`(t)::Int == 255`), and `let m: u8 = big` proves the runtime `ireduce`
-over a fn-crossed `Int`. All eight checks true complete the exit-42 chain;
+over a fn-crossed `Int` that the byte holds (200; a value past it raises
+`IntegerBound::Overflow` since V5). All eight checks true complete the exit-42 chain;
 mutating one operand flips a distinct non-42 exit.
 
 Freestanding "Done when" properties mirror `char_scalar_run.rs`: empty NEEDED,

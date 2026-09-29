@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a `u8` add over two fn parameters, whose values the compiler does not
+//       see: `add(200::u8, 100::u8)` into `fn add(a: u8, b: u8)`.
+//
+// Law:     V5, rulings R22 (the running binary refuses what the folds refuse)
+//          and R19 (an operation runs at its own type, every width alike).
+//          Inside `add`, `a` and `b` are parameters, not known values, so the
+//          refusal is the run-time guard's: the unsigned overflow flag of the
+//          byte add (`uadd_overflow` on an `i8` word) raises
+//          `IntegerBound::Overflow`, exit 101 untrapped.
+// Position: an infix operator over two parameters.
+//
+// This cell pinned the known-value rule's boundary and said it was where a
+// ruling that a run-time overflow must raise would land. It has: before V5 it
+// ran to 44, 300's low byte. The compile-time twin is
+// `a_known_byte_sum_past_the_byte_refuses` (E0764).
+
+mod Main
+
+fn add(a: u8, b: u8) -> u8 = a + b
+
+fn main() -> Int {
+  (add(200::u8, 100::u8))::Int
+}
+
+# capability
+
+runs: 101

@@ -26,10 +26,11 @@
 //! operator's own type the checker refuses the operator where it stands
 //! ([`Walker::refuse_unfit_known_op`], E0764), because the machine op would
 //! refuse it at run time, and a refusal the compiler can see is a compile error
-//! (Law 1). A step whose operand is itself an unfit answer is not known, so one
-//! overflow is one diagnostic.
+//! (Law 1). An operation with no answer at all (`1 << 64`, `x / 0`) is refused
+//! the same way, with no number to name. A step whose operand is itself an
+//! unfit answer or a refusal is not known, so one overflow is one diagnostic.
 
-use ck_hir::{Arity, ExprId, ExprKind, IntOp, ItemRef, Lit, Resolution, exact_int};
+use ck_hir::{Arity, ExprId, ExprKind, IntOp, IntRefusal, ItemRef, Lit, Resolution, exact_int};
 
 use crate::Ty;
 use crate::check::Walker;
@@ -44,21 +45,28 @@ impl Walker<'_> {
     /// The integer value of `expr` when the compiler knows it and it is an
     /// `i64` word, else `None`. Called after `expr` is synthesized.
     pub(crate) fn known_int(&self, expr: ExprId) -> Option<i64> {
-        i64::try_from(self.known_exact_at(expr, None, 0)?).ok()
+        i64::try_from(self.known_exact_at(expr, None, 0)?.ok()?).ok()
     }
 
     /// The exact value of `expr`, which for an operator is its exact answer at
-    /// its own type, fitting or not. `ty` is the type of `expr` itself when the
-    /// caller has it before it is recorded (an operator just synthesized).
-    fn known_exact_at(&self, expr: ExprId, ty: Option<&Ty>, depth: u32) -> Option<i128> {
+    /// its own type, fitting or not, or the refusal of an operator with no
+    /// answer at all. `None` when the compiler does not know it. `ty` is the
+    /// type of `expr` itself when the caller has it before it is recorded (an
+    /// operator just synthesized).
+    fn known_exact_at(
+        &self,
+        expr: ExprId,
+        ty: Option<&Ty>,
+        depth: u32,
+    ) -> Option<Result<i128, IntRefusal>> {
         if depth > MAX_FOLD_DEPTH {
             return None;
         }
         let node = self.body.expr(expr);
         match &node.kind {
-            ExprKind::Lit(Lit::Int) => self.int_literal_value(node.span).map(i128::from),
+            ExprKind::Lit(Lit::Int) => self.int_literal_value(node.span).map(|v| Ok(v.into())),
             ExprKind::Ref(Resolution::Item(ItemRef::Const(id))) => {
-                self.interner.const_int(*id).map(i128::from)
+                self.interner.const_int(*id).map(|v| Ok(v.into()))
             }
             // A field of a const record whose initializer folds is known by the
             // same fold (`measured.myfile`, `Project::measured.myfile`).
@@ -69,7 +77,7 @@ impl Walker<'_> {
                 ExprKind::Ref(Resolution::Item(ItemRef::Const(id))) => self
                     .interner
                     .const_field_int(*id, *field_name)
-                    .map(i128::from),
+                    .map(|v| Ok(v.into())),
                 _ => None,
             },
             // Operators are data-last method calls: `a + b` is `add` with `b`
@@ -85,14 +93,17 @@ impl Walker<'_> {
                 let repr = self.machine_int_repr(ty)?;
                 let (op, arity) = IntOp::of_method(self.interner.resolve(*method))?;
                 // An operand is held at the operator's type; one whose exact
-                // value does not fit it was already refused, and is not known.
-                let held = |e: ExprId| repr.hold(self.known_exact_at(e, None, depth + 1)?).ok();
-                match (arity, args.as_slice()) {
+                // value does not fit it, or that has no answer, was already
+                // refused, and is not known.
+                let held = |e: ExprId| {
+                    repr.hold(self.known_exact_at(e, None, depth + 1)?.ok()?)
+                        .ok()
+                };
+                Some(match (arity, args.as_slice()) {
                     (Arity::Binary, [lhs]) => exact_int(op, repr, held(*lhs)?, held(*receiver)?),
                     (Arity::Negation, []) => exact_int(op, repr, 0, held(*receiver)?),
                     _ => return None,
-                }
-                .ok()
+                })
             }
             // A coercion of a known value is that value in its target type,
             // which it fits: `synth_coerce_at` refused it otherwise and typed
@@ -124,9 +135,10 @@ impl Walker<'_> {
     }
 
     /// The type an operator application records: `ty`, or `Unknown` after
-    /// **E0764** when its known exact answer does not fit `ty`. `-(1::u8)` is
-    /// a `u8` whose value is -1 and `9223372036854775807 + 1` an `Int` whose
-    /// value is 2^63; the machine op would refuse both at run time, and a
+    /// **E0764** when its known exact answer does not fit `ty` or it has no
+    /// answer. `-(1::u8)` is a `u8` whose value is -1 and
+    /// `9223372036854775807 + 1` an `Int` whose value is 2^63; `1 << 64` and
+    /// `x / 0` have none. The machine op would refuse each at run time, and a
     /// refusal the compiler can see is a compile error.
     pub(crate) fn refuse_unfit_known_op(
         &mut self,
@@ -136,7 +148,12 @@ impl Walker<'_> {
     ) -> Ty {
         let known = self.known_exact_at(expr, Some(&ty), 0);
         match known {
-            Some(value)
+            Some(Err(why)) => {
+                let diag = crate::diag::e0764_no_answer(why, &ty, span, self.interner);
+                self.diagnostics.push(diag);
+                Ty::Unknown
+            }
+            Some(Ok(value))
                 if crate::coerce::refuse_unfit_known(
                     value,
                     &ty,

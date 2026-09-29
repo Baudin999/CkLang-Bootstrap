@@ -90,10 +90,13 @@ pub(super) fn arena_wiring(
 /// guard calls it when the declared bound is passed) and the
 /// `read_past_length` / `write_past_length` pair (owner ruling, 2026-09-29 —
 /// the list index guard calls them when a read passes the length, or a write
-/// passes the length or the capacity).
+/// passes the length or the capacity), and the `overflowed` /
+/// `shifted_past_width` / `divided_by_zero` triple (V5 — the integer guard
+/// calls them when an integer operation or conversion has no answer at its
+/// type).
 /// The same locate-by-name seam as [`arena_wiring`]. A closure without them
-/// stays inert, and a loop or a list index then errors honestly rather than
-/// lowering an unenforced bound.
+/// stays inert, and a loop, a list index or an integer operation then errors
+/// honestly rather than lowering an unenforced bound.
 pub(super) fn bounds_wiring(
     analysis: &ClosureAnalysis,
     interner: &mut Interner,
@@ -115,6 +118,18 @@ pub(super) fn bounds_wiring(
     let write = stdlib_fn(analysis, scope, interner, "write_past_length");
     if let (Some(read), Some(write)) = (read, write) {
         facts = facts.with_index_bound(read, write);
+    }
+    let overflowed = stdlib_fn(analysis, scope, interner, "overflowed");
+    let shifted = stdlib_fn(analysis, scope, interner, "shifted_past_width");
+    let divided_by_zero = stdlib_fn(analysis, scope, interner, "divided_by_zero");
+    if let (Some(overflowed), Some(shifted), Some(divided_by_zero)) =
+        (overflowed, shifted, divided_by_zero)
+    {
+        facts = facts.with_integer_bound(ck_lower::IntegerRaises {
+            overflowed,
+            shifted,
+            divided_by_zero,
+        });
     }
     facts
 }

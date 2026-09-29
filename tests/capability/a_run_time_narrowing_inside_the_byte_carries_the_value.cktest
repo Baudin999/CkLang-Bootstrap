@@ -1,0 +1,21 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `(n)::u8` at run time with `n` 200, which the byte holds.
+//
+// Law:     V5, ruling R22: a conversion carries the value when the target
+//          type holds it. The boundary twin of
+//          `a_run_time_narrowing_past_the_byte_raises`.
+// Position: the coercion of a parameter, widened back in `main`.
+
+mod Main
+
+fn narrow(n: Int) -> u8 = (n)::u8
+
+fn main() -> Int {
+  (narrow(200))::Int - 158
+}
+
+# capability
+
+runs: 42

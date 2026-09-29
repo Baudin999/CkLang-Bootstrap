@@ -79,6 +79,9 @@ pub struct ConstEvalBodies {
     /// `s.repr.byte_width()` bytes; an integer leaf's exact result must be a
     /// value of `s`. The HIR `Call` node carries no turbofish.
     call_scalars: HashMap<FnId, HashMap<ExprId, CallScalar>>,
+    /// Per-fn annotated-`let` conversions: within fn `F`, the `let` whose
+    /// value is [`ExprId`] `e` carries it into scalar `s` (from `s.operand`).
+    slot_scalars: HashMap<FnId, HashMap<ExprId, CallScalar>>,
     /// Per-fn variant-arm heads: within fn `F`, the variant match-arm pattern
     /// at [`Span`] `s` names variant [`TypeId`] `t`. The head is read off the
     /// CST (`read_variant_pattern_head`) — it is not in the HIR pattern — so
@@ -137,6 +140,15 @@ impl ConstEvalBodies {
             .insert(call, scalar);
     }
 
+    /// Record that the annotated `let` whose value is `value` inside fn
+    /// `fn_id` converts it into `scalar`.
+    pub fn insert_slot_scalar(&mut self, fn_id: FnId, value: ExprId, scalar: CallScalar) {
+        self.slot_scalars
+            .entry(fn_id)
+            .or_default()
+            .insert(value, scalar);
+    }
+
     /// Record that the variant match-arm pattern at `span` inside fn `fn_id`
     /// names variant `variant`.
     pub fn insert_variant_head(&mut self, fn_id: FnId, span: Span, variant: TypeId) {
@@ -177,6 +189,7 @@ impl ConstEvalBodies {
             let facts = BodyFacts {
                 targets: self.method_targets.get(&fn_id),
                 scalars: self.call_scalars.get(&fn_id),
+                slot_scalars: self.slot_scalars.get(&fn_id),
                 heads: self.variant_heads.get(&fn_id),
             };
             let src = srcs.get(&fn_id).map_or("", AsRef::as_ref);

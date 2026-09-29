@@ -177,7 +177,7 @@ impl Walker<'_> {
         match known {
             Some(value)
                 if crate::coerce::refuse_unfit_known(
-                    i128::from(value),
+                    value,
                     &ty,
                     span,
                     self.interner,

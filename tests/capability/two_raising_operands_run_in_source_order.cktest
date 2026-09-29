@@ -1,0 +1,48 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `first(1) + second(1)`, both operands calls that raise.
+//
+// Law:     V5: operands run in source order. An operator is a method call
+//          whose receiver is the RIGHT operand (`a + b` is `b.add(a)`), and
+//          the lowering evaluates operands by their place in the source, not
+//          receiver first. `first` raises, so `second` never runs.
+// Position: an infix operator whose two operands are may-raise calls.
+//
+// Exit 42 comes only from `Which::First`. Evaluating the receiver first runs
+// `second`, whose raise answers 9.
+
+mod Main
+
+data Which composes Error {
+  First,
+  Second
+}
+
+fn first(n: Int) -> Int effect Panic {
+  match n > 0 {
+    true -> Panic::raise(Which::First, "the left operand raises")
+    false -> n
+  }
+}
+
+fn second(n: Int) -> Int effect Panic {
+  match n > 0 {
+    true -> Panic::raise(Which::Second, "the right operand raises")
+    false -> n
+  }
+}
+
+fn main() -> Int {
+  trap(e: Which) {
+    match e {
+      Which::First -> 42,
+      Which::Second -> 9
+    }
+  }
+  first(1) + second(1)
+}
+
+# capability
+
+runs: 42

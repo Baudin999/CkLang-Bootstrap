@@ -39,23 +39,38 @@ fn take(bytes: Size) -> List<byte, bytes> effect Panic {
 //          lowers to its stamp; the check reads the OPERATION, whatever the
 //          call lowers to.
 // Position: `let xs = Source::take(4::Size);` inside the `true` arm, the
-//          next statement a division by zero.
+//          arm's tail after it the answer 42.
 //
-// `runs: 101` is the raise reaching the entry boundary. Until 2026-09-29 the
-// arm ran on and `boom(0)` died at 132: in reading_files that was
-// `File::write` creating `copy.md` after `FileSystem::read` refused a short
-// file.
+// `runs: 101` is the raise reaching the entry boundary; an arm that ran on
+// raises `Next::Ran`, which `main` traps to 42 before the boundary. Until 2026-09-29 the arm ran on (the witness was then a division
+// by zero dying at 132, until V5 made a zero divisor raise): in reading_files
+// that was `File::write` creating `copy.md` after `FileSystem::read` refused a
+// short file.
 
 mod Main
 
-fn boom(z: Int) -> Int = 1 / z
+data Next composes Error {
+  Ran
+}
+
+// Raises `Next::Ran`, which `main` traps to 42: reaching it means the code
+// after the raising call ran.
+fn next_raises(n: Int) -> Int effect Panic {
+  match n > 0 {
+    true -> Panic::raise(Next::Ran, "the code after the raising call ran")
+    false -> n
+  }
+}
 
 fn main() -> Int effect Source {
+  trap(e: Next) {
+    42
+  }
   let fresh = true;
   match fresh {
     true -> {
       let xs = Source::take(4::Size);
-      boom(0)
+      next_raises(1)
     }
     false -> 7
   }

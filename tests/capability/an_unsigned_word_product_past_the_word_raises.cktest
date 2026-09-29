@@ -1,0 +1,33 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a `u64` product of 2^32 and 2^32, whose exact answer, 2^64, is one
+//       past `u64::MAX`.
+//
+// Law:     V5, rulings R19 and R22: an unsigned product refuses on the
+//          unsigned overflow flag (`umul_overflow`), not the signed one; the
+//          operands are held as bit patterns.
+// Position: an infix operator over two `u64` parameters, trapped in `main`.
+//
+// Exit 42 comes only from the `Overflow` arm. The machine multiply answers 0
+// and would run on to 7.
+
+mod Main
+
+fn mul(a: u64, b: u64) -> u64 = a * b
+
+fn main() -> Int {
+  trap(e: IntegerBound) {
+    match e {
+      IntegerBound::Overflow -> 42,
+      IntegerBound::ShiftPastWidth -> 9,
+      IntegerBound::DivideByZero -> 8
+    }
+  }
+  let r = mul(4294967296::u64, 4294967296::u64);
+  7
+}
+
+# capability
+
+runs: 42

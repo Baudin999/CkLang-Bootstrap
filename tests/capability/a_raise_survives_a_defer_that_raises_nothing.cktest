@@ -1,0 +1,49 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a raise on its way out runs a `defer` whose body makes a checked call
+//       that does not raise.
+//
+// Law:     V5: a propagating defer sets the carried raise aside while its body
+//          runs, so the body's own checks read a clear cell, and puts it back
+//          at the exit when the body raised nothing. The walk then goes on
+//          carrying the first raise.
+// Position: `work` raises `Refused::TooBig`; its defer doubles 3, a guarded
+//          `Int` product that fits. `main` traps `Refused`.
+//
+// Exit 42 comes only from the trap. A defer that cleared the cell and never
+// restored it would lose the raise, and `main` would read `work`'s zero
+// slot: exit 0.
+
+mod Main
+
+data Refused composes Error {
+  TooBig
+}
+
+fn twice(a: Int) -> Int = a * 2
+
+fn refuse(n: Int) -> Int effect Panic {
+  match n > 0 {
+    true -> Panic::raise(Refused::TooBig, "a positive number is refused")
+    false -> n
+  }
+}
+
+fn work(n: Int) -> Int {
+  defer {
+    let d = twice(3);
+  };
+  refuse(n)
+}
+
+fn main() -> Int {
+  trap(e: Refused) {
+    42
+  }
+  work(1)
+}
+
+# capability
+
+runs: 42

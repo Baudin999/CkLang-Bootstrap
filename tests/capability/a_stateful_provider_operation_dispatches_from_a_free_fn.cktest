@@ -35,11 +35,9 @@ const deps: List<String> = [];
 // "a caller without a receiver" is no longer a POSITION the matrix can
 // distinguish — one cell per (law, position), and this is that cell.
 //
-// WHAT `runs: 132` PROVES, and why a clean compile would prove nothing. 132 is
-// the SIGFPE of an integer division by zero (`integer_division_by_zero_traps`
-// pins that leaf independently). The divisor is `hits - 7`, computed inside the
-// provider's OWN handler over its OWN state. It is zero — and the program
-// therefore dies at exactly this point — if and only if:
+// WHAT `runs: 42` PROVES, and why a clean compile would prove nothing. 42 is
+// `(hits - 7) + 42`, computed inside the provider's OWN handler over its OWN
+// state and returned by `fn main`. It is 42 if and only if:
 //
 //   * `Tally::bump(3)` reached a live registered `Counter` instance from a free
 //     `fn` (otherwise `Supervisor::must_base` raises `Registry::Gone` and the
@@ -48,18 +46,18 @@ const deps: List<String> = [];
 //     the state PERSISTED across two separate operation calls;
 //   * `Tally::probe(7)` reached that same instance a third time and read 7.
 //
-// If any of those were wrong the divisor is non-zero, the division succeeds,
-// `Tally::halt()` stops the provider, and the program exits **0**. So the two
-// outcomes are 132 (correct) and 0 (any mis-dispatch) — both terminating, which
-// is why the cell cannot hang the gate in either direction.
+// If any of those were wrong `main` answers another number, and a crash
+// answers 101. `Tally::halt()` stops the provider either way, which is why the
+// cell cannot hang the gate. (Until V5 the witness was a division by zero
+// dying on the machine trap, exit 132; a zero divisor now raises.)
 //
 // WHY NO RESULT IS BOUND. Until 2026-09-29 `let a = Tally::bump(3)` gave
 // `fn main` a frame slot the size walk left unresolved, and the E0760 door
 // refused the entry. That gap is closed (an operation call is typed by its
 // declared signature, cell
 // `an_unannotated_let_takes_an_int_operations_declared_type`). The results are
-// still discarded because this cell is about DISPATCH: the provider's own
-// handler holds the discriminator.
+// discarded but the last because this cell is about DISPATCH: the provider's
+// own handler computes the discriminator.
 //
 // WHY `halt` EXISTS: program exit is the registry emptying (§3a), and a
 // registered provider drives its own tick forever. Ruling #39 names the shape —
@@ -122,8 +120,7 @@ actor Counter provides Tally {
   }
 
   fn probe(expected: Int) -> Int {
-    let d = 1 / (hits - expected);
-    d
+    (hits - expected) + 42
   }
 
   fn halt() -> Unit {
@@ -144,11 +141,11 @@ mod Main
 fn main() -> Int effect Tally {
   Tally::bump(3);
   Tally::bump(4);
-  Tally::probe(7);
+  let seen = Tally::probe(7);
   Tally::halt();
-  0
+  seen
 }
 
 # capability
 
-runs: 132
+runs: 42

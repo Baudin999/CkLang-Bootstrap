@@ -125,11 +125,17 @@ pub enum LowerError {
     /// `Int`/`String` fields fitting the raise cell's payload area
     /// ([`crate::raise_cell`]).
     RaiseShape(Span),
-    /// A call to a may-raise fn in an operand position (an argument, an
-    /// operand, a scrutinee). The error-return transform checks the raise
-    /// cell **after** a call, so a may-raise call must be a statement, a
-    /// `let` initializer, or a block tail — wrap it in a `let` or a block.
-    RaiseCallPosition(Span),
+    /// An integer operation that can refuse (`iadd`, `ishl`, …) on a path
+    /// without the live stdlib's `Bounds::overflowed` /
+    /// `Bounds::shifted_past_width` (an UNARMED [`super::BoundsFacts`]): the
+    /// refusal cannot be raised, and an unguarded operation would wrap. Carries
+    /// the operation's span.
+    IntegerUnguarded(Span),
+    /// A guard (integer, list index, `while<N>`) in a fn the may-raise closure
+    /// left out: its raise would pass every caller unchecked. The closure is
+    /// read before the type check and missed this site. Carries the guarded
+    /// operation's span.
+    GuardOutsideMayRaise(Span),
     /// A `trap` binder whose declared type has no raise facts (an unchecked
     /// body, a non-error type) or whose `or`-union mixes record shapes —
     /// dispatch would need a per-member value shape (a later slice).
@@ -257,7 +263,8 @@ impl LowerError {
             Self::ListLayout(_) => "ListLayout",
             Self::ValueShape(_) => "ValueShape",
             Self::RaiseShape(_) => "RaiseShape",
-            Self::RaiseCallPosition(_) => "RaiseCallPosition",
+            Self::IntegerUnguarded(_) => "IntegerUnguarded",
+            Self::GuardOutsideMayRaise(_) => "GuardOutsideMayRaise",
             Self::TrapBinder(_) => "TrapBinder",
             Self::LoopUnsupported(_) => "LoopUnsupported",
             Self::IndexUnguarded(_) => "IndexUnguarded",
@@ -338,12 +345,13 @@ impl std::fmt::Display for LowerError {
                  be a bare-variant value or a record of Int/String fields fitting the raise \
                  cell (32 B), and the three-arg cause overload does not lower yet (FS6)"
             ),
-            Self::RaiseCallPosition(span) => write!(
+            Self::IntegerUnguarded(span) => write!(
                 f,
-                "a call to a may-raise fn at {span:?} sits in an operand position — the \
-                 raise check runs after a statement, `let` initializer, or block tail; \
-                 bind the call with a `let` (or wrap it in a block) first (LC10)"
+                "the integer operation at {span:?} does not lower: an operation with no \
+                 answer at its type raises `IntegerBound` through `Bounds.ck`, and this \
+                 closure declares no such raise; an unguarded operation would wrap"
             ),
+            Self::GuardOutsideMayRaise(span) => guard_outside_may_raise(f, *span),
             Self::TrapBinder(span) => write!(
                 f,
                 "the `trap` binder at {span:?} has no lowerable dispatch shape yet: the \
@@ -421,5 +429,16 @@ fn write_union_value(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt::R
          members) — a value typed as a whole all-bare `data` union carries \
          only its P2.3 variant word, which does not say which union member \
          is live"
+    )
+}
+
+/// The [`LowerError::GuardOutsideMayRaise`] message, out of line for the
+/// `Display` impl's length cap.
+fn guard_outside_may_raise(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt::Result {
+    write!(
+        f,
+        "the guard at {span:?} raises in a fn the may-raise closure left out, so no \
+         caller would check its raise; the closure's reading before the type check \
+         missed this site"
     )
 }

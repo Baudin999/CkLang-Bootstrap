@@ -152,8 +152,9 @@ pub fn lower_body_full(
         mut_locals: super::mut_lower::MutLocals::default(),
         mut_frames: std::collections::HashSet::new(),
         scopes: Vec::new(),
-        checked_call_ok: None,
-        body_ty: types.types.get(&root).cloned(),
+        defer_exits: Vec::new(),
+        self_fn: trail.fn_id,
+        propagations: 0,
     };
     drive(cx, well_known, root_span)
 }

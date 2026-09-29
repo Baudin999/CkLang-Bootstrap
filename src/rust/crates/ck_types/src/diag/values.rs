@@ -3,7 +3,7 @@
 //! rule R3's file line-count cap, the same discipline as the `actors` sibling.
 
 use ck_diag::Diagnostic;
-use ck_hir::Interner;
+use ck_hir::{IntRefusal, Interner};
 use ck_span::Span;
 
 use crate::Ty;
@@ -296,6 +296,36 @@ pub fn e0764(
         format!(
             "the value {value} does not fit `{ty}`, which holds {lo} to {hi}; a value \
              known at compile time is refused, never truncated",
+            ty = render_ty(target, interner),
+        ),
+        primary,
+    )
+}
+
+/// **E0764**, the no-answer form: an operation the compiler KNOWS the
+/// operands of has no answer at its type at all, so there is no number to
+/// name. `1 << 64` shifts past the width (the machine would mask the amount to
+/// 0 and answer 1), `x / 0` divides by zero, and a `u64` product past `i128`
+/// has no representable answer. The running binary would raise
+/// `IntegerBound` there; a refusal the compiler can see is a compile error
+/// (Law 1, V5). Single span on the operation.
+#[must_use]
+pub fn e0764_no_answer(
+    why: IntRefusal,
+    target: &Ty,
+    primary: Span,
+    interner: &Interner,
+) -> Diagnostic {
+    let reason = match why {
+        IntRefusal::ShiftPastWidth => "the shift amount is outside the type's width",
+        IntRefusal::DivideByZero => "the divisor is zero",
+        IntRefusal::Overflow => "the exact answer is past every integer type",
+    };
+    Diagnostic::error(
+        "E0764",
+        format!(
+            "this `{ty}` operation has no answer: {reason}; a refusal known at \
+             compile time is a compile error, never a wrapped or masked number",
             ty = render_ty(target, interner),
         ),
         primary,

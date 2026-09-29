@@ -766,7 +766,8 @@ fn lower_main_floor(
         // with neither returns the empty table, byte-identical to before.
         &super::seat_resolve::seat_facts_for(f, resolved_body, tables),
         // The crash trail: the unit's capacity + this fn's DECLARATION span.
-        ck_lower::TrailFacts::for_body(seam.trail_capacity, fn_decl.name().map(|n| n.span)),
+        ck_lower::TrailFacts::for_body(seam.trail_capacity, fn_decl.name().map(|n| n.span))
+            .of_fn(fn_id),
     )
     .map_err(CompileError::Lowering)?;
     Ok((floor, pending))

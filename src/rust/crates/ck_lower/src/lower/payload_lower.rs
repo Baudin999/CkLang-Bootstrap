@@ -96,15 +96,16 @@ impl Lowering<'_> {
             let from_repr = from.as_ref().and_then(|t| self.leaf_repr_of_ty(t));
             let to = self.types.types.get(&hid).cloned();
             let inner = self.builder.alloc(ExprKind::Ref(res), span);
-            let out = self.coerce(inner, from_repr, to, span);
+            // The inner `Ref` is the source-repr word; a guard or a convert
+            // around it carries the target type.
+            if let Some(from) = from {
+                self.builder.record_type(inner, from);
+            }
+            let out = self.coerce(inner, from_repr, to, span)?;
             if out == inner {
                 // 1:1 reference (bare / pure type change): the node carries
                 // its checked type, like every other 1:1 lowering.
                 self.record_type(inner, hid);
-            } else if let Some(from) = from {
-                // Wrapped: the inner `Ref` is the source-repr word; the outer
-                // convert already carries the target type.
-                self.builder.record_type(inner, from);
             }
             return Ok(out);
         }
@@ -151,17 +152,14 @@ impl Lowering<'_> {
         {
             return self.lower_newtype_ctor(hid, args);
         }
-        // LC10: `Panic::raise` desugars whole (`raise_lower`); a call to a
-        // may-raise fn is legal only where the statement/tail hooks placed a
-        // post-call check — anywhere else is an honest error.
+        // LC10: `Panic::raise` desugars whole (`raise_lower`). A call to a
+        // may-raise fn carries its own check wherever it stands (`call_guard`).
         if let hir::ExprKind::Ref(hir::Resolution::Op(op)) = self.hir.expr(callee).kind
             && self.raise_facts.is_raise_op(op)
         {
             return self.lower_raise(hid, args);
         }
-        if self.is_may_raise_call(hid) && self.checked_call_ok.take() != Some(hid) {
-            return Err(LowerError::RaiseCallPosition(self.hir.expr(hid).span));
-        }
+        let checked_here = self.is_may_raise_call(hid);
         // FC-b: a mixed-union value crosses a USER-FN call boundary BY VALUE —
         // the pass passes it through unchanged (its one-word frame base) and the
         // codegen ABI flattens the frame's words at the caller / repacks them at
@@ -174,13 +172,21 @@ impl Lowering<'_> {
             hir::ExprKind::Ref(hir::Resolution::Op(op)) => Some(op),
             _ => None,
         };
-        let lowered_args = self.lower_call_args(hid, args, op_callee)?;
+        let mut lowered_args = self.lower_call_args(hid, args, op_callee)?;
+        if let hir::ExprKind::Ref(hir::Resolution::Item(hir::ItemRef::Fn(leaf))) =
+            self.hir.expr(callee).kind
+        {
+            lowered_args = self.guard_int_leaf(leaf, hid, lowered_args)?;
+        }
         let kind = ExprKind::Call {
             callee: self.lower_callee(callee)?,
             args: lowered_args,
         };
         let id = self.builder.alloc(kind, self.hir.expr(hid).span);
         self.record_type(id, hid);
+        if checked_here {
+            return self.checked_call(id, hid);
+        }
         Ok(id)
     }
 
@@ -220,7 +226,14 @@ impl Lowering<'_> {
                 lowered.push(base);
                 continue;
             }
-            lowered.push(self.lower_expr(arg)?);
+            // Arguments run in source order (`call_guard`, "the operand
+            // order"): one a later argument must not overtake is bound now.
+            let value = self.lower_expr(arg)?;
+            lowered.push(if i + 1 < args.len() {
+                self.sequence_operand(value, self.hir.expr(arg).span)
+            } else {
+                value
+            });
         }
         Ok(lowered)
     }

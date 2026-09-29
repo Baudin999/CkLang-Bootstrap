@@ -7,7 +7,10 @@
 //! `rec<N>` → `StackOverflow`, the arena → `OutOfMemory::Exhausted`, `while<N>`
 //! → `IterationBound::Exceeded`. The list-length ruling joins it: `xs[i]` reads
 //! only `i < len` → `IndexBound::ReadPastLength`, `xs[i] with mut v` writes
-//! only `i <= len` and `i < size` → `IndexBound::WritePastLength`. Each raise
+//! only `i <= len` and `i < size` → `IndexBound::WritePastLength`. Integers
+//! join it (V5, rulings R20/R22): an integer operation with no answer at its
+//! type → `IntegerBound::Overflow`, a shift amount outside the width →
+//! `IntegerBound::ShiftPastWidth`. Each raise
 //! is REAL CkLang —
 //! the live stdlib's `Bounds.ck` fns (`Panic::raise(…)`) — and the pass merely
 //! injects an ordinary cross-module `Call` on it (the `Alloc` →
@@ -26,12 +29,27 @@ use ck_hir::FnId;
 /// calls when the bound is passed, and the `IndexBound` arm is the
 /// `Bounds::read_past_length` / `Bounds::write_past_length` pair the list
 /// index guard calls when a read passes the length or a write passes the
-/// length or the capacity. Each arm is armed on its own, because a closure
-/// may declare one data type without the other.
+/// length or the capacity, and the `IntegerBound` arm is the
+/// `Bounds::overflowed` / `Bounds::shifted_past_width` pair the integer guard
+/// calls. Each arm is armed on its own, because a closure may declare one data
+/// type without the other.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct BoundsFacts {
     exceeded: Option<FnId>,
     index: Option<(FnId, FnId)>,
+    integer: Option<IntegerRaises>,
+}
+
+/// The `Bounds` raise the integer guard calls for each refusal.
+#[derive(Debug, Clone, Copy)]
+pub struct IntegerRaises {
+    /// `Bounds::overflowed` — an answer, or a converted value, the type does
+    /// not hold.
+    pub overflowed: FnId,
+    /// `Bounds::shifted_past_width` — a shift amount outside `0..size`.
+    pub shifted: FnId,
+    /// `Bounds::divided_by_zero` — a division or remainder by zero.
+    pub divided_by_zero: FnId,
 }
 
 impl BoundsFacts {
@@ -60,6 +78,26 @@ impl BoundsFacts {
             index: Some((read, write)),
             ..self
         }
+    }
+
+    /// This table with the `IntegerBound` arm armed.
+    #[must_use]
+    pub fn with_integer_bound(self, raises: IntegerRaises) -> Self {
+        Self {
+            integer: Some(raises),
+            ..self
+        }
+    }
+
+    /// The `Bounds` raise the integer guard calls for `why`, if armed.
+    #[must_use]
+    pub fn integer_target(&self, why: ck_hir::IntRefusal) -> Option<FnId> {
+        let raises = self.integer?;
+        Some(match why {
+            ck_hir::IntRefusal::Overflow => raises.overflowed,
+            ck_hir::IntRefusal::ShiftPastWidth => raises.shifted,
+            ck_hir::IntRefusal::DivideByZero => raises.divided_by_zero,
+        })
     }
 
     /// The `Bounds::exceeded` [`FnId`] the guard calls, if armed.

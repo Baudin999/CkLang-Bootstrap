@@ -20,10 +20,10 @@
 //! length word records. Both are read off the settled leaf snapshot, never
 //! spelled here.
 
-use ck_hir::{ExprId as HirExprId, ItemRef, LeafRepr, LocalId, Resolution, TypeId};
+use ck_hir::{ExprId as HirExprId, LeafRepr, LocalId, TypeId};
 use ck_span::Span;
 
-use crate::floor_ir::{BlockId, ConstVal, ExprId, ExprKind, ScalarBinOp, StmtKind, Terminator};
+use crate::floor_ir::{BlockId, ConstVal, ExprId, ExprKind, ScalarBinOp, Terminator};
 
 use super::place::Place;
 use super::{LowerError, Lowering};
@@ -87,19 +87,7 @@ impl Lowering<'_> {
         }
         let lawful = self.current;
         self.current = refused;
-        let callee = self
-            .builder
-            .alloc(ExprKind::Ref(Resolution::Item(ItemRef::Fn(target))), span);
-        let call = self.builder.alloc(
-            ExprKind::Call {
-                callee,
-                args: Vec::new(),
-            },
-            span,
-        );
-        self.push_stmt(StmtKind::Expr(call), span);
-        self.emit_post_call_check(span)?;
-        self.builder.terminate(self.current, Terminator::Trap);
+        self.emit_bound_raise(target, span)?;
         self.current = lawful;
         Ok(())
     }

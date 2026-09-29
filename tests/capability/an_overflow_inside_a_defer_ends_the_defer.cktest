@@ -1,0 +1,43 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a product past `Int` inside a `defer` body that runs at a normal
+//       exit, followed in the body by a list read.
+//
+// Law:     V5: a refusal inside a `defer` raises like any other and ends the
+//          defer body at its exit; the raise then walks outward from the
+//          defer's place. A call in a defer body is checked where it stands,
+//          so the rest of the body never runs on its zero slot.
+// Position: `defer { … }` in `work`; the trap is in `main`.
+//
+// Exit 42 comes only from the `Overflow` arm. Had the body run on with `d`
+// the dummy 0, `ys[(d - d) + 5]` reads past the list and raises `IndexBound`,
+// which the last raise wins and no trap catches: exit 101.
+
+mod Main
+
+fn twice(a: Int) -> Int = a * 2
+
+fn work(n: Int) -> Int {
+  defer {
+    let d = twice(n);
+    let ys: List<Int, 2> = [1, 2];
+    let r = ys[(d - d) + 5];
+  };
+  7
+}
+
+fn main() -> Int {
+  trap(e: IntegerBound) {
+    match e {
+      IntegerBound::Overflow -> 42,
+      IntegerBound::ShiftPastWidth -> 9,
+      IntegerBound::DivideByZero -> 8
+    }
+  }
+  work(4611686018427387904)
+}
+
+# capability
+
+runs: 42

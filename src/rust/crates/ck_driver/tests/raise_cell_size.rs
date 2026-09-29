@@ -74,7 +74,9 @@ fn main() -> Int {
 }
 ";
 
-/// The same chain with the raise removed — the byte-identical control.
+/// The same chain with the raise removed — the byte-identical control — and
+/// with its arithmetic removed too: every integer operation may raise
+/// `IntegerBound` (V5), so a chain that subtracts is a chain that can fail.
 const RAISE_FREE_PROBE: &str = "\
 mod Main
 
@@ -83,18 +85,18 @@ fn deep(n: Int) -> Int {
 }
 
 fn mid(n: Int) -> Int {
-  let r = deep(n - 1);
+  let r = deep(n);
   r
 }
 
 fn top(n: Int) -> Int {
-  let r = mid(n - 1);
+  let r = mid(n);
   r
 }
 
 fn main() -> Int {
-  let r = top(2);
-  r + 42
+  let r = top(42);
+  r
 }
 ";
 

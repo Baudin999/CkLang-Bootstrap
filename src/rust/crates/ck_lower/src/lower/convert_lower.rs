@@ -56,37 +56,53 @@ impl Lowering<'_> {
             .get(&value)
             .and_then(|t| self.leaf_repr_of_ty(t));
         let to = self.types.types.get(&hid).cloned();
-        Ok(self.coerce(inner, from, to, span))
+        self.coerce(inner, from, to, span)
     }
 
     /// Coerce an already-lowered `value` from the `from` repr into the written
-    /// target type `to` — the ONE entry every coercion surface rides. Returns
-    /// `value` unchanged (identity fold) when either side is not a scalar
-    /// leaf, the classes differ (no machine op exists — the checker gates
-    /// upstream), or the machine footprints agree (a pure type change);
-    /// otherwise wraps in a [`ExprKind::ScalarConvert`] recorded at the target
-    /// type.
+    /// target type `to` — the ONE entry every coercion surface rides. An
+    /// integer value first passes the fit guard (`call_guard::guard_fit`): a
+    /// value `to` does not hold raises `IntegerBound::Overflow`, so no
+    /// conversion drops high bits or re-reads a sign (V5, ruling R22), the
+    /// same-width `i64`↔`u64` pair included. Then returns `value` unchanged
+    /// (identity fold) when either side is not a scalar leaf, the classes
+    /// differ (no machine op exists — the checker gates upstream), or the
+    /// machine footprints agree (a pure type change); otherwise wraps in a
+    /// [`ExprKind::ScalarConvert`] recorded at the target type.
     pub(super) fn coerce(
         &mut self,
         value: ExprId,
         from: Option<LeafRepr>,
         to: Option<Ty>,
         span: Span,
-    ) -> ExprId {
+    ) -> Result<ExprId, LowerError> {
         let (Some(from), Some(to_ty)) = (from, to) else {
-            return value;
+            return Ok(value);
         };
         let Some(to) = self.leaf_repr_of_ty(&to_ty) else {
-            return value;
+            return Ok(value);
         };
-        if from.float != to.float || from.byte_width() == to.byte_width() {
-            return value;
+        if from.float != to.float {
+            return Ok(value);
         }
+        let guarded = if from.float {
+            value
+        } else {
+            self.guard_fit(value, from, to, span)?
+        };
+        if from.byte_width() == to.byte_width() {
+            // A guarded read is a fresh node: it carries the target type.
+            if guarded != value {
+                self.builder.record_type(guarded, to_ty);
+            }
+            return Ok(guarded);
+        }
+        let value = guarded;
         let id = self
             .builder
             .alloc(ExprKind::ScalarConvert { from, to, value }, span);
         self.builder.record_type(id, to_ty);
-        id
+        Ok(id)
     }
 
     /// The [`LeafRepr`] a checked type names, or `None` for a non-leaf type —

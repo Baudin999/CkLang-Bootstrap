@@ -405,14 +405,15 @@ fn value_law_violations(q: Region, n: Int) -> Int {
 }
 
 // ── FNV-1a-64 fingerprints (the DV anchors) ────────────────────────────────────
-// Offset basis 1469598103934665603, prime 1099511628211; `bxor` then wrapping
-// `imul` — faithful to emulate.py's `fnv1a` (a negative word IS its 64-bit pattern).
+// Offset basis 1469598103934665603, prime 1099511628211; `bxor` then `imul_mod`,
+// the product modulo 2^64 — faithful to emulate.py's `fnv1a` (a negative word IS
+// its 64-bit pattern).
 fn fnv_region(r: Region, base: Int, n: Int) -> Int {
   let mut h: Int = 1469598103934665603;
   let mut i: Int = 0;
   while<200000> i < n {
     let hx = Floor::bxor::<Int>(h, iget(r, base + i));
-    h with mut hx * 1099511628211;
+    h with mut Floor::imul_mod::<Int>(hx, 1099511628211);
     i with mut i + 1;
   }
   h
@@ -435,7 +436,7 @@ fn fnv_reachable(q: Region, pow3: Region, lines: Region, cells: Region) -> Int {
       let empty = match iget(cells, a) == 0 { true -> 1     false -> 0 };
       let v = iget(q, code * 9 + a);
       let hx = Floor::bxor::<Int>(h, v);
-      let hnew = hx * 1099511628211;
+      let hnew = Floor::imul_mod::<Int>(hx, 1099511628211);
       h with mut match empty == 1 { true -> hnew     false -> h };
       a with mut a + 1;
     }

@@ -15,7 +15,8 @@
 //   3.  a * b  == 60    (Mul,  Floor::imul)
 //   4.  a / b  == 2     (Div,  Floor::udiv — unsigned)
 //   5.  a % b  == 2     (Rem,  Floor::urem — unsigned)
-//   6.  -a     == 244   (Neg,  Floor::ineg — two's-complement wrap: 256 - 12 = 244)
+//   6.  -z     == 0     (Neg,  Floor::ineg — `z = 0::byte`: an unsigned negation has an
+//                        answer only at 0, so `-a` raises `IntegerBound::Overflow`, V5)
 //   7.  a == a          (Equals::equals)
 //   8.  a != b          (Equals::not_equals)
 //   9.  b < a           (Ord::lt  — unsigned Floor::ult)
@@ -39,12 +40,13 @@ mod Main
 fn main() -> Int {
   let a = 12::byte;
   let b = 5::byte;
+  let z = 0::byte;
   match (a + b) == 17::byte {
     true -> match (a - b) == 7::byte {
       true -> match (a * b) == 60::byte {
         true -> match (a / b) == 2::byte {
           true -> match (a % b) == 2::byte {
-            true -> match (-a) == 244::byte {
+            true -> match (-z) == 0::byte {
               true -> match a == a {
                 true -> match a != b {
                   true -> match b < a {

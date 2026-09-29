@@ -466,7 +466,77 @@
 // `a_const_whose_step_leaves_its_type_does_not_fold` (ConstUnfoldable, was
 // runs 200). `DataSize` folds in `u64`, so its two edge cells move from
 // 8388607/8388608 `TiB` to 16777215/16777216, outcomes unmoved. BROKEN holds.
-pub(crate) const CELL_COUNT: usize = 666;
+//
+// The running binary refuses what the folds refuse, 2026-09-29: 666 -> 698
+// (V5, rulings R20-R23). An integer leaf is guarded before its one
+// instruction and a refusal raises `IntegerBound`; a call that may raise is
+// checked wherever it stands. Eight cells, all WORKS, measured at f8e65967
+// where they compiled there: `an_int_sum_past_the_word_raises_at_run_time`
+// (runs 101, was 7), `an_int_sum_at_the_word_edge_runs` (42, was 42),
+// `an_integer_overflow_is_trappable` (42),
+// `an_unsigned_negation_past_zero_raises` (101, was 7),
+// `int_min_divided_by_minus_one_raises` (101, was 136, SIGFPE),
+// `a_shift_past_the_width_raises` (42), `a_shift_moves_the_bit_pattern` (42,
+// was 42) and `a_modular_product_is_spelled_by_name` (42). A ninth pins a
+// defect the guards made common: a raise path in a fn returning a payload
+// union returned an `Int` dummy, `codegen: Unsupported` at f8e65967,
+// `a_raise_path_in_a_union_returning_fn_lowers` (runs 42). Three cells move:
+// `ring_dequeue_in_a_match_arm` (runs 42, was `lower: RaiseCallPosition`),
+// `a_may_raise_operation_as_an_operand_refuses`, renamed
+// `a_may_raise_operation_as_an_operand_is_checked` (runs 42), and
+// `a_run_time_byte_sum_keeps_the_machine_op`, which said it was where a
+// run-time refusal would land, renamed
+// `a_run_time_byte_sum_past_the_byte_raises` (runs 101, was 44).
+//
+// The same commit, after review: every integer refusal raises, in source
+// order, defers included. A run-time conversion that does not fit
+// raises `IntegerBound::Overflow`; a division or remainder by zero raises
+// `IntegerBound::DivideByZero`; a known `1 << 64` or `x / 0` is E0764;
+// operands run in source order; a raise inside a `defer` ends the defer body.
+// Nineteen cells, all WORKS or WORKS-AS-REFUSAL, measured at f8e65967, where
+// most do not compile (`lower: TrapBinder`: no `IntegerBound` there):
+// `a_signed_byte_sum_past_the_byte_raises`,
+// `a_signed_byte_product_past_the_byte_raises`,
+// `an_unsigned_word_product_past_the_word_raises`,
+// `the_lowest_int_minus_one_raises`,
+// `an_arithmetic_right_shift_past_the_width_raises`,
+// `a_logical_right_shift_past_the_width_raises`,
+// `a_negative_shift_amount_raises`, `an_overflow_inside_a_defer_ends_the_defer`,
+// `an_overflow_in_a_defer_during_a_raise_wins`,
+// `a_division_by_zero_is_trappable`,
+// `a_run_time_narrowing_past_the_byte_raises` and
+// `a_negative_word_into_an_unsigned_word_raises` (all runs 42, all
+// TrapBinder there); `two_raising_operands_run_in_source_order` and
+// `a_raise_through_a_union_return_is_trapped` (42, `RaiseCallPosition`
+// there); `a_raise_through_a_record_return_is_trapped` (42, was 42);
+// `a_run_time_narrowing_inside_the_byte_carries_the_value` (42, was 42);
+// `a_known_shift_past_the_width_refuses` (E0764, was runs 7);
+// `a_known_division_by_zero_refuses` (E0764, was runs 132); and
+// `a_const_record_field_folds_at_its_declared_scalar` (ConstUnfoldable, was
+// runs 200). The OPEN `integer_division_by_zero_traps` has its ruling and is
+// WORKS as `integer_division_by_zero_raises` (runs 101, was 132). Cells whose
+// witness was the machine's divide trap move, because a zero divisor now
+// raises and would share exit 101 with their failure path: the three provider
+// cells whose `fn main` answers (`a_stateful_provider_operation_dispatches_from_a_free_fn`,
+// `config_environment_overrides_the_instances`,
+// `config_instances_boot_an_actor_provider`) answer 42, was 132;
+// `a_stateful_provider_operation_dispatches_from_an_actor` and the two list
+// actor cells (`a_list_in_actor_state_keeps_its_appends_across_messages`,
+// `a_list_in_a_message_payload_is_read_and_appended`) read a one-slot list and
+// exit 0, was 132; `config_main_is_called_by_the_boot_shell` traps its own
+// `DivideByZero` to 42, was 132; the three `a_provider_raise_*` cells keep 101,
+// and code that ran past the raise now raises `Next::Ran`, which `main` traps
+// to 42 before the entry boundary is reached, so a missing post-call check
+// cannot hide behind the boundary's. `a_call_result_coerced_to_a_byte_still_narrows`
+// narrows 200, runs 200, was 258 read back as 2.
+//
+// Four more from the second review, all runs 42, not measured at f8e65967
+// (the baseline binary was gone): `an_annotated_let_past_the_byte_raises`,
+// `a_floor_ireduce_past_the_byte_raises`,
+// `a_raise_survives_a_defer_that_raises_nothing` (0 with the restore
+// disabled) and `a_raise_trapped_inside_a_defer_keeps_the_carried_payload`
+// (9 with only the tag set aside). BROKEN holds.
+pub(crate) const CELL_COUNT: usize = 698;
 
 /// How many cells are marked `// STATUS: BROKEN` — valid, intended CkLang the
 /// compiler does not deliver. **This number may only go DOWN by a fix.**

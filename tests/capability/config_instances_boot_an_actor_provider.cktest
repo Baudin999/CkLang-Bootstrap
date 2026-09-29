@@ -17,9 +17,9 @@ const deps: List<String> = [];
 //          `a_stateful_provider_operation_dispatches_from_a_free_fn`, whose
 //          block holds the roster alone.
 //
-// `runs: 132` is that cell's discriminator: the SIGFPE of `1 / (hits - 7)`,
-// reached only when three operation calls land on the ONE booted `Counter`
-// and its state persists across them. Any other outcome exits 0. The binding
+// `runs: 42` is that cell's discriminator: `(hits - 7) + 42`, answered by
+// `fn main` only when three operation calls land on the ONE booted `Counter`
+// and its state persists across them. Any other outcome exits another number. The binding
 // names the sole provider, so it decides nothing; it is here to prove that a
 // block holding both shapes parses and that neither shadows the other.
 
@@ -69,8 +69,7 @@ actor Counter provides Tally {
   }
 
   fn probe(expected: Int) -> Int {
-    let d = 1 / (hits - expected);
-    d
+    (hits - expected) + 42
   }
 
   fn halt() -> Unit {
@@ -91,11 +90,11 @@ mod Main
 fn main() -> Int effect Tally {
   Tally::bump(3);
   Tally::bump(4);
-  Tally::probe(7);
+  let seen = Tally::probe(7);
   Tally::halt();
-  0
+  seen
 }
 
 # capability
 
-runs: 132
+runs: 42

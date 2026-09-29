@@ -82,6 +82,9 @@ pub(crate) enum Node {
     Lit(Result<Value, EvalError>),
     /// A `Call` / `MethodCall`'s resolved callee.
     Callee(Callee),
+    /// A `::` coercion between two scalars: the target and the source repr
+    /// the provider settled.
+    Convert(CallScalar),
 }
 
 /// A [`Body`] plus the per-expression facts [`prepare_body`] settled for it.
@@ -98,6 +101,8 @@ pub(crate) struct PreparedBody {
     variant_heads: Vec<(Span, TypeId)>,
     /// The body's `LocalId` high-water mark — a call frame's slot count.
     slots: usize,
+    /// Each annotated `let`'s conversion, keyed by its value expression.
+    slot_converts: HashMap<ExprId, CallScalar>,
 }
 
 impl PreparedBody {
@@ -132,6 +137,11 @@ impl PreparedBody {
     /// The call frame's slot count.
     pub(crate) fn slots(&self) -> usize {
         self.slots
+    }
+
+    /// The conversion the annotated `let` whose value is `value` applies.
+    pub(crate) fn slot_convert(&self, value: ExprId) -> Option<CallScalar> {
+        self.slot_converts.get(&value).copied()
     }
 }
 
@@ -173,8 +183,10 @@ impl SlotTable {
 pub(crate) struct BodyFacts<'a> {
     /// Each `MethodCall`'s resolved impl target.
     pub(crate) targets: Option<&'a HashMap<ExprId, FnId>>,
-    /// Each floor-leaf `Call`'s scalar.
+    /// Each floor-leaf `Call`'s scalar, and each `::` coercion's target.
     pub(crate) scalars: Option<&'a HashMap<ExprId, CallScalar>>,
+    /// Each annotated `let`'s conversion, keyed by its value expression.
+    pub(crate) slot_scalars: Option<&'a HashMap<ExprId, CallScalar>>,
     /// Each variant arm-pattern's head type.
     pub(crate) heads: Option<&'a HashMap<Span, TypeId>>,
 }
@@ -202,6 +214,11 @@ pub(crate) fn prepare_body(
                 Node::Callee(call_callee(&body, *callee, scalar, slots))
             }
             ExprKind::MethodCall { .. } => Node::Callee(method_callee(facts.targets, id, slots)),
+            ExprKind::Coerce { .. } => facts
+                .scalars
+                .and_then(|r| r.get(&id))
+                .copied()
+                .map_or(Node::Plain, Node::Convert),
             ExprKind::Ref(ck_hir::Resolution::Local(local)) => {
                 high = high.max(local.0 + 1);
                 Node::Plain
@@ -241,6 +258,7 @@ pub(crate) fn prepare_body(
         pattern_lits,
         variant_heads,
         slots: high as usize,
+        slot_converts: facts.slot_scalars.cloned().unwrap_or_default(),
     }
 }
 

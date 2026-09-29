@@ -1,0 +1,52 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: a `defer` whose body overflows while it runs for a raise already on
+//       its way out.
+//
+// Law:     `raise_lower`: a raise escaping a defer mid-teardown takes the cell
+//          ("last raise wins"). V5: the defer body is checked, and the pending
+//          raise is set aside while it runs, so the body's own overflow is the
+//          raise that leaves.
+// Position: `work` raises `Refused::TooBig`; its defer doubles an `Int` past
+//          the word. `main` traps `IntegerBound` only.
+//
+// Exit 42 comes only from the `Overflow` arm. Had the first raise survived,
+// no trap catches `Refused` and the program exits 101.
+
+mod Main
+
+data Refused composes Error {
+  TooBig
+}
+
+fn twice(a: Int) -> Int = a * 2
+
+fn refuse(n: Int) -> Int effect Panic {
+  match n > 0 {
+    true -> Panic::raise(Refused::TooBig, "a positive number is refused")
+    false -> n
+  }
+}
+
+fn work(n: Int) -> Int {
+  defer {
+    let d = twice(n);
+  };
+  refuse(n)
+}
+
+fn main() -> Int {
+  trap(e: IntegerBound) {
+    match e {
+      IntegerBound::Overflow -> 42,
+      IntegerBound::ShiftPastWidth -> 9,
+      IntegerBound::DivideByZero -> 8
+    }
+  }
+  work(4611686018427387904)
+}
+
+# capability
+
+runs: 42

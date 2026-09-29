@@ -47,13 +47,20 @@
 
 mod Floor
 
-// ── Integer arithmetic — signedness-agnostic, full int set (negate too) ──
+// ── Integer arithmetic — signedness-agnostic, full int set (negate too). An
+// answer past the type raises `IntegerBound::Overflow` (V5, Bounds.ck): the
+// lowering tests the operands before the one instruction. `imul_mod` is the
+// product modulo 2^size, a different operation with its own name, never
+// refused: the one instruction alone (FNV-1a multiplies in that ring). ──
 fn iadd<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 = intrinsic.iadd(a, b)
 fn isub<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 = intrinsic.isub(a, b)
 fn imul<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 = intrinsic.imul(a, b)
+fn imul_mod<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 = intrinsic.imul_mod(a, b)
 fn ineg<T>(a: T) -> T       where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 = intrinsic.ineg(a)
 
-// ── Integer divide & remainder — signed/unsigned split ──
+// ── Integer divide & remainder — signed/unsigned split. A zero divisor raises
+// `IntegerBound::DivideByZero` (V5, Bounds.ck); so does nothing else but the
+// signed `MIN / -1`, which is `Overflow`. ──
 fn sdiv<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 = intrinsic.sdiv(a, b)
 fn udiv<T>(a: T, b: T) -> T where T is u8 or byte or u16 or u32 or u64 = intrinsic.udiv(a, b)
 fn srem<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 = intrinsic.srem(a, b)
@@ -74,7 +81,9 @@ fn ule<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char
 fn ugt<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit = intrinsic.icmp_ugt(a, b)
 fn uge<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit = intrinsic.icmp_uge(a, b)
 
-// ── Bitwise & shifts — sign-blind incl. bit; right-shift is the signedness split ──
+// ── Bitwise & shifts — sign-blind incl. bit; right-shift is the signedness split.
+// A shift moves the bit pattern (bits past either end are gone, ruling R20); an
+// amount outside `0..size` raises `IntegerBound::ShiftPastWidth` (V5, Bounds.ck). ──
 fn band<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit = intrinsic.band(a, b)
 fn bor<T>(a: T, b: T)  -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit = intrinsic.bor(a, b)
 fn bxor<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit = intrinsic.bxor(a, b)
@@ -83,8 +92,10 @@ fn ishl<T>(a: T, n: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or 
 fn sshr<T>(a: T, n: T) -> T where T is i8 or i16 or i32 or i64 = intrinsic.sshr(a, n)
 fn ushr<T>(a: T, n: T) -> T where T is u8 or byte or u16 or u32 or u64 or bit = intrinsic.ushr(a, n)
 
-// ── Width coercion — the `e::T` turbofish surface (values_02 §1b) lowers here ──
-fn ireduce<From, To>(x: From) -> To where From is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 and To is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 = intrinsic.ireduce(x)   // narrow: low bits
+// ── Width coercion — the `e::T` turbofish surface (values_02 §1b) lowers here.
+// A conversion carries the value; one the target does not hold raises
+// `IntegerBound::Overflow` (V5, Bounds.ck), and nothing keeps low bits. ──
+fn ireduce<From, To>(x: From) -> To where From is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 and To is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 = intrinsic.ireduce(x)   // narrow: the value, which must fit
 fn sextend<From, To>(x: From) -> To where From is i8 or i16 or i32 or i64 and To is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 = intrinsic.sextend(x)   // widen, signed source
 fn uextend<From, To>(x: From) -> To where From is u8 or byte or u16 or u32 or u64 and To is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 = intrinsic.uextend(x)   // widen, unsigned source
 

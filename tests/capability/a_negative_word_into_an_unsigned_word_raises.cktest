@@ -1,0 +1,31 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `(n)::u64` at run time with `n` -1.
+//
+// Law:     V5, ruling R22: `Int` and `u64` share a width, and the same bits
+//          would read as 2^64 - 1; no `u64` is -1, so the fit guard refuses it.
+//          A same-width pair is a conversion like any other.
+// Position: the coercion of a parameter; the trap is in `main`.
+//
+// Exit 42 comes only from the `Overflow` arm. A pure retype would run on to 7.
+
+mod Main
+
+fn widen(n: Int) -> u64 = (n)::u64
+
+fn main() -> Int {
+  trap(e: IntegerBound) {
+    match e {
+      IntegerBound::Overflow -> 42,
+      IntegerBound::ShiftPastWidth -> 9,
+      IntegerBound::DivideByZero -> 8
+    }
+  }
+  let r = widen(0 - 1);
+  7
+}
+
+# capability
+
+runs: 42

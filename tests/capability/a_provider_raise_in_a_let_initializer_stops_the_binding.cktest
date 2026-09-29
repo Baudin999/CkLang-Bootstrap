@@ -37,17 +37,33 @@ fn admit(n: Int) -> Int effect Panic {
 // Position: `let v = Guard::admit(1);` in `fn main`, the binding then read.
 //
 // `runs: 101` is the raise reaching the entry boundary. Had the binding gone
-// ahead with the raising frame's dummy answer, `boom(v - v)` divides by zero
-// and the program dies at 132. Until 2026-09-29 it did (the sibling at a
-// statement is `a_provider_raise_at_a_statement_stops_the_next_statement`).
+// ahead with the raising frame's dummy answer, `next_raises((v - v) + 1)`
+// raises `Next::Ran`, which `main` traps to 42 before the boundary is
+// reached. Until 2026-09-29 it did, dying then at 132 on a division by zero,
+// the witness until V5 made a zero divisor raise (the sibling at a statement
+// is `a_provider_raise_at_a_statement_stops_the_next_statement`).
 
 mod Main
 
-fn boom(z: Int) -> Int = 1 / z
+data Next composes Error {
+  Ran
+}
+
+// Raises `Next::Ran`, which `main` traps to 42: reaching it means the code
+// after the raising call ran.
+fn next_raises(n: Int) -> Int effect Panic {
+  match n > 0 {
+    true -> Panic::raise(Next::Ran, "the code after the raising call ran")
+    false -> n
+  }
+}
 
 fn main() -> Int effect Guard {
+  trap(e: Next) {
+    42
+  }
   let v = Guard::admit(1);
-  boom(v - v)
+  next_raises((v - v) + 1)
 }
 
 # capability

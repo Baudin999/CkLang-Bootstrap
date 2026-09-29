@@ -1,0 +1,35 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `let b: u8 = n` at run time with `n` 300.
+//
+// Law:     V5, ruling R22: the `let` slot is the other spelling of `::`, and
+//          the conversion into it carries a value the byte holds or raises
+//          `IntegerBound::Overflow`.
+// Position: an annotated `let` over a parameter; the trap is in `main`.
+//
+// Exit 42 comes only from the `Overflow` arm. The machine `ireduce` answers
+// 44, 300's low byte, and would run on to 7.
+
+mod Main
+
+fn narrow(n: Int) -> u8 {
+  let b: u8 = n;
+  b
+}
+
+fn main() -> Int {
+  trap(e: IntegerBound) {
+    match e {
+      IntegerBound::Overflow -> 42,
+      IntegerBound::ShiftPastWidth -> 9,
+      IntegerBound::DivideByZero -> 8
+    }
+  }
+  let r = narrow(300);
+  7
+}
+
+# capability
+
+runs: 42

@@ -1,0 +1,27 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `1 << 63` on an `Int`: the top bit, at run time.
+//
+// Law:     ruling R20 (V5): a shift is a bit operation, read off `Floor.ck`,
+//          which gives `ishl` the whole integer set sign-blind beside `band`.
+//          Bits moved past the top are gone by definition, as `>>` drops the
+//          bits past the bottom; only the amount can refuse. `1 << 63` is the
+//          pattern with the sign bit set, `i64::MIN`, and nothing refuses.
+// Position: a parameter amount, one below the width.
+//
+// A shift read as multiplication by 2^n would refuse here (2^63 is not an
+// `Int`) and exit 101.
+
+mod Main
+
+fn shl(a: Int, n: Int) -> Int = a << n
+
+fn main() -> Int {
+  let r = shl(1, 63);
+  match r < 0 { true -> 42, false -> 7 }
+}
+
+# capability
+
+runs: 42

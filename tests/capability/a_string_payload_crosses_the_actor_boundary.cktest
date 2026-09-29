@@ -20,10 +20,11 @@ actor Sink {
   }
 }
 
-// The `let` slot is the raise's position, not the `with mut` argument: a
-// `Panic::raise` in call-argument position is `lower: RaiseCallPosition`
-// (measured while writing this cell), which would have made the whole program
-// stop before the boundary it exists to exercise.
+// The `let` slot is the raise's position, not the `with mut` argument: when
+// this cell was written a `Panic::raise` in call-argument position was
+// `lower: RaiseCallPosition`, which would have made the whole program stop
+// before the boundary it exists to exercise. V5 checks a call where it stands
+// (ruling R21); the `let` stays.
 fn guard(n: Int) -> Int effect Panic {
   match n == 5 {
     true  -> n

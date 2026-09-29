@@ -1,0 +1,25 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: the largest `Int` sum there is, `i64::MAX - 1 + 1`, at run time.
+//
+// Law:     Law 4 in the other direction: the guard refuses only an answer
+//          the type does not hold. `i64::MAX` is an `Int`, so the sum runs.
+// Position: a parameter, like `an_int_sum_past_the_word_raises_at_run_time`,
+//          one below its edge.
+//
+// A guard that refused early (an off-by-one on the flag, a width taken as 32
+// bits) exits 101 here.
+
+mod Main
+
+fn next(a: Int) -> Int = a + 1
+
+fn main() -> Int {
+  let r = next(9223372036854775806);
+  match r == 9223372036854775807 { true -> 42, false -> 7 }
+}
+
+# capability
+
+runs: 42

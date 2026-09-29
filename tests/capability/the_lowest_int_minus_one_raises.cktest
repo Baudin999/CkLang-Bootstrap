@@ -1,0 +1,34 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `i64::MIN - 1` at run time, whose exact answer is one below `Int`.
+//
+// Law:     V5, ruling R22: a difference refuses on the signed overflow flag
+//          (`ssub_overflow`) in either direction; the low edge is as guarded
+//          as the high one.
+// Position: two parameters; the lowest `Int` is computed as
+//          `(0 - 9223372036854775807) - 1`, a known value that fits.
+//
+// Exit 42 comes only from the `Overflow` arm. The machine subtract wraps to
+// `i64::MAX` and would run on to 7.
+
+mod Main
+
+fn sub(a: Int, b: Int) -> Int = a - b
+
+fn main() -> Int {
+  trap(e: IntegerBound) {
+    match e {
+      IntegerBound::Overflow -> 42,
+      IntegerBound::ShiftPastWidth -> 9,
+      IntegerBound::DivideByZero -> 8
+    }
+  }
+  let lowest = (0 - 9223372036854775807) - 1;
+  let r = sub(lowest, 1);
+  7
+}
+
+# capability
+
+runs: 42

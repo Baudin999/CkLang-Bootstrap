@@ -23,6 +23,8 @@ const SANCTIONED_OPCODES: &[&str] = &[
     "iadd",
     "isub",
     "imul",
+    // The product modulo 2^size: the same instruction, never guarded (V5, R23).
+    "imul_mod",
     "ineg",
     // Divide & remainder (signed/unsigned split).
     "sdiv",

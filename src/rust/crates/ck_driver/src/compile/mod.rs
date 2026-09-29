@@ -362,7 +362,13 @@ fn analyze_closure(
         &effects.table,
         interner,
     );
-    let may_raise = raise::closure_may_raise(loaded, &linked, &effects.table, interner);
+    let may_raise = raise::closure_may_raise(
+        loaded,
+        &linked,
+        &effects.table,
+        (&intrinsics, &reshape),
+        interner,
+    );
     let instances = crate::instances::ProviderInstances::build(loaded);
     // T4: admit every folded module `const` against its declaration once, here
     // at the chokepoint — a reference then lowers to its immediate on every

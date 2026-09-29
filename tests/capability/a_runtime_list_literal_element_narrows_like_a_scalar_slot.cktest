@@ -4,19 +4,20 @@
 // CELL: a list literal whose element the compiler cannot see, bound into a
 //       narrower element type: `let xs: List<byte, 2> = [idInt(258), 1]`.
 //
-// Law:     owner ruling 2026-09-29 scopes the refusal to values known at
-//          compile time; runtime narrowing is left as it is. A list literal
-//          coerces element by element under the scalar law, so a runtime
-//          element narrows exactly as `let m: u8 = big` does
-//          (`tests/corpus_test_run/annotated_let`, check 8): one `ireduce`.
+// Law:     owner ruling 2026-09-29 scopes the compile-time refusal to values
+//          known at compile time. A list literal coerces element by element
+//          under the scalar law, so a runtime element narrows exactly as
+//          `let m: u8 = big` does. V5 (ruling R22): a run-time conversion
+//          carries a value the target holds and raises
+//          `IntegerBound::Overflow` for one it does not; 258 is no byte.
 // Position: element 0 of a literal in a `let` slot, a call result.
 //
-// This pins the boundary of the ruling, not a new behaviour: the element-wise
-// store has narrowed runtime elements since c7973f7a. If the owner rules that
-// a runtime element must be refused too, this cell is where that lands.
+// This cell pinned the boundary of the ruling and said a run-time refusal
+// would land here. It has: before V5 the element-wise store narrowed 258 to
+// its low byte and the program ran to 2.
 //
-// Discriminates: 2 is 258's low byte, stored at a 1-byte stride and read back.
-// A refusal would be a `typecheck:` line.
+// Discriminates: exit 101 is the untrapped raise; a store that kept the low
+// byte answers 2, and a compile-time refusal would be a `typecheck:` line.
 
 mod Main
 
@@ -29,4 +30,4 @@ fn main() -> Int {
 
 # capability
 
-runs: 2
+runs: 101

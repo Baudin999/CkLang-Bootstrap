@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `1 << 64` on an `Int`, at run time, TRAPPED as the shift variant.
+//
+// Law:     ruling R20 (V5): a shift moves the bit pattern and refuses an amount
+//          outside `0..size`, because the machine masks the amount: `1 << 64`
+//          would answer 1, a shift nobody wrote. The refusal raises
+//          `IntegerBound::ShiftPastWidth` through `Bounds::shifted_past_width`.
+// Position: the amount is a parameter; the trap is in `main`.
+//
+// Exit 42 comes only from the `ShiftPastWidth` arm; the `Overflow` arm answers
+// 9, and a masked shift runs to 1.
+
+mod Main
+
+fn shl(a: Int, n: Int) -> Int = a << n
+
+fn main() -> Int {
+  trap(e: IntegerBound) {
+    match e {
+      IntegerBound::Overflow -> 9,
+      IntegerBound::ShiftPastWidth -> 42,
+      IntegerBound::DivideByZero -> 7
+    }
+  }
+  shl(1, 64)
+}
+
+# capability
+
+runs: 42

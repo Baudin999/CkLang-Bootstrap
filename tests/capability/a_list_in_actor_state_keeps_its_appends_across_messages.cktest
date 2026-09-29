@@ -25,9 +25,11 @@ actor Keeper {
 
   fn idle() -> Unit {}
 
-  // Divides by zero exactly when both appends are there.
+  // Reads slot 0 of a one-slot list exactly when both appends are there;
+  // any other slot raises.
   fn check() -> Unit {
-    let d = 1 / ((xs[0] + xs[1]) - 42);
+    let witness: List<Int, 1> = [0];
+    let d = witness[(xs[0] + xs[1]) - 42];
     stop();
   }
 }
@@ -43,12 +45,14 @@ actor Keeper {
 //          a register that a handler's return would drop.
 // Position: two `Put` messages; the second reads what the first appended.
 //
-// WHY `runs: 132`. 132 is the SIGFPE of an integer division by zero. The
-// divisor is `xs[0] + xs[1] - 42`, and it is zero only if the first message's
-// 40 and the second's 2 are both in the list when the second message runs. A
-// lost length makes `xs[0]` or `xs[1]` raise (exit 101); a lost element makes
-// the divisor non-zero, the handler stops the actor, and the program exits 0.
-// With the divisor written `- 43` the program was measured at `runs: 0`.
+// WHY `runs: 0`. The handler reads slot `xs[0] + xs[1] - 42` of a one-slot
+// list and then stops the actor. The slot is 0 only if the first message's 40
+// and the second's 2 are both in the list when the second message runs. A
+// lost length makes `xs[0]` or `xs[1]` raise, and a lost element makes the
+// slot past the list and raises: exit 101 either way. (Until V5 the witness
+// was a division by zero dying on the machine trap, exit 132; a zero divisor
+// now raises, which would make the correct path and a lost length one exit
+// code.)
 
 mod Main
 
@@ -62,4 +66,4 @@ actor Main {
 
 # capability
 
-runs: 132
+runs: 0

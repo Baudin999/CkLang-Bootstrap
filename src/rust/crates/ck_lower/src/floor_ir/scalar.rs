@@ -69,8 +69,10 @@ impl ConstVal {
     }
 }
 
-/// The closed operator set of the primitive scalar tier — exactly the ops that
-/// map 1:1 onto a single Cranelift instruction. One set over both classes: the
+/// The closed operator set of the primitive scalar tier — the ops that map 1:1
+/// onto a single Cranelift instruction, and [`Self::Refuses`], the integer
+/// guard's test (one overflow flag or compare; `MIN / -1` is two compares and a
+/// `band`). One set over both classes: the
 /// [`LeafRepr`] tag on the
 /// [`ScalarOp`](crate::floor_ir::ExprKind::ScalarOp) node decides int vs float
 /// (`iadd`/`icmp` vs `fadd`/`fcmp`). This set is what the pass reaches for
@@ -91,12 +93,19 @@ pub enum ScalarBinOp {
     Gt,
     Le,
     Ge,
+    /// Whether the integer operation `a op b` meets the refusal at the node's
+    /// repr: the run-time half of the exact fold ([`ck_hir::fold_int`]), a
+    /// truth word the integer guard branches on. `+ - *` read the machine's
+    /// overflow flag (`sadd_overflow`, `umul_overflow`, …), a signed division
+    /// `MIN / -1`, a shift an amount outside `0..size`, a division a zero
+    /// divisor. The pair is one of [`ck_hir::IntOp::refusals`].
+    Refuses(ck_hir::IntOp, ck_hir::IntRefusal),
 }
 
 impl ScalarBinOp {
-    /// Whether this op is a comparison (`icmp`/`fcmp` → an `i8` Bool word)
-    /// rather than arithmetic (`iadd`/`fadd`/… → a scalar word of the operand
-    /// tag). The frame repr of a
+    /// Whether this op yields a truth word (`icmp`/`fcmp`, or a refusal test →
+    /// an `i8` Bool word) rather than arithmetic (`iadd`/`fadd`/… → a scalar
+    /// word of the operand tag). The frame repr of a
     /// [`ExprKind::ScalarOp`](crate::floor_ir::ExprKind::ScalarOp) depends on it
     /// (`crate::layout`): an arithmetic op keeps its tag's repr, a comparison is
     /// the `Int` (Bool) word.
@@ -104,7 +113,7 @@ impl ScalarBinOp {
     pub const fn is_comparison(self) -> bool {
         matches!(
             self,
-            Self::Eq | Self::Ne | Self::Lt | Self::Gt | Self::Le | Self::Ge
+            Self::Eq | Self::Ne | Self::Lt | Self::Gt | Self::Le | Self::Ge | Self::Refuses(..)
         )
     }
 }

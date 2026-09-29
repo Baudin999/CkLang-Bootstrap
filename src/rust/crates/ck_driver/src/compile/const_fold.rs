@@ -286,21 +286,13 @@ fn admit_record_fields(
     facts: &mut ConstFacts,
 ) {
     let record = ascription.rsplit("::").next().unwrap_or(ascription);
-    let fields: Vec<(String, String)> = loaded
-        .module_files()
-        .flat_map(|f| child_nodes(&f.tree).map(move |n| (f, n)))
-        .find_map(|(f, n)| match DeclHead::from_node(n) {
-            Some(DeclHead::Record(r)) if r.name()?.text(&f.src) == record => Some(
-                r.fields()
-                    .filter_map(|field| {
-                        let ty = ascription_text(&f.src, field.ty()?.node().span)?;
-                        Some((field.name()?.text(&f.src).to_owned(), ty.to_owned()))
-                    })
-                    .collect(),
-            ),
-            _ => None,
+    let files = loaded.module_files().map(|f| (&*f.tree, f.src.as_str()));
+    let fields: Vec<(String, String)> = ck_resolve::record_field_decls(files, record)
+        .into_iter()
+        .filter_map(|(name, ty, src)| {
+            Some((name.to_owned(), ascription_text(src, ty.span)?.to_owned()))
         })
-        .unwrap_or_default();
+        .collect();
     for (name, ty) in fields {
         let field = interner.intern(&name);
         let Some(shape) = declared_shape(&ty, scope, interner) else {

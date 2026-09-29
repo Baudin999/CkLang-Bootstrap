@@ -123,8 +123,8 @@
 // Measured over `tests/corpus/**/*.{ck,ckh}` — MACHINE-PRODUCED, do not edit by
 // hand; the harness prints the table to write when it moves:
 //
-//   M1 = 3 @ tests/corpus/stdlib/List.ck:285 · the TYPE rung's angle nesting
-//   M2 = 4 @ tests/corpus/stdlib/List.ck:235 · type arguments in one `<…>`
+//   M1 = 3 @ tests/corpus/stdlib/List.ck:283 · the TYPE rung's angle nesting
+//   M2 = 4 @ tests/corpus/stdlib/List.ck:233 · type arguments in one `<…>`
 //   M3 = 5 @ tests/corpus/stdlib/Tensor.ckh:55 record Tensor2D · fields in one `record`
 //   M4 = 4 @ tests/corpus/stdlib/Types.ck:467 · fields in one named-tuple TYPE
 //   M5 = 2 @ tests/corpus/calc/Calc.ck:38 · items in one tuple LITERAL
@@ -133,19 +133,19 @@
 //   M8 = 19 @ tests/corpus/tensor_ttt/Main.ck:142 · expression nesting depth
 //   M9 = 12 @ corpus-wide · distinct top-level declaration keywords
 //   M10 = 11 @ ck_lex/src/keywords.rs · longest keyword spelling
-//   M11 = 10 @ tests/corpus/stdlib/LiteralDSL.ck:453 · the STATEMENT rung's brace nesting
+//   M11 = 10 @ tests/corpus/stdlib/LiteralDSL.ck:471 · the STATEMENT rung's brace nesting
 //   M12 = 61 @ tests/corpus/tensor_isolate/Probes.ck:140 · longest identifier spelling
 //   M13 = 12 @ tests/corpus/stdlib/Tensor.ck:94 fn(…) · parameters in one `fn (…)`
 //   M14 = 12 @ tests/corpus/stdlib/AssertActor.ck:70 actor body · members in one declaration body
 //   M15 = 175 @ tests/corpus/tensor_ttt_fed/Main.ck:53 fn body · statements in one block
 //   M16 = 4 @ tests/corpus/algorithms_BST_trapped/Main.ck:88 match · arms in one `match`
 //   M17 = 7 @ tests/corpus/stdlib/Types.ck:386 `composes` clause · names in one `effect`/`composes` clause
-//   M18 = 2 @ tests/corpus/stdlib/Floor.ck:87 `where` clause · predicates in one `where` clause
-//   M19 = 17 @ tests/corpus/stdlib/Floor.ck:87 `or`-union · members of one `or`-union type
+//   M18 = 2 @ tests/corpus/stdlib/Floor.ck:98 `where` clause · predicates in one `where` clause
+//   M19 = 17 @ tests/corpus/stdlib/Floor.ck:98 `or`-union · members of one `or`-union type
 //   M20 = 14 @ tests/corpus/algorithms_BFS_trapped/Main.ck:229 list literal · items in one list literal
-//   M21 = 212 @ tests/corpus/stdlib/Prelude.ck:820 · top-level declarations in one file
+//   M21 = 212 @ tests/corpus/stdlib/Prelude.ck:819 · top-level declarations in one file
 //   M22 = 3 @ tests/corpus/stdlib/Floor.ckh:24 `newtype` attribute block · entries in one attribute block
-//   M23 = 6 @ tests/corpus/stdlib/Floor.ck:178 · arguments in one `intrinsic.<op>(…)`
+//   M23 = 6 @ tests/corpus/stdlib/Floor.ck:189 · arguments in one `intrinsic.<op>(…)`
 //   M24 = 2 @ tests/corpus/calc/Main.ck:42 · `::` steps in one qualified path
 //   M25 = 1 @ tests/corpus/algorithms_BST_trapped/Main.ck:90 · operators in one const-generic value
 //

@@ -127,12 +127,17 @@ impl Lowering<'_> {
         let Some(val) = self.const_facts.get(cid).cloned() else {
             return Err(LowerError::ConstUnfoldable(span));
         };
-        Ok(self.lower_const_val(hid, &val, span))
+        self.lower_const_val(hid, &val, span)
     }
 
     /// The immediate a folded const value lowers to, coerced to the site's
     /// type — shared by a const reference and a const record's field read.
-    pub(super) fn lower_const_val(&mut self, hid: HirExprId, val: &ConstVal, span: Span) -> ExprId {
+    pub(super) fn lower_const_val(
+        &mut self,
+        hid: HirExprId,
+        val: &ConstVal,
+        span: Span,
+    ) -> Result<ExprId, LowerError> {
         let (kind, intrinsic) = match val {
             ConstVal::Int { bits, ty } => (
                 ExprKind::Const(ConstVal::Int {
@@ -150,7 +155,7 @@ impl Lowering<'_> {
                 let to = self.types.types.get(&hid).cloned();
                 self.coerce(id, Some(from), to, span)
             }
-            None => id,
+            None => Ok(id),
         }
     }
 }

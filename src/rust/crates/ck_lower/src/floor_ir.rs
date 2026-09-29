@@ -374,6 +374,12 @@ pub enum Terminator {
     /// value-returning user fn) or an effect-position tail (a `-> Unit` body's
     /// trailing call), exactly as the pre-LC2 walkers did.
     Return(Option<ExprId>),
+    /// Fall off the frame with a raise pending (LC10's propagation, when no
+    /// enclosing `trap` matched): the return slots carry no value, because the
+    /// caller checks the raise cell before it reads one. Codegen returns a zero
+    /// in each slot the signature declares, with no frame for a dummy value;
+    /// an entry wrapper reports the raise at its boundary check first.
+    Propagate,
     /// The impossible fallthrough of an exhaustive no-catch-all `match` (TY7 /
     /// E0719 proved the tag set covered). Emits a trap so the CFG stays
     /// well-formed; never taken.

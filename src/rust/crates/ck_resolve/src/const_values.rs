@@ -24,7 +24,8 @@
 //!   through the one exact integer fold (`ck_hir::fold_int`) AT THE CONST'S
 //!   DECLARED SCALAR: `const B: u8 = 200 + 100 - 100` does not fold, because
 //!   its first step has no `u8` answer, exactly as the program's own `u8`
-//!   arithmetic would refuse it. An overflow, a division by zero, or a
+//!   arithmetic would refuse it. A field of a const record folds at the
+//!   field's declared scalar the same way ([`record_field_decls`]). An overflow, a division by zero, or a
 //!   reference cycle does not fold (owner ruling 2026-09-29, "`-1` is as
 //!   known as `258`").
 //!
@@ -82,6 +83,12 @@ struct Init<'a> {
     src: &'a str,
     module: ModuleId,
     repr: LeafRepr,
+    /// The declared type's last path segment, the record a record const
+    /// names (`Sizes` in `const measured: Sizes::Sizes = …`).
+    ty_name: Option<&'a str>,
+    /// For a record const, each field's declared scalar, the repr its
+    /// initializer folds at ([`record_field_decls`]).
+    field_reprs: HashMap<String, LeafRepr>,
 }
 
 /// The maximum reference-chain depth a fold walks. The bounded-everything cap:
@@ -106,8 +113,9 @@ pub(crate) fn fold_module_consts<'a>(
 ) {
     // Phase 1 — collect each const's initializer, keyed by the handle its
     // module scope binds the name to. Later spellings overwrite earlier ones.
+    let files: Vec<(ModuleId, &'a SyntaxNode, &'a str)> = files.into_iter().collect();
     let mut inits: HashMap<ConstId, Init<'a>> = HashMap::new();
-    for (module, tree, src) in files {
+    for &(module, tree, src) in &files {
         let Some(scope) = modules.scope(module) else {
             continue;
         };
@@ -129,6 +137,11 @@ pub(crate) fn fold_module_consts<'a>(
                 .ty()
                 .and_then(|ty| declared_scalar(ty.node(), src, interner))
                 .unwrap_or_else(LeafRepr::word_int);
+            let ty_name = decl.ty().and_then(|ty| {
+                let span = ty.node().span;
+                let text = src.get(span.start.to_usize()..span.end.to_usize())?.trim();
+                text.rsplit("::").next()
+            });
             inits.insert(
                 id,
                 Init {
@@ -136,8 +149,21 @@ pub(crate) fn fold_module_consts<'a>(
                     src,
                     module,
                     repr,
+                    ty_name,
+                    field_reprs: HashMap::new(),
                 },
             );
+        }
+    }
+    // Phase 1b — a record const's fields fold at their declared scalars.
+    for init in inits.values_mut() {
+        let Some(record) = init.ty_name else {
+            continue;
+        };
+        for (field, ty, src) in record_field_decls(files.iter().map(|&(_, t, s)| (t, s)), record) {
+            if let Some(repr) = declared_scalar(ty, src, interner) {
+                init.field_reprs.insert(field.to_owned(), repr);
+            }
         }
     }
     // Phase 2 — evaluate every collected initializer, memoized. A cycle is
@@ -153,8 +179,9 @@ pub(crate) fn fold_module_consts<'a>(
         if let Some(value) = eval_const(id, &inits, modules, interner, &mut memo, &mut visiting) {
             interner.register_const_value(id, value);
         }
-        // A const RECORD folds field by field: each field whose initializer is
-        // in the frame is a known value (`measured.myfile`).
+        // A const RECORD folds field by field, each at its declared scalar:
+        // each field whose initializer is in the frame is a known value
+        // (`measured.myfile`).
         let fields: Vec<String> = record_fields(inits[&id].value, inits[&id].src)
             .map(|(name, _)| name.to_owned())
             .collect();
@@ -168,6 +195,29 @@ pub(crate) fn fold_module_consts<'a>(
             }
         }
     }
+}
+
+/// The declared fields of the record named `record` (its last path segment)
+/// among `files`, each as its name, its type node and the source that node
+/// spans, in declaration order; empty when no file declares it. The one lookup
+/// the link-time fold ([`fold_module_consts`]) and the driver's const-record
+/// admission both read, so a field's type is found by one law.
+pub fn record_field_decls<'a>(
+    files: impl IntoIterator<Item = (&'a SyntaxNode, &'a str)>,
+    record: &str,
+) -> Vec<(&'a str, &'a SyntaxNode, &'a str)> {
+    files
+        .into_iter()
+        .flat_map(|(tree, src)| child_nodes(tree).map(move |n| (n, src)))
+        .find_map(|(n, src)| match DeclHead::from_node(n) {
+            Some(DeclHead::Record(r)) if r.name()?.text(src) == record => Some(
+                r.fields()
+                    .filter_map(|field| Some((field.name()?.text(src), field.ty()?.node(), src)))
+                    .collect(),
+            ),
+            _ => None,
+        })
+        .unwrap_or_default()
 }
 
 /// The `(field name, initializer)` pairs of a record-literal node
@@ -194,7 +244,8 @@ fn record_fields<'n>(
 }
 
 /// The folded value of the field `field` of the record const `target`: the
-/// field's own initializer, evaluated in the const's module. `None` when the
+/// field's own initializer, evaluated in the const's module at the field's
+/// declared scalar (the default word when it declares none). `None` when the
 /// const is not a record literal, has no such field, or the field does not
 /// fold. A field reading its own const is a cycle, and does not fold.
 fn eval_field(
@@ -211,12 +262,15 @@ fn eval_field(
     if !visiting.insert(target) {
         return None;
     }
-    // A field's own declared scalar lives on the record, which linking has
-    // not typed yet: its arithmetic runs at the default word.
+    let repr = init
+        .field_reprs
+        .get(field)
+        .copied()
+        .unwrap_or_else(LeafRepr::word_int);
     let result = eval_expr(
         value,
         init.src,
-        (init.module, LeafRepr::word_int()),
+        (init.module, repr),
         inits,
         modules,
         interner,

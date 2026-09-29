@@ -14,14 +14,15 @@ codegen arm.
 
 One fixture, exiting **42**:
 
-- `coerce_postfix` — a gate that cannot pass trivially. `(300 + 211)::u8`
-coerces a **parenthesized arithmetic** value and narrows it to the byte
-`255` (`ireduce`; an identity fold would keep `511`, so `nback == 255` is
-the load-bearing proof the conversion runs). `take((300 + 211)::usize)`
-feeds the coercion into a **strict `usize` parameter** at the call site
-(§1a strict-in) and round-trips to `511`. `src()::u8` coerces a **call
-result** and narrows it to `255`. All three checks complete the exit-42
-chain; a wrong direction or a dropped conversion breaks a distinct check.
+- `coerce_postfix` — `(120 + 80)::u8` coerces a **parenthesized
+arithmetic** value into a byte that holds it, `200`.
+`take((120 + 80)::usize)` feeds the coercion into a **strict `usize`
+parameter** at the call site (§1a strict-in) and round-trips to `200`.
+`src()::u8` coerces a **call result** into a byte, `200`. All three checks
+complete the exit-42 chain; a wrong direction or a dropped conversion breaks
+a distinct check. The app once narrowed `511` to its low byte, `255`; since
+V5 a run-time narrow refuses a value its target does not hold (cell
+`a_run_time_narrowing_past_the_byte_raises`).
 
 Freestanding "Done when" properties mirror `int_convert_run.rs`: empty
 NEEDED, empty `nm -u`, no libc/`ck_rt` symbols (integer widen/narrow is

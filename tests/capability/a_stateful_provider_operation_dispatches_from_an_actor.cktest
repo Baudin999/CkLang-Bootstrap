@@ -24,11 +24,10 @@ const deps: List<String> = [];
 //          since owner ruling #47 reaches the same instance by the same three
 //          compiler-placed constants.
 //
-// WHAT `runs: 132` PROVES, and why a clean compile would prove nothing. 132 is
-// the SIGFPE of an integer division by zero (`integer_division_by_zero_traps`
-// pins that leaf independently). The divisor is `hits - 7`, computed inside the
-// provider's OWN handler over its OWN state. It is zero — and the program
-// therefore dies at exactly this point — if and only if:
+// WHAT `runs: 0` PROVES, and why a clean compile would prove nothing. `probe`
+// reads slot `hits - 7` of a one-slot list, computed inside the provider's OWN
+// handler over its OWN state. The read lands on slot 0, and the program then
+// halts cleanly, if and only if:
 //
 //   * `Tally::bump(3)` reached a live registered `Counter` instance (otherwise
 //     `Supervisor::must_base` raises `Registry::Gone` and the exit code is the
@@ -38,10 +37,12 @@ const deps: List<String> = [];
 //     whole claim of a stateful provider;
 //   * `Tally::probe(7)` reached that same instance a third time and read 7.
 //
-// If any of those were wrong the divisor is non-zero, the division succeeds,
-// `Tally::halt()` stops the provider, and the program exits **0**. So the two
-// outcomes are 132 (correct) and 0 (any mis-dispatch) — both terminating, which
-// is why the cell cannot hang the gate in either direction.
+// If any of those were wrong the read is past the list and raises, exit 101.
+// So the two outcomes are 0 (correct) and 101 (any mis-dispatch), both
+// terminating, which is why the cell cannot hang the gate in either
+// direction. (Until V5 the witness was a division by zero dying on the
+// machine trap, exit 132; a zero divisor now raises, which would make the
+// correct path and a crash one exit code.)
 //
 // WHY `halt` EXISTS: program exit is the registry emptying (§3a), and a
 // registered provider drives its own tick forever. Ruling #39 names the shape —
@@ -98,9 +99,11 @@ actor Counter provides Tally {
     hits
   }
 
+  // Reads slot `hits - expected` of a one-slot list: slot 0 when the state
+  // is right, a raise otherwise.
   fn probe(expected: Int) -> Int {
-    let d = 1 / (hits - expected);
-    d
+    let witness: List<Int, 1> = [0];
+    witness[hits - expected]
   }
 
   fn halt() -> Unit {
@@ -126,4 +129,4 @@ actor Main {
 
 # capability
 
-runs: 132
+runs: 0

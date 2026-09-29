@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: an `Int` sum whose exact answer, 2^63, is past the word, computed at
+//       run time.
+//
+// Law:     Law 4 and V5, "integers have one semantics": an integer operation
+//          answers a value of its type or refuses. The lowering tests the
+//          operands before the machine `iadd` (ck_lower's `call_guard`,
+//          `sadd_overflow`) and a refusal raises `IntegerBound::Overflow`
+//          through `Bounds::overflowed`, the `IndexBound` shape. Untrapped, the
+//          raise exits 101. The same sum written with literals is refused at
+//          compile time (`a_known_sum_past_the_signed_word_refuses`, E0764).
+// Position: a parameter, so no fold reaches the operands; the caller reads
+//          the answer.
+//
+// Discriminates: a wrapping `iadd` answers -2^63 and the program runs to 7.
+
+mod Main
+
+fn next(a: Int) -> Int = a + 1
+
+fn main() -> Int {
+  let r = next(9223372036854775807);
+  match r < 0 { true -> 7, false -> 42 }
+}
+
+# capability
+
+runs: 101

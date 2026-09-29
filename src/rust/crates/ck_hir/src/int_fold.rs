@@ -18,8 +18,8 @@
 //!   ([`IntRefusal::Overflow`]): `i64::MAX + 1`, `0 - 1` at `u8`,
 //!   `i64::MIN / -1`. A negation is `0 - a`, so `-i64::MIN` and `-1` at `u8`
 //!   refuse by the same rule.
-//! - A shift is a **bit** operation, not a multiplication (owner ruling V5,
-//!   read off `Floor.ck`): `ishl` takes the full integer set sign-blind, beside
+//! - A shift is a **bit** operation, not a multiplication (ruling R20, which
+//!   V5 derived from `Floor.ck`): `ishl` takes the full integer set sign-blind, beside
 //!   `band`/`bor`, where a multiply-by-2^n would need the signed/unsigned split
 //!   the floor gives `sdiv`/`udiv`. Its answer is the operand's bit pattern
 //!   moved `n` places, the bits past the top gone by definition, as the right
@@ -27,6 +27,12 @@
 //!   no shift of a `size`-bit pattern ([`IntRefusal::ShiftPastWidth`]): the
 //!   machine masks `n` to its low bits, so `1 << 64` would answer `1`.
 //! - Division and remainder by zero refuse ([`IntRefusal::DivideByZero`]).
+//! - A conversion (`x::u8`, `Floor::ireduce`) carries a VALUE into another
+//!   type, and refuses a value that type does not hold ([`convert`]): 300 is
+//!   no byte, and -1 is no `u64`.
+//!
+//! [`IntOp::refusals`] says which of these an operation can meet; the
+//! run-time guard tests exactly those.
 //!
 //! **Held words.** Every evaluator carries a scalar as one `i64` word. A signed
 //! value is held as itself and an unsigned one as its bit pattern, so a `u64`
@@ -47,6 +53,11 @@ pub enum IntOp {
     Sub,
     /// `a * b`.
     Mul,
+    /// `a * b` modulo `2^size`, the residue read back at the repr: always an
+    /// answer (ruling R23). Named apart from [`Self::Mul`] because it is a
+    /// different operation: FNV-1a multiplies in the ring of 64-bit words, and
+    /// `*` means the integer product.
+    MulMod,
     /// `a / b`, truncated toward zero.
     Div,
     /// `a % b`, with the sign of `a`.
@@ -59,6 +70,23 @@ pub enum IntOp {
 }
 
 impl IntOp {
+    /// The refusals this operation can meet at a repr of signedness `signed`,
+    /// in the order the run-time guard tests them. The ONE answer to "which
+    /// operations can refuse": the fold meets exactly these, the lowering
+    /// guards exactly these, and a leaf with none is not guarded.
+    #[must_use]
+    pub const fn refusals(self, signed: bool) -> &'static [IntRefusal] {
+        match self {
+            Self::Add | Self::Sub | Self::Mul => &[IntRefusal::Overflow],
+            // `MIN / -1` is 2^63 at `i64`; an unsigned quotient always fits.
+            Self::Div if signed => &[IntRefusal::DivideByZero, IntRefusal::Overflow],
+            // `MIN % -1` is 0, a remainder always fits.
+            Self::Div | Self::Rem => &[IntRefusal::DivideByZero],
+            Self::Shl | Self::Shr => &[IntRefusal::ShiftPastWidth],
+            Self::MulMod => &[],
+        }
+    }
+
     /// The operation a floor opcode performs, and how many operands it reads.
     /// `None` for every opcode whose answer cannot leave its type (a
     /// comparison, a bitwise op, a conversion) or that is not integer
@@ -70,6 +98,7 @@ impl IntOp {
             "isub" => (Self::Sub, Arity::Binary),
             "ineg" => (Self::Sub, Arity::Negation),
             "imul" => (Self::Mul, Arity::Binary),
+            "imul_mod" => (Self::MulMod, Arity::Binary),
             "sdiv" | "udiv" => (Self::Div, Arity::Binary),
             "srem" | "urem" => (Self::Rem, Arity::Binary),
             "ishl" => (Self::Shl, Arity::Binary),
@@ -202,6 +231,9 @@ pub fn exact_int(op: IntOp, repr: LeafRepr, a: i64, b: i64) -> Result<i128, IntR
         IntOp::Add => x + y,
         IntOp::Sub => x - y,
         IntOp::Mul => x.checked_mul(y).ok_or(IntRefusal::Overflow)?,
+        // The low `size` bits of the product are the residue; the word product
+        // keeps all 64 of them.
+        IntOp::MulMod => repr.read(a.wrapping_mul(b)),
         IntOp::Div => x / y,
         IntOp::Rem => x % y,
         IntOp::Shl | IntOp::Shr => shift(op, repr, a, y)?,
@@ -215,6 +247,25 @@ pub fn exact_int(op: IntOp, repr: LeafRepr, a: i64, b: i64) -> Result<i128, IntR
 /// The [`IntRefusal`] when the operation has no answer at `repr`.
 pub fn fold_int(op: IntOp, repr: LeafRepr, a: i64, b: i64) -> Result<i64, IntRefusal> {
     repr.hold(exact_int(op, repr, a, b)?)
+}
+
+/// Whether a floor opcode is a width conversion (`ireduce`, `sextend`,
+/// `uextend`): a value carried from one integer type into another, folded by
+/// [`convert`].
+#[must_use]
+pub fn is_conversion(opcode: &str) -> bool {
+    matches!(opcode, "ireduce" | "sextend" | "uextend")
+}
+
+/// The held word `held` of type `from`, carried into type `to`: the same
+/// value, or [`IntRefusal::Overflow`] when `to` does not hold it. `300` at
+/// `i64` into `u8` refuses; `-1` at `i8` into `u64` refuses; `255` at `u8`
+/// into `i64` is `255`.
+///
+/// # Errors
+/// [`IntRefusal::Overflow`] for a value outside `to`'s range.
+pub fn convert(from: LeafRepr, to: LeafRepr, held: i64) -> Result<i64, IntRefusal> {
+    to.hold(from.read(held))
 }
 
 /// `-a` at `repr`: `0 - a`, so it refuses exactly where the subtraction does.
@@ -339,6 +390,18 @@ mod tests {
             Ok(i128::from(i64::MAX) + 1)
         );
         assert_eq!(exact_int(IntOp::Sub, U8, 0, 1), Ok(-1));
+    }
+
+    #[test]
+    fn a_modular_product_is_the_residue_at_the_repr() {
+        let fnv_prime = 1_099_511_628_211;
+        let basis = 1_469_598_103_934_665_603;
+        assert_eq!(
+            fold_int(IntOp::MulMod, U64, basis, fnv_prime),
+            Ok(basis.wrapping_mul(fnv_prime))
+        );
+        assert_eq!(fold_int(IntOp::MulMod, U8, 16, 17), Ok(16));
+        assert_eq!(fold_int(IntOp::MulMod, I8, 64, 2), Ok(-128));
     }
 
     #[test]

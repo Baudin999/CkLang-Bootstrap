@@ -205,7 +205,37 @@ fn emit_terminator(
         Terminator::Return(operand) => {
             emit_return(fb, module, inputs, locals, (*operand, data.span), mode)?;
         }
+        Terminator::Propagate => emit_propagate(fb, module, inputs)?,
     }
+    Ok(())
+}
+
+/// Fall off the frame with a raise pending ([`Terminator::Propagate`]): a zero
+/// in every return slot the signature declares, which nobody reads because the
+/// caller checks the raise cell first. An entry wrapper checks the cell here
+/// too, so the pending raise is reported at its boundary as on any return.
+fn emit_propagate(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+) -> Result<(), CodegenError> {
+    raise::emit_crash_check(fb, module, inputs.pointer, inputs.crash)?;
+    let slots: Vec<types::Type> = fb
+        .func
+        .signature
+        .returns
+        .iter()
+        .map(|p| p.value_type)
+        .collect();
+    let zeros: Vec<Value> = slots
+        .into_iter()
+        .map(|ty| match ty {
+            types::F32 => fb.ins().f32const(0.0),
+            types::F64 => fb.ins().f64const(0.0),
+            int => fb.ins().iconst(int, 0),
+        })
+        .collect();
+    fb.ins().return_(&zeros);
     Ok(())
 }
 

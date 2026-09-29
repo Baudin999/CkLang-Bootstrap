@@ -47,13 +47,20 @@ record  Region     { offset: usize, size: usize }
 newtype Address     = usize
 newtype TickHandle = usize
 
-// ── Integer arithmetic — signedness-agnostic, full int set (negate too) ──
+// ── Integer arithmetic — signedness-agnostic, full int set (negate too). An
+// answer past the type raises `IntegerBound::Overflow` (V5, Bounds.ck): the
+// lowering tests the operands before the one instruction. `imul_mod` is the
+// product modulo 2^size, a different operation with its own name, never
+// refused: the one instruction alone (FNV-1a multiplies in that ring). ──
 fn iadd<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
 fn isub<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
 fn imul<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
+fn imul_mod<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
 fn ineg<T>(a: T) -> T       where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
 
-// ── Integer divide & remainder — signed/unsigned split ──
+// ── Integer divide & remainder — signed/unsigned split. A zero divisor raises
+// `IntegerBound::DivideByZero` (V5, Bounds.ck); the signed `MIN / -1` raises
+// `Overflow`. ──
 fn sdiv<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64
 fn udiv<T>(a: T, b: T) -> T where T is u8 or byte or u16 or u32 or u64
 fn srem<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64
@@ -73,7 +80,9 @@ fn ule<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char
 fn ugt<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit
 fn uge<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit
 
-// ── Bitwise & shifts — sign-blind incl. bit; right-shift is the split ──
+// ── Bitwise & shifts — sign-blind incl. bit; right-shift is the split. A shift
+// moves the bit pattern; an amount outside `0..size` raises
+// `IntegerBound::ShiftPastWidth` (V5, Bounds.ck). ──
 fn band<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit
 fn bor<T>(a: T, b: T)  -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit
 fn bxor<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit
@@ -82,7 +91,8 @@ fn ishl<T>(a: T, n: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or 
 fn sshr<T>(a: T, n: T) -> T where T is i8 or i16 or i32 or i64
 fn ushr<T>(a: T, n: T) -> T where T is u8 or byte or u16 or u32 or u64 or bit
 
-// ── Width coercion ──
+// ── Width coercion. A value the target does not hold raises
+// `IntegerBound::Overflow` (V5, Bounds.ck). ──
 fn ireduce<From, To>(x: From) -> To where From is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 and To is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
 fn sextend<From, To>(x: From) -> To where From is i8 or i16 or i32 or i64 and To is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
 fn uextend<From, To>(x: From) -> To where From is u8 or byte or u16 or u32 or u64 and To is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64

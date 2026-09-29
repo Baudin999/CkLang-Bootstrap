@@ -283,7 +283,7 @@ impl Lowering<'_> {
             .builder
             .type_of(raw)
             .and_then(|t| self.leaf_repr_of_ty(t));
-        Ok(self.coerce(raw, from, to, span))
+        self.coerce(raw, from, to, span)
     }
 
     /// Bind `value_id` to a fresh synthetic backing local (SSA: each rebind gets

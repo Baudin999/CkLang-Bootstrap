@@ -183,8 +183,15 @@ impl Lowering<'_> {
         span: Span,
         frame: Option<Span>,
     ) -> Result<(), LowerError> {
-        let steps: Vec<PropStep> = self
-            .scopes
+        self.propagations += 1;
+        // Inside a defer body the walk covers the scopes the body opened and
+        // then leaves the body at its exit: the teardown that runs the defer
+        // carries the raise from there.
+        let (exit, depth) = match self.defer_exits.last() {
+            Some(&(exit, depth)) => (Some(exit), depth),
+            None => (None, 0),
+        };
+        let steps: Vec<PropStep> = self.scopes[depth..]
             .iter()
             .rev()
             .flat_map(|scope| scope.events.iter().rev())
@@ -198,7 +205,7 @@ impl Lowering<'_> {
             .collect();
         for step in steps {
             match step {
-                PropStep::Defer(e, dspan) => self.emit_defer_expr(e, dspan)?,
+                PropStep::Defer(e, dspan) => self.emit_defer_expr(e, dspan, true)?,
                 PropStep::Trap { entry, tags: None } => {
                     let cur = self.current;
                     self.builder.terminate(
@@ -216,10 +223,20 @@ impl Lowering<'_> {
                 } => self.emit_trap_tests(entry, &tags, span),
             }
         }
+        if let Some(block) = exit {
+            let cur = self.current;
+            self.builder.terminate(
+                cur,
+                Terminator::Jump {
+                    block,
+                    args: vec![],
+                },
+            );
+            return Ok(());
+        }
         self.trail_append(frame, span);
-        let term = self.dummy_return(span);
         let cur = self.current;
-        self.builder.terminate(cur, term);
+        self.builder.terminate(cur, Terminator::Propagate);
         Ok(())
     }
 
@@ -394,81 +411,6 @@ impl Lowering<'_> {
             },
             span,
         )
-    }
-
-    /// Emit one registered defer's expression for effect. A defer whose root
-    /// is a may-raise call is sanctioned without a post-check: a raise
-    /// escaping a defer mid-teardown overwrites the cell ("last raise wins")
-    /// and the already-running propagation carries it outward.
-    ///
-    /// The body is lowered in **statement position** — `defer { … }` is run
-    /// for its effects and its value, if any, is discarded — so a tail-less
-    /// block body (`defer { store(…); }`, the common shape) is the valueless
-    /// form [`Self::lower_optional_value`] already reports as `None`, not an
-    /// honest [`ExprKind::Unsupported`](crate::floor_ir::ExprKind::Unsupported).
-    pub(super) fn emit_defer_expr(&mut self, e: HirExprId, span: Span) -> Result<(), LowerError> {
-        if self.is_may_raise_call(e) {
-            self.checked_call_ok = Some(e);
-        }
-        if let Some(id) = self.lower_optional_value(e)? {
-            self.push_stmt(StmtKind::Expr(id), span);
-        }
-        Ok(())
-    }
-
-    /// The dummy return a propagating frame falls off with: shaped by the
-    /// body's checked type so every entry wrapper's `ReturnMode` accepts it
-    /// (the value is never read — the caller checks the cell first).
-    pub(super) fn dummy_return(&mut self, span: Span) -> Terminator {
-        let body_ty = self.body_ty.clone();
-        // A **flat-descriptor**-returning body (a `String`, a `List`, any POD
-        // `newtype`) needs a dummy of the declaration's own word count — one
-        // `Int` 0 would leave the remaining return slots unfilled. Shape-keyed
-        // on the declared representation, never a well-known id.
-        let flat_dummy = body_ty
-            .clone()
-            .and_then(|ty| crate::layout::value_repr_of_ty(&self.builder, &ty))
-            .and_then(|repr| match repr {
-                crate::layout::ValueRepr::Flat(layout) => Some(layout),
-                _ => None,
-            });
-        // A FRAME-returning body — a RECORD (the §2a `Actor::start` →
-        // `ActorRef`, whose register call is may-raise) or an `or`-union's
-        // tagged frame (UN1): the dummy is a fresh frame of that layout, so the
-        // flattened-words return path emits word-shaped slots that are never
-        // read — an `Int` 0 would break the return ABI (and over-write a
-        // narrower frame).
-        let record_dummy = body_ty
-            .clone()
-            .filter(|_| flat_dummy.is_none())
-            .and_then(|ty| {
-                self.record_layout_of_ty(&ty)
-                    .or_else(|| self.union_frame_of_ty(&ty))
-                    .map(|l| (ty, l.size))
-            });
-        match body_ty {
-            Some(Ty::Unit) | None => Terminator::Return(None),
-            Some(ty) => {
-                if let Some(layout) = flat_dummy {
-                    let mut words = Vec::with_capacity(layout.fields.len());
-                    for _ in 0..layout.fields.len() {
-                        words.push(self.int_const(0, span));
-                    }
-                    let value = self
-                        .builder
-                        .alloc(ExprKind::FlatValue { layout, words }, span);
-                    self.builder.record_type(value, ty);
-                    return Terminator::Return(Some(value));
-                }
-                if let Some((ty, size)) = record_dummy {
-                    let frame = self.builder.alloc(ExprKind::FrameAlloc { size }, span);
-                    self.builder.record_type(frame, ty);
-                    return Terminator::Return(Some(frame));
-                }
-                let zero = self.int_const(0, span);
-                Terminator::Return(Some(zero))
-            }
-        }
     }
 
     /// A fresh `Const(Int(v))` node.

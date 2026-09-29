@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `1 << -1` at run time: a shift amount below zero.
+//
+// Law:     V5, ruling R22: a shift amount outside `0..size` has no answer. The
+//          guard reads the amount unsigned, so -1 is past the width too
+//          rather than a shift the other way.
+// Position: the amount is a parameter, `0 - 1` at the call.
+//
+// Exit 42 comes only from the `ShiftPastWidth` arm. The machine masks -1 to
+// 63 and answers the sign bit, which would run on to 7.
+
+mod Main
+
+fn shl(a: Int, n: Int) -> Int = a << n
+
+fn main() -> Int {
+  trap(e: IntegerBound) {
+    match e {
+      IntegerBound::Overflow -> 9,
+      IntegerBound::ShiftPastWidth -> 42,
+      IntegerBound::DivideByZero -> 8
+    }
+  }
+  let r = shl(1, 0 - 1);
+  7
+}
+
+# capability
+
+runs: 42

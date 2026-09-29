@@ -115,31 +115,40 @@ crash. The standard library's own hints are written this way throughout:
 >
 > `"this division is not exact, and Calculator will not truncate it: write a division that divides, or restate the program in whole numbers"`
 
-### The three sanctioned positions
+### A call that may raise is checked where it stands
 
-A call that may raise is lawful in exactly three slots, because each is a place
-the compiler can put the post-call tag check:
+*(DELIVERED — fixture `docs/examples/provider_raise_stops_the_caller`, cells
+`a_may_raise_operation_as_an_operand_is_checked`,
+`ring_dequeue_in_a_match_arm`, `two_raising_operands_run_in_source_order` and
+`an_overflow_inside_a_defer_ends_the_defer`.)* After a call that may raise, the
+compiler checks the raise cell's tag before the next operand, statement or
+tail of the same body runs. One mechanism covers every position: a statement,
+a `let` initializer, a block tail, an operand and a `defer` body. The call's
+value is bound first, the tag is checked, and the expression reads the
+binding. Operands run in source order, so a raise in the left operand of `+`
+stops the right one. A raise inside a `defer` ends that defer body and walks
+outward from the defer's place:
 
-1. a **statement**,
-2. a **`let` initializer**,
-3. a **block tail**.
+```ck
+fn main() -> Int effect Guard {
+   trap(e: Refused) {
+      42
+   }
+   let xs: List<Int, 2> = [1, 2];
+   xs[Guard::admit(1) + 5]    // admit raises: the sum and the read never run
+}
+```
 
-Any other position is refused at lowering with
-`LowerError::RaiseCallPosition`. This is not an implementation limit dressed up
-as a rule — it is what makes the error-return transform below possible without a
-second control-flow mechanism.
-
-A call to an effect operation is such a call when the provider its dispatch
-picks may raise: the caller names the effect ([chapter 10](10-effects.md)) and
-cannot tell a provider from a `fn`, so it gets the same check at the same three
-positions and the same refusal anywhere else *(DELIVERED, fixture
-`docs/examples/provider_raise_stops_the_caller`, cells
-`a_provider_raise_at_a_statement_stops_the_next_statement`,
-`a_provider_raise_in_a_let_initializer_stops_the_binding`,
-`a_provider_raise_inside_a_match_arm_stops_the_arm` and
-`a_may_raise_operation_as_an_operand_refuses`)*. Until 2026-09-29 no check
+A fn may raise when its body raises, calls a fn that may, or does something
+the compiler guards with a raise: an integer operation
+([chapter 6](06-operators.md)), a list index, a `while<N>`. A call to an
+effect operation may raise when the provider its dispatch picks may: the
+caller names the effect ([chapter 10](10-effects.md)) and cannot tell a
+provider from a `fn`, so it gets the same check. Until 2026-09-29 no check
 followed a dispatched call, and the statement after a refused `File::read`
-ran.
+ran. Until V5 an operand position was refused (`RaiseCallPosition`); with
+every integer operation able to refuse, that rule would have refused
+`f(x) + 1` in nearly every program.
 
 ### How a raise actually travels
 
@@ -206,7 +215,7 @@ being true, the machine said so.
 |---|---|
 | `0` | the program ran and its entry answered `0` |
 | `101` | an untrapped raise reached the entry boundary |
-| `132` | an integer division by zero trapped at the hardware level |
+| `132` | 128 + SIGILL: the machine's trap instruction, never a CkLang raise (a full timer table, `timer_table_full_traps`) |
 
 ## What a crash prints
 

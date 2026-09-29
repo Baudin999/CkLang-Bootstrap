@@ -9,38 +9,51 @@
   Alloc::os_acquire                                         declared       8  emitted      48  delta     -40
   Alloc::os_release                                         declared      16  emitted      16  delta      +0
   Bounds::exceeded                                          declared       0  emitted       0  delta      +0
+  Bounds::overflowed                                        declared       0  emitted       0  delta      +0
+  Bounds::shifted_past_width                                declared       0  emitted       0  delta      +0
   Bytes::of_str                                             declared      80  emitted      48  delta     +32
   Bytes::str_len                                            declared      80  emitted      16  delta     +64
-  Main::ActorSpawn@Main::spawn                              declared     192  emitted     240  delta     -48
+  Main::ActorSpawn@Main::spawn                              declared     192  emitted     224  delta     -32
   Main::Spawn@Main::spawn                                   declared      16  emitted      16  delta      +0
   Main::ck_region                                           declared       0  emitted      16  delta     -16
   Main::ck_release                                          declared       8  emitted      32  delta     -24
-  Main::ck_settle                                           declared      16  emitted       0  delta     +16
+  Main::ck_settle                                           declared      16  emitted      16  delta      +0
   Main::ck_start                                            declared      24  emitted      16  delta      +8
   Main::ck_start_at                                         declared      40  emitted      16  delta     +24
-  Main::digit_at                                            declared      72  emitted       0  delta     +72
-  Main::emit_int                                            declared     120  emitted      64  delta     +56
-  Main::emit_seconds                                        declared     144  emitted      64  delta     +80
+  Main::digit_at                                            declared      72  emitted      32  delta     +40
+  Main::emit_int                                            declared     120  emitted      96  delta     +24
+  Main::emit_seconds                                        declared     144  emitted      96  delta     +48
   Main::fill_glyphs                                         declared      16  emitted       0  delta     +16
   Main::fill_powers                                         declared      16  emitted       0  delta     +16
-  Main::put_glyph                                           declared      73  emitted       0  delta     +73
-  Main::run_pass                                            declared      99  emitted      64  delta     +35
-  Main::strike                                              declared     117  emitted      16  delta    +101
+  Main::put_glyph                                           declared      73  emitted      16  delta     +57
+  Main::run_pass                                            declared      99  emitted      96  delta      +3
+  Main::strike                                              declared     117  emitted      64  delta     +53
   Main::want_count                                          declared       8  emitted       0  delta      +8
-  Meta::arena_high_water                                    declared      40  emitted      96  delta     -56
-  Meta::arena_reclaimed                                     declared      32  emitted      80  delta     -48
-  Meta::despawned                                           declared      40  emitted      96  delta     -56
-  Meta::spawned                                             declared      40  emitted      96  delta     -56
+  Meta::arena_high_water                                    declared      40  emitted      80  delta     -40
+  Meta::arena_reclaimed                                     declared      32  emitted      64  delta     -32
+  Meta::despawned                                           declared      40  emitted      80  delta     -40
+  Meta::spawned                                             declared      40  emitted      80  delta     -40
   Meta::spawned_root                                        declared      24  emitted      64  delta     -40
+  Prelude::Add@i64::add                                     declared      16  emitted       0  delta     +16
+  Prelude::Equals@i64::equals                               declared      16  emitted       0  delta     +16
+  Prelude::Equals@u64::equals                               declared      16  emitted       0  delta     +16
+  Prelude::Equals@u8::equals                                declared       2  emitted       0  delta      +2
+  Prelude::Mul@i64::mul                                     declared      16  emitted       0  delta     +16
+  Prelude::Neg@i64::neg                                     declared       8  emitted       0  delta      +8
+  Prelude::Ord@i64::ge                                      declared      16  emitted       0  delta     +16
+  Prelude::Ord@i64::gt                                      declared      16  emitted       0  delta     +16
+  Prelude::Ord@i64::le                                      declared      16  emitted       0  delta     +16
+  Prelude::Ord@i64::lt                                      declared      16  emitted       0  delta     +16
+  Prelude::Sub@i64::sub                                     declared      16  emitted       0  delta     +16
   Prelude::sizeof<Main>                                     declared       0  emitted       0  delta      +0
   Prelude::sizeof<Supervisor>                               declared       0  emitted       0  delta      +0
   Supervisor::Actor@Supervisor::start                       declared       8  emitted      16  delta      -8
   Supervisor::ActorSpawn@Supervisor::spawn                  declared     560  emitted       0  delta    +560
   Supervisor::ck_region                                     declared       0  emitted      16  delta     -16
   Supervisor::ck_release                                    declared       8  emitted      32  delta     -24
-  Supervisor::ck_settle                                     declared      16  emitted       0  delta     +16
+  Supervisor::ck_settle                                     declared      16  emitted      16  delta      +0
   Supervisor::ck_start                                      declared      24  emitted      16  delta      +8
   Supervisor::ck_start_at                                   declared     576  emitted      16  delta    +560
   Time::now                                                 declared      40  emitted      64  delta     -24
 #
-# functions 36  declared 2553 B  emitted 1264 B  short 13  worst -56 B
+# functions 49  declared 2707 B  emitted 1408 B  short 13  worst -40 B

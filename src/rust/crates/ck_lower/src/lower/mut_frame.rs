@@ -111,7 +111,7 @@ impl Lowering<'_> {
             .builder
             .type_of(raw)
             .and_then(|t| self.leaf_repr_of_ty(t));
-        let stored = self.coerce(raw, from, Some(place.ty.clone()), span);
+        let stored = self.coerce(raw, from, Some(place.ty.clone()), span)?;
         self.push_store(place.base, place.offset, stored, span);
         Ok(())
     }

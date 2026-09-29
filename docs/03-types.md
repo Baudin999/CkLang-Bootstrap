@@ -73,7 +73,7 @@ fn one() -> Int = 1
 let f = (one())::f64;     // E0702: Int into f64 is a Convert, not a `::`
 let g = 7::f64;           // E0702
 let t = (true)::Int;      // E0702: truth is a class of its own
-let b = (one())::u8;      // fine: one class, narrowed at run time
+let b = (one())::u8;      // fine: one class; 1 fits, checked at run time
 ```
 
 Until 2026-09-29 the first line compiled and `f` was an `Int` under a float's
@@ -206,8 +206,14 @@ let lowest: i8 = -128;    // fits, and reads back -128
 ```
 
 A `let` local is not in that set, whatever its initializer, and neither is a
-call result: narrowing one of those is a runtime operation, and this rule does
-not reach it.
+call result, so this rule does not reach them. *(DELIVERED — cells
+`a_run_time_narrowing_past_the_byte_raises`,
+`a_run_time_narrowing_inside_the_byte_carries_the_value` and
+`a_negative_word_into_an_unsigned_word_raises`.)* The running binary checks
+them instead: a conversion carries a value its target holds, and a value it
+does not hold raises `IntegerBound::Overflow`, so `(n)::u8` with `n` 300
+raises where the machine would keep the low byte, 44, and `(n)::u64` with `n`
+-1 raises where the same bits would read as 2^64 - 1.
 
 *(DELIVERED — fixtures `docs/examples/known_arithmetic_must_fit` and
 `docs/examples/known_arithmetic_fits_or_runs`.)* An operator over known values
@@ -225,8 +231,9 @@ let cast = (LIMIT)::u8 + 10::u8;      // E0764 with LIMIT = 250: the `::` of a
 
 Before this rule the first two compiled, and the machine add wrapped them to
 -2^63 and 44. An operand the compiler does not know, a parameter or a call
-result, keeps the machine operation: `fn add(a: u8, b: u8) -> u8 = a + b`
-called with 200 and 100 answers 44 at run time.
+result, is checked at run time instead: `fn add(a: u8, b: u8) -> u8 = a + b`
+called with 200 and 100 raises `IntegerBound::Overflow`, exit 101 untrapped
+([chapter 6](06-operators.md)).
 
 ### A list converts element by element, and only as a literal
 

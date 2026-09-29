@@ -13,7 +13,9 @@
 //!   call to a direct, data-last [`ExprKind::Call`] on its coherence-settled
 //!   impl method. When that callee bottoms out at a floor-intrinsic leaf
 //!   (`Floor::iadd`/`fadd`/…), codegen's intrinsic-target table — not this
-//!   pass — folds the call to the single Cranelift op; this pass never
+//!   pass — folds the call to the single Cranelift op, after the integer
+//!   guard this pass puts in front of an operation that can refuse
+//!   (`call_guard`, V5); this pass never
 //!   constructs [`ExprKind::ScalarOp`] from user arithmetic (only
 //!   pass-synthesized vocabulary — loop counters, watermark/tag increments —
 //!   still allocates one directly, see `loop_lower` / `raise_prop` /
@@ -69,7 +71,7 @@ use std::sync::Arc;
 
 use ck_hir::{self as hir, ExprId as HirExprId, LocalId, Symbol};
 use ck_span::Span;
-use ck_types::{Ty, TypeckResults};
+use ck_types::TypeckResults;
 
 use crate::floor_ir::{self, BlockId, ExprId, ExprKind, Stmt, StmtKind};
 use crate::layout::RecordLayout;
@@ -149,13 +151,16 @@ struct Lowering<'a> {
     /// The LC10 scope stack — one frame per lexical block, holding its
     /// registered `defer`s and installed `trap`s (`raise_lower`).
     scopes: Vec<raise_facts::RaiseScope>,
-    /// The one HIR call the enclosing statement/tail hook sanctioned for a
-    /// post-call raise check — `lower_call_expr` rejects a may-raise call
-    /// anywhere else (an operand position has no place to put the check).
-    checked_call_ok: Option<HirExprId>,
-    /// The body root's checked type — shapes the propagation path's dummy
-    /// return so every entry wrapper's `ReturnMode` accepts it.
-    body_ty: Option<Ty>,
+    /// The `defer` bodies being emitted, innermost last: each one's exit
+    /// block and the scope depth its body starts at. A raise inside a defer
+    /// body walks only the scopes above that depth and then leaves the body
+    /// at its exit (`raise_prop::emit_defer_expr`).
+    defer_exits: Vec<(floor_ir::BlockId, usize)>,
+    /// The fn this body is, when the driver knows it ([`TrailFacts::fn_id`]).
+    self_fn: Option<ck_hir::FnId>,
+    /// How many propagation walks this body has emitted: a defer body whose
+    /// lowering moved it can touch the raise cell (`defer_lower`).
+    propagations: u32,
 }
 
 impl Lowering<'_> {
@@ -216,7 +221,7 @@ impl Lowering<'_> {
                 method_span,
                 args,
                 ..
-            } => self.lower_method_call(*receiver, *method_span, args)?,
+            } => return self.lower_method_call(hid, *receiver, *method_span, args),
             // The scalar `match` → decision tree (LC2): the desugaring owns its
             // own blocks and returns the merge-param reference directly.
             hir::ExprKind::Match { scrutinee, arms } => {
@@ -229,11 +234,6 @@ impl Lowering<'_> {
         let id = self.builder.alloc(kind, span);
         self.record_type(id, hid);
         Ok(id)
-    }
-
-    /// Lower every expression in `ids`, in order.
-    pub(super) fn lower_all(&mut self, ids: &[HirExprId]) -> Result<Vec<ExprId>, LowerError> {
-        ids.iter().map(|&a| self.lower_expr(a)).collect()
     }
 }
 
@@ -354,17 +354,7 @@ impl Lowering<'_> {
                 value,
                 mutable,
             } => {
-                // A `let` whose initializer is a sanctioned may-raise call
-                // gets its post-call check after the bind (LC10).
-                let checked = self.is_may_raise_call(*value);
-                if checked {
-                    self.checked_call_ok = Some(*value);
-                }
-                self.lower_let_dispatch(pattern, *value, *mutable, stmt.span)?;
-                if checked {
-                    self.emit_post_call_check(stmt.span)?;
-                }
-                return Ok(());
+                return self.lower_let_dispatch(pattern, *value, *mutable, stmt.span);
             }
             hir::StmtKind::Expr(e) => return self.lower_expr_stmt(*e, stmt.span),
             hir::StmtKind::Defer(e) => {
@@ -406,8 +396,10 @@ impl Lowering<'_> {
 mod alloc_lower;
 mod arena_facts;
 mod bounds_facts;
+mod call_guard;
 mod const_facts;
 mod convert_lower;
+mod defer_lower;
 mod entry;
 mod error;
 mod facts;
@@ -441,13 +433,13 @@ mod synthetic;
 mod union_lower;
 
 pub use arena_facts::ArenaFacts;
-pub use bounds_facts::BoundsFacts;
+pub use bounds_facts::{BoundsFacts, IntegerRaises};
 pub use const_facts::{ConstFacts, read_bool_literal, read_int_literal};
 pub use entry::{lower_body, lower_body_full, lower_body_with};
 pub use error::LowerError;
 pub use facts::{PayloadSlot, VariantFacts, VariantLayout};
 use literals::read_int;
 pub use method_impls::MethodImpls;
-pub use raise_facts::{ErrTypeFacts, ErrValueShape, RaiseFacts, TrailFacts};
+pub use raise_facts::{ErrTypeFacts, ErrValueShape, IntLeaf, RaiseFacts, TrailFacts};
 pub use seats::{PlexField, SeatFacts};
 pub use stamps::GenericStamps;

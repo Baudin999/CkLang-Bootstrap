@@ -344,8 +344,11 @@ impl<'a> ClaimMatcher<'a> {
     /// A refused leaf, named for a diagnostic: "`imul` at `i64` overflows".
     fn describe(&self, refusal: LeafRefusal) -> String {
         let interner = &self.harness.interner;
-        let leaf = interner.resolve(interner.fn_data(refusal.leaf).name);
         let scalar = interner.resolve(interner.type_data(refusal.scalar).name);
+        let Some(leaf) = refusal.leaf else {
+            return format!("a conversion carries a value `{scalar}` does not hold");
+        };
+        let leaf = interner.resolve(interner.fn_data(leaf).name);
         let what = match refusal.why {
             IntRefusal::Overflow => "has no answer that fits",
             IntRefusal::ShiftPastWidth => "shifts past the width of",

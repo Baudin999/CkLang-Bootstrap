@@ -84,7 +84,7 @@ impl Lowering<'_> {
         Ok(match intrinsic {
             Some(from) => {
                 let to = self.types.types.get(&hid).cloned();
-                self.coerce(id, Some(from), to, span)
+                self.coerce(id, Some(from), to, span)?
             }
             None => id,
         })

@@ -1,0 +1,34 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: an `i8` add over two parameters whose exact sum, 200, is past `i8`.
+//
+// Law:     V5, rulings R19 and R22: an operation runs at its own type, every
+//          width alike, and the running binary refuses what the folds refuse.
+//          The guard reads the signed overflow flag of the byte add
+//          (`sadd_overflow` on an `i8` word) and raises
+//          `IntegerBound::Overflow`.
+// Position: an infix operator over two `i8` parameters, trapped in `main`.
+//
+// Exit 42 comes only from the `Overflow` arm. The machine add wraps 200 to
+// -56 at the byte, and the word add answers 200: both would run on to 7.
+
+mod Main
+
+fn add(a: i8, b: i8) -> i8 = a + b
+
+fn main() -> Int {
+  trap(e: IntegerBound) {
+    match e {
+      IntegerBound::Overflow -> 42,
+      IntegerBound::ShiftPastWidth -> 9,
+      IntegerBound::DivideByZero -> 8
+    }
+  }
+  let r = add(100::i8, 100::i8);
+  7
+}
+
+# capability
+
+runs: 42
