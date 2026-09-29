@@ -1,0 +1,26 @@
+// File — the header: the one public type that travels with the effect. The
+// effect is self-specifying and lives in File.ck (the Log.ckh and Console.ckh
+// shape). `FileRefusal` is here because FileSystem.ck raises it and any other
+// provider of `File` must raise the same one, so it belongs to the contract and
+// not to one provider. A type absent from this header is private to `File`
+// (chapter 2, E0302).
+
+mod File
+
+"""
+Whole-file sizes, reads and writes, as an effect. Impl: File.ck, which declares
+`effect File` and its test mock. The production provider is FileSystem.ck.
+
+Operations are ROWLESS, as in every stdlib effect: the capability IS the
+effect. A provider that cannot do what an operation asks raises one of the
+`FileRefusal` cases below. `read` trusts the caller's length and `verify` checks
+it; `ShortRead` is what `read` raises when the file shrank between the two.
+"""
+
+/// <summary>Why a `File` operation refused. Raised by the provider, never
+/// returned.</summary>
+data FileRefusal composes Error {
+  Missing,      // the file will not open for reading
+  Unwritable,   // the file will not open for writing
+  ShortRead,    // fewer bytes arrived than the caller's plex holds
+}
