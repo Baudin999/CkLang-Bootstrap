@@ -2,8 +2,8 @@
 
 mod Project
 
-const name: String = "program_roster_names_an_absent_actor"
-const deps: List<String> = []
+const name: String = "program_roster_names_an_absent_actor";
+const deps: List<String> = [];
 
 # page: /Program.ck
 

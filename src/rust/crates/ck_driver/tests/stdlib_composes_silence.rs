@@ -178,8 +178,9 @@ fn doctor_string_decl(types_ck: &Path) {
 /// Write a project directory: the `project.ck` manifest plus one `Main.ck`.
 fn write_app(dir: &Path, name: &str, main: &str) {
     fs::create_dir_all(dir).unwrap_or_else(|e| panic!("create {}: {e}", dir.display()));
-    let manifest =
-        format!("mod Project\n\nconst name: String = \"{name}\"\nconst deps: List<String> = []\n");
+    let manifest = format!(
+        "mod Project\n\nconst name: String = \"{name}\";\nconst deps: List<String> = [];\n"
+    );
     fs::write(dir.join("project.ck"), manifest).expect("write project.ck");
     fs::write(dir.join("Main.ck"), main).expect("write Main.ck");
 }

@@ -2,8 +2,8 @@
 
 mod Project
 
-const name: String = "program_instance_count_is_zero"
-const deps: List<String> = []
+const name: String = "program_instance_count_is_zero";
+const deps: List<String> = [];
 
 # page: /Program.ck
 

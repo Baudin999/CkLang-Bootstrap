@@ -2,8 +2,8 @@
 
 mod Project
 
-const name: String = "program_empty_roster_declares_no_boot"
-const deps: List<String> = []
+const name: String = "program_empty_roster_declares_no_boot";
+const deps: List<String> = [];
 
 # page: /Program.ck
 

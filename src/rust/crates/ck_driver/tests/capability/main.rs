@@ -297,7 +297,7 @@ impl TempApp {
         }
         if !has_manifest {
             let manifest = format!(
-                "mod Project\n\nconst name: String = \"{stem}\"\nconst deps: List<String> = []\n"
+                "mod Project\n\nconst name: String = \"{stem}\";\nconst deps: List<String> = [];\n"
             );
             fs::write(dir.join("project.ck"), manifest)
                 .map_err(|e| format!("write project.ck: {e}"))?;

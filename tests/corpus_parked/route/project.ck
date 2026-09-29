@@ -1,4 +1,4 @@
 mod Project
 
-const name: String = "route"
-const deps: List<String> = []
+const name: String = "route";
+const deps: List<String> = [];

@@ -78,7 +78,7 @@ materialize() { # $1 = fixture, $2 = app dir
     # manifest is synthesized when the fixture does not supply one.
     if [[ ! -f "$out/project.ck" ]]; then
         stem="$(basename "${src%.cktest}")"
-        printf 'mod Project\n\nconst name: String = "%s"\nconst deps: List<String> = []\n' \
+        printf 'mod Project\n\nconst name: String = "%s";\nconst deps: List<String> = [];\n' \
             "$stem" > "$out/project.ck"
     fi
 }

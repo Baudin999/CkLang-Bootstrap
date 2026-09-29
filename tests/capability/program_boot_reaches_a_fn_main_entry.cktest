@@ -2,8 +2,8 @@
 
 mod Project
 
-const name: String = "program_boot_reaches_a_fn_main_entry"
-const deps: List<String> = []
+const name: String = "program_boot_reaches_a_fn_main_entry";
+const deps: List<String> = [];
 
 # page: /Program.ck
 

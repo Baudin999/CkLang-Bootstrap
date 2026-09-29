@@ -7,9 +7,9 @@
 //!
 //! ```text
 //! mod Project
-//! const name: String = "greeter"
-//! const deps: List<String> = ["../shared"]
-//! const tickInterval: Int = 1000000
+//! const name: String = "greeter";
+//! const deps: List<String> = ["../shared"];
+//! const tickInterval: Int = 1000000;
 //! ```
 //!
 //! Extraction is deliberately shallow: it does not evaluate the file, it reads
@@ -150,8 +150,8 @@ mod tests {
 
     #[test]
     fn reads_name_and_local_path_deps() {
-        let src = "mod Project\n\nconst name: String = \"greeter\"\n\
-                   const deps: List<String> = [\"../shared\", \"src/modules/db\"]\n";
+        let src = "mod Project\n\nconst name: String = \"greeter\";\n\
+                   const deps: List<String> = [\"../shared\", \"src/modules/db\"];\n";
         let m = manifest_of(src);
         assert_eq!(m.name.as_deref(), Some("greeter"));
         let paths: Vec<&str> = m.deps.iter().map(|d| d.path.as_str()).collect();
@@ -160,7 +160,7 @@ mod tests {
 
     #[test]
     fn empty_deps_list_is_no_dependencies() {
-        let src = "mod Project\n\nconst name: String = \"solo\"\nconst deps: List<String> = []\n";
+        let src = "mod Project\n\nconst name: String = \"solo\";\nconst deps: List<String> = [];\n";
         let m = manifest_of(src);
         assert_eq!(m.name.as_deref(), Some("solo"));
         assert!(m.deps.is_empty());
@@ -168,14 +168,14 @@ mod tests {
 
     #[test]
     fn missing_name_constant_yields_none() {
-        let src = "mod Project\n\nconst deps: List<String> = []\n";
+        let src = "mod Project\n\nconst deps: List<String> = [];\n";
         assert_eq!(manifest_of(src).name, None);
     }
 
     #[test]
     fn dependency_span_points_at_the_path_literal() {
         // The E0604 anchor must be the path string, not the whole const.
-        let src = "mod Project\nconst deps: List<String> = [\"../x\"]\n";
+        let src = "mod Project\nconst deps: List<String> = [\"../x\"];\n";
         let m = manifest_of(src);
         let dep = &m.deps[0];
         let lexeme = &src[dep.span.start.to_usize()..dep.span.end.to_usize()];

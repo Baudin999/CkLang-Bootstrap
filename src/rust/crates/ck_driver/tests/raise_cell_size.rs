@@ -179,7 +179,7 @@ fn write_app(prefix: &str, main: &str) -> PathBuf {
     std::fs::create_dir_all(&dir).expect("create the probe's project dir");
     std::fs::write(
         dir.join("project.ck"),
-        "mod Project\n\nconst name: String = \"trailprobe\"\nconst deps: List<String> = []\n",
+        "mod Project\n\nconst name: String = \"trailprobe\";\nconst deps: List<String> = [];\n",
     )
     .expect("write project.ck");
     std::fs::write(dir.join("Main.ck"), main).expect("write Main.ck");

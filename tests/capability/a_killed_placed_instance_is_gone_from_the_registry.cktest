@@ -2,8 +2,8 @@
 
 mod Project
 
-const name: String = "a_killed_placed_instance_is_gone_from_the_registry"
-const deps: List<String> = []
+const name: String = "a_killed_placed_instance_is_gone_from_the_registry";
+const deps: List<String> = [];
 
 # page: /Program.ck
 

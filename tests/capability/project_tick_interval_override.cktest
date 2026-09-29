@@ -2,9 +2,9 @@
 
 mod Project
 
-const name: String = "project_tick_interval_override"
-const deps: List<String> = []
-const tickInterval: Int = 300000
+const name: String = "project_tick_interval_override";
+const deps: List<String> = [];
+const tickInterval: Int = 300000;
 
 # page: /Main.ck
 

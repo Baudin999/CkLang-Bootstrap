@@ -10,8 +10,8 @@
 
 mod Project
 
-const name: String = "reading_files"
-const deps: List<String> = []
+const name: String = "reading_files";
+const deps: List<String> = [];
 
 // ── the two roots ─────────────────────────────────────────────────────────
 //
@@ -40,4 +40,4 @@ record Sizes {
 
 const measured: Sizes = Sizes {
   myfile: 68,
-}
+};

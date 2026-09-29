@@ -2,8 +2,8 @@
 
 mod Project
 
-const name: String = "program_roster_actor_is_also_dynamically_spawned"
-const deps: List<String> = []
+const name: String = "program_roster_actor_is_also_dynamically_spawned";
+const deps: List<String> = [];
 
 # page: /Program.ck
 

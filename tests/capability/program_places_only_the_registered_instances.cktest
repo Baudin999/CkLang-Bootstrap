@@ -2,8 +2,8 @@
 
 mod Project
 
-const name: String = "program_places_only_the_registered_instances"
-const deps: List<String> = []
+const name: String = "program_places_only_the_registered_instances";
+const deps: List<String> = [];
 
 # page: /Program.ck
 

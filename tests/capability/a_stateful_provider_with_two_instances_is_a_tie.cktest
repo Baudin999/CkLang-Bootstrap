@@ -2,8 +2,8 @@
 
 mod Project
 
-const name: String = "a_stateful_provider_with_two_instances_is_a_tie"
-const deps: List<String> = []
+const name: String = "a_stateful_provider_with_two_instances_is_a_tie";
+const deps: List<String> = [];
 
 # page: /Program.ck
 

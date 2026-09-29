@@ -2,8 +2,8 @@
 
 mod Project
 
-const name: String = "a_transient_stateful_provider_cannot_service"
-const deps: List<String> = []
+const name: String = "a_transient_stateful_provider_cannot_service";
+const deps: List<String> = [];
 
 # page: /Program.ck
 

@@ -1,4 +1,4 @@
 mod Project
 
-const name: String = "raise"
-const deps: List<String> = []
+const name: String = "raise";
+const deps: List<String> = [];

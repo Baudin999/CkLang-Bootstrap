@@ -29,7 +29,7 @@ fn project_fs() -> MemFs {
     [
         (
             "/app/project.ck",
-            "mod Project\nconst name: String = \"app\"\nconst deps: List<String> = []\n",
+            "mod Project\nconst name: String = \"app\";\nconst deps: List<String> = [];\n",
         ),
         ("/app/src/Lib.ckh", "mod Lib\nfn helper() -> Int\n"),
         ("/app/src/Lib.ck", "mod Lib\nfn helper() -> Int { 0 }\n"),
@@ -53,7 +53,7 @@ fn project_with_floor_ref() -> MemFs {
     [
         (
             "/app/project.ck",
-            "mod Project\nconst name: String = \"app\"\nconst deps: List<String> = []\n",
+            "mod Project\nconst name: String = \"app\";\nconst deps: List<String> = [];\n",
         ),
         (
             "/app/src/Main.ck",
@@ -61,7 +61,7 @@ fn project_with_floor_ref() -> MemFs {
         ),
         (
             "/std/project.ck",
-            "mod Project\nconst name: String = \"stdlib\"\nconst deps: List<String> = []\n",
+            "mod Project\nconst name: String = \"stdlib\";\nconst deps: List<String> = [];\n",
         ),
         ("/std/Memory.ckh", "mod Memory\nfn page_size() -> Int\n"),
         (

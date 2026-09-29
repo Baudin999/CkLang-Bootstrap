@@ -127,8 +127,8 @@ dependency list:
 ```ck
 mod Project
 
-const name: String = "cklang"
-const deps: List<String> = []
+const name: String = "cklang";
+const deps: List<String> = [];
 ```
 
 Nothing about `project.ck` is special to the compiler; it is an ordinary module

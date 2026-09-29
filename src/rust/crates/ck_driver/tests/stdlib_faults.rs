@@ -118,7 +118,7 @@ fn trivial_app(scratch: &Scratch) -> PathBuf {
     fs::create_dir_all(&dir).expect("create app dir");
     fs::write(
         dir.join("project.ck"),
-        "mod Project\n\nconst name: String = \"stdlib_faults\"\nconst deps: List<String> = []\n",
+        "mod Project\n\nconst name: String = \"stdlib_faults\";\nconst deps: List<String> = [];\n",
     )
     .expect("write manifest");
     fs::write(

@@ -103,7 +103,7 @@ case and the three conditions on the fold. Here the admissible world is the one
 number above the fence that is a choice rather than a measurement:
 
 ```ck
-const MAX_SOURCES: Int = 8
+const MAX_SOURCES: Int = 8;
 ```
 
 Prep refuses a corpus wider than that. `Lex::keep` and `Parse::place` refuse a
@@ -150,7 +150,7 @@ record Extent {              const measured: Extent = Extent {
   binds:  Int,                 binds:  2,
   ops:    Int,                 ops:    4,
   args:   Int,                 args:   3,
-}                            }
+}                            };
 ```
 
 The record's name, the fence, and the by-value comparison are

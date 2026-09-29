@@ -38,7 +38,7 @@ record Sizes {
 
 const measured: Sizes = Sizes {
   myfile: 68,
-}
+};
 ```
 
 The build runs `Setup::measure`, takes the `Sizes` it returns, and writes it
@@ -184,7 +184,7 @@ with. Two unknowns look alike here and only one folds:
 So the honest claim is not that the unknown world is folded away. It is that
 **the project declares an admissible world and refuses everything outside
 it.** A number above the fence is a choice rather than a measurement, and it
-states that boundary, as the calculator's `const MAX_SOURCES: Int = 8` does.
+states that boundary, as the calculator's `const MAX_SOURCES: Int = 8;` does.
 Refusal is the answer for the world outside it, and for the domains in
 [chapter 1](01-laws.md) it is the answer you want: a program that *usually*
 fits is a program that failed.

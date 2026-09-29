@@ -2,8 +2,8 @@
 
 mod Project
 
-const name: String = "a_provider_operation_in_a_test_fn_dispatches"
-const deps: List<String> = []
+const name: String = "a_provider_operation_in_a_test_fn_dispatches";
+const deps: List<String> = [];
 
 # page: /Tally.ck
 

@@ -2,8 +2,8 @@
 
 mod Project
 
-const name: String = "a_stateful_provider_operation_dispatches_from_a_free_fn"
-const deps: List<String> = []
+const name: String = "a_stateful_provider_operation_dispatches_from_a_free_fn";
+const deps: List<String> = [];
 
 # page: /Program.ck
 

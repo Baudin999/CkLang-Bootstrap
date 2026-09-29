@@ -23,7 +23,7 @@ fn module_names(p: &LoadedProject) -> Vec<String> {
 }
 
 fn manifest(name: &str, deps: &str) -> String {
-    format!("mod Project\nconst name: String = \"{name}\"\nconst deps: List<String> = [{deps}]\n")
+    format!("mod Project\nconst name: String = \"{name}\";\nconst deps: List<String> = [{deps}];\n")
 }
 
 /// One page declaring an actor with a receive set — the only shape that
@@ -67,7 +67,7 @@ fn an_absent_tick_interval_is_the_default() {
 #[test]
 fn a_declared_tick_interval_reaches_the_generated_registration() {
     let mut m = manifest("app", "");
-    m.push_str("const tickInterval: Int = 250000\n");
+    m.push_str("const tickInterval: Int = 250000;\n");
     let fs: MemFs = [("/app/project.ck", m), ("/app/Main.ck", TICKER.to_owned())]
         .into_iter()
         .collect();
@@ -83,7 +83,7 @@ fn a_declared_tick_interval_reaches_the_generated_registration() {
 #[test]
 fn a_tick_interval_below_the_floor_is_e0605() {
     for bad in ["0", "50000", "99999"] {
-        let m = format!("{}const tickInterval: Int = {bad}\n", manifest("app", ""));
+        let m = format!("{}const tickInterval: Int = {bad};\n", manifest("app", ""));
         let fs: MemFs = [("/app/project.ck", m), ("/app/Main.ck", TICKER.to_owned())]
             .into_iter()
             .collect();
@@ -97,7 +97,7 @@ fn a_tick_interval_below_the_floor_is_e0605() {
     }
     // The floor itself is legal — the bound is `<`, not `<=`.
     let ok = format!(
-        "{}const tickInterval: Int = {}\n",
+        "{}const tickInterval: Int = {};\n",
         manifest("app", ""),
         crate::MIN_TICK_INTERVAL_NS
     );
@@ -112,7 +112,7 @@ fn a_tick_interval_below_the_floor_is_e0605() {
 #[test]
 fn a_dependencys_tick_interval_does_not_re_time_the_app() {
     let mut dep = manifest("lib", "");
-    dep.push_str("const tickInterval: Int = 7000000\n");
+    dep.push_str("const tickInterval: Int = 7000000;\n");
     let fs: MemFs = [
         ("/app/project.ck", manifest("app", "\"../lib\"")),
         ("/app/Main.ck", TICKER.to_owned()),
