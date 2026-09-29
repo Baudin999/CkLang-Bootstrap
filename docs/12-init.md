@@ -141,7 +141,9 @@ bytes that arrived.
 
 `init` is not shipped. Laws 1 and 5 bound what ships, so `init` may hold a
 `List<T, ?>`, a plex with no compile-time bound: a directory listing, a whole
-corpus. Nothing reachable from `main` may. Code reachable from both is held to
+corpus. Nothing reachable from `main` may, outside the state of a `heap<N>`
+actor, which is a written budget and DESIGNED only
+([chapter 11](11-memory.md#heapn-a-budget-for-what-nothing-can-bound)). Code reachable from both is held to
 `main`'s rules, which is what lets one lexer serve both
 ([chapter 17](17-calculator.md)).
 

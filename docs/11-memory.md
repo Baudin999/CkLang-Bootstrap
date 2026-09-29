@@ -270,4 +270,224 @@ the Laws are for, and it is why they are worth the friction.
 
 ---
 
+## `heap<N>`: a budget for what nothing can bound
+
+> **Status: DESIGNED. NOT IMPLEMENTED.** None of this section compiles. The
+> bootstrap refuses the actor header with `E0103` and the `?` bound with
+> `E0001` (fixture `docs/examples/heap_actor_does_not_parse`, which fails the
+> day either one parses). No cell runs any of it. The one delivered piece is
+> the literal the budget is written in: `DataSize`, `100MiB`
+> *(DELIVERED — cells `datasize_literal_folds_each_binary_prefix`,
+> `datasize_decimal_suffix_does_not_lex`)*.
+
+Everything above this section is the rule. This section is the one exception,
+and the design treats every use of it as a defect the compiler must try to
+remove.
+
+### The design
+
+```ck
+mod Compiler
+
+actor heap<100MiB> Compiler "the number of files and of AST nodes is decided by the input" {
+   let mut nodes:   List<Node, ?>   = [];
+   let mut symbols: List<Symbol, ?> = [];
+
+   fn spawn() -> Unit {}
+
+   fn receive<Source>(m: Source) -> Unit effect Heap {
+      Parse::parse(m, nodes, symbols);
+   }
+}
+```
+
+```ck
+mod Parse
+
+fn parse(src: Source, nodes: List<Node, ?>, symbols: List<Symbol, ?>) -> Unit effect Heap {
+   …
+}
+```
+
+Five parts, each one fixed:
+
+1. **`heap<N>` sits on the actor where `rec<N>` sits on a `fn`**: after the
+   keyword, before the name. `N` is a `DataSize`, so `heap<100MiB>` is
+   104,857,600 bytes and `heap<100>` or `heap<30s>` is a type error.
+2. **The reason string is mandatory and non-empty**, like a `Panic::raise`
+   hint. It says why nothing could bound this state, for whoever reads the
+   budget next.
+3. **`List<T, ?>` lives only in the state of a `heap<N>` actor.** Not in a
+   record field, a `fn` local, a `const`, or the state of an actor without a
+   budget. `?` is the existing spelling for a plex with no compile-time bound
+   ([chapter 12](12-init.md)); no new keyword is added for it.
+4. **`effect Heap` marks every function that grows a `?` plex.** The growth
+   lands in the heap of the actor running the call, so a function carrying
+   `effect Heap` is callable only from a `heap<N>` actor's handlers.
+5. **Growth past `N` raises `OutOfMemory`**, which traps like any other raise
+   ([chapter 8](08-errors.md)). There is no `free` and no collector. The heap
+   is the actor's arena, released whole by `stop`, the same lifetime as its
+   region.
+
+What `ckc sizes` would print for it (designed output, not a run):
+
+```
+actor Compiler                   304 B + heap<104857600>
+  state                          …
+  heap<104857600>                the number of files and of AST nodes is decided by the input
+```
+
+### Why: what it solves
+
+Some programs have state that neither the source nor the build can bound.
+
+- **A compiler.** `init` can measure the byte count of every file. It cannot
+  measure how many AST nodes those bytes produce without parsing them, which
+  means running the compiler at build time and adding a manifest field for
+  every plex it holds: tokens, nodes, symbols, scopes, types, IR. The
+  calculator does this for six plexes ([chapter 17](17-calculator.md)). A real
+  compiler has dozens, and the work grows with each one.
+- **A saturation theorem prover.** Its clause database grows with the search,
+  and its completeness depends on keeping every derived clause.
+
+Both are bounded anyway, because the machine is. A C program has the same
+limit and finds it at run time, through the OOM killer. `heap<N>` makes the
+program write that limit down.
+
+So **Law 1 still holds**: `N` is a number in the source, and `ckc sizes`
+prints a total for the whole program, fixed regions plus budgets. What gives
+way is exactness. `N` is chosen, not computed, and every run that stays under
+it over-covers. That is a Law 4 question, and it is open (below).
+
+It also draws the line between two kinds of program:
+
+| | pure | impure |
+|---|---|---|
+| `effect Heap` reachable from `main` | no | yes |
+| every bound is | computed or measured | at least one is chosen |
+| `ckc sizes` reports | a number | a number, with each budget and its reason |
+
+`init` keeps its own rule ([chapter 12](12-init.md)): it may hold `List<T, ?>`
+with no budget at all, because it is never shipped. In the program, `?` needs a
+`heap<N>` actor to live in. The spelling means one thing in both places, a plex
+with no compile-time bound. What differs is who pays for it: the build, or a
+written budget.
+
+### Compiler rigor: finding what must not be on the heap
+
+There are no warnings in this language, so "the heap is a bad idea" cannot be
+a nag. Each rule below is a refusal, and together they leave `?` only where
+nothing could bound the state.
+
+**Rule 1. A `?` plex whose growth the compiler can count is refused.** A plex
+grows at its append sites. When every append site runs a bounded number of
+times in the actor's life (reached only from `spawn`, and only inside loops
+with known bounds), the compiler adds the counts and has a bound. Declaring
+that plex `?` claims no bound exists, which is false, and Law 4 refuses a
+false claim in either direction. The diagnostic names the bound it found.
+
+What survives Rule 1 is growth driven by a `receive` or a tick. How many
+messages arrive is decided outside the program, so no count exists. That is
+the compiler above: one `Source` message per file.
+
+**Rule 2. `?` outside a `heap<N>` actor's state is refused.** A `fn` local, a
+record field, a `const` and a budget-free actor are each a position with no
+budget behind them. The diagnostic names the actor the plex should move into,
+or says that none exists.
+
+**Rule 3. `effect Heap` is exact.** Effect rows already refuse over-cover
+([chapter 10](10-effects.md#effect-rows)): a function naming `Heap` whose body
+grows no `?` plex is refused, and one that grows a plex without naming it is
+refused. So `effect Heap` marks exactly the functions that grow memory, and
+one search finds all of them.
+
+**Rule 4. A budget with nothing to spend it on is refused.** `heap<N>` on an
+actor with no `?` plex in its state is refused, and so is an empty reason
+string.
+
+**Rule 5. `ckc sizes` reports the reach.** It lists every `heap<N>` actor with
+its budget and reason, and every function reachable from `main` that carries
+`effect Heap`. Everything absent from that list is pure and carries a computed
+number.
+
+### Examples
+
+**Refused by Rule 1: a lexer that thinks it needs a heap.**
+
+```ck
+actor heap<1MiB> Lexer "a token list" {
+   let mut tokens: List<Token, ?> = [];
+
+   fn spawn() -> Unit effect File, Heap {
+      let src = File::read(path, Project::measured.source);
+      Lex::lex(src, tokens);   // one append per iteration of while<src.size>
+   }
+}
+```
+
+The only append runs inside `while<src.size>`, and the loop is reached only
+from `spawn`. So the list holds at most `Project::measured.source` tokens.
+The fix the diagnostic names is `List<Token, Project::measured.source>` in a
+plain actor, with `heap` and `effect Heap` both removed.
+
+**Refused by Rule 2: a heap plex in a function local.**
+
+```ck
+fn collect(src: Source) -> Int effect Heap {
+   let seen: List<Symbol, ?> = [];   // no budget behind this position
+   …
+}
+```
+
+**Accepted: the compiler.** The actor under "The design" above survives every
+rule. Its `?` plexes grow in `receive<Source>`, so the message count drives
+them (Rule 1). They live in a `heap<N>` actor's state (Rule 2).
+`receive<Source>` and `Parse::parse` both grow a `?` plex and both name
+`effect Heap` (Rule 3), and the budget has a reason and state to spend it on
+(Rule 4).
+
+**Accepted: the saturation prover, with the budget as an answer.**
+
+```ck
+data Verdict { Proved, Refuted, Exhausted }
+
+actor heap<8GiB> Prover "saturation keeps every derived clause; completeness needs all of them" {
+   let mut clauses: List<Clause, ?> = [];
+
+   fn spawn() -> Unit {}
+
+   fn receive<Step>(m: Step) -> Unit effect Heap {
+      trap (e: OutOfMemory) {
+         Report::verdict(Verdict::Exhausted);
+         stop();
+      }
+      Saturate::step(clauses);   // one bounded step per message
+   }
+}
+```
+
+Each message is one bounded step, so indefinite search is an actor and never
+an unbounded loop ([chapter 5](05-control.md)). Reaching the budget is not a
+crash. It is the third answer a prover with a stated limit gives, `Exhausted`,
+beside `Proved` and `Refuted`.
+
+### What stays open
+
+1. **Law 4's scope.** A chosen `N` over-covers on every run below it, and Law 4
+   as written refuses over-cover. The design needs an owner ruling that
+   separates a chosen bound from a computed one. The ruling would mark it in
+   the source, as `heap<N>` and `const MAX_SOURCES` already do, and `ckc sizes`
+   would report it as a budget, never as a proof.
+2. **`--mem`.** The gate requires calculated equals measured. That cannot hold
+   for a budget. For a `heap<N>` actor it would check the fixed part for
+   equality and the heap's high-water mark against `N`.
+3. **Reservation.** Either the actor maps all of `N` when it starts, relying
+   on the kernel to commit pages lazily, or the heap grows in chunks, which
+   brings back a run-time allocation path. Not decided.
+4. **Rule 1 needs derived bounds.** The diagnostic can only name
+   `List<Token, Project::measured.source>` once constant expressions work in
+   size positions ([chapter 16](16-gaps.md), "the one defect with six faces").
+
+---
+
 **Next:** [`init`](12-init.md)

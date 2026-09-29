@@ -189,6 +189,16 @@ an earlier parameter are all designed and none are implemented. See
 [chapters 2](02-programs.md), [5](05-control.md), [12](12-init.md) and
 [17](17-calculator.md).
 
+### `heap<N>`, `List<T, ?>` and `effect Heap`
+
+The budgeted exception to Law 1: an actor declares `heap<100MiB>` and a
+reason, its state may hold `List<T, ?>`, and every function that grows such a
+plex names `effect Heap`. None of it parses today, `E0103` on the header and
+`E0001` on the `?` (fixture `heap_actor_does_not_parse`). The design, its five
+refusal rules and its four open questions are in
+[chapter 11](11-memory.md#heapn-a-budget-for-what-nothing-can-bound). The
+first open question is the Law 4 ruling, which the rest waits on.
+
 ### `.ckx` — the grammar cannot compile itself
 
 Six constructs in `Grammar.ckx` are measured unreachable, each pinned by a cell

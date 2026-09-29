@@ -98,7 +98,7 @@ Everything reproduced here was run against the pinned toolchain
 
 **Part IV — The proofs**
 
-11. [Memory](11-memory.md) — Law 1 in practice: `ckc sizes`, frames, regions, `rec<N>`
+11. [Memory](11-memory.md) — Law 1 in practice: `ckc sizes`, frames, regions, `rec<N>`, and the designed `heap<N>` budget
 12. [`init`](12-init.md) — numbers the source cannot know, measured before the program runs and read as consts
 13. [Testing](13-testing.md) — `test fn`, soft asserts, and the capability matrix
 14. [The floor](14-floor.md) — the closed set of machine instructions the language stands on
