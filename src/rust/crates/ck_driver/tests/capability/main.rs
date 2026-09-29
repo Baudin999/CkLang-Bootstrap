@@ -374,24 +374,19 @@ fn broken_cells_only_ratchet_down() {
         broken.len()
     );
 
-    assert!(
-        unmarked.len() <= UNMARKED_CELL_COUNT,
+    // `UNMARKED_CELL_COUNT` is 0 and may only ever be 0 (ledger, 2026-08-19),
+    // so the down-ratchet has nowhere left to go and the check is equality: a
+    // `<=` / `>=` pair against a `usize` zero is one live test and one tautology.
+    assert_eq!(
+        unmarked.len(),
+        UNMARKED_CELL_COUNT,
         "{} cell(s) carry no `// STATUS:` marker, but `UNMARKED_CELL_COUNT` says \
-         {} — a NEW cell landed without one. Every cell added from 2026-08-12 \
-         states whether it WORKS, is BROKEN, is BY DESIGN, or is OPEN; an \
-         unmarked cell is invisible to the fix queue.\n\nUnmarked:\n  - {}",
+         {} — a NEW cell landed without one. Every cell states whether it WORKS, \
+         is BROKEN, is BY DESIGN, or is OPEN; an unmarked cell is invisible to \
+         the fix queue.\n\nUnmarked:\n  - {}",
         unmarked.len(),
         UNMARKED_CELL_COUNT,
         unmarked.join("\n  - ")
-    );
-    assert!(
-        unmarked.len() >= UNMARKED_CELL_COUNT,
-        "only {} cell(s) are unmarked, but `UNMARKED_CELL_COUNT` says {} — \
-         markers were added. LOWER `UNMARKED_CELL_COUNT` to {} in this commit. \
-         The target is 0.",
-        unmarked.len(),
-        UNMARKED_CELL_COUNT,
-        unmarked.len()
     );
 }
 
