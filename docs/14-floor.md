@@ -1,4 +1,4 @@
-# 13. The floor
+# 14. The floor
 
 > **Status: DELIVERED throughout.** Every signature in this chapter is copied
 > from `tests/corpus/stdlib/Floor.ckh`, this repo's oracle floor — which is
@@ -233,7 +233,7 @@ The tiers, and what each owns:
 | `Alloc`, `Arena` | the allocation tier — see below |
 | `Net`, `Tcp`, `Udp`, `Http`, `RouteParser` | the network stack |
 | `String` | the `List<Char>` -> `String` half of the character surface: `from_chars`, UTF-8 through `Show<Char>`, one written-out bound. The view half does not exist ([chapter 3](03-types.md)) |
-| `Grammar.ckx`, `LiteralDSL` | the grammar and the literal DSL ([chapter 14](14-grammar.md)) |
+| `Grammar.ckx`, `LiteralDSL` | the grammar and the literal DSL ([chapter 15](15-grammar.md)) |
 
 Three properties hold across the units this book cites, and each is stated in
 the module that owns it:
@@ -399,4 +399,4 @@ because a 1:1 machine emission has to bottom out in something. Everything above
 it is already CkLang.
 ---
 
-**Next:** [Grammar](14-grammar.md)
+**Next:** [Grammar](15-grammar.md)

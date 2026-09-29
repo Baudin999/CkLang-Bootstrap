@@ -89,7 +89,7 @@ the CkLang repo and is the single source of truth" — false the day it was
 written, and a false claim about where the truth lives is worse than no claim
 (Law 3). The pre-deletion tree is recoverable at `07a49fef^`.
 
-What exists now is **the Book of CkLang** (`docs/README.md` + 16 chapters), and
+What exists now is **the Book of CkLang** (`docs/README.md` + 17 chapters), and
 the condition is that it is a GATED artifact, not prose:
 
 - every DELIVERED claim is a runnable project under `docs/examples/`, paired
@@ -117,7 +117,7 @@ name a sibling-repo file in prose without linking it.
 identical but for `lseek`, which reaches the sibling with the next pin,
 `Types.ck` and `Prelude.ck` are not, `Alloc`/`Arena` exist here
 and are excised there. Where a claim depends on which library is loaded, the
-chapter says which one (`docs/13-floor.md` · "Two standard libraries").
+chapter says which one (`docs/14-floor.md` · "Two standard libraries").
 
 `tests/corpus_pure/` (now `tests/corpus/` there) is the SELF-HOSTED compiler's
 oracle and answers to that repo; the oracles here answer to this one.

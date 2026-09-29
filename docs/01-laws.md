@@ -147,7 +147,7 @@ state its outcome in that vocabulary is not a cell.
 behavior is a directory of claims with no machine behind them, and prose does
 not notice when it stops being true. This book exists on one condition: every
 behavior in it is marked DELIVERED with a citation, or marked DESIGNED and
-listed in [chapter 15](15-gaps.md). A sentence that describes behavior and
+listed in [chapter 16](16-gaps.md). A sentence that describes behavior and
 carries neither mark is a bug in the book.
 
 The same law produced `CkLang:tests/gaps/` — fourteen probes, each the smallest program
@@ -168,7 +168,7 @@ of 128 where the real maximum is 9 is not conservative engineering; it is a
 false claim about the program, and the language treats it as one.
 
 **The worked consequence.** In the calculator example
-([chapter 16](16-calculator.md)), integer division is *exact or refused*:
+([chapter 17](17-calculator.md)), integer division is *exact or refused*:
 
 ```ck
 fn divides(a: Int, b: Int) -> Bool = ((a / b) * b) == a

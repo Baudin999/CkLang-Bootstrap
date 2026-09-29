@@ -1,4 +1,4 @@
-# 14. Grammar
+# 15. Grammar
 
 The grammar is a file: `CkLang:src/cklang/Grammar.ckx`. It is written in CkLang, and
 the parser is intended to be a generic, content-free engine that reads it and
@@ -9,8 +9,8 @@ declares it** — the SOLL, not the IST. It is derived from `Grammar.ckx`.
 
 > **Read this chapter against the rest of the book.** A production here says a
 > form is *grammatical*; whether the bootstrap *delivers* it is what the
-> DELIVERED and DESIGNED marks in chapters 2–13 answer, and
-> [chapter 15](15-gaps.md) is the full ledger. The final section of this
+> DELIVERED and DESIGNED marks in chapters 2–14 answer, and
+> [chapter 16](16-gaps.md) is the full ledger. The final section of this
 > chapter — *Why the grammar file is `.ckx`* — names the six constructs in the
 > file that are measured unreachable today, each pinned by a capability cell.
 
@@ -367,4 +367,4 @@ because the loader cannot see it.
 
 ---
 
-**Next:** [What is not delivered](15-gaps.md)
+**Next:** [What is not delivered](16-gaps.md)

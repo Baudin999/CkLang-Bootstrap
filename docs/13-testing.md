@@ -1,4 +1,4 @@
-# 12. Testing
+# 13. Testing
 
 Law 3 says a behavioral claim exists as a runnable cell or it does not exist. So
 testing is not a library bolted onto the language — the language has a
@@ -281,4 +281,4 @@ sharper than the belief they replaced.
 
 ---
 
-**Next:** [The floor](13-floor.md)
+**Next:** [The floor](14-floor.md)

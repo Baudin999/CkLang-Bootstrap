@@ -44,7 +44,7 @@ effect Assert {
 ```
 
 An effect body holds operation signatures **and** a `test { … }` block — the
-effect's own in-memory mock ([chapter 12](12-testing.md)). The block is
+effect's own in-memory mock ([chapter 13](13-testing.md)). The block is
 mandatory, and an effect declared without one is refused *(DELIVERED — cell
 `effect_declaration_without_a_test_block`)*:
 
@@ -113,7 +113,7 @@ fn emit(…) -> Unit effect Meta, Panic { … }
 ```
 
 `receive` slots carry rows too — the grammar puts the clause in the same place
-([chapter 14](14-grammar.md#actors)).
+([chapter 15](15-grammar.md#actors)).
 
 ### Why rows exist at all
 
@@ -123,9 +123,9 @@ bounds the frames, `while<N>` bounds the iterations, and the effect row bounds
 the *reach* — which effects can be triggered from here, and therefore which
 providers a call site can pull into the program.
 
-That makes the reachability question in the two-root split below a decidable
-walk rather than an audit, and it is why `unspecified` effects can be confined to
-`init` by a check instead of a convention.
+That makes the reachability question behind [`init`](12-init.md) a decidable
+walk rather than an audit: what only `init` may do is confined to it by a
+check instead of a convention.
 
 ---
 
@@ -215,43 +215,10 @@ does the deciding, and it decides by refusing.
 
 ---
 
-## Where this leads: the two-root split — DESIGNED
+## `init`
 
-The instance manifest is one half of a larger idea, and the other half is what
-`init` exists for ([chapter 2](02-programs.md), [chapter 16](16-calculator.md)).
-
-A **prep** program — everything reachable from `init` — may name effects declared
-`unspecified`:
-
-```ck
-effect Dir   unspecified
-effect Arena unspecified
-```
-
-An unspecified effect answers `List<T, ?>`: a plex with **no compile-time
-bound**. That type is the enforcement point, and it is why the rule is a
-reachability check rather than a convention:
-
-```
-reachable from `init`  ──  may name unspecified effects
-reachable from `main`  ──  may not
-reachable from both    ──  may not, and therefore serves both
-```
-
-The four rules a prep program lives under:
-
-1. **It may name unspecified effects** — the only unbounded things in the tree.
-2. **It emits a measurement, never behavior.** It answers one record and the
-   build writes it down; prep cannot write a file at all, so nothing it produces
-   can be linked into anything that flies.
-3. **Nothing it says is believed.** The bounded phase re-checks every number,
-   both directions. That is what makes rule 1 safe: prep is a hint generator,
-   the bounded phase is the proof.
-4. **It carries no claim.** No STEP count, no size claim — it is not the thing
-   that flies. In exchange it may never state a *result*, only a measurement.
-
-Status: the bootstrap implements neither `init` roots nor `unspecified` effects.
-Probes `01`, `02` and `14` in `CkLang:tests/gaps/` carry the pieces it waits on.
+A row also decides what `init` may reach that `main` may not. That split has
+its own chapter: [chapter 12](12-init.md).
 
 ---
 

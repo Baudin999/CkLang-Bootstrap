@@ -63,7 +63,7 @@ existing caller moved. Ratchets: none — `Mem` holds no condemned site, so the 
 table is untouched, and `CELL_COUNT` held at 446. The one pin that moved is
 `tests/frame_pin/ml_tictactoe.pin`, which gained `Mem::read<u8>` and
 `Mem::write<u8>`: **49 B declared between them, 0 B emitted**, which is the
-evidence that this was a re-tiering and not a change. `docs/13-floor.md` went
+evidence that this was a re-tiering and not a change. `docs/14-floor.md` went
 41 units → 42.
 
 ### What
@@ -287,7 +287,7 @@ work below is unchanged and still ~30 minutes once the fold admits the const.
 
 - `Stdio.ckh` / `Stdio.ck`: five signatures, ~10 call sites.
 - Callers: `1::i64` → `Stdio::stdout` in the corpus app, the docs example, and
-  the chapter's code block (`docs/13-floor.md` — the book and its fixture change
+  the chapter's code block (`docs/14-floor.md` — the book and its fixture change
   together, which is what the docs gate is for).
 - Ratchets: none. `CELL_COUNT` +1 if the probe lands as a cell, which it should.
 
@@ -359,7 +359,7 @@ arithmetic, and no condemned site anywhere in the program.
 
 ### Blocked on — three things, and none is this unit's
 
-1. **Const expressions in size positions.** `docs/15-gaps.md` · "the one defect
+1. **Const expressions in size positions.** `docs/16-gaps.md` · "the one defect
    with six faces": a generated or named bound cannot be spelled in a size slot,
    so `List<u8, CAP>` does not exist and every capacity is written twice.
 2. **A typed view over placed storage.** `12-range-view`, E0735. Without it there

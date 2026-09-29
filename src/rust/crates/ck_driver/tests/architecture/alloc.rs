@@ -287,7 +287,7 @@ const CONDEMNED_ALLOC_SITES: &[(&str, usize)] = &[
 /// not an answer). This is the `Concat<String<sa>, String<sb>, String<sa + sb>>`
 /// shape at `tests/corpus/stdlib/Prelude.ck:458`, already pinned in the
 /// `Prelude.ck` row, with a per-character stride in place of a two-operand one.
-/// `docs/13-floor.md` states the same exception, and names both functions.
+/// `docs/14-floor.md` states the same exception, and names both functions.
 ///
 /// The two ways out were measured on 2026-08-20, not argued:
 ///

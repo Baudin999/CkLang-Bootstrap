@@ -1,0 +1,3 @@
+# ch.4 — with mut on a scalar local, counted up by a loop
+check clean
+outcome runs: 5

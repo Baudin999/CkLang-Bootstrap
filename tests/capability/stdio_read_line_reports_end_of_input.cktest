@@ -7,7 +7,7 @@
 // Law:     `String` is structurally non-empty (docs/03-types.md), so a console
 //          reader may not report "the input is over" as `""` — an empty line and
 //          an ended stream would be the same value. `match` over a union is not
-//          delivered either (docs/15-gaps.md, probe 07), so it cannot be an
+//          delivered either (docs/16-gaps.md, probe 07), so it cannot be an
 //          `Option` or a `Result`. What is left is an Int sentinel, and `-1` is
 //          it. This cell is that reasoning made observable.
 // Position: an EMPTY script (`Stdio::script(ctl, 0, 64)`) — zero buffered bytes

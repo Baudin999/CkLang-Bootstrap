@@ -205,11 +205,12 @@ Two words, no symbols: this is the type algebra, and it never borrows `&&` or
   for an existing key at all.
 
 > **DESIGNED:** bounded generic dispatch does not lower today (cell
-> `bounded_generic_dispatch_does_not_lower`), and a size-polymorphic `fn` with a
-> `<n: Size>` parameter reaches `codegen: Unsupported` (cell
-> `const_generic_fn_call`). Traits and impls over concrete types are delivered;
+> `bounded_generic_dispatch_does_not_lower`), and a size-polymorphic `fn` in the
+> bootstrap's `<n: Size>` spelling reaches `codegen: Unsupported` (cell
+> `const_generic_fn_call`); the book spells it without a binder
+> ([chapter 5](05-control.md)). Traits and impls over concrete types are delivered;
 > generic *instantiation* through the backend is the frontier. See
-> [chapter 15](15-gaps.md).
+> [chapter 16](16-gaps.md).
 
 ---
 

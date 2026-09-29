@@ -210,22 +210,65 @@ its run-time twin, the live count.
 > `Sized` still declares `fn size_of(c: T) -> Size`. Q4 already calls it
 > redundant with the field, and whether it stays is open (`Bounded.ck`).
 
-**When you still need a binder.** `size` names one plex's bound. A binder
-names a bound that two positions share:
+**A type may name an earlier parameter.** `size` names one plex's bound. When
+two positions must share a bound, the second reads it off the first:
 
 ```ck
-fn dot<n: Size>(a: List<Int, n>, b: List<Int, n>) -> Int { … }
-fn reverse<n: Size>(xs: List<Int, n>) -> List<Int, n> { … }
+fn reverse(xs: List<Int>) -> List<Int, xs.size>
+fn dot(a: List<Int>, b: List<Int, a.size>) -> Int
 ```
 
-Without `n`, `dot` cannot demand equal lengths and `reverse` cannot return a
-bound. The `: Size` is required. A bare `<n>` declares a type parameter, and
-`List<Int, n>` then refuses with `E0742`.
+`reverse` returns a list with exactly the bound it was given. `dot` refuses, at
+compile time, a `b` whose bound is not `a`'s.
 
-> **DESIGNED:** a binder read in the body, `while<n>`, is `E0301` today
-> (`while_bound_names_a_size_binder`). The body's scope holds the value
-> parameters and not the binders. The call behind it does not stamp either
-> (capability cell `const_generic_fn_call`).
+A bound is a capacity, not a length. `let xs: List<Int, 8> = [1, 2, 3];` has
+bound 8 and `len` 3 (fixture `list_len`), so two lists can share a bound and
+hold different counts. The type cannot say "equal lengths", and `dot` checks
+that where it runs:
+
+```ck
+data Mismatch composes Error { Lengths }
+
+fn dot(a: List<Int>, b: List<Int, a.size>) -> Int effect Panic {
+  if a.len() != b.len() {
+    Panic::raise(Mismatch::Lengths, "dot needs two vectors of one length");
+  }
+  …
+}
+```
+
+**A bound may be an argument.** When no parameter carries the bound, the caller
+passes it, as a parameter of type `Size`:
+
+```ck
+fn read(path: String<64>, bytes: Size) -> List<byte, bytes>
+```
+
+```ck
+let myfile = File::read(path, Project::measured.myfile);
+
+let mut myfile: List<byte, Project::measured.myfile> = [];
+myfile with mut File::read(path, myfile.size);
+```
+
+The call says how many bytes it reads, and nothing is inferred from where the
+result goes. A `Size` argument must fold to a constant: a literal, a `const`,
+or a `.size`. A run-time `Int` there is refused, because it would be a capacity
+learned at run time (Law 1). The compiler stamps one copy of `read` per value,
+as ruling 3 stamps one copy per argument type.
+
+So every bound in a signature comes from a parameter: from its `.size`, or from
+the parameter itself when its type is `Size`. There are no size binders on a
+`fn`. A type declaration keeps its size parameter, because
+`newtype List<T, size: Size>` is where `.size` comes from.
+
+> **DESIGNED:** neither form is delivered. `b: List<Int, a.size>` does not
+> parse, `E0020` (`size_of_an_earlier_param_does_not_parse`). A `Size`
+> parameter in a type is `E0742` (`size_param_in_a_type_refuses`), and the
+> diagnostic still offers the binder the book no longer has. The bootstrap's
+> own spelling is the binder, `fn total<n: Size>(xs: List<Int, n>)`: it checks
+> and stops at `codegen: Unsupported` (cell `const_generic_fn_call`), and a
+> binder read in the body is `E0301` (`while_bound_names_a_size_binder`).
 
 ### `for`
 

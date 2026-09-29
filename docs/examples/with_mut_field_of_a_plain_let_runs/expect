@@ -1,0 +1,2 @@
+# ch.4 — DEFECT: a field of a plain let is written, not refused. FAILS when refused.
+outcome runs: 150

@@ -99,14 +99,15 @@ Everything reproduced here was run against the pinned toolchain
 **Part IV — The proofs**
 
 11. [Memory](11-memory.md) — Law 1 in practice: `ckc sizes`, frames, regions, `rec<N>`
-12. [Testing](12-testing.md) — `test fn`, soft asserts, and the capability matrix
-13. [The floor](13-floor.md) — the closed set of machine instructions the language stands on
+12. [`init`](12-init.md) — numbers the source cannot know, measured before the program runs and read as consts
+13. [Testing](13-testing.md) — `test fn`, soft asserts, and the capability matrix
+14. [The floor](14-floor.md) — the closed set of machine instructions the language stands on
 
 **Part V — Reference**
 
-14. [Grammar](14-grammar.md) — every declaration and statement form
-15. [What is not delivered](15-gaps.md) — the honest ledger: gaps, broken cells, and the one defect with six faces
-16. [Worked example: the calculator](16-calculator.md) — `init` as constant folding over effects: a nondeterministic build phase, six numbers, a deterministic artifact
+15. [Grammar](15-grammar.md) — every declaration and statement form
+16. [What is not delivered](16-gaps.md) — the honest ledger: gaps, broken cells, and the one defect with six faces
+17. [Worked example: the calculator](17-calculator.md) — `init` as constant folding over effects: a nondeterministic build phase, six numbers, a deterministic artifact
 
 ---
 
@@ -123,7 +124,7 @@ against a compiler and an oracle that this repo controls. A green here would
 otherwise be a statement about a checkout nobody in this repo owns.
 
 The cost is stated rather than hidden: **there are two standard libraries**, and
-some chapters' claims depend on which one is loaded. [Chapter 13](13-floor.md)
+some chapters' claims depend on which one is loaded. [Chapter 14](14-floor.md)
 sets out the difference in full, and every chapter that touches it says which
 library it means.
 
@@ -132,7 +133,7 @@ existence. Law 5's corollary — *Rust dies the day `ckc.ck` compiles itself
 against the full oracle* — is the whole roadmap. The bootstrap has no roadmap of
 its own, and work happens there only when the self-hosted compiler needs it.
 
-That is why this book has a chapter 15. A language whose reference manual
+That is why this book has a chapter 16. A language whose reference manual
 describes only what works is a language whose reference manual is a sales
 brochure.
 

@@ -1,10 +1,10 @@
-# 16. Worked example: the calculator
+# 17. Worked example: the calculator
 
 > **Status: DESIGNED.** This project does not compile against the pinned
 > bootstrap — `ckc check` reports 87 errors today, and the breakdown is at the
 > end of this chapter. It is included because it is the clearest statement of
 > what the Laws are *for*, and because every one of those 87 errors traces to a
-> named row in [chapter 15](15-gaps.md).
+> named row in [chapter 16](16-gaps.md).
 
 The calculator is the excuse. The experiment is the split.
 
@@ -22,35 +22,21 @@ The example lives at `CkLang:tests/examples/calculator2/`.
 
 ## The experiment, stated once
 
-`init` is not a phase, and it is not a configuration step. It is **constant
-folding, extended to reach effects** — and the direction it runs in is the whole
-of the idea.
-
-`2 + 3` folds to `5` because the compiler can evaluate it before anything runs.
-*The widest file in this directory* folds to `111` for exactly the same reason,
-once the evaluator is allowed to call `getdents64`. The fence in `project.ck` is
-where that fold's result is written down, and `main` is then compiled against
-`111` precisely as it is compiled against `5`. Neither literal knows where it
-came from, and neither has to.
-
-So the split is one arrow, and it runs one way:
+`init` is constant folding that reaches effects ([chapter 12](12-init.md)).
+Here it folds *the widest file in this directory* to `111`, once the evaluator
+may call `getdents64`, and `main` is compiled against `111` exactly as against
+a literal:
 
 ```
 nondeterministic  ──▶   init   ──▶  six numbers  ──▶   main   ──▶  deterministic
   a directory,                       the fence                      the artifact
-  an arena, unbounded loops                                         that flies
+  an arena, unbounded loops
 ```
 
-Everything else in this chapter is a consequence of that line. The four rules of
-a prep program are what keep the fold honest. The six `at >= n` checks are what
-make it safe to fold with an evaluator nobody proved. The manifest is the fold's
-result, checked in and diffed like any other source.
-
-It is also why the split needs **no new law.** A fold answers a constant, and a
-constant in a size position is Law 1 in its ordinary form — the compiler does not
-learn a new kind of number here, it learns one more way to compute one. The same
-is true of the fence: `init`'s return type is an ordinary record, so the build's
-check is ordinary type equality plus one comparison by value.
+Everything else in this chapter is a consequence of that line. The six
+`at >= n` checks are what make it safe to fold with an evaluator nobody
+proved. The manifest is the fold's result, checked in and diffed like any other
+source.
 
 ---
 
@@ -96,107 +82,34 @@ constant-foldable.
 | determinism | none, and none is claimed | total, and it is the whole purchase |
 | trusted | **no** | it is the proof |
 
-`project.ck` declares both roots, which is what gives `unspecified` a
-*definition* rather than a convention:
+`project.ck` declares both roots:
 
 ```ck
 init Prep::measure
 main Main::answer_the_corpus
 ```
 
-```
-reachable from `init`  ──  may name unspecified effects
-reachable from `main`  ──  may not
-reachable from both    ──  may not, and therefore serves both
-```
-
-A prep program is not "the one you remember to run first." It is **everything
-reachable from `init`**, which makes the rule a check.
-
-### The four rules of a prep program
-
-1. **It may name unspecified effects.** `effect Dir unspecified` and
-   `effect Arena unspecified` — two operations between them, and they are the
-   only unbounded things in the tree. A bounded program that names one, or holds
-   a `?`-bounded plex, is a compile error. That is the whole enforcement.
-2. **It emits a measurement, never behavior.** `init` *answers* an `Extent` and
-   the build writes it down; prep has no way to write a file at all.
-3. **Nothing it says is believed.** The bounded phase re-checks every number it
-   was handed, exactly, both directions. Prep is a hint generator and the bounded
-   phase is the proof, which is what makes rule 1 safe.
-4. **It carries no claim.** No STEP count and no size claim — Laws 1 and 5 do not
-   reach prep, because prep is not the thing that flies. **In exchange it may
-   never state a behavioral result, only a measurement**, which rule 3 then
-   checks.
-
-Rule 4 is a trade and both halves are load-bearing. The exemption is paid for by
-the restriction: an `init` that could state a *result* would be an unproved phase
-making claims, and rule 3 would have nothing left to check it against.
+[Chapter 12](12-init.md) defines `init` on one file. This chapter scales it:
+prep walks a directory and answers six numbers instead of one, and each is
+re-checked by the station that would overrun it ("Nothing prep says is
+believed", below).
 
 ---
 
 ## What is folded, and what is not
 
-The sentence to be careful with is "prep folds an unknown world into numbers."
-It does not, and the difference decides what the artifact is.
-
-There are two unknowns here and only one of them folds:
-
-- **Unknown to the author, known to the build.** The corpus is on disk when prep
-  runs. The fold is total, its answer is a constant, and everything above holds.
-  This is calculator2.
-- **Unknown to the build.** A source someone writes next year. There is no value
-  to fold, so nothing folds. A number measured on the corpus you had and imposed
-  on a world you never saw is a bet, not a fold.
-
-The honest statement is therefore not that the unknown world is folded away. It
-is that **the project declares an admissible world and refuses everything outside
-it.** `project.ck` already says so, above the fence, in the one place a number
-there is a choice rather than a measurement:
+[Chapter 12](12-init.md#what-is-folded-and-what-is-not) states the general
+case and the three conditions on the fold. Here the admissible world is the one
+number above the fence that is a choice rather than a measurement:
 
 ```ck
 const MAX_SOURCES: Int = 8
 ```
 
 Prep refuses a corpus wider than that. `Lex::keep` and `Parse::place` refuse a
-source wider than the fence. Refusal is the answer for the world outside the
-boundary, and for the domains in [chapter 1](01-laws.md) it is the answer you
-want: a program that *usually* fits is a program that failed.
-
-### Three conditions on the fold
-
-Constant folding is sound only when the evaluator is a function of its input.
-That does not stop being true because the evaluator reads a directory. Two of
-the three conditions are unchecked today.
-
-1. **The fold must be a function.** Same corpus, same numbers — order-
-   independent, idempotent, and monotone as the corpus grows. Break this and the
-   *build* is nondeterministic: two people compiling identical sources get two
-   different memory contracts, and "deterministic artifact" is true one level
-   down and false one level up. Maxima are commutative, so this holds today by
-   luck rather than by design.
-2. **The fold must use the right operator for each plex.** A plex that resets
-   between sources folds with `max`. A plex that lives for the whole run — an
-   intern pool, a module table, an error list — folds with `+`. `Extent` is six
-   `Int`s under a single operator and cannot say which of the two a field is, so
-   a fold with the wrong operator answers a well-typed number that is not a
-   bound. No type catches it. The calculator escapes it only because `main` folds
-   one source.
-3. **Refusal must be an acceptable answer.** It already is, by the six checks in
-   "Nothing prep says is believed" below. It is worth stating as a commitment
-   rather than leaving as a consequence.
-
-### What the fold delivers, and what it does not
-
-**Space, completely.** A fixed layout, no allocation, no growth, priced by
-`ckc sizes` before anything runs.
-
-**Time, not yet.** Law 5 wants a STEP count for every fn, receive and program,
-and the manifest is exactly what would make one computable — `while<N>`'s
-per-loop bound is what blocks it ([chapter 15](15-gaps.md), and open item 5 at
-the end of this chapter). Until that closes, "deterministic" in this chapter
-means deterministic *in space*. Law 5 is a peer of Law 1, so the claim does not
-get to ride on the space half alone.
+source wider than the fence. The second condition, one operator per plex, is
+the calculator's live risk: `Extent` is six `Int`s under `max`, and it escapes
+only because `main` folds one source.
 
 ---
 
@@ -240,27 +153,9 @@ record Extent {              const measured: Extent = Extent {
 }                            }
 ```
 
-**The language reserves no name for that record.** `Extent` is this project's
-word — Law 2, because a reserved identifier is a name with a second meaning. So
-the manifest type is not *declared* to be the manifest type; it **is `init`'s
-return type**, which is one fact in one place:
-
-```
-init X::f    requires   f : () -> T   for a record T declared in the manifest
-the fence    holds      one const of that same T
-```
-
-That costs the compiler nothing new — ordinary type equality plus one arity
-constraint on a root. The build runs `init`, gets a `T`, and compares it with the
-fenced `T` **by value**: no serialization schema, no field mapping, and a
-disagreement can name the field that moved.
-
-It also deletes prep's text generator, and with it prep's ability to write files
-at all. An unsafe phase that cannot write is a much smaller thing to trust.
-
-What may be a field of `T` needs no rule of its own: **a record's field cannot
-take its capacity from another field**, so a measured list simply cannot live
-inside it. Ordinary record law, not a carve-out for manifests.
+The record's name, the fence, and the by-value comparison are
+[chapter 12](12-init.md#the-fence)'s; nothing about them is particular to the
+calculator.
 
 ### One field per plex
 
@@ -275,18 +170,7 @@ A shared bound is legitimate only where the identity is definitional. `values`
 and `binds` are one slot per node and always will be, which the type says by
 sharing the pool's `n`. Anywhere else it is a bound that is correct by luck.
 
-### Why a manifest and not a generated side-file
-
-- **Hermetic build.** Ship the manifest with the sources and the receiver builds
-  the same binary with the same bounds. The numbers are an input the build was
-  given, not a report it emitted.
-- **The memory contract is a reviewable file.** For the domains CkLang targets,
-  that is the certification artifact — a budget someone signs, not a log someone
-  greps.
-- **The ratchet is a manifest diff.** A change that raises `nodes` from 9 to 11
-  says so in one line, in the file people already read.
-- **`ckc sizes` and the manifest can be checked against each other.** The
-  manifest claims a cost, `sizes` computes it, disagreement fails the build.
+### Maxima, and exact
 
 These are maxima over the corpus, so one binary compiles any source in it, and
 they are **exact** — prep walked every file, so it has no reason to round up, and
@@ -396,7 +280,7 @@ By code:
 | 3 | `E0013` | unexpected token at top level |
 | 2 | `E0146` | same-precedence chain without parentheses |
 
-Every one traces to a row in [chapter 15](15-gaps.md).
+Every one traces to a row in [chapter 16](16-gaps.md).
 
 > The previous version of this paragraph claimed **49** errors and had drifted. A
 > number in prose is a claim with no machine behind it — which is the failure
@@ -441,7 +325,7 @@ not running.**
    That is the one place the Laws deliberately do not reach, and it is better
    said out loud than discovered.
 5. **Neither does `main`, and that one is not deliberate.** See
-   [chapter 15](15-gaps.md) — the manifest is exactly what would make STEP counts
+   [chapter 16](16-gaps.md) — the manifest is exactly what would make STEP counts
    computable, and what blocks it is `while<N>`'s per-loop bound.
 6. **`sources` is measured but sits outside the compared value.** The build
    compares `init`'s returned `Extent` with the fenced one by value; the corpus

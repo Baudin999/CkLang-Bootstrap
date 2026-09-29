@@ -3,9 +3,10 @@
 ## `let`
 
 ```ck
-let p = Point { x: 40, y: 2 };
-let mut at: Int = 0;
-let base = Floor::mmap((K)::usize);
+record Point { x: Int, y: Int }
+
+let p = Point { x: 40, y: 2 };   // p can never change
+let mut at: Int = 0;             // at can change, but only through `with mut`
 ```
 
 Both `let` and the trailing `;` are mandatory, and that is deliberate: a binding
@@ -31,14 +32,23 @@ the two are written together or not at all.
 `=` binds. It never re-binds. **The language has no `x = y` statement**, no
 `+=`, no `++`, no `--`.
 
-Mutation has exactly one surface: **`with`**.
+Mutation has exactly one surface: **`with`**. It has two forms, and the
+difference is whether the original changes:
 
 ```ck
-w.a with mut w.a + 1;      // in place — requires a `mut` binding
-let v = w with { a: 2 };   // a copy, with one field replaced
-```
+record Account { balance: Int, limit: Int }
 
-Two forms, one word:
+let mut acct = Account { balance: 100, limit: 200 };
+
+// In place: acct itself changes. Needs `let mut`.
+acct.balance with mut acct.balance + 50;
+// acct is now   { balance: 150, limit: 200 }
+
+// A copy: raised is a new value, acct is untouched. Needs no `mut`.
+let raised = acct with { limit: 250 };
+// raised is     { balance: 150, limit: 250 }
+// acct is still { balance: 150, limit: 200 }
+```
 
 | form | meaning |
 |---|---|
@@ -52,95 +62,138 @@ you grep for.
 
 ### `with mut` in practice
 
-*(DELIVERED.)* The target may be a local, a record field, or a list slot:
+*(DELIVERED.)* The target may be a record field, a whole record, a local, or a
+list slot. Each program below runs and returns the value in its last comment.
+
+A record field:
 
 ```ck
-let mut w: W = W { a: 1, b: 40 };
-w.a with mut w.a + 1;
-w.a + w.b                         // 42
-```
+record Account { balance: Int, limit: Int }
 
-```ck
-while<n> at < live {
-   at with mut at + 1;
+fn main() -> Int {
+   let mut acct = Account { balance: 100, limit: 200 };
+   acct.balance with mut acct.balance + 50;
+   acct.balance                                    // 150
 }
 ```
 
+The whole record, replaced at once:
+
 ```ck
-for i in 0..count {
-   values[i] with mut value_of(nodes[i], env, values);
+fn main() -> Int {
+   let mut acct = Account { balance: 100, limit: 200 };
+   acct with mut Account { balance: 0, limit: 250 };
+   acct.balance + acct.limit                       // 0 + 250 = 250
 }
 ```
 
-That last line is worth pausing on. `values[i] with mut …` writes one slot of a
-plex the caller supplied. There is no allocation, no growth, and no bounds
-question at run time — `values` is `List<Int, v>` and `v` is a number the
-compiler knows.
+A local, counted up by a loop:
 
-> **DESIGNED:** `with mut` over a **whole record-typed local** —
-> `t with mut Tally { a: 1, b: 0 };` — does not lower today
-> (`LowerError::WithMutTarget`, probe `09-with-mut-record`). Replacing one field
-> works; replacing the whole plex does not, which is why several units in the
-> tree carry loose scalars where a record belongs. See
-> [chapter 15](15-gaps.md).
+```ck
+fn main() -> Int {
+   let mut at: Int = 0;
+   while<8> at < 5 {
+      at with mut at + 1;
+   }
+   at                                              // 5
+}
+```
+
+One slot of a list:
+
+```ck
+fn main() -> Int {
+   let mut squares: List<Int, 4> = [0, 0, 0, 0];
+   let mut i: Int = 0;
+   while<4> i < 4 {
+      squares[i] with mut i * i;                   // squares[i] becomes i²
+      i with mut i + 1;
+   }
+   squares[3]                                      // [0, 1, 4, 9], so 9
+}
+```
+
+`squares[i] with mut …` writes one slot in place. There is no allocation, no
+growth, and no bounds question at run time: `squares` is `List<Int, 4>`, and 4
+is a number the compiler knows.
+
+**Without `mut`, the write is refused.** `let at: Int = 0;` followed by
+`at with mut at + 1;` is `E0746`, and the same write into a plain `let` list's
+slot stops at `lower: WithMutTarget` (cell
+`list_element_store_into_a_plain_let_refuses`).
+
+> **Defect:** a record **field** of a plain `let` is not refused. With `let acct`
+> instead of `let mut acct`, the first program above compiles, writes, and
+> returns 150. `E0746` covers only a bare local (`ck_types/src/construct.rs`,
+> `synth_with_mut`). Fixture `with_mut_field_of_a_plain_let_runs` pins it and
+> fails the day it is refused.
 
 ### `with` as a copy
 
 *(DELIVERED.)*
 
 ```ck
-let w: W = W { a: 1, b: 40 };
-let v = w with { a: 2 };
-v.a + v.b                        // 42
+fn main() -> Int {
+   let acct = Account { balance: 100, limit: 200 };
+   let raised = acct with { limit: 250 };
+   raised.limit - acct.limit                       // 250 - 200 = 50
+}
 ```
 
-The copy form needs no `mut` on either side, because nothing is written: `v` is
-a new value and `w` is untouched.
+The copy form needs no `mut` on either side, because nothing is written: `raised`
+is a new value and `acct` is untouched, which is why the difference is 50 and
+not 0.
 
 ---
 
 ## `defer`
 
 ```ck
-let h = Floor::tick(beat, cell, 7, 30000000);
-defer Tick::stop(h);
+let path = "myfile.md"::String<64>;
+let fd = Floor::openat(-100, path, 0, 0);   // open for reading
+defer Floor::close(fd);                     // runs when this block ends
 ```
 
 `defer` runs its expression when the enclosing scope ends — including when the
-scope ends because something raised. The standard library's tick lifecycle law
-is written as exactly this pair: the registration and its teardown are written
-together, in adjacent lines, so a reader sees both at once.
+scope ends because something raised. Opening and closing are written together,
+in adjacent lines, so a reader sees both at once, and a raise between them
+cannot leak the descriptor.
 
 Because the language has no allocator, `defer` is not about freeing memory. It
-is about *registrations* — a tick that must stop, a file descriptor that must
-close.
+is about *registrations*: a file descriptor that must close, a tick that must
+stop.
 
 ---
 
 ## Blocks are expressions
 
-A block's last expression, written without a `;`, is its value:
+A block's last expression, written without a `;`, is its value. `if` is an
+expression too, so a function whose body is one `if` needs no `return`:
 
 ```ck
+record Point { x: Int, y: Int }
+
+fn sign(n: Int) -> Int {
+   if n < 0 { 0 - 1 } else { 1 }
+}
+
 fn main() -> Int {
    let p = Point { x: 40, y: 2 };
-   p.x + p.y
+   p.x + p.y * sign(5)                  // 40 + 2 * 1 = 42
 }
 ```
 
-There is no `return` needed, and `if` is an expression, so this is ordinary:
-
-```ck
-fn main() -> Int {
-   if (true && false) || !false { 42 } else { 7 }
-}
-```
-
-`return` exists for early exit and takes an optional value:
-
-```ck
-return 1;
-```
+> **DESIGNED:** `return` is the early-exit form and takes an optional value:
+>
+> ```ck
+> fn clamp(n: Int) -> Int {
+>    if n > 100 { return 100; }
+>    n
+> }
+> ```
+>
+> `ckc check` calls this clean and codegen stops at `Unsupported` (cell
+> `explicit_return_statement`, fixture `return_does_not_lower`).
 
 ---
 

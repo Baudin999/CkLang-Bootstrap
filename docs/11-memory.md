@@ -216,7 +216,7 @@ array rather than a stack.
 **3. A measurement, fenced.** When a bound genuinely depends on input a build can
 see but a program cannot, it is measured at build time by an `init` root, written
 into the manifest, and **re-checked in full** by the bounded phase — which
-believes nothing. That is [chapter 16](16-calculator.md).
+believes nothing. That is [chapter 17](17-calculator.md).
 
 ---
 
@@ -264,9 +264,9 @@ by pricing one function. No ring, no window, no carry, no lookahead, no seat, no
 mailbox, no actor.
 
 That version is DESIGNED — it needs constant expressions in size positions, which
-is the one open defect with six faces ([chapter 15](15-gaps.md)). But it is what
+is the one open defect with six faces ([chapter 16](16-gaps.md)). But it is what
 the Laws are for, and it is why they are worth the friction.
 
 ---
 
-**Next:** [Testing](12-testing.md)
+**Next:** [`init`](12-init.md)

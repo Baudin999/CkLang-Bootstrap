@@ -1,9 +1,9 @@
 mod Main
 
-record W { a: Int, b: Int }
+record Account { balance: Int, limit: Int }
 
 fn main() -> Int {
-   let w: W = W { a: 1, b: 40 };
-   let v = w with { a: 2 };
-   v.a + v.b
+   let acct = Account { balance: 100, limit: 200 };
+   let raised = acct with { limit: 250 };
+   raised.limit - acct.limit
 }

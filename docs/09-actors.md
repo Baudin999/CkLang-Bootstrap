@@ -276,7 +276,7 @@ not use.
   the slice that has to decide which one `N` means, and the standard library
   records the question rather than leaving it to be rediscovered.
 - **No actor supervision strategies.** A crash is observed by the supervisor and
-  recorded on the meta stream ([chapter 12](12-testing.md)); there is no restart
+  recorded on the meta stream ([chapter 13](13-testing.md)); there is no restart
   policy DSL.
 - **No mailbox priorities, no selective receive.** A mailbox holds one type;
   ordering within an actor is by arrival stamp.

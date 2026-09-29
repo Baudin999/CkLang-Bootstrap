@@ -1,0 +1,216 @@
+# 12. `init`
+
+> **Status: DESIGNED.** The bootstrap implements neither the `init` root nor the
+> `main` line in `project.ck`, nor `List<T, ?>`, nor a return type bounded by a
+> `Size` parameter. Probes `01`, `02` and `14` in `CkLang:tests/gaps/` carry
+> the pieces it waits on. Nothing in this chapter has a fixture.
+
+Some numbers a program needs are not in its source. `reading_files` copies
+`myfile.md`, and the plex it reads into must be exactly as big as the file. The
+file decides that number, not the author, and Law 1 says every capacity is a
+number the compiler computes from source.
+
+`init` closes that gap. It is a program that runs **before** the application,
+asks the machine what the source cannot know, and hands the answer to the
+compiler as a const.
+
+---
+
+## The two roots
+
+`project.ck` names both:
+
+```ck
+mod Project
+
+init Setup::measure
+main Program::start
+
+record Sizes {
+  myfile: Size,
+}
+
+// ═══ written by the build: do not edit below this fence ═══
+
+const measured: Sizes = Sizes {
+  myfile: 68,
+}
+```
+
+The build runs `Setup::measure`, takes the `Sizes` it returns, and writes it
+below the fence. Then it compiles the application, where
+`Project::measured.myfile` is a const like any other. Without a `main` line
+the entry is `Main::main` ([chapter 2](02-programs.md)).
+
+`Setup::measure` is an ordinary function. The field is a `Size`, because it
+bounds a plex, and the byte count `lseek` answers is an `Int`, so the
+narrowing is written:
+
+```ck
+fn measure() -> Project::Sizes effect File {
+  let myfile: Int = File::size("myfile.md"::String<64>);
+  Project::Sizes { myfile: (myfile)::Size }
+}
+```
+
+---
+
+## Constant folding that reaches effects
+
+`2 + 3` folds to `5` because the compiler can evaluate it before anything runs.
+*The size of `myfile.md`* folds to `68` for the same reason, once the evaluator
+may call `lseek`. The fence is where that fold's result is written down, and
+`main` is compiled against `68` exactly as it is compiled against `5`. Neither
+literal knows where it came from.
+
+```
+the machine  ──▶  init  ──▶  the fence  ──▶  main  ──▶  the artifact
+ a file,                    one record                  fixed layout,
+ a directory                                            priced before it runs
+```
+
+So `init` needs no new law. A fold answers a constant, and a constant in a size
+position is Law 1 in its ordinary form: the compiler learns one more way to
+compute a number, not a new kind of number.
+
+---
+
+## The fence
+
+`init` **returns** its measurement, and the build writes it down.
+
+**The language reserves no name for the record.** `Sizes` is this project's
+word, `Extent` is the calculator's ([chapter 17](17-calculator.md)). A reserved
+identifier would be a name with a second meaning (Law 2). The manifest type is
+simply `init`'s return type, one fact in one place:
+
+```
+init X::f    requires   f : () -> T   for a record T declared in the manifest
+the fence    holds      one const of that same T
+```
+
+That costs ordinary type equality plus one arity rule on a root. The build
+compares the returned `T` with the fenced `T` **by value**: no serialization
+schema, no field mapping, and a disagreement names the field that moved.
+
+What may be a field of `T` needs no rule of its own. A record's field cannot
+take its capacity from another field, so a measured list cannot live inside
+it. That is ordinary record law, not a carve-out for manifests.
+
+Why a manifest in the source tree, and not a generated side-file:
+
+- **Hermetic build.** Ship the manifest with the sources and the receiver builds
+  the same binary with the same bounds. The numbers are an input the build was
+  given, not a report it emitted.
+- **The memory contract is a reviewable file.** For the domains in
+  [chapter 1](01-laws.md), that is the certification artifact: a budget someone
+  signs, not a log someone greps.
+- **The ratchet is a manifest diff.** A bound that moves from 68 to 70 says so
+  in one line, in a file people already read.
+- **`ckc sizes` and the manifest check each other.** The manifest claims a cost,
+  `sizes` computes it, and disagreement fails the build.
+
+---
+
+## Reading a measured number
+
+The program passes the fenced number to the read, which answers a plex of
+exactly that bound:
+
+```ck
+let myfile = File::read(path, Project::measured.myfile);
+```
+
+or declares the plex empty and fills it in place, with the one mutation
+surface ([chapter 4](04-bindings.md)):
+
+```ck
+let mut myfile: List<byte, Project::measured.myfile> = [];
+myfile with mut File::read(path, myfile.size);
+```
+
+Both are one operation, `fn read(path: String<64>, bytes: Size) -> List<byte, bytes>`.
+The call names the bound; the return type reads it off the `Size` parameter
+([chapter 5](05-control.md)). After either form `myfile.len` is the number of
+bytes that arrived.
+
+---
+
+## What `init` may do that `main` may not
+
+`init` is not shipped. Laws 1 and 5 bound what ships, so `init` may hold a
+`List<T, ?>`, a plex with no compile-time bound: a directory listing, a whole
+corpus. Nothing reachable from `main` may. Code reachable from both is held to
+`main`'s rules, which is what lets one lexer serve both
+([chapter 17](17-calculator.md)).
+
+This is a reachability check over the call graph, not a convention. The effect
+rows ([chapter 10](10-effects.md)) make it a decidable walk.
+
+---
+
+## Nothing `init` says is believed
+
+The fence records what the file **was**. The file can change after the build,
+so the code that uses a measured number checks it where it would overrun:
+`File::read` refuses a file shorter or longer than its plex. The read proves
+what the file **is**.
+
+Both directions matter (Law 4). A short file leaves the plex partly unwritten;
+a long one would be copied truncated, silently. The calculator states the same
+check for six numbers, each at the station that would overrun
+([chapter 17](17-calculator.md), "Nothing prep says is believed").
+
+---
+
+## What is folded, and what is not
+
+"`init` folds an unknown world into numbers" is the sentence to be careful
+with. Two unknowns look alike here and only one folds:
+
+- **Unknown to the author, known to the build.** `myfile.md` is on disk when
+  `init` runs. The fold is total and its answer is a constant.
+- **Unknown to the build.** A file someone writes next year. There is no value
+  to fold, so nothing folds. A number measured on the file you had and imposed
+  on a file you never saw is a bet, not a fold.
+
+So the honest claim is not that the unknown world is folded away. It is that
+**the project declares an admissible world and refuses everything outside
+it.** A number above the fence is a choice rather than a measurement, and it
+states that boundary, as the calculator's `const MAX_SOURCES: Int = 8` does.
+Refusal is the answer for the world outside it, and for the domains in
+[chapter 1](01-laws.md) it is the answer you want: a program that *usually*
+fits is a program that failed.
+
+### Three conditions on the fold
+
+Constant folding is sound only when the evaluator is a function of its input.
+That stays true when the evaluator reads a directory. Two of the three
+conditions are unchecked today.
+
+1. **The fold must be a function.** Same input, same numbers: order-independent,
+   idempotent, and monotone as the input grows. Break this and the *build* is
+   nondeterministic: two people compiling identical sources get two different
+   memory contracts.
+2. **The fold must use the right operator for each plex.** A plex that resets
+   between inputs folds with `max`. A plex that lives for the whole run, such as
+   an intern pool, folds with `+`. A record of `Int`s cannot say which a field
+   is, so a fold with the wrong operator answers a well-typed number that is not
+   a bound. No type catches it.
+3. **Refusal must be an acceptable answer.** The re-check in "Nothing `init`
+   says is believed" makes it one. It is worth stating as a commitment rather
+   than leaving as a consequence.
+
+### What the fold delivers, and what it does not
+
+**Space, completely.** A fixed layout, no allocation, no growth, priced by
+`ckc sizes` before anything runs.
+
+**Time, not yet.** Law 5 wants a STEP count for every fn, receive and program,
+and the manifest is what would make one computable. `while<N>`'s per-loop bound
+is what blocks it ([chapter 16](16-gaps.md)). Until that closes, "deterministic"
+here means deterministic *in space*, and Law 5 is a peer of Law 1.
+
+---
+
+**Next:** [Testing](13-testing.md)

@@ -1,3 +1,3 @@
-# ch.13 — "The console": the whole shape of a console program, checked and priced
+# ch.14 — "The console": the whole shape of a console program, checked and priced
 check clean
 sizes fn main                       72 B (frame slots + body allocations)

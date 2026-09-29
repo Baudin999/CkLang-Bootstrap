@@ -204,7 +204,7 @@ ratcheted, not a magic number.
 **A record's field cannot take its capacity from another field.** That is an
 ordinary consequence of Law 1 and it has consequences elsewhere: it is why a
 build manifest's record can hold measurements but never a measured list
-([chapter 16](16-calculator.md)).
+([chapter 17](17-calculator.md)).
 
 ### `data` — a union of cases
 
@@ -282,7 +282,7 @@ xs[1]
 
 *(DELIVERED — list literals and indexing compile and run. A **size-polymorphic**
 `fn` — one taking `List<Int, n>` for a parameter `n` — type-checks but reaches
-`codegen: Unsupported`; see [chapter 15](15-gaps.md).)*
+`codegen: Unsupported`; see [chapter 16](16-gaps.md).)*
 
 The bound spine is two traits, and they are ordinary declarations in
 `Types.ck` — not compiler knowledge:
@@ -334,7 +334,7 @@ meaning.
 > **A note on which standard library you are reading.** This works against **this
 > repo's oracle** (`tests/corpus/stdlib`), which carries the `Collection` impls.
 > The *self-hosted* standard library in the sibling repo does not yet — see
-> [chapter 13](13-floor.md#two-standard-libraries).
+> [chapter 14](14-floor.md#two-standard-libraries).
 
 ### `String`
 

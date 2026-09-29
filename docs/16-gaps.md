@@ -1,4 +1,4 @@
-# 15. What is not delivered
+# 16. What is not delivered
 
 A reference manual that describes only what works is a sales brochure. This
 chapter is the other half, and under Law 3 it is the more important one: a gap
@@ -71,7 +71,7 @@ path but not the projection would itself be the carve-out Law 2 forbids.
 **This is the gap to fix first**, and the reason is structural: generated bounds
 are constants by nature, so a language that cannot spell a size with the constant
 that computes it cannot have a build manifest at all — and cannot have the
-`init`/`main` split that [chapter 16](16-calculator.md) is about.
+`init`/`main` split that [chapter 17](17-calculator.md) is about.
 
 ---
 
@@ -81,7 +81,7 @@ that computes it cannot have a build manifest at all — and cannot have the
 |---|---|---|
 | `07-match-over-union` | *closed here* — see the third note | the language's own recoverable-error idiom |
 | `08-for-over-list` | `ForIterable` | a bound that comes from the data |
-| `09-with-mut-record` | `WithMutTarget` | a plex carrying its own changing state |
+| `09-with-mut-record` | *closed here*: cell `record_let_mut_whole_value_replace_in_a_loop`, `runs: 31` | a plex carrying its own changing state |
 | `10-actor-reader-expr-body` | `E0722` | a one-line reader on an actor |
 | `11-two-actors-one-page` | `E0304` | writing a pipeline where it is legible |
 | `12-range-view` | `E0735` | a typed view — and the retirement of `Region` |
@@ -130,7 +130,10 @@ and any function reaching it fails `E0760`. **Write `while<N>`.**
 ### Generic instantiation through the backend
 
 Traits and impls over concrete types are delivered. Size-polymorphic functions
-check but do not reach the container:
+do not reach the container. The book spells them with a bound-free parameter
+([chapter 5](05-control.md)), which a sized argument meets with `E0702` today
+(`bare_list_param_refuses_a_sized_list`). The bootstrap's older binder
+spelling checks and stops in codegen:
 
 ```ck
 fn total<n: Size>(xs: List<Int, n>) -> Int { xs[0] }
@@ -177,16 +180,17 @@ name and the author's hint. The crash **is** observed and the process **does**
 die with `101`; what the report *contains* is the open question, and the `Frame`
 ring is the shape waiting for it.
 
-### The two-root split
+### `init` and the two roots
 
-`init` roots, `unspecified` effects and `List<T, ?>` are all designed and none
-are implemented. See [chapters 2](02-programs.md), [10](10-effects.md)
-and [16](16-calculator.md).
+`init` and `main` roots in `project.ck`, `List<T, ?>`, and a type bounded by
+an earlier parameter are all designed and none are implemented. See
+[chapters 2](02-programs.md), [5](05-control.md), [12](12-init.md) and
+[17](17-calculator.md).
 
 ### `.ckx` — the grammar cannot compile itself
 
 Six constructs in `Grammar.ckx` are measured unreachable, each pinned by a cell
-([chapter 14](14-grammar.md)). The most interesting is the fourth: CkLang has
+([chapter 15](15-grammar.md)). The most interesting is the fourth: CkLang has
 `fn rec<N>` for value-level recursion but **no type-level depth marker**, so a
 recursive `data` sizes as unbounded. That is a genuine hole in Law 1's coverage
 of the type language, not an oversight in a pass.
@@ -234,4 +238,4 @@ offering.
 
 ---
 
-**Next:** [Worked example: the calculator](16-calculator.md)
+**Next:** [Worked example: the calculator](17-calculator.md)

@@ -1,2 +1,3 @@
-# ch.4 — the one mutation operator, in place
+# ch.4 — the one mutation operator, in place on a record field
 check clean
+outcome runs: 150

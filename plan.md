@@ -407,7 +407,7 @@ exempt. `tests/parser/effect/marker_with_generics` is the one deliberate holdout
 (owner): it keeps the bare `effect Alloc<Ctx> {}` it was written to pin and now
 carries E0510 as a trapped expectation beside its CST, which says on one page
 that the marker shape parses clean and is refused after. The book's two "optional" claims
-(`docs/10-effects.md`, `docs/12-testing.md`) were false the day the accessor was
+(`docs/10-effects.md`, `docs/13-testing.md`) were false the day the accessor was
 written and are corrected.
 
 **Closed 2026-08-18, 44 → 43: the entry ABI, refused at the wrong door.**
@@ -665,7 +665,7 @@ Qualified `Mod::SIZE` in a type slot. Needs `ProjectModuleTable` threaded into
 
 `Stdio` / `effect Console` / `StdioConsole` are in `tests/corpus/stdlib`, with
 six capability cells, `tests/corpus_test_run/console_io`, and a section in
-`docs/13-floor.md`. Demand: the self-hosted compiler already takes its input
+`docs/14-floor.md`. Demand: the self-hosted compiler already takes its input
 through `Floor::read_bytes(0, …)` (`fn_main_declares_a_parameter`'s prose) and
 writes diagnostics, and `tests/corpus/ml_tictactoe` had hand-written a console —
 a `say`, a byte writer, and a buffered fd-0 reader with its own control block —

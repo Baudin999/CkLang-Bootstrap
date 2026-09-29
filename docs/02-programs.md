@@ -74,7 +74,7 @@ Each has its own chapter or section:
 | `effect` | [10 — Effects](10-effects.md) |
 | `actor` | [9 — Actors](09-actors.md) |
 | `operator` | [6 — Operators](06-operators.md) |
-| `test` | [12 — Testing](12-testing.md) |
+| `test` | [12 — Testing](13-testing.md) |
 
 ## The project manifest
 
@@ -94,32 +94,21 @@ load-bearing, not a carve-out.
 
 ### The two roots — DESIGNED
 
-A project may declare **two** entry points, which are two different kinds of
-program:
+A project may name **two** entry points:
 
 ```ck
-init Prep::measure
-main Main::answer_the_corpus
+init Setup::measure
+main Program::start
 ```
 
-The distinction is a reachability set, not a naming convention:
+`main` is the program. Without a `main` line the entry is `Main::main`. Today
+the bootstrap takes the first `fn main` in any module of the app
+(`ck_load/src/loader.rs`, `app_entry`).
 
-```
-reachable from `init`  ──  may name unspecified effects
-reachable from `main`  ──  may not
-reachable from both    ──  may not, and therefore serves both
-```
-
-`init` runs at **build time** and is never linked into what ships. It is the one
-place in the language where unbounded work is legal — it may walk a directory,
-hold a whole corpus, and answer `List<T, ?>`, a plex with no compile-time bound.
-What it returns is a **measurement**, which the build writes into the manifest
-below a fence, and which the bounded phase then re-checks in full. Nothing `init`
-says is believed.
-
-Chapter 16 works this out end to end. Today `init` is DESIGNED: the bootstrap
-does not implement the split, and probes `01`, `02` and `14` in `CkLang:tests/gaps/`
-carry the pieces it is waiting on.
+`init` runs first, at build time, and measures what the source cannot know,
+such as a file's size. The build writes its answer into `project.ck` below a
+fence, and the program reads it as an ordinary const. [Chapter 12](12-init.md)
+is the whole of it.
 
 ## The instance manifest
 
