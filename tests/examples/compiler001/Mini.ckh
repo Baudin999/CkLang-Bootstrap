@@ -1,0 +1,101 @@
+// Mini — the header: the vocabulary every station shares, and the limits
+// this compiler admits. Types and consts only, so the whole module is its
+// public surface and there is no Mini.ck.
+
+mod Mini
+
+"""
+The Mini language, whole:
+
+    file := ('let' name '=' sum)*
+    sum  := product ('+' product)*
+    prod := atom ('*' atom)*
+    atom := number | name
+
+A name is one lowercase letter and is global to the program: `b.mini` may read
+a name `a.mini` binds. So no file's IR is final until every file has been read,
+and that is the whole reason `Compiler` needs a heap.
+"""
+
+// ── what this compiler admits ─────────────────────────────────────────────
+// Chosen, not measured: a shipped compiler compiles files the build never saw.
+// A longer source is refused, never truncated.
+
+/// The most bytes one Mini source may hold.
+const MOST_BYTES: Size = 4096;
+
+/// `a` to `z`. A name is its letter's place in the alphabet.
+const LETTERS: Size = 26;
+
+/// Where the program's sources live, relative to the working directory.
+const DIR: String<64> = "programs"::String<64>;
+
+// ── what a lexeme is ──────────────────────────────────────────────────────
+
+/// `End` means the source ran out. `Lex` writes it last, always, so a station
+/// may look one token past any token it has accepted.
+data Kind {
+  Number,     // 12
+  Name,       // x
+  Let,        // let
+  Equals,     // =
+  Plus,       // +
+  Star,       // *
+  End,
+}
+
+/// `value` is the number a `Number` spells, or a `Name`'s letter (0 to 25).
+record Token {
+  kind:  Kind,
+  value: Int,
+}
+
+// ── what a tree is ────────────────────────────────────────────────────────
+
+data Shape {
+  Lit,        // value: the number
+  Name,       // value: the letter it reads
+  Add,        // its two operands are the two subtrees before it
+  Mul,
+  Let,        // value: the letter it binds; its expression is the subtree before it
+}
+
+/// One node of the tree, stored in POST-ORDER: `Parse` writes every child
+/// before its parent, so a node's operands are always the subtrees just before
+/// it. The tree needs no child indices, and `Lower` walks it forward once.
+record Node {
+  shape: Shape,
+  value: Int,
+}
+
+// ── what the IR is ────────────────────────────────────────────────────────
+
+/// A stack machine. `Load` and `Store` name a letter; `Add` and `Mul` take the
+/// two values on top.
+data Op {
+  Push(Int),
+  Load(Int),
+  Store(Int),
+  Add,
+  Mul,
+}
+
+/// One source file's IR: `count` ops starting at `first` in the program's ops.
+record Section {
+  name:  String<64>,
+  first: Int,
+  count: Int,
+}
+
+// ── why a program was refused ─────────────────────────────────────────────
+
+/// Every variant is raised by a station. A refusal nothing raises is a claim
+/// with no machine behind it, so it is not declared.
+data Refusal composes Error {
+  UnknownByte,      // Lex: a byte no lexeme begins with
+  LongName,         // Lex: a word that is neither `let` nor one letter
+  NumberTooWide,    // Lex: more digits than an Int holds
+  Expected,         // Parse: the grammar wanted something else here
+  Twice,            // Lower: a name bound by two `let`s
+  Unbound,          // Link: a name read and never bound
+}

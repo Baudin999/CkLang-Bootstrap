@@ -1,0 +1,24 @@
+// Sources — the header: the public types that travel with the effect. Any
+// provider of `Sources` answers `Entry` and raises `SourceRefusal`.
+
+mod Sources
+
+"""
+A program's source files, as an effect. Impl: Sources.ck declares
+`effect Sources` and its test mock. The production provider is FileSystem.ck.
+"""
+
+/// <summary>One directory entry, and where the next one starts.</summary>
+data Entry {
+  Source(String<64>, i64),    // a `.mini` file: its name, and the next entry's offset
+  Skip(i64),                  // anything else: the next entry's offset
+  End,                        // no entries left
+}
+
+/// <summary>Why a `Sources` operation refused. Raised by the provider, never
+/// returned.</summary>
+data SourceRefusal composes Error {
+  Unreadable,     // the directory or the file will not open
+  TooLarge,       // the file holds more bytes than the caller's plex
+  LongName,       // a `.mini` name wider than a `String<64>`
+}

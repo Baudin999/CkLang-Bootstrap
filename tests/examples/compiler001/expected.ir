@@ -1,0 +1,14 @@
+a.mini
+  push 20
+  store x
+  load x
+  push 1
+  add
+  store y
+b.mini
+  load y
+  push 2
+  mul
+  load x
+  add
+  store z

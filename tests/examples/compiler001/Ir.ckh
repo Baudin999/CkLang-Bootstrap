@@ -1,0 +1,8 @@
+mod Ir
+
+"""
+The IR as text. Impl in Ir.ck.
+"""
+
+/// <summary>Write `op` as one line to the terminal.</summary>
+fn print(op: Mini::Op) -> Unit effect Terminal

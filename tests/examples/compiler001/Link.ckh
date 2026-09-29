@@ -1,0 +1,16 @@
+mod Link
+
+"""
+Whether every name the program reads is bound somewhere in it. Impl in Link.ck.
+"""
+
+/// <summary>Which of the 26 names the program binds, and which it reads.
+/// Bounded by the alphabet, not by the input, so it is ordinary state.</summary>
+record Names {
+  bound: List<Bool, Mini::LETTERS>,
+  read:  List<Bool, Mini::LETTERS>,
+}
+
+/// <summary>Refuse a program that reads a letter nothing binds. Raises
+/// `Mini::Refusal::Unbound`.</summary>
+fn check(names: Names) -> Unit effect Panic

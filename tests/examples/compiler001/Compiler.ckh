@@ -1,0 +1,13 @@
+mod Compiler
+
+"""
+The compiler, as one actor with a heap. Impl in Compiler.ck. Start it and send
+it `Next { from: 0 }`; it stops after printing the last section.
+"""
+
+/// <summary>Compile the directory entry that starts at `from`, the kernel's
+/// offset. Offset 0 is the first entry.</summary>
+record Next { from: i64 }
+
+/// <summary>Print section `at`.</summary>
+record Emit { at: Int }
