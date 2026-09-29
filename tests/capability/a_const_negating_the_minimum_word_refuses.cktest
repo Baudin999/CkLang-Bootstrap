@@ -1,0 +1,29 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `-M` with `M` the minimum `Int` does not fold,
+// and the reference refuses at lowering.
+// CELL: a `const` whose initializer negates `i64::MIN`.
+//
+// Law:     Law 4: the fold is exact or absent. `-(i64::MIN)` has no `Int`
+//          answer, so `ck_resolve::fold_prefix` uses `checked_neg` and the
+//          const stays out of the table, exactly as `const M: Int =
+//          9223372036854775807 + 1` does through `fold_arith`. A reference to
+//          it is the spanned `LowerError::ConstUnfoldable`, never a wrapped
+//          `i64::MIN`.
+// Position: the use site; the declaration alone refuses nothing.
+//
+// Discriminates: a fold that wrapped would lower `N` to i64::MIN and the
+// program would build and run.
+
+mod Main
+
+const M: Int = -9223372036854775807 - 1;
+const N: Int = -M;
+
+fn main() -> Int {
+  N
+}
+
+# capability
+
+lower: ConstUnfoldable

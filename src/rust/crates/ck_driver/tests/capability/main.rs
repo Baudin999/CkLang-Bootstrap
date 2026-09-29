@@ -66,7 +66,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use ck_cktest::{Capability, CapabilityCell, Entry, parse, reconcile_capability};
 
 // The shared bounded worker pool, reached by path: this target is a DIRECTORY
-// (`main.rs` + `ledger.rs`), so a bare `mod common;` would look for
+// (`main.rs` + `ledger.rs` + `ledger_history.rs`), so a bare `mod common;` would look for
 // `tests/capability/common.rs` instead of the one `tests/common/` every other
 // test binary links.
 #[path = "../common/mod.rs"]
@@ -80,6 +80,8 @@ use ck_driver::run::RunError;
 // every move that measurement has made. `scripts/test-capability.sh` reads the
 // numbers out of `ledger.rs` directly.
 mod ledger;
+// The ratchets' closed provenance, 2026-08-14 to 2026-08-20. Comments only.
+mod ledger_history;
 use ledger::{BROKEN_CELL_COUNT, CELL_COUNT, UNMARKED_CELL_COUNT};
 
 #[test]

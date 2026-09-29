@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `let x: u8 = -1;` is E0764, never a slot that
+// holds 255.
+// CELL: a negated integer literal in a `let` slot whose type cannot hold it.
+//
+// Law:     Law 4, both directions. Owner ruling 2026-09-29: a value known at
+//          compile time that does not fit its target type is a compile-time
+//          error, and "`-1` is as known as `258`". The known-value walk
+//          (`ck_types::known_value`) folds a prefix `-` through
+//          `ck_resolve::fold_prefix`, the function the `const` fold calls, so
+//          the slot's `refuse_unfit_known` sees -1 and `u8` holds 0 to 255.
+// Position: the `let` annotation, over a prefix minus on a bare literal.
+//
+// Twin of `let_slot_refuses_a_known_value_that_does_not_fit` (258). Until this
+// cell the fold had no negation, so -1 was "not known", narrowed at runtime,
+// and the program ran to 255.
+//
+// Discriminates: a compiler without the negation fold answers `runs: 255`.
+
+mod Main
+
+fn main() -> Int {
+  let x: u8 = -1;
+  (x)::Int
+}
+
+# capability
+
+typecheck: E0764

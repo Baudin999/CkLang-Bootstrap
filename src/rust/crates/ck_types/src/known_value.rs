@@ -13,10 +13,19 @@
 //!
 //! A `let` local is NOT in the frame, whatever its initializer: `let a = 300;
 //! (a + 211)::u8` narrows at runtime, as it did before the ruling. Neither is a
-//! call result or a unary minus; the `const` frame folds neither.
+//! call result; the `const` frame folds none.
+//!
+//! A unary minus IS in the frame (owner ruling 2026-09-29: "`-1` is as known as
+//! `258`"), through [`ck_resolve::fold_prefix`], the function the `const` fold
+//! calls. Unlike a binary operator it folds at every integer width, because a
+//! negation's exact answer and the machine op's agree whenever the answer fits
+//! the type, and when it does not the checker refuses it where it stands
+//! ([`Walker::refuse_unfit_negation`]): `-1::u8` is `-(1::u8)`, a `u8` whose
+//! value is -1, E0764.
 
-use ck_hir::{ExprId, ExprKind, ItemRef, Lit, Resolution};
+use ck_hir::{ExprId, ExprKind, ItemRef, Lit, Resolution, Symbol};
 
+use crate::Ty;
 use crate::check::Walker;
 use crate::coerce::LiteralElement;
 use crate::scalar;
@@ -51,15 +60,14 @@ impl Walker<'_> {
                 args,
                 ..
             } => {
+                let ty = self.results.types.get(&expr)?;
                 let [lhs] = args.as_slice() else {
-                    return None;
+                    return match args.as_slice() {
+                        [] => self.known_prefix(*method, *receiver, ty, depth),
+                        _ => None,
+                    };
                 };
-                let word = self
-                    .results
-                    .types
-                    .get(&expr)
-                    .is_some_and(|ty| scalar::is_word_int_ty(ty, self.interner));
-                if !word {
+                if !scalar::is_word_int_ty(ty, self.interner) {
                     return None;
                 }
                 let lhs = self.known_int_at(*lhs, depth + 1)?;
@@ -68,6 +76,33 @@ impl Walker<'_> {
             }
             _ => None,
         }
+    }
+
+    /// The value of a prefix operator application (`-x`) whose node types as
+    /// `ty`, when its operand is known: any integer leaf, not only the word.
+    /// The answer is exact and may not fit `ty`; [`Self::refuse_unfit_negation`]
+    /// is what refuses that.
+    fn known_prefix(&self, method: Symbol, operand: ExprId, ty: &Ty, depth: u32) -> Option<i64> {
+        if !scalar::accepts_int_literal(ty, self.interner) {
+            return None;
+        }
+        let value = self.known_int_at(operand, depth + 1)?;
+        ck_resolve::fold_prefix(self.interner.resolve(method), value)
+    }
+
+    /// The type a synthesized prefix operator records: `ty`, or `Unknown`
+    /// after **E0764** when its known value does not fit `ty`. `-(1::u8)` is a
+    /// `u8` whose value is -1; the machine op would answer 255, which is the
+    /// truncation the owner ruling forbids.
+    pub(crate) fn refuse_unfit_negation(
+        &mut self,
+        method: Symbol,
+        operand: ExprId,
+        ty: Ty,
+        span: ck_span::Span,
+    ) -> Ty {
+        let known = self.known_prefix(method, operand, &ty, 0);
+        self.refuse_known_unless_it_fits(known, ty, span)
     }
 
     /// The value of the integer literal at `span`. The span covers a trailing

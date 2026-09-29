@@ -538,14 +538,19 @@ impl Walker<'_> {
                 // `method_call` (TY5), keeping this file under the R3 cap.
                 let (receiver, method, method_span) = (*receiver, *method, *method_span);
                 let args = args.clone();
-                crate::method_call::synth_method_call(
+                let ty = crate::method_call::synth_method_call(
                     self,
                     id,
                     receiver,
                     method,
                     method_span,
                     &args,
-                )
+                );
+                // A prefix operator over a known operand must fit its own type.
+                match args.as_slice() {
+                    [] => self.refuse_unfit_negation(method, receiver, ty, expr.span),
+                    _ => ty,
+                }
             }
             ExprKind::List { elements } => self.synth_list_at(elements, expr.span),
             // The structural `Tuple` literal synthesizes `(| T1, T2 |)` over its

@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `const X: Int = -1;`, read in a body.
+//
+// Law:     the module-`const` fold (`ck_resolve::const_values`) folds a
+//          prefix `-` under checked arithmetic (`fold_prefix`), the same
+//          function the checker's known-value walk calls, so a negative
+//          `const` is a compile-time value exactly as `const X: Int = 0 - 1`
+//          always was. Owner ruling 2026-09-29 accepted this consequence of
+//          "`-1` is as known as `258`".
+// Position: a reference to the const in value position, lowered to an
+//           immediate.
+//
+// Before: the fold had no `UnaryExpr` arm, so the const never landed in the
+// table and the reference refused at `lower: ConstUnfoldable`.
+//
+// Discriminates: -1 + 43 = 42; an unfolded const refuses at lowering.
+
+mod Main
+
+const X: Int = -1;
+
+fn main() -> Int {
+  X + 43
+}
+
+# capability
+
+runs: 42

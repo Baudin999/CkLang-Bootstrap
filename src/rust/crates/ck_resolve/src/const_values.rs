@@ -21,7 +21,9 @@
 //! - references to other consts, same-module (`W`) or qualified (`Widths::W`);
 //! - parentheses;
 //! - the integer operators `+ - * / %`, evaluated with CHECKED arithmetic — an
-//!   overflow, a division by zero, or a reference cycle does not fold.
+//!   overflow, a division by zero, or a reference cycle does not fold;
+//! - the prefix negation `-x`, CHECKED the same way: `-(i64::MIN)` does not
+//!   fold (owner ruling 2026-09-29, "`-1` is as known as `258`").
 //!
 //! A `String` folds to its DECODED bytes, read by `ck_hir::decode_str_literal`
 //! — the one escape table the lexer, the checker's measure and body lowering
@@ -197,6 +199,22 @@ fn eval_expr(
             let target = const_of_path(node, src, module, modules, interner)?;
             eval_const(target, inits, modules, interner, memo, visiting)
         }
+        SyntaxKind::UnaryExpr => {
+            let operand = child_nodes(node).next()?;
+            let op = prefix_method(node)?;
+            let value = int_word(&eval_expr(
+                operand,
+                src,
+                module,
+                inits,
+                modules,
+                interner,
+                memo,
+                visiting,
+                depth + 1,
+            )?)?;
+            fold_prefix(op, value).map(ConstScalar::Int)
+        }
         SyntaxKind::BinaryExpr => {
             let mut operands = child_nodes(node);
             let (lhs, rhs) = (operands.next()?, operands.next()?);
@@ -337,6 +355,33 @@ fn arith_method(node: &SyntaxNode) -> Option<&'static str> {
     let (glyph, _) = crate::lower::op_token(node)?;
     match ck_parser::standard_operator_table().infix_desugar(glyph) {
         Some(Desugar::TraitMethod(method)) => Some(method),
+        _ => None,
+    }
+}
+
+/// The trait-method name a `UnaryExpr`'s prefix glyph desugars to, read off
+/// the settled operator table exactly as [`arith_method`] reads an infix one.
+/// `None` for the type-algebra WORD `not` (grammar, not an operator) and for
+/// an undeclared glyph.
+fn prefix_method(node: &SyntaxNode) -> Option<&'static str> {
+    let (glyph, _) = crate::lower::op_token(node)?;
+    match ck_parser::standard_operator_table().prefix_desugar(glyph) {
+        Some(Desugar::TraitMethod(method)) => Some(method),
+        _ => None,
+    }
+}
+
+/// Apply one prefix method to a word, with CHECKED arithmetic: `neg` of
+/// `i64::MIN` has no `i64` answer and refuses the fold rather than wrapping,
+/// and every other prefix method (`~`, `!`) is outside the integer frame.
+///
+/// Public for the same reason as [`fold_arith`]: the checker's known-value
+/// walk (`ck_types::known_value`) folds `let x: u8 = -1` through this same
+/// function, so `-1` is known by one definition wherever the compiler asks.
+#[must_use]
+pub fn fold_prefix(method: &str, value: i64) -> Option<i64> {
+    match method {
+        "neg" => value.checked_neg(),
         _ => None,
     }
 }
@@ -633,6 +678,26 @@ mod tests {
             &["OVER"],
         );
         assert_eq!(out, vec![None], "checked arithmetic, never a wrap");
+    }
+
+    #[test]
+    fn a_negation_folds_and_negating_the_minimum_refuses() {
+        // `-1` is as known as `258` (owner ruling 2026-09-29), and the
+        // negation is CHECKED: `-(i64::MIN)` has no `i64` answer.
+        let out = folded(
+            "mod M\nconst A: Int = -1;\nconst B: Int = -(2 - 5);\n\
+             const MIN: Int = -9223372036854775807 - 1;\nconst C: Int = -MIN;\n",
+            &["A", "B", "MIN", "C"],
+        );
+        assert_eq!(
+            out,
+            vec![
+                Some(ConstScalar::Int(-1)),
+                Some(ConstScalar::Int(3)),
+                Some(ConstScalar::Int(i64::MIN)),
+                None,
+            ],
+        );
     }
 
     #[test]

@@ -44,7 +44,7 @@ mod bodies;
 pub use bodies::{LocalData, Resolution, ResolvedBody, ResolvedModule, resolve_module_bodies};
 
 mod const_values;
-pub use const_values::{fold_arith, fold_generic_value_expr, read_int_text};
+pub use const_values::{fold_arith, fold_generic_value_expr, fold_prefix, read_int_text};
 
 mod effects;
 pub use effects::{ModuleSource, ProjectEffectTable, ProjectEffects, collect_project_effects};

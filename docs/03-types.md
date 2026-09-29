@@ -165,10 +165,19 @@ error[E0764]: the value 258 does not fit `u8`, which holds 0 to 255; a value
 
 Before owner ruling 2026-09-29 both lines compiled and held 2, the low byte.
 That is a number nobody wrote. "Known" means what the `const` fold can settle:
-an integer literal, a folded `const`, parentheses, and `+ - * / %` over them,
-so `(LIMIT + 6)::u8` with `LIMIT = 250` is refused too. A `let` local is not in
-that set, whatever its initializer, and neither is a call result: narrowing
-one of those is a runtime operation, and this rule does not reach it.
+an integer literal, a folded `const`, parentheses, `+ - * / %` over them, and a
+prefix `-`, so `(LIMIT + 6)::u8` with `LIMIT = 250` is refused too, and so is
+`-1` into a byte:
+
+```ck
+let negated: u8 = -1;     // E0764, never 255
+let pinned = -1::u8;      // E0764: this is -(1::u8), a byte whose value is -1
+let lowest: i8 = -128;    // fits, and reads back -128
+```
+
+A `let` local is not in that set, whatever its initializer, and neither is a
+call result: narrowing one of those is a runtime operation, and this rule does
+not reach it.
 
 ### A list converts element by element, and only as a literal
 

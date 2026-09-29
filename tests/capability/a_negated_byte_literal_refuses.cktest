@@ -1,0 +1,30 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — `-1::u8` is E0764, never 255.
+// CELL: a prefix minus over a literal pinned to an unsigned leaf.
+//
+// Law:     owner ruling 2026-09-29, the known-value clause. `-1::u8` parses
+//          as `-(1::u8)`: the turbofish belongs to the literal, so the
+//          negation is a `u8` operation whose exact answer is -1. The checker
+//          refuses it where it stands (`Walker::refuse_unfit_negation`),
+//          because the machine op would answer 255, a number nobody wrote.
+// Position: a prefix operator's own result, with no slot around it. The outer
+//           `::Int` is the discriminating part: -1 fits `Int`, so a check that
+//           ran only at the outer coercion would accept the program and the
+//           run would widen the wrapped byte to 255.
+//
+// A negation folds at every integer width, unlike `+ - * / %`, which fold
+// only at the `Int` word: a negation's exact answer and the machine op's agree
+// whenever the answer fits the type, and when it does not this is the refusal.
+//
+// Discriminates: before the fold had a negation this ran to 255.
+
+mod Main
+
+fn main() -> Int {
+  (-1::u8)::Int
+}
+
+# capability
+
+typecheck: E0764

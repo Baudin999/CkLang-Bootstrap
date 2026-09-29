@@ -1,0 +1,34 @@
+# page: /Main.ck
+
+// STATUS: WORKS
+// CELL: `let x: i8 = -128;`, the bottom of a signed byte, read back.
+//
+// Law:     the fit test is `ck_hir::LeafRepr::holds_int`, which gives `i8`
+//          the range -128 to 127. The known-value walk folds `-128` to -128
+//          (the literal 128 is an `Int`, negated at the word), so the slot's
+//          E0764 check passes it, and the store and the widening read keep
+//          the sign.
+// Position: the `let` annotation, at the one value whose magnitude does not
+//           fit the leaf but whose negation does.
+//
+// Guard for `let_slot_refuses_a_negated_literal_that_does_not_fit`: a fold
+// that tested the literal before negating it (128 into `i8`) would refuse
+// this program.
+//
+// Discriminates: the read-back is compared to -128 inside the program, so a
+// slot that lost the sign answers 7, and a refusal names E0764.
+
+mod Main
+
+fn main() -> Int {
+  let x: i8 = -128;
+  let wide: Int = (x)::Int;
+  match wide == -128 {
+    true -> wide + 170,
+    false -> 7
+  }
+}
+
+# capability
+
+runs: 42

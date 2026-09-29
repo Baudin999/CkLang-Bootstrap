@@ -167,7 +167,12 @@ impl Walker<'_> {
     /// The coerced type `ty`, or `Unknown` (absorbing the cascade) when a
     /// `known` value does not fit it: the known-value clause applied at a `::`
     /// surface.
-    fn refuse_known_unless_it_fits(&mut self, known: Option<i64>, ty: Ty, span: Span) -> Ty {
+    pub(crate) fn refuse_known_unless_it_fits(
+        &mut self,
+        known: Option<i64>,
+        ty: Ty,
+        span: Span,
+    ) -> Ty {
         match known {
             Some(value)
                 if crate::coerce::refuse_unfit_known(

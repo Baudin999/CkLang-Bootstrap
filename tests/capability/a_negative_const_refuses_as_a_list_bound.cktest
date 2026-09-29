@@ -1,0 +1,32 @@
+# page: /Main.ck
+
+// STATUS: WORKS-AS-REFUSAL — a `const` that folds to -1 is no size, E0742.
+// CELL: `List<Int, X>` where `const X: Int = -1;`.
+//
+// Law:     Law 1: a size is a number the compiler computes, and it is never
+//          negative. Now that a negative `const` folds, the value slot reads
+//          -1 and refuses it (`ck_types::lift::value_slot_const` takes the
+//          const only when it converts to `u64`).
+// Position: a `List` bound spelled by a module const.
+//
+// Guard for `a_negative_const_initializer_folds`: that fold must not let a
+// negative number into a size. `let s: Size = X` refuses the same value on
+// the scalar path, E0764.
+//
+// The E0742 text still lists "a module `const` that folds" among the accepted
+// forms and then says `X` is none of them, which reads wrong for a const that
+// folds to a negative number. The refusal is right; the wording is recorded
+// here, not changed.
+
+mod Main
+
+const X: Int = -1;
+
+fn main() -> Int {
+  let xs: List<Int, X> = [];
+  7
+}
+
+# capability
+
+typecheck: E0742
