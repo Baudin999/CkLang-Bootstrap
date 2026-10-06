@@ -15,6 +15,7 @@ public static class Verbs
     public const string RunVerb = "run";
     public const string RoundTripVerb = "roundtrip";
     public const string MemoryVerb = "memory";
+    public const string FlowVerb = "flow";
 
     private const string CrtFile = "ck_start.s";
     private const string RunScratchPrefix = "ckc-run-";
@@ -26,6 +27,7 @@ public static class Verbs
             [BuildVerb] = options => Failures.Guard(options, () => Build(options.Paths[0], options.Stdlib, options.Output)),
             [RunVerb] = Run,
             [MemoryVerb] = options => Failures.Guard(options, () => Memory(options.Paths[0], options.Stdlib, options.Paths.Skip(1).ToList())),
+            [FlowVerb] = options => Failures.Guard(options, () => Flow(options.Paths[0], options.Stdlib)),
             [RoundTripVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => RoundTrips(path, options.Stdlib))).Max(),
         };
 
@@ -61,6 +63,17 @@ public static class Verbs
             {
                 Console.WriteLine(line);
             }
+        }
+
+        return 0;
+    }
+
+    /// <summary>Prints how every call lowers, inlined or wrapped, and why, one line per call site.</summary>
+    private static int Flow(string directory, string stdlib)
+    {
+        foreach (var line in Project.LoadChecked(directory, stdlib).Calls())
+        {
+            Console.WriteLine(line);
         }
 
         return 0;

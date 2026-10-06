@@ -4,33 +4,40 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// Which function calls which, as the checker reads the calls. A function has one static region, so a call cycle would
-/// overwrite the region of a call still running: every cycle, direct or mutual, is refused, at the call that closes it.
+/// The static call graph: every call the checker read, in source order, and the function each one reaches. A function
+/// has one static region, so a call cycle would overwrite the region of a call still running: every cycle, direct or
+/// mutual, is refused, at the call that closes it.
 /// </summary>
 public sealed class CallGraph
 {
     private const string Arrow = " -> ";
 
-    private readonly Dictionary<FnDecl, List<(CallExpression Call, FnDecl Callee)>> _calls = new(ReferenceEqualityComparer.Instance);
+    private readonly List<CallSite> _sites = [];
+    private readonly NodeTable<CallExpression, FnDecl> _callees = new();
     private FnDecl? _caller;
 
+    /// <summary>Every call, in the order the checker read it.</summary>
+    public IReadOnlyList<CallSite> Sites => _sites;
+
+    /// <summary>The function a call reaches.</summary>
+    public FnDecl Callee(CallExpression call) => _callees.Of(call);
+
     /// <summary>The function whose body the checker reads from here on.</summary>
-    public void Enter(FnDecl caller)
+    public void Enter(FnDecl caller) => _caller = caller;
+
+    public void Add(CallExpression call, FnDecl callee)
     {
-        _caller = caller;
-        _calls[caller] = [];
+        var caller = _caller ?? throw new InvalidOperationException("a call was read outside a function");
+        _sites.Add(new CallSite(caller, call, _callees.Note(call, callee)));
     }
 
-    public void Add(CallExpression call, FnDecl callee) =>
-        _calls[_caller ?? throw new InvalidOperationException("a call was read outside a function")].Add((call, callee));
-
-    /// <summary>Walks the calls from every function in source order and refuses the first cycle it meets.</summary>
+    /// <summary>Walks the calls from every caller in source order and refuses the first cycle it meets.</summary>
     public void RequireAcyclic()
     {
         var done = new HashSet<FnDecl>(ReferenceEqualityComparer.Instance);
-        foreach (var function in _calls.Keys)
+        foreach (var site in _sites)
         {
-            Walk(function, [], done);
+            Walk(site.Caller, [], done);
         }
     }
 
@@ -42,14 +49,14 @@ public sealed class CallGraph
         }
 
         path.Add(function);
-        foreach (var (call, callee) in _calls.GetValueOrDefault(function) ?? [])
+        foreach (var site in _sites.Where(site => site.Caller == function))
         {
-            if (path.Contains(callee))
+            if (path.Contains(site.Callee))
             {
-                throw Cycle(call, [.. path.SkipWhile(member => member != callee), callee]);
+                throw Cycle(site.Call, [.. path.SkipWhile(member => member != site.Callee), site.Callee]);
             }
 
-            Walk(callee, path, done);
+            Walk(site.Callee, path, done);
         }
 
         path.RemoveAt(path.Count - 1);

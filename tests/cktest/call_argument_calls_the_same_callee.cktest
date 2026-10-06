@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "call_argument_calls_the_same_callee";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn double(x: Int) -> Int = x + x
+
+fn sub1(a: Int, b: Int) -> Int {
+   let mut n: Int = a;
+   n with mut n + b;
+   n
+}
+
+fn main() -> Int {
+   let a: Int = double(double(3));
+   let b: Int = sub1(1, sub1(10, 20));
+   a + b
+}
+
+# expected:
+// An argument that calls the same callee. Inlined, each call binds its own
+// parameter slots. Wrapped, every argument is computed before any is written
+// into the one specialization's parameter slots, so `sub1(10, 20)` cannot
+// overwrite the `a` of the outer call.
+check clean
+flow main 12:24 double  inlined: leaf of 1 op
+flow main 13:25 sub1  wrapped as fn sub1: called from 2 sites
+runs: 43

@@ -1,4 +1,5 @@
 using CkLang.Compiler.Checker;
+using CkLang.Compiler.Flow;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Layout;
 using CkLang.Compiler.Lexer;
@@ -66,6 +67,6 @@ public sealed class Project
         var stdlib = Stdlib.Load(stdlibDirectory);
         var project = Load(directory, stdlib);
         var program = TypeChecker.Check(project.Files, stdlib.Units, stdlib.TypesUnit, stdlib.OperatorTable);
-        return new CheckedProject(project, program, Layouts.Of(program));
+        return new CheckedProject(project, program, CallFlow.Plan(program.Calls), Layouts.Of(program));
     }
 }

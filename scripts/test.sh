@@ -168,7 +168,7 @@ while IFS= read -r file; do
                 fi
                 continue
                 ;;
-            "check "* | "memory "*) ;;
+            "check "* | "memory "* | "flow "*) ;;
             *)
                 fail "$name: \`$line\` is not an expectation the gate knows"
                 continue

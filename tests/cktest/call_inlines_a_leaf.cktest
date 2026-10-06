@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "call_inlines_a_leaf";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn double(x: Int) -> Int = x + x
+
+fn main() -> Int {
+   let half: Int = double(10);
+   half + double(1)
+}
+
+# expected:
+// The passing twin of call_argument_fits_its_parameter. `double` has two call
+// sites and its body is one expression that calls nothing, so it inlines at both.
+check clean
+flow main 6:20 double  inlined: leaf of 1 op
+flow main 7:11 double  inlined: leaf of 1 op
+runs: 22

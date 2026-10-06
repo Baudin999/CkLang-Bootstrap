@@ -58,6 +58,6 @@ public sealed class IrBuilder(IntegerType word)
         _current = [];
     }
 
-    public IrFunction Finish(string symbol, string function, Layouts layouts) =>
-        new(symbol, layouts.Region(function, _slots), _blocks);
+    public IrFunction Finish(string symbol, string function, Layouts layouts, IReadOnlyList<IrSlot> parameters) =>
+        new(symbol, layouts.Region(function, _slots), _blocks, parameters);
 }

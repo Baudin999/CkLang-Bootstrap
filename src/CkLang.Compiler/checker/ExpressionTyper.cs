@@ -9,7 +9,7 @@ namespace CkLang.Compiler.Checker;
 /// It stops at the first error.
 /// </summary>
 public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeResolver resolver, OperatorResolver operators,
-    ExpectedTypes expected, CallGraph calls) : IExpressionVisitor<CkType>
+    ExpectedTypes expected) : IExpressionVisitor<CkType>
 {
     private const string UndeliveredHelp = "This compiler checks a path and `if` in a stdlib unit's operator and impl bodies alone so far.";
 
@@ -114,8 +114,7 @@ public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeR
             ?? throw new DiagnosticException(callee.File, callee.Span, $"`{callee.Name.Text}` is not a function",
                 "Call a function this module declares.");
         FitArguments(call, function);
-        calls.Add(call, function);
-        program.Calls.Note(call, function);
+        program.Calls.Add(call, function);
         return program.Types.Note(call, program.Results.Of(function));
     }
 

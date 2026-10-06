@@ -1,4 +1,5 @@
 using CkLang.Compiler.Checker;
+using CkLang.Compiler.Flow;
 using CkLang.Compiler.Ir;
 using CkLang.Compiler.Layout;
 using CkLang.Compiler.Parser.Ast;
@@ -6,9 +7,9 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Lowering;
 
 /// <summary>
-/// Lowers one checked function, specialized to one binding of its parameters, to blocks of IR. A parameter is the
-/// caller's place it is bound to. Every local and every temporary gets its own slot in the specialization's region, and
-/// the layout layer places them.
+/// Lowers one checked function to blocks of IR. Every parameter, local and temporary gets its own slot in the
+/// function's region, and the layout layer places them. A call flow inlines lowers its callee's body here, the
+/// callee's parameters and locals slots of this region named after the callee.
 /// </summary>
 public sealed class FunctionLowering : IStatementVisitor
 {
@@ -18,44 +19,49 @@ public sealed class FunctionLowering : IStatementVisitor
     private const string WhileBody = "while_body";
     private const string WhileExit = "while_exit";
 
+    /// <summary>Joins an inlined callee's name to its parameter's or local's, as in `double.x`.</summary>
+    private const string InlinedJoiner = ".";
+
     private readonly IrBuilder _builder;
     private readonly Dictionary<Node, LoweredValue> _locals = new(ReferenceEqualityComparer.Instance);
     private readonly CheckedProgram _program;
     private readonly Words _words;
     private readonly LiteralWriter _literals;
     private readonly ExpressionLowering _expressions;
+    private string _inlined = string.Empty;
 
     /// <summary>Creates the parts: a literal is written by the writer, and anything else lowered by the expressions.</summary>
-    private FunctionLowering(string symbol, CheckedProgram program, Layouts layouts, Specializations specializations)
+    private FunctionLowering(CheckedProgram program, FlowPlan flow, Layouts layouts, Specializations specializations)
     {
         _program = program;
         _builder = new IrBuilder(program.Int);
         _words = new Words(_builder, layouts, program.Known);
         _literals = new LiteralWriter(_builder, _words, layouts, program, Lower);
-        _expressions = new ExpressionLowering(symbol, _builder, _locals, program, layouts, _words, _literals, specializations);
+        _expressions = new ExpressionLowering(_builder, _locals, program, layouts, _words, _literals, flow, specializations, Inline);
     }
 
-    /// <summary>
-    /// <paramref name="fn"/> under the symbol and region name of one specialization, each parameter the value
-    /// <paramref name="binding"/> holds for it.
-    /// </summary>
-    public static IrFunction Lower(string symbol, string name, FnDecl fn, IReadOnlyList<LoweredValue> binding,
-        CheckedProgram program, Layouts layouts, Specializations specializations)
+    /// <summary><paramref name="fn"/> under the symbol and region name of one specialization, its parameters first in its region.</summary>
+    public static IrFunction Lower(string symbol, string name, FnDecl fn, CheckedProgram program, FlowPlan flow, Layouts layouts,
+        Specializations specializations)
     {
-        var lowering = new FunctionLowering(symbol, program, layouts, specializations);
-        foreach (var (parameter, value) in fn.Signature.Parameters.Parameters.Zip(binding))
+        var lowering = new FunctionLowering(program, flow, layouts, specializations);
+        var parameters = new List<IrSlot>();
+        foreach (var parameter in fn.Signature.Parameters.Parameters)
         {
-            lowering._locals[parameter] = value;
+            var type = program.Stored.Of(parameter);
+            var slot = lowering._builder.NewSlot(type, parameter.Name.Text);
+            lowering._locals[parameter] = new LoweredValue(IrPlace.Of(slot), type);
+            parameters.Add(slot);
         }
 
         lowering.LowerBody(fn);
-        return lowering._builder.Finish(symbol, name, layouts);
+        return lowering._builder.Finish(symbol, name, layouts, parameters);
     }
 
     public void VisitLet(LetStatement let)
     {
         var type = _program.Stored.Of(let);
-        var slot = _builder.NewSlot(type, let.Name.Text);
+        var slot = _builder.NewSlot(type, $"{_inlined}{let.Name.Text}");
         _literals.WriteInto(IrPlace.Of(slot), type, let.Value);
         _locals[let] = new LoweredValue(IrPlace.Of(slot), type);
     }
@@ -115,6 +121,36 @@ public sealed class FunctionLowering : IStatementVisitor
         var tail = body.Tail ?? throw new InvalidOperationException("the checker let through a body without a value");
         LowerStatements(body.Statements);
         _builder.Seal(new IrReturn(Word(tail)));
+    }
+
+    /// <summary>
+    /// The callee's body at the call. Each argument is written into its parameter's slot of this region the way a
+    /// `let` writes its value, all of them before any parameter is bound, so an argument that inlines the same callee
+    /// binds its own slots. The call's value is the body's.
+    /// </summary>
+    private LoweredValue Inline(FnDecl callee, IReadOnlyList<Expression> arguments)
+    {
+        var prefix = $"{callee.Name.Text}{InlinedJoiner}";
+        var parameters = callee.Signature.Parameters.Parameters;
+        var values = parameters.Zip(arguments).Select(pair =>
+        {
+            var type = _program.Stored.Of(pair.First);
+            var slot = _builder.NewSlot(type, $"{prefix}{pair.First.Name.Text}");
+            _literals.WriteInto(IrPlace.Of(slot), type, pair.Second);
+            return new LoweredValue(IrPlace.Of(slot), type);
+        }).ToList();
+        foreach (var (parameter, value) in parameters.Zip(values))
+        {
+            _locals[parameter] = value;
+        }
+
+        var outer = _inlined;
+        _inlined = prefix;
+        var body = callee.Body ?? throw new InvalidOperationException("the checker let through a function without a body");
+        LowerStatements(body.Statements);
+        var result = Lower(body.Tail ?? throw new InvalidOperationException("the checker let through a body without a value"));
+        _inlined = outer;
+        return result;
     }
 
     private IrSlot Word(Expression expression) => _words.AsWord(Lower(expression));

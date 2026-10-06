@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "call_wraps_one_shared_specialization";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let a: Int = count(3);
+   let b: Int = count(4);
+   a + b
+}
+
+// Not a leaf: it has a local and a loop.
+fn count(limit: Int) -> Int {
+   let mut n: Int = 0;
+   while<8> n < limit {
+      n with mut n + 1;
+   }
+   n
+}
+
+# expected:
+// Two call sites of a callee that is no leaf: both enter one specialization,
+// whose region holds its parameter, its local and its temporaries.
+check clean
+flow main 4:17 count  wrapped as fn count: called from 2 sites
+flow main 5:17 count  wrapped as fn count: called from 2 sites
+memory fn main   size 56  align 8   a Int @0, b Int @8, temporaries @16 (40)
+memory fn count  size 80  align 8   limit Int @0, n Int @8, temporaries @16 (64)
+memory image     size 136  align 8   main @0, count @56
+runs: 7

@@ -114,6 +114,10 @@ own '\bnew\s+FnSignature\b' 'parser/DeclarationParser.cs' \
 own '\bnew\s+\w+Expression\s*\(|\b\w+Expression\??\s+\w+\s*\([^)]*\)\s*=>\s*new\s*\(' 'parser/ExpressionParser.cs' \
     "building an expression node, which ExpressionParser alone does"
 
+# Whether a call inlines or wraps is decided once, over the whole call graph, with its reason. Lowering
+# follows the decision and never makes its own.
+own '\bnew\s+CallDecision\b' 'flow/' "deciding how a call lowers, inline or wrap, which flow/ alone does"
+
 # `a::b` was once one node that the checker split into a path or a coercion by
 # name resolution, and a second reader of `::` sat in TypeParser. The lexer
 # decides once: `::<` is one token that opens a coercion, and `::` a path's.

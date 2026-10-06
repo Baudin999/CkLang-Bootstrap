@@ -22,7 +22,6 @@ public sealed class TypeChecker : IStatementVisitor
     private readonly ExpressionTyper _typer;
     private readonly ExpectedTypes _expected;
     private readonly CkType _truth;
-    private readonly CallGraph _calls = new();
     private string _function = string.Empty;
 
     private TypeChecker(CheckedProgram program, List<CheckedLocal> locals, TypeResolver resolver, OperatorResolver operators,
@@ -33,7 +32,7 @@ public sealed class TypeChecker : IStatementVisitor
         _resolver = resolver;
         _truth = truth;
         _expected = new ExpectedTypes(program, Type);
-        _typer = new ExpressionTyper(program, _scopes, resolver, operators, _expected, _calls);
+        _typer = new ExpressionTyper(program, _scopes, resolver, operators, _expected);
     }
 
     /// <summary>
@@ -58,8 +57,8 @@ public sealed class TypeChecker : IStatementVisitor
         var truth = resolver.Required(BoolType.BoolName, types);
         var locals = new List<CheckedLocal>();
         var reached = new NodeTable<BinaryExpression, ResolvedOperator>();
-        var program = new CheckedProgram(records, locals, new(), new(), new(), reached, new(), new(), new KnownValues(reached),
-            new(), new(), integer);
+        var program = new CheckedProgram(records, locals, new(), new(), new(), reached, new(), new CallGraph(),
+            new KnownValues(reached), new(), new(), integer);
         var checker = new TypeChecker(program, locals, resolver, operatorResolver, truth);
         foreach (var fn in items.OfType<FnDecl>())
         {
@@ -71,7 +70,7 @@ public sealed class TypeChecker : IStatementVisitor
             checker.CheckFile(file, files);
         }
 
-        checker._calls.RequireAcyclic();
+        program.Calls.RequireAcyclic();
         return program;
     }
 
@@ -192,7 +191,7 @@ public sealed class TypeChecker : IStatementVisitor
             $"`{fn.Name.Text}` returns {returns}, but its body ends without a value",
             "End the body with an expression of the return type, without a `;`.");
         _function = fn.Name.Text;
-        _calls.Enter(fn);
+        _program.Calls.Enter(fn);
         _scopes.Push();
         foreach (var parameter in fn.Signature.Parameters.Parameters)
         {

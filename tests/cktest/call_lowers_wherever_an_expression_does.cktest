@@ -1,7 +1,7 @@
 # page: /project.ck
 mod Project
 
-const name: String = "call_binds_any_place";
+const name: String = "call_lowers_wherever_an_expression_does";
 const deps: List<String> = [];
 
 # page: /Main.ck
@@ -26,6 +26,8 @@ fn main() -> Int {
 
 # expected:
 // A call in a loop condition, in a loop body, in a record field and on a list
-// element: `next(xs[2])` binds `n` to the element's place, through main's index.
+// element. `below` has one call site and `next` is a leaf, so every call inlines.
 check clean
+flow main 11:14 below  inlined: single call site
+flow main 16:23 next  inlined: leaf of 2 ops
 runs: 21

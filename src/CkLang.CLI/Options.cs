@@ -12,6 +12,7 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
                                    Exits with the program's status, or 1 when the build fails
           ckc memory <dir> [name]  the layout of every record, local, function region and the image,
                                    or of the records, locals and functions named
+          ckc flow <dir>           how every call lowers, inlined or wrapped, and why, one line per call site
           ckc roundtrip <file>...  parse each file and check the tree prints back to its exact bytes
 
           --stdlib <dir>           the stdlib, required: its Floor.ckh, Types.ck, Prelude.ck and Operators.ck
