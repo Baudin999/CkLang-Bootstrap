@@ -23,6 +23,11 @@ public static class FunctionDeclarations
         }
     }
 
+    /// <summary>The functions of every module, by the module's name, each named once in its module.</summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> Modules(IReadOnlyList<SourceFile> files) =>
+        files.DistinctBy(file => file.Module.Name.Text, StringComparer.Ordinal)
+            .ToDictionary(file => file.Module.Name.Text, file => Module(file, files), StringComparer.Ordinal);
+
     /// <summary>The functions of the module <paramref name="file"/> belongs to, across all its files, each named once.</summary>
     public static IReadOnlyList<FnDecl> Module(SourceFile file, IReadOnlyList<SourceFile> files)
     {

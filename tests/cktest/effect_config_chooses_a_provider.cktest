@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "effect_config_chooses_a_provider";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  Meter <- Doubled
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int effect Meter {
+  let n: Int = Meter::reading(20);
+  n + 1
+}
+
+# page: /Gauge.ck
+mod Gauge provides Meter
+
+fn reading(base: Int) -> Int = base + 2
+
+# page: /Doubled.ck
+mod Doubled provides Meter
+
+fn reading(base: Int) -> Int = base + base
+
+# page: /Meter.ck
+mod Meter
+
+effect Meter {
+  fn reading(base: Int) -> Int
+}
+
+# expected:
+// Two modules provide Meter, and the dev environment's config file chooses one.
+check clean
+flow main 4:16 Meter::reading -> Doubled::reading  substituted: leaf, folds to 40
+runs: 41

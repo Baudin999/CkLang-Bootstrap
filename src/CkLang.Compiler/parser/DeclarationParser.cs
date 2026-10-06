@@ -7,7 +7,7 @@ namespace CkLang.Compiler.Parser;
 
 /// <summary>
 /// Reads the items of every file, a program's or a stdlib unit's, through one table: functions, constants, records,
-/// machine leaves, newtypes, aliases, traits, impls and operators. Which of them a program may declare is the
+/// effects, machine leaves, newtypes, aliases, traits, impls and operators. Which of them a program may declare is the
 /// checker's ruling, not the parser's.
 /// </summary>
 public sealed class DeclarationParser
@@ -32,6 +32,7 @@ public sealed class DeclarationParser
                 _cursor.Expect(Semicolon)),
             [Record] = () => new RecordDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.RecordName),
                 ParseParameters(OpenBrace, CloseBrace, Expectations.FieldName, typed: true)),
+            [EffectWord] = ParseEffect,
             [Newtype] = ParseNewtype,
             [TypeWord] = () => new AliasDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.TypeName),
                 _cursor.Expect(EqualsSign), _types.ParseType()),
@@ -53,7 +54,9 @@ public sealed class DeclarationParser
     private FnDecl ParseFn() =>
         new(File, new FnSignature(File, _cursor.Take(), _cursor.ExpectName(Expectations.FunctionName), ParseGenerics(),
                 ParseParameters(OpenParen, CloseParen, Expectations.BindingName, typed: true, empty: true),
-                _cursor.Expect(Arrow), _types.ParseType(), _cursor.Current.Is(Where) ? ParseWhere() : null),
+                _cursor.Expect(Arrow), _types.ParseType(),
+                _cursor.Current.Is(EffectWord) ? new EffectRow(File, _cursor.Take(), _types.ParseTypeList()) : null,
+                _cursor.Current.Is(Where) ? ParseWhere() : null),
             ParseBody());
 
     /// <summary>`= expression` or a block; null when neither follows, as after a Floor leaf or a trait's method.</summary>
@@ -77,6 +80,14 @@ public sealed class DeclarationParser
 
         return methods;
     }
+
+    /// <summary>`effect Quad { fn four() -> List&lt;byte, 4&gt; }`, and its mock block when `test {` follows the operations.</summary>
+    private EffectDecl ParseEffect() =>
+        new(File, _cursor.Take(), _cursor.ExpectName(Expectations.EffectName), _cursor.Expect(OpenBrace), ParseMethods(),
+            _cursor.Current.Is(TestWord)
+                ? new MockBlock(File, _cursor.Take(), _cursor.Expect(OpenBrace), ParseMethods(), _cursor.Expect(CloseBrace))
+                : null,
+            _cursor.Expect(CloseBrace));
 
     /// <summary>A machine leaf, `newtype i8 { size: 8, … }`, or `newtype List&lt;T, size: Size&gt; composes …`.</summary>
     private Item ParseNewtype()

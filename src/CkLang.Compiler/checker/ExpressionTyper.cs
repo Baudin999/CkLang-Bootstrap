@@ -9,7 +9,7 @@ namespace CkLang.Compiler.Checker;
 /// It stops at the first error.
 /// </summary>
 public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeResolver resolver, OperatorResolver operators,
-    ExpectedTypes expected) : IExpressionVisitor<CkType>
+    ExpectedTypes expected, Paths paths) : IExpressionVisitor<CkType>
 {
     private const string UndeliveredHelp = "This compiler checks a path and `if` in a stdlib unit's operator and impl bodies alone so far.";
     private const string Argument = "argument";
@@ -104,19 +104,9 @@ public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeR
                 "`::<T>` is always a coercion, and a path's type arguments follow the name they belong to.");
         }
 
-        if (call.Callee is not NameExpression callee)
-        {
-            throw new DiagnosticException(call.File, call.Callee.Span,
-                $"a call is not delivered in programs yet through `{call.File.Slice(call.Callee.Span)}`",
-                "Call a function of this module by its name, as in `add(a, b)`.");
-        }
-
-        var function = scopes.Find(callee) as FnDecl
-            ?? throw new DiagnosticException(callee.File, callee.Span, $"`{callee.Name.Text}` is not a function",
-                "Call a function this module declares.");
-        program.Names.Note(callee, function);
+        var (function, through) = Callee(call);
         FitArguments(call, function);
-        program.Calls.Add(call, function);
+        program.Calls.Add(call, function, through);
         return program.Types.Note(call, program.Results.Of(function));
     }
 
@@ -148,6 +138,31 @@ public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeR
         }
 
         return program.Types.Note(index, list.Element);
+    }
+
+    /// <summary>
+    /// The function a call reaches: a function of this module by its bare name, or one of another module or an effect's
+    /// provider by its path.
+    /// </summary>
+    private (FnDecl Function, Provided? Through) Callee(CallExpression call)
+    {
+        if (call.Callee is PathExpression path && path.Segments.All(segment => segment.Arguments is null))
+        {
+            return paths.Resolve(path);
+        }
+
+        if (call.Callee is not NameExpression callee)
+        {
+            throw new DiagnosticException(call.File, call.Callee.Span,
+                $"a call is not delivered in programs yet through `{call.File.Slice(call.Callee.Span)}`",
+                "Call a function by its name, as in `add(a, b)`, or by its path, as in `Util::double(4)`.");
+        }
+
+        var function = scopes.Find(callee) as FnDecl
+            ?? throw new DiagnosticException(callee.File, callee.Span, $"`{callee.Name.Text}` is not a function",
+                "Call a function this module declares.");
+        program.Names.Note(callee, function);
+        return (function, null);
     }
 
     /// <summary>One argument per parameter, each fitted to its parameter's type the way a `let` fits its value.</summary>

@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "module_path_names_nothing";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = Util::triple(4)
+
+# page: /Util.ck
+mod Util
+
+fn double(x: Int) -> Int = x + x
+
+# expected:
+// A path whose segments name nothing is refused at the name that does not resolve.
+check Main.ck:3:26: error: the module `Util` declares no function `triple`

@@ -47,6 +47,8 @@ public sealed class Stdlib
 
     public SourceFile Parse(string path) => SourceParser.Parse(SourceText.Load(path), Rules, OperatorTable);
 
+    public ConfigFile ParseConfig(string path) => SourceParser.ParseConfig(SourceText.Load(path), Rules, OperatorTable);
+
     private static SourceFile Read(string directory, string unit, LexerRules rules, OperatorTable operators)
     {
         var path = Path.Combine(directory, unit);

@@ -31,9 +31,16 @@ public sealed class SourceParser
     public static SourceFile Parse(SourceText file, LexerRules rules, OperatorTable operators) =>
         new SourceParser(new TokenCursor(file, CoreLexer.Lex(file, rules)), operators).ParseFile();
 
+    /// <summary>A config file, `config { File &lt;- FileSystem }`, which has no module header.</summary>
+    public static ConfigFile ParseConfig(SourceText file, LexerRules rules, OperatorTable operators) =>
+        new SourceParser(new TokenCursor(file, CoreLexer.Lex(file, rules)), operators).ParseConfigFile();
+
     private SourceFile ParseFile()
     {
-        var module = new ModuleDecl(File, _cursor.ExpectWord(Mod), _cursor.ExpectName(Expectations.ModuleName));
+        var mod = _cursor.ExpectWord(Mod);
+        var name = _cursor.ExpectName(Expectations.ModuleName);
+        var provides = _cursor.Current.Is(Provides) ? _cursor.Take() : null;
+        var module = new ModuleDecl(File, mod, name, provides, provides is null ? null : _cursor.ExpectName(Expectations.EffectName));
         var items = new List<Item>();
         while (_cursor.Current.Kind != TokenKind.EndOfFile)
         {
@@ -41,6 +48,22 @@ public sealed class SourceParser
         }
 
         return new SourceFile(File, module, items, _cursor.Current);
+    }
+
+    private ConfigFile ParseConfigFile()
+    {
+        var keyword = _cursor.ExpectWord(ConfigWord);
+        var open = _cursor.Expect(OpenBrace);
+        var bindings = new List<ConfigBinding>();
+        while (!_cursor.Current.Is(CloseBrace))
+        {
+            bindings.Add(new ConfigBinding(File, _cursor.ExpectName(Expectations.EffectName), _cursor.Expect(Answers),
+                _cursor.ExpectName(Expectations.ModuleName)));
+        }
+
+        var close = _cursor.Take();
+        return new ConfigFile(File, keyword, open, bindings, close,
+            _cursor.Current.Kind == TokenKind.EndOfFile ? _cursor.Current : throw _cursor.Unexpected(Expectations.EndOfFile));
     }
 
     private Block ParseBlock()

@@ -36,6 +36,21 @@ public static class ErrorCodes
     /// <summary>tests/cktest_parked/list_index_outside_the_bound_refuses.cktest: an index the compiler knows, below zero or at or past the capacity.</summary>
     public const string IndexOutsideBound = "E0756";
 
+    /// <summary>tests/cktest/effect_row_missing_refuses.cktest: a call that incurs an effect its caller's row does not name.</summary>
+    public const string MissingEffect = "E0413";
+
+    /// <summary>tests/cktest/effect_row_over_covering_refuses.cktest: a row naming an effect its body never incurs.</summary>
+    public const string IdleEffect = "E0509";
+
+    /// <summary>tests/cktest_parked/capability/check_and_run_agree_on_a_missing_provider.cktest: an effect no module provides.</summary>
+    public const string NoProvider = "E0503";
+
+    /// <summary>tests/cktest/effect_two_providers_without_config_refuses.cktest: several providers, and no config choice.</summary>
+    public const string SeveralProviders = "E0504";
+
+    /// <summary>tests/cktest_parked/capability/test_fn_row_names_an_undeclared_effect.cktest: a row naming no effect.</summary>
+    public const string UnknownEffect = "E0506";
+
     /// <summary>tests/cktest_parked/known_value_must_fit.cktest: a value the compiler knows that its target type does not hold.</summary>
     public const string KnownValueDoesNotFit = "E0764";
 }

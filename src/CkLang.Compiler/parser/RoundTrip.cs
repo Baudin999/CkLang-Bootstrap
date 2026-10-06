@@ -6,7 +6,7 @@ namespace CkLang.Compiler.Parser;
 public static class RoundTrip
 {
     /// <summary>Null when the round trip is exact, else what broke it.</summary>
-    public static string? Verify(SourceFile file)
+    public static string? Verify(Node file)
     {
         var printed = file.ToString();
         var original = file.File.Text;

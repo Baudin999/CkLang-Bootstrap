@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using CkLang.Compiler.Driver;
 using CkLang.Compiler.Parser;
+using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.CLI;
 
@@ -102,11 +103,15 @@ public static class Verbs
             () => Console.Error.WriteLine(built == TimeSpan.Zero ? RunReport.BuildFailed(clock.Elapsed) : RunReport.NotStarted(built)));
     }
 
-    /// <summary>A stdlib unit's tree is the one the stdlib was loaded with; any other file is read as a program.</summary>
+    /// <summary>
+    /// A stdlib unit's tree is the one the stdlib was loaded with; a config file is read as one, and any other file as
+    /// a program.
+    /// </summary>
     private static int RoundTrips(string path, string stdlib)
     {
         var loaded = Stdlib.Load(stdlib);
-        var file = loaded.Units.FirstOrDefault(unit => Path.GetFullPath(unit.File.Path) == Path.GetFullPath(path)) ?? loaded.Parse(path);
+        var file = loaded.Units.FirstOrDefault(unit => Path.GetFullPath(unit.File.Path) == Path.GetFullPath(path))
+            ?? (Project.IsConfig(path) ? (Node)loaded.ParseConfig(path) : loaded.Parse(path));
         var failure = RoundTrip.Verify(file);
         Console.WriteLine(failure ?? $"roundtrip: {path} is exact");
         return failure is null ? 0 : 1;

@@ -7,9 +7,10 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
+// `*` does not lower yet, so 3 * 10 + 4 is written as 3 + 27 + 4.
 fn main() -> Int effect Quad {
-  let xs = Quad::four();
-  (xs[2])::Int * 10 + (xs[3])::Int
+  let xs: List<byte, 4> = Quad::four();
+  ((xs[2])::<Int> + 27) + (xs[3])::<Int>
 }
 
 # page: /Fixed.ck
@@ -23,6 +24,7 @@ fn four() -> List<byte, 4> {
 # page: /Quad.ck
 mod Quad
 
+// The checker reads past the mock block: `ckc test` is not delivered.
 effect Quad {
   fn four() -> List<byte, 4>
 
@@ -32,6 +34,8 @@ effect Quad {
 }
 
 # expected:
-// ch.10, DELIVERED: an operation answering a List is read back by its caller.
+// An operation answering a List is read back by its caller. Its one provider
+// answers it, and the call is a static call to the provider's function.
 check clean
+flow main 5:27 Quad::four -> Fixed::four  inlined: single call site
 runs: 34

@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "effect_row_over_covering_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int effect Meter = 20
+
+# page: /Gauge.ck
+mod Gauge provides Meter
+
+fn reading(base: Int) -> Int = base + 2
+
+# page: /Meter.ck
+mod Meter
+
+effect Meter {
+  fn reading(base: Int) -> Int
+}
+
+# trap
+E0509: 3, 25

@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 fn main() -> Int effect Meter {
-  let n = Meter::reading(40);
+  let n: Int = Meter::reading(40);
   n + 1
 }
 
@@ -29,6 +29,8 @@ effect Meter {
 }
 
 # expected:
-// ch.10, DELIVERED: a call's result has the type the operation declares.
+// A call's result has the type the operation declares. With one provider and
+// no config file, the effect resolves to that provider, whose leaf substitutes.
 check clean
+flow main 4:16 Meter::reading -> Gauge::reading  substituted: leaf, folds to 42
 runs: 43

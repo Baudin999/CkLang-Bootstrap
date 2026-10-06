@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "effect_config_names_a_non_provider_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  Meter <- Util
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int effect Meter = Meter::reading(20)
+
+# page: /Gauge.ck
+mod Gauge provides Meter
+
+fn reading(base: Int) -> Int = base + 2
+
+# page: /Util.ck
+mod Util
+
+fn reading(base: Int) -> Int = base
+
+# page: /Meter.ck
+mod Meter
+
+effect Meter {
+  fn reading(base: Int) -> Int
+}
+
+# expected:
+// A config line binds an effect to a module that provides it, or it is refused.
+check config.dev.ck:2:12: error: `Util` does not provide `Meter`; its providers are `Gauge`

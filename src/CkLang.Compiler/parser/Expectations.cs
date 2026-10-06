@@ -4,13 +4,14 @@ namespace CkLang.Compiler.Parser;
 public static class Expectations
 {
     public const string ModuleName = "a module name";
+    public const string EffectName = "an effect name";
     public const string FunctionName = "a function name";
     public const string ConstantName = "a constant name";
     public const string TypeName = "a type name";
     public const string RecordName = "a record name";
     public const string FieldName = "a field name";
     public const string BindingName = "a binding name";
-    public const string Item = "`fn`, `const`, `record`, `newtype`, `type`, `trait`, `impl` or `operator`";
+    public const string Item = "`fn`, `const`, `record`, `effect`, `newtype`, `type`, `trait`, `impl` or `operator`";
     public const string Body = "`=` or a block";
     public const string IntegerBound = "an integer bound";
     public const string Expression = "an expression";

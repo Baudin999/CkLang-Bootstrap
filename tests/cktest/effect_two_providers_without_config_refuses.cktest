@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "effect_two_providers_without_config_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int effect Meter = Meter::reading(20)
+
+# page: /Gauge.ck
+mod Gauge provides Meter
+
+fn reading(base: Int) -> Int = base + 2
+
+# page: /Doubled.ck
+mod Doubled provides Meter
+
+fn reading(base: Int) -> Int = base + base
+
+# page: /Meter.ck
+mod Meter
+
+effect Meter {
+  fn reading(base: Int) -> Int
+}
+
+# trap
+E0504: 3, 33
+
+# expected:
+// Two providers and no config file: the compiler never picks one silently.
+check the effect `Meter` has 2 providers, `Doubled`, `Gauge`, and config.dev.ck chooses none

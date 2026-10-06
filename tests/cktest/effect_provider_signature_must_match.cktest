@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "effect_provider_signature_must_match";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int effect Meter = Meter::reading(20)
+
+# page: /Gauge.ck
+mod Gauge provides Meter
+
+fn reading(base: i8) -> Int = base::<Int>
+
+# page: /Meter.ck
+mod Meter
+
+effect Meter {
+  fn reading(base: Int) -> Int
+}
+
+# expected:
+// A provider's function takes and answers exactly the operation's types.
+check Gauge.ck:3:4: error: `Gauge::reading` is `(i8) -> Int`, but the operation `Meter::reading` is `(Int) -> Int`

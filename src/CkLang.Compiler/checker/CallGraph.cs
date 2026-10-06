@@ -15,6 +15,7 @@ public sealed class CallGraph
     private readonly List<CallSite> _sites = [];
     private readonly Dictionary<FnDecl, List<CallSite>> _from = [];
     private readonly Dictionary<FnDecl, List<CallSite>> _to = [];
+    private readonly NodeTable<CallExpression, CallSite> _byCall = new();
 
     /// <summary>Every call, in the order the checker read it, an argument's call before its own.</summary>
     public IReadOnlyList<CallSite> Sites => _sites;
@@ -26,12 +27,14 @@ public sealed class CallGraph
 
     public IReadOnlyList<CallSite> To(FnDecl callee) => Of(_to, callee);
 
-    public void Add(CallExpression call, FnDecl callee)
+    public CallSite Site(CallExpression call) => _byCall.Of(call);
+
+    public void Add(CallExpression call, FnDecl callee, Provided? through)
     {
         var caller = Caller ?? throw new DiagnosticException(call.File, call.Span,
             $"a constant cannot call `{callee.Name.Text}`; only a function body calls yet",
             "Write the constant's value with literals and operators.", code: ErrorCodes.ConstantCall);
-        var site = new CallSite(caller, call, callee);
+        var site = _byCall.Note(call, new CallSite(caller, call, callee, through));
         _sites.Add(site);
         Of(_from, caller).Add(site);
         Of(_to, callee).Add(site);

@@ -14,7 +14,8 @@ public sealed record CallDecision(CallSite Site, string Reason, CallKind Kind, I
     /// <summary>
     /// The line `ckc flow` prints, as in `main 6:20 double  substituted: leaf, folds to 20`,
     /// `main 4:4 first  inlined: single call site` or `main 14:17 sum  wrapped as fn sum.2: called from 2 sites`. A
-    /// wrapped call names each specialization lowering made it enter, in <paramref name="entered"/>.
+    /// wrapped call names each specialization lowering made it enter, in <paramref name="entered"/>. A call to an
+    /// operation names the function that answers it, as in `main 3:30 Quad::four -> Fixed::four`.
     /// </summary>
     public string Line(IReadOnlyList<string> entered)
     {
@@ -22,6 +23,8 @@ public sealed record CallDecision(CallSite Site, string Reason, CallKind Kind, I
         var decision = Kind == CallKind.Wrap ? $"wrapped as fn {string.Join(Separator, entered)}: {Reason}"
             : Kind == CallKind.Inline ? $"inlined: {Reason}"
             : $"substituted: {Reason}";
-        return $"{Site.Caller.Name.Text} {line}:{column} {Site.Callee.Name.Text}  {decision}";
+        var written = Site.Call.File.Slice(Site.Call.Callee.Span);
+        var callee = Site.Through is { } through ? $"{written} -> {through.Provider}::{Site.Callee.Name.Text}" : written;
+        return $"{Site.Caller.Name.Text} {line}:{column} {callee}  {decision}";
     }
 }

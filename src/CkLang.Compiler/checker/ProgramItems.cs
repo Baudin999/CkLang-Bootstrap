@@ -4,12 +4,13 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// The items a program may declare so far: a function with a body and no generics, a constant and a record. Every
-/// item parses in every file; the others only a stdlib unit declares yet, and a program that writes one is refused here.
+/// The items a program may declare so far: a function with a body and no generics, a constant, a record and an
+/// effect. Every item parses in every file; the others only a stdlib unit declares yet, and a program that writes one
+/// is refused here.
 /// </summary>
 public static class ProgramItems
 {
-    private const string DeliveredHelp = "This compiler checks `fn`, `const` and `record` in a program so far.";
+    private const string DeliveredHelp = "This compiler checks `fn`, `const`, `record` and `effect` in a program so far.";
 
     public static void Require(IEnumerable<Item> items)
     {
@@ -19,7 +20,7 @@ public static class ProgramItems
             {
                 RequireFn(fn);
             }
-            else if (item is not (ConstDecl or RecordDecl))
+            else if (item is not (ConstDecl or RecordDecl or EffectDecl))
             {
                 var keyword = item.Tokens().First();
                 throw new DiagnosticException(item.File, keyword.Span,

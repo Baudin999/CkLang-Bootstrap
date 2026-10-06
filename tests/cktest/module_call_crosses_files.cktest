@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "module_call_crosses_files";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+  let n: Int = Util::double(4);
+  n
+}
+
+# page: /Util.ck
+mod Util
+
+fn double(x: Int) -> Int {
+  let y: Int = x + x;
+  y
+}
+
+# expected:
+// `Module::function` reaches a function another file's module declares.
+check clean
+flow main 4:16 Util::double  inlined: single call site
+runs: 8

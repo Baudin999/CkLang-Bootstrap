@@ -15,6 +15,12 @@ public static class Syntax
     public const string While = "while";
     public const string With = "with";
     public const string Record = "record";
+    public const string EffectWord = "effect";
+    public const string Provides = "provides";
+    public const string ConfigWord = "config";
+
+    /// <summary>Opens an effect's mock block, which the checker reads past.</summary>
+    public const string TestWord = "test";
 
     // The words of the declarations and of `if`, which only a stdlib unit writes so far. The parser reads them in
     // every file; the checker refuses them in a program.
@@ -36,6 +42,9 @@ public static class Syntax
     public const string FloorModule = "Floor";
 
     public const string Arrow = "->";
+
+    /// <summary>`File &lt;- FileSystem` in a config file: the module that answers an effect.</summary>
+    public const string Answers = "<-";
     public const string OpenBrace = "{";
     public const string CloseBrace = "}";
     public const string OpenParen = "(";
@@ -63,13 +72,13 @@ public static class Syntax
     /// <summary>Every word the grammar reads, none of which names a binding, a type or a field.</summary>
     public static IReadOnlyList<string> Keywords { get; } =
     [
-        Mod, Fn, Const, Let, Mut, While, With, Record, Trait, Impl, TypeWord, Newtype, Operator, Composes, Where, Is, Or,
-        If, Else,
+        Mod, Fn, Const, Let, Mut, While, With, Record, EffectWord, Provides, ConfigWord, TestWord, Trait, Impl, TypeWord,
+        Newtype, Operator, Composes, Where, Is, Or, If, Else,
     ];
 
     public static IReadOnlyList<string> Punctuation { get; } =
     [
-        Arrow, OpenBrace, CloseBrace, OpenParen, CloseParen, OpenBracket, CloseBracket, Less, Greater, Semicolon,
+        Arrow, Answers, OpenBrace, CloseBrace, OpenParen, CloseParen, OpenBracket, CloseBracket, Less, Greater, Semicolon,
         Colon, PathSeparator, CoercionOpen, Dot, Comma, EqualsSign,
     ];
 }

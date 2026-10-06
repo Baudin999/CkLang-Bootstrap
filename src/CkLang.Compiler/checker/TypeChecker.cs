@@ -22,29 +22,33 @@ public sealed class TypeChecker : IStatementVisitor
     private readonly ExpressionTyper _typer;
     private readonly ExpectedTypes _expected;
     private readonly CkType _truth;
+    private readonly Effects _effects;
 
     private TypeChecker(CheckedProgram program, List<CheckedLocal> locals, TypeResolver resolver, OperatorResolver operators,
-        CkType truth)
+        CkType truth, Paths paths, Effects effects)
     {
         _program = program;
         _locals = locals;
         _resolver = resolver;
         _truth = truth;
+        _effects = effects;
         _expected = new ExpectedTypes(program, Type);
-        _typer = new ExpressionTyper(program, _scopes, resolver, operators, _expected);
+        _typer = new ExpressionTyper(program, _scopes, resolver, operators, _expected, paths);
     }
 
     /// <summary>
     /// Checks a program against the stdlib units: their leaves and aliases are its types, their impls its operators,
     /// which <paramref name="operators"/> maps by glyph. One resolver reads the types of both, so a record may not take
     /// a stdlib type's name. `Int` and `Bool`, the types every program needs, must be among them; a missing one is
-    /// reported at <paramref name="types"/>, the unit that declares the stdlib's types.
+    /// reported at <paramref name="types"/>, the unit that declares the stdlib's types. Every effect resolves to its
+    /// provider by <paramref name="configuration"/>.
     /// </summary>
     public static CheckedProgram Check(IReadOnlyList<SourceFile> files, IReadOnlyList<SourceFile> stdlib, SourceFile types,
-        OperatorTable operators)
+        OperatorTable operators, Configuration configuration)
     {
         var items = files.SelectMany(file => file.Items).ToList();
         ProgramItems.Require(items);
+        var effects = new Effects(files, configuration);
         var declarations = items.OfType<RecordDecl>().ToList();
         var stdlibTypes = StdlibTypes.Of(stdlib);
         var resolver = new TypeResolver(RecordDeclarations.Names(declarations, stdlibTypes), stdlibTypes);
@@ -58,8 +62,10 @@ public sealed class TypeChecker : IStatementVisitor
         var reached = new NodeTable<BinaryExpression, ResolvedOperator>();
         var program = new CheckedProgram(records, locals, new(), new(), new(), reached, new(), new CallGraph(),
             new KnownValues(reached, new()), new(), new(), integer);
-        var checker = new TypeChecker(program, locals, resolver, operatorResolver, truth);
         FunctionDeclarations.Signatures(items.OfType<FnDecl>(), program, resolver);
+        var modules = FunctionDeclarations.Modules(files);
+        effects.RequireProviders(modules, program, resolver);
+        var checker = new TypeChecker(program, locals, resolver, operatorResolver, truth, new Paths(modules, effects), effects);
         foreach (var file in files)
         {
             checker.CheckFile(file, files);
@@ -172,6 +178,7 @@ public sealed class TypeChecker : IStatementVisitor
         CheckStatements(body.Statements);
         _expected.Expect(tail, returns);
         _scopes.Pop();
+        EffectRows.Require(fn, _program.Calls.From(fn), _effects);
         _program.Calls.Caller = null;
     }
 
