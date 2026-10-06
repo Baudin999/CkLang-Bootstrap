@@ -98,6 +98,26 @@ own '\b(LengthOffset|LengthWidth)\b' 'layout/ lowering/ListLength.cs' \
 own '\b(IntegerType|BoolType)\s+or\s+\(?\s*(IntegerType|BoolType)\b' 'checker/CkType.cs' \
     "whether a type is one scalar, which CkType.IsScalar answers"
 
+# The stdlib once had a second item grammar beside the program's, picked by a
+# flag, with its own call and `if` parser. One table reads every item, and one
+# expression parser builds every expression node.
+own '\bFunc\s*<\s*Item\s*>' 'parser/DeclarationParser.cs' \
+    "reading an item, which DeclarationParser's one table does for every file"
+own '\bnew\s+FnSignature\b' 'parser/DeclarationParser.cs' \
+    "reading a function's header, which DeclarationParser.ParseFn does for every function"
+own '\bnew\s+\w+Expression\s*\(|\b\w+Expression\??\s+\w+\s*\([^)]*\)\s*=>\s*new\s*\(' 'parser/ExpressionParser.cs' \
+    "building an expression node, which ExpressionParser alone does"
+
+# The comma loop was written out at eight places. TokenCursor.Separated is the
+# one reader of a comma-separated list.
+own '\.Comma\s+is\s+not\s+null|\.Comma\s*!=\s*null|\bComma\s*\)\s*(is\s+not\s+null|!=\s*null)|\bwhile\s*\(.*\bComma\b' \
+    'parser/TokenCursor.cs' "looping over a comma-separated list, which TokenCursor.Separated does"
+
+# The checker kept its own glyph-to-declaration map beside the parser's, and
+# only one of them refused a glyph declared twice.
+own '\b(I?ReadOnly)?Dictionary\s*<\s*string\s*,\s*\(?\s*OperatorDecl\b|\b(TryAdd|Add)\s*\(\s*\w+\.Glyph\b|\[\s*\w+\.Glyph\s*\]' \
+    'parser/OperatorTable.cs' "mapping an operator glyph to its declaration, which OperatorTable alone does"
+
 failures=0
 fail() {
     echo "FAIL  owners: $*" >&2
