@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>ckc</AssemblyName>
+    <RootNamespace>CkLang.CLI</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CkLang.Compiler/CkLang.Compiler.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The crt travels beside ckc: `ckc` assembles it from its own directory at link time. -->
+    <None Include="../../crt/ck_start.s" Link="ck_start.s" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

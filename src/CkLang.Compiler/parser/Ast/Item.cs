@@ -1,0 +1,4 @@
+namespace CkLang.Compiler.Parser.Ast;
+
+/// <summary>A top-level declaration in a source file.</summary>
+public abstract class Item(SourceText file) : Node(file);

@@ -1,0 +1,93 @@
+using CkLang.Compiler;
+using CkLang.Compiler.Lexer;
+using CkLang.Compiler.Parser;
+
+namespace CkLang.CLI;
+
+/// <summary>The verbs, by name. Each returns the process exit status.</summary>
+public static class Verbs
+{
+    /// <summary>The status of a wrong command line, apart from a program's own failures.</summary>
+    public const int UsageStatus = 2;
+
+    public const string CheckVerb = "check";
+    public const string BuildVerb = "build";
+    public const string RunVerb = "run";
+    public const string OutcomeVerb = "outcome";
+    public const string RoundTripVerb = "roundtrip";
+
+    private const string CrtFile = "ck_start.s";
+    private const string RunScratchPrefix = "ckc-run-";
+
+    public static IReadOnlyDictionary<string, Func<Options, int>> ByName { get; } =
+        new Dictionary<string, Func<Options, int>>(StringComparer.Ordinal)
+        {
+            [CheckVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => Check(path))).Max(),
+            [BuildVerb] = options => Failures.Guard(options, () => Build(options.Paths[0], options.Output)),
+            [RunVerb] = options => Failures.Guard(options, () => WithBinary(options.Paths[0], Toolchain.Execute)),
+            [OutcomeVerb] = options => options.Paths.Select(Outcome).Max(),
+            [RoundTripVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => RoundTrips(path))).Max(),
+        };
+
+    private static string CrtSource => Path.Combine(AppContext.BaseDirectory, CrtFile);
+
+    public static int Refuse(string error)
+    {
+        Console.Error.WriteLine($"ckc: {error}\n\n{Options.Usage}");
+        return UsageStatus;
+    }
+
+    private static int Check(string directory)
+    {
+        var project = Project.LoadChecked(directory);
+        Console.WriteLine($"ckc: {project.Directory} is clean");
+        return 0;
+    }
+
+    private static int Build(string directory, string? output)
+    {
+        Compilation.Build(directory, CrtSource, output ?? ProjectName(directory));
+        return 0;
+    }
+
+    private static int Outcome(string directory)
+    {
+        var name = ProjectName(directory);
+        try
+        {
+            Console.WriteLine($"{name}\truns: {WithBinary(directory, Toolchain.Execute)}");
+            return 0;
+        }
+        catch (Exception error) when (Failures.IsReported(error))
+        {
+            Console.WriteLine($"{name}\tERROR\t{Failures.Describe(error, verbose: false)}");
+            return 1;
+        }
+    }
+
+    private static int RoundTrips(string path)
+    {
+        var file = SourceParser.Parse(SourceText.Load(path), LexerRules.Core, OperatorTable.Core);
+        var failure = RoundTrip.Verify(file);
+        Console.WriteLine(failure ?? $"roundtrip: {path} is exact");
+        return failure is null ? 0 : 1;
+    }
+
+    private static int WithBinary(string directory, Func<string, int> use)
+    {
+        var scratch = Directory.CreateTempSubdirectory(RunScratchPrefix).FullName;
+        try
+        {
+            var binary = Path.Combine(scratch, ProjectName(directory));
+            Compilation.Build(directory, CrtSource, binary);
+            return use(binary);
+        }
+        finally
+        {
+            Directory.Delete(scratch, recursive: true);
+        }
+    }
+
+    private static string ProjectName(string directory) =>
+        Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)));
+}

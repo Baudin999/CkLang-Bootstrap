@@ -1,0 +1,30 @@
+using CkLang.Compiler.Lexer;
+
+namespace CkLang.Compiler.Parser.Ast;
+
+/// <summary>`while&lt;N&gt; condition { body }`. The bound is an integer literal in this slice.</summary>
+public sealed class WhileStatement(
+    SourceText file,
+    Token keyword,
+    Token boundOpen,
+    Token bound,
+    Token boundClose,
+    Expression condition,
+    Block body) : Statement(file)
+{
+    public Token Keyword { get; } = keyword;
+
+    public Token BoundOpen { get; } = boundOpen;
+
+    public Token Bound { get; } = bound;
+
+    public Token BoundClose { get; } = boundClose;
+
+    public Expression Condition { get; } = condition;
+
+    public Block Body { get; } = body;
+
+    public override IEnumerable<object?> Parts() => [Keyword, BoundOpen, Bound, BoundClose, Condition, Body];
+
+    public override void Accept(IStatementVisitor visitor) => visitor.VisitWhile(this);
+}

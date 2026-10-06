@@ -1,0 +1,17 @@
+namespace CkLang.Compiler.Parser;
+
+/// <summary>What the parser names when a token is not what it expected, in the words of "expected X, found Y".</summary>
+public static class Expectations
+{
+    public const string ModuleName = "a module name";
+    public const string FunctionName = "a function name";
+    public const string ConstantName = "a constant name";
+    public const string TypeName = "a type name";
+    public const string BindingName = "a binding name";
+    public const string Item = "`fn` or `const`";
+    public const string IntegerBound = "an integer bound";
+    public const string Expression = "an expression";
+
+    /// <summary>What was found when the file ran out.</summary>
+    public const string EndOfFile = "the end of the file";
+}

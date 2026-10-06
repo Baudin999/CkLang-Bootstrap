@@ -1,0 +1,22 @@
+using CkLang.Compiler.Lexer;
+
+namespace CkLang.Compiler.Parser.Ast;
+
+/// <summary>`{ statements tail }`. The tail expression, when present, is the block's value.</summary>
+public sealed class Block(
+    SourceText file,
+    Token open,
+    IReadOnlyList<Statement> statements,
+    Expression? tail,
+    Token close) : Node(file)
+{
+    public Token Open { get; } = open;
+
+    public IReadOnlyList<Statement> Statements { get; } = statements;
+
+    public Expression? Tail { get; } = tail;
+
+    public Token Close { get; } = close;
+
+    public override IEnumerable<object?> Parts() => [Open, .. Statements, Tail, Close];
+}

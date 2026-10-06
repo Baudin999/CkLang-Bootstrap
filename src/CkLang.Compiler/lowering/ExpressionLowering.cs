@@ -1,0 +1,47 @@
+using CkLang.Compiler.Ir;
+using CkLang.Compiler.Lexer;
+using CkLang.Compiler.Parser.Ast;
+
+namespace CkLang.Compiler.Lowering;
+
+/// <summary>
+/// Lowers an expression to IR and answers the slot that holds its value. A well-typed form this slice cannot lower
+/// yet is refused by name.
+/// </summary>
+public sealed class ExpressionLowering : IExpressionVisitor<IrSlot>
+{
+    private const string LowersSoFar = "This compiler lowers Int and Bool values so far.";
+
+    private readonly IrBuilder _builder;
+    private readonly Scopes<IrSlot> _scopes;
+
+    public ExpressionLowering(IrBuilder builder, Scopes<IrSlot> scopes)
+    {
+        _builder = builder;
+        _scopes = scopes;
+    }
+
+    public IrSlot VisitName(NameExpression name) =>
+        _scopes.TryLookup(name.Name.Text, out var slot)
+            ? slot
+            : throw new InvalidOperationException($"the checker let through the unbound name `{name.Name.Text}`");
+
+    public IrSlot VisitInteger(IntegerExpression literal) => _builder.Constant(IntegerLiterals.Read(literal.Literal));
+
+    public IrSlot VisitString(StringExpression literal) =>
+        throw new DiagnosticException(literal, "a String value does not lower to native code yet", LowersSoFar);
+
+    public IrSlot VisitList(ListExpression list) =>
+        throw new DiagnosticException(list, "a List value does not lower to native code yet", LowersSoFar);
+
+    public IrSlot VisitBinary(BinaryExpression binary)
+    {
+        var left = binary.Left.Accept(this);
+        var right = binary.Right.Accept(this);
+        var target = _builder.NewSlot();
+        _builder.Emit(binary.Operator.Text == Syntax.Plus
+            ? new IrAdd(target, left, right)
+            : new IrLess(target, left, right));
+        return target;
+    }
+}

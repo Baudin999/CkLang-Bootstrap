@@ -1,0 +1,37 @@
+using System.Globalization;
+using System.Text;
+
+namespace CkLang.Compiler.Emitters.X86;
+
+/// <summary>Accumulates assembly text one line at a time.</summary>
+public sealed class AsmWriter
+{
+    private const string OperandSeparator = ", ";
+    private const char LineEnd = '\n';
+
+    private readonly StringBuilder _text = new();
+
+    public static string Immediate(long value) => $"${value.ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>The memory operand `offset(base)`.</summary>
+    public static string Memory(int offset, string register) =>
+        $"{offset.ToString(CultureInfo.InvariantCulture)}({register})";
+
+    /// <summary>One instruction or directive with its operands.</summary>
+    public void Op(string mnemonic, params string[] operands) =>
+        _text.Append($"\t{mnemonic}").Append(operands.Length == 0 ? string.Empty : $" {string.Join(OperandSeparator, operands)}")
+            .Append(LineEnd);
+
+    public void Label(string name) => _text.Append($"{name}:").Append(LineEnd);
+
+    /// <summary>The `.type` and `.size` pair around a function, so tools see its extent.</summary>
+    public void Function(string symbol, Action body)
+    {
+        _text.Append($"\t.type {symbol}, @function").Append(LineEnd);
+        Label(symbol);
+        body();
+        _text.Append($"\t.size {symbol}, .-{symbol}").Append(LineEnd);
+    }
+
+    public override string ToString() => _text.ToString();
+}
