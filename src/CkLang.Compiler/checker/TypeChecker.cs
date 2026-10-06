@@ -45,14 +45,15 @@ public sealed class TypeChecker : IStatementVisitor
             checker.CheckItem(item);
         }
 
-        return new CheckedProgram(records, checker._locals, checker._types.Types, checker._types.Operators, integer);
+        var typer = checker._types;
+        return new CheckedProgram(records, checker._locals, typer.Types, typer.Operators, typer.Names, integer);
     }
 
     public void VisitLet(LetStatement let)
     {
         var type = _resolver.ResolveStored(let.Type);
         _types.Slots.Coerce(let.Value, type);
-        _scopes.Bind(let.Name.Text, new Binding(type, let.Mut is not null));
+        _scopes.Bind(let.Name.Text, new Binding(let, type));
         _locals.Add(new CheckedLocal(_function, let, type));
     }
 

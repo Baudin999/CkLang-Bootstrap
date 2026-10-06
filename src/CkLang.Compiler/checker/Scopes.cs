@@ -1,6 +1,9 @@
-namespace CkLang.Compiler.Foundation;
+namespace CkLang.Compiler.Checker;
 
-/// <summary>Nested name scopes, innermost first on lookup. The checker keeps bindings in it; lowering keeps slots.</summary>
+/// <summary>
+/// Nested name scopes, innermost first on lookup. Only the checker resolves a name; it records each name's
+/// declaration, and every later phase reads that record.
+/// </summary>
 public sealed class Scopes<T>
     where T : notnull
 {

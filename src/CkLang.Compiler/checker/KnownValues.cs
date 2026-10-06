@@ -8,7 +8,7 @@ namespace CkLang.Compiler.Checker;
 /// tests/examples/known_arithmetic_must_fit lets the fold settle: a literal, parentheses, a `::` and an operator that
 /// reaches `Floor::iadd`, over known values. A local is never known.
 /// </summary>
-public sealed class KnownValues(OperatorLeaves operators) : IExpressionVisitor<Int128?>
+public sealed class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators) : IExpressionVisitor<Int128?>
 {
     public Int128? VisitName(NameExpression name) => null;
 

@@ -29,14 +29,22 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
     public CkType Int { get; }
 
     /// <summary>The type of every expression this typer read, and of every literal a slot fitted.</summary>
-    public ExpressionTypes Types { get; } = new();
+    public NodeTable<Expression, CkType> Types { get; } = new();
 
     /// <summary>The Floor leaf every operator application this typer read reached.</summary>
-    public OperatorLeaves Operators { get; } = new();
+    public NodeTable<BinaryExpression, ResolvedOperator> Operators { get; } = new();
+
+    /// <summary>The `let` every name this typer read refers to.</summary>
+    public NodeTable<NameExpression, LetStatement> Names { get; } = new();
 
     public KnownValues Known { get; }
 
-    public CkType VisitName(NameExpression name) => Types.Note(name, Binding.Find(_scopes, name).Type);
+    public CkType VisitName(NameExpression name)
+    {
+        var binding = Binding.Find(_scopes, name);
+        Names.Note(name, binding.Declaration);
+        return Types.Note(name, binding.Type);
+    }
 
     public CkType VisitInteger(IntegerExpression literal) =>
         IntegerLiterals.TryRead(literal.Literal, out _)

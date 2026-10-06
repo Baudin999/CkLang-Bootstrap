@@ -4,13 +4,15 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// What the checker hands on: every record and every local, each in source order, every expression's type, the leaf
-/// every operator reached, and `Int`, the stdlib's type an integer literal takes and a machine word holds.
+/// every operator reached, the `let` every name refers to, and `Int`, the stdlib's type an integer literal takes and
+/// a machine word holds.
 /// </summary>
 public sealed record CheckedProgram(
     RecordSet Records,
     IReadOnlyList<CheckedLocal> Locals,
-    ExpressionTypes Types,
-    OperatorLeaves Operators,
+    NodeTable<Expression, CkType> Types,
+    NodeTable<BinaryExpression, ResolvedOperator> Operators,
+    NodeTable<NameExpression, LetStatement> Names,
     CkType Int)
 {
     /// <summary>What the compiler knows of an expression's value.</summary>

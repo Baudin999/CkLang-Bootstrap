@@ -17,6 +17,7 @@
 #   the CkType subclasses                       checker/
 #   a bounded value, one that carries a         checker/ListType.cs, alone
 #     capacity
+#   each concept registered with `own` below    the owner named there
 #
 # Comments are stripped before matching, so a doc comment may name anything.
 set -euo pipefail
@@ -68,6 +69,21 @@ CAPACITY_MEMBER='\b(int|uint|long|ulong|nint|Int128)\??\s+(Capacity|Bound|Size|L
 
 BOUNDED_OWNER=checker/ListType.cs
 
+# `own <signal> <owners> <concept>`: the Perl regex <signal> may match only in a
+# file whose path under src/CkLang.Compiler starts with one of <owners>, a
+# space-separated list of path prefixes.
+OWNED_SIGNALS=()
+OWNED_OWNERS=()
+OWNED_CONCEPTS=()
+own() {
+    OWNED_SIGNALS+=("$1")
+    OWNED_OWNERS+=("$2")
+    OWNED_CONCEPTS+=("$3")
+}
+
+# Lowering once rebuilt the checker's scopes by name, a second name resolution.
+own '\bScopes\b' 'checker/' "resolving a name, which the checker records as the name's \`let\`"
+
 failures=0
 fail() {
     echo "FAIL  owners: $*" >&2
@@ -92,6 +108,15 @@ matches() {
 # Prints the name of every CkType subclass declared in $1.
 cktype_subclasses() {
     perl -0777 -ne 'BEGIN { $re = shift @ARGV } s{//[^\n]*}{}g; print "$1\n" while /$re/g' "$CKTYPE_SUBCLASS" "$1"
+}
+
+# Whether the path $1 starts with one of the space-separated prefixes in $2.
+owned_by() {
+    local prefix
+    for prefix in $2; do
+        [[ "$1" == "$prefix"* ]] && return 0
+    done
+    return 1
 }
 
 in_second_reader() {
@@ -130,6 +155,13 @@ while IFS= read -r file; do
             fail "$rel:${hit%%:*}: a second reader of CkLang; only the parser in parser/ reads tokens:${hit#*:}"
         done < <(hits "$file" "$TOKEN_SIGNAL")
     fi
+
+    for i in "${!OWNED_SIGNALS[@]}"; do
+        owned_by "$rel" "${OWNED_OWNERS[$i]}" && continue
+        while IFS= read -r hit; do
+            fail "$rel:${hit%%:*}: ${OWNED_CONCEPTS[$i]} belongs to ${OWNED_OWNERS[$i]} alone:${hit#*:}"
+        done < <(hits "$file" "${OWNED_SIGNALS[$i]}")
+    done
 
     while IFS= read -r name; do
         [[ "$layer" == checker ]] || fail "$rel: the type \`$name\` derives from CkType outside checker/"

@@ -1,5 +1,4 @@
 using CkLang.Compiler.Checker;
-using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Ir;
 using CkLang.Compiler.Layout;
 using CkLang.Compiler.Lexer;
@@ -8,26 +7,30 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Lowering;
 
 /// <summary>
-/// Lowers an expression to IR and answers where its value lies. A name is its slot, a field read its record's place
+/// Lowers an expression to IR and answers where its value lies. A name is the slot of the `let` the checker found for
+/// it, a field read its record's place
 /// plus the field's offset, and `xs[i]` its list's place plus the items offset plus i times the stride, after a check
 /// that i lies below the live length. Every offset is the layout layer's answer.
 /// </summary>
 public sealed class ExpressionLowering : IExpressionVisitor<LoweredValue>
 {
     private readonly IrBuilder _builder;
-    private readonly Scopes<IrSlot> _scopes;
-    private readonly ExpressionTypes _types;
-    private readonly OperatorLeaves _operators;
+    private readonly IReadOnlyDictionary<LetStatement, IrSlot> _slots;
+    private readonly NodeTable<Expression, CkType> _types;
+    private readonly NodeTable<BinaryExpression, ResolvedOperator> _operators;
+    private readonly NodeTable<NameExpression, LetStatement> _names;
     private readonly Layouts _layouts;
     private readonly Words _words;
     private readonly LiteralWriter _literals;
 
-    public ExpressionLowering(IrBuilder builder, Scopes<IrSlot> scopes, CheckedProgram program, Layouts layouts)
+    public ExpressionLowering(IrBuilder builder, IReadOnlyDictionary<LetStatement, IrSlot> slots, CheckedProgram program,
+        Layouts layouts)
     {
         _builder = builder;
-        _scopes = scopes;
+        _slots = slots;
         _types = program.Types;
         _operators = program.Operators;
+        _names = program.Names;
         _layouts = layouts;
         _words = new Words(builder, layouts, program.Known);
         _literals = new LiteralWriter(this, builder, _words, layouts);
@@ -52,9 +55,9 @@ public sealed class ExpressionLowering : IExpressionVisitor<LoweredValue>
     }
 
     public LoweredValue VisitName(NameExpression name) =>
-        _scopes.TryLookup(name.Name.Text, out var slot)
+        _slots.TryGetValue(_names.Of(name), out var slot)
             ? new LoweredValue(IrPlace.Of(slot), _types.Of(name))
-            : throw new InvalidOperationException($"the checker let through the unbound name `{name.Name.Text}`");
+            : throw new InvalidOperationException($"`{name.Name.Text}` is read before its `let` lowered");
 
     public LoweredValue VisitInteger(IntegerExpression literal) =>
         _builder.Word(_builder.Constant(IntegerLiterals.Read(literal.Literal)));

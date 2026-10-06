@@ -20,7 +20,7 @@ public sealed class FunctionLowering : IStatementVisitor
     private const string WhileExit = "while_exit";
 
     private readonly IrBuilder _builder;
-    private readonly Scopes<IrSlot> _scopes = new();
+    private readonly Dictionary<LetStatement, IrSlot> _slots = new(ReferenceEqualityComparer.Instance);
     private readonly CheckedProgram _program;
     private readonly ExpressionLowering _expressions;
 
@@ -28,7 +28,7 @@ public sealed class FunctionLowering : IStatementVisitor
     {
         _program = program;
         _builder = new IrBuilder(program.Int);
-        _expressions = new ExpressionLowering(_builder, _scopes, program, layouts);
+        _expressions = new ExpressionLowering(_builder, _slots, program, layouts);
     }
 
     public static IrFunction Lower(string symbol, FnDecl fn, CheckedProgram program, Layouts layouts)
@@ -43,7 +43,7 @@ public sealed class FunctionLowering : IStatementVisitor
         var type = _program.TypeOf(let);
         var slot = _builder.NewSlot(type, let.Name.Text);
         _expressions.Literals.WriteInto(IrPlace.Of(slot), type, let.Value);
-        _scopes.Bind(let.Name.Text, slot);
+        _slots[let] = slot;
     }
 
     /// <summary>
@@ -88,9 +88,7 @@ public sealed class FunctionLowering : IStatementVisitor
 
         _builder.Start(body);
         _builder.Emit(new IrAdd(counter, counter, _builder.Constant(1)));
-        _scopes.Push();
         LowerStatements(loop.Body.Statements);
-        _scopes.Pop();
         _builder.Seal(new IrJump(head));
 
         _builder.Start(exit);
@@ -104,7 +102,6 @@ public sealed class FunctionLowering : IStatementVisitor
     private void LowerBody(FnDecl fn)
     {
         var tail = fn.Body.Tail ?? throw new InvalidOperationException("the checker let through a body without a value");
-        _scopes.Push();
         LowerStatements(fn.Body.Statements);
         var returns = _expressions.TypeOf(tail);
         if (returns is not (IntegerType or BoolType))
@@ -114,7 +111,6 @@ public sealed class FunctionLowering : IStatementVisitor
         }
 
         _builder.Seal(new IrReturn(Word(tail)));
-        _scopes.Pop();
     }
 
     private IrSlot Word(Expression expression) => _expressions.Words.AsWord(_expressions.Lower(expression));
