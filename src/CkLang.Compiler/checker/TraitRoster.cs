@@ -6,36 +6,48 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// The traits, impls and Floor leaves the stdlib declares. It checks on load that every operator names a
-/// trait that declares its method, and that String and List compose only declared traits.
+/// The traits, impls and Floor leaves of the stdlib and the program, one roster for both. It checks on load that every
+/// operator names a trait that declares its method, that String and List compose only declared traits, that each impl
+/// matches its trait, and that no two impls hold one key: the trait at the same types, where an alias is the type it
+/// names.
 /// </summary>
 public sealed class TraitRoster
 {
     private readonly Dictionary<string, TraitDecl> _traits = new(StringComparer.Ordinal);
     private readonly HashSet<string> _leaves = new(StringComparer.Ordinal);
-    private readonly List<ImplDecl> _impls = [];
+    private readonly List<(ImplDecl Impl, IReadOnlyList<object?> Key)> _impls = [];
+    private readonly HashSet<ImplDecl> _program = [];
+    private readonly TypeResolver _resolver;
 
-    private TraitRoster(IReadOnlyList<SourceFile> units)
+    private TraitRoster(IReadOnlyList<SourceFile> stdlib, IReadOnlyList<SourceFile> program, TypeResolver resolver)
     {
+        _resolver = resolver;
+        IReadOnlyList<SourceFile> units = [.. stdlib, .. program];
         foreach (var trait in units.SelectMany(unit => unit.Items.OfType<TraitDecl>()))
         {
-            _traits[trait.Name.Text] = trait;
+            Declare(trait);
         }
 
-        foreach (var leaf in units.Where(unit => unit.Module.Name.Text == Syntax.FloorModule).SelectMany(unit => unit.Items.OfType<FnDecl>()))
+        foreach (var leaf in stdlib.Where(unit => unit.Module.Name.Text == Syntax.FloorModule).SelectMany(unit => unit.Items.OfType<FnDecl>()))
         {
             _leaves.Add(leaf.Name.Text);
         }
 
-        _impls.AddRange(units.SelectMany(unit => unit.Items.OfType<ImplDecl>()));
+        _program.UnionWith(program.SelectMany(unit => unit.Items.OfType<ImplDecl>()));
+        foreach (var impl in units.SelectMany(unit => unit.Items.OfType<ImplDecl>()))
+        {
+            Add(impl);
+        }
     }
 
-    public IReadOnlyList<ImplDecl> Impls => _impls;
-
-    /// <summary>The roster of <paramref name="units"/>, whose infix operators <paramref name="operators"/> maps by glyph.</summary>
-    public static TraitRoster Of(IReadOnlyList<SourceFile> units, StdlibTypes stdlib, OperatorTable operators)
+    /// <summary>
+    /// The roster of the <paramref name="stdlib"/> and <paramref name="program"/> units, whose infix operators
+    /// <paramref name="operators"/> maps by glyph.
+    /// </summary>
+    public static TraitRoster Of(IReadOnlyList<SourceFile> stdlib, IReadOnlyList<SourceFile> program, StdlibTypes types,
+        OperatorTable operators, TypeResolver resolver)
     {
-        var roster = new TraitRoster(units);
+        var roster = new TraitRoster(stdlib, program, resolver);
         foreach (var declaration in operators.Infix)
         {
             roster.RequireMethod(declaration);
@@ -43,13 +55,73 @@ public sealed class TraitRoster
 
         foreach (var name in new[] { ListType.StringName, ListType.ListName })
         {
-            roster.RequireComposed(stdlib.Newtype(name));
+            roster.RequireComposed(types.Newtype(name));
         }
 
         return roster;
     }
 
     public bool IsLeaf(string name) => _leaves.Contains(name);
+
+    public bool Declares(string trait) => _traits.ContainsKey(trait);
+
+    /// <summary>Whether a program unit declares <paramref name="impl"/>, so the checker read its methods' bodies.</summary>
+    public bool InProgram(ImplDecl impl) => _program.Contains(impl);
+
+    /// <summary>The impl of <paramref name="trait"/> at <paramref name="arguments"/>, or null.</summary>
+    public ImplDecl? Impl(string trait, TypeArguments arguments)
+    {
+        var key = Key(arguments);
+        return _impls.FirstOrDefault(held => held.Impl.Trait.Name.Text == trait && held.Key.SequenceEqual(key)).Impl;
+    }
+
+    /// <summary>
+    /// Every impl method named <paramref name="method"/>, of <paramref name="trait"/> or of any trait when it is null,
+    /// whose leading parameters take <paramref name="takes"/>.
+    /// </summary>
+    public IReadOnlyList<(ImplDecl Impl, FnDecl Method)> Methods(string? trait, string method, IReadOnlyList<CkType> takes) =>
+    [
+        .. _impls.Where(held => trait is null || held.Impl.Trait.Name.Text == trait)
+            .SelectMany(held => held.Impl.Methods
+                .Where(candidate => candidate.Name.Text == method && Takes(candidate.Signature, takes))
+                .Select(candidate => (held.Impl, candidate))),
+    ];
+
+    private bool Takes(FnSignature method, IReadOnlyList<CkType> takes) =>
+        method.Parameters.Parameters.Count >= takes.Count
+        && takes.Select((type, index) => Equals(ResolveIfLoaded(method.Parameters.Parameters[index].Type), type)).All(holds => holds);
+
+    private CkType? ResolveIfLoaded(TypeRef? type) => type is null ? null : _resolver.ResolveIfLoaded(type);
+
+    /// <summary>What a key compares: each type resolved, a float leaf by its name, and a size by its digits.</summary>
+    private List<object?> Key(TypeArguments? arguments) =>
+        [.. arguments?.Arguments.Select(argument => argument.Type is { } type ? (object?)ResolveIfLoaded(type) ?? type.Name.Text : argument.Size?.Text) ?? []];
+
+    private void Declare(TraitDecl trait)
+    {
+        if (!_traits.TryAdd(trait.Name.Text, trait))
+        {
+            throw new DiagnosticException(trait.File, trait.Name.Span, $"the trait `{trait.Name.Text}` is already declared",
+                "Give the trait its own name.");
+        }
+    }
+
+    private void Add(ImplDecl impl)
+    {
+        var name = impl.Trait.Name.Text;
+        var trait = _traits.GetValueOrDefault(name) ?? throw new DiagnosticException(impl.File, impl.Trait.Name.Span,
+            $"`{name}` is no trait", "Implement a trait the program or the stdlib declares.");
+        ImplSignatures.Require(impl, trait, _resolver);
+        var key = Key(impl.Trait.Arguments);
+        if (_impls.Any(held => held.Impl.Trait.Name.Text == name && held.Key.SequenceEqual(key)))
+        {
+            throw new DiagnosticException(impl.File, impl.Trait.Span,
+                $"`{impl.File.Slice(impl.Trait.Span)}` is already implemented; one impl answers each trait at each type",
+                "Remove this impl, or implement the trait at another type.", code: ErrorCodes.DuplicateImpl);
+        }
+
+        _impls.Add((impl, key));
+    }
 
     private void RequireMethod(OperatorDecl declaration)
     {

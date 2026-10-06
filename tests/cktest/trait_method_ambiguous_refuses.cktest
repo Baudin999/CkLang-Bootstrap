@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_method_ambiguous_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Describe<T> {
+   fn format(t: T) -> Int
+}
+
+trait Pretty<T> {
+   fn format(t: T) -> Int
+}
+
+record Cat { lives: Int }
+
+impl Describe<Cat> {
+   fn format(c: Cat) -> Int = c.lives
+}
+
+impl Pretty<Cat> {
+   fn format(c: Cat) -> Int = c.lives + 1
+}
+
+fn main() -> Int {
+   let c: Cat = Cat { lives: 9 };
+   c.format()
+}
+
+# trap
+E0729: 23, 6
+
+# expected:
+// Two traits give Cat a method `format`, so `c.format()` names no one impl.
+check declared by Describe<Cat>, Pretty<Cat>

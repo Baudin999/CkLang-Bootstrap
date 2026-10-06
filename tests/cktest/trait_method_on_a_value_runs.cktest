@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_method_on_a_value_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Double<T> {
+   fn twice(a: T) -> T
+}
+
+impl Double<Int> {
+   fn twice(a: Int) -> Int = a * 2
+}
+
+fn main() -> Int {
+   let x: Int = 21;
+   x.twice()
+}
+
+# expected:
+// `x.twice()` is a method on the value: the impl is found from the type of `x`, its first parameter.
+check clean
+flow main 13:4 x.twice -> Double<Int>::twice  substituted: leaf
+runs: 42

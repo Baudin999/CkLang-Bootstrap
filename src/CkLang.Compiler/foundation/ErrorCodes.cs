@@ -9,8 +9,11 @@ public static class ErrorCodes
     /// <summary>tests/cktest/assoc.cktest: two operators of one precedence in a row, which do not associate.</summary>
     public const string SamePrecedenceChain = "E0146";
 
-    /// <summary>tests/cktest_parked/coherence.cktest: a second impl for a key another impl already holds.</summary>
+    /// <summary>tests/cktest/coherence.cktest: a second impl for a key another impl already holds.</summary>
     public const string DuplicateImpl = "E0709";
+
+    /// <summary>tests/cktest/trait_method_ambiguous_refuses.cktest: `x.m()` where impls of two traits give the type of `x` a method `m`.</summary>
+    public const string AmbiguousMethod = "E0729";
 
     /// <summary>A `composes` clause naming a trait no unit declares.</summary>
     public const string UnknownComposedTrait = "E0753";

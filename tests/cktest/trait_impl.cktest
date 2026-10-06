@@ -20,3 +20,5 @@ fn main() -> Int = Double<Int>::twice(21)
 # expected:
 // ch.7 — one impl syntax; there is no `impl ... for ...`
 check clean
+flow main 11:20 Double<Int>::twice  substituted: leaf, folds to 42
+runs: 42

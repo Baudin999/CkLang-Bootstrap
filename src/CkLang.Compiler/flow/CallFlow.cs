@@ -59,7 +59,7 @@ public static class CallFlow
         }
 
         var slots = site.Callee.Signature.Parameters.Parameters
-            .Zip(site.Call.Arguments, (parameter, argument) => (parameter, argument.Value))
+            .Zip(site.Arguments, (parameter, argument) => (parameter, Value: argument))
             .Where(pair => TakesSlot(leaf.Accept(new ParameterUses(pair.parameter, program.Names)), pair.Value))
             .Select(pair => pair.parameter)
             .ToHashSet();

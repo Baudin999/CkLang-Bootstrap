@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_coherence_sees_through_an_alias";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Double<T> {
+   fn twice(a: T) -> T
+}
+
+impl Double<Int> {
+   fn twice(a: Int) -> Int = a * 2
+}
+
+impl Double<i64> {
+   fn twice(a: i64) -> i64 = a * 2
+}
+
+fn main() -> Int = 0
+
+# trap
+E0709: 11, 6
+
+# expected:
+// `Int` is an alias of `i64`, so both impls hold the key `Double<i64>`.

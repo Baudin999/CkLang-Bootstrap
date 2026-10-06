@@ -29,12 +29,13 @@ public sealed class CallGraph
 
     public CallSite Site(CallExpression call) => _byCall.Of(call);
 
-    public void Add(CallExpression call, FnDecl callee, Provided? through)
+    public void Add(CallExpression call, ResolvedCall resolved)
     {
+        var callee = resolved.Function;
         var caller = Caller ?? throw new DiagnosticException(call.File, call.Span,
             $"a constant cannot call `{callee.Name.Text}`; only a function body calls yet",
             "Write the constant's value with literals and operators.", code: ErrorCodes.ConstantCall);
-        var site = _byCall.Note(call, new CallSite(caller, call, callee, through));
+        var site = _byCall.Note(call, new CallSite(caller, call, callee, resolved.Through, resolved.Arguments));
         _sites.Add(site);
         Of(_from, caller).Add(site);
         Of(_to, callee).Add(site);

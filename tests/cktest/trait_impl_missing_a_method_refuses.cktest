@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_impl_missing_a_method_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Shape<T> {
+   fn area(s: T) -> Int
+   fn sides(s: T) -> Int
+}
+
+record Square { side: Int }
+
+impl Shape<Square> {
+   fn area(s: Square) -> Int = s.side * s.side
+}
+
+fn main() -> Int = 0
+
+# expected:
+check `Shape<Square>` is missing the method `sides`

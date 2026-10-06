@@ -9,7 +9,7 @@ namespace CkLang.Compiler.Checker;
 /// It stops at the first error.
 /// </summary>
 public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeResolver resolver, OperatorResolver operators,
-    ExpectedTypes expected, Paths paths) : IExpressionVisitor<CkType>
+    ExpectedTypes expected, Paths paths, TraitCalls traits) : IExpressionVisitor<CkType>
 {
     private const string UndeliveredHelp = "This compiler checks a path and `if` in a stdlib unit's operator and impl bodies alone so far.";
     private const string Argument = "argument";
@@ -104,10 +104,10 @@ public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeR
                 "`::<T>` is always a coercion, and a path's type arguments follow the name they belong to.");
         }
 
-        var (function, through) = Callee(call);
-        FitArguments(call, function);
-        program.Calls.Add(call, function, through);
-        return program.Types.Note(call, program.Results.Of(function));
+        var callee = Callee(call);
+        FitArguments(call, callee);
+        program.Calls.Add(call, callee);
+        return program.Types.Note(call, program.Results.Of(callee.Function));
     }
 
     public CkType VisitIf(IfExpression conditional) =>
@@ -141,14 +141,26 @@ public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeR
     }
 
     /// <summary>
-    /// The function a call reaches: a function of this module by its bare name, or one of another module or an effect's
-    /// provider by its path.
+    /// The function a call reaches: a function of this module by its bare name, one of another module or an effect's
+    /// provider by its path, or an impl's method by its trait's path or on a value.
     /// </summary>
-    private (FnDecl Function, Provided? Through) Callee(CallExpression call)
+    private ResolvedCall Callee(CallExpression call)
     {
+        IReadOnlyList<Expression> arguments = [.. call.Arguments.Select(argument => argument.Value)];
+        if (call.Callee is PathExpression trait && traits.Reaches(trait))
+        {
+            return traits.Resolve(trait, call);
+        }
+
+        if (call.Callee is FieldExpression method)
+        {
+            return traits.Resolve(method, call);
+        }
+
         if (call.Callee is PathExpression path && path.Segments.All(segment => segment.Arguments is null))
         {
-            return paths.Resolve(path);
+            var (provider, through) = paths.Resolve(path);
+            return new ResolvedCall(provider, through, arguments, 0);
         }
 
         if (call.Callee is not NameExpression callee)
@@ -161,23 +173,26 @@ public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeR
         var function = scopes.Find(callee) as FnDecl
             ?? throw new DiagnosticException(callee.File, callee.Span, $"`{callee.Name.Text}` is not a function",
                 "Call a function this module declares.");
-        return (function, null);
+        return new ResolvedCall(function, null, arguments, 0);
     }
 
-    /// <summary>One argument per parameter, each fitted to its parameter's type the way a `let` fits its value.</summary>
-    private void FitArguments(CallExpression call, FnDecl function)
+    /// <summary>
+    /// One value per parameter, each fitted to its parameter's type the way a `let` fits its value, except a receiver,
+    /// whose type found the callee.
+    /// </summary>
+    private void FitArguments(CallExpression call, ResolvedCall callee)
     {
-        var parameters = function.Signature.Parameters.Parameters;
-        if (call.Arguments.Count != parameters.Count)
+        var parameters = callee.Function.Signature.Parameters.Parameters;
+        if (callee.Arguments.Count != parameters.Count)
         {
             throw new DiagnosticException(call.File, call.Span,
-                $"expected {Plural.Of(parameters.Count, Argument)}, found {call.Arguments.Count}",
-                $"`{function.Name.Text}` declares {Plural.Of(parameters.Count, Argument)}; pass one per parameter.", code: ErrorCodes.Arity);
+                $"expected {Plural.Of(parameters.Count, Argument)}, found {callee.Arguments.Count}",
+                $"`{callee.Function.Name.Text}` declares {Plural.Of(parameters.Count, Argument)}; pass one per parameter.", code: ErrorCodes.Arity);
         }
 
-        foreach (var (argument, parameter) in call.Arguments.Zip(parameters))
+        foreach (var (argument, parameter) in callee.Arguments.Zip(parameters).Skip(callee.Typed))
         {
-            expected.Coerce(argument.Value, program.Stored.Of(parameter));
+            expected.Coerce(argument, program.Stored.Of(parameter));
         }
     }
 }

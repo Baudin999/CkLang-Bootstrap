@@ -37,7 +37,7 @@ public sealed class DeclarationParser
             [TypeWord] = () => new AliasDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.TypeName),
                 _cursor.Expect(EqualsSign), _types.ParseType()),
             [Trait] = ParseTrait,
-            [Impl] = () => new ImplDecl(File, _cursor.Take(), _types.ParseType(), _cursor.Expect(OpenBrace), ParseMethods(),
+            [Impl] = () => new ImplDecl(File, _cursor.Take(), ParseGenerics(), _types.ParseType(), _cursor.Expect(OpenBrace), ParseMethods(),
                 _cursor.Expect(CloseBrace)),
             [Operator] = ParseOperator,
         };

@@ -26,8 +26,8 @@ public sealed class TypeChecker : IStatementVisitor
 
     private readonly IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> _modules;
 
-    private TypeChecker(CheckedProgram program, List<CheckedLocal> locals, TypeResolver resolver, OperatorResolver operators,
-        CkType truth, IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> modules, Effects effects)
+    private TypeChecker(CheckedProgram program, List<CheckedLocal> locals, TypeResolver resolver, TraitRoster roster,
+        OperatorTable operators, CkType truth, IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> modules, Effects effects)
     {
         _program = program;
         _locals = locals;
@@ -36,12 +36,13 @@ public sealed class TypeChecker : IStatementVisitor
         _effects = effects;
         _modules = modules;
         _expected = new ExpectedTypes(program, Type);
-        _typer = new ExpressionTyper(program, _scopes, resolver, operators, _expected, new Paths(modules, effects));
+        _typer = new ExpressionTyper(program, _scopes, resolver, new OperatorResolver(roster, operators, resolver), _expected,
+            new Paths(modules, effects), new TraitCalls(roster, Type));
     }
 
     /// <summary>
-    /// Checks a program against the stdlib units: their leaves and aliases are its types, their impls its operators,
-    /// which <paramref name="operators"/> maps by glyph. One resolver reads the types of both, so a record may not take
+    /// Checks a program against the stdlib units: their leaves and aliases are its types, and their impls with the
+    /// program's answer its operators, which <paramref name="operators"/> maps by glyph, and its trait calls. One resolver reads the types of both, so a record may not take
     /// a stdlib type's name. `Int` and `Bool`, the types every program needs, must be among them; a missing one is
     /// reported at <paramref name="types"/>, the unit that declares the stdlib's types. Every effect resolves to its
     /// provider by <paramref name="configuration"/>.
@@ -55,7 +56,7 @@ public sealed class TypeChecker : IStatementVisitor
         var declarations = items.OfType<RecordDecl>().ToList();
         var stdlibTypes = StdlibTypes.Of(stdlib);
         var resolver = new TypeResolver(RecordDeclarations.Names(declarations, stdlibTypes), stdlibTypes);
-        var operatorResolver = new OperatorResolver(TraitRoster.Of(stdlib, stdlibTypes, operators), operators, resolver);
+        var roster = TraitRoster.Of(stdlib, files, stdlibTypes, operators, resolver);
         var records = new RecordSet([.. declarations.Select(declaration => RecordDeclarations.Resolve(declaration, resolver))]);
         var integer = resolver.Required(IntName, types) as IntegerType
             ?? throw new DiagnosticException(types.File, types.Module.Name.Span, $"the stdlib's `{IntName}` is not an integer type",
@@ -65,11 +66,12 @@ public sealed class TypeChecker : IStatementVisitor
         var reached = new NodeTable<BinaryExpression, ResolvedOperator>();
         var program = new CheckedProgram(records, locals, new(), new(), new(), reached, new(), new CallGraph(),
             new KnownValues(reached, new()), new(), new(), integer);
-        FunctionDeclarations.Signatures(items.OfType<FnDecl>().Concat(items.OfType<EffectDecl>().SelectMany(effect => effect.Operations)),
-            program, resolver);
+        FunctionDeclarations.Signatures(items.OfType<FnDecl>()
+            .Concat(items.OfType<EffectDecl>().SelectMany(effect => effect.Operations))
+            .Concat(items.OfType<ImplDecl>().SelectMany(impl => impl.Methods)), program, resolver);
         var modules = FunctionDeclarations.Modules(files);
         effects.RequireProviders(modules, program);
-        var checker = new TypeChecker(program, locals, resolver, operatorResolver, truth, modules, effects);
+        var checker = new TypeChecker(program, locals, resolver, roster, operators, truth, modules, effects);
         foreach (var file in files)
         {
             checker.CheckFile(file);
@@ -145,6 +147,13 @@ public sealed class TypeChecker : IStatementVisitor
         else if (item is FnDecl fn)
         {
             CheckFn(fn);
+        }
+        else if (item is ImplDecl impl)
+        {
+            foreach (var method in impl.Methods)
+            {
+                CheckFn(method);
+            }
         }
     }
 

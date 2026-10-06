@@ -177,8 +177,8 @@ public sealed class FunctionLowering : IStatementVisitor
         }
 
         var result = Result(callee, destination);
-        var arguments = callee.Signature.Parameters.Parameters.Zip(call.Arguments,
-            (parameter, argument) => Converted(argument.Value, _program.Stored.Of(parameter)));
+        var arguments = callee.Signature.Parameters.Parameters.Zip(_program.Arguments(call),
+            (parameter, argument) => Converted(argument, _program.Stored.Of(parameter)));
         var binding = new CallBinding([.. arguments], result);
         return decision.Kind == CallKind.Wrap ? Wrap(call, callee, binding) : Inline(callee, binding);
     }
@@ -191,10 +191,10 @@ public sealed class FunctionLowering : IStatementVisitor
     {
         var prefix = _scope.Next(callee.Name.Text);
         var reads = callee.Signature.Parameters.Parameters
-            .Zip(call.Arguments, (parameter, argument) => KeyValuePair.Create<Node, Func<LoweredValue>>(parameter,
+            .Zip(_program.Arguments(call), (parameter, argument) => KeyValuePair.Create<Node, Func<LoweredValue>>(parameter,
                 slots.Contains(parameter)
-                    ? Slot(prefix, parameter, argument.Value)
-                    : _scope.Later(() => Converted(argument.Value, _program.Stored.Of(parameter)))))
+                    ? Slot(prefix, parameter, argument)
+                    : _scope.Later(() => Converted(argument, _program.Stored.Of(parameter)))))
             .ToList();
         var returns = _program.Results.Of(callee);
         return _scope.Within(prefix, reads, () => returns.IsScalar

@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_impl_signature_must_match";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Double<T> {
+   fn twice(a: T) -> T
+}
+
+impl Double<Int> {
+   fn twice(a: i8) -> Int = 2
+}
+
+fn main() -> Int = 0
+
+# expected:
+check `Double<Int>::twice` is `(i8) -> Int`, but its trait declares it as `(Int) -> Int`

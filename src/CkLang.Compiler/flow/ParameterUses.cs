@@ -22,7 +22,9 @@ public sealed class ParameterUses(Parameter parameter, NodeTable<NameExpression,
 
     public int VisitPath(PathExpression path) => 0;
 
-    public int VisitCall(CallExpression call) => call.Arguments.Sum(argument => argument.Value.Accept(this));
+    /// <summary>A method on a value reads its receiver too.</summary>
+    public int VisitCall(CallExpression call) =>
+        ((call.Callee as FieldExpression)?.Target.Accept(this) ?? 0) + call.Arguments.Sum(argument => argument.Value.Accept(this));
 
     public int VisitIf(IfExpression conditional) => throw new InvalidOperationException("the checker let through an `if`");
 

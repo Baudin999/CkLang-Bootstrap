@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_method_by_type_and_by_value_agree";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Double<T> {
+   fn twice(a: T) -> T
+}
+
+impl Double<Int> {
+   fn twice(a: Int) -> Int {
+      let b: Int = a + a;
+      b
+   }
+}
+
+fn main() -> Int {
+   let x: Int = 7;
+   let by_type: Int = Double<Int>::twice(x);
+   let by_value: Int = x.twice();
+   let by_trait: Int = Double::twice(x);
+   (by_type + by_value) + by_trait
+}
+
+# expected:
+// The three spellings reach the one impl method, which wraps once for all three sites.
+check clean
+flow main 16:23 Double<Int>::twice  wrapped as fn twice: called from 3 sites
+flow main 17:24 x.twice -> Double<Int>::twice  wrapped as fn twice: called from 3 sites
+flow main 18:24 Double::twice -> Double<Int>::twice  wrapped as fn twice: called from 3 sites
+runs: 42

@@ -24,10 +24,10 @@ public static class EffectRows
         var incurred = new HashSet<string>(StringComparer.Ordinal);
         foreach (var site in sites)
         {
-            if (site.Through is { } through)
+            if (site.Through is { Effect: { } effect })
             {
-                Require(fn, row, through.Effect, site.Call);
-                incurred.Add(through.Effect);
+                Require(fn, row, effect, site.Call);
+                incurred.Add(effect);
             }
         }
 

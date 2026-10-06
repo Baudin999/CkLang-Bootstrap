@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_method_on_a_record_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Area<T> {
+   fn area(shape: T) -> Int
+}
+
+record Rect { width: Int, height: Int }
+
+impl Area<Rect> {
+   fn area(r: Rect) -> Int = r.width * r.height
+}
+
+fn main() -> Int {
+   let p: Rect = Rect { width: 6, height: 7 };
+   p.area()
+}
+
+# expected:
+check clean
+flow main 15:4 p.area -> Area<Rect>::area  substituted: leaf
+runs: 42

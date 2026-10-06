@@ -4,13 +4,13 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// The items a program may declare so far: a function with a body and no generics, a constant, a record and an
-/// effect. Every item parses in every file; the others only a stdlib unit declares yet, and a program that writes one
-/// is refused here.
+/// The items a program may declare so far: a function with a body and no generics, a constant, a record, an effect, a
+/// trait that composes none, and an impl of a trait at named types. Every item parses in every file; the others only a
+/// stdlib unit declares yet, and a program that writes one is refused here.
 /// </summary>
 public static class ProgramItems
 {
-    private const string DeliveredHelp = "This compiler checks `fn`, `const`, `record` and `effect` in a program so far.";
+    private const string DeliveredHelp = "This compiler checks `fn`, `const`, `record`, `effect`, `trait` and `impl` in a program so far.";
 
     public static void Require(IEnumerable<Item> items)
     {
@@ -19,6 +19,14 @@ public static class ProgramItems
             if (item is FnDecl fn)
             {
                 RequireFn(fn);
+            }
+            else if (item is TraitDecl trait)
+            {
+                RequireTrait(trait);
+            }
+            else if (item is ImplDecl impl)
+            {
+                RequireImpl(impl);
             }
             else if (item is not (ConstDecl or RecordDecl or EffectDecl))
             {
@@ -29,7 +37,38 @@ public static class ProgramItems
         }
     }
 
-    private static void RequireFn(FnDecl fn)
+    /// <summary>A trait composes none, and declares each method's signature alone: no generics and no body.</summary>
+    private static void RequireTrait(TraitDecl trait)
+    {
+        if (trait.Composes is { } composes)
+        {
+            throw new DiagnosticException(trait.File, composes.Span, "a trait that composes another is not delivered in programs yet",
+                "Declare the trait's methods in the trait itself.");
+        }
+
+        foreach (var method in trait.Methods)
+        {
+            RequireNoGenerics(method);
+            if (method.Body is { } body)
+            {
+                throw new DiagnosticException(body.File, body.Span, $"the trait method `{method.Name.Text}` has a body",
+                    "A trait declares each method's signature; its impls write the bodies.");
+            }
+        }
+    }
+
+    private static void RequireImpl(ImplDecl impl)
+    {
+        if (impl.Generics is { } generics)
+        {
+            throw new DiagnosticException(impl.File, generics.Span, "an impl with generics, as in `impl<T>`, is not delivered in programs yet",
+                "Implement the trait at named types, as in `impl Double<Int>`.");
+        }
+
+        impl.Methods.ToList().ForEach(RequireFn);
+    }
+
+    private static void RequireNoGenerics(FnDecl fn)
     {
         var signature = fn.Signature;
         if ((signature.Generics?.Open ?? signature.Where?.Keyword) is { } first)
@@ -38,7 +77,11 @@ public static class ProgramItems
                 $"`{fn.Name.Text}` declares generics or a `where` clause, which are not delivered in programs yet",
                 "Write a function over named types, as in `fn add(a: Int, b: Int) -> Int = a + b`.");
         }
+    }
 
+    private static void RequireFn(FnDecl fn)
+    {
+        RequireNoGenerics(fn);
         if (fn.Body is null)
         {
             throw new DiagnosticException(fn.File, fn.Name.Span,

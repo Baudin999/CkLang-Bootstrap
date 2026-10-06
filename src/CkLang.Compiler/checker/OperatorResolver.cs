@@ -11,9 +11,6 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators, TypeResolver resolver)
 {
-    /// <summary>An infix application has a left and a right operand.</summary>
-    private const int Operands = 2;
-
     private const string ArgumentSeparator = ", ";
 
     private const string LeafOnlyHelp =
@@ -30,12 +27,7 @@ public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators
                 "Write the condition with an operator that goes through a trait.");
         }
 
-        var found = roster.Impls
-            .Where(impl => impl.Trait.Name.Text == trait.Text)
-            .SelectMany(impl => impl.Methods
-                .Where(candidate => candidate.Name.Text == method.Text && Takes(candidate.Signature, left, right))
-                .Select(candidate => (Impl: impl, Method: candidate)))
-            .ToList();
+        var found = roster.Methods(trait.Text, method.Text, [left, right]);
         if (found.Count == 0)
         {
             throw new DiagnosticException(binary.File, binary.Operator.Span,
@@ -53,13 +45,6 @@ public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators
 
         return Leaf(binary, found[0].Impl, found[0].Method, left);
     }
-
-    private bool Takes(FnSignature method, CkType left, CkType right) =>
-        method.Parameters.Parameters.Count == Operands
-        && Equals(ResolveIfLoaded(method.Parameters.Parameters[0].Type), left)
-        && Equals(ResolveIfLoaded(method.Parameters.Parameters[^1].Type), right);
-
-    private CkType? ResolveIfLoaded(TypeRef? type) => type is null ? null : resolver.ResolveIfLoaded(type);
 
     private ResolvedOperator Leaf(BinaryExpression binary, ImplDecl impl, FnDecl implMethod, CkType left)
     {

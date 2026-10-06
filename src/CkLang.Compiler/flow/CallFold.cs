@@ -33,7 +33,7 @@ public sealed class CallFold(CheckedProgram program, CallExpression at) : KnownV
             return null;
         }
 
-        var arguments = call.Arguments.Select(argument => argument.Value.Accept(this)).ToList();
+        var arguments = program.Arguments(call).Select(argument => argument.Accept(this)).ToList();
         if (arguments.Any(argument => argument is null))
         {
             return null;
