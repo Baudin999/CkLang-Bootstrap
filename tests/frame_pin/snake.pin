@@ -1,9 +1,0 @@
-# frame reconciliation — tests/corpus/snake
-# key:      the qualified fn label `<Page>::[<Trait>@<Type>::]<name>[<type args>]`,
-#           rows sorted by it — no FnId is written down, so adding an unrelated
-#           stdlib page must move no pin
-# declared: the frame plex over the fn's checked slots (ck_types::frame_layout)
-# emitted:  the machine frame after regalloc (%rsp below %rbp)
-# delta:    declared - emitted; NEGATIVE is a shortfall
-#
-(no frames — the front end refuses this directory)
