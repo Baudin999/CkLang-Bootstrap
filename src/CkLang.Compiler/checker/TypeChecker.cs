@@ -37,7 +37,7 @@ public sealed class TypeChecker : IStatementVisitor
         _modules = modules;
         _expected = new ExpectedTypes(program, Type);
         _typer = new ExpressionTyper(program, _scopes, resolver, new OperatorResolver(roster, operators, resolver), _expected,
-            new Paths(modules, effects), new TraitCalls(roster, Type));
+            new Paths(modules, effects), new TraitCalls(roster, Type), Conditional);
     }
 
     /// <summary>
@@ -122,18 +122,87 @@ public sealed class TypeChecker : IStatementVisitor
                 "Write the most iterations this loop may take, a number from 1 up.");
         }
 
-        if (loop.Body.Tail is not null)
-        {
-            throw new DiagnosticException(loop.Body.Tail.File, loop.Body.Tail.Span,
-                "a loop body has no value, so it cannot end with an expression",
-                "Write the expression as a statement, or move it after the loop.");
-        }
-
         _program.Bounds.Note(loop, bound);
         _expected.Expect(loop.Condition, _truth);
+        Valueless(loop.Body);
+    }
+
+    public void VisitIf(IfStatement statement) => Valueless(statement.If);
+
+    /// <summary>An `if` whose value is unused needs no `else`, and none of its branches answers a value.</summary>
+    private void Valueless(IfExpression conditional)
+    {
+        RequireTruth(conditional.Condition);
+        Valueless(conditional.Then);
+        if (conditional.Otherwise is IfExpression chained)
+        {
+            Valueless(chained);
+        }
+        else if (conditional.Otherwise is Block otherwise)
+        {
+            Valueless(otherwise);
+        }
+    }
+
+    /// <summary>A block whose value is unused, a loop body or a branch, ends with no expression but an `if`.</summary>
+    private void Valueless(Block block)
+    {
         _scopes.Push();
-        CheckStatements(loop.Body.Statements);
+        CheckStatements(block.Statements);
+        if (block.Tail is IfExpression conditional)
+        {
+            Valueless(conditional);
+        }
+        else if (block.Tail is not null)
+        {
+            throw new DiagnosticException(block.Tail.File, block.Tail.Span,
+                "this block has no value, so it cannot end with an expression",
+                "Write the expression as a statement, or move it out of the block.");
+        }
+
         _scopes.Pop();
+    }
+
+    /// <summary>
+    /// An `if` whose value is used: it needs an `else`, and every branch answers a value of the type the first one
+    /// answers.
+    /// </summary>
+    private CkType Conditional(IfExpression conditional)
+    {
+        RequireTruth(conditional.Condition);
+        var otherwise = conditional.Otherwise ?? throw new DiagnosticException(conditional.File, conditional.IfWord.Span,
+            "this `if` has no `else`, so it has no value when its condition is false",
+            "Write an `else` branch, or use the `if` where its value is unused.", code: ErrorCodes.IfWithoutElse);
+        var type = Valued(conditional.Then);
+        var other = otherwise is IfExpression chained ? Type(chained) : Valued((Block)otherwise);
+        var at = otherwise as IfExpression ?? ((Block)otherwise).Tail!;
+        return other == type ? type : throw new DiagnosticException(at.File, at.Span,
+            $"this branch answers {other}, but the first branch answers {type}",
+            "Make every branch of the `if` answer a value of one type.", code: ErrorCodes.Mismatch);
+    }
+
+    /// <summary>The type a branch whose value is used answers: its statements first, then its tail.</summary>
+    private CkType Valued(Block block)
+    {
+        _scopes.Push();
+        CheckStatements(block.Statements);
+        var tail = block.Tail ?? throw new DiagnosticException(block.File, block.Close.Span,
+            "this branch ends without a value, and the `if` answers one",
+            "End the branch with an expression, without a `;`.");
+        var type = Type(tail);
+        _scopes.Pop();
+        return type;
+    }
+
+    /// <summary>The condition of an `if` is a Bool; nothing else converts into one.</summary>
+    private void RequireTruth(Expression condition)
+    {
+        var type = Type(condition);
+        if (type != _truth)
+        {
+            throw new DiagnosticException(condition.File, condition.Span, $"this condition is {type}, but a condition is a Bool",
+                "Write a comparison, as in `n > 0`.", code: ErrorCodes.ConditionNotBool);
+        }
     }
 
     /// <summary>The type of an expression, which the typer reads; the expected types reach the typer through it.</summary>

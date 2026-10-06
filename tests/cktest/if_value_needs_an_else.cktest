@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "if_value_needs_an_else";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An `if` whose value is used needs an `else`: without one it has no value when its condition is false.
+fn f(a: Int) -> Int {
+   let n: Int = if a > 0 { 1 };
+   n
+}
+
+fn main() -> Int = f(1)
+
+# trap
+E0719: 5, 17
+
+# expected:
+typecheck: E0719

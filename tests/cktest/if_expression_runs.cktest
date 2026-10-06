@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "if_expression_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An `if` whose value is used answers its taken branch's value. `pick(one)` takes the then-branch, 40, and `pick(0)`
+// the else-branch, 2. `pick` is a leaf, so each call substitutes; `pick(0)` knows its argument, so it folds.
+fn pick(a: Int) -> Int = if a == 1 { 40 } else { 2 }
+
+fn main() -> Int {
+   let mut one: Int = 1;
+   let hit: Int = pick(one);
+   let miss: Int = pick(0);
+   hit + miss
+}
+
+# expected:
+check clean
+flow main 9:19 pick  substituted: leaf
+flow main 10:20 pick  substituted: leaf, folds to 2
+runs: 42

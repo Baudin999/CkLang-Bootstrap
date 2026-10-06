@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "if_guard_writes_a_let_mut";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Two guards in a row write one `let mut`. classify(1) = 0, neither fires; classify(50) = 7, the first only;
+// classify(500) = 207, both. 0 + 7 + 207 = 214: a not-taken guard leaves the old value, a taken one the new.
+fn classify(a: Int) -> Int {
+   let mut out: Int = 0;
+   if a > 10 {
+      out with mut out + 7;
+   }
+   if a > 100 {
+      out with mut out + 200;
+   }
+   out
+}
+
+fn main() -> Int {
+   let low: Int = classify(1);
+   let mid: Int = classify(50);
+   let high: Int = classify(500);
+   let sum: Int = low + mid;
+   sum + high
+}
+
+# expected:
+check clean
+runs: 214

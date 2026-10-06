@@ -9,9 +9,9 @@ namespace CkLang.Compiler.Checker;
 /// It stops at the first error.
 /// </summary>
 public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeResolver resolver, OperatorResolver operators,
-    ExpectedTypes expected, Paths paths, TraitCalls traits) : IExpressionVisitor<CkType>
+    ExpectedTypes expected, Paths paths, TraitCalls traits, Func<IfExpression, CkType> branches) : IExpressionVisitor<CkType>
 {
-    private const string UndeliveredHelp = "This compiler checks a path and `if` in a stdlib unit's operator and impl bodies alone so far.";
+    private const string UndeliveredHelp = "This compiler checks a path in a stdlib unit's operator and impl bodies alone so far.";
     private const string Argument = "argument";
 
     private readonly RecordLiterals _recordLiterals = new(program.Records, expected);
@@ -110,8 +110,8 @@ public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeR
         return program.Types.Note(call, program.Results.Of(callee.Function));
     }
 
-    public CkType VisitIf(IfExpression conditional) =>
-        throw new DiagnosticException(conditional.File, conditional.IfWord.Span, "`if` is not delivered in programs yet", UndeliveredHelp);
+    /// <summary>An `if` whose value is used; its owner, the reader of statements, checks its branches.</summary>
+    public CkType VisitIf(IfExpression conditional) => program.Types.Note(conditional, branches(conditional));
 
     public CkType VisitRecord(RecordExpression record) => program.Types.Note(record, _recordLiterals.Check(record));
 

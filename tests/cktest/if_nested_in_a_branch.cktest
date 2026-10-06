@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "if_nested_in_a_branch";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An `if` inside another `if`'s branches, each branch binding its own `let`. classify(200): big = 400, so 9;
+// classify(4): small = 5, so 6. 9 + 6 = 15.
+fn classify(a: Int) -> Int {
+   if a > 100 {
+      let big: Int = a * 2;
+      if big > 300 { 9 } else { 8 }
+   } else {
+      let small: Int = a + 1;
+      if small > 5 { 7 } else { 6 }
+   }
+}
+
+fn main() -> Int {
+   let outer: Int = classify(200);
+   let inner: Int = classify(4);
+   outer + inner
+}
+
+# expected:
+check clean
+runs: 15

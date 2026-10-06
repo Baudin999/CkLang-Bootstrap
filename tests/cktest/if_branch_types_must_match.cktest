@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "if_branch_types_must_match";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Every branch of an `if` whose value is used answers one type; the else branch answers a Bool here.
+fn f(a: Int) -> Int {
+   if a > 0 { a } else { a > 1 }
+}
+
+fn main() -> Int = f(1)
+
+# trap
+E0702: 5, 26
+
+# expected:
+typecheck: E0702

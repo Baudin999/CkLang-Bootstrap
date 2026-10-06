@@ -1,0 +1,90 @@
+using CkLang.Compiler.Checker;
+using CkLang.Compiler.Ir;
+using CkLang.Compiler.Parser.Ast;
+
+namespace CkLang.Compiler.Lowering;
+
+/// <summary>
+/// Lowers an `if`: its condition into a word, an <see cref="IrBranch"/> to one block per branch, and a jump from each
+/// branch to the join. A condition the compiler knows takes its branch at compile time, and the other branch lowers to
+/// nothing. A used value is written into one slot of the `if`'s type by each branch. A condition is lowered by
+/// <paramref name="lower"/> and statements by <paramref name="statements"/>; its owner hands both in.
+/// </summary>
+public sealed class BranchLowering(IrBuilder builder, Words words, LiteralWriter literals, CheckedProgram program,
+    Func<Expression, LoweredValue> lower, Action<IEnumerable<Statement>> statements)
+{
+    private const string ThenLabel = "if_then";
+    private const string ElseLabel = "if_else";
+    private const string JoinLabel = "if_join";
+
+    /// <summary>An `if` whose value is used: each branch writes its value into one slot, which the `if` answers.</summary>
+    public LoweredValue Value(IfExpression conditional)
+    {
+        var type = program.Types.Of(conditional);
+        var result = IrPlace.Of(builder.NewSlot(type, null));
+        Branch(conditional, block =>
+        {
+            statements(block.Statements);
+            literals.WriteInto(result, type, block.Tail!);
+        });
+        return new LoweredValue(result, type);
+    }
+
+    /// <summary>An `if` whose value is unused.</summary>
+    public void Statement(IfExpression conditional) => Branch(conditional, Valueless);
+
+    /// <summary>A block whose value is unused, a loop body or a branch: its statements, then the `if` that may end it.</summary>
+    public void Valueless(Block block)
+    {
+        statements(block.Statements);
+        if (block.Tail is IfExpression conditional)
+        {
+            Statement(conditional);
+        }
+    }
+
+    private void Branch(IfExpression conditional, Action<Block> each)
+    {
+        if (conditional.Condition.Accept(program.Known) is { } known)
+        {
+            if ((known != 0 ? conditional.Then : conditional.Otherwise) is { } taken)
+            {
+                Take(taken, each);
+            }
+
+            return;
+        }
+
+        var then = builder.NewLabel(ThenLabel);
+        var join = builder.NewLabel(JoinLabel);
+        var otherwise = conditional.Otherwise is null ? join : builder.NewLabel(ElseLabel);
+        builder.Seal(new IrBranch(words.AsWord(lower(conditional.Condition)), then, otherwise));
+        Arm(then, conditional.Then, join, each);
+        if (conditional.Otherwise is { } branch)
+        {
+            Arm(otherwise, branch, join, each);
+        }
+
+        builder.Start(join);
+    }
+
+    private void Arm(IrLabel label, Node branch, IrLabel join, Action<Block> each)
+    {
+        builder.Start(label);
+        Take(branch, each);
+        builder.Seal(new IrJump(join));
+    }
+
+    /// <summary>A branch: a block, or the next `if` of the chain.</summary>
+    private void Take(Node branch, Action<Block> each)
+    {
+        if (branch is IfExpression chained)
+        {
+            Branch(chained, each);
+        }
+        else
+        {
+            each((Block)branch);
+        }
+    }
+}

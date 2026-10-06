@@ -32,9 +32,13 @@ public sealed class FunctionLowering : IStatementVisitor
     private readonly Words _words;
     private readonly LiteralWriter _literals;
     private readonly ExpressionLowering _expressions;
+    private readonly BranchLowering _branches;
     private readonly CallScope _scope = new();
 
-    /// <summary>Creates the parts: a literal is written by the writer, and anything but a call lowered by the expressions.</summary>
+    /// <summary>
+    /// Creates the parts: a literal is written by the writer, an `if` lowered by the branches, and anything else but a
+    /// call by the expressions.
+    /// </summary>
     private FunctionLowering(string symbol, CheckedProgram program, NodeTable<CallExpression, CallDecision> flow, Layouts layouts,
         Specializations specializations)
     {
@@ -44,7 +48,9 @@ public sealed class FunctionLowering : IStatementVisitor
         _builder = new IrBuilder(program.Int, symbol);
         _words = new Words(_builder, layouts, program.Known);
         _literals = new LiteralWriter(_builder, _words, layouts, program, Lower, (call, destination) => Call(call, destination));
-        _expressions = new ExpressionLowering(_builder, Name, program, layouts, _words, _literals, call => Call(call, null));
+        _branches = new BranchLowering(_builder, _words, _literals, program, Lower, LowerStatements);
+        _expressions = new ExpressionLowering(_builder, Name, program, layouts, _words, _literals, call => Call(call, null),
+            _branches.Value);
     }
 
     /// <summary>
@@ -111,11 +117,13 @@ public sealed class FunctionLowering : IStatementVisitor
 
         _builder.Start(body);
         _builder.Emit(new IrLeaf(FloorLeaves.Add, _builder.WordType, counter, counter, _builder.Constant(1)));
-        LowerStatements(loop.Body.Statements);
+        _branches.Valueless(loop.Body);
         _builder.Seal(new IrJump(head));
 
         _builder.Start(exit);
     }
+
+    public void VisitIf(IfStatement statement) => _branches.Statement(statement.If);
 
     /// <summary>
     /// A scalar result travels in a register as a word. A record or list result is written into the destination
@@ -178,7 +186,7 @@ public sealed class FunctionLowering : IStatementVisitor
 
         var result = Result(callee, destination);
         var arguments = callee.Signature.Parameters.Parameters.Zip(_program.Arguments(call),
-            (parameter, argument) => Converted(argument, _program.Stored.Of(parameter)));
+            (parameter, argument) => _expressions.Converted(argument, _program.Stored.Of(parameter)));
         var binding = new CallBinding([.. arguments], result);
         return decision.Kind == CallKind.Wrap ? Wrap(call, callee, binding) : Inline(callee, binding);
     }
@@ -194,17 +202,17 @@ public sealed class FunctionLowering : IStatementVisitor
             .Zip(_program.Arguments(call), (parameter, argument) => KeyValuePair.Create<Node, Func<LoweredValue>>(parameter,
                 slots.Contains(parameter)
                     ? Slot(prefix, parameter, argument)
-                    : _scope.Later(() => Converted(argument, _program.Stored.Of(parameter)))))
+                    : _scope.Later(() => _expressions.Converted(argument, _program.Stored.Of(parameter)))))
             .ToList();
         var returns = _program.Results.Of(callee);
         return _scope.Within(prefix, reads, () => returns.IsScalar
-            ? Converted(callee.Body!.Tail!, returns)
+            ? _expressions.Converted(callee.Body!.Tail!, returns)
             : LowerInto(callee, Result(callee, destination)));
     }
 
     private Func<LoweredValue> Slot(string prefix, Parameter parameter, Expression argument)
     {
-        var value = Converted(argument, _program.Stored.Of(parameter));
+        var value = _expressions.Converted(argument, _program.Stored.Of(parameter));
         var bound = Parameter(prefix, parameter, value);
         WriteScalars([bound], [value]);
         return () => bound;
@@ -272,10 +280,6 @@ public sealed class FunctionLowering : IStatementVisitor
             _words.Store(parameter.Place, parameter.Stored, argument);
         }
     }
-
-    /// <summary><paramref name="expression"/> lowered and converted to <paramref name="type"/>.</summary>
-    private LoweredValue Converted(Expression expression, CkType type) =>
-        _words.Convert(expression, Lower(expression), _program.Types.Of(expression), type);
 
     /// <summary>A name reads the argument of a substituted leaf's parameter, or else the value of its `let` or parameter.</summary>
     private LoweredValue Name(NameExpression name)

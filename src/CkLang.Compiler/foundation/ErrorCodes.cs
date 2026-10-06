@@ -18,6 +18,12 @@ public static class ErrorCodes
     /// <summary>A `composes` clause naming a trait no unit declares.</summary>
     public const string UnknownComposedTrait = "E0753";
 
+    /// <summary>tests/cktest/if_condition_is_a_bool.cktest: an `if` condition that is not a Bool.</summary>
+    public const string ConditionNotBool = "E0754";
+
+    /// <summary>tests/cktest/if_value_needs_an_else.cktest: an `if` whose value is used and that has no `else`.</summary>
+    public const string IfWithoutElse = "E0719";
+
     /// <summary>tests/cktest_parked/unknown_type_refuses_used_or_not.cktest: a type that names nothing.</summary>
     public const string UnknownType = "E0301";
 

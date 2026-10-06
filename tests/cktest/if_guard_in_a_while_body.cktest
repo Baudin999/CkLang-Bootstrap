@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "if_guard_in_a_while_body";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A guard ends a loop body, which has no value, so the `if` there is a statement. `count_up(5)` sees i = 1 to 5
+// after its increment and the guard fires for i > 2, so it counts 3.
+fn count_up(limit: Int) -> Int {
+   let mut i: Int = 0;
+   let mut hits: Int = 0;
+   while<16> i < limit {
+      i with mut i + 1;
+      if i > 2 {
+         hits with mut hits + 1;
+      }
+   }
+   hits
+}
+
+fn main() -> Int {
+   count_up(5)
+}
+
+# expected:
+check clean
+runs: 3

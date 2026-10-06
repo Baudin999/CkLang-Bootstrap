@@ -81,6 +81,10 @@ public sealed class SourceParser
             {
                 statements.Add(ParseWhile());
             }
+            else if (_cursor.Current.Is(If))
+            {
+                tail = ParseIf(statements);
+            }
             else
             {
                 var expression = _expressions.Parse();
@@ -97,6 +101,22 @@ public sealed class SourceParser
         }
 
         return new Block(File, open, statements, tail, _cursor.Expect(CloseBrace));
+    }
+
+    /// <summary>
+    /// An `if` that opens a statement. Before the block's `}` it is the block's tail; anywhere else it is a statement,
+    /// added to <paramref name="statements"/>, and no tail.
+    /// </summary>
+    private IfExpression? ParseIf(List<Statement> statements)
+    {
+        var conditional = _expressions.ParseIf();
+        if (_cursor.Current.Is(CloseBrace))
+        {
+            return conditional;
+        }
+
+        statements.Add(new IfStatement(File, conditional));
+        return null;
     }
 
     private LetStatement ParseLet()

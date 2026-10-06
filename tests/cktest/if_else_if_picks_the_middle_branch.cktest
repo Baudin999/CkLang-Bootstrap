@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "if_else_if_picks_the_middle_branch";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An `else if` chain: the else branch is the next `if`. 7 fails the first test and passes the second, so the middle
+// branch answers 50; the other calls take the first and the last branch, 100 + 50 + 1 = 151.
+fn pick(a: Int) -> Int {
+   let limit: Int = 10;
+   if a > limit { 100 } else if a > 5 { 50 } else { 1 }
+}
+
+fn main() -> Int {
+   let high: Int = pick(20);
+   let mid: Int = pick(7);
+   let low: Int = pick(1);
+   let top: Int = high + mid;
+   top + low
+}
+
+# expected:
+check clean
+runs: 151

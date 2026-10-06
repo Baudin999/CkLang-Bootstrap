@@ -47,8 +47,9 @@ public static class CallFlow
 
     /// <summary>
     /// A known call folds. Otherwise each argument takes its parameter's place in the leaf's expression, except a
-    /// costly argument its parameter reads more than once, and any argument but a literal its parameter never reads,
-    /// which lowers once into a slot: it still runs, and may still raise.
+    /// costly argument its parameter reads more than once, any argument but a literal its parameter never reads, and
+    /// any argument but a literal or a name its parameter reads in a branch of an `if`, which lowers once into a slot:
+    /// it still runs, and may still raise, whichever branch the condition takes.
     /// </summary>
     private static CallDecision Substitute(CallSite site, Expression leaf, CheckedProgram program)
     {
@@ -60,15 +61,21 @@ public static class CallFlow
 
         var slots = site.Callee.Signature.Parameters.Parameters
             .Zip(site.Arguments, (parameter, argument) => (parameter, Value: argument))
-            .Where(pair => TakesSlot(leaf.Accept(new ParameterUses(pair.parameter, program)), pair.Value))
+            .Where(pair => TakesSlot(new ParameterUses(pair.parameter, program), leaf, pair.Value))
             .Select(pair => pair.parameter)
             .ToHashSet();
         var reason = string.Concat(slots.Select(parameter => $", {parameter.Name.Text} in a slot"));
         return new CallDecision(site, $"{LeafReason}{reason}", CallKind.Substitute, null, slots);
     }
 
-    private static bool TakesSlot(int uses, Expression argument) =>
-        uses == 0 ? ExpectedLiterals.Unwrap(argument) is not IntegerExpression : uses > 1 && !Cheap(argument);
+    private static bool TakesSlot(ParameterUses uses, Expression leaf, Expression argument)
+    {
+        var reads = leaf.Accept(uses);
+        var bare = ExpectedLiterals.Unwrap(argument);
+        return uses.InBranch ? bare is not (IntegerExpression or NameExpression)
+            : reads == 0 ? bare is not IntegerExpression
+            : reads > 1 && !Cheap(argument);
+    }
 
     /// <summary>A literal, a name, or a field or element read of cheap parts: read again at each use, it costs nothing.</summary>
     private static bool Cheap(Expression argument)

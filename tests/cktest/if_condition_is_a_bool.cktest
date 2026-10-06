@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "if_condition_is_a_bool";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A condition is a Bool and nothing else: a number never converts into a truth value.
+fn f(a: Int) -> Int {
+   if a { 1 } else { 0 }
+}
+
+fn main() -> Int = f(1)
+
+# trap
+E0754: 5, 7
+
+# expected:
+typecheck: E0754

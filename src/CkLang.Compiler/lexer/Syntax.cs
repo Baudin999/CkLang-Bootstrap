@@ -19,8 +19,7 @@ public static class Syntax
     public const string Provides = "provides";
     public const string ConfigWord = "config";
 
-    // The words of the declarations and of `if`, which only a stdlib unit writes so far. The parser reads them in
-    // every file; the checker refuses them in a program.
+    // The words of the declarations and of `if`. The parser reads them in every file.
     public const string Trait = "trait";
     public const string Impl = "impl";
     public const string TypeWord = "type";

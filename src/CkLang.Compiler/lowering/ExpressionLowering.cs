@@ -10,10 +10,12 @@ namespace CkLang.Compiler.Lowering;
 /// it, a field read its record's place
 /// plus the field's offset, and `xs[i]` its list's place plus the items offset plus i times the stride, after a check
 /// that i lies below the live length. Every offset is the layout layer's answer. A literal read as a value is written
-/// by <paramref name="literals"/>, and a call lowered by <paramref name="call"/>; its owner hands in both lookups.
+/// by <paramref name="literals"/>, a call lowered by <paramref name="call"/>, and an `if` by <paramref name="branch"/>; its
+/// owner hands in the lookups.
 /// </summary>
 public sealed class ExpressionLowering(IrBuilder builder, Func<NameExpression, LoweredValue> name,
-    CheckedProgram program, Layouts layouts, Words words, LiteralWriter literals, Func<CallExpression, LoweredValue> call)
+    CheckedProgram program, Layouts layouts, Words words, LiteralWriter literals, Func<CallExpression, LoweredValue> call,
+    Func<IfExpression, LoweredValue> branch)
     : IExpressionVisitor<LoweredValue>
 {
     private readonly IrBuilder _builder = builder;
@@ -23,6 +25,7 @@ public sealed class ExpressionLowering(IrBuilder builder, Func<NameExpression, L
     private readonly Words _words = words;
     private readonly LiteralWriter _literals = literals;
     private readonly Func<CallExpression, LoweredValue> _call = call;
+    private readonly Func<IfExpression, LoweredValue> _branch = branch;
 
     public LoweredValue Lower(Expression expression) => expression.Accept(this);
 
@@ -48,15 +51,17 @@ public sealed class ExpressionLowering(IrBuilder builder, Func<NameExpression, L
 
     public LoweredValue VisitParen(ParenExpression paren) => paren.Inner.Accept(this);
 
-    public LoweredValue VisitCoercion(CoercionExpression coerce) =>
-        _words.Convert(coerce.Value, Lower(coerce.Value), _program.Types.Of(coerce.Value), _program.Types.Of(coerce));
+    public LoweredValue VisitCoercion(CoercionExpression coerce) => Converted(coerce.Value, _program.Types.Of(coerce));
+
+    /// <summary><paramref name="expression"/> lowered and converted to <paramref name="type"/>.</summary>
+    public LoweredValue Converted(Expression expression, CkType type) =>
+        _words.Convert(expression, Lower(expression), _program.Types.Of(expression), type);
 
     public LoweredValue VisitPath(PathExpression path) => throw new InvalidOperationException("the checker let through a path");
 
     public LoweredValue VisitCall(CallExpression invocation) => _call(invocation);
 
-    public LoweredValue VisitIf(IfExpression conditional) =>
-        throw new InvalidOperationException("the checker let through an `if`");
+    public LoweredValue VisitIf(IfExpression conditional) => _branch(conditional);
 
     public LoweredValue VisitField(FieldExpression field)
     {

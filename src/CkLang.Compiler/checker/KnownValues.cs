@@ -7,9 +7,10 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// The integer an expression is known to be at compile time, or null. Known means what
 /// tests/cktest_parked/known_arithmetic_must_fit.cktest lets the fold settle: a literal, parentheses, a coercion and an operator whose
-/// Floor leaf folds, over known values, and a read of a `let` without `mut` whose value is known. A `let mut` is never
-/// known. The checker notes each integer literal's value here once, when it reads the literal. A fold that knows more,
-/// such as the parameters of a call flow substitutes, extends this one and reads the same literals.
+/// Floor leaf folds, over known values, a read of a `let` without `mut` whose value is known, and an `if` whose known
+/// condition takes a branch of one known expression. A `let mut` is never known. The checker notes each integer
+/// literal's value here once, when it reads the literal. A fold that knows more, such as the parameters of a call flow
+/// substitutes, extends this one and reads the same literals.
 /// </summary>
 public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators, NodeTable<IntegerExpression, Int128> literals,
     NodeTable<NameExpression, Node> names) : IExpressionVisitor<Int128?>
@@ -60,7 +61,9 @@ public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators
 
     public virtual Int128? VisitCall(CallExpression call) => null;
 
-    public Int128? VisitIf(IfExpression conditional) => null;
+    /// <summary>A known condition takes one branch, whose value is known when that branch is one known expression.</summary>
+    public Int128? VisitIf(IfExpression conditional) =>
+        conditional.Condition.Accept(this) is { } truth ? conditional.Taken(truth != 0)?.Accept(this) : null;
 
     public Int128? VisitRecord(RecordExpression record) => null;
 

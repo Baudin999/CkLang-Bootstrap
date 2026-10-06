@@ -8,4 +8,6 @@ public interface IStatementVisitor
     void VisitWithMut(WithMutStatement write);
 
     void VisitWhile(WhileStatement loop);
+
+    void VisitIf(IfStatement statement);
 }

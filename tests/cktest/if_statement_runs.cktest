@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "if_statement_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An `if` without `else` whose value is unused is a statement: no `;` follows it, and its branch answers no value.
+// `bump(2)` takes the branch and `bump(0)` does not, so 41 + 1 = 42 pins both edges.
+fn bump(a: Int) -> Int {
+   let mut out: Int = 1;
+   if a > 1 {
+      out with mut out + 40;
+   }
+   out
+}
+
+fn main() -> Int {
+   let fired: Int = bump(2);
+   let quiet: Int = bump(0);
+   fired + quiet
+}
+
+# expected:
+check clean
+runs: 42
