@@ -54,7 +54,7 @@ public sealed class FunctionLowering : IStatementVisitor
             _branches.Value);
         _appends = new ListAppends(_builder, _words, layouts, _expressions.Converted);
         _loops = new LoopLowering(_builder, _words, layouts, _literals, _appends, program, _scope, _locals, _expressions.Lower,
-            LowerStatements, _branches.Valueless);
+            LowerStatements, _branches);
     }
 
     /// <summary>

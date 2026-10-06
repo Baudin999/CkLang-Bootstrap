@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "comprehension_known_false_filter_call_is_no_call_site";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `1 > 2` is known false, so the comprehension's body never runs and its call to `bump` is no call site: `bump`
+// keeps one site and inlines, and `ckc flow` prints no line for the dead call.
+fn bump(a: Int) -> Int {
+   let b: Int = a + 1;
+   b
+}
+
+fn main() -> Int {
+   let xs: List<Int, 3> = [1, 2, 3];
+   let ys: List<Int, 3> = [for n in xs if 1 > 2 => bump(n)];
+   bump(4)
+}
+
+# expected:
+check clean
+flow main 13:4 bump  inlined: single call site
+runs: 5

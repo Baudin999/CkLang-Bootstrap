@@ -150,7 +150,8 @@ public sealed class TypeChecker : IStatementVisitor
 
     /// <summary>
     /// A comprehension's filter is a Bool, and its body ends with the element it writes, which
-    /// <paramref name="element"/> fits to the destination's element type. It answers the most elements it writes.
+    /// <paramref name="element"/> fits to the destination's element type. A filter known false makes the body's calls
+    /// no call sites. It answers the most elements it writes.
     /// </summary>
     private Int128 Comprehend(ComprehensionExpression comprehension, Func<Expression, CkType> element)
     {
@@ -160,7 +161,7 @@ public sealed class TypeChecker : IStatementVisitor
             RequireTruth(filter);
         }
 
-        Valued(comprehension.Body, live: true, element, BodyWithoutValue);
+        Valued(comprehension.Body, comprehension.Filter?.Accept(_program.Known) != 0, element, BodyWithoutValue);
         _loops.Leave();
         return bound;
     }

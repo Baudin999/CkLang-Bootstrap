@@ -43,11 +43,18 @@ public sealed class BranchLowering(IrBuilder builder, Words words, LiteralWriter
         }
     }
 
-    private void Branch(IfExpression conditional, Action<Block> each)
+    private void Branch(IfExpression conditional, Action<Block> each) =>
+        Branch(conditional.Condition, conditional.Then, conditional.Otherwise, each);
+
+    /// <summary>
+    /// Runs <paramref name="then"/> when <paramref name="condition"/> holds and <paramref name="otherwise"/>, if any,
+    /// when it does not, handing the branch taken to <paramref name="each"/>: an `if`, or a comprehension's filter.
+    /// </summary>
+    public void Branch(Expression condition, Block then, Block? otherwise, Action<Block> each)
     {
-        if (conditional.Condition.Accept(program.Known) is { } known)
+        if (condition.Accept(program.Known) is { } known)
         {
-            if (conditional.Branch(known != 0) is { } taken)
+            if ((known != 0 ? then : otherwise) is { } taken)
             {
                 Take(taken, each);
             }
@@ -55,14 +62,14 @@ public sealed class BranchLowering(IrBuilder builder, Words words, LiteralWriter
             return;
         }
 
-        var then = builder.NewLabel(ThenLabel);
+        var start = builder.NewLabel(ThenLabel);
         var join = builder.NewLabel(JoinLabel);
-        var otherwise = conditional.Otherwise is null ? join : builder.NewLabel(ElseLabel);
-        builder.Seal(new IrBranch(words.AsWord(lower(conditional.Condition)), then, otherwise));
-        Arm(then, conditional.Then, join, each);
-        if (conditional.Otherwise is { } branch)
+        var other = otherwise is null ? join : builder.NewLabel(ElseLabel);
+        builder.Seal(new IrBranch(words.AsWord(lower(condition)), start, other));
+        Arm(start, then, join, each);
+        if (otherwise is not null)
         {
-            Arm(otherwise, branch, join, each);
+            Arm(other, otherwise, join, each);
         }
 
         builder.Start(join);
