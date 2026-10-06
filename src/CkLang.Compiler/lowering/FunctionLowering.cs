@@ -37,7 +37,7 @@ public sealed class FunctionLowering : IStatementVisitor
 
     /// <summary>
     /// Creates the parts: a literal is written by the writer, an `if` lowered by the branches, and anything else but a
-    /// call by the expressions.
+    /// call by the expressions. The writer converts through the expressions, which are created after it.
     /// </summary>
     private FunctionLowering(string symbol, CheckedProgram program, NodeTable<CallExpression, CallDecision> flow, Layouts layouts,
         Specializations specializations)
@@ -47,7 +47,8 @@ public sealed class FunctionLowering : IStatementVisitor
         _specializations = specializations;
         _builder = new IrBuilder(program.Int, symbol);
         _words = new Words(_builder, layouts, program.Known);
-        _literals = new LiteralWriter(_builder, _words, layouts, program, Lower, (call, destination) => Call(call, destination));
+        _literals = new LiteralWriter(_builder, _words, layouts, program, (value, type) => _expressions!.Converted(value, type),
+            (call, destination) => Call(call, destination));
         _branches = new BranchLowering(_builder, _words, _literals, program, Lower, LowerStatements);
         _expressions = new ExpressionLowering(_builder, Name, program, layouts, _words, _literals, call => Call(call, null),
             _branches.Value);

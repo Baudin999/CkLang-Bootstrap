@@ -123,7 +123,7 @@ public sealed class TypeChecker : IStatementVisitor
         }
 
         _program.Bounds.Note(loop, bound);
-        _expected.Expect(loop.Condition, _truth);
+        RequireTruth(loop.Condition);
         Valueless(loop.Body);
     }
 
@@ -147,7 +147,9 @@ public sealed class TypeChecker : IStatementVisitor
     /// </summary>
     private void Valueless(Block block, bool live = true)
     {
-        var was = Enter(live);
+        _scopes.Push();
+        var was = _program.Calls.Live;
+        _program.Calls.Live &= live;
         CheckStatements(block.Statements);
         if (block.Tail is IfExpression conditional)
         {
@@ -160,7 +162,8 @@ public sealed class TypeChecker : IStatementVisitor
                 "Write the expression as a statement, or move it out of the block.");
         }
 
-        Leave(was);
+        _program.Calls.Live = was;
+        _scopes.Pop();
     }
 
     /// <summary>
@@ -185,13 +188,16 @@ public sealed class TypeChecker : IStatementVisitor
     /// <summary>The type a branch whose value is used answers: its statements first, then its tail.</summary>
     private CkType Valued(Block block, bool live)
     {
-        var was = Enter(live);
+        _scopes.Push();
+        var was = _program.Calls.Live;
+        _program.Calls.Live &= live;
         CheckStatements(block.Statements);
         var tail = block.Tail ?? throw new DiagnosticException(block.File, block.Close!.Span,
             "this branch ends without a value, and the `if` answers one",
             "End the branch with an expression, without a `;`.");
         var type = Type(tail);
-        Leave(was);
+        _program.Calls.Live = was;
+        _scopes.Pop();
         return type;
     }
 
@@ -199,22 +205,7 @@ public sealed class TypeChecker : IStatementVisitor
     private Block? Dead(IfExpression conditional) =>
         conditional.Condition.Accept(_program.Known) is { } known ? conditional.Branch(known == 0) : null;
 
-    /// <summary>Opens a block's scope, live only inside a live block, and answers whether the enclosing one was live.</summary>
-    private bool Enter(bool live)
-    {
-        _scopes.Push();
-        var was = _program.Calls.Live;
-        _program.Calls.Live = was && live;
-        return was;
-    }
-
-    private void Leave(bool was)
-    {
-        _program.Calls.Live = was;
-        _scopes.Pop();
-    }
-
-    /// <summary>The condition of an `if` is a Bool; nothing else converts into one.</summary>
+    /// <summary>The condition of an `if` or a `while` is a Bool; nothing else converts into one.</summary>
     private void RequireTruth(Expression condition)
     {
         var type = Type(condition);

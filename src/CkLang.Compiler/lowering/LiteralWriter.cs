@@ -9,11 +9,11 @@ namespace CkLang.Compiler.Lowering;
 /// Writes a value straight into its destination. A record literal writes each field at its offset, a list literal
 /// its length and then each element; a string literal is a list literal whose elements are its bytes. A call that
 /// returns a record or a list is handed the destination by <paramref name="callInto"/>, so its callee writes there and
-/// nothing is copied. Any other expression is lowered by <paramref name="lower"/>, converted to the destination's
-/// type, and stored. Its owner hands both in.
+/// nothing is copied. Any other expression is lowered and converted to the destination's type by
+/// <paramref name="converted"/>, and stored. Its owner hands both in.
 /// </summary>
 public sealed class LiteralWriter(IrBuilder builder, Words words, Layouts layouts, CheckedProgram program,
-    Func<Expression, LoweredValue> lower, Action<CallExpression, LoweredValue> callInto)
+    Func<Expression, CkType, LoweredValue> converted, Action<CallExpression, LoweredValue> callInto)
 {
     public void WriteInto(IrPlace target, CkType type, Expression value)
     {
@@ -31,7 +31,7 @@ public sealed class LiteralWriter(IrBuilder builder, Words words, Layouts layout
         }
         else
         {
-            words.Store(target, type, words.Convert(value, lower(value), program.Types.Of(value), type));
+            words.Store(target, type, converted(value, type));
         }
     }
 
