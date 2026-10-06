@@ -36,7 +36,7 @@ public sealed class ExpressionLowering(IrBuilder builder, Func<NameExpression, L
         var layout = (BoundedLayout)_layouts.Of(list.Stored);
         var at = _words.AsWord(Lower(index.Index));
         _builder.Emit(check(at, ListLength.Of(list.Place, layout)));
-        return new LoweredValue(list.Place.Plus(layout.ItemsOffset).Scaled(at, layout.Stride), ((ListType)list.Stored).Element);
+        return new LoweredValue(ListLength.ElementAt(list.Place, layout, at), ((ListType)list.Stored).Element);
     }
 
     public LoweredValue VisitName(NameExpression name) => _name(name);

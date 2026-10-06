@@ -6,10 +6,10 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Lowering;
 
 /// <summary>
-/// Lowers every loop to the one shape of `while&lt;N&gt;`: a head that tests whether the loop goes on, a guard that
-/// counts the iterations and raises before iteration N+1 begins, and the body. A `for` over a list goes on while its
-/// counter lies below the live length, and N is the capacity; over a known N it goes on while the counter lies below
-/// N. Each iteration first copies its element, and the counter as its index, into the loop's variables, which take
+/// Lowers every loop to one shape: a head that tests whether the loop goes on, and the body. A `while&lt;N&gt;` also
+/// has a guard that counts the iterations and raises before iteration N+1 begins. A `for` needs none: over a list it
+/// goes on while its counter lies below the live length, which never passes the capacity, and over a known N while
+/// the counter lies below N. Each iteration first copies its element, and the counter as its index, into the loop's variables, which take
 /// slots named in the instance <paramref name="scope"/> stands in and join <paramref name="locals"/>. A comprehension
 /// is such a loop that appends the element of each iteration its filter keeps to its destination. Expressions lower
 /// through <paramref name="lower"/>, statements through <paramref name="statements"/>, and a body whose value is
@@ -62,13 +62,12 @@ public sealed class LoopLowering(IrBuilder builder, Words words, Layouts layouts
     /// <summary>The loop of a `for` clause: its variables, how it goes on, and the element of each iteration.</summary>
     private void Over(ForClause clause, Action body)
     {
-        var bound = program.Bounds.Of(clause);
         var (goesOn, element) = program.Types.Of(clause.Iterable) is ListType list
             ? OverList(clause.Iterable, list)
-            : OverRange(bound);
+            : OverRange(program.Bounds.Of(clause));
         var value = Declare(clause.Value);
         var index = clause.Index is { } variable ? Declare(variable) : null;
-        Loop(goesOn, bound, counter =>
+        Loop(goesOn, null, counter =>
         {
             words.Store(value.Place, value.Stored, element(counter));
             if (index is not null)
@@ -93,7 +92,7 @@ public sealed class LoopLowering(IrBuilder builder, Words words, Layouts layouts
             var live = builder.NewWord();
             builder.Emit(new IrLoad(live, length.Place, length.Kind));
             return live;
-        }), counter => new LoweredValue(source.Plus(layout.ItemsOffset).Scaled(counter, layout.Stride), list.Element));
+        }), counter => new LoweredValue(ListLength.ElementAt(source, layout, counter), list.Element));
     }
 
     private LoweredValue Declare(LoopVariable variable)
@@ -103,28 +102,26 @@ public sealed class LoopLowering(IrBuilder builder, Words words, Layouts layouts
     }
 
     /// <summary>
-    /// The loop: <paramref name="goesOn"/> tests the counter at the head, <paramref name="enter"/> starts an iteration
-    /// before the counter counts it, and <paramref name="body"/> runs it.
+    /// The loop: <paramref name="goesOn"/> tests the counter at the head, a <paramref name="bound"/> guards the
+    /// iteration past it, <paramref name="enter"/> starts an iteration before the counter counts it, and
+    /// <paramref name="body"/> runs it.
     /// </summary>
-    private void Loop(Func<IrSlot, IrSlot> goesOn, Int128 bound, Action<IrSlot> enter, Action body)
+    private void Loop(Func<IrSlot, IrSlot> goesOn, Int128? bound, Action<IrSlot> enter, Action body)
     {
         var head = builder.NewLabel(Head);
-        var guard = builder.NewLabel(Guard);
-        var exceeded = builder.NewLabel(Exceeded);
         var start = builder.NewLabel(Body);
         var exit = builder.NewLabel(Exit);
+        var guard = bound is null ? start : builder.NewLabel(Guard);
 
         var counter = builder.Constant(0);
         builder.Seal(new IrJump(head));
 
         builder.Start(head);
         builder.Seal(new IrBranch(goesOn(counter), guard, exit));
-
-        builder.Start(guard);
-        builder.Seal(new IrBranch(Below(counter, () => builder.Constant(bound)), start, exceeded));
-
-        builder.Start(exceeded);
-        builder.Seal(new IrRaise(IrRaiseKind.IterationBoundExceeded));
+        if (bound is { } most)
+        {
+            Bounded(guard, counter, most, start);
+        }
 
         builder.Start(start);
         enter(counter);
@@ -133,6 +130,20 @@ public sealed class LoopLowering(IrBuilder builder, Words words, Layouts layouts
         builder.Seal(new IrJump(head));
 
         builder.Start(exit);
+    }
+
+    /// <summary>
+    /// The block at <paramref name="guard"/>: it enters <paramref name="start"/> while the counter lies below
+    /// <paramref name="bound"/>, and raises once it does not.
+    /// </summary>
+    private void Bounded(IrLabel guard, IrSlot counter, Int128 bound, IrLabel start)
+    {
+        var exceeded = builder.NewLabel(Exceeded);
+        builder.Start(guard);
+        builder.Seal(new IrBranch(Below(counter, () => builder.Constant(bound)), start, exceeded));
+
+        builder.Start(exceeded);
+        builder.Seal(new IrRaise(IrRaiseKind.IterationBoundExceeded));
     }
 
     /// <summary>A word that holds whether <paramref name="counter"/> lies below the word <paramref name="limit"/> makes.</summary>

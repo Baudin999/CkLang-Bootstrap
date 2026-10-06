@@ -36,6 +36,6 @@ public sealed class ListAppends(IrBuilder builder, Words words, Layouts layouts,
         var at = builder.NewWord();
         builder.Emit(new IrLoad(at, length.Place, length.Kind));
         builder.Emit(new IrReserveWrite(at, length.Place, length.Kind, length.Capacity));
-        write(list.Plus(layout.ItemsOffset).Scaled(at, layout.Stride));
+        write(ListLength.ElementAt(list, layout, at));
     }
 }
