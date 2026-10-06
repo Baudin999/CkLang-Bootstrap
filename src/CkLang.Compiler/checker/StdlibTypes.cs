@@ -18,6 +18,7 @@ public sealed class StdlibTypes
     private const string True = "true";
 
     private readonly Dictionary<string, CkType> _leaves = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _unloaded = new(StringComparer.Ordinal);
     private readonly Dictionary<string, AliasDecl> _aliases = new(StringComparer.Ordinal);
     private readonly Dictionary<string, NewtypeDecl> _newtypes = new(StringComparer.Ordinal);
 
@@ -28,6 +29,10 @@ public sealed class StdlibTypes
             if (Load(leaf) is { } type)
             {
                 _leaves[leaf.Name.Text] = type;
+            }
+            else
+            {
+                _unloaded.Add(leaf.Name.Text);
             }
         }
 
@@ -48,6 +53,9 @@ public sealed class StdlibTypes
     public bool Declares(string name) => _leaves.ContainsKey(name) || _aliases.ContainsKey(name) || _newtypes.ContainsKey(name);
 
     public CkType? Leaf(string name) => _leaves.GetValueOrDefault(name);
+
+    /// <summary>Whether this names a float leaf, which the stdlib declares and this compiler does not load.</summary>
+    public bool Unloaded(string name) => _unloaded.Contains(name);
 
     public AliasDecl? Alias(string name) => _aliases.GetValueOrDefault(name);
 

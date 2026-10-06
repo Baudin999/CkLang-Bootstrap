@@ -115,9 +115,9 @@ own '\bnew\s+\w+Expression\s*\(|\b\w+Expression\??\s+\w+\s*\([^)]*\)\s*=>\s*new\
     "building an expression node, which ExpressionParser alone does"
 
 # `a::b` was once one node that the checker split into a path or a coercion by
-# name resolution, and a second reader of `::` sat in TypeParser. The parser
-# decides by syntax alone: `::<` is a coercion and `a::b` a path.
-own '\bPathSeparator\b|\bnew\s+PathSegment\b' 'lexer/ parser/ExpressionParser.cs' \
+# name resolution, and a second reader of `::` sat in TypeParser. The lexer
+# decides once: `::<` is one token that opens a coercion, and `::` a path's.
+own '\b(PathSeparator|CoercionOpen)\b|\bnew\s+PathSegment\b' 'lexer/ parser/ExpressionParser.cs' \
     "reading \`::\` as a path or a coercion, which ExpressionParser alone does"
 
 # The comma loop was written out at eight places. TokenCursor.Separated is the
@@ -129,6 +129,12 @@ own '\.Comma\s+is\s+not\s+null|\.Comma\s*!=\s*null|\bComma\s*\)\s*(is\s+not\s+nu
 # only one of them refused a glyph declared twice.
 own '\b(I?ReadOnly)?Dictionary\s*<\s*string\s*,\s*\(?\s*OperatorDecl\b|\b(TryAdd|Add)\s*\(\s*\w+\.Glyph\b|\[\s*\w+\.Glyph\s*\]' \
     'parser/OperatorTable.cs' "mapping an operator glyph to its declaration, which OperatorTable alone does"
+
+# A parser lookahead once read ahead by parsing and caught the error to back
+# out, and a type resolver caught every error to answer null, so a broken stdlib
+# type surfaced as a misleading message. A lookahead peeks, and an error stops
+# the phase: only the boundary catches it, the driver or the CLI outside this tree.
+own '\bcatch\b' 'driver/' "catching an exception, which only the driver or the CLI boundary does"
 
 failures=0
 fail() {

@@ -47,6 +47,9 @@ public static class Syntax
     public const string Semicolon = ";";
     public const string Colon = ":";
     public const string PathSeparator = "::";
+
+    /// <summary>Opens a coercion, `value::&lt;T&gt;`: one glyph, so the lexer tells it from a path's `::` once.</summary>
+    public const string CoercionOpen = "::<";
     public const string Dot = ".";
     public const string Comma = ",";
     public const string EqualsSign = "=";
@@ -67,6 +70,6 @@ public static class Syntax
     public static IReadOnlyList<string> Punctuation { get; } =
     [
         Arrow, OpenBrace, CloseBrace, OpenParen, CloseParen, OpenBracket, CloseBracket, Less, Greater, Semicolon,
-        Colon, PathSeparator, Dot, Comma, EqualsSign,
+        Colon, PathSeparator, CoercionOpen, Dot, Comma, EqualsSign,
     ];
 }

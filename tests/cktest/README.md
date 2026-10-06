@@ -12,7 +12,8 @@ the next header. Text before the first header is ignored.
 
 - `# page: /<path>` holds one file of the project, written to `<path>` in a
   scratch directory. Trailing blank lines are dropped. `/project.ck` is the
-  project file.
+  project file. A page under `/stdlib/`, such as `/stdlib/Types.ck`,
+  replaces that unit of `tests/stdlib` for this test alone.
 - `# trap` holds one line per refusal, `<code>: <line>, <column>`. `ckc check`
   must report `error[<code>]` at that line and column.
 - `# expected:` holds one expectation per line:

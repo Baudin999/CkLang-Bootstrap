@@ -38,11 +38,12 @@ public sealed class TypeChecker : IStatementVisitor
     /// <summary>
     /// Checks a program against the stdlib units: their leaves and aliases are its types, their impls its operators,
     /// which <paramref name="operators"/> maps by glyph. One resolver reads the types of both, so a record may not take
-    /// a stdlib type's name. `Int` and `Bool`, the types every program needs, must be among them.
+    /// a stdlib type's name. `Int` and `Bool`, the types every program needs, must be among them; a missing one is
+    /// reported at <paramref name="types"/>, the unit that declares the stdlib's types.
     /// </summary>
-    public static CheckedProgram Check(IReadOnlyList<SourceFile> files, IReadOnlyList<SourceFile> stdlib, OperatorTable operators)
+    public static CheckedProgram Check(IReadOnlyList<SourceFile> files, IReadOnlyList<SourceFile> stdlib, SourceFile types,
+        OperatorTable operators)
     {
-        var types = stdlib[^1];
         var items = files.SelectMany(file => file.Items).ToList();
         ProgramItems.Require(items);
         var declarations = items.OfType<RecordDecl>().ToList();

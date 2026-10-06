@@ -82,12 +82,11 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             return new CallExpression(File, expression, cursor.Take(), ParseElements(CloseParen), cursor.Expect(CloseParen));
         }
 
-        return cursor.Current.Is(PathSeparator) ? ParseCoercion(expression) : null;
+        return cursor.Current.Is(CoercionOpen) ? ParseCoercion(expression) : null;
     }
 
     private CoercionExpression ParseCoercion(Expression value) =>
-        new(File, value, cursor.Take(), cursor.TakeIf(Less) ?? throw cursor.Unexpected(Expectations.CoercionTarget), types.ParseType(),
-            cursor.Expect(Greater));
+        new(File, value, cursor.Take(), types.ParseType(), cursor.Expect(Greater));
 
     /// <summary>`trait`, the witness an operator's body calls its trait's method on, as in `trait.add(a, b)`.</summary>
     private NameExpression ParseWitness() => new(File, cursor.Take());
@@ -110,39 +109,49 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             return ParseRecord();
         }
 
-        List<PathSegment> segments = [ParseSegment(null)];
-        while (cursor.Current.Is(PathSeparator) && TokenCursor.IsName(cursor.Peek(1)))
+        List<PathSegment> segments = [new(File, null, cursor.Take(), ParseSegmentArguments())];
+        while (cursor.Current.Is(PathSeparator))
         {
-            segments.Add(ParseSegment(cursor.Take()));
+            segments.Add(new(File, cursor.Take(), cursor.ExpectName(Expectations.PathName), ParseSegmentArguments()));
         }
 
         return segments is [{ Arguments: null } bare] ? new NameExpression(File, bare.Name) : new PathExpression(File, segments);
     }
 
-    private PathSegment ParseSegment(Token? separator) => new(File, separator, cursor.Take(), ParseSegmentArguments());
+    /// <summary>
+    /// The `&lt;…&gt;` after a path's name, read as its type arguments when `::`, `::&lt;` or `(` follows the `&gt;`.
+    /// Comparisons never chain, so `a &lt; b &gt; c` can be nothing else; any other `&lt;` is a comparison.
+    /// </summary>
+    private TypeArguments? ParseSegmentArguments() =>
+        cursor.Current.Is(Less) && ArgumentsEnd(0) is { } end && ContinuesPath(cursor.Peek(end)) ? types.ParseArguments() : null;
+
+    /// <summary>Whether a path goes on after this token: a `::` and its next name, a coercion, or a call's `(`.</summary>
+    private static bool ContinuesPath(Token next) => next.Is(PathSeparator) || next.Is(CoercionOpen) || next.Is(OpenParen);
 
     /// <summary>
-    /// The `&lt;…&gt;` after a path's name, read as its type arguments when `::` or `(` follows the `&gt;`. Comparisons
-    /// never chain, so `a &lt; b &gt; c` can be nothing else; any other `&lt;` is a comparison, read from the mark again.
+    /// One past the `&gt;` of the type arguments the `&lt;` <paramref name="open"/> tokens ahead opens, or null when
+    /// the tokens there are no `&lt;A, 8&gt;`. It only peeks.
     /// </summary>
-    private TypeArguments? ParseSegmentArguments()
+    private int? ArgumentsEnd(int open) => TokenCursor.SeparatedEnd(cursor.Peek, open + 1, at => ArgumentEnd(at), Greater);
+
+    /// <summary>
+    /// One past the type argument <paramref name="at"/> tokens ahead, an integer size or a name with arguments of its
+    /// own, or null when none starts there.
+    /// </summary>
+    private int? ArgumentEnd(int at)
     {
-        var mark = cursor.Mark;
-        try
+        var argument = cursor.Peek(at);
+        if (argument.Kind == TokenKind.Integer)
         {
-            if (cursor.Current.Is(Less) && types.ParseArguments() is var arguments
-                && (cursor.Current.Is(PathSeparator) || cursor.Current.Is(OpenParen)))
-            {
-                return arguments;
-            }
-        }
-        catch (DiagnosticException)
-        {
-            // Not type arguments: the `<` is a comparison.
+            return at + 1;
         }
 
-        cursor.Reset(mark);
-        return null;
+        if (!TokenCursor.IsName(argument))
+        {
+            return null;
+        }
+
+        return cursor.Peek(at + 1).Is(Less) ? ArgumentsEnd(at + 1) : at + 1;
     }
 
     private ParenExpression ParseParen() => new(File, cursor.Take(), Parse(), cursor.Expect(CloseParen));

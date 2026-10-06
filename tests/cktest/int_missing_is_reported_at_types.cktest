@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "int_missing_is_reported_at_types";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 1
+
+# page: /stdlib/Types.ck
+mod Types
+
+// No `type Int = i64`: the missing type is reported at this unit, which the
+// help names, and not at whichever unit the stdlib loads last.
+type Size = u16
+
+# trap
+E0301: 1, 5
+
+# expected:
+check Types.ck:1:5: error[E0301]: no stdlib unit declares the type `Int`

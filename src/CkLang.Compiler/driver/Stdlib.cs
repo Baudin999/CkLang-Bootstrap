@@ -24,11 +24,16 @@ public sealed class Stdlib
         var declarations = operators.Items.OfType<OperatorDecl>().ToList();
         Rules = LexerRules.WithOperators(declarations.Select(declaration => declaration.Glyph));
         OperatorTable = OperatorTable.Of(declarations);
-        Units = [.. new[] { Floor, Types, Prelude }.Select(unit => Read(directory, unit, Rules, OperatorTable)), operators];
+        var floor = Read(directory, Floor, Rules, OperatorTable);
+        TypesUnit = Read(directory, Types, Rules, OperatorTable);
+        Units = [floor, TypesUnit, Read(directory, Prelude, Rules, OperatorTable), operators];
     }
 
     /// <summary>The units in the order Floor.ckh, Types.ck, Prelude.ck, Operators.ck.</summary>
     public IReadOnlyList<SourceFile> Units { get; }
+
+    /// <summary>Types.ck, which declares the types every program needs, such as `Int`.</summary>
+    public SourceFile TypesUnit { get; }
 
     /// <summary>How a program lexes: the structural glyphs and every glyph Operators.ck declares.</summary>
     public LexerRules Rules { get; }

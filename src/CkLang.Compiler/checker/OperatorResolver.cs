@@ -56,10 +56,10 @@ public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators
 
     private bool Takes(FnSignature method, CkType left, CkType right) =>
         method.Parameters.Parameters.Count == Operands
-        && Equals(TryResolve(method.Parameters.Parameters[0].Type), left)
-        && Equals(TryResolve(method.Parameters.Parameters[^1].Type), right);
+        && Equals(ResolveIfLoaded(method.Parameters.Parameters[0].Type), left)
+        && Equals(ResolveIfLoaded(method.Parameters.Parameters[^1].Type), right);
 
-    private CkType? TryResolve(TypeRef? type) => type is null ? null : resolver.TryResolve(type);
+    private CkType? ResolveIfLoaded(TypeRef? type) => type is null ? null : resolver.ResolveIfLoaded(type);
 
     private ResolvedOperator Leaf(BinaryExpression binary, ImplDecl impl, FnDecl implMethod, CkType left)
     {

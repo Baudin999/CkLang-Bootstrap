@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "coercion_opens_with_one_token";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `::<` is one token, so the lexer tells a coercion from a path once. Split
+// by a space it is a path's `::` followed by `<`, which is no name.
+fn main() -> Int {
+   let x: Int = 7;
+   let b: i8 = x:: <i8>;
+   b::<Int>
+}
+
+# expected:
+check expected a name: a path is written `a::b`, and a coercion `(n)::<i8>`, found `<`

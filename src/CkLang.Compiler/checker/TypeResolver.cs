@@ -31,18 +31,11 @@ public sealed class TypeResolver(IReadOnlySet<string> records, StdlibTypes stdli
         return name == ListType.ListName && stdlib.Newtype(name) is not null ? ResolveList(type, arguments) : throw Unknown(type);
     }
 
-    /// <summary>The type, or null when it names nothing this compiler loads, such as a float or `String&lt;n&gt;`.</summary>
-    public CkType? TryResolve(TypeRef type)
-    {
-        try
-        {
-            return Resolve(type);
-        }
-        catch (DiagnosticException)
-        {
-            return null;
-        }
-    }
+    /// <summary>
+    /// The type, or null when it names a float leaf, which this compiler does not load. Any other type that does not
+    /// resolve is an error, reported where it is written.
+    /// </summary>
+    public CkType? ResolveIfLoaded(TypeRef type) => stdlib.Unloaded(type.Name.Text) ? null : Resolve(type);
 
     /// <summary>A type a `let` or a record field stores, which must carry every list's capacity.</summary>
     public CkType ResolveStored(TypeRef type)

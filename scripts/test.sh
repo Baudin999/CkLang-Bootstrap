@@ -75,10 +75,10 @@ unpack() {
 
 # Answers a `runs:` or `typecheck:` expected line from `ckc run`: prints what
 # was checked and returns 1 when the run disagrees. $1 = the project directory,
-# $2 = the expected line.
+# $2 = the expected line, $3 = the stdlib directory.
 run_outcome() {
     local output report
-    output="$(run "$CKC" run "$1" --stdlib "$STDLIB" 2>&1 >/dev/null)" || true
+    output="$(run "$CKC" run "$1" --stdlib "$3" 2>&1 >/dev/null)" || true
     report="$(tail -n 1 <<<"$output")"
     case "$2" in
         "runs: "*)
@@ -125,11 +125,19 @@ while IFS= read -r file; do
     unpack "$file" "$dir" "$meta/trap" "$meta/expected"
     count=$((count + 1))
 
+    # A page under /stdlib/ replaces that unit of tests/stdlib for this test.
+    stdlib="$STDLIB"
+    if [[ -d "$dir/stdlib" ]]; then
+        stdlib="$meta/stdlib"
+        cp -r "$STDLIB" "$stdlib"
+        cp "$dir/stdlib"/* "$stdlib"/
+    fi
+
     # Only a program that checks clean has a whole tree to print back. A test
     # pinned to a parse refusal, such as `assoc` and its E0146, has none.
     if grep -qx 'check clean' "$meta/expected"; then
         while IFS= read -r page; do
-            run "$CKC" roundtrip "$page" --stdlib "$STDLIB" ||
+            run "$CKC" roundtrip "$page" --stdlib "$stdlib" ||
                 fail "$name: ${page#"$dir"/} does not round-trip"
         done < <(find "$dir" -name '*.ck' | sort)
     fi
@@ -139,7 +147,7 @@ while IFS= read -r file; do
         code="${line%%:*}"
         at="${line#*: }"
         want=":${at%%, *}:${at#*, }: error[$code]"
-        out="$(run "$CKC" check "$dir" --stdlib "$STDLIB" 2>&1)" || true
+        out="$(run "$CKC" check "$dir" --stdlib "$stdlib" 2>&1)" || true
         if [[ "$out" == *"$want"* ]]; then
             echo "ok    $name: trap $line"
         else
@@ -152,7 +160,7 @@ while IFS= read -r file; do
         case "$line" in '' | '//'*) continue ;; esac
         case "$line" in
             "runs: "* | "typecheck: "*)
-                if out="$(run_outcome "$dir" "$line")"; then
+                if out="$(run_outcome "$dir" "$line" "$stdlib")"; then
                     echo "ok    $name: run $(head -n 1 <<<"$out")"
                 else
                     fail "$name: \`run\` does not answer \`$line\`:"
@@ -168,7 +176,7 @@ while IFS= read -r file; do
         esac
         verb="${line%% *}"
         want="${line#* }"
-        out="$(run "$CKC" "$verb" "$dir" --stdlib "$STDLIB" 2>&1)" || true
+        out="$(run "$CKC" "$verb" "$dir" --stdlib "$stdlib" 2>&1)" || true
         if [[ "$want" == clean ]]; then
             want="is clean"
         fi

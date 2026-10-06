@@ -16,11 +16,6 @@ public sealed class TokenCursor(SourceText file, IReadOnlyList<Token> tokens)
 
     public Token Current => tokens[_at];
 
-    /// <summary>The position, to return to with <see cref="Reset"/> when a tentative read fails.</summary>
-    public int Mark => _at;
-
-    public void Reset(int mark) => _at = mark;
-
     /// <summary>The token <paramref name="ahead"/> places after the current one, or the end of file.</summary>
     public Token Peek(int ahead) => tokens[Math.Min(_at + ahead, tokens.Count - 1)];
 
@@ -57,6 +52,22 @@ public sealed class TokenCursor(SourceText file, IReadOnlyList<Token> tokens)
         }
 
         return items;
+    }
+
+    /// <summary>
+    /// The peeking twin of <see cref="Separated"/>: one past the <paramref name="close"/> of a list of one item or
+    /// more that starts <paramref name="at"/> tokens ahead, where <paramref name="item"/> finds one past each item.
+    /// Null when no such list starts there. It reads through <paramref name="peek"/>, so nothing moves.
+    /// </summary>
+    public static int? SeparatedEnd(Func<int, Token> peek, int at, Func<int, int?> item, string close)
+    {
+        var end = item(at);
+        while (end is { } after && peek(after).Is(Comma))
+        {
+            end = item(after + 1);
+        }
+
+        return end is { } last && peek(last).Is(close) ? last + 1 : null;
     }
 
     public DiagnosticException Unexpected(string expected) =>
