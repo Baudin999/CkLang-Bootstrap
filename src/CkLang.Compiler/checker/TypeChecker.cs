@@ -57,7 +57,7 @@ public sealed class TypeChecker : IStatementVisitor
         var locals = new List<CheckedLocal>();
         var reached = new NodeTable<BinaryExpression, ResolvedOperator>();
         var program = new CheckedProgram(records, locals, new(), new(), new(), reached, new(), new CallGraph(),
-            new KnownValues(reached), new(), new(), integer);
+            new KnownValues(reached, new()), new(), new(), integer);
         var checker = new TypeChecker(program, locals, resolver, operatorResolver, truth);
         FunctionDeclarations.Signatures(items.OfType<FnDecl>(), program, resolver);
         foreach (var file in files)

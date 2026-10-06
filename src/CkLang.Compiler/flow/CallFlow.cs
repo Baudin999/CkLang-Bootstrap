@@ -20,10 +20,9 @@ public static class CallFlow
     public static NodeTable<CallExpression, CallDecision> Plan(CheckedProgram program)
     {
         var plan = new NodeTable<CallExpression, CallDecision>();
-        var fold = new CallFold(program);
         foreach (var site in program.Calls.Sites)
         {
-            plan.Note(site.Call, Decide(site, program, fold));
+            plan.Note(site.Call, Decide(site, program));
         }
 
         return plan;
@@ -33,11 +32,11 @@ public static class CallFlow
     public static Expression? Leaf(FnDecl function) =>
         function.Body is { Statements.Count: 0, Tail: { } value } ? value : null;
 
-    private static CallDecision Decide(CallSite site, CheckedProgram program, CallFold fold)
+    private static CallDecision Decide(CallSite site, CheckedProgram program)
     {
         if (Leaf(site.Callee) is { } leaf)
         {
-            return Substitute(site, leaf, program.Names, fold);
+            return Substitute(site, leaf, program);
         }
 
         var sites = program.Calls.To(site.Callee).Count;
@@ -51,9 +50,9 @@ public static class CallFlow
     /// costly argument its parameter reads more than once, and any argument but a literal its parameter never reads,
     /// which lowers once into a slot: it still runs, and may still raise.
     /// </summary>
-    private static CallDecision Substitute(CallSite site, Expression leaf, NodeTable<NameExpression, Node> names, CallFold fold)
+    private static CallDecision Substitute(CallSite site, Expression leaf, CheckedProgram program)
     {
-        if (fold.Of(site.Call) is { } value)
+        if (new CallFold(program, site.Call).Value is { } value)
         {
             return new CallDecision(site, $"{LeafReason}, folds to {value.ToString(CultureInfo.InvariantCulture)}", null,
                 new Substituted(value, new HashSet<Parameter>()));
@@ -61,7 +60,7 @@ public static class CallFlow
 
         var slots = site.Callee.Signature.Parameters.Parameters
             .Zip(site.Call.Arguments, (parameter, argument) => (parameter, argument.Value))
-            .Where(pair => TakesSlot(leaf.Accept(new ParameterUses(pair.parameter, names)), pair.Value))
+            .Where(pair => TakesSlot(leaf.Accept(new ParameterUses(pair.parameter, program.Names)), pair.Value))
             .Select(pair => pair.parameter)
             .ToHashSet();
         var reason = string.Concat(slots.Select(parameter => $", {parameter.Name.Text} in a slot"));

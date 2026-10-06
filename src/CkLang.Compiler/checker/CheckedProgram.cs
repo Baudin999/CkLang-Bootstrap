@@ -21,4 +21,8 @@ public sealed record CheckedProgram(
     KnownValues Known,
     NodeTable<StringExpression, byte[]> Strings,
     NodeTable<WhileStatement, Int128> Bounds,
-    IntegerType Int);
+    IntegerType Int)
+{
+    /// <summary>The function <paramref name="call"/> reaches, which the checker notes as the declaration of its name.</summary>
+    public FnDecl Callee(CallExpression call) => (FnDecl)Names.Of((NameExpression)call.Callee);
+}

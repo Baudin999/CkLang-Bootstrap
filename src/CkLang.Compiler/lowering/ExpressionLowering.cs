@@ -38,7 +38,7 @@ public sealed class ExpressionLowering(IrBuilder builder, Func<NameExpression, L
 
     public LoweredValue VisitName(NameExpression name) => _name(name);
 
-    public LoweredValue VisitInteger(IntegerExpression literal) => _builder.Word(_builder.Constant(_program.Known.Of(literal)));
+    public LoweredValue VisitInteger(IntegerExpression literal) => _builder.Word(_builder.Constant(_program.Known.Literals.Of(literal)));
 
     public LoweredValue VisitString(StringExpression literal) => Temporary(literal);
 

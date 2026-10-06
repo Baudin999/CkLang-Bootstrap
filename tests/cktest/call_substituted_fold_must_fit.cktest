@@ -17,4 +17,4 @@ E0764: 5, 20
 # expected:
 // The call folds to 2^63, which Int does not hold. A known value that does not
 // fit is refused at the call, never truncated and never left to wrap.
-check folds to the value 9223372036854775808
+check the value 9223372036854775808 does not fit `Int`

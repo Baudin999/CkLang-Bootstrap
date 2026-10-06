@@ -61,11 +61,9 @@ public sealed class ExpectedTypes(CheckedProgram program, Func<Expression, CkTyp
     /// <summary>When the compiler knows the value, the target type must hold it.</summary>
     public void RequireHeld(Expression expression, IntegerType target)
     {
-        if (expression.Accept(program.Known) is { } value && !target.Holds(value))
+        if (expression.Accept(program.Known) is { } value)
         {
-            throw new DiagnosticException(expression.File, expression.Span,
-                $"the value {value} does not fit `{target}`, which holds {target.Min} to {target.Max}; a value known at compile time is refused, never truncated",
-                "Write a value the target type holds.", code: ErrorCodes.KnownValueDoesNotFit);
+            KnownValues.Fit(value, target, expression);
         }
     }
 

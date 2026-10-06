@@ -1,3 +1,5 @@
+using System.Globalization;
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Checker;
@@ -9,43 +11,33 @@ namespace CkLang.Compiler.Checker;
 /// once, when it reads the literal. A fold that knows more, such as the parameters of a call flow substitutes, extends
 /// this one and reads the same literals.
 /// </summary>
-public class KnownValues : IExpressionVisitor<Int128?>
+public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators, NodeTable<IntegerExpression, Int128> literals)
+    : IExpressionVisitor<Int128?>
 {
-    private readonly NodeTable<BinaryExpression, ResolvedOperator> _operators;
-    private readonly NodeTable<IntegerExpression, Int128> _literals;
+    /// <summary>The value of every integer literal the checker read.</summary>
+    public NodeTable<IntegerExpression, Int128> Literals => literals;
 
-    public KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators)
-        : this(operators, new())
-    {
-    }
-
-    /// <summary>A fold over what <paramref name="known"/> settled: its operators and its literals.</summary>
-    protected KnownValues(KnownValues known)
-        : this(known._operators, known._literals)
-    {
-    }
-
-    private KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators, NodeTable<IntegerExpression, Int128> literals)
-    {
-        _operators = operators;
-        _literals = literals;
-    }
-
-    public Int128 Note(IntegerExpression literal, Int128 value) => _literals.Note(literal, value);
-
-    /// <summary>The value of an integer literal the checker read.</summary>
-    public Int128 Of(IntegerExpression literal) => _literals.Of(literal);
+    /// <summary>
+    /// <paramref name="value"/>, which the compiler knows at compile time, when <paramref name="type"/> holds it. One
+    /// that does not fit is refused at <paramref name="at"/>, never truncated and never left to wrap.
+    /// </summary>
+    public static Int128 Fit(Int128 value, CkType type, Expression at) =>
+        type is not IntegerType integer || integer.Holds(value)
+            ? value
+            : throw new DiagnosticException(at.File, at.Span,
+                $"the value {value.ToString(CultureInfo.InvariantCulture)} does not fit `{integer}`, which holds {integer.Min} to {integer.Max}; a value known at compile time is refused, never truncated",
+                "Write a value the target type holds.", code: ErrorCodes.KnownValueDoesNotFit);
 
     public virtual Int128? VisitName(NameExpression name) => null;
 
-    public Int128? VisitInteger(IntegerExpression literal) => Of(literal);
+    public Int128? VisitInteger(IntegerExpression literal) => literals.Of(literal);
 
     public Int128? VisitString(StringExpression literal) => null;
 
     public Int128? VisitList(ListExpression list) => null;
 
     public virtual Int128? VisitBinary(BinaryExpression binary) =>
-        _operators.Of(binary).Leaf.Fold is { } fold && binary.Left.Accept(this) is { } left && binary.Right.Accept(this) is { } right
+        operators.Of(binary).Leaf.Fold is { } fold && binary.Left.Accept(this) is { } left && binary.Right.Accept(this) is { } right
             ? fold(left, right)
             : null;
 
