@@ -8,9 +8,11 @@ namespace CkLang.Compiler.Parser;
 /// <summary>
 /// The one reader of expressions, by precedence climbing over the operator table. Postfix tails, `.field`, `[index]`,
 /// `(arguments)` and the coercion `::&lt;T&gt;`, bind tighter than any infix operator. `a::b` is always a path. A block, which `if` reads, comes from
-/// <paramref name="block"/>, the reader of statements.
+/// <paramref name="block"/>, the reader of statements, and a comprehension's `for` clause from <paramref name="clause"/>,
+/// which reads a `for` loop's too.
 /// </summary>
-public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, OperatorTable operators, Func<Block> block)
+public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, OperatorTable operators, Func<Block> block,
+    Func<ForClause> clause)
 {
     /// <summary>`Name {` and then `field:` is a record literal; anything else after a name is not.</summary>
     private const int FieldNameAhead = 2;
@@ -180,8 +182,25 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         return new RecordExpression(File, name, open, fields, cursor.Expect(CloseBrace));
     }
 
-    private ListExpression ParseList() =>
-        new(File, cursor.Take(), ParseElements(CloseBracket), cursor.Expect(CloseBracket));
+    /// <summary>
+    /// A list literal, or a comprehension when `for` follows the `[`: `[for n in l if cond => value]`, whose filter
+    /// is optional, and so are the braces around its body.
+    /// </summary>
+    private Expression ParseList()
+    {
+        var open = cursor.Take();
+        if (!cursor.Current.Is(For))
+        {
+            return new ListExpression(File, open, ParseElements(CloseBracket), cursor.Expect(CloseBracket));
+        }
+
+        var head = clause();
+        var ifWord = cursor.Current.Is(If) ? cursor.Take() : null;
+        var filter = ifWord is null ? null : Parse();
+        var yields = cursor.Expect(Yields);
+        var body = cursor.Current.Is(OpenBrace) ? block() : new Block(File, null, [], Parse(), null);
+        return new ComprehensionExpression(File, open, head, ifWord, filter, yields, body, cursor.Expect(CloseBracket));
+    }
 
     /// <summary>The elements of a list literal or the arguments of a call, none or more before <paramref name="close"/>.</summary>
     private List<ListElement> ParseElements(string close) =>

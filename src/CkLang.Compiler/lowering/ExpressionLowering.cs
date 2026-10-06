@@ -49,6 +49,8 @@ public sealed class ExpressionLowering(IrBuilder builder, Func<NameExpression, L
 
     public LoweredValue VisitRecord(RecordExpression record) => Temporary(record);
 
+    public LoweredValue VisitComprehension(ComprehensionExpression comprehension) => Temporary(comprehension);
+
     public LoweredValue VisitParen(ParenExpression paren) => paren.Inner.Accept(this);
 
     public LoweredValue VisitCoercion(CoercionExpression coerce) => Converted(coerce.Value, _program.Types.Of(coerce));

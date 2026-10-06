@@ -21,7 +21,7 @@ public sealed class SourceParser
     {
         _cursor = cursor;
         _types = new TypeParser(cursor);
-        _expressions = new ExpressionParser(cursor, _types, operators, ParseBlock);
+        _expressions = new ExpressionParser(cursor, _types, operators, ParseBlock, ParseFor);
         _declarations = new DeclarationParser(cursor, _types, _expressions, ParseBlock);
     }
 
@@ -81,6 +81,10 @@ public sealed class SourceParser
             {
                 statements.Add(ParseWhile());
             }
+            else if (_cursor.Current.Is(For))
+            {
+                statements.Add(new ForStatement(File, ParseFor(), ParseBlock()));
+            }
             else if (_cursor.Current.Is(If))
             {
                 tail = ParseIf(statements);
@@ -125,6 +129,18 @@ public sealed class SourceParser
         var mut = _cursor.Current.Is(Mut) ? _cursor.Take() : null;
         return new LetStatement(File, let, mut, _cursor.ExpectName(Expectations.BindingName), _cursor.Expect(Colon),
             _types.ParseType(), _cursor.Expect(EqualsSign), _expressions.Parse(), _cursor.Expect(Semicolon));
+    }
+
+    /// <summary>`for n in l` or `for (n, i) in l`, the head of a `for` loop and of a comprehension.</summary>
+    private ForClause ParseFor()
+    {
+        var forWord = _cursor.Take();
+        var open = _cursor.TakeIf(OpenParen);
+        var value = new LoopVariable(File, _cursor.ExpectName(Expectations.BindingName));
+        var comma = open is null ? null : _cursor.Expect(Comma);
+        var index = comma is null ? null : new LoopVariable(File, _cursor.ExpectName(Expectations.BindingName));
+        var close = open is null ? null : _cursor.Expect(CloseParen);
+        return new ForClause(File, forWord, open, value, comma, index, close, _cursor.ExpectWord(In), _expressions.Parse());
     }
 
     private WhileStatement ParseWhile()

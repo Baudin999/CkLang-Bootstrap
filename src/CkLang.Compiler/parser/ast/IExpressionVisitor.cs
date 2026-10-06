@@ -23,4 +23,6 @@ public interface IExpressionVisitor<out T> : ILiteralVisitor<T>
     T VisitField(FieldExpression field);
 
     T VisitIndex(IndexExpression index);
+
+    T VisitComprehension(ComprehensionExpression comprehension);
 }

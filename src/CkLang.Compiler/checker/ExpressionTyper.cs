@@ -53,6 +53,10 @@ public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeR
         throw new DiagnosticException(list.File, list.Span, "a list literal needs a declared list type",
             "Bind it with a type, as in `let xs: List<Int, 4> = [1, 2];`.");
 
+    public CkType VisitComprehension(ComprehensionExpression comprehension) =>
+        throw new DiagnosticException(comprehension.File, comprehension.Span, "a comprehension needs a declared list type",
+            "Bind it with a type, as in `let doubled: List<Int, 4> = [for n in xs => n * 2];`.");
+
     /// <summary>
     /// The operands are typed first, left before right, then the operator resolves through its trait to a Floor
     /// leaf. A sum the compiler knows must fit the type it answers.

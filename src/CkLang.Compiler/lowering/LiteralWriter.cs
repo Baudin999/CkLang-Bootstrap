@@ -10,10 +10,12 @@ namespace CkLang.Compiler.Lowering;
 /// its length and then each element; a string literal is a list literal whose elements are its bytes. A call that
 /// returns a record or a list is handed the destination by <paramref name="callInto"/>, so its callee writes there and
 /// nothing is copied. Any other expression is lowered and converted to the destination's type by
-/// <paramref name="converted"/>, and stored. Its owner hands both in.
+/// <paramref name="converted"/>, and stored. A comprehension is written by <paramref name="comprehend"/>. Its owner
+/// hands all three in.
 /// </summary>
 public sealed class LiteralWriter(IrBuilder builder, Words words, Layouts layouts, CheckedProgram program,
-    Func<Expression, CkType, LoweredValue> converted, Action<CallExpression, LoweredValue> callInto)
+    Func<Expression, CkType, LoweredValue> converted, Action<CallExpression, LoweredValue> callInto,
+    Action<IrPlace, ListType, ComprehensionExpression> comprehend)
 {
     public void WriteInto(IrPlace target, CkType type, Expression value)
     {
@@ -24,6 +26,10 @@ public sealed class LiteralWriter(IrBuilder builder, Words words, Layouts layout
         else if (ExpectedLiterals.Bounded(value) is { } literal)
         {
             WriteList(target, (ListType)type, literal);
+        }
+        else if (ExpectedLiterals.Unwrap(value) is ComprehensionExpression comprehension)
+        {
+            comprehend(target, (ListType)type, comprehension);
         }
         else if (!type.IsScalar && ExpectedLiterals.Unwrap(value) is CallExpression call)
         {

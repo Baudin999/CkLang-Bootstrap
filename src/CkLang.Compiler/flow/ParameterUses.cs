@@ -5,7 +5,7 @@ namespace CkLang.Compiler.Flow;
 
 /// <summary>
 /// How many times an expression reads <paramref name="parameter"/>, by the declaration each name refers to, and whether
-/// a read may not run: one in a branch of an `if`. A branch that holds statements counts as such a read, since only
+/// a read may not run, or run many times: one in a branch of an `if` or in a comprehension's body. A branch that holds statements counts as such a read, since only
 /// expressions are counted.
 /// </summary>
 public sealed class ParameterUses(Parameter parameter, CheckedProgram program) : IExpressionVisitor<int>
@@ -63,6 +63,19 @@ public sealed class ParameterUses(Parameter parameter, CheckedProgram program) :
     public int VisitField(FieldExpression field) => field.Target.Accept(this);
 
     public int VisitIndex(IndexExpression index) => index.Target.Accept(this) + index.Index.Accept(this);
+
+    /// <summary>
+    /// A comprehension reads its iterable once, and its filter and body once per iteration, which counts as a read
+    /// in a branch.
+    /// </summary>
+    public int VisitComprehension(ComprehensionExpression comprehension)
+    {
+        var reads = comprehension.Clause.Iterable.Accept(this);
+        _branches++;
+        reads += (comprehension.Filter?.Accept(this) ?? 0) + Reads(comprehension.Body);
+        _branches--;
+        return reads;
+    }
 
     /// <summary>The reads of a branch: its tail.</summary>
     private int Reads(Block block)

@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "comprehension_doubles_a_list";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A comprehension writes one element per iteration straight into its destination, the `let`'s slot or the caller's
+// place when a function returns it; no temporary list is made. Its capacity is the iterable's, or larger, and its
+// length the iterable's. The braces around the body are optional. 12 + 12 + 12 = 36.
+fn doubled(xs: List<Int, 4>) -> List<Int, 4> = [for n in xs => n * 2]
+
+fn main() -> Int {
+   let xs: List<Int, 4> = [1, 2, 3];
+   let once: List<Int, 4> = [for n in xs => n * 2];
+   let wide: List<Int, 8> = [for n in xs => { n * 2 }];
+   let returned: List<Int, 4> = doubled(xs);
+   let mut total: Int = 0;
+   for n in once {
+      total with mut total + n;
+   }
+   for n in wide {
+      total with mut total + n;
+   }
+   for n in returned {
+      total with mut total + n;
+   }
+   total
+}
+
+# expected:
+check clean
+// Each comprehension's destination is its `let`, or `returned` through the substituted leaf; the temporaries are words.
+memory fn main   size 328  align 8   xs List<Int, 4> @0 (40), once List<Int, 4> @40 (40), n Int @80, wide List<Int, 8> @88 (72), n Int @160, returned List<Int, 4> @168 (40), doubled#1.n Int @208, total Int @216, n Int @224, n Int @232, n Int @240, temporaries @248 (80)
+flow main 12:33 doubled  substituted: leaf
+runs: 36

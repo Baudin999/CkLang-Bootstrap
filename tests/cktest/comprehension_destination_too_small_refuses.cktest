@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "comprehension_destination_too_small_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Types are hard: a comprehension may write one element per iteration, so a destination whose capacity is below the
+// iterable's is refused at compile time, whatever the live length. A larger one is lawful.
+fn main() -> Int {
+   let xs: List<Int, 4> = [1, 2];
+   let small: List<Int, 2> = [for n in xs => n];
+   small[0]
+}
+
+# trap
+E0715: 7, 30

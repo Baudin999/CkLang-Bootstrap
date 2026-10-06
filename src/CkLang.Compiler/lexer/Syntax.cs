@@ -34,10 +34,17 @@ public static class Syntax
     public const string If = "if";
     public const string Else = "else";
 
+    // The words of a `for` loop and of a list comprehension, `[for n in l => n * 2]`.
+    public const string For = "for";
+    public const string In = "in";
+
     /// <summary>The module that alone may name a machine instruction.</summary>
     public const string FloorModule = "Floor";
 
     public const string Arrow = "->";
+
+    /// <summary>`=>` in a list comprehension: the element each iteration writes follows it.</summary>
+    public const string Yields = "=>";
 
     /// <summary>`File &lt;- FileSystem` in a config file: the module that answers an effect.</summary>
     public const string Answers = "<-";
@@ -69,12 +76,12 @@ public static class Syntax
     public static IReadOnlyList<string> Keywords { get; } =
     [
         Mod, Fn, Const, Let, Mut, While, With, Record, EffectWord, Provides, ConfigWord, Trait, Impl, TypeWord,
-        Newtype, Operator, Composes, Where, Is, Or, If, Else,
+        Newtype, Operator, Composes, Where, Is, Or, If, Else, For, In,
     ];
 
     public static IReadOnlyList<string> Punctuation { get; } =
     [
-        Arrow, Answers, OpenBrace, CloseBrace, OpenParen, CloseParen, OpenBracket, CloseBracket, Less, Greater, Semicolon,
+        Arrow, Yields, Answers, OpenBrace, CloseBrace, OpenParen, CloseParen, OpenBracket, CloseBracket, Less, Greater, Semicolon,
         Colon, PathSeparator, CoercionOpen, Dot, Comma, EqualsSign,
     ];
 }

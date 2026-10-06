@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "for_body_holds_an_if_guard";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A guard `if` inside a `for` body writes a `let mut`, the nested merge `if_guard_in_a_while_body` pins, over the
+// other loop form. Three of the five scores clear the bar. A write lost at the guard's merge would count 1 or 0; one
+// lost at the loop's back edge would never pass 1. Moved from the capability cell `if_guard_in_for_body`, its list
+// literal bound by a `let`.
+fn passing() -> Int {
+   let scores: List<Int, 5> = [95, 42, 71, 12, 88];
+   let mut n: Int = 0;
+   for s in scores {
+      if s > 69 {
+         n with mut n + 1;
+      }
+   }
+   n
+}
+
+fn main() -> Int {
+   passing()
+}
+
+# expected:
+check clean
+runs: 3

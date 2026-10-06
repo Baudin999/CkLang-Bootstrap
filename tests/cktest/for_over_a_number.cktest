@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "for_over_a_number";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `for i in 12` runs i from 0 to 11, so it is bounded by construction. It counts 12 iterations, the last at 11:
+// 12 * 16 + 11. An end taken inclusive answers 220 and a start at 1 answers 187. Merges the capability cell
+// `for_over_range`, written `0..5` there.
+fn main() -> Int {
+   let mut count: Int = 0;
+   let mut last: Int = 0;
+   for i in 12 {
+      count with mut count + 1;
+      last with mut i;
+   }
+   count * 16 + last
+}
+
+# expected:
+check clean
+runs: 203

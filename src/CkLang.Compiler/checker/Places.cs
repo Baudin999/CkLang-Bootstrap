@@ -22,4 +22,11 @@ public static class Places
             ?? throw new DiagnosticException(place.File, place.Span, "`with mut` writes into a place",
                 "Write a name, a field or a list slot, as in `xs[i] with mut value;`.");
     }
+
+    /// <summary>Whether two places the checker typed are one: the same declaration, and the same fields of it.</summary>
+    public static bool Same(NodeTable<NameExpression, Node> names, Expression one, Expression other) =>
+        one is NameExpression name && other is NameExpression same
+            ? names.Of(name) == names.Of(same)
+            : one is FieldExpression field && other is FieldExpression twin && field.Name.Text == twin.Name.Text
+              && Same(names, field.Target, twin.Target);
 }

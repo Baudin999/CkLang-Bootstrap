@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "for_append_to_the_iterated_list_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An append to the list a `for` iterates would leave the iteration's depth unknown, so it is refused at compile
+// time. Appending to any other list is lawful.
+fn main() -> Int {
+   let mut xs: List<Int, 8> = [1, 2];
+   for n in xs {
+      xs with mut xs ++ [n];
+   }
+   xs[0]
+}
+
+# trap
+E0772: 8, 7

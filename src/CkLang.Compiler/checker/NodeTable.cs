@@ -18,6 +18,9 @@ public sealed class NodeTable<TNode, TValue>
         return value;
     }
 
+    /// <summary>Whether the checker settled anything for <paramref name="node"/>.</summary>
+    public bool Has(TNode node) => _values.ContainsKey(node);
+
     public TValue Of(TNode node) =>
         _values.TryGetValue(node, out var value)
             ? value

@@ -15,6 +15,9 @@ public sealed class TypeChecker : IStatementVisitor
     /// <summary>The type an integer literal takes, which Types.ck declares.</summary>
     private const string IntName = "Int";
 
+    private const string BranchWithoutValue = "this branch ends without a value, and the `if` answers one";
+    private const string BodyWithoutValue = "this body ends without a value, and a comprehension writes one element per iteration";
+
     private readonly CheckedProgram _program;
     private readonly List<CheckedLocal> _locals;
     private readonly Scopes _scopes = new();
@@ -23,6 +26,8 @@ public sealed class TypeChecker : IStatementVisitor
     private readonly ExpectedTypes _expected;
     private readonly CkType _truth;
     private readonly Effects _effects;
+    private readonly ForLoops _loops;
+    private readonly AppendStatements _appends;
 
     private readonly IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> _modules;
 
@@ -35,7 +40,9 @@ public sealed class TypeChecker : IStatementVisitor
         _truth = truth;
         _effects = effects;
         _modules = modules;
-        _expected = new ExpectedTypes(program, Type);
+        _expected = new ExpectedTypes(program, Type, Comprehend);
+        _loops = new ForLoops(program, _scopes, Type);
+        _appends = new AppendStatements(program, operators, _expected, Type);
         _typer = new ExpressionTyper(program, _scopes, resolver, new OperatorResolver(roster, operators, resolver), _expected,
             new Paths(modules, effects), new TraitCalls(roster, Type), Conditional);
     }
@@ -66,7 +73,7 @@ public sealed class TypeChecker : IStatementVisitor
         var reached = new NodeTable<BinaryExpression, ResolvedOperator>();
         var names = new NodeTable<NameExpression, Node>();
         var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new CallGraph(),
-            new KnownValues(reached, new(), names), new(), new(), integer);
+            new KnownValues(reached, new(), names), new(), new(), new(), integer);
         FunctionDeclarations.Signatures(items.OfType<FnDecl>()
             .Concat(items.OfType<EffectDecl>().SelectMany(effect => effect.Operations))
             .Concat(items.OfType<ImplDecl>().SelectMany(impl => impl.Methods)), program, resolver);
@@ -110,7 +117,12 @@ public sealed class TypeChecker : IStatementVisitor
                 $"Declare it as `let mut {root.Name.Text}: {type} = ...;`.");
         }
 
-        _expected.Expect(write.Value, Type(write.Target));
+        var target = Type(write.Target);
+        _loops.RequireNotIterated(write.Target);
+        if (!_appends.Check(write, target))
+        {
+            _expected.Expect(write.Value, target);
+        }
     }
 
     public void VisitWhile(WhileStatement loop)
@@ -128,6 +140,30 @@ public sealed class TypeChecker : IStatementVisitor
     }
 
     public void VisitIf(IfStatement statement) => Valueless(statement.If);
+
+    public void VisitFor(ForStatement loop)
+    {
+        _loops.Enter(loop.Clause);
+        Valueless(loop.Body);
+        _loops.Leave();
+    }
+
+    /// <summary>
+    /// A comprehension's filter is a Bool, and its body ends with the element it writes, which
+    /// <paramref name="element"/> fits to the destination's element type. It answers the most elements it writes.
+    /// </summary>
+    private Int128 Comprehend(ComprehensionExpression comprehension, Func<Expression, CkType> element)
+    {
+        var bound = _loops.Enter(comprehension.Clause);
+        if (comprehension.Filter is { } filter)
+        {
+            RequireTruth(filter);
+        }
+
+        Valued(comprehension.Body, live: true, element, BodyWithoutValue);
+        _loops.Leave();
+        return bound;
+    }
 
     /// <summary>An `if` whose value is unused needs no `else`, and none of its branches answers a value.</summary>
     private void Valueless(IfExpression conditional)
@@ -177,25 +213,27 @@ public sealed class TypeChecker : IStatementVisitor
             "this `if` has no `else`, so it has no value when its condition is false",
             "Write an `else` branch, or use the `if` where its value is unused.", code: ErrorCodes.IfWithoutElse);
         var dead = Dead(conditional);
-        var type = Valued(conditional.Then, conditional.Then != dead);
-        var other = Valued(otherwise, otherwise != dead);
+        var type = Valued(conditional.Then, conditional.Then != dead, Type, BranchWithoutValue);
+        var other = Valued(otherwise, otherwise != dead, Type, BranchWithoutValue);
         var at = otherwise.Tail!;
         return other == type ? type : throw new DiagnosticException(at.File, at.Span,
             $"this branch answers {other}, but the first branch answers {type}",
             "Make every branch of the `if` answer a value of one type.", code: ErrorCodes.Mismatch);
     }
 
-    /// <summary>The type a branch whose value is used answers: its statements first, then its tail.</summary>
-    private CkType Valued(Block block, bool live)
+    /// <summary>
+    /// The type a block whose value is used answers, a branch or a comprehension's body: its statements first, then
+    /// its tail, which <paramref name="tail"/> types. One without a tail is refused with <paramref name="missing"/>.
+    /// </summary>
+    private CkType Valued(Block block, bool live, Func<Expression, CkType> tail, string missing)
     {
         _scopes.Push();
         var was = _program.Calls.Live;
         _program.Calls.Live &= live;
         CheckStatements(block.Statements);
-        var tail = block.Tail ?? throw new DiagnosticException(block.File, block.Close!.Span,
-            "this branch ends without a value, and the `if` answers one",
-            "End the branch with an expression, without a `;`.");
-        var type = Type(tail);
+        var value = block.Tail ?? throw new DiagnosticException(block.File, block.Close!.Span, missing,
+            "End it with an expression, without a `;`.");
+        var type = tail(value);
         _program.Calls.Live = was;
         _scopes.Pop();
         return type;

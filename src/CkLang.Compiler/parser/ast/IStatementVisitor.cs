@@ -10,4 +10,6 @@ public interface IStatementVisitor
     void VisitWhile(WhileStatement loop);
 
     void VisitIf(IfStatement statement);
+
+    void VisitFor(ForStatement loop);
 }

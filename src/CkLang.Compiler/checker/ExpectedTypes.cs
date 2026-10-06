@@ -8,9 +8,12 @@ namespace CkLang.Compiler.Checker;
 /// The two ways a value meets the type its place expects. <see cref="Expect"/> is exact: a field, an operand, a
 /// `with mut`. <see cref="Coerce"/> is a written target, `::` or an annotated `let`, which converts within a class. In
 /// both, a string or list literal takes its bound from the expected type, as long as its content fits. The type of any
-/// other value comes from <paramref name="type"/>, the typer's answer, which its owner hands in.
+/// other value comes from <paramref name="type"/>, the typer's answer, which its owner hands in. A comprehension fits
+/// like a list literal: <paramref name="comprehend"/> checks it, its body's value fitted to the element type, and
+/// answers the most elements it writes, which the capacity must hold.
 /// </summary>
-public sealed class ExpectedTypes(CheckedProgram program, Func<Expression, CkType> type)
+public sealed class ExpectedTypes(CheckedProgram program, Func<Expression, CkType> type,
+    Func<ComprehensionExpression, Func<Expression, CkType>, Int128> comprehend)
 {
     private const string OpenBoundedConversion =
         "Converting a bounded value into another bound is not settled for inline storage; it is an open question.";
@@ -70,7 +73,8 @@ public sealed class ExpectedTypes(CheckedProgram program, Func<Expression, CkTyp
     /// <summary>A literal fitted to its expected type takes that type, and so do the parentheses around it.</summary>
     private bool FitsLiteral(Expression expression, CkType expected, bool written)
     {
-        if (expected is not ListType list || ExpectedLiterals.Bounded(expression) is not { } literal || !Fits(literal, list, written))
+        var literal = ExpectedLiterals.Unwrap(expression);
+        if (expected is not ListType list || !Fits(literal, list, written))
         {
             return false;
         }
@@ -84,9 +88,19 @@ public sealed class ExpectedTypes(CheckedProgram program, Func<Expression, CkTyp
         return true;
     }
 
-    /// <summary>A string literal is a list literal written in quotes: its bytes are the elements of a list of byte.</summary>
+    /// <summary>
+    /// Whether <paramref name="literal"/> takes its type from <paramref name="list"/>: a list literal, a comprehension,
+    /// or a string literal into a list of byte. A string literal is a list literal written in quotes: its bytes are the
+    /// elements of a list of byte.
+    /// </summary>
     private bool Fits(Expression literal, ListType list, bool written)
     {
+        if (literal is ComprehensionExpression comprehension)
+        {
+            Comprehend(comprehension, list, written);
+            return true;
+        }
+
         if (literal is StringExpression text)
         {
             if (list.HoldsText)
@@ -97,7 +111,11 @@ public sealed class ExpectedTypes(CheckedProgram program, Func<Expression, CkTyp
             return list.HoldsText;
         }
 
-        var elements = (ListExpression)literal;
+        if (literal is not ListExpression elements)
+        {
+            return false;
+        }
+
         Measure(literal, elements.Elements.Count, list.Capacity);
         foreach (var element in elements.Elements)
         {
@@ -105,6 +123,23 @@ public sealed class ExpectedTypes(CheckedProgram program, Func<Expression, CkTyp
         }
 
         return true;
+    }
+
+    /// <summary>A comprehension writes at most one element per iteration, and the capacity holds every one of them.</summary>
+    private void Comprehend(ComprehensionExpression comprehension, ListType list, bool written)
+    {
+        var bound = comprehend(comprehension, element =>
+        {
+            FitElement(element, list.Element, written);
+            return list.Element;
+        });
+        if (bound > list.Capacity)
+        {
+            throw new DiagnosticException(comprehension.File, comprehension.Span,
+                $"this comprehension writes up to {bound} elements, but its declared size bound is {list.Capacity}",
+                $"Declare a bound of at least {bound}: a comprehension may write one element per iteration of its `for`.",
+                code: ErrorCodes.OverMeasure);
+        }
     }
 
     private void FitElement(Expression element, CkType type, bool written)

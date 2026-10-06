@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "for_value_and_index_squares_in_place";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `for (n, i) in xs` binds each element and its index. The body overwrites each element by its index, so the list
+// squares in place: 1 + 4 + 9 + 16. The element `n` is a copy, read before the write.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1, 2, 3, 4];
+   for (n, i) in xs {
+      xs[i] with mut n * n;
+   }
+   let mut total: Int = 0;
+   for n in xs {
+      total with mut total + n;
+   }
+   total
+}
+
+# expected:
+check clean
+runs: 30

@@ -65,4 +65,7 @@ public static class ErrorCodes
 
     /// <summary>tests/cktest/known_division_by_zero_refuses.cktest: a leaf that raises on operands the compiler knows.</summary>
     public const string KnownRaise = "E0771";
+
+    /// <summary>tests/cktest/for_append_to_the_iterated_list_refuses.cktest: a write that could change the length of the list a `for` iterates.</summary>
+    public const string AppendToIterated = "E0772";
 }

@@ -16,11 +16,6 @@ namespace CkLang.Compiler.Lowering;
 /// </summary>
 public sealed class FunctionLowering : IStatementVisitor
 {
-    private const string WhileHead = "while_head";
-    private const string WhileGuard = "while_guard";
-    private const string WhileExceeded = "while_exceeded";
-    private const string WhileBody = "while_body";
-    private const string WhileExit = "while_exit";
     private const string CallReturn = "call_return";
 
     private readonly IrBuilder _builder;
@@ -33,11 +28,14 @@ public sealed class FunctionLowering : IStatementVisitor
     private readonly LiteralWriter _literals;
     private readonly ExpressionLowering _expressions;
     private readonly BranchLowering _branches;
+    private readonly ListAppends _appends;
+    private readonly LoopLowering _loops;
     private readonly CallScope _scope = new();
 
     /// <summary>
-    /// Creates the parts: a literal is written by the writer, an `if` lowered by the branches, and anything else but a
-    /// call by the expressions. The writer converts through the expressions, which are created after it.
+    /// Creates the parts: a literal is written by the writer, an `if` lowered by the branches, a loop by the loops, and
+    /// anything else but a call by the expressions. The writer converts through the expressions and writes a
+    /// comprehension through the loops, which are created after it.
     /// </summary>
     private FunctionLowering(string symbol, CheckedProgram program, NodeTable<CallExpression, CallDecision> flow, Layouts layouts,
         Specializations specializations)
@@ -48,10 +46,15 @@ public sealed class FunctionLowering : IStatementVisitor
         _builder = new IrBuilder(program.Int, symbol);
         _words = new Words(_builder, layouts, program.Known);
         _literals = new LiteralWriter(_builder, _words, layouts, program, (value, type) => _expressions!.Converted(value, type),
-            (call, destination) => Call(call, destination));
-        _branches = new BranchLowering(_builder, _words, _literals, program, Lower, LowerStatements);
+            (call, destination) => Call(call, destination),
+            (target, type, comprehension) => _loops!.Comprehend(target, type, comprehension));
+        _branches = new BranchLowering(_builder, _words, _literals, program, expression => _expressions!.Lower(expression),
+            LowerStatements);
         _expressions = new ExpressionLowering(_builder, Name, program, layouts, _words, _literals, call => Call(call, null),
             _branches.Value);
+        _appends = new ListAppends(_builder, _words, layouts, _expressions.Converted);
+        _loops = new LoopLowering(_builder, _words, layouts, _literals, _appends, program, _scope, _locals, _expressions.Lower,
+            LowerStatements, _branches.Valueless);
     }
 
     /// <summary>
@@ -78,51 +81,28 @@ public sealed class FunctionLowering : IStatementVisitor
 
     /// <summary>
     /// The value is computed first, into a temporary when it is a literal, so a value that reads the place it
-    /// writes reads it whole. `xs[i] with mut v` may append: i at the live length grows the list by one.
+    /// writes reads it whole. `xs[i] with mut v` may append: i at the live length grows the list by one. So does each
+    /// element of `xs with mut xs ++ [v]`.
     /// </summary>
     public void VisitWithMut(WithMutStatement write)
     {
         var type = _program.Types.Of(write.Target);
-        var value = Lower(write.Value);
+        if (_program.Appends.Has(write))
+        {
+            _appends.Append(_expressions.Lower(write.Target).Place, (ListType)type, _program.Appends.Of(write));
+            return;
+        }
+
+        var value = _expressions.Lower(write.Value);
         var target = write.Target is IndexExpression index
             ? _expressions.Element(index, (at, length) => new IrReserveWrite(at, length.Place, length.Kind, length.Capacity))
-            : Lower(write.Target);
+            : _expressions.Lower(write.Target);
         _words.Store(target.Place, type, value);
     }
 
-    /// <summary>
-    /// The loop counts its iterations. Before iteration N+1 begins it raises instead, which is how `while&lt;N&gt;`
-    /// enforces its bound at run time.
-    /// </summary>
-    public void VisitWhile(WhileStatement loop)
-    {
-        var head = _builder.NewLabel(WhileHead);
-        var guard = _builder.NewLabel(WhileGuard);
-        var exceeded = _builder.NewLabel(WhileExceeded);
-        var body = _builder.NewLabel(WhileBody);
-        var exit = _builder.NewLabel(WhileExit);
+    public void VisitWhile(WhileStatement loop) => _loops.While(loop);
 
-        var counter = _builder.Constant(0);
-        _builder.Seal(new IrJump(head));
-
-        _builder.Start(head);
-        _builder.Seal(new IrBranch(_words.AsWord(Lower(loop.Condition)), guard, exit));
-
-        _builder.Start(guard);
-        var within = _builder.NewWord();
-        _builder.Emit(new IrLeaf(FloorLeaves.SignedLess, _builder.WordType, within, counter, _builder.Constant(_program.Bounds.Of(loop))));
-        _builder.Seal(new IrBranch(within, body, exceeded));
-
-        _builder.Start(exceeded);
-        _builder.Seal(new IrRaise(IrRaiseKind.IterationBoundExceeded));
-
-        _builder.Start(body);
-        _builder.Emit(new IrLeaf(FloorLeaves.Add, _builder.WordType, counter, counter, _builder.Constant(1)));
-        _branches.Valueless(loop.Body);
-        _builder.Seal(new IrJump(head));
-
-        _builder.Start(exit);
-    }
+    public void VisitFor(ForStatement loop) => _loops.For(loop);
 
     public void VisitIf(IfStatement statement) => _branches.Statement(statement.If);
 
@@ -140,7 +120,7 @@ public sealed class FunctionLowering : IStatementVisitor
         }
 
         LowerStatements(fn.Body!.Statements);
-        _builder.Seal(new IrReturn(_words.AsWord(Lower(fn.Body.Tail!))));
+        _builder.Seal(new IrReturn(_words.AsWord(_expressions.Lower(fn.Body.Tail!))));
     }
 
     /// <summary>
@@ -288,8 +268,6 @@ public sealed class FunctionLowering : IStatementVisitor
         var declaration = _program.Names.Of(name);
         return _scope.Read(declaration) ?? _locals[declaration];
     }
-
-    private LoweredValue Lower(Expression expression) => _expressions.Lower(expression);
 
     private void LowerStatements(IEnumerable<Statement> statements)
     {

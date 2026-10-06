@@ -70,4 +70,6 @@ public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators
     public Int128? VisitField(FieldExpression field) => null;
 
     public Int128? VisitIndex(IndexExpression index) => null;
+
+    public Int128? VisitComprehension(ComprehensionExpression comprehension) => null;
 }

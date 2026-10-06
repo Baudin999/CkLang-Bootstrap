@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "for_over_a_list_of_records";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `for` over a list of records: each iteration copies a whole record, wider than a word, into the loop's variable.
+// Moved from the capability cell `for_over_record_list_literal`, which the element's width stopped; its list literal
+// is bound by a `let`.
+record Edge { w: Int }
+
+fn main() -> Int {
+   let edges: List<Edge, 2> = [Edge { w: 20 }, Edge { w: 22 }];
+   let mut sum: Int = 0;
+   for e in edges {
+      sum with mut sum + e.w;
+   }
+   sum
+}
+
+# expected:
+check clean
+runs: 42
