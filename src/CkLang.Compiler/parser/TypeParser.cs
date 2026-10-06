@@ -30,7 +30,7 @@ public sealed class TypeParser(TokenCursor cursor)
         try
         {
             var arguments = ParseArguments();
-            if (!ExpressionStart.Begins(cursor.Current))
+            if (!ExpressionParser.Begins(cursor.Current))
             {
                 return new TypeRef(cursor.File, name, arguments);
             }

@@ -99,7 +99,7 @@ public sealed class FunctionLowering : IStatementVisitor
         var tail = fn.Body.Tail ?? throw new InvalidOperationException("the checker let through a body without a value");
         LowerStatements(fn.Body.Statements);
         var returns = _expressions.TypeOf(tail);
-        if (returns is not (IntegerType or BoolType))
+        if (!returns.IsScalar)
         {
             throw new DiagnosticException(tail.File, tail.Span, $"a function that returns {returns} does not lower to native code yet",
                 "A result is copied out of the callee's region, which this compiler does not do yet; return an Int.");

@@ -18,14 +18,9 @@ public sealed class TypeResolver(IReadOnlySet<string> records, Scalars scalars)
     {
         var name = type.Name.Text;
         var arguments = type.Arguments?.Arguments ?? [];
-        if (arguments.Count == 0 && Named(name) is { } named)
+        if (arguments.Count == 0 && NamedOrAlias(name) is { } named)
         {
             return named;
-        }
-
-        if (arguments.Count == 0 && scalars.Alias(name) is { } alias)
-        {
-            return Expand(alias);
         }
 
         if (name == ListType.StringName && scalars.Newtype(name) is not null)
@@ -61,20 +56,14 @@ public sealed class TypeResolver(IReadOnlySet<string> records, Scalars scalars)
     }
 
     /// <summary>A type the stdlib must declare by name, such as `Int`, the type an integer literal takes.</summary>
-    public CkType Required(string name, StdlibUnit where)
-    {
-        if (Named(name) is { } named)
-        {
-            return named;
-        }
+    public CkType Required(string name, StdlibUnit where) =>
+        NamedOrAlias(name) ?? throw new DiagnosticException(where.File, where.Module.Span, ErrorCodes.UnknownType,
+            $"no stdlib unit declares the type `{name}`", $"Declare `{name}` in Floor.ckh or Types.ck.");
 
-        return scalars.Alias(name) is { } alias
-            ? Expand(alias)
-            : throw new DiagnosticException(where.File, where.Module.Span, ErrorCodes.UnknownType,
-                $"no stdlib unit declares the type `{name}`", $"Declare `{name}` in Floor.ckh or Types.ck.");
-    }
-
-    private CkType? Named(string name) => records.Contains(name) ? new RecordType(name) : scalars.Leaf(name);
+    /// <summary>A declared record or a Floor leaf by its name, else the alias of that name expanded, else null.</summary>
+    private CkType? NamedOrAlias(string name) =>
+        records.Contains(name) ? new RecordType(name)
+        : scalars.Leaf(name) ?? (scalars.Alias(name) is { } alias ? Expand(alias) : null);
 
     private CkType Expand(AliasDecl alias)
     {

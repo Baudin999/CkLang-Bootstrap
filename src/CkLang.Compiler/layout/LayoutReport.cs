@@ -70,7 +70,7 @@ public sealed class LayoutReport(Layouts layouts)
     }
 
     private string SlotPart(string at, CkType type) =>
-        type is IntegerType or BoolType ? at : $"{at} ({Number(layouts.Of(type).Size)})";
+        type.IsScalar ? at : $"{at} ({Number(layouts.Of(type).Size)})";
 
     private IEnumerable<string> Parts(CkType type, TypeLayout layout)
     {
@@ -79,19 +79,14 @@ public sealed class LayoutReport(Layouts layouts)
             return RecordParts(record);
         }
 
-        if (layout is not BoundedLayout bounded)
-        {
-            return [];
-        }
-
-        return type is ListType { IsText: true }
-            ? BoundedParts(string.Empty, 0, bounded, Bytes, $"({Number(bounded.Capacity)})")
-            : BoundedParts(string.Empty, 0, bounded, Items, string.Empty).Append($"stride {Number(bounded.Stride)}");
+        return layout is BoundedLayout bounded
+            ? BoundedParts(string.Empty, 0, (ListType)type, bounded, string.Empty, [$"stride {Number(bounded.Stride)}"])
+            : [];
     }
 
     private IEnumerable<string> RecordParts(RecordLayout record)
     {
-        var parts = record.Fields.SelectMany(FieldParts);
+        var parts = record.Fields.SelectMany(field => FieldParts(field));
         return record.TailPadding == 0 ? parts : parts.Append($"{Number(record.TailPadding)} B tail padding");
     }
 
@@ -101,22 +96,30 @@ public sealed class LayoutReport(Layouts layouts)
         var prefix = $"{field.Name}{Joiner}";
         if (layout is BoundedLayout bounded)
         {
-            return field.Type is ListType { IsText: true }
-                ? BoundedParts(prefix, field.Offset, bounded, Bytes, $"({Number(bounded.Capacity)})")
-                : BoundedParts(prefix, field.Offset, bounded, Items,
-                    $"({Number(bounded.Capacity)} x {Number(bounded.Stride)})");
+            return BoundedParts(prefix, field.Offset, (ListType)field.Type, bounded,
+                $"({Number(bounded.Capacity)} x {Number(bounded.Stride)})", []);
         }
 
         var at = $"{field.Name} {field.Type} @{Number(field.Offset)}";
         return [layout is RecordLayout ? $"{at} ({Number(layout.Size)})" : at];
     }
 
-    private static IEnumerable<string> BoundedParts(string prefix, int offset, BoundedLayout bounded, string items,
-        string extent)
+    /// <summary>
+    /// The live length, then the elements: a string's as its bytes and their count, any other list's as its items
+    /// with <paramref name="itemsExtent"/> and then <paramref name="itemsAfter"/>.
+    /// </summary>
+    private static IEnumerable<string> BoundedParts(string prefix, int offset, ListType type, BoundedLayout bounded,
+        string itemsExtent, IEnumerable<string> itemsAfter)
     {
         var length = $"{prefix}{Length} {Unsigned}{Number(bounded.LengthWidth * BitsPerByte)} @{Number(offset)}";
-        var start = $"{prefix}{items} @{Number(offset + bounded.ItemsOffset)}";
-        return [length, extent.Length == 0 ? start : $"{start} {extent}"];
+        var at = $"@{Number(offset + bounded.ItemsOffset)}";
+        if (type.IsText)
+        {
+            return [length, $"{prefix}{Bytes} {at} ({Number(bounded.Capacity)})"];
+        }
+
+        var items = $"{prefix}{Items} {at}";
+        return [length, itemsExtent.Length == 0 ? items : $"{items} {itemsExtent}", .. itemsAfter];
     }
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);

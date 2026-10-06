@@ -77,23 +77,16 @@ public static class Verbs
     {
         var clock = Stopwatch.StartNew();
         var built = TimeSpan.Zero;
-        try
-        {
-            return WithBinary(options.Paths[0], options.Stdlib, binary =>
+        return Failures.Guard(options,
+            () => WithBinary(options.Paths[0], options.Stdlib, binary =>
             {
                 built = clock.Elapsed;
                 clock.Restart();
                 var status = Toolchain.Execute(binary);
                 Console.Error.WriteLine(RunReport.Ran(built, clock.Elapsed, status));
                 return status;
-            });
-        }
-        catch (Exception error) when (Failures.IsReported(error))
-        {
-            Console.Error.WriteLine(Failures.Describe(error, options.Verbose));
-            Console.Error.WriteLine(built == TimeSpan.Zero ? RunReport.BuildFailed(clock.Elapsed) : RunReport.NotStarted(built));
-            return 1;
-        }
+            }),
+            () => Console.Error.WriteLine(built == TimeSpan.Zero ? RunReport.BuildFailed(clock.Elapsed) : RunReport.NotStarted(built)));
     }
 
     private static int RoundTrips(string path, string stdlib)

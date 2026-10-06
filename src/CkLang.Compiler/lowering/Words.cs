@@ -27,7 +27,7 @@ public sealed class Words(IrBuilder builder, Layouts layouts, KnownValues known)
     /// <summary>Writes a value of <paramref name="type"/> into a place: a scalar is stored, anything else copied.</summary>
     public void Store(IrPlace target, CkType type, LoweredValue value)
     {
-        if (type is IntegerType or BoolType)
+        if (type.IsScalar)
         {
             builder.Emit(new IrStore(target, AsWord(value), Scalar(type)));
             return;

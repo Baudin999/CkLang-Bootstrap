@@ -16,6 +16,22 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
 
     private const int FieldColonAhead = 3;
 
+    /// <summary>
+    /// Every primary expression: the token that opens it, and how it is read. The `::` target rule asks the same
+    /// table which tokens open an expression, so a new primary is one row here.
+    /// </summary>
+    private static readonly IReadOnlyList<(Func<Token, bool> Opens, Func<ExpressionParser, Expression> Read)> Primaries =
+    [
+        (token => token.Kind == TokenKind.Integer, parser => parser.ParseInteger()),
+        (token => token.Kind == TokenKind.String, parser => parser.ParseString()),
+        (TokenCursor.IsName, parser => parser.ParseNamed()),
+        (token => token.Is(OpenParen), parser => parser.ParseParen()),
+        (token => token.Is(OpenBracket), parser => parser.ParseList()),
+    ];
+
+    /// <summary>Whether the token opens an expression.</summary>
+    public static bool Begins(Token token) => Primaries.Any(primary => primary.Opens(token));
+
     public Expression Parse() => ParseBinary(0);
 
     private Expression ParseBinary(int minimum)
@@ -67,31 +83,18 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             : null;
     }
 
-    private Expression ParsePrimary()
-    {
-        var current = cursor.Current;
-        if (current.Kind == TokenKind.Integer)
-        {
-            return new IntegerExpression(cursor.File, cursor.Take());
-        }
+    private Expression ParsePrimary() =>
+        Primaries.FirstOrDefault(primary => primary.Opens(cursor.Current)).Read?.Invoke(this)
+        ?? throw cursor.Unexpected(Expectations.Expression);
 
-        if (current.Kind == TokenKind.String)
-        {
-            return new StringExpression(cursor.File, cursor.Take());
-        }
+    private IntegerExpression ParseInteger() => new(cursor.File, cursor.Take());
 
-        if (TokenCursor.IsName(current))
-        {
-            return StartsRecordLiteral() ? ParseRecord() : new NameExpression(cursor.File, cursor.Take());
-        }
+    private StringExpression ParseString() => new(cursor.File, cursor.Take());
 
-        if (current.Is(OpenParen))
-        {
-            return new ParenExpression(cursor.File, cursor.Take(), Parse(), cursor.Expect(CloseParen));
-        }
+    /// <summary>A name, or a record literal when `{ field:` follows it.</summary>
+    private Expression ParseNamed() => StartsRecordLiteral() ? ParseRecord() : new NameExpression(cursor.File, cursor.Take());
 
-        return current.Is(OpenBracket) ? ParseList() : throw cursor.Unexpected(Expectations.Expression);
-    }
+    private ParenExpression ParseParen() => new(cursor.File, cursor.Take(), Parse(), cursor.Expect(CloseParen));
 
     private bool StartsRecordLiteral() =>
         cursor.Peek(1).Is(OpenBrace) && TokenCursor.IsName(cursor.Peek(FieldNameAhead)) && cursor.Peek(FieldColonAhead).Is(Colon);
