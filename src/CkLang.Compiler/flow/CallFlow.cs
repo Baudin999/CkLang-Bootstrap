@@ -15,8 +15,8 @@ public static class CallFlow
 {
     private const string LeafReason = "leaf";
     private const string SingleSiteReason = "single call site";
+    private static readonly IReadOnlySet<Parameter> NoSlots = new HashSet<Parameter>();
 
-    /// <summary>Every call's decision, found by its call.</summary>
     public static NodeTable<CallExpression, CallDecision> Plan(CheckedProgram program)
     {
         var plan = new NodeTable<CallExpression, CallDecision>();
@@ -41,8 +41,8 @@ public static class CallFlow
 
         var sites = program.Calls.To(site.Callee).Count;
         return sites == 1
-            ? new CallDecision(site, SingleSiteReason, null, null)
-            : new CallDecision(site, $"called from {sites} sites", site.Callee.Name.Text, null);
+            ? new CallDecision(site, SingleSiteReason, CallKind.Inline, null, NoSlots)
+            : new CallDecision(site, $"called from {sites} sites", CallKind.Wrap, null, NoSlots);
     }
 
     /// <summary>
@@ -54,8 +54,8 @@ public static class CallFlow
     {
         if (new CallFold(program, site.Call).Value is { } value)
         {
-            return new CallDecision(site, $"{LeafReason}, folds to {value.ToString(CultureInfo.InvariantCulture)}", null,
-                new Substituted(value, new HashSet<Parameter>()));
+            return new CallDecision(site, $"{LeafReason}, folds to {value.ToString(CultureInfo.InvariantCulture)}", CallKind.Substitute,
+                value, NoSlots);
         }
 
         var slots = site.Callee.Signature.Parameters.Parameters
@@ -64,7 +64,7 @@ public static class CallFlow
             .Select(pair => pair.parameter)
             .ToHashSet();
         var reason = string.Concat(slots.Select(parameter => $", {parameter.Name.Text} in a slot"));
-        return new CallDecision(site, $"{LeafReason}{reason}", null, new Substituted(null, slots));
+        return new CallDecision(site, $"{LeafReason}{reason}", CallKind.Substitute, null, slots);
     }
 
     private static bool TakesSlot(int uses, Expression argument) =>

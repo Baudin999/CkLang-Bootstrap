@@ -163,16 +163,19 @@ public sealed class FunctionLowering : IStatementVisitor
     private LoweredValue Call(CallExpression call, LoweredValue? destination)
     {
         var decision = _flow.Of(call);
-        var callee = decision.Site.Callee;
-        if (decision.Substitution is { } substitution)
+        var callee = _program.Callee(call);
+        if (decision.Folds is { } value)
         {
-            return substitution.Folds is { } value
-                ? _builder.Word(_builder.Constant(value))
-                : _substitution.Lower(callee, call, substitution, destination);
+            return _builder.Word(_builder.Constant(value));
+        }
+
+        if (decision.Kind == CallKind.Substitute)
+        {
+            return _substitution.Lower(callee, call, decision.Slots, destination);
         }
 
         var binding = Bind(callee, call, destination);
-        return decision.Specialization is { } name ? Wrap(call, callee, name, binding) : Inline(callee, binding);
+        return decision.Kind == CallKind.Wrap ? Wrap(call, callee, binding) : Inline(callee, binding);
     }
 
     /// <summary>
@@ -224,9 +227,9 @@ public sealed class FunctionLowering : IStatementVisitor
     /// A call into the specialization of this binding, its scalars written into the specialization's parameter slots.
     /// A record or list result the specialization writes into the destination itself.
     /// </summary>
-    private LoweredValue Wrap(CallExpression call, FnDecl callee, string name, CallBinding binding)
+    private LoweredValue Wrap(CallExpression call, FnDecl callee, CallBinding binding)
     {
-        var function = _specializations.Enter(call, callee, name, binding);
+        var function = _specializations.Enter(call, callee, binding);
         WriteScalars(callee, function.Parameters, binding);
         var after = _builder.NewLabel(CallReturn);
         _builder.Seal(new IrCall(function.Symbol, binding.Result.Stored.IsScalar ? binding.Result.Place.Slot : null, after));
@@ -247,10 +250,7 @@ public sealed class FunctionLowering : IStatementVisitor
     private LoweredValue Name(NameExpression name)
     {
         var declaration = _program.Names.Of(name);
-        return _scope.Read(declaration)
-            ?? (_locals.TryGetValue(declaration, out var value)
-                ? value
-                : throw new InvalidOperationException($"`{name.Name.Text}` is read before its `let` lowered"));
+        return _scope.Read(declaration) ?? _locals[declaration];
     }
 
     private IrSlot Word(Expression expression) => _words.AsWord(Lower(expression));

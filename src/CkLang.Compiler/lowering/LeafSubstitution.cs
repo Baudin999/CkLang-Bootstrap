@@ -14,12 +14,12 @@ public sealed class LeafSubstitution(IrBuilder builder, Words words, LiteralWrit
     Func<Expression, LoweredValue> lower)
 {
     /// <summary>The call's value; a record or list result is written into <paramref name="destination"/> when it has one.</summary>
-    public LoweredValue Lower(FnDecl callee, CallExpression call, Substituted substitution, LoweredValue? destination)
+    public LoweredValue Lower(FnDecl callee, CallExpression call, IReadOnlySet<Parameter> slots, LoweredValue? destination)
     {
         var prefix = scope.Next(callee.Name.Text);
         var parameters = callee.Signature.Parameters.Parameters
             .Zip(call.Arguments, (parameter, argument) => KeyValuePair.Create<Node, Func<LoweredValue>>(parameter,
-                substitution.Slots.Contains(parameter)
+                slots.Contains(parameter)
                     ? Slot(prefix, parameter, argument.Value)
                     : scope.Later(() => Argument(parameter, argument.Value))))
             .ToList();

@@ -14,7 +14,6 @@ public static class ProgramLowering
 {
     public static string Symbol(string module, string function) => $"ck_{module}_{function}";
 
-    /// <summary>Every function nothing calls lowered, and with it every specialization a wrapped call enters.</summary>
     public static Specializations Specialize(IEnumerable<SourceFile> files, CheckedProgram program,
         NodeTable<CallExpression, CallDecision> flow, Layouts layouts)
     {
@@ -24,7 +23,7 @@ public static class ProgramLowering
         var specializations = new Specializations(declared.ToDictionary(pair => pair.fn, pair => pair.Module), program, flow, layouts);
         foreach (var (fn, _) in declared.Where(pair => program.Calls.To(pair.fn).Count == 0))
         {
-            specializations.Of(fn, fn.Name.Text, null);
+            specializations.Of(fn, null);
         }
 
         return specializations;
