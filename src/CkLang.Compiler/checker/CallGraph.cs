@@ -23,6 +23,9 @@ public sealed class CallGraph
     /// <summary>The function whose body the checker reads, or null while it reads anything else, such as a constant.</summary>
     public FnDecl? Caller { get; set; }
 
+    /// <summary>False while the checker reads a branch its known condition never takes, whose calls are no sites.</summary>
+    public bool Live { get; set; } = true;
+
     public IReadOnlyList<CallSite> From(FnDecl caller) => Of(_from, caller);
 
     public IReadOnlyList<CallSite> To(FnDecl callee) => Of(_to, callee);
@@ -35,6 +38,11 @@ public sealed class CallGraph
         var caller = Caller ?? throw new DiagnosticException(call.File, call.Span,
             $"a constant cannot call `{callee.Name.Text}`; only a function body calls yet",
             "Write the constant's value with literals and operators.", code: ErrorCodes.ConstantCall);
+        if (!Live)
+        {
+            return;
+        }
+
         var site = _byCall.Note(call, new CallSite(caller, call, callee, resolved.Through, resolved.Arguments));
         _sites.Add(site);
         Of(_from, caller).Add(site);

@@ -133,17 +133,21 @@ public sealed class TypeChecker : IStatementVisitor
     private void Valueless(IfExpression conditional)
     {
         RequireTruth(conditional.Condition);
-        Valueless(conditional.Then);
+        var dead = Dead(conditional);
+        Valueless(conditional.Then, conditional.Then != dead);
         if (conditional.Otherwise is { } otherwise)
         {
-            Valueless(otherwise);
+            Valueless(otherwise, otherwise != dead);
         }
     }
 
-    /// <summary>A block whose value is unused, a loop body or a branch, ends with no expression but an `if`.</summary>
-    private void Valueless(Block block)
+    /// <summary>
+    /// A block whose value is unused, a loop body or a branch, ends with no expression but an `if`. A call in a block
+    /// that is not <paramref name="live"/> is no call site.
+    /// </summary>
+    private void Valueless(Block block, bool live = true)
     {
-        _scopes.Push();
+        var was = Enter(live);
         CheckStatements(block.Statements);
         if (block.Tail is IfExpression conditional)
         {
@@ -156,7 +160,7 @@ public sealed class TypeChecker : IStatementVisitor
                 "Write the expression as a statement, or move it out of the block.");
         }
 
-        _scopes.Pop();
+        Leave(was);
     }
 
     /// <summary>
@@ -169,8 +173,9 @@ public sealed class TypeChecker : IStatementVisitor
         var otherwise = conditional.Otherwise ?? throw new DiagnosticException(conditional.File, conditional.IfWord.Span,
             "this `if` has no `else`, so it has no value when its condition is false",
             "Write an `else` branch, or use the `if` where its value is unused.", code: ErrorCodes.IfWithoutElse);
-        var type = Valued(conditional.Then);
-        var other = Valued(otherwise);
+        var dead = Dead(conditional);
+        var type = Valued(conditional.Then, conditional.Then != dead);
+        var other = Valued(otherwise, otherwise != dead);
         var at = otherwise.Tail!;
         return other == type ? type : throw new DiagnosticException(at.File, at.Span,
             $"this branch answers {other}, but the first branch answers {type}",
@@ -178,16 +183,35 @@ public sealed class TypeChecker : IStatementVisitor
     }
 
     /// <summary>The type a branch whose value is used answers: its statements first, then its tail.</summary>
-    private CkType Valued(Block block)
+    private CkType Valued(Block block, bool live)
     {
-        _scopes.Push();
+        var was = Enter(live);
         CheckStatements(block.Statements);
         var tail = block.Tail ?? throw new DiagnosticException(block.File, block.Close!.Span,
             "this branch ends without a value, and the `if` answers one",
             "End the branch with an expression, without a `;`.");
         var type = Type(tail);
-        _scopes.Pop();
+        Leave(was);
         return type;
+    }
+
+    /// <summary>The branch a known condition never takes, so its calls are no call sites; null when either may run.</summary>
+    private Block? Dead(IfExpression conditional) =>
+        conditional.Condition.Accept(_program.Known) is { } known ? conditional.Branch(known == 0) : null;
+
+    /// <summary>Opens a block's scope, live only inside a live block, and answers whether the enclosing one was live.</summary>
+    private bool Enter(bool live)
+    {
+        _scopes.Push();
+        var was = _program.Calls.Live;
+        _program.Calls.Live = was && live;
+        return was;
+    }
+
+    private void Leave(bool was)
+    {
+        _program.Calls.Live = was;
+        _scopes.Pop();
     }
 
     /// <summary>The condition of an `if` is a Bool; nothing else converts into one.</summary>

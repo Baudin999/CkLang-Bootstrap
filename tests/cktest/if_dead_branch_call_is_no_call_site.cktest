@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "if_dead_branch_call_is_no_call_site";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `1 < 2` is known, so the else branch never runs and its call to `bump` is no call site: `bump` keeps one site and
+// inlines, and `ckc flow` prints no line for the dead call.
+fn bump(a: Int) -> Int {
+   let b: Int = a + 1;
+   b
+}
+
+fn main() -> Int {
+   if 1 < 2 {
+      bump(4)
+   } else {
+      bump(9)
+   }
+}
+
+# expected:
+check clean
+flow main 12:7 bump  inlined: single call site
+runs: 5
