@@ -25,7 +25,7 @@ public static class CallFlow
 
     private static CallDecision Decide(CallSite site, CallGraph calls)
     {
-        var sites = calls.Sites.Count(other => other.Callee == site.Callee);
+        var sites = calls.To(site.Callee).Count;
         if (sites == SingleSite)
         {
             return new CallDecision(site, CallStrategy.Inline, SingleSiteReason, null);
@@ -43,7 +43,7 @@ public static class CallFlow
 
     /// <summary>The operations of a callee that calls nothing and has no statement, only its value; else null.</summary>
     private static int? LeafSize(FnDecl callee, CallGraph calls) =>
-        callee.Body is { Statements.Count: 0, Tail: { } value } && !calls.Sites.Any(site => site.Caller == callee)
+        callee.Body is { Statements.Count: 0, Tail: { } value } && calls.From(callee).Count == 0
             ? value.Accept(new LeafOps())
             : null;
 }

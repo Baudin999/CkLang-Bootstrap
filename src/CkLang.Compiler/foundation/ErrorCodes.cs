@@ -27,6 +27,9 @@ public static class ErrorCodes
     /// <summary>tests/cktest_parked/capability/fn_rec_bounded_recursion_runs.cktest: a call cycle, which no function's static region survives.</summary>
     public const string Recursion = "E0901";
 
+    /// <summary>tests/cktest/const_call_refuses.cktest: a call in a constant's value, which no function's region holds.</summary>
+    public const string ConstantCall = "E0903";
+
     /// <summary>tests/cktest_parked/bounded_narrowing_refuses.cktest: a value that measures more than its declared size bound.</summary>
     public const string OverMeasure = "E0715";
 

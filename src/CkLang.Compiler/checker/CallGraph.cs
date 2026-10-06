@@ -4,42 +4,53 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// The static call graph: every call the checker read, in source order, and the function each one reaches. A function
-/// has one static region, so a call cycle would overwrite the region of a call still running: every cycle, direct or
-/// mutual, is refused, at the call that closes it.
+/// The static call graph: every call the checker read, in source order, found by the function it lies in and by the
+/// function it reaches. A function has one static region, so a call cycle would overwrite the region of a call still
+/// running: every cycle, direct or mutual, is refused, at the call that closes it.
 /// </summary>
 public sealed class CallGraph
 {
     private const string Arrow = " -> ";
 
     private readonly List<CallSite> _sites = [];
-    private readonly NodeTable<CallExpression, FnDecl> _callees = new();
-    private FnDecl? _caller;
+    private readonly Dictionary<FnDecl, List<CallSite>> _from = [];
+    private readonly Dictionary<FnDecl, List<CallSite>> _to = [];
 
     /// <summary>Every call, in the order the checker read it.</summary>
     public IReadOnlyList<CallSite> Sites => _sites;
 
-    /// <summary>The function a call reaches.</summary>
-    public FnDecl Callee(CallExpression call) => _callees.Of(call);
+    /// <summary>The function whose body the checker reads, or null while it reads anything else, such as a constant.</summary>
+    public FnDecl? Caller { get; set; }
 
-    /// <summary>The function whose body the checker reads from here on.</summary>
-    public void Enter(FnDecl caller) => _caller = caller;
+    /// <summary>The calls in the body of <paramref name="caller"/>, in source order.</summary>
+    public IReadOnlyList<CallSite> From(FnDecl caller) => Of(_from, caller);
+
+    /// <summary>The calls that reach <paramref name="callee"/>, in source order.</summary>
+    public IReadOnlyList<CallSite> To(FnDecl callee) => Of(_to, callee);
 
     public void Add(CallExpression call, FnDecl callee)
     {
-        var caller = _caller ?? throw new InvalidOperationException("a call was read outside a function");
-        _sites.Add(new CallSite(caller, call, _callees.Note(call, callee)));
+        var caller = Caller ?? throw new DiagnosticException(call.File, call.Span,
+            $"a constant cannot call `{callee.Name.Text}`; only a function body calls yet",
+            "Write the constant's value with literals and operators.", code: ErrorCodes.ConstantCall);
+        var site = new CallSite(caller, call, callee);
+        _sites.Add(site);
+        Of(_from, caller).Add(site);
+        Of(_to, callee).Add(site);
     }
 
     /// <summary>Walks the calls from every caller in source order and refuses the first cycle it meets.</summary>
     public void RequireAcyclic()
     {
-        var done = new HashSet<FnDecl>(ReferenceEqualityComparer.Instance);
+        var done = new HashSet<FnDecl>();
         foreach (var site in _sites)
         {
             Walk(site.Caller, [], done);
         }
     }
+
+    private static List<CallSite> Of(Dictionary<FnDecl, List<CallSite>> table, FnDecl function) =>
+        table.TryGetValue(function, out var sites) ? sites : table[function] = [];
 
     private void Walk(FnDecl function, List<FnDecl> path, HashSet<FnDecl> done)
     {
@@ -49,7 +60,7 @@ public sealed class CallGraph
         }
 
         path.Add(function);
-        foreach (var site in _sites.Where(site => site.Caller == function))
+        foreach (var site in From(function))
         {
             if (path.Contains(site.Callee))
             {

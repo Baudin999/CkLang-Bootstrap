@@ -21,7 +21,7 @@ public static class ProgramLowering
             .SelectMany(file => file.Items.OfType<FnDecl>().Select(fn => (fn, Module: file.Module.Name.Text)))
             .ToList();
         var specializations = new Specializations(declared.ToDictionary(pair => pair.fn, pair => pair.Module), program, flow, layouts);
-        foreach (var (fn, _) in declared.Where(pair => program.Calls.Sites.All(site => site.Callee != pair.fn)))
+        foreach (var (fn, _) in declared.Where(pair => program.Calls.To(pair.fn).Count == 0))
         {
             specializations.Of(fn, fn.Name.Text);
         }

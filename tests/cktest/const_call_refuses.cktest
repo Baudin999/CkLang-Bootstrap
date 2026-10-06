@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "const_call_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn double(x: Int) -> Int = x + x
+
+const four: Int = double(2);
+
+fn main() -> Int = four
+
+# trap
+E0903: 5, 19
+
+# expected:
+// A constant's value has no function region to call from. The checker forgets
+// `double` once its body ends, so the call is filed under no function at all.
+check a constant cannot call `double`; only a function body calls yet
