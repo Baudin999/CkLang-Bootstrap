@@ -11,9 +11,6 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public static class FunctionDeclarations
 {
-    /// <summary>
-    /// Notes each function's result type and each parameter's stored type.
-    /// </summary>
     public static void Signatures(IEnumerable<FnDecl> functions, CheckedProgram program, TypeResolver resolver)
     {
         foreach (var fn in functions)

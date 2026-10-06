@@ -38,7 +38,6 @@ public sealed class IrBuilder(IntegerType word, string symbol)
     /// <summary>A computed scalar, which lies in a word whatever the expression's own type.</summary>
     public LoweredValue Word(IrSlot word) => new(IrPlace.Of(word), WordType);
 
-    /// <summary>Where the slots made from now on start, for the <see cref="Release"/> that ends their statement.</summary>
     public int Mark => _slots.Count;
 
     /// <summary>Every temporary made since <paramref name="mark"/> that still lives dies now.</summary>

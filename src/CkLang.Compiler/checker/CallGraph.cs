@@ -22,10 +22,8 @@ public sealed class CallGraph
     /// <summary>The function whose body the checker reads, or null while it reads anything else, such as a constant.</summary>
     public FnDecl? Caller { get; set; }
 
-    /// <summary>The calls in the body of <paramref name="caller"/>, in source order.</summary>
     public IReadOnlyList<CallSite> From(FnDecl caller) => Of(_from, caller);
 
-    /// <summary>The calls that reach <paramref name="callee"/>, in source order.</summary>
     public IReadOnlyList<CallSite> To(FnDecl callee) => Of(_to, callee);
 
     public void Add(CallExpression call, FnDecl callee)

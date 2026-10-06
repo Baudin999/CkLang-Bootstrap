@@ -17,10 +17,8 @@ public sealed class CallScope
     private ImmutableDictionary<Node, Func<LoweredValue>> _bound =
         ImmutableDictionary.Create<Node, Func<LoweredValue>>(ReferenceEqualityComparer.Instance);
 
-    /// <summary>What every slot named here starts with: empty in a function's own body.</summary>
     public string Prefix { get; private set; } = string.Empty;
 
-    /// <summary>The prefix of the next instance of <paramref name="callee"/> here, numbered from 1.</summary>
     public string Next(string callee)
     {
         var name = $"{Prefix}{callee}";

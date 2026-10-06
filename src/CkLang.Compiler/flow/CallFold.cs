@@ -13,7 +13,6 @@ public sealed class CallFold(CheckedProgram program, CallExpression at) : KnownV
 {
     private readonly Dictionary<Node, Int128> _bound = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>The value the call folds to, or null when one value it reads is not known.</summary>
     public Int128? Value => at.Accept(this);
 
     public override Int128? VisitName(NameExpression name) =>
