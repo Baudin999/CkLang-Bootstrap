@@ -16,7 +16,7 @@ public sealed class CallGraph
     private readonly Dictionary<FnDecl, List<CallSite>> _from = [];
     private readonly Dictionary<FnDecl, List<CallSite>> _to = [];
 
-    /// <summary>Every call, in the order the checker read it.</summary>
+    /// <summary>Every call, in the order the checker read it, an argument's call before its own.</summary>
     public IReadOnlyList<CallSite> Sites => _sites;
 
     /// <summary>The function whose body the checker reads, or null while it reads anything else, such as a constant.</summary>

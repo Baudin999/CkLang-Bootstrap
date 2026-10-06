@@ -28,7 +28,7 @@ public sealed class FunctionLowering : IStatementVisitor
     private readonly Dictionary<Node, LoweredValue> _locals = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, int> _instances = new(StringComparer.Ordinal);
     private readonly CheckedProgram _program;
-    private readonly FlowPlan _flow;
+    private readonly NodeTable<CallExpression, CallDecision> _flow;
     private readonly Specializations _specializations;
     private readonly Words _words;
     private readonly LiteralWriter _literals;
@@ -36,7 +36,8 @@ public sealed class FunctionLowering : IStatementVisitor
     private string _prefix = string.Empty;
 
     /// <summary>Creates the parts: a literal is written by the writer, and anything but a call lowered by the expressions.</summary>
-    private FunctionLowering(string symbol, CheckedProgram program, FlowPlan flow, Layouts layouts, Specializations specializations)
+    private FunctionLowering(string symbol, CheckedProgram program, NodeTable<CallExpression, CallDecision> flow, Layouts layouts,
+        Specializations specializations)
     {
         _program = program;
         _flow = flow;
@@ -52,7 +53,7 @@ public sealed class FunctionLowering : IStatementVisitor
     /// <paramref name="binding"/>, which a function nothing calls has none of.
     /// </summary>
     public static IrFunction Lower(string symbol, string name, FnDecl fn, CallBinding? binding, CheckedProgram program,
-        FlowPlan flow, Layouts layouts, Specializations specializations)
+        NodeTable<CallExpression, CallDecision> flow, Layouts layouts, Specializations specializations)
     {
         var lowering = new FunctionLowering(symbol, program, flow, layouts, specializations);
         var parameters = lowering.BindParameters(fn, binding);

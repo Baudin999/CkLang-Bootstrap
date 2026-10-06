@@ -11,8 +11,8 @@ namespace CkLang.Compiler.Lowering;
 /// a wrapped call enters. A callee has one specialization per binding key: the first takes the name flow gave it, and
 /// each further one adds its number, as in `sum.2`.
 /// </summary>
-public sealed class Specializations(IReadOnlyDictionary<FnDecl, string> modules, CheckedProgram program, FlowPlan flow,
-    Layouts layouts)
+public sealed class Specializations(IReadOnlyDictionary<FnDecl, string> modules, CheckedProgram program,
+    NodeTable<CallExpression, CallDecision> flow, Layouts layouts)
 {
     private const string Numbered = ".";
 

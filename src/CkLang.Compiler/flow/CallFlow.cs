@@ -18,7 +18,17 @@ public static class CallFlow
     private const string SingleSiteReason = "single call site";
     private const string Op = "op";
 
-    public static FlowPlan Plan(CallGraph calls) => new([.. calls.Sites.Select(site => Decide(site, calls))]);
+    /// <summary>Every call's decision, found by its call.</summary>
+    public static NodeTable<CallExpression, CallDecision> Plan(CallGraph calls)
+    {
+        var plan = new NodeTable<CallExpression, CallDecision>();
+        foreach (var site in calls.Sites)
+        {
+            plan.Note(site.Call, Decide(site, calls));
+        }
+
+        return plan;
+    }
 
     private static CallDecision Decide(CallSite site, CallGraph calls)
     {

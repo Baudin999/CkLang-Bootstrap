@@ -15,7 +15,7 @@ public static class ProgramLowering
     public static string Symbol(string module, string function) => $"ck_{module}_{function}";
 
     public static IrProgram Lower(IEnumerable<SourceFile> files, string entryModule, string entryFunction,
-        CheckedProgram program, FlowPlan flow, Layouts layouts)
+        CheckedProgram program, NodeTable<CallExpression, CallDecision> flow, Layouts layouts)
     {
         var declared = files
             .SelectMany(file => file.Items.OfType<FnDecl>().Select(fn => (fn, Module: file.Module.Name.Text)))
