@@ -54,7 +54,7 @@ public sealed class FunctionLowering : IStatementVisitor
         var type = _expressions.TypeOf(write.Target);
         var value = _expressions.Lower(write.Value);
         var target = write.Target is IndexExpression index
-            ? _expressions.Element(index, (at, length, kind) => new IrReserveWrite(at, length, kind, Capacity(index)))
+            ? _expressions.Element(index, (at, length) => new IrReserveWrite(at, length.Place, length.Kind, length.Capacity))
             : _expressions.Lower(write.Target);
         _expressions.Words.Store(target.Place, type, value);
     }
@@ -92,10 +92,6 @@ public sealed class FunctionLowering : IStatementVisitor
 
         _builder.Start(exit);
     }
-
-    private int Capacity(IndexExpression index) =>
-        ((ListType)_expressions.TypeOf(index.Target)).Capacity
-        ?? throw new InvalidOperationException("the checker stored a list without its capacity");
 
     /// <summary>The value a function returns travels in a register, so only a scalar result lowers yet.</summary>
     private void LowerBody(FnDecl fn)

@@ -96,6 +96,11 @@ own '\b(long|Int64|ulong|UInt64)\s*\.\s*(MinValue|MaxValue)\b' 'checker/IntegerT
 own '\bnew\s+FloorLeaf\b|\bFloorLeaf\??\s+\w+\s*(\([^)]*\))?\s*(=|=>)\s*new\s*\(' 'checker/FloorLeaves.cs' \
     "declaring a Floor leaf the compiler folds or lowers"
 
+# A list's length place, width and capacity were built separately by every
+# reader and writer of a length.
+own '\b(LengthOffset|LengthWidth)\b' 'layout/ lowering/ListLength.cs' \
+    "a list's live length, which lowering takes from ListLength alone"
+
 failures=0
 fail() {
     echo "FAIL  owners: $*" >&2

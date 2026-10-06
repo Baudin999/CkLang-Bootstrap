@@ -22,6 +22,10 @@ public sealed record ListType(CkType Element, int? Capacity, string Name = ListT
     /// <summary>Whether a string literal's bytes are its elements.</summary>
     public bool HoldsText => Element is IntegerType { Leaf: TextElement };
 
+    /// <summary>The capacity of a list that is stored, which the checker made sure it carries.</summary>
+    public int StoredCapacity =>
+        Capacity ?? throw new InvalidOperationException($"`{this}` has no capacity, and only a sized list is stored");
+
     /// <summary>Whether this list and every list inside it carries its capacity, so it can be stored.</summary>
     public bool IsSized => Capacity is not null && (Element is not ListType inner || inner.IsSized);
 

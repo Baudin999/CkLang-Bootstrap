@@ -112,7 +112,7 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
             ?? throw new DiagnosticException(index.Target.File, index.Target.Span,
                 "only a List is read by `[index]` so far", "Index a value of type List<T, N>.");
         Slots.Expect(index.Index, Int);
-        var capacity = list.Capacity ?? throw new InvalidOperationException("the checker stored a list without its capacity");
+        var capacity = list.StoredCapacity;
         if (index.Index.Accept(Known) is { } known && (known < 0 || known >= capacity))
         {
             throw new DiagnosticException(index.Index.File, index.Index.Span, ErrorCodes.IndexOutsideBound,

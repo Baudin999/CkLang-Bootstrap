@@ -70,7 +70,7 @@ public sealed class Slots(ExpressionTyper typer)
     /// <summary>A literal fitted to its slot takes the slot's type, and so do the parentheses around it.</summary>
     private bool FitsLiteral(Expression expression, CkType slot, bool written)
     {
-        if (!FitsUnwrapped(Unwrap(expression), slot, written))
+        if (slot is not ListType list || SlotLiterals.Bounded(expression) is not { } literal || !Fits(literal, list, written))
         {
             return false;
         }
@@ -80,29 +80,24 @@ public sealed class Slots(ExpressionTyper typer)
             typer.Types.Note(at, slot);
         }
 
-        typer.Types.Note(Unwrap(expression), slot);
+        typer.Types.Note(literal, slot);
         return true;
     }
 
     /// <summary>A string literal is a list literal written in quotes: its bytes are the elements of a list of byte.</summary>
-    private bool FitsUnwrapped(Expression literal, CkType slot, bool written)
+    private bool Fits(Expression literal, ListType list, bool written)
     {
-        if (slot is not ListType list)
+        if (literal is StringExpression text)
         {
-            return false;
+            if (list.HoldsText)
+            {
+                Measure(literal, typer.Strings.Note(text, StringLiterals.Bytes(text.Literal, text.File)).Length, list.Capacity);
+            }
+
+            return list.HoldsText;
         }
 
-        if (literal is StringExpression text && list.HoldsText)
-        {
-            Measure(literal, typer.Strings.Note(text, StringLiterals.Bytes(text.Literal, text.File)).Length, list.Capacity);
-            return true;
-        }
-
-        if (literal is not ListExpression elements)
-        {
-            return false;
-        }
-
+        var elements = (ListExpression)literal;
         Measure(literal, elements.Elements.Count, list.Capacity);
         foreach (var element in elements.Elements)
         {
@@ -123,9 +118,6 @@ public sealed class Slots(ExpressionTyper typer)
             Expect(element, type);
         }
     }
-
-    private static Expression Unwrap(Expression expression) =>
-        expression is ParenExpression paren ? Unwrap(paren.Inner) : expression;
 
     /// <summary>A bare `List&lt;T&gt;` takes the measure of its literal.</summary>
     private static void Measure(Expression literal, int measure, int? bound)

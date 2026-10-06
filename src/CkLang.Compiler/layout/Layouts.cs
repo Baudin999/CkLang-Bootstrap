@@ -67,7 +67,7 @@ public sealed class Layouts : ICkTypeVisitor<TypeLayout>
     public TypeLayout VisitBool(BoolType truth) => LayoutRules.Scalar(truth.Bits);
 
     public TypeLayout VisitList(ListType list) =>
-        LayoutRules.Bounded(Of(list.Element), list.Capacity ?? throw new InvalidOperationException("a list without its capacity reached layout"));
+        LayoutRules.Bounded(Of(list.Element), list.StoredCapacity);
 
     public TypeLayout VisitRecord(RecordType record) =>
         LayoutRules.Record([.. _records.Find(record).Fields.Select(field => (field, Of(field.Type)))]);

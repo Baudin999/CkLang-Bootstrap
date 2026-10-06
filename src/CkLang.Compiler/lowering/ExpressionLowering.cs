@@ -46,12 +46,12 @@ public sealed class ExpressionLowering : IExpressionVisitor<LoweredValue>
     public LoweredValue Lower(Expression expression) => expression.Accept(this);
 
     /// <summary>The place a list element lies, once <paramref name="check"/> has made its index lawful.</summary>
-    public LoweredValue Element(IndexExpression index, Func<IrSlot, IrPlace, IrScalar, IrInstruction> check)
+    public LoweredValue Element(IndexExpression index, Func<IrSlot, ListLength, IrInstruction> check)
     {
         var list = Lower(index.Target);
         var layout = (BoundedLayout)_layouts.Of(list.Stored);
         var at = _words.AsWord(Lower(index.Index));
-        _builder.Emit(check(at, list.Place.Plus(BoundedLayout.LengthOffset), new IrScalar(layout.LengthWidth, Signed: false)));
+        _builder.Emit(check(at, ListLength.Of(list.Place, layout)));
         return new LoweredValue(list.Place.Plus(layout.ItemsOffset).Scaled(at, layout.Stride), ((ListType)list.Stored).Element);
     }
 
@@ -81,7 +81,7 @@ public sealed class ExpressionLowering : IExpressionVisitor<LoweredValue>
     }
 
     public LoweredValue VisitIndex(IndexExpression index) =>
-        Element(index, (at, length, kind) => new IrCheckRead(at, length, kind));
+        Element(index, (at, length) => new IrCheckRead(at, length.Place, length.Kind));
 
     /// <summary>The operands lower left before right, then the leaf the checker resolved lowers over their words.</summary>
     public LoweredValue VisitBinary(BinaryExpression binary)

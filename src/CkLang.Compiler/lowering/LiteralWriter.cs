@@ -15,12 +15,11 @@ public sealed class LiteralWriter(ExpressionLowering expressions, IrBuilder buil
 {
     public void WriteInto(IrPlace target, CkType type, Expression value)
     {
-        var literal = Unwrap(value);
-        if (literal is RecordExpression record)
+        if (SlotLiterals.Unwrap(value) is RecordExpression record)
         {
             WriteRecord(target, (RecordType)type, record);
         }
-        else if (literal is ListExpression or StringExpression)
+        else if (SlotLiterals.Bounded(value) is { } literal)
         {
             WriteList(target, (ListType)type, literal);
         }
@@ -67,10 +66,9 @@ public sealed class LiteralWriter(ExpressionLowering expressions, IrBuilder buil
             .Select(value => (Action<IrPlace>)(at => builder.Emit(new IrStoreConst(at, value, kind))))];
     }
 
-    private void WriteLength(IrPlace target, BoundedLayout layout, int length) =>
-        builder.Emit(new IrStoreConst(target.Plus(BoundedLayout.LengthOffset), length,
-            new IrScalar(layout.LengthWidth, Signed: false)));
-
-    private static Expression Unwrap(Expression expression) =>
-        expression is ParenExpression paren ? Unwrap(paren.Inner) : expression;
+    private void WriteLength(IrPlace target, BoundedLayout layout, int count)
+    {
+        var length = ListLength.Of(target, layout);
+        builder.Emit(new IrStoreConst(length.Place, count, length.Kind));
+    }
 }
