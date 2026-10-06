@@ -1,0 +1,244 @@
+# Architecture contract for the C# rewrite of ckc: src/CkLang.slnx.
+#
+# This file IS the architecture documentation. `cka` (ck-architecture) parses
+# every C# source file of the solution and enforces these thresholds as hard
+# errors: it exits non-zero on any violation, and scripts/test-rewrite.sh fails
+# on that exit. The gate refuses to run without this file, so cka never falls
+# back to its built-in default.
+#
+# The thresholds start at the values master's src/rust/architecture.toml held
+# for the Rust compiler. RATCHET POLICY: values only ever tighten. Once a metric
+# is healthier than its ceiling, lower the ceiling here in the SAME commit. A
+# threshold that never tightens is a ceiling, and ceilings are debt.
+#
+# What cka can express about layering, and what it cannot:
+# - Per project: [dependencies] below fixes the exact ProjectReference graph.
+#   CkLang.CLI sees CkLang.Compiler and nothing else; the compiler sees nothing.
+# - Per namespace: only `module-cycle`, and only over `using` directives. It
+#   has no rule for the DIRECTION between namespaces of one project, so
+#   "lexer sees nothing, parser sees lexer, lowering sees ir" is not enforced.
+#   It also cannot see a fully qualified name or a child namespace reaching a
+#   type of its parent namespace, which C# resolves with no `using`.
+
+[thresholds]
+# Cyclomatic complexity: 1 + number of decision points in a function.
+# 10 is the classic McCabe "still testable" ceiling.
+max_cyclomatic_complexity = 10
+
+# Function body length in source lines. Long functions hide cohesion problems.
+max_function_length = 60
+
+# LCOM4 — Lack of Cohesion Of Methods, v4: the number of connected components
+# in a type's (method <-> shared-field / method <-> method-call) graph.
+# 1 means the type is fully cohesive. >1 means it is really N types wearing a
+# trench coat and should be split.
+max_lcom4 = 1
+
+# File cohesion: the number of weakly-connected components among a file's own
+# top-level definitions. 1 means the file is a single responsibility; N > 1
+# means N unrelated responsibilities share one file (a "god file") — invisible
+# to the per-type LCOM4 rule, since each type can be internally cohesive.
+max_file_components = 1
+
+# God object: the number of functions (methods + associated fns) a single type
+# may define across all of its inherent impl blocks. LCOM4 only fires when a
+# type splits into disjoint clusters; a type that is internally cohesive but
+# simply does too much slips past it. This count closes that gap.
+max_methods_per_type = 20
+
+# Cohesion hub: the worst number of weakly-connected components a file's
+# definition graph splits into when ANY single definition is removed. File
+# cohesion counts components as-is, so a file held together by one aggregator
+# scores a clean 1 and hides the leak. This catches that articulation point: 1
+# means no lone definition may be the sole reason a file looks cohesive.
+max_cohesion_after_hub_removal = 1
+
+# Module cycle: the size of the largest strongly-connected component of a crate's
+# module use-graph. 1 means the graph is a DAG — no two modules import each other
+# (directly or transitively). N > 1 means N modules are tangled into a cycle and
+# cannot be read, tested, or reused independently. Crate-level cycles are already
+# impossible (Cargo forbids them); this catches the module-level ones inside a
+# crate, which are legal and invisible to every other rule. Built from `use`
+# declarations only.
+max_module_cycle = 1
+
+# Nested function: the number of functions a single file may define nested inside
+# another function's body (a Rust `fn` statement, a C# local function). A local
+# helper is behavior smuggled into a body instead of a named top-level slot — a
+# command, a layer, a free function — so it is undiscoverable as the unit it is,
+# untestable on its own, and the exact shape of an AI hiding new behavior rather
+# than extending the architecture's real extension points. 0 forbids them: lift
+# the helper to a module-level function or a dedicated command/layer file.
+max_nested_functions = 0
+
+# Wildcard match arm: the number of catch-all `_ =>` arms a single file may
+# contain. A `_` arm absorbs every variant the author did not name, so a mutant
+# that rewrites or deletes a named arm still compiles and falls through unseen —
+# a surviving mutant. Exhaustively named arms force the compiler and the tests to
+# account for each variant. 0 forbids them. The rule cannot tell a wildcard over
+# the crate's own enum (a leak) from one over a foreign type with many irrelevant
+# variants, so a project ratchets its own ceiling down from the current worst.
+max_wildcard_match_arms = 0
+
+# Discarded value: the number of `let _ = ...;` bindings a single file may
+# contain. A discard evaluates an expression and throws the result away with no
+# name and no observation, so a mutant that changes that result survives. Bind
+# and assert, or handle the Result/Option. `drop(x)` is fine — it names the
+# intent at the call site. 0 forbids silent discards.
+max_discarded_values = 0
+
+# Boolean complexity: the most `&&`/`||` operators allowed in a SINGLE boolean
+# expression. Cyclomatic complexity sums these across a whole function; this
+# bounds one expression, catching a monster condition a test suite cannot fully
+# pin down even when the rest of the function is simple. 3 allows up to four
+# conditions before an expression must be named and split.
+max_boolean_operators = 3
+
+# Constant condition: the number of branches guarded by a literal `true`/`false`
+# a single file may contain. A constant condition is a dead decision — one side
+# never runs — that a mutant can flip or delete with nothing to observe it. 0
+# forbids them; `loop {}` is the idiomatic infinite loop and is never a condition.
+max_constant_conditions = 0
+
+# Non-asserting test: the number of `#[test]` functions that never assert a
+# single file may contain. A test that runs code but checks nothing executes the
+# mutated line, raises coverage, and passes regardless — every mutant under it
+# survives. An assert-family macro, a panic/unreachable/todo, an unwrap/expect,
+# or a `?` all count as assertions; `#[should_panic]` asserts by its attribute. 0
+# forbids tests that cannot fail.
+max_non_asserting_tests = 0
+
+# Shotgun dispatch: the number of distinct places one closed variant family may be
+# matched (match/switch) across the whole project. When the same set of variants
+# is matched in many sites, every new variant is shotgun surgery — find and edit
+# each site — and the behavior that belongs on the variant is scattered across the
+# code that switches on it. That is the signal to invert the dispatch into a
+# Command/registry, where each variant carries its own behavior. Cross-file and
+# strict (grouped by the exact set, only families of 3+ variants), so it never
+# cries wolf. Unlike the per-file gates it cannot reach 0 — one match is fine — so
+# it ratchets down from the current worst as families are inverted. 3 is the
+# rule-of-three default.
+max_dispatch_sites = 3
+
+# Interface breadth: the number of members a single contract — a C# `interface`, a
+# Rust `trait`, a TypeScript `interface` — may declare. `god-object` counts the
+# functions a type DEFINES, so it counts zero on a contract, which declares
+# signatures and no bodies; LCOM4 finds no cohesion there for the same reason. A
+# 22-member interface therefore scores clean on every other rule here. Breadth on a
+# contract also costs more than breadth on a class: every implementor must supply
+# all of it and every consumer is coupled to all of it, whether it calls one member
+# or twenty. 10 is half the god-object ceiling, for that reason.
+max_interface_members = 10
+
+# Per-rule configuration for rules that have no numeric ceiling.
+[rules.inline_literal]
+# Inline-literal (magic-value) rule: every string/byte-string/char/int/float
+# literal hard-coded in expression position is a violation (limit 0). There is
+# no threshold to relax — the ratchet is the shrinking allow-list below. These
+# values are the only carve-outs, baked in because they never carry domain
+# meaning. One more is structural rather than configured: a *string* in a message
+# position, which is where a language puts prose rather than a value — any macro
+# argument list in Rust, and in C# a `new *Exception(…)`'s arguments or an ILogger
+# `Log*`/`BeginScope` call's. Strings only; a number in the same argument list is
+# still a magic number.
+allowed_numbers = [0, 1, -1] # trivial sentinels: identity, empty, off-by-one
+allow_empty_string = true    # `""` is the empty sentinel, not a domain value
+allow_in_tests = true        # fixtures and assertions inline values by nature
+# Integration-test trees: their helpers and fixtures inline values by nature but
+# carry no `#[test]`/`#[cfg(test)]` attribute, so `allow_in_tests` cannot reach
+# them. Each fragment MUST contain "test" — the gate rejects the contract at
+# load otherwise, so this cannot be widened into a general allow-list.
+test_paths = []
+
+# Dead link: every Markdown link in the workspace whose target does not exist — a
+# relative file path with no file behind it, or a `#fragment` naming a heading
+# anchor (GitHub slug) no heading in the target file defines. Image links count;
+# external links (`http(s):`, `mailto:`, protocol-relative `//host/…`) are out of
+# scope, since resolving them needs the network and would make the gate
+# non-hermetic. Links inside fenced code blocks / inline code spans are not links
+# and never flagged (a real CommonMark parser makes that call). The rule has no
+# threshold and no config key: every dead link is a violation (`limit 0`), and the
+# files scanned follow `[paths].exclude`. There is no allow-list.
+
+# Rules this root switches off entirely, keyed by rule name, valued by the reason.
+# A disabled rule emits no violation — and buys no clean zero for it. The coverage
+# census reports it as NOT ENFORCED over the whole population it would have judged,
+# the contract summary printed before every run names it, and a disabled rule can
+# never count towards the coverage gate's "a rule read something". So the cost of
+# switching a rule off is that every run says you did.
+#
+# The reason is required and is checked at load: a blank one is a parse error. An
+# off switch nobody had to justify is the allow-list this contract otherwise
+# refuses to have — and unlike a violation, which is loud until it is fixed, a
+# silent rule stays off by inertia.
+#
+# Prefer fixing the code. Reach for this when the rule genuinely does not apply to
+# this root — not when it is inconvenient this week.
+
+[paths]
+# No `include`: the source units are discovered from the project's own tooling
+# (a Cargo workspace via `cargo metadata`, or a .NET solution's `.sln`/`.csproj`),
+# so this list can never drift from the real set of members. Set `include = [...]`
+# only to override discovery (e.g. an unrecognised tree) — note that an explicit
+# include turns off the project-aware gates (module cycle, dependency contract,
+# oracle boundary), which need real project structure.
+#
+# `project_root` (commented out below): set this when architecture.toml lives at the
+# repo root but the project is nested in a subdirectory (e.g. a Cargo workspace under
+# src/rust/). Discovery is anchored there instead of at the contract root, while the
+# contract and the repo-wide Markdown scan stay at the root — so every gate keeps
+# working. Discovery never descends on its own, so without this a nested workspace is
+# invisible. It is an error to set both `project_root` and `include`.
+# project_root = "src/rust"
+#
+# Build output (`target/`, `obj/`) is always skipped; the fragments below skip more.
+#
+# `exclude` drops a file before it is parsed, so NO rule sees it. That is what you
+# want for generated or vendored code, and the wrong thing for a test tree. Three
+# rules here (non-asserting-test, floorless-sweep, unsized-fixture) exist to judge
+# tests, and excluding `tests/` silences all three while reading as a clean bill
+# of health.
+exclude = []
+
+# The project's test trees. These files ARE analysed, but only by the test-facing
+# rules; every production rule (inline-literal, lcom4, file-cohesion, …) skips
+# them exactly as `exclude` would. Moving a fragment from `exclude` to here turns
+# the three test rules on and changes nothing any other rule measures. Each
+# fragment must contain "test" — the gate rejects the contract at load
+# otherwise, so this cannot be widened into a general off switch for the
+# production rules. A fragment
+# listed in both keys is rejected too: `exclude` wins at discovery, so the pair is
+# dead config that reads as working config.
+test_paths = []
+
+# The project contract. `[dependencies.edges]` is the exact set of
+# ProjectReference edges: an undeclared edge is `forbidden-dependency`, a
+# declared edge that no longer exists is `stale-dependency-edge`. Adding an edge
+# is an architecture decision.
+[dependencies.roles]
+"CkLang.CLI"      = "entry"      # the ckc executable: nothing may reference it
+"CkLang.Compiler" = "foundation" # the compiler: references no project of ours
+
+[dependencies.edges]
+"CkLang.CLI" = ["CkLang.Compiler"]
+
+# The coverage gate: a rule this contract enforces must have EXAMINED at least
+# one subject, or the run fails with exit 2. An unearned zero reads as a ratchet
+# that holds while it holds nothing.
+#
+# `[coverage.inert]` names each rule this solution cannot reach today, with the
+# reason. An entry for a rule that starts examining something FAILS the gate, so
+# the list ratchets by removal.
+[coverage]
+enforce = true
+
+[coverage.inert]
+non-asserting-test = "the solution has no test project yet"
+floorless-sweep = "the solution has no test project yet"
+dead-link = "src/ holds no Markdown file"
+shotgun-dispatch = "no switch in the solution matches a variant family of 3 or more"
+forbidden-oracle = "the solution declares no oracle: the oracles are the docs/examples and tests/ trees the gate runs ckc against"
+unbounded-request = "no call in the solution is handed an integer ceiling, and this rule's subject is that call"
+duplicate-file = "one root: this rule's subject is a pair of declared roots"
+di-lifetime = "one root and no DI container: this rule judges pairs of roots against a [rules.di_lifetime] table"
+divergent-contract = "one root: this rule's subject is a pair of declared roots"

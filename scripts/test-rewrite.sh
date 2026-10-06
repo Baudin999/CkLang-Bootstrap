@@ -3,10 +3,10 @@
 #
 #   scripts/test-rewrite.sh
 #
-# It builds src/CkLang.slnx, runs cka over src/, checks the parse round trip of
-# every source file in the green examples, and holds each green example to its
-# docs/examples/<name>/expect exactly as docs/verify.sh reads it. Any failure
-# exits 1 and names what failed.
+# It builds src/CkLang.slnx, runs cka over src/ against src/architecture.toml,
+# checks the parse round trip of every source file in the green examples, and
+# holds each green example to its docs/examples/<name>/expect exactly as
+# docs/verify.sh reads it. Any failure exits 1 and names what failed.
 #
 # GREEN_EXAMPLES only grows: an example joins in the commit that makes it pass.
 set -euo pipefail
@@ -20,6 +20,11 @@ GREEN_EXAMPLES=(
 
 CKC="$root/src/CkLang.CLI/bin/Debug/net10.0/ckc"
 STDLIB="$root/tests/corpus/stdlib"
+
+# Without its contract cka falls back to a built-in default and can report
+# green against rules nobody chose, so a missing contract stops the gate.
+[[ -f "$root/src/architecture.toml" ]] ||
+    { echo "test-rewrite: no src/architecture.toml, the contract cka gates against" >&2; exit 1; }
 
 # shellcheck source=lib/rotate-cpus.sh
 . "$here/lib/rotate-cpus.sh"
