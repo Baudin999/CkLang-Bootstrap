@@ -1,4 +1,4 @@
 namespace CkLang.Compiler.Ir;
 
-/// <summary>One 64-bit value slot in a function's frame. Locals and temporaries both live in slots.</summary>
+/// <summary>One value in its function's region. Slot i lies where the region layout puts slot i.</summary>
 public readonly record struct IrSlot(int Index);

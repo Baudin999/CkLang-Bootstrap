@@ -7,6 +7,9 @@ namespace CkLang.Compiler.Layout;
 public sealed record BoundedLayout(int Size, int Alignment, int LengthWidth, int ItemsOffset, int Stride, int Capacity)
     : TypeLayout(Size, Alignment)
 {
+    /// <summary>The live length comes first.</summary>
+    public const int LengthOffset = 0;
+
     /// <summary>The offset of element <paramref name="index"/> from the start of the value.</summary>
     public int ElementOffset(int index) => ItemsOffset + (index * Stride);
 }

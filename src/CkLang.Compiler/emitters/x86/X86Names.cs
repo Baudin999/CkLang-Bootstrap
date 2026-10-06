@@ -4,30 +4,55 @@ namespace CkLang.Compiler.Emitters.X86;
 public static class X86Names
 {
     public const string Rax = "%rax";
+    public const string Eax = "%eax";
+    public const string Ax = "%ax";
     public const string Al = "%al";
-    public const string Rbp = "%rbp";
+    public const string Rcx = "%rcx";
+    public const string Ecx = "%ecx";
+    public const string Cx = "%cx";
+    public const string Cl = "%cl";
+    public const string Rdx = "%rdx";
+    public const string Rsi = "%rsi";
+    public const string Rdi = "%rdi";
     public const string Rsp = "%rsp";
+    public const string Rip = "%rip";
     public const string Edi = "%edi";
     public const string Esi = "%esi";
 
     public const string Mov = "mov";
+    public const string Movq = "movq";
+    public const string Movl = "movl";
     public const string Movabs = "movabs";
+    public const string Movslq = "movslq";
+    public const string Movswq = "movswq";
+    public const string Movzwq = "movzwq";
+    public const string Movsbq = "movsbq";
     public const string Movzbq = "movzbq";
+    public const string Lea = "lea";
     public const string Add = "add";
-    public const string Sub = "sub";
+    public const string And = "and";
+    public const string Imul = "imul";
     public const string Cmp = "cmp";
     public const string Cmpq = "cmpq";
     public const string Setl = "setl";
     public const string Jmp = "jmp";
     public const string Jne = "jne";
     public const string Jo = "jo";
-    public const string Push = "push";
+    public const string Jl = "jl";
+    public const string Jg = "jg";
+    public const string Jb = "jb";
+    public const string Ja = "ja";
+    public const string Jae = "jae";
+    public const string Sub = "sub";
     public const string Call = "call";
-    public const string Leave = "leave";
     public const string Ret = "ret";
     public const string Hlt = "hlt";
+    public const string RepMovsb = "rep movsb";
 
     public const string Text = ".text";
+    public const string Bss = ".bss";
+    public const string Balign = ".balign";
+    public const string Zero = ".zero";
     public const string Globl = ".globl";
     public const string NonExecutableStack = ".section .note.GNU-stack,\"\",@progbits";
 
@@ -37,6 +62,14 @@ public static class X86Names
     /// <summary>The crt's one syscall trampoline.</summary>
     public const string SyscallSymbol = "ck_syscall";
 
-    public const int SlotBytes = 8;
-    public const int StackAlignment = 16;
+    /// <summary>The application image in `.bss`, reserved whole at start. Every value lies at an offset from it.</summary>
+    public const string ImageSymbol = "ck_image";
+
+    public const int QuadBytes = 8;
+    public const int LongBytes = 4;
+    public const int WordBytes = 2;
+    public const int ByteBytes = 1;
+
+    /// <summary>`and` with this rounds %rsp down to the 16 bytes a call expects.</summary>
+    public const int StackAlignmentMask = -16;
 }

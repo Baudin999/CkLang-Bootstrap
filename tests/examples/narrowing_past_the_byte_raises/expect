@@ -1,0 +1,3 @@
+# ch.3: a run-time narrowing past the byte raises; untrapped, the program exits 101.
+check clean
+outcome runs: 101

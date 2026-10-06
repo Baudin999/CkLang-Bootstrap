@@ -1,11 +1,19 @@
 using CkLang.Compiler.Checker;
+using CkLang.Compiler.Ir;
 using CkLang.Compiler.Layout;
+using CkLang.Compiler.Lowering;
 
 namespace CkLang.Compiler.Driver;
 
 /// <summary>A project that type-checked, with what the checker found and the layout of every type it stores.</summary>
 public sealed record CheckedProject(Project Project, CheckedProgram Program, Layouts Layouts)
 {
-    /// <summary>The layout lines `ckc memory` prints: everything, or the record or local named <paramref name="subject"/>.</summary>
-    public IReadOnlyList<string> Memory(string? subject) => [.. new LayoutReport(Layouts).Lines(Program, subject)];
+    /// <summary>The program as IR, its functions' regions placed in the image.</summary>
+    public IrProgram Lower() => ProgramLowering.Lower(Project.Files, Project.EntryModule, Project.EntryFunction, Program, Layouts);
+
+    /// <summary>
+    /// The layout lines `ckc memory` prints: every record, local, function region and the image, or the record, local
+    /// or function named <paramref name="subject"/>.
+    /// </summary>
+    public IReadOnlyList<string> Memory(string? subject) => [.. new LayoutReport(Layouts).Lines(Program, Lower().Image, subject)];
 }

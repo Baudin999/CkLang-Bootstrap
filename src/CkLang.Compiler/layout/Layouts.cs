@@ -47,6 +47,10 @@ public sealed class Layouts : ICkTypeVisitor<TypeLayout>
         return layouts;
     }
 
+    /// <summary>The region of one function, from the slots lowering made for it.</summary>
+    public RegionLayout Region(string function, IReadOnlyList<RegionSlot> slots) =>
+        LayoutRules.Region(function, [.. slots.Select(slot => (slot, Of(slot.Type)))]);
+
     /// <summary>The layout of a type. A type met again while its own layout is being computed holds itself.</summary>
     public TypeLayout Of(CkType type)
     {

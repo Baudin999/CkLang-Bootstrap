@@ -1,0 +1,40 @@
+using CkLang.Compiler.Ir;
+using CkLang.Compiler.Layout;
+using static CkLang.Compiler.Emitters.X86.X86Names;
+
+namespace CkLang.Compiler.Emitters.X86;
+
+/// <summary>
+/// Turns slots and places into memory operands. A slot is the image base plus a constant, addressed through %rip. A
+/// place with a scaled index is summed into %rdx, with %rcx for each product, so an operand may cost those two.
+/// </summary>
+public sealed class Addresses(AsmWriter writer, PlacedRegion region)
+{
+    public string Slot(IrSlot slot) => Image(region.SlotOffset(slot.Index));
+
+    /// <summary>The operand of a place, writing the address arithmetic first when it has a run-time index.</summary>
+    public string Place(IrPlace place)
+    {
+        if (place.Scales.Count == 0)
+        {
+            return Image(region.SlotOffset(place.Slot.Index) + place.Offset);
+        }
+
+        IntoRdx(place);
+        return AsmWriter.Memory(0, Rdx);
+    }
+
+    /// <summary>Writes the address of a place into %rdx.</summary>
+    public void IntoRdx(IrPlace place)
+    {
+        writer.Op(Lea, Image(region.SlotOffset(place.Slot.Index) + place.Offset), Rdx);
+        foreach (var scale in place.Scales)
+        {
+            writer.Op(Mov, Slot(scale.Index), Rcx);
+            writer.Op(Imul, AsmWriter.Immediate(scale.Stride), Rcx, Rcx);
+            writer.Op(Add, Rcx, Rdx);
+        }
+    }
+
+    private static string Image(int offset) => $"{ImageSymbol}+{AsmWriter.Number(offset)}({Rip})";
+}

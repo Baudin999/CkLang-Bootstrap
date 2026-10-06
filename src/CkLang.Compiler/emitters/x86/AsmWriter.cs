@@ -11,11 +11,12 @@ public sealed class AsmWriter
 
     private readonly StringBuilder _text = new();
 
-    public static string Immediate(long value) => $"${value.ToString(CultureInfo.InvariantCulture)}";
+    public static string Immediate(long value) => $"${Number(value)}";
+
+    public static string Number(long value) => value.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>The memory operand `offset(base)`.</summary>
-    public static string Memory(int offset, string register) =>
-        $"{offset.ToString(CultureInfo.InvariantCulture)}({register})";
+    public static string Memory(int offset, string register) => $"{Number(offset)}({register})";
 
     /// <summary>One instruction or directive with its operands.</summary>
     public void Op(string mnemonic, params string[] operands) =>

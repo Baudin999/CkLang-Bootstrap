@@ -21,11 +21,14 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
 
     public Slots Slots { get; }
 
-    public CkType VisitName(NameExpression name) => Binding.Find(_scopes, name).Type;
+    /// <summary>The type of every expression this typer read, and of every literal a slot fitted.</summary>
+    public ExpressionTypes Types { get; } = new();
+
+    public CkType VisitName(NameExpression name) => Types.Note(name, Binding.Find(_scopes, name).Type);
 
     public CkType VisitInteger(IntegerExpression literal) =>
         IntegerLiterals.TryRead(literal.Literal, out _)
-            ? IntegerType.Int
+            ? Types.Note(literal, IntegerType.Int)
             : throw new DiagnosticException(literal.File, literal.Span,
                 $"`{literal.Literal.Text}` does not fit in an Int",
                 "An Int holds values from -9223372036854775808 to 9223372036854775807.");
@@ -46,29 +49,29 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
         Slots.Expect(binary.Right, left);
         if (binary.Operator.Text == Syntax.Less)
         {
-            return BoolType.Bool;
+            return Types.Note(binary, BoolType.Bool);
         }
 
         Slots.RequireHeld(binary, left);
-        return left;
+        return Types.Note(binary, left);
     }
 
-    public CkType VisitParen(ParenExpression paren) => paren.Inner.Accept(this);
+    public CkType VisitParen(ParenExpression paren) => Types.Note(paren, paren.Inner.Accept(this));
 
     public CkType VisitCoerce(CoerceExpression coerce)
     {
         var target = _types.Resolve(coerce.Target);
         Slots.Coerce(coerce.Value, target);
-        return target;
+        return Types.Note(coerce, target);
     }
 
-    public CkType VisitRecord(RecordExpression record) => new RecordLiterals(_records, Slots).Check(record);
+    public CkType VisitRecord(RecordExpression record) => Types.Note(record, new RecordLiterals(_records, Slots).Check(record));
 
     public CkType VisitField(FieldExpression field)
     {
         var type = field.Target.Accept(this);
         var found = type is RecordType record ? _records.Find(record).Field(field.Name.Text) : null;
-        return found?.Type ?? throw new DiagnosticException(field.File, field.Name.Span,
+        return found is not null ? Types.Note(field, found.Type) : throw new DiagnosticException(field.File, field.Name.Span,
             $"{type} has no field `{field.Name.Text}`", "Read a field the record declares.");
     }
 
@@ -86,6 +89,6 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
                 $"An index of {list} lies from 0 to {capacity - 1}.");
         }
 
-        return list.Element;
+        return Types.Note(index, list.Element);
     }
 }

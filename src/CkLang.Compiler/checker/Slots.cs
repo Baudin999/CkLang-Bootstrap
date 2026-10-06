@@ -66,9 +66,25 @@ public sealed class Slots(ExpressionTyper typer)
         }
     }
 
+    /// <summary>A literal fitted to its slot takes the slot's type, and so do the parentheses around it.</summary>
     private bool FitsLiteral(Expression expression, CkType slot, bool written)
     {
-        var literal = Unwrap(expression);
+        if (!FitsUnwrapped(Unwrap(expression), slot, written))
+        {
+            return false;
+        }
+
+        for (var at = expression; at is ParenExpression paren; at = paren.Inner)
+        {
+            typer.Types.Note(at, slot);
+        }
+
+        typer.Types.Note(Unwrap(expression), slot);
+        return true;
+    }
+
+    private bool FitsUnwrapped(Expression literal, CkType slot, bool written)
+    {
         if (literal is StringExpression text && slot is StringType bounded)
         {
             Measure(literal, StringLiterals.Bytes(text.Literal, text.File).Length, bounded.Capacity);

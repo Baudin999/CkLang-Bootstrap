@@ -12,7 +12,8 @@
 #
 # Each expect line is `<verb> <substring>`: the output of `ckc <verb> <dir>`
 # must contain the substring. The verbs are `check` (`clean` stands for
-# `is clean`), `outcome` and `memory`, the layout of every record and local.
+# `is clean`), `outcome` and `memory`, the layout of every record, local,
+# function region and the image. A raise is pinned as `outcome runs: 101`.
 #
 # GREEN_EXAMPLES only grows: an example joins in the commit that makes it pass.
 set -euo pipefail
@@ -23,6 +24,10 @@ root="$(cd "$here/.." && pwd)"
 GREEN_EXAMPLES=(
     with_mut_local
     layout_person
+    list_writes_append_or_overwrite
+    list_append_past_the_capacity_refuses
+    list_read_past_length
+    narrowing_past_the_byte_raises
 )
 
 CKC="$root/src/CkLang.CLI/bin/Debug/net10.0/ckc"

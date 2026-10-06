@@ -1,0 +1,4 @@
+# ch.3: `xs[2]` of a two-element `List<Int, 4>` reads past the live length and
+# raises `IndexBound::ReadPastLength`; untrapped, the program exits 101.
+check clean
+outcome runs: 101

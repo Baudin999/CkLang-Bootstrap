@@ -55,5 +55,50 @@ public static class LayoutRules
         return new RecordLayout(size, alignment, placed, size - end);
     }
 
+    /// <summary>
+    /// Places a function's slots in its region: the named locals first, in the order lowering met them, then the
+    /// temporaries, each at its own alignment. The region's alignment is its most-aligned slot's.
+    /// </summary>
+    public static RegionLayout Region(string function, IReadOnlyList<(RegionSlot Slot, TypeLayout Layout)> slots)
+    {
+        var offsets = new int[slots.Count];
+        var end = 0;
+        var alignment = NarrowestWidth;
+        var order = slots.Select((slot, index) => (slot.Slot, slot.Layout, Index: index))
+            .OrderBy(slot => slot.Slot.Name is null).ToList();
+        var temporaries = -1;
+        foreach (var (slot, layout, index) in order)
+        {
+            offsets[index] = AlignUp(end, layout.Alignment);
+            temporaries = slot.Name is null && temporaries < 0 ? offsets[index] : temporaries;
+            end = offsets[index] + layout.Size;
+            alignment = Math.Max(alignment, layout.Alignment);
+        }
+
+        var placed = slots.Select((slot, index) => new PlacedSlot(slot.Slot.Name, slot.Slot.Type, offsets[index])).ToList();
+        var size = AlignUp(end, alignment);
+        return new RegionLayout(function, size, alignment, placed, temporaries < 0 ? size : temporaries);
+    }
+
+    /// <summary>
+    /// Places every region in the image, one after another, each at its own alignment. A function has one region. A
+    /// bounded `rec&lt;N&gt;` function will need N+1 copies of its region; this is where they would be placed.
+    /// </summary>
+    public static ImageLayout Image(IReadOnlyList<RegionLayout> regions)
+    {
+        var placed = new List<PlacedRegion>();
+        var end = 0;
+        var alignment = NarrowestWidth;
+        foreach (var region in regions)
+        {
+            var offset = AlignUp(end, region.Alignment);
+            placed.Add(new PlacedRegion(region, offset));
+            end = offset + region.Size;
+            alignment = Math.Max(alignment, region.Alignment);
+        }
+
+        return new ImageLayout(AlignUp(end, alignment), alignment, placed);
+    }
+
     private static int AlignUp(int offset, int alignment) => (offset + alignment - 1) / alignment * alignment;
 }
