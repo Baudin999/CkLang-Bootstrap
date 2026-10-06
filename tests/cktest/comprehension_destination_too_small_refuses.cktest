@@ -17,3 +17,6 @@ fn main() -> Int {
 
 # trap
 E0715: 7, 30
+
+# expected:
+check error[E0715]: the value measures 4 but its declared size bound is 2

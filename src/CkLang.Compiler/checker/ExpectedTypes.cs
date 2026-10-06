@@ -128,18 +128,11 @@ public sealed class ExpectedTypes(CheckedProgram program, Func<Expression, CkTyp
     /// <summary>A comprehension writes at most one element per iteration, and the capacity holds every one of them.</summary>
     private void Comprehend(ComprehensionExpression comprehension, ListType list, bool written)
     {
-        var bound = comprehend(comprehension, element =>
+        Measure(comprehension, comprehend(comprehension, element =>
         {
             FitElement(element, list.Element, written);
             return list.Element;
-        });
-        if (bound > list.Capacity)
-        {
-            throw new DiagnosticException(comprehension.File, comprehension.Span,
-                $"this comprehension writes up to {bound} elements, but its declared size bound is {list.Capacity}",
-                $"Declare a bound of at least {bound}: a comprehension may write one element per iteration of its `for`.",
-                code: ErrorCodes.OverMeasure);
-        }
+        }), list.Capacity);
     }
 
     private void FitElement(Expression element, CkType type, bool written)
@@ -154,8 +147,11 @@ public sealed class ExpectedTypes(CheckedProgram program, Func<Expression, CkTyp
         }
     }
 
-    /// <summary>A bare `List&lt;T&gt;` takes the measure of its literal.</summary>
-    private static void Measure(Expression literal, int measure, int? bound)
+    /// <summary>
+    /// A bare `List&lt;T&gt;` takes the measure of its literal. A comprehension measures one element per iteration of
+    /// its `for`.
+    /// </summary>
+    private static void Measure(Expression literal, Int128 measure, int? bound)
     {
         if (measure > bound)
         {
