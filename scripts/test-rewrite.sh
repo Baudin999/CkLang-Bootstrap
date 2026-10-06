@@ -5,6 +5,7 @@
 #
 # It builds src/CkLang.slnx, runs cka over src/ against src/architecture.toml,
 # holds src/CkLang.Compiler to its layer order (scripts/check-layers.sh),
+# holds each concept to its one owner (scripts/check-owners.sh),
 # checks the parse round trip of every source file in the green examples, and
 # holds each green example to its expect file. A green example lives in
 # tests/examples/<name>. Any failure exits 1 and names what failed.
@@ -91,6 +92,9 @@ echo "== cka"
 
 echo "== layers"
 "$here/check-layers.sh" || fail "layers: a layer names a later layer"
+
+echo "== owners"
+"$here/check-owners.sh" || fail "owners: a concept is implemented outside its one owner"
 
 echo "== round trip"
 # Only a program that checks clean has a whole tree to print back. An example
