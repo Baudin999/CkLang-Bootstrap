@@ -172,7 +172,7 @@ public sealed class FunctionLowering : IStatementVisitor
         }
 
         var binding = Bind(callee, call, destination);
-        return decision.Specialization is { } name ? Wrap(callee, name, binding) : Inline(callee, binding);
+        return decision.Specialization is { } name ? Wrap(call, callee, name, binding) : Inline(callee, binding);
     }
 
     /// <summary>
@@ -224,9 +224,9 @@ public sealed class FunctionLowering : IStatementVisitor
     /// A call into the specialization of this binding, its scalars written into the specialization's parameter slots.
     /// A record or list result the specialization writes into the destination itself.
     /// </summary>
-    private LoweredValue Wrap(FnDecl callee, string name, CallBinding binding)
+    private LoweredValue Wrap(CallExpression call, FnDecl callee, string name, CallBinding binding)
     {
-        var function = _specializations.Of(callee, name, binding);
+        var function = _specializations.Enter(call, callee, name, binding);
         WriteScalars(callee, function.Parameters, binding);
         var after = _builder.NewLabel(CallReturn);
         _builder.Seal(new IrCall(function.Symbol, binding.Result.Stored.IsScalar ? binding.Result.Place.Slot : null, after));

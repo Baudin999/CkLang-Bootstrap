@@ -14,8 +14,9 @@ public static class ProgramLowering
 {
     public static string Symbol(string module, string function) => $"ck_{module}_{function}";
 
-    public static IrProgram Lower(IEnumerable<SourceFile> files, string entryModule, string entryFunction,
-        CheckedProgram program, NodeTable<CallExpression, CallDecision> flow, Layouts layouts)
+    /// <summary>Every function nothing calls lowered, and with it every specialization a wrapped call enters.</summary>
+    public static Specializations Specialize(IEnumerable<SourceFile> files, CheckedProgram program,
+        NodeTable<CallExpression, CallDecision> flow, Layouts layouts)
     {
         var declared = files
             .SelectMany(file => file.Items.OfType<FnDecl>().Select(fn => (fn, Module: file.Module.Name.Text)))
@@ -26,6 +27,11 @@ public static class ProgramLowering
             specializations.Of(fn, fn.Name.Text, null);
         }
 
+        return specializations;
+    }
+
+    public static IrProgram Lower(Specializations specializations, string entryModule, string entryFunction)
+    {
         var functions = specializations.Functions;
         var image = Layouts.Image([.. functions.Select(function => function.Region)]);
         return new IrProgram(functions, Symbol(entryModule, entryFunction), image);

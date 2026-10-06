@@ -15,7 +15,8 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, Nod
     Layouts Layouts)
 {
     /// <summary>The program as IR, its functions' regions placed in the image.</summary>
-    public IrProgram Lower() => ProgramLowering.Lower(Project.Files, Project.EntryModule, Project.EntryFunction, Program, Flow, Layouts);
+    public IrProgram Lower() => ProgramLowering.Lower(ProgramLowering.Specialize(Project.Files, Program, Flow, Layouts), Project.EntryModule,
+        Project.EntryFunction);
 
     /// <summary>
     /// The layout lines `ckc memory` prints: every record, local, function region and the image, or the record, local
@@ -23,6 +24,13 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, Nod
     /// </summary>
     public IReadOnlyList<string> Memory(string? subject) => [.. new LayoutReport(Layouts).Lines(Program, Lower().Image, subject)];
 
-    /// <summary>The lines `ckc flow` prints: one per call site, how it lowers and why.</summary>
-    public IReadOnlyList<string> Calls() => [.. Program.Calls.Sites.Select(site => Flow.Of(site.Call).Line([]))];
+    /// <summary>
+    /// The lines `ckc flow` prints: one per call site, how it lowers and why. Flow decides that a call wraps; a wrapped
+    /// call names the specializations lowering made it enter, which only exist once its binding's places do.
+    /// </summary>
+    public IReadOnlyList<string> Calls()
+    {
+        var lowered = ProgramLowering.Specialize(Project.Files, Program, Flow, Layouts);
+        return [.. Program.Calls.Sites.Select(site => Flow.Of(site.Call).Line(lowered.Entered(site.Call)))];
+    }
 }
