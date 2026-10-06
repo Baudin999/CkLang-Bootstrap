@@ -26,6 +26,7 @@ public sealed class FunctionLowering : IStatementVisitor
 
     private readonly IrBuilder _builder;
     private readonly Dictionary<Node, LoweredValue> _locals = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<Node, LoweredValue> _results = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, int> _instances = new(StringComparer.Ordinal);
     private readonly CheckedProgram _program;
     private readonly NodeTable<CallExpression, CallDecision> _flow;
@@ -44,8 +45,8 @@ public sealed class FunctionLowering : IStatementVisitor
         _specializations = specializations;
         _builder = new IrBuilder(program.Int, symbol);
         _words = new Words(_builder, layouts, program.Known);
-        _literals = new LiteralWriter(_builder, _words, layouts, program, Lower);
-        _expressions = new ExpressionLowering(_builder, _locals, program, layouts, _words, _literals, Call);
+        _literals = new LiteralWriter(_builder, _words, layouts, program, Lower, (call, destination) => Call(call, destination));
+        _expressions = new ExpressionLowering(_builder, _locals, program, layouts, _words, _literals, call => Call(call, null));
     }
 
     /// <summary>
@@ -61,12 +62,13 @@ public sealed class FunctionLowering : IStatementVisitor
         return lowering._builder.Finish(name, layouts, parameters);
     }
 
+    /// <summary>A local the body's tail names is the result's destination itself, and takes no slot of its own.</summary>
     public void VisitLet(LetStatement let)
     {
         var type = _program.Stored.Of(let);
-        var slot = _builder.NewSlot(type, $"{_prefix}{let.Name.Text}");
-        _literals.WriteInto(IrPlace.Of(slot), type, let.Value);
-        _locals[let] = new LoweredValue(IrPlace.Of(slot), type);
+        var place = _results.Remove(let, out var result) ? result.Place : IrPlace.Of(_builder.NewSlot(type, $"{_prefix}{let.Name.Text}"));
+        _literals.WriteInto(place, type, let.Value);
+        _locals[let] = new LoweredValue(place, type);
     }
 
     /// <summary>
@@ -123,38 +125,63 @@ public sealed class FunctionLowering : IStatementVisitor
     /// </summary>
     private void LowerBody(FnDecl fn, LoweredValue? result)
     {
-        LowerStatements(fn.Body!.Statements);
         if (result is { Stored.IsScalar: false } destination)
         {
-            _literals.WriteInto(destination.Place, destination.Stored, fn.Body.Tail!);
+            LowerInto(fn, destination);
             _builder.Seal(new IrReturn(null));
             return;
         }
 
+        LowerStatements(fn.Body!.Statements);
         _builder.Seal(new IrReturn(Word(fn.Body.Tail!)));
     }
 
-    private LoweredValue Call(CallExpression call)
+    /// <summary>
+    /// The body of <paramref name="fn"/>, its tail written into <paramref name="result"/>. A record or list tail that
+    /// names a local of the body is never written: that local is the destination from its `let` on.
+    /// </summary>
+    private void LowerInto(FnDecl fn, LoweredValue result)
+    {
+        var tail = fn.Body!.Tail!;
+        var local = result.Stored.IsScalar ? null : TailLocal(tail);
+        if (local is not null)
+        {
+            _results[local] = result;
+        }
+
+        LowerStatements(fn.Body.Statements);
+        if (local is null)
+        {
+            _literals.WriteInto(result.Place, result.Stored, tail);
+        }
+    }
+
+    private LetStatement? TailLocal(Expression tail) =>
+        ExpectedLiterals.Unwrap(tail) is NameExpression name ? _program.Names.Of(name) as LetStatement : null;
+
+    /// <summary>A call whose record or list result has a <paramref name="destination"/> writes there.</summary>
+    private LoweredValue Call(CallExpression call, LoweredValue? destination)
     {
         var decision = _flow.Of(call);
         var callee = decision.Site.Callee;
-        var binding = Bind(callee, call);
+        var binding = Bind(callee, call, destination);
         return decision.Specialization is { } name ? Wrap(callee, name, binding) : Inline(callee, binding);
     }
 
     /// <summary>
     /// Every argument, converted to its parameter's type, before any parameter is bound, so an argument that calls the
     /// same callee binds its own. The result's destination is a word for a scalar, which a wrapped callee returns in a
-    /// register, or else a slot of the result's type.
+    /// register; for a record or list it is the caller's <paramref name="destination"/>, or else a slot of the
+    /// result's type.
     /// </summary>
-    private CallBinding Bind(FnDecl callee, CallExpression call)
+    private CallBinding Bind(FnDecl callee, CallExpression call, LoweredValue? destination)
     {
         var parameters = callee.Signature.Parameters.Parameters.Zip(call.Arguments, (parameter, argument) =>
             _words.Convert(argument.Value, Lower(argument.Value), _program.Types.Of(argument.Value), _program.Stored.Of(parameter)));
         var returns = _program.Results.Of(callee);
         var result = returns.IsScalar
             ? _builder.Word(_builder.NewWord())
-            : new LoweredValue(IrPlace.Of(_builder.NewSlot(returns, null)), returns);
+            : destination ?? new LoweredValue(IrPlace.Of(_builder.NewSlot(returns, null)), returns);
         return new CallBinding([.. parameters], result);
     }
 
@@ -183,8 +210,7 @@ public sealed class FunctionLowering : IStatementVisitor
         _instances[name] = _instances.GetValueOrDefault(name) + 1;
         _prefix = $"{name}{Instance}{_instances[name]}{Joiner}";
         WriteScalars(callee, BindParameters(callee, binding), binding);
-        LowerStatements(callee.Body!.Statements);
-        _literals.WriteInto(binding.Result.Place, binding.Result.Stored, callee.Body.Tail!);
+        LowerInto(callee, binding.Result);
         _prefix = outer;
         return binding.Result;
     }

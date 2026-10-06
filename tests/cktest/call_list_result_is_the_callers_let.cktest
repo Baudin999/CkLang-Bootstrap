@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "call_list_result_is_the_callers_let";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Each element doubled, into `out`, which is the caller's destination itself.
+fn doubled(xs: List<Int, 4>, count: Int) -> List<Int, 4> {
+   let mut out: List<Int, 4> = [];
+   let mut at: Int = 0;
+   while<4> at < count {
+      out[at] with mut xs[at] + xs[at];
+      at with mut at + 1;
+   }
+   out
+}
+
+fn main() -> Int {
+   let xs: List<Int, 4> = [1, 2, 3, 4];
+   let ys: List<Int, 4> = [10, 20, 30, 40];
+   let a: List<Int, 4> = doubled(xs, 4);
+   let b: List<Int, 4> = doubled(ys, 4);
+   (a[0] + a[3]) + (b[0] + b[3])
+}
+
+# expected:
+// The tail names `out`, so `out` is the caller's destination from its `let`
+// on: `doubled` writes into main's `a`, and `doubled.2` into main's `b`. No
+// specialization has a slot for `out` or `xs`, and main has none for a copy.
+// Both values read back whole, so neither call overwrote the other's result.
+check clean
+flow main 17:26 doubled  wrapped as fn doubled: called from 2 sites
+flow main 18:26 doubled  wrapped as fn doubled: called from 2 sites
+memory fn main   size 328  align 8   xs List<Int, 4> @0 (40), ys List<Int, 4> @40 (40), a List<Int, 4> @80 (40), b List<Int, 4> @120 (40), temporaries @160 (168)
+memory fn doubled  size 104  align 8   count Int @0, at Int @8, temporaries @16 (88)
+memory fn doubled.2  size 104  align 8   count Int @0, at Int @8, temporaries @16 (88)
+runs: 110

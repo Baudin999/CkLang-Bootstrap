@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "call_record_result_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+fn swap(p: Point) -> Point = Point { x: p.y, y: p.x }
+
+fn main() -> Int {
+   let p: Point = swap(Point { x: 1, y: 40 });
+   (swap(p).x + p.x) + p.y
+}
+
+# expected:
+// The first call writes its record literal straight into main's `p`. The
+// second is read as a value, so its destination is a temporary of main.
+check clean
+flow main 8:19 swap  inlined: leaf of 1 op
+flow main 9:5 swap  inlined: leaf of 1 op
+memory fn main   size 104  align 8   p Point @0 (16), temporaries @16 (88)
+runs: 42

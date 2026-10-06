@@ -81,7 +81,15 @@ public sealed class TypeChecker : IStatementVisitor
     public void VisitWithMut(WithMutStatement write)
     {
         var root = Places.Root(write.Target);
-        if (_scopes.Find(root) is not LetStatement { Mut: not null })
+        var declaration = _scopes.Find(root);
+        if (declaration is Parameter)
+        {
+            throw new DiagnosticException(root.File, root.Span,
+                $"`{root.Name.Text}` is a parameter, so `with mut` cannot write it; a parameter is read only",
+                "Build the new value in a `let mut` local of this function and return it.");
+        }
+
+        if (declaration is not LetStatement { Mut: not null })
         {
             var type = Type(root);
             throw new DiagnosticException(root.File, root.Span,

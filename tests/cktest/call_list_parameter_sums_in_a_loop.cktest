@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "call_list_parameter_sums_in_a_loop";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn sum(xs: List<Int, 4>, count: Int) -> Int {
+   let mut total: Int = 0;
+   let mut at: Int = 0;
+   while<4> at < count {
+      total with mut total + xs[at];
+      at with mut at + 1;
+   }
+   total
+}
+
+fn main() -> Int {
+   let xs: List<Int, 4> = [1, 2, 3, 4];
+   sum(xs, 4)
+}
+
+# expected:
+// The list parameter is main's `xs` itself: the inlined body takes slots for
+// its scalars only.
+check clean
+flow main 15:4 sum  inlined: single call site
+memory fn main   size 200  align 8   xs List<Int, 4> @0 (40), sum#1.count Int @40, sum#1.total Int @48, sum#1.at Int @56, temporaries @64 (136)
+runs: 10

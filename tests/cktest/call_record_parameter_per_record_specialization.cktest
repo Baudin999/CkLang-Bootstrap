@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "call_record_parameter_per_record_specialization";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+// Not a leaf: it has a local.
+fn sum(p: Point) -> Int {
+   let s: Int = p.x + p.y;
+   s
+}
+
+fn main() -> Int {
+   let p: Point = Point { x: 3, y: 4 };
+   let q: Point = Point { x: 10, y: 20 };
+   let a: Int = sum(p);
+   let b: Int = sum(q);
+   a + b
+}
+
+# expected:
+// A specialization is keyed on the places it binds. The sites bind `p` and
+// `q`, so each enters its own specialization, `sum` and `sum.2`.
+check clean
+flow main 14:17 sum  wrapped as fn sum: called from 2 sites
+flow main 15:17 sum  wrapped as fn sum: called from 2 sites
+memory fn sum    size 24  align 8   s Int @0, temporaries @8 (16)
+memory fn sum.2  size 24  align 8   s Int @0, temporaries @8 (16)
+memory image     size 152  align 8   main @0, sum @104, sum.2 @128
+runs: 37

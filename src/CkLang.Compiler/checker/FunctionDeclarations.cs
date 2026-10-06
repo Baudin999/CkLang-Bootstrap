@@ -12,16 +12,16 @@ namespace CkLang.Compiler.Checker;
 public static class FunctionDeclarations
 {
     /// <summary>
-    /// Notes each function's result type and each parameter's stored type. A parameter and a result are scalars so far.
+    /// Notes each function's result type and each parameter's stored type.
     /// </summary>
     public static void Signatures(IEnumerable<FnDecl> functions, CheckedProgram program, TypeResolver resolver)
     {
         foreach (var fn in functions)
         {
-            program.Results.Note(fn, Scalar(resolver, fn.Signature.Returns, $"`{fn.Name.Text}` returns"));
+            program.Results.Note(fn, resolver.ResolveStored(fn.Signature.Returns));
             foreach (var parameter in fn.Signature.Parameters.Parameters)
             {
-                program.Stored.Note(parameter, Scalar(resolver, parameter.Type!, $"the parameter `{parameter.Name.Text}` is"));
+                program.Stored.Note(parameter, resolver.ResolveStored(parameter.Type!));
             }
         }
     }
@@ -36,15 +36,5 @@ public static class FunctionDeclarations
             ? functions
             : throw new DiagnosticException(twice.File, twice.Name.Span, $"the function `{twice.Name.Text}` is declared twice in `{module}`",
                 "Give each function of a module its own name.");
-    }
-
-    private static CkType Scalar(TypeResolver resolver, TypeRef written, string subject)
-    {
-        var type = resolver.ResolveStored(written);
-        return type.IsScalar
-            ? type
-            : throw new DiagnosticException(written.File, written.Span,
-                $"{subject} {type}, and a record or list parameter or result is not delivered yet",
-                "Pass and return integers and Bool so far.");
     }
 }
