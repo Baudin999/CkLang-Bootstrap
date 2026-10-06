@@ -1,7 +1,5 @@
 using System.Diagnostics;
 using CkLang.Compiler.Driver;
-using CkLang.Compiler.Foundation;
-using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser;
 
 namespace CkLang.CLI;
@@ -25,12 +23,12 @@ public static class Verbs
     public static IReadOnlyDictionary<string, Func<Options, int>> ByName { get; } =
         new Dictionary<string, Func<Options, int>>(StringComparer.Ordinal)
         {
-            [CheckVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => Check(path))).Max(),
-            [BuildVerb] = options => Failures.Guard(options, () => Build(options.Paths[0], options.Output)),
+            [CheckVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => Check(path, options.Stdlib))).Max(),
+            [BuildVerb] = options => Failures.Guard(options, () => Build(options.Paths[0], options.Stdlib, options.Output)),
             [RunVerb] = Run,
-            [OutcomeVerb] = options => options.Paths.Select(Outcome).Max(),
-            [MemoryVerb] = options => Failures.Guard(options, () => Memory(options.Paths[0], options.Paths.Skip(1).ToList())),
-            [RoundTripVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => RoundTrips(path))).Max(),
+            [OutcomeVerb] = options => options.Paths.Select(path => Outcome(path, options.Stdlib)).Max(),
+            [MemoryVerb] = options => Failures.Guard(options, () => Memory(options.Paths[0], options.Stdlib, options.Paths.Skip(1).ToList())),
+            [RoundTripVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => RoundTrips(path, options.Stdlib))).Max(),
         };
 
     private static string CrtSource => Path.Combine(AppContext.BaseDirectory, CrtFile);
@@ -41,17 +39,17 @@ public static class Verbs
         return UsageStatus;
     }
 
-    private static int Check(string directory)
+    private static int Check(string directory, string stdlib)
     {
-        var project = Project.LoadChecked(directory).Project;
+        var project = Project.LoadChecked(directory, stdlib).Project;
         Console.WriteLine($"ckc: {project.Directory} is clean");
         return 0;
     }
 
     /// <summary>Prints the layout of every record and local, or of each one named after the project directory.</summary>
-    private static int Memory(string directory, IReadOnlyList<string> subjects)
+    private static int Memory(string directory, string stdlib, IReadOnlyList<string> subjects)
     {
-        var project = Project.LoadChecked(directory);
+        var project = Project.LoadChecked(directory, stdlib);
         IReadOnlyList<string?> wanted = subjects.Count == 0 ? [null] : [.. subjects];
         foreach (var subject in wanted)
         {
@@ -70,9 +68,9 @@ public static class Verbs
         return 0;
     }
 
-    private static int Build(string directory, string? output)
+    private static int Build(string directory, string stdlib, string? output)
     {
-        Compilation.Build(directory, CrtSource, output ?? ProjectName(directory));
+        Compilation.Build(directory, stdlib, CrtSource, output ?? ProjectName(directory));
         return 0;
     }
 
@@ -83,7 +81,7 @@ public static class Verbs
         var built = TimeSpan.Zero;
         try
         {
-            return WithBinary(options.Paths[0], binary =>
+            return WithBinary(options.Paths[0], options.Stdlib, binary =>
             {
                 built = clock.Elapsed;
                 clock.Restart();
@@ -100,12 +98,12 @@ public static class Verbs
         }
     }
 
-    private static int Outcome(string directory)
+    private static int Outcome(string directory, string stdlib)
     {
         var name = ProjectName(directory);
         try
         {
-            Console.WriteLine($"{name}\truns: {WithBinary(directory, Toolchain.Execute)}");
+            Console.WriteLine($"{name}\truns: {WithBinary(directory, stdlib, Toolchain.Execute)}");
             return 0;
         }
         catch (Exception error) when (Failures.IsReported(error))
@@ -115,21 +113,21 @@ public static class Verbs
         }
     }
 
-    private static int RoundTrips(string path)
+    private static int RoundTrips(string path, string stdlib)
     {
-        var file = SourceParser.Parse(SourceText.Load(path), LexerRules.Core, OperatorTable.Core);
+        var file = Stdlib.Load(stdlib).Parse(path);
         var failure = RoundTrip.Verify(file);
         Console.WriteLine(failure ?? $"roundtrip: {path} is exact");
         return failure is null ? 0 : 1;
     }
 
-    private static int WithBinary(string directory, Func<string, int> use)
+    private static int WithBinary(string directory, string stdlib, Func<string, int> use)
     {
         var scratch = Directory.CreateTempSubdirectory(RunScratchPrefix).FullName;
         try
         {
             var binary = Path.Combine(scratch, ProjectName(directory));
-            Compilation.Build(directory, CrtSource, binary);
+            Compilation.Build(directory, stdlib, CrtSource, binary);
             return use(binary);
         }
         finally

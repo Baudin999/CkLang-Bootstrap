@@ -1,40 +1,53 @@
 using System.Globalization;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Lexer;
+using CkLang.Compiler.Parser;
 using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Checker;
 
-/// <summary>Turns a written type into a checked one: a built-in, `String&lt;N&gt;`, `List&lt;T, N&gt;` or a declared record.</summary>
-public sealed class TypeResolver(IReadOnlySet<string> records)
+/// <summary>
+/// Turns a written type into a checked one: a declared record, a scalar or an alias the stdlib declares, or
+/// `String&lt;N&gt;` and `List&lt;T, N&gt;` when the stdlib declares them. An alias is transparent: `Int` is the `i64`
+/// leaf, printed as `Int`.
+/// </summary>
+public sealed class TypeResolver(IReadOnlySet<string> records, Scalars scalars)
 {
-    private static readonly IReadOnlyDictionary<string, CkType> Scalars = new Dictionary<string, CkType>(StringComparer.Ordinal)
-    {
-        [IntegerType.IntName] = IntegerType.Int,
-        [IntegerType.I8Name] = IntegerType.I8,
-        [BoolType.BoolName] = BoolType.Bool,
-    };
+    private readonly HashSet<string> _expanding = new(StringComparer.Ordinal);
 
     public CkType Resolve(TypeRef type)
     {
         var name = type.Name.Text;
         var arguments = type.Arguments?.Arguments ?? [];
-        if (arguments.Count == 0 && records.Contains(name))
+        if (arguments.Count == 0 && Named(name) is { } named)
         {
-            return new RecordType(name);
+            return named;
         }
 
-        if (arguments.Count == 0 && Scalars.TryGetValue(name, out var scalar))
+        if (arguments.Count == 0 && scalars.Alias(name) is { } alias)
         {
-            return scalar;
+            return Expand(alias);
         }
 
-        if (name == StringType.StringName)
+        if (name == StringType.StringName && scalars.Newtype(name) is not null)
         {
             return ResolveString(type, arguments);
         }
 
-        return name == ListType.ListName ? ResolveList(type, arguments) : throw Unknown(type);
+        return name == ListType.ListName && scalars.Newtype(name) is not null ? ResolveList(type, arguments) : throw Unknown(type);
+    }
+
+    /// <summary>The type, or null when it names nothing this compiler loads, such as a float or `String&lt;n&gt;`.</summary>
+    public CkType? TryResolve(TypeRef type)
+    {
+        try
+        {
+            return Resolve(type);
+        }
+        catch (DiagnosticException)
+        {
+            return null;
+        }
     }
 
     /// <summary>A type a `let` or a record field stores, which must carry every list's capacity.</summary>
@@ -48,9 +61,43 @@ public sealed class TypeResolver(IReadOnlySet<string> records)
             : resolved;
     }
 
+    /// <summary>A type the stdlib must declare by name, such as `Int`, the type an integer literal takes.</summary>
+    public CkType Required(string name, StdlibUnit where)
+    {
+        if (Named(name) is { } named)
+        {
+            return named;
+        }
+
+        return scalars.Alias(name) is { } alias
+            ? Expand(alias)
+            : throw new DiagnosticException(where.File, where.Module.Span, ErrorCodes.UnknownType,
+                $"no stdlib unit declares the type `{name}`", $"Declare `{name}` in Floor.ckh or Types.ck.");
+    }
+
+    private CkType? Named(string name) => records.Contains(name) ? new RecordType(name) : scalars.Leaf(name);
+
+    private CkType Expand(AliasDecl alias)
+    {
+        if (!_expanding.Add(alias.Name.Text))
+        {
+            throw new DiagnosticException(alias.File, alias.Name.Span, $"the alias `{alias.Name.Text}` names itself",
+                "An alias names another type.");
+        }
+
+        try
+        {
+            var target = Resolve(alias.Target);
+            return target is IntegerType integer ? integer with { Name = alias.Name.Text } : target;
+        }
+        finally
+        {
+            _expanding.Remove(alias.Name.Text);
+        }
+    }
+
     private CkType ResolveString(TypeRef type, IReadOnlyList<TypeArgument> arguments) => arguments switch
     {
-        [] => new StringType(StringType.DefaultCapacity),
         [{ Size: { } size }] => new StringType(Capacity(type, size)),
         [..] => throw Unknown(type),
     };
@@ -70,5 +117,5 @@ public sealed class TypeResolver(IReadOnlySet<string> records)
 
     private static DiagnosticException Unknown(TypeRef type) =>
         new DiagnosticException(type.File, type.Span, ErrorCodes.UnknownType, $"the type `{type.File.Slice(type.Span)}` is not known here",
-            "This compiler knows Int, i8, Bool, String<N>, List<T, N> and the records you declare so far.");
+            "This compiler knows the integer leaves and Bool of Floor.ckh, the aliases of the stdlib, String<N>, List<T, N> and the records you declare so far.");
 }

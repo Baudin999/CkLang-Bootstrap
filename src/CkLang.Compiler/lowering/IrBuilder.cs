@@ -8,7 +8,7 @@ namespace CkLang.Compiler.Lowering;
 /// Builds one function's blocks: hands out slots and labels, and seals each block with its terminator. It records
 /// each slot's type, so layout can place the slots in the function's region.
 /// </summary>
-public sealed class IrBuilder
+public sealed class IrBuilder(CkType word)
 {
     private const string EntryLabel = "entry";
 
@@ -25,8 +25,14 @@ public sealed class IrBuilder
         return new IrSlot(_slots.Count - 1);
     }
 
+    /// <summary>The stdlib's `Int`, the type a word slot stores.</summary>
+    public CkType WordType { get; } = word;
+
     /// <summary>A word: a temporary Int that holds any scalar, extended to 64 bits.</summary>
-    public IrSlot NewWord() => NewSlot(IntegerType.Int, null);
+    public IrSlot NewWord() => NewSlot(WordType, null);
+
+    /// <summary>A computed scalar, which lies in a word whatever the expression's own type.</summary>
+    public LoweredValue Word(IrSlot word) => new(IrPlace.Of(word), WordType);
 
     public IrLabel NewLabel(string stem) => new($"{stem}_{_labels++}");
 

@@ -7,6 +7,6 @@ public static class Compilation
 {
     public static string EmitAssembly(CheckedProject project) => X86Emitter.Emit(project.Lower());
 
-    public static void Build(string directory, string crtSource, string output) =>
-        Toolchain.Link(EmitAssembly(Project.LoadChecked(directory)), crtSource, output);
+    public static void Build(string directory, string stdlib, string crtSource, string output) =>
+        Toolchain.Link(EmitAssembly(Project.LoadChecked(directory, stdlib)), crtSource, output);
 }

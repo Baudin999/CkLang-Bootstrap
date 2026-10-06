@@ -1,0 +1,77 @@
+using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Parser;
+using CkLang.Compiler.Parser.Ast;
+
+namespace CkLang.Compiler.Checker;
+
+/// <summary>
+/// Resolves an operator application the way Operators.ck spells it: `a + b` is `trait.add(a, b)`, the trait's impl
+/// is the one whose method takes the operand types, and that impl's body names one Floor leaf.
+/// </summary>
+public sealed class OperatorResolver(TraitRoster roster, TypeResolver stdlibTypes)
+{
+    /// <summary>An infix application has a left and a right operand.</summary>
+    private const int Operands = 2;
+
+    private const string ArgumentSeparator = ", ";
+
+    private const string LeafOnlyHelp =
+        "This compiler resolves an impl whose body is one Floor leaf over its parameters, as in `= Floor::iadd::<i64>(a, b)`.";
+
+    public ResolvedOperator Resolve(BinaryExpression binary, CkType left, CkType right)
+    {
+        var glyph = binary.Operator.Text;
+        var declaration = roster.Infix(glyph);
+        if (declaration.Trait is not { } trait || declaration.Method is not { } method)
+        {
+            throw new DiagnosticException(binary.File, binary.Operator.Span,
+                $"`{glyph}` has no trait in Operators.ck; its body is written out, and this compiler does not lower that body yet",
+                "Write the condition with an operator that goes through a trait.");
+        }
+
+        var found = roster.Impls
+            .Where(impl => impl.Name.Text == trait.Text)
+            .SelectMany(impl => impl.Methods
+                .Where(candidate => candidate.Name.Text == method.Text && Takes(candidate, left, right))
+                .Select(candidate => (Impl: impl, Method: candidate)))
+            .ToList();
+        if (found.Count == 0)
+        {
+            throw new DiagnosticException(binary.File, binary.Operator.Span,
+                $"`{glyph}` goes through `{trait.Text}`, and no impl of `{trait.Text}` takes {left} and {right}",
+                "Write operands of one type that the stdlib implements the trait for, converting one with `::` if needed.");
+        }
+
+        if (found.Count > 1)
+        {
+            var second = found[1].Impl;
+            throw new DiagnosticException(second.File, second.Name.Span, ErrorCodes.DuplicateImpl,
+                $"`{trait.Text}` is already implemented for {left} and {right}", "Keep one impl per operand pair.");
+        }
+
+        return Leaf(binary, found[0].Impl, found[0].Method, left);
+    }
+
+    private bool Takes(ImplMethod method, CkType left, CkType right) =>
+        method.Parameters.Count == Operands
+        && Equals(stdlibTypes.TryResolve(method.Parameters[0].Type), left)
+        && Equals(stdlibTypes.TryResolve(method.Parameters[^1].Type), right);
+
+    private ResolvedOperator Leaf(BinaryExpression binary, ImplDecl impl, ImplMethod method, CkType left)
+    {
+        var call = method.Leaf;
+        if (call is null
+            || !roster.IsLeaf(call.Leaf.Text)
+            || call.TypeArguments.Count != 1
+            || !call.Arguments.Select(argument => argument.Text).SequenceEqual(method.Parameters.Select(parameter => parameter.Name.Text)))
+        {
+            var arguments = string.Join(ArgumentSeparator, impl.Arguments.Select(argument => argument.File.Slice(argument.Span)));
+            throw new DiagnosticException(binary.File, binary.Operator.Span,
+                $"`{binary.Operator.Text}` resolves to `{impl.Name.Text}<{arguments}>::{method.Name.Text}`, whose body is not one Floor leaf",
+                LeafOnlyHelp);
+        }
+
+        var result = stdlibTypes.Resolve(method.Returns);
+        return new ResolvedOperator(call.Leaf.Text, stdlibTypes.Resolve(call.TypeArguments[0]), result == left ? left : result);
+    }
+}

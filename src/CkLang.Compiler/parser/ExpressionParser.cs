@@ -27,7 +27,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             var right = ParseBinary(precedence + 1);
             if (operators.TryInfix(cursor.Current, out var next) && next == precedence)
             {
-                throw new DiagnosticException(cursor.File, cursor.Current.Span, null,
+                throw new DiagnosticException(cursor.File, cursor.Current.Span, ErrorCodes.SamePrecedenceChain,
                     $"`{op.Text}` and `{cursor.Current.Text}` share a precedence, and operators do not associate",
                     "Group the chain with parentheses, as in `(a + b) + c`.");
             }

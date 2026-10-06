@@ -6,15 +6,15 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Lowering;
 
 /// <summary>Moves values between places and words: loads, stores, copies, and the run-time check of a narrowing.</summary>
-public sealed class Words(IrBuilder builder, Layouts layouts)
+public sealed class Words(IrBuilder builder, Layouts layouts, KnownValues known)
 {
     /// <summary>How a scalar of this type is stored; its width is the layout layer's answer.</summary>
-    public IrScalar Scalar(CkType type) => new(layouts.Of(type).Size, type is IntegerType);
+    public IrScalar Scalar(CkType type) => new(layouts.Of(type).Size, type is IntegerType { Signed: true });
 
     /// <summary>The value as a word. A word already is one; any other scalar is loaded.</summary>
     public IrSlot AsWord(LoweredValue value)
     {
-        if (value.Place.IsSlot && value.Stored == IntegerType.Int)
+        if (value.Place.IsSlot && value.Stored == builder.WordType)
         {
             return value.Place.Slot;
         }
@@ -42,7 +42,7 @@ public sealed class Words(IrBuilder builder, Layouts layouts)
     /// </summary>
     public LoweredValue Convert(Expression source, LoweredValue value, CkType from, CkType to)
     {
-        if (from is not IntegerType wide || to is not IntegerType narrow || source.Accept(KnownValues.Fold) is not null)
+        if (from is not IntegerType wide || to is not IntegerType narrow || source.Accept(known) is not null)
         {
             return value;
         }
@@ -53,7 +53,7 @@ public sealed class Words(IrBuilder builder, Layouts layouts)
         }
 
         var word = AsWord(value);
-        builder.Emit(new IrNarrow(word, narrow.Min, narrow.Max));
-        return LoweredValue.Word(word);
+        builder.Emit(IrNarrowing.To(word, narrow));
+        return builder.Word(word);
     }
 }

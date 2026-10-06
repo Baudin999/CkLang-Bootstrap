@@ -1,16 +1,24 @@
 namespace CkLang.Compiler.Checker;
 
-/// <summary>A signed integer type and the values it holds. Its width in memory is the layout layer's answer.</summary>
-public sealed record IntegerType(string Name, long Min, long Max) : CkType
+/// <summary>
+/// An integer type and the values it holds, built from a Floor leaf's `size` and `signed`. An alias is the same type
+/// under another name: two integer types are equal when their leaf is, and each prints the name it was written as.
+/// Its width in memory is the layout layer's answer.
+/// </summary>
+public sealed record IntegerType(string Name, string Leaf, int Bits, Int128 Min, Int128 Max) : CkType
 {
-    public const string IntName = "Int";
-    public const string I8Name = "i8";
+    public static IntegerType Of(string leaf, int bits, bool signed) =>
+        signed
+            ? new(leaf, leaf, bits, -(Int128.One << (bits - 1)), (Int128.One << (bits - 1)) - 1)
+            : new(leaf, leaf, bits, Int128.Zero, (Int128.One << bits) - 1);
 
-    public static IntegerType Int { get; } = new(IntName, long.MinValue, long.MaxValue);
-
-    public static IntegerType I8 { get; } = new(I8Name, sbyte.MinValue, sbyte.MaxValue);
+    public bool Signed => Min < 0;
 
     public bool Holds(Int128 value) => value >= Min && value <= Max;
+
+    public bool Equals(IntegerType? other) => other is not null && other.Leaf == Leaf;
+
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Leaf);
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitInteger(this);
 

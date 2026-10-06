@@ -34,8 +34,8 @@ public sealed class Project
 
     public FnDecl Entry { get; }
 
-    /// <summary>Loads and parses a project. Throws at the first error.</summary>
-    public static Project Load(string directory)
+    /// <summary>Loads and parses a project with the operators the stdlib declares. Throws at the first error.</summary>
+    public static Project Load(string directory, Stdlib stdlib)
     {
         if (!System.IO.Directory.Exists(directory))
         {
@@ -49,7 +49,7 @@ public sealed class Project
 
         var files = System.IO.Directory.GetFiles(directory, SourcePattern)
             .Order(StringComparer.Ordinal)
-            .Select(path => SourceParser.Parse(SourceText.Load(path), LexerRules.Core, OperatorTable.Core))
+            .Select(stdlib.Parse)
             .ToList();
         var entry = files
             .Where(file => file.Module.Name.Text == EntryModule)
@@ -60,11 +60,12 @@ public sealed class Project
         return new Project(directory, files, entry);
     }
 
-    /// <summary>Loads, parses, type-checks and lays out a project. Throws at the first error.</summary>
-    public static CheckedProject LoadChecked(string directory)
+    /// <summary>Loads, parses, type-checks and lays out a project against the stdlib in <paramref name="stdlibDirectory"/>.</summary>
+    public static CheckedProject LoadChecked(string directory, string stdlibDirectory)
     {
-        var project = Load(directory);
-        var program = TypeChecker.Check(project.Files);
+        var stdlib = Stdlib.Load(stdlibDirectory);
+        var project = Load(directory, stdlib);
+        var program = TypeChecker.Check(project.Files, stdlib.Units);
         return new CheckedProject(project, program, Layouts.Of(program));
     }
 }

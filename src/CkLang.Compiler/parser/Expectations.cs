@@ -13,6 +13,8 @@ public static class Expectations
     public const string Item = "`fn`, `const` or `record`";
     public const string IntegerBound = "an integer bound";
     public const string Expression = "an expression";
+    public const string Fixity = "`infix` or `prefix`";
+    public const string Glyph = "an operator glyph";
 
     /// <summary>What was found when the file ran out.</summary>
     public const string EndOfFile = "the end of the file";

@@ -56,9 +56,9 @@ public sealed class Slots(ExpressionTyper typer)
     }
 
     /// <summary>When the compiler knows the value, the target type must hold it.</summary>
-    public static void RequireHeld(Expression expression, IntegerType target)
+    public void RequireHeld(Expression expression, IntegerType target)
     {
-        if (expression.Accept(KnownValues.Fold) is { } value && !target.Holds(value))
+        if (expression.Accept(typer.Known) is { } value && !target.Holds(value))
         {
             throw new DiagnosticException(expression.File, expression.Span, ErrorCodes.KnownValueDoesNotFit,
                 $"the value {value} does not fit `{target}`, which holds {target.Min} to {target.Max}; a value known at compile time is refused, never truncated",

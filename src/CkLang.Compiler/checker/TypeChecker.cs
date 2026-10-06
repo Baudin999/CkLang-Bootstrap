@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Parser;
 using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Checker;
@@ -6,31 +7,44 @@ namespace CkLang.Compiler.Checker;
 /// <summary>Checks the declarations and statements of a parsed project. It stops at the first error.</summary>
 public sealed class TypeChecker : IStatementVisitor
 {
+    /// <summary>The type an integer literal takes, which Types.ck declares.</summary>
+    private const string IntName = "Int";
+
     private readonly Scopes<Binding> _scopes = new();
     private readonly List<CheckedLocal> _locals = [];
     private readonly TypeResolver _resolver;
     private readonly ExpressionTyper _types;
+    private readonly CkType _truth;
     private string _function = string.Empty;
 
-    private TypeChecker(RecordSet records, TypeResolver resolver)
+    private TypeChecker(RecordSet records, TypeResolver resolver, OperatorResolver operators, CkType integer, CkType truth)
     {
         _resolver = resolver;
-        _types = new ExpressionTyper(_scopes, records, resolver);
+        _truth = truth;
+        _types = new ExpressionTyper(_scopes, records, resolver, operators, integer);
     }
 
-    public static CheckedProgram Check(IEnumerable<SourceFile> files)
+    /// <summary>
+    /// Checks a program against the stdlib units: their leaves and aliases are its types, their impls its operators.
+    /// `Int` and `Bool`, the types every program needs, must be among them.
+    /// </summary>
+    public static CheckedProgram Check(IEnumerable<SourceFile> files, IReadOnlyList<StdlibUnit> stdlib)
     {
         var items = files.SelectMany(file => file.Items).ToList();
         var declarations = items.OfType<RecordDecl>().ToList();
-        var resolver = new TypeResolver(RecordDeclarations.Names(declarations));
+        var scalars = Scalars.Of(stdlib);
+        var resolver = new TypeResolver(RecordDeclarations.Names(declarations), scalars);
+        var stdlibTypes = new TypeResolver(new HashSet<string>(), scalars);
+        var operators = new OperatorResolver(TraitRoster.Of(stdlib, scalars), stdlibTypes);
         var records = new RecordSet([.. declarations.Select(declaration => RecordDeclarations.Resolve(declaration, resolver))]);
-        var checker = new TypeChecker(records, resolver);
+        var integer = stdlibTypes.Required(IntName, stdlib[^1]);
+        var checker = new TypeChecker(records, resolver, operators, integer, stdlibTypes.Required(BoolType.BoolName, stdlib[^1]));
         foreach (var item in items)
         {
             checker.CheckItem(item);
         }
 
-        return new CheckedProgram(records, checker._locals, checker._types.Types);
+        return new CheckedProgram(records, checker._locals, checker._types.Types, checker._types.Operators, integer);
     }
 
     public void VisitLet(LetStatement let)
@@ -71,7 +85,7 @@ public sealed class TypeChecker : IStatementVisitor
                 "Write the expression as a statement, or move it after the loop.");
         }
 
-        _types.Slots.Expect(loop.Condition, BoolType.Bool);
+        _types.Slots.Expect(loop.Condition, _truth);
         _scopes.Push();
         CheckStatements(loop.Body);
         _scopes.Pop();

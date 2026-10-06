@@ -18,7 +18,7 @@ public sealed class FunctionLowering : IStatementVisitor
     private const string WhileBody = "while_body";
     private const string WhileExit = "while_exit";
 
-    private readonly IrBuilder _builder = new();
+    private readonly IrBuilder _builder;
     private readonly Scopes<IrSlot> _scopes = new();
     private readonly CheckedProgram _program;
     private readonly ExpressionLowering _expressions;
@@ -26,7 +26,8 @@ public sealed class FunctionLowering : IStatementVisitor
     private FunctionLowering(CheckedProgram program, Layouts layouts)
     {
         _program = program;
-        _expressions = new ExpressionLowering(_builder, _scopes, program.Types, layouts);
+        _builder = new IrBuilder(program.Int);
+        _expressions = new ExpressionLowering(_builder, _scopes, program, layouts);
     }
 
     public static IrFunction Lower(string symbol, FnDecl fn, CheckedProgram program, Layouts layouts)

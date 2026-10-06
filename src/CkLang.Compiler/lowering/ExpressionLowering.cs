@@ -2,7 +2,6 @@ using CkLang.Compiler.Checker;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Ir;
 using CkLang.Compiler.Layout;
-using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Lowering;
@@ -17,17 +16,19 @@ public sealed class ExpressionLowering : IExpressionVisitor<LoweredValue>
     private readonly IrBuilder _builder;
     private readonly Scopes<IrSlot> _scopes;
     private readonly ExpressionTypes _types;
+    private readonly OperatorLeaves _operators;
     private readonly Layouts _layouts;
     private readonly Words _words;
     private readonly LiteralWriter _literals;
 
-    public ExpressionLowering(IrBuilder builder, Scopes<IrSlot> scopes, ExpressionTypes types, Layouts layouts)
+    public ExpressionLowering(IrBuilder builder, Scopes<IrSlot> scopes, CheckedProgram program, Layouts layouts)
     {
         _builder = builder;
         _scopes = scopes;
-        _types = types;
+        _types = program.Types;
+        _operators = program.Operators;
         _layouts = layouts;
-        _words = new Words(builder, layouts);
+        _words = new Words(builder, layouts, program.Known);
         _literals = new LiteralWriter(this, builder, _words, layouts);
     }
 
@@ -55,7 +56,7 @@ public sealed class ExpressionLowering : IExpressionVisitor<LoweredValue>
             : throw new InvalidOperationException($"the checker let through the unbound name `{name.Name.Text}`");
 
     public LoweredValue VisitInteger(IntegerExpression literal) =>
-        LoweredValue.Word(_builder.Constant(IntegerLiterals.Read(literal.Literal)));
+        _builder.Word(_builder.Constant(IntegerLiterals.Read(literal.Literal)));
 
     public LoweredValue VisitString(StringExpression literal) => Temporary(literal);
 
@@ -78,26 +79,12 @@ public sealed class ExpressionLowering : IExpressionVisitor<LoweredValue>
     public LoweredValue VisitIndex(IndexExpression index) =>
         Element(index, (at, length, kind) => new IrCheckRead(at, length, kind));
 
-    /// <summary>`+` raises when its sum leaves the operands' type, `&lt;` answers 1 or 0.</summary>
+    /// <summary>The operands lower left before right, then the leaf the checker resolved lowers over their words.</summary>
     public LoweredValue VisitBinary(BinaryExpression binary)
     {
         var left = _words.AsWord(Lower(binary.Left));
         var right = _words.AsWord(Lower(binary.Right));
-        var target = _builder.NewWord();
-        if (binary.Operator.Text != Syntax.Plus)
-        {
-            _builder.Emit(new IrLess(target, left, right));
-            return LoweredValue.Word(target);
-        }
-
-        _builder.Emit(new IrAdd(target, left, right));
-        var sum = (IntegerType)TypeOf(binary);
-        if (sum != IntegerType.Int)
-        {
-            _builder.Emit(new IrNarrow(target, sum.Min, sum.Max));
-        }
-
-        return LoweredValue.Word(target);
+        return _builder.Word(LeafLowering.Lower(_builder, binary, _operators.Of(binary), left, right));
     }
 
     /// <summary>A literal read as a value is written into a temporary of the type its slot gave it.</summary>

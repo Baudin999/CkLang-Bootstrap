@@ -1,8 +1,9 @@
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// A type the checker knows. Integers and Bool are built in until the stdlib is read: `Int` is the 64-bit signed
-/// integer that Types.ck aliases to `i64`. A type carries no size or offset; the layout layer alone knows those.
+/// A type the checker knows. The integers and Bool come from the stdlib's Floor leaves and aliases; String and List
+/// are named by the stdlib and stored the way the layout layer says. A type carries no size or offset; the layout
+/// layer alone knows those.
 /// </summary>
 public abstract record CkType
 {

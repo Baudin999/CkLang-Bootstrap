@@ -1,25 +1,29 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Parser;
 
 /// <summary>
-/// Infix operators and their precedence, higher binding tighter. The numbers are those Operators.ck declares in the
-/// stdlib oracle. Later the table is read from those declarations; this slice holds the two rows it needs.
-/// There is no associativity: two operators of one precedence in a row do not parse.
+/// The infix operators and their precedence, higher binding tighter, as Operators.ck in the stdlib declares them.
+/// The compiler holds no table of its own. There is no associativity: two operators of one precedence in a row do
+/// not parse.
 /// </summary>
 public sealed class OperatorTable(IReadOnlyDictionary<string, int> infix)
 {
-    /// <summary>`+` and `-` in Operators.ck.</summary>
-    public const int Additive = 9;
-
-    /// <summary>`&lt;`, `&lt;=`, `&gt;` and `&gt;=` in Operators.ck.</summary>
-    public const int Comparison = 6;
-
-    public static OperatorTable Core { get; } = new(new Dictionary<string, int>(StringComparer.Ordinal)
+    public static OperatorTable Of(IEnumerable<OperatorDecl> declarations)
     {
-        [Syntax.Plus] = Additive,
-        [Syntax.Less] = Comparison,
-    });
+        var infix = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var declaration in declarations.Where(declaration => declaration.Infix))
+        {
+            if (!infix.TryAdd(declaration.Glyph, declaration.Precedence))
+            {
+                throw new DiagnosticException(declaration.File, declaration.Name.Span, null,
+                    $"the infix operator `{declaration.Glyph}` is declared twice", "Declare each operator once.");
+            }
+        }
+
+        return new OperatorTable(infix);
+    }
 
     public bool TryInfix(Token token, out int precedence)
     {

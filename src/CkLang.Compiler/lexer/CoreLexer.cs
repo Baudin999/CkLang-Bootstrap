@@ -62,10 +62,15 @@ public sealed class CoreLexer(SourceText source, LexerRules rules)
             return TokenKind.String;
         }
 
-        var glyph = rules.Punctuation.FirstOrDefault(p => string.CompareOrdinal(_text, _at, p, 0, p.Length) == 0)
-            ?? throw new DiagnosticException(source, new TextSpan(_at, _at + 1), null,
-                $"the character `{c}` starts no token", "Remove it, or check for a typo.");
-        _at += glyph.Length;
+        var glyph = rules.Punctuation.FirstOrDefault(p => string.CompareOrdinal(_text, _at, p, 0, p.Length) == 0);
+        if (glyph is null && !rules.Skims)
+        {
+            throw new DiagnosticException(source, new TextSpan(_at, _at + 1), null,
+                $"the character `{c}` starts no token",
+                "Remove it, or check for a typo. An operator symbol exists only when the stdlib's Operators.ck declares it.");
+        }
+
+        _at += glyph?.Length ?? 1;
         return TokenKind.Punctuation;
     }
 

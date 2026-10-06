@@ -1,5 +1,4 @@
 using CkLang.Compiler.Foundation;
-using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Checker;
@@ -10,25 +9,37 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
     private readonly Scopes<Binding> _scopes;
     private readonly RecordSet _records;
     private readonly TypeResolver _types;
+    private readonly OperatorResolver _operators;
 
-    public ExpressionTyper(Scopes<Binding> scopes, RecordSet records, TypeResolver types)
+    public ExpressionTyper(Scopes<Binding> scopes, RecordSet records, TypeResolver types, OperatorResolver operators, CkType integer)
     {
         _scopes = scopes;
         _records = records;
         _types = types;
+        _operators = operators;
+        Int = integer;
+        Known = new KnownValues(Operators);
         Slots = new Slots(this);
     }
 
     public Slots Slots { get; }
 
+    /// <summary>The stdlib's `Int`, the type an integer literal takes.</summary>
+    public CkType Int { get; }
+
     /// <summary>The type of every expression this typer read, and of every literal a slot fitted.</summary>
     public ExpressionTypes Types { get; } = new();
+
+    /// <summary>The Floor leaf every operator application this typer read reached.</summary>
+    public OperatorLeaves Operators { get; } = new();
+
+    public KnownValues Known { get; }
 
     public CkType VisitName(NameExpression name) => Types.Note(name, Binding.Find(_scopes, name).Type);
 
     public CkType VisitInteger(IntegerExpression literal) =>
         IntegerLiterals.TryRead(literal.Literal, out _)
-            ? Types.Note(literal, IntegerType.Int)
+            ? Types.Note(literal, Int)
             : throw new DiagnosticException(literal.File, literal.Span,
                 $"`{literal.Literal.Text}` does not fit in an Int",
                 "An Int holds values from -9223372036854775808 to 9223372036854775807.");
@@ -41,19 +52,21 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
         throw new DiagnosticException(list.File, list.Span, "a list literal needs a declared list type",
             "Bind it with a type, as in `let xs: List<Int, 4> = [1, 2];`.");
 
+    /// <summary>
+    /// The operands are typed first, left before right, then the operator resolves through its trait to a Floor
+    /// leaf. A sum the compiler knows must fit the type it answers.
+    /// </summary>
     public CkType VisitBinary(BinaryExpression binary)
     {
-        var left = binary.Left.Accept(this) as IntegerType
-            ?? throw new DiagnosticException(binary.Left.File, binary.Left.Span,
-                $"`{binary.Operator.Text}` takes integers", "Write an integer operand.");
-        Slots.Expect(binary.Right, left);
-        if (binary.Operator.Text == Syntax.Less)
+        var left = binary.Left.Accept(this);
+        var right = binary.Right.Accept(this);
+        var resolved = Operators.Note(binary, _operators.Resolve(binary, left, right));
+        if (resolved.Result is IntegerType integer)
         {
-            return Types.Note(binary, BoolType.Bool);
+            Slots.RequireHeld(binary, integer);
         }
 
-        Slots.RequireHeld(binary, left);
-        return Types.Note(binary, left);
+        return Types.Note(binary, resolved.Result);
     }
 
     public CkType VisitParen(ParenExpression paren) => Types.Note(paren, paren.Inner.Accept(this));
@@ -80,9 +93,9 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
         var list = index.Target.Accept(this) as ListType
             ?? throw new DiagnosticException(index.Target.File, index.Target.Span,
                 "only a List is read by `[index]` so far", "Index a value of type List<T, N>.");
-        Slots.Expect(index.Index, IntegerType.Int);
+        Slots.Expect(index.Index, Int);
         var capacity = list.Capacity ?? throw new InvalidOperationException("the checker stored a list without its capacity");
-        if (index.Index.Accept(KnownValues.Fold) is { } known && (known < 0 || known >= capacity))
+        if (index.Index.Accept(Known) is { } known && (known < 0 || known >= capacity))
         {
             throw new DiagnosticException(index.Index.File, index.Index.Span, ErrorCodes.IndexOutsideBound,
                 $"index {known} is outside the declared size bound {capacity}",

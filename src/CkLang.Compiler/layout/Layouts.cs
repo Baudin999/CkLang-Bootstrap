@@ -9,17 +9,8 @@ namespace CkLang.Compiler.Layout;
 /// </summary>
 public sealed class Layouts : ICkTypeVisitor<TypeLayout>
 {
-    /// <summary>Bytes of `Int`, which is `i64`.</summary>
-    private const int WordBytes = 8;
-
-    /// <summary>Bytes of `i8`, of `Bool`, and of one byte of a string.</summary>
+    /// <summary>Bytes of one byte of a string.</summary>
     private const int ByteBytes = 1;
-
-    private static readonly IReadOnlyDictionary<string, int> IntegerBytes = new Dictionary<string, int>(StringComparer.Ordinal)
-    {
-        [IntegerType.IntName] = WordBytes,
-        [IntegerType.I8Name] = ByteBytes,
-    };
 
     private readonly RecordSet _records;
     private readonly Dictionary<CkType, TypeLayout> _known = [];
@@ -70,9 +61,10 @@ public sealed class Layouts : ICkTypeVisitor<TypeLayout>
         return layout;
     }
 
-    public TypeLayout VisitInteger(IntegerType integer) => new(IntegerBytes[integer.Name], IntegerBytes[integer.Name]);
+    /// <summary>A scalar takes the bytes that hold the bits its Floor leaf declares, aligned to its own size.</summary>
+    public TypeLayout VisitInteger(IntegerType integer) => LayoutRules.Scalar(integer.Bits);
 
-    public TypeLayout VisitBool(BoolType truth) => new(ByteBytes, ByteBytes);
+    public TypeLayout VisitBool(BoolType truth) => LayoutRules.Scalar(truth.Bits);
 
     public TypeLayout VisitString(StringType text) => LayoutRules.Bounded(new TypeLayout(ByteBytes, ByteBytes), text.Capacity);
 

@@ -6,6 +6,15 @@ public static class ErrorCodes
     /// <summary>docs/05-control.md: a `while` without its `&lt;N&gt;` bound.</summary>
     public const string UnboundedWhile = "E0123";
 
+    /// <summary>docs/06-operators.md: two operators of one precedence in a row, which do not associate.</summary>
+    public const string SamePrecedenceChain = "E0146";
+
+    /// <summary>docs/07-traits.md: a second impl for a key another impl already holds.</summary>
+    public const string DuplicateImpl = "E0709";
+
+    /// <summary>docs/07-traits.md: a `composes` clause naming a trait no unit declares.</summary>
+    public const string UnknownComposedTrait = "E0753";
+
     /// <summary>docs/03-types.md: a type that names nothing.</summary>
     public const string UnknownType = "E0301";
 
