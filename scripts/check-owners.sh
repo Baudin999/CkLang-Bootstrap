@@ -108,6 +108,12 @@ own '\bnew\s+FnSignature\b' 'parser/DeclarationParser.cs' \
 own '\bnew\s+\w+Expression\s*\(|\b\w+Expression\??\s+\w+\s*\([^)]*\)\s*=>\s*new\s*\(' 'parser/ExpressionParser.cs' \
     "building an expression node, which ExpressionParser alone does"
 
+# `a::b` was once one node that the checker split into a path or a coercion by
+# name resolution, and a second reader of `::` sat in TypeParser. The parser
+# decides by syntax alone: `::<` is a coercion and `a::b` a path.
+own '\bPathSeparator\b|\bnew\s+PathSegment\b' 'lexer/ parser/ExpressionParser.cs' \
+    "reading \`::\` as a path or a coercion, which ExpressionParser alone does"
+
 # The comma loop was written out at eight places. TokenCursor.Separated is the
 # one reader of a comma-separated list.
 own '\.Comma\s+is\s+not\s+null|\.Comma\s*!=\s*null|\bComma\s*\)\s*(is\s+not\s+null|!=\s*null)|\bwhile\s*\(.*\bComma\b' \
