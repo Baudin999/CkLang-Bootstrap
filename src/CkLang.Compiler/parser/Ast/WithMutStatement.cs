@@ -3,16 +3,16 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Parser.Ast;
 
-/// <summary>`target with mut value;` writes value into target in place.</summary>
+/// <summary>`place with mut value;` writes value in place. The place is a name, a field or a list slot.</summary>
 public sealed class WithMutStatement(
     SourceText file,
-    NameExpression target,
+    Expression target,
     Token with,
     Token mut,
     Expression value,
     Token semicolon) : Statement(file)
 {
-    public NameExpression Target { get; } = target;
+    public Expression Target { get; } = target;
 
     public Token With { get; } = with;
 

@@ -11,82 +11,93 @@ namespace CkLang.Compiler.Parser;
 /// </summary>
 public sealed class SourceParser
 {
-    private const string PlacementHelp = "The parser stops at the first token it cannot place.";
+    private readonly TokenCursor _cursor;
+    private readonly TypeParser _types;
+    private readonly ExpressionParser _expressions;
 
-    private readonly SourceText _file;
-    private readonly IReadOnlyList<Token> _tokens;
-    private readonly OperatorTable _operators;
-    private int _at;
-
-    private SourceParser(SourceText file, IReadOnlyList<Token> tokens, OperatorTable operators)
+    private SourceParser(TokenCursor cursor, OperatorTable operators)
     {
-        _file = file;
-        _tokens = tokens;
-        _operators = operators;
+        _cursor = cursor;
+        _types = new TypeParser(cursor);
+        _expressions = new ExpressionParser(cursor, _types, operators);
     }
 
-    private Token Current => _tokens[_at];
+    private SourceText File => _cursor.File;
 
     public static SourceFile Parse(SourceText file, LexerRules rules, OperatorTable operators) =>
-        new SourceParser(file, CoreLexer.Lex(file, rules), operators).ParseFile();
+        new SourceParser(new TokenCursor(file, CoreLexer.Lex(file, rules)), operators).ParseFile();
 
     private SourceFile ParseFile()
     {
-        var module = new ModuleDecl(_file, ExpectWord(Mod), ExpectName(Expectations.ModuleName));
+        var module = new ModuleDecl(File, _cursor.ExpectWord(Mod), _cursor.ExpectName(Expectations.ModuleName));
         var items = new List<Item>();
-        while (Current.Kind != TokenKind.EndOfFile)
+        while (_cursor.Current.Kind != TokenKind.EndOfFile)
         {
             items.Add(ParseItem());
         }
 
-        return new SourceFile(_file, module, items, Current);
+        return new SourceFile(File, module, items, _cursor.Current);
     }
 
     private Item ParseItem()
     {
-        if (Current.Is(Fn))
+        if (_cursor.Current.Is(Fn))
         {
-            return new FnDecl(_file, Take(), ExpectName(Expectations.FunctionName), Expect(OpenParen),
-                Expect(CloseParen), Expect(Arrow), ParseType(), ParseBlock());
+            return new FnDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.FunctionName),
+                _cursor.Expect(OpenParen), _cursor.Expect(CloseParen), _cursor.Expect(Arrow), _types.ParseType(),
+                ParseBlock());
         }
 
-        if (Current.Is(Const))
+        if (_cursor.Current.Is(Const))
         {
-            return new ConstDecl(_file, Take(), ExpectName(Expectations.ConstantName), Expect(Colon), ParseType(),
-                Expect(EqualsSign), ParseExpression(), Expect(Semicolon));
+            return new ConstDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.ConstantName),
+                _cursor.Expect(Colon), _types.ParseType(), _cursor.Expect(EqualsSign), _expressions.Parse(),
+                _cursor.Expect(Semicolon));
         }
 
-        throw Unexpected(Expectations.Item);
+        return _cursor.Current.Is(Record) ? ParseRecord() : throw _cursor.Unexpected(Expectations.Item);
     }
 
-    private TypeRef ParseType()
+    private RecordDecl ParseRecord()
     {
-        var name = ExpectName(Expectations.TypeName);
-        var argument = Current.Is(Less) ? new TypeArgument(_file, Take(), ParseType(), Expect(Greater)) : null;
-        return new TypeRef(_file, name, argument);
+        var keyword = _cursor.Take();
+        var name = _cursor.ExpectName(Expectations.RecordName);
+        var open = _cursor.Expect(OpenBrace);
+        var fields = new List<FieldDecl>();
+        FieldDecl field;
+        do
+        {
+            field = new FieldDecl(File, _cursor.ExpectName(Expectations.FieldName), _cursor.Expect(Colon),
+                _types.ParseType(), _cursor.TakeIf(Comma));
+            fields.Add(field);
+        }
+        while (field.Comma is not null);
+
+        return new RecordDecl(File, keyword, name, open, fields, _cursor.Expect(CloseBrace));
     }
 
     private Block ParseBlock()
     {
-        var open = Expect(OpenBrace);
+        var open = _cursor.Expect(OpenBrace);
         var statements = new List<Statement>();
         Expression? tail = null;
-        while (!Current.Is(CloseBrace) && tail is null)
+        while (!_cursor.Current.Is(CloseBrace) && tail is null)
         {
-            if (Current.Is(Let))
+            if (_cursor.Current.Is(Let))
             {
                 statements.Add(ParseLet());
             }
-            else if (Current.Is(While))
+            else if (_cursor.Current.Is(While))
             {
                 statements.Add(ParseWhile());
             }
             else
             {
-                var expression = ParseExpression();
-                if (Current.Is(With))
+                var expression = _expressions.Parse();
+                if (_cursor.Current.Is(With))
                 {
-                    statements.Add(ParseWithMut(expression));
+                    statements.Add(new WithMutStatement(File, expression, _cursor.Take(), _cursor.ExpectWord(Mut),
+                        _expressions.Parse(), _cursor.Expect(Semicolon)));
                 }
                 else
                 {
@@ -95,96 +106,32 @@ public sealed class SourceParser
             }
         }
 
-        return new Block(_file, open, statements, tail, Expect(CloseBrace));
+        return new Block(File, open, statements, tail, _cursor.Expect(CloseBrace));
     }
 
     private LetStatement ParseLet()
     {
-        var let = Take();
-        var mut = Current.Is(Mut) ? Take() : null;
-        return new LetStatement(_file, let, mut, ExpectName(Expectations.BindingName), Expect(Colon), ParseType(),
-            Expect(EqualsSign), ParseExpression(), Expect(Semicolon));
+        var let = _cursor.Take();
+        var mut = _cursor.Current.Is(Mut) ? _cursor.Take() : null;
+        return new LetStatement(File, let, mut, _cursor.ExpectName(Expectations.BindingName), _cursor.Expect(Colon),
+            _types.ParseType(), _cursor.Expect(EqualsSign), _expressions.Parse(), _cursor.Expect(Semicolon));
     }
 
     private WhileStatement ParseWhile()
     {
-        var keyword = Take();
-        if (!Current.Is(Less))
+        var keyword = _cursor.Take();
+        if (!_cursor.Current.Is(Less))
         {
-            throw new DiagnosticException(_file, keyword.Span, ErrorCodes.UnboundedWhile,
+            throw new DiagnosticException(File, keyword.Span, ErrorCodes.UnboundedWhile,
                 "a `while` loop must declare its iteration bound: `while<N>` — there is no unbounded loop; indefinite work is a scheduled actor",
                 "Write the most iterations this loop may take, as in `while<16> n < 10 { ... }`.");
         }
 
-        var open = Take();
-        var bound = Current.Kind == TokenKind.Integer ? Take() : throw Unexpected(Expectations.IntegerBound);
-        return new WhileStatement(_file, keyword, open, bound, Expect(Greater), ParseExpression(), ParseBlock());
+        var open = _cursor.Take();
+        var bound = _cursor.Current.Kind == TokenKind.Integer
+            ? _cursor.Take()
+            : throw _cursor.Unexpected(Expectations.IntegerBound);
+        return new WhileStatement(File, keyword, open, bound, _cursor.Expect(Greater), _expressions.Parse(),
+            ParseBlock());
     }
-
-    private WithMutStatement ParseWithMut(Expression target) =>
-        target is NameExpression name
-            ? new WithMutStatement(_file, name, Take(), ExpectWord(Mut), ParseExpression(), Expect(Semicolon))
-            : throw new DiagnosticException(target.File, target.Span, "`with mut` writes into a name",
-                "Write `name with mut value;`, where name is a `let mut` binding.");
-
-    private Expression ParseExpression() => ParseBinary(0);
-
-    private Expression ParseBinary(int minimum)
-    {
-        var left = ParsePrimary();
-        while (_operators.TryInfix(Current, out var precedence) && precedence >= minimum)
-        {
-            var op = Take();
-            var right = ParseBinary(precedence + 1);
-            if (_operators.TryInfix(Current, out var next) && next == precedence)
-            {
-                throw new DiagnosticException(_file, Current.Span, null,
-                    $"`{op.Text}` and `{Current.Text}` share a precedence, and operators do not associate",
-                    "Group the chain with parentheses, as in `(a + b) + c`.");
-            }
-
-            left = new BinaryExpression(_file, left, op, right);
-        }
-
-        return left;
-    }
-
-    private Expression ParsePrimary()
-    {
-        if (Current.Kind == TokenKind.Integer)
-        {
-            return new IntegerExpression(_file, Take());
-        }
-
-        if (Current.Kind == TokenKind.String)
-        {
-            return new StringExpression(_file, Take());
-        }
-
-        if (IsName(Current))
-        {
-            return new NameExpression(_file, Take());
-        }
-
-        return Current.Is(OpenBracket)
-            ? new ListExpression(_file, Take(), Expect(CloseBracket))
-            : throw Unexpected(Expectations.Expression);
-    }
-
-    private static bool IsName(Token token) => token.Kind == TokenKind.Identifier && !Keywords.Contains(token.Text);
-
-    private Token Take() => _tokens[_at++];
-
-    private Token Expect(string glyph) =>
-        Current.Kind == TokenKind.Punctuation && Current.Text == glyph ? Take() : throw Unexpected($"`{glyph}`");
-
-    private Token ExpectWord(string word) =>
-        Current.Kind == TokenKind.Identifier && Current.Text == word ? Take() : throw Unexpected($"`{word}`");
-
-    private Token ExpectName(string what) => IsName(Current) ? Take() : throw Unexpected(what);
-
-    private DiagnosticException Unexpected(string expected) =>
-        new(_file, Current.Span, null,
-            $"expected {expected}, found {(Current.Kind == TokenKind.EndOfFile ? Expectations.EndOfFile : $"`{Current.Text}`")}",
-            PlacementHelp);
 }

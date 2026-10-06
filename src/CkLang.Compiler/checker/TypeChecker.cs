@@ -7,40 +7,52 @@ namespace CkLang.Compiler.Checker;
 public sealed class TypeChecker : IStatementVisitor
 {
     private readonly Scopes<Binding> _scopes = new();
+    private readonly List<CheckedLocal> _locals = [];
+    private readonly TypeResolver _resolver;
     private readonly ExpressionTyper _types;
+    private string _function = string.Empty;
 
-    private TypeChecker()
+    private TypeChecker(RecordSet records, TypeResolver resolver)
     {
-        _types = new ExpressionTyper(_scopes);
+        _resolver = resolver;
+        _types = new ExpressionTyper(_scopes, records, resolver);
     }
 
-    public static void Check(IEnumerable<SourceFile> files)
+    public static CheckedProgram Check(IEnumerable<SourceFile> files)
     {
-        var checker = new TypeChecker();
-        foreach (var item in files.SelectMany(file => file.Items))
+        var items = files.SelectMany(file => file.Items).ToList();
+        var declarations = items.OfType<RecordDecl>().ToList();
+        var resolver = new TypeResolver(RecordDeclarations.Names(declarations));
+        var records = new RecordSet([.. declarations.Select(declaration => RecordDeclarations.Resolve(declaration, resolver))]);
+        var checker = new TypeChecker(records, resolver);
+        foreach (var item in items)
         {
             checker.CheckItem(item);
         }
+
+        return new CheckedProgram(records, checker._locals);
     }
 
     public void VisitLet(LetStatement let)
     {
-        var type = Resolve(let.Type);
-        _types.Expect(let.Value, type);
+        var type = _resolver.ResolveStored(let.Type);
+        _types.Slots.Coerce(let.Value, type);
         _scopes.Bind(let.Name.Text, new Binding(type, let.Mut is not null));
+        _locals.Add(new CheckedLocal(_function, let.Name, type));
     }
 
     public void VisitWithMut(WithMutStatement write)
     {
-        var binding = Binding.Find(_scopes, write.Target);
+        var root = Places.Root(write.Target);
+        var binding = Binding.Find(_scopes, root);
         if (!binding.Mutable)
         {
-            throw new DiagnosticException(write.Target.File, write.Target.Span,
-                $"`{write.Target.Name.Text}` is not declared `mut`, so `with mut` cannot write it",
-                $"Declare it as `let mut {write.Target.Name.Text}: {binding.Type} = ...;`.");
+            throw new DiagnosticException(root.File, root.Span,
+                $"`{root.Name.Text}` is not declared `mut`, so `with mut` cannot write it",
+                $"Declare it as `let mut {root.Name.Text}: {binding.Type} = ...;`.");
         }
 
-        _types.Expect(write.Value, binding.Type);
+        _types.Slots.Expect(write.Value, write.Target.Accept(_types));
     }
 
     public void VisitWhile(WhileStatement loop)
@@ -59,7 +71,7 @@ public sealed class TypeChecker : IStatementVisitor
                 "Write the expression as a statement, or move it after the loop.");
         }
 
-        _types.Expect(loop.Condition, CkType.Bool);
+        _types.Slots.Expect(loop.Condition, BoolType.Bool);
         _scopes.Push();
         CheckStatements(loop.Body);
         _scopes.Pop();
@@ -69,7 +81,7 @@ public sealed class TypeChecker : IStatementVisitor
     {
         if (item is ConstDecl constant)
         {
-            _types.Expect(constant.Value, Resolve(constant.Type));
+            _types.Slots.Expect(constant.Value, _resolver.Resolve(constant.Type));
         }
         else if (item is FnDecl fn)
         {
@@ -79,13 +91,14 @@ public sealed class TypeChecker : IStatementVisitor
 
     private void CheckFn(FnDecl fn)
     {
-        var returns = Resolve(fn.ReturnType);
+        var returns = _resolver.ResolveStored(fn.ReturnType);
         var tail = fn.Body.Tail ?? throw new DiagnosticException(fn.Body.File, fn.Body.Span,
             $"`{fn.Name.Text}` returns {returns}, but its body ends without a value",
             "End the body with an expression of the return type, without a `;`.");
+        _function = fn.Name.Text;
         _scopes.Push();
         CheckStatements(fn.Body);
-        _types.Expect(tail, returns);
+        _types.Slots.Expect(tail, returns);
         _scopes.Pop();
     }
 
@@ -95,22 +108,5 @@ public sealed class TypeChecker : IStatementVisitor
         {
             statement.Accept(this);
         }
-    }
-
-    private static CkType Resolve(TypeRef type)
-    {
-        if (type.Argument is null && CkType.Scalars.TryGetValue(type.Name.Text, out var scalar))
-        {
-            return scalar;
-        }
-
-        if (type.Argument is not null && type.Name.Text == CkType.ListName)
-        {
-            return CkType.ListOf(Resolve(type.Argument.Type));
-        }
-
-        throw new DiagnosticException(type.File, type.Span,
-            $"the type `{type.File.Slice(type.Span)}` is not known here",
-            "This compiler knows Int, Bool, String and List<T> so far.");
     }
 }

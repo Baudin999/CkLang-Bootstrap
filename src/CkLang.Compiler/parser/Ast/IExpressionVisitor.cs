@@ -12,4 +12,14 @@ public interface IExpressionVisitor<out T>
     T VisitList(ListExpression list);
 
     T VisitBinary(BinaryExpression binary);
+
+    T VisitParen(ParenExpression paren);
+
+    T VisitCoerce(CoerceExpression coerce);
+
+    T VisitRecord(RecordExpression record);
+
+    T VisitField(FieldExpression field);
+
+    T VisitIndex(IndexExpression index);
 }

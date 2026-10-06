@@ -31,12 +31,24 @@ public sealed class ExpressionLowering : IExpressionVisitor<IrSlot>
     public IrSlot VisitInteger(IntegerExpression literal) => _builder.Constant(IntegerLiterals.Read(literal.Literal));
 
     public IrSlot VisitString(StringExpression literal) =>
-        throw new DiagnosticException(literal.File, literal.Span,
-            "a String value does not lower to native code yet", LowersSoFar);
+        throw new DiagnosticException(literal.File, literal.Span, "a String value does not lower to native code yet", LowersSoFar);
 
     public IrSlot VisitList(ListExpression list) =>
-        throw new DiagnosticException(list.File, list.Span,
-            "a List value does not lower to native code yet", LowersSoFar);
+        throw new DiagnosticException(list.File, list.Span, "a List value does not lower to native code yet", LowersSoFar);
+
+    public IrSlot VisitParen(ParenExpression paren) => paren.Inner.Accept(this);
+
+    public IrSlot VisitCoerce(CoerceExpression coerce) =>
+        throw new DiagnosticException(coerce.File, coerce.Span, "a `::` coercion does not lower to native code yet", LowersSoFar);
+
+    public IrSlot VisitRecord(RecordExpression record) =>
+        throw new DiagnosticException(record.File, record.Span, "a record value does not lower to native code yet", LowersSoFar);
+
+    public IrSlot VisitField(FieldExpression field) =>
+        throw new DiagnosticException(field.File, field.Span, "a field read does not lower to native code yet", LowersSoFar);
+
+    public IrSlot VisitIndex(IndexExpression index) =>
+        throw new DiagnosticException(index.File, index.Span, "a list index does not lower to native code yet", LowersSoFar);
 
     public IrSlot VisitBinary(BinaryExpression binary)
     {

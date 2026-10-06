@@ -13,5 +13,5 @@ public static class Compilation
     }
 
     public static void Build(string directory, string crtSource, string output) =>
-        Toolchain.Link(EmitAssembly(Project.LoadChecked(directory)), crtSource, output);
+        Toolchain.Link(EmitAssembly(Project.LoadChecked(directory).Project), crtSource, output);
 }

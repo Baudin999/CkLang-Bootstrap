@@ -10,6 +10,7 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
           ckc build <dir>          compile and link a native binary, written to -o or the project's name
           ckc run <dir>            build, run, and exit with the program's status
           ckc outcome <dir>...     one row per project: `<name>\truns: <status>`
+          ckc memory <dir> [name]  the memory layout of every record and local, or of the ones named
           ckc roundtrip <file>...  parse each file and check the tree prints back to its exact bytes
 
           --verbose                explain errors with the source line and help, instead of one line each

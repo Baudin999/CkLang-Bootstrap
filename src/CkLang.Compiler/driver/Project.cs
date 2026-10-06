@@ -1,5 +1,6 @@
 using CkLang.Compiler.Checker;
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Layout;
 using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser;
 using CkLang.Compiler.Parser.Ast;
@@ -59,11 +60,11 @@ public sealed class Project
         return new Project(directory, files, entry);
     }
 
-    /// <summary>Loads, parses and type-checks a project. Throws at the first error.</summary>
-    public static Project LoadChecked(string directory)
+    /// <summary>Loads, parses, type-checks and lays out a project. Throws at the first error.</summary>
+    public static CheckedProject LoadChecked(string directory)
     {
         var project = Load(directory);
-        TypeChecker.Check(project.Files);
-        return project;
+        var program = TypeChecker.Check(project.Files);
+        return new CheckedProject(project, program, Layouts.Of(program));
     }
 }

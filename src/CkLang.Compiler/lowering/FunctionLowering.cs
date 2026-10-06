@@ -37,7 +37,7 @@ public sealed class FunctionLowering : IStatementVisitor
     }
 
     public void VisitWithMut(WithMutStatement write) =>
-        _builder.Emit(new IrCopy(_expressions.VisitName(write.Target), write.Value.Accept(_expressions)));
+        _builder.Emit(new IrCopy(write.Target.Accept(_expressions), write.Value.Accept(_expressions)));
 
     /// <summary>
     /// The loop counts its iterations. Before iteration N+1 begins it raises instead, which is how `while&lt;N&gt;`

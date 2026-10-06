@@ -7,8 +7,10 @@ public static class Expectations
     public const string FunctionName = "a function name";
     public const string ConstantName = "a constant name";
     public const string TypeName = "a type name";
+    public const string RecordName = "a record name";
+    public const string FieldName = "a field name";
     public const string BindingName = "a binding name";
-    public const string Item = "`fn` or `const`";
+    public const string Item = "`fn`, `const` or `record`";
     public const string IntegerBound = "an integer bound";
     public const string Expression = "an expression";
 

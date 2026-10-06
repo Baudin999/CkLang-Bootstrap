@@ -16,6 +16,7 @@ public static class Verbs
     public const string RunVerb = "run";
     public const string OutcomeVerb = "outcome";
     public const string RoundTripVerb = "roundtrip";
+    public const string MemoryVerb = "memory";
 
     private const string CrtFile = "ck_start.s";
     private const string RunScratchPrefix = "ckc-run-";
@@ -27,6 +28,7 @@ public static class Verbs
             [BuildVerb] = options => Failures.Guard(options, () => Build(options.Paths[0], options.Output)),
             [RunVerb] = options => Failures.Guard(options, () => WithBinary(options.Paths[0], Toolchain.Execute)),
             [OutcomeVerb] = options => options.Paths.Select(Outcome).Max(),
+            [MemoryVerb] = options => Failures.Guard(options, () => Memory(options.Paths[0], options.Paths.Skip(1).ToList())),
             [RoundTripVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => RoundTrips(path))).Max(),
         };
 
@@ -40,8 +42,30 @@ public static class Verbs
 
     private static int Check(string directory)
     {
-        var project = Project.LoadChecked(directory);
+        var project = Project.LoadChecked(directory).Project;
         Console.WriteLine($"ckc: {project.Directory} is clean");
+        return 0;
+    }
+
+    /// <summary>Prints the layout of every record and local, or of each one named after the project directory.</summary>
+    private static int Memory(string directory, IReadOnlyList<string> subjects)
+    {
+        var project = Project.LoadChecked(directory);
+        IReadOnlyList<string?> wanted = subjects.Count == 0 ? [null] : [.. subjects];
+        foreach (var subject in wanted)
+        {
+            var lines = project.Memory(subject);
+            if (lines.Count == 0)
+            {
+                throw new CompilerException($"{directory} declares no record or local named `{subject}`");
+            }
+
+            foreach (var line in lines)
+            {
+                Console.WriteLine(line);
+            }
+        }
+
         return 0;
     }
 

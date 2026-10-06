@@ -4,52 +4,88 @@ using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Checker;
 
-/// <summary>Types expressions against the bindings in scope. It stops at the first error.</summary>
+/// <summary>Types expressions against the bindings in scope and the declared records. It stops at the first error.</summary>
 public sealed class ExpressionTyper : IExpressionVisitor<CkType>
 {
     private readonly Scopes<Binding> _scopes;
+    private readonly RecordSet _records;
+    private readonly TypeResolver _types;
 
-    public ExpressionTyper(Scopes<Binding> scopes)
+    public ExpressionTyper(Scopes<Binding> scopes, RecordSet records, TypeResolver types)
     {
         _scopes = scopes;
+        _records = records;
+        _types = types;
+        Slots = new Slots(this);
     }
 
-    /// <summary>Checks that an expression has the expected type. An empty list takes its type from here.</summary>
-    public void Expect(Expression expression, CkType expected)
-    {
-        if (expression is ListExpression && expected.Name == CkType.ListName)
-        {
-            return;
-        }
-
-        var actual = expression.Accept(this);
-        if (actual != expected)
-        {
-            throw new DiagnosticException(expression.File, expression.Span,
-                $"this is {actual}, but {expected} is expected here",
-                "Write a value of the expected type.");
-        }
-    }
+    public Slots Slots { get; }
 
     public CkType VisitName(NameExpression name) => Binding.Find(_scopes, name).Type;
 
     public CkType VisitInteger(IntegerExpression literal) =>
         IntegerLiterals.TryRead(literal.Literal, out _)
-            ? CkType.Int
+            ? IntegerType.Int
             : throw new DiagnosticException(literal.File, literal.Span,
                 $"`{literal.Literal.Text}` does not fit in an Int",
                 "An Int holds values from -9223372036854775808 to 9223372036854775807.");
 
-    public CkType VisitString(StringExpression literal) => CkType.String;
+    public CkType VisitString(StringExpression literal) =>
+        throw new DiagnosticException(literal.File, literal.Span, "a string literal takes its bound from where it is written",
+            "Write it where a String<N> is expected, as in `let s: String<8> = \"hi\";`.");
 
     public CkType VisitList(ListExpression list) =>
         throw new DiagnosticException(list.File, list.Span, "a list literal needs a declared list type",
-            "Bind it with a type, as in `const deps: List<String> = [];`.");
+            "Bind it with a type, as in `let xs: List<Int, 4> = [1, 2];`.");
 
     public CkType VisitBinary(BinaryExpression binary)
     {
-        Expect(binary.Left, CkType.Int);
-        Expect(binary.Right, CkType.Int);
-        return binary.Operator.Text == Syntax.Less ? CkType.Bool : CkType.Int;
+        var left = binary.Left.Accept(this) as IntegerType
+            ?? throw new DiagnosticException(binary.Left.File, binary.Left.Span,
+                $"`{binary.Operator.Text}` takes integers", "Write an integer operand.");
+        Slots.Expect(binary.Right, left);
+        if (binary.Operator.Text == Syntax.Less)
+        {
+            return BoolType.Bool;
+        }
+
+        Slots.RequireHeld(binary, left);
+        return left;
+    }
+
+    public CkType VisitParen(ParenExpression paren) => paren.Inner.Accept(this);
+
+    public CkType VisitCoerce(CoerceExpression coerce)
+    {
+        var target = _types.Resolve(coerce.Target);
+        Slots.Coerce(coerce.Value, target);
+        return target;
+    }
+
+    public CkType VisitRecord(RecordExpression record) => new RecordLiterals(_records, Slots).Check(record);
+
+    public CkType VisitField(FieldExpression field)
+    {
+        var type = field.Target.Accept(this);
+        var found = type is RecordType record ? _records.Find(record).Field(field.Name.Text) : null;
+        return found?.Type ?? throw new DiagnosticException(field.File, field.Name.Span,
+            $"{type} has no field `{field.Name.Text}`", "Read a field the record declares.");
+    }
+
+    public CkType VisitIndex(IndexExpression index)
+    {
+        var list = index.Target.Accept(this) as ListType
+            ?? throw new DiagnosticException(index.Target.File, index.Target.Span,
+                "only a List is read by `[index]` so far", "Index a value of type List<T, N>.");
+        Slots.Expect(index.Index, IntegerType.Int);
+        var capacity = list.Capacity ?? throw new InvalidOperationException("the checker stored a list without its capacity");
+        if (index.Index.Accept(KnownValues.Fold) is { } known && (known < 0 || known >= capacity))
+        {
+            throw new DiagnosticException(index.Index.File, index.Index.Span, ErrorCodes.IndexOutsideBound,
+                $"index {known} is outside the declared size bound {capacity}",
+                $"An index of {list} lies from 0 to {capacity - 1}.");
+        }
+
+        return list.Element;
     }
 }

@@ -13,6 +13,7 @@ public static class Syntax
     public const string Mut = "mut";
     public const string While = "while";
     public const string With = "with";
+    public const string Record = "record";
 
     public const string Arrow = "->";
     public const string OpenBrace = "{";
@@ -25,6 +26,8 @@ public static class Syntax
     public const string Greater = ">";
     public const string Semicolon = ";";
     public const string Colon = ":";
+    public const string PathSeparator = "::";
+    public const string Dot = ".";
     public const string Comma = ",";
     public const string EqualsSign = "=";
     public const string Plus = "+";
@@ -35,11 +38,11 @@ public static class Syntax
     public const char NewLine = '\n';
     public const char Underscore = '_';
 
-    public static IReadOnlyList<string> Keywords { get; } = [Mod, Fn, Const, Let, Mut, While, With];
+    public static IReadOnlyList<string> Keywords { get; } = [Mod, Fn, Const, Let, Mut, While, With, Record];
 
     public static IReadOnlyList<string> Punctuation { get; } =
     [
         Arrow, OpenBrace, CloseBrace, OpenParen, CloseParen, OpenBracket, CloseBracket, Less, Greater, Semicolon,
-        Colon, Comma, EqualsSign, Plus,
+        Colon, PathSeparator, Dot, Comma, EqualsSign, Plus,
     ];
 }

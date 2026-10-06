@@ -6,8 +6,13 @@
 # It builds src/CkLang.slnx, runs cka over src/ against src/architecture.toml,
 # holds src/CkLang.Compiler to its layer order (scripts/check-layers.sh),
 # checks the parse round trip of every source file in the green examples, and
-# holds each green example to its docs/examples/<name>/expect exactly as
-# docs/verify.sh reads it. Any failure exits 1 and names what failed.
+# holds each green example to its expect file exactly as docs/verify.sh reads
+# it. A green example lives in docs/examples/<name> or tests/examples/<name>.
+# Any failure exits 1 and names what failed.
+#
+# Each expect line is `<verb> <substring>`: the output of `ckc <verb> <dir>`
+# must contain the substring. The verbs are `check` (`clean` stands for
+# `is clean`), `outcome` and `memory`, the layout of every record and local.
 #
 # GREEN_EXAMPLES only grows: an example joins in the commit that makes it pass.
 set -euo pipefail
@@ -17,6 +22,7 @@ root="$(cd "$here/.." && pwd)"
 
 GREEN_EXAMPLES=(
     with_mut_local
+    layout_person
 )
 
 CKC="$root/src/CkLang.CLI/bin/Debug/net10.0/ckc"
@@ -32,6 +38,15 @@ STDLIB="$root/tests/corpus/stdlib"
 refuse_if_bad_cpus_online "test-rewrite" || exit $?
 compute_rotating_mask # sets cpu_list and takes the build lock
 run() { taskset -c "$cpu_list" "$@"; }
+
+# The directory of a green example: the book's, else the compiler's own.
+example_dir() {
+    if [[ -d "$root/docs/examples/$1" ]]; then
+        echo "$root/docs/examples/$1"
+    else
+        echo "$root/tests/examples/$1"
+    fi
+}
 
 failures=0
 fail() {
@@ -52,14 +67,14 @@ echo "== layers"
 
 echo "== round trip"
 for name in "${GREEN_EXAMPLES[@]}"; do
-    for file in "$root/docs/examples/$name"/*.ck; do
+    for file in "$(example_dir "$name")"/*.ck; do
         run "$CKC" roundtrip "$file" || fail "$name: $(basename "$file") does not round-trip"
     done
 done
 
 echo "== examples"
 for name in "${GREEN_EXAMPLES[@]}"; do
-    dir="$root/docs/examples/$name"
+    dir="$(example_dir "$name")"
     while IFS= read -r line; do
         case "$line" in '' | '#'*) continue ;; esac
         verb="${line%% *}"
