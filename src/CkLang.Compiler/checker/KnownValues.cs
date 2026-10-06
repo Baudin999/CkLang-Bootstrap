@@ -37,8 +37,9 @@ public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators
     public Int128? VisitList(ListExpression list) => null;
 
     public virtual Int128? VisitBinary(BinaryExpression binary) =>
-        operators.Of(binary).Leaf.Fold is { } fold && binary.Left.Accept(this) is { } left && binary.Right.Accept(this) is { } right
-            ? fold(left, right)
+        operators.Of(binary) is { Leaf.Fold: { } fold, At: IntegerType at } && binary.Left.Accept(this) is { } left
+        && binary.Right.Accept(this) is { } right
+            ? fold(at, left, right)
             : null;
 
     public Int128? VisitParen(ParenExpression paren) => paren.Inner.Accept(this);

@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "operator_division_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Signed division truncates toward zero and the remainder takes the dividend's
+// sign, as Floor's `sdiv` and `srem` do: -7 / 2 is -3 and -7 % 2 is -1. The
+// unsigned `udiv` and `urem` answer 200 / 7 = 28 and 200 % 7 = 4.
+fn main() -> Int {
+   let a: Int = 7;
+   let n: Int = a - 14;
+   let x: u8 = (200)::<u8>;
+   let y: u8 = (7)::<u8>;
+   let signed: Int = (0 - (n / 2)) * 10 + (0 - (n % 2));
+   let unsigned: Int = (x / y)::<Int> + (x % y)::<Int>;
+   signed + unsigned
+}
+
+# expected:
+// 31 + 32
+check clean
+runs: 63

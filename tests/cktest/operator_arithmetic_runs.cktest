@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "operator_arithmetic_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let a: Int = 7;
+   let b: Int = 3;
+   let small: u8 = (b)::<u8>;
+   let wide: u8 = small * (5)::<u8>;
+   ((a * b) - (a - b)) + (wide)::<Int>
+}
+
+# expected:
+// `-` and `*` lower at Int and at u8: 21 - 4 + 15.
+check clean
+runs: 32

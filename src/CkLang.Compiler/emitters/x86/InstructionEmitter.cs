@@ -12,6 +12,8 @@ public sealed class InstructionEmitter(AsmWriter writer, Addresses addresses, Fu
 {
     private const string WritableStem = "writable";
 
+    private readonly LeafEmitter _leaves = new(writer, addresses, newLabel);
+
     public void VisitConst(IrConst constant)
     {
         writer.Op(Movabs, AsmWriter.Immediate(constant.Value), Rax);
@@ -48,22 +50,7 @@ public sealed class InstructionEmitter(AsmWriter writer, Addresses addresses, Fu
         writer.Op(RepMovsb);
     }
 
-    public void VisitAdd(IrAdd add)
-    {
-        writer.Op(Mov, addresses.Slot(add.Left), Rax);
-        writer.Op(X86Names.Add, addresses.Slot(add.Right), Rax);
-        writer.Op(Jo, X86Emitter.RaiseSymbol(IrRaiseKind.IntegerOverflow));
-        writer.Op(Mov, Rax, addresses.Slot(add.Target));
-    }
-
-    public void VisitLess(IrLess less)
-    {
-        writer.Op(Mov, addresses.Slot(less.Left), Rax);
-        writer.Op(Cmp, addresses.Slot(less.Right), Rax);
-        writer.Op(Setl, Al);
-        writer.Op(Movzbq, Al, Rax);
-        writer.Op(Mov, Rax, addresses.Slot(less.Target));
-    }
+    public void VisitLeaf(IrLeaf leaf) => _leaves.Emit(leaf);
 
     public void VisitNarrow(IrNarrow narrow)
     {

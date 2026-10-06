@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "operator_bitwise_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let a: Int = 12;
+   let b: Int = 10;
+   let n: Int = 0 - 16;
+   let c: u8 = (200)::<u8>;
+   let logic: Int = ((a & b) + (a | b)) + (a ^ b);
+   let shifts: Int = ((a << 2) + (n >> 2)) + (c >> (3)::<u8>)::<Int>;
+   logic + shifts
+}
+
+# expected:
+// &, |, ^, << and the signed and unsigned >>: 8 + 14 + 6 + 48 - 4 + 25.
+check clean
+runs: 97

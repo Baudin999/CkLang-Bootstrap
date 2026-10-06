@@ -7,10 +7,9 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// `*` does not lower yet, so 3 * 10 + 4 is written as 3 + 27 + 4.
 fn main() -> Int effect Quad {
   let xs: List<byte, 4> = Quad::four();
-  ((xs[2])::<Int> + 27) + (xs[3])::<Int>
+  (xs[2])::<Int> * 10 + (xs[3])::<Int>
 }
 
 # page: /Fixed.ck
@@ -32,5 +31,5 @@ effect Quad {
 // An operation answering a List is read back by its caller. Its one provider
 // answers it, and the call is a static call to the provider's function.
 check clean
-flow main 5:27 Quad::four -> Fixed::four  inlined: single call site
+flow main 4:27 Quad::four -> Fixed::four  inlined: single call site
 runs: 34

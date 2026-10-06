@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "shift_past_the_width_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A shift by the width or more moves no bit pattern the type has.
+fn main() -> Int {
+   let one: i8 = (1)::<i8>;
+   let eight: i8 = (8)::<i8>;
+   (one << eight)::<Int>
+}
+
+# expected:
+// Floor.ckh: an amount outside 0..size raises `IntegerBound::ShiftPastWidth`, exit 101.
+check clean
+runs: 101

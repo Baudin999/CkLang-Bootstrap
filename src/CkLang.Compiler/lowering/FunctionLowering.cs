@@ -103,14 +103,14 @@ public sealed class FunctionLowering : IStatementVisitor
 
         _builder.Start(guard);
         var within = _builder.NewWord();
-        _builder.Emit(new IrLess(within, counter, _builder.Constant(_program.Bounds.Of(loop))));
+        _builder.Emit(new IrLeaf(FloorLeaves.SignedLess, _builder.WordType, within, counter, _builder.Constant(_program.Bounds.Of(loop))));
         _builder.Seal(new IrBranch(within, body, exceeded));
 
         _builder.Start(exceeded);
         _builder.Seal(new IrRaise(IrRaiseKind.IterationBoundExceeded));
 
         _builder.Start(body);
-        _builder.Emit(new IrAdd(counter, counter, _builder.Constant(1)));
+        _builder.Emit(new IrLeaf(FloorLeaves.Add, _builder.WordType, counter, counter, _builder.Constant(1)));
         LowerStatements(loop.Body.Statements);
         _builder.Seal(new IrJump(head));
 

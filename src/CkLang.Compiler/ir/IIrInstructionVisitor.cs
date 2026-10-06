@@ -13,9 +13,7 @@ public interface IIrInstructionVisitor
 
     void VisitCopy(IrCopy copy);
 
-    void VisitAdd(IrAdd add);
-
-    void VisitLess(IrLess less);
+    void VisitLeaf(IrLeaf leaf);
 
     void VisitNarrow(IrNarrow narrow);
 

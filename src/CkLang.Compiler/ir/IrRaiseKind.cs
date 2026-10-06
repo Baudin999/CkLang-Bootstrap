@@ -9,6 +9,12 @@ public enum IrRaiseKind
     /// <summary>An integer operation or conversion left the range of its type.</summary>
     IntegerOverflow,
 
+    /// <summary>A division or remainder by zero.</summary>
+    DivideByZero,
+
+    /// <summary>A shift by an amount below zero or at least the width of its type.</summary>
+    ShiftPastWidth,
+
     /// <summary>`xs[i]` read an element at or past the live length.</summary>
     ReadPastLength,
 

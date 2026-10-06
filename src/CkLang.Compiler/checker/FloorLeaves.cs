@@ -1,26 +1,95 @@
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// The one table of the Floor leaves the compiler itself folds or lowers. Which leaf an operator reaches is the
-/// stdlib's answer; what a leaf does is the compiler's: its fold here, and its IR in lowering, keyed by the same entry.
+/// The one table of the Floor leaves the compiler itself folds and lowers. Which leaf an operator reaches is the
+/// stdlib's answer; what a leaf does is the compiler's: its fold here, and its machine code in the emitter, keyed by the
+/// same entry. A fold answers the exact value, which must then fit the type the leaf works at, as the machine raises
+/// when it does not. Where the leaf raises whatever the type, on a zero divisor or a shift amount outside the width,
+/// the fold answers nothing and the raise happens when the program runs.
 /// </summary>
 public static class FloorLeaves
 {
     private const string AddName = "iadd";
+    private const string SubtractName = "isub";
+    private const string MultiplyName = "imul";
+    private const string SignedDivideName = "sdiv";
+    private const string UnsignedDivideName = "udiv";
+    private const string SignedRemainderName = "srem";
+    private const string UnsignedRemainderName = "urem";
+    private const string EqualName = "ieq";
+    private const string NotEqualName = "ine";
     private const string SignedLessName = "slt";
+    private const string SignedLessOrEqualName = "sle";
+    private const string SignedGreaterName = "sgt";
+    private const string SignedGreaterOrEqualName = "sge";
     private const string UnsignedLessName = "ult";
+    private const string UnsignedLessOrEqualName = "ule";
+    private const string UnsignedGreaterName = "ugt";
+    private const string UnsignedGreaterOrEqualName = "uge";
+    private const string AndName = "band";
+    private const string OrName = "bor";
+    private const string XorName = "bxor";
+    private const string ShiftLeftName = "ishl";
+    private const string SignedShiftRightName = "sshr";
+    private const string UnsignedShiftRightName = "ushr";
 
-    /// <summary>`Floor::iadd`, the sign-blind integer sum.</summary>
-    public static FloorLeaf Add { get; } = new(AddName, (left, right) => left + right);
+    // Arithmetic: the exact answer, which must fit the type.
+    public static readonly FloorLeaf Add = new(AddName, (_, a, b) => a + b);
+    public static readonly FloorLeaf Subtract = new(SubtractName, (_, a, b) => a - b);
+    public static readonly FloorLeaf Multiply = new(MultiplyName, (_, a, b) => Product(a, b));
 
-    /// <summary>`Floor::slt`, the signed `&lt;`.</summary>
-    public static FloorLeaf SignedLess { get; } = new(SignedLessName, null);
+    // Division truncates toward zero, and a remainder takes the sign of the dividend, as the machine's do.
+    public static readonly FloorLeaf SignedDivide = new(SignedDivideName, (_, a, b) => b == 0 ? null : a / b);
+    public static readonly FloorLeaf UnsignedDivide = new(UnsignedDivideName, (_, a, b) => b == 0 ? null : a / b);
+    public static readonly FloorLeaf SignedRemainder = new(SignedRemainderName, (_, a, b) => b == 0 ? null : a % b);
+    public static readonly FloorLeaf UnsignedRemainder = new(UnsignedRemainderName, (_, a, b) => b == 0 ? null : a % b);
 
-    /// <summary>`Floor::ult`, the unsigned `&lt;`.</summary>
-    public static FloorLeaf UnsignedLess { get; } = new(UnsignedLessName, null);
+    // Comparisons answer 1 or 0. A value is its mathematical value, so the signed and unsigned orders fold alike.
+    public static readonly FloorLeaf Equal = new(EqualName, (_, a, b) => Truth(a == b));
+    public static readonly FloorLeaf NotEqual = new(NotEqualName, (_, a, b) => Truth(a != b));
+    public static readonly FloorLeaf SignedLess = new(SignedLessName, (_, a, b) => Truth(a < b));
+    public static readonly FloorLeaf SignedLessOrEqual = new(SignedLessOrEqualName, (_, a, b) => Truth(a <= b));
+    public static readonly FloorLeaf SignedGreater = new(SignedGreaterName, (_, a, b) => Truth(a > b));
+    public static readonly FloorLeaf SignedGreaterOrEqual = new(SignedGreaterOrEqualName, (_, a, b) => Truth(a >= b));
+    public static readonly FloorLeaf UnsignedLess = new(UnsignedLessName, (_, a, b) => Truth(a < b));
+    public static readonly FloorLeaf UnsignedLessOrEqual = new(UnsignedLessOrEqualName, (_, a, b) => Truth(a <= b));
+    public static readonly FloorLeaf UnsignedGreater = new(UnsignedGreaterName, (_, a, b) => Truth(a > b));
+    public static readonly FloorLeaf UnsignedGreaterOrEqual = new(UnsignedGreaterOrEqualName, (_, a, b) => Truth(a >= b));
 
-    private static readonly IReadOnlyList<FloorLeaf> Known = [Add, SignedLess, UnsignedLess];
+    // Bitwise: on values of the type, the answer is one too.
+    public static readonly FloorLeaf And = new(AndName, (_, a, b) => a & b);
+    public static readonly FloorLeaf Or = new(OrName, (_, a, b) => a | b);
+    public static readonly FloorLeaf Xor = new(XorName, (_, a, b) => a ^ b);
+
+    // Shifts move the bit pattern within the width: bits shifted out are gone, never an overflow.
+    public static readonly FloorLeaf ShiftLeft = new(ShiftLeftName, (at, a, n) => Within(at, n) ? Wrap(at, a << (int)n) : null);
+    public static readonly FloorLeaf SignedShiftRight = new(SignedShiftRightName, (at, a, n) => Within(at, n) ? a >> (int)n : null);
+    public static readonly FloorLeaf UnsignedShiftRight = new(UnsignedShiftRightName, (at, a, n) => Within(at, n) ? a >> (int)n : null);
+
+    private static readonly IReadOnlyList<FloorLeaf> Known =
+    [
+        Add, Subtract, Multiply, SignedDivide, UnsignedDivide, SignedRemainder, UnsignedRemainder, Equal, NotEqual, SignedLess,
+        SignedLessOrEqual, SignedGreater, SignedGreaterOrEqual, UnsignedLess, UnsignedLessOrEqual, UnsignedGreater,
+        UnsignedGreaterOrEqual, And, Or, Xor, ShiftLeft, SignedShiftRight, UnsignedShiftRight,
+    ];
 
     /// <summary>The table's entry for a leaf the stdlib names, or a leaf this compiler neither folds nor lowers.</summary>
     public static FloorLeaf Named(string name) => Known.FirstOrDefault(leaf => leaf.Name == name) ?? new FloorLeaf(name, null);
+
+    public static bool Lowers(FloorLeaf leaf) => Known.Contains(leaf);
+
+    private static Int128 Truth(bool holds) => holds ? Int128.One : Int128.Zero;
+
+    /// <summary>A product past what Int128 holds, two u64 at most, folds to a value no integer type holds.</summary>
+    private static Int128 Product(Int128 a, Int128 b) =>
+        a == 0 || Int128.Abs(b) <= Int128.MaxValue / Int128.Abs(a) ? a * b : Int128.MaxValue;
+
+    private static bool Within(IntegerType at, Int128 amount) => amount >= 0 && amount < at.Bits;
+
+    /// <summary>The low bits of <paramref name="value"/> that <paramref name="at"/> keeps, read as a value of it.</summary>
+    private static Int128 Wrap(IntegerType at, Int128 value)
+    {
+        var kept = value & ((Int128.One << at.Bits) - 1);
+        return kept > at.Max ? kept - (Int128.One << at.Bits) : kept;
+    }
 }
