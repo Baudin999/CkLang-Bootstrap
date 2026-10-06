@@ -1,4 +1,4 @@
-namespace CkLang.Compiler;
+namespace CkLang.Compiler.Foundation;
 
 /// <summary>
 /// One error, first class: where it is, what is wrong, and what to do about it.

@@ -1,4 +1,4 @@
-namespace CkLang.Compiler;
+namespace CkLang.Compiler.Foundation;
 
 /// <summary>One source file: its path, its exact text, and the line starts that turn an offset into a line and a column.</summary>
 public sealed class SourceText

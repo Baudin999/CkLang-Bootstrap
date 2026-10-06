@@ -1,6 +1,7 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Parser.Ast;
 
-namespace CkLang.Compiler;
+namespace CkLang.Compiler.Checker;
 
 /// <summary>Checks the declarations and statements of a parsed project. It stops at the first error.</summary>
 public sealed class TypeChecker : IStatementVisitor

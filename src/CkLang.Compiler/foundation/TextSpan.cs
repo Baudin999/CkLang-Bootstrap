@@ -1,4 +1,4 @@
-namespace CkLang.Compiler;
+namespace CkLang.Compiler.Foundation;
 
 /// <summary>A half-open range of character offsets into one <see cref="SourceText"/>.</summary>
 public readonly record struct TextSpan(int Start, int End)

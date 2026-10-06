@@ -1,4 +1,4 @@
-namespace CkLang.Compiler;
+namespace CkLang.Compiler.Foundation;
 
 /// <summary>The error codes the book names. An error the book does not name has no code yet.</summary>
 public static class ErrorCodes

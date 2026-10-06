@@ -1,3 +1,5 @@
+using CkLang.Compiler.Foundation;
+
 namespace CkLang.Compiler.Lexer;
 
 /// <summary>

@@ -1,6 +1,7 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Parser.Ast;
 
-namespace CkLang.Compiler;
+namespace CkLang.Compiler.Checker;
 
 /// <summary>A local binding in scope: its type, and whether `with mut` may write it.</summary>
 public sealed record Binding(CkType Type, bool Mutable)

@@ -1,6 +1,6 @@
 using CkLang.Compiler.Parser.Ast;
 
-namespace CkLang.Compiler;
+namespace CkLang.Compiler.Parser;
 
 /// <summary>Checks the round trip: the file prints back to its exact bytes, and every node's text equals its source.</summary>
 public static class RoundTrip

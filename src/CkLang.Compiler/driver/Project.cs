@@ -1,8 +1,10 @@
+using CkLang.Compiler.Checker;
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser;
 using CkLang.Compiler.Parser.Ast;
 
-namespace CkLang.Compiler;
+namespace CkLang.Compiler.Driver;
 
 /// <summary>
 /// A project directory: `project.ck` and every other `.ck` file beside it, parsed. The entry is `fn main` in

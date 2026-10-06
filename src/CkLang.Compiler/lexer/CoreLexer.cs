@@ -1,3 +1,5 @@
+using CkLang.Compiler.Foundation;
+
 namespace CkLang.Compiler.Lexer;
 
 /// <summary>The hand-written core lexer. It turns a source file into tokens that keep every byte as text or trivia.</summary>

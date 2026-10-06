@@ -1,7 +1,8 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser.Ast;
 
-namespace CkLang.Compiler;
+namespace CkLang.Compiler.Checker;
 
 /// <summary>Types expressions against the bindings in scope. It stops at the first error.</summary>
 public sealed class ExpressionTyper : IExpressionVisitor<CkType>

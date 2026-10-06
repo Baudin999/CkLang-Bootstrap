@@ -1,4 +1,4 @@
-namespace CkLang.Compiler;
+namespace CkLang.Compiler.Foundation;
 
 /// <summary>Stops a phase at its first error. Every phase catches it at its own boundary and hands back the diagnostic.</summary>
 public sealed class DiagnosticException : Exception

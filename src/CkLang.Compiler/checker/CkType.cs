@@ -1,4 +1,4 @@
-namespace CkLang.Compiler;
+namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// A type the checker knows. This slice holds the names as built-ins: `Int` is the 64-bit signed integer that

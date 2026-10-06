@@ -1,3 +1,5 @@
+using CkLang.Compiler.Foundation;
+
 namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>A top-level declaration in a source file.</summary>

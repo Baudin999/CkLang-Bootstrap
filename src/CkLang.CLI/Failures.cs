@@ -1,4 +1,5 @@
-using CkLang.Compiler;
+using CkLang.Compiler.Driver;
+using CkLang.Compiler.Foundation;
 
 namespace CkLang.CLI;
 

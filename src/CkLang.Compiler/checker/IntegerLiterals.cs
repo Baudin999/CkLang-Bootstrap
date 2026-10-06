@@ -1,7 +1,7 @@
 using System.Globalization;
 using CkLang.Compiler.Lexer;
 
-namespace CkLang.Compiler;
+namespace CkLang.Compiler.Checker;
 
 /// <summary>Reads a decimal integer token as a 64-bit Int, the one place that rule is written.</summary>
 public static class IntegerLiterals

@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace CkLang.Compiler;
+namespace CkLang.Compiler.Driver;
 
 /// <summary>Assembles with GNU `as` and links with `ld` against the crt. No libc and no C compiler take part.</summary>
 public static class Toolchain

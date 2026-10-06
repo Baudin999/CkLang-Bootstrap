@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace CkLang.Compiler;
+namespace CkLang.Compiler.Foundation;
 
 /// <summary>
 /// Renders a diagnostic. The terse form is one line a tool can read. The verbose form adds the source line, a caret

@@ -1,7 +1,7 @@
 using CkLang.Compiler.Emitters.X86;
 using CkLang.Compiler.Lowering;
 
-namespace CkLang.Compiler;
+namespace CkLang.Compiler.Driver;
 
 /// <summary>The whole pipeline: load, check, lower to IR, emit x86 assembly, assemble and link.</summary>
 public static class Compilation
