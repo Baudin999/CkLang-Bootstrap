@@ -3,7 +3,7 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Parser.Ast;
 
-/// <summary>`value::Type`, the written coercion of docs/03-types.md.</summary>
+/// <summary>`value::Type`, the written coercion of tests/examples/bounded_coercion_is_written.</summary>
 public sealed class CoerceExpression(SourceText file, Expression value, Token separator, TypeRef target)
     : Expression(file)
 {

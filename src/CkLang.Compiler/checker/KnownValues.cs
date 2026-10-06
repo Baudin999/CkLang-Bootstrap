@@ -3,9 +3,9 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// The integer an expression is known to be at compile time, or null. Known means what docs/03-types.md lets the
-/// fold settle: a literal, parentheses, a `::` and an operator that reaches `Floor::iadd`, over known values. A local
-/// is never known.
+/// The integer an expression is known to be at compile time, or null. Known means what
+/// tests/examples/known_arithmetic_must_fit lets the fold settle: a literal, parentheses, a `::` and an operator that
+/// reaches `Floor::iadd`, over known values. A local is never known.
 /// </summary>
 public sealed class KnownValues(OperatorLeaves operators) : IExpressionVisitor<Int128?>
 {

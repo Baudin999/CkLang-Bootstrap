@@ -16,7 +16,7 @@ public sealed class TypeParser(TokenCursor cursor)
 
     /// <summary>
     /// The target of `::`. Its `&lt;…&gt;` is read as type arguments only when the token after the closing `&gt;`
-    /// cannot begin an expression (docs/03-types.md), so `n::Int &lt; 5` stays a comparison.
+    /// cannot begin an expression (tests/examples/bounded_coercion_needs_grouping), so `n::Int &lt; 5` stays a comparison.
     /// </summary>
     public TypeRef ParseCoercionTarget()
     {

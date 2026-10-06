@@ -74,7 +74,7 @@ ecore_cpus() {
 }
 
 # Nice this process and take the build lock, once per process tree: a leg
-# that runs `docs/verify.sh` would otherwise wait on its own lock.
+# that runs a nested gate would otherwise wait on its own lock.
 take_build_lock() {
     renice -n 19 -p $$ >/dev/null
     [[ -n "${CK_BUILD_LOCK_HELD:-}" ]] && return 0

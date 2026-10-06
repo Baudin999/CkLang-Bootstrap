@@ -6,14 +6,16 @@
 # It builds src/CkLang.slnx, runs cka over src/ against src/architecture.toml,
 # holds src/CkLang.Compiler to its layer order (scripts/check-layers.sh),
 # checks the parse round trip of every source file in the green examples, and
-# holds each green example to its expect file exactly as docs/verify.sh reads
-# it. A green example lives in docs/examples/<name> or tests/examples/<name>.
-# Any failure exits 1 and names what failed.
+# holds each green example to its expect file. A green example lives in
+# tests/examples/<name>. Any failure exits 1 and names what failed.
 #
 # Each expect line is `<verb> <substring>`: the output of `ckc <verb> <dir>`
 # must contain the substring. The verbs are `check` (`clean` stands for
-# `is clean`), `outcome` and `memory`, the layout of every record, local,
-# function region and the image. A raise is pinned as `outcome runs: 101`.
+# `is clean`) and `memory`, the layout of every record, local, function region
+# and the image. `outcome` is answered by `ckc run` and its stderr report:
+# `outcome runs: N` holds when the report says `exit N`, and
+# `outcome typecheck: <code>` holds when the build fails with that code.
+# A raise is pinned as `outcome runs: 101`.
 #
 # GREEN_EXAMPLES only grows: an example joins in the commit that makes it pass.
 set -euo pipefail
@@ -45,19 +47,37 @@ refuse_if_bad_cpus_online "test-rewrite" || exit $?
 compute_rotating_mask # sets cpu_list and takes the build lock
 run() { taskset -c "$cpu_list" "$@"; }
 
-# The directory of a green example: the book's, else the compiler's own.
-example_dir() {
-    if [[ -d "$root/docs/examples/$1" ]]; then
-        echo "$root/docs/examples/$1"
-    else
-        echo "$root/tests/examples/$1"
-    fi
-}
+example_dir() { echo "$root/tests/examples/$1"; }
 
 failures=0
 fail() {
     echo "FAIL  $*" >&2
     failures=$((failures + 1))
+}
+
+# Answers an `outcome` expect line from `ckc run`: prints what was checked and
+# returns 1 when the run disagrees. $1 = the example's directory, $2 = the line
+# after `outcome `.
+run_outcome() {
+    local output report
+    output="$(run "$CKC" run "$1" --stdlib "$STDLIB" 2>&1 >/dev/null)" || true
+    report="$(tail -n 1 <<<"$output")"
+    case "$2" in
+        "runs: "*)
+            local want="exit ${2#runs: }"
+            echo "$want"
+            [[ "$report" == *", $want" || "$report" == *", $want, "* ]] || { echo "$output"; return 1; }
+            ;;
+        "typecheck: "*)
+            local code="${2#typecheck: }"
+            echo "build failed with $code"
+            [[ "$report" == "ckc run: build failed"* && "$output" == *"$code"* ]] || { echo "$output"; return 1; }
+            ;;
+        *)
+            echo "\`outcome $2\` has no mapping to the run report"
+            return 1
+            ;;
+    esac
 }
 
 echo "== build"
@@ -88,6 +108,15 @@ for name in "${GREEN_EXAMPLES[@]}"; do
         case "$line" in '' | '#'*) continue ;; esac
         verb="${line%% *}"
         want="${line#* }"
+        if [[ "$verb" == outcome ]]; then
+            if out="$(run_outcome "$dir" "$want")"; then
+                echo "ok    $name: run $(head -n 1 <<<"$out")"
+            else
+                fail "$name: \`run\` does not answer \`$line\`:"
+                echo "$out" | head -7 | sed 's/^/      /' >&2
+            fi
+            continue
+        fi
         out="$(run "$CKC" "$verb" "$dir" --stdlib "$STDLIB" 2>&1)" || true
         if [[ "$want" == clean ]]; then
             want="is clean"
@@ -100,16 +129,6 @@ for name in "${GREEN_EXAMPLES[@]}"; do
         fi
     done <"$dir/expect"
 done
-
-echo "== run report"
-# `ckc run` reports on stderr after the program. The timings vary, so only the
-# exit status is pinned.
-report="$(run "$CKC" run "$(example_dir with_mut_local)" --stdlib "$STDLIB" 2>&1 >/dev/null)" || true
-if [[ "$report" == *", exit 5" ]]; then
-    echo "ok    with_mut_local: run reports exit 5"
-else
-    fail "with_mut_local: \`run\` does not report \`exit 5\`: $report"
-fi
 
 echo
 if [[ "$failures" -gt 0 ]]; then

@@ -13,7 +13,6 @@ public static class Verbs
     public const string CheckVerb = "check";
     public const string BuildVerb = "build";
     public const string RunVerb = "run";
-    public const string OutcomeVerb = "outcome";
     public const string RoundTripVerb = "roundtrip";
     public const string MemoryVerb = "memory";
 
@@ -26,7 +25,6 @@ public static class Verbs
             [CheckVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => Check(path, options.Stdlib))).Max(),
             [BuildVerb] = options => Failures.Guard(options, () => Build(options.Paths[0], options.Stdlib, options.Output)),
             [RunVerb] = Run,
-            [OutcomeVerb] = options => options.Paths.Select(path => Outcome(path, options.Stdlib)).Max(),
             [MemoryVerb] = options => Failures.Guard(options, () => Memory(options.Paths[0], options.Stdlib, options.Paths.Skip(1).ToList())),
             [RoundTripVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => RoundTrips(path, options.Stdlib))).Max(),
         };
@@ -94,21 +92,6 @@ public static class Verbs
         {
             Console.Error.WriteLine(Failures.Describe(error, options.Verbose));
             Console.Error.WriteLine(built == TimeSpan.Zero ? RunReport.BuildFailed(clock.Elapsed) : RunReport.NotStarted(built));
-            return 1;
-        }
-    }
-
-    private static int Outcome(string directory, string stdlib)
-    {
-        var name = ProjectName(directory);
-        try
-        {
-            Console.WriteLine($"{name}\truns: {WithBinary(directory, stdlib, Toolchain.Execute)}");
-            return 0;
-        }
-        catch (Exception error) when (Failures.IsReported(error))
-        {
-            Console.WriteLine($"{name}\tERROR\t{Failures.Describe(error, verbose: false)}");
             return 1;
         }
     }
