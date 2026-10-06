@@ -7,9 +7,9 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Lowering;
 
 /// <summary>
-/// Every function lowered on its own, the first time it is named: a function nothing calls, and each specialization
-/// a wrapped call enters. A callee has one specialization per binding key: the first takes the callee's name, and
-/// each further one adds its number, as in `sum.2`. It keeps which specializations each wrapped call entered.
+/// Every function lowered on its own, the first time it is named: the entry, and each specialization a wrapped call
+/// enters. A callee has one specialization per binding key: the first takes the callee's name, and each further one
+/// adds its number, as in `sum.2`. It keeps which specializations each wrapped call entered.
 /// </summary>
 public sealed class Specializations(IReadOnlyDictionary<FnDecl, string> modules, CheckedProgram program,
     NodeTable<CallExpression, CallDecision> flow, Layouts layouts)
@@ -42,8 +42,8 @@ public sealed class Specializations(IReadOnlyDictionary<FnDecl, string> modules,
     }
 
     /// <summary>
-    /// The specialization of <paramref name="function"/> that <paramref name="binding"/> enters, or a function nothing
-    /// calls, which has no binding.
+    /// The specialization of <paramref name="function"/> that <paramref name="binding"/> enters, or the entry, which has
+    /// no binding.
     /// </summary>
     public IrFunction Of(FnDecl function, CallBinding? binding)
     {

@@ -30,7 +30,6 @@ public sealed class FnSignature(
 
     public TypeRef Returns { get; } = returns;
 
-    /// <summary>The effects the body incurs, or null when it incurs none.</summary>
     public EffectRow? Row { get; } = row;
 
     public WhereClause? Where { get; } = where;

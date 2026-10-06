@@ -161,7 +161,6 @@ public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeR
         var function = scopes.Find(callee) as FnDecl
             ?? throw new DiagnosticException(callee.File, callee.Span, $"`{callee.Name.Text}` is not a function",
                 "Call a function this module declares.");
-        program.Names.Note(callee, function);
         return (function, null);
     }
 

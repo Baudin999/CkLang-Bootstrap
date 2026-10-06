@@ -24,13 +24,8 @@ fn four() -> List<byte, 4> {
 # page: /Quad.ck
 mod Quad
 
-// The checker reads past the mock block: `ckc test` is not delivered.
 effect Quad {
   fn four() -> List<byte, 4>
-
-  test {
-    fn four() -> List<byte, 4> = [0, 0, 0, 0]
-  }
 }
 
 # expected:

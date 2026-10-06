@@ -55,7 +55,7 @@ public sealed class DeclarationParser
         new(File, new FnSignature(File, _cursor.Take(), _cursor.ExpectName(Expectations.FunctionName), ParseGenerics(),
                 ParseParameters(OpenParen, CloseParen, Expectations.BindingName, typed: true, empty: true),
                 _cursor.Expect(Arrow), _types.ParseType(),
-                _cursor.Current.Is(EffectWord) ? new EffectRow(File, _cursor.Take(), _types.ParseTypeList()) : null,
+                _cursor.Current.Is(EffectWord) ? new EffectRow(File, _cursor.Take(), _cursor.Separated(ParseRowEntry)) : null,
                 _cursor.Current.Is(Where) ? ParseWhere() : null),
             ParseBody());
 
@@ -81,13 +81,12 @@ public sealed class DeclarationParser
         return methods;
     }
 
-    /// <summary>`effect Quad { fn four() -> List&lt;byte, 4&gt; }`, and its mock block when `test {` follows the operations.</summary>
     private EffectDecl ParseEffect() =>
         new(File, _cursor.Take(), _cursor.ExpectName(Expectations.EffectName), _cursor.Expect(OpenBrace), ParseMethods(),
-            _cursor.Current.Is(TestWord)
-                ? new MockBlock(File, _cursor.Take(), _cursor.Expect(OpenBrace), ParseMethods(), _cursor.Expect(CloseBrace))
-                : null,
             _cursor.Expect(CloseBrace));
+
+    /// <summary>`Clock` or `console::Terminal`: a name or a path, nothing else, so `effect List&lt;i8&gt;` is refused.</summary>
+    private RowEntry ParseRowEntry() => new(File, _expressions.ParseNamed(), _cursor.TakeIf(Comma));
 
     /// <summary>A machine leaf, `newtype i8 { size: 8, … }`, or `newtype List&lt;T, size: Size&gt; composes …`.</summary>
     private Item ParseNewtype()

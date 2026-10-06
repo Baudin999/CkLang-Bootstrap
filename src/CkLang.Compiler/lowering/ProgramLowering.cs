@@ -7,25 +7,22 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Lowering;
 
 /// <summary>
-/// Lowers a checked project to IR: every function nothing calls, in source order, and every specialization their
-/// wrapped calls enter. It places their regions in the image and names the entry.
+/// Lowers a checked project to IR from its entry: the entry and every specialization a wrapped call it reaches enters.
+/// A function the entry never reaches, such as a provider the config file did not choose, is never emitted. It places
+/// their regions in the image and names the entry.
 /// </summary>
 public static class ProgramLowering
 {
     public static string Symbol(string module, string function) => $"ck_{module}_{function}";
 
-    public static Specializations Specialize(IEnumerable<SourceFile> files, CheckedProgram program,
+    public static Specializations Specialize(IEnumerable<SourceFile> files, FnDecl entry, CheckedProgram program,
         NodeTable<CallExpression, CallDecision> flow, Layouts layouts)
     {
-        var declared = files
+        var modules = files
             .SelectMany(file => file.Items.OfType<FnDecl>().Select(fn => (fn, Module: file.Module.Name.Text)))
-            .ToList();
-        var specializations = new Specializations(declared.ToDictionary(pair => pair.fn, pair => pair.Module), program, flow, layouts);
-        foreach (var (fn, _) in declared.Where(pair => program.Calls.To(pair.fn).Count == 0))
-        {
-            specializations.Of(fn, null);
-        }
-
+            .ToDictionary(pair => pair.fn, pair => pair.Module);
+        var specializations = new Specializations(modules, program, flow, layouts);
+        specializations.Of(entry, null);
         return specializations;
     }
 

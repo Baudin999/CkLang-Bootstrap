@@ -48,5 +48,10 @@ public static class EffectRows
         }
     }
 
-    private static IReadOnlyList<Token> Names(FnDecl fn) => [.. fn.Signature.Row?.Effects.Select(effect => effect.Type!.Name) ?? []];
+    /// <summary>An effect is named bare, as an operation's call names it; a qualified one has no resolution yet.</summary>
+    private static IReadOnlyList<Token> Names(FnDecl fn) => [.. fn.Signature.Row?.Effects.Select(entry => entry.Effect is NameExpression named
+        ? named.Name
+        : throw new DiagnosticException(entry.File, entry.Effect.Span,
+            $"a row names each effect by its bare name, and `{entry.File.Slice(entry.Effect.Span)}` is not one",
+            "A qualified effect is not delivered yet; write `effect Log`.")) ?? []];
 }

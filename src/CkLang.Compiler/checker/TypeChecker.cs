@@ -24,16 +24,19 @@ public sealed class TypeChecker : IStatementVisitor
     private readonly CkType _truth;
     private readonly Effects _effects;
 
+    private readonly IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> _modules;
+
     private TypeChecker(CheckedProgram program, List<CheckedLocal> locals, TypeResolver resolver, OperatorResolver operators,
-        CkType truth, Paths paths, Effects effects)
+        CkType truth, IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> modules, Effects effects)
     {
         _program = program;
         _locals = locals;
         _resolver = resolver;
         _truth = truth;
         _effects = effects;
+        _modules = modules;
         _expected = new ExpectedTypes(program, Type);
-        _typer = new ExpressionTyper(program, _scopes, resolver, operators, _expected, paths);
+        _typer = new ExpressionTyper(program, _scopes, resolver, operators, _expected, new Paths(modules, effects));
     }
 
     /// <summary>
@@ -62,13 +65,14 @@ public sealed class TypeChecker : IStatementVisitor
         var reached = new NodeTable<BinaryExpression, ResolvedOperator>();
         var program = new CheckedProgram(records, locals, new(), new(), new(), reached, new(), new CallGraph(),
             new KnownValues(reached, new()), new(), new(), integer);
-        FunctionDeclarations.Signatures(items.OfType<FnDecl>(), program, resolver);
+        FunctionDeclarations.Signatures(items.OfType<FnDecl>().Concat(items.OfType<EffectDecl>().SelectMany(effect => effect.Operations)),
+            program, resolver);
         var modules = FunctionDeclarations.Modules(files);
-        effects.RequireProviders(modules, program, resolver);
-        var checker = new TypeChecker(program, locals, resolver, operatorResolver, truth, new Paths(modules, effects), effects);
+        effects.RequireProviders(modules, program);
+        var checker = new TypeChecker(program, locals, resolver, operatorResolver, truth, modules, effects);
         foreach (var file in files)
         {
-            checker.CheckFile(file, files);
+            checker.CheckFile(file);
         }
 
         program.Calls.RequireAcyclic();
@@ -145,10 +149,10 @@ public sealed class TypeChecker : IStatementVisitor
     }
 
     /// <summary>The functions of a file's module are its outermost scope, so a call may name one declared later.</summary>
-    private void CheckFile(SourceFile file, IReadOnlyList<SourceFile> files)
+    private void CheckFile(SourceFile file)
     {
         _scopes.Push();
-        foreach (var fn in FunctionDeclarations.Module(file, files))
+        foreach (var fn in _modules[file.Module.Name.Text])
         {
             _scopes.Bind(fn.Name, fn);
         }

@@ -101,15 +101,18 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
 
     private StringExpression ParseString() => new(File, cursor.Take());
 
-    /// <summary>A record literal when `{ field:` follows the name; else a path, or a name when it is one bare segment.</summary>
-    private Expression ParseNamed()
+    /// <summary>
+    /// A record literal when `{ field:` follows the name; else a path, or a name when it is one bare segment. An effect
+    /// row reads its entries here too, so a row never holds a type.
+    /// </summary>
+    public Expression ParseNamed()
     {
         if (StartsRecordLiteral())
         {
             return ParseRecord();
         }
 
-        List<PathSegment> segments = [new(File, null, cursor.Take(), ParseSegmentArguments())];
+        List<PathSegment> segments = [new(File, null, cursor.ExpectName(Expectations.PathName), ParseSegmentArguments())];
         while (cursor.Current.Is(PathSeparator))
         {
             segments.Add(new(File, cursor.Take(), cursor.ExpectName(Expectations.PathName), ParseSegmentArguments()));

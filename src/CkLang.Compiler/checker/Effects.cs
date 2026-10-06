@@ -41,21 +41,18 @@ public sealed class Effects
 
     public bool Declares(string effect) => _declared.ContainsKey(effect);
 
-    /// <summary>Every provider answers every operation of its effect with a function of the same types.</summary>
-    public void RequireProviders(IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> modules, CheckedProgram program,
-        TypeResolver resolver)
+    public void RequireProviders(IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> modules, CheckedProgram program)
     {
         foreach (var (effect, providers) in _providers)
         {
             foreach (var (provider, operation) in providers.SelectMany(provider =>
                 _declared[effect].Operations.Select(operation => (provider, operation))))
             {
-                RequireAnswer(provider, operation, modules[provider.Name.Text], program, resolver);
+                RequireAnswer(provider, operation, modules[provider.Name.Text], program);
             }
         }
     }
 
-    /// <summary><paramref name="member"/> names an operation of <paramref name="effect"/>.</summary>
     public void RequireOperation(string effect, PathSegment member)
     {
         if (_declared[effect].Operations.All(operation => operation.Name.Text != member.Name.Text))
@@ -87,21 +84,18 @@ public sealed class Effects
 
     private static string Names(IEnumerable<ModuleDecl> modules) => string.Join(Separator, modules.Select(module => module.Name.Text));
 
-    /// <summary>`(Int, Bool) -> Int`: the types a call passes and answers, which a provider's function must match.</summary>
-    private static string Signature(IEnumerable<CkType> parameters, CkType result) =>
-        $"({string.Join(TypeSeparator, parameters)}) -> {result}";
+    private static string Signature(FnDecl fn, CheckedProgram program) =>
+        $"({string.Join(TypeSeparator, fn.Signature.Parameters.Parameters.Select(program.Stored.Of))}) -> {program.Results.Of(fn)}";
 
-    private static void RequireAnswer(ModuleDecl provider, FnDecl operation, IReadOnlyList<FnDecl> functions,
-        CheckedProgram program, TypeResolver resolver)
+    private static void RequireAnswer(ModuleDecl provider, FnDecl operation, IReadOnlyList<FnDecl> functions, CheckedProgram program)
     {
         var name = operation.Name.Text;
-        var answer = functions.FirstOrDefault(fn => fn.Name.Text == name)
+        var answer = FunctionDeclarations.Named(functions, name)
             ?? throw new DiagnosticException(provider.File, provider.Effect!.Span,
                 $"`{provider.Name.Text}` provides `{provider.Effect.Text}` but declares no function `{name}`, its operation",
                 $"Write `fn {name}` with the operation's parameter and result types.");
-        var wanted = Signature(operation.Signature.Parameters.Parameters.Select(parameter => resolver.ResolveStored(parameter.Type!)),
-            resolver.ResolveStored(operation.Signature.Returns));
-        var found = Signature(answer.Signature.Parameters.Parameters.Select(program.Stored.Of), program.Results.Of(answer));
+        var wanted = Signature(operation, program);
+        var found = Signature(answer, program);
         if (found != wanted)
         {
             throw new DiagnosticException(answer.File, answer.Name.Span,
@@ -137,12 +131,6 @@ public sealed class Effects
     private void Choose(ConfigBinding binding)
     {
         var effect = binding.Effect.Text;
-        if (!Declares(effect))
-        {
-            throw new DiagnosticException(binding.File, binding.Effect.Span, $"{_configName} binds `{effect}`, which is no effect",
-                "Bind an effect a module of this project declares.", code: ErrorCodes.UnknownEffect);
-        }
-
         var providers = _providers.GetValueOrDefault(effect) ?? [];
         if (providers.All(provider => provider.Name.Text != binding.Provider.Text))
         {

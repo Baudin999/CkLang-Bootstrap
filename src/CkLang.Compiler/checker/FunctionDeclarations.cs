@@ -23,16 +23,16 @@ public static class FunctionDeclarations
         }
     }
 
-    /// <summary>The functions of every module, by the module's name, each named once in its module.</summary>
+    /// <summary>The functions of every module, by the module's name, across all its files, each named once.</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> Modules(IReadOnlyList<SourceFile> files) =>
-        files.DistinctBy(file => file.Module.Name.Text, StringComparer.Ordinal)
-            .ToDictionary(file => file.Module.Name.Text, file => Module(file, files), StringComparer.Ordinal);
+        files.GroupBy(file => file.Module.Name.Text, StringComparer.Ordinal)
+            .ToDictionary(module => module.Key, module => Once(module.Key, [.. module.SelectMany(file => file.Items.OfType<FnDecl>())]),
+                StringComparer.Ordinal);
 
-    /// <summary>The functions of the module <paramref name="file"/> belongs to, across all its files, each named once.</summary>
-    public static IReadOnlyList<FnDecl> Module(SourceFile file, IReadOnlyList<SourceFile> files)
+    public static FnDecl? Named(IReadOnlyList<FnDecl> functions, string name) => functions.FirstOrDefault(fn => fn.Name.Text == name);
+
+    private static IReadOnlyList<FnDecl> Once(string module, IReadOnlyList<FnDecl> functions)
     {
-        var module = file.Module.Name.Text;
-        var functions = files.Where(other => other.Module.Name.Text == module).SelectMany(other => other.Items.OfType<FnDecl>()).ToList();
         var twice = functions.Where((fn, index) => functions.Take(index).Any(earlier => earlier.Name.Text == fn.Name.Text)).FirstOrDefault();
         return twice is null
             ? functions

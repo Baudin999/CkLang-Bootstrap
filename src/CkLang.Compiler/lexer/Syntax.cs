@@ -19,9 +19,6 @@ public static class Syntax
     public const string Provides = "provides";
     public const string ConfigWord = "config";
 
-    /// <summary>Opens an effect's mock block, which the checker reads past.</summary>
-    public const string TestWord = "test";
-
     // The words of the declarations and of `if`, which only a stdlib unit writes so far. The parser reads them in
     // every file; the checker refuses them in a program.
     public const string Trait = "trait";
@@ -72,7 +69,7 @@ public static class Syntax
     /// <summary>Every word the grammar reads, none of which names a binding, a type or a field.</summary>
     public static IReadOnlyList<string> Keywords { get; } =
     [
-        Mod, Fn, Const, Let, Mut, While, With, Record, EffectWord, Provides, ConfigWord, TestWord, Trait, Impl, TypeWord,
+        Mod, Fn, Const, Let, Mut, While, With, Record, EffectWord, Provides, ConfigWord, Trait, Impl, TypeWord,
         Newtype, Operator, Composes, Where, Is, Or, If, Else,
     ];
 

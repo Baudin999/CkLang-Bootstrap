@@ -4,8 +4,7 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
-/// `effect Quad { fn four() -> List&lt;byte, 4&gt; test { … } }`: an effect, its operations, each a signature without a
-/// body, and its mock block when one follows. The checker reads past the mock block: `ckc test` is not delivered.
+/// `effect Quad { fn four() -> List&lt;byte, 4&gt; }`: an effect and its operations, each a signature without a body.
 /// </summary>
 public sealed class EffectDecl(
     SourceText file,
@@ -13,7 +12,6 @@ public sealed class EffectDecl(
     Token name,
     Token open,
     IReadOnlyList<FnDecl> operations,
-    MockBlock? mocks,
     Token close) : Item(file)
 {
     public Token Keyword { get; } = keyword;
@@ -24,9 +22,7 @@ public sealed class EffectDecl(
 
     public IReadOnlyList<FnDecl> Operations { get; } = operations;
 
-    public MockBlock? Mocks { get; } = mocks;
-
     public Token Close { get; } = close;
 
-    public override IEnumerable<object?> Parts() => [Keyword, Name, Open, .. Operations, Mocks, Close];
+    public override IEnumerable<object?> Parts() => [Keyword, Name, Open, .. Operations, Close];
 }

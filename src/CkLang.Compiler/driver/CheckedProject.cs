@@ -14,8 +14,8 @@ namespace CkLang.Compiler.Driver;
 public sealed record CheckedProject(Project Project, CheckedProgram Program, NodeTable<CallExpression, CallDecision> Flow,
     Layouts Layouts)
 {
-    /// <summary>Every function nothing calls lowered, and every specialization their wrapped calls enter, once per load.</summary>
-    public Specializations Lowered { get; } = ProgramLowering.Specialize(Project.Files, Program, Flow, Layouts);
+    /// <summary>The entry lowered, and every specialization the wrapped calls it reaches enter, once per load.</summary>
+    public Specializations Lowered { get; } = ProgramLowering.Specialize(Project.Files, Project.Entry, Program, Flow, Layouts);
 
     /// <summary>The program as IR, its functions' regions placed in the image.</summary>
     public IrProgram Lower() => ProgramLowering.Lower(Lowered, Project.EntryModule, Project.EntryFunction);

@@ -38,4 +38,7 @@ effect Meter {
 // Two modules provide Meter, and the dev environment's config file chooses one.
 check clean
 flow main 4:16 Meter::reading -> Doubled::reading  substituted: leaf, folds to 40
+// Only what the entry reaches is emitted: no provider's function, chosen or not,
+// since the chosen one's leaf folds.
+memory image     size 24  align 8   main @0
 runs: 41

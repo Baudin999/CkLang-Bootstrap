@@ -36,7 +36,7 @@ public sealed class Paths(IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> mod
     }
 
     private FnDecl Function(string module, PathSegment member) =>
-        modules[module].FirstOrDefault(fn => fn.Name.Text == member.Name.Text)
+        FunctionDeclarations.Named(modules[module], member.Name.Text)
         ?? throw new DiagnosticException(member.File, member.Name.Span, $"the module `{module}` declares no function `{member.Name.Text}`",
             "Call a function the module declares.");
 }

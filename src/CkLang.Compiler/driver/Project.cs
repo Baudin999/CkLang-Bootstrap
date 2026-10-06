@@ -38,7 +38,6 @@ public sealed class Project
         Config = config;
     }
 
-    /// <summary>The config file of <see cref="Environment"/>, the only one a build reads.</summary>
     public static string ConfigName => ConfigPrefix + Environment + SourceExtension;
 
     public string Directory { get; }
@@ -47,10 +46,8 @@ public sealed class Project
 
     public FnDecl Entry { get; }
 
-    /// <summary>The config file of <see cref="Environment"/>, or null when the project has none.</summary>
     public ConfigFile? Config { get; }
 
-    /// <summary>Whether <paramref name="path"/> is a config file, which holds no module.</summary>
     public static bool IsConfig(string path) => System.IO.Path.GetFileName(path).StartsWith(ConfigPrefix, StringComparison.Ordinal);
 
     /// <summary>Loads and parses a project with the operators the stdlib declares. Throws at the first error.</summary>
