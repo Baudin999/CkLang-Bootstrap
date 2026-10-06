@@ -28,6 +28,7 @@ GREEN_EXAMPLES=(
     list_append_past_the_capacity_refuses
     list_read_past_length
     narrowing_past_the_byte_raises
+    assoc
 )
 
 CKC="$root/src/CkLang.CLI/bin/Debug/net10.0/ckc"
@@ -71,7 +72,10 @@ echo "== layers"
 "$here/check-layers.sh" || fail "layers: a layer names a later layer"
 
 echo "== round trip"
+# Only a program that checks clean has a whole tree to print back. An example
+# pinned to a parse refusal, such as `assoc` and its E0146, has none.
 for name in "${GREEN_EXAMPLES[@]}"; do
+    grep -qx 'check clean' "$(example_dir "$name")/expect" || continue
     for file in "$(example_dir "$name")"/*.ck; do
         run "$CKC" roundtrip "$file" --stdlib "$STDLIB" || fail "$name: $(basename "$file") does not round-trip"
     done

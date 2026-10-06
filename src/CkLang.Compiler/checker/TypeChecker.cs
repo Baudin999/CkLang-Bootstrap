@@ -87,7 +87,7 @@ public sealed class TypeChecker : IStatementVisitor
 
         _types.Slots.Expect(loop.Condition, _truth);
         _scopes.Push();
-        CheckStatements(loop.Body);
+        CheckStatements(loop.Body.Statements);
         _scopes.Pop();
     }
 
@@ -111,14 +111,14 @@ public sealed class TypeChecker : IStatementVisitor
             "End the body with an expression of the return type, without a `;`.");
         _function = fn.Name.Text;
         _scopes.Push();
-        CheckStatements(fn.Body);
+        CheckStatements(fn.Body.Statements);
         _types.Slots.Expect(tail, returns);
         _scopes.Pop();
     }
 
-    private void CheckStatements(Block block)
+    private void CheckStatements(IEnumerable<Statement> statements)
     {
-        foreach (var statement in block.Statements)
+        foreach (var statement in statements)
         {
             statement.Accept(this);
         }

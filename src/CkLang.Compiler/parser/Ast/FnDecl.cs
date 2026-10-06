@@ -3,7 +3,10 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Parser.Ast;
 
-/// <summary>`fn name() -> Type { ... }`. This slice parses only the empty parameter list.</summary>
+/// <summary>
+/// `fn name() -> Type { ... }`, or `fn name() -> Type = expression`, whose body is that one expression. This slice
+/// parses only the empty parameter list.
+/// </summary>
 public sealed class FnDecl(
     SourceText file,
     Token fn,
@@ -12,7 +15,7 @@ public sealed class FnDecl(
     Token closeParen,
     Token arrow,
     TypeRef returnType,
-    Block body) : Item(file)
+    FnBody body) : Item(file)
 {
     public Token Fn { get; } = fn;
 
@@ -26,7 +29,7 @@ public sealed class FnDecl(
 
     public TypeRef ReturnType { get; } = returnType;
 
-    public Block Body { get; } = body;
+    public FnBody Body { get; } = body;
 
     public override IEnumerable<object?> Parts() => [Fn, Name, OpenParen, CloseParen, Arrow, ReturnType, Body];
 }

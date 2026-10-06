@@ -88,7 +88,7 @@ public sealed class FunctionLowering : IStatementVisitor
         _builder.Start(body);
         _builder.Emit(new IrAdd(counter, counter, _builder.Constant(1)));
         _scopes.Push();
-        LowerStatements(loop.Body);
+        LowerStatements(loop.Body.Statements);
         _scopes.Pop();
         _builder.Seal(new IrJump(head));
 
@@ -104,7 +104,7 @@ public sealed class FunctionLowering : IStatementVisitor
     {
         var tail = fn.Body.Tail ?? throw new InvalidOperationException("the checker let through a body without a value");
         _scopes.Push();
-        LowerStatements(fn.Body);
+        LowerStatements(fn.Body.Statements);
         var returns = _expressions.TypeOf(tail);
         if (returns is not (IntegerType or BoolType))
         {
@@ -118,9 +118,9 @@ public sealed class FunctionLowering : IStatementVisitor
 
     private IrSlot Word(Expression expression) => _expressions.Words.AsWord(_expressions.Lower(expression));
 
-    private void LowerStatements(Block block)
+    private void LowerStatements(IEnumerable<Statement> statements)
     {
-        foreach (var statement in block.Statements)
+        foreach (var statement in statements)
         {
             statement.Accept(this);
         }

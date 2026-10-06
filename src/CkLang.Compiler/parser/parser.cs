@@ -45,7 +45,7 @@ public sealed class SourceParser
         {
             return new FnDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.FunctionName),
                 _cursor.Expect(OpenParen), _cursor.Expect(CloseParen), _cursor.Expect(Arrow), _types.ParseType(),
-                ParseBlock());
+                ParseFnBody());
         }
 
         if (_cursor.Current.Is(Const))
@@ -57,6 +57,11 @@ public sealed class SourceParser
 
         return _cursor.Current.Is(Record) ? ParseRecord() : throw _cursor.Unexpected(Expectations.Item);
     }
+
+    private FnBody ParseFnBody() =>
+        _cursor.TakeIf(EqualsSign) is { } equalsSign
+            ? new FnBody(File, null, equalsSign, _expressions.Parse())
+            : new FnBody(File, ParseBlock(), null, null);
 
     private RecordDecl ParseRecord()
     {
