@@ -37,8 +37,7 @@ Run natively in this directory, the binary exits 0 and `copy.md` is
 byte-identical to `myfile.md`. The fence is written by `init`, not by hand:
 with bytes appended to a scratch copy of `myfile.md`, a rebuild writes the new
 size and the new binary copies the longer file exactly, while a binary built
-before the file grew exits 101 on `Refusal::Stale` and writes nothing. Every bootstrap step is Rust in this repo, and
-CLAUDE.md §2 lands each with its capability cell.
+before the file grew exits 101 on `Refusal::Stale` and writes nothing.
 
 ## Reported by `ckc check` (0 errors)
 
