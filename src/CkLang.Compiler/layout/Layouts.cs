@@ -9,9 +9,6 @@ namespace CkLang.Compiler.Layout;
 /// </summary>
 public sealed class Layouts : ICkTypeVisitor<TypeLayout>
 {
-    /// <summary>Bytes of one byte of a string.</summary>
-    private const int ByteBytes = 1;
-
     private readonly RecordSet _records;
     private readonly Dictionary<CkType, TypeLayout> _known = [];
     private readonly HashSet<CkType> _inProgress = [];
@@ -42,6 +39,9 @@ public sealed class Layouts : ICkTypeVisitor<TypeLayout>
     public RegionLayout Region(string function, IReadOnlyList<RegionSlot> slots) =>
         LayoutRules.Region(function, [.. slots.Select(slot => (slot, Of(slot.Type)))]);
 
+    /// <summary>The image: every function's region, placed one after another.</summary>
+    public static ImageLayout Image(IReadOnlyList<RegionLayout> regions) => LayoutRules.Image(regions);
+
     /// <summary>The layout of a type. A type met again while its own layout is being computed holds itself.</summary>
     public TypeLayout Of(CkType type)
     {
@@ -66,15 +66,13 @@ public sealed class Layouts : ICkTypeVisitor<TypeLayout>
 
     public TypeLayout VisitBool(BoolType truth) => LayoutRules.Scalar(truth.Bits);
 
-    public TypeLayout VisitString(StringType text) => LayoutRules.Bounded(new TypeLayout(ByteBytes, ByteBytes), text.Capacity);
-
     public TypeLayout VisitList(ListType list) =>
         LayoutRules.Bounded(Of(list.Element), list.Capacity ?? throw new InvalidOperationException("a list without its capacity reached layout"));
 
     public TypeLayout VisitRecord(RecordType record) =>
         LayoutRules.Record([.. _records.Find(record).Fields.Select(field => (field, Of(field.Type)))]);
 
-    /// <summary>Only a record can hold itself: a list or a string holds no type of its own name.</summary>
+    /// <summary>Only a record can hold itself: a list holds no type of its own name.</summary>
     private DiagnosticException HoldsItself(CkType type)
     {
         var declaration = _records.Find(type as RecordType

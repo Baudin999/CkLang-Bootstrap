@@ -84,7 +84,7 @@ public sealed class LayoutReport(Layouts layouts)
             return [];
         }
 
-        return type is StringType
+        return type is ListType { IsText: true }
             ? BoundedParts(string.Empty, 0, bounded, Bytes, $"({Number(bounded.Capacity)})")
             : BoundedParts(string.Empty, 0, bounded, Items, string.Empty).Append($"stride {Number(bounded.Stride)}");
     }
@@ -101,7 +101,7 @@ public sealed class LayoutReport(Layouts layouts)
         var prefix = $"{field.Name}{Joiner}";
         if (layout is BoundedLayout bounded)
         {
-            return field.Type is StringType
+            return field.Type is ListType { IsText: true }
                 ? BoundedParts(prefix, field.Offset, bounded, Bytes, $"({Number(bounded.Capacity)})")
                 : BoundedParts(prefix, field.Offset, bounded, Items,
                     $"({Number(bounded.Capacity)} x {Number(bounded.Stride)})");

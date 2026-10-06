@@ -1,14 +1,15 @@
 using CkLang.Compiler.Checker;
 using CkLang.Compiler.Ir;
 using CkLang.Compiler.Layout;
+using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Lowering;
 
 /// <summary>
 /// Writes a value straight into its destination. A record literal writes each field at its offset, a list literal
-/// its length and then each element, a string literal its length and then each byte. Any other expression is
-/// lowered, converted to the destination's type, and stored.
+/// its length and then each element; a string literal is a list literal whose elements are its bytes. Any other
+/// expression is lowered, converted to the destination's type, and stored.
 /// </summary>
 public sealed class LiteralWriter(ExpressionLowering expressions, IrBuilder builder, Words words, Layouts layouts)
 {
@@ -19,13 +20,9 @@ public sealed class LiteralWriter(ExpressionLowering expressions, IrBuilder buil
         {
             WriteRecord(target, (RecordType)type, record);
         }
-        else if (literal is ListExpression list)
+        else if (literal is ListExpression or StringExpression)
         {
-            WriteList(target, (ListType)type, list);
-        }
-        else if (literal is StringExpression text)
-        {
-            WriteString(target, (StringType)type, text);
+            WriteList(target, (ListType)type, literal);
         }
         else
         {
@@ -44,26 +41,30 @@ public sealed class LiteralWriter(ExpressionLowering expressions, IrBuilder buil
         }
     }
 
-    private void WriteList(IrPlace target, ListType type, ListExpression list)
+    /// <summary>The length, then each element at its offset. A string literal's elements are its bytes.</summary>
+    private void WriteList(IrPlace target, ListType type, Expression literal)
     {
         var layout = (BoundedLayout)layouts.Of(type);
-        WriteLength(target, layout, list.Elements.Count);
-        for (var index = 0; index < list.Elements.Count; index++)
+        var elements = Elements(type, literal);
+        WriteLength(target, layout, elements.Count);
+        for (var index = 0; index < elements.Count; index++)
         {
-            WriteInto(target.Plus(layout.ElementOffset(index)), type.Element, list.Elements[index].Value);
+            elements[index](target.Plus(layout.ElementOffset(index)));
         }
     }
 
-    private void WriteString(IrPlace target, StringType type, StringExpression text)
+    /// <summary>One writer per element of a list literal, or per byte of a string literal.</summary>
+    private List<Action<IrPlace>> Elements(ListType type, Expression literal)
     {
-        var layout = (BoundedLayout)layouts.Of(type);
-        var bytes = StringLiterals.Bytes(text.Literal, text.File);
-        WriteLength(target, layout, bytes.Length);
-        var kind = new IrScalar(layout.Stride, Signed: false);
-        for (var index = 0; index < bytes.Length; index++)
+        if (literal is ListExpression list)
         {
-            builder.Emit(new IrStoreConst(target.Plus(layout.ElementOffset(index)), bytes[index], kind));
+            return [.. list.Elements.Select(element => (Action<IrPlace>)(at => WriteInto(at, type.Element, element.Value)))];
         }
+
+        var text = (StringExpression)literal;
+        var kind = words.Scalar(type.Element);
+        return [.. StringLiterals.Bytes(text.Literal, text.File)
+            .Select(value => (Action<IrPlace>)(at => builder.Emit(new IrStoreConst(at, value, kind))))];
     }
 
     private void WriteLength(IrPlace target, BoundedLayout layout, int length) =>

@@ -1,8 +1,7 @@
 using System.Text;
 using CkLang.Compiler.Foundation;
-using CkLang.Compiler.Lexer;
 
-namespace CkLang.Compiler.Checker;
+namespace CkLang.Compiler.Lexer;
 
 /// <summary>Reads a string literal's token as the bytes it stands for, the one place its escapes are decoded.</summary>
 public static class StringLiterals

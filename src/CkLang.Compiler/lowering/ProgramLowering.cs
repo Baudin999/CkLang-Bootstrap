@@ -17,7 +17,7 @@ public static class ProgramLowering
             .SelectMany(file => file.Items.OfType<FnDecl>().Select(fn => (file.Module.Name.Text, fn)))
             .Select(pair => FunctionLowering.Lower(Symbol(pair.Text, pair.fn.Name.Text), pair.fn, program, layouts))
             .ToList();
-        var image = LayoutRules.Image([.. functions.Select(function => function.Region)]);
+        var image = Layouts.Image([.. functions.Select(function => function.Region)]);
         return new IrProgram(functions, Symbol(entryModule, entryFunction), image);
     }
 }

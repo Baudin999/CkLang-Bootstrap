@@ -1,0 +1,6 @@
+# A String is a List<byte, N>: one layout, one index path, two display names.
+check clean
+memory main.s: String<8>  size 9  align 1   len u8 @0, bytes @1 (8)
+memory main.bytes: List<byte, 8>  size 9  align 1   len u8 @0, items @1, stride 1
+# "hi"[0] is 104 and its copy's [1] is 105.
+outcome runs: 209

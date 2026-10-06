@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Checker;
@@ -47,7 +48,7 @@ public sealed class Slots(ExpressionTyper typer)
             return;
         }
 
-        throw actual.GetType() == target.GetType() && actual is StringType or ListType
+        throw actual.GetType() == target.GetType() && actual is ListType
             ? new DiagnosticException(expression.File, expression.Span,
                 $"this {actual} does not convert into {target} yet", OpenBoundedConversion)
             : new DiagnosticException(expression.File, expression.Span, ErrorCodes.Mismatch,
@@ -83,23 +84,29 @@ public sealed class Slots(ExpressionTyper typer)
         return true;
     }
 
+    /// <summary>A string literal is a list literal written in quotes: its bytes are the elements of a list of byte.</summary>
     private bool FitsUnwrapped(Expression literal, CkType slot, bool written)
     {
-        if (literal is StringExpression text && slot is StringType bounded)
-        {
-            Measure(literal, StringLiterals.Bytes(text.Literal, text.File).Length, bounded.Capacity);
-            return true;
-        }
-
-        if (literal is not ListExpression list || slot is not ListType listType)
+        if (slot is not ListType list)
         {
             return false;
         }
 
-        Measure(literal, list.Elements.Count, listType.Capacity ?? list.Elements.Count);
-        foreach (var element in list.Elements)
+        if (literal is StringExpression text && list.HoldsText)
         {
-            FitElement(element.Value, listType.Element, written);
+            Measure(literal, StringLiterals.Bytes(text.Literal, text.File).Length, list.Capacity);
+            return true;
+        }
+
+        if (literal is not ListExpression elements)
+        {
+            return false;
+        }
+
+        Measure(literal, elements.Elements.Count, list.Capacity);
+        foreach (var element in elements.Elements)
+        {
+            FitElement(element.Value, list.Element, written);
         }
 
         return true;
@@ -120,7 +127,8 @@ public sealed class Slots(ExpressionTyper typer)
     private static Expression Unwrap(Expression expression) =>
         expression is ParenExpression paren ? Unwrap(paren.Inner) : expression;
 
-    private static void Measure(Expression literal, int measure, int bound)
+    /// <summary>A bare `List&lt;T&gt;` takes the measure of its literal.</summary>
+    private static void Measure(Expression literal, int measure, int? bound)
     {
         if (measure > bound)
         {

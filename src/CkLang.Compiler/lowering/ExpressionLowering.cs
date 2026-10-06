@@ -2,6 +2,7 @@ using CkLang.Compiler.Checker;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Ir;
 using CkLang.Compiler.Layout;
+using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Lowering;

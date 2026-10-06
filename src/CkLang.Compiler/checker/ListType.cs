@@ -1,17 +1,36 @@
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// `List&lt;T, N&gt;`, at most N elements of T. A null capacity is the bare `List&lt;T&gt;` that project.ck's `deps`
-/// declares; nothing stores one, so it never reaches the layout layer.
+/// `List&lt;T, N&gt;`, at most N elements of T, the one bounded type. `String&lt;N&gt;` is a name for
+/// `List&lt;byte, N&gt;`: it is the same type and prints the name it was written as, the way `Int` is `i64`. A null
+/// capacity is the bare `List&lt;T&gt;` that project.ck's `deps` declares; nothing stores one, so it never reaches the
+/// layout layer.
 /// </summary>
-public sealed record ListType(CkType Element, int? Capacity) : CkType
+public sealed record ListType(CkType Element, int? Capacity, string Name = ListType.ListName) : CkType
 {
     public const string ListName = "List";
+
+    /// <summary>The name of `List&lt;byte, N&gt;` written as text.</summary>
+    public const string StringName = "String";
+
+    /// <summary>The Floor leaf a string holds, and the element a string literal writes.</summary>
+    public const string TextElement = "byte";
+
+    /// <summary>Whether the author wrote it as `String&lt;N&gt;`; a display name, never a different type.</summary>
+    public bool IsText => Name == StringName;
+
+    /// <summary>Whether a string literal's bytes are its elements.</summary>
+    public bool HoldsText => Element is IntegerType { Leaf: TextElement };
 
     /// <summary>Whether this list and every list inside it carries its capacity, so it can be stored.</summary>
     public bool IsSized => Capacity is not null && (Element is not ListType inner || inner.IsSized);
 
+    public bool Equals(ListType? other) => other is not null && other.Element == Element && other.Capacity == Capacity;
+
+    public override int GetHashCode() => HashCode.Combine(Element, Capacity);
+
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitList(this);
 
-    public override string ToString() => Capacity is null ? $"{ListName}<{Element}>" : $"{ListName}<{Element}, {Capacity}>";
+    public override string ToString() =>
+        Capacity is null ? $"{ListName}<{Element}>" : IsText ? $"{StringName}<{Capacity}>" : $"{ListName}<{Element}, {Capacity}>";
 }

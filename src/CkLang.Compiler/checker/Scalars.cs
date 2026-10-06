@@ -1,4 +1,3 @@
-using System.Globalization;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser;
@@ -61,7 +60,7 @@ public sealed class Scalars
             return null;
         }
 
-        var width = int.TryParse(bits.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed > 0
+        var width = IntegerLiterals.TryReadSize(bits, out var parsed)
             ? parsed
             : throw new DiagnosticException(leaf.File, bits.Span, $"the leaf `{leaf.Name.Text}` has no positive size",
                 "Declare its width in bits, as in `size: 8`.");

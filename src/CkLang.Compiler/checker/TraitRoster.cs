@@ -45,7 +45,7 @@ public sealed class TraitRoster
             roster.RequireMethod(declaration);
         }
 
-        foreach (var name in new[] { StringType.StringName, ListType.ListName })
+        foreach (var name in new[] { ListType.StringName, ListType.ListName })
         {
             roster.RequireComposed(scalars.Newtype(name));
         }

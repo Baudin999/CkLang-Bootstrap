@@ -7,8 +7,6 @@ public interface ICkTypeVisitor<out T>
 
     T VisitBool(BoolType truth);
 
-    T VisitString(StringType text);
-
     T VisitList(ListType list);
 
     T VisitRecord(RecordType record);

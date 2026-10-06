@@ -31,6 +31,7 @@ GREEN_EXAMPLES=(
     list_read_past_length
     narrowing_past_the_byte_raises
     assoc
+    string_indexes_like_a_list
 )
 
 CKC="$root/src/CkLang.CLI/bin/Debug/net10.0/ckc"

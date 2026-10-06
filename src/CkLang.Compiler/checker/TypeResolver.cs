@@ -1,4 +1,3 @@
-using System.Globalization;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser;
@@ -8,7 +7,7 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// Turns a written type into a checked one: a declared record, a scalar or an alias the stdlib declares, or
-/// `String&lt;N&gt;` and `List&lt;T, N&gt;` when the stdlib declares them. An alias is transparent: `Int` is the `i64`
+/// `List&lt;T, N&gt;` when the stdlib declares it, and `String&lt;N&gt;`, its name for `List&lt;byte, N&gt;`. An alias is transparent: `Int` is the `i64`
 /// leaf, printed as `Int`.
 /// </summary>
 public sealed class TypeResolver(IReadOnlySet<string> records, Scalars scalars)
@@ -29,7 +28,7 @@ public sealed class TypeResolver(IReadOnlySet<string> records, Scalars scalars)
             return Expand(alias);
         }
 
-        if (name == StringType.StringName && scalars.Newtype(name) is not null)
+        if (name == ListType.StringName && scalars.Newtype(name) is not null)
         {
             return ResolveString(type, arguments);
         }
@@ -98,9 +97,15 @@ public sealed class TypeResolver(IReadOnlySet<string> records, Scalars scalars)
 
     private CkType ResolveString(TypeRef type, IReadOnlyList<TypeArgument> arguments) => arguments switch
     {
-        [{ Size: { } size }] => new StringType(Capacity(type, size)),
+        [{ Size: { } size }] => new ListType(Text(type), Capacity(type, size), ListType.StringName),
         [..] => throw Unknown(type),
     };
+
+    /// <summary>The leaf a string holds, which Floor.ckh must declare.</summary>
+    private CkType Text(TypeRef type) =>
+        scalars.Leaf(ListType.TextElement) ?? throw new DiagnosticException(type.File, type.Span, ErrorCodes.UnknownType,
+            $"`{ListType.StringName}` holds `{ListType.TextElement}`, which no stdlib unit declares",
+            $"Declare the leaf `{ListType.TextElement}` in Floor.ckh.");
 
     private CkType ResolveList(TypeRef type, IReadOnlyList<TypeArgument> arguments) => arguments switch
     {
@@ -110,7 +115,7 @@ public sealed class TypeResolver(IReadOnlySet<string> records, Scalars scalars)
     };
 
     private static int Capacity(TypeRef type, Token size) =>
-        int.TryParse(size.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var capacity) && capacity > 0
+        IntegerLiterals.TryReadSize(size, out var capacity)
             ? capacity
             : throw new DiagnosticException(type.File, size.Span, $"the capacity `{size.Text}` is not a positive size",
                 "Write how many elements it may hold, a number from 1 up.");
