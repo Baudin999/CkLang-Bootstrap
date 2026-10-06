@@ -68,7 +68,7 @@ public static class Verbs
         return 0;
     }
 
-    /// <summary>Prints how every call lowers, inlined or wrapped, and why, one line per call site.</summary>
+    /// <summary>Prints how every call lowers, substituted, inlined or wrapped, and why, one line per call site.</summary>
     private static int Flow(string directory, string stdlib)
     {
         foreach (var line in Project.LoadChecked(directory, stdlib).Calls())

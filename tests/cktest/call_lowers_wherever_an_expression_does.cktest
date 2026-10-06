@@ -26,8 +26,10 @@ fn main() -> Int {
 
 # expected:
 // A call in a loop condition, in a loop body, in a record field and on a list
-// element. `below` has one call site and `next` is a leaf, so every call inlines.
+// element. `below` and `next` are leaves, so every call substitutes, and
+// `next(1)` folds.
 check clean
-flow main 11:14 below  inlined: single call site
-flow main 16:23 next  inlined: leaf of 2 ops
+flow main 11:14 below  substituted: leaf
+flow main 14:41 next  substituted: leaf, folds to 2
+flow main 16:23 next  substituted: leaf
 runs: 21

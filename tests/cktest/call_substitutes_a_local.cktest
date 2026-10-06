@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "call_substitutes_a_local";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn double(x: Int) -> Int = x + x
+
+fn main() -> Int {
+   let n: Int = 7;
+   double(n)
+}
+
+# expected:
+// `n` is no known value, so the call does not fold: it lowers as `n + n`, and
+// main's region holds `n` and no slot for `x`.
+check clean
+flow main 7:4 double  substituted: leaf
+memory fn main   size 24  align 8   n Int @0, temporaries @8 (16)
+runs: 14

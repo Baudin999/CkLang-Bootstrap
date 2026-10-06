@@ -15,11 +15,12 @@ fn main() -> Int {
 }
 
 # expected:
-// The passing twin of call_argument_fits_its_parameter. `double` has two call
-// sites and its body is one expression that calls nothing, so it inlines at both.
-// Each inline instance binds its own parameter slot, numbered in main's region.
+// The passing twin of call_argument_fits_its_parameter. `double` is a leaf, so
+// each call substitutes its argument for `x`: `10 + 10` and `1 + 1`. Every value
+// is then known, so each call folds to its constant, and main's region holds
+// no parameter slot and no result slot.
 check clean
-flow main 6:20 double  inlined: leaf of 1 op
-flow main 7:11 double  inlined: leaf of 1 op
-memory fn main   size 80  align 8   half Int @0, double#1.x Int @8, double#2.x Int @16, temporaries @24 (56)
+flow main 6:20 double  substituted: leaf, folds to 20
+flow main 7:11 double  substituted: leaf, folds to 2
+memory fn main   size 32  align 8   half Int @0, temporaries @8 (24)
 runs: 22

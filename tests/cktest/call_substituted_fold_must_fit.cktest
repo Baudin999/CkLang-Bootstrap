@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "call_substituted_fold_must_fit";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn double(x: Int) -> Int = x + x
+
+fn main() -> Int = double(4611686018427387904)
+
+# trap
+E0764: 5, 20
+
+# expected:
+// The call folds to 2^63, which Int does not hold. A known value that does not
+// fit is refused at the call, never truncated and never left to wrap.
+check folds to the value 9223372036854775808

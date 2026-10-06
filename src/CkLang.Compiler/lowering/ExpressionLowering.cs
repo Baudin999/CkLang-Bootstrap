@@ -6,18 +6,18 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Lowering;
 
 /// <summary>
-/// Lowers an expression to IR and answers where its value lies. A name is the value of the `let` or the parameter the
-/// checker found for it, a field read its record's place
+/// Lowers an expression to IR and answers where its value lies. A name is the value <paramref name="name"/> finds for
+/// it, a field read its record's place
 /// plus the field's offset, and `xs[i]` its list's place plus the items offset plus i times the stride, after a check
 /// that i lies below the live length. Every offset is the layout layer's answer. A literal read as a value is written
-/// by <paramref name="literals"/>, and a call lowered by <paramref name="call"/>, which its owner hands in.
+/// by <paramref name="literals"/>, and a call lowered by <paramref name="call"/>; its owner hands in both lookups.
 /// </summary>
-public sealed class ExpressionLowering(IrBuilder builder, IReadOnlyDictionary<Node, LoweredValue> locals,
+public sealed class ExpressionLowering(IrBuilder builder, Func<NameExpression, LoweredValue> name,
     CheckedProgram program, Layouts layouts, Words words, LiteralWriter literals, Func<CallExpression, LoweredValue> call)
     : IExpressionVisitor<LoweredValue>
 {
     private readonly IrBuilder _builder = builder;
-    private readonly IReadOnlyDictionary<Node, LoweredValue> _locals = locals;
+    private readonly Func<NameExpression, LoweredValue> _name = name;
     private readonly CheckedProgram _program = program;
     private readonly Layouts _layouts = layouts;
     private readonly Words _words = words;
@@ -36,10 +36,7 @@ public sealed class ExpressionLowering(IrBuilder builder, IReadOnlyDictionary<No
         return new LoweredValue(list.Place.Plus(layout.ItemsOffset).Scaled(at, layout.Stride), ((ListType)list.Stored).Element);
     }
 
-    public LoweredValue VisitName(NameExpression name) =>
-        _locals.TryGetValue(_program.Names.Of(name), out var value)
-            ? value
-            : throw new InvalidOperationException($"`{name.Name.Text}` is read before its `let` lowered");
+    public LoweredValue VisitName(NameExpression name) => _name(name);
 
     public LoweredValue VisitInteger(IntegerExpression literal) => _builder.Word(_builder.Constant(_program.Known.Of(literal)));
 

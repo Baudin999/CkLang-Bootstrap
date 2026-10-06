@@ -8,9 +8,10 @@ namespace CkLang.Compiler.Lowering;
 
 /// <summary>
 /// Lowers one checked function to blocks of IR, and owns its calls. Every scalar parameter, local and temporary gets its
-/// own slot in the function's region, and the layout layer places them. A call binds once, every argument before any
-/// parameter, and then lowers the way flow decided: inlined, its callee's body lowers here under that binding, its
-/// parameters and locals named after the inline instance, as in `double#1.x`; wrapped, it enters the specialization of
+/// own slot in the function's region, and the layout layer places them. A call lowers the way flow decided: folded, it
+/// is its constant; substituted, its leaf's expression lowers here with each parameter read as its argument. Otherwise
+/// it binds once, every argument before any parameter: inlined, its callee's body lowers here under that binding, its
+/// parameters and locals named after the inline instance, as in `first#1.n`; wrapped, it enters the specialization of
 /// that binding.
 /// </summary>
 public sealed class FunctionLowering : IStatementVisitor
@@ -21,20 +22,18 @@ public sealed class FunctionLowering : IStatementVisitor
     private const string WhileBody = "while_body";
     private const string WhileExit = "while_exit";
     private const string CallReturn = "call_return";
-    private const string Instance = "#";
-    private const string Joiner = ".";
 
     private readonly IrBuilder _builder;
     private readonly Dictionary<Node, LoweredValue> _locals = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<Node, LoweredValue> _results = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<string, int> _instances = new(StringComparer.Ordinal);
     private readonly CheckedProgram _program;
     private readonly NodeTable<CallExpression, CallDecision> _flow;
     private readonly Specializations _specializations;
     private readonly Words _words;
     private readonly LiteralWriter _literals;
     private readonly ExpressionLowering _expressions;
-    private string _prefix = string.Empty;
+    private readonly CallScope _scope = new();
+    private readonly LeafSubstitution _substitution;
 
     /// <summary>Creates the parts: a literal is written by the writer, and anything but a call lowered by the expressions.</summary>
     private FunctionLowering(string symbol, CheckedProgram program, NodeTable<CallExpression, CallDecision> flow, Layouts layouts,
@@ -46,7 +45,8 @@ public sealed class FunctionLowering : IStatementVisitor
         _builder = new IrBuilder(program.Int, symbol);
         _words = new Words(_builder, layouts, program.Known);
         _literals = new LiteralWriter(_builder, _words, layouts, program, Lower, (call, destination) => Call(call, destination));
-        _expressions = new ExpressionLowering(_builder, _locals, program, layouts, _words, _literals, call => Call(call, null));
+        _expressions = new ExpressionLowering(_builder, Name, program, layouts, _words, _literals, call => Call(call, null));
+        _substitution = new LeafSubstitution(_builder, _words, _literals, program, _scope, Lower);
     }
 
     /// <summary>
@@ -66,7 +66,7 @@ public sealed class FunctionLowering : IStatementVisitor
     public void VisitLet(LetStatement let)
     {
         var type = _program.Stored.Of(let);
-        var place = _results.Remove(let, out var result) ? result.Place : IrPlace.Of(_builder.NewSlot(type, $"{_prefix}{let.Name.Text}"));
+        var place = _results.Remove(let, out var result) ? result.Place : IrPlace.Of(_builder.NewSlot(type, $"{_scope.Prefix}{let.Name.Text}"));
         _literals.WriteInto(place, type, let.Value);
         _locals[let] = new LoweredValue(place, type);
     }
@@ -164,6 +164,13 @@ public sealed class FunctionLowering : IStatementVisitor
     {
         var decision = _flow.Of(call);
         var callee = decision.Site.Callee;
+        if (decision.Substitution is { } substitution)
+        {
+            return substitution.Folds is { } value
+                ? _builder.Word(_builder.Constant(value))
+                : _substitution.Lower(callee, call, substitution, destination);
+        }
+
         var binding = Bind(callee, call, destination);
         return decision.Specialization is { } name ? Wrap(callee, name, binding) : Inline(callee, binding);
     }
@@ -196,7 +203,7 @@ public sealed class FunctionLowering : IStatementVisitor
             var type = _program.Stored.Of(parameter);
             var place = binding is { } bound && !type.IsScalar
                 ? bound.Parameters[index].Place
-                : IrPlace.Of(_builder.NewSlot(type, $"{_prefix}{parameter.Name.Text}"));
+                : IrPlace.Of(_builder.NewSlot(type, $"{_scope.Prefix}{parameter.Name.Text}"));
             _locals[parameter] = new LoweredValue(place, type);
             return place;
         }),
@@ -205,14 +212,12 @@ public sealed class FunctionLowering : IStatementVisitor
     /// <summary>The callee's body at the call, its tail written into the result's destination.</summary>
     private LoweredValue Inline(FnDecl callee, CallBinding binding)
     {
-        var outer = _prefix;
-        var name = $"{_prefix}{callee.Name.Text}";
-        _instances[name] = _instances.GetValueOrDefault(name) + 1;
-        _prefix = $"{name}{Instance}{_instances[name]}{Joiner}";
-        WriteScalars(callee, BindParameters(callee, binding), binding);
-        LowerInto(callee, binding.Result);
-        _prefix = outer;
-        return binding.Result;
+        return _scope.Within(_scope.Next(callee.Name.Text), [], () =>
+        {
+            WriteScalars(callee, BindParameters(callee, binding), binding);
+            LowerInto(callee, binding.Result);
+            return binding.Result;
+        });
     }
 
     /// <summary>
@@ -236,6 +241,16 @@ public sealed class FunctionLowering : IStatementVisitor
         {
             _words.Store(places[index], types[index], binding.Parameters[index]);
         }
+    }
+
+    /// <summary>A name reads the argument of a substituted leaf's parameter, or else the value of its `let` or parameter.</summary>
+    private LoweredValue Name(NameExpression name)
+    {
+        var declaration = _program.Names.Of(name);
+        return _scope.Read(declaration)
+            ?? (_locals.TryGetValue(declaration, out var value)
+                ? value
+                : throw new InvalidOperationException($"`{name.Name.Text}` is read before its `let` lowered"));
     }
 
     private IrSlot Word(Expression expression) => _words.AsWord(Lower(expression));

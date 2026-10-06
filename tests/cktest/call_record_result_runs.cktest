@@ -17,10 +17,12 @@ fn main() -> Int {
 }
 
 # expected:
-// The first call writes its record literal straight into main's `p`. The
-// second is read as a value, so its destination is a temporary of main.
+// `swap` is a leaf. The first call's argument is a record literal its leaf
+// reads twice, so it lowers once into a slot, and the leaf's record literal is
+// written straight into main's `p`. The second is read as a value, so its
+// destination is a temporary of main.
 check clean
-flow main 8:19 swap  inlined: leaf of 1 op
-flow main 9:5 swap  inlined: leaf of 1 op
+flow main 8:19 swap  substituted: leaf, p in a slot
+flow main 9:5 swap  substituted: leaf
 memory fn main   size 104  align 8   p Point @0 (16), temporaries @16 (88)
 runs: 42

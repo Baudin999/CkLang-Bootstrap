@@ -24,5 +24,5 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, Nod
     public IReadOnlyList<string> Memory(string? subject) => [.. new LayoutReport(Layouts).Lines(Program, Lower().Image, subject)];
 
     /// <summary>The lines `ckc flow` prints: one per call site, how it lowers and why.</summary>
-    public IReadOnlyList<string> Calls() => [.. Program.Calls.Sites.Select(site => Flow.Of(site.Call).ToString())];
+    public IReadOnlyList<string> Calls() => [.. Program.Calls.Sites.Select(site => Flow.Of(site.Call).Line([]))];
 }

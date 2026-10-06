@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "call_substitution_slots_a_costly_argument";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn double(x: Int) -> Int = x + x
+
+// Not a leaf: it has a local.
+fn inc(n: Int) -> Int {
+   let m: Int = n + 1;
+   m
+}
+
+fn main() -> Int {
+   let y: Int = 4;
+   double(inc(y))
+}
+
+# expected:
+// `double` reads `x` twice and `inc(y)` is a call, so substituting it would run
+// `inc` twice. The argument lowers once into the slot `double#1.x`, and the
+// leaf reads that slot twice.
+check clean
+flow main 13:11 inc  inlined: single call site
+flow main 13:4 double  substituted: leaf, x in a slot
+memory double#1.x Int @24
+runs: 10

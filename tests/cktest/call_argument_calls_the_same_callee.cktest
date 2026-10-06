@@ -22,11 +22,12 @@ fn main() -> Int {
 }
 
 # expected:
-// An argument that calls the same callee. Inlined, each call binds its own
-// parameter slots. Wrapped, every argument is computed before any is written
+// An argument that calls the same callee. Substituted, the inner call folds
+// first and the outer folds over its value. Wrapped, every argument is computed before any is written
 // into the one specialization's parameter slots, so `sub1(10, 20)` cannot
 // overwrite the `a` of the outer call.
 check clean
-flow main 12:24 double  inlined: leaf of 1 op
+flow main 12:24 double  substituted: leaf, folds to 6
+flow main 12:17 double  substituted: leaf, folds to 12
 flow main 13:25 sub1  wrapped as fn sub1: called from 2 sites
 runs: 43

@@ -23,7 +23,7 @@ the next header. Text before the first header is ignored.
 | `check clean` | `ckc check` prints `is clean`; every `.ck` page must also round-trip |
 | `check <text>` | `ckc check` output contains `<text>` |
 | `memory <text>` | `ckc memory` output contains `<text>` |
-| `flow <text>` | `ckc flow` output contains `<text>`: how each call lowers, inlined or wrapped, and why |
+| `flow <text>` | `ckc flow` output contains `<text>`: how each call lowers, substituted, inlined or wrapped, and why |
 | `runs: <n>` | `ckc run` reports `exit <n>`; a raise is `runs: 101` |
 | `typecheck: <code>` | `ckc run` reports a failed build that names `<code>` |
 
