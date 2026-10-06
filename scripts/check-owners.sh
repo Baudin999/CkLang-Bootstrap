@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One concept, one owner, one path. scripts/test-rewrite.sh runs it beside
+# One concept, one owner, one path. scripts/test.sh runs it beside
 # scripts/check-layers.sh; it only reads files, so it also runs alone.
 #
 #   scripts/check-owners.sh

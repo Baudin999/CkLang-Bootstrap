@@ -1,9 +1,5 @@
-# Rotating-CPU-mask logic, sourced by every gate leg (scripts/test-*.sh).
-#
-# It used to be sourced by two wrappers instead — test-rotate.sh, which pinned
-# the gate, and rotate-exec.sh, which lent the same mask to any other command.
-# Both are deleted: a wrapper you have to remember to invoke is a gate you can
-# run without, so each leg now computes the mask itself.
+# Rotating-CPU-mask logic, sourced by the gate (scripts/test.sh) and by
+# scripts/dotnet-guard.sh.
 #
 # Why this exists (see cpu_broken.md): this machine's i9-14900KS lost physical
 # core 16 (logical CPUs 8/9) to Vmin Shift Instability, a degradation that is
@@ -24,12 +20,12 @@
 #      sustained high-voltage load on the P-cores; the E-cores run on a lower
 #      rail and are not the part that fails. So the mask is drawn from the
 #      kernel's E-core list (`/sys/devices/cpu_atom/cpus`), the process is
-#      niced, and it takes the build lock `scripts/cargo-guard.sh` takes, so a
+#      niced, and it takes the machine-wide build lock, so a
 #      gate and any other agent's build never run at once. Rotation (2) now
 #      spreads the wear across the E-cores.
 #
 # The index lives in /tmp/ck-test-rotate.idx (flock-guarded, shared by every
-# caller — the legs advance one rotation between them; resets on reboot,
+# caller — each caller advances it by one rotation; resets on reboot,
 # harmless). Sourcing this file defines functions only; callers run:
 #
 #     refuse_if_bad_cpus_online <label>
@@ -43,6 +39,8 @@ ROTATE_BAD_CPUS=(8 9)
 ROTATE_STATE=/tmp/ck-test-rotate.idx
 ROTATE_LOCK=/tmp/ck-test-rotate.lock
 ROTATE_ECORES=/sys/devices/cpu_atom/cpus
+# The one build lock for the whole machine. Every repo and agent on this host
+# takes it under this name, so the name stays though cargo is gone from here.
 BUILD_LOCK="/run/user/$(id -u)/cargo-guard.lock"
 
 refuse_if_bad_cpus_online() {

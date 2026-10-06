@@ -1,123 +1,190 @@
 #!/usr/bin/env bash
-# THE gate — the leg scripts, in sequence, one report.
+# The gate for the C# rewrite of ckc on the `rewrite` branch.
 #
-# Each leg is a real script you can run on its own; this file only sequences
-# them and adds up what they said. It owns no test logic of its own, because a
-# unifier that also tests things becomes the place assertions go to hide.
+#   scripts/test.sh
 #
-#     scripts/test-unit-tests.sh        the crates' `#[cfg(test)]` + doctests
-#     scripts/test-corpus-test-run.sh   106 apps: one build, one container, one exec
-#     scripts/test-capability.sh        475 capability cells, no container
-#     scripts/test-stdlib.sh            the stdlib oracle type-checks clean
+# It builds src/CkLang.slnx, runs cka over src/ against src/architecture.toml,
+# holds src/CkLang.Compiler to its layer order (scripts/check-layers.sh),
+# holds each concept to its one owner (scripts/check-owners.sh),
+# checks the parse round trip of every stdlib unit and of every page of a
+# compiler test that checks clean, and holds every compiler test to its
+# expectations. A compiler test is a `.cktest` file anywhere under
+# tests/cktest, in the format tests/cktest/README.md defines. Every one of them
+# must pass. Any failure exits 1 and names what failed.
 #
-# EVERY LEG RUNS, ALWAYS. A gate that stops at the first red reports "1 failure"
-# when the truth is three, and which red you see depends on the order they were
-# listed in. That is not a gate. This runs all of them and reports all of them —
-# the same reason `--no-fail-fast` is a correctness requirement inside a leg.
-#
-# THE ROTATION IS EACH LEG'S OWN. Every leg computes the shared rotating CPU
-# mask itself (`scripts/lib/rotate-cpus.sh`) and refuses if the degraded core is
-# back online, so there is nothing left for a wrapper to do — which is why
-# `test-rotate.sh` and `rotate-exec.sh` are gone and this script is invoked
-# directly.
-#
-# WHAT THIS GATE DOES NOT COVER YET is printed on every run, green or red. The
-# leg scripts are replacing 57 Rust integration binaries one at a time, and
-# until the last one lands a green here is a green over PART of the tree. A gate
-# that lets that go unsaid is teaching its reader to over-read it (Law 3).
-#
-# `scripts/test-integration.sh` sweeps exactly that remainder. It is NOT a leg
-# and is not run from here (owner, 2026-08-18): it costs ~37s against 0.7-5s for
-# every leg, because those 57 binaries each statically link the whole compiler
-# and cargo runs them one at a time. Run it by hand before landing a slice —
-# during the effect-row slice it was the only thing that saw nine reds these
-# four legs called green.
-#
-# Usage: scripts/test.sh [-v|--verbose] [leg ...]
-#   -v          hand `--verbose` to every leg
-#   leg ...     run only these legs, by name: unit | corpus | capability | stdlib
-
+# The apps in tests/examples are not gated: none of them checks clean today.
 set -euo pipefail
 
-SELF="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+here="$(cd "$(dirname "$0")" && pwd)"
+root="$(cd "$here/.." && pwd)"
 
-# name | script | what it proves
-LEG_NAMES=(unit corpus capability stdlib)
-declare -A LEG_SCRIPT=(
-    [unit]="$SELF/test-unit-tests.sh"
-    [corpus]="$SELF/test-corpus-test-run.sh"
-    [capability]="$SELF/test-capability.sh"
-    [stdlib]="$SELF/test-stdlib.sh"
-)
-declare -A LEG_WHAT=(
-    [unit]="the crates' unit tests + doctests"
-    [corpus]="tests/corpus_test_run — compile, run, reconcile"
-    [capability]="tests/capability — the capability matrix"
-    [stdlib]="tests/stdlib_parked — the oracle type-checks clean"
-)
+CKC="$root/src/CkLang.CLI/bin/Debug/net10.0/ckc"
+STDLIB="$root/tests/stdlib"
 
-# The oracles still living inside `cargo test`'s integration binaries, with no
-# leg script yet. Named individually rather than counted, because "and some
-# others" is how a coverage hole becomes permanent. Delete a line the day its
-# leg lands — that is the only way this list stays true.
-PENDING=(
-    "conformance.rs      — 312 .cktest fixtures (tests/lex, parser, resolve, types)"
-    "corpus.rs           — 233 apps compile-checked + their trap.md reconciled"
-    "sizes_pin.rs        — the sizes pins, byte for byte"
-    "frame_reconcile.rs  — the frame-layout pins"
-    "grammar_stage1/structure.rs, architecture/, unbounded_inventory.rs, door,"
-    "and ~30 behaviour gates under crates/ck_driver/tests/"
-)
+# Without its contract cka falls back to a built-in default and can report
+# green against rules nobody chose, so a missing contract stops the gate.
+[[ -f "$root/src/architecture.toml" ]] ||
+    { echo "test.sh: no src/architecture.toml, the contract cka gates against" >&2; exit 1; }
 
-verbose=()
-legs=()
-while [[ $# -gt 0 ]]; do
-    case "$1" in
-        -h | --help)
-            sed -n '2,/^set -euo/p' "$0" | sed 's/^# \{0,1\}//;$d'
-            exit 0
+# shellcheck source=lib/rotate-cpus.sh
+. "$here/lib/rotate-cpus.sh"
+refuse_if_bad_cpus_online "test.sh" || exit $?
+compute_rotating_mask # sets cpu_list and takes the build lock
+run() { taskset -c "$cpu_list" "$@"; }
+
+CKTESTS="$root/tests/cktest"
+scratch="$(mktemp -d)"
+trap 'rm -rf "$scratch"' EXIT
+
+failures=0
+fail() {
+    echo "FAIL  $*" >&2
+    failures=$((failures + 1))
+}
+
+# Writes the pages of the compiler test $1 into the project directory $2, its
+# trap lines to $3 and its expected lines to $4. A section runs to the next
+# header, and a page loses its trailing blank lines.
+unpack() {
+    awk -v dir="$2" -v traps="$3" -v expected="$4" '
+        function flush() {
+            if (page == "") return
+            sub(/\n+$/, "\n", body)
+            printf "%s", body > page
+            close(page)
+            page = ""
+        }
+        /^# page: \// {
+            flush()
+            page = dir substr($0, 9)
+            path = page
+            sub(/\/[^\/]*$/, "", path)
+            system("mkdir -p \"" path "\"")
+            body = ""
+            section = "page"
+            next
+        }
+        /^# trap$/ { flush(); section = "trap"; next }
+        /^# expected:$/ { flush(); section = "expected"; next }
+        section == "page" { body = body $0 "\n"; next }
+        section == "trap" { print > traps; next }
+        section == "expected" { print > expected; next }
+    ' "$1"
+    touch "$3" "$4"
+}
+
+# Answers a `runs:` or `typecheck:` expected line from `ckc run`: prints what
+# was checked and returns 1 when the run disagrees. $1 = the project directory,
+# $2 = the expected line.
+run_outcome() {
+    local output report
+    output="$(run "$CKC" run "$1" --stdlib "$STDLIB" 2>&1 >/dev/null)" || true
+    report="$(tail -n 1 <<<"$output")"
+    case "$2" in
+        "runs: "*)
+            local want="exit ${2#runs: }"
+            echo "$want"
+            [[ "$report" == *", $want" || "$report" == *", $want, "* ]] || { echo "$output"; return 1; }
             ;;
-        -v | --verbose) verbose=(--verbose); shift ;;
-        --) shift; break ;;
-        -*) echo "test: unknown flag \`$1\`; try -h" >&2; exit 64 ;;
-        *) break ;;
+        "typecheck: "*)
+            local code="${2#typecheck: }"
+            echo "build failed with $code"
+            [[ "$report" == "ckc run: build failed"* && "$output" == *"$code"* ]] || { echo "$output"; return 1; }
+            ;;
     esac
-done
-for name in "$@"; do
-    [[ -n "${LEG_SCRIPT[$name]:-}" ]] || {
-        echo "test: no leg \`$name\` — one of: ${LEG_NAMES[*]}" >&2
-        exit 64
-    }
-    legs+=("$name")
-done
-[[ ${#legs[@]} -gt 0 ]] || legs=("${LEG_NAMES[@]}")
+}
 
-now_ms() { date +%s%3N; }
-since() { printf '%d.%03ds' "$(( ($(now_ms) - $1) / 1000 ))" "$(( ($(now_ms) - $1) % 1000 ))"; }
-t_run_start=$(now_ms)
+echo "== build"
+CK_CPU_LIST="$cpu_list" "$here/dotnet-guard.sh" build "$root/src/CkLang.slnx" -warnaserror -v:q -nologo ||
+    { echo "test.sh: the build is red" >&2; exit 1; }
+[[ -x "$CKC" ]] || { echo "test.sh: no ckc at $CKC after the build" >&2; exit 1; }
 
-declare -A took=() verdict=()
-failed=0
-for name in "${legs[@]}"; do
-    printf '\n=== %s — %s\n' "$name" "${LEG_WHAT[$name]}"
-    t_leg=$(now_ms)
-    if "${LEG_SCRIPT[$name]}" "${verbose[@]}"; then
-        verdict[$name]=GREEN
-    else
-        verdict[$name]=RED
-        failed=$((failed + 1))
+echo "== cka"
+(cd "$root/src" && run cka --terse) || fail "cka: the architecture contract does not hold"
+
+echo "== layers"
+"$here/check-layers.sh" || fail "layers: a layer names a later layer"
+
+echo "== owners"
+"$here/check-owners.sh" || fail "owners: a concept is implemented outside its one owner"
+
+echo "== round trip"
+# Every stdlib unit prints back to its exact bytes through the one parser.
+for file in "$STDLIB"/*; do
+    run "$CKC" roundtrip "$file" --stdlib "$STDLIB" || fail "stdlib: $(basename "$file") does not round-trip"
+done
+
+echo "== compiler tests"
+count=0
+while IFS= read -r file; do
+    name="${file#"$CKTESTS"/}"
+    name="${name%.cktest}"
+    dir="$scratch/pages/$name"
+    meta="$scratch/meta/$name"
+    mkdir -p "$dir" "$meta"
+    unpack "$file" "$dir" "$meta/trap" "$meta/expected"
+    count=$((count + 1))
+
+    # Only a program that checks clean has a whole tree to print back. A test
+    # pinned to a parse refusal, such as `assoc` and its E0146, has none.
+    if grep -qx 'check clean' "$meta/expected"; then
+        while IFS= read -r page; do
+            run "$CKC" roundtrip "$page" --stdlib "$STDLIB" ||
+                fail "$name: ${page#"$dir"/} does not round-trip"
+        done < <(find "$dir" -name '*.ck' | sort)
     fi
-    took[$name]=$(since "$t_leg")
-done
 
-printf '\n===============================================================\n'
-for name in "${legs[@]}"; do
-    printf '%-6s %-12s %8s   %s\n' "${verdict[$name]}" "$name" "${took[$name]}" "${LEG_WHAT[$name]}"
-done
-printf '%s in %s\n' "$( ((failed == 0)) && echo "ALL GREEN — ${#legs[@]} legs" || echo "RED — $failed of ${#legs[@]} legs")" \
-    "$(since "$t_run_start")"
+    while IFS= read -r line; do
+        case "$line" in '') continue ;; esac
+        code="${line%%:*}"
+        at="${line#*: }"
+        want=":${at%%, *}:${at#*, }: error[$code]"
+        out="$(run "$CKC" check "$dir" --stdlib "$STDLIB" 2>&1)" || true
+        if [[ "$out" == *"$want"* ]]; then
+            echo "ok    $name: trap $line"
+        else
+            fail "$name: \`check\` does not trap \`$line\`:"
+            echo "$out" | head -6 | sed 's/^/      /' >&2
+        fi
+    done <"$meta/trap"
 
-printf '\nNOT COVERED BY THIS GATE YET — sweep with scripts/test-integration.sh:\n'
-printf '  %s\n' "${PENDING[@]}"
+    while IFS= read -r line; do
+        case "$line" in '' | '//'*) continue ;; esac
+        case "$line" in
+            "runs: "* | "typecheck: "*)
+                if out="$(run_outcome "$dir" "$line")"; then
+                    echo "ok    $name: run $(head -n 1 <<<"$out")"
+                else
+                    fail "$name: \`run\` does not answer \`$line\`:"
+                    echo "$out" | head -7 | sed 's/^/      /' >&2
+                fi
+                continue
+                ;;
+            "check "* | "memory "*) ;;
+            *)
+                fail "$name: \`$line\` is not an expectation the gate knows"
+                continue
+                ;;
+        esac
+        verb="${line%% *}"
+        want="${line#* }"
+        out="$(run "$CKC" "$verb" "$dir" --stdlib "$STDLIB" 2>&1)" || true
+        if [[ "$want" == clean ]]; then
+            want="is clean"
+        fi
+        if [[ "$out" == *"$want"* ]]; then
+            echo "ok    $name: $verb $want"
+        else
+            fail "$name: \`$verb\` output does not contain \`$want\`:"
+            echo "$out" | head -6 | sed 's/^/      /' >&2
+        fi
+    done <"$meta/expected"
+done < <(find "$CKTESTS" -name '*.cktest' | sort)
+[[ "$count" -gt 0 ]] || fail "compiler tests: no .cktest file under $CKTESTS"
 
-exit $((failed > 0))
+echo
+if [[ "$failures" -gt 0 ]]; then
+    echo "test.sh: $failures failure(s)" >&2
+    exit 1
+fi
+echo "test.sh: green"

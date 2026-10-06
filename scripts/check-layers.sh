@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The layer order of src/CkLang.Compiler, which cka cannot enforce inside one
-# project. scripts/test-rewrite.sh runs it; it only reads files, so it also
+# project. scripts/test.sh runs it; it only reads files, so it also
 # runs alone.
 #
 #   scripts/check-layers.sh

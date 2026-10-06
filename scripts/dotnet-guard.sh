@@ -7,8 +7,8 @@
 # to 13th/14th-gen voltage degradation, which sustained load on the P-cores
 # (0-15) causes. The E-cores run on a lower rail. See cpu_broken.md.
 #
-# The lock is the one scripts/cargo-guard.sh takes, so no two builds on this
-# host run at once. build, test and publish also get two MSBuild nodes, no node
+# The lock is the machine-wide build lock that lib/rotate-cpus.sh names, so no
+# two builds on this host run at once. build, test and publish also get two MSBuild nodes, no node
 # reuse and no shared compiler server, so nothing outlives the command and
 # nothing escapes the pin. A gate leg that computed the rotating mask passes it
 # in CK_CPU_LIST; otherwise the pin is every E-core.

@@ -1,7 +1,7 @@
 # Compiler tests
 
 A `.cktest` file is one compiler test: a small project and what the compiler
-must do with it. `scripts/test-rewrite.sh` runs every `.cktest` under this
+must do with it. `scripts/test.sh` runs every `.cktest` under this
 directory, and every one must pass. A test the compiler does not pass yet
 belongs in `tests/cktest_parked`, which nothing runs.
 
