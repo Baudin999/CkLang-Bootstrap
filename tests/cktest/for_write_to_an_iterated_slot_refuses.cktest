@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "for_write_to_an_iterated_slot_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `rows[0]` is the list the `for` iterates, so replacing `rows[0]` whole is refused like a write to a named list:
+// the iteration's depth would be unknown. A slot at an unknown index, such as `rows[i]`, may be `rows[0]`, so it is
+// refused too. Writing `rows[1]`, a slot the compiler knows is another, is lawful.
+fn main() -> Int {
+   let mut rows: List<List<Int, 4>, 2> = [[1, 2], [3]];
+   let ys: List<Int, 4> = [7];
+   for n in rows[0] {
+      rows[0] with mut ys;
+   }
+   rows[0][0]
+}
+
+# trap
+E0772: 10, 7

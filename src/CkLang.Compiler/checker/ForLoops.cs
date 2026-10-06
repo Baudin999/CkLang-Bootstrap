@@ -64,11 +64,12 @@ public sealed class ForLoops(CheckedProgram program, Scopes scopes, Func<Express
         program.Stored.Note(variable, variableType);
     }
 
-    /// <summary>Whether <paramref name="place"/> is <paramref name="part"/> or a place that holds it.</summary>
+    /// <summary>
+    /// Whether <paramref name="place"/> may be <paramref name="part"/> or a place that holds it. A slot at an index
+    /// the compiler does not know may be any slot, so the write is refused.
+    /// </summary>
     private bool Holds(Expression place, Expression part) =>
-        Places.Same(program.Names, place, part) || (Container(part) is { } outer && Holds(place, outer));
-
-    /// <summary>The place a field or an element lies in, or null for any other expression.</summary>
-    private static Expression? Container(Expression part) =>
-        part is FieldExpression field ? field.Target : (part as IndexExpression)?.Target;
+        Places.Chain(part).Any(outer => Places.Same(program.Names, place, outer, (slot, twin) =>
+            slot.Index.Accept(program.Known) is not { } at || twin.Index.Accept(program.Known) is not { } other
+            || at == other));
 }
