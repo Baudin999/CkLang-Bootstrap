@@ -1,12 +1,8 @@
 namespace CkLang.Compiler.Ir;
 
 /// <summary>
-/// One value in a function's region. Slot i lies where the region layout puts slot i, in the region of
-/// <see cref="Function"/>, a function's symbol, or of the function being lowered when that is null. A caller names a
-/// callee's parameter slots this way.
+/// One value in the region of the function whose symbol is <see cref="Function"/>: slot i lies where that region's
+/// layout puts slot i. Every slot names its function, so a caller names a callee's parameter slots, and a
+/// specialization a caller's place, the way a function names its own.
 /// </summary>
-public readonly record struct IrSlot(int Index, string? Function = null)
-{
-    /// <summary>This slot named from outside its function, whose symbol is <paramref name="function"/>.</summary>
-    public IrSlot In(string function) => this with { Function = function };
-}
+public readonly record struct IrSlot(int Index, string Function);

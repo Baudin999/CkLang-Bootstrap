@@ -15,13 +15,12 @@ public sealed class FunctionEmitter
     private readonly InstructionEmitter _instructions;
     private readonly TerminatorEmitter _terminators;
 
-    public FunctionEmitter(AsmWriter writer, IrFunction function, PlacedRegion region,
-        IReadOnlyDictionary<string, PlacedRegion> regions)
+    public FunctionEmitter(AsmWriter writer, IrFunction function, IReadOnlyDictionary<string, PlacedRegion> regions)
     {
         _writer = writer;
         _function = function;
         _labels = new FunctionLabels(function.Symbol);
-        var addresses = new Addresses(writer, region, regions);
+        var addresses = new Addresses(writer, regions);
         _instructions = new InstructionEmitter(writer, addresses, _labels.Fresh);
         _terminators = new TerminatorEmitter(writer, addresses, _labels.Of);
     }

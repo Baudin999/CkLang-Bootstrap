@@ -1,5 +1,4 @@
 using CkLang.Compiler.Checker;
-using CkLang.Compiler.Flow;
 using CkLang.Compiler.Ir;
 using CkLang.Compiler.Layout;
 using CkLang.Compiler.Parser.Ast;
@@ -11,23 +10,19 @@ namespace CkLang.Compiler.Lowering;
 /// checker found for it, a field read its record's place
 /// plus the field's offset, and `xs[i]` its list's place plus the items offset plus i times the stride, after a check
 /// that i lies below the live length. Every offset is the layout layer's answer. A literal read as a value is written
-/// by <paramref name="literals"/>, which its owner hands in.
+/// by <paramref name="literals"/>, and a call lowered by <paramref name="call"/>, which its owner hands in.
 /// </summary>
 public sealed class ExpressionLowering(IrBuilder builder, IReadOnlyDictionary<Node, LoweredValue> locals,
-    CheckedProgram program, Layouts layouts, Words words, LiteralWriter literals, FlowPlan flow, Specializations specializations,
-    Func<FnDecl, IReadOnlyList<Expression>, LoweredValue> inline) : IExpressionVisitor<LoweredValue>
+    CheckedProgram program, Layouts layouts, Words words, LiteralWriter literals, Func<CallExpression, LoweredValue> call)
+    : IExpressionVisitor<LoweredValue>
 {
-    private const string CallReturn = "call_return";
-
     private readonly IrBuilder _builder = builder;
-    private readonly FlowPlan _flow = flow;
-    private readonly Func<FnDecl, IReadOnlyList<Expression>, LoweredValue> _inline = inline;
     private readonly IReadOnlyDictionary<Node, LoweredValue> _locals = locals;
-    private readonly Specializations _specializations = specializations;
     private readonly CheckedProgram _program = program;
     private readonly Layouts _layouts = layouts;
     private readonly Words _words = words;
     private readonly LiteralWriter _literals = literals;
+    private readonly Func<CallExpression, LoweredValue> _call = call;
 
     public LoweredValue Lower(Expression expression) => expression.Accept(this);
 
@@ -61,15 +56,7 @@ public sealed class ExpressionLowering(IrBuilder builder, IReadOnlyDictionary<No
 
     public LoweredValue VisitPath(PathExpression path) => throw new InvalidOperationException("the checker let through a path");
 
-    /// <summary>A call lowers the way flow decided: its callee's body inlined here, or a call into a specialization.</summary>
-    public LoweredValue VisitCall(CallExpression call)
-    {
-        var decision = _flow.Of(call);
-        var arguments = call.Arguments.Select(argument => argument.Value).ToList();
-        return decision.Strategy == CallStrategy.Inline
-            ? _inline(decision.Site.Callee, arguments)
-            : Wrap(decision.Site.Callee, decision.Specialization!, arguments);
-    }
+    public LoweredValue VisitCall(CallExpression invocation) => _call(invocation);
 
     public LoweredValue VisitIf(IfExpression conditional) =>
         throw new InvalidOperationException("the checker let through an `if`");
@@ -90,30 +77,6 @@ public sealed class ExpressionLowering(IrBuilder builder, IReadOnlyDictionary<No
         var left = _words.AsWord(Lower(binary.Left));
         var right = _words.AsWord(Lower(binary.Right));
         return _builder.Word(LeafLowering.Lower(_builder, binary, _program.Operators.Of(binary), left, right));
-    }
-
-    /// <summary>
-    /// Every argument is converted to its parameter's type first, and only then written into the specialization's
-    /// parameter slots, so an argument that calls the same specialization cannot overwrite a slot already written. The
-    /// callee returns its word in a register, which the call puts into a word here.
-    /// </summary>
-    private LoweredValue Wrap(FnDecl callee, string specialization, IReadOnlyList<Expression> arguments)
-    {
-        var function = _specializations.Of(callee, specialization);
-        var types = callee.Signature.Parameters.Parameters.Select(parameter => _program.Stored.Of(parameter)).ToList();
-        var values = arguments.Zip(types)
-            .Select(pair => _words.Convert(pair.First, Lower(pair.First), _program.Types.Of(pair.First), pair.Second))
-            .ToList();
-        for (var index = 0; index < values.Count; index++)
-        {
-            _words.Store(IrPlace.Of(function.Parameters[index].In(function.Symbol)), types[index], values[index]);
-        }
-
-        var result = _builder.NewWord();
-        var after = _builder.NewLabel(CallReturn);
-        _builder.Seal(new IrCall(function.Symbol, result, after));
-        _builder.Start(after);
-        return _builder.Word(result);
     }
 
     /// <summary>A literal read as a value is written into a temporary of the type its slot gave it.</summary>

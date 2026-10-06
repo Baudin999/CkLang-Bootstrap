@@ -9,31 +9,29 @@ namespace CkLang.Compiler.Flow;
 /// </summary>
 public sealed class LeafOps : IExpressionVisitor<int>
 {
-    private const int One = 1;
-
     public int VisitName(NameExpression name) => 0;
 
-    public int VisitInteger(IntegerExpression literal) => One;
+    public int VisitInteger(IntegerExpression literal) => 1;
 
-    public int VisitString(StringExpression literal) => One;
+    public int VisitString(StringExpression literal) => 1;
 
-    public int VisitList(ListExpression list) => One + list.Elements.Sum(element => element.Value.Accept(this));
+    public int VisitList(ListExpression list) => 1 + list.Elements.Sum(element => element.Value.Accept(this));
 
-    public int VisitBinary(BinaryExpression binary) => One + binary.Left.Accept(this) + binary.Right.Accept(this);
+    public int VisitBinary(BinaryExpression binary) => 1 + binary.Left.Accept(this) + binary.Right.Accept(this);
 
     public int VisitParen(ParenExpression paren) => paren.Inner.Accept(this);
 
-    public int VisitCoercion(CoercionExpression coercion) => One + coercion.Value.Accept(this);
+    public int VisitCoercion(CoercionExpression coercion) => 1 + coercion.Value.Accept(this);
 
-    public int VisitPath(PathExpression path) => One;
+    public int VisitPath(PathExpression path) => 1;
 
-    public int VisitCall(CallExpression call) => One + call.Arguments.Sum(argument => argument.Value.Accept(this));
+    public int VisitCall(CallExpression call) => 1 + call.Arguments.Sum(argument => argument.Value.Accept(this));
 
-    public int VisitIf(IfExpression conditional) => One;
+    public int VisitIf(IfExpression conditional) => 1;
 
-    public int VisitRecord(RecordExpression record) => One + record.Fields.Sum(field => field.Value.Accept(this));
+    public int VisitRecord(RecordExpression record) => 1 + record.Fields.Sum(field => field.Value.Accept(this));
 
     public int VisitField(FieldExpression field) => field.Target.Accept(this);
 
-    public int VisitIndex(IndexExpression index) => One + index.Target.Accept(this) + index.Index.Accept(this);
+    public int VisitIndex(IndexExpression index) => 1 + index.Target.Accept(this) + index.Index.Accept(this);
 }

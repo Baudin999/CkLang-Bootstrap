@@ -5,10 +5,10 @@ using CkLang.Compiler.Layout;
 namespace CkLang.Compiler.Lowering;
 
 /// <summary>
-/// Builds one function's blocks: hands out slots and labels, and seals each block with its terminator. It records
+/// Builds the blocks of the function whose symbol is <paramref name="symbol"/>: hands out slots and labels, and seals each block with its terminator. It records
 /// each slot's type, so layout can place the slots in the function's region.
 /// </summary>
-public sealed class IrBuilder(IntegerType word)
+public sealed class IrBuilder(IntegerType word, string symbol)
 {
     private const string EntryLabel = "entry";
 
@@ -22,7 +22,7 @@ public sealed class IrBuilder(IntegerType word)
     public IrSlot NewSlot(CkType type, string? name)
     {
         _slots.Add(new RegionSlot(name, type));
-        return new IrSlot(_slots.Count - 1);
+        return new IrSlot(_slots.Count - 1, symbol);
     }
 
     /// <summary>The stdlib's `Int`, the type a word slot stores, and so the values a word holds.</summary>
@@ -58,6 +58,6 @@ public sealed class IrBuilder(IntegerType word)
         _current = [];
     }
 
-    public IrFunction Finish(string symbol, string function, Layouts layouts, IReadOnlyList<IrSlot> parameters) =>
+    public IrFunction Finish(string function, Layouts layouts, IReadOnlyList<IrPlace> parameters) =>
         new(symbol, layouts.Region(function, _slots), _blocks, parameters);
 }

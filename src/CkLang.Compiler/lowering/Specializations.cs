@@ -7,31 +7,37 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Lowering;
 
 /// <summary>
-/// Every function lowered on its own: a function nothing calls, and each specialization a wrapped call enters, lowered
-/// the first time a call names it. Flow names the specialization; this only lowers it once.
+/// Every function lowered on its own, the first time it is named: a function nothing calls, and each specialization
+/// a wrapped call enters. A callee has one specialization per binding key: the first takes the name flow gave it, and
+/// each further one adds its number, as in `sum.2`.
 /// </summary>
 public sealed class Specializations(IReadOnlyDictionary<FnDecl, string> modules, CheckedProgram program, FlowPlan flow,
     Layouts layouts)
 {
-    private readonly Dictionary<string, int> _bySymbol = new(StringComparer.Ordinal);
-    private readonly List<IrFunction?> _functions = [];
+    private const string Numbered = ".";
+
+    private readonly List<(FnDecl Function, string Key)> _order = [];
+    private readonly Dictionary<(FnDecl Function, string Key), IrFunction> _lowered = [];
 
     /// <summary>Every function lowered, in the order it was first named.</summary>
-    public IReadOnlyList<IrFunction> Functions =>
-        [.. _functions.Select(function => function ?? throw new InvalidOperationException("a specialization is still being lowered"))];
+    public IReadOnlyList<IrFunction> Functions => [.. _order.Select(key => _lowered[key])];
 
-    /// <summary>The specialization <paramref name="name"/> of <paramref name="function"/>, lowered when first named.</summary>
-    public IrFunction Of(FnDecl function, string name)
+    /// <summary>
+    /// The specialization of <paramref name="function"/> that <paramref name="binding"/> enters, which flow named
+    /// <paramref name="name"/>, or a function nothing calls, which has no binding, under its own name.
+    /// </summary>
+    public IrFunction Of(FnDecl function, string name, CallBinding? binding)
     {
-        var symbol = ProgramLowering.Symbol(modules[function], name);
-        if (_bySymbol.TryGetValue(symbol, out var made))
+        var key = (function, binding?.Key ?? string.Empty);
+        if (_lowered.TryGetValue(key, out var lowered))
         {
-            return _functions[made] ?? throw new InvalidOperationException($"`{name}` is entered while it is being lowered");
+            return lowered;
         }
 
-        var index = _functions.Count;
-        _bySymbol[symbol] = index;
-        _functions.Add(null);
-        return (_functions[index] = FunctionLowering.Lower(symbol, name, function, program, flow, layouts, this))!;
+        var count = _order.Count(made => made.Function == function);
+        var named = count == 0 ? name : $"{name}{Numbered}{count + 1}";
+        _order.Add(key);
+        var symbol = ProgramLowering.Symbol(modules[function], named);
+        return _lowered[key] = FunctionLowering.Lower(symbol, named, function, binding, program, flow, layouts, this);
     }
 }

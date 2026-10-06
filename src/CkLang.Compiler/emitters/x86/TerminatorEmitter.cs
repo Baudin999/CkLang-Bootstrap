@@ -21,7 +21,11 @@ public sealed class TerminatorEmitter(AsmWriter writer, Addresses addresses, Fun
 
     public void VisitReturn(IrReturn ret)
     {
-        writer.Op(Mov, addresses.Slot(ret.Value), Rax);
+        if (ret.Value is { } value)
+        {
+            writer.Op(Mov, addresses.Slot(value), Rax);
+        }
+
         writer.Op(Ret);
     }
 
@@ -30,7 +34,11 @@ public sealed class TerminatorEmitter(AsmWriter writer, Addresses addresses, Fun
     public void VisitCall(IrCall call)
     {
         writer.Op(Call, call.Callee);
-        writer.Op(Mov, Rax, addresses.Slot(call.Result));
+        if (call.Result is { } result)
+        {
+            writer.Op(Mov, Rax, addresses.Slot(result));
+        }
+
         writer.Op(Jmp, label(call.Continue));
     }
 }

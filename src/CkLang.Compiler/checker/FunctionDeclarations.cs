@@ -31,14 +31,11 @@ public static class FunctionDeclarations
     {
         var module = file.Module.Name.Text;
         var functions = files.Where(other => other.Module.Name.Text == module).SelectMany(other => other.Items.OfType<FnDecl>()).ToList();
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var fn in functions.Where(fn => !names.Add(fn.Name.Text)))
-        {
-            throw new DiagnosticException(fn.File, fn.Name.Span, $"the function `{fn.Name.Text}` is declared twice in `{module}`",
+        var twice = functions.Where((fn, index) => functions.Take(index).Any(earlier => earlier.Name.Text == fn.Name.Text)).FirstOrDefault();
+        return twice is null
+            ? functions
+            : throw new DiagnosticException(twice.File, twice.Name.Span, $"the function `{twice.Name.Text}` is declared twice in `{module}`",
                 "Give each function of a module its own name.");
-        }
-
-        return functions;
     }
 
     private static CkType Scalar(TypeResolver resolver, TypeRef written, string subject)

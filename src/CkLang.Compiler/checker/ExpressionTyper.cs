@@ -12,6 +12,7 @@ public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeR
     ExpectedTypes expected) : IExpressionVisitor<CkType>
 {
     private const string UndeliveredHelp = "This compiler checks a path and `if` in a stdlib unit's operator and impl bodies alone so far.";
+    private const string Argument = "argument";
 
     private readonly RecordLiterals _recordLiterals = new(program.Records, expected);
 
@@ -155,8 +156,8 @@ public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeR
         if (call.Arguments.Count != parameters.Count)
         {
             throw new DiagnosticException(call.File, call.Span,
-                $"expected {Arguments(parameters.Count)}, found {call.Arguments.Count}",
-                $"`{function.Name.Text}` declares {Arguments(parameters.Count)}; pass one per parameter.", code: ErrorCodes.Arity);
+                $"expected {Plural.Of(parameters.Count, Argument)}, found {call.Arguments.Count}",
+                $"`{function.Name.Text}` declares {Plural.Of(parameters.Count, Argument)}; pass one per parameter.", code: ErrorCodes.Arity);
         }
 
         foreach (var (argument, parameter) in call.Arguments.Zip(parameters))
@@ -164,6 +165,4 @@ public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeR
             expected.Coerce(argument.Value, program.Stored.Of(parameter));
         }
     }
-
-    private static string Arguments(int count) => count == 1 ? $"{count} argument" : $"{count} arguments";
 }

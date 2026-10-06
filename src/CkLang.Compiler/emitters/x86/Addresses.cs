@@ -6,10 +6,9 @@ namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
 /// Turns slots and places into memory operands. A slot is the image base plus a constant, addressed through %rip: the
-/// offset of its slot in <paramref name="region"/>, or in the region <paramref name="regions"/> holds for the function
-/// it names. A place with a scaled index is summed into %rdx, with %rcx for each product, so an operand may cost those two.
+/// offset of its slot in the region <paramref name="regions"/> holds for the function it names. A place with a scaled index is summed into %rdx, with %rcx for each product, so an operand may cost those two.
 /// </summary>
-public sealed class Addresses(AsmWriter writer, PlacedRegion region, IReadOnlyDictionary<string, PlacedRegion> regions)
+public sealed class Addresses(AsmWriter writer, IReadOnlyDictionary<string, PlacedRegion> regions)
 {
     public string Slot(IrSlot slot) => Image(Offset(slot));
 
@@ -37,7 +36,7 @@ public sealed class Addresses(AsmWriter writer, PlacedRegion region, IReadOnlyDi
         }
     }
 
-    private int Offset(IrSlot slot) => (slot.Function is { } function ? regions[function] : region).SlotOffset(slot.Index);
+    private int Offset(IrSlot slot) => regions[slot.Function].SlotOffset(slot.Index);
 
     private static string Image(int offset) => $"{ImageSymbol}+{AsmWriter.Number(offset)}({Rip})";
 }

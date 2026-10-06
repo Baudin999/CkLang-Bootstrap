@@ -14,4 +14,8 @@ public sealed record IrPlace(IrSlot Slot, int Offset, IReadOnlyList<IrScale> Sca
     public IrPlace Plus(int offset) => this with { Offset = Offset + offset };
 
     public IrPlace Scaled(IrSlot index, int stride) => this with { Scales = [.. Scales, new IrScale(index, stride)] };
+
+    /// <summary>`ck_Main_main#3+8`, and `+ck_Main_main#5*16` for each scaled index: a place in full, as a binding's key names it.</summary>
+    public override string ToString() =>
+        $"{Slot.Function}#{Slot.Index}+{Offset}{string.Concat(Scales.Select(scale => $"+{scale.Index.Function}#{scale.Index.Index}*{scale.Stride}"))}";
 }

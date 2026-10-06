@@ -7,9 +7,11 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Lowering;
 
 /// <summary>
-/// Lowers one checked function to blocks of IR. Every parameter, local and temporary gets its own slot in the
-/// function's region, and the layout layer places them. A call flow inlines lowers its callee's body here, the
-/// callee's parameters and locals slots of this region named after the callee.
+/// Lowers one checked function to blocks of IR, and owns its calls. Every scalar parameter, local and temporary gets its
+/// own slot in the function's region, and the layout layer places them. A call binds once, every argument before any
+/// parameter, and then lowers the way flow decided: inlined, its callee's body lowers here under that binding, its
+/// parameters and locals named after the inline instance, as in `double#1.x`; wrapped, it enters the specialization of
+/// that binding.
 /// </summary>
 public sealed class FunctionLowering : IStatementVisitor
 {
@@ -18,50 +20,50 @@ public sealed class FunctionLowering : IStatementVisitor
     private const string WhileExceeded = "while_exceeded";
     private const string WhileBody = "while_body";
     private const string WhileExit = "while_exit";
-
-    /// <summary>Joins an inlined callee's name to its parameter's or local's, as in `double.x`.</summary>
-    private const string InlinedJoiner = ".";
+    private const string CallReturn = "call_return";
+    private const string Instance = "#";
+    private const string Joiner = ".";
 
     private readonly IrBuilder _builder;
     private readonly Dictionary<Node, LoweredValue> _locals = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<string, int> _instances = new(StringComparer.Ordinal);
     private readonly CheckedProgram _program;
+    private readonly FlowPlan _flow;
+    private readonly Specializations _specializations;
     private readonly Words _words;
     private readonly LiteralWriter _literals;
     private readonly ExpressionLowering _expressions;
-    private string _inlined = string.Empty;
+    private string _prefix = string.Empty;
 
-    /// <summary>Creates the parts: a literal is written by the writer, and anything else lowered by the expressions.</summary>
-    private FunctionLowering(CheckedProgram program, FlowPlan flow, Layouts layouts, Specializations specializations)
+    /// <summary>Creates the parts: a literal is written by the writer, and anything but a call lowered by the expressions.</summary>
+    private FunctionLowering(string symbol, CheckedProgram program, FlowPlan flow, Layouts layouts, Specializations specializations)
     {
         _program = program;
-        _builder = new IrBuilder(program.Int);
+        _flow = flow;
+        _specializations = specializations;
+        _builder = new IrBuilder(program.Int, symbol);
         _words = new Words(_builder, layouts, program.Known);
         _literals = new LiteralWriter(_builder, _words, layouts, program, Lower);
-        _expressions = new ExpressionLowering(_builder, _locals, program, layouts, _words, _literals, flow, specializations, Inline);
+        _expressions = new ExpressionLowering(_builder, _locals, program, layouts, _words, _literals, Call);
     }
 
-    /// <summary><paramref name="fn"/> under the symbol and region name of one specialization, its parameters first in its region.</summary>
-    public static IrFunction Lower(string symbol, string name, FnDecl fn, CheckedProgram program, FlowPlan flow, Layouts layouts,
-        Specializations specializations)
+    /// <summary>
+    /// <paramref name="fn"/> under the symbol and region name of one specialization, its parameters bound first by
+    /// <paramref name="binding"/>, which a function nothing calls has none of.
+    /// </summary>
+    public static IrFunction Lower(string symbol, string name, FnDecl fn, CallBinding? binding, CheckedProgram program,
+        FlowPlan flow, Layouts layouts, Specializations specializations)
     {
-        var lowering = new FunctionLowering(program, flow, layouts, specializations);
-        var parameters = new List<IrSlot>();
-        foreach (var parameter in fn.Signature.Parameters.Parameters)
-        {
-            var type = program.Stored.Of(parameter);
-            var slot = lowering._builder.NewSlot(type, parameter.Name.Text);
-            lowering._locals[parameter] = new LoweredValue(IrPlace.Of(slot), type);
-            parameters.Add(slot);
-        }
-
-        lowering.LowerBody(fn);
-        return lowering._builder.Finish(symbol, name, layouts, parameters);
+        var lowering = new FunctionLowering(symbol, program, flow, layouts, specializations);
+        var parameters = lowering.BindParameters(fn, binding);
+        lowering.LowerBody(fn, binding?.Result);
+        return lowering._builder.Finish(name, layouts, parameters);
     }
 
     public void VisitLet(LetStatement let)
     {
         var type = _program.Stored.Of(let);
-        var slot = _builder.NewSlot(type, $"{_inlined}{let.Name.Text}");
+        var slot = _builder.NewSlot(type, $"{_prefix}{let.Name.Text}");
         _literals.WriteInto(IrPlace.Of(slot), type, let.Value);
         _locals[let] = new LoweredValue(IrPlace.Of(slot), type);
     }
@@ -114,43 +116,99 @@ public sealed class FunctionLowering : IStatementVisitor
         _builder.Start(exit);
     }
 
-    /// <summary>The value a function returns travels in a register as a word; the checker lets only a scalar result through.</summary>
-    private void LowerBody(FnDecl fn)
+    /// <summary>
+    /// A scalar result travels in a register as a word. A record or list result is written into the destination
+    /// <paramref name="result"/> of the binding instead.
+    /// </summary>
+    private void LowerBody(FnDecl fn, LoweredValue? result)
     {
-        var body = fn.Body ?? throw new InvalidOperationException("the checker let through a function without a body");
-        var tail = body.Tail ?? throw new InvalidOperationException("the checker let through a body without a value");
-        LowerStatements(body.Statements);
-        _builder.Seal(new IrReturn(Word(tail)));
+        LowerStatements(fn.Body!.Statements);
+        if (result is { Stored.IsScalar: false } destination)
+        {
+            _literals.WriteInto(destination.Place, destination.Stored, fn.Body.Tail!);
+            _builder.Seal(new IrReturn(null));
+            return;
+        }
+
+        _builder.Seal(new IrReturn(Word(fn.Body.Tail!)));
+    }
+
+    private LoweredValue Call(CallExpression call)
+    {
+        var decision = _flow.Of(call);
+        var callee = decision.Site.Callee;
+        var binding = Bind(callee, call);
+        return decision.Specialization is { } name ? Wrap(callee, name, binding) : Inline(callee, binding);
     }
 
     /// <summary>
-    /// The callee's body at the call. Each argument is written into its parameter's slot of this region the way a
-    /// `let` writes its value, all of them before any parameter is bound, so an argument that inlines the same callee
-    /// binds its own slots. The call's value is the body's.
+    /// Every argument, converted to its parameter's type, before any parameter is bound, so an argument that calls the
+    /// same callee binds its own. The result's destination is a word for a scalar, which a wrapped callee returns in a
+    /// register, or else a slot of the result's type.
     /// </summary>
-    private LoweredValue Inline(FnDecl callee, IReadOnlyList<Expression> arguments)
+    private CallBinding Bind(FnDecl callee, CallExpression call)
     {
-        var prefix = $"{callee.Name.Text}{InlinedJoiner}";
-        var parameters = callee.Signature.Parameters.Parameters;
-        var values = parameters.Zip(arguments).Select(pair =>
-        {
-            var type = _program.Stored.Of(pair.First);
-            var slot = _builder.NewSlot(type, $"{prefix}{pair.First.Name.Text}");
-            _literals.WriteInto(IrPlace.Of(slot), type, pair.Second);
-            return new LoweredValue(IrPlace.Of(slot), type);
-        }).ToList();
-        foreach (var (parameter, value) in parameters.Zip(values))
-        {
-            _locals[parameter] = value;
-        }
+        var parameters = callee.Signature.Parameters.Parameters.Zip(call.Arguments, (parameter, argument) =>
+            _words.Convert(argument.Value, Lower(argument.Value), _program.Types.Of(argument.Value), _program.Stored.Of(parameter)));
+        var returns = _program.Results.Of(callee);
+        var result = returns.IsScalar
+            ? _builder.Word(_builder.NewWord())
+            : new LoweredValue(IrPlace.Of(_builder.NewSlot(returns, null)), returns);
+        return new CallBinding([.. parameters], result);
+    }
 
-        var outer = _inlined;
-        _inlined = prefix;
-        var body = callee.Body ?? throw new InvalidOperationException("the checker let through a function without a body");
-        LowerStatements(body.Statements);
-        var result = Lower(body.Tail ?? throw new InvalidOperationException("the checker let through a body without a value"));
-        _inlined = outer;
-        return result;
+    /// <summary>
+    /// Binds each parameter of <paramref name="fn"/> in the local map and answers its place: the caller's place its
+    /// binding names for a record or list, else a slot of this region of its own.
+    /// </summary>
+    private IReadOnlyList<IrPlace> BindParameters(FnDecl fn, CallBinding? binding) =>
+    [
+        .. fn.Signature.Parameters.Parameters.Select((parameter, index) =>
+        {
+            var type = _program.Stored.Of(parameter);
+            var place = binding is { } bound && !type.IsScalar
+                ? bound.Parameters[index].Place
+                : IrPlace.Of(_builder.NewSlot(type, $"{_prefix}{parameter.Name.Text}"));
+            _locals[parameter] = new LoweredValue(place, type);
+            return place;
+        }),
+    ];
+
+    /// <summary>The callee's body at the call, its tail written into the result's destination.</summary>
+    private LoweredValue Inline(FnDecl callee, CallBinding binding)
+    {
+        var outer = _prefix;
+        var name = $"{_prefix}{callee.Name.Text}";
+        _instances[name] = _instances.GetValueOrDefault(name) + 1;
+        _prefix = $"{name}{Instance}{_instances[name]}{Joiner}";
+        WriteScalars(callee, BindParameters(callee, binding), binding);
+        LowerStatements(callee.Body!.Statements);
+        _literals.WriteInto(binding.Result.Place, binding.Result.Stored, callee.Body.Tail!);
+        _prefix = outer;
+        return binding.Result;
+    }
+
+    /// <summary>
+    /// A call into the specialization of this binding, its scalars written into the specialization's parameter slots.
+    /// A record or list result the specialization writes into the destination itself.
+    /// </summary>
+    private LoweredValue Wrap(FnDecl callee, string name, CallBinding binding)
+    {
+        var function = _specializations.Of(callee, name, binding);
+        WriteScalars(callee, function.Parameters, binding);
+        var after = _builder.NewLabel(CallReturn);
+        _builder.Seal(new IrCall(function.Symbol, binding.Result.Stored.IsScalar ? binding.Result.Place.Slot : null, after));
+        _builder.Start(after);
+        return binding.Result;
+    }
+
+    private void WriteScalars(FnDecl callee, IReadOnlyList<IrPlace> places, CallBinding binding)
+    {
+        var types = callee.Signature.Parameters.Parameters.Select(_program.Stored.Of).ToList();
+        foreach (var index in Enumerable.Range(0, places.Count).Where(index => types[index].IsScalar))
+        {
+            _words.Store(places[index], types[index], binding.Parameters[index]);
+        }
     }
 
     private IrSlot Word(Expression expression) => _words.AsWord(Lower(expression));

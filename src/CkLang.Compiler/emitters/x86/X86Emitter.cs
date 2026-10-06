@@ -37,7 +37,7 @@ public static class X86Emitter
             .ToDictionary(pair => pair.First.Symbol, pair => pair.Second, StringComparer.Ordinal);
         foreach (var function in program.Functions)
         {
-            new FunctionEmitter(writer, function, regions[function.Symbol], regions).Emit();
+            new FunctionEmitter(writer, function, regions).Emit();
         }
 
         EmitRaises(writer);

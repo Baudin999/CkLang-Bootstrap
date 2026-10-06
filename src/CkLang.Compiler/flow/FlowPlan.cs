@@ -3,7 +3,7 @@ using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Flow;
 
-/// <summary>Every call's decision, in the order the checker read the calls, and found by its call.</summary>
+/// <summary>Every call's decision, in the order the checker read the calls, an argument's call before its own, and found by its call.</summary>
 public sealed class FlowPlan
 {
     private readonly NodeTable<CallExpression, CallDecision> _byCall = new();
