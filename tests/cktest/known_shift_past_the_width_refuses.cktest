@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "known_shift_past_the_width_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An i8 shifts by 0 to 7; the amount 8 is a literal, so the compiler knows the shift raises.
+fn main() -> Int = ((1)::<i8> << (8)::<i8>)::<Int>
+
+# trap
+E0771: 4, 21
+
+# expected:
+typecheck: E0771

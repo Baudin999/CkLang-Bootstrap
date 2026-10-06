@@ -5,7 +5,8 @@ namespace CkLang.Compiler.Checker;
 /// stdlib's answer; what a leaf does is the compiler's: its fold here, and its machine code in the emitter, keyed by the
 /// same entry. A fold answers the exact value, which must then fit the type the leaf works at, as the machine raises
 /// when it does not. Where the leaf raises whatever the type, on a zero divisor or a shift amount outside the width,
-/// the fold answers nothing and the raise happens when the program runs.
+/// the fold answers nothing: over known operands the checker refuses it, and otherwise the raise happens when the
+/// program runs.
 /// </summary>
 public static class FloorLeaves
 {

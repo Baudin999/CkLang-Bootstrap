@@ -36,10 +36,18 @@ public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators
 
     public Int128? VisitList(ListExpression list) => null;
 
-    public virtual Int128? VisitBinary(BinaryExpression binary) =>
-        operators.Of(binary) is { Leaf.Fold: { } fold, At: IntegerType at } && binary.Left.Accept(this) is { } left
+    public virtual Int128? VisitBinary(BinaryExpression binary) => Fold(binary, binary);
+
+    /// <summary>
+    /// The value of <paramref name="binary"/> over known operands. A leaf whose fold answers nothing raises on them,
+    /// on a zero divisor or a shift amount outside the width, so the raise is refused at <paramref name="at"/>.
+    /// </summary>
+    protected Int128? Fold(BinaryExpression binary, Expression at) =>
+        operators.Of(binary) is { Leaf.Fold: { } fold, At: IntegerType type } && binary.Left.Accept(this) is { } left
         && binary.Right.Accept(this) is { } right
-            ? fold(at, left, right)
+            ? fold(type, left, right) ?? throw new DiagnosticException(at.File, at.Span,
+                $"`{binary.File.Slice(binary.Span)}` raises whenever it runs: `{operators.Of(binary).Leaf}` refuses the operands {left.ToString(CultureInfo.InvariantCulture)} and {right.ToString(CultureInfo.InvariantCulture)}, which are known at compile time",
+                "Write a divisor other than zero, or a shift amount from 0 to below the width.", code: ErrorCodes.KnownRaise)
             : null;
 
     public Int128? VisitParen(ParenExpression paren) => paren.Inner.Accept(this);

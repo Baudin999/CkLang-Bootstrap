@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "known_division_by_zero_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Both operands are literals, so the compiler knows this division raises.
+fn main() -> Int = 7 / 0
+
+# trap
+E0771: 4, 20
+
+# expected:
+// A raise the compiler can see is refused at compile time, as a known overflow is with E0764.
+typecheck: E0771

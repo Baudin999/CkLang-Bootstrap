@@ -19,7 +19,7 @@ public sealed class CallFold(CheckedProgram program, CallExpression at) : KnownV
         _bound.TryGetValue(program.Names.Of(name), out var value) ? value : null;
 
     public override Int128? VisitBinary(BinaryExpression binary) =>
-        base.VisitBinary(binary) is { } value ? Fit(value, program.Types.Of(binary), at) : null;
+        Fold(binary, at) is { } value ? Fit(value, program.Types.Of(binary), at) : null;
 
     public override Int128? VisitCoercion(CoercionExpression coercion) =>
         base.VisitCoercion(coercion) is { } value ? Fit(value, program.Types.Of(coercion), at) : null;
