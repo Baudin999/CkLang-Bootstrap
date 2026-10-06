@@ -12,12 +12,10 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public sealed class TraitCalls(TraitRoster roster, Func<Expression, CkType> type)
 {
-    private const string Separator = ", ";
-
     /// <summary>Whether <paramref name="path"/> starts at a trait.</summary>
     public bool Reaches(PathExpression path) => roster.Declares(path.Segments[0].Name.Text);
 
-    public ResolvedCall Resolve(PathExpression path, CallExpression call)
+    public ResolvedCall Resolve(PathExpression path, CallExpression call, IReadOnlyList<Expression> arguments)
     {
         if (path.Segments is not [var owner, { Arguments: null } member])
         {
@@ -25,7 +23,6 @@ public sealed class TraitCalls(TraitRoster roster, Func<Expression, CkType> type
                 "A trait method's path is `Trait<T>::method`, or `Trait::method` with the type taken from the first argument.");
         }
 
-        IReadOnlyList<Expression> arguments = [.. call.Arguments.Select(argument => argument.Value)];
         if (owner.Arguments is not { } types)
         {
             var receiver = arguments.FirstOrDefault() ?? throw new DiagnosticException(call.File, call.Span,
@@ -43,29 +40,16 @@ public sealed class TraitCalls(TraitRoster roster, Func<Expression, CkType> type
     }
 
     /// <summary>`x.m(a)`: the method `m` an impl gives the type of `x`, called with `x` first.</summary>
-    public ResolvedCall Resolve(FieldExpression method, CallExpression call) =>
-        OnValue(null, method.Name, method.Target, [method.Target, .. call.Arguments.Select(argument => argument.Value)]);
+    public ResolvedCall Resolve(FieldExpression method, IReadOnlyList<Expression> arguments) =>
+        OnValue(null, method.Name, method.Target, [method.Target, .. arguments]);
 
     private ResolvedCall OnValue(string? trait, Token name, Expression receiver, IReadOnlyList<Expression> arguments)
     {
         var receives = type(receiver);
-        var found = roster.Methods(trait, name.Text, [receives]);
-        if (found.Count == 0)
-        {
-            throw new DiagnosticException(receiver.File, name.Span, $"{receives} has no method `{name.Text}`",
+        var (impl, method) = roster.Method(trait, name.Text, [receives], receiver.File, name)
+            ?? throw new DiagnosticException(receiver.File, name.Span, $"{receives} has no method `{name.Text}`",
                 $"Call a method an impl gives {receives}, or read a field without `()`.");
-        }
-
-        var impls = found.Select(candidate => candidate.Impl.File.Slice(candidate.Impl.Trait.Span)).Order(StringComparer.Ordinal).ToList();
-        if (found.Count > 1)
-        {
-            throw new DiagnosticException(receiver.File, name.Span,
-                $"method `{name.Text}` is ambiguous: declared by {string.Join(Separator, impls)}",
-                $"Name the impl by its type to choose, as in `{impls[0]}::{name.Text}(…)`.", code: ErrorCodes.AmbiguousMethod);
-        }
-
-        var (impl, method) = found[0];
-        return new ResolvedCall(Checked(impl, method, receiver.File, name), new Provided(null, impls[0]), arguments, 1);
+        return new ResolvedCall(Checked(impl, method, receiver.File, name), new Provided(null, impl.File.Slice(impl.Trait.Span)), arguments, 1);
     }
 
     /// <summary>A stdlib impl's body is one Floor leaf, which its operator reaches; a call reaches a program's impls only.</summary>

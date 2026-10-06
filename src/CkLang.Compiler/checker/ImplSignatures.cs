@@ -42,15 +42,25 @@ public static class ImplSignatures
                     "An impl writes each method its trait declares exactly once.");
             }
 
-            var actual = Signature(found[0], resolver.ResolveIfLoaded);
-            var wanted = Signature(declared, type => Substituted(type, bound, resolver));
-            if (!wanted.SequenceEqual(actual))
+            if (Mismatch(declared, found[0], bound, resolver) is var (actual, wanted))
             {
                 throw new DiagnosticException(found[0].File, found[0].Name.Span,
-                    $"`{written}::{declared.Name.Text}` is `{Text(actual)}`, but its trait declares it as `{Text(wanted)}`",
+                    $"`{written}::{declared.Name.Text}` is `{actual}`, but its trait declares it as `{wanted}`",
                     "An impl's method takes and answers its trait's types, with the impl's type arguments in place of the trait's parameters.");
             }
         }
+    }
+
+    /// <summary>
+    /// Null when <paramref name="answer"/> takes and answers the types of <paramref name="declared"/>, with each name
+    /// <paramref name="bound"/> holds in place of that parameter; else both signatures as text, the answer's first.
+    /// </summary>
+    public static (string Actual, string Wanted)? Mismatch(FnDecl declared, FnDecl answer, IReadOnlyDictionary<string, TypeRef?> bound,
+        TypeResolver resolver)
+    {
+        var actual = Signature(answer, resolver.ResolveIfLoaded);
+        var wanted = Signature(declared, type => Substituted(type, bound, resolver));
+        return wanted.SequenceEqual(actual) ? null : (Text(actual), Text(wanted));
     }
 
     /// <summary>The parameter types and then the result type of <paramref name="method"/>, each through <paramref name="resolve"/>.</summary>
@@ -60,7 +70,7 @@ public static class ImplSignatures
     private static string Text(IReadOnlyList<CkType?> signature) =>
         $"({string.Join(TypeSeparator, signature.SkipLast(1))}) -> {signature[^1]}";
 
-    private static CkType? Substituted(TypeRef type, Dictionary<string, TypeRef?> bound, TypeResolver resolver) =>
+    private static CkType? Substituted(TypeRef type, IReadOnlyDictionary<string, TypeRef?> bound, TypeResolver resolver) =>
         type.Arguments is null && bound.TryGetValue(type.Name.Text, out var argument)
             ? argument is null ? null : resolver.ResolveIfLoaded(argument)
             : resolver.ResolveIfLoaded(type);

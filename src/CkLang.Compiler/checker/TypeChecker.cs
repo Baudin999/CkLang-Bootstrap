@@ -70,7 +70,7 @@ public sealed class TypeChecker : IStatementVisitor
             .Concat(items.OfType<EffectDecl>().SelectMany(effect => effect.Operations))
             .Concat(items.OfType<ImplDecl>().SelectMany(impl => impl.Methods)), program, resolver);
         var modules = FunctionDeclarations.Modules(files);
-        effects.RequireProviders(modules, program);
+        effects.RequireProviders(modules, resolver);
         var checker = new TypeChecker(program, locals, resolver, roster, operators, truth, modules, effects);
         foreach (var file in files)
         {

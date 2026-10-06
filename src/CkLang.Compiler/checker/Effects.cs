@@ -12,8 +12,10 @@ namespace CkLang.Compiler.Checker;
 public sealed class Effects
 {
     private const string Separator = "`, `";
-    private const string TypeSeparator = ", ";
     private const string NoProviders = "no module does";
+
+    /// <summary>An operation has no type parameters, so its provider answers it with its own types.</summary>
+    private static readonly Dictionary<string, TypeRef?> Unbound = new(StringComparer.Ordinal);
 
     private readonly Dictionary<string, EffectDecl> _declared = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<ModuleDecl>> _providers = new(StringComparer.Ordinal);
@@ -41,14 +43,14 @@ public sealed class Effects
 
     public bool Declares(string effect) => _declared.ContainsKey(effect);
 
-    public void RequireProviders(IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> modules, CheckedProgram program)
+    public void RequireProviders(IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> modules, TypeResolver resolver)
     {
         foreach (var (effect, providers) in _providers)
         {
             foreach (var (provider, operation) in providers.SelectMany(provider =>
                 _declared[effect].Operations.Select(operation => (provider, operation))))
             {
-                RequireAnswer(provider, operation, modules[provider.Name.Text], program);
+                RequireAnswer(provider, operation, modules[provider.Name.Text], resolver);
             }
         }
     }
@@ -84,19 +86,14 @@ public sealed class Effects
 
     private static string Names(IEnumerable<ModuleDecl> modules) => string.Join(Separator, modules.Select(module => module.Name.Text));
 
-    private static string Signature(FnDecl fn, CheckedProgram program) =>
-        $"({string.Join(TypeSeparator, fn.Signature.Parameters.Parameters.Select(program.Stored.Of))}) -> {program.Results.Of(fn)}";
-
-    private static void RequireAnswer(ModuleDecl provider, FnDecl operation, IReadOnlyList<FnDecl> functions, CheckedProgram program)
+    private static void RequireAnswer(ModuleDecl provider, FnDecl operation, IReadOnlyList<FnDecl> functions, TypeResolver resolver)
     {
         var name = operation.Name.Text;
         var answer = FunctionDeclarations.Named(functions, name)
             ?? throw new DiagnosticException(provider.File, provider.Effect!.Span,
                 $"`{provider.Name.Text}` provides `{provider.Effect.Text}` but declares no function `{name}`, its operation",
                 $"Write `fn {name}` with the operation's parameter and result types.");
-        var wanted = Signature(operation, program);
-        var found = Signature(answer, program);
-        if (found != wanted)
+        if (ImplSignatures.Mismatch(operation, answer, Unbound, resolver) is var (found, wanted))
         {
             throw new DiagnosticException(answer.File, answer.Name.Span,
                 $"`{provider.Name.Text}::{name}` is `{found}`, but the operation `{provider.Effect!.Text}::{name}` is `{wanted}`",

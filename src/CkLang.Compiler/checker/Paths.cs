@@ -10,7 +10,7 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public sealed class Paths(IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> modules, Effects effects)
 {
-    public (FnDecl Function, Provided? Through) Resolve(PathExpression path)
+    public ResolvedCall Resolve(PathExpression path, IReadOnlyList<Expression> arguments)
     {
         var owner = path.Segments[0].Name;
         if (!effects.Declares(owner.Text) && !modules.ContainsKey(owner.Text))
@@ -27,12 +27,12 @@ public sealed class Paths(IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> mod
 
         if (!effects.Declares(owner.Text))
         {
-            return (Function(owner.Text, member), null);
+            return new ResolvedCall(Function(owner.Text, member), null, arguments, 0);
         }
 
         effects.RequireOperation(owner.Text, member);
         var provider = effects.Provider(owner.Text, path);
-        return (Function(provider, member), new Provided(owner.Text, provider));
+        return new ResolvedCall(Function(provider, member), new Provided(owner.Text, provider), arguments, 0);
     }
 
     private FnDecl Function(string module, PathSegment member) =>

@@ -13,6 +13,8 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public sealed class TraitRoster
 {
+    private const string Separator = ", ";
+
     private readonly Dictionary<string, TraitDecl> _traits = new(StringComparer.Ordinal);
     private readonly HashSet<string> _leaves = new(StringComparer.Ordinal);
     private readonly List<(ImplDecl Impl, IReadOnlyList<object?> Key)> _impls = [];
@@ -69,23 +71,35 @@ public sealed class TraitRoster
     public bool InProgram(ImplDecl impl) => _program.Contains(impl);
 
     /// <summary>The impl of <paramref name="trait"/> at <paramref name="arguments"/>, or null.</summary>
-    public ImplDecl? Impl(string trait, TypeArguments arguments)
-    {
-        var key = Key(arguments);
-        return _impls.FirstOrDefault(held => held.Impl.Trait.Name.Text == trait && held.Key.SequenceEqual(key)).Impl;
-    }
+    public ImplDecl? Impl(string trait, TypeArguments arguments) => Held(trait, Key(arguments));
+
+    private ImplDecl? Held(string trait, List<object?> key) =>
+        _impls.FirstOrDefault(held => held.Impl.Trait.Name.Text == trait && held.Key.SequenceEqual(key)).Impl;
 
     /// <summary>
-    /// Every impl method named <paramref name="method"/>, of <paramref name="trait"/> or of any trait when it is null,
-    /// whose leading parameters take <paramref name="takes"/>.
+    /// The one impl method named <paramref name="method"/>, of <paramref name="trait"/> or of any trait when it is
+    /// null, whose leading parameters take <paramref name="takes"/>, or null when none does. Several are ambiguous,
+    /// refused at <paramref name="at"/>.
     /// </summary>
-    public IReadOnlyList<(ImplDecl Impl, FnDecl Method)> Methods(string? trait, string method, IReadOnlyList<CkType> takes) =>
-    [
-        .. _impls.Where(held => trait is null || held.Impl.Trait.Name.Text == trait)
-            .SelectMany(held => held.Impl.Methods
-                .Where(candidate => candidate.Name.Text == method && Takes(candidate.Signature, takes))
-                .Select(candidate => (held.Impl, candidate))),
-    ];
+    public (ImplDecl Impl, FnDecl Method)? Method(string? trait, string method, IReadOnlyList<CkType> takes, SourceText file, Token at)
+    {
+        List<(ImplDecl Impl, FnDecl Method)> found =
+        [
+            .. _impls.Where(held => trait is null || held.Impl.Trait.Name.Text == trait)
+                .SelectMany(held => held.Impl.Methods
+                    .Where(candidate => candidate.Name.Text == method && Takes(candidate.Signature, takes))
+                    .Select(candidate => (held.Impl, candidate))),
+        ];
+        if (found.Count <= 1)
+        {
+            return found.Count == 0 ? null : found[0];
+        }
+
+        var impls = found.Select(candidate => candidate.Impl.File.Slice(candidate.Impl.Trait.Span)).Order(StringComparer.Ordinal).ToList();
+        throw new DiagnosticException(file, at.Span,
+            $"method `{method}` is ambiguous: declared by {string.Join(Separator, impls)}",
+            $"Name the impl by its type to choose, as in `{impls[0]}::{method}(…)`.", code: ErrorCodes.AmbiguousMethod);
+    }
 
     private bool Takes(FnSignature method, IReadOnlyList<CkType> takes) =>
         method.Parameters.Parameters.Count >= takes.Count
@@ -113,7 +127,7 @@ public sealed class TraitRoster
             $"`{name}` is no trait", "Implement a trait the program or the stdlib declares.");
         ImplSignatures.Require(impl, trait, _resolver);
         var key = Key(impl.Trait.Arguments);
-        if (_impls.Any(held => held.Impl.Trait.Name.Text == name && held.Key.SequenceEqual(key)))
+        if (Held(name, key) is not null)
         {
             throw new DiagnosticException(impl.File, impl.Trait.Span,
                 $"`{impl.File.Slice(impl.Trait.Span)}` is already implemented; one impl answers each trait at each type",

@@ -149,18 +149,17 @@ public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeR
         IReadOnlyList<Expression> arguments = [.. call.Arguments.Select(argument => argument.Value)];
         if (call.Callee is PathExpression trait && traits.Reaches(trait))
         {
-            return traits.Resolve(trait, call);
+            return traits.Resolve(trait, call, arguments);
         }
 
         if (call.Callee is FieldExpression method)
         {
-            return traits.Resolve(method, call);
+            return traits.Resolve(method, arguments);
         }
 
         if (call.Callee is PathExpression path && path.Segments.All(segment => segment.Arguments is null))
         {
-            var (provider, through) = paths.Resolve(path);
-            return new ResolvedCall(provider, through, arguments, 0);
+            return paths.Resolve(path, arguments);
         }
 
         if (call.Callee is not NameExpression callee)

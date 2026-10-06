@@ -4,9 +4,9 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Flow;
 
 /// <summary>How many times an expression reads <paramref name="parameter"/>, by the declaration each name refers to.</summary>
-public sealed class ParameterUses(Parameter parameter, NodeTable<NameExpression, Node> names) : IExpressionVisitor<int>
+public sealed class ParameterUses(Parameter parameter, CheckedProgram program) : IExpressionVisitor<int>
 {
-    public int VisitName(NameExpression name) => names.Of(name) == parameter ? 1 : 0;
+    public int VisitName(NameExpression name) => program.Names.Of(name) == parameter ? 1 : 0;
 
     public int VisitInteger(IntegerExpression literal) => 0;
 
@@ -22,9 +22,8 @@ public sealed class ParameterUses(Parameter parameter, NodeTable<NameExpression,
 
     public int VisitPath(PathExpression path) => 0;
 
-    /// <summary>A method on a value reads its receiver too.</summary>
-    public int VisitCall(CallExpression call) =>
-        ((call.Callee as FieldExpression)?.Target.Accept(this) ?? 0) + call.Arguments.Sum(argument => argument.Value.Accept(this));
+    /// <summary>A call reads the value of each of its callee's parameters, a receiver among them.</summary>
+    public int VisitCall(CallExpression call) => program.Arguments(call).Sum(argument => argument.Accept(this));
 
     public int VisitIf(IfExpression conditional) => throw new InvalidOperationException("the checker let through an `if`");
 

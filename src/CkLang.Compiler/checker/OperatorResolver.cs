@@ -27,23 +27,11 @@ public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators
                 "Write the condition with an operator that goes through a trait.");
         }
 
-        var found = roster.Methods(trait.Text, method.Text, [left, right]);
-        if (found.Count == 0)
-        {
-            throw new DiagnosticException(binary.File, binary.Operator.Span,
+        var (impl, implMethod) = roster.Method(trait.Text, method.Text, [left, right], binary.File, binary.Operator)
+            ?? throw new DiagnosticException(binary.File, binary.Operator.Span,
                 $"`{glyph}` goes through `{trait.Text}`, and no impl of `{trait.Text}` takes {left} and {right}",
                 "Write operands of one type that the stdlib implements the trait for, converting one with `::` if needed.");
-        }
-
-        if (found.Count > 1)
-        {
-            var second = found[1].Impl;
-            throw new DiagnosticException(second.File, second.Trait.Name.Span,
-                $"`{trait.Text}` is already implemented for {left} and {right}", "Keep one impl per operand pair.",
-                code: ErrorCodes.DuplicateImpl);
-        }
-
-        return Leaf(binary, found[0].Impl, found[0].Method, left);
+        return Leaf(binary, impl, implMethod, left);
     }
 
     private ResolvedOperator Leaf(BinaryExpression binary, ImplDecl impl, FnDecl implMethod, CkType left)
