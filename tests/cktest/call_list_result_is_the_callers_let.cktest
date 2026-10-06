@@ -34,7 +34,7 @@ fn main() -> Int {
 check clean
 flow main 17:26 doubled  wrapped as fn doubled: called from 2 sites
 flow main 18:26 doubled  wrapped as fn doubled: called from 2 sites
-memory fn main   size 328  align 8   xs List<Int, 4> @0 (40), ys List<Int, 4> @40 (40), a List<Int, 4> @80 (40), b List<Int, 4> @120 (40), temporaries @160 (168)
-memory fn doubled  size 104  align 8   count Int @0, at Int @8, temporaries @16 (88)
-memory fn doubled.2  size 104  align 8   count Int @0, at Int @8, temporaries @16 (88)
+memory fn main   size 248  align 8   xs List<Int, 4> @0 (40), ys List<Int, 4> @40 (40), a List<Int, 4> @80 (40), b List<Int, 4> @120 (40), temporaries @160 (88)
+memory fn doubled  size 80  align 8   count Int @0, at Int @8, temporaries @16 (64)
+memory fn doubled.2  size 80  align 8   count Int @0, at Int @8, temporaries @16 (64)
 runs: 110

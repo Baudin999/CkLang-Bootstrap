@@ -6,22 +6,26 @@ namespace CkLang.Compiler.Lowering;
 
 /// <summary>
 /// Builds the blocks of the function whose symbol is <paramref name="symbol"/>: hands out slots and labels, and seals each block with its terminator. It records
-/// each slot's type, so layout can place the slots in the function's region.
+/// each slot's type and each temporary's life, so layout can place the slots in the function's region. A tick passes
+/// at each slot made and each <see cref="Release"/>; a temporary is born at its tick and dies at the release of the
+/// statement it was made in, or at the end of the function.
 /// </summary>
 public sealed class IrBuilder(IntegerType word, string symbol)
 {
     private const string EntryLabel = "entry";
+    private const int Alive = int.MaxValue;
 
     private readonly List<IrBlock> _blocks = [];
     private readonly List<RegionSlot> _slots = [];
     private List<IrInstruction> _current = [];
     private IrLabel _label = new(EntryLabel);
     private int _labels;
+    private int _tick;
 
     /// <summary>A slot for a named local, or for a temporary when <paramref name="name"/> is null.</summary>
     public IrSlot NewSlot(CkType type, string? name)
     {
-        _slots.Add(new RegionSlot(name, type));
+        _slots.Add(new RegionSlot(name, type, _tick++, Alive));
         return new IrSlot(_slots.Count - 1, symbol);
     }
 
@@ -33,6 +37,23 @@ public sealed class IrBuilder(IntegerType word, string symbol)
 
     /// <summary>A computed scalar, which lies in a word whatever the expression's own type.</summary>
     public LoweredValue Word(IrSlot word) => new(IrPlace.Of(word), WordType);
+
+    /// <summary>Where the slots made from now on start, for the <see cref="Release"/> that ends their statement.</summary>
+    public int Mark => _slots.Count;
+
+    /// <summary>Every temporary made since <paramref name="mark"/> that still lives dies now.</summary>
+    public void Release(int mark)
+    {
+        for (var index = mark; index < _slots.Count; index++)
+        {
+            if (_slots[index] is { Name: null, Dies: Alive } temporary)
+            {
+                _slots[index] = temporary with { Dies = _tick };
+            }
+        }
+
+        _tick++;
+    }
 
     public IrLabel NewLabel(string stem) => new($"{stem}_{_labels++}");
 
@@ -58,6 +79,9 @@ public sealed class IrBuilder(IntegerType word, string symbol)
         _current = [];
     }
 
-    public IrFunction Finish(string function, Layouts layouts, IReadOnlyList<IrPlace> parameters) =>
-        new(symbol, layouts.Region(function, _slots), _blocks, parameters);
+    public IrFunction Finish(string function, Layouts layouts, IReadOnlyList<IrPlace> parameters)
+    {
+        Release(0);
+        return new(symbol, layouts.Region(function, _slots), _blocks, parameters);
+    }
 }

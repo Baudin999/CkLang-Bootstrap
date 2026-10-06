@@ -27,5 +27,5 @@ fn main() -> Int {
 // its scalars only.
 check clean
 flow main 15:4 sum  inlined: single call site
-memory fn main   size 200  align 8   xs List<Int, 4> @0 (40), sum#1.count Int @40, sum#1.total Int @48, sum#1.at Int @56, temporaries @64 (136)
+memory fn main   size 136  align 8   xs List<Int, 4> @0 (40), sum#1.count Int @40, sum#1.total Int @48, sum#1.at Int @56, temporaries @64 (72)
 runs: 10

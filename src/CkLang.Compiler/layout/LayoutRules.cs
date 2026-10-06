@@ -66,28 +66,41 @@ public static class LayoutRules
     }
 
     /// <summary>
-    /// Places a function's slots in its region: the named locals first, in the order lowering met them, then the
-    /// temporaries, each at its own alignment. The region's alignment is its most-aligned slot's.
+    /// Places a function's slots in its region: the named locals first, each its own slot in the order lowering met
+    /// them, then the temporaries, each at its own alignment. A temporary takes the slot of an earlier one of the same
+    /// size and alignment that died before it was born, so temporaries whose lives do not overlap share. The region's
+    /// alignment is its most-aligned slot's.
     /// </summary>
     public static RegionLayout Region(string function, IReadOnlyList<(RegionSlot Slot, TypeLayout Layout)> slots)
     {
         var offsets = new int[slots.Count];
         var end = 0;
         var alignment = NarrowestWidth;
-        var order = slots.Select((slot, index) => (slot.Slot, slot.Layout, Index: index))
-            .OrderBy(slot => slot.Slot.Name is null).ToList();
-        var temporaries = -1;
-        foreach (var (slot, layout, index) in order)
+        foreach (var index in Enumerable.Range(0, slots.Count).Where(index => slots[index].Slot.Name is not null))
         {
-            offsets[index] = AlignUp(end, layout.Alignment);
-            temporaries = slot.Name is null && temporaries < 0 ? offsets[index] : temporaries;
-            end = offsets[index] + layout.Size;
+            offsets[index] = Place(ref end, slots[index].Layout);
+            alignment = Math.Max(alignment, slots[index].Layout.Alignment);
+        }
+
+        var shared = new List<(int Offset, TypeLayout Layout, int Dies)>();
+        foreach (var index in Enumerable.Range(0, slots.Count).Where(index => slots[index].Slot.Name is null))
+        {
+            var (slot, layout) = slots[index];
+            var free = shared.FindIndex(taken => taken.Dies < slot.Born && Same(taken.Layout, layout));
+            if (free < 0)
+            {
+                shared.Add((Place(ref end, layout), layout, slot.Dies));
+                free = shared.Count - 1;
+            }
+
+            shared[free] = shared[free] with { Dies = slot.Dies };
+            offsets[index] = shared[free].Offset;
             alignment = Math.Max(alignment, layout.Alignment);
         }
 
         var placed = slots.Select((slot, index) => new PlacedSlot(slot.Slot.Name, slot.Slot.Type, offsets[index])).ToList();
         var size = AlignUp(end, alignment);
-        return new RegionLayout(function, size, alignment, placed, temporaries < 0 ? size : temporaries);
+        return new RegionLayout(function, size, alignment, placed, shared.Count == 0 ? size : shared[0].Offset);
     }
 
     /// <summary>
@@ -109,6 +122,16 @@ public static class LayoutRules
 
         return new ImageLayout(AlignUp(end, alignment), alignment, placed);
     }
+
+    /// <summary>The offset of a slot placed at the next <paramref name="layout"/>-aligned offset from <paramref name="end"/>, which moves past it.</summary>
+    private static int Place(ref int end, TypeLayout layout)
+    {
+        var offset = AlignUp(end, layout.Alignment);
+        end = offset + layout.Size;
+        return offset;
+    }
+
+    private static bool Same(TypeLayout left, TypeLayout right) => left.Size == right.Size && left.Alignment == right.Alignment;
 
     private static int AlignUp(int offset, int alignment) => (offset + alignment - 1) / alignment * alignment;
 }

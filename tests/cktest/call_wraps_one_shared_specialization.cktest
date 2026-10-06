@@ -28,7 +28,7 @@ fn count(limit: Int) -> Int {
 check clean
 flow main 4:17 count  wrapped as fn count: called from 2 sites
 flow main 5:17 count  wrapped as fn count: called from 2 sites
-memory fn main   size 56  align 8   a Int @0, b Int @8, temporaries @16 (40)
-memory fn count  size 80  align 8   limit Int @0, n Int @8, temporaries @16 (64)
-memory image     size 136  align 8   main @0, count @56
+memory fn main   size 32  align 8   a Int @0, b Int @8, temporaries @16 (16)
+memory fn count  size 72  align 8   limit Int @0, n Int @8, temporaries @16 (56)
+memory image     size 104  align 8   main @0, count @32
 runs: 7

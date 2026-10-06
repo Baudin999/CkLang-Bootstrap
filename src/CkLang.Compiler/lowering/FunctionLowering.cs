@@ -7,12 +7,12 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Lowering;
 
 /// <summary>
-/// Lowers one checked function to blocks of IR, and owns its calls. Every scalar parameter, local and temporary gets its
-/// own slot in the function's region, and the layout layer places them. A call lowers the way flow decided: folded, it
-/// is its constant; substituted, its leaf's expression lowers here with each parameter read as its argument. Otherwise
-/// it binds once, every argument before any parameter: inlined, its callee's body lowers here under that binding, its
-/// parameters and locals named after the inline instance, as in `first#1.n`; wrapped, it enters the specialization of
-/// that binding.
+/// Lowers one checked function to blocks of IR, and owns its calls. Every scalar parameter, local and temporary gets a
+/// slot in the function's region, and the layout layer places them; a temporary dies with the statement it was made
+/// in. A call lowers the way flow decided: folded, it is its constant; substituted, its leaf's expression lowers here
+/// with each parameter read as its argument. Otherwise it binds once, every argument before any parameter: inlined,
+/// its callee's body lowers here under that binding, its parameters and locals named after the inline instance, as in
+/// `first#1.n`; wrapped, it enters the specialization of that binding.
 /// </summary>
 public sealed class FunctionLowering : IStatementVisitor
 {
@@ -261,7 +261,9 @@ public sealed class FunctionLowering : IStatementVisitor
     {
         foreach (var statement in statements)
         {
+            var mark = _builder.Mark;
             statement.Accept(this);
+            _builder.Release(mark);
         }
     }
 }
