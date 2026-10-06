@@ -9,11 +9,12 @@ namespace CkLang.Compiler.Lowering;
 /// Lowers every loop to one shape: a head that tests whether the loop goes on, and the body. A `while&lt;N&gt;` also
 /// has a guard that counts the iterations and raises before iteration N+1 begins. A `for` needs none: over a list it
 /// goes on while its counter lies below the live length, which never passes the capacity, and over a known N while
-/// the counter lies below N. Each iteration first copies its element, and the counter as its index, into the loop's variables, which take
-/// slots named in the instance <paramref name="scope"/> stands in and join <paramref name="locals"/>. A comprehension
-/// is such a loop that appends the element of each iteration its filter keeps to its destination. Expressions lower
-/// through <paramref name="lower"/>, statements through <paramref name="statements"/>, and a body whose value is
-/// unused and a filter through <paramref name="branches"/>; its owner hands them in.
+/// the counter lies below N. Each iteration first copies its element, and the counter as its index, into the loop's
+/// variables, which take slots named in the instance <paramref name="scope"/> stands in and join
+/// <paramref name="locals"/>. A comprehension is such a loop that appends the element of each iteration its filter
+/// keeps to its destination. Expressions lower through <paramref name="lower"/>, statements through
+/// <paramref name="statements"/>, and a body whose value is unused and a filter through <paramref name="branches"/>;
+/// its owner hands them in.
 /// </summary>
 public sealed class LoopLowering(IrBuilder builder, Words words, Layouts layouts, LiteralWriter literals, ListAppends appends,
     CheckedProgram program, CallScope scope, Dictionary<Node, LoweredValue> locals, Func<Expression, LoweredValue> lower,
@@ -120,7 +121,11 @@ public sealed class LoopLowering(IrBuilder builder, Words words, Layouts layouts
         builder.Seal(new IrBranch(goesOn(counter), guard, exit));
         if (bound is { } most)
         {
-            Bounded(guard, counter, most, start);
+            var exceeded = builder.NewLabel(Exceeded);
+            builder.Start(guard);
+            builder.Seal(new IrBranch(Below(counter, () => builder.Constant(most)), start, exceeded));
+            builder.Start(exceeded);
+            builder.Seal(new IrRaise(IrRaiseKind.IterationBoundExceeded));
         }
 
         builder.Start(start);
@@ -130,20 +135,6 @@ public sealed class LoopLowering(IrBuilder builder, Words words, Layouts layouts
         builder.Seal(new IrJump(head));
 
         builder.Start(exit);
-    }
-
-    /// <summary>
-    /// The block at <paramref name="guard"/>: it enters <paramref name="start"/> while the counter lies below
-    /// <paramref name="bound"/>, and raises once it does not.
-    /// </summary>
-    private void Bounded(IrLabel guard, IrSlot counter, Int128 bound, IrLabel start)
-    {
-        var exceeded = builder.NewLabel(Exceeded);
-        builder.Start(guard);
-        builder.Seal(new IrBranch(Below(counter, () => builder.Constant(bound)), start, exceeded));
-
-        builder.Start(exceeded);
-        builder.Seal(new IrRaise(IrRaiseKind.IterationBoundExceeded));
     }
 
     /// <summary>A word that holds whether <paramref name="counter"/> lies below the word <paramref name="limit"/> makes.</summary>
