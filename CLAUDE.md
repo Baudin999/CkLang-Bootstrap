@@ -10,3 +10,9 @@ holds the old Rust compiler and still cuts pins for `~/Projects/CkLang`, whose
 - Gate: `scripts/test.sh`. Every gate is an error.
 - Builds run only through the gate or `scripts/dotnet-guard.sh`, on the E-cores.
   See `cpu_broken.md`.
+
+## Routine
+
+- A slice is one vertical, pinned by cktests; `scripts/test.sh` green, every other output byte-identical, net lines reported.
+- After each slice a fresh read-only reviewer asks "is anything implemented twice, and what can go?"; its findings are the next slice, before any new feature.
+- A design question stops the worker and goes to the owner; no worker loosens a gate or `architecture.toml` to pass.
