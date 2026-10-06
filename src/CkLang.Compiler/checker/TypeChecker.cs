@@ -5,26 +5,34 @@ using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Checker;
 
-/// <summary>Checks the declarations and statements of a parsed project. It stops at the first error.</summary>
+/// <summary>
+/// Checks the declarations and statements of a parsed project. It creates the program it hands on and the parts that
+/// fill it: the typer reads expressions, and the expected types fit a value to the type its place expects. It stops at
+/// the first error.
+/// </summary>
 public sealed class TypeChecker : IStatementVisitor
 {
     /// <summary>The type an integer literal takes, which Types.ck declares.</summary>
     private const string IntName = "Int";
 
-    private readonly Scopes<Binding> _scopes;
-    private readonly List<CheckedLocal> _locals = [];
-    private readonly NodeTable<WhileStatement, Int128> _bounds = new();
+    private readonly CheckedProgram _program;
+    private readonly List<CheckedLocal> _locals;
+    private readonly Scopes _scopes = new();
     private readonly TypeResolver _resolver;
-    private readonly ExpressionTyper _types;
+    private readonly ExpressionTyper _typer;
+    private readonly ExpectedTypes _expected;
     private readonly CkType _truth;
     private string _function = string.Empty;
 
-    private TypeChecker(ExpressionTyper types, TypeResolver resolver, CkType truth)
+    private TypeChecker(CheckedProgram program, List<CheckedLocal> locals, TypeResolver resolver, OperatorResolver operators,
+        CkType truth)
     {
+        _program = program;
+        _locals = locals;
         _resolver = resolver;
         _truth = truth;
-        _types = types;
-        _scopes = types.Scopes;
+        _expected = new ExpectedTypes(program, Type);
+        _typer = new ExpressionTyper(program, _scopes, resolver, operators, _expected);
     }
 
     /// <summary>
@@ -34,55 +42,59 @@ public sealed class TypeChecker : IStatementVisitor
     /// </summary>
     public static CheckedProgram Check(IReadOnlyList<SourceFile> files, IReadOnlyList<SourceFile> stdlib, OperatorTable operators)
     {
+        var types = stdlib[^1];
         var items = files.SelectMany(file => file.Items).ToList();
         ProgramItems.Require(items);
         var declarations = items.OfType<RecordDecl>().ToList();
-        var scalars = Scalars.Of(stdlib);
-        var resolver = new TypeResolver(RecordDeclarations.Names(declarations, scalars), scalars);
-        var operatorResolver = new OperatorResolver(TraitRoster.Of(stdlib, scalars, operators), resolver);
+        var stdlibTypes = StdlibTypes.Of(stdlib);
+        var resolver = new TypeResolver(RecordDeclarations.Names(declarations, stdlibTypes), stdlibTypes);
+        var operatorResolver = new OperatorResolver(TraitRoster.Of(stdlib, stdlibTypes, operators), operators, resolver);
         var records = new RecordSet([.. declarations.Select(declaration => RecordDeclarations.Resolve(declaration, resolver))]);
-        var integer = resolver.Required(IntName, stdlib[^1]) as IntegerType
-            ?? throw new DiagnosticException(stdlib[^1].File, stdlib[^1].Module.Name.Span, ErrorCodes.UnknownType,
-                $"the stdlib's `{IntName}` is not an integer type", $"Declare `{IntName}` as an alias of an integer leaf.");
-        var checker = new TypeChecker(new ExpressionTyper(new Scopes<Binding>(), records, resolver, operatorResolver, integer),
-            resolver, resolver.Required(BoolType.BoolName, stdlib[^1]));
+        var integer = resolver.Required(IntName, types) as IntegerType
+            ?? throw new DiagnosticException(types.File, types.Module.Name.Span, $"the stdlib's `{IntName}` is not an integer type",
+                $"Declare `{IntName}` as an alias of an integer leaf.", code: ErrorCodes.UnknownType);
+        var truth = resolver.Required(BoolType.BoolName, types);
+        var locals = new List<CheckedLocal>();
+        var reached = new NodeTable<BinaryExpression, ResolvedOperator>();
+        var program = new CheckedProgram(records, locals, new(), new(), reached, new(), new KnownValues(reached), new(), new(),
+            integer);
+        var checker = new TypeChecker(program, locals, resolver, operatorResolver, truth);
         foreach (var item in items)
         {
             checker.CheckItem(item);
         }
 
-        var typer = checker._types;
-        return new CheckedProgram(records, checker._locals, typer.Types, typer.Operators, typer.Names, typer.Known,
-            typer.Strings, checker._bounds, integer);
+        return program;
     }
 
     public void VisitLet(LetStatement let)
     {
         var type = _resolver.ResolveStored(let.Type);
-        _types.Slots.Coerce(let.Value, type);
-        _scopes.Bind(let.Name.Text, new Binding(let, type));
-        _locals.Add(new CheckedLocal(_function, let, type));
+        _expected.Coerce(let.Value, type);
+        _program.Lets.Note(let, type);
+        _scopes.Bind(let);
+        _locals.Add(new CheckedLocal(_function, let));
     }
 
     public void VisitWithMut(WithMutStatement write)
     {
         var root = Places.Root(write.Target);
-        var binding = Binding.Find(_scopes, root);
-        if (!binding.Mutable)
+        var let = _scopes.Find(root);
+        if (let.Mut is null)
         {
             throw new DiagnosticException(root.File, root.Span,
                 $"`{root.Name.Text}` is not declared `mut`, so `with mut` cannot write it",
-                $"Declare it as `let mut {root.Name.Text}: {binding.Type} = ...;`.");
+                $"Declare it as `let mut {root.Name.Text}: {_program.Lets.Of(let)} = ...;`.");
         }
 
-        _types.Slots.Expect(write.Value, write.Target.Accept(_types));
+        _expected.Expect(write.Value, Type(write.Target));
     }
 
     public void VisitWhile(WhileStatement loop)
     {
-        if (!IntegerLiterals.TryRead(loop.Bound, out var bound) || bound <= 0 || !_types.Int.Holds(bound))
+        if (!IntegerLiterals.TryRead(loop.Bound, out var bound) || bound <= 0 || !_program.Int.Holds(bound))
         {
-            throw new DiagnosticException(loop.File, loop.Bound.Span, null,
+            throw new DiagnosticException(loop.File, loop.Bound.Span,
                 $"the iteration bound `{loop.Bound.Text}` is not a positive Int",
                 "Write the most iterations this loop may take, a number from 1 up.");
         }
@@ -94,18 +106,21 @@ public sealed class TypeChecker : IStatementVisitor
                 "Write the expression as a statement, or move it after the loop.");
         }
 
-        _bounds.Note(loop, bound);
-        _types.Slots.Expect(loop.Condition, _truth);
+        _program.Bounds.Note(loop, bound);
+        _expected.Expect(loop.Condition, _truth);
         _scopes.Push();
         CheckStatements(loop.Body.Statements);
         _scopes.Pop();
     }
 
+    /// <summary>The type of an expression, which the typer reads; the expected types reach the typer through it.</summary>
+    private CkType Type(Expression expression) => expression.Accept(_typer);
+
     private void CheckItem(Item item)
     {
         if (item is ConstDecl constant)
         {
-            _types.Slots.Expect(constant.Value, _resolver.Resolve(constant.Type));
+            _expected.Expect(constant.Value, _resolver.Resolve(constant.Type));
         }
         else if (item is FnDecl fn)
         {
@@ -123,7 +138,7 @@ public sealed class TypeChecker : IStatementVisitor
         _function = fn.Name.Text;
         _scopes.Push();
         CheckStatements(body.Statements);
-        _types.Slots.Expect(tail, returns);
+        _expected.Expect(tail, returns);
         _scopes.Pop();
     }
 

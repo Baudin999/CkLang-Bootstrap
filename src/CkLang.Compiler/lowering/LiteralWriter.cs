@@ -8,25 +8,25 @@ namespace CkLang.Compiler.Lowering;
 /// <summary>
 /// Writes a value straight into its destination. A record literal writes each field at its offset, a list literal
 /// its length and then each element; a string literal is a list literal whose elements are its bytes. Any other
-/// expression is lowered, converted to the destination's type, and stored.
+/// expression is lowered by <paramref name="lower"/>, which its owner hands in, converted to the destination's type,
+/// and stored.
 /// </summary>
-public sealed class LiteralWriter(ExpressionLowering expressions, IrBuilder builder, Words words, Layouts layouts,
-    NodeTable<StringExpression, byte[]> strings)
+public sealed class LiteralWriter(IrBuilder builder, Words words, Layouts layouts, CheckedProgram program,
+    Func<Expression, LoweredValue> lower)
 {
     public void WriteInto(IrPlace target, CkType type, Expression value)
     {
-        if (SlotLiterals.Unwrap(value) is RecordExpression record)
+        if (ExpectedLiterals.Unwrap(value) is RecordExpression record)
         {
             WriteRecord(target, (RecordType)type, record);
         }
-        else if (SlotLiterals.Bounded(value) is { } literal)
+        else if (ExpectedLiterals.Bounded(value) is { } literal)
         {
             WriteList(target, (ListType)type, literal);
         }
         else
         {
-            var from = expressions.TypeOf(value);
-            words.Store(target, type, words.Convert(value, expressions.Lower(value), from, type));
+            words.Store(target, type, words.Convert(value, lower(value), program.Types.Of(value), type));
         }
     }
 
@@ -62,7 +62,7 @@ public sealed class LiteralWriter(ExpressionLowering expressions, IrBuilder buil
 
         var text = (StringExpression)literal;
         var kind = words.Scalar(type.Element);
-        return [.. strings.Of(text)
+        return [.. program.Strings.Of(text)
             .Select(value => (Action<IrPlace>)(at => builder.Emit(new IrStoreConst(at, value, kind))))];
     }
 

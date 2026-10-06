@@ -37,13 +37,15 @@ public sealed class LayoutReport(Layouts layouts)
             .Select(record => Line(record.Type.Name, record.Type));
         var locals = program.Locals
             .Where(local => subject is null || local.Name.Text == subject || local.QualifiedName == subject)
-            .Select(local => $"{local.QualifiedName}{LocalSeparator}{Line(local.Type.ToString(), local.Type)}");
+            .Select(local => Local(local.QualifiedName, program.Lets.Of(local.Declaration)));
         var regions = image.Regions
             .Where(placed => subject is null || placed.Region.Function == subject)
             .Select(placed => Line($"{FunctionLabel}{placed.Region.Function}", placed.Region, RegionParts(placed.Region)));
         var whole = Line(ImageLabel, image, image.Regions.Select(placed => $"{placed.Region.Function} @{Number(placed.Offset)}"));
         return records.Concat(locals).Concat(regions).Concat(subject is null ? [whole] : []);
     }
+
+    private string Local(string name, CkType type) => $"{name}{LocalSeparator}{Line(type.ToString(), type)}";
 
     private string Line(string label, CkType type)
     {

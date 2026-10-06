@@ -89,9 +89,10 @@ public sealed class SourceParser
         var keyword = _cursor.Take();
         if (!_cursor.Current.Is(Less))
         {
-            throw new DiagnosticException(File, keyword.Span, ErrorCodes.UnboundedWhile,
+            throw new DiagnosticException(File, keyword.Span,
                 "a `while` loop must declare its iteration bound: `while<N>` — there is no unbounded loop; indefinite work is a scheduled actor",
-                "Write the most iterations this loop may take, as in `while<16> n < 10 { ... }`.");
+                "Write the most iterations this loop may take, as in `while<16> n < 10 { ... }`.",
+                code: ErrorCodes.UnboundedWhile);
         }
 
         var open = _cursor.Take();

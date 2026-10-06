@@ -9,7 +9,7 @@ namespace CkLang.Compiler.Checker;
 /// and the newtypes String and List by name. A float leaf is declared but not loaded, since no float value lowers yet.
 /// The compiler holds no list of its own.
 /// </summary>
-public sealed class Scalars
+public sealed class StdlibTypes
 {
     /// <summary>The leaf attributes Floor.ckh declares: the width in bits, the signedness, and whether it is a float.</summary>
     private const string SizeAttribute = "size";
@@ -21,7 +21,7 @@ public sealed class Scalars
     private readonly Dictionary<string, AliasDecl> _aliases = new(StringComparer.Ordinal);
     private readonly Dictionary<string, NewtypeDecl> _newtypes = new(StringComparer.Ordinal);
 
-    private Scalars(IReadOnlyList<SourceFile> units)
+    private StdlibTypes(IReadOnlyList<SourceFile> units)
     {
         foreach (var leaf in units.SelectMany(unit => unit.Items.OfType<LeafDecl>()))
         {
@@ -42,7 +42,7 @@ public sealed class Scalars
         }
     }
 
-    public static Scalars Of(IReadOnlyList<SourceFile> units) => new(units);
+    public static StdlibTypes Of(IReadOnlyList<SourceFile> units) => new(units);
 
     /// <summary>Whether the stdlib declares a type of this name: a loaded leaf, an alias or a newtype.</summary>
     public bool Declares(string name) => _leaves.ContainsKey(name) || _aliases.ContainsKey(name) || _newtypes.ContainsKey(name);

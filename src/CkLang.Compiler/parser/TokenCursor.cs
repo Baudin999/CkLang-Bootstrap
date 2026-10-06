@@ -60,7 +60,7 @@ public sealed class TokenCursor(SourceText file, IReadOnlyList<Token> tokens)
     }
 
     public DiagnosticException Unexpected(string expected) =>
-        new(File, Current.Span, null,
+        new(File, Current.Span,
             $"expected {expected}, found {(Current.Kind == TokenKind.EndOfFile ? Expectations.EndOfFile : $"`{Current.Text}`")}",
             PlacementHelp);
 }

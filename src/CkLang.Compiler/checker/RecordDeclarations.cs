@@ -10,7 +10,7 @@ namespace CkLang.Compiler.Checker;
 public static class RecordDeclarations
 {
     /// <summary>The records' names, each declared once and none a type the stdlib already declares.</summary>
-    public static IReadOnlySet<string> Names(IReadOnlyList<RecordDecl> declarations, Scalars stdlib)
+    public static IReadOnlySet<string> Names(IReadOnlyList<RecordDecl> declarations, StdlibTypes stdlib)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var declaration in declarations)
@@ -32,7 +32,7 @@ public static class RecordDeclarations
         return names;
     }
 
-    public static CheckedRecord Resolve(RecordDecl declaration, TypeResolver types)
+    public static CheckedRecord Resolve(RecordDecl declaration, TypeResolver resolver)
     {
         var fields = new List<RecordField>();
         foreach (var field in declaration.Fields)
@@ -44,7 +44,7 @@ public static class RecordDeclarations
                     "Give each field its own name.");
             }
 
-            fields.Add(new RecordField(field.Name.Text, types.ResolveStored(field.Type!)));
+            fields.Add(new RecordField(field.Name.Text, resolver.ResolveStored(field.Type!)));
         }
 
         return new CheckedRecord(new RecordType(declaration.Name.Text), declaration, fields);

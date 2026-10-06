@@ -42,9 +42,9 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             var right = ParseBinary(precedence + 1);
             if (operators.TryInfix(cursor.Current, out var next) && next == precedence)
             {
-                throw new DiagnosticException(File, cursor.Current.Span, ErrorCodes.SamePrecedenceChain,
+                throw new DiagnosticException(File, cursor.Current.Span,
                     $"`{op.Text}` and `{cursor.Current.Text}` share a precedence, and operators do not associate",
-                    "Group the chain with parentheses, as in `(a + b) + c`.");
+                    "Group the chain with parentheses, as in `(a + b) + c`.", code: ErrorCodes.SamePrecedenceChain);
             }
 
             left = new BinaryExpression(File, left, op, right);

@@ -3,8 +3,8 @@ using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Checker;
 
-/// <summary>A `let` binding of a checked function: its declaration and the type it stores.</summary>
-public sealed record CheckedLocal(string Function, LetStatement Declaration, CkType Type)
+/// <summary>A `let` of a checked function, in source order, for the layout report; <see cref="CheckedProgram.Lets"/> holds its type.</summary>
+public sealed record CheckedLocal(string Function, LetStatement Declaration)
 {
     public Token Name => Declaration.Name;
 

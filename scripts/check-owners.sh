@@ -94,6 +94,12 @@ own '\bnew\s+FloorLeaf\b|\bFloorLeaf\??\s+\w+\s*(\([^)]*\))?\s*(=|=>)\s*new\s*\(
 own '\b(LengthOffset|LengthWidth)\b' 'layout/ lowering/ListLength.cs' \
     "a list's live length, which lowering takes from ListLength alone"
 
+# A `let`'s type was once kept beside it in two records and found again by a
+# linear scan for the node. What the checker settles for a node is one
+# NodeTable entry, looked up by the node.
+own '\bReferenceEquals\s*\(' 'checker/NodeTable.cs' \
+    "finding what the checker settled for a node, which a NodeTable in CheckedProgram answers"
+
 # "Is this one scalar" was spelled out at each place that asked it.
 own '\b(IntegerType|BoolType)\s+or\s+\(?\s*(IntegerType|BoolType)\b' 'checker/CkType.cs' \
     "whether a type is one scalar, which CkType.IsScalar answers"

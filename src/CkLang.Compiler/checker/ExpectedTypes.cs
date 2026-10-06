@@ -5,11 +5,12 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// The two ways a value meets a type. <see cref="Expect"/> is an exact slot: a field, an operand, a `with mut`.
-/// <see cref="Coerce"/> is a written target, `::` or an annotated `let`, which converts within a class. In both, a
-/// string or list literal takes its bound from the slot, as long as its content fits.
+/// The two ways a value meets the type its place expects. <see cref="Expect"/> is exact: a field, an operand, a
+/// `with mut`. <see cref="Coerce"/> is a written target, `::` or an annotated `let`, which converts within a class. In
+/// both, a string or list literal takes its bound from the expected type, as long as its content fits. The type of any
+/// other value comes from <paramref name="type"/>, the typer's answer, which its owner hands in.
 /// </summary>
-public sealed class Slots(ExpressionTyper typer)
+public sealed class ExpectedTypes(CheckedProgram program, Func<Expression, CkType> type)
 {
     private const string OpenBoundedConversion =
         "Converting a bounded value into another bound is not settled for inline storage; it is an open question.";
@@ -21,7 +22,7 @@ public sealed class Slots(ExpressionTyper typer)
             return;
         }
 
-        var actual = expression.Accept(typer);
+        var actual = type(expression);
         if (actual != expected)
         {
             throw new DiagnosticException(expression.File, expression.Span,
@@ -36,7 +37,7 @@ public sealed class Slots(ExpressionTyper typer)
             return;
         }
 
-        var actual = expression.Accept(typer);
+        var actual = type(expression);
         if (actual == target)
         {
             return;
@@ -51,36 +52,37 @@ public sealed class Slots(ExpressionTyper typer)
         throw actual.GetType() == target.GetType() && actual is ListType
             ? new DiagnosticException(expression.File, expression.Span,
                 $"this {actual} does not convert into {target} yet", OpenBoundedConversion)
-            : new DiagnosticException(expression.File, expression.Span, ErrorCodes.Mismatch,
+            : new DiagnosticException(expression.File, expression.Span,
                 $"this is {actual}, which does not convert into {target}",
-                "A conversion stays within one class: integers, truth, text, lists, or one record.");
+                "A conversion stays within one class: integers, truth, text, lists, or one record.",
+                code: ErrorCodes.Mismatch);
     }
 
     /// <summary>When the compiler knows the value, the target type must hold it.</summary>
     public void RequireHeld(Expression expression, IntegerType target)
     {
-        if (expression.Accept(typer.Known) is { } value && !target.Holds(value))
+        if (expression.Accept(program.Known) is { } value && !target.Holds(value))
         {
-            throw new DiagnosticException(expression.File, expression.Span, ErrorCodes.KnownValueDoesNotFit,
+            throw new DiagnosticException(expression.File, expression.Span,
                 $"the value {value} does not fit `{target}`, which holds {target.Min} to {target.Max}; a value known at compile time is refused, never truncated",
-                "Write a value the target type holds.");
+                "Write a value the target type holds.", code: ErrorCodes.KnownValueDoesNotFit);
         }
     }
 
-    /// <summary>A literal fitted to its slot takes the slot's type, and so do the parentheses around it.</summary>
-    private bool FitsLiteral(Expression expression, CkType slot, bool written)
+    /// <summary>A literal fitted to its expected type takes that type, and so do the parentheses around it.</summary>
+    private bool FitsLiteral(Expression expression, CkType expected, bool written)
     {
-        if (slot is not ListType list || SlotLiterals.Bounded(expression) is not { } literal || !Fits(literal, list, written))
+        if (expected is not ListType list || ExpectedLiterals.Bounded(expression) is not { } literal || !Fits(literal, list, written))
         {
             return false;
         }
 
         for (var at = expression; at is ParenExpression paren; at = paren.Inner)
         {
-            typer.Types.Note(at, slot);
+            program.Types.Note(at, expected);
         }
 
-        typer.Types.Note(literal, slot);
+        program.Types.Note(literal, expected);
         return true;
     }
 
@@ -91,7 +93,7 @@ public sealed class Slots(ExpressionTyper typer)
         {
             if (list.HoldsText)
             {
-                Measure(literal, typer.Strings.Note(text, StringLiterals.Bytes(text.Literal, text.File)).Length, list.Capacity);
+                Measure(literal, program.Strings.Note(text, StringLiterals.Bytes(text.Literal, text.File)).Length, list.Capacity);
             }
 
             return list.HoldsText;
@@ -124,9 +126,9 @@ public sealed class Slots(ExpressionTyper typer)
     {
         if (measure > bound)
         {
-            throw new DiagnosticException(literal.File, literal.Span, ErrorCodes.OverMeasure,
+            throw new DiagnosticException(literal.File, literal.Span,
                 $"the value measures {measure} but its declared size bound is {bound}",
-                "Shorten the literal, or declare a larger bound.");
+                "Shorten the literal, or declare a larger bound.", code: ErrorCodes.OverMeasure);
         }
     }
 }

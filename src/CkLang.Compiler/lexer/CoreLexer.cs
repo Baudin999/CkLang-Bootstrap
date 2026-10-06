@@ -65,7 +65,7 @@ public sealed class CoreLexer(SourceText source, LexerRules rules)
         var glyph = rules.Punctuation.FirstOrDefault(p => string.CompareOrdinal(_text, _at, p, 0, p.Length) == 0);
         if (glyph is null && !rules.SplitsUnknown)
         {
-            throw new DiagnosticException(source, new TextSpan(_at, _at + 1), null,
+            throw new DiagnosticException(source, new TextSpan(_at, _at + 1),
                 $"the character `{c}` starts no token",
                 "Remove it, or check for a typo. An operator symbol exists only when the stdlib's Operators.ck declares it.");
         }
@@ -85,7 +85,7 @@ public sealed class CoreLexer(SourceText source, LexerRules rules)
 
         if (_at >= _text.Length || _text[_at] != Syntax.Quote)
         {
-            throw new DiagnosticException(source, new TextSpan(start, Math.Min(_at, _text.Length)), null,
+            throw new DiagnosticException(source, new TextSpan(start, Math.Min(_at, _text.Length)),
                 "this string literal never closes", "Close it with `\"` on the same line.");
         }
 

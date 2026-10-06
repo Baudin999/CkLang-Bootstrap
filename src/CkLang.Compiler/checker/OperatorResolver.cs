@@ -1,5 +1,6 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Lexer;
+using CkLang.Compiler.Parser;
 using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Checker;
@@ -8,7 +9,7 @@ namespace CkLang.Compiler.Checker;
 /// Resolves an operator application the way Operators.ck spells it: `a + b` is `trait.add(a, b)`, the trait's impl
 /// is the one whose method takes the operand types, and that impl's body names one Floor leaf.
 /// </summary>
-public sealed class OperatorResolver(TraitRoster roster, TypeResolver types)
+public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators, TypeResolver resolver)
 {
     /// <summary>An infix application has a left and a right operand.</summary>
     private const int Operands = 2;
@@ -21,7 +22,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver types)
     public ResolvedOperator Resolve(BinaryExpression binary, CkType left, CkType right)
     {
         var glyph = binary.Operator.Text;
-        var declaration = roster.Infix(glyph);
+        var declaration = operators.Declaration(glyph);
         if (declaration.Trait is not { } trait || declaration.Method is not { } method)
         {
             throw new DiagnosticException(binary.File, binary.Operator.Span,
@@ -45,8 +46,9 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver types)
         if (found.Count > 1)
         {
             var second = found[1].Impl;
-            throw new DiagnosticException(second.File, second.Trait.Name.Span, ErrorCodes.DuplicateImpl,
-                $"`{trait.Text}` is already implemented for {left} and {right}", "Keep one impl per operand pair.");
+            throw new DiagnosticException(second.File, second.Trait.Name.Span,
+                $"`{trait.Text}` is already implemented for {left} and {right}", "Keep one impl per operand pair.",
+                code: ErrorCodes.DuplicateImpl);
         }
 
         return Leaf(binary, found[0].Impl, found[0].Method, left);
@@ -57,7 +59,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver types)
         && Equals(TryResolve(method.Parameters.Parameters[0].Type), left)
         && Equals(TryResolve(method.Parameters.Parameters[^1].Type), right);
 
-    private CkType? TryResolve(TypeRef? type) => type is null ? null : types.TryResolve(type);
+    private CkType? TryResolve(TypeRef? type) => type is null ? null : resolver.TryResolve(type);
 
     private ResolvedOperator Leaf(BinaryExpression binary, ImplDecl impl, FnDecl implMethod, CkType left)
     {
@@ -71,8 +73,8 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver types)
                 LeafOnlyHelp);
         }
 
-        var result = types.Resolve(method.Returns);
-        return new ResolvedOperator(FloorLeaves.Named(leaf.Text), types.Resolve(leafType), result == left ? left : result);
+        var result = resolver.Resolve(method.Returns);
+        return new ResolvedOperator(FloorLeaves.Named(leaf.Text), resolver.Resolve(leafType), result == left ? left : result);
     }
 
     /// <summary>

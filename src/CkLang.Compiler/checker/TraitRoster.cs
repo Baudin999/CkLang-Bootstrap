@@ -6,7 +6,7 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// The traits, impls, operators and Floor leaves the stdlib declares. It checks on load that every operator names a
+/// The traits, impls and Floor leaves the stdlib declares. It checks on load that every operator names a
 /// trait that declares its method, and that String and List compose only declared traits.
 /// </summary>
 public sealed class TraitRoster
@@ -15,11 +15,8 @@ public sealed class TraitRoster
     private readonly HashSet<string> _leaves = new(StringComparer.Ordinal);
     private readonly List<ImplDecl> _impls = [];
 
-    private readonly OperatorTable _operators;
-
-    private TraitRoster(IReadOnlyList<SourceFile> units, OperatorTable operators)
+    private TraitRoster(IReadOnlyList<SourceFile> units)
     {
-        _operators = operators;
         foreach (var trait in units.SelectMany(unit => unit.Items.OfType<TraitDecl>()))
         {
             _traits[trait.Name.Text] = trait;
@@ -36,9 +33,9 @@ public sealed class TraitRoster
     public IReadOnlyList<ImplDecl> Impls => _impls;
 
     /// <summary>The roster of <paramref name="units"/>, whose infix operators <paramref name="operators"/> maps by glyph.</summary>
-    public static TraitRoster Of(IReadOnlyList<SourceFile> units, Scalars scalars, OperatorTable operators)
+    public static TraitRoster Of(IReadOnlyList<SourceFile> units, StdlibTypes stdlib, OperatorTable operators)
     {
-        var roster = new TraitRoster(units, operators);
+        var roster = new TraitRoster(units);
         foreach (var declaration in operators.Infix)
         {
             roster.RequireMethod(declaration);
@@ -46,13 +43,11 @@ public sealed class TraitRoster
 
         foreach (var name in new[] { ListType.StringName, ListType.ListName })
         {
-            roster.RequireComposed(scalars.Newtype(name));
+            roster.RequireComposed(stdlib.Newtype(name));
         }
 
         return roster;
     }
-
-    public OperatorDecl Infix(string glyph) => _operators.Declaration(glyph);
 
     public bool IsLeaf(string name) => _leaves.Contains(name);
 
@@ -78,8 +73,9 @@ public sealed class TraitRoster
         var composed = newtype?.Composes.Traits.Select(trait => trait.Type!.Name) ?? [];
         foreach (var trait in composed.Where(trait => !_traits.ContainsKey(trait.Text)))
         {
-            throw new DiagnosticException(newtype!.File, trait.Span, ErrorCodes.UnknownComposedTrait,
-                $"`{newtype.Name.Text}` composes `{trait.Text}`, which no stdlib unit declares", "Compose a declared trait.");
+            throw new DiagnosticException(newtype!.File, trait.Span,
+                $"`{newtype.Name.Text}` composes `{trait.Text}`, which no stdlib unit declares", "Compose a declared trait.",
+                code: ErrorCodes.UnknownComposedTrait);
         }
     }
 }

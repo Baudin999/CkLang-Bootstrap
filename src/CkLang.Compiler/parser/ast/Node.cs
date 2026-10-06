@@ -5,9 +5,10 @@ namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
 /// The shared body of every node. A node lists its parts, tokens and child nodes, in source order. From that one list
-/// come its tokens, its children, its span and its text.
+/// come its tokens, its children, its span and its text. <see cref="Source"/> is the exact text the node spans, and
+/// <see cref="ToString"/> rebuilds that text from the tree: the round trip is exact.
 /// </summary>
-public abstract class Node(SourceText file) : INode
+public abstract class Node(SourceText file)
 {
     public SourceText File { get; } = file;
 

@@ -4,68 +4,35 @@ using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Checker;
 
-/// <summary>Types expressions against the bindings in scope and the declared records. It stops at the first error.</summary>
-public sealed class ExpressionTyper : IExpressionVisitor<CkType>
+/// <summary>
+/// Types expressions against the `let`s in scope and the declared records, and notes what it settles in the program.
+/// It stops at the first error.
+/// </summary>
+public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeResolver resolver, OperatorResolver operators,
+    ExpectedTypes expected) : IExpressionVisitor<CkType>
 {
     private const string UndeliveredHelp = "This compiler checks a call and `if` in a stdlib unit's operator and impl bodies alone so far.";
 
-    private readonly RecordSet _records;
-    private readonly TypeResolver _types;
-    private readonly OperatorResolver _operators;
-
-    /// <summary>A typer over the bindings in <paramref name="scopes"/>.</summary>
-    public ExpressionTyper(Scopes<Binding> scopes, RecordSet records, TypeResolver types, OperatorResolver operators,
-        IntegerType integer)
-    {
-        Scopes = scopes;
-        _records = records;
-        _types = types;
-        _operators = operators;
-        Int = integer;
-        Known = new KnownValues(Operators);
-        Slots = new Slots(this);
-    }
-
-    public Slots Slots { get; }
-
-    /// <summary>The bindings in scope, which the statements of a body push, bind and pop.</summary>
-    public Scopes<Binding> Scopes { get; }
-
-    /// <summary>The stdlib's `Int`, the type an integer literal takes.</summary>
-    public IntegerType Int { get; }
-
-    /// <summary>The type of every expression this typer read, and of every literal a slot fitted.</summary>
-    public NodeTable<Expression, CkType> Types { get; } = new();
-
-    /// <summary>The Floor leaf every operator application this typer read reached.</summary>
-    public NodeTable<BinaryExpression, ResolvedOperator> Operators { get; } = new();
-
-    /// <summary>The `let` every name this typer read refers to.</summary>
-    public NodeTable<NameExpression, LetStatement> Names { get; } = new();
-
-    /// <summary>The bytes every string literal a slot fitted stands for, its escapes decoded.</summary>
-    public NodeTable<StringExpression, byte[]> Strings { get; } = new();
-
-    public KnownValues Known { get; }
+    private readonly RecordLiterals _recordLiterals = new(program.Records, expected);
 
     public CkType VisitName(NameExpression name)
     {
-        var binding = Binding.Find(Scopes, name);
-        Names.Note(name, binding.Declaration);
-        return Types.Note(name, binding.Type);
+        var let = program.Names.Note(name, scopes.Find(name));
+        return program.Types.Note(name, program.Lets.Of(let));
     }
 
     /// <summary>An integer literal is an Int, and the compiler knows its value from here on.</summary>
     public CkType VisitInteger(IntegerExpression literal)
     {
-        if (!IntegerLiterals.TryRead(literal.Literal, out var value) || !Int.Holds(value))
+        var integer = program.Int;
+        if (!IntegerLiterals.TryRead(literal.Literal, out var value) || !integer.Holds(value))
         {
-            throw new DiagnosticException(literal.File, literal.Span, $"`{literal.Literal.Text}` does not fit in an {Int}",
-                $"An {Int} holds values from {Int.Min} to {Int.Max}.");
+            throw new DiagnosticException(literal.File, literal.Span, $"`{literal.Literal.Text}` does not fit in an {integer}",
+                $"An {integer} holds values from {integer.Min} to {integer.Max}.");
         }
 
-        Known.Note(literal, value);
-        return Types.Note(literal, Int);
+        program.Known.Note(literal, value);
+        return program.Types.Note(literal, integer);
     }
 
     public CkType VisitString(StringExpression literal) =>
@@ -84,29 +51,29 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
     {
         var left = binary.Left.Accept(this);
         var right = binary.Right.Accept(this);
-        var resolved = Operators.Note(binary, _operators.Resolve(binary, left, right));
+        var resolved = program.Operators.Note(binary, operators.Resolve(binary, left, right));
         if (resolved.Result is IntegerType integer)
         {
-            Slots.RequireHeld(binary, integer);
+            expected.RequireHeld(binary, integer);
         }
 
-        return Types.Note(binary, resolved.Result);
+        return program.Types.Note(binary, resolved.Result);
     }
 
-    public CkType VisitParen(ParenExpression paren) => Types.Note(paren, paren.Inner.Accept(this));
+    public CkType VisitParen(ParenExpression paren) => program.Types.Note(paren, paren.Inner.Accept(this));
 
     public CkType VisitCoercion(CoercionExpression coercion)
     {
-        var target = _types.Resolve(coercion.Target);
-        Slots.Coerce(coercion.Value, target);
-        return Types.Note(coercion, target);
+        var target = resolver.Resolve(coercion.Target);
+        expected.Coerce(coercion.Value, target);
+        return program.Types.Note(coercion, target);
     }
 
     /// <summary>A path whose last name is a type was meant as a coercion, as in `x::u8`.</summary>
     public CkType VisitPath(PathExpression path)
     {
         var text = path.File.Slice(path.Span);
-        if (path.Segments is [.., var owner, { Arguments: null } last] && _types.Declares(last.Name.Text))
+        if (path.Segments is [.., var owner, { Arguments: null } last] && resolver.Declares(last.Name.Text))
         {
             throw new DiagnosticException(path.File, path.Span,
                 $"`{text}` is a path, and `{last.Name.Text}` is a type; a coercion is `{path.File.Slice(TextSpan.Cover(path.Span, owner.Span))}::<{last.Name.Text}>`",
@@ -133,13 +100,13 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
     public CkType VisitIf(IfExpression conditional) =>
         throw new DiagnosticException(conditional.File, conditional.IfWord.Span, "`if` is not delivered in programs yet", UndeliveredHelp);
 
-    public CkType VisitRecord(RecordExpression record) => Types.Note(record, new RecordLiterals(_records, Slots).Check(record));
+    public CkType VisitRecord(RecordExpression record) => program.Types.Note(record, _recordLiterals.Check(record));
 
     public CkType VisitField(FieldExpression field)
     {
         var type = field.Target.Accept(this);
-        var found = type is RecordType record ? _records.Find(record).Field(field.Name.Text) : null;
-        return found is not null ? Types.Note(field, found.Type) : throw new DiagnosticException(field.File, field.Name.Span,
+        var found = type is RecordType record ? program.Records.Find(record).Field(field.Name.Text) : null;
+        return found is not null ? program.Types.Note(field, found.Type) : throw new DiagnosticException(field.File, field.Name.Span,
             $"{type} has no field `{field.Name.Text}`", "Read a field the record declares.");
     }
 
@@ -148,15 +115,15 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
         var list = index.Target.Accept(this) as ListType
             ?? throw new DiagnosticException(index.Target.File, index.Target.Span,
                 "only a List is read by `[index]` so far", "Index a value of type List<T, N>.");
-        Slots.Expect(index.Index, Int);
+        expected.Expect(index.Index, program.Int);
         var capacity = list.StoredCapacity;
-        if (index.Index.Accept(Known) is { } known && (known < 0 || known >= capacity))
+        if (index.Index.Accept(program.Known) is { } known && (known < 0 || known >= capacity))
         {
-            throw new DiagnosticException(index.Index.File, index.Index.Span, ErrorCodes.IndexOutsideBound,
+            throw new DiagnosticException(index.Index.File, index.Index.Span,
                 $"index {known} is outside the declared size bound {capacity}",
-                $"An index of {list} lies from 0 to {capacity - 1}.");
+                $"An index of {list} lies from 0 to {capacity - 1}.", code: ErrorCodes.IndexOutsideBound);
         }
 
-        return Types.Note(index, list.Element);
+        return program.Types.Note(index, list.Element);
     }
 }

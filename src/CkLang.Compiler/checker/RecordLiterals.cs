@@ -4,13 +4,14 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>Checks a record literal: a declared record, and every field written exactly once with a value of its type.</summary>
-public sealed class RecordLiterals(RecordSet records, Slots slots)
+public sealed class RecordLiterals(RecordSet records, ExpectedTypes expected)
 {
     public CkType Check(RecordExpression literal)
     {
         var declared = records.Named(literal.Name.Text)
-            ?? throw new DiagnosticException(literal.File, literal.Name.Span, ErrorCodes.UnknownType,
-                $"no record named `{literal.Name.Text}` is declared", "Declare it with `record`, or check the name.");
+            ?? throw new DiagnosticException(literal.File, literal.Name.Span,
+                $"no record named `{literal.Name.Text}` is declared", "Declare it with `record`, or check the name.",
+                code: ErrorCodes.UnknownType);
         var written = new HashSet<string>(StringComparer.Ordinal);
         foreach (var init in literal.Fields)
         {
@@ -23,7 +24,7 @@ public sealed class RecordLiterals(RecordSet records, Slots slots)
                     "Write each field once.");
             }
 
-            slots.Expect(init.Value, field.Type);
+            expected.Expect(init.Value, field.Type);
         }
 
         var missing = declared.Fields.FirstOrDefault(field => !written.Contains(field.Name));

@@ -10,7 +10,7 @@ namespace CkLang.Compiler.Checker;
 /// `List&lt;T, N&gt;` when the stdlib declares it, and `String&lt;N&gt;`, its name for `List&lt;byte, N&gt;`. An alias is transparent: `Int` is the `i64`
 /// leaf, printed as `Int`.
 /// </summary>
-public sealed class TypeResolver(IReadOnlySet<string> records, Scalars scalars)
+public sealed class TypeResolver(IReadOnlySet<string> records, StdlibTypes stdlib)
 {
     private readonly HashSet<string> _expanding = new(StringComparer.Ordinal);
 
@@ -23,12 +23,12 @@ public sealed class TypeResolver(IReadOnlySet<string> records, Scalars scalars)
             return named;
         }
 
-        if (name == ListType.StringName && scalars.Newtype(name) is not null)
+        if (name == ListType.StringName && stdlib.Newtype(name) is not null)
         {
             return ResolveString(type, arguments);
         }
 
-        return name == ListType.ListName && scalars.Newtype(name) is not null ? ResolveList(type, arguments) : throw Unknown(type);
+        return name == ListType.ListName && stdlib.Newtype(name) is not null ? ResolveList(type, arguments) : throw Unknown(type);
     }
 
     /// <summary>The type, or null when it names nothing this compiler loads, such as a float or `String&lt;n&gt;`.</summary>
@@ -56,17 +56,18 @@ public sealed class TypeResolver(IReadOnlySet<string> records, Scalars scalars)
     }
 
     /// <summary>Whether a type of this name is declared, a record of the program or a type of the stdlib.</summary>
-    public bool Declares(string name) => records.Contains(name) || scalars.Declares(name);
+    public bool Declares(string name) => records.Contains(name) || stdlib.Declares(name);
 
     /// <summary>A type the stdlib must declare by name, such as `Int`, the type an integer literal takes.</summary>
     public CkType Required(string name, SourceFile where) =>
-        NamedOrAlias(name) ?? throw new DiagnosticException(where.File, where.Module.Name.Span, ErrorCodes.UnknownType,
-            $"no stdlib unit declares the type `{name}`", $"Declare `{name}` in Floor.ckh or Types.ck.");
+        NamedOrAlias(name) ?? throw new DiagnosticException(where.File, where.Module.Name.Span,
+            $"no stdlib unit declares the type `{name}`", $"Declare `{name}` in Floor.ckh or Types.ck.",
+            code: ErrorCodes.UnknownType);
 
     /// <summary>A declared record or a Floor leaf by its name, else the alias of that name expanded, else null.</summary>
     private CkType? NamedOrAlias(string name) =>
         records.Contains(name) ? new RecordType(name)
-        : scalars.Leaf(name) ?? (scalars.Alias(name) is { } alias ? Expand(alias) : null);
+        : stdlib.Leaf(name) ?? (stdlib.Alias(name) is { } alias ? Expand(alias) : null);
 
     private CkType Expand(AliasDecl alias)
     {
@@ -95,9 +96,9 @@ public sealed class TypeResolver(IReadOnlySet<string> records, Scalars scalars)
 
     /// <summary>The leaf a string holds, which Floor.ckh must declare.</summary>
     private CkType Text(TypeRef type) =>
-        scalars.Leaf(ListType.TextElement) ?? throw new DiagnosticException(type.File, type.Span, ErrorCodes.UnknownType,
+        stdlib.Leaf(ListType.TextElement) ?? throw new DiagnosticException(type.File, type.Span,
             $"`{ListType.StringName}` holds `{ListType.TextElement}`, which no stdlib unit declares",
-            $"Declare the leaf `{ListType.TextElement}` in Floor.ckh.");
+            $"Declare the leaf `{ListType.TextElement}` in Floor.ckh.", code: ErrorCodes.UnknownType);
 
     private CkType ResolveList(TypeRef type, IReadOnlyList<TypeArgument> arguments) => arguments switch
     {
@@ -113,6 +114,7 @@ public sealed class TypeResolver(IReadOnlySet<string> records, Scalars scalars)
                 "Write how many elements it may hold, a number from 1 up.");
 
     private static DiagnosticException Unknown(TypeRef type) =>
-        new DiagnosticException(type.File, type.Span, ErrorCodes.UnknownType, $"the type `{type.File.Slice(type.Span)}` is not known here",
-            "This compiler knows the integer leaves and Bool of Floor.ckh, the aliases of the stdlib, String<N>, List<T, N> and the records you declare so far.");
+        new DiagnosticException(type.File, type.Span, $"the type `{type.File.Slice(type.Span)}` is not known here",
+            "This compiler knows the integer leaves and Bool of Floor.ckh, the aliases of the stdlib, String<N>, List<T, N> and the records you declare so far.",
+            code: ErrorCodes.UnknownType);
 }

@@ -9,39 +9,18 @@ namespace CkLang.Compiler.Lowering;
 /// Lowers an expression to IR and answers where its value lies. A name is the slot of the `let` the checker found for
 /// it, a field read its record's place
 /// plus the field's offset, and `xs[i]` its list's place plus the items offset plus i times the stride, after a check
-/// that i lies below the live length. Every offset is the layout layer's answer.
+/// that i lies below the live length. Every offset is the layout layer's answer. A literal read as a value is written
+/// by <paramref name="literals"/>, which its owner hands in.
 /// </summary>
-public sealed class ExpressionLowering : IExpressionVisitor<LoweredValue>
+public sealed class ExpressionLowering(IrBuilder builder, IReadOnlyDictionary<LetStatement, IrSlot> slots,
+    CheckedProgram program, Layouts layouts, Words words, LiteralWriter literals) : IExpressionVisitor<LoweredValue>
 {
-    private readonly IrBuilder _builder;
-    private readonly IReadOnlyDictionary<LetStatement, IrSlot> _slots;
-    private readonly NodeTable<Expression, CkType> _types;
-    private readonly NodeTable<BinaryExpression, ResolvedOperator> _operators;
-    private readonly NodeTable<NameExpression, LetStatement> _names;
-    private readonly KnownValues _known;
-    private readonly Layouts _layouts;
-    private readonly Words _words;
-    private readonly LiteralWriter _literals;
-
-    public ExpressionLowering(IrBuilder builder, IReadOnlyDictionary<LetStatement, IrSlot> slots, CheckedProgram program,
-        Layouts layouts)
-    {
-        _builder = builder;
-        _slots = slots;
-        _types = program.Types;
-        _operators = program.Operators;
-        _names = program.Names;
-        _known = program.Known;
-        _layouts = layouts;
-        _words = new Words(builder, layouts, program.Known);
-        _literals = new LiteralWriter(this, builder, _words, layouts, program.Strings);
-    }
-
-    public Words Words => _words;
-
-    public LiteralWriter Literals => _literals;
-
-    public CkType TypeOf(Expression expression) => _types.Of(expression);
+    private readonly IrBuilder _builder = builder;
+    private readonly IReadOnlyDictionary<LetStatement, IrSlot> _slots = slots;
+    private readonly CheckedProgram _program = program;
+    private readonly Layouts _layouts = layouts;
+    private readonly Words _words = words;
+    private readonly LiteralWriter _literals = literals;
 
     public LoweredValue Lower(Expression expression) => expression.Accept(this);
 
@@ -56,11 +35,11 @@ public sealed class ExpressionLowering : IExpressionVisitor<LoweredValue>
     }
 
     public LoweredValue VisitName(NameExpression name) =>
-        _slots.TryGetValue(_names.Of(name), out var slot)
-            ? new LoweredValue(IrPlace.Of(slot), _types.Of(name))
+        _slots.TryGetValue(_program.Names.Of(name), out var slot)
+            ? new LoweredValue(IrPlace.Of(slot), _program.Types.Of(name))
             : throw new InvalidOperationException($"`{name.Name.Text}` is read before its `let` lowered");
 
-    public LoweredValue VisitInteger(IntegerExpression literal) => _builder.Word(_builder.Constant(_known.Of(literal)));
+    public LoweredValue VisitInteger(IntegerExpression literal) => _builder.Word(_builder.Constant(_program.Known.Of(literal)));
 
     public LoweredValue VisitString(StringExpression literal) => Temporary(literal);
 
@@ -71,7 +50,7 @@ public sealed class ExpressionLowering : IExpressionVisitor<LoweredValue>
     public LoweredValue VisitParen(ParenExpression paren) => paren.Inner.Accept(this);
 
     public LoweredValue VisitCoercion(CoercionExpression coerce) =>
-        _words.Convert(coerce.Value, Lower(coerce.Value), TypeOf(coerce.Value), TypeOf(coerce));
+        _words.Convert(coerce.Value, Lower(coerce.Value), _program.Types.Of(coerce.Value), _program.Types.Of(coerce));
 
     public LoweredValue VisitPath(PathExpression path) => throw new InvalidOperationException("the checker let through a path");
 
@@ -96,13 +75,13 @@ public sealed class ExpressionLowering : IExpressionVisitor<LoweredValue>
     {
         var left = _words.AsWord(Lower(binary.Left));
         var right = _words.AsWord(Lower(binary.Right));
-        return _builder.Word(LeafLowering.Lower(_builder, binary, _operators.Of(binary), left, right));
+        return _builder.Word(LeafLowering.Lower(_builder, binary, _program.Operators.Of(binary), left, right));
     }
 
     /// <summary>A literal read as a value is written into a temporary of the type its slot gave it.</summary>
     private LoweredValue Temporary(Expression literal)
     {
-        var type = _types.Of(literal);
+        var type = _program.Types.Of(literal);
         var slot = _builder.NewSlot(type, null);
         _literals.WriteInto(IrPlace.Of(slot), type, literal);
         return new LoweredValue(IrPlace.Of(slot), type);

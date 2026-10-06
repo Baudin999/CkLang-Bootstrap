@@ -29,7 +29,7 @@ public sealed class Layouts : ICkTypeVisitor<TypeLayout>
 
         foreach (var local in program.Locals)
         {
-            layouts.Of(local.Type);
+            layouts.Of(program.Lets.Of(local.Declaration));
         }
 
         return layouts;

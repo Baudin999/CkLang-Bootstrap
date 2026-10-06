@@ -21,13 +21,18 @@ public sealed class FunctionLowering : IStatementVisitor
     private readonly IrBuilder _builder;
     private readonly Dictionary<LetStatement, IrSlot> _slots = new(ReferenceEqualityComparer.Instance);
     private readonly CheckedProgram _program;
+    private readonly Words _words;
+    private readonly LiteralWriter _literals;
     private readonly ExpressionLowering _expressions;
 
+    /// <summary>Creates the parts: a literal is written by the writer, and anything else lowered by the expressions.</summary>
     private FunctionLowering(CheckedProgram program, Layouts layouts)
     {
         _program = program;
         _builder = new IrBuilder(program.Int);
-        _expressions = new ExpressionLowering(_builder, _slots, program, layouts);
+        _words = new Words(_builder, layouts, program.Known);
+        _literals = new LiteralWriter(_builder, _words, layouts, program, Lower);
+        _expressions = new ExpressionLowering(_builder, _slots, program, layouts, _words, _literals);
     }
 
     public static IrFunction Lower(string symbol, FnDecl fn, CheckedProgram program, Layouts layouts)
@@ -39,9 +44,9 @@ public sealed class FunctionLowering : IStatementVisitor
 
     public void VisitLet(LetStatement let)
     {
-        var type = _program.TypeOf(let);
+        var type = _program.Lets.Of(let);
         var slot = _builder.NewSlot(type, let.Name.Text);
-        _expressions.Literals.WriteInto(IrPlace.Of(slot), type, let.Value);
+        _literals.WriteInto(IrPlace.Of(slot), type, let.Value);
         _slots[let] = slot;
     }
 
@@ -51,12 +56,12 @@ public sealed class FunctionLowering : IStatementVisitor
     /// </summary>
     public void VisitWithMut(WithMutStatement write)
     {
-        var type = _expressions.TypeOf(write.Target);
-        var value = _expressions.Lower(write.Value);
+        var type = _program.Types.Of(write.Target);
+        var value = Lower(write.Value);
         var target = write.Target is IndexExpression index
             ? _expressions.Element(index, (at, length) => new IrReserveWrite(at, length.Place, length.Kind, length.Capacity))
-            : _expressions.Lower(write.Target);
-        _expressions.Words.Store(target.Place, type, value);
+            : Lower(write.Target);
+        _words.Store(target.Place, type, value);
     }
 
     /// <summary>
@@ -99,7 +104,7 @@ public sealed class FunctionLowering : IStatementVisitor
         var body = fn.Body ?? throw new InvalidOperationException("the checker let through a function without a body");
         var tail = body.Tail ?? throw new InvalidOperationException("the checker let through a body without a value");
         LowerStatements(body.Statements);
-        var returns = _expressions.TypeOf(tail);
+        var returns = _program.Types.Of(tail);
         if (!returns.IsScalar)
         {
             throw new DiagnosticException(tail.File, tail.Span, $"a function that returns {returns} does not lower to native code yet",
@@ -109,7 +114,9 @@ public sealed class FunctionLowering : IStatementVisitor
         _builder.Seal(new IrReturn(Word(tail)));
     }
 
-    private IrSlot Word(Expression expression) => _expressions.Words.AsWord(_expressions.Lower(expression));
+    private IrSlot Word(Expression expression) => _words.AsWord(Lower(expression));
+
+    private LoweredValue Lower(Expression expression) => _expressions.Lower(expression);
 
     private void LowerStatements(IEnumerable<Statement> statements)
     {
