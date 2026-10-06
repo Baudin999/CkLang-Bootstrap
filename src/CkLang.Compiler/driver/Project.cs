@@ -65,7 +65,7 @@ public sealed class Project
     {
         var stdlib = Stdlib.Load(stdlibDirectory);
         var project = Load(directory, stdlib);
-        var program = TypeChecker.Check(project.Files, stdlib.Units);
+        var program = TypeChecker.Check(project.Files, stdlib.Units, stdlib.OperatorTable);
         return new CheckedProject(project, program, Layouts.Of(program));
     }
 }

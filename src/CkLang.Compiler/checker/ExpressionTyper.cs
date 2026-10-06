@@ -7,15 +7,20 @@ namespace CkLang.Compiler.Checker;
 /// <summary>Types expressions against the bindings in scope and the declared records. It stops at the first error.</summary>
 public sealed class ExpressionTyper : IExpressionVisitor<CkType>
 {
-    private readonly Scopes<Binding> _scopes;
+    private const string UndeliveredHelp = "This compiler checks a call and `if` in a stdlib unit's operator and impl bodies alone so far.";
+
     private readonly RecordSet _records;
     private readonly TypeResolver _types;
     private readonly OperatorResolver _operators;
+    private readonly IReadOnlySet<string> _modules;
 
-    public ExpressionTyper(Scopes<Binding> scopes, RecordSet records, TypeResolver types, OperatorResolver operators, IntegerType integer)
+    /// <summary>A typer over <paramref name="scopes"/>, to which <paramref name="modules"/>, every module's name, are no values.</summary>
+    public ExpressionTyper(Scopes<Binding> scopes, RecordSet records, TypeResolver types, OperatorResolver operators,
+        IntegerType integer, IReadOnlySet<string> modules)
     {
-        _scopes = scopes;
+        Scopes = scopes;
         _records = records;
+        _modules = modules;
         _types = types;
         _operators = operators;
         Int = integer;
@@ -24,6 +29,9 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
     }
 
     public Slots Slots { get; }
+
+    /// <summary>The bindings in scope, which the statements of a body push, bind and pop.</summary>
+    public Scopes<Binding> Scopes { get; }
 
     /// <summary>The stdlib's `Int`, the type an integer literal takes.</summary>
     public IntegerType Int { get; }
@@ -44,7 +52,7 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
 
     public CkType VisitName(NameExpression name)
     {
-        var binding = Binding.Find(_scopes, name);
+        var binding = Binding.Find(Scopes, name);
         Names.Note(name, binding.Declaration);
         return Types.Note(name, binding.Type);
     }
@@ -89,12 +97,29 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
 
     public CkType VisitParen(ParenExpression paren) => Types.Note(paren, paren.Inner.Accept(this));
 
-    public CkType VisitCoerce(CoerceExpression coerce)
+    /// <summary>
+    /// `a::T` is a coercion when `a` is a value, and a path when `a` names a module or a type, which a program does
+    /// not write yet. A name bound in scope is a value, whatever else it names.
+    /// </summary>
+    public CkType VisitDoubleColon(DoubleColonExpression doubleColon)
     {
-        var target = _types.Resolve(coerce.Target);
-        Slots.Coerce(coerce.Value, target);
-        return Types.Note(coerce, target);
+        if (doubleColon.Target is not { } written || IsPath(doubleColon.Left))
+        {
+            throw new DiagnosticException(doubleColon.File, doubleColon.Span,
+                $"`{doubleColon.File.Slice(doubleColon.Span)}` is a path, which a program does not write yet; `::` after a value converts it",
+                "Convert a value, as in `(n)::i8`.");
+        }
+
+        var target = _types.Resolve(written);
+        Slots.Coerce(doubleColon.Left, target);
+        return Types.Note(doubleColon, target);
     }
+
+    public CkType VisitCall(CallExpression call) =>
+        throw new DiagnosticException(call.File, call.Span, "a call is not delivered in programs yet", UndeliveredHelp);
+
+    public CkType VisitIf(IfExpression conditional) =>
+        throw new DiagnosticException(conditional.File, conditional.IfWord.Span, "`if` is not delivered in programs yet", UndeliveredHelp);
 
     public CkType VisitRecord(RecordExpression record) => Types.Note(record, new RecordLiterals(_records, Slots).Check(record));
 
@@ -105,6 +130,10 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
         return found is not null ? Types.Note(field, found.Type) : throw new DiagnosticException(field.File, field.Name.Span,
             $"{type} has no field `{field.Name.Text}`", "Read a field the record declares.");
     }
+
+    private bool IsPath(Expression left) =>
+        left is NameExpression { Name.Text: var name } && !Scopes.TryLookup(name, out _)
+        && (_modules.Contains(name) || _types.Declares(name));
 
     public CkType VisitIndex(IndexExpression index)
     {

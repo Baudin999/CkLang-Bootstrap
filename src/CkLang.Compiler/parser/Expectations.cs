@@ -10,8 +10,8 @@ public static class Expectations
     public const string RecordName = "a record name";
     public const string FieldName = "a field name";
     public const string BindingName = "a binding name";
-    public const string Item = "`fn`, `const` or `record`";
-    public const string Declaration = "`newtype`, `type`, `trait`, `impl`, `operator` or `fn`";
+    public const string Item = "`fn`, `const`, `record`, `newtype`, `type`, `trait`, `impl` or `operator`";
+    public const string Body = "`=` or a block";
     public const string IntegerBound = "an integer bound";
     public const string Expression = "an expression";
     public const string Fixity = "`infix` or `prefix`";

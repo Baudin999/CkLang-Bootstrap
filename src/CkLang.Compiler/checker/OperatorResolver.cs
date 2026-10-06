@@ -8,7 +8,7 @@ namespace CkLang.Compiler.Checker;
 /// Resolves an operator application the way Operators.ck spells it: `a + b` is `trait.add(a, b)`, the trait's impl
 /// is the one whose method takes the operand types, and that impl's body names one Floor leaf.
 /// </summary>
-public sealed class OperatorResolver(TraitRoster roster, TypeResolver stdlibTypes)
+public sealed class OperatorResolver(TraitRoster roster, TypeResolver types)
 {
     /// <summary>An infix application has a left and a right operand.</summary>
     private const int Operands = 2;
@@ -32,7 +32,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver stdlibType
         var found = roster.Impls
             .Where(impl => impl.Trait.Name.Text == trait.Text)
             .SelectMany(impl => impl.Methods
-                .Where(candidate => candidate.Signature.Name.Text == method.Text && Takes(candidate.Signature, left, right))
+                .Where(candidate => candidate.Name.Text == method.Text && Takes(candidate.Signature, left, right))
                 .Select(candidate => (Impl: impl, Method: candidate)))
             .ToList();
         if (found.Count == 0)
@@ -57,15 +57,12 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver stdlibType
         && Equals(TryResolve(method.Parameters.Parameters[0].Type), left)
         && Equals(TryResolve(method.Parameters.Parameters[^1].Type), right);
 
-    private CkType? TryResolve(TypeRef? type) => type is null ? null : stdlibTypes.TryResolve(type);
+    private CkType? TryResolve(TypeRef? type) => type is null ? null : types.TryResolve(type);
 
-    private ResolvedOperator Leaf(BinaryExpression binary, ImplDecl impl, ImplMethod implMethod, CkType left)
+    private ResolvedOperator Leaf(BinaryExpression binary, ImplDecl impl, FnDecl implMethod, CkType left)
     {
-        var (method, call) = (implMethod.Signature, implMethod.Body);
-        if (!call.Receiver.Is(Syntax.FloorModule)
-            || !roster.IsLeaf(call.Method.Text)
-            || call.TypeArguments?.Arguments is not [{ Type: { } leafType }]
-            || !call.Arguments.Select(argument => argument.Name.Text).SequenceEqual(method.Parameters.Parameters.Select(parameter => parameter.Name.Text)))
+        var method = implMethod.Signature;
+        if (FloorCall(implMethod) is not ({ } leaf, { } leafType) || !roster.IsLeaf(leaf.Text))
         {
             var arguments = string.Join(ArgumentSeparator,
                 impl.Trait.Arguments?.Arguments.Select(argument => argument.File.Slice(argument.Type?.Span ?? argument.Size!.Span)) ?? []);
@@ -74,7 +71,26 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver stdlibType
                 LeafOnlyHelp);
         }
 
-        var result = stdlibTypes.Resolve(method.Returns);
-        return new ResolvedOperator(FloorLeaves.Named(call.Method.Text), stdlibTypes.Resolve(leafType), result == left ? left : result);
+        var result = types.Resolve(method.Returns);
+        return new ResolvedOperator(FloorLeaves.Named(leaf.Text), types.Resolve(leafType), result == left ? left : result);
     }
+
+    /// <summary>
+    /// The leaf and its one type argument when the body is `Floor::leaf::&lt;T&gt;(a, b)` over the method's own
+    /// parameters in order; else null.
+    /// </summary>
+    private static (Token Leaf, TypeRef Type)? FloorCall(FnDecl method) =>
+        method.Body?.Value is CallExpression
+        {
+            Callee: DoubleColonExpression
+            {
+                Left: DoubleColonExpression { Left: NameExpression floor, Target: { Arguments: null } leaf },
+                Arguments.Arguments: [{ Type: { } leafType }],
+            },
+        } call
+        && floor.Name.Is(Syntax.FloorModule)
+        && call.Arguments.Select(argument => (argument.Value as NameExpression)?.Name.Text)
+            .SequenceEqual(method.Signature.Parameters.Parameters.Select(parameter => parameter.Name.Text))
+            ? (leaf.Name, leafType)
+            : null;
 }

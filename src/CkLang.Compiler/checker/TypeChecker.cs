@@ -11,7 +11,7 @@ public sealed class TypeChecker : IStatementVisitor
     /// <summary>The type an integer literal takes, which Types.ck declares.</summary>
     private const string IntName = "Int";
 
-    private readonly Scopes<Binding> _scopes = new();
+    private readonly Scopes<Binding> _scopes;
     private readonly List<CheckedLocal> _locals = [];
     private readonly NodeTable<WhileStatement, Int128> _bounds = new();
     private readonly TypeResolver _resolver;
@@ -19,30 +19,34 @@ public sealed class TypeChecker : IStatementVisitor
     private readonly CkType _truth;
     private string _function = string.Empty;
 
-    private TypeChecker(RecordSet records, TypeResolver resolver, OperatorResolver operators, IntegerType integer, CkType truth)
+    private TypeChecker(ExpressionTyper types, TypeResolver resolver, CkType truth)
     {
         _resolver = resolver;
         _truth = truth;
-        _types = new ExpressionTyper(_scopes, records, resolver, operators, integer);
+        _types = types;
+        _scopes = types.Scopes;
     }
 
     /// <summary>
-    /// Checks a program against the stdlib units: their leaves and aliases are its types, their impls its operators.
-    /// `Int` and `Bool`, the types every program needs, must be among them.
+    /// Checks a program against the stdlib units: their leaves and aliases are its types, their impls its operators,
+    /// which <paramref name="operators"/> maps by glyph. One resolver reads the types of both, so a record may not take
+    /// a stdlib type's name. `Int` and `Bool`, the types every program needs, must be among them.
     /// </summary>
-    public static CheckedProgram Check(IEnumerable<SourceFile> files, IReadOnlyList<SourceFile> stdlib)
+    public static CheckedProgram Check(IReadOnlyList<SourceFile> files, IReadOnlyList<SourceFile> stdlib, OperatorTable operators)
     {
         var items = files.SelectMany(file => file.Items).ToList();
+        ProgramItems.Require(items);
         var declarations = items.OfType<RecordDecl>().ToList();
         var scalars = Scalars.Of(stdlib);
-        var resolver = new TypeResolver(RecordDeclarations.Names(declarations), scalars);
-        var stdlibTypes = new TypeResolver(new HashSet<string>(), scalars);
-        var operators = new OperatorResolver(TraitRoster.Of(stdlib, scalars), stdlibTypes);
+        var resolver = new TypeResolver(RecordDeclarations.Names(declarations, scalars), scalars);
+        var operatorResolver = new OperatorResolver(TraitRoster.Of(stdlib, scalars, operators), resolver);
         var records = new RecordSet([.. declarations.Select(declaration => RecordDeclarations.Resolve(declaration, resolver))]);
-        var integer = stdlibTypes.Required(IntName, stdlib[^1]) as IntegerType
+        var integer = resolver.Required(IntName, stdlib[^1]) as IntegerType
             ?? throw new DiagnosticException(stdlib[^1].File, stdlib[^1].Module.Name.Span, ErrorCodes.UnknownType,
                 $"the stdlib's `{IntName}` is not an integer type", $"Declare `{IntName}` as an alias of an integer leaf.");
-        var checker = new TypeChecker(records, resolver, operators, integer, stdlibTypes.Required(BoolType.BoolName, stdlib[^1]));
+        var modules = new HashSet<string>([.. files.Concat(stdlib).Select(file => file.Module.Name.Text)], StringComparer.Ordinal);
+        var checker = new TypeChecker(new ExpressionTyper(new Scopes<Binding>(), records, resolver, operatorResolver, integer, modules),
+            resolver, resolver.Required(BoolType.BoolName, stdlib[^1]));
         foreach (var item in items)
         {
             checker.CheckItem(item);
@@ -112,13 +116,14 @@ public sealed class TypeChecker : IStatementVisitor
 
     private void CheckFn(FnDecl fn)
     {
-        var returns = _resolver.ResolveStored(fn.ReturnType);
-        var tail = fn.Body.Tail ?? throw new DiagnosticException(fn.Body.File, fn.Body.Span,
+        var returns = _resolver.ResolveStored(fn.Signature.Returns);
+        var body = fn.Body!;
+        var tail = body.Tail ?? throw new DiagnosticException(body.File, body.Span,
             $"`{fn.Name.Text}` returns {returns}, but its body ends without a value",
             "End the body with an expression of the return type, without a `;`.");
         _function = fn.Name.Text;
         _scopes.Push();
-        CheckStatements(fn.Body.Statements);
+        CheckStatements(body.Statements);
         _types.Slots.Expect(tail, returns);
         _scopes.Pop();
     }

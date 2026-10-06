@@ -44,6 +44,9 @@ public sealed class Scalars
 
     public static Scalars Of(IReadOnlyList<SourceFile> units) => new(units);
 
+    /// <summary>Whether the stdlib declares a type of this name: a loaded leaf, an alias or a newtype.</summary>
+    public bool Declares(string name) => _leaves.ContainsKey(name) || _aliases.ContainsKey(name) || _newtypes.ContainsKey(name);
+
     public CkType? Leaf(string name) => _leaves.GetValueOrDefault(name);
 
     public AliasDecl? Alias(string name) => _aliases.GetValueOrDefault(name);
@@ -70,6 +73,6 @@ public sealed class Scalars
     }
 
     private static Token Attribute(LeafDecl leaf, string name) =>
-        leaf.Attribute(name) ?? throw new DiagnosticException(leaf.File, leaf.Name.Span,
+        leaf.Attributes.Find(name)?.Word ?? throw new DiagnosticException(leaf.File, leaf.Name.Span,
             $"the leaf `{leaf.Name.Text}` does not declare `{name}`", "A Floor leaf declares `size`, `signed` and `float`.");
 }

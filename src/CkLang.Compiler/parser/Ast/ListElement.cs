@@ -3,8 +3,8 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Parser.Ast;
 
-/// <summary>One element of a list literal, and the comma after it when one follows.</summary>
-public sealed class ListElement(SourceText file, Expression value, Token? comma) : Node(file)
+/// <summary>One element of a list literal or one argument of a call, and the comma after it when one follows.</summary>
+public sealed class ListElement(SourceText file, Expression value, Token? comma) : Node(file), ISeparated
 {
     public Expression Value { get; } = value;
 

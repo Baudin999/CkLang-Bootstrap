@@ -3,7 +3,10 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Parser.Ast;
 
-/// <summary>`(a: A, b: B)` after a function's name, or `&lt;T, size: Size&gt;` after a generic declaration's.</summary>
+/// <summary>
+/// `(a: A, b: B)` after a function's name, `&lt;T, size: Size&gt;` after a generic declaration's, or `{ name: T, … }`,
+/// a record's fields.
+/// </summary>
 public sealed class ParameterList(SourceText file, Token open, IReadOnlyList<Parameter> parameters, Token close)
     : Node(file)
 {

@@ -55,6 +55,9 @@ public sealed class TypeResolver(IReadOnlySet<string> records, Scalars scalars)
             : resolved;
     }
 
+    /// <summary>Whether a type of this name is declared, a record of the program or a type of the stdlib.</summary>
+    public bool Declares(string name) => records.Contains(name) || scalars.Declares(name);
+
     /// <summary>A type the stdlib must declare by name, such as `Int`, the type an integer literal takes.</summary>
     public CkType Required(string name, SourceFile where) =>
         NamedOrAlias(name) ?? throw new DiagnosticException(where.File, where.Module.Name.Span, ErrorCodes.UnknownType,

@@ -3,14 +3,14 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Parser.Ast;
 
-/// <summary>`if a { b } else { false }`: the body of an operator that has no trait, written out.</summary>
-public sealed class ConditionalBody(
+/// <summary>`if a { b } else { false }`: the condition, and the block each outcome answers.</summary>
+public sealed class IfExpression(
     SourceText file,
     Token ifWord,
     Expression condition,
     Block then,
     Token elseWord,
-    Block otherwise) : Node(file)
+    Block otherwise) : Expression(file)
 {
     public Token IfWord { get; } = ifWord;
 
@@ -23,4 +23,6 @@ public sealed class ConditionalBody(
     public Block Otherwise { get; } = otherwise;
 
     public override IEnumerable<object?> Parts() => [IfWord, Condition, Then, ElseWord, Otherwise];
+
+    public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitIf(this);
 }

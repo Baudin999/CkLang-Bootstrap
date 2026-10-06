@@ -46,7 +46,7 @@ public sealed class Stdlib
     {
         var path = Path.Combine(directory, unit);
         return File.Exists(path)
-            ? SourceParser.ParseUnit(SourceText.Load(path), rules, operators)
+            ? SourceParser.Parse(SourceText.Load(path), rules, operators)
             : throw new CompilerException($"the stdlib {directory} has no {unit}");
     }
 }

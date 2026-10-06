@@ -9,13 +9,24 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public static class RecordDeclarations
 {
-    public static IReadOnlySet<string> Names(IReadOnlyList<RecordDecl> declarations)
+    /// <summary>The records' names, each declared once and none a type the stdlib already declares.</summary>
+    public static IReadOnlySet<string> Names(IReadOnlyList<RecordDecl> declarations, Scalars stdlib)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var declaration in declarations.Where(declaration => !names.Add(declaration.Name.Text)))
+        foreach (var declaration in declarations)
         {
-            throw new DiagnosticException(declaration.File, declaration.Name.Span,
-                $"the record `{declaration.Name.Text}` is declared twice", "Give each record its own name.");
+            var name = declaration.Name.Text;
+            if (stdlib.Declares(name))
+            {
+                throw new DiagnosticException(declaration.File, declaration.Name.Span,
+                    $"`{name}` is already a type the stdlib declares", "Give the record its own name.");
+            }
+
+            if (!names.Add(name))
+            {
+                throw new DiagnosticException(declaration.File, declaration.Name.Span,
+                    $"the record `{name}` is declared twice", "Give each record its own name.");
+            }
         }
 
         return names;
@@ -33,7 +44,7 @@ public static class RecordDeclarations
                     "Give each field its own name.");
             }
 
-            fields.Add(new RecordField(field.Name.Text, types.ResolveStored(field.Type)));
+            fields.Add(new RecordField(field.Name.Text, types.ResolveStored(field.Type!)));
         }
 
         return new CheckedRecord(new RecordType(declaration.Name.Text), declaration, fields);

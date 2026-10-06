@@ -4,24 +4,25 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
-/// `name: value` inside a leaf's or an operator's braces, as in `size: 8`, `signed: true` or `trait: Add&lt;A, B, R&gt;`,
-/// and the comma after it when one follows. The value is an integer or a type.
+/// `name: value` inside an <see cref="AttributeBlock"/>, as in `size: 8` or `signed: true`, and the comma after it
+/// when one follows. The value is an expression, except after the keyword `trait`, which names a type:
+/// `trait: Add&lt;A, B, R&gt;`.
 /// </summary>
-public sealed class NamedValue(SourceText file, Token name, Token colon, Token? integer, TypeRef? type, Token? comma)
-    : Node(file)
+public sealed class NamedValue(SourceText file, Token name, Token colon, Expression? value, TypeRef? type, Token? comma)
+    : Node(file), ISeparated
 {
     public Token Name { get; } = name;
 
     public Token Colon { get; } = colon;
 
-    public Token? Integer { get; } = integer;
+    public Expression? Value { get; } = value;
 
     public TypeRef? Type { get; } = type;
 
     public Token? Comma { get; } = comma;
 
-    /// <summary>The value's one token: the integer, or the type's name.</summary>
-    public Token Value => Integer ?? Type!.Name;
+    /// <summary>The value's one token when it is a lone integer or name, such as `8` or `true`; else null.</summary>
+    public Token? Word => Value is IntegerExpression or NameExpression ? Value.Tokens().Single() : null;
 
-    public override IEnumerable<object?> Parts() => [Name, Colon, Integer, Type, Comma];
+    public override IEnumerable<object?> Parts() => [Name, Colon, Value, Type, Comma];
 }

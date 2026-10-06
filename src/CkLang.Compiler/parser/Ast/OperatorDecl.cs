@@ -13,14 +13,11 @@ public sealed class OperatorDecl(
     Token keyword,
     Token fixity,
     IReadOnlyList<Token> glyph,
-    Token open,
-    IReadOnlyList<NamedValue> attributes,
-    Token close,
+    AttributeBlock attributes,
     ParameterList parameters,
     Token arrow,
     TypeRef returns,
-    Token equalsSign,
-    Node body) : Item(file)
+    FnBody body) : Item(file)
 {
     public Token Keyword { get; } = keyword;
 
@@ -29,11 +26,7 @@ public sealed class OperatorDecl(
     /// <summary>The glyph's tokens; the first is the one a diagnostic points at.</summary>
     public IReadOnlyList<Token> GlyphTokens { get; } = glyph;
 
-    public Token Open { get; } = open;
-
-    public IReadOnlyList<NamedValue> Attributes { get; } = attributes;
-
-    public Token Close { get; } = close;
+    public AttributeBlock Attributes { get; } = attributes;
 
     public ParameterList Parameters { get; } = parameters;
 
@@ -41,23 +34,23 @@ public sealed class OperatorDecl(
 
     public TypeRef Returns { get; } = returns;
 
-    public Token EqualsSign { get; } = equalsSign;
-
-    /// <summary>A <see cref="CallBody"/> on the trait witness, or a <see cref="ConditionalBody"/>.</summary>
-    public Node Body { get; } = body;
+    public FnBody Body { get; } = body;
 
     public string Glyph => string.Concat(GlyphTokens.Select(token => token.Text));
 
     public bool Infix => Fixity.Is(Syntax.Infix);
 
-    public Token? Precedence => Attributes.FirstOrDefault(attribute => attribute.Name.Is(Syntax.Precedence))?.Value;
+    public Token? Precedence => Attributes.Find(Syntax.Precedence)?.Word;
 
     /// <summary>The trait the `trait:` attribute names, or null.</summary>
-    public Token? Trait => Attributes.FirstOrDefault(attribute => attribute.Name.Is(Syntax.Trait))?.Type?.Name;
+    public Token? Trait => Attributes.Find(Syntax.Trait)?.Type?.Name;
 
     /// <summary>The method of the body `trait.method(…)`, or null when the body is written out.</summary>
-    public Token? Method => Body is CallBody call && call.Receiver.Is(Syntax.Trait) ? call.Method : null;
+    public Token? Method =>
+        Body.Tail is CallExpression { Callee: FieldExpression { Target: NameExpression witness } method } && witness.Name.Is(Syntax.Trait)
+            ? method.Name
+            : null;
 
     public override IEnumerable<object?> Parts() =>
-        [Keyword, Fixity, .. GlyphTokens, Open, .. Attributes, Close, Parameters, Arrow, Returns, EqualsSign, Body];
+        [Keyword, Fixity, .. GlyphTokens, Attributes, Parameters, Arrow, Returns, Body];
 }

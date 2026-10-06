@@ -96,8 +96,9 @@ public sealed class FunctionLowering : IStatementVisitor
     /// <summary>The value a function returns travels in a register, so only a scalar result lowers yet.</summary>
     private void LowerBody(FnDecl fn)
     {
-        var tail = fn.Body.Tail ?? throw new InvalidOperationException("the checker let through a body without a value");
-        LowerStatements(fn.Body.Statements);
+        var body = fn.Body ?? throw new InvalidOperationException("the checker let through a function without a body");
+        var tail = body.Tail ?? throw new InvalidOperationException("the checker let through a body without a value");
+        LowerStatements(body.Statements);
         var returns = _expressions.TypeOf(tail);
         if (!returns.IsScalar)
         {

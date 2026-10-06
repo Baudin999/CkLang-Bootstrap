@@ -45,43 +45,15 @@ public sealed class TypeParser(TokenCursor cursor)
     }
 
     /// <summary>`&lt;A, 8&gt;`: type arguments, each a type or an integer size.</summary>
-    public TypeArguments ParseArguments()
-    {
-        var open = cursor.Expect(Less);
-        var arguments = new List<TypeArgument>();
-        TypeArgument argument;
-        do
-        {
-            argument = ParseArgument();
-            arguments.Add(argument);
-        }
-        while (argument.Comma is not null);
-
-        return new TypeArguments(cursor.File, open, arguments, cursor.Expect(Greater));
-    }
+    public TypeArguments ParseArguments() =>
+        new(cursor.File, cursor.Expect(Less), cursor.Separated(() => ParseArgument()), cursor.Expect(Greater));
 
     /// <summary>`A, B&lt;C&gt;`: one type or more, each with the comma after it.</summary>
-    public IReadOnlyList<TypeArgument> ParseTypeList()
-    {
-        var types = new List<TypeArgument>();
-        TypeArgument type;
-        do
-        {
-            type = new TypeArgument(cursor.File, ParseType(), null, cursor.TakeIf(Comma));
-            types.Add(type);
-        }
-        while (type.Comma is not null);
+    public IReadOnlyList<TypeArgument> ParseTypeList() =>
+        cursor.Separated(() => new TypeArgument(cursor.File, ParseType(), null, cursor.TakeIf(Comma)));
 
-        return types;
-    }
-
-    private TypeArgument ParseArgument()
-    {
-        if (cursor.Current.Kind == TokenKind.Integer)
-        {
-            return new TypeArgument(cursor.File, null, cursor.Take(), cursor.TakeIf(Comma));
-        }
-
-        return new TypeArgument(cursor.File, ParseType(), null, cursor.TakeIf(Comma));
-    }
+    private TypeArgument ParseArgument() =>
+        cursor.Current.Kind == TokenKind.Integer
+            ? new TypeArgument(cursor.File, null, cursor.Take(), cursor.TakeIf(Comma))
+            : new TypeArgument(cursor.File, ParseType(), null, cursor.TakeIf(Comma));
 }

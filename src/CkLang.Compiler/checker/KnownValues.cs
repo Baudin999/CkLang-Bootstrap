@@ -4,7 +4,7 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// The integer an expression is known to be at compile time, or null. Known means what
-/// tests/examples/known_arithmetic_must_fit lets the fold settle: a literal, parentheses, a `::` and an operator whose
+/// tests/examples/known_arithmetic_must_fit lets the fold settle: a literal, parentheses, a coercion and an operator whose
 /// Floor leaf folds, over known values. A local is never known. The checker notes each integer literal's value here
 /// once, when it reads the literal.
 /// </summary>
@@ -32,7 +32,11 @@ public sealed class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> op
 
     public Int128? VisitParen(ParenExpression paren) => paren.Inner.Accept(this);
 
-    public Int128? VisitCoerce(CoerceExpression coerce) => coerce.Value.Accept(this);
+    public Int128? VisitDoubleColon(DoubleColonExpression doubleColon) => doubleColon.Left.Accept(this);
+
+    public Int128? VisitCall(CallExpression call) => null;
+
+    public Int128? VisitIf(IfExpression conditional) => null;
 
     public Int128? VisitRecord(RecordExpression record) => null;
 

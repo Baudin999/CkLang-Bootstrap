@@ -9,7 +9,7 @@ public sealed class ImplDecl(
     Token keyword,
     TypeRef trait,
     Token open,
-    IReadOnlyList<ImplMethod> methods,
+    IReadOnlyList<FnDecl> methods,
     Token close) : Item(file)
 {
     public Token Keyword { get; } = keyword;
@@ -18,7 +18,7 @@ public sealed class ImplDecl(
 
     public Token Open { get; } = open;
 
-    public IReadOnlyList<ImplMethod> Methods { get; } = methods;
+    public IReadOnlyList<FnDecl> Methods { get; } = methods;
 
     public Token Close { get; } = close;
 

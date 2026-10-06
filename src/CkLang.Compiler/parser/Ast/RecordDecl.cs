@@ -4,23 +4,16 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>`record Name { field: Type, … }`. The source order of the fields is their layout order.</summary>
-public sealed class RecordDecl(
-    SourceText file,
-    Token keyword,
-    Token name,
-    Token open,
-    IReadOnlyList<FieldDecl> fields,
-    Token close) : Item(file)
+public sealed class RecordDecl(SourceText file, Token keyword, Token name, ParameterList fields) : Item(file)
 {
     public Token Keyword { get; } = keyword;
 
     public Token Name { get; } = name;
 
-    public Token Open { get; } = open;
+    /// <summary>The braces and the fields, each with its colon and type.</summary>
+    public ParameterList FieldList { get; } = fields;
 
-    public IReadOnlyList<FieldDecl> Fields { get; } = fields;
+    public IReadOnlyList<Parameter> Fields => FieldList.Parameters;
 
-    public Token Close { get; } = close;
-
-    public override IEnumerable<object?> Parts() => [Keyword, Name, Open, .. Fields, Close];
+    public override IEnumerable<object?> Parts() => [Keyword, Name, FieldList];
 }

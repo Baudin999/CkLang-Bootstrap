@@ -1,5 +1,6 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Lexer;
+using CkLang.Compiler.Parser.Ast;
 using static CkLang.Compiler.Lexer.Syntax;
 
 namespace CkLang.Compiler.Parser;
@@ -35,6 +36,28 @@ public sealed class TokenCursor(SourceText file, IReadOnlyList<Token> tokens)
         Current.Kind == TokenKind.Identifier && Current.Text == word ? Take() : throw Unexpected($"`{word}`");
 
     public Token ExpectName(string what) => IsName(Current) ? Take() : throw Unexpected(what);
+
+    /// <summary>Any word, a keyword included: the name of an attribute such as `trait:`.</summary>
+    public Token ExpectAnyWord(string what) => Current.Kind == TokenKind.Identifier ? Take() : throw Unexpected(what);
+
+    /// <summary>
+    /// The one reader of a comma-separated list, whose items each hold the comma after them. Without
+    /// <paramref name="close"/> the list has one item or more. With it the list may be empty, and with
+    /// <paramref name="trailing"/> a comma may end it before <paramref name="close"/>.
+    /// </summary>
+    public List<T> Separated<T>(Func<T> read, string? close = null, bool trailing = false)
+        where T : ISeparated
+    {
+        var items = new List<T>();
+        while (items.Count == 0
+            ? close is null || !Current.Is(close)
+            : items[^1].Comma is not null && !(trailing && Current.Is(close!)))
+        {
+            items.Add(read());
+        }
+
+        return items;
+    }
 
     public DiagnosticException Unexpected(string expected) =>
         new(File, Current.Span, null,

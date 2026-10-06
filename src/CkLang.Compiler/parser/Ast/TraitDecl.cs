@@ -11,7 +11,7 @@ public sealed class TraitDecl(
     ParameterList? generics,
     ComposesClause? composes,
     Token open,
-    IReadOnlyList<FnSignature> methods,
+    IReadOnlyList<FnDecl> methods,
     Token close) : Item(file)
 {
     public Token Keyword { get; } = keyword;
@@ -24,7 +24,7 @@ public sealed class TraitDecl(
 
     public Token Open { get; } = open;
 
-    public IReadOnlyList<FnSignature> Methods { get; } = methods;
+    public IReadOnlyList<FnDecl> Methods { get; } = methods;
 
     public Token Close { get; } = close;
 

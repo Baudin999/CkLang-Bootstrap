@@ -4,7 +4,7 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>`name: value` inside a record literal, and the comma after it when one follows.</summary>
-public sealed class FieldInit(SourceText file, Token name, Token colon, Expression value, Token? comma) : Node(file)
+public sealed class FieldInit(SourceText file, Token name, Token colon, Expression value, Token? comma) : Node(file), ISeparated
 {
     public Token Name { get; } = name;
 

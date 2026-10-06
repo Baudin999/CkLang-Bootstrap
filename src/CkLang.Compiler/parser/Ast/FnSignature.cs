@@ -4,8 +4,8 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
-/// `fn iadd&lt;T&gt;(a: T, b: T) -> T where T is i8 or …`: a function without a body. In Floor.ckh each one is a
-/// machine leaf; in a trait each one is a method the impls write out.
+/// `fn iadd&lt;T&gt;(a: T, b: T) -> T where T is i8 or …`: a function's header, its generics and its `where` clause each
+/// when present.
 /// </summary>
 public sealed class FnSignature(
     SourceText file,
@@ -15,7 +15,7 @@ public sealed class FnSignature(
     ParameterList parameters,
     Token arrow,
     TypeRef returns,
-    WhereClause? where) : Item(file)
+    WhereClause? where) : Node(file)
 {
     public Token Fn { get; } = fn;
 

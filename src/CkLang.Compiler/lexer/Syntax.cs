@@ -16,7 +16,8 @@ public static class Syntax
     public const string With = "with";
     public const string Record = "record";
 
-    // The words of the stdlib's declarations, which the parser reads in a stdlib unit alone.
+    // The words of the declarations and of `if`, which only a stdlib unit writes so far. The parser reads them in
+    // every file; the checker refuses them in a program.
     public const string Trait = "trait";
     public const string Impl = "impl";
     public const string TypeWord = "type";
@@ -56,7 +57,12 @@ public static class Syntax
     public const char NewLine = '\n';
     public const char Underscore = '_';
 
-    public static IReadOnlyList<string> Keywords { get; } = [Mod, Fn, Const, Let, Mut, While, With, Record];
+    /// <summary>Every word the grammar reads, none of which names a binding, a type or a field.</summary>
+    public static IReadOnlyList<string> Keywords { get; } =
+    [
+        Mod, Fn, Const, Let, Mut, While, With, Record, Trait, Impl, TypeWord, Newtype, Operator, Composes, Where, Is, Or,
+        If, Else,
+    ];
 
     public static IReadOnlyList<string> Punctuation { get; } =
     [

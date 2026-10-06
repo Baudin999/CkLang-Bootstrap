@@ -6,9 +6,9 @@ using static CkLang.Compiler.Lexer.Syntax;
 namespace CkLang.Compiler.Parser;
 
 /// <summary>
-/// Reads the items of a stdlib unit: machine leaves, newtypes, aliases, traits, impls, operators and bodyless
-/// functions. A program declares none of these yet, so only a stdlib unit is read with them. A form not listed here
-/// is a parse error.
+/// Reads the items of every file, a program's or a stdlib unit's, through one table: functions, constants, records,
+/// machine leaves, newtypes, aliases, traits, impls and operators. Which of them a program may declare is the
+/// checker's ruling, not the parser's.
 /// </summary>
 public sealed class DeclarationParser
 {
@@ -26,13 +26,19 @@ public sealed class DeclarationParser
         _block = block;
         _items = new Dictionary<string, Func<Item>>(StringComparer.Ordinal)
         {
+            [Fn] = ParseFn,
+            [Const] = () => new ConstDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.ConstantName),
+                _cursor.Expect(Colon), _types.ParseType(), _cursor.Expect(EqualsSign), _expressions.Parse(),
+                _cursor.Expect(Semicolon)),
+            [Record] = () => new RecordDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.RecordName),
+                ParseParameters(OpenBrace, CloseBrace, Expectations.FieldName, typed: true)),
             [Newtype] = ParseNewtype,
             [TypeWord] = () => new AliasDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.TypeName),
                 _cursor.Expect(EqualsSign), _types.ParseType()),
             [Trait] = ParseTrait,
-            [Impl] = ParseImpl,
+            [Impl] = () => new ImplDecl(File, _cursor.Take(), _types.ParseType(), _cursor.Expect(OpenBrace), ParseMethods(),
+                _cursor.Expect(CloseBrace)),
             [Operator] = ParseOperator,
-            [Fn] = ParseSignature,
         };
     }
 
@@ -41,20 +47,45 @@ public sealed class DeclarationParser
     public Item Parse() =>
         _cursor.Current.Kind == TokenKind.Identifier && _items.TryGetValue(_cursor.Current.Text, out var parse)
             ? parse()
-            : throw _cursor.Unexpected(Expectations.Declaration);
+            : throw _cursor.Unexpected(Expectations.Item);
+
+    /// <summary>`fn name&lt;T&gt;(a: T) -> R where T is …` and its body, when one follows.</summary>
+    private FnDecl ParseFn() =>
+        new(File, new FnSignature(File, _cursor.Take(), _cursor.ExpectName(Expectations.FunctionName), ParseGenerics(),
+                ParseParameters(OpenParen, CloseParen, Expectations.BindingName, typed: true, empty: true),
+                _cursor.Expect(Arrow), _types.ParseType(), _cursor.Current.Is(Where) ? ParseWhere() : null),
+            ParseBody());
+
+    /// <summary>`= expression` or a block; null when neither follows, as after a Floor leaf or a trait's method.</summary>
+    private FnBody? ParseBody()
+    {
+        if (_cursor.TakeIf(EqualsSign) is { } equalsSign)
+        {
+            return new FnBody(File, null, equalsSign, _expressions.Parse());
+        }
+
+        return _cursor.Current.Is(OpenBrace) ? new FnBody(File, _block(), null, null) : null;
+    }
+
+    private List<FnDecl> ParseMethods()
+    {
+        var methods = new List<FnDecl>();
+        while (_cursor.Current.Is(Fn))
+        {
+            methods.Add(ParseFn());
+        }
+
+        return methods;
+    }
 
     /// <summary>A machine leaf, `newtype i8 { size: 8, … }`, or `newtype List&lt;T, size: Size&gt; composes …`.</summary>
     private Item ParseNewtype()
     {
         var keyword = _cursor.Take();
         var name = _cursor.ExpectName(Expectations.TypeName);
-        if (_cursor.Current.Is(OpenBrace))
-        {
-            var (open, attributes, close) = ParseAttributes();
-            return new LeafDecl(File, keyword, name, open, attributes, close);
-        }
-
-        return new NewtypeDecl(File, keyword, name, ParseGenerics(), ParseComposes());
+        return _cursor.Current.Is(OpenBrace)
+            ? new LeafDecl(File, keyword, name, ParseAttributes())
+            : new NewtypeDecl(File, keyword, name, ParseGenerics(), ParseComposes());
     }
 
     private TraitDecl ParseTrait()
@@ -63,28 +94,8 @@ public sealed class DeclarationParser
         var name = _cursor.ExpectName(Expectations.TypeName);
         var generics = ParseGenerics();
         var composes = _cursor.Current.Is(Composes) ? ParseComposes() : null;
-        var open = _cursor.Expect(OpenBrace);
-        var methods = new List<FnSignature>();
-        while (_cursor.Current.Is(Fn))
-        {
-            methods.Add(ParseSignature());
-        }
-
-        return new TraitDecl(File, keyword, name, generics, composes, open, methods, _cursor.Expect(CloseBrace));
-    }
-
-    private ImplDecl ParseImpl()
-    {
-        var keyword = _cursor.Take();
-        var trait = _types.ParseType();
-        var open = _cursor.Expect(OpenBrace);
-        var methods = new List<ImplMethod>();
-        while (_cursor.Current.Is(Fn))
-        {
-            methods.Add(new ImplMethod(File, ParseSignature(), _cursor.Expect(EqualsSign), ParseCall()));
-        }
-
-        return new ImplDecl(File, keyword, trait, open, methods, _cursor.Expect(CloseBrace));
+        return new TraitDecl(File, keyword, name, generics, composes, _cursor.Expect(OpenBrace), ParseMethods(),
+            _cursor.Expect(CloseBrace));
     }
 
     /// <summary>
@@ -107,37 +118,27 @@ public sealed class DeclarationParser
             throw _cursor.Unexpected(Expectations.Glyph);
         }
 
-        var (open, attributes, close) = ParseAttributes();
-        return new OperatorDecl(File, keyword, fixity, glyph, open, attributes, close,
-            ParseParameters(OpenParen, CloseParen, typed: true), _cursor.Expect(Arrow), _types.ParseType(),
-            _cursor.Expect(EqualsSign), _cursor.Current.Is(If) ? ParseConditional() : ParseCall());
+        return new OperatorDecl(File, keyword, fixity, glyph, ParseAttributes(),
+            ParseParameters(OpenParen, CloseParen, Expectations.BindingName, typed: true, empty: true),
+            _cursor.Expect(Arrow), _types.ParseType(), ParseBody() ?? throw _cursor.Unexpected(Expectations.Body));
     }
 
-    /// <summary>`fn name&lt;T&gt;(a: T) -> R where T is …`, the generics and the `where` clause each when present.</summary>
-    private FnSignature ParseSignature() =>
-        new(File, _cursor.Take(), _cursor.ExpectName(Expectations.FunctionName), ParseGenerics(),
-            ParseParameters(OpenParen, CloseParen, typed: true), _cursor.Expect(Arrow), _types.ParseType(),
-            _cursor.Current.Is(Where) ? ParseWhere() : null);
-
     private ParameterList? ParseGenerics() =>
-        _cursor.Current.Is(Less) ? ParseParameters(Less, Greater, typed: false) : null;
+        _cursor.Current.Is(Less) ? ParseParameters(Less, Greater, Expectations.BindingName, typed: false) : null;
 
-    /// <summary>One parameter or more between <paramref name="open"/> and <paramref name="close"/>; a generic one may leave out its type.</summary>
-    private ParameterList ParseParameters(string open, string close, bool typed)
+    /// <summary>
+    /// Parameters between <paramref name="open"/> and <paramref name="close"/>, one or more unless
+    /// <paramref name="empty"/>; a generic one, not <paramref name="typed"/>, may leave out its type.
+    /// </summary>
+    private ParameterList ParseParameters(string open, string close, string what, bool typed, bool empty = false) =>
+        new(File, _cursor.Expect(open), _cursor.Separated(() => ParseParameter(what, typed), empty ? close : null),
+            _cursor.Expect(close));
+
+    private Parameter ParseParameter(string what, bool typed)
     {
-        var start = _cursor.Expect(open);
-        var parameters = new List<Parameter>();
-        Parameter parameter;
-        do
-        {
-            var name = _cursor.ExpectName(Expectations.BindingName);
-            var colon = typed ? _cursor.Expect(Colon) : _cursor.TakeIf(Colon);
-            parameter = new Parameter(File, name, colon, colon is null ? null : _types.ParseType(), _cursor.TakeIf(Comma));
-            parameters.Add(parameter);
-        }
-        while (parameter.Comma is not null);
-
-        return new ParameterList(File, start, parameters, _cursor.Expect(close));
+        var name = _cursor.ExpectName(what);
+        var colon = typed ? _cursor.Expect(Colon) : _cursor.TakeIf(Colon);
+        return new Parameter(File, name, colon, colon is null ? null : _types.ParseType(), _cursor.TakeIf(Comma));
     }
 
     private ComposesClause ParseComposes() => new(File, _cursor.ExpectWord(Composes), _types.ParseTypeList());
@@ -157,42 +158,17 @@ public sealed class DeclarationParser
     }
 
     /// <summary>`{ name: value, … }`; the comma after the last attribute is optional.</summary>
-    private (Token Open, IReadOnlyList<NamedValue> Attributes, Token Close) ParseAttributes()
+    private AttributeBlock ParseAttributes() =>
+        new(File, _cursor.Expect(OpenBrace), _cursor.Separated(ParseAttribute, CloseBrace, trailing: true),
+            _cursor.Expect(CloseBrace));
+
+    /// <summary>`name: expression`, or `trait: Type`, the one attribute whose value is a type.</summary>
+    private NamedValue ParseAttribute()
     {
-        var open = _cursor.Expect(OpenBrace);
-        var attributes = new List<NamedValue>();
-        while (!_cursor.Current.Is(CloseBrace) && (attributes.Count == 0 || attributes[^1].Comma is not null))
-        {
-            var name = _cursor.ExpectName(Expectations.FieldName);
-            var colon = _cursor.Expect(Colon);
-            var integer = _cursor.Current.Kind == TokenKind.Integer ? _cursor.Take() : null;
-            attributes.Add(new NamedValue(File, name, colon, integer, integer is null ? _types.ParseType() : null,
-                _cursor.TakeIf(Comma)));
-        }
-
-        return (open, attributes, _cursor.Expect(CloseBrace));
+        var name = _cursor.ExpectAnyWord(Expectations.FieldName);
+        var colon = _cursor.Expect(Colon);
+        return name.Is(Trait)
+            ? new NamedValue(File, name, colon, null, _types.ParseType(), _cursor.TakeIf(Comma))
+            : new NamedValue(File, name, colon, _expressions.Parse(), null, _cursor.TakeIf(Comma));
     }
-
-    /// <summary>`Floor::leaf::&lt;T&gt;(a, b)` or `trait.method(a, b)`.</summary>
-    private CallBody ParseCall()
-    {
-        var receiver = _cursor.ExpectName(Expectations.FunctionName);
-        var separator = _cursor.TakeIf(PathSeparator) ?? _cursor.Expect(Dot);
-        var method = _cursor.ExpectName(Expectations.FunctionName);
-        var turbofish = _cursor.TakeIf(PathSeparator);
-        var typeArguments = turbofish is null ? null : _types.ParseArguments();
-        var open = _cursor.Expect(OpenParen);
-        var arguments = new List<(Token Name, Token? Comma)>();
-        do
-        {
-            arguments.Add((_cursor.ExpectName(Expectations.BindingName), _cursor.TakeIf(Comma)));
-        }
-        while (arguments[^1].Comma is not null);
-
-        return new CallBody(File, receiver, separator, method, turbofish, typeArguments, open, arguments,
-            _cursor.Expect(CloseParen));
-    }
-
-    private ConditionalBody ParseConditional() =>
-        new(File, _cursor.Take(), _expressions.Parse(), _block(), _cursor.ExpectWord(Else), _block());
 }

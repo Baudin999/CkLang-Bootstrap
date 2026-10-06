@@ -6,33 +6,30 @@ using static CkLang.Compiler.Lexer.Syntax;
 namespace CkLang.Compiler.Parser;
 
 /// <summary>
-/// The recursive-descent parser. It consumes every token, trivia included, so the tree it builds prints back as the
-/// exact file it came from. It stops at the first error.
+/// The recursive-descent parser of every file, and the reader of blocks and their statements. It consumes every
+/// token, trivia included, so the tree it builds prints back as the exact file it came from. It stops at the first
+/// error.
 /// </summary>
 public sealed class SourceParser
 {
     private readonly TokenCursor _cursor;
     private readonly TypeParser _types;
     private readonly ExpressionParser _expressions;
-    private readonly Func<Item> _item;
+    private readonly DeclarationParser _declarations;
 
-    private SourceParser(TokenCursor cursor, OperatorTable operators, bool unit)
+    private SourceParser(TokenCursor cursor, OperatorTable operators)
     {
         _cursor = cursor;
         _types = new TypeParser(cursor);
-        _expressions = new ExpressionParser(cursor, _types, operators);
-        _item = unit ? new DeclarationParser(cursor, _types, _expressions, ParseBlock).Parse : ParseItem;
+        _expressions = new ExpressionParser(cursor, _types, operators, ParseBlock);
+        _declarations = new DeclarationParser(cursor, _types, _expressions, ParseBlock);
     }
 
     private SourceText File => _cursor.File;
 
-    /// <summary>A program file: its items are `fn`, `const` and `record`.</summary>
+    /// <summary>A program file or a stdlib unit: the same grammar reads both.</summary>
     public static SourceFile Parse(SourceText file, LexerRules rules, OperatorTable operators) =>
-        new SourceParser(new TokenCursor(file, CoreLexer.Lex(file, rules)), operators, unit: false).ParseFile();
-
-    /// <summary>A stdlib unit: its items are the declarations <see cref="DeclarationParser"/> reads.</summary>
-    public static SourceFile ParseUnit(SourceText file, LexerRules rules, OperatorTable operators) =>
-        new SourceParser(new TokenCursor(file, CoreLexer.Lex(file, rules)), operators, unit: true).ParseFile();
+        new SourceParser(new TokenCursor(file, CoreLexer.Lex(file, rules)), operators).ParseFile();
 
     private SourceFile ParseFile()
     {
@@ -40,52 +37,10 @@ public sealed class SourceParser
         var items = new List<Item>();
         while (_cursor.Current.Kind != TokenKind.EndOfFile)
         {
-            items.Add(_item());
+            items.Add(_declarations.Parse());
         }
 
         return new SourceFile(File, module, items, _cursor.Current);
-    }
-
-    private Item ParseItem()
-    {
-        if (_cursor.Current.Is(Fn))
-        {
-            return new FnDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.FunctionName),
-                _cursor.Expect(OpenParen), _cursor.Expect(CloseParen), _cursor.Expect(Arrow), _types.ParseType(),
-                ParseFnBody());
-        }
-
-        if (_cursor.Current.Is(Const))
-        {
-            return new ConstDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.ConstantName),
-                _cursor.Expect(Colon), _types.ParseType(), _cursor.Expect(EqualsSign), _expressions.Parse(),
-                _cursor.Expect(Semicolon));
-        }
-
-        return _cursor.Current.Is(Record) ? ParseRecord() : throw _cursor.Unexpected(Expectations.Item);
-    }
-
-    private FnBody ParseFnBody() =>
-        _cursor.TakeIf(EqualsSign) is { } equalsSign
-            ? new FnBody(File, null, equalsSign, _expressions.Parse())
-            : new FnBody(File, ParseBlock(), null, null);
-
-    private RecordDecl ParseRecord()
-    {
-        var keyword = _cursor.Take();
-        var name = _cursor.ExpectName(Expectations.RecordName);
-        var open = _cursor.Expect(OpenBrace);
-        var fields = new List<FieldDecl>();
-        FieldDecl field;
-        do
-        {
-            field = new FieldDecl(File, _cursor.ExpectName(Expectations.FieldName), _cursor.Expect(Colon),
-                _types.ParseType(), _cursor.TakeIf(Comma));
-            fields.Add(field);
-        }
-        while (field.Comma is not null);
-
-        return new RecordDecl(File, keyword, name, open, fields, _cursor.Expect(CloseBrace));
     }
 
     private Block ParseBlock()
