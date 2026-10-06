@@ -14,9 +14,11 @@ namespace CkLang.Compiler.Driver;
 public sealed record CheckedProject(Project Project, CheckedProgram Program, NodeTable<CallExpression, CallDecision> Flow,
     Layouts Layouts)
 {
+    /// <summary>Every function nothing calls lowered, and every specialization their wrapped calls enter, once per load.</summary>
+    public Specializations Lowered { get; } = ProgramLowering.Specialize(Project.Files, Program, Flow, Layouts);
+
     /// <summary>The program as IR, its functions' regions placed in the image.</summary>
-    public IrProgram Lower() => ProgramLowering.Lower(ProgramLowering.Specialize(Project.Files, Program, Flow, Layouts), Project.EntryModule,
-        Project.EntryFunction);
+    public IrProgram Lower() => ProgramLowering.Lower(Lowered, Project.EntryModule, Project.EntryFunction);
 
     /// <summary>
     /// The layout lines `ckc memory` prints: every record, local, function region and the image, or the record, local
@@ -28,9 +30,5 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, Nod
     /// The lines `ckc flow` prints: one per call site, how it lowers and why. Flow decides that a call wraps; a wrapped
     /// call names the specializations lowering made it enter, which only exist once its binding's places do.
     /// </summary>
-    public IReadOnlyList<string> Calls()
-    {
-        var lowered = ProgramLowering.Specialize(Project.Files, Program, Flow, Layouts);
-        return [.. Program.Calls.Sites.Select(site => Flow.Of(site.Call).Line(lowered.Entered(site.Call)))];
-    }
+    public IReadOnlyList<string> Calls() => [.. Program.Calls.Sites.Select(site => Flow.Of(site.Call).Line(Lowered.Entered(site.Call)))];
 }
