@@ -33,9 +33,11 @@ public static class X86Emitter
             writer.Op(X86Names.Add, AsmWriter.Immediate(CallAlignment), Rsp);
             writer.Op(Ret);
         });
-        foreach (var (function, region) in program.Functions.Zip(program.Image.Regions))
+        var regions = program.Functions.Zip(program.Image.Regions)
+            .ToDictionary(pair => pair.First.Symbol, pair => pair.Second, StringComparer.Ordinal);
+        foreach (var function in program.Functions)
         {
-            new FunctionEmitter(writer, function, region).Emit();
+            new FunctionEmitter(writer, function, regions[function.Symbol], regions).Emit();
         }
 
         EmitRaises(writer);

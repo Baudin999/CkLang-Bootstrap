@@ -1,0 +1,39 @@
+# page: /project.ck
+mod Project
+
+const name: String = "call_chain_three_deep";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let start: Int = 1;
+   first(start)
+}
+
+fn first(n: Int) -> Int {
+   let doubled: Int = n + n;
+   second(doubled)
+}
+
+fn second(n: Int) -> Int {
+   let more: Int = n + 10;
+   third(more, n < 5)
+}
+
+fn third(n: Int, small: Bool) -> Int {
+   let last: Int = n + 30;
+   last
+}
+
+# expected:
+// main calls first, first calls second, second calls third: each callee has its
+// own region, its parameters bound to its caller's places.
+check clean
+memory fn main   size 24  align 8   start Int @0, temporaries @8 (16)
+memory fn first  size 24  align 8   doubled Int @0, temporaries @8 (16)
+memory fn second  size 48  align 8   more Int @0, temporaries @8 (40)
+memory fn third  size 24  align 8   last Int @0, temporaries @8 (16)
+memory image     size 120  align 8   main @0, first @24, second @48, third @96
+runs: 42

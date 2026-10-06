@@ -3,7 +3,10 @@ using static CkLang.Compiler.Emitters.X86.X86Names;
 
 namespace CkLang.Compiler.Emitters.X86;
 
-/// <summary>Emits how each block ends. A function keeps no frame, so a return is its value in %rax and `ret`.</summary>
+/// <summary>
+/// Emits how each block ends. A function keeps no frame, so a return is its value in %rax and `ret`, and the return
+/// address `call` pushes is the only thing a call puts on the stack.
+/// </summary>
 public sealed class TerminatorEmitter(AsmWriter writer, Addresses addresses, Func<IrLabel, string> label)
     : IIrTerminatorVisitor
 {
@@ -23,4 +26,11 @@ public sealed class TerminatorEmitter(AsmWriter writer, Addresses addresses, Fun
     }
 
     public void VisitRaise(IrRaise raise) => writer.Op(Jmp, X86Emitter.RaiseSymbol(raise.Kind));
+
+    public void VisitCall(IrCall call)
+    {
+        writer.Op(Call, call.Callee);
+        writer.Op(Mov, Rax, addresses.Slot(call.Result));
+        writer.Op(Jmp, label(call.Continue));
+    }
 }

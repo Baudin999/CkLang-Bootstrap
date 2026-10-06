@@ -22,6 +22,7 @@ public sealed class TypeChecker : IStatementVisitor
     private readonly ExpressionTyper _typer;
     private readonly ExpectedTypes _expected;
     private readonly CkType _truth;
+    private readonly CallGraph _calls = new();
     private string _function = string.Empty;
 
     private TypeChecker(CheckedProgram program, List<CheckedLocal> locals, TypeResolver resolver, OperatorResolver operators,
@@ -32,7 +33,7 @@ public sealed class TypeChecker : IStatementVisitor
         _resolver = resolver;
         _truth = truth;
         _expected = new ExpectedTypes(program, Type);
-        _typer = new ExpressionTyper(program, _scopes, resolver, operators, _expected);
+        _typer = new ExpressionTyper(program, _scopes, resolver, operators, _expected, _calls);
     }
 
     /// <summary>
@@ -57,14 +58,20 @@ public sealed class TypeChecker : IStatementVisitor
         var truth = resolver.Required(BoolType.BoolName, types);
         var locals = new List<CheckedLocal>();
         var reached = new NodeTable<BinaryExpression, ResolvedOperator>();
-        var program = new CheckedProgram(records, locals, new(), new(), reached, new(), new KnownValues(reached), new(), new(),
-            integer);
+        var program = new CheckedProgram(records, locals, new(), new(), new(), reached, new(), new(), new KnownValues(reached),
+            new(), new(), integer);
         var checker = new TypeChecker(program, locals, resolver, operatorResolver, truth);
-        foreach (var item in items)
+        foreach (var fn in items.OfType<FnDecl>())
         {
-            checker.CheckItem(item);
+            checker.CheckSignature(fn);
         }
 
+        foreach (var file in files)
+        {
+            checker.CheckFile(file, files);
+        }
+
+        checker._calls.RequireAcyclic();
         return program;
     }
 
@@ -72,20 +79,20 @@ public sealed class TypeChecker : IStatementVisitor
     {
         var type = _resolver.ResolveStored(let.Type);
         _expected.Coerce(let.Value, type);
-        _program.Lets.Note(let, type);
-        _scopes.Bind(let);
+        _program.Stored.Note(let, type);
+        _scopes.Bind(let.Name, let);
         _locals.Add(new CheckedLocal(_function, let));
     }
 
     public void VisitWithMut(WithMutStatement write)
     {
         var root = Places.Root(write.Target);
-        var let = _scopes.Find(root);
-        if (let.Mut is null)
+        if (_scopes.Find(root) is not LetStatement { Mut: not null })
         {
+            var type = Type(root);
             throw new DiagnosticException(root.File, root.Span,
                 $"`{root.Name.Text}` is not declared `mut`, so `with mut` cannot write it",
-                $"Declare it as `let mut {root.Name.Text}: {_program.Lets.Of(let)} = ...;`.");
+                $"Declare it as `let mut {root.Name.Text}: {type} = ...;`.");
         }
 
         _expected.Expect(write.Value, Type(write.Target));
@@ -129,15 +136,69 @@ public sealed class TypeChecker : IStatementVisitor
         }
     }
 
+    /// <summary>The functions of a file's module are its outermost scope, so a call may name one declared later.</summary>
+    private void CheckFile(SourceFile file, IReadOnlyList<SourceFile> files)
+    {
+        var module = file.Module.Name.Text;
+        _scopes.Push();
+        var functions = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var fn in files.Where(other => other.Module.Name.Text == module).SelectMany(other => other.Items.OfType<FnDecl>()))
+        {
+            if (!functions.Add(fn.Name.Text))
+            {
+                throw new DiagnosticException(fn.File, fn.Name.Span, $"the function `{fn.Name.Text}` is declared twice in `{module}`",
+                    "Give each function of a module its own name.");
+            }
+
+            _scopes.Bind(fn.Name, fn);
+        }
+
+        foreach (var item in file.Items)
+        {
+            CheckItem(item);
+        }
+
+        _scopes.Pop();
+    }
+
+    /// <summary>
+    /// A function's parameter and result types, settled before any body so a call may reach a function declared later.
+    /// A parameter and a result are scalars so far.
+    /// </summary>
+    private void CheckSignature(FnDecl fn)
+    {
+        _program.Results.Note(fn, Scalar(fn.Signature.Returns, $"`{fn.Name.Text}` returns"));
+        foreach (var parameter in fn.Signature.Parameters.Parameters)
+        {
+            _program.Stored.Note(parameter, Scalar(parameter.Type!, $"the parameter `{parameter.Name.Text}` is"));
+        }
+    }
+
+    private CkType Scalar(TypeRef written, string subject)
+    {
+        var type = _resolver.ResolveStored(written);
+        return type.IsScalar
+            ? type
+            : throw new DiagnosticException(written.File, written.Span,
+                $"{subject} {type}, and a record or list parameter or result is not delivered yet",
+                "Pass and return integers and Bool so far.");
+    }
+
     private void CheckFn(FnDecl fn)
     {
-        var returns = _resolver.ResolveStored(fn.Signature.Returns);
+        var returns = _program.Results.Of(fn);
         var body = fn.Body!;
         var tail = body.Tail ?? throw new DiagnosticException(body.File, body.Span,
             $"`{fn.Name.Text}` returns {returns}, but its body ends without a value",
             "End the body with an expression of the return type, without a `;`.");
         _function = fn.Name.Text;
+        _calls.Enter(fn);
         _scopes.Push();
+        foreach (var parameter in fn.Signature.Parameters.Parameters)
+        {
+            _scopes.Bind(parameter.Name, parameter);
+        }
+
         CheckStatements(body.Statements);
         _expected.Expect(tail, returns);
         _scopes.Pop();

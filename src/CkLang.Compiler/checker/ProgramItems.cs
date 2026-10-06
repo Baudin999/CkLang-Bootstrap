@@ -4,7 +4,7 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// The items a program may declare so far: a function with a body and no parameters, a constant and a record. Every
+/// The items a program may declare so far: a function with a body and no generics, a constant and a record. Every
 /// item parses in every file; the others only a stdlib unit declares yet, and a program that writes one is refused here.
 /// </summary>
 public static class ProgramItems
@@ -31,11 +31,11 @@ public static class ProgramItems
     private static void RequireFn(FnDecl fn)
     {
         var signature = fn.Signature;
-        if ((signature.Generics?.Open ?? signature.Parameters.Parameters.FirstOrDefault()?.Name ?? signature.Where?.Keyword) is { } first)
+        if ((signature.Generics?.Open ?? signature.Where?.Keyword) is { } first)
         {
             throw new DiagnosticException(fn.File, first.Span,
-                $"`{fn.Name.Text}` declares parameters, generics or a `where` clause, which are not delivered in programs yet",
-                "Write a function that takes nothing, as in `fn main() -> Int { ... }`.");
+                $"`{fn.Name.Text}` declares generics or a `where` clause, which are not delivered in programs yet",
+                "Write a function over named types, as in `fn add(a: Int, b: Int) -> Int = a + b`.");
         }
 
         if (fn.Body is null)

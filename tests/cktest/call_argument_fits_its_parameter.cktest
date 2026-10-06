@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "call_argument_fits_its_parameter";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn double(x: Int) -> Int = x + x
+
+fn main() -> Int {
+   let yes: Bool = 1 < 2;
+   double(yes)
+}
+
+# trap
+E0702: 7, 11
+
+# expected:
+// An argument fits its parameter by the rules a `let` uses: a Bool converts into no integer.
+check this is Bool, which does not convert into Int

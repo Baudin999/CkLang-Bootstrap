@@ -18,8 +18,14 @@ public static class ErrorCodes
     /// <summary>tests/cktest_parked/unknown_type_refuses_used_or_not.cktest: a type that names nothing.</summary>
     public const string UnknownType = "E0301";
 
+    /// <summary>tests/cktest_parked/types/arity_mismatch.cktest: a call that passes another number of arguments than its callee declares.</summary>
+    public const string Arity = "E0701";
+
     /// <summary>tests/cktest_parked/no_implicit_widening.cktest: a value of one type where a conversion into another is refused.</summary>
     public const string Mismatch = "E0702";
+
+    /// <summary>tests/cktest_parked/capability/fn_rec_bounded_recursion_runs.cktest: a call cycle, which no function's static region survives.</summary>
+    public const string Recursion = "E0901";
 
     /// <summary>tests/cktest_parked/bounded_narrowing_refuses.cktest: a value that measures more than its declared size bound.</summary>
     public const string OverMeasure = "E0715";

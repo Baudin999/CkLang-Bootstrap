@@ -9,16 +9,25 @@ namespace CkLang.Compiler.Checker;
 /// It stops at the first error.
 /// </summary>
 public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeResolver resolver, OperatorResolver operators,
-    ExpectedTypes expected) : IExpressionVisitor<CkType>
+    ExpectedTypes expected, CallGraph calls) : IExpressionVisitor<CkType>
 {
-    private const string UndeliveredHelp = "This compiler checks a call and `if` in a stdlib unit's operator and impl bodies alone so far.";
+    private const string UndeliveredHelp = "This compiler checks a path and `if` in a stdlib unit's operator and impl bodies alone so far.";
 
     private readonly RecordLiterals _recordLiterals = new(program.Records, expected);
 
+    /// <summary>A name reads the local it refers to; a function is a value only when it is called.</summary>
     public CkType VisitName(NameExpression name)
     {
-        var let = program.Names.Note(name, scopes.Find(name));
-        return program.Types.Note(name, program.Lets.Of(let));
+        var declaration = scopes.Find(name);
+        if (declaration is FnDecl)
+        {
+            throw new DiagnosticException(name.File, name.Span,
+                $"`{name.Name.Text}` is a function, which is a value only when it is called",
+                $"Call it, as in `{name.Name.Text}(…)`.");
+        }
+
+        program.Names.Note(name, declaration);
+        return program.Types.Note(name, program.Stored.Of(declaration));
     }
 
     /// <summary>An integer literal is an Int, and the compiler knows its value from here on.</summary>
@@ -94,7 +103,20 @@ public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeR
                 "`::<T>` is always a coercion, and a path's type arguments follow the name they belong to.");
         }
 
-        throw new DiagnosticException(call.File, call.Span, "a call is not delivered in programs yet", UndeliveredHelp);
+        if (call.Callee is not NameExpression callee)
+        {
+            throw new DiagnosticException(call.File, call.Callee.Span,
+                $"a call is not delivered in programs yet through `{call.File.Slice(call.Callee.Span)}`",
+                "Call a function of this module by its name, as in `add(a, b)`.");
+        }
+
+        var function = scopes.Find(callee) as FnDecl
+            ?? throw new DiagnosticException(callee.File, callee.Span, $"`{callee.Name.Text}` is not a function",
+                "Call a function this module declares.");
+        FitArguments(call, function);
+        calls.Add(call, function);
+        program.Calls.Note(call, function);
+        return program.Types.Note(call, program.Results.Of(function));
     }
 
     public CkType VisitIf(IfExpression conditional) =>
@@ -126,4 +148,23 @@ public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeR
 
         return program.Types.Note(index, list.Element);
     }
+
+    /// <summary>One argument per parameter, each fitted to its parameter's type the way a `let` fits its value.</summary>
+    private void FitArguments(CallExpression call, FnDecl function)
+    {
+        var parameters = function.Signature.Parameters.Parameters;
+        if (call.Arguments.Count != parameters.Count)
+        {
+            throw new DiagnosticException(call.File, call.Span,
+                $"expected {Arguments(parameters.Count)}, found {call.Arguments.Count}",
+                $"`{function.Name.Text}` declares {Arguments(parameters.Count)}; pass one per parameter.", code: ErrorCodes.Arity);
+        }
+
+        foreach (var (argument, parameter) in call.Arguments.Zip(parameters))
+        {
+            expected.Coerce(argument.Value, program.Stored.Of(parameter));
+        }
+    }
+
+    private static string Arguments(int count) => count == 1 ? $"{count} argument" : $"{count} arguments";
 }

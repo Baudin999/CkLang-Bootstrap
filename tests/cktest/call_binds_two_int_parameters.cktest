@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "call_binds_two_int_parameters";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `add` is declared after `main`, which calls it.
+fn main() -> Int {
+   let a: Int = 40;
+   let twice: Int = add(a, 1) + add(a, 1);
+   twice + add(a + 1, (1)::<i8>)
+}
+
+fn add(a: Int, b: i8) -> Int = a + b::<Int>
+
+# expected:
+// A call binds each parameter to the caller's place: `a` to main's `a`, and `b`
+// and `a + 1` to temporaries in main's region. The two calls `add(a, 1)` bind
+// different temporaries, so each call site has its own specialization.
+check clean
+runs: 124

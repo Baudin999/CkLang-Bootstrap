@@ -37,7 +37,7 @@ public sealed class LayoutReport(Layouts layouts)
             .Select(record => Line(record.Type.Name, record.Type));
         var locals = program.Locals
             .Where(local => subject is null || local.Name.Text == subject || local.QualifiedName == subject)
-            .Select(local => Local(local.QualifiedName, program.Lets.Of(local.Declaration)));
+            .Select(local => Local(local.QualifiedName, program.Stored.Of(local.Declaration)));
         var regions = image.Regions
             .Where(placed => subject is null || placed.Region.Function == subject)
             .Select(placed => Line($"{FunctionLabel}{placed.Region.Function}", placed.Region, RegionParts(placed.Region)));

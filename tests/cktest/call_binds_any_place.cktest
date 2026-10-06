@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "call_binds_any_place";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair { x: Int, y: i8 }
+
+fn next(n: Int) -> Int = n + 1
+
+fn below(n: Int, limit: Int) -> Bool = n < limit
+
+fn main() -> Int {
+   let mut n: Int = 0;
+   while<16> below(n, 10) {
+      n with mut next(n);
+   }
+   let p: Pair = Pair { x: next(n), y: (next(1))::<i8> };
+   let xs: List<Int, 4> = [5, 6, 7];
+   let s: Int = p.x + next(xs[2]);
+   s + p.y::<Int>
+}
+
+# expected:
+// A call in a loop condition, in a loop body, in a record field and on a list
+// element: `next(xs[2])` binds `n` to the element's place, through main's index.
+check clean
+runs: 21

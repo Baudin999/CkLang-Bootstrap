@@ -6,17 +6,22 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Lowering;
 
 /// <summary>
-/// Lowers an expression to IR and answers where its value lies. A name is the slot of the `let` the checker found for
-/// it, a field read its record's place
+/// Lowers an expression to IR and answers where its value lies. A name is the value of the `let` or the parameter the
+/// checker found for it, a field read its record's place
 /// plus the field's offset, and `xs[i]` its list's place plus the items offset plus i times the stride, after a check
 /// that i lies below the live length. Every offset is the layout layer's answer. A literal read as a value is written
 /// by <paramref name="literals"/>, which its owner hands in.
 /// </summary>
-public sealed class ExpressionLowering(IrBuilder builder, IReadOnlyDictionary<LetStatement, IrSlot> slots,
-    CheckedProgram program, Layouts layouts, Words words, LiteralWriter literals) : IExpressionVisitor<LoweredValue>
+public sealed class ExpressionLowering(string symbol, IrBuilder builder, IReadOnlyDictionary<Node, LoweredValue> locals,
+    CheckedProgram program, Layouts layouts, Words words, LiteralWriter literals, Specializations specializations)
+    : IExpressionVisitor<LoweredValue>
 {
+    private const string CallReturn = "call_return";
+
+    private readonly string _symbol = symbol;
     private readonly IrBuilder _builder = builder;
-    private readonly IReadOnlyDictionary<LetStatement, IrSlot> _slots = slots;
+    private readonly IReadOnlyDictionary<Node, LoweredValue> _locals = locals;
+    private readonly Specializations _specializations = specializations;
     private readonly CheckedProgram _program = program;
     private readonly Layouts _layouts = layouts;
     private readonly Words _words = words;
@@ -35,8 +40,8 @@ public sealed class ExpressionLowering(IrBuilder builder, IReadOnlyDictionary<Le
     }
 
     public LoweredValue VisitName(NameExpression name) =>
-        _slots.TryGetValue(_program.Names.Of(name), out var slot)
-            ? new LoweredValue(IrPlace.Of(slot), _program.Types.Of(name))
+        _locals.TryGetValue(_program.Names.Of(name), out var value)
+            ? value
             : throw new InvalidOperationException($"`{name.Name.Text}` is read before its `let` lowered");
 
     public LoweredValue VisitInteger(IntegerExpression literal) => _builder.Word(_builder.Constant(_program.Known.Of(literal)));
@@ -54,8 +59,22 @@ public sealed class ExpressionLowering(IrBuilder builder, IReadOnlyDictionary<Le
 
     public LoweredValue VisitPath(PathExpression path) => throw new InvalidOperationException("the checker let through a path");
 
-    public LoweredValue VisitCall(CallExpression call) =>
-        throw new InvalidOperationException("the checker let through a call");
+    /// <summary>
+    /// Each argument lowers into a place of this function, converted to its parameter's type, and the callee is
+    /// specialized to those places: nothing is copied. A value an expression computes lies in a temporary here.
+    /// </summary>
+    public LoweredValue VisitCall(CallExpression call)
+    {
+        var callee = _program.Calls.Of(call);
+        var binding = call.Arguments.Zip(callee.Signature.Parameters.Parameters)
+            .Select(pair => Bind(pair.First.Value, _program.Stored.Of(pair.Second)))
+            .ToList();
+        var result = _builder.NewWord();
+        var after = _builder.NewLabel(CallReturn);
+        _builder.Seal(new IrCall(_specializations.Of(callee, binding), result, after));
+        _builder.Start(after);
+        return _builder.Word(result);
+    }
 
     public LoweredValue VisitIf(IfExpression conditional) =>
         throw new InvalidOperationException("the checker let through an `if`");
@@ -76,6 +95,13 @@ public sealed class ExpressionLowering(IrBuilder builder, IReadOnlyDictionary<Le
         var left = _words.AsWord(Lower(binary.Left));
         var right = _words.AsWord(Lower(binary.Right));
         return _builder.Word(LeafLowering.Lower(_builder, binary, _program.Operators.Of(binary), left, right));
+    }
+
+    /// <summary>An argument's value of its parameter's type, at a place the callee names from outside this function.</summary>
+    private LoweredValue Bind(Expression argument, CkType parameter)
+    {
+        var value = _words.Convert(argument, Lower(argument), _program.Types.Of(argument), parameter);
+        return value with { Place = value.Place.In(_symbol) };
     }
 
     /// <summary>A literal read as a value is written into a temporary of the type its slot gave it.</summary>

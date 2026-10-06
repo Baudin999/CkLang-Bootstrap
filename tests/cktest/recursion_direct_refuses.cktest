@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_direct_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn countdown(n: Int) -> Int = countdown(n)
+
+fn main() -> Int = countdown(3)
+
+# trap
+E0901: 3, 31
+
+# expected:
+// A function has one static region, which a call back into it would overwrite.
+check this call closes the cycle `countdown -> countdown`

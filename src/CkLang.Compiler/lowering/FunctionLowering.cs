@@ -1,5 +1,4 @@
 using CkLang.Compiler.Checker;
-using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Ir;
 using CkLang.Compiler.Layout;
 using CkLang.Compiler.Parser.Ast;
@@ -7,8 +6,9 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Lowering;
 
 /// <summary>
-/// Lowers one checked function's statements to blocks of IR. Every local and every temporary gets its own slot in
-/// the function's region, and the layout layer places them.
+/// Lowers one checked function, specialized to one binding of its parameters, to blocks of IR. A parameter is the
+/// caller's place it is bound to. Every local and every temporary gets its own slot in the specialization's region, and
+/// the layout layer places them.
 /// </summary>
 public sealed class FunctionLowering : IStatementVisitor
 {
@@ -19,35 +19,45 @@ public sealed class FunctionLowering : IStatementVisitor
     private const string WhileExit = "while_exit";
 
     private readonly IrBuilder _builder;
-    private readonly Dictionary<LetStatement, IrSlot> _slots = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<Node, LoweredValue> _locals = new(ReferenceEqualityComparer.Instance);
     private readonly CheckedProgram _program;
     private readonly Words _words;
     private readonly LiteralWriter _literals;
     private readonly ExpressionLowering _expressions;
 
     /// <summary>Creates the parts: a literal is written by the writer, and anything else lowered by the expressions.</summary>
-    private FunctionLowering(CheckedProgram program, Layouts layouts)
+    private FunctionLowering(string symbol, CheckedProgram program, Layouts layouts, Specializations specializations)
     {
         _program = program;
         _builder = new IrBuilder(program.Int);
         _words = new Words(_builder, layouts, program.Known);
         _literals = new LiteralWriter(_builder, _words, layouts, program, Lower);
-        _expressions = new ExpressionLowering(_builder, _slots, program, layouts, _words, _literals);
+        _expressions = new ExpressionLowering(symbol, _builder, _locals, program, layouts, _words, _literals, specializations);
     }
 
-    public static IrFunction Lower(string symbol, FnDecl fn, CheckedProgram program, Layouts layouts)
+    /// <summary>
+    /// <paramref name="fn"/> under the symbol and region name of one specialization, each parameter the value
+    /// <paramref name="binding"/> holds for it.
+    /// </summary>
+    public static IrFunction Lower(string symbol, string name, FnDecl fn, IReadOnlyList<LoweredValue> binding,
+        CheckedProgram program, Layouts layouts, Specializations specializations)
     {
-        var lowering = new FunctionLowering(program, layouts);
+        var lowering = new FunctionLowering(symbol, program, layouts, specializations);
+        foreach (var (parameter, value) in fn.Signature.Parameters.Parameters.Zip(binding))
+        {
+            lowering._locals[parameter] = value;
+        }
+
         lowering.LowerBody(fn);
-        return lowering._builder.Finish(symbol, fn.Name.Text, layouts);
+        return lowering._builder.Finish(symbol, name, layouts);
     }
 
     public void VisitLet(LetStatement let)
     {
-        var type = _program.Lets.Of(let);
+        var type = _program.Stored.Of(let);
         var slot = _builder.NewSlot(type, let.Name.Text);
         _literals.WriteInto(IrPlace.Of(slot), type, let.Value);
-        _slots[let] = slot;
+        _locals[let] = new LoweredValue(IrPlace.Of(slot), type);
     }
 
     /// <summary>
@@ -98,19 +108,12 @@ public sealed class FunctionLowering : IStatementVisitor
         _builder.Start(exit);
     }
 
-    /// <summary>The value a function returns travels in a register, so only a scalar result lowers yet.</summary>
+    /// <summary>The value a function returns travels in a register as a word; the checker lets only a scalar result through.</summary>
     private void LowerBody(FnDecl fn)
     {
         var body = fn.Body ?? throw new InvalidOperationException("the checker let through a function without a body");
         var tail = body.Tail ?? throw new InvalidOperationException("the checker let through a body without a value");
         LowerStatements(body.Statements);
-        var returns = _program.Types.Of(tail);
-        if (!returns.IsScalar)
-        {
-            throw new DiagnosticException(tail.File, tail.Span, $"a function that returns {returns} does not lower to native code yet",
-                "A result is copied out of the callee's region, which this compiler does not do yet; return an Int.");
-        }
-
         _builder.Seal(new IrReturn(Word(tail)));
     }
 

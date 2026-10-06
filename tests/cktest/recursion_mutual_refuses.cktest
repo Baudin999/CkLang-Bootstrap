@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_mutual_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = ping(3)
+
+fn ping(n: Int) -> Int = pong(n)
+
+fn pong(n: Int) -> Int = ping(n)
+
+# trap
+E0901: 7, 26
+
+# expected:
+// A cycle through two functions is refused like one through one.
+check this call closes the cycle `ping -> pong -> ping`

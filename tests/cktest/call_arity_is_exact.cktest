@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "call_arity_is_exact";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn double(x: Int) -> Int = x + x
+
+fn main() -> Int {
+   let few: Int = double();
+   double(1, 2)
+}
+
+# trap
+E0701: 6, 19
+
+# expected:
+// A call passes one argument per parameter: `double()` is refused first.
+check expected 1 argument, found 0
