@@ -7,10 +7,14 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The compiler does not know `zero`, so the running binary checks the divisor.
+// `zero` is a `let mut` the loop writes, so the compiler does not know it and
+// the running binary checks the divisor.
 fn main() -> Int {
    let a: Int = 7;
-   let zero: Int = 0;
+   let mut zero: Int = 0;
+   while<1> zero < 0 {
+      zero with mut zero + 1;
+   }
    a / zero
 }
 

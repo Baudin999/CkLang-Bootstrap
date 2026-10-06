@@ -23,5 +23,6 @@ fn main() -> Int {
 # expected:
 // `x.twice()` is a method on the value: the impl is found from the type of `x`, its first parameter.
 check clean
-flow main 13:4 x.twice -> Double<Int>::twice  substituted: leaf
+// `x` is an immutable local the compiler knows, so the call folds.
+flow main 13:4 x.twice -> Double<Int>::twice  substituted: leaf, folds to 42
 runs: 42

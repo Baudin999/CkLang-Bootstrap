@@ -7,9 +7,14 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
+// `two` is a `let mut` the loop writes, so the compiler does not know the
+// product and the running binary checks it.
 fn main() -> Int {
    let big: Int = 4611686018427387904;
-   let two: Int = 2;
+   let mut two: Int = 1;
+   while<1> two < 2 {
+      two with mut two + 1;
+   }
    let product: Int = big * two;
    product
 }

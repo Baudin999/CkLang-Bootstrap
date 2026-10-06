@@ -9,14 +9,14 @@ namespace CkLang.Compiler.Flow;
 /// argument its parameter's, an operator's the type it answers, a coercion's its target, and the call's its result.
 /// A value that does not fit is refused at the call <paramref name="at"/>.
 /// </summary>
-public sealed class CallFold(CheckedProgram program, CallExpression at) : KnownValues(program.Operators, program.Known.Literals)
+public sealed class CallFold(CheckedProgram program, CallExpression at) : KnownValues(program.Operators, program.Known.Literals, program.Names)
 {
     private readonly Dictionary<Node, Int128> _bound = new(ReferenceEqualityComparer.Instance);
 
     public Int128? Value => at.Accept(this);
 
     public override Int128? VisitName(NameExpression name) =>
-        _bound.TryGetValue(program.Names.Of(name), out var value) ? value : null;
+        _bound.TryGetValue(program.Names.Of(name), out var value) ? value : base.VisitName(name);
 
     public override Int128? VisitBinary(BinaryExpression binary) =>
         Fold(binary, at) is { } value ? Fit(value, program.Types.Of(binary), at) : null;

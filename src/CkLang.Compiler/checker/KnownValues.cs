@@ -7,12 +7,12 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// The integer an expression is known to be at compile time, or null. Known means what
 /// tests/cktest_parked/known_arithmetic_must_fit.cktest lets the fold settle: a literal, parentheses, a coercion and an operator whose
-/// Floor leaf folds, over known values. A local is never known. The checker notes each integer literal's value here
-/// once, when it reads the literal. A fold that knows more, such as the parameters of a call flow substitutes, extends
-/// this one and reads the same literals.
+/// Floor leaf folds, over known values, and a read of a `let` without `mut` whose value is known. A `let mut` is never
+/// known. The checker notes each integer literal's value here once, when it reads the literal. A fold that knows more,
+/// such as the parameters of a call flow substitutes, extends this one and reads the same literals.
 /// </summary>
-public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators, NodeTable<IntegerExpression, Int128> literals)
-    : IExpressionVisitor<Int128?>
+public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators, NodeTable<IntegerExpression, Int128> literals,
+    NodeTable<NameExpression, Node> names) : IExpressionVisitor<Int128?>
 {
     /// <summary>The value of every integer literal the checker read.</summary>
     public NodeTable<IntegerExpression, Int128> Literals => literals;
@@ -28,7 +28,9 @@ public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators
                 $"the value {value.ToString(CultureInfo.InvariantCulture)} does not fit `{integer}`, which holds {integer.Min} to {integer.Max}; a value known at compile time is refused, never truncated",
                 "Write a value the target type holds.", code: ErrorCodes.KnownValueDoesNotFit);
 
-    public virtual Int128? VisitName(NameExpression name) => null;
+    /// <summary>A `let` without `mut` holds its value at every read, so the value of each read is the let's.</summary>
+    public virtual Int128? VisitName(NameExpression name) =>
+        names.Of(name) is LetStatement { Mut: null } let ? let.Value.Accept(this) : null;
 
     public Int128? VisitInteger(IntegerExpression literal) => literals.Of(literal);
 

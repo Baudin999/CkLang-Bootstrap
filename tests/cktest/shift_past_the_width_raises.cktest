@@ -7,10 +7,15 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// A shift by the width or more moves no bit pattern the type has.
+// A shift by the width or more moves no bit pattern the type has. `eight`
+// converts a `let mut` the loop writes, so the compiler does not know it.
 fn main() -> Int {
+   let mut n: Int = 7;
+   while<1> n < 8 {
+      n with mut n + 1;
+   }
    let one: i8 = (1)::<i8>;
-   let eight: i8 = (8)::<i8>;
+   let eight: i8 = (n)::<i8>;
    (one << eight)::<Int>
 }
 

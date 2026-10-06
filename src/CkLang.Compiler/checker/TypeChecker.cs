@@ -64,8 +64,9 @@ public sealed class TypeChecker : IStatementVisitor
         var truth = resolver.Required(BoolType.BoolName, types);
         var locals = new List<CheckedLocal>();
         var reached = new NodeTable<BinaryExpression, ResolvedOperator>();
-        var program = new CheckedProgram(records, locals, new(), new(), new(), reached, new(), new CallGraph(),
-            new KnownValues(reached, new()), new(), new(), integer);
+        var names = new NodeTable<NameExpression, Node>();
+        var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new CallGraph(),
+            new KnownValues(reached, new(), names), new(), new(), integer);
         FunctionDeclarations.Signatures(items.OfType<FnDecl>()
             .Concat(items.OfType<EffectDecl>().SelectMany(effect => effect.Operations))
             .Concat(items.OfType<ImplDecl>().SelectMany(impl => impl.Methods)), program, resolver);

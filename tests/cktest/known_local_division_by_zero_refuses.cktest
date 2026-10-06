@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "known_local_division_by_zero_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `zero` is a `let` without `mut` over a literal, so every read of it is 0.
+fn main() -> Int {
+   let a: Int = 7;
+   let zero: Int = 0;
+   a / zero
+}
+
+# trap
+E0771: 7, 4
+
+# expected:
+// An immutable local's known value carries through each read, as a literal does.
+check `sdiv` refuses the operands 7 and 0
+typecheck: E0771

@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "known_local_folds";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn double(x: Int) -> Int = x + x
+
+fn main() -> Int {
+   let n: Int = 7;
+   double(n)
+}
+
+# expected:
+// `n` is a `let` without `mut`, so the compiler knows it is 7 and the call folds.
+check clean
+flow main 7:4 double  substituted: leaf, folds to 14
+runs: 14
