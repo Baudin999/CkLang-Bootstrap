@@ -6,25 +6,25 @@ namespace CkLang.Compiler.Lexer;
 /// </summary>
 public sealed class LexerRules
 {
-    public LexerRules(IEnumerable<string> punctuation, bool skims)
+    public LexerRules(IEnumerable<string> punctuation, bool splitsUnknown)
     {
         // Longest first, so `->` wins over `-`.
         Punctuation = [.. punctuation.Distinct(StringComparer.Ordinal)
             .OrderByDescending(p => p.Length).ThenBy(p => p, StringComparer.Ordinal)];
-        Skims = skims;
+        SplitsUnknown = splitsUnknown;
     }
 
     public IReadOnlyList<string> Punctuation { get; }
 
     /// <summary>
-    /// Whether a character no glyph starts lexes as a token of its own. The stdlib reader skims a unit this way: it
-    /// reads the declarations it needs and steps over the rest, whose glyphs the core lexer does not know.
+    /// Whether a character no glyph starts lexes as a one-character token. Operators.ck is read this way, since no
+    /// operator glyph exists before it declares them: a glyph such as `&lt;=` arrives as two adjacent tokens.
     /// </summary>
-    public bool Skims { get; }
+    public bool SplitsUnknown { get; }
 
-    /// <summary>The structural glyphs alone, skimming the rest: how the stdlib units are read.</summary>
-    public static LexerRules Skim { get; } = new(Syntax.Punctuation, skims: true);
+    /// <summary>The structural glyphs alone: how Operators.ck is read.</summary>
+    public static LexerRules Structural { get; } = new(Syntax.Punctuation, splitsUnknown: true);
 
-    /// <summary>The structural glyphs and the operator glyphs the stdlib declares: how a program is read.</summary>
-    public static LexerRules WithOperators(IEnumerable<string> glyphs) => new([.. Syntax.Punctuation, .. glyphs], skims: false);
+    /// <summary>The structural glyphs and the operator glyphs the stdlib declares: how every other file is read.</summary>
+    public static LexerRules WithOperators(IEnumerable<string> glyphs) => new([.. Syntax.Punctuation, .. glyphs], splitsUnknown: false);
 }

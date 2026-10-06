@@ -1,6 +1,6 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Lexer;
-using CkLang.Compiler.Parser;
+using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Checker;
 
@@ -21,9 +21,9 @@ public sealed class Scalars
     private readonly Dictionary<string, AliasDecl> _aliases = new(StringComparer.Ordinal);
     private readonly Dictionary<string, NewtypeDecl> _newtypes = new(StringComparer.Ordinal);
 
-    private Scalars(IReadOnlyList<StdlibUnit> units)
+    private Scalars(IReadOnlyList<SourceFile> units)
     {
-        foreach (var leaf in units.SelectMany(unit => unit.All<LeafDecl>()))
+        foreach (var leaf in units.SelectMany(unit => unit.Items.OfType<LeafDecl>()))
         {
             if (Load(leaf) is { } type)
             {
@@ -31,18 +31,18 @@ public sealed class Scalars
             }
         }
 
-        foreach (var alias in units.SelectMany(unit => unit.All<AliasDecl>()))
+        foreach (var alias in units.SelectMany(unit => unit.Items.OfType<AliasDecl>()))
         {
             _aliases[alias.Name.Text] = alias;
         }
 
-        foreach (var newtype in units.SelectMany(unit => unit.All<NewtypeDecl>()))
+        foreach (var newtype in units.SelectMany(unit => unit.Items.OfType<NewtypeDecl>()))
         {
             _newtypes[newtype.Name.Text] = newtype;
         }
     }
 
-    public static Scalars Of(IReadOnlyList<StdlibUnit> units) => new(units);
+    public static Scalars Of(IReadOnlyList<SourceFile> units) => new(units);
 
     public CkType? Leaf(string name) => _leaves.GetValueOrDefault(name);
 
@@ -70,6 +70,6 @@ public sealed class Scalars
     }
 
     private static Token Attribute(LeafDecl leaf, string name) =>
-        leaf.Attributes.GetValueOrDefault(name) ?? throw new DiagnosticException(leaf.File, leaf.Name.Span,
+        leaf.Attribute(name) ?? throw new DiagnosticException(leaf.File, leaf.Name.Span,
             $"the leaf `{leaf.Name.Text}` does not declare `{name}`", "A Floor leaf declares `size`, `signed` and `float`.");
 }

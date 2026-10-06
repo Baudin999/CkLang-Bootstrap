@@ -44,9 +44,10 @@ public sealed class TypeParser(TokenCursor cursor)
         return new TypeRef(cursor.File, name, null);
     }
 
-    private TypeArguments ParseArguments()
+    /// <summary>`&lt;A, 8&gt;`: type arguments, each a type or an integer size.</summary>
+    public TypeArguments ParseArguments()
     {
-        var open = cursor.Take();
+        var open = cursor.Expect(Less);
         var arguments = new List<TypeArgument>();
         TypeArgument argument;
         do
@@ -57,6 +58,21 @@ public sealed class TypeParser(TokenCursor cursor)
         while (argument.Comma is not null);
 
         return new TypeArguments(cursor.File, open, arguments, cursor.Expect(Greater));
+    }
+
+    /// <summary>`A, B&lt;C&gt;`: one type or more, each with the comma after it.</summary>
+    public IReadOnlyList<TypeArgument> ParseTypeList()
+    {
+        var types = new List<TypeArgument>();
+        TypeArgument type;
+        do
+        {
+            type = new TypeArgument(cursor.File, ParseType(), null, cursor.TakeIf(Comma));
+            types.Add(type);
+        }
+        while (type.Comma is not null);
+
+        return types;
     }
 
     private TypeArgument ParseArgument()

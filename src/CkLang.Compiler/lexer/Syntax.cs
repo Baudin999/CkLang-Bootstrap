@@ -16,17 +16,20 @@ public static class Syntax
     public const string With = "with";
     public const string Record = "record";
 
-    // The words of the stdlib's declarations, which the stdlib reader reads.
+    // The words of the stdlib's declarations, which the parser reads in a stdlib unit alone.
     public const string Trait = "trait";
     public const string Impl = "impl";
     public const string TypeWord = "type";
     public const string Newtype = "newtype";
-    public const string Data = "data";
     public const string Operator = "operator";
-    public const string Effect = "effect";
     public const string Composes = "composes";
     public const string Precedence = "precedence";
     public const string Infix = "infix";
+    public const string Where = "where";
+    public const string Is = "is";
+    public const string Or = "or";
+    public const string If = "if";
+    public const string Else = "else";
 
     /// <summary>The module that alone may name a machine instruction.</summary>
     public const string FloorModule = "Floor";
@@ -54,9 +57,6 @@ public static class Syntax
     public const char Underscore = '_';
 
     public static IReadOnlyList<string> Keywords { get; } = [Mod, Fn, Const, Let, Mut, While, With, Record];
-
-    /// <summary>The words that open a top-level item. The stdlib reader steps over an item up to the next one.</summary>
-    public static IReadOnlyList<string> ItemWords { get; } = [Fn, Const, Record, Trait, Impl, TypeWord, Newtype, Data, Operator, Effect];
 
     public static IReadOnlyList<string> Punctuation { get; } =
     [

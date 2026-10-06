@@ -56,8 +56,8 @@ public sealed class TypeResolver(IReadOnlySet<string> records, Scalars scalars)
     }
 
     /// <summary>A type the stdlib must declare by name, such as `Int`, the type an integer literal takes.</summary>
-    public CkType Required(string name, StdlibUnit where) =>
-        NamedOrAlias(name) ?? throw new DiagnosticException(where.File, where.Module.Span, ErrorCodes.UnknownType,
+    public CkType Required(string name, SourceFile where) =>
+        NamedOrAlias(name) ?? throw new DiagnosticException(where.File, where.Module.Name.Span, ErrorCodes.UnknownType,
             $"no stdlib unit declares the type `{name}`", $"Declare `{name}` in Floor.ckh or Types.ck.");
 
     /// <summary>A declared record or a Floor leaf by its name, else the alias of that name expanded, else null.</summary>

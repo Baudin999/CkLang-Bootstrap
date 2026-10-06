@@ -14,18 +14,25 @@ public sealed class SourceParser
     private readonly TokenCursor _cursor;
     private readonly TypeParser _types;
     private readonly ExpressionParser _expressions;
+    private readonly Func<Item> _item;
 
-    private SourceParser(TokenCursor cursor, OperatorTable operators)
+    private SourceParser(TokenCursor cursor, OperatorTable operators, bool unit)
     {
         _cursor = cursor;
         _types = new TypeParser(cursor);
         _expressions = new ExpressionParser(cursor, _types, operators);
+        _item = unit ? new DeclarationParser(cursor, _types, _expressions, ParseBlock).Parse : ParseItem;
     }
 
     private SourceText File => _cursor.File;
 
+    /// <summary>A program file: its items are `fn`, `const` and `record`.</summary>
     public static SourceFile Parse(SourceText file, LexerRules rules, OperatorTable operators) =>
-        new SourceParser(new TokenCursor(file, CoreLexer.Lex(file, rules)), operators).ParseFile();
+        new SourceParser(new TokenCursor(file, CoreLexer.Lex(file, rules)), operators, unit: false).ParseFile();
+
+    /// <summary>A stdlib unit: its items are the declarations <see cref="DeclarationParser"/> reads.</summary>
+    public static SourceFile ParseUnit(SourceText file, LexerRules rules, OperatorTable operators) =>
+        new SourceParser(new TokenCursor(file, CoreLexer.Lex(file, rules)), operators, unit: true).ParseFile();
 
     private SourceFile ParseFile()
     {
@@ -33,7 +40,7 @@ public sealed class SourceParser
         var items = new List<Item>();
         while (_cursor.Current.Kind != TokenKind.EndOfFile)
         {
-            items.Add(ParseItem());
+            items.Add(_item());
         }
 
         return new SourceFile(File, module, items, _cursor.Current);

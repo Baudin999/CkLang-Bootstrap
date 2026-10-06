@@ -6,10 +6,10 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Driver;
 
 /// <summary>
-/// The stdlib units a program needs, read from the stdlib directory: Floor.ckh for the machine leaves and the Floor
-/// functions, Types.ck for the aliases and the names of String and List, Prelude.ck for the operator traits and their
-/// impls, and Operators.ck for the operators. The operators come first in use: they decide how a program lexes and
-/// parses, so the driver reads them before any program file, and the checker gives the rest their meaning.
+/// The stdlib units a program needs, read from the stdlib directory by the one parser: Floor.ckh for the machine
+/// leaves and the Floor functions, Types.ck for the aliases and the names of String and List, Prelude.ck for the
+/// operator traits and their impls, and Operators.ck for the operators. Operators.ck is read first, with the
+/// structural glyphs alone: the operators it declares decide how every other unit and every program lexes and parses.
 /// </summary>
 public sealed class Stdlib
 {
@@ -18,15 +18,17 @@ public sealed class Stdlib
     private const string Prelude = "Prelude.ck";
     private const string Operators = "Operators.ck";
 
-    private Stdlib(IReadOnlyList<StdlibUnit> units)
+    private Stdlib(string directory)
     {
-        Units = units;
-        var operators = units.SelectMany(unit => unit.All<OperatorDecl>()).ToList();
-        Rules = LexerRules.WithOperators(operators.Select(declaration => declaration.Glyph));
-        OperatorTable = OperatorTable.Of(operators);
+        var operators = Read(directory, Operators, LexerRules.Structural, OperatorTable.None);
+        var declarations = operators.Items.OfType<OperatorDecl>().ToList();
+        Rules = LexerRules.WithOperators(declarations.Select(declaration => declaration.Glyph));
+        OperatorTable = OperatorTable.Of(declarations);
+        Units = [.. new[] { Floor, Types, Prelude }.Select(unit => Read(directory, unit, Rules, OperatorTable)), operators];
     }
 
-    public IReadOnlyList<StdlibUnit> Units { get; }
+    /// <summary>The units in the order Floor.ckh, Types.ck, Prelude.ck, Operators.ck.</summary>
+    public IReadOnlyList<SourceFile> Units { get; }
 
     /// <summary>How a program lexes: the structural glyphs and every glyph Operators.ck declares.</summary>
     public LexerRules Rules { get; }
@@ -35,23 +37,16 @@ public sealed class Stdlib
     public OperatorTable OperatorTable { get; }
 
     /// <summary>Reads the units from <paramref name="directory"/>. Throws at the first error.</summary>
-    public static Stdlib Load(string directory)
-    {
-        if (!Directory.Exists(directory))
-        {
-            throw new CompilerException($"the stdlib {directory} is not a directory");
-        }
-
-        return new Stdlib([.. new[] { Floor, Types, Prelude, Operators }.Select(unit => Read(directory, unit))]);
-    }
+    public static Stdlib Load(string directory) =>
+        Directory.Exists(directory) ? new Stdlib(directory) : throw new CompilerException($"the stdlib {directory} is not a directory");
 
     public SourceFile Parse(string path) => SourceParser.Parse(SourceText.Load(path), Rules, OperatorTable);
 
-    private static StdlibUnit Read(string directory, string unit)
+    private static SourceFile Read(string directory, string unit, LexerRules rules, OperatorTable operators)
     {
         var path = Path.Combine(directory, unit);
         return File.Exists(path)
-            ? StdlibReader.Read(SourceText.Load(path))
+            ? SourceParser.ParseUnit(SourceText.Load(path), rules, operators)
             : throw new CompilerException($"the stdlib {directory} has no {unit}");
     }
 }

@@ -25,18 +25,6 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 compiler="${1:-$(cd "$here/.." && pwd)/src/CkLang.Compiler}"
 
-# The second reader of CkLang: the stdlib skim reader steps over the stdlib with
-# its own cursor loop beside the real parser. The next slice deletes it. This
-# list must only shrink: a new file that drives tokens outside the parser fails,
-# and an entry whose file is gone or no longer reads tokens must be removed.
-SECOND_READER=(
-    parser/Stdlib/Skimmer.cs
-    parser/Stdlib/StdlibReader.cs
-    parser/Stdlib/DeclarationReader.cs
-    parser/Stdlib/ImplReader.cs
-    parser/Stdlib/OperatorReader.cs
-)
-
 # Every layout record the layout layer builds. Built anywhere else, it is a
 # second source of sizes and offsets.
 LAYOUT_TYPES='TypeLayout|BoundedLayout|RecordLayout|FieldLayout|RegionLayout|ImageLayout|PlacedRegion|PlacedSlot'
@@ -58,7 +46,9 @@ SOURCE_SIGNALS=(
     '\b(sbyte|byte|short|ushort|int|uint|long|ulong|nint|nuint|Int16|Int32|Int64|Int128|UInt16|UInt32|UInt64|UInt128|decimal|double|float|BigInteger)\.(Try)?Parse\s*\('
 )
 
-# Driving the token stream is what a reader of CkLang does.
+# Driving the token stream is what a reader of CkLang does. The one reader is
+# the lexer and the parser in the top level of parser/: a stdlib unit and a
+# program go through the same SourceParser, so a second reader has no excuse.
 TOKEN_SIGNAL='\b(CoreLexer|TokenCursor)\b'
 
 # A CkType subclass, its header possibly spread over several lines.
@@ -85,8 +75,11 @@ own() {
 own '\bScopes\b' 'checker/' "resolving a name, which the checker records as the name's \`let\`"
 
 # Lowering once parsed integer tokens and decoded string escapes again. The
-# checker reads each literal once and records its value.
-own '\b(IntegerLiterals|StringLiterals)\b' 'lexer/ checker/' "reading a literal's value, which the checker records"
+# checker reads each literal once and records its value. OperatorTable reads
+# one more, an operator's precedence, because a program parses by it before
+# any checker runs.
+own '\b(IntegerLiterals|StringLiterals)\b' 'lexer/ checker/ parser/OperatorTable.cs' \
+    "reading a literal's value, which the checker records"
 
 # An integer range copied from C# drifts from the stdlib's Int.
 own '\b(long|Int64|ulong|UInt64)\s*\.\s*(MinValue|MaxValue)\b' 'checker/IntegerType.cs' \
@@ -140,18 +133,6 @@ owned_by() {
     return 1
 }
 
-in_second_reader() {
-    [[ " ${SECOND_READER[*]} " == *" $1 "* ]]
-}
-
-for entry in "${SECOND_READER[@]}"; do
-    if [[ ! -f "$compiler/$entry" ]]; then
-        fail "$entry is gone; remove it from SECOND_READER"
-    elif ! matches "$compiler/$entry" "$TOKEN_SIGNAL"; then
-        fail "$entry no longer reads tokens; remove it from SECOND_READER"
-    fi
-done
-
 bounded=()
 while IFS= read -r file; do
     rel="${file#"$compiler"/}"
@@ -171,7 +152,7 @@ while IFS= read -r file; do
                 fail "$rel:${hit%%:*}: reading source text belongs to lexer/ and parser/ alone:${hit#*:}"
             done < <(hits "$file" "$signal")
         done
-    elif [[ "$layer" == parser && "$rel" == parser/*/* ]] && ! in_second_reader "$rel"; then
+    elif [[ "$layer" == parser && "$rel" == parser/*/* ]]; then
         while IFS= read -r hit; do
             fail "$rel:${hit%%:*}: a second reader of CkLang; only the parser in parser/ reads tokens:${hit#*:}"
         done < <(hits "$file" "$TOKEN_SIGNAL")

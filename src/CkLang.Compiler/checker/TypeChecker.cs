@@ -30,7 +30,7 @@ public sealed class TypeChecker : IStatementVisitor
     /// Checks a program against the stdlib units: their leaves and aliases are its types, their impls its operators.
     /// `Int` and `Bool`, the types every program needs, must be among them.
     /// </summary>
-    public static CheckedProgram Check(IEnumerable<SourceFile> files, IReadOnlyList<StdlibUnit> stdlib)
+    public static CheckedProgram Check(IEnumerable<SourceFile> files, IReadOnlyList<SourceFile> stdlib)
     {
         var items = files.SelectMany(file => file.Items).ToList();
         var declarations = items.OfType<RecordDecl>().ToList();
@@ -40,7 +40,7 @@ public sealed class TypeChecker : IStatementVisitor
         var operators = new OperatorResolver(TraitRoster.Of(stdlib, scalars), stdlibTypes);
         var records = new RecordSet([.. declarations.Select(declaration => RecordDeclarations.Resolve(declaration, resolver))]);
         var integer = stdlibTypes.Required(IntName, stdlib[^1]) as IntegerType
-            ?? throw new DiagnosticException(stdlib[^1].File, stdlib[^1].Module.Span, ErrorCodes.UnknownType,
+            ?? throw new DiagnosticException(stdlib[^1].File, stdlib[^1].Module.Name.Span, ErrorCodes.UnknownType,
                 $"the stdlib's `{IntName}` is not an integer type", $"Declare `{IntName}` as an alias of an integer leaf.");
         var checker = new TypeChecker(records, resolver, operators, integer, stdlibTypes.Required(BoolType.BoolName, stdlib[^1]));
         foreach (var item in items)

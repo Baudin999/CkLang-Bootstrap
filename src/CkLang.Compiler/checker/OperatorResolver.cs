@@ -1,5 +1,5 @@
 using CkLang.Compiler.Foundation;
-using CkLang.Compiler.Parser;
+using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Checker;
@@ -30,9 +30,9 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver stdlibType
         }
 
         var found = roster.Impls
-            .Where(impl => impl.Name.Text == trait.Text)
+            .Where(impl => impl.Trait.Name.Text == trait.Text)
             .SelectMany(impl => impl.Methods
-                .Where(candidate => candidate.Name.Text == method.Text && Takes(candidate, left, right))
+                .Where(candidate => candidate.Signature.Name.Text == method.Text && Takes(candidate.Signature, left, right))
                 .Select(candidate => (Impl: impl, Method: candidate)))
             .ToList();
         if (found.Count == 0)
@@ -45,33 +45,36 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver stdlibType
         if (found.Count > 1)
         {
             var second = found[1].Impl;
-            throw new DiagnosticException(second.File, second.Name.Span, ErrorCodes.DuplicateImpl,
+            throw new DiagnosticException(second.File, second.Trait.Name.Span, ErrorCodes.DuplicateImpl,
                 $"`{trait.Text}` is already implemented for {left} and {right}", "Keep one impl per operand pair.");
         }
 
         return Leaf(binary, found[0].Impl, found[0].Method, left);
     }
 
-    private bool Takes(ImplMethod method, CkType left, CkType right) =>
-        method.Parameters.Count == Operands
-        && Equals(stdlibTypes.TryResolve(method.Parameters[0].Type), left)
-        && Equals(stdlibTypes.TryResolve(method.Parameters[^1].Type), right);
+    private bool Takes(FnSignature method, CkType left, CkType right) =>
+        method.Parameters.Parameters.Count == Operands
+        && Equals(TryResolve(method.Parameters.Parameters[0].Type), left)
+        && Equals(TryResolve(method.Parameters.Parameters[^1].Type), right);
 
-    private ResolvedOperator Leaf(BinaryExpression binary, ImplDecl impl, ImplMethod method, CkType left)
+    private CkType? TryResolve(TypeRef? type) => type is null ? null : stdlibTypes.TryResolve(type);
+
+    private ResolvedOperator Leaf(BinaryExpression binary, ImplDecl impl, ImplMethod implMethod, CkType left)
     {
-        var call = method.Leaf;
-        if (call is null
-            || !roster.IsLeaf(call.Leaf.Text)
-            || call.TypeArguments.Count != 1
-            || !call.Arguments.Select(argument => argument.Text).SequenceEqual(method.Parameters.Select(parameter => parameter.Name.Text)))
+        var (method, call) = (implMethod.Signature, implMethod.Body);
+        if (!call.Receiver.Is(Syntax.FloorModule)
+            || !roster.IsLeaf(call.Method.Text)
+            || call.TypeArguments?.Arguments is not [{ Type: { } leafType }]
+            || !call.Arguments.Select(argument => argument.Name.Text).SequenceEqual(method.Parameters.Parameters.Select(parameter => parameter.Name.Text)))
         {
-            var arguments = string.Join(ArgumentSeparator, impl.Arguments.Select(argument => argument.File.Slice(argument.Span)));
+            var arguments = string.Join(ArgumentSeparator,
+                impl.Trait.Arguments?.Arguments.Select(argument => argument.File.Slice(argument.Type?.Span ?? argument.Size!.Span)) ?? []);
             throw new DiagnosticException(binary.File, binary.Operator.Span,
-                $"`{binary.Operator.Text}` resolves to `{impl.Name.Text}<{arguments}>::{method.Name.Text}`, whose body is not one Floor leaf",
+                $"`{binary.Operator.Text}` resolves to `{impl.Trait.Name.Text}<{arguments}>::{method.Name.Text}`, whose body is not one Floor leaf",
                 LeafOnlyHelp);
         }
 
         var result = stdlibTypes.Resolve(method.Returns);
-        return new ResolvedOperator(FloorLeaves.Named(call.Leaf.Text), stdlibTypes.Resolve(call.TypeArguments[0]), result == left ? left : result);
+        return new ResolvedOperator(FloorLeaves.Named(call.Method.Text), stdlibTypes.Resolve(leafType), result == left ? left : result);
     }
 }

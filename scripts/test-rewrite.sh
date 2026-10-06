@@ -6,7 +6,8 @@
 # It builds src/CkLang.slnx, runs cka over src/ against src/architecture.toml,
 # holds src/CkLang.Compiler to its layer order (scripts/check-layers.sh),
 # holds each concept to its one owner (scripts/check-owners.sh),
-# checks the parse round trip of every source file in the green examples, and
+# checks the parse round trip of every stdlib unit and of every source file in
+# the green examples, and
 # holds each green example to its expect file. A green example lives in
 # tests/examples/<name>. Any failure exits 1 and names what failed.
 #
@@ -36,7 +37,7 @@ GREEN_EXAMPLES=(
 )
 
 CKC="$root/src/CkLang.CLI/bin/Debug/net10.0/ckc"
-STDLIB="$root/tests/stdlib_parked"
+STDLIB="$root/tests/stdlib"
 
 # Without its contract cka falls back to a built-in default and can report
 # green against rules nobody chose, so a missing contract stops the gate.
@@ -97,6 +98,10 @@ echo "== owners"
 "$here/check-owners.sh" || fail "owners: a concept is implemented outside its one owner"
 
 echo "== round trip"
+# Every stdlib unit prints back to its exact bytes through the one parser.
+for file in "$STDLIB"/*; do
+    run "$CKC" roundtrip "$file" --stdlib "$STDLIB" || fail "stdlib: $(basename "$file") does not round-trip"
+done
 # Only a program that checks clean has a whole tree to print back. An example
 # pinned to a parse refusal, such as `assoc` and its E0146, has none.
 for name in "${GREEN_EXAMPLES[@]}"; do

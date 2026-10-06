@@ -63,7 +63,7 @@ public sealed class CoreLexer(SourceText source, LexerRules rules)
         }
 
         var glyph = rules.Punctuation.FirstOrDefault(p => string.CompareOrdinal(_text, _at, p, 0, p.Length) == 0);
-        if (glyph is null && !rules.Skims)
+        if (glyph is null && !rules.SplitsUnknown)
         {
             throw new DiagnosticException(source, new TextSpan(_at, _at + 1), null,
                 $"the character `{c}` starts no token",
