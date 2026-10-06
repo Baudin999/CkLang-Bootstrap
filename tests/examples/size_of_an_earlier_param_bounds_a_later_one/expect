@@ -1,3 +1,0 @@
-# ch.5 — DELIVERED: a type names an earlier parameter's .size; the call stamps it at the argument's bound.
-check clean
-outcome runs: 7

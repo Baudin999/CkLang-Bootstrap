@@ -1,3 +1,0 @@
-# ch.4 — DESIGNED: return does not lower. FAILS when the gap closes.
-check clean
-outcome codegen: Unsupported

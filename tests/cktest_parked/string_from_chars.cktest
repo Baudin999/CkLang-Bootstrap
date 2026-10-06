@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "string_from_chars";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The rebuild half of the character surface. `String` is structurally
+// non-empty, so `from_chars` returns `String or EmptyString` and the caller
+// answers both members; each arm spells its binder, which is what makes the
+// arm a type test rather than a catch-all.
+fn label(cs: List<Char, 8>) -> String {
+   match String::from_chars(cs) {
+      e: EmptyString -> { let t: String = "(empty)"; t }
+      s: String      -> s
+   }
+}
+
+fn main() -> Int {
+   let cs: List<Char, 8> = ['h', 'é', '€'];
+   Bytes::str_len(label(cs))
+}
+
+# expected:
+// ch.3 — DELIVERED: `String::from_chars` rebuilds a `String` from `Char`s, and
+// its `String or EmptyString` return is consumed by a match whose arms spell
+// their binders. `check clean` is all this gate can say: the runtime proof (six
+// UTF-8 bytes out of three codepoints) is the capability cell
+// `tests/capability/string_char_surface.cktest`, which runs the binary.
+check clean

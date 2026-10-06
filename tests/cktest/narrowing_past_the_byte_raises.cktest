@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "narrowing_past_the_byte_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// docs/03-types.md: a conversion carries a value its target holds. The compiler
+// does not know `n`, so the running binary checks it, and 300 raises
+// `IntegerBound::Overflow` where the machine would keep the low byte, 44.
+fn main() -> Int {
+   let n: Int = 300;
+   let b: i8 = (n)::i8;
+   (b)::Int
+}
+
+# expected:
+// ch.3: a run-time narrowing past the byte raises; untrapped, the program exits 101.
+check clean
+runs: 101

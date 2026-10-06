@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "heap_actor_does_not_parse";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Node { kind: Int, left: Int, right: Int }
+
+actor heap<100MiB> Main "the number of files and of AST nodes is decided by the input" {
+   let mut nodes: List<Node, ?> = [];
+
+   fn spawn() -> Unit {}
+}
+
+# expected:
+// ch.11, ch.16: DESIGNED. `heap<N>` on an actor and the `?` bound do not parse. This fixture FAILS when either lands.
+check E0103
+check E0001

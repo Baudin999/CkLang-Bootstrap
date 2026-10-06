@@ -1,0 +1,16 @@
+# page: /project.ck
+mod Project
+
+const name: String = "assoc";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 1 + 2 + 3
+
+# trap
+E0146: 3, 26
+
+# expected:
+// ch.6 — no associativity is universal

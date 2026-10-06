@@ -1,2 +1,0 @@
-# ch.5 — ruling 2: only a parameter may leave its bound off; a bound-free `let` has no provable footprint.
-check E0760

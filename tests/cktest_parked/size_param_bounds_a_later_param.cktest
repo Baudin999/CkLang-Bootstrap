@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "size_param_bounds_a_later_param";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn first(count: Size, xs: List<Int, count>) -> Int { xs[0] }
+
+fn main() -> Int {
+   let xs: List<Int, 4> = [7, 8, 9, 10];
+   first(4::Size, xs)
+}
+
+# expected:
+// ch.5 — DELIVERED: a Size parameter bounds a later parameter's type; the call names the bound.
+check clean
+runs: 7

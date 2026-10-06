@@ -1,0 +1,46 @@
+# page: /project.ck
+mod Project
+
+const name: String = "init_measures_a_file";
+const deps: List<String> = [];
+
+config {
+  init: Setup::measure,
+}
+
+record Sizes {
+  bytes: Size,
+}
+
+// ═══ written by the build: do not edit below this fence ═══
+
+const measured: Sizes = Sizes {
+  bytes: 5,
+};
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = (Project::measured.bytes)::Int
+
+# page: /Setup.ck
+mod Setup
+
+fn measure() -> Project::Sizes {
+  let fd = Floor::openat(-100, "data.txt"::String, 0, 0);
+  let end = Floor::lseek(fd, 0, 2);
+  Floor::close(fd);
+  Project::Sizes { bytes: (end)::Size }
+}
+
+# page: /data.txt
+four
+
+# expected:
+// ch.12 — `init: Setup::measure` sizes `data.txt` at build time, and the
+// build writes the 5 it answers below the fence, which already holds 5, so the
+// gate rewrites nothing. The cells that show the fence moving are
+// `init_answer_is_written_below_the_fence_before_main_compiles` and
+// `init_runs_in_the_project_directory`.
+check clean
+runs: 5

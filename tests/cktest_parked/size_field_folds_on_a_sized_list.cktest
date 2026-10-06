@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "size_field_folds_on_a_sized_list";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn cap(xs: List<Int, 8>) -> Int = xs.size::Int
+
+fn main() -> Int {
+   let xs: List<Int, 8> = [1, 2, 3];
+   cap(xs)
+}
+
+# expected:
+// ch.5 — DELIVERED ruling 3: `xs.size` on a sized list is the type's number, emitted as a literal.
+check clean
+runs: 8

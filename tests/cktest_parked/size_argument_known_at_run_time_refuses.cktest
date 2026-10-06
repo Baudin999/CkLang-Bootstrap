@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "size_argument_known_at_run_time_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn first(count: Size, xs: List<Int, count>) -> Int { xs[0] }
+
+fn pick(n: Int) -> Int {
+   let xs: List<Int, 4> = [7, 8, 9, 10];
+   first((n)::Size, xs)
+}
+
+fn main() -> Int = pick(4)
+
+# expected:
+// ch.5 — DELIVERED: a Size argument that bounds a type must fold; a run-time value is refused.
+check E0767

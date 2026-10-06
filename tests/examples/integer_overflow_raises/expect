@@ -1,3 +1,0 @@
-# ch.6, DELIVERED: an integer operator answers a value of its type or raises IntegerBound.
-check clean
-outcome runs: 42

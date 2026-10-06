@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "with_mut_local";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let mut at: Int = 0;
+   while<8> at < 5 {
+      at with mut at + 1;
+   }
+   at
+}
+
+# expected:
+// ch.4 — with mut on a scalar local, counted up by a loop
+check clean
+runs: 5

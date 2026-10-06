@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "size_param_bounds_the_return_type";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn zeros(count: Size) -> List<Int, count> {
+   let out: List<Int, count> = [];
+   out
+}
+
+fn main() -> Int {
+   let xs = zeros((8)::Size);
+   (xs.size)::Int
+}
+
+# expected:
+// ch.5 — DELIVERED: a return type bounded by a Size parameter; the call's result is typed at the bound it names.
+check clean
+runs: 8
+sizes fn zeros [stamp: 8]

@@ -1,6 +1,0 @@
-# ch.3 — DELIVERED: `String::from_chars` rebuilds a `String` from `Char`s, and
-# its `String or EmptyString` return is consumed by a match whose arms spell
-# their binders. `check clean` is all this gate can say: the runtime proof (six
-# UTF-8 bytes out of three codepoints) is the capability cell
-# `tests/capability/string_char_surface.cktest`, which runs the binary.
-check clean

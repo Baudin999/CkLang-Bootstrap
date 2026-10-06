@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "with_mut_through_a_place_path";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Address { street: Int }
+record Person { home: Address, scores: List<Int, 4> }
+
+fn main() -> Int {
+  let mut p = Person { home: Address { street: 1 }, scores: [10]::List<Int, 4> };
+  p.home.street with mut 20;
+  p.scores[1] with mut 10;
+  let mut grid: List<List<Int, 2>, 2> = [[1], [1]];
+  grid[1][1] with mut 1;
+  (p.home.street + (p.scores[0] + p.scores[1])) + (grid[1][0] + grid[1][1])
+}
+
+# expected:
+// ch.4 — `with mut` takes any place path: a slot of a list in a record field,
+// a slot of a list in a list, a field of a field. Mirrors capability cells
+// `a_list_in_a_record_field_takes_an_append_in_place`,
+// `a_nested_list_element_takes_an_append` and
+// `record_nested_field_path_store_writes_in_place`.
+check clean
+runs: 42

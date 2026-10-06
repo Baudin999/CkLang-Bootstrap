@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "string_len_through_collection";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let a: String = "abc";
+   (Collection::len(a))::Int
+}
+
+# expected:
+// ch.3 — DELIVERED: `Collection::len(s)` is a string's live byte count.
+check clean
+runs: 3

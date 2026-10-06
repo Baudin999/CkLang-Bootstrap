@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "no_implicit_widening";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Boxed { tag: u8 }
+
+fn main() -> Int {
+   let b: Boxed = Boxed { tag: 7 };
+   (b.tag)::Int
+}
+
+# expected:
+// ch.3 — nothing widens by itself; write the coercion
+check E0702

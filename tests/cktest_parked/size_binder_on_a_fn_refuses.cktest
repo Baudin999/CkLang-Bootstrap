@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "size_binder_on_a_fn_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn total<n: Size>(xs: List<Int, n>) -> Int { xs[0] }
+
+fn main() -> Int {
+   let xs: List<Int, 3> = [42, 1, 2];
+   total(xs)
+}
+
+# expected:
+// ch.5 — DELIVERED: a fn binds types only; a size binder on a fn is E0768 at the binder (R13).
+check E0768
+typecheck: E0768

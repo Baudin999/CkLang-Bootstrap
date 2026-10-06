@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "actor";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+actor Main {
+   fn spawn() -> Unit {
+      let peer: ActorRef<Counter::Counter> = Actor::start::<Counter::Counter>();
+      peer.send(Counter::Ping { n: 1 });
+   }
+}
+
+# page: /Counter.ck
+mod Counter
+
+record Ping { n: Int }
+
+actor Counter {
+   let mut hits: Int = 0;
+
+   fn spawn() -> Unit {}
+
+   fn receive<Ping>(m: Ping) -> Unit concurrency 16 {
+      stop();
+   }
+}
+
+# expected:
+// ch.9, ch.11 — one region: state + mailboxes. 16 + 16 x 16 = 272
+check clean
+sizes actor Counter                                    304 B
+sizes state                                          32 B
+sizes receive<Ping> x 16 slots of 16 B
+sizes mailbox                                        272 B

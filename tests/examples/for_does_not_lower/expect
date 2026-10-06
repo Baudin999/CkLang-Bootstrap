@@ -1,4 +1,0 @@
-# ch.5, ch.16 — DESIGNED: `for` does not lower. This fixture FAILS when the gap closes.
-check E0760
-sizes ForIterable
-sizes + unbounded

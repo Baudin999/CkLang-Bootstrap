@@ -1,2 +1,0 @@
-# ch.9 — a send payload must be a module-qualified constructor, written inline
-check E0316

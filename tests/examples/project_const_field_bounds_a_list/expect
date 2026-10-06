@@ -1,4 +1,0 @@
-# ch.12 — DELIVERED: `project.ck` is the module `Project`; its record is a type and a literal, and
-# its const record's field is a size. Mirrors cell `project_manifest_is_the_module_project`.
-check clean
-outcome runs: 72

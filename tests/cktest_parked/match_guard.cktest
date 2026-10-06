@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_guard";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn grade(n: Int) -> Int =
+   match n {
+      0 -> 1,
+      k when k > 10 -> 2,
+      _ -> 3,
+   }
+
+fn main() -> Int = grade(11)
+
+# expected:
+// ch.5 — `when` guards
+check clean
+sizes fn grade                      16 B

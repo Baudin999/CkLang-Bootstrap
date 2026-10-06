@@ -1,3 +1,0 @@
-# ch.10, DELIVERED: a call's result has the type the operation declares.
-check clean
-outcome runs: 43

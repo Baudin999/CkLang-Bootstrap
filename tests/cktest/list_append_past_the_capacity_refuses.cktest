@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_append_past_the_capacity_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+  let mut xs: List<Int, 2> = [40, 2];
+  let mut i: Int = 2;
+  xs[i] with mut 7;
+  xs[0] + xs[1]
+}
+
+# expected:
+// ch.3 — capacity is not length: an append at `len` on a full `List<Int, 2>`
+// raises `IndexBound::WritePastLength`; untrapped, the program exits 101.
+// Mirrors capability cell `list_append_past_the_capacity_in_a_loop_raises`
+// (runs: 101).
+check clean
+runs: 101

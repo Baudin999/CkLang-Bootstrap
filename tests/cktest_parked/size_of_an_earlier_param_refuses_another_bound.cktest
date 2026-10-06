@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "size_of_an_earlier_param_refuses_another_bound";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn dot(a: List<Int>, b: List<Int, a.size>) -> Int { a[0] * b[0] }
+
+fn main() -> Int {
+   let a: List<Int, 4> = [1, 2, 3, 4];
+   let b: List<Int, 8> = [1, 2, 3, 4];
+   dot(a, b)
+}
+
+# expected:
+// ch.5 — DELIVERED: `b: List<Int, a.size>` refuses a `b` whose bound is not `a`'s, at compile time.
+check E0702

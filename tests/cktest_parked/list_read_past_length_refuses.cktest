@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_read_past_length_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+  let mut xs: List<Int, 4> = [40];
+  xs[1] with mut 1;
+  xs[1] with mut 2;
+  let sum = xs[0] + xs[1];
+  sum + xs[2]
+}
+
+# expected:
+// ch.3 — capacity is not length: `xs[2]` of a two-element `List<Int, 4>`
+// raises `IndexBound::ReadPastLength`; untrapped, the program exits 101.
+// Mirrors capability cell `list_index_past_the_written_length` (runs: 101).
+check clean
+runs: 101

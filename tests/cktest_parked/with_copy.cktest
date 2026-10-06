@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "with_copy";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Account { balance: Int, limit: Int }
+
+fn main() -> Int {
+   let acct = Account { balance: 100, limit: 200 };
+   let raised = acct with { limit: 250 };
+   raised.limit - acct.limit
+}
+
+# expected:
+// ch.4 — the copy form: a new value, one field replaced, the original untouched
+check clean
+runs: 50

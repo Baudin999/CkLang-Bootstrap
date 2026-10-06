@@ -1,2 +1,0 @@
-# ch.7 — exactly one impl per operand pair; an app cannot reclaim a prelude key
-check E0709

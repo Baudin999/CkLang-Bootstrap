@@ -1,4 +1,0 @@
-# ch.5 — DELIVERED: a return type bounded by a Size parameter; the call's result is typed at the bound it names.
-check clean
-outcome runs: 8
-sizes fn zeros [stamp: 8]

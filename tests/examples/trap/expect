@@ -1,3 +1,0 @@
-# ch.8 — `trap`, not `catch`; the handler binds by type
-check clean
-sizes fn main                       48 B

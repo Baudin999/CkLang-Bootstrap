@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "string_indexes_like_a_list";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A String<N> is a List<byte, N>: `s[0]` reads its first byte the way `xs[0]`
+// reads a list's first element, and a string binds where a list of byte is
+// expected. "hi" is 104 then 105, so main answers 209.
+fn main() -> Int {
+   let s: String<8> = "hi";
+   let bytes: List<byte, 8> = s;
+   (s[0])::Int + (bytes[1])::Int
+}
+
+# expected:
+// A String is a List<byte, N>: one layout, one index path, two display names.
+check clean
+memory main.s: String<8>  size 9  align 1   len u8 @0, bytes @1 (8)
+memory main.bytes: List<byte, 8>  size 9  align 1   len u8 @0, items @1, stride 1
+// "hi"[0] is 104 and its copy's [1] is 105.
+runs: 209

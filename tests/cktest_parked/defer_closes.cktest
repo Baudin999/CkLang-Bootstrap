@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "defer_closes";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let path = "myfile.md"::String<64>;
+   let fd = Floor::openat(-100, path, 0, 0);
+   defer Floor::close(fd);
+   0
+}
+
+# expected:
+// ch.4 — defer beside the open it undoes
+check clean

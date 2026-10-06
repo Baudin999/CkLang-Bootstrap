@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "boot_shell_answers_the_entrys_exit_code";
+const deps: List<String> = [];
+
+config {
+  instances: [
+    (| Worker::Worker, 1 |),
+  ],
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 42
+
+# page: /Main.ckh
+mod Main
+
+fn main() -> Int
+
+# page: /Worker.ck
+mod Worker
+
+actor Worker {
+
+  let mut n: u8 = 0::u8;
+
+  fn spawn() -> Unit {
+    n with mut (n + 1::u8);
+  }
+}
+
+# expected:
+// ch.2 — with one declared instance the program boots through the shell, and
+// still exits with `Main::main`'s answer, 42. Mirrors cell
+// `the_boot_shell_answers_the_entrys_exit_code`.
+check clean
+runs: 42

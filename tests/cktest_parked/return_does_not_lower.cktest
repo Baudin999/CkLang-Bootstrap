@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "return_does_not_lower";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn clamp(n: Int) -> Int {
+   if n > 100 { return 100; }
+   n
+}
+
+fn main() -> Int { clamp(250) }
+
+# expected:
+// ch.4 — DESIGNED: return does not lower. FAILS when the gap closes.
+check clean
+codegen: Unsupported

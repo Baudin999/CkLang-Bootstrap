@@ -1,0 +1,45 @@
+# page: /project.ck
+mod Project
+
+const name: String = "provider_raise_stops_the_caller";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn boom(z: Int) -> Int = 1 / z
+
+fn main() -> Int effect Guard {
+  Guard::admit(1);
+  boom(0)
+}
+
+# page: /Guard.ck
+mod Guard
+
+effect Guard {
+  fn admit(n: Int) -> Int
+
+  test {
+    fn admit(n: Int) -> Int = n
+  }
+}
+
+# page: /Strict.ck
+mod Strict provides Guard
+
+data Refused composes Error {
+  TooBig,
+}
+
+fn admit(n: Int) -> Int effect Panic {
+  match n > 0 {
+    true  -> Panic::raise(Refused::TooBig, "a positive number is refused")
+    false -> n
+  }
+}
+
+# expected:
+// ch.8, DELIVERED: a raise inside a provider stops the caller at the statement.
+check clean
+runs: 101

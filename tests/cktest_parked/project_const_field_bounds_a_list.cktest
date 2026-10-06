@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "project_const_field_bounds_a_list";
+const deps: List<String> = [];
+
+record Sizes {
+  myfile: Size,
+}
+
+const measured: Sizes = Sizes {
+  myfile: 68,
+};
+
+# page: /Main.ck
+mod Main
+
+fn bound() -> Project::Sizes = Project::Sizes { myfile: 4::Size }
+
+fn main() -> Int {
+  let xs: List<byte, Project::measured.myfile> = [];
+  (xs.size)::Int + (bound().myfile)::Int
+}
+
+# expected:
+// ch.12 — DELIVERED: `project.ck` is the module `Project`; its record is a type and a literal, and
+// its const record's field is a size. Mirrors cell `project_manifest_is_the_module_project`.
+check clean
+runs: 72

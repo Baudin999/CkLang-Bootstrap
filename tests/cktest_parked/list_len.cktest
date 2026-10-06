@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_len";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+  let xs: List<Int, 8> = [1, 2, 3];
+  match Collection::len(xs) == 3::usize {
+    true -> 42,
+    false -> 7
+  }
+}
+
+# expected:
+// ch.3 — `len` is a live count, and it is a TRAIT method, not a module fn.
+// Mirrors capability cell `list_fn_len` (runs: 42).
+check clean

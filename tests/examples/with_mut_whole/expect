@@ -1,3 +1,0 @@
-# ch.4 — with mut replaces a whole record local
-check clean
-outcome runs: 250

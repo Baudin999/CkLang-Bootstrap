@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "point";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+fn main() -> Int {
+   let p = Point { x: 40, y: 2 };
+   p.x + p.y
+}
+
+# expected:
+// README.md, ch.11 — the opening `ckc sizes` report
+check clean
+sizes record Point                  16 B
+sizes fn main                       32 B (frame slots + body allocations)

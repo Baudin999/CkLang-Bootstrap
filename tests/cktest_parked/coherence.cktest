@@ -1,0 +1,16 @@
+# page: /project.ck
+mod Project
+
+const name: String = "coherence";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+impl Add<i64, i64, i64> { fn add(a: i64, b: i64) -> i64 = a }
+
+fn main() -> Int = 1
+
+# expected:
+// ch.7 — exactly one impl per operand pair; an app cannot reclaim a prelude key
+check E0709

@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "rec_depth";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<8> down(n: Int) -> Int = if n == 0 { 0 } else { down(n - 1) }
+
+fn main() -> Int {
+   let mut n: Int = 0;
+   while<16> n < 10 {
+      n with mut n + 1;
+   }
+   n + down(3)
+}
+
+# expected:
+// ch.1, ch.5, ch.11 — a bounded cycle reserves frame x (N+1): 9 x 9 = 81
+check clean
+sizes rec<8>: a bounded cycle reserves frame x (N+1)
+sizes frame (this activation)     9 B
+sizes stack (deepest call chain)  81 B

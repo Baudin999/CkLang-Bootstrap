@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "config_main_names_the_entry";
+const deps: List<String> = [];
+
+config {
+  main: App::run,
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 7
+
+# page: /App.ck
+mod App
+
+fn run() -> Int = 11
+
+# expected:
+// ch.2 — `config { main: App::run }` enters at `App::run`, beside a `Main::main`
+// that would exit 7. Mirrors cell `config_main_enters_at_the_named_fn`.
+check clean
+runs: 11

@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "size_param_in_a_method_signature";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Pick<T> {
+   fn pick(count: Size, xs: List<Int, count>, t: T) -> Int
+}
+
+record Box {
+   v: Int,
+}
+
+impl Pick<Box> {
+   fn pick(count: Size, xs: List<Int, count>, b: Box) -> Int = xs[0] + b.v
+}
+
+fn main() -> Int {
+   let b = Box { v: 1 };
+   let xs: List<Int, 4> = [41, 0, 0, 0];
+   b.pick(4::Size, xs)
+}
+
+# expected:
+// ch.5 — DELIVERED: a method's signature reads a bound off its parameters; the method is stamped per call's bound.
+check clean
+runs: 42

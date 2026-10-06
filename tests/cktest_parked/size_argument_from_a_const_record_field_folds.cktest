@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "size_argument_from_a_const_record_field_folds";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Sizes {
+   n: Size,
+}
+
+const measured: Sizes = Sizes {
+   n: 4,
+};
+
+fn zeros(count: Size) -> List<Int, count> {
+   let out: List<Int, count> = [];
+   out
+}
+
+fn main() -> Int {
+   let xs = zeros(measured.n);
+   (xs.size)::Int
+}
+
+# expected:
+// ch.5 — DELIVERED: a field of a `const` record whose initializer folds is a number the compiler has, so it is a `Size` argument. Was E0767.
+check clean
+runs: 4

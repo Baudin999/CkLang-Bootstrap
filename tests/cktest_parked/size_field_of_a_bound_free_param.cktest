@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "size_field_of_a_bound_free_param";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn cap(xs: List<Int>) -> Size = xs.size
+
+fn main() -> Int {
+   let a: List<Int, 8> = [1, 2, 3];
+   let b: List<Int, 32> = [];
+   (cap(a) + cap(b))::Int
+}
+
+# expected:
+// ch.5 — DELIVERED ruling 3: a bound-free parameter's `size` is its caller's bound, one stamp per argument type.
+check clean
+runs: 40

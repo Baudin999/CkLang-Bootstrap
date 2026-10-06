@@ -1,2 +1,0 @@
-# ch.3 — DELIVERED: an argument pins a type parameter (R11): `id(42)` is `id::<Int>(42)`, `Option::Some(42)` an `Option<Int>`.
-outcome runs: 42

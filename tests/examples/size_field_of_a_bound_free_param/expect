@@ -1,3 +1,0 @@
-# ch.5 — DELIVERED ruling 3: a bound-free parameter's `size` is its caller's bound, one stamp per argument type.
-check clean
-outcome runs: 40

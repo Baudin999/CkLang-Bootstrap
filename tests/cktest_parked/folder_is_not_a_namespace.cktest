@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "folder_is_not_a_namespace";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = util::Two::two()
+
+# page: /util/Two.ck
+mod Two
+
+fn two() -> Int = 2
+
+# page: /util/Two.ckh
+mod Two
+
+fn two() -> Int
+
+# expected:
+// ch.2 — DESIGNED: a folder is not yet a namespace; discovery is flat. This fixture FAILS when `util::Two` resolves.
+check cannot find module or effect `util`

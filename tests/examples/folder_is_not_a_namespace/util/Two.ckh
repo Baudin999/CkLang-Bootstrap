@@ -1,3 +1,0 @@
-mod Two
-
-fn two() -> Int

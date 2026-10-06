@@ -1,0 +1,45 @@
+# Compiler tests
+
+A `.cktest` file is one compiler test: a small project and what the compiler
+must do with it. `scripts/test-rewrite.sh` runs every `.cktest` under this
+directory, and every one must pass. A test the compiler does not pass yet
+belongs in `tests/cktest_parked`, which nothing runs.
+
+## Format
+
+A line that is exactly one of these headers starts a section. A section runs to
+the next header. Text before the first header is ignored.
+
+- `# page: /<path>` holds one file of the project, written to `<path>` in a
+  scratch directory. Trailing blank lines are dropped. `/project.ck` is the
+  project file.
+- `# trap` holds one line per refusal, `<code>: <line>, <column>`. `ckc check`
+  must report `error[<code>]` at that line and column.
+- `# expected:` holds one expectation per line:
+
+| Line | Holds when |
+|---|---|
+| `check clean` | `ckc check` prints `is clean`; every `.ck` page must also round-trip |
+| `check <text>` | `ckc check` output contains `<text>` |
+| `memory <text>` | `ckc memory` output contains `<text>` |
+| `runs: <n>` | `ckc run` reports `exit <n>`; a raise is `runs: 101` |
+| `typecheck: <code>` | `ckc run` reports a failed build that names `<code>` |
+
+Blank lines and lines starting with `//` are comments. Any other line fails
+the test.
+
+```
+# page: /project.ck
+mod Project
+
+const name: String = "assoc";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 1 + 2 + 3
+
+# trap
+E0146: 3, 26
+```

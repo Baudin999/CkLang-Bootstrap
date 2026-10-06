@@ -1,2 +1,0 @@
-# ch.5 — DESIGNED: arithmetic over a parameter's bound is refused. This fixture FAILS when the gap closes.
-check E0742

@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "config_root_must_name_a_fn";
+const deps: List<String> = [];
+
+config {
+  main: Main::start,
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 7
+
+# expected:
+// ch.2 — a root naming no function is refused at the value. Mirrors cell
+// `config_main_naming_a_missing_fn_refuses`.
+check E0610

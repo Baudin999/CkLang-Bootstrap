@@ -1,3 +1,0 @@
-# ch.11, ch.16: DESIGNED. `heap<N>` on an actor and the `?` bound do not parse. This fixture FAILS when either lands.
-check E0103
-check E0001

@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "bound_free_let_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let xs: List<Int> = [42, 2, 3];
+   xs[0]
+}
+
+# expected:
+// ch.5 — ruling 2: only a parameter may leave its bound off; a bound-free `let` has no provable footprint.
+check E0760

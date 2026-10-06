@@ -4,7 +4,7 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// The integer an expression is known to be at compile time, or null. Known means what
-/// tests/examples/known_arithmetic_must_fit lets the fold settle: a literal, parentheses, a coercion and an operator whose
+/// tests/cktest_parked/known_arithmetic_must_fit.cktest lets the fold settle: a literal, parentheses, a coercion and an operator whose
 /// Floor leaf folds, over known values. A local is never known. The checker notes each integer literal's value here
 /// once, when it reads the literal.
 /// </summary>

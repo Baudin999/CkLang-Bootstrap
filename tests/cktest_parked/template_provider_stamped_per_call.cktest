@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "template_provider_stamped_per_call";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int effect Source {
+  let small = Source::take(4::Size);
+  let large = Source::take(8::Size);
+  (small.size)::Int + (large.size)::Int
+}
+
+# page: /Source.ck
+mod Source
+
+effect Source {
+  fn take(bytes: Size) -> List<byte, bytes>
+
+  test {
+    fn take(bytes: Size) -> List<byte, bytes> = []
+  }
+}
+
+# page: /Zeros.ck
+mod Zeros provides Source
+
+fn take(bytes: Size) -> List<byte, bytes> {
+  let out: List<byte, bytes> = [];
+  out
+}
+
+# expected:
+// ch.10, DELIVERED: a template provider is stamped per call, through dispatch.
+check clean
+runs: 12

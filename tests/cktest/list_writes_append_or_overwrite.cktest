@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_writes_append_or_overwrite";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+  let mut xs: List<Int, 4> = [40];
+  xs[1] with mut 1;
+  xs[1] with mut 2;
+  xs[0] + xs[1]
+}
+
+# expected:
+// ch.3 — capacity is not length: `xs[1]` at len 1 appends, then overwrites,
+// and both written slots read back. Mirrors capability cells
+// `list_element_store_at_the_length_appends` and
+// `list_element_store_below_the_length_overwrites` (runs: 42).
+check clean
+runs: 42

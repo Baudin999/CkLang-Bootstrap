@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "operation_result_binds_bare";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int effect Meter {
+  let n = Meter::reading(40);
+  n + 1
+}
+
+# page: /Gauge.ck
+mod Gauge provides Meter
+
+fn reading(base: Int) -> Int = base + 2
+
+# page: /Meter.ck
+mod Meter
+
+effect Meter {
+  fn reading(base: Int) -> Int
+
+  test {
+    fn reading(base: Int) -> Int = 0
+  }
+}
+
+# expected:
+// ch.10, DELIVERED: a call's result has the type the operation declares.
+check clean
+runs: 43

@@ -1,4 +1,0 @@
-# README.md, ch.11 — the opening `ckc sizes` report
-check clean
-sizes record Point                  16 B
-sizes fn main                       32 B (frame slots + body allocations)

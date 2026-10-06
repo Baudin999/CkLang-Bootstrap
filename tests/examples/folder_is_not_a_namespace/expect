@@ -1,2 +1,0 @@
-# ch.2 — DESIGNED: a folder is not yet a namespace; discovery is flat. This fixture FAILS when `util::Two` resolves.
-check cannot find module or effect `util`

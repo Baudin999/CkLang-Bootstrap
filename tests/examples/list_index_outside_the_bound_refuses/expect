@@ -1,8 +1,0 @@
-# ch.3 — the capacity check: an index the compiler knows, below zero or at or
-# past `size`, is E0756 at compile time. `0 - 1` and the const `K` are refused;
-# `K - 1` names the last slot and is not.
-# Mirrors capability cells `list_index_below_zero`,
-# `list_index_past_the_bound_through_a_const_refuses` and
-# `list_index_known_inside_the_bound_reads`.
-check index -1 is outside the declared size bound 4
-check index 4 is outside the declared size bound 4

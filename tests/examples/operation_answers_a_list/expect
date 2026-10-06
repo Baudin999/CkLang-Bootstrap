@@ -1,3 +1,0 @@
-# ch.10, DELIVERED: an operation answering a List is read back by its caller.
-check clean
-outcome runs: 34

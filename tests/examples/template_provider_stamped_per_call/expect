@@ -1,3 +1,0 @@
-# ch.10, DELIVERED: a template provider is stamped per call, through dispatch.
-check clean
-outcome runs: 12

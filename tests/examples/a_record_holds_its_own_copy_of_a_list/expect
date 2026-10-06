@@ -1,6 +1,0 @@
-# ch.4 — a list stored into a record is the record's own copy, and a list
-# read whole out of a record's field is a copy too. Mirrors capability cells
-# `a_record_built_from_a_list_owns_its_copy` and
-# `a_list_read_out_of_a_record_field_is_a_copy`.
-check clean
-outcome runs: 42

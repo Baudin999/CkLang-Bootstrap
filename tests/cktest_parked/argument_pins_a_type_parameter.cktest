@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "argument_pins_a_type_parameter";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn id<T>(x: T) -> T = x
+
+fn some() -> Option<Int> = Option::Some(42)
+
+fn main() -> Int = id(42)
+
+# expected:
+// ch.3 — DELIVERED: an argument pins a type parameter (R11): `id(42)` is `id::<Int>(42)`, `Option::Some(42)` an `Option<Int>`.
+runs: 42

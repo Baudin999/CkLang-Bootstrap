@@ -1,3 +1,0 @@
-# ch.3, ch.16 — DESIGNED: the view half of the character surface is not in the
-# stdlib. This fixture FAILS when the gap closes, and the chapter is then wrong.
-check E0728
