@@ -72,6 +72,6 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver stdlibType
         }
 
         var result = stdlibTypes.Resolve(method.Returns);
-        return new ResolvedOperator(call.Leaf.Text, stdlibTypes.Resolve(call.TypeArguments[0]), result == left ? left : result);
+        return new ResolvedOperator(FloorLeaves.Named(call.Leaf.Text), stdlibTypes.Resolve(call.TypeArguments[0]), result == left ? left : result);
     }
 }

@@ -1,26 +1,34 @@
-using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// The integer an expression is known to be at compile time, or null. Known means what
-/// tests/examples/known_arithmetic_must_fit lets the fold settle: a literal, parentheses, a `::` and an operator that
-/// reaches `Floor::iadd`, over known values. A local is never known.
+/// tests/examples/known_arithmetic_must_fit lets the fold settle: a literal, parentheses, a `::` and an operator whose
+/// Floor leaf folds, over known values. A local is never known. The checker notes each integer literal's value here
+/// once, when it reads the literal.
 /// </summary>
 public sealed class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators) : IExpressionVisitor<Int128?>
 {
+    private readonly NodeTable<IntegerExpression, Int128> _literals = new();
+
+    public Int128 Note(IntegerExpression literal, Int128 value) => _literals.Note(literal, value);
+
+    /// <summary>The value of an integer literal the checker read.</summary>
+    public Int128 Of(IntegerExpression literal) => _literals.Of(literal);
+
     public Int128? VisitName(NameExpression name) => null;
 
-    public Int128? VisitInteger(IntegerExpression literal) =>
-        IntegerLiterals.TryRead(literal.Literal, out var value) ? value : null;
+    public Int128? VisitInteger(IntegerExpression literal) => Of(literal);
 
     public Int128? VisitString(StringExpression literal) => null;
 
     public Int128? VisitList(ListExpression list) => null;
 
     public Int128? VisitBinary(BinaryExpression binary) =>
-        operators.Of(binary).Leaf == FloorLeaves.Add ? binary.Left.Accept(this) + binary.Right.Accept(this) : null;
+        operators.Of(binary).Leaf.Fold is { } fold && binary.Left.Accept(this) is { } left && binary.Right.Accept(this) is { } right
+            ? fold(left, right)
+            : null;
 
     public Int128? VisitParen(ParenExpression paren) => paren.Inner.Accept(this);
 

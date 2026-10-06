@@ -47,13 +47,13 @@ public sealed class Words(IrBuilder builder, Layouts layouts, KnownValues known)
             return value;
         }
 
-        if (narrow.Min <= wide.Min && narrow.Max >= wide.Max)
+        if (narrow.HoldsAll(wide))
         {
             return value;
         }
 
         var word = AsWord(value);
-        builder.Emit(IrNarrowing.To(word, narrow));
+        builder.Narrow(word, narrow);
         return builder.Word(word);
     }
 }

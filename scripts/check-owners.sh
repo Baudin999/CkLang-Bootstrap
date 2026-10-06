@@ -84,6 +84,18 @@ own() {
 # Lowering once rebuilt the checker's scopes by name, a second name resolution.
 own '\bScopes\b' 'checker/' "resolving a name, which the checker records as the name's \`let\`"
 
+# Lowering once parsed integer tokens and decoded string escapes again. The
+# checker reads each literal once and records its value.
+own '\b(IntegerLiterals|StringLiterals)\b' 'lexer/ checker/' "reading a literal's value, which the checker records"
+
+# An integer range copied from C# drifts from the stdlib's Int.
+own '\b(long|Int64|ulong|UInt64)\s*\.\s*(MinValue|MaxValue)\b' 'checker/IntegerType.cs' \
+    "an integer type's range, which the stdlib declares and IntegerType answers"
+
+# A Floor leaf's name, fold and IR hang off its one entry in checker/FloorLeaves.cs.
+own '\bnew\s+FloorLeaf\b|\bFloorLeaf\??\s+\w+\s*(\([^)]*\))?\s*(=|=>)\s*new\s*\(' 'checker/FloorLeaves.cs' \
+    "declaring a Floor leaf the compiler folds or lowers"
+
 failures=0
 fail() {
     echo "FAIL  owners: $*" >&2

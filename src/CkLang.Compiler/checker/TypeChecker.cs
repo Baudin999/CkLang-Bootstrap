@@ -13,12 +13,13 @@ public sealed class TypeChecker : IStatementVisitor
 
     private readonly Scopes<Binding> _scopes = new();
     private readonly List<CheckedLocal> _locals = [];
+    private readonly NodeTable<WhileStatement, Int128> _bounds = new();
     private readonly TypeResolver _resolver;
     private readonly ExpressionTyper _types;
     private readonly CkType _truth;
     private string _function = string.Empty;
 
-    private TypeChecker(RecordSet records, TypeResolver resolver, OperatorResolver operators, CkType integer, CkType truth)
+    private TypeChecker(RecordSet records, TypeResolver resolver, OperatorResolver operators, IntegerType integer, CkType truth)
     {
         _resolver = resolver;
         _truth = truth;
@@ -38,7 +39,9 @@ public sealed class TypeChecker : IStatementVisitor
         var stdlibTypes = new TypeResolver(new HashSet<string>(), scalars);
         var operators = new OperatorResolver(TraitRoster.Of(stdlib, scalars), stdlibTypes);
         var records = new RecordSet([.. declarations.Select(declaration => RecordDeclarations.Resolve(declaration, resolver))]);
-        var integer = stdlibTypes.Required(IntName, stdlib[^1]);
+        var integer = stdlibTypes.Required(IntName, stdlib[^1]) as IntegerType
+            ?? throw new DiagnosticException(stdlib[^1].File, stdlib[^1].Module.Span, ErrorCodes.UnknownType,
+                $"the stdlib's `{IntName}` is not an integer type", $"Declare `{IntName}` as an alias of an integer leaf.");
         var checker = new TypeChecker(records, resolver, operators, integer, stdlibTypes.Required(BoolType.BoolName, stdlib[^1]));
         foreach (var item in items)
         {
@@ -46,7 +49,8 @@ public sealed class TypeChecker : IStatementVisitor
         }
 
         var typer = checker._types;
-        return new CheckedProgram(records, checker._locals, typer.Types, typer.Operators, typer.Names, integer);
+        return new CheckedProgram(records, checker._locals, typer.Types, typer.Operators, typer.Names, typer.Known,
+            typer.Strings, checker._bounds, integer);
     }
 
     public void VisitLet(LetStatement let)
@@ -73,7 +77,7 @@ public sealed class TypeChecker : IStatementVisitor
 
     public void VisitWhile(WhileStatement loop)
     {
-        if (!IntegerLiterals.TryRead(loop.Bound, out var bound) || bound <= 0)
+        if (!IntegerLiterals.TryRead(loop.Bound, out var bound) || bound <= 0 || !_types.Int.Holds(bound))
         {
             throw new DiagnosticException(loop.File, loop.Bound.Span, null,
                 $"the iteration bound `{loop.Bound.Text}` is not a positive Int",
@@ -87,6 +91,7 @@ public sealed class TypeChecker : IStatementVisitor
                 "Write the expression as a statement, or move it after the loop.");
         }
 
+        _bounds.Note(loop, bound);
         _types.Slots.Expect(loop.Condition, _truth);
         _scopes.Push();
         CheckStatements(loop.Body.Statements);

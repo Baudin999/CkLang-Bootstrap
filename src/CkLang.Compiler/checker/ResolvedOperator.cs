@@ -4,4 +4,4 @@ namespace CkLang.Compiler.Checker;
 /// Where an operator application bottoms out: the Floor leaf its impl names, the type the leaf works at, and the
 /// type the application answers.
 /// </summary>
-public sealed record ResolvedOperator(string Leaf, CkType At, CkType Result);
+public sealed record ResolvedOperator(FloorLeaf Leaf, CkType At, CkType Result);

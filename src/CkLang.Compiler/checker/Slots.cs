@@ -94,7 +94,7 @@ public sealed class Slots(ExpressionTyper typer)
 
         if (literal is StringExpression text && list.HoldsText)
         {
-            Measure(literal, StringLiterals.Bytes(text.Literal, text.File).Length, list.Capacity);
+            Measure(literal, typer.Strings.Note(text, StringLiterals.Bytes(text.Literal, text.File)).Length, list.Capacity);
             return true;
         }
 

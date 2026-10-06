@@ -2,7 +2,6 @@ using CkLang.Compiler.Checker;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Ir;
 using CkLang.Compiler.Layout;
-using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Lowering;
@@ -80,7 +79,7 @@ public sealed class FunctionLowering : IStatementVisitor
 
         _builder.Start(guard);
         var within = _builder.NewWord();
-        _builder.Emit(new IrLess(within, counter, _builder.Constant(IntegerLiterals.Read(loop.Bound))));
+        _builder.Emit(new IrLess(within, counter, _builder.Constant(_program.Bounds.Of(loop))));
         _builder.Seal(new IrBranch(within, body, exceeded));
 
         _builder.Start(exceeded);

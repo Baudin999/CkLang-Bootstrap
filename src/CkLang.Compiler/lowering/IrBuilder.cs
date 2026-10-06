@@ -8,7 +8,7 @@ namespace CkLang.Compiler.Lowering;
 /// Builds one function's blocks: hands out slots and labels, and seals each block with its terminator. It records
 /// each slot's type, so layout can place the slots in the function's region.
 /// </summary>
-public sealed class IrBuilder(CkType word)
+public sealed class IrBuilder(IntegerType word)
 {
     private const string EntryLabel = "entry";
 
@@ -25,8 +25,8 @@ public sealed class IrBuilder(CkType word)
         return new IrSlot(_slots.Count - 1);
     }
 
-    /// <summary>The stdlib's `Int`, the type a word slot stores.</summary>
-    public CkType WordType { get; } = word;
+    /// <summary>The stdlib's `Int`, the type a word slot stores, and so the values a word holds.</summary>
+    public IntegerType WordType { get; } = word;
 
     /// <summary>A word: a temporary Int that holds any scalar, extended to 64 bits.</summary>
     public IrSlot NewWord() => NewSlot(WordType, null);
@@ -38,12 +38,17 @@ public sealed class IrBuilder(CkType word)
 
     public void Emit(IrInstruction instruction) => _current.Add(instruction);
 
-    public IrSlot Constant(long value)
+    /// <summary>A word holding a value the checker settled, which Int holds.</summary>
+    public IrSlot Constant(Int128 value)
     {
         var slot = NewWord();
-        _current.Add(new IrConst(slot, value));
+        _current.Add(new IrConst(slot, (long)value));
         return slot;
     }
+
+    /// <summary>The run-time check that a word holds a value of an integer type, bounded by what a word holds.</summary>
+    public void Narrow(IrSlot word, IntegerType type) =>
+        Emit(new IrNarrow(word, (long)Int128.Max(type.Min, WordType.Min), (long)Int128.Min(type.Max, WordType.Max)));
 
     public void Seal(IrTerminator terminator) => _blocks.Add(new IrBlock(_label, _current, terminator));
 

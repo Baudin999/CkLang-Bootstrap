@@ -1,7 +1,6 @@
 using CkLang.Compiler.Checker;
 using CkLang.Compiler.Ir;
 using CkLang.Compiler.Layout;
-using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Lowering;
@@ -19,6 +18,7 @@ public sealed class ExpressionLowering : IExpressionVisitor<LoweredValue>
     private readonly NodeTable<Expression, CkType> _types;
     private readonly NodeTable<BinaryExpression, ResolvedOperator> _operators;
     private readonly NodeTable<NameExpression, LetStatement> _names;
+    private readonly KnownValues _known;
     private readonly Layouts _layouts;
     private readonly Words _words;
     private readonly LiteralWriter _literals;
@@ -31,9 +31,10 @@ public sealed class ExpressionLowering : IExpressionVisitor<LoweredValue>
         _types = program.Types;
         _operators = program.Operators;
         _names = program.Names;
+        _known = program.Known;
         _layouts = layouts;
         _words = new Words(builder, layouts, program.Known);
-        _literals = new LiteralWriter(this, builder, _words, layouts);
+        _literals = new LiteralWriter(this, builder, _words, layouts, program.Strings);
     }
 
     public Words Words => _words;
@@ -59,8 +60,7 @@ public sealed class ExpressionLowering : IExpressionVisitor<LoweredValue>
             ? new LoweredValue(IrPlace.Of(slot), _types.Of(name))
             : throw new InvalidOperationException($"`{name.Name.Text}` is read before its `let` lowered");
 
-    public LoweredValue VisitInteger(IntegerExpression literal) =>
-        _builder.Word(_builder.Constant(IntegerLiterals.Read(literal.Literal)));
+    public LoweredValue VisitInteger(IntegerExpression literal) => _builder.Word(_builder.Constant(_known.Of(literal)));
 
     public LoweredValue VisitString(StringExpression literal) => Temporary(literal);
 

@@ -12,7 +12,7 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
     private readonly TypeResolver _types;
     private readonly OperatorResolver _operators;
 
-    public ExpressionTyper(Scopes<Binding> scopes, RecordSet records, TypeResolver types, OperatorResolver operators, CkType integer)
+    public ExpressionTyper(Scopes<Binding> scopes, RecordSet records, TypeResolver types, OperatorResolver operators, IntegerType integer)
     {
         _scopes = scopes;
         _records = records;
@@ -26,7 +26,7 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
     public Slots Slots { get; }
 
     /// <summary>The stdlib's `Int`, the type an integer literal takes.</summary>
-    public CkType Int { get; }
+    public IntegerType Int { get; }
 
     /// <summary>The type of every expression this typer read, and of every literal a slot fitted.</summary>
     public NodeTable<Expression, CkType> Types { get; } = new();
@@ -37,6 +37,9 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
     /// <summary>The `let` every name this typer read refers to.</summary>
     public NodeTable<NameExpression, LetStatement> Names { get; } = new();
 
+    /// <summary>The bytes every string literal a slot fitted stands for, its escapes decoded.</summary>
+    public NodeTable<StringExpression, byte[]> Strings { get; } = new();
+
     public KnownValues Known { get; }
 
     public CkType VisitName(NameExpression name)
@@ -46,12 +49,18 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
         return Types.Note(name, binding.Type);
     }
 
-    public CkType VisitInteger(IntegerExpression literal) =>
-        IntegerLiterals.TryRead(literal.Literal, out _)
-            ? Types.Note(literal, Int)
-            : throw new DiagnosticException(literal.File, literal.Span,
-                $"`{literal.Literal.Text}` does not fit in an Int",
-                "An Int holds values from -9223372036854775808 to 9223372036854775807.");
+    /// <summary>An integer literal is an Int, and the compiler knows its value from here on.</summary>
+    public CkType VisitInteger(IntegerExpression literal)
+    {
+        if (!IntegerLiterals.TryRead(literal.Literal, out var value) || !Int.Holds(value))
+        {
+            throw new DiagnosticException(literal.File, literal.Span, $"`{literal.Literal.Text}` does not fit in an {Int}",
+                $"An {Int} holds values from {Int.Min} to {Int.Max}.");
+        }
+
+        Known.Note(literal, value);
+        return Types.Note(literal, Int);
+    }
 
     public CkType VisitString(StringExpression literal) =>
         throw new DiagnosticException(literal.File, literal.Span, "a string literal takes its bound from where it is written",

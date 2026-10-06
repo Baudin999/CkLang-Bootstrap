@@ -1,7 +1,6 @@
 using CkLang.Compiler.Checker;
 using CkLang.Compiler.Ir;
 using CkLang.Compiler.Layout;
-using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Lowering;
@@ -11,7 +10,8 @@ namespace CkLang.Compiler.Lowering;
 /// its length and then each element; a string literal is a list literal whose elements are its bytes. Any other
 /// expression is lowered, converted to the destination's type, and stored.
 /// </summary>
-public sealed class LiteralWriter(ExpressionLowering expressions, IrBuilder builder, Words words, Layouts layouts)
+public sealed class LiteralWriter(ExpressionLowering expressions, IrBuilder builder, Words words, Layouts layouts,
+    NodeTable<StringExpression, byte[]> strings)
 {
     public void WriteInto(IrPlace target, CkType type, Expression value)
     {
@@ -63,7 +63,7 @@ public sealed class LiteralWriter(ExpressionLowering expressions, IrBuilder buil
 
         var text = (StringExpression)literal;
         var kind = words.Scalar(type.Element);
-        return [.. StringLiterals.Bytes(text.Literal, text.File)
+        return [.. strings.Of(text)
             .Select(value => (Action<IrPlace>)(at => builder.Emit(new IrStoreConst(at, value, kind))))];
     }
 

@@ -16,6 +16,9 @@ public sealed record IntegerType(string Name, string Leaf, int Bits, Int128 Min,
 
     public bool Holds(Int128 value) => value >= Min && value <= Max;
 
+    /// <summary>Whether every value of <paramref name="other"/> is a value of this type.</summary>
+    public bool HoldsAll(IntegerType other) => Holds(other.Min) && Holds(other.Max);
+
     public bool Equals(IntegerType? other) => other is not null && other.Leaf == Leaf;
 
     public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Leaf);
