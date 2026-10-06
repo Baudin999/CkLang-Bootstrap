@@ -49,7 +49,7 @@ set -euo pipefail
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 CORPUS="$REPO_ROOT/tests/corpus_test_run"
-STDLIB="$REPO_ROOT/tests/corpus/stdlib"
+STDLIB="$REPO_ROOT/tests/stdlib_parked"
 CKC="$REPO_ROOT/src/rust/target/bootstrap/ckc"
 IMAGE="alpine:3.21"
 CONTAINER="ck-corpus-run-$$"

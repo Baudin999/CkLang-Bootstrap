@@ -53,7 +53,7 @@ declare -A LEG_WHAT=(
     [unit]="the crates' unit tests + doctests"
     [corpus]="tests/corpus_test_run — compile, run, reconcile"
     [capability]="tests/capability — the capability matrix"
-    [stdlib]="tests/corpus/stdlib — the oracle type-checks clean"
+    [stdlib]="tests/stdlib_parked — the oracle type-checks clean"
 )
 
 # The oracles still living inside `cargo test`'s integration binaries, with no

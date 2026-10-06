@@ -36,7 +36,7 @@ GREEN_EXAMPLES=(
 )
 
 CKC="$root/src/CkLang.CLI/bin/Debug/net10.0/ckc"
-STDLIB="$root/tests/corpus/stdlib"
+STDLIB="$root/tests/stdlib_parked"
 
 # Without its contract cka falls back to a built-in default and can report
 # green against rules nobody chose, so a missing contract stops the gate.

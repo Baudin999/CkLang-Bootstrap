@@ -41,7 +41,7 @@ set -euo pipefail
 SELF="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "$SELF/.." && pwd)"
 CELLS="$REPO_ROOT/tests/capability"
-STDLIB="$REPO_ROOT/tests/corpus/stdlib"
+STDLIB="$REPO_ROOT/tests/stdlib_parked"
 CKC="$REPO_ROOT/src/rust/target/bootstrap/ckc"
 # The ledgers' ONE home while the Rust twin still exists. Read, never copied:
 # two gates carrying their own spelling of a ratchet is how a ratchet stops

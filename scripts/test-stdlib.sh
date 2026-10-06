@@ -5,7 +5,7 @@
 #   One compiler build. No container. One check.
 #
 #     1. `cargo build -p ckc --profile bootstrap`       — once, optimized
-#     2. `ckc check tests/corpus/stdlib` as its own app — zero diagnostics
+#     2. `ckc check tests/stdlib_parked` as its own app — zero diagnostics
 #
 # WHY A LEG AND NOT A CELL. A cell is an app, and an app's check keeps only the
 # diagnostics that land in app-owned files: the stdlib answers to its own
@@ -24,7 +24,7 @@ set -euo pipefail
 SELF="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "$SELF/.." && pwd)"
 CKC="$REPO_ROOT/src/rust/target/bootstrap/ckc"
-STDLIB="$REPO_ROOT/tests/corpus/stdlib"
+STDLIB="$REPO_ROOT/tests/stdlib_parked"
 
 verbose=0
 for a in "$@"; do case "$a" in -v|--verbose) verbose=1 ;; esac; done
@@ -47,7 +47,7 @@ say "stdlib: ckc check $STDLIB"
 out="$(taskset -c "$cpu_list" "$CKC" check "$STDLIB" --stdlib "$STDLIB" 2>&1)" || true
 if grep -q '^error\[' <<<"$out" || ! grep -q ' is clean$' <<<"$out"; then
     printf '%s\n' "$out" >&2
-    echo "stdlib: RED — tests/corpus/stdlib does not type-check clean" >&2
+    echo "stdlib: RED — tests/stdlib_parked does not type-check clean" >&2
     exit 1
 fi
-echo "stdlib: tests/corpus/stdlib type-checks clean"
+echo "stdlib: tests/stdlib_parked type-checks clean"
