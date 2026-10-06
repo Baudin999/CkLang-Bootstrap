@@ -4,6 +4,7 @@
 #   scripts/test-rewrite.sh
 #
 # It builds src/CkLang.slnx, runs cka over src/ against src/architecture.toml,
+# holds src/CkLang.Compiler to its layer order (scripts/check-layers.sh),
 # checks the parse round trip of every source file in the green examples, and
 # holds each green example to its docs/examples/<name>/expect exactly as
 # docs/verify.sh reads it. Any failure exits 1 and names what failed.
@@ -45,6 +46,9 @@ CK_CPU_LIST="$cpu_list" "$here/dotnet-guard.sh" build "$root/src/CkLang.slnx" -w
 
 echo "== cka"
 (cd "$root/src" && run cka --terse) || fail "cka: the architecture contract does not hold"
+
+echo "== layers"
+"$here/check-layers.sh" || fail "layers: a layer names a later layer"
 
 echo "== round trip"
 for name in "${GREEN_EXAMPLES[@]}"; do

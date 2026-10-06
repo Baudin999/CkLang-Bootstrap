@@ -19,6 +19,9 @@
 #   "lexer sees nothing, parser sees lexer, lowering sees ir" is not enforced.
 #   It also cannot see a fully qualified name or a child namespace reaching a
 #   type of its parent namespace, which C# resolves with no `using`.
+#   scripts/check-layers.sh enforces that direction instead, as a leg of
+#   scripts/test-rewrite.sh: foundation, lexer, parser, checker, ir, lowering,
+#   emitters, driver, each naming only the layers before it.
 
 [thresholds]
 # Cyclomatic complexity: 1 + number of decision points in a function.
