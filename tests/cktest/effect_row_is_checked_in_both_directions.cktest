@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "effect_row_is_checked_in_both_directions";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = greet(20)
+
+fn greet(base: Int) -> Int effect Meter = Meter::reading(base)
+
+fn spawn() -> Int effect Meter = greet(1)
+
+# page: /Gauge.ck
+mod Gauge provides Meter
+
+fn reading(base: Int) -> Int = base + 2
+
+# page: /Meter.ck
+mod Meter
+
+effect Meter {
+  fn reading(base: Int) -> Int
+}
+
+# trap
+E0509: 7, 26
+
+# expected:
+// A row names exactly the effects its own body uses. `main` calls `greet`,
+// whose row names `Meter`, and needs no row of its own; `spawn` restates the
+// effect its callee uses and is over-declared.
+check `spawn` names the effect `Meter`, but its body calls none of its operations
