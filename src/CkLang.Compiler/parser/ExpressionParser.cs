@@ -91,14 +91,14 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     /// <summary>`trait`, the witness an operator's body calls its trait's method on, as in `trait.add(a, b)`.</summary>
     private NameExpression ParseWitness() => new(File, cursor.Take());
 
-    /// <summary>`if c { … }`, then no `else`, or `else` and a block or the next `if` of the chain.</summary>
+    /// <summary>`if c { … }`, then no `else`, or `else` and a block, or a block without braces of the next `if`.</summary>
     public IfExpression ParseIf()
     {
         var ifWord = cursor.Take();
         var condition = Parse();
         var then = block();
         var elseWord = cursor.Current.Is(Else) ? cursor.Take() : null;
-        Node? otherwise = elseWord is null ? null : cursor.Current.Is(If) ? ParseIf() : block();
+        var otherwise = elseWord is null ? null : cursor.Current.Is(If) ? new Block(File, null, [], ParseIf(), null) : block();
         return new IfExpression(File, ifWord, condition, then, elseWord, otherwise);
     }
 

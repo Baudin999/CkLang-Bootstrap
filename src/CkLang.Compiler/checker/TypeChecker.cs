@@ -134,11 +134,7 @@ public sealed class TypeChecker : IStatementVisitor
     {
         RequireTruth(conditional.Condition);
         Valueless(conditional.Then);
-        if (conditional.Otherwise is IfExpression chained)
-        {
-            Valueless(chained);
-        }
-        else if (conditional.Otherwise is Block otherwise)
+        if (conditional.Otherwise is { } otherwise)
         {
             Valueless(otherwise);
         }
@@ -174,8 +170,8 @@ public sealed class TypeChecker : IStatementVisitor
             "this `if` has no `else`, so it has no value when its condition is false",
             "Write an `else` branch, or use the `if` where its value is unused.", code: ErrorCodes.IfWithoutElse);
         var type = Valued(conditional.Then);
-        var other = otherwise is IfExpression chained ? Type(chained) : Valued((Block)otherwise);
-        var at = otherwise as IfExpression ?? ((Block)otherwise).Tail!;
+        var other = Valued(otherwise);
+        var at = otherwise.Tail!;
         return other == type ? type : throw new DiagnosticException(at.File, at.Span,
             $"this branch answers {other}, but the first branch answers {type}",
             "Make every branch of the `if` answer a value of one type.", code: ErrorCodes.Mismatch);
@@ -186,7 +182,7 @@ public sealed class TypeChecker : IStatementVisitor
     {
         _scopes.Push();
         CheckStatements(block.Statements);
-        var tail = block.Tail ?? throw new DiagnosticException(block.File, block.Close.Span,
+        var tail = block.Tail ?? throw new DiagnosticException(block.File, block.Close!.Span,
             "this branch ends without a value, and the `if` answers one",
             "End the branch with an expression, without a `;`.");
         var type = Type(tail);

@@ -47,7 +47,7 @@ public sealed class BranchLowering(IrBuilder builder, Words words, LiteralWriter
     {
         if (conditional.Condition.Accept(program.Known) is { } known)
         {
-            if ((known != 0 ? conditional.Then : conditional.Otherwise) is { } taken)
+            if (conditional.Branch(known != 0) is { } taken)
             {
                 Take(taken, each);
             }
@@ -68,23 +68,23 @@ public sealed class BranchLowering(IrBuilder builder, Words words, LiteralWriter
         builder.Start(join);
     }
 
-    private void Arm(IrLabel label, Node branch, IrLabel join, Action<Block> each)
+    private void Arm(IrLabel label, Block branch, IrLabel join, Action<Block> each)
     {
         builder.Start(label);
         Take(branch, each);
         builder.Seal(new IrJump(join));
     }
 
-    /// <summary>A branch: a block, or the next `if` of the chain.</summary>
-    private void Take(Node branch, Action<Block> each)
+    /// <summary>A branch. The next `if` of a chain writes the value slot of the first, so a chain costs one slot.</summary>
+    private void Take(Block branch, Action<Block> each)
     {
-        if (branch is IfExpression chained)
+        if (branch is { Statements.Count: 0, Tail: IfExpression chained })
         {
             Branch(chained, each);
         }
         else
         {
-            each((Block)branch);
+            each(branch);
         }
     }
 }

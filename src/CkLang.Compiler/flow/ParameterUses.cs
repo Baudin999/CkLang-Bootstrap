@@ -43,8 +43,14 @@ public sealed class ParameterUses(Parameter parameter, CheckedProgram program) :
     /// <summary>A call reads the value of each of its callee's parameters, a receiver among them.</summary>
     public int VisitCall(CallExpression call) => program.Arguments(call).Sum(argument => argument.Accept(this));
 
+    /// <summary>A known condition reads nothing and takes one branch, which always runs.</summary>
     public int VisitIf(IfExpression conditional)
     {
+        if (conditional.Condition.Accept(program.Known) is { } known)
+        {
+            return conditional.Branch(known != 0) is { } taken ? Reads(taken) : 0;
+        }
+
         var reads = conditional.Condition.Accept(this);
         _branches++;
         reads += Reads(conditional.Then) + (conditional.Otherwise is { } otherwise ? Reads(otherwise) : 0);
@@ -58,14 +64,9 @@ public sealed class ParameterUses(Parameter parameter, CheckedProgram program) :
 
     public int VisitIndex(IndexExpression index) => index.Target.Accept(this) + index.Index.Accept(this);
 
-    /// <summary>The reads of a branch: a block's tail, or the next `if` of the chain.</summary>
-    private int Reads(Node branch)
+    /// <summary>The reads of a branch: its tail.</summary>
+    private int Reads(Block block)
     {
-        if (branch is not Block block)
-        {
-            return ((IfExpression)branch).Accept(this);
-        }
-
         InBranch |= block.Statements.Count > 0;
         return block.Tail?.Accept(this) ?? 0;
     }

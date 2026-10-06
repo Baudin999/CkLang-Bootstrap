@@ -3,21 +3,24 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Parser.Ast;
 
-/// <summary>`{ statements tail }`. The tail expression, when present, is the block's value.</summary>
+/// <summary>
+/// `{ statements tail }`. The tail expression, when present, is the block's value. The branch `else if …` is a block
+/// without braces and statements, whose tail is the next `if` of the chain.
+/// </summary>
 public sealed class Block(
     SourceText file,
-    Token open,
+    Token? open,
     IReadOnlyList<Statement> statements,
     Expression? tail,
-    Token close) : Node(file)
+    Token? close) : Node(file)
 {
-    public Token Open { get; } = open;
+    public Token? Open { get; } = open;
 
     public IReadOnlyList<Statement> Statements { get; } = statements;
 
     public Expression? Tail { get; } = tail;
 
-    public Token Close { get; } = close;
+    public Token? Close { get; } = close;
 
     public override IEnumerable<object?> Parts() => [Open, .. Statements, Tail, Close];
 }

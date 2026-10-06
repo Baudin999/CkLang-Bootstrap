@@ -4,8 +4,8 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
-/// `if a { b } else { c }`: the condition, and the branch each outcome takes. The else branch is a block, the next
-/// `if` of an `else if` chain, or absent.
+/// `if a { b } else { c }`: the condition, and the branch each outcome takes. The else branch is a block or absent;
+/// `else if …` is a block whose tail is the next `if` of the chain.
 /// </summary>
 public sealed class IfExpression(
     SourceText file,
@@ -13,7 +13,7 @@ public sealed class IfExpression(
     Expression condition,
     Block then,
     Token? elseWord,
-    Node? otherwise) : Expression(file)
+    Block? otherwise) : Expression(file)
 {
     public Token IfWord { get; } = ifWord;
 
@@ -23,18 +23,16 @@ public sealed class IfExpression(
 
     public Token? ElseWord { get; } = elseWord;
 
-    /// <summary>A <see cref="Block"/>, an <see cref="IfExpression"/>, or null.</summary>
-    public Node? Otherwise { get; } = otherwise;
+    public Block? Otherwise { get; } = otherwise;
+
+    /// <summary>The branch a condition that <paramref name="holds"/> or not takes; null when it takes none.</summary>
+    public Block? Branch(bool holds) => holds ? Then : Otherwise;
 
     /// <summary>
-    /// The expression the branch a known condition takes answers, when that branch is one expression: a block of no
-    /// statement, or the next `if` of the chain. Else null.
+    /// The expression the branch a known condition takes answers, when that branch is a block of no statement. Else
+    /// null.
     /// </summary>
-    public Expression? Taken(bool holds)
-    {
-        var branch = holds ? Then : Otherwise;
-        return branch is Block { Statements.Count: 0 } block ? block.Tail : branch as IfExpression;
-    }
+    public Expression? Taken(bool holds) => Branch(holds) is { Statements.Count: 0 } block ? block.Tail : null;
 
     public override IEnumerable<object?> Parts() => [IfWord, Condition, Then, ElseWord, Otherwise];
 
