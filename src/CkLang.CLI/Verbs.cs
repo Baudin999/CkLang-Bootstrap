@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using CkLang.Compiler.Driver;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Lexer;
@@ -26,7 +27,7 @@ public static class Verbs
         {
             [CheckVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => Check(path))).Max(),
             [BuildVerb] = options => Failures.Guard(options, () => Build(options.Paths[0], options.Output)),
-            [RunVerb] = options => Failures.Guard(options, () => WithBinary(options.Paths[0], Toolchain.Execute)),
+            [RunVerb] = Run,
             [OutcomeVerb] = options => options.Paths.Select(Outcome).Max(),
             [MemoryVerb] = options => Failures.Guard(options, () => Memory(options.Paths[0], options.Paths.Skip(1).ToList())),
             [RoundTripVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => RoundTrips(path))).Max(),
@@ -73,6 +74,30 @@ public static class Verbs
     {
         Compilation.Build(directory, CrtSource, output ?? ProjectName(directory));
         return 0;
+    }
+
+    /// <summary>Builds and runs the program, then reports on stderr. Exits with the program's status, or 1 when the build fails.</summary>
+    private static int Run(Options options)
+    {
+        var clock = Stopwatch.StartNew();
+        var built = TimeSpan.Zero;
+        try
+        {
+            return WithBinary(options.Paths[0], binary =>
+            {
+                built = clock.Elapsed;
+                clock.Restart();
+                var status = Toolchain.Execute(binary);
+                Console.Error.WriteLine(RunReport.Ran(built, clock.Elapsed, status));
+                return status;
+            });
+        }
+        catch (Exception error) when (Failures.IsReported(error))
+        {
+            Console.Error.WriteLine(Failures.Describe(error, options.Verbose));
+            Console.Error.WriteLine(built == TimeSpan.Zero ? RunReport.BuildFailed(clock.Elapsed) : RunReport.NotStarted(built));
+            return 1;
+        }
     }
 
     private static int Outcome(string directory)

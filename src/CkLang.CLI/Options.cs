@@ -8,7 +8,8 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
 
           ckc check <dir>          lex, parse and type-check a project; prints `ckc: <dir> is clean`
           ckc build <dir>          compile and link a native binary, written to -o or the project's name
-          ckc run <dir>            build, run, and exit with the program's status
+          ckc run <dir>            build and run; then on stderr: build time, run time, exit status, errors.
+                                   Exits with the program's status, or 1 when the build fails
           ckc outcome <dir>...     one row per project: `<name>\truns: <status>`
           ckc memory <dir> [name]  the layout of every record, local, function region and the image,
                                    or of the records, locals and functions named

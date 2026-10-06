@@ -97,6 +97,16 @@ for name in "${GREEN_EXAMPLES[@]}"; do
     done <"$dir/expect"
 done
 
+echo "== run report"
+# `ckc run` reports on stderr after the program. The timings vary, so only the
+# exit status is pinned.
+report="$(run "$CKC" run "$(example_dir with_mut_local)" 2>&1 >/dev/null)" || true
+if [[ "$report" == *", exit 5" ]]; then
+    echo "ok    with_mut_local: run reports exit 5"
+else
+    fail "with_mut_local: \`run\` does not report \`exit 5\`: $report"
+fi
+
 echo
 if [[ "$failures" -gt 0 ]]; then
     echo "test-rewrite: $failures failure(s)" >&2
