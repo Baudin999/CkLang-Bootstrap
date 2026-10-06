@@ -3,7 +3,7 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Parser.Ast;
 
-/// <summary>`callee(a, b)`: a call, as in `trait.add(a, b)` or `Floor::iadd::&lt;i64&gt;(a, b)`.</summary>
+/// <summary>`callee(a, b)`: a call, as in `trait.add(a, b)` or `Floor::iadd&lt;i64&gt;(a, b)`.</summary>
 public sealed class CallExpression(
     SourceText file,
     Expression callee,

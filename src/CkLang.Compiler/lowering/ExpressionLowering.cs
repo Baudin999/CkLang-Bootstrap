@@ -70,9 +70,10 @@ public sealed class ExpressionLowering : IExpressionVisitor<LoweredValue>
 
     public LoweredValue VisitParen(ParenExpression paren) => paren.Inner.Accept(this);
 
-    /// <summary>The checker lets `::` through only as a coercion.</summary>
-    public LoweredValue VisitDoubleColon(DoubleColonExpression coerce) =>
-        _words.Convert(coerce.Left, Lower(coerce.Left), TypeOf(coerce.Left), TypeOf(coerce));
+    public LoweredValue VisitCoercion(CoercionExpression coerce) =>
+        _words.Convert(coerce.Value, Lower(coerce.Value), TypeOf(coerce.Value), TypeOf(coerce));
+
+    public LoweredValue VisitPath(PathExpression path) => throw new InvalidOperationException("the checker let through a path");
 
     public LoweredValue VisitCall(CallExpression call) =>
         throw new InvalidOperationException("the checker let through a call");

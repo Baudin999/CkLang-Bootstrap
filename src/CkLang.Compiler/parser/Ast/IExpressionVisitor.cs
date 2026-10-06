@@ -12,7 +12,9 @@ public interface IExpressionVisitor<out T> : ILiteralVisitor<T>
 
     T VisitParen(ParenExpression paren);
 
-    T VisitDoubleColon(DoubleColonExpression doubleColon);
+    T VisitCoercion(CoercionExpression coercion);
+
+    T VisitPath(PathExpression path);
 
     T VisitCall(CallExpression call);
 

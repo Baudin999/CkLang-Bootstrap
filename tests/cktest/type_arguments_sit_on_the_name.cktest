@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "type_arguments_sit_on_the_name";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `Floor::iadd::<i8>` converts the path `Floor::iadd`; type arguments are
+// written on the name they belong to, `Floor::iadd<i8>`.
+fn main() -> Int {
+   let a: i8 = 1::<i8>;
+   Floor::iadd::<i8>(a, a)::<Int>
+}
+
+# expected:
+check `Floor::iadd::<i8>` converts a path; type arguments sit on the name, as in `Floor::iadd<i8>(…)`

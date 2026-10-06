@@ -44,8 +44,7 @@ public sealed class TypeChecker : IStatementVisitor
         var integer = resolver.Required(IntName, stdlib[^1]) as IntegerType
             ?? throw new DiagnosticException(stdlib[^1].File, stdlib[^1].Module.Name.Span, ErrorCodes.UnknownType,
                 $"the stdlib's `{IntName}` is not an integer type", $"Declare `{IntName}` as an alias of an integer leaf.");
-        var modules = new HashSet<string>([.. files.Concat(stdlib).Select(file => file.Module.Name.Text)], StringComparer.Ordinal);
-        var checker = new TypeChecker(new ExpressionTyper(new Scopes<Binding>(), records, resolver, operatorResolver, integer, modules),
+        var checker = new TypeChecker(new ExpressionTyper(new Scopes<Binding>(), records, resolver, operatorResolver, integer),
             resolver, resolver.Required(BoolType.BoolName, stdlib[^1]));
         foreach (var item in items)
         {

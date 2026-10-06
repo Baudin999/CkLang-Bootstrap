@@ -14,6 +14,7 @@ public static class Expectations
     public const string Body = "`=` or a block";
     public const string IntegerBound = "an integer bound";
     public const string Expression = "an expression";
+    public const string CoercionTarget = "`<`: a coercion is written `(n)::<i8>`";
     public const string Fixity = "`infix` or `prefix`";
     public const string Glyph = "an operator glyph";
 

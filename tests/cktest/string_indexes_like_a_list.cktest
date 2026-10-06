@@ -13,7 +13,7 @@ mod Main
 fn main() -> Int {
    let s: String<8> = "hi";
    let bytes: List<byte, 8> = s;
-   (s[0])::Int + (bytes[1])::Int
+   (s[0])::<Int> + (bytes[1])::<Int>
 }
 
 # expected:

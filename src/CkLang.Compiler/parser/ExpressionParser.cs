@@ -7,7 +7,7 @@ namespace CkLang.Compiler.Parser;
 
 /// <summary>
 /// The one reader of expressions, by precedence climbing over the operator table. Postfix tails, `.field`, `[index]`,
-/// `(arguments)` and `::`, bind tighter than any infix operator. A block, which `if` reads, comes from
+/// `(arguments)` and the coercion `::&lt;T&gt;`, bind tighter than any infix operator. `a::b` is always a path. A block, which `if` reads, comes from
 /// <paramref name="block"/>, the reader of statements.
 /// </summary>
 public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, OperatorTable operators, Func<Block> block)
@@ -17,10 +17,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
 
     private const int FieldColonAhead = 3;
 
-    /// <summary>
-    /// Every primary expression: the token that opens it, and how it is read. The `::` target rule asks the same
-    /// table which tokens open an expression, so a new primary is one row here.
-    /// </summary>
+    /// <summary>Every primary expression: the token that opens it, and how it is read. A new primary is one row here.</summary>
     private static readonly IReadOnlyList<(Func<Token, bool> Opens, Func<ExpressionParser, Expression> Read)> Primaries =
     [
         (token => token.Kind == TokenKind.Integer, parser => parser.ParseInteger()),
@@ -31,9 +28,6 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         (token => token.Is(OpenParen), parser => parser.ParseParen()),
         (token => token.Is(OpenBracket), parser => parser.ParseList()),
     ];
-
-    /// <summary>Whether the token opens an expression.</summary>
-    public static bool Begins(Token token) => Primaries.Any(primary => primary.Opens(token));
 
     private SourceText File => cursor.File;
 
@@ -88,17 +82,12 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             return new CallExpression(File, expression, cursor.Take(), ParseElements(CloseParen), cursor.Expect(CloseParen));
         }
 
-        return cursor.Current.Is(PathSeparator) ? ParseDoubleColon(expression) : null;
+        return cursor.Current.Is(PathSeparator) ? ParseCoercion(expression) : null;
     }
 
-    /// <summary>`a::T`, or `a::&lt;T&gt;`; which of a path or a coercion it is, the checker decides.</summary>
-    private DoubleColonExpression ParseDoubleColon(Expression left)
-    {
-        var separator = cursor.Take();
-        return cursor.Current.Is(Less)
-            ? new DoubleColonExpression(File, left, separator, null, types.ParseArguments())
-            : new DoubleColonExpression(File, left, separator, types.ParseCoercionTarget(), null);
-    }
+    private CoercionExpression ParseCoercion(Expression value) =>
+        new(File, value, cursor.Take(), cursor.TakeIf(Less) ?? throw cursor.Unexpected(Expectations.CoercionTarget), types.ParseType(),
+            cursor.Expect(Greater));
 
     /// <summary>`trait`, the witness an operator's body calls its trait's method on, as in `trait.add(a, b)`.</summary>
     private NameExpression ParseWitness() => new(File, cursor.Take());
@@ -113,8 +102,48 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
 
     private StringExpression ParseString() => new(File, cursor.Take());
 
-    /// <summary>A name, or a record literal when `{ field:` follows it.</summary>
-    private Expression ParseNamed() => StartsRecordLiteral() ? ParseRecord() : new NameExpression(File, cursor.Take());
+    /// <summary>A record literal when `{ field:` follows the name; else a path, or a name when it is one bare segment.</summary>
+    private Expression ParseNamed()
+    {
+        if (StartsRecordLiteral())
+        {
+            return ParseRecord();
+        }
+
+        List<PathSegment> segments = [ParseSegment(null)];
+        while (cursor.Current.Is(PathSeparator) && TokenCursor.IsName(cursor.Peek(1)))
+        {
+            segments.Add(ParseSegment(cursor.Take()));
+        }
+
+        return segments is [{ Arguments: null } bare] ? new NameExpression(File, bare.Name) : new PathExpression(File, segments);
+    }
+
+    private PathSegment ParseSegment(Token? separator) => new(File, separator, cursor.Take(), ParseSegmentArguments());
+
+    /// <summary>
+    /// The `&lt;…&gt;` after a path's name, read as its type arguments when `::` or `(` follows the `&gt;`. Comparisons
+    /// never chain, so `a &lt; b &gt; c` can be nothing else; any other `&lt;` is a comparison, read from the mark again.
+    /// </summary>
+    private TypeArguments? ParseSegmentArguments()
+    {
+        var mark = cursor.Mark;
+        try
+        {
+            if (cursor.Current.Is(Less) && types.ParseArguments() is var arguments
+                && (cursor.Current.Is(PathSeparator) || cursor.Current.Is(OpenParen)))
+            {
+                return arguments;
+            }
+        }
+        catch (DiagnosticException)
+        {
+            // Not type arguments: the `<` is a comparison.
+        }
+
+        cursor.Reset(mark);
+        return null;
+    }
 
     private ParenExpression ParseParen() => new(File, cursor.Take(), Parse(), cursor.Expect(CloseParen));
 

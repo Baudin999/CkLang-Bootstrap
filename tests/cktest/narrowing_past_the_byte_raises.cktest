@@ -12,8 +12,8 @@ mod Main
 // `IntegerBound::Overflow` where the machine would keep the low byte, 44.
 fn main() -> Int {
    let n: Int = 300;
-   let b: i8 = (n)::i8;
-   (b)::Int
+   let b: i8 = (n)::<i8>;
+   (b)::<Int>
 }
 
 # expected:

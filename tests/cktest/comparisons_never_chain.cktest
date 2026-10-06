@@ -1,0 +1,14 @@
+# page: /project.ck
+mod Project
+
+const name: String = "comparisons_never_chain";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `a < b > c` is no type argument list: nothing that follows `>` is `::` or `(`.
+fn main() -> Int = a < b > c
+
+# trap
+E0146: 4, 26

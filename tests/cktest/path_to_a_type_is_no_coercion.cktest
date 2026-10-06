@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "path_to_a_type_is_no_coercion";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `a::b` is always a path. A path that ends in a type was meant as a coercion.
+fn main() -> Int {
+   let x: Int = 7;
+   let b: i8 = x::i8;
+   b::<Int>
+}
+
+# expected:
+check `x::i8` is a path, and `i8` is a type; a coercion is `x::<i8>`

@@ -32,7 +32,9 @@ public sealed class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> op
 
     public Int128? VisitParen(ParenExpression paren) => paren.Inner.Accept(this);
 
-    public Int128? VisitDoubleColon(DoubleColonExpression doubleColon) => doubleColon.Left.Accept(this);
+    public Int128? VisitCoercion(CoercionExpression coercion) => coercion.Value.Accept(this);
+
+    public Int128? VisitPath(PathExpression path) => null;
 
     public Int128? VisitCall(CallExpression call) => null;
 

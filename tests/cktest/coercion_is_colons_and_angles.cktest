@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "coercion_is_colons_and_angles";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `x::<T>` is always a coercion, whatever `x` is: here a local.
+fn main() -> Int {
+   let x: Int = 7;
+   let b: i8 = x::<i8>;
+   b::<Int>
+}
+
+# expected:
+check clean
+runs: 7

@@ -16,7 +16,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver types)
     private const string ArgumentSeparator = ", ";
 
     private const string LeafOnlyHelp =
-        "This compiler resolves an impl whose body is one Floor leaf over its parameters, as in `= Floor::iadd::<i64>(a, b)`.";
+        "This compiler resolves an impl whose body is one Floor leaf over its parameters, as in `= Floor::iadd<i64>(a, b)`.";
 
     public ResolvedOperator Resolve(BinaryExpression binary, CkType left, CkType right)
     {
@@ -76,21 +76,20 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver types)
     }
 
     /// <summary>
-    /// The leaf and its one type argument when the body is `Floor::leaf::&lt;T&gt;(a, b)` over the method's own
+    /// The leaf and its one type argument when the body is `Floor::leaf&lt;T&gt;(a, b)` over the method's own
     /// parameters in order; else null.
     /// </summary>
     private static (Token Leaf, TypeRef Type)? FloorCall(FnDecl method) =>
         method.Body?.Value is CallExpression
         {
-            Callee: DoubleColonExpression
+            Callee: PathExpression
             {
-                Left: DoubleColonExpression { Left: NameExpression floor, Target: { Arguments: null } leaf },
-                Arguments.Arguments: [{ Type: { } leafType }],
+                Segments: [{ Name: var floor, Arguments: null }, { Name: var leaf, Arguments.Arguments: [{ Type: { } leafType }] }],
             },
         } call
-        && floor.Name.Is(Syntax.FloorModule)
+        && floor.Is(Syntax.FloorModule)
         && call.Arguments.Select(argument => (argument.Value as NameExpression)?.Name.Text)
             .SequenceEqual(method.Signature.Parameters.Parameters.Select(parameter => parameter.Name.Text))
-            ? (leaf.Name, leafType)
+            ? (leaf, leafType)
             : null;
 }

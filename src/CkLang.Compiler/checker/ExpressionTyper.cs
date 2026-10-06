@@ -12,15 +12,13 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
     private readonly RecordSet _records;
     private readonly TypeResolver _types;
     private readonly OperatorResolver _operators;
-    private readonly IReadOnlySet<string> _modules;
 
-    /// <summary>A typer over <paramref name="scopes"/>, to which <paramref name="modules"/>, every module's name, are no values.</summary>
+    /// <summary>A typer over the bindings in <paramref name="scopes"/>.</summary>
     public ExpressionTyper(Scopes<Binding> scopes, RecordSet records, TypeResolver types, OperatorResolver operators,
-        IntegerType integer, IReadOnlySet<string> modules)
+        IntegerType integer)
     {
         Scopes = scopes;
         _records = records;
-        _modules = modules;
         _types = types;
         _operators = operators;
         Int = integer;
@@ -97,26 +95,40 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
 
     public CkType VisitParen(ParenExpression paren) => Types.Note(paren, paren.Inner.Accept(this));
 
-    /// <summary>
-    /// `a::T` is a coercion when `a` is a value, and a path when `a` names a module or a type, which a program does
-    /// not write yet. A name bound in scope is a value, whatever else it names.
-    /// </summary>
-    public CkType VisitDoubleColon(DoubleColonExpression doubleColon)
+    public CkType VisitCoercion(CoercionExpression coercion)
     {
-        if (doubleColon.Target is not { } written || IsPath(doubleColon.Left))
-        {
-            throw new DiagnosticException(doubleColon.File, doubleColon.Span,
-                $"`{doubleColon.File.Slice(doubleColon.Span)}` is a path, which a program does not write yet; `::` after a value converts it",
-                "Convert a value, as in `(n)::i8`.");
-        }
-
-        var target = _types.Resolve(written);
-        Slots.Coerce(doubleColon.Left, target);
-        return Types.Note(doubleColon, target);
+        var target = _types.Resolve(coercion.Target);
+        Slots.Coerce(coercion.Value, target);
+        return Types.Note(coercion, target);
     }
 
-    public CkType VisitCall(CallExpression call) =>
+    /// <summary>A path whose last name is a type was meant as a coercion, as in `x::u8`.</summary>
+    public CkType VisitPath(PathExpression path)
+    {
+        var text = path.File.Slice(path.Span);
+        if (path.Segments is [.., var owner, { Arguments: null } last] && _types.Declares(last.Name.Text))
+        {
+            throw new DiagnosticException(path.File, path.Span,
+                $"`{text}` is a path, and `{last.Name.Text}` is a type; a coercion is `{path.File.Slice(TextSpan.Cover(path.Span, owner.Span))}::<{last.Name.Text}>`",
+                "`a::b` is always a path, and `::<T>` always a coercion.");
+        }
+
+        throw new DiagnosticException(path.File, path.Span, $"`{text}` is a path, which is not delivered in programs yet", UndeliveredHelp);
+    }
+
+    /// <summary>`Floor::iadd::&lt;i8&gt;(a, b)` converts a path; the type arguments belong on its last name.</summary>
+    public CkType VisitCall(CallExpression call)
+    {
+        if (call.Callee is CoercionExpression { Value: PathExpression path } coercion)
+        {
+            var named = $"{call.File.Slice(path.Span)}<{call.File.Slice(coercion.Target.Span)}>";
+            throw new DiagnosticException(call.File, coercion.Span,
+                $"`{call.File.Slice(coercion.Span)}` converts a path; type arguments sit on the name, as in `{named}(…)`",
+                "`::<T>` is always a coercion, and a path's type arguments follow the name they belong to.");
+        }
+
         throw new DiagnosticException(call.File, call.Span, "a call is not delivered in programs yet", UndeliveredHelp);
+    }
 
     public CkType VisitIf(IfExpression conditional) =>
         throw new DiagnosticException(conditional.File, conditional.IfWord.Span, "`if` is not delivered in programs yet", UndeliveredHelp);
@@ -130,10 +142,6 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
         return found is not null ? Types.Note(field, found.Type) : throw new DiagnosticException(field.File, field.Name.Span,
             $"{type} has no field `{field.Name.Text}`", "Read a field the record declares.");
     }
-
-    private bool IsPath(Expression left) =>
-        left is NameExpression { Name.Text: var name } && !Scopes.TryLookup(name, out _)
-        && (_modules.Contains(name) || _types.Declares(name));
 
     public CkType VisitIndex(IndexExpression index)
     {
