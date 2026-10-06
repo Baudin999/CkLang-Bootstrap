@@ -86,21 +86,57 @@ public static class Verbs
         return 0;
     }
 
-    /// <summary>Builds and runs the program, then reports on stderr. Exits with the program's status, or 1 when the build fails.</summary>
+    /// <summary>
+    /// Builds and runs the program, then reports on stderr. Exits with the program's status, or 1 when the build fails.
+    /// A `.cktest` file is unpacked to a scratch directory first, and the scratch directory is deleted after.
+    /// </summary>
     private static int Run(Options options)
+    {
+        if (!CkTest.Is(options.Paths[0]))
+        {
+            var (status, report) = Run(options, options.Paths[0], options.Stdlib);
+            Console.Error.WriteLine(report);
+            return status;
+        }
+
+        var clock = Stopwatch.StartNew();
+        var scratch = CkTest.Scratch();
+        try
+        {
+            var (project, stdlib) = CkTest.Unpack(options.Paths[0], scratch, options.Stdlib);
+            var setup = clock.Elapsed;
+            var (status, report) = Run(options, project, stdlib);
+            clock.Restart();
+            Directory.Delete(scratch, recursive: true);
+            Console.Error.WriteLine(RunReport.Framed(report, setup, clock.Elapsed));
+            return status;
+        }
+        finally
+        {
+            if (Directory.Exists(scratch))
+            {
+                Directory.Delete(scratch, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>The program's status, or 1 when the build fails, and the report line.</summary>
+    private static (int Status, string Report) Run(Options options, string directory, string stdlib)
     {
         var clock = Stopwatch.StartNew();
         var built = TimeSpan.Zero;
-        return Failures.Guard(options,
-            () => WithBinary(options.Paths[0], options.Stdlib, binary =>
+        var report = string.Empty;
+        var status = Failures.Guard(options,
+            () => WithBinary(directory, stdlib, binary =>
             {
                 built = clock.Elapsed;
                 clock.Restart();
-                var status = Toolchain.Execute(binary);
-                Console.Error.WriteLine(RunReport.Ran(built, clock.Elapsed, status));
-                return status;
+                var ran = Toolchain.Execute(binary);
+                report = RunReport.Ran(built, clock.Elapsed, ran);
+                return ran;
             }),
-            () => Console.Error.WriteLine(built == TimeSpan.Zero ? RunReport.BuildFailed(clock.Elapsed) : RunReport.NotStarted(built)));
+            () => report = built == TimeSpan.Zero ? RunReport.BuildFailed(clock.Elapsed) : RunReport.NotStarted(built));
+        return (status, report);
     }
 
     /// <summary>

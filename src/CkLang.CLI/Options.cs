@@ -10,6 +10,8 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
           ckc build <dir>          compile and link a native binary, written to -o or the project's name
           ckc run <dir>            build and run; then on stderr: build time, run time, exit status, errors.
                                    Exits with the program's status, or 1 when the build fails
+          ckc run <file.cktest>    split the test's pages into a scratch directory .ckc-run-*, run them as
+                                   above, then delete it; the report adds setup and teardown time
           ckc memory <dir> [name]  the layout of every record, local, function region and the image,
                                    or of the records, locals and functions named
           ckc flow <dir>           how every call lowers, substituted, inlined or wrapped, and why,
