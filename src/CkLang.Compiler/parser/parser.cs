@@ -123,7 +123,7 @@ public sealed class SourceParser
     private WithMutStatement ParseWithMut(Expression target) =>
         target is NameExpression name
             ? new WithMutStatement(_file, name, Take(), ExpectWord(Mut), ParseExpression(), Expect(Semicolon))
-            : throw new DiagnosticException(target, "`with mut` writes into a name",
+            : throw new DiagnosticException(target.File, target.Span, "`with mut` writes into a name",
                 "Write `name with mut value;`, where name is a `let mut` binding.");
 
     private Expression ParseExpression() => ParseBinary(0);

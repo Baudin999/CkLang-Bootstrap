@@ -34,7 +34,7 @@ public sealed class TypeChecker : IStatementVisitor
         var binding = Binding.Find(_scopes, write.Target);
         if (!binding.Mutable)
         {
-            throw new DiagnosticException(write.Target,
+            throw new DiagnosticException(write.Target.File, write.Target.Span,
                 $"`{write.Target.Name.Text}` is not declared `mut`, so `with mut` cannot write it",
                 $"Declare it as `let mut {write.Target.Name.Text}: {binding.Type} = ...;`.");
         }
@@ -53,7 +53,8 @@ public sealed class TypeChecker : IStatementVisitor
 
         if (loop.Body.Tail is not null)
         {
-            throw new DiagnosticException(loop.Body.Tail, "a loop body has no value, so it cannot end with an expression",
+            throw new DiagnosticException(loop.Body.Tail.File, loop.Body.Tail.Span,
+                "a loop body has no value, so it cannot end with an expression",
                 "Write the expression as a statement, or move it after the loop.");
         }
 
@@ -78,7 +79,7 @@ public sealed class TypeChecker : IStatementVisitor
     private void CheckFn(FnDecl fn)
     {
         var returns = Resolve(fn.ReturnType);
-        var tail = fn.Body.Tail ?? throw new DiagnosticException(fn.Body,
+        var tail = fn.Body.Tail ?? throw new DiagnosticException(fn.Body.File, fn.Body.Span,
             $"`{fn.Name.Text}` returns {returns}, but its body ends without a value",
             "End the body with an expression of the return type, without a `;`.");
         _scopes.Push();
@@ -107,7 +108,8 @@ public sealed class TypeChecker : IStatementVisitor
             return CkType.ListOf(Resolve(type.Argument.Type));
         }
 
-        throw new DiagnosticException(type, $"the type `{type.File.Slice(type.Span)}` is not known here",
+        throw new DiagnosticException(type.File, type.Span,
+            $"the type `{type.File.Slice(type.Span)}` is not known here",
             "This compiler knows Int, Bool, String and List<T> so far.");
     }
 }

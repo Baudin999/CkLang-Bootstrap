@@ -29,10 +29,12 @@ public sealed class ExpressionLowering : IExpressionVisitor<IrSlot>
     public IrSlot VisitInteger(IntegerExpression literal) => _builder.Constant(IntegerLiterals.Read(literal.Literal));
 
     public IrSlot VisitString(StringExpression literal) =>
-        throw new DiagnosticException(literal, "a String value does not lower to native code yet", LowersSoFar);
+        throw new DiagnosticException(literal.File, literal.Span,
+            "a String value does not lower to native code yet", LowersSoFar);
 
     public IrSlot VisitList(ListExpression list) =>
-        throw new DiagnosticException(list, "a List value does not lower to native code yet", LowersSoFar);
+        throw new DiagnosticException(list.File, list.Span,
+            "a List value does not lower to native code yet", LowersSoFar);
 
     public IrSlot VisitBinary(BinaryExpression binary)
     {

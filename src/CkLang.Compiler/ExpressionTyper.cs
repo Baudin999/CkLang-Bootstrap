@@ -24,7 +24,8 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
         var actual = expression.Accept(this);
         if (actual != expected)
         {
-            throw new DiagnosticException(expression, $"this is {actual}, but {expected} is expected here",
+            throw new DiagnosticException(expression.File, expression.Span,
+                $"this is {actual}, but {expected} is expected here",
                 "Write a value of the expected type.");
         }
     }
@@ -34,13 +35,14 @@ public sealed class ExpressionTyper : IExpressionVisitor<CkType>
     public CkType VisitInteger(IntegerExpression literal) =>
         IntegerLiterals.TryRead(literal.Literal, out _)
             ? CkType.Int
-            : throw new DiagnosticException(literal, $"`{literal.Literal.Text}` does not fit in an Int",
+            : throw new DiagnosticException(literal.File, literal.Span,
+                $"`{literal.Literal.Text}` does not fit in an Int",
                 "An Int holds values from -9223372036854775808 to 9223372036854775807.");
 
     public CkType VisitString(StringExpression literal) => CkType.String;
 
     public CkType VisitList(ListExpression list) =>
-        throw new DiagnosticException(list, "a list literal needs a declared list type",
+        throw new DiagnosticException(list.File, list.Span, "a list literal needs a declared list type",
             "Bind it with a type, as in `const deps: List<String> = [];`.");
 
     public CkType VisitBinary(BinaryExpression binary)

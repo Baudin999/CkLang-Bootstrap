@@ -1,5 +1,3 @@
-using CkLang.Compiler.Parser.Ast;
-
 namespace CkLang.Compiler;
 
 /// <summary>Stops a phase at its first error. Every phase catches it at its own boundary and hands back the diagnostic.</summary>
@@ -11,9 +9,9 @@ public sealed class DiagnosticException : Exception
         Diagnostic = new Diagnostic(file, span, code, message, help);
     }
 
-    /// <summary>An error with no code, pointing at a whole node.</summary>
-    public DiagnosticException(Node node, string message, string help)
-        : this(node.File, node.Span, null, message, help)
+    /// <summary>An error with no code. A caller holding a node passes the node's file and span.</summary>
+    public DiagnosticException(SourceText file, TextSpan span, string message, string help)
+        : this(file, span, null, message, help)
     {
     }
 

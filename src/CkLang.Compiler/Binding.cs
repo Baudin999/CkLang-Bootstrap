@@ -9,6 +9,6 @@ public sealed record Binding(CkType Type, bool Mutable)
     public static Binding Find(Scopes<Binding> scopes, NameExpression name) =>
         scopes.TryLookup(name.Name.Text, out var binding)
             ? binding
-            : throw new DiagnosticException(name, $"`{name.Name.Text}` is not bound here",
+            : throw new DiagnosticException(name.File, name.Span, $"`{name.Name.Text}` is not bound here",
                 "Bind it with `let` before this use.");
 }
