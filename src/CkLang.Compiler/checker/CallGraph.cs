@@ -5,10 +5,13 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// The static call graph: every call the checker read, in source order, found by the function it lies in and by the
-/// function it reaches. A function has one static region, so a call cycle would overwrite the region of a call still
-/// running: every cycle, direct or mutual, is refused, at the call that closes it.
+/// function it reaches. A function passed by its name to a parameter of type `Fn`, as in `count(isEven, xs)`, makes
+/// each call to that parameter, `keep(n)`, a site of its own that calls it; the call is one site per function it
+/// reaches. A function has one static region, so a call cycle would overwrite the region of a call still running:
+/// every cycle, direct or mutual, is refused, at the call that closes it. <paramref name="names"/> holds the
+/// declaration every name refers to.
 /// </summary>
-public sealed class CallGraph
+public sealed class CallGraph(NodeTable<NameExpression, Node> names)
 {
     private const string Arrow = " -> ";
 
@@ -16,6 +19,8 @@ public sealed class CallGraph
     private readonly Dictionary<FnDecl, List<CallSite>> _from = [];
     private readonly Dictionary<FnDecl, List<CallSite>> _to = [];
     private readonly NodeTable<CallExpression, CallSite> _byCall = new();
+    private readonly List<(FnDecl Caller, CallExpression Call, Parameter Applied)> _applications = [];
+    private readonly Dictionary<(CallExpression Call, FnDecl Callee), CallSite> _byApplication = [];
 
     /// <summary>Every call, in the order the checker read it, an argument's call before its own.</summary>
     public IReadOnlyList<CallSite> Sites => _sites;
@@ -32,21 +37,92 @@ public sealed class CallGraph
 
     public CallSite Site(CallExpression call) => _byCall.Of(call);
 
+    /// <summary>The site of `keep(n)`, a call to a parameter of type `Fn`, that calls <paramref name="callee"/>, passed to it.</summary>
+    public CallSite Site(CallExpression call, FnDecl callee) => _byApplication[(call, callee)];
+
     public void Add(CallExpression call, ResolvedCall resolved)
     {
         var callee = resolved.Function;
         var caller = Caller ?? throw new DiagnosticException(call.File, call.Span,
             $"a constant cannot call `{callee.Name.Text}`; only a function body calls yet",
             "Write the constant's value with literals and operators.", code: ErrorCodes.ConstantCall);
-        if (!Live)
+        if (Live)
         {
-            return;
+            Add(_byCall.Note(call, new CallSite(caller, call, callee, resolved.Through, resolved.Arguments)));
+        }
+    }
+
+    /// <summary>`keep(n)`, a call to <paramref name="applied"/>, a parameter of type `Fn` of the function read now.</summary>
+    public void Apply(CallExpression call, Parameter applied)
+    {
+        if (Live)
+        {
+            _applications.Add((Caller!, call, applied));
+        }
+    }
+
+    /// <summary>Each function the body of <paramref name="caller"/> passes by its name, with the argument that names it.</summary>
+    public IEnumerable<(Expression Argument, FnDecl Function)> Passed(FnDecl caller) =>
+        From(caller).SelectMany(site => site.Arguments).Where(argument => Named(argument) is FnDecl)
+            .Select(argument => (argument, (FnDecl)Named(argument)!));
+
+    /// <summary>
+    /// Adds a site for each function a call to a parameter of type `Fn` reaches, after every body was read: each one
+    /// passed to the parameter by its name, or passed on through a parameter of type `Fn` of the caller, as `any`
+    /// passes `keep` on to `count`.
+    /// </summary>
+    public void Reach()
+    {
+        var taken = Taken();
+        foreach (var (caller, call, applied) in _applications)
+        {
+            foreach (var callee in taken.GetValueOrDefault(applied, []))
+            {
+                IReadOnlyList<Expression> arguments = [.. call.Arguments.Select(argument => argument.Value)];
+                Add(_byApplication[(call, callee)] = new CallSite(caller, call, callee, null, arguments, applied));
+            }
+        }
+    }
+
+    /// <summary>Each function every parameter of type `Fn` takes, gathered over every site until no site adds one.</summary>
+    private Dictionary<Parameter, HashSet<FnDecl>> Taken()
+    {
+        var taken = new Dictionary<Parameter, HashSet<FnDecl>>();
+        var grew = true;
+        while (grew)
+        {
+            grew = false;
+            foreach (var (parameter, argument) in _sites.SelectMany(site => site.Callee.Signature.Parameters.Parameters.Zip(site.Arguments)))
+            {
+                var passed = Passes(argument, taken);
+                var functions = taken.TryGetValue(parameter, out var known) ? known : taken[parameter] = [];
+                var before = functions.Count;
+                functions.UnionWith(passed);
+                grew |= functions.Count > before;
+            }
         }
 
-        var site = _byCall.Note(call, new CallSite(caller, call, callee, resolved.Through, resolved.Arguments));
+        return taken;
+    }
+
+    /// <summary>The functions <paramref name="argument"/> passes: the one it names, or each one the parameter it names takes.</summary>
+    private List<FnDecl> Passes(Expression argument, Dictionary<Parameter, HashSet<FnDecl>> taken)
+    {
+        var named = Named(argument);
+        return named is FnDecl function ? [function]
+            : named is Parameter parameter && taken.TryGetValue(parameter, out var functions) ? [.. functions]
+            : [];
+    }
+
+    /// <summary>The declaration <paramref name="argument"/> names, when it is a name, or null.</summary>
+    private Node? Named(Expression argument) =>
+        ExpectedLiterals.Unwrap(argument) is NameExpression name && names.Has(name) ? names.Of(name) : null;
+
+    private void Add(CallSite site)
+    {
         _sites.Add(site);
-        Of(_from, caller).Add(site);
-        Of(_to, callee).Add(site);
+        Of(_from, site.Caller).Add(site);
+        Of(_to, site.Callee).Add(site);
     }
 
     /// <summary>Walks the calls from every caller in source order and refuses the first cycle it meets.</summary>

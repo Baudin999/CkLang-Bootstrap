@@ -19,7 +19,7 @@ public static class ProgramLowering
     public static string Symbol(string module, string function) => $"ck_{module}_{function}";
 
     public static Specializations Specialize(IEnumerable<SourceFile> files, FnDecl entry, CheckedProgram program,
-        NodeTable<CallExpression, CallDecision> flow, Layouts layouts)
+        IReadOnlyDictionary<CallSite, CallDecision> flow, Layouts layouts)
     {
         var modules = files
             .SelectMany(file => file.Items.OfType<FnDecl>().Select(fn => (fn, Module: file.Module.Name.Text)))

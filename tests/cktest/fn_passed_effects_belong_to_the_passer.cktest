@@ -1,0 +1,48 @@
+# page: /project.ck
+mod Project
+
+const name: String = "fn_passed_effects_belong_to_the_passer";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn count(keep: Fn(Int) -> Bool, xs: List<Int, 4>) -> Int {
+   let mut n: Int = 0;
+   for x in xs {
+      if keep(x) {
+         n with mut n + 1;
+      }
+   }
+   n
+}
+
+fn isHigh(n: Int) -> Bool effect Meter = n > Meter::reading(1)
+
+fn tally(xs: List<Int, 4>) -> Int effect Meter = count(isHigh, xs)
+
+fn main() -> Int {
+   let xs: List<Int, 4> = [1, 5, 3, 7];
+   tally(xs)
+}
+
+# page: /Gauge.ck
+mod Gauge provides Meter
+
+fn reading(base: Int) -> Int = base + 2
+
+# page: /Meter.ck
+mod Meter
+
+effect Meter {
+  fn reading(base: Int) -> Int
+}
+
+# expected:
+// A function passed by its name runs for whoever passed it: `tally` names
+// `isHigh`, so its row names `Meter`, the effect `isHigh` uses. `count` calls
+// `keep` and names none, and `main` calls `tally` and needs no row, since rows
+// are direct. 5 and 7 are above 3.
+check clean
+flow count 6:10 keep -> isHigh  substituted: leaf
+runs: 2

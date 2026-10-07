@@ -11,7 +11,7 @@ namespace CkLang.Compiler.Driver;
 /// A project that type-checked, with what the checker found, how each call lowers, and the layout of every type it
 /// stores.
 /// </summary>
-public sealed record CheckedProject(Project Project, CheckedProgram Program, NodeTable<CallExpression, CallDecision> Flow,
+public sealed record CheckedProject(Project Project, CheckedProgram Program, IReadOnlyDictionary<CallSite, CallDecision> Flow,
     Layouts Layouts)
 {
     /// <summary>The entry lowered, and every specialization the wrapped calls it reaches enter, once per load.</summary>
@@ -30,5 +30,5 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, Nod
     /// The lines `ckc flow` prints: one per call site, how it lowers and why. Flow decides that a call wraps; a wrapped
     /// call names the specializations lowering made it enter, which only exist once its binding's places do.
     /// </summary>
-    public IReadOnlyList<string> Calls() => [.. Program.Calls.Sites.Select(site => Flow.Of(site.Call).Line(Lowered.Entered(site.Call)))];
+    public IReadOnlyList<string> Calls() => [.. Program.Calls.Sites.Select(site => Flow[site].Line(Lowered.Entered(site)))];
 }

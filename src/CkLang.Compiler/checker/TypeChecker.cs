@@ -91,7 +91,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         var locals = new List<CheckedLocal>();
         var reached = new NodeTable<BinaryExpression, ResolvedOperator>();
         var names = new NodeTable<NameExpression, Node>();
-        var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new(), new CallGraph(),
+        var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new(), new CallGraph(names),
             new KnownValues(reached, new(), names), new(), new(), new(), new(), integer, truth);
         FunctionDeclarations.Signatures(items.OfType<FnDecl>()
             .Concat(items.OfType<EffectDecl>().SelectMany(effect => effect.Operations))
@@ -104,6 +104,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
             checker.CheckFile(file);
         }
 
+        program.Calls.Reach();
         program.Calls.RequireAcyclic();
         return program;
     }
@@ -161,7 +162,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         CheckStatements(body.Statements);
         Expect(tail, returns);
         _scopes.Pop();
-        EffectRows.Require(fn, _program.Calls.From(fn), _effects);
+        EffectRows.Require(fn, _program.Calls.From(fn), _program.Calls.Passed(fn), _effects);
         _program.Calls.Caller = null;
     }
 
@@ -241,8 +242,8 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     }
 
     /// <summary>
-    /// A name reads the local it refers to; a function is a value only when it is called, and `_` binds a value no
-    /// code reads.
+    /// A name reads the local it refers to; a function is a value only when it is called or passed to a parameter of
+    /// type `Fn`, and `_` binds a value no code reads.
     /// </summary>
     public CkType VisitName(NameExpression name)
     {
@@ -250,7 +251,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         if (declaration is FnDecl)
         {
             throw new DiagnosticException(name.File, name.Span,
-                $"`{name.Name.Text}` is a function, which is a value only when it is called",
+                $"`{name.Name.Text}` is a function, which is a value only when it is called or passed to a parameter of type `Fn(…) -> …`",
                 $"Call it, as in `{name.Name.Text}(…)`.");
         }
 
@@ -476,6 +477,13 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     private CkType? Fitted(Expression expression, CkType expected, bool written)
     {
         var literal = ExpectedLiterals.Unwrap(expression);
+        if (expected is FnType fn && literal is IfExpression or MatchExpression)
+        {
+            throw new DiagnosticException(literal.File, literal.Span,
+                $"a parameter of type `{fn}` takes one lambda or one function, chosen where it is written, and this chooses at run time",
+                "Pass one lambda that chooses inside, as in `n => if c { isEven(n) } else { isOdd(n) }`.");
+        }
+
         Func<Expression, CkType> value = branch => Fitted(branch, expected, written) ?? branch.Accept(this);
         var fitted = literal is IfExpression conditional ? Conditional(conditional, value)
             : literal is MatchExpression match ? Matched(match, value)
@@ -495,13 +503,19 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
 
     /// <summary>
     /// Whether <paramref name="literal"/> takes its type from <paramref name="expected"/>: a variant named bare into its
-    /// data type, a lambda into a parameter of type `Fn`, or a literal into a list.
+    /// data type, a lambda or a function by its name into a parameter of type `Fn`, or a literal into a list.
     /// </summary>
     private bool Fits(Expression literal, CkType expected, bool written)
     {
         if (expected is FnType fn && literal is LambdaExpression lambda)
         {
             Lambda(lambda, fn);
+            return true;
+        }
+
+        if (expected is FnType contract && literal is NameExpression name && _scopes.Bound(name) is FnDecl function)
+        {
+            Pass(name, function, contract);
             return true;
         }
 
@@ -701,6 +715,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         }
 
         _program.Applied.Note(call, parameter);
+        _program.Calls.Apply(call, parameter);
         return _program.Types.Note(call, fn.Result);
     }
 
@@ -728,6 +743,26 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         Expect(Tail(lambda.Body, LambdaWithoutValue), fn.Result);
         Close(was);
         _scopes.Unfence();
+    }
+
+    /// <summary>
+    /// A function passed by its <paramref name="name"/> to a parameter of type <paramref name="fn"/>: each of its
+    /// parameter types and its result are exactly fn's, since a size is part of a type. No pointer exists: a call to
+    /// the parameter calls the function, which the call graph notes once every function is read.
+    /// </summary>
+    private void Pass(NameExpression name, FnDecl function, FnType fn)
+    {
+        var signature = new FnType([.. function.Signature.Parameters.Parameters.Select(_program.Stored.Of)],
+            _program.Results.Of(function));
+        if (signature != fn)
+        {
+            throw new DiagnosticException(name.File, name.Span,
+                $"`{name.Name.Text}` is `{signature}`, but it is passed as `{fn}`",
+                "Pass a function whose parameter and result types are exactly those of the `Fn`, or a lambda that converts.",
+                code: ErrorCodes.Mismatch);
+        }
+
+        _program.Names.Note(name, function);
     }
 
     /// <summary>

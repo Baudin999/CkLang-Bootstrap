@@ -12,27 +12,27 @@ namespace CkLang.Compiler.Lowering;
 /// adds its number, as in `sum.2`. It keeps which specializations each wrapped call entered.
 /// </summary>
 public sealed class Specializations(IReadOnlyDictionary<FnDecl, string> modules, CheckedProgram program,
-    NodeTable<CallExpression, CallDecision> flow, Layouts layouts)
+    IReadOnlyDictionary<CallSite, CallDecision> flow, Layouts layouts)
 {
     private const string Numbered = ".";
 
     private readonly List<(FnDecl Function, string Key)> _order = [];
     private readonly Dictionary<(FnDecl Function, string Key), IrFunction> _lowered = [];
-    private readonly Dictionary<CallExpression, List<string>> _entered = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<CallSite, List<string>> _entered = new(ReferenceEqualityComparer.Instance);
 
     public IReadOnlyList<IrFunction> Functions => [.. _order.Select(key => _lowered[key])];
 
     /// <summary>
-    /// The names of the specializations <paramref name="call"/> entered, in the order lowering met them: more than one
+    /// The names of the specializations <paramref name="site"/> entered, in the order lowering met them: more than one
     /// when the call lies in a function lowered more than once, and none when it does not wrap.
     /// </summary>
-    public IReadOnlyList<string> Entered(CallExpression call) => _entered.TryGetValue(call, out var names) ? names : [];
+    public IReadOnlyList<string> Entered(CallSite site) => _entered.TryGetValue(site, out var names) ? names : [];
 
-    /// <summary>The specialization of <paramref name="callee"/> that <paramref name="call"/> enters under <paramref name="binding"/>.</summary>
-    public IrFunction Enter(CallExpression call, FnDecl callee, CallBinding binding)
+    /// <summary>The specialization of the callee of <paramref name="site"/> that it enters under <paramref name="binding"/>.</summary>
+    public IrFunction Enter(CallSite site, CallBinding binding)
     {
-        var function = Of(callee, binding);
-        var names = _entered.TryGetValue(call, out var entered) ? entered : _entered[call] = [];
+        var function = Of(site.Callee, binding);
+        var names = _entered.TryGetValue(site, out var entered) ? entered : _entered[site] = [];
         if (!names.Contains(function.Region.Function))
         {
             names.Add(function.Region.Function);

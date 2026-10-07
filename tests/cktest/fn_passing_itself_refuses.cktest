@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "fn_passing_itself_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn count(keep: Fn(Int) -> Bool, xs: List<Int, 4>) -> Int {
+   let mut n: Int = 0;
+   for x in xs {
+      if keep(x) {
+         n with mut n + 1;
+      }
+   }
+   n
+}
+
+fn isBig(n: Int) -> Bool {
+   let xs: List<Int, 4> = [n];
+   count(isBig, xs) > 0
+}
+
+fn main() -> Int = if isBig(3) { 1 } else { 0 }
+
+# expected:
+// `count` calls `isBig`, which `isBig` passes it: a cycle, which the call graph
+// refuses like any other.
+check this call closes the cycle
+
+# trap
+E0901: 6, 10

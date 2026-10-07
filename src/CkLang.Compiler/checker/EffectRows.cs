@@ -7,12 +7,17 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// Holds a function's effect row to exactly the effects its own body uses: the effect of each operation it calls.
 /// Rows are direct, so calling a function whose row names an effect does not put that effect in the caller's row;
-/// transitive rows would stack through every part of the application. A missing effect is refused at the call that
-/// uses it, and an effect the row names but the body never uses at its name.
+/// transitive rows would stack through every part of the application. A function passed by its name, as in
+/// `count(isEven, xs)`, runs for whoever passed it, so the passer's row names each effect the passed function's row
+/// names, and the function it is passed to names none of them. A missing effect is refused at the call or the name
+/// that uses it, and an effect the row names but the body never uses at its name.
 /// </summary>
 public static class EffectRows
 {
-    public static void Require(FnDecl fn, IReadOnlyList<CallSite> sites, Effects effects)
+    private const string CallUses = "this call uses";
+
+    public static void Require(FnDecl fn, IReadOnlyList<CallSite> sites, IEnumerable<(Expression Argument, FnDecl Function)> passed,
+        Effects effects)
     {
         var row = Names(fn);
         if (row.FirstOrDefault(named => !effects.Declares(named.Text)) is { } unknown)
@@ -26,8 +31,17 @@ public static class EffectRows
         {
             if (site.Through is { Effect: { } effect })
             {
-                Require(fn, row, effect, site.Call);
+                Require(fn, row, effect, site.Call, CallUses);
                 incurred.Add(effect);
+            }
+        }
+
+        foreach (var (argument, function) in passed)
+        {
+            foreach (var effect in Names(function))
+            {
+                Require(fn, row, effect.Text, argument, $"`{function.Name.Text}`, passed here, uses");
+                incurred.Add(effect.Text);
             }
         }
 
@@ -38,12 +52,13 @@ public static class EffectRows
         }
     }
 
-    private static void Require(FnDecl fn, IReadOnlyList<Token> row, string effect, CallExpression call)
+    /// <summary>Refuses <paramref name="at"/>, which <paramref name="uses"/> <paramref name="effect"/>, unless the row of <paramref name="fn"/> names it.</summary>
+    private static void Require(FnDecl fn, IReadOnlyList<Token> row, string effect, Expression at, string uses)
     {
         if (row.All(named => named.Text != effect))
         {
-            throw new DiagnosticException(call.File, call.Span,
-                $"this call uses the effect `{effect}`, which the row of `{fn.Name.Text}` does not name",
+            throw new DiagnosticException(at.File, at.Span,
+                $"{uses} the effect `{effect}`, which the row of `{fn.Name.Text}` does not name",
                 $"Name it in the row: `fn {fn.Name.Text}(…) -> … effect {effect}`.", code: ErrorCodes.MissingEffect);
         }
     }

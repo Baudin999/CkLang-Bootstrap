@@ -1,0 +1,50 @@
+# page: /project.ck
+mod Project
+
+const name: String = "fn_passed_by_name_counts_a_list";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn count(keep: Fn(Int) -> Bool, xs: List<Int, 8>) -> Int {
+   let mut n: Int = 0;
+   for x in xs {
+      if keep(x) {
+         n with mut n + 1;
+      }
+   }
+   n
+}
+
+fn any(keep: Fn(Int) -> Bool, xs: List<Int, 8>) -> Bool = count(keep, xs) > 0
+
+fn isEven(n: Int) -> Bool = n % 2 == 0
+
+fn isBig(n: Int) -> Bool {
+   let limit: Int = 4;
+   n > limit
+}
+
+fn main() -> Int {
+   let xs: List<Int, 8> = [1, 5, 3, 7, 2, 6];
+   let even: Int = count(isEven, xs);
+   let has: Bool = any(isBig, xs);
+   if has { even * 10 + count(isBig, xs) } else { 0 }
+}
+
+# expected:
+// A function passed by its name to a parameter of type `Fn(Int) -> Bool` is
+// resolved like a lambda: nothing exists at run time, and `keep(x)` in `count`
+// calls the function passed, which substitutes, inlines or wraps by the usual
+// rules. Each function passed keys a specialization of its own, which `main`
+// and `any` share for `isBig`. 2 even values, 3 above 4.
+check clean
+flow main 24:20 count  wrapped as fn count: called from 3 sites, keep takes fn isEven
+flow main 25:20 any  substituted: leaf, keep takes fn isBig
+flow main 26:25 count  wrapped as fn count.2: called from 3 sites, keep takes fn isBig
+flow any 13:59 count  wrapped as fn count.2: called from 3 sites, keep takes keep
+flow count 6:10 keep -> isEven  substituted: leaf
+flow count 6:10 keep -> isBig  inlined: single call site
+memory fn count.2  size 104  align 8   n Int @0, x Int @8, isBig#1.n Int @16, isBig#1.limit Int @24
+runs: 23

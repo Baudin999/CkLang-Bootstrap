@@ -1,5 +1,6 @@
 using System.Globalization;
 using CkLang.Compiler.Checker;
+using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Flow;
@@ -10,7 +11,8 @@ namespace CkLang.Compiler.Flow;
 /// it reads is known; a callee with one call site in the program inlines; anything else wraps, into a specialization
 /// named after its callee, which every call site with the same binding shares. Bounded recursion is the seam for a
 /// fourth rule. A lambda passed to a parameter of type `Fn` binds like a record: by the place it was written, so a
-/// wrapped callee takes one specialization per lambda.
+/// wrapped callee takes one specialization per lambda. A function passed by its name binds by the function, and each
+/// call to the parameter is a site of that function, decided by the same rules.
 /// </summary>
 public static class CallFlow
 {
@@ -18,16 +20,8 @@ public static class CallFlow
     private const string SingleSiteReason = "single call site";
     private static readonly IReadOnlySet<Parameter> NoSlots = new HashSet<Parameter>();
 
-    public static NodeTable<CallExpression, CallDecision> Plan(CheckedProgram program)
-    {
-        var plan = new NodeTable<CallExpression, CallDecision>();
-        foreach (var site in program.Calls.Sites)
-        {
-            plan.Note(site.Call, Decide(site, program));
-        }
-
-        return plan;
-    }
+    public static IReadOnlyDictionary<CallSite, CallDecision> Plan(CheckedProgram program) =>
+        program.Calls.Sites.ToDictionary<CallSite, CallSite, CallDecision>(site => site, site => Decide(site, program), ReferenceEqualityComparer.Instance);
 
     /// <summary>The expression of a function whose body is that one expression and no statement; else null.</summary>
     public static Expression? Leaf(FnDecl function) =>
@@ -41,17 +35,24 @@ public static class CallFlow
     }
 
     /// <summary>
-    /// What each parameter of type `Fn` takes at <paramref name="site"/>, as `, keep takes the lambda at 5:20` or
-    /// `, keep takes k`: wherever the callee calls it, the lambda's body lowers.
+    /// What each parameter of type `Fn` takes at <paramref name="site"/>, as `, keep takes the lambda at 5:20`,
+    /// `, keep takes fn isEven` or `, keep takes k`: wherever the callee calls it, the lambda's body lowers, or the
+    /// function is called.
     /// </summary>
     private static string Lambdas(CallSite site, CheckedProgram program) =>
         string.Concat(site.Callee.Signature.Parameters.Parameters.Zip(site.Arguments)
             .Where(pair => program.Stored.Of(pair.First) is FnType)
-            .Select(pair => $", {pair.First.Name.Text} takes {Taken(pair.Second)}"));
+            .Select(pair => $", {pair.First.Name.Text} takes {Taken(pair.Second, program)}"));
 
-    private static string Taken(Expression argument)
+    private static string Taken(Expression argument, CheckedProgram program)
     {
-        if (ExpectedLiterals.Unwrap(argument) is not LambdaExpression lambda)
+        var bare = ExpectedLiterals.Unwrap(argument);
+        if (bare is NameExpression name && program.Names.Of(name) is FnDecl function)
+        {
+            return $"{Syntax.Fn} {function.Name.Text}";
+        }
+
+        if (bare is not LambdaExpression lambda)
         {
             return argument.File.Slice(argument.Span);
         }

@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "fn_passed_must_fit_its_contract_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn count(keep: Fn(Int) -> Bool, xs: List<Int, 4>) -> Int {
+   let mut n: Int = 0;
+   for x in xs {
+      if keep(x) {
+         n with mut n + 1;
+      }
+   }
+   n
+}
+
+fn isSmall(n: i8) -> Bool = n < (4)::<i8>
+
+fn main() -> Int {
+   let xs: List<Int, 4> = [1, 5];
+   count(isSmall, xs)
+}
+
+# expected:
+// A function passed as `Fn(Int) -> Bool` is exactly `(Int) -> Bool`: a size
+// is part of a type, so nothing converts.
+check `isSmall` is `Fn(i8) -> Bool`, but it is passed as `Fn(Int) -> Bool`
+
+# trap
+E0702: 17, 10
