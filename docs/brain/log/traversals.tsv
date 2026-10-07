@@ -388,3 +388,4 @@ date	from	rel	to
 2026-10-07	project:lossy-is-named	refines	conversions-not-inference
 2026-10-07	project:lossy-is-named	refines	losing-information
 2026-10-07	project:convert-between-domains	part-of	lossy-is-named
+2026-10-07	project:ckc-flow-filter-not-folded	questions	ckc-known-branch-four-ways
