@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_generic_unknown_parameter_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Bad<T> {
+  | A<U>
+  | B
+}
+
+fn main() -> Int = 0
+
+# trap
+E0301: 4, 7
+
+# expected:
+// A generic data declaration is checked where it is declared, though nothing
+// instantiates it: a variant lists only its data type's type parameters.
+check `Bad` declares no type parameter `U`

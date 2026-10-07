@@ -117,23 +117,12 @@ public sealed class TypeResolver
     }
 
     /// <summary>
-    /// This resolver for the fields of <paramref name="variant"/> of <paramref name="data"/>: they name the type
-    /// parameters the variant lists, each a parameter of its data type, and no other.
+    /// This resolver for the fields of <paramref name="variant"/>: they name the type parameters it lists, which its
+    /// declaration checked are its data type's.
     /// </summary>
-    public TypeResolver For(DataDecl data, RecordDecl variant)
-    {
-        var bound = new Dictionary<string, CkType>(StringComparer.Ordinal);
-        foreach (var parameter in variant.Generics?.Parameters ?? [])
-        {
-            var name = parameter.Name;
-            bound[name.Text] = _bound.GetValueOrDefault(name.Text) ?? throw new DiagnosticException(parameter.File, name.Span,
-                $"`{data.Name.Text}` declares no type parameter `{name.Text}`",
-                "A variant uses the type parameters its data type declares, as in `data Option<T> { | Some<T> | None }`.",
-                code: ErrorCodes.UnknownType);
-        }
-
-        return Bound(bound);
-    }
+    public TypeResolver For(RecordDecl variant) =>
+        Bound((variant.Generics?.Parameters ?? []).ToDictionary(parameter => parameter.Name.Text,
+            parameter => _bound[parameter.Name.Text], StringComparer.Ordinal));
 
     private TypeResolver Bound(IReadOnlyDictionary<string, CkType> bound) =>
         new(_declared, _generic, _stdlib, bound, _expanding, _instances, _instancing);

@@ -328,7 +328,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
 
         if (_records.Builds(call))
         {
-            return Built(call, _records.Check(call, _records.Inferring(call)?.Accept(this)));
+            return Built(call, _records.Check(call, Inferred(call)));
         }
 
         var callee = Callee(call);
@@ -341,7 +341,10 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     public CkType VisitIf(IfExpression conditional) =>
         _program.Types.Note(conditional, Conditional(conditional, value => value.Accept(this)));
 
-    public CkType VisitRecord(RecordExpression record) => Built(record, _records.Check(record));
+    public CkType VisitRecord(RecordExpression record) => Built(record, _records.Check(record, Inferred(record)));
+
+    /// <summary>The type arguments a variant's path leaves out, each the type of the value that gives it, typed by itself.</summary>
+    private List<CkType> Inferred(Expression literal) => [.. _records.Inferring(literal).Select(value => value.Accept(this))];
 
     public CkType VisitField(FieldExpression field)
     {

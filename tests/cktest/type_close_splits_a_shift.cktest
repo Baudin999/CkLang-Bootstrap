@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "type_close_splits_a_shift";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let grid: List<List<Int, 2>, 3> = [[1, 2], [3, 4]];
+   let o: Option<Option<Int>> = Option<Option<Int>>::Some(Some(5));
+   let n: Int = 64 >> 2;
+   let small: Bool = 1 < n >> 1;
+   grid[1][0] + n
+}
+
+# expected:
+// The `>` that closes a type's arguments splits a `>>`: `List<List<Int, 2>, 3>`
+// and `Option<Option<Int>>` close two lists at once. A `>>` that closes no
+// type, as in `n >> 2` and `1 < n >> 1`, is the shift.
+check clean
+memory Option<Option<Int>>  size 24
+runs: 19

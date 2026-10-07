@@ -16,7 +16,7 @@ public sealed class TypeParser(TokenCursor cursor)
 
     /// <summary>`&lt;A, 8&gt;`: type arguments, each a type or an integer size.</summary>
     public TypeArguments ParseArguments() =>
-        new(cursor.File, cursor.Expect(Less), cursor.Separated(() => ParseArgument()), cursor.Expect(Greater));
+        new(cursor.File, cursor.Expect(Less), cursor.Separated(() => ParseArgument()), cursor.ExpectClosing());
 
     /// <summary>`A, B&lt;C&gt;`: one type or more, each with the comma after it.</summary>
     public IReadOnlyList<TypeArgument> ParseTypeList() =>

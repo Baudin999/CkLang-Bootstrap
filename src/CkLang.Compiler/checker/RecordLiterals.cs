@@ -11,20 +11,23 @@ namespace CkLang.Compiler.Checker;
 /// data type is expected; without braces it writes no field. A variant of a generic data type is reached through an
 /// instantiation, `Option&lt;Int&gt;::None`, and one written `Some&lt;T&gt;` is also built by a call that fills its one field,
 /// `Option&lt;Int&gt;::Some(5)`, or `Some(5)` where its data type is expected. `Option::Some(5)` takes T from the type
-/// of its argument, typed by itself. A variant takes the type of its data type, and the checker notes which variant it
+/// of its argument, typed by itself, and `ManyOption::Some { a: x, b: y, c: 3 }` each type parameter from the field
+/// it types bare. A variant takes the type of its data type, and the checker notes which variant it
 /// builds. Each answers the record or variant built, whose fields <see cref="Writes"/> lists for the checker to fit.
 /// </summary>
 public sealed class RecordLiterals(CheckedProgram program, TypeResolver resolver, Scopes scopes)
 {
     private const string UndeliveredHelp = "This compiler checks a path in a stdlib unit's operator and impl bodies alone so far.";
 
-    public (CheckedRecord Built, CkType Type) Check(RecordExpression literal)
+    /// <summary>
+    /// `Person { … }`, or a variant by its path, as `ManyOption&lt;u8, Bool&gt;::Some { … }`, or `ManyOption::Some { … }`
+    /// once <paramref name="inferred"/> gave its type arguments.
+    /// </summary>
+    public (CheckedRecord Built, CkType Type) Check(RecordExpression literal, IReadOnlyList<CkType> inferred)
     {
         if (Bare(literal) is not { } name)
         {
-            return Variant(literal, Path(literal.Name, literal, owner => new DiagnosticException(literal.File,
-                owner.Span, $"no data type named `{owner.Text}` is declared", "Declare it with `data`, or check the name.",
-                code: ErrorCodes.UnknownType)));
+            return Variant(literal, Path(literal.Name, literal, Undeclared(literal), inferred));
         }
 
         var declared = program.Records.Named(name.Text)
@@ -36,7 +39,7 @@ public sealed class RecordLiterals(CheckedProgram program, TypeResolver resolver
 
     /// <summary>`Color::Red`, a variant named by its path; a path read as a value names nothing else yet.</summary>
     public (CheckedRecord Built, CkType Type) Check(PathExpression path) => Variant(path, Path(path.Segments, path, _ => new DiagnosticException(
-        path.File, path.Span, $"`{path.File.Slice(path.Span)}` is a path, which is not delivered in programs yet", UndeliveredHelp)));
+        path.File, path.Span, $"`{path.File.Slice(path.Span)}` is a path, which is not delivered in programs yet", UndeliveredHelp), []));
 
     /// <summary>Whether <paramref name="call"/> builds a variant by its path, as `Option&lt;Int&gt;::Some(5)` does.</summary>
     public bool Builds(CallExpression call) =>
@@ -44,24 +47,33 @@ public sealed class RecordLiterals(CheckedProgram program, TypeResolver resolver
         && (program.Records.NamedData(owner.Name.Text) is not null || Generic(owner) is not null);
 
     /// <summary>
-    /// The one argument whose type, typed by itself, gives the type argument of `Option::Some(5)`, or null when the
-    /// call writes its type arguments.
+    /// The values that give the type arguments of a generic data type its path names without them, one per type
+    /// parameter, each to be typed by itself: the argument of `Option::Some(9)`, or in
+    /// `ManyOption::Some { a: x, b: y, c: 3 }` the field each type parameter types bare. Empty when the path writes
+    /// its type arguments or names no generic data type. A type parameter no written field gives is refused.
     /// </summary>
-    public Expression? Inferring(CallExpression call)
+    public IReadOnlyList<Expression> Inferring(Expression literal)
     {
-        if (!Infers(call))
+        if (Owner(literal) is not [{ Arguments: null } owner, var member] || Generic(owner) is not { } generic)
         {
-            return null;
+            return [];
         }
 
-        return call.Arguments is [var only] ? only.Value : throw ArgumentCount(call);
+        var gives = RecordDeclarations.Parameters(Declared(generic, owner, member)).ToList();
+        var written = Written(literal);
+        return [.. generic.Generics!.Parameters.Select(parameter => gives
+            .Where(given => given.Parameter == parameter.Name.Text)
+            .Select(given => written.FirstOrDefault(value => value.Field == given.Field).Value)
+            .FirstOrDefault(value => value is not null) ?? throw CannotInfer(owner, member))];
     }
 
     /// <summary>`Option&lt;Int&gt;::Some(5)`, or `Option::Some(5)` once <paramref name="inferred"/> gave its type argument.</summary>
-    public (CheckedRecord Built, CkType Type) Check(CallExpression call, CkType? inferred) =>
-        Variant(call, Path(((PathExpression)call.Callee).Segments, call, owner => new DiagnosticException(call.File,
-            owner.Span, $"no data type named `{owner.Text}` is declared", "Declare it with `data`, or check the name.",
-            code: ErrorCodes.UnknownType), inferred));
+    public (CheckedRecord Built, CkType Type) Check(CallExpression call, IReadOnlyList<CkType> inferred) =>
+        Variant(call, Path(((PathExpression)call.Callee).Segments, call, Undeclared(call), inferred));
+
+    private static Func<Token, DiagnosticException> Undeclared(Node at) => owner => new DiagnosticException(at.File,
+        owner.Span, $"no data type named `{owner.Text}` is declared", "Declare it with `data`, or check the name.",
+        code: ErrorCodes.UnknownType);
 
     /// <summary>
     /// The variant of <paramref name="expected"/> that <paramref name="literal"/> builds by its bare name, as `Red` or
@@ -98,9 +110,19 @@ public sealed class RecordLiterals(CheckedProgram program, TypeResolver resolver
         : literal is RecordExpression record ? PathSegment.Bare(record.Name)
         : literal is CallExpression { Callee: NameExpression callee } ? callee.Name : null;
 
-    /// <summary>Whether <paramref name="call"/> names a generic data type without its type arguments.</summary>
-    private bool Infers(CallExpression call) =>
-        call.Callee is PathExpression { Segments: [{ Arguments: null } owner, _] } && Generic(owner) is not null;
+    /// <summary>The path a variant literal or call names its variant by, or null for a bare name.</summary>
+    private static IReadOnlyList<PathSegment>? Owner(Expression literal) =>
+        literal is RecordExpression { Name.Count: > 1 } record ? record.Name
+        : literal is CallExpression { Callee: PathExpression path } ? path.Segments : null;
+
+    /// <summary>
+    /// Every field a literal writes, by name, with its value: a record literal's, or the field `value` that a call
+    /// such as `Some(5)` fills with its one argument.
+    /// </summary>
+    private static IReadOnlyList<(string Field, Expression Value)> Written(Expression literal) =>
+        literal is CallExpression call
+            ? call.Arguments is [var only] ? [(RecordDeclarations.ValueField, only.Value)] : throw ArgumentCount(call)
+            : [.. ((RecordExpression)literal).Fields.Select(init => (init.Name.Text, init.Value))];
 
     /// <summary>The generic data type the first name of a path names, as `Option`, or null.</summary>
     private DataDecl? Generic(PathSegment owner) => resolver.Generic(owner.Name.Text);
@@ -115,7 +137,7 @@ public sealed class RecordLiterals(CheckedProgram program, TypeResolver resolver
     /// <paramref name="inferred"/>, or is refused.
     /// </summary>
     private (CheckedData Data, CheckedRecord Variant) Path(IReadOnlyList<PathSegment> path, Node at,
-        Func<Token, DiagnosticException> undeclared, CkType? inferred = null)
+        Func<Token, DiagnosticException> undeclared, IReadOnlyList<CkType> inferred)
     {
         if (path is not [var owner, { Arguments: null } member])
         {
@@ -139,7 +161,7 @@ public sealed class RecordLiterals(CheckedProgram program, TypeResolver resolver
     /// The instantiation the first name of a path writes, `Option&lt;Int&gt;`, or the one a generic data type takes from
     /// the type its argument gave, as in `Option::Some(5)`; null for a name with neither, which names a data type alone.
     /// </summary>
-    private CheckedData? Instance(PathSegment owner, PathSegment member, CkType? inferred)
+    private CheckedData? Instance(PathSegment owner, PathSegment member, IReadOnlyList<CkType> inferred)
     {
         if (owner.Arguments is not null)
         {
@@ -154,30 +176,37 @@ public sealed class RecordLiterals(CheckedProgram program, TypeResolver resolver
             return null;
         }
 
-        var variant = generic.Variants.FirstOrDefault(variant => variant.Name.Text == member.Name.Text)
-            ?? throw new DiagnosticException(member.File, member.Name.Span,
-                $"the data type `{owner.Name.Text}` has no variant `{member.Name.Text}`", "Name a variant the data type declares.",
-                code: ErrorCodes.UnknownType);
-        return inferred is not null && generic.Generics!.Parameters.Count == 1 && variant is { FieldList: null, Generics.Parameters: [_] }
-            ? program.Records.Find(resolver.Instance(generic, [inferred]))
-            : throw new DiagnosticException(owner.File, owner.Span,
-                $"nothing gives the type arguments of `{owner.Name.Text}` here, so `{owner.Name.Text}::{member.Name.Text}` has no type",
-                $"Write them, as in `{owner.Name.Text}<Int>::{member.Name.Text}`, or name the variant bare where its type is known, as in `let o: {owner.Name.Text}<Int> = {member.Name.Text};`.",
-                code: ErrorCodes.CannotInfer);
+        Declared(generic, owner, member);
+        return inferred.Count > 0 ? program.Records.Find(resolver.Instance(generic, inferred)) : throw CannotInfer(owner, member);
     }
+
+    /// <summary>The variant <paramref name="member"/> of the generic data type <paramref name="generic"/> declares.</summary>
+    private static RecordDecl Declared(DataDecl generic, PathSegment owner, PathSegment member) =>
+        generic.Variants.FirstOrDefault(variant => variant.Name.Text == member.Name.Text)
+        ?? throw new DiagnosticException(member.File, member.Name.Span,
+            $"the data type `{owner.Name.Text}` has no variant `{member.Name.Text}`", "Name a variant the data type declares.",
+            code: ErrorCodes.UnknownType);
+
+    private static DiagnosticException CannotInfer(PathSegment owner, PathSegment member) =>
+        new(owner.File, owner.Span,
+            $"nothing gives the type arguments of `{owner.Name.Text}` here, so `{owner.Name.Text}::{member.Name.Text}` has no type",
+            $"Write them, as in `{owner.Name.Text}<Int>::{member.Name.Text}`, or name the variant bare where its type is known, as in `let o: {owner.Name.Text}<Int> = {member.Name.Text};`.",
+            code: ErrorCodes.CannotInfer);
 
     /// <summary>
     /// Every field <paramref name="literal"/> writes, each value with the type of its field of <paramref name="declared"/>,
-    /// in the order written; a literal without braces writes none. A field it does not declare or writes twice is
-    /// refused when the walk reaches it, and a field left unwritten at the end of the walk.
+    /// in the order written; a literal without braces writes none, and a value that gave a type argument is typed
+    /// already. A field it does not declare or writes twice is refused when the walk reaches it, and a field left
+    /// unwritten at the end of the walk.
     /// </summary>
-    public IEnumerable<(Expression Value, CkType Type)> Writes(Expression literal, CheckedRecord declared) =>
-        literal is CallExpression call ? Fills(call, declared) : Fields(literal, declared);
+    public IEnumerable<(Expression Value, CkType Type)> Writes(Expression literal, CheckedRecord declared)
+    {
+        var typed = Inferring(literal);
+        return (literal is CallExpression call ? Fills(call, declared) : Fields(literal, declared))
+            .Where(write => !typed.Contains(write.Value));
+    }
 
-    /// <summary>
-    /// The one value a call fills a variant written `Some&lt;T&gt;` with, its field `value`; none when that value gave
-    /// the variant its type argument, since it is typed already.
-    /// </summary>
+    /// <summary>The one value a call fills a variant written `Some&lt;T&gt;` with, its field `value`.</summary>
     private IEnumerable<(Expression Value, CkType Type)> Fills(CallExpression call, CheckedRecord declared)
     {
         if (declared.Declaration is not { FieldList: null, Generics.Parameters: [_] })
@@ -192,7 +221,7 @@ public sealed class RecordLiterals(CheckedProgram program, TypeResolver resolver
             throw ArgumentCount(call);
         }
 
-        return Infers(call) ? [] : [(call.Arguments[0].Value, declared.Fields[0].Type)];
+        return [(call.Arguments[0].Value, declared.Fields[0].Type)];
     }
 
     private static DiagnosticException ArgumentCount(CallExpression call) =>

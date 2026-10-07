@@ -85,7 +85,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     }
 
     private CoercionExpression ParseCoercion(Expression value) =>
-        new(File, value, cursor.Take(), types.ParseType(), cursor.Expect(Greater));
+        new(File, value, cursor.Take(), types.ParseType(), cursor.ExpectClosing());
 
     /// <summary>`trait`, the witness an operator's body calls its trait's method on, as in `trait.add(a, b)`.</summary>
     private NameExpression ParseWitness() => new(File, cursor.Take());
@@ -134,7 +134,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     /// Comparisons never chain, so `a &lt; b &gt; c` can be nothing else; any other `&lt;` is a comparison.
     /// </summary>
     private TypeArguments? ParseSegmentArguments() =>
-        cursor.Current.Is(Less) && ArgumentsEnd(0) is { } end && ContinuesPath(cursor.Peek(end)) ? types.ParseArguments() : null;
+        cursor.Current.Is(Less) && ArgumentsEnd(0) is { } end && ContinuesPath(cursor.PeekClosing(end)) ? types.ParseArguments() : null;
 
     /// <summary>Whether a path goes on after this token: a `::` and its next name, a coercion, or a call's `(`.</summary>
     private static bool ContinuesPath(Token next) => next.Is(PathSeparator) || next.Is(CoercionOpen) || next.Is(OpenParen);
@@ -143,7 +143,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     /// One past the `&gt;` of the type arguments the `&lt;` <paramref name="open"/> tokens ahead opens, or null when
     /// the tokens there are no `&lt;A, 8&gt;`. It only peeks.
     /// </summary>
-    private int? ArgumentsEnd(int open) => TokenCursor.SeparatedEnd(cursor.Peek, open + 1, at => ArgumentEnd(at), Greater);
+    private int? ArgumentsEnd(int open) => TokenCursor.SeparatedEnd(cursor.PeekClosing, open + 1, at => ArgumentEnd(at), Greater);
 
     /// <summary>
     /// One past the type argument <paramref name="at"/> tokens ahead, an integer size or a name with arguments of its
@@ -151,7 +151,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     /// </summary>
     private int? ArgumentEnd(int at)
     {
-        var argument = cursor.Peek(at);
+        var argument = cursor.PeekClosing(at);
         if (argument.Kind == TokenKind.Integer)
         {
             return at + 1;
@@ -162,7 +162,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             return null;
         }
 
-        return cursor.Peek(at + 1).Is(Less) ? ArgumentsEnd(at + 1) : at + 1;
+        return cursor.PeekClosing(at + 1).Is(Less) ? ArgumentsEnd(at + 1) : at + 1;
     }
 
     private ParenExpression ParseParen() => new(File, cursor.Take(), Parse(), cursor.Expect(CloseParen));

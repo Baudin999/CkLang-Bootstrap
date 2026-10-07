@@ -23,5 +23,16 @@ public sealed class Token(TokenKind kind, string leadingTrivia, int leadingStart
 
     public bool Is(string text) => Kind != TokenKind.String && Text == text;
 
+    /// <summary>
+    /// The token read as its first <paramref name="length"/> characters, which keep its leading trivia, and the
+    /// glyph that follows them, as a type's closing `&gt;` reads a `&gt;&gt;`.
+    /// </summary>
+    public (Token First, Token After) Split(int length)
+    {
+        var at = Span.Start + length;
+        return (new(Kind, LeadingTrivia, FullSpan.Start, Text[..length], new(Span.Start, at)),
+            new(Kind, string.Empty, at, Text[length..], new(at, Span.End)));
+    }
+
     public override string ToString() => LeadingTrivia + Text;
 }

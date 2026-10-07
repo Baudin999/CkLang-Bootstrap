@@ -12,7 +12,7 @@ data ManyOption<T, U> {
   | None
 }
 
-record Slot { o: Option<Int>, s: Option<String<5> > }
+record Slot { o: Option<Int>, s: Option<String<5>> }
 
 fn main() -> Int {
    let m: ManyOption<u8, Bool> = None;

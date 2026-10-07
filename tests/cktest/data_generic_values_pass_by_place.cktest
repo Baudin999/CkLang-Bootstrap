@@ -32,7 +32,7 @@ fn main() -> Int {
    let c: Option<Int> = None;
    let d: Option<Int> = Some(7);
    let e: Option<Int> = Option::Some(9);
-   let f: Option<String<5> > = Some("hi");
+   let f: Option<String<5>> = Some("hi");
    let g: ManyOption<u8, Bool> = ManyOption<u8, Bool>::Some { a: 1::<u8>, b: 1 == 1, c: 3 };
    let h: ManyOption<u8, Bool> = None;
    let xs: List<Option<Int>, 3> = [Some(1), None, Option<Int>::Some { value: 3 }];

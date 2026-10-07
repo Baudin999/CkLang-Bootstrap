@@ -18,7 +18,7 @@ public sealed class RecordDeclarations(IReadOnlyList<RecordDecl> records, IReadO
     private const string FieldKind = "field";
 
     /// <summary>The one field of a variant written `Some&lt;T&gt;`, the record `Some&lt;T&gt; { value: T }`.</summary>
-    private const string ValueField = "value";
+    public const string ValueField = "value";
 
     private readonly IReadOnlyList<(RecordDecl Declaration, RecordType Type)> _records =
         [.. records.Select(record => (record, new RecordType(record.Name.Text)))];
@@ -38,6 +38,11 @@ public sealed class RecordDeclarations(IReadOnlyList<RecordDecl> records, IReadO
         var declared = _records.Select(record => ((Item)record.Declaration, record.Declaration.Name, (CkType?)record.Type))
             .Concat(_data.Select(union => ((Item)union.Declaration, union.Declaration.Name, (CkType?)union.Type)))
             .Concat(_generic.Select(union => ((Item)union, union.Name, (CkType?)null)));
+        foreach (var union in data)
+        {
+            RequireParameters(union);
+        }
+
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (declaration, name, type) in declared)
         {
@@ -55,6 +60,40 @@ public sealed class RecordDeclarations(IReadOnlyList<RecordDecl> records, IReadO
         }
 
         return names;
+    }
+
+    /// <summary>
+    /// Each variant of <paramref name="union"/> lists only type parameters its data type declares, checked where it
+    /// is declared, before any instantiation.
+    /// </summary>
+    private static void RequireParameters(DataDecl union)
+    {
+        var declared = (union.Generics?.Parameters ?? []).Select(parameter => parameter.Name.Text).ToHashSet(StringComparer.Ordinal);
+        var unknown = union.Variants.SelectMany(variant => variant.Generics?.Parameters ?? [])
+            .FirstOrDefault(parameter => !declared.Contains(parameter.Name.Text));
+        if (unknown is not null)
+        {
+            throw new DiagnosticException(unknown.File, unknown.Name.Span,
+                $"`{union.Name.Text}` declares no type parameter `{unknown.Name.Text}`",
+                "A variant uses the type parameters its data type declares, as in `data Option<T> { | Some<T> | None }`.",
+                code: ErrorCodes.UnknownType);
+        }
+    }
+
+    /// <summary>
+    /// The fields of <paramref name="variant"/> whose type is one of its type parameters, written bare, each with that
+    /// parameter: `a: T` in `Some&lt;T, U&gt; { a: T, b: U, c: Int }`, and `value` of a variant written `Some&lt;T&gt;`.
+    /// </summary>
+    public static IEnumerable<(string Field, string Parameter)> Parameters(RecordDecl variant)
+    {
+        var listed = (variant.Generics?.Parameters ?? []).Select(parameter => parameter.Name.Text).ToHashSet(StringComparer.Ordinal);
+        if (variant is { FieldList: null, Generics.Parameters: [var only] })
+        {
+            return [(ValueField, only.Name.Text)];
+        }
+
+        return variant.Fields.Where(field => field.Type is { Arguments: null } type && listed.Contains(type.Name.Text))
+            .Select(field => (field.Name.Text, field.Type!.Name.Text));
     }
 
     /// <summary>The generic data types, by name, each made per instantiation.</summary>
@@ -75,7 +114,7 @@ public sealed class RecordDeclarations(IReadOnlyList<RecordDecl> records, IReadO
     public static CheckedData Resolve(DataDecl declaration, DataType type, TypeResolver resolver)
     {
         var union = new CheckedData(type, declaration, [.. declaration.Variants.Select(variant =>
-            Resolve(variant, new RecordType(Syntax.Path(type.Name, variant.Name.Text)), resolver.For(declaration, variant)))]);
+            Resolve(variant, new RecordType(Syntax.Path(type.Name, variant.Name.Text)), resolver.For(variant)))]);
         foreach (var variant in union.Variants)
         {
             var name = variant.Declaration.Name;

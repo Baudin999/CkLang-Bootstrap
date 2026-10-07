@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_generic_brace_infers";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data ManyOption<T, U> {
+  | Some<T, U> { a: T, b: U, c: Int }
+  | None
+}
+
+fn main() -> Int {
+   let x: u8 = (7)::<u8>;
+   let m: ManyOption<u8, Bool> = ManyOption::Some { a: x, b: 1 == 1, c: 3 };
+   let o: Option<Int> = Option::Some { value: 4 };
+   0
+}
+
+# expected:
+// A variant built in braces through a generic data type's path without type
+// arguments takes each one from the field that type parameter types bare, the
+// field's value typed by itself: T from `a`, U from `b`. `c` is an Int already.
+check clean
+memory main.m: ManyOption<u8, Bool>  size 24
+runs: 0

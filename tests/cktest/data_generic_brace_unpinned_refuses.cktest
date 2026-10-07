@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_generic_brace_unpinned_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Holder<T> {
+  | Box<T> { n: Int }
+}
+
+fn main() -> Int {
+   let h: Holder<Int> = Holder::Box { n: 1 };
+   0
+}
+
+# trap
+E0706: 8, 25
+
+# expected:
+// No field of `Box` is typed T bare, so nothing written gives T.
+check nothing gives the type arguments of `Holder` here, so `Holder::Box` has no type

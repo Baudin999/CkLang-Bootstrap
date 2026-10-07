@@ -6,22 +6,46 @@ using static CkLang.Compiler.Lexer.Syntax;
 namespace CkLang.Compiler.Parser;
 
 /// <summary>The parser's position in one file's tokens: it looks, takes, and names what it expected but did not find.</summary>
-public sealed class TokenCursor(SourceText file, IReadOnlyList<Token> tokens)
+public sealed class TokenCursor(SourceText file, IReadOnlyList<Token> lexed)
 {
     private const string PlacementHelp = "The parser stops at the first token it cannot place.";
+
+    private readonly List<Token> _tokens = [.. lexed];
 
     private int _at;
 
     public SourceText File { get; } = file;
 
-    public Token Current => tokens[_at];
+    public Token Current => _tokens[_at];
 
     /// <summary>The token <paramref name="ahead"/> places after the current one, or the end of file.</summary>
-    public Token Peek(int ahead) => tokens[Math.Min(_at + ahead, tokens.Count - 1)];
+    public Token Peek(int ahead) => _tokens[Math.Min(_at + ahead, _tokens.Count - 1)];
+
+    /// <summary>
+    /// The token <paramref name="ahead"/> places after the current one, each glyph that starts with `&gt;` read as
+    /// that `&gt;` and the glyph after it, the way <see cref="ExpectClosing"/> reads them. It only peeks.
+    /// </summary>
+    public Token PeekClosing(int ahead) => _tokens.Skip(_at).SelectMany(Closings).ElementAtOrDefault(ahead) ?? _tokens[^1];
+
+    /// <summary>
+    /// The `&gt;` that closes a type's arguments. A glyph that starts with it, as `&gt;&gt;` in `Option&lt;String&lt;5&gt;&gt;`,
+    /// gives its first `&gt;` and leaves the rest as the current token.
+    /// </summary>
+    public Token ExpectClosing()
+    {
+        if (!Closes(Current))
+        {
+            return Expect(Greater);
+        }
+
+        var (first, rest) = Current.Split(Greater.Length);
+        _tokens[_at] = rest;
+        return first;
+    }
 
     public static bool IsName(Token token) => token.Kind == TokenKind.Identifier && !Keywords.Contains(token.Text);
 
-    public Token Take() => tokens[_at++];
+    public Token Take() => _tokens[_at++];
 
     public Token? TakeIf(string glyph) => Current.Kind == TokenKind.Punctuation && Current.Text == glyph ? Take() : null;
 
@@ -68,6 +92,22 @@ public sealed class TokenCursor(SourceText file, IReadOnlyList<Token> tokens)
         }
 
         return end is { } last && peek(last).Is(close) ? last + 1 : null;
+    }
+
+    /// <summary>Whether a type's closing `&gt;` splits this token: a longer glyph that starts with `&gt;`.</summary>
+    private static bool Closes(Token token) =>
+        token.Kind == TokenKind.Punctuation && token.Text.Length > Greater.Length && token.Text.StartsWith(Greater, StringComparison.Ordinal);
+
+    /// <summary>The token as a type's arguments read it: a glyph that starts with `&gt;` is that `&gt;` and what follows.</summary>
+    private static IEnumerable<Token> Closings(Token token)
+    {
+        if (!Closes(token))
+        {
+            return [token];
+        }
+
+        var (first, rest) = token.Split(Greater.Length);
+        return [first, .. Closings(rest)];
     }
 
     public DiagnosticException Unexpected(string expected) =>
