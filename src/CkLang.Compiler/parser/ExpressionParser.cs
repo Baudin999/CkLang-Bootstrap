@@ -6,13 +6,12 @@ using static CkLang.Compiler.Lexer.Syntax;
 namespace CkLang.Compiler.Parser;
 
 /// <summary>
-/// The one reader of expressions, by precedence climbing over the operator table. Postfix tails, `.field`, `[index]`,
-/// `(arguments)` and the coercion `::&lt;T&gt;`, bind tighter than any infix operator. `a::b` is always a path. A block, which `if` reads, comes from
-/// <paramref name="block"/>, the reader of statements, and a comprehension's `for` clause from <paramref name="clause"/>,
-/// which reads a `for` loop's too.
+/// The one reader of expressions, and of the blocks of statements an `if`, a comprehension, a loop and a function body
+/// hold, one recursive descent. Expressions read by precedence climbing over the operator table. Postfix tails,
+/// `.field`, `[index]`, `(arguments)` and the coercion `::&lt;T&gt;`, bind tighter than any infix operator. `a::b` is
+/// always a path. A `for` clause heads a `for` loop and a comprehension alike.
 /// </summary>
-public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, OperatorTable operators, Func<Block> block,
-    Func<ForClause> clause)
+public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, OperatorTable operators)
 {
     /// <summary>`{` and then `field:` after a name or a path is a record literal; anything else is not.</summary>
     private const int FieldColonAhead = 2;
@@ -92,13 +91,13 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     private NameExpression ParseWitness() => new(File, cursor.Take());
 
     /// <summary>`if c { … }`, then no `else`, or `else` and a block, or a block without braces of the next `if`.</summary>
-    public IfExpression ParseIf()
+    private IfExpression ParseIf()
     {
         var ifWord = cursor.Take();
         var condition = Parse();
-        var then = block();
+        var then = ParseBlock();
         var elseWord = cursor.Current.Is(Else) ? cursor.Take() : null;
-        var otherwise = elseWord is null ? null : cursor.Current.Is(If) ? new Block(File, null, [], ParseIf(), null) : block();
+        var otherwise = elseWord is null ? null : cursor.Current.Is(If) ? new Block(File, null, [], ParseIf(), null) : ParseBlock();
         return new IfExpression(File, ifWord, condition, then, elseWord, otherwise);
     }
 
@@ -191,15 +190,112 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             return new ListExpression(File, open, ParseElements(CloseBracket), cursor.Expect(CloseBracket));
         }
 
-        var head = clause();
+        var head = ParseFor();
         var ifWord = cursor.Current.Is(If) ? cursor.Take() : null;
         var filter = ifWord is null ? new TrueExpression(File) : Parse();
         var yields = cursor.Expect(Yields);
-        var body = cursor.Current.Is(OpenBrace) ? block() : new Block(File, null, [], Parse(), null);
+        var body = cursor.Current.Is(OpenBrace) ? ParseBlock() : new Block(File, null, [], Parse(), null);
         return new ComprehensionExpression(File, open, head, ifWord, filter, yields, body, cursor.Expect(CloseBracket));
     }
 
     /// <summary>The elements of a list literal or the arguments of a call, none or more before <paramref name="close"/>.</summary>
     private List<ListElement> ParseElements(string close) =>
         cursor.Separated(() => new ListElement(File, Parse(), cursor.TakeIf(Comma)), close);
+
+    /// <summary>A block: its statements, then the expression that ends it, if one does.</summary>
+    public Block ParseBlock()
+    {
+        var open = cursor.Expect(OpenBrace);
+        var statements = new List<Statement>();
+        Expression? tail = null;
+        while (!cursor.Current.Is(CloseBrace) && tail is null)
+        {
+            if (cursor.Current.Is(Let))
+            {
+                statements.Add(ParseLet());
+            }
+            else if (cursor.Current.Is(While))
+            {
+                statements.Add(ParseWhile());
+            }
+            else if (cursor.Current.Is(For))
+            {
+                statements.Add(new ForStatement(File, ParseFor(), ParseBlock()));
+            }
+            else if (cursor.Current.Is(If))
+            {
+                tail = ParseIf(statements);
+            }
+            else
+            {
+                var expression = Parse();
+                if (cursor.Current.Is(With))
+                {
+                    statements.Add(new WithMutStatement(File, expression, cursor.Take(), cursor.ExpectWord(Mut),
+                        Parse(), cursor.Expect(Semicolon)));
+                }
+                else
+                {
+                    tail = expression;
+                }
+            }
+        }
+
+        return new Block(File, open, statements, tail, cursor.Expect(CloseBrace));
+    }
+
+    /// <summary>
+    /// An `if` that opens a statement. Before the block's `}` it is the block's tail; anywhere else it is a statement,
+    /// added to <paramref name="statements"/>, and no tail.
+    /// </summary>
+    private IfExpression? ParseIf(List<Statement> statements)
+    {
+        var conditional = ParseIf();
+        if (cursor.Current.Is(CloseBrace))
+        {
+            return conditional;
+        }
+
+        statements.Add(new IfStatement(File, conditional));
+        return null;
+    }
+
+    private LetStatement ParseLet()
+    {
+        var let = cursor.Take();
+        var mut = cursor.Current.Is(Mut) ? cursor.Take() : null;
+        return new LetStatement(File, let, mut, cursor.ExpectName(Expectations.BindingName), cursor.Expect(Colon),
+            types.ParseType(), cursor.Expect(EqualsSign), Parse(), cursor.Expect(Semicolon));
+    }
+
+    /// <summary>`for n in l` or `for (n, i) in l`, the head of a `for` loop and of a comprehension.</summary>
+    private ForClause ParseFor()
+    {
+        var forWord = cursor.Take();
+        var open = cursor.TakeIf(OpenParen);
+        var value = new LoopVariable(File, cursor.ExpectName(Expectations.BindingName));
+        var comma = open is null ? null : cursor.Expect(Comma);
+        var index = comma is null ? null : new LoopVariable(File, cursor.ExpectName(Expectations.BindingName));
+        var close = open is null ? null : cursor.Expect(CloseParen);
+        return new ForClause(File, forWord, open, value, comma, index, close, cursor.ExpectWord(In), Parse());
+    }
+
+    private WhileStatement ParseWhile()
+    {
+        var keyword = cursor.Take();
+        if (!cursor.Current.Is(Less))
+        {
+            throw new DiagnosticException(File, keyword.Span,
+                "a `while` loop must declare its iteration bound: `while<N>` — there is no unbounded loop; indefinite work is a scheduled actor",
+                "Write the most iterations this loop may take, as in `while<16> n < 10 { ... }`.",
+                code: ErrorCodes.UnboundedWhile);
+        }
+
+        var open = cursor.Take();
+        var bound = cursor.Current.Kind == TokenKind.Integer
+            ? cursor.Take()
+            : throw cursor.Unexpected(Expectations.IntegerBound);
+        return new WhileStatement(File, keyword, open, bound, cursor.Expect(Greater), Parse(),
+            ParseBlock());
+    }
 }

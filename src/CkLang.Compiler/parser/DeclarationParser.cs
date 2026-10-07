@@ -15,15 +15,13 @@ public sealed class DeclarationParser
     private readonly TokenCursor _cursor;
     private readonly TypeParser _types;
     private readonly ExpressionParser _expressions;
-    private readonly Func<Block> _block;
     private readonly IReadOnlyDictionary<string, Func<Item>> _items;
 
-    public DeclarationParser(TokenCursor cursor, TypeParser types, ExpressionParser expressions, Func<Block> block)
+    public DeclarationParser(TokenCursor cursor, TypeParser types, ExpressionParser expressions)
     {
         _cursor = cursor;
         _types = types;
         _expressions = expressions;
-        _block = block;
         _items = new Dictionary<string, Func<Item>>(StringComparer.Ordinal)
         {
             [Fn] = ParseFn,
@@ -67,7 +65,7 @@ public sealed class DeclarationParser
             return new FnBody(File, null, equalsSign, _expressions.Parse());
         }
 
-        return _cursor.Current.Is(OpenBrace) ? new FnBody(File, _block(), null, null) : null;
+        return _cursor.Current.Is(OpenBrace) ? new FnBody(File, _expressions.ParseBlock(), null, null) : null;
     }
 
     private List<FnDecl> ParseMethods()
