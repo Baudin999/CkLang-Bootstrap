@@ -8,8 +8,9 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public sealed record DataType(string Declared, IReadOnlyList<CkType> Arguments) : CkType
 {
-    /// <summary>How an instantiation prints, `Option&lt;Int&gt;` or `ManyOption&lt;u8, Bool&gt;`.</summary>
-    public const string ArgumentSeparator = ", ";
+    private const string ArgumentsOpen = "<";
+    private const string ArgumentSeparator = ", ";
+    private const string ArgumentsClose = ">";
 
     public DataType(string declared)
         : this(declared, [])
@@ -17,7 +18,11 @@ public sealed record DataType(string Declared, IReadOnlyList<CkType> Arguments) 
     }
 
     /// <summary>The name as written: the declaration's, followed by the arguments of an instantiation.</summary>
-    public string Name => Arguments.Count == 0 ? Declared : $"{Declared}<{string.Join(ArgumentSeparator, Arguments)}>";
+    public string Name => Arguments.Count == 0 ? Declared : Applied(Declared, Arguments.Select(argument => argument.ToString()));
+
+    /// <summary>How a data type at arguments prints, `Option&lt;Int&gt;` or `ManyOption&lt;u8, Bool&gt;`.</summary>
+    public static string Applied(string declared, IEnumerable<string> arguments) =>
+        $"{declared}{ArgumentsOpen}{string.Join(ArgumentSeparator, arguments)}{ArgumentsClose}";
 
     public bool Equals(DataType? other) =>
         other is not null && other.Declared == Declared && other.Arguments.SequenceEqual(Arguments);

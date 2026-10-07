@@ -22,7 +22,7 @@ public sealed class TypeResolver
     private readonly IReadOnlyDictionary<string, CkType> _bound;
     private readonly HashSet<string> _expanding;
     private readonly List<CheckedData> _instances;
-    private readonly HashSet<DataType> _instancing;
+    private readonly HashSet<DataType> _instanced;
 
     public TypeResolver(IReadOnlyDictionary<string, CkType> declared, IReadOnlyDictionary<string, DataDecl> generic,
         StdlibTypes stdlib)
@@ -33,7 +33,7 @@ public sealed class TypeResolver
 
     private TypeResolver(IReadOnlyDictionary<string, CkType> declared, IReadOnlyDictionary<string, DataDecl> generic,
         StdlibTypes stdlib, IReadOnlyDictionary<string, CkType> bound, HashSet<string> expanding, List<CheckedData> instances,
-        HashSet<DataType> instancing)
+        HashSet<DataType> instanced)
     {
         _declared = declared;
         _generic = generic;
@@ -41,7 +41,7 @@ public sealed class TypeResolver
         _bound = bound;
         _expanding = expanding;
         _instances = instances;
-        _instancing = instancing;
+        _instanced = instanced;
     }
 
     /// <summary>Every instantiation of a generic data type made so far, in the order they were first written.</summary>
@@ -110,13 +110,13 @@ public sealed class TypeResolver
 
     /// <summary>
     /// <paramref name="data"/> at <paramref name="arguments"/>, one per type parameter, as `Option&lt;Int&gt;`: a data type
-    /// whose variants are made once, the first time it is named. A data type met again while its variants are made
-    /// holds itself, which layout refuses.
+    /// whose variants are made once, the first time it is named, so it is recorded before they are. A data type met
+    /// again while its variants are made holds itself, which layout refuses.
     /// </summary>
     public DataType Instance(DataDecl data, IReadOnlyList<CkType> arguments)
     {
         var type = new DataType(data.Name.Text, arguments);
-        if (_instances.Exists(instance => instance.Type == type) || !_instancing.Add(type))
+        if (!_instanced.Add(type))
         {
             return type;
         }
@@ -124,7 +124,6 @@ public sealed class TypeResolver
         var bound = data.Generics!.Parameters.Zip(arguments)
             .ToDictionary(pair => pair.First.Name.Text, pair => pair.Second, StringComparer.Ordinal);
         _instances.Add(RecordDeclarations.Resolve(data, type, Bound(bound)));
-        _instancing.Remove(type);
         return type;
     }
 
@@ -137,7 +136,7 @@ public sealed class TypeResolver
             parameter => _bound[parameter.Name.Text], StringComparer.Ordinal));
 
     private TypeResolver Bound(IReadOnlyDictionary<string, CkType> bound) =>
-        new(_declared, _generic, _stdlib, bound, _expanding, _instances, _instancing);
+        new(_declared, _generic, _stdlib, bound, _expanding, _instances, _instanced);
 
     /// <summary>The type arguments of a generic data type: one stored type per type parameter.</summary>
     private List<CkType> Arguments(TypeRef type, DataDecl data, IReadOnlyList<TypeArgument> arguments)
@@ -154,7 +153,7 @@ public sealed class TypeResolver
         {
             throw new DiagnosticException(type.File, type.Span,
                 $"`{data.Name.Text}` takes {Plural.Of(parameters.Count, TypeArgumentWord)}, found {arguments.Count}",
-                $"Write one type per type parameter, as in `{data.Name.Text}<{string.Join(DataType.ArgumentSeparator, parameters.Select(parameter => parameter.Name.Text))}>`.",
+                $"Write one type per type parameter, as in `{DataType.Applied(data.Name.Text, parameters.Select(parameter => parameter.Name.Text))}`.",
                 code: ErrorCodes.TypeArity);
         }
 

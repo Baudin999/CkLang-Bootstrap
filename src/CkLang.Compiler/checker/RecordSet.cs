@@ -23,7 +23,7 @@ public sealed class RecordSet(IReadOnlyList<CheckedRecord> records, IReadOnlyLis
 
     public CheckedRecord? Named(string name) => records.FirstOrDefault(record => record.Type.Name == name);
 
-    public CheckedData? NamedData(string name) => Data.FirstOrDefault(union => union.Type.Name == name);
+    public CheckedData? NamedData(string name) => Data.FirstOrDefault(union => union.Type == new DataType(name));
 
     /// <summary>The record <paramref name="type"/> is, a variant among them, or null when it is a type of another kind.</summary>
     public CheckedRecord? RecordOf(CkType type) => type is RecordType record ? Find(record) : null;
