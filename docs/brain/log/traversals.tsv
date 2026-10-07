@@ -692,3 +692,6 @@ date	from	rel	to
 2026-10-07	project:root-names-prefixed-ruled	closes	root-names-prefixed
 2026-10-07	project:depth-marker-hash	refines	names-carry-open-depth
 2026-10-07	project:item-sort-in-ast	closes	item-visitor-question
+2026-10-07	project:name-real-clumps	built	commit:cd028813
+2026-10-07	project:name-real-clumps	built	commit:90c54b20
+2026-10-07	project:emit-target-checker-state	closes	data-clumps-wiring
