@@ -81,27 +81,29 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         var lowering = new FunctionLowering(symbol, program, flow, layouts, specializations, names);
         var parameters = names.Open(fn, () =>
         {
-            var bound = lowering.BindParameters(fn, binding);
+            lowering.PassFunctions(fn, binding);
+            var bound = lowering.Bind(lowering.Values(fn), binding?.Parameters);
             lowering.LowerBody(fn, binding?.Result);
             return bound;
         });
         return lowering._builder.Finish(name, layouts, [.. parameters.Select(parameter => parameter.Place)]);
     }
 
-    /// <summary>Each parameter of type `Fn` bound to its lambda or function, and every other to its value, which it answers.</summary>
-    private IReadOnlyList<LoweredValue> BindParameters(FnDecl fn, CallBinding? binding)
+    /// <summary>Each parameter of type `Fn` bound to the lambda or function <paramref name="binding"/> passes it.</summary>
+    private void PassFunctions(FnDecl fn, CallBinding? binding)
     {
         foreach (var (parameter, passed) in fn.Signature.Parameters.Parameters.Where(IsFn).Zip(binding?.Passed ?? []))
         {
             _names.Pass(parameter, passed);
         }
-
-        return
-        [
-            .. fn.Signature.Parameters.Parameters.Where(parameter => !IsFn(parameter)).Select((parameter, index) =>
-                _names.Bind(parameter, Parameter(parameter, binding?.Parameters[index]))),
-        ];
     }
+
+    /// <summary>The parameters of <paramref name="fn"/> that bind a value, every one not of type `Fn`.</summary>
+    private IEnumerable<Parameter> Values(FnDecl fn) => fn.Signature.Parameters.Parameters.Where(parameter => !IsFn(parameter));
+
+    /// <summary>Each of <paramref name="parameters"/> bound to its argument, all before any is written.</summary>
+    private IReadOnlyList<LoweredValue> Bind(IEnumerable<Parameter> parameters, IReadOnlyList<LoweredValue>? arguments) =>
+        [.. parameters.Select((parameter, index) => _names.Bind(parameter, Parameter(parameter, arguments?[index])))];
 
     /// <summary>Whether <paramref name="parameter"/> is of type `Fn`, which binds a lambda or a function and no value.</summary>
     private bool IsFn(Parameter parameter) => _program.Stored.Of(parameter) is FnType;
@@ -537,7 +539,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     {
         if (!parameter.Discarded)
         {
-            Bound(parameter, value);
+            Bound([parameter], [value]);
         }
     }
 
@@ -743,8 +745,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     {
         var fn = (FnType)_program.Stored.Of(_program.Applied.Of(call));
         var arguments = call.Arguments.Zip(fn.Parameters, (argument, type) => Converted(argument.Value, type)).ToList();
-        WriteScalars([.. closure.Lambda.Parameters.Select((parameter, index) =>
-            _names.Bind(parameter, Parameter(parameter, arguments[index])))], arguments);
+        Bound(closure.Lambda.Parameters, arguments);
         return Answer(closure.Lambda.Body.Statements, closure.Lambda.Body.Tail!, fn.Result, destination);
     }
 
@@ -777,7 +778,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
             {
                 if (slots.Contains(parameter))
                 {
-                    Bound(parameter, Converted(argument, _program.Stored.Of(parameter)));
+                    Bound([parameter], [Converted(argument, _program.Stored.Of(parameter))]);
                 }
                 else
                 {
@@ -789,12 +790,12 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         });
     }
 
-    /// <summary><paramref name="parameter"/> bound in the instance of its function open now to <paramref name="value"/>.</summary>
-    private void Bound(Parameter parameter, LoweredValue value)
-    {
-        var bound = _names.Bind(parameter, Parameter(parameter, value));
-        WriteScalars([bound], [value]);
-    }
+    /// <summary>
+    /// Each of <paramref name="parameters"/> bound in the instance of its function open now to its argument, and then
+    /// each scalar argument written into its parameter's slot.
+    /// </summary>
+    private void Bound(IEnumerable<Parameter> parameters, IReadOnlyList<LoweredValue> arguments) =>
+        WriteScalars(Bind(parameters, arguments), arguments);
 
     /// <summary>
     /// Where a call's result goes: a word for a scalar, which a wrapped callee returns in a register; for a record or
@@ -822,7 +823,8 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     private LoweredValue Inline(FnDecl callee, CallBinding binding) =>
         _names.Open(callee, () =>
         {
-            WriteScalars(BindParameters(callee, binding), binding.Parameters);
+            PassFunctions(callee, binding);
+            Bound(Values(callee), binding.Parameters);
             return LowerInto(callee.Body!.Statements, callee.Body.Tail!, binding.Result);
         });
 
@@ -833,7 +835,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     private LoweredValue Wrap(CallSite site, CallBinding binding)
     {
         var function = _specializations.Enter(site, binding);
-        WriteScalars(site.Callee.Signature.Parameters.Parameters.Where(parameter => !IsFn(parameter)).Zip(function.Parameters,
+        WriteScalars(Values(site.Callee).Zip(function.Parameters,
             (parameter, place) => new LoweredValue(place, _program.Stored.Of(parameter))), binding.Parameters);
         var after = _builder.NewLabel(CallReturn);
         _builder.Seal(new IrCall(function.Symbol, binding.Result.Stored.IsScalar ? binding.Result.Place.Slot : null, after));
