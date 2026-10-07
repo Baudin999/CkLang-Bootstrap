@@ -9,3 +9,4 @@ ckc run <path> outputs build time, run duration, exit code and errors, so we alw
 
 ## Edges
 - part-of -> cli-three-verbs
+- built -> commit:b3922c73
