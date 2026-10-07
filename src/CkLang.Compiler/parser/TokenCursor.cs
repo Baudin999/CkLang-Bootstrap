@@ -22,13 +22,13 @@ public sealed class TokenCursor(SourceText file, IReadOnlyList<Token> lexed)
     public Token Peek(int ahead) => _tokens[Math.Min(_at + ahead, _tokens.Count - 1)];
 
     /// <summary>
-    /// The token <paramref name="ahead"/> places after the current one, each glyph that starts with `&gt;` read as
-    /// that `&gt;` and the glyph after it, the way <see cref="ExpectClosing"/> reads them. It only peeks.
+    /// The token <paramref name="ahead"/> places after the current one, each glyph made only of `&gt;` read as
+    /// one `&gt;` and the glyph after it, the way <see cref="ExpectClosing"/> reads them. It only peeks.
     /// </summary>
     public Token PeekClosing(int ahead) => _tokens.Skip(_at).SelectMany(Closings).ElementAtOrDefault(ahead) ?? _tokens[^1];
 
     /// <summary>
-    /// The `&gt;` that closes a type's arguments. A glyph that starts with it, as `&gt;&gt;` in `Option&lt;String&lt;5&gt;&gt;`,
+    /// The `&gt;` that closes a type's arguments. A glyph made only of it, as `&gt;&gt;` in `Option&lt;String&lt;5&gt;&gt;`,
     /// gives its first `&gt;` and leaves the rest as the current token.
     /// </summary>
     public Token ExpectClosing()
@@ -111,11 +111,14 @@ public sealed class TokenCursor(SourceText file, IReadOnlyList<Token> lexed)
         return end is { } last && peek(last).Is(close) ? last + 1 : null;
     }
 
-    /// <summary>Whether a type's closing `&gt;` splits this token: a longer glyph that starts with `&gt;`.</summary>
+    /// <summary>
+    /// Whether a type's closing `&gt;` splits this token: a longer glyph made only of `&gt;`, as `&gt;&gt;`. A `&gt;=` stays
+    /// one token.
+    /// </summary>
     private static bool Closes(Token token) =>
-        token.Kind == TokenKind.Punctuation && token.Text.Length > Greater.Length && token.Text.StartsWith(Greater, StringComparison.Ordinal);
+        token.Kind == TokenKind.Punctuation && token.Text.Length > Greater.Length && token.Text.All(c => c == Greater[0]);
 
-    /// <summary>The token as a type's arguments read it: a glyph that starts with `&gt;` is that `&gt;` and what follows.</summary>
+    /// <summary>The token as a type's arguments read it: a glyph made only of `&gt;` is one `&gt;` and what follows.</summary>
     private static IEnumerable<Token> Closings(Token token)
     {
         if (!Closes(token))
