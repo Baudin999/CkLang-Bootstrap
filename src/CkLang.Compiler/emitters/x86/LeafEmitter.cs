@@ -9,14 +9,14 @@ namespace CkLang.Compiler.Emitters.X86;
 /// %rax and the right through %rcx. A word holds every value of the type the leaf works at, sign- or zero-extended, so
 /// the signed orders answer the unsigned comparisons too, and a 64-bit shift or quotient of a narrower value is exact.
 /// </summary>
-public sealed class LeafEmitter(AsmWriter writer, Addresses addresses, Func<string, string> newLabel)
+public sealed class LeafEmitter(EmitTarget output, Func<string, string> newLabel)
 {
     private const int WordBits = 64;
     private const string DivideStem = "divide";
     private const string DividedStem = "divided";
 
-    private readonly AsmWriter _writer = writer;
-    private readonly Addresses _addresses = addresses;
+    private readonly AsmWriter _writer = output.Writer;
+    private readonly Addresses _addresses = output.Addresses;
     private readonly Func<string, string> _newLabel = newLabel;
 
     private static readonly IReadOnlyDictionary<FloorLeaf, Action<LeafEmitter, IrLeaf>> Emitters =
