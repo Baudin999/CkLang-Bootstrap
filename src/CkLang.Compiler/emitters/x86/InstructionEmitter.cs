@@ -7,49 +7,47 @@ namespace CkLang.Compiler.Emitters.X86;
 /// Emits the straight-line instructions of one function. Words go through %rax, a second operand through %rcx, and a
 /// place's address through %rdx. Every check jumps to the stub of its raise.
 /// </summary>
-public sealed class InstructionEmitter(EmitTarget output, Func<string, string> newLabel)
+public sealed class InstructionEmitter(EmitTarget target, Func<string, string> newLabel)
     : IIrInstructionVisitor
 {
     private const string WritableStem = "writable";
 
-    private readonly AsmWriter _writer = output.Writer;
-    private readonly Addresses _addresses = output.Addresses;
-    private readonly LeafEmitter _leaves = new(output, newLabel);
+    private readonly LeafEmitter _leaves = new(target, newLabel);
 
     public void VisitConst(IrConst constant)
     {
-        _writer.Op(Movabs, AsmWriter.Immediate(constant.Value), Rax);
-        _writer.Op(Mov, Rax, _addresses.Slot(constant.Target));
+        target.Writer.Op(Movabs, AsmWriter.Immediate(constant.Value), Rax);
+        target.Writer.Op(Mov, Rax, target.Slot(constant.Target));
     }
 
     public void VisitLoad(IrLoad load)
     {
-        Registers.Load(_writer, load.Kind, _addresses.Place(load.Source), Rax);
-        _writer.Op(Mov, Rax, _addresses.Slot(load.Target));
+        Registers.Load(target.Writer, load.Kind, target.Place(load.Source), Rax);
+        target.Writer.Op(Mov, Rax, target.Slot(load.Target));
     }
 
     public void VisitStore(IrStore store)
     {
-        var target = _addresses.Place(store.Target);
-        _writer.Op(Mov, _addresses.Slot(store.Source), Rax);
-        _writer.Op(Mov, Registers.Named(Rax, store.Kind.Bytes), target);
+        var destination = target.Place(store.Target);
+        target.Writer.Op(Mov, target.Slot(store.Source), Rax);
+        target.Writer.Op(Mov, Registers.Named(Rax, store.Kind.Bytes), destination);
     }
 
     public void VisitStoreConst(IrStoreConst store)
     {
-        var target = _addresses.Place(store.Target);
-        _writer.Op(Movabs, AsmWriter.Immediate(store.Value), Rax);
-        _writer.Op(Mov, Registers.Named(Rax, store.Kind.Bytes), target);
+        var destination = target.Place(store.Target);
+        target.Writer.Op(Movabs, AsmWriter.Immediate(store.Value), Rax);
+        target.Writer.Op(Mov, Registers.Named(Rax, store.Kind.Bytes), destination);
     }
 
     public void VisitCopy(IrCopy copy)
     {
-        _addresses.IntoRdx(copy.Source);
-        _writer.Op(Mov, Rdx, Rsi);
-        _addresses.IntoRdx(copy.Target);
-        _writer.Op(Mov, Rdx, Rdi);
-        _writer.Op(Mov, AsmWriter.Immediate(copy.Bytes), Rcx);
-        _writer.Op(RepMovsb);
+        target.IntoRdx(copy.Source);
+        target.Writer.Op(Mov, Rdx, Rsi);
+        target.IntoRdx(copy.Target);
+        target.Writer.Op(Mov, Rdx, Rdi);
+        target.Writer.Op(Mov, AsmWriter.Immediate(copy.Bytes), Rcx);
+        target.Writer.Op(RepMovsb);
     }
 
     public void VisitLeaf(IrLeaf leaf) => _leaves.Emit(leaf);
@@ -57,21 +55,21 @@ public sealed class InstructionEmitter(EmitTarget output, Func<string, string> n
     public void VisitNarrow(IrNarrow narrow)
     {
         var raise = X86Emitter.RaiseSymbol(IrRaiseKind.IntegerOverflow);
-        _writer.Op(Mov, _addresses.Slot(narrow.Value), Rax);
-        _writer.Op(Movabs, AsmWriter.Immediate(narrow.Min), Rcx);
-        _writer.Op(Cmp, Rcx, Rax);
-        _writer.Op(Jl, raise);
-        _writer.Op(Movabs, AsmWriter.Immediate(narrow.Max), Rcx);
-        _writer.Op(Cmp, Rcx, Rax);
-        _writer.Op(Jg, raise);
+        target.Writer.Op(Mov, target.Slot(narrow.Value), Rax);
+        target.Writer.Op(Movabs, AsmWriter.Immediate(narrow.Min), Rcx);
+        target.Writer.Op(Cmp, Rcx, Rax);
+        target.Writer.Op(Jl, raise);
+        target.Writer.Op(Movabs, AsmWriter.Immediate(narrow.Max), Rcx);
+        target.Writer.Op(Cmp, Rcx, Rax);
+        target.Writer.Op(Jg, raise);
     }
 
     public void VisitCheckRead(IrCheckRead check)
     {
-        Registers.Load(_writer, check.LengthKind, _addresses.Place(check.Length), Rcx);
-        _writer.Op(Mov, _addresses.Slot(check.Index), Rax);
-        _writer.Op(Cmp, Rcx, Rax);
-        _writer.Op(Jae, X86Emitter.RaiseSymbol(IrRaiseKind.ReadPastLength));
+        Registers.Load(target.Writer, check.LengthKind, target.Place(check.Length), Rcx);
+        target.Writer.Op(Mov, target.Slot(check.Index), Rax);
+        target.Writer.Op(Cmp, Rcx, Rax);
+        target.Writer.Op(Jae, X86Emitter.RaiseSymbol(IrRaiseKind.ReadPastLength));
     }
 
     /// <summary>Below the length the slot is writable; at it, on a list below capacity, the length grows by one.</summary>
@@ -79,16 +77,16 @@ public sealed class InstructionEmitter(EmitTarget output, Func<string, string> n
     {
         var raise = X86Emitter.RaiseSymbol(IrRaiseKind.WritePastLength);
         var writable = newLabel(WritableStem);
-        var length = _addresses.Place(reserve.Length);
-        Registers.Load(_writer, reserve.LengthKind, length, Rcx);
-        _writer.Op(Mov, _addresses.Slot(reserve.Index), Rax);
-        _writer.Op(Cmp, Rcx, Rax);
-        _writer.Op(Jb, writable);
-        _writer.Op(Ja, raise);
-        _writer.Op(Cmp, AsmWriter.Immediate(reserve.Capacity), Rcx);
-        _writer.Op(Jae, raise);
-        _writer.Op(X86Names.Add, AsmWriter.Immediate(1), Rcx);
-        _writer.Op(Mov, Registers.Named(Rcx, reserve.LengthKind.Bytes), length);
-        _writer.Label(writable);
+        var length = target.Place(reserve.Length);
+        Registers.Load(target.Writer, reserve.LengthKind, length, Rcx);
+        target.Writer.Op(Mov, target.Slot(reserve.Index), Rax);
+        target.Writer.Op(Cmp, Rcx, Rax);
+        target.Writer.Op(Jb, writable);
+        target.Writer.Op(Ja, raise);
+        target.Writer.Op(Cmp, AsmWriter.Immediate(reserve.Capacity), Rcx);
+        target.Writer.Op(Jae, raise);
+        target.Writer.Op(X86Names.Add, AsmWriter.Immediate(1), Rcx);
+        target.Writer.Op(Mov, Registers.Named(Rcx, reserve.LengthKind.Bytes), length);
+        target.Writer.Label(writable);
     }
 }

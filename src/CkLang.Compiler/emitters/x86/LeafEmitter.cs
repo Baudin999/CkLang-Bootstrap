@@ -9,15 +9,11 @@ namespace CkLang.Compiler.Emitters.X86;
 /// %rax and the right through %rcx. A word holds every value of the type the leaf works at, sign- or zero-extended, so
 /// the signed orders answer the unsigned comparisons too, and a 64-bit shift or quotient of a narrower value is exact.
 /// </summary>
-public sealed class LeafEmitter(EmitTarget output, Func<string, string> newLabel)
+public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel)
 {
     private const int WordBits = 64;
     private const string DivideStem = "divide";
     private const string DividedStem = "divided";
-
-    private readonly AsmWriter _writer = output.Writer;
-    private readonly Addresses _addresses = output.Addresses;
-    private readonly Func<string, string> _newLabel = newLabel;
 
     private static readonly IReadOnlyDictionary<FloorLeaf, Action<LeafEmitter, IrLeaf>> Emitters =
         new Dictionary<FloorLeaf, Action<LeafEmitter, IrLeaf>>
@@ -50,36 +46,36 @@ public sealed class LeafEmitter(EmitTarget output, Func<string, string> newLabel
     public void Emit(IrLeaf leaf)
     {
         Emitters[leaf.Leaf](this, leaf);
-        _writer.Op(Mov, Rax, _addresses.Slot(leaf.Target));
+        target.Writer.Op(Mov, Rax, target.Slot(leaf.Target));
     }
 
     private static string Raise(IrRaiseKind kind) => X86Emitter.RaiseSymbol(kind);
 
     private void Apply(IrLeaf leaf, string mnemonic, bool overflows)
     {
-        _writer.Op(Mov, _addresses.Slot(leaf.Left), Rax);
-        _writer.Op(mnemonic, _addresses.Slot(leaf.Right), Rax);
+        target.Writer.Op(Mov, target.Slot(leaf.Left), Rax);
+        target.Writer.Op(mnemonic, target.Slot(leaf.Right), Rax);
         if (overflows)
         {
-            _writer.Op(Jo, Raise(IrRaiseKind.IntegerOverflow));
+            target.Writer.Op(Jo, Raise(IrRaiseKind.IntegerOverflow));
         }
     }
 
     private void Compare(IrLeaf leaf, string set)
     {
-        _writer.Op(Mov, _addresses.Slot(leaf.Left), Rax);
-        _writer.Op(Cmp, _addresses.Slot(leaf.Right), Rax);
-        _writer.Op(set, Al);
-        _writer.Op(Movzbq, Al, Rax);
+        target.Writer.Op(Mov, target.Slot(leaf.Left), Rax);
+        target.Writer.Op(Cmp, target.Slot(leaf.Right), Rax);
+        target.Writer.Op(set, Al);
+        target.Writer.Op(Movzbq, Al, Rax);
     }
 
     /// <summary>The divisor in %rcx, which raises when it is zero, and the dividend in %rax.</summary>
     private void Operands(IrLeaf leaf)
     {
-        _writer.Op(Mov, _addresses.Slot(leaf.Right), Rcx);
-        _writer.Op(Test, Rcx, Rcx);
-        _writer.Op(Je, Raise(IrRaiseKind.DivideByZero));
-        _writer.Op(Mov, _addresses.Slot(leaf.Left), Rax);
+        target.Writer.Op(Mov, target.Slot(leaf.Right), Rcx);
+        target.Writer.Op(Test, Rcx, Rcx);
+        target.Writer.Op(Je, Raise(IrRaiseKind.DivideByZero));
+        target.Writer.Op(Mov, target.Slot(leaf.Left), Rax);
     }
 
     /// <summary>
@@ -88,34 +84,34 @@ public sealed class LeafEmitter(EmitTarget output, Func<string, string> newLabel
     /// </summary>
     private void SignedDivide(IrLeaf leaf, bool remainder)
     {
-        var divide = _newLabel(DivideStem);
-        var divided = _newLabel(DividedStem);
+        var divide = newLabel(DivideStem);
+        var divided = newLabel(DividedStem);
         Operands(leaf);
-        _writer.Op(Cmp, AsmWriter.Immediate(-1), Rcx);
-        _writer.Op(Jne, divide);
+        target.Writer.Op(Cmp, AsmWriter.Immediate(-1), Rcx);
+        target.Writer.Op(Jne, divide);
         if (remainder)
         {
-            _writer.Op(Mov, AsmWriter.Immediate(0), Rax);
+            target.Writer.Op(Mov, AsmWriter.Immediate(0), Rax);
         }
         else
         {
-            _writer.Op(Neg, Rax);
-            _writer.Op(Jo, Raise(IrRaiseKind.IntegerOverflow));
+            target.Writer.Op(Neg, Rax);
+            target.Writer.Op(Jo, Raise(IrRaiseKind.IntegerOverflow));
         }
 
-        _writer.Op(Jmp, divided);
-        _writer.Label(divide);
-        _writer.Op(Cqo);
-        _writer.Op(Idiv, Rcx);
+        target.Writer.Op(Jmp, divided);
+        target.Writer.Label(divide);
+        target.Writer.Op(Cqo);
+        target.Writer.Op(Idiv, Rcx);
         Remainder(remainder);
-        _writer.Label(divided);
+        target.Writer.Label(divided);
     }
 
     private void UnsignedDivide(IrLeaf leaf, bool remainder)
     {
         Operands(leaf);
-        _writer.Op(Mov, AsmWriter.Immediate(0), Rdx);
-        _writer.Op(Div, Rcx);
+        target.Writer.Op(Mov, AsmWriter.Immediate(0), Rdx);
+        target.Writer.Op(Div, Rcx);
         Remainder(remainder);
     }
 
@@ -123,7 +119,7 @@ public sealed class LeafEmitter(EmitTarget output, Func<string, string> newLabel
     {
         if (remainder)
         {
-            _writer.Op(Mov, Rdx, Rax);
+            target.Writer.Op(Mov, Rdx, Rax);
         }
     }
 
@@ -133,16 +129,16 @@ public sealed class LeafEmitter(EmitTarget output, Func<string, string> newLabel
     /// </summary>
     private void Shift(IrLeaf leaf, string mnemonic)
     {
-        _writer.Op(Mov, _addresses.Slot(leaf.Right), Rcx);
-        _writer.Op(Cmp, AsmWriter.Immediate(leaf.At.Bits), Rcx);
-        _writer.Op(Jae, Raise(IrRaiseKind.ShiftPastWidth));
-        _writer.Op(Mov, _addresses.Slot(leaf.Left), Rax);
-        _writer.Op(mnemonic, Cl, Rax);
+        target.Writer.Op(Mov, target.Slot(leaf.Right), Rcx);
+        target.Writer.Op(Cmp, AsmWriter.Immediate(leaf.At.Bits), Rcx);
+        target.Writer.Op(Jae, Raise(IrRaiseKind.ShiftPastWidth));
+        target.Writer.Op(Mov, target.Slot(leaf.Left), Rax);
+        target.Writer.Op(mnemonic, Cl, Rax);
         if (mnemonic == Shl && leaf.At.Bits < WordBits)
         {
             var spare = AsmWriter.Immediate(WordBits - leaf.At.Bits);
-            _writer.Op(Shl, spare, Rax);
-            _writer.Op(leaf.At.Signed ? Sar : Shr, spare, Rax);
+            target.Writer.Op(Shl, spare, Rax);
+            target.Writer.Op(leaf.At.Signed ? Sar : Shr, spare, Rax);
         }
     }
 }

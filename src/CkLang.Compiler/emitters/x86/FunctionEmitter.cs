@@ -20,9 +20,9 @@ public sealed class FunctionEmitter
         _writer = writer;
         _function = function;
         _labels = new FunctionLabels(function.Symbol);
-        var output = new EmitTarget(writer, new Addresses(writer, regions));
-        _instructions = new InstructionEmitter(output, _labels.Fresh);
-        _terminators = new TerminatorEmitter(output, _labels.Of);
+        var target = new EmitTarget(writer, regions);
+        _instructions = new InstructionEmitter(target, _labels.Fresh);
+        _terminators = new TerminatorEmitter(target, _labels.Of);
     }
 
     public void Emit() => _writer.Function(_function.Symbol, () =>
