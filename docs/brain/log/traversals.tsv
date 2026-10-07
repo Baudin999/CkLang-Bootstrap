@@ -359,3 +359,5 @@ date	from	rel	to
 2026-10-07	project:catch-all-on-data	questions	match-exhaustive
 2026-10-07	project:no-unreachable-arm	closes	catch-all-on-data
 2026-10-07	project:no-unreachable-arm	supersedes	match-exhaustive
+2026-10-07	project:list-comprehension-lambda	part-of	order-control-data
+2026-10-07	project:list-comprehension-lambda	built	commit:b830d073
