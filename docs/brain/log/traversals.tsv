@@ -688,3 +688,7 @@ date	from	rel	to
 2026-10-07	project:record-of-twin	closed-by	commit:1ac11f32
 2026-10-07	project:visitor-flags-disguised	closed-by	commit:1ac11f32
 2026-10-07	project:fit-visitor-dead	refuted-by	commit:1ac11f32
+2026-10-07	project:list-alias-takes-name	closes	list-alias-name
+2026-10-07	project:root-names-prefixed-ruled	closes	root-names-prefixed
+2026-10-07	project:depth-marker-hash	refines	names-carry-open-depth
+2026-10-07	project:item-sort-in-ast	closes	item-visitor-question
