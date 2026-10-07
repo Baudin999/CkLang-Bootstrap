@@ -17,9 +17,6 @@ public sealed record ListType(CkType Element, int? Capacity, string Name = ListT
     /// <summary>The Floor leaf a string holds, and the element a string literal writes.</summary>
     public const string TextElement = "byte";
 
-    /// <summary>Whether the author wrote it as `String&lt;N&gt;`; a display name, never a different type.</summary>
-    public bool IsText => Name == StringName;
-
     /// <summary>Whether a string literal's bytes are its elements.</summary>
     public bool HoldsText => Element is IntegerType { Leaf: TextElement };
 
@@ -36,6 +33,6 @@ public sealed record ListType(CkType Element, int? Capacity, string Name = ListT
     public override string ToString() =>
         Capacity is null ? $"{ListName}<{Element}>"
         : Name == ListName ? $"{ListName}<{Element}, {Capacity}>"
-        : IsText ? $"{StringName}<{Capacity}>"
+        : Name == StringName ? $"{StringName}<{Capacity}>"
         : Name;
 }

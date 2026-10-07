@@ -129,7 +129,7 @@ public sealed class LayoutReport(Layouts layouts)
     {
         var length = $"{prefix}{Length} {Count(bounded.LengthWidth)} @{Number(offset)}";
         var at = $"@{Number(offset + bounded.ItemsOffset)}";
-        if (type.IsText)
+        if (type.HoldsText)
         {
             return [length, $"{prefix}{Bytes} {at} ({Number(bounded.Capacity)})"];
         }
