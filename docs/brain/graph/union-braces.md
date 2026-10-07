@@ -1,6 +1,6 @@
 # union-braces
 
-It is data Option<T> { ... }, not data Option<T> =; the | still starts each case
+data Option<T> { | Some<T> | None }: the | tells when a new case starts; => is our lambda syntax
 
 - Kind: decision
 - Named-by: user

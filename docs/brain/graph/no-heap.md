@@ -1,6 +1,6 @@
 # no-heap
 
-No heap, no borrowing, no other concepts: deterministic memory management through plexes only
+No heap, no borrowing, no other concepts: deterministic memory management through plexes only; the bounded heap<N> is the one exception
 
 - Kind: decision
 - Named-by: user

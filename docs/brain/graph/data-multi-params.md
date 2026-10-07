@@ -1,6 +1,6 @@
 # data-multi-params
 
-More than one parameter is written out: data DualOption<T, U> = | Some<T, U> { a: T, b: U } | None
+More than one parameter is written out: data DualOption<T, U> { | Some<T, U> { a: T, b: U } | None }
 
 - Kind: decision
 - Named-by: user

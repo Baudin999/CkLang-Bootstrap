@@ -1,6 +1,6 @@
 # values-carry-type
 
-Values always need to carry their type for matching to work
+Values always carry their type at compile time for matching to work; at run time only a tag says which record
 
 - Kind: decision
 - Named-by: user

@@ -1,6 +1,6 @@
 # data-is-union-of-records
 
-data is a union of records: data Option<T> = | Some<T> | None means record None = {}, record Some = { value: T }
+data is a union of records: data Option<T> { | Some<T> | None } means record None and record Some { value: T }
 
 - Kind: decision
 - Named-by: user

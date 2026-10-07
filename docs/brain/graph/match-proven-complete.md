@@ -1,6 +1,6 @@
 # match-proven-complete
 
-A number match is complete when proven complete, like n % 2 with 0 and 1; we might need a binding syntax for the arm
+A number match is complete when proven complete, like n % 2 with 0 and 1; | n => binds the value in the arm
 
 - Kind: decision
 - Named-by: user

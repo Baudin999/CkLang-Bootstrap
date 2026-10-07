@@ -361,3 +361,5 @@ date	from	rel	to
 2026-10-07	project:no-unreachable-arm	supersedes	match-exhaustive
 2026-10-07	project:list-comprehension-lambda	part-of	order-control-data
 2026-10-07	project:list-comprehension-lambda	built	commit:b830d073
+2026-10-07	project:coherence-table	closes	record-shadows-stdlib
+2026-10-07	project:list-comprehension-lambda	refines	no-append-to-iterated
