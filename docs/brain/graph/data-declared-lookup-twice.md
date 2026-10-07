@@ -8,3 +8,4 @@ NamedData-or-Generic lookup repeated in TypeChecker.VisitData and RecordLiterals
 
 ## Edges
 - questions -> item-visits-throw
+- closed-by -> commit:96177a26

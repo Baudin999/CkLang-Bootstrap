@@ -8,3 +8,4 @@ Declares(name) and Declares(decl) share a name but ask existence vs identity; _r
 
 ## Edges
 - questions -> item-visits-throw
+- closed-by -> commit:96177a26

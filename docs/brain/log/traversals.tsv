@@ -733,3 +733,6 @@ date	from	rel	to
 2026-10-07	project:function-emitter-second-writer	questions	emit-target-owns-writer
 2026-10-07	project:data-declared-lookup-twice	questions	item-visits-throw
 2026-10-07	project:declares-overload-naming	questions	item-visits-throw
+2026-10-07	project:function-emitter-second-writer	closed-by	commit:96177a26
+2026-10-07	project:data-declared-lookup-twice	closed-by	commit:96177a26
+2026-10-07	project:declares-overload-naming	closed-by	commit:96177a26

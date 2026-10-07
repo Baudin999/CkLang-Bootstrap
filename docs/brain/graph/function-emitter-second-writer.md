@@ -8,3 +8,4 @@ FunctionEmitter keeps its own _writer beside target.Writer; two paths to the one
 
 ## Edges
 - questions -> emit-target-owns-writer
+- closed-by -> commit:96177a26
