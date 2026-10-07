@@ -228,8 +228,8 @@ public sealed class TypeResolver
             code: ErrorCodes.UnknownType);
 
     /// <summary>
-    /// An alias's target under the alias's name: an integer type prints the name it was written as, and a type of any
-    /// other kind keeps its own.
+    /// An alias's target under the alias's name: an integer or a list prints the name it was written as, and a type of
+    /// any other kind keeps its own.
     /// </summary>
     private sealed class Aliased(string name) : ICkTypeVisitor<CkType>
     {
@@ -237,7 +237,7 @@ public sealed class TypeResolver
 
         public CkType VisitBool(BoolType truth) => truth;
 
-        public CkType VisitList(ListType list) => list;
+        public CkType VisitList(ListType list) => list with { Name = name };
 
         public CkType VisitRecord(RecordType record) => record;
 

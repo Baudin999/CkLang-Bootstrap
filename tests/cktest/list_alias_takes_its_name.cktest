@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_alias_takes_its_name";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `Bytes` is `List<byte, 8>` and prints the name it was written as, the way `Int` prints `Int` and not `i64`.
+fn main() -> Int {
+   let bytes: Bytes = [1, 2];
+   if bytes { 1 } else { 0 }
+}
+
+# page: /stdlib/Types.ck
+mod Types
+
+type Int   = i64
+type Size  = u16
+type Bytes = List<byte, 8>
+
+trait Sized<T, size: Size> {
+   fn size_of(c: T) -> Size
+}
+
+trait Collection<T, size: Size> composes Sized<T, size> {
+   fn len(c: T) -> usize
+}
+
+newtype String<size: Size> composes Sized<String, size>, Equals, Ord, Show, Concat
+type    String = String<64>
+
+newtype List<T, size: Size> composes Collection<T, size>, Equals, Ord, Show, Concat
+
+data Option<T> { | Some<T> | None }
+
+# trap
+E0754: 6, 7
+
+# expected:
+check this condition is Bytes, but a condition is a Bool

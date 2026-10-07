@@ -2,7 +2,8 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// `List&lt;T, N&gt;`, at most N elements of T, the one bounded type. `String&lt;N&gt;` is a name for
-/// `List&lt;byte, N&gt;`: it is the same type and prints the name it was written as, the way `Int` is `i64`. A null
+/// `List&lt;byte, N&gt;`: it is the same type and prints the name it was written as, the way `Int` is `i64`. An alias of a
+/// list is the same list and prints the alias name, as `type Bytes = List&lt;byte, 8&gt;` prints `Bytes`. A null
 /// capacity is the bare `List&lt;T&gt;` that project.ck's `deps` declares; nothing stores one, so it never reaches the
 /// layout layer.
 /// </summary>
@@ -33,5 +34,8 @@ public sealed record ListType(CkType Element, int? Capacity, string Name = ListT
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitList(this);
 
     public override string ToString() =>
-        Capacity is null ? $"{ListName}<{Element}>" : IsText ? $"{StringName}<{Capacity}>" : $"{ListName}<{Element}, {Capacity}>";
+        Capacity is null ? $"{ListName}<{Element}>"
+        : Name == ListName ? $"{ListName}<{Element}, {Capacity}>"
+        : IsText ? $"{StringName}<{Capacity}>"
+        : Name;
 }
