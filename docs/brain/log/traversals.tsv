@@ -718,3 +718,5 @@ date	from	rel	to
 2026-10-07	project:crash-is-pipeline-flush	refines	crash-policy-configured
 2026-10-07	project:crash-is-pipeline-flush	refines	inbox-overflow-crashes
 2026-10-07	project:flush-propagates	refines	crash-is-pipeline-flush
+2026-10-07	project:checking-in-source-order	refines	item-visitor
+2026-10-07	project:receive-ring-per-message	refines	value-parameter-marked

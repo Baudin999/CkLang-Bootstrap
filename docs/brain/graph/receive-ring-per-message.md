@@ -1,6 +1,6 @@
 # receive-ring-per-message
 
-receive<M, N>: N slots, one plex per call holding message, locals and await point; reserved at start, reset when done; default 1
+receive<M, N: Int>: N slots, one plex per call holding message, locals and await point; reserved at start, reset when done; default 1
 
 - Kind: decision
 - Named-by: user
@@ -9,3 +9,4 @@ receive<M, N>: N slots, one plex per call holding message, locals and await poin
 
 ## Edges
 - part-of -> bounded-actors
+- refines -> value-parameter-marked
