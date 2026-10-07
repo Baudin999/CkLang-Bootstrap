@@ -48,13 +48,14 @@ public sealed class BranchLowering(IrBuilder builder, Words words, LiteralWriter
 
     /// <summary>
     /// Runs <paramref name="then"/> when <paramref name="condition"/> holds and <paramref name="otherwise"/>, if any,
-    /// when it does not, handing the branch taken to <paramref name="each"/>: an `if`, or a comprehension's filter.
+    /// when it does not, handing the branch taken to <paramref name="each"/>: an `if`, or a comprehension's filter,
+    /// where no filter always takes <paramref name="then"/>.
     /// </summary>
-    public void Branch(Expression condition, Block then, Block? otherwise, Action<Block> each)
+    public void Branch(Expression? condition, Block then, Block? otherwise, Action<Block> each)
     {
-        if (condition.Accept(program.Known) is { } known)
+        if (program.Known.Picks(condition, then, otherwise, out var taken))
         {
-            if ((known != 0 ? then : otherwise) is { } taken)
+            if (taken is not null)
             {
                 Take(taken, each);
             }

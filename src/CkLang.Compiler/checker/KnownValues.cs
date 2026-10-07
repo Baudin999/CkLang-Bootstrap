@@ -63,7 +63,8 @@ public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators
 
     /// <summary>A known condition takes one branch, whose value is known when that branch is one known expression.</summary>
     public Int128? VisitIf(IfExpression conditional) =>
-        conditional.Condition.Accept(this) is { } truth ? conditional.Taken(truth != 0)?.Accept(this) : null;
+        KnownBranches.Picks(this, conditional.Condition, conditional.Then, conditional.Otherwise, out var taken)
+        && taken is { Statements.Count: 0, Tail: { } value } ? value.Accept(this) : null;
 
     public Int128? VisitRecord(RecordExpression record) => null;
 

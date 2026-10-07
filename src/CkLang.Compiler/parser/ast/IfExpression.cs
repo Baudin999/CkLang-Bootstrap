@@ -25,15 +25,6 @@ public sealed class IfExpression(
 
     public Block? Otherwise { get; } = otherwise;
 
-    /// <summary>The branch a condition that <paramref name="holds"/> or not takes; null when it takes none.</summary>
-    public Block? Branch(bool holds) => holds ? Then : Otherwise;
-
-    /// <summary>
-    /// The expression the branch a known condition takes answers, when that branch is a block of no statement. Else
-    /// null.
-    /// </summary>
-    public Expression? Taken(bool holds) => Branch(holds) is { Statements.Count: 0 } block ? block.Tail : null;
-
     public override IEnumerable<object?> Parts() => [IfWord, Condition, Then, ElseWord, Otherwise];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitIf(this);
