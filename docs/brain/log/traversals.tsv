@@ -754,3 +754,6 @@ date	from	rel	to
 2026-10-07	project:variant-path-identity-precondition	questions	data-type-structural-identity
 2026-10-07	project:instance-check-twice	questions	data-type-structural-identity
 2026-10-07	project:nameddata-by-printed-name	questions	data-type-structural-identity
+2026-10-07	project:instance-check-twice	closed-by	commit:1ea390d8
+2026-10-07	project:nameddata-by-printed-name	closed-by	commit:1ea390d8
+2026-10-07	project:layout-report-subject-is-a-string	part-of	nameddata-by-printed-name
