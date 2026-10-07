@@ -1,6 +1,6 @@
 # literal-takes-slot-bound
 
-a string or list literal takes its bound from its slot; converting a bounded value is refused pending an owner ruling
+a string or list literal takes its bound from its slot; converting a bounded value is a ::<T> conversion, legal only when proven lossless
 
 - Kind: decision
 - Named-by: agent
