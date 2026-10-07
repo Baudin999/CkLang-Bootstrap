@@ -57,6 +57,9 @@ public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeR
         throw new DiagnosticException(comprehension.File, comprehension.Span, "a comprehension needs a declared list type",
             "Bind it with a type, as in `let doubled: List<Int, 4> = [for n in xs => n * 2];`.");
 
+    /// <summary>The true of a comprehension without a filter is a Bool.</summary>
+    public CkType VisitTrue(TrueExpression truth) => program.Types.Note(truth, program.Bool);
+
     /// <summary>
     /// The operands are typed first, left before right, then the operator resolves through its trait to a Floor
     /// leaf. A sum the compiler knows must fit the type it answers.

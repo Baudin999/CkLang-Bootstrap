@@ -6,7 +6,8 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// The integer an expression is known to be at compile time, or null. Known means what
-/// tests/cktest_parked/known_arithmetic_must_fit.cktest lets the fold settle: a literal, parentheses, a coercion and an operator whose
+/// tests/cktest_parked/known_arithmetic_must_fit.cktest lets the fold settle: a literal, the true of a comprehension
+/// without a filter, parentheses, a coercion and an operator whose
 /// Floor leaf folds, over known values, a read of a `let` without `mut` whose value is known, and an `if` whose known
 /// condition takes a branch of one known expression. A `let mut` is never known. The checker notes each integer
 /// literal's value here once, when it reads the literal. A fold that knows more, such as the parameters of a call flow
@@ -86,4 +87,6 @@ public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators
     public Int128? VisitIndex(IndexExpression index) => null;
 
     public Int128? VisitComprehension(ComprehensionExpression comprehension) => null;
+
+    public Int128? VisitTrue(TrueExpression truth) => Int128.One;
 }

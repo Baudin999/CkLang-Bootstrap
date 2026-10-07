@@ -184,7 +184,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
 
     /// <summary>
     /// A list literal, or a comprehension when `for` follows the `[`: `[for n in l if cond => value]`, whose filter
-    /// is optional, and so are the braces around its body.
+    /// is optional and true when absent, and so are the braces around its body.
     /// </summary>
     private Expression ParseList()
     {
@@ -196,7 +196,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
 
         var head = clause();
         var ifWord = cursor.Current.Is(If) ? cursor.Take() : null;
-        var filter = ifWord is null ? null : Parse();
+        var filter = ifWord is null ? new TrueExpression(File) : Parse();
         var yields = cursor.Expect(Yields);
         var body = cursor.Current.Is(OpenBrace) ? block() : new Block(File, null, [], Parse(), null);
         return new ComprehensionExpression(File, open, head, ifWord, filter, yields, body, cursor.Expect(CloseBracket));

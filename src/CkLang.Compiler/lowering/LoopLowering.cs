@@ -40,10 +40,7 @@ public sealed class LoopLowering(IrBuilder builder, Words words, Layouts layouts
     {
         var length = ListLength.Of(target, (BoundedLayout)layouts.Of(type));
         builder.Emit(new IrStoreConst(length.Place, 0, length.Kind));
-        Action<Block> write = body => Write(target, type, body);
-        Over(comprehension.Clause, comprehension.Choice is { } choice
-            ? () => branches.Branch(choice, write)
-            : () => branches.Take(comprehension.Body, write));
+        Over(comprehension.Clause, () => branches.Branch(comprehension.Choice, body => Write(target, type, body)));
     }
 
     /// <summary>A comprehension's body: its statements, then its value appended to <paramref name="target"/>.</summary>

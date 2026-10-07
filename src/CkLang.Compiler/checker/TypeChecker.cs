@@ -24,7 +24,6 @@ public sealed class TypeChecker : IStatementVisitor
     private readonly TypeResolver _resolver;
     private readonly ExpressionTyper _typer;
     private readonly ExpectedTypes _expected;
-    private readonly CkType _truth;
     private readonly Effects _effects;
     private readonly ForLoops _loops;
     private readonly AppendStatements _appends;
@@ -32,12 +31,11 @@ public sealed class TypeChecker : IStatementVisitor
     private readonly IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> _modules;
 
     private TypeChecker(CheckedProgram program, List<CheckedLocal> locals, TypeResolver resolver, TraitRoster roster,
-        OperatorTable operators, CkType truth, IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> modules, Effects effects)
+        OperatorTable operators, IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> modules, Effects effects)
     {
         _program = program;
         _locals = locals;
         _resolver = resolver;
-        _truth = truth;
         _effects = effects;
         _modules = modules;
         _expected = new ExpectedTypes(program, Type, Comprehend);
@@ -73,13 +71,13 @@ public sealed class TypeChecker : IStatementVisitor
         var reached = new NodeTable<BinaryExpression, ResolvedOperator>();
         var names = new NodeTable<NameExpression, Node>();
         var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new CallGraph(),
-            new KnownValues(reached, new(), names), new(), new(), new(), integer);
+            new KnownValues(reached, new(), names), new(), new(), new(), integer, truth);
         FunctionDeclarations.Signatures(items.OfType<FnDecl>()
             .Concat(items.OfType<EffectDecl>().SelectMany(effect => effect.Operations))
             .Concat(items.OfType<ImplDecl>().SelectMany(impl => impl.Methods)), program, resolver);
         var modules = FunctionDeclarations.Modules(files);
         effects.RequireProviders(modules, resolver);
-        var checker = new TypeChecker(program, locals, resolver, roster, operators, truth, modules, effects);
+        var checker = new TypeChecker(program, locals, resolver, roster, operators, modules, effects);
         foreach (var file in files)
         {
             checker.CheckFile(file);
@@ -156,13 +154,9 @@ public sealed class TypeChecker : IStatementVisitor
     private Int128 Comprehend(ComprehensionExpression comprehension, Func<Expression, CkType> element)
     {
         var bound = _loops.Enter(comprehension.Clause);
-        if (comprehension.Filter is { } filter)
-        {
-            RequireTruth(filter);
-        }
-
-        Valued(comprehension.Body, comprehension.Choice is not { } choice || Dead(choice) != comprehension.Body, element,
-            BodyWithoutValue);
+        var choice = comprehension.Choice;
+        RequireTruth(choice.Condition);
+        Valued(choice.Then, Dead(choice) != choice.Then, element, BodyWithoutValue);
         _loops.Leave();
         return bound;
     }
@@ -170,10 +164,11 @@ public sealed class TypeChecker : IStatementVisitor
     /// <summary>An `if` whose value is unused needs no `else`, and none of its branches answers a value.</summary>
     private void Valueless(IfExpression conditional)
     {
-        RequireTruth(conditional.Condition);
-        var dead = Dead(conditional.Choice);
-        Valueless(conditional.Then, conditional.Then != dead);
-        if (conditional.Otherwise is { } otherwise)
+        var choice = conditional.Choice;
+        RequireTruth(choice.Condition);
+        var dead = Dead(choice);
+        Valueless(choice.Then, choice.Then != dead);
+        if (choice.Otherwise is { } otherwise)
         {
             Valueless(otherwise, otherwise != dead);
         }
@@ -210,12 +205,13 @@ public sealed class TypeChecker : IStatementVisitor
     /// </summary>
     private CkType Conditional(IfExpression conditional)
     {
-        RequireTruth(conditional.Condition);
-        var otherwise = conditional.Otherwise ?? throw new DiagnosticException(conditional.File, conditional.IfWord.Span,
+        var choice = conditional.Choice;
+        RequireTruth(choice.Condition);
+        var otherwise = choice.Otherwise ?? throw new DiagnosticException(conditional.File, conditional.IfWord.Span,
             "this `if` has no `else`, so it has no value when its condition is false",
             "Write an `else` branch, or use the `if` where its value is unused.", code: ErrorCodes.IfWithoutElse);
-        var dead = Dead(conditional.Choice);
-        var type = Valued(conditional.Then, conditional.Then != dead, Type, BranchWithoutValue);
+        var dead = Dead(choice);
+        var type = Valued(choice.Then, choice.Then != dead, Type, BranchWithoutValue);
         var other = Valued(otherwise, otherwise != dead, Type, BranchWithoutValue);
         var at = otherwise.Tail!;
         return other == type ? type : throw new DiagnosticException(at.File, at.Span,
@@ -249,7 +245,7 @@ public sealed class TypeChecker : IStatementVisitor
     private void RequireTruth(Expression condition)
     {
         var type = Type(condition);
-        if (type != _truth)
+        if (type != _program.Bool)
         {
             throw new DiagnosticException(condition.File, condition.Span, $"this condition is {type}, but a condition is a Bool",
                 "Write a comparison, as in `n > 0`.", code: ErrorCodes.ConditionNotBool);

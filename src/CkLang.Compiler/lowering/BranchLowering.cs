@@ -80,7 +80,7 @@ public sealed class BranchLowering(IrBuilder builder, Words words, LiteralWriter
     }
 
     /// <summary>A branch. The next `if` of a chain writes the value slot of the first, so a chain costs one slot.</summary>
-    public void Take(Block branch, Action<Block> each)
+    private void Take(Block branch, Action<Block> each)
     {
         if (branch is { Statements.Count: 0, Tail: IfExpression chained })
         {

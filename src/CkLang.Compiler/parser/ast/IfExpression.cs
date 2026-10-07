@@ -20,15 +20,9 @@ public sealed class IfExpression(
     /// <summary>The condition and the branch each outcome takes.</summary>
     public Choice Choice { get; } = new(condition, then, otherwise);
 
-    public Expression Condition => Choice.Condition;
-
-    public Block Then => Choice.Then;
-
     public Token? ElseWord { get; } = elseWord;
 
-    public Block? Otherwise => Choice.Otherwise;
-
-    public override IEnumerable<object?> Parts() => [IfWord, Condition, Then, ElseWord, Otherwise];
+    public override IEnumerable<object?> Parts() => [IfWord, Choice.Condition, Choice.Then, ElseWord, Choice.Otherwise];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitIf(this);
 }
