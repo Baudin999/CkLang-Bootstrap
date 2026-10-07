@@ -679,3 +679,8 @@ date	from	rel	to
 2026-10-07	project:type-visitors-built	built	commit:a94f93f0
 2026-10-07	project:type-visitors-built	refines	checker-scattered-concepts
 2026-10-07	project:item-visitor-question	blocks	checker-scattered-concepts
+2026-10-07	project:fit-visitor-dead	questions	type-visitors-built
+2026-10-07	project:bind-bound-names	questions	type-visitors-built
+2026-10-07	project:visitor-flags-disguised	questions	type-visitors-built
+2026-10-07	project:record-of-twin	questions	type-visitors-built
+2026-10-07	project:list-alias-name	questions	type-visitors-built
