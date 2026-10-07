@@ -32,12 +32,20 @@ Every ruling below is in the graph in the owner's words (`--named-by user`); the
 
 ## Open, for the owner
 
-1. cka on `visitors`: 3 suspected cka false positives (graph: `project:cka-fp-lcom4-primary-ctor`,
-   `cka-fp-method-group`, `cka-fp-recursive-ast`) for the owner's cka agent; 36 design findings:
-   - `project:lowering-dynamic-scope` (brain recommends one lowering object per inlined instance),
-   - `project:checker-scattered-concepts` (brain recommends behaviour on CkType subtypes, one item visitor),
-   - `project:data-clumps-wiring` (AST clumps likely false positives; name real contexts),
-   - change-coupling (syntax and its check: likely a false positive).
+1. cka on `visitors` (39 violations). The owner handles the cka side himself: the 3 suspected false positives
+   (`project:cka-fp-lcom4-primary-ctor`, `cka-fp-method-group`, `cka-fp-recursive-ast`), the AST data clumps and
+   the syntax-and-check change coupling. The design findings are RULED and ready to build, one slice each:
+   - Lowering's names (`project:fn-param-names`, `project:param-table-not-context`): a parameter is named
+     function plus parameter, `double_n`; unique because without recursion a function is never active twice.
+     One compile-time table says what each means: a substituted value (`double(10)` is `10 + 10`, no slot) or
+     the slot `double_n` for a costly argument. No context save and restore. Only `rec<N>` adds depth
+     (`project:rec-adds-depth`). This removes CallScope's hidden parameters and FunctionLowering._captured.
+   - Types (`project:type-facts-and-visitors`): a fact lives on its own type (`IntegerType.Signed`), no flags
+     on the base type; per-kind work goes through `ICkTypeVisitor`, so a new type kind breaks every visitor
+     that does not handle it. Replaces the scattered `is IntegerType` / `is ListType` / `is DataType` checks.
+     Item kinds likewise get one item visitor.
+   - Parameter groups (`project:name-real-clumps`): name a group only when it means one thing in a sentence:
+     `EmitTarget(AsmWriter, Addresses)` for the emitters, the checker's working state (program plus scopes).
 2. The last whole-branch review's findings (graph `project:visitors-review-*`): three copies of writing a valued
    block (`Answered` misses the local-as-destination rule), variant paths resolved twice, small duplicates.
 3. Ruled but not built: `mut l with 12`, `mut p { … }`, `mut { … }`, `mut for`, unused `mut` refused
