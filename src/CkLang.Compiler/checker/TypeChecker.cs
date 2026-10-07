@@ -21,9 +21,11 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     private const string ConcatTrait = "Concat";
 
     private const string Argument = "argument";
+    private const string LambdaParameter = "parameter";
 
     private const string BranchWithoutValue = "this branch ends without a value, and the `if` answers one";
     private const string BodyWithoutValue = "this body ends without a value, and a comprehension writes one element per iteration";
+    private const string LambdaWithoutValue = "this lambda's body ends without a value, and its type answers one";
 
     private const string OpenBoundedConversion =
         "Converting a bounded value into another bound is not settled for inline storage; it is an open question.";
@@ -85,7 +87,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         var reached = new NodeTable<BinaryExpression, ResolvedOperator>();
         var names = new NodeTable<NameExpression, Node>();
         var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new(), new CallGraph(),
-            new KnownValues(reached, new(), names), new(), new(), new(), integer, truth);
+            new KnownValues(reached, new(), names), new(), new(), new(), new(), integer, truth);
         FunctionDeclarations.Signatures(items.OfType<FnDecl>()
             .Concat(items.OfType<EffectDecl>().SelectMany(effect => effect.Operations))
             .Concat(items.OfType<ImplDecl>().SelectMany(impl => impl.Methods)), program, resolver);
@@ -179,6 +181,12 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     {
         var root = Places.Root(write.Target);
         var declaration = _scopes.Find(root);
+        if (_scopes.Captures(root))
+        {
+            throw new DiagnosticException(root.File, root.Span,
+                $"`{root.Name.Text}` lies outside this lambda, which reads the scope around it and never writes it",
+                "Write it outside the lambda, or bind a `let mut` in the lambda's body.");
+        }
         if (declaration is Parameter)
         {
             throw new DiagnosticException(root.File, root.Span,
@@ -266,6 +274,20 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         throw new DiagnosticException(comprehension.File, comprehension.Span, "a comprehension needs a declared list type",
             "Bind it with a type, as in `let doubled: List<Int, 4> = [for n in xs => n * 2];`.");
 
+    /// <summary>
+    /// A lambda typed by itself, which no parameter of type `Fn` takes: stored, or written where a value is expected.
+    /// One with a parameter that leaves out its type has nothing to give it one.
+    /// </summary>
+    public CkType VisitLambda(LambdaExpression lambda) =>
+        throw (lambda.Parameters.FirstOrDefault(parameter => parameter.Type is null) is { } untyped
+            ? new DiagnosticException(untyped.File, untyped.Name.Span,
+                $"nothing gives the type of the lambda's parameter `{untyped.Name.Text}` here",
+                "A lambda takes its parameter types from the parameter of type `Fn(…) -> …` it is passed to; pass it to one.",
+                code: ErrorCodes.CannotInfer)
+            : new DiagnosticException(lambda.File, lambda.Span,
+                "a lambda is passed straight into a call, to a parameter of type `Fn(…) -> …`, and is no value to store",
+                "Pass it to such a parameter, as in `count(n => n > 2, xs)`."));
+
     /// <summary>The true of a comprehension without a filter is a Bool.</summary>
     public CkType VisitTrue(TrueExpression truth) => _program.Types.Note(truth, _program.Bool);
 
@@ -329,6 +351,12 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         if (_records.Builds(call))
         {
             return Built(call, _records.Check(call, Inferred(call)));
+        }
+
+        if (call.Callee is NameExpression name && _scopes.Bound(name) is Parameter parameter
+            && _program.Stored.Of(parameter) is FnType fn)
+        {
+            return Apply(call, name, parameter, fn);
         }
 
         var callee = Callee(call);
@@ -445,36 +473,51 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     }
 
     /// <summary>
-    /// Whether <paramref name="literal"/> takes its type from <paramref name="expected"/>: a list literal or a
-    /// comprehension into a list, a string literal into a list of byte, or a variant named bare into its data type. A
-    /// string literal is a list literal written in quotes: its bytes are the elements of a list of byte.
+    /// Whether <paramref name="literal"/> takes its type from <paramref name="expected"/>: a variant named bare into its
+    /// data type, a lambda into a parameter of type `Fn`, or a literal into a list.
     /// </summary>
     private bool Fits(Expression literal, CkType expected, bool written)
     {
-        if (expected is DataType data)
+        if (expected is FnType fn && literal is LambdaExpression lambda)
         {
-            if (_records.Variant(literal, data) is not { } variant)
-            {
-                return false;
-            }
-
-            Write(literal, variant);
+            Lambda(lambda, fn);
             return true;
         }
 
-        if (expected is ListType bound && literal is ComprehensionExpression comprehension)
+        if (expected is not DataType data)
         {
-            Measure(comprehension, Comprehend(comprehension, bound, written), bound.Capacity);
+            return expected is ListType list && FitsList(literal, list, written);
+        }
+
+        if (_records.Variant(literal, data) is not { } variant)
+        {
+            return false;
+        }
+
+        Write(literal, variant);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="literal"/> takes its type from <paramref name="list"/>: a list literal, a comprehension,
+    /// or a string literal into a list of byte. A string literal is a list literal written in quotes: its bytes are the
+    /// elements of a list of byte.
+    /// </summary>
+    private bool FitsList(Expression literal, ListType list, bool written)
+    {
+        if (literal is ComprehensionExpression comprehension)
+        {
+            Measure(comprehension, Comprehend(comprehension, list, written), list.Capacity);
             return true;
         }
 
-        if (expected is ListType { HoldsText: true } text && literal is StringExpression quoted)
+        if (list.HoldsText && literal is StringExpression quoted)
         {
-            Measure(literal, _program.Strings.Note(quoted, StringLiterals.Bytes(quoted.Literal, quoted.File)).Length, text.Capacity);
+            Measure(literal, _program.Strings.Note(quoted, StringLiterals.Bytes(quoted.Literal, quoted.File)).Length, list.Capacity);
             return true;
         }
 
-        if (expected is not ListType list || literal is not ListExpression elements)
+        if (literal is not ListExpression elements)
         {
             return false;
         }
@@ -606,17 +649,74 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     private void FitArguments(CallExpression call, ResolvedCall callee)
     {
         var parameters = callee.Function.Signature.Parameters.Parameters;
-        if (callee.Arguments.Count != parameters.Count)
-        {
-            throw new DiagnosticException(call.File, call.Span,
-                $"expected {Plural.Of(parameters.Count, Argument)}, found {callee.Arguments.Count}",
-                $"`{callee.Function.Name.Text}` declares {Plural.Of(parameters.Count, Argument)}; pass one per parameter.", code: ErrorCodes.Arity);
-        }
-
+        RequireArity(call, callee.Function.Name.Text, parameters.Count, callee.Arguments.Count);
         foreach (var (argument, parameter) in callee.Arguments.Zip(parameters).Skip(callee.Typed))
         {
             Coerce(argument, _program.Stored.Of(parameter));
         }
+    }
+
+    private static void RequireArity(CallExpression call, string callee, int declared, int found)
+    {
+        if (found != declared)
+        {
+            throw new DiagnosticException(call.File, call.Span, $"expected {Plural.Of(declared, Argument)}, found {found}",
+                $"`{callee}` declares {Plural.Of(declared, Argument)}; pass one per parameter.", code: ErrorCodes.Arity);
+        }
+    }
+
+    /// <summary>
+    /// `keep(n)`, a call to <paramref name="parameter"/> of type <paramref name="fn"/>: one value per parameter of
+    /// fn, each fitted the way a function's argument is, and the call answers fn's result. Lowering lowers the body of
+    /// the lambda bound to the parameter there.
+    /// </summary>
+    private CkType Apply(CallExpression call, NameExpression callee, Parameter parameter, FnType fn)
+    {
+        RequireArity(call, callee.Name.Text, fn.Parameters.Count, call.Arguments.Count);
+        _program.Names.Note(callee, parameter);
+        foreach (var (argument, type) in call.Arguments.Zip(fn.Parameters))
+        {
+            Coerce(argument.Value, type);
+        }
+
+        _program.Applied.Note(call, parameter);
+        return _program.Types.Note(call, fn.Result);
+    }
+
+    /// <summary>
+    /// A lambda passed to a parameter of type <paramref name="fn"/>: one parameter per parameter of fn, each of its
+    /// type, written or taken from fn, and a body that answers fn's result. Its scope is fenced: the lambda reads the
+    /// scopes around it and never writes them.
+    /// </summary>
+    private void Lambda(LambdaExpression lambda, FnType fn)
+    {
+        if (lambda.Parameters.Count != fn.Parameters.Count)
+        {
+            throw new DiagnosticException(lambda.File, lambda.Span,
+                $"this lambda takes {Plural.Of(lambda.Parameters.Count, LambdaParameter)}, but it is passed as `{fn}`",
+                $"Write one parameter per parameter of `{fn}`.", code: ErrorCodes.Arity);
+        }
+
+        _scopes.Fence();
+        foreach (var (parameter, type) in lambda.Parameters.Zip(fn.Parameters))
+        {
+            var written = parameter.Type is { } declared ? _resolver.ResolveStored(declared) : type;
+            if (written != type)
+            {
+                throw new DiagnosticException(parameter.File, parameter.Type!.Span,
+                    $"this parameter is {written}, but `{fn}` passes {type}",
+                    "Leave the type out, and the lambda takes it from its parameter, or write that type.",
+                    code: ErrorCodes.Mismatch);
+            }
+
+            _program.Stored.Note(parameter, type);
+            _scopes.Bind(parameter.Name, parameter);
+        }
+
+        var was = Open(lambda.Body, live: true);
+        Expect(Tail(lambda.Body, LambdaWithoutValue), fn.Result);
+        Close(was);
+        _scopes.Unfence();
     }
 
     /// <summary>Opens the scope of a `for` clause, its iterable typed first, and answers the most iterations it takes.</summary>

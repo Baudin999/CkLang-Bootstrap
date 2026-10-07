@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_body_answers_its_result_type";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn count(keep: Fn(Int) -> Bool, xs: List<Int, 4>) -> Int {
+   let mut n: Int = 0;
+   for x in xs {
+      if keep(x) {
+         n with mut n + 1;
+      }
+   }
+   n
+}
+
+fn main() -> Int {
+   let xs: List<Int, 4> = [1, 2];
+   count(n => n + 1, xs)
+}
+
+# expected:
+// The body answers the result type of the `Fn` it is passed as.
+check Main.ck:15:15: error: this is Int, but Bool is expected here

@@ -80,6 +80,9 @@ public sealed class Layouts : ICkTypeVisitor<TypeLayout>
     public TypeLayout VisitData(DataType data) =>
         LayoutRules.Data([.. _records.Find(data).Variants.Select(variant => (variant.Type, Of(variant.Type)))]);
 
+    /// <summary>A lambda is never stored: it lowers where its parameter is called.</summary>
+    public TypeLayout VisitFn(FnType fn) => throw new InvalidOperationException($"`{fn}` is the type of a lambda, which is never stored");
+
     /// <summary>Only a record or a data type can hold itself: a list holds no type of its own name.</summary>
     private DiagnosticException HoldsItself(CkType type)
     {

@@ -1,8 +1,8 @@
 namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
-/// The methods for the literals: an integer, a string, a list and a record, each written out in source, and the true
-/// that stands for the missing filter of a comprehension, which no source spells.
+/// The methods for the literals: an integer, a string, a list, a record and a lambda, each written out in source, and
+/// the true that stands for the missing filter of a comprehension, which no source spells.
 /// </summary>
 public interface ILiteralVisitor<out T>
 {
@@ -15,4 +15,6 @@ public interface ILiteralVisitor<out T>
     T VisitRecord(RecordExpression record);
 
     T VisitTrue(TrueExpression truth);
+
+    T VisitLambda(LambdaExpression lambda);
 }

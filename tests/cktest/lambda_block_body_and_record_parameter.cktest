@@ -1,0 +1,60 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_block_body_and_record_parameter";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Arc { src: Int, dst: Int }
+
+fn fold(step: Fn(Int, Int) -> Int, xs: List<Int, 4>) -> Int {
+   let mut acc: Int = 0;
+   for x in xs {
+      acc with mut step(acc, x);
+   }
+   acc
+}
+
+fn count(keep: Fn(Arc) -> Bool, arcs: List<Arc, 4>) -> Int {
+   let mut n: Int = 0;
+   for a in arcs {
+      if keep(a) {
+         n with mut n + 1;
+      }
+   }
+   n
+}
+
+// The lambda reads `v`, a parameter of this substituted leaf, which its call
+// binds once in a slot.
+fn above(arcs: List<Arc, 4>, v: Int) -> Int = count(a => a.src > v, arcs)
+
+fn main() -> Int {
+   let xs: List<Int, 4> = [1, 2, 3, 4];
+   let arcs: List<Arc, 4> = [Arc { src: 1, dst: 2 }, Arc { src: 3, dst: 1 }];
+   let sum: Int = fold((acc: Int, v: Int) => {
+      let twice: Int = v * 2;
+      acc + twice
+   }, xs);
+   let from1: Int = count(a => a.src == 1, arcs);
+   let w: Int = 0;
+   let hi: Int = above(arcs, w + 2);
+   let ones: List<Int, 4> = [for x in xs if count(a => a.dst == x, arcs) > 0 => x];
+   (sum + from1 * 10) + (hi + ones[0]) * 100
+}
+
+# expected:
+// A lambda's body is one expression, or a block for a bigger body. A record
+// parameter binds by place, as a function's does. Inlined, the lambda's
+// parameters and locals take slots in the instance that calls it. A lambda in
+// a call in a comprehension's filter is read as one; the head's own `=>`
+// opens none. 20 + 10 + (1 + 1) * 100 = 230.
+check clean
+flow main 30:19 fold  inlined: single call site, step takes the lambda at 30:24
+flow above 25:47 count  wrapped as fn count.2: called from 3 sites, keep takes the lambda at 25:53
+flow main 36:18 above  substituted: leaf, v in a slot
+memory fold#1.step#1.acc Int @136, fold#1.step#1.v Int @144, fold#1.step#1.twice Int @152
+memory fn count  size 88  align 8   n Int @0, a Arc @8 (16)
+runs: 230

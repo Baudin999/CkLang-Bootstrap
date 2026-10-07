@@ -46,7 +46,10 @@ public static class Syntax
 
     public const string Arrow = "->";
 
-    /// <summary>`=>` in a list comprehension: the element each iteration writes follows it.</summary>
+    /// <summary>`Fn(Int) -> Bool`, the type of a lambda, which only a function's parameter has.</summary>
+    public const string FnType = "Fn";
+
+    /// <summary>`=>` in a list comprehension, before the element each iteration writes, and in a lambda, before its body.</summary>
     public const string Yields = "=>";
 
     /// <summary>`File &lt;- FileSystem` in a config file: the module that answers an effect.</summary>

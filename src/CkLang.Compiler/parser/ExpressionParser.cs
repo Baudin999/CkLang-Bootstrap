@@ -9,7 +9,8 @@ namespace CkLang.Compiler.Parser;
 /// The one reader of expressions, and of the blocks of statements an `if`, a comprehension, a loop and a function body
 /// hold, one recursive descent. Expressions read by precedence climbing over the operator table. Postfix tails,
 /// `.field`, `[index]`, `(arguments)` and the coercion `::&lt;T&gt;`, bind tighter than any infix operator. `a::b` is
-/// always a path. A `for` clause heads a `for` loop and a comprehension alike.
+/// always a path. A `for` clause heads a `for` loop and a comprehension alike. A lambda, `n =&gt; n &gt; 2`, is a primary
+/// expression, except in a comprehension's head, which `=&gt;` ends.
 /// </summary>
 public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, OperatorTable operators)
 {
@@ -27,6 +28,9 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         (token => token.Is(OpenParen), parser => parser.ParseParen()),
         (token => token.Is(OpenBracket), parser => parser.ParseList()),
     ];
+
+    /// <summary>Whether the parser reads a comprehension's head, where `=&gt;` ends the head and opens no lambda.</summary>
+    private bool _head;
 
     private SourceText File => cursor.File;
 
@@ -102,8 +106,41 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     }
 
     private Expression ParsePrimary() =>
-        Primaries.FirstOrDefault(primary => primary.Opens(cursor.Current)).Read?.Invoke(this)
+        StartsLambda() ? ParseLambda()
+        : Primaries.FirstOrDefault(primary => primary.Opens(cursor.Current)).Read?.Invoke(this)
         ?? throw cursor.Unexpected(Expectations.Expression);
+
+    /// <summary>Whether `=&gt;` follows a name or a parenthesized list here, which opens a lambda outside a comprehension's head.</summary>
+    private bool StartsLambda()
+    {
+        var after = TokenCursor.IsName(cursor.Current) ? 1
+            : cursor.Current.Is(OpenParen) ? cursor.Matching(0, OpenParen, CloseParen)
+            : 0;
+        return !_head && after > 0 && cursor.Peek(after).Is(Yields);
+    }
+
+    /// <summary>`n =&gt; body`, or `(a: Arc, b) =&gt; body`, whose parameters may leave out their types.</summary>
+    private LambdaExpression ParseLambda()
+    {
+        var list = cursor.Current.Is(OpenParen)
+            ? types.ParseParameters(OpenParen, CloseParen, Expectations.BindingName, typed: false, empty: true)
+            : null;
+        var bare = list is null ? new Parameter(File, cursor.Take(), null, null, null) : null;
+        return new LambdaExpression(File, list, bare, cursor.Expect(Yields), ParseBody());
+    }
+
+    /// <summary>The body after `=&gt;` of a lambda or a comprehension: a block, or one expression without braces.</summary>
+    private Block ParseBody() => cursor.Current.Is(OpenBrace) ? ParseBlock() : Block.Braceless(Parse());
+
+    /// <summary><paramref name="read"/> with <see cref="_head"/> set to <paramref name="head"/>, and then restored.</summary>
+    private T Within<T>(bool head, Func<T> read)
+    {
+        var was = _head;
+        _head = head;
+        var value = read();
+        _head = was;
+        return value;
+    }
 
     private IntegerExpression ParseInteger() => new(File, cursor.Take());
 
@@ -190,17 +227,16 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             return new ListExpression(File, open, ParseElements(CloseBracket), cursor.Expect(CloseBracket));
         }
 
-        var head = ParseFor();
+        var head = Within(head: true, ParseFor);
         var ifWord = cursor.Current.Is(If) ? cursor.Take() : null;
-        var filter = ifWord is null ? new TrueExpression(File) : Parse();
-        var yields = cursor.Expect(Yields);
-        var body = cursor.Current.Is(OpenBrace) ? ParseBlock() : Block.Braceless(Parse());
-        return new ComprehensionExpression(File, open, head, ifWord, filter, yields, body, cursor.Expect(CloseBracket));
+        var filter = ifWord is null ? new TrueExpression(File) : Within(head: true, Parse);
+        return new ComprehensionExpression(File, open, head, ifWord, filter, cursor.Expect(Yields), ParseBody(),
+            cursor.Expect(CloseBracket));
     }
 
     /// <summary>The elements of a list literal or the arguments of a call, none or more before <paramref name="close"/>.</summary>
     private List<ListElement> ParseElements(string close) =>
-        cursor.Separated(() => new ListElement(File, Parse(), cursor.TakeIf(Comma)), close);
+        Within(head: false, () => cursor.Separated(() => new ListElement(File, Parse(), cursor.TakeIf(Comma)), close));
 
     /// <summary>A block: its statements, then the expression that ends it, if one does.</summary>
     public Block ParseBlock()

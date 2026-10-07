@@ -89,4 +89,6 @@ public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators
     public Int128? VisitComprehension(ComprehensionExpression comprehension) => null;
 
     public Int128? VisitTrue(TrueExpression truth) => Int128.One;
+
+    public Int128? VisitLambda(LambdaExpression lambda) => null;
 }

@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_arity_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn count(keep: Fn(Int) -> Bool, xs: List<Int, 4>) -> Int {
+   let mut n: Int = 0;
+   for x in xs {
+      if keep(x) {
+         n with mut n + 1;
+      }
+   }
+   n
+}
+
+fn main() -> Int {
+   let xs: List<Int, 4> = [1, 2];
+   count((a, b) => a > b, xs)
+}
+
+# trap
+E0701: 15, 10
+
+# expected:
+check this lambda takes 2 parameters, but it is passed as `Fn(Int) -> Bool`

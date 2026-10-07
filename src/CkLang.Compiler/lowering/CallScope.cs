@@ -20,6 +20,9 @@ public sealed class CallScope
 
     public string Prefix { get; private set; } = string.Empty;
 
+    /// <summary>What every parameter of a substituted leaf reads here.</summary>
+    public ImmutableDictionary<Node, ParameterRead> Reads => _bound;
+
     public string Next(string callee)
     {
         var name = $"{Prefix}{callee}";
@@ -44,7 +47,8 @@ public sealed class CallScope
     /// <summary><paramref name="lower"/> run in the scope of the call <paramref name="read"/> came from.</summary>
     public T Within<T>(ParameterRead read, Func<T> lower) => Within(read.Prefix, read.Reads, lower);
 
-    private T Within<T>(string prefix, ImmutableDictionary<Node, ParameterRead> bound, Func<T> lower)
+    /// <summary><paramref name="lower"/> run in the instance <paramref name="prefix"/>, with only <paramref name="bound"/> bound.</summary>
+    public T Within<T>(string prefix, ImmutableDictionary<Node, ParameterRead> bound, Func<T> lower)
     {
         var (outerPrefix, outerBound) = (Prefix, _bound);
         (Prefix, _bound) = (prefix, bound);

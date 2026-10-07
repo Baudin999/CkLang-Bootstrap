@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_stored_in_a_let_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn count(keep: Fn(Int) -> Bool, xs: List<Int, 4>) -> Int {
+   let mut n: Int = 0;
+   for x in xs {
+      if keep(x) {
+         n with mut n + 1;
+      }
+   }
+   n
+}
+
+fn main() -> Int {
+   let keep: Fn(Int) -> Bool = n => n > 2;
+   0
+}
+
+# expected:
+// A lambda is passed straight into a call; nothing stores one.
+check Main.ck:14:14: error: `Fn(Int) -> Bool` is the type of a lambda, which is passed straight into a call and never stored

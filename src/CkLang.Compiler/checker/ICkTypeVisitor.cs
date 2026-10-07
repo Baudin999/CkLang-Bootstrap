@@ -12,4 +12,6 @@ public interface ICkTypeVisitor<out T>
     T VisitRecord(RecordType record);
 
     T VisitData(DataType data);
+
+    T VisitFn(FnType fn);
 }

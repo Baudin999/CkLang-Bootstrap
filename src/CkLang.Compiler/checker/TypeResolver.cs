@@ -9,7 +9,8 @@ namespace CkLang.Compiler.Checker;
 /// Turns a written type into a checked one: a declared record or data type, a scalar or an alias the stdlib declares, or
 /// `List&lt;T, N&gt;` when the stdlib declares it, and `String&lt;N&gt;`, its name for `List&lt;byte, N&gt;`. An alias is transparent: `Int` is the `i64`
 /// leaf, printed as `Int`. A generic data type at type arguments, `Option&lt;Int&gt;`, is a data type of its own, made
-/// once per instantiation the first time it is written; inside it a type parameter names its argument.
+/// once per instantiation the first time it is written; inside it a type parameter names its argument. `Fn(Int) -&gt;
+/// Bool`, the type of a lambda, is a function parameter's type alone.
 /// </summary>
 public sealed class TypeResolver
 {
@@ -53,6 +54,13 @@ public sealed class TypeResolver
 
     public CkType Resolve(TypeRef type)
     {
+        if (type.Function is not null)
+        {
+            throw new DiagnosticException(type.File, type.Span,
+                $"`{type.File.Slice(type.Span)}` is the type of a lambda, which is passed straight into a call and never stored",
+                "Only a function's parameter has a type `Fn(…) -> …`; pass the lambda to it, as in `count(n => n > 2, xs)`.");
+        }
+
         var name = type.Name.Text;
         var arguments = type.Arguments?.Arguments ?? [];
         if (arguments.Count == 0 && (_bound.GetValueOrDefault(name) ?? NamedOrAlias(name)) is { } named)
@@ -89,6 +97,15 @@ public sealed class TypeResolver
                 "Write the most elements it may hold, as in `List<Int, 8>`.")
             : resolved;
     }
+
+    /// <summary>
+    /// The type of a function's parameter: one a `let` may store, or `Fn(Int) -&gt; Bool`, whose parameter and result
+    /// types each are.
+    /// </summary>
+    public CkType ResolveParameter(TypeRef type) =>
+        type.Function is { } function
+            ? new FnType([.. function.Parameters.Select(parameter => ResolveStored(parameter.Type!))], ResolveStored(function.Result))
+            : ResolveStored(type);
 
     /// <summary>Whether a type of this name is declared, a record or data type of the program or a type of the stdlib.</summary>
     public bool Declares(string name) => _declared.ContainsKey(name) || _generic.ContainsKey(name) || _stdlib.Declares(name);

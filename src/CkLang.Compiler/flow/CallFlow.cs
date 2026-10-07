@@ -9,7 +9,8 @@ namespace CkLang.Compiler.Flow;
 /// call to a leaf, a body of one expression and no statement, substitutes, and folds to its constant when every value
 /// it reads is known; a callee with one call site in the program inlines; anything else wraps, into a specialization
 /// named after its callee, which every call site with the same binding shares. Bounded recursion is the seam for a
-/// fourth rule.
+/// fourth rule. A lambda passed to a parameter of type `Fn` binds like a record: by the place it was written, so a
+/// wrapped callee takes one specialization per lambda.
 /// </summary>
 public static class CallFlow
 {
@@ -32,7 +33,34 @@ public static class CallFlow
     public static Expression? Leaf(FnDecl function) =>
         function.Body is { Statements.Count: 0, Tail: { } value } ? value : null;
 
+    /// <summary>How <paramref name="site"/> lowers, and what each of its callee's parameters of type `Fn` takes.</summary>
     private static CallDecision Decide(CallSite site, CheckedProgram program)
+    {
+        var decision = Kind(site, program);
+        return decision with { Reason = decision.Reason + Lambdas(site, program) };
+    }
+
+    /// <summary>
+    /// What each parameter of type `Fn` takes at <paramref name="site"/>, as `, keep takes the lambda at 5:20` or
+    /// `, keep takes k`: wherever the callee calls it, the lambda's body lowers.
+    /// </summary>
+    private static string Lambdas(CallSite site, CheckedProgram program) =>
+        string.Concat(site.Callee.Signature.Parameters.Parameters.Zip(site.Arguments)
+            .Where(pair => program.Stored.Of(pair.First) is FnType)
+            .Select(pair => $", {pair.First.Name.Text} takes {Taken(pair.Second)}"));
+
+    private static string Taken(Expression argument)
+    {
+        if (ExpectedLiterals.Unwrap(argument) is not LambdaExpression lambda)
+        {
+            return argument.File.Slice(argument.Span);
+        }
+
+        var (line, column) = lambda.File.Position(lambda.Span.Start);
+        return $"the lambda at {line}:{column}";
+    }
+
+    private static CallDecision Kind(CallSite site, CheckedProgram program)
     {
         if (Leaf(site.Callee) is { } leaf)
         {
@@ -61,7 +89,8 @@ public static class CallFlow
 
         var slots = site.Callee.Signature.Parameters.Parameters
             .Zip(site.Arguments, (parameter, argument) => (parameter, Value: argument))
-            .Where(pair => TakesSlot(new ParameterUses(pair.parameter, program), leaf, pair.Value))
+            .Where(pair => program.Stored.Of(pair.parameter) is not FnType
+                && TakesSlot(new ParameterUses(pair.parameter, program), leaf, pair.Value))
             .Select(pair => pair.parameter)
             .ToHashSet();
         var reason = string.Concat(slots.Select(parameter => $", {parameter.Name.Text} in a slot"));

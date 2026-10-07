@@ -43,12 +43,21 @@ public sealed class ParameterUses(Parameter parameter, CheckedProgram program) :
     public int VisitPath(PathExpression path) => 0;
 
     /// <summary>
-    /// A call reads the value of each of its callee's parameters, a receiver among them; one that builds a variant reads
-    /// its arguments.
+    /// A call reads the value of each of its callee's parameters, a receiver among them; one that builds a variant or
+    /// applies a lambda reads its arguments.
     /// </summary>
     public int VisitCall(CallExpression call) =>
-        (program.Variants.Has(call) ? call.Arguments.Select(argument => argument.Value) : program.Arguments(call))
+        (program.Variants.Has(call) || program.Applied.Has(call) ? call.Arguments.Select(argument => argument.Value) : program.Arguments(call))
             .Sum(argument => argument.Accept(this));
+
+    /// <summary>A lambda's body runs once per call to its parameter, none or many times, which counts as a read in a branch.</summary>
+    public int VisitLambda(LambdaExpression lambda)
+    {
+        _branches++;
+        var reads = Reads(lambda.Body);
+        _branches--;
+        return reads;
+    }
 
     public int VisitIf(IfExpression conditional) => Reads(conditional.Choice);
 

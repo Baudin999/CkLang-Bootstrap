@@ -8,8 +8,8 @@ namespace CkLang.Compiler.Checker;
 /// the leaf every operator reached, the declaration every name refers to, the variant every expression that builds one
 /// builds, the call graph, what it knows of each value,
 /// every string literal's bytes, the iteration bound of every `while` and every `for` clause, the elements of every
-/// append, `Int`, the stdlib's type an integer literal takes and a machine word holds, and `Bool`, the type a
-/// condition takes. The checker fills its
+/// append, the parameter of type `Fn` every call to one applies, `Int`, the stdlib's type an integer literal takes and a
+/// machine word holds, and `Bool`, the type a condition takes. The checker fills its
 /// tables as it reads.
 /// </summary>
 public sealed record CheckedProgram(
@@ -26,6 +26,7 @@ public sealed record CheckedProgram(
     NodeTable<StringExpression, byte[]> Strings,
     NodeTable<Node, Int128> Bounds,
     NodeTable<WithMutStatement, ListExpression> Appends,
+    NodeTable<CallExpression, Parameter> Applied,
     IntegerType Int,
     CkType Bool)
 {

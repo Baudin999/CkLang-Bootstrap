@@ -18,7 +18,7 @@ public static class FunctionDeclarations
             program.Results.Note(fn, resolver.ResolveStored(fn.Signature.Returns));
             foreach (var parameter in fn.Signature.Parameters.Parameters)
             {
-                program.Stored.Note(parameter, resolver.ResolveStored(parameter.Type!));
+                program.Stored.Note(parameter, resolver.ResolveParameter(parameter.Type!));
             }
         }
     }

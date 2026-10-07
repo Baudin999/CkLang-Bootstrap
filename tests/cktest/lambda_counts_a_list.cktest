@@ -1,0 +1,44 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_counts_a_list";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn count(keep: Fn(Int) -> Bool, xs: List<Int, 8>) -> Int {
+   let mut n: Int = 0;
+   for x in xs {
+      if keep(x) {
+         n with mut n + 1;
+      }
+   }
+   n
+}
+
+// `any` passes its own lambda on to `count`.
+fn any(keep: Fn(Int) -> Bool, xs: List<Int, 8>) -> Bool = count(keep, xs) > 0
+
+fn main() -> Int {
+   let xs: List<Int, 8> = [1, 5, 3, 7, 2];
+   let v: Int = 2;
+   let big: Int = count(n => n > v, xs);
+   let odd: Int = count((n: Int) => n % 2 == 1, xs);
+   let has: Bool = any(n => n == 7, xs);
+   if has { big * 10 + odd } else { 0 }
+}
+
+# expected:
+// A lambda passed to a parameter of type `Fn(Int) -> Bool` takes its
+// parameter types from it, or writes them. `n > v` reads the local `v` of
+// main by place. No lambda exists at run time: each call to `count` with a
+// lambda enters a specialization of its own, which lowers the lambda's body
+// where it calls `keep`. 3 values above 2, 4 odd ones.
+check clean
+flow main 19:19 count  wrapped as fn count: called from 3 sites, keep takes the lambda at 19:25
+flow main 20:19 count  wrapped as fn count.2: called from 3 sites, keep takes the lambda at 20:25
+flow main 21:20 any  substituted: leaf, keep takes the lambda at 21:24
+flow any 14:59 count  wrapped as fn count.3: called from 3 sites, keep takes keep
+memory fn count  size 88  align 8   n Int @0, x Int @8, keep#1.n Int @16
+runs: 34

@@ -43,6 +43,23 @@ public sealed class TokenCursor(SourceText file, IReadOnlyList<Token> lexed)
         return first;
     }
 
+    /// <summary>
+    /// One past the <paramref name="close"/> that matches the <paramref name="open"/> <paramref name="ahead"/> places
+    /// after the current token, or the end of file. It only peeks.
+    /// </summary>
+    public int Matching(int ahead, string open, string close)
+    {
+        var depth = 0;
+        do
+        {
+            depth += Peek(ahead).Is(open) ? 1 : Peek(ahead).Is(close) ? -1 : 0;
+            ahead++;
+        }
+        while (depth > 0 && Peek(ahead).Kind != TokenKind.EndOfFile);
+
+        return ahead;
+    }
+
     public static bool IsName(Token token) => token.Kind == TokenKind.Identifier && !Keywords.Contains(token.Text);
 
     public Token Take() => _tokens[_at++];

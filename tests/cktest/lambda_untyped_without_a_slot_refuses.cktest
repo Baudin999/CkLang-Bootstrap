@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_untyped_without_a_slot_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn twice(x: Int) -> Int = x * 2
+
+fn main() -> Int = twice(n => n + 1)
+
+# trap
+E0706: 5, 26
+
+# expected:
+// Only a parameter of type `Fn(…) -> …` gives a lambda its parameter types.
+check nothing gives the type of the lambda's parameter `n` here

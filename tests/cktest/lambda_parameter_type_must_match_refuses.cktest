@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_parameter_type_must_match_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn count(keep: Fn(Int) -> Bool, xs: List<Int, 4>) -> Int {
+   let mut n: Int = 0;
+   for x in xs {
+      if keep(x) {
+         n with mut n + 1;
+      }
+   }
+   n
+}
+
+fn main() -> Int {
+   let xs: List<Int, 4> = [1, 2];
+   count((n: u8) => n > 1, xs)
+}
+
+# trap
+E0702: 15, 14
+
+# expected:
+check this parameter is u8, but `Fn(Int) -> Bool` passes Int
