@@ -10,3 +10,4 @@ Split state: 20 CounterReceivers and one CounterStore with a very large queue be
 ## Edges
 - refines -> spawn-count-round-robin
 - refines -> bounded-actors
+- part-of -> bounded-actors

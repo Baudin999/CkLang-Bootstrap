@@ -1,0 +1,70 @@
+# The actor spec as agreed on 2026-10-07 (session 2f6c5c7f). Not a running test yet:
+# the http: lines and the crash note in `expected` are a format the runner does not know.
+
+# page: /project.ck
+mod Project
+
+const name: String = "actor_counter";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  effects: [
+    Terminal { provider: Console },
+    Message  { provider: Supervisor },
+  ],
+  actors: [
+    CounterReceiver { instances: 20, restartOnCrash: true },
+    CounterStore    { instances: 1,  restartOnCrash: true },
+  ],
+}
+
+# page: /Messages.ck
+mod Messages
+
+record CounterProps { name: String<12> }
+record Add { by: Int }
+record CountBody { name: String<12>, value: Int }
+
+# page: /CounterStore.ck
+mod CounterStore
+
+// Knows nothing about the web. A receive's return value is its answer.
+actor CounterStore {
+  let mut count: Int = 0;
+
+  fn receive<Add, 4096>(m: Add) -> Int {
+    mut count with count + m.by;
+    count
+  }
+}
+
+# page: /CounterReceiver.ck
+mod CounterReceiver
+
+// 20 instances, each with 32 slots: one plex per call, holding message, locals and await point.
+actor CounterReceiver {
+  path: Path<CounterProps> = "/counter/{name}";
+  let mut served: Int = 0;
+
+  fn post<Add, 32>(m: Add, r: Request) -> Unit {
+    let count = await Supervisor::SendMessage<CounterStore>(m);
+    mut served with served + 1;
+    r.createResponse<CountBody>(HttpStatusCode::Ok, CountBody { name: r.props.name, value: count }).send();
+  }
+
+  fn get(r: Request) -> Unit {
+    let count = await Supervisor::SendMessage<CounterStore>(Add { by: 0 });
+    r.createResponse<CountBody>(HttpStatusCode::Ok, CountBody { name: r.props.name, value: count }).send();
+  }
+}
+
+# expected:
+// Twenty stateless receivers in front of one store; the store's ring absorbs the bursts.
+check clean
+http: POST /counter/home {"by": 4}  ->  200 {"name": "home", "value": 4}
+http: POST /counter/home {"by": 3}  ->  200 {"name": "home", "value": 7}
+http: GET  /counter/home            ->  200 {"name": "home", "value": 7}
+http: GET  /counter/waytoolongname  ->  400
+// The store crashes on its second call: that call is flushed and answers 503;
+// calls still waiting in its ring replay on a fresh store.
