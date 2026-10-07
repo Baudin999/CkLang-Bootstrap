@@ -100,6 +100,71 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         return program;
     }
 
+    /// <summary>The functions of a file's module are its outermost scope, so a call may name one declared later.</summary>
+    private void CheckFile(SourceFile file)
+    {
+        _scopes.Push();
+        foreach (var fn in _modules[file.Module.Name.Text])
+        {
+            _scopes.Bind(fn.Name, fn);
+        }
+
+        foreach (var item in file.Items)
+        {
+            CheckItem(item);
+        }
+
+        _scopes.Pop();
+    }
+
+    private void CheckItem(Item item)
+    {
+        if (item is ConstDecl constant)
+        {
+            Expect(constant.Value, _resolver.Resolve(constant.Type));
+        }
+        else if (item is FnDecl fn)
+        {
+            CheckFn(fn);
+        }
+        else if (item is ImplDecl impl)
+        {
+            foreach (var method in impl.Methods)
+            {
+                CheckFn(method);
+            }
+        }
+    }
+
+    private void CheckFn(FnDecl fn)
+    {
+        var returns = _program.Results.Of(fn);
+        var body = fn.Body!;
+        var tail = body.Tail ?? throw new DiagnosticException(body.File, body.Span,
+            $"`{fn.Name.Text}` returns {returns}, but its body ends without a value",
+            "End the body with an expression of the return type, without a `;`.");
+        _program.Calls.Caller = fn;
+        _scopes.Push();
+        foreach (var parameter in fn.Signature.Parameters.Parameters)
+        {
+            _scopes.Bind(parameter.Name, parameter);
+        }
+
+        CheckStatements(body.Statements);
+        Expect(tail, returns);
+        _scopes.Pop();
+        EffectRows.Require(fn, _program.Calls.From(fn), _effects);
+        _program.Calls.Caller = null;
+    }
+
+    private void CheckStatements(IEnumerable<Statement> statements)
+    {
+        foreach (var statement in statements)
+        {
+            statement.Accept(this);
+        }
+    }
+
     public void VisitLet(LetStatement let)
     {
         var type = _resolver.ResolveStored(let.Type);
@@ -577,16 +642,12 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         }
     }
 
-    /// <summary>
-    /// A block whose value is unused, a loop body or a branch, ends with no expression but an `if`. A call in a block
-    /// that is not <paramref name="live"/> is no call site.
-    /// </summary>
-    private void Valueless(Block block, bool live = true)
+    /// <summary>A block whose value is unused, a loop body or a branch, ends with no expression but an `if`.</summary>
+    private void Valueless(Block block, bool live = true) => Scoped(block, live, ValuelessTail);
+
+    /// <summary>The tail of a block whose value is unused, which answers it: none, or an `if` whose value is unused.</summary>
+    private Expression? ValuelessTail(Block block)
     {
-        _scopes.Push();
-        var was = _program.Calls.Live;
-        _program.Calls.Live &= live;
-        CheckStatements(block.Statements);
         if (block.Tail is IfExpression conditional)
         {
             Valueless(conditional);
@@ -598,8 +659,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
                 "Write the expression as a statement, or move it out of the block.");
         }
 
-        _program.Calls.Live = was;
-        _scopes.Pop();
+        return block.Tail;
     }
 
     /// <summary>
@@ -626,18 +686,24 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     /// The type a block whose value is used answers, a branch or a comprehension's body: its statements first, then
     /// its tail, which <paramref name="tail"/> types. One without a tail is refused with <paramref name="missing"/>.
     /// </summary>
-    private CkType Valued(Block block, bool live, Func<Expression, CkType> tail, string missing)
+    private CkType Valued(Block block, bool live, Func<Expression, CkType> tail, string missing) =>
+        Scoped(block, live, scoped => tail(scoped.Tail ?? throw new DiagnosticException(scoped.File, scoped.Close!.Span,
+            missing, "End it with an expression, without a `;`.")));
+
+    /// <summary>
+    /// A block in a scope of its own: its statements, then what <paramref name="tail"/> answers of it. A call in a
+    /// block that is not <paramref name="live"/> is no call site.
+    /// </summary>
+    private T Scoped<T>(Block block, bool live, Func<Block, T> tail)
     {
         _scopes.Push();
         var was = _program.Calls.Live;
         _program.Calls.Live &= live;
         CheckStatements(block.Statements);
-        var value = block.Tail ?? throw new DiagnosticException(block.File, block.Close!.Span, missing,
-            "End it with an expression, without a `;`.");
-        var type = tail(value);
+        var answer = tail(block);
         _program.Calls.Live = was;
         _scopes.Pop();
-        return type;
+        return answer;
     }
 
     /// <summary>The branch of <paramref name="choice"/> that never runs, or null; a call in it is no call site.</summary>
@@ -652,71 +718,6 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         {
             throw new DiagnosticException(condition.File, condition.Span, $"this condition is {type}, but a condition is a Bool",
                 "Write a comparison, as in `n > 0`.", code: ErrorCodes.ConditionNotBool);
-        }
-    }
-
-    private void CheckItem(Item item)
-    {
-        if (item is ConstDecl constant)
-        {
-            Expect(constant.Value, _resolver.Resolve(constant.Type));
-        }
-        else if (item is FnDecl fn)
-        {
-            CheckFn(fn);
-        }
-        else if (item is ImplDecl impl)
-        {
-            foreach (var method in impl.Methods)
-            {
-                CheckFn(method);
-            }
-        }
-    }
-
-    /// <summary>The functions of a file's module are its outermost scope, so a call may name one declared later.</summary>
-    private void CheckFile(SourceFile file)
-    {
-        _scopes.Push();
-        foreach (var fn in _modules[file.Module.Name.Text])
-        {
-            _scopes.Bind(fn.Name, fn);
-        }
-
-        foreach (var item in file.Items)
-        {
-            CheckItem(item);
-        }
-
-        _scopes.Pop();
-    }
-
-    private void CheckFn(FnDecl fn)
-    {
-        var returns = _program.Results.Of(fn);
-        var body = fn.Body!;
-        var tail = body.Tail ?? throw new DiagnosticException(body.File, body.Span,
-            $"`{fn.Name.Text}` returns {returns}, but its body ends without a value",
-            "End the body with an expression of the return type, without a `;`.");
-        _program.Calls.Caller = fn;
-        _scopes.Push();
-        foreach (var parameter in fn.Signature.Parameters.Parameters)
-        {
-            _scopes.Bind(parameter.Name, parameter);
-        }
-
-        CheckStatements(body.Statements);
-        Expect(tail, returns);
-        _scopes.Pop();
-        EffectRows.Require(fn, _program.Calls.From(fn), _effects);
-        _program.Calls.Caller = null;
-    }
-
-    private void CheckStatements(IEnumerable<Statement> statements)
-    {
-        foreach (var statement in statements)
-        {
-            statement.Accept(this);
         }
     }
 }
