@@ -10,3 +10,4 @@ EmitTarget owns the writer and builds Addresses from it: one writer; emitters re
 ## Edges
 - closes -> emit-target-writer-twice
 - closes -> emit-target-unpacked
+- built -> commit:a4d663c9

@@ -8,3 +8,4 @@ Three x86 emitters copy EmitTarget into identical _writer/_addresses fields; the
 
 ## Edges
 - questions -> emit-target-checker-state
+- closed-by -> commit:a4d663c9

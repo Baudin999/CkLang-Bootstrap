@@ -723,3 +723,7 @@ date	from	rel	to
 2026-10-07	project:program-items-not-bent	questions	item-visitor
 2026-10-07	project:program-items-forwarder	questions	item-visitor
 2026-10-07	project:fn-roster-twice	questions	item-visitor
+2026-10-07	project:item-visits-throw	refines	checking-in-source-order
+2026-10-07	project:emit-target-owns-writer	built	commit:a4d663c9
+2026-10-07	project:emit-target-unpacked	closed-by	commit:a4d663c9
+2026-10-07	project:emit-target-writer-twice	closed-by	commit:a4d663c9

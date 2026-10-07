@@ -8,3 +8,4 @@ EmitTarget pairs the writer with Addresses, which already holds that writer: two
 
 ## Edges
 - questions -> emit-target-checker-state
+- closed-by -> commit:a4d663c9
