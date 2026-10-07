@@ -649,3 +649,5 @@ date	from	rel	to
 2026-10-07	project:type-facts-and-visitors	closes	checker-scattered-concepts
 2026-10-07	project:name-real-clumps	closes	data-clumps-wiring
 2026-10-07	project:type-facts-and-visitors	refines	no-unreachable-arm
+2026-10-07	project:fn-param-lazy-nesting	blocks	fn-param-names
+2026-10-07	project:prefix-names-locals	blocks	param-table-not-context
