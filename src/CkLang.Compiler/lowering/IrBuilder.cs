@@ -17,8 +17,9 @@ public sealed class IrBuilder(IntegerType word, string symbol)
 
     private readonly List<IrBlock> _blocks = [];
     private readonly List<RegionSlot> _slots = [];
-    private List<IrInstruction> _current = [];
-    private IrLabel _label = new(EntryLabel);
+
+    /// <summary>The block being built: its label, and the instructions emitted into it since.</summary>
+    private (IrLabel Label, List<IrInstruction> Instructions) _open = (new(EntryLabel), []);
     private int _labels;
     private int _tick;
 
@@ -56,13 +57,13 @@ public sealed class IrBuilder(IntegerType word, string symbol)
 
     public IrLabel NewLabel(string stem) => new($"{stem}_{_labels++}");
 
-    public void Emit(IrInstruction instruction) => _current.Add(instruction);
+    public void Emit(IrInstruction instruction) => _open.Instructions.Add(instruction);
 
     /// <summary>A word holding a value the checker settled, which Int holds.</summary>
     public IrSlot Constant(Int128 value)
     {
         var slot = NewWord();
-        _current.Add(new IrConst(slot, (long)value));
+        _open.Instructions.Add(new IrConst(slot, (long)value));
         return slot;
     }
 
@@ -70,7 +71,7 @@ public sealed class IrBuilder(IntegerType word, string symbol)
     public IrSlot Load(IrPlace place, IrScalar kind)
     {
         var word = NewWord();
-        _current.Add(new IrLoad(word, place, kind));
+        _open.Instructions.Add(new IrLoad(word, place, kind));
         return word;
     }
 
@@ -78,13 +79,9 @@ public sealed class IrBuilder(IntegerType word, string symbol)
     public void Narrow(IrSlot word, IntegerType type) =>
         Emit(new IrNarrow(word, (long)Int128.Max(type.Min, WordType.Min), (long)Int128.Min(type.Max, WordType.Max)));
 
-    public void Seal(IrTerminator terminator) => _blocks.Add(new IrBlock(_label, _current, terminator));
+    public void Seal(IrTerminator terminator) => _blocks.Add(new IrBlock(_open.Label, _open.Instructions, terminator));
 
-    public void Start(IrLabel label)
-    {
-        _label = label;
-        _current = [];
-    }
+    public void Start(IrLabel label) => _open = (label, []);
 
     public IrFunction Finish(string function, Layouts layouts, IReadOnlyList<IrPlace> parameters)
     {
