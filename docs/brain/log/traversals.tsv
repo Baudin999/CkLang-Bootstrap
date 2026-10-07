@@ -618,3 +618,13 @@ date	from	rel	to
 2026-10-07	project:path-props	refines	actor-path-field
 2026-10-07	project:bare-get	refines	web-actor-verbs
 2026-10-07	project:order-control-data	documented-in	commit:3ac0a7d0
+2026-10-07	project:fn-param-names	closes	lowering-dynamic-scope
+2026-10-07	project:fn-param-names	refines	static-frames
+2026-10-07	project:param-table-not-context	part-of	fn-param-names
+2026-10-07	project:param-table-not-context	refines	call-substitution
+2026-10-07	project:rec-adds-depth	refines	fn-param-names
+2026-10-07	project:rec-adds-depth	part-of	recursion-allowed
+2026-10-07	project:request-record	refines	path-props
+2026-10-07	project:type-facts-and-visitors	closes	checker-scattered-concepts
+2026-10-07	project:type-facts-and-visitors	refines	match-exhaustive
+2026-10-07	project:name-real-clumps	closes	data-clumps-wiring
