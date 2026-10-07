@@ -6,8 +6,9 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Lowering;
 
 /// <summary>
-/// Writes a value straight into its destination. A record literal writes each field at its offset, a list literal
-/// its length and then each element; a string literal is a list literal whose elements are its bytes. A call that
+/// Writes a value straight into its destination. A record literal writes each field at its offset, a variant its tag
+/// and then its fields at the offset of the variant, a list literal its length and then each element; a string literal
+/// is a list literal whose elements are its bytes. A call that
 /// returns a record or a list is handed the destination by <paramref name="callInto"/>, so its callee writes there and
 /// nothing is copied. Any other expression is lowered and converted to the destination's type by
 /// <paramref name="converted"/>, and stored. A comprehension is written by <paramref name="comprehend"/>. Its owner
@@ -19,7 +20,11 @@ public sealed class LiteralWriter(IrBuilder builder, Words words, Layouts layout
 {
     public void WriteInto(IrPlace target, CkType type, Expression value)
     {
-        if (ExpectedLiterals.Unwrap(value) is RecordExpression record)
+        if (program.Variants.Has(ExpectedLiterals.Unwrap(value)))
+        {
+            WriteVariant(target, (DataType)type, ExpectedLiterals.Unwrap(value));
+        }
+        else if (ExpectedLiterals.Unwrap(value) is RecordExpression record)
         {
             WriteRecord(target, (RecordType)type, record);
         }
@@ -38,6 +43,19 @@ public sealed class LiteralWriter(IrBuilder builder, Words words, Layouts layout
         else
         {
             words.Store(target, type, converted(value, type));
+        }
+    }
+
+    /// <summary>The tag of the variant <paramref name="variant"/> builds, then its fields when it writes any.</summary>
+    private void WriteVariant(IrPlace target, DataType type, Expression variant)
+    {
+        var layout = (DataLayout)layouts.Of(type);
+        var record = program.Variants.Of(variant).Type;
+        var tag = new IrScalar(layout.TagWidth, Signed: false);
+        builder.Emit(new IrStoreConst(target.Plus(DataLayout.TagOffset), layout.Tag(record), tag));
+        if (variant is RecordExpression literal)
+        {
+            WriteRecord(target.Plus(layout.PayloadOffset), record, literal);
         }
     }
 

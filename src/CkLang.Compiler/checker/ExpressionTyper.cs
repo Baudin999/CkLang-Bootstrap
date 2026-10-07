@@ -5,16 +5,16 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// Types expressions against the `let`s in scope and the declared records, and notes what it settles in the program.
+/// Types expressions against the `let`s in scope and the declared records and data types, and notes what it settles in
+/// the program. What builds a record or a variant <paramref name="records"/> checks.
 /// It stops at the first error.
 /// </summary>
 public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeResolver resolver, OperatorResolver operators,
-    ExpectedTypes expected, Paths paths, TraitCalls traits, Func<IfExpression, CkType> branches) : IExpressionVisitor<CkType>
+    ExpectedTypes expected, RecordLiterals records, Paths paths, TraitCalls traits, Func<IfExpression, CkType> branches)
+    : IExpressionVisitor<CkType>
 {
     private const string UndeliveredHelp = "This compiler checks a path in a stdlib unit's operator and impl bodies alone so far.";
     private const string Argument = "argument";
-
-    private readonly RecordLiterals _recordLiterals = new(program.Records, expected);
 
     /// <summary>A name reads the local it refers to; a function is a value only when it is called.</summary>
     public CkType VisitName(NameExpression name)
@@ -86,7 +86,10 @@ public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeR
         return program.Types.Note(coercion, target);
     }
 
-    /// <summary>A path whose last name is a type was meant as a coercion, as in `x::u8`.</summary>
+    /// <summary>
+    /// A path whose last name is a type was meant as a coercion, as in `x::u8`. One that starts with a type names a
+    /// variant, as in `Color::Red`.
+    /// </summary>
     public CkType VisitPath(PathExpression path)
     {
         var text = path.File.Slice(path.Span);
@@ -97,7 +100,9 @@ public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeR
                 "`a::b` is always a path, and `::<T>` always a coercion.");
         }
 
-        throw new DiagnosticException(path.File, path.Span, $"`{text}` is a path, which is not delivered in programs yet", UndeliveredHelp);
+        return resolver.Declares(path.Segments[0].Name.Text)
+            ? program.Types.Note(path, records.Check(path))
+            : throw new DiagnosticException(path.File, path.Span, $"`{text}` is a path, which is not delivered in programs yet", UndeliveredHelp);
     }
 
     /// <summary>`Floor::iadd::&lt;i8&gt;(a, b)` converts a path; the type arguments belong on its last name.</summary>
@@ -120,7 +125,7 @@ public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeR
     /// <summary>An `if` whose value is used; its owner, the reader of statements, checks its branches.</summary>
     public CkType VisitIf(IfExpression conditional) => program.Types.Note(conditional, branches(conditional));
 
-    public CkType VisitRecord(RecordExpression record) => program.Types.Note(record, _recordLiterals.Check(record));
+    public CkType VisitRecord(RecordExpression record) => program.Types.Note(record, records.Check(record));
 
     public CkType VisitField(FieldExpression field)
     {

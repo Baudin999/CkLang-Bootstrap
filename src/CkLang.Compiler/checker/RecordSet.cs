@@ -1,12 +1,24 @@
 namespace CkLang.Compiler.Checker;
 
-/// <summary>Every checked record, in source order, found by its type or its name.</summary>
-public sealed class RecordSet(IReadOnlyList<CheckedRecord> all)
+/// <summary>
+/// Every checked record and data type, in source order. <see cref="All"/> holds the records, then the variants of the
+/// data types, each a record of its own; a record is found by its type or its name, and a variant only through its
+/// data type.
+/// </summary>
+public sealed class RecordSet(IReadOnlyList<CheckedRecord> records, IReadOnlyList<CheckedData> data)
 {
-    public IReadOnlyList<CheckedRecord> All { get; } = all;
+    public IReadOnlyList<CheckedRecord> All { get; } = [.. records, .. data.SelectMany(union => union.Variants)];
 
-    public CheckedRecord? Named(string name) => All.FirstOrDefault(record => record.Type.Name == name);
+    public IReadOnlyList<CheckedData> Data { get; } = data;
+
+    public CheckedRecord? Named(string name) => records.FirstOrDefault(record => record.Type.Name == name);
+
+    public CheckedData? NamedData(string name) => Data.FirstOrDefault(union => union.Type.Name == name);
 
     public CheckedRecord Find(RecordType type) =>
-        Named(type.Name) ?? throw new InvalidOperationException($"the checker let through the undeclared record `{type}`");
+        All.FirstOrDefault(record => record.Type == type)
+        ?? throw new InvalidOperationException($"the checker let through the undeclared record `{type}`");
+
+    public CheckedData Find(DataType type) =>
+        NamedData(type.Name) ?? throw new InvalidOperationException($"the checker let through the undeclared data type `{type}`");
 }

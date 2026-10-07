@@ -5,22 +5,23 @@ namespace CkLang.Compiler.Layout;
 /// <summary>
 /// The owner's layout rules as arithmetic. Every field gets its natural alignment and keeps its source order; a
 /// record's alignment is its most-aligned field's, and its size is rounded up to it. A bounded value stores its live
-/// length first, in the narrowest unsigned integer that holds its capacity, then its elements inline.
+/// length first, in the narrowest unsigned integer that holds its capacity, then its elements inline. A data value
+/// stores its tag first, in the narrowest unsigned integer that counts its variants, then its variant.
 /// </summary>
 public static class LayoutRules
 {
-    /// <summary>The length widths in bytes start at one, a u8, and double: u16, u32, u64.</summary>
+    /// <summary>The widths of a length or a tag in bytes start at one, a u8, and double: u16, u32, u64.</summary>
     private const int NarrowestWidth = 1;
 
     private const int WidthGrowth = 2;
 
     private const int BitsPerByte = 8;
 
-    /// <summary>The narrowest unsigned integer, in bytes, that holds every length up to the capacity.</summary>
-    public static int LengthWidth(int capacity)
+    /// <summary>The narrowest unsigned integer, in bytes, that holds every count up to <paramref name="most"/>.</summary>
+    public static int CountWidth(int most)
     {
         var width = NarrowestWidth;
-        while ((ulong)capacity >> (width * BitsPerByte) != 0)
+        while ((ulong)most >> (width * BitsPerByte) != 0)
         {
             width *= WidthGrowth;
         }
@@ -40,7 +41,7 @@ public static class LayoutRules
 
     public static BoundedLayout Bounded(TypeLayout element, int capacity)
     {
-        var width = LengthWidth(capacity);
+        var width = CountWidth(capacity);
         var alignment = Math.Max(width, element.Alignment);
         var items = AlignUp(width, element.Alignment);
         return new BoundedLayout(AlignUp(items + (capacity * element.Size), alignment), alignment, width, items,
@@ -63,6 +64,21 @@ public static class LayoutRules
 
         var size = AlignUp(end, alignment);
         return new RecordLayout(size, alignment, placed, size - end);
+    }
+
+    /// <summary>
+    /// The tag, then every variant at one offset: the first after the tag at the widest variant alignment. The size holds
+    /// the largest variant and is rounded up to the alignment, the tag's or the widest variant's.
+    /// </summary>
+    public static DataLayout Data(IReadOnlyList<(RecordType Variant, TypeLayout Layout)> variants)
+    {
+        var width = CountWidth(variants.Count);
+        var widest = variants.Max(variant => variant.Layout.Alignment);
+        var payload = AlignUp(width, widest);
+        var end = payload + variants.Max(variant => variant.Layout.Size);
+        var alignment = Math.Max(width, widest);
+        var size = AlignUp(end, alignment);
+        return new DataLayout(size, alignment, width, payload, [.. variants.Select(variant => variant.Variant)], size - end);
     }
 
     /// <summary>

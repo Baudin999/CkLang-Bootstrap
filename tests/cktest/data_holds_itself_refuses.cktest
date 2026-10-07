@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_holds_itself_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Chain {
+  | End
+  | Link { next: Chain }
+}
+
+fn main() -> Int = 0
+
+# expected:
+// A data value is stored inline, so a variant cannot hold its own data type.
+check `Chain` holds itself, so it has no finite size

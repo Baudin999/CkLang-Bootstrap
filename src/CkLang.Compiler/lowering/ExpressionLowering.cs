@@ -39,7 +39,8 @@ public sealed class ExpressionLowering(IrBuilder builder, Func<NameExpression, L
         return new LoweredValue(ListLength.ElementAt(list.Place, layout, at), ((ListType)list.Stored).Element);
     }
 
-    public LoweredValue VisitName(NameExpression name) => _name(name);
+    /// <summary>A name reads its value, or builds the variant it names bare, as `Red` does where a Color is expected.</summary>
+    public LoweredValue VisitName(NameExpression name) => _program.Variants.Has(name) ? Temporary(name) : _name(name);
 
     public LoweredValue VisitInteger(IntegerExpression literal) => _builder.Word(_builder.Constant(_program.Known.Literals.Of(literal)));
 
@@ -61,7 +62,8 @@ public sealed class ExpressionLowering(IrBuilder builder, Func<NameExpression, L
     public LoweredValue Converted(Expression expression, CkType type) =>
         _words.Convert(expression, Lower(expression), _program.Types.Of(expression), type);
 
-    public LoweredValue VisitPath(PathExpression path) => throw new InvalidOperationException("the checker let through a path");
+    /// <summary>A path read as a value names a variant, as in `Color::Red`; the checker lets through no other.</summary>
+    public LoweredValue VisitPath(PathExpression path) => Temporary(path);
 
     public LoweredValue VisitCall(CallExpression invocation) => _call(invocation);
 
@@ -85,7 +87,7 @@ public sealed class ExpressionLowering(IrBuilder builder, Func<NameExpression, L
         return _builder.Word(LeafLowering.Lower(_builder, binary, _program.Operators.Of(binary), left, right));
     }
 
-    /// <summary>A literal read as a value is written into a temporary of the type its slot gave it.</summary>
+    /// <summary>A literal or a variant read as a value is written into a temporary of the type its slot gave it.</summary>
     private LoweredValue Temporary(Expression literal)
     {
         var type = _program.Types.Of(literal);

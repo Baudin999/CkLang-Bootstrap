@@ -15,6 +15,9 @@ public static class Syntax
     public const string While = "while";
     public const string With = "with";
     public const string Record = "record";
+
+    /// <summary>`data Shape { | Circle { r: Int } | Square { side: Int } }`, a union over records.</summary>
+    public const string Data = "data";
     public const string EffectWord = "effect";
     public const string Provides = "provides";
     public const string ConfigWord = "config";
@@ -64,6 +67,9 @@ public static class Syntax
     public const string CoercionOpen = "::<";
     public const string Dot = ".";
     public const string Comma = ",";
+
+    /// <summary>`|` starts each variant of a `data` declaration.</summary>
+    public const string Bar = "|";
     public const string EqualsSign = "=";
 
     public const string LineComment = "//";
@@ -75,13 +81,13 @@ public static class Syntax
     /// <summary>Every word the grammar reads, none of which names a binding, a type or a field.</summary>
     public static IReadOnlyList<string> Keywords { get; } =
     [
-        Mod, Fn, Const, Let, Mut, While, With, Record, EffectWord, Provides, ConfigWord, Trait, Impl, TypeWord,
+        Mod, Fn, Const, Let, Mut, While, With, Record, Data, EffectWord, Provides, ConfigWord, Trait, Impl, TypeWord,
         Newtype, Operator, Composes, Where, Is, Or, If, Else, For, In,
     ];
 
     public static IReadOnlyList<string> Punctuation { get; } =
     [
         Arrow, Yields, Answers, OpenBrace, CloseBrace, OpenParen, CloseParen, OpenBracket, CloseBracket, Less, Greater, Semicolon,
-        Colon, PathSeparator, CoercionOpen, Dot, Comma, EqualsSign,
+        Colon, PathSeparator, CoercionOpen, Dot, Comma, Bar, EqualsSign,
     ];
 }

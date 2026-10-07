@@ -5,7 +5,8 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// What the checker hands on: every record and every local, each in source order, every expression's type, the type
 /// every local stores by its declaration, a `let`, a parameter or a loop variable, the type every function returns,
-/// the leaf every operator reached, the declaration every name refers to, the call graph, what it knows of each value,
+/// the leaf every operator reached, the declaration every name refers to, the variant every expression that builds one
+/// builds, the call graph, what it knows of each value,
 /// every string literal's bytes, the iteration bound of every `while` and every `for` clause, the elements of every
 /// append, `Int`, the stdlib's type an integer literal takes and a machine word holds, and `Bool`, the type a
 /// condition takes. The checker fills its
@@ -19,6 +20,7 @@ public sealed record CheckedProgram(
     NodeTable<FnDecl, CkType> Results,
     NodeTable<BinaryExpression, ResolvedOperator> Operators,
     NodeTable<NameExpression, Node> Names,
+    NodeTable<Expression, CheckedRecord> Variants,
     CallGraph Calls,
     KnownValues Known,
     NodeTable<StringExpression, byte[]> Strings,

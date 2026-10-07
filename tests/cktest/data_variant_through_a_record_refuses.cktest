@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_variant_through_a_record_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+data Color {
+  | Red
+}
+
+fn main() -> Int {
+   let c: Color = Point::Red;
+   0
+}
+
+# trap
+E0303: 10, 19

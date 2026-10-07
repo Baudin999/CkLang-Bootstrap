@@ -7,8 +7,8 @@ namespace CkLang.Compiler.Parser;
 
 /// <summary>
 /// Reads the items of every file, a program's or a stdlib unit's, through one table: functions, constants, records,
-/// effects, machine leaves, newtypes, aliases, traits, impls and operators. Which of them a program may declare is the
-/// checker's ruling, not the parser's.
+/// data types, effects, machine leaves, newtypes, aliases, traits, impls and operators. Which of them a program may
+/// declare is the checker's ruling, not the parser's.
 /// </summary>
 public sealed class DeclarationParser
 {
@@ -30,8 +30,8 @@ public sealed class DeclarationParser
             [Const] = () => new ConstDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.ConstantName),
                 _cursor.Expect(Colon), _types.ParseType(), _cursor.Expect(EqualsSign), _expressions.Parse(),
                 _cursor.Expect(Semicolon)),
-            [Record] = () => new RecordDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.RecordName),
-                ParseParameters(OpenBrace, CloseBrace, Expectations.FieldName, typed: true)),
+            [Record] = () => new RecordDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.RecordName), ParseFields()),
+            [Data] = ParseData,
             [EffectWord] = ParseEffect,
             [Newtype] = ParseNewtype,
             [TypeWord] = () => new AliasDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.TypeName),
@@ -80,6 +80,29 @@ public sealed class DeclarationParser
 
         return methods;
     }
+
+    /// <summary>`{ field: Type, … }`, the fields of a record or of a variant, one or more.</summary>
+    private ParameterList ParseFields() => ParseParameters(OpenBrace, CloseBrace, Expectations.FieldName, typed: true);
+
+    /// <summary>`data Name { | Variant { field: Type, … } | Variant }`, one variant or more.</summary>
+    private DataDecl ParseData()
+    {
+        var keyword = _cursor.Take();
+        var name = _cursor.ExpectName(Expectations.DataName);
+        var open = _cursor.Expect(OpenBrace);
+        var variants = new List<RecordDecl> { ParseVariant() };
+        while (_cursor.Current.Is(Bar))
+        {
+            variants.Add(ParseVariant());
+        }
+
+        return new DataDecl(File, keyword, name, open, variants, _cursor.Expect(CloseBrace));
+    }
+
+    /// <summary>`| Name { field: Type, … }`, a record opened by its `|`, or `| Name`, an empty one.</summary>
+    private RecordDecl ParseVariant() =>
+        new(File, _cursor.Expect(Bar), _cursor.ExpectName(Expectations.VariantName),
+            _cursor.Current.Is(OpenBrace) ? ParseFields() : null);
 
     private EffectDecl ParseEffect() =>
         new(File, _cursor.Take(), _cursor.ExpectName(Expectations.EffectName), _cursor.Expect(OpenBrace), ParseMethods(),

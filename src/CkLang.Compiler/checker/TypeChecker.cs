@@ -38,11 +38,13 @@ public sealed class TypeChecker : IStatementVisitor
         _resolver = resolver;
         _effects = effects;
         _modules = modules;
-        _expected = new ExpectedTypes(program, Type, Comprehend);
+        RecordLiterals? records = null;
+        _expected = new ExpectedTypes(program, Type, Comprehend, (literal, data) => records!.Fits(literal, data));
+        records = new RecordLiterals(program, resolver, _expected);
         _loops = new ForLoops(program, _scopes, Type);
         _appends = new AppendStatements(program, operators, _expected, Type);
         _typer = new ExpressionTyper(program, _scopes, resolver, new OperatorResolver(roster, operators, resolver), _expected,
-            new Paths(modules, effects), new TraitCalls(roster, Type), Conditional);
+            records, new Paths(modules, effects), new TraitCalls(roster, Type), Conditional);
     }
 
     /// <summary>
@@ -59,10 +61,12 @@ public sealed class TypeChecker : IStatementVisitor
         ProgramItems.Require(items);
         var effects = new Effects(files, configuration);
         var declarations = items.OfType<RecordDecl>().ToList();
+        var unions = items.OfType<DataDecl>().ToList();
         var stdlibTypes = StdlibTypes.Of(stdlib);
-        var resolver = new TypeResolver(RecordDeclarations.Names(declarations, stdlibTypes), stdlibTypes);
+        var resolver = new TypeResolver(RecordDeclarations.Names(declarations, unions, stdlibTypes), stdlibTypes);
         var roster = TraitRoster.Of(stdlib, files, stdlibTypes, operators, resolver);
-        var records = new RecordSet([.. declarations.Select(declaration => RecordDeclarations.Resolve(declaration, resolver))]);
+        var records = new RecordSet([.. declarations.Select(declaration => RecordDeclarations.Resolve(declaration, resolver))],
+            [.. unions.Select(union => RecordDeclarations.Resolve(union, resolver))]);
         var integer = resolver.Required(IntName, types) as IntegerType
             ?? throw new DiagnosticException(types.File, types.Module.Name.Span, $"the stdlib's `{IntName}` is not an integer type",
                 $"Declare `{IntName}` as an alias of an integer leaf.", code: ErrorCodes.UnknownType);
@@ -70,7 +74,7 @@ public sealed class TypeChecker : IStatementVisitor
         var locals = new List<CheckedLocal>();
         var reached = new NodeTable<BinaryExpression, ResolvedOperator>();
         var names = new NodeTable<NameExpression, Node>();
-        var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new CallGraph(),
+        var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new(), new CallGraph(),
             new KnownValues(reached, new(), names), new(), new(), new(), integer, truth);
         FunctionDeclarations.Signatures(items.OfType<FnDecl>()
             .Concat(items.OfType<EffectDecl>().SelectMany(effect => effect.Operations))

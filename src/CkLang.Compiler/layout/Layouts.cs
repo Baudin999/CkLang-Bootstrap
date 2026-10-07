@@ -5,7 +5,8 @@ namespace CkLang.Compiler.Layout;
 
 /// <summary>
 /// The one place the compiler knows sizes, alignments and offsets; every later phase asks here. Every field gets its
-/// natural alignment, fields keep their source order, and a record's size is rounded up to its most-aligned field.
+/// natural alignment, fields keep their source order, and a record's size is rounded up to its most-aligned field. A
+/// data value holds its tag and then its variant.
 /// </summary>
 public sealed class Layouts : ICkTypeVisitor<TypeLayout>
 {
@@ -18,10 +19,18 @@ public sealed class Layouts : ICkTypeVisitor<TypeLayout>
         _records = records;
     }
 
-    /// <summary>The layout of every record and every local, computed now so a record that holds itself is refused.</summary>
+    /// <summary>
+    /// The layout of every data type, every record and every local, computed now so a type that holds itself is
+    /// refused. A data type comes first, so a variant is always met through its data type.
+    /// </summary>
     public static Layouts Of(CheckedProgram program)
     {
         var layouts = new Layouts(program.Records);
+        foreach (var data in program.Records.Data)
+        {
+            layouts.Of(data.Type);
+        }
+
         foreach (var record in program.Records.All)
         {
             layouts.Of(record.Type);
@@ -72,13 +81,24 @@ public sealed class Layouts : ICkTypeVisitor<TypeLayout>
     public TypeLayout VisitRecord(RecordType record) =>
         LayoutRules.Record([.. _records.Find(record).Fields.Select(field => (field, Of(field.Type)))]);
 
-    /// <summary>Only a record can hold itself: a list holds no type of its own name.</summary>
+    public TypeLayout VisitData(DataType data) =>
+        LayoutRules.Data([.. _records.Find(data).Variants.Select(variant => (variant.Type, Of(variant.Type)))]);
+
+    /// <summary>Only a record or a data type can hold itself: a list holds no type of its own name.</summary>
     private DiagnosticException HoldsItself(CkType type)
     {
-        var declaration = _records.Find(type as RecordType
-            ?? throw new InvalidOperationException($"`{type}` holds itself, and only a record can")).Declaration;
-        return new DiagnosticException(declaration.File, declaration.Name.Span,
-            $"the record `{type}` holds itself, so it has no finite size",
-            "A record cannot contain itself, directly or through another record or a list.");
+        if (type is DataType data)
+        {
+            var union = _records.Find(data).Declaration;
+            return HoldsItself(type, union.File, union.Name.Span);
+        }
+
+        var record = _records.Find(type as RecordType
+            ?? throw new InvalidOperationException($"`{type}` holds itself, and only a record or a data type can")).Declaration;
+        return HoldsItself(type, record.File, record.Name.Span);
     }
+
+    private static DiagnosticException HoldsItself(CkType type, SourceText file, TextSpan name) =>
+        new DiagnosticException(file, name, $"`{type}` holds itself, so it has no finite size",
+            "A record or a data type cannot contain itself, directly or through another type or a list.");
 }

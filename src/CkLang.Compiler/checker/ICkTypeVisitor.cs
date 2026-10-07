@@ -10,4 +10,6 @@ public interface ICkTypeVisitor<out T>
     T VisitList(ListType list);
 
     T VisitRecord(RecordType record);
+
+    T VisitData(DataType data);
 }

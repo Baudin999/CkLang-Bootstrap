@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_type_declared_twice_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Color { r: Int }
+
+data Color {
+  | Red
+}
+
+fn main() -> Int = 0
+
+# trap
+E0304: 5, 6

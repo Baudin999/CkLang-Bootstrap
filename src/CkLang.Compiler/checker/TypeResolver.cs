@@ -6,11 +6,11 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// Turns a written type into a checked one: a declared record, a scalar or an alias the stdlib declares, or
+/// Turns a written type into a checked one: a declared record or data type, a scalar or an alias the stdlib declares, or
 /// `List&lt;T, N&gt;` when the stdlib declares it, and `String&lt;N&gt;`, its name for `List&lt;byte, N&gt;`. An alias is transparent: `Int` is the `i64`
 /// leaf, printed as `Int`.
 /// </summary>
-public sealed class TypeResolver(IReadOnlySet<string> records, StdlibTypes stdlib)
+public sealed class TypeResolver(IReadOnlyDictionary<string, CkType> declared, StdlibTypes stdlib)
 {
     private readonly HashSet<string> _expanding = new(StringComparer.Ordinal);
 
@@ -48,8 +48,8 @@ public sealed class TypeResolver(IReadOnlySet<string> records, StdlibTypes stdli
             : resolved;
     }
 
-    /// <summary>Whether a type of this name is declared, a record of the program or a type of the stdlib.</summary>
-    public bool Declares(string name) => records.Contains(name) || stdlib.Declares(name);
+    /// <summary>Whether a type of this name is declared, a record or data type of the program or a type of the stdlib.</summary>
+    public bool Declares(string name) => declared.ContainsKey(name) || stdlib.Declares(name);
 
     /// <summary>A type the stdlib must declare by name, such as `Int`, the type an integer literal takes.</summary>
     public CkType Required(string name, SourceFile where) =>
@@ -57,10 +57,9 @@ public sealed class TypeResolver(IReadOnlySet<string> records, StdlibTypes stdli
             $"no stdlib unit declares the type `{name}`", $"Declare `{name}` in Floor.ckh or Types.ck.",
             code: ErrorCodes.UnknownType);
 
-    /// <summary>A declared record or a Floor leaf by its name, else the alias of that name expanded, else null.</summary>
+    /// <summary>A declared record or data type or a Floor leaf by its name, else the alias of that name expanded, else null.</summary>
     private CkType? NamedOrAlias(string name) =>
-        records.Contains(name) ? new RecordType(name)
-        : stdlib.Leaf(name) ?? (stdlib.Alias(name) is { } alias ? Expand(alias) : null);
+        declared.GetValueOrDefault(name) ?? stdlib.Leaf(name) ?? (stdlib.Alias(name) is { } alias ? Expand(alias) : null);
 
     private CkType Expand(AliasDecl alias)
     {
@@ -108,6 +107,6 @@ public sealed class TypeResolver(IReadOnlySet<string> records, StdlibTypes stdli
 
     private static DiagnosticException Unknown(TypeRef type) =>
         new DiagnosticException(type.File, type.Span, $"the type `{type.File.Slice(type.Span)}` is not known here",
-            "This compiler knows the integer leaves and Bool of Floor.ckh, the aliases of the stdlib, String<N>, List<T, N> and the records you declare so far.",
+            "This compiler knows the integer leaves and Bool of Floor.ckh, the aliases of the stdlib, String<N>, List<T, N> and the records and data types you declare so far.",
             code: ErrorCodes.UnknownType);
 }

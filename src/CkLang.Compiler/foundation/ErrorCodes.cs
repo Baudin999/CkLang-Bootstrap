@@ -27,6 +27,12 @@ public static class ErrorCodes
     /// <summary>tests/cktest_parked/unknown_type_refuses_used_or_not.cktest: a type that names nothing.</summary>
     public const string UnknownType = "E0301";
 
+    /// <summary>tests/cktest/data_variant_through_a_record_refuses.cktest: a path to a variant through a type that is not a data type.</summary>
+    public const string NotData = "E0303";
+
+    /// <summary>tests/cktest/data_variant_declared_twice_refuses.cktest: a name declared twice in one table: a type, a variant of a data type, or a field.</summary>
+    public const string Duplicate = "E0304";
+
     /// <summary>tests/cktest_parked/types/arity_mismatch.cktest: a call that passes another number of arguments than its callee declares.</summary>
     public const string Arity = "E0701";
 

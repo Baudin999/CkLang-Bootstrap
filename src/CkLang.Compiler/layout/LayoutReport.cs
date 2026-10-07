@@ -6,6 +6,7 @@ namespace CkLang.Compiler.Layout;
 /// <summary>
 /// Prints layouts, one line per type:
 /// `Person    size 80  align 8   name.len u8 @0, name.bytes @1 (14), age Int @16, addr Address @24 (52), 4 B tail padding`,
+/// or `Shape     size 16  align 8   tag u8 @0, Shape::Circle @8 (8), Shape::Square @8 (8)` for a data type,
 /// then one line per function region, `fn main   size 976  align 8   people List&lt;Person, 12&gt; @0 (968), temporaries @968 (8)`,
 /// and last the image, `image     size 976  align 8   main @0`.
 /// </summary>
@@ -25,16 +26,20 @@ public sealed class LayoutReport(Layouts layouts)
     private const string FunctionLabel = "fn ";
     private const string ImageLabel = "image";
     private const string Temporaries = "temporaries";
+    private const string Tag = "tag";
 
     /// <summary>
-    /// Every record, every local, every function's region and the image, or only the records, locals and functions
-    /// named <paramref name="subject"/> when one is given.
+    /// Every record, a data type's variants among them, every data type, every local, every function's region and the
+    /// image, or only the types, locals and functions named <paramref name="subject"/> when one is given.
     /// </summary>
     public IEnumerable<string> Lines(CheckedProgram program, ImageLayout image, string? subject)
     {
         var records = program.Records.All
             .Where(record => subject is null || record.Type.Name == subject)
             .Select(record => Line(record.Type.Name, record.Type));
+        var data = program.Records.Data
+            .Where(union => subject is null || union.Type.Name == subject)
+            .Select(union => Line(union.Type.Name, union.Type));
         var locals = program.Locals
             .Where(local => subject is null || local.Name.Text == subject || local.QualifiedName == subject)
             .Select(local => Local(local.QualifiedName, program.Stored.Of(local.Declaration)));
@@ -42,7 +47,7 @@ public sealed class LayoutReport(Layouts layouts)
             .Where(placed => subject is null || placed.Region.Function == subject)
             .Select(placed => Line($"{FunctionLabel}{placed.Region.Function}", placed.Region, RegionParts(placed.Region)));
         var whole = Line(ImageLabel, image, image.Regions.Select(placed => $"{placed.Region.Function} @{Number(placed.Offset)}"));
-        return records.Concat(locals).Concat(regions).Concat(subject is null ? [whole] : []);
+        return records.Concat(data).Concat(locals).Concat(regions).Concat(subject is null ? [whole] : []);
     }
 
     private string Local(string name, CkType type) => $"{name}{LocalSeparator}{Line(type.ToString(), type)}";
@@ -78,7 +83,12 @@ public sealed class LayoutReport(Layouts layouts)
     {
         if (layout is RecordLayout record)
         {
-            return RecordParts(record);
+            return Padded(record.Fields.SelectMany(field => FieldParts(field)), record.TailPadding);
+        }
+
+        if (layout is DataLayout data)
+        {
+            return DataParts(data);
         }
 
         return layout is BoundedLayout bounded
@@ -86,11 +96,17 @@ public sealed class LayoutReport(Layouts layouts)
             : [];
     }
 
-    private IEnumerable<string> RecordParts(RecordLayout record)
+    /// <summary>The tag, then each variant at the one offset every variant takes.</summary>
+    private IEnumerable<string> DataParts(DataLayout data)
     {
-        var parts = record.Fields.SelectMany(field => FieldParts(field));
-        return record.TailPadding == 0 ? parts : parts.Append($"{Number(record.TailPadding)} B tail padding");
+        var at = $"@{Number(data.PayloadOffset)}";
+        var variants = data.Variants.Select(variant => $"{variant} {at} ({Number(layouts.Of(variant).Size)})");
+        var tag = $"{Tag} {Unsigned}{Number(data.TagWidth * BitsPerByte)} @{Number(DataLayout.TagOffset)}";
+        return Padded(variants.Prepend(tag), data.TailPadding);
     }
+
+    private static IEnumerable<string> Padded(IEnumerable<string> parts, int padding) =>
+        padding == 0 ? parts : parts.Append($"{Number(padding)} B tail padding");
 
     private IEnumerable<string> FieldParts(FieldLayout field)
     {
@@ -102,8 +118,7 @@ public sealed class LayoutReport(Layouts layouts)
                 $"({Number(bounded.Capacity)} x {Number(bounded.Stride)})", []);
         }
 
-        var at = $"{field.Name} {field.Type} @{Number(field.Offset)}";
-        return [layout is RecordLayout ? $"{at} ({Number(layout.Size)})" : at];
+        return [SlotPart($"{field.Name} {field.Type} @{Number(field.Offset)}", field.Type)];
     }
 
     /// <summary>

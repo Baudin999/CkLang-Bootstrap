@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_variant_writes_every_field";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape {
+  | Circle { r: Int }
+  | Dot
+}
+
+fn main() -> Int {
+   let s: Shape = Shape::Circle;
+   0
+}
+
+# expected:
+// A variant is a record: built without braces it writes no field, which only an
+// empty variant such as `Shape::Dot` may.
+check this Shape::Circle does not write its field `r`

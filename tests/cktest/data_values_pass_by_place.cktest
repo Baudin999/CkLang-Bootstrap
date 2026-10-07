@@ -1,0 +1,68 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_values_pass_by_place";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape {
+  | Circle { r: Int }
+  | Square { side: Int }
+}
+
+data Color {
+  | Red
+  | Green
+  | Blue
+}
+
+record Tile { color: Color, shape: Shape, weight: Int }
+
+// A bare variant takes the data type its slot expects: a result here.
+fn favourite() -> Color = Blue
+
+fn paint(c: Color, s: Shape) -> Tile = Tile { color: c, shape: s, weight: 40 }
+
+fn keep(s: Shape) -> Shape = s
+
+// Not a leaf: it has a local.
+fn pick(side: Int) -> Shape {
+   let twice: Int = side + side;
+   Square { side: twice }
+}
+
+// Not a leaf, and called twice, so it wraps.
+fn weigh(t: Tile) -> Int {
+   let w: Int = t.weight;
+   w
+}
+
+fn main() -> Int {
+   let mut c: Color = Red;
+   c with mut favourite();
+   let mut shapes: List<Shape, 4> = [Shape::Circle { r: 1 }];
+   shapes with mut shapes ++ [Square { side: 3 }];
+   shapes[0] with mut Shape::Square { side: 9 };
+   let a: Tile = paint(c, keep(shapes[1]));
+   let b: Tile = paint(Green, pick(4));
+   let mut count: Int = 0;
+   for shape in shapes {
+      count with mut count + 1;
+   }
+   (weigh(a) + weigh(b)) - (40 - count)
+}
+
+# expected:
+// A data value is an aggregate: a let, a let mut written by `with mut`, a list
+// element, a loop variable, a record field, an argument and a result all hold
+// it in place. Each call of `weigh` reads its tile where it lies, so the two
+// tiles enter two specializations, and neither has a slot for the tile.
+check clean
+flow main 42:31 pick  inlined: single call site
+flow main 47:5 weigh  wrapped as fn weigh: called from 2 sites
+flow main 47:16 weigh  wrapped as fn weigh.2: called from 2 sites
+memory fn weigh  size 16  align 8   w Int @0, temporaries @8 (8)
+memory fn main   size 256  align 8   c Color @0 (1), shapes List<Shape, 4> @8 (72), a Tile @80 (32), b Tile @112 (32)
+runs: 42

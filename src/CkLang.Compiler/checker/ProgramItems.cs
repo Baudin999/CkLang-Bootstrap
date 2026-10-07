@@ -4,13 +4,13 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// The items a program may declare so far: a function with a body and no generics, a constant, a record, an effect, a
-/// trait that composes none, and an impl of a trait at named types. Every item parses in every file; the others only a
-/// stdlib unit declares yet, and a program that writes one is refused here.
+/// The items a program may declare so far: a function with a body and no generics, a constant, a record, a data type,
+/// an effect, a trait that composes none, and an impl of a trait at named types. Every item parses in every file; the
+/// others only a stdlib unit declares yet, and a program that writes one is refused here.
 /// </summary>
 public static class ProgramItems
 {
-    private const string DeliveredHelp = "This compiler checks `fn`, `const`, `record`, `effect`, `trait` and `impl` in a program so far.";
+    private const string DeliveredHelp = "This compiler checks `fn`, `const`, `record`, `data`, `effect`, `trait` and `impl` in a program so far.";
 
     public static void Require(IEnumerable<Item> items)
     {
@@ -28,7 +28,7 @@ public static class ProgramItems
             {
                 RequireImpl(impl);
             }
-            else if (item is not (ConstDecl or RecordDecl or EffectDecl))
+            else if (item is not (ConstDecl or RecordDecl or DataDecl or EffectDecl))
             {
                 var keyword = item.Tokens().First();
                 throw new DiagnosticException(item.File, keyword.Span,

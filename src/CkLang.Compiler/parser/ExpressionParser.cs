@@ -14,10 +14,8 @@ namespace CkLang.Compiler.Parser;
 public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, OperatorTable operators, Func<Block> block,
     Func<ForClause> clause)
 {
-    /// <summary>`Name {` and then `field:` is a record literal; anything else after a name is not.</summary>
-    private const int FieldNameAhead = 2;
-
-    private const int FieldColonAhead = 3;
+    /// <summary>`{` and then `field:` after a name or a path is a record literal; anything else is not.</summary>
+    private const int FieldColonAhead = 2;
 
     /// <summary>Every primary expression: the token that opens it, and how it is read. A new primary is one row here.</summary>
     private static readonly IReadOnlyList<(Func<Token, bool> Opens, Func<ExpressionParser, Expression> Read)> Primaries =
@@ -113,20 +111,20 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     private StringExpression ParseString() => new(File, cursor.Take());
 
     /// <summary>
-    /// A record literal when `{ field:` follows the name; else a path, or a name when it is one bare segment. An effect
-    /// row reads its entries here too, so a row never holds a type.
+    /// A path, or a name when it is one bare segment, or a record literal when `{ field:` follows either. An effect row
+    /// reads its entries here too, so a row never holds a type.
     /// </summary>
     public Expression ParseNamed()
     {
-        if (StartsRecordLiteral())
-        {
-            return ParseRecord();
-        }
-
         List<PathSegment> segments = [new(File, null, cursor.ExpectName(Expectations.PathName), ParseSegmentArguments())];
         while (cursor.Current.Is(PathSeparator))
         {
             segments.Add(new(File, cursor.Take(), cursor.ExpectName(Expectations.PathName), ParseSegmentArguments()));
+        }
+
+        if (StartsRecordLiteral())
+        {
+            return ParseRecord(segments);
         }
 
         return segments is [{ Arguments: null } bare] ? new NameExpression(File, bare.Name) : new PathExpression(File, segments);
@@ -171,11 +169,10 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     private ParenExpression ParseParen() => new(File, cursor.Take(), Parse(), cursor.Expect(CloseParen));
 
     private bool StartsRecordLiteral() =>
-        cursor.Peek(1).Is(OpenBrace) && TokenCursor.IsName(cursor.Peek(FieldNameAhead)) && cursor.Peek(FieldColonAhead).Is(Colon);
+        cursor.Current.Is(OpenBrace) && TokenCursor.IsName(cursor.Peek(1)) && cursor.Peek(FieldColonAhead).Is(Colon);
 
-    private RecordExpression ParseRecord()
+    private RecordExpression ParseRecord(IReadOnlyList<PathSegment> name)
     {
-        var name = cursor.Take();
         var open = cursor.Take();
         var fields = cursor.Separated(() => new FieldInit(File, cursor.ExpectName(Expectations.FieldName),
             cursor.Expect(Colon), Parse(), cursor.TakeIf(Comma)));

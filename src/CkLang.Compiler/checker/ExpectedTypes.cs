@@ -7,13 +7,14 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// The two ways a value meets the type its place expects. <see cref="Expect"/> is exact: a field, an operand, a
 /// `with mut`. <see cref="Coerce"/> is a written target, `::` or an annotated `let`, which converts within a class. In
-/// both, a string or list literal takes its bound from the expected type, as long as its content fits. The type of any
+/// both, a string or list literal takes its bound from the expected type, as long as its content fits, and a variant
+/// named bare takes the expected data type when <paramref name="variant"/> finds it there. The type of any
 /// other value comes from <paramref name="type"/>, the typer's answer, which its owner hands in. A comprehension fits
 /// like a list literal: <paramref name="comprehend"/> checks it, its body's value fitted to the element type, and
 /// answers the most elements it writes, which the capacity must hold.
 /// </summary>
 public sealed class ExpectedTypes(CheckedProgram program, Func<Expression, CkType> type,
-    Func<ComprehensionExpression, Func<Expression, CkType>, Int128> comprehend)
+    Func<ComprehensionExpression, Func<Expression, CkType>, Int128> comprehend, Func<Expression, DataType, bool> variant)
 {
     private const string OpenBoundedConversion =
         "Converting a bounded value into another bound is not settled for inline storage; it is an open question.";
@@ -74,7 +75,8 @@ public sealed class ExpectedTypes(CheckedProgram program, Func<Expression, CkTyp
     private bool FitsLiteral(Expression expression, CkType expected, bool written)
     {
         var literal = ExpectedLiterals.Unwrap(expression);
-        if (expected is not ListType list || !Fits(literal, list, written))
+        var fits = expected is ListType list ? Fits(literal, list, written) : expected is DataType data && variant(literal, data);
+        if (!fits)
         {
             return false;
         }
