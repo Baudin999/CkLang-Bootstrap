@@ -1,7 +1,4 @@
-using CkLang.Compiler.Checker;
-using CkLang.Compiler.Flow;
 using CkLang.Compiler.Foundation;
-using CkLang.Compiler.Layout;
 using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser;
 using CkLang.Compiler.Parser.Ast;
@@ -76,15 +73,5 @@ public sealed class Project
                 $"{directory} has no `fn {EntryFunction}` in `mod {EntryModule}`, so it has no entry");
         var config = System.IO.Path.Combine(directory, ConfigName);
         return new Project(directory, files, entry, File.Exists(config) ? stdlib.ParseConfig(config) : null);
-    }
-
-    /// <summary>Loads, parses, type-checks and lays out a project against the stdlib in <paramref name="stdlibDirectory"/>.</summary>
-    public static CheckedProject LoadChecked(string directory, string stdlibDirectory)
-    {
-        var stdlib = Stdlib.Load(stdlibDirectory);
-        var project = Load(directory, stdlib);
-        var program = TypeChecker.Check(project.Files, stdlib.Units, stdlib.TypesUnit, stdlib.OperatorTable,
-            new Configuration(ConfigName, project.Config));
-        return new CheckedProject(project, program, CallFlow.Plan(program), Layouts.Of(program));
     }
 }

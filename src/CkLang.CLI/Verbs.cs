@@ -42,7 +42,7 @@ public static class Verbs
 
     private static int Check(string directory, string stdlib)
     {
-        var project = Project.LoadChecked(directory, stdlib).Project;
+        var project = CheckedProject.Load(directory, stdlib).Project;
         Console.WriteLine($"ckc: {project.Directory} is clean");
         return 0;
     }
@@ -50,7 +50,7 @@ public static class Verbs
     /// <summary>Prints the layout of every record and local, or of each one named after the project directory.</summary>
     private static int Memory(string directory, string stdlib, IReadOnlyList<string> subjects)
     {
-        var project = Project.LoadChecked(directory, stdlib);
+        var project = CheckedProject.Load(directory, stdlib);
         IReadOnlyList<string?> wanted = subjects.Count == 0 ? [null] : [.. subjects];
         foreach (var subject in wanted)
         {
@@ -72,7 +72,7 @@ public static class Verbs
     /// <summary>Prints how every call lowers, substituted, inlined or wrapped, and why, one line per call site.</summary>
     private static int Flow(string directory, string stdlib)
     {
-        foreach (var line in Project.LoadChecked(directory, stdlib).Calls())
+        foreach (var line in CheckedProject.Load(directory, stdlib).Calls())
         {
             Console.WriteLine(line);
         }
