@@ -8,8 +8,8 @@ const deps: List<String> = [];
 mod Main
 
 // `rows[0]` is the list the `for` iterates, so replacing `rows[0]` whole is refused like a write to a named list:
-// the iteration's depth would be unknown. A slot at an unknown index, such as `rows[i]`, may be `rows[0]`, so it is
-// refused too. Writing `rows[1]`, a slot the compiler knows is another, is lawful.
+// the iteration's depth would be unknown. for_write_to_an_unknown_slot_of_the_iterated_list_refuses pins `rows[i]`,
+// and for_write_to_another_slot_of_the_iterated_list_runs pins `rows[1]`.
 fn main() -> Int {
    let mut rows: List<List<Int, 4>, 2> = [[1, 2], [3]];
    let ys: List<Int, 4> = [7];
