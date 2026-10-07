@@ -43,6 +43,9 @@ public sealed class Effects
 
     public bool Declares(string effect) => _declared.ContainsKey(effect);
 
+    /// <summary>Whether <paramref name="effect"/> is the declaration this roster holds under its name.</summary>
+    public bool Declares(EffectDecl effect) => _declared.GetValueOrDefault(effect.Name.Text) == effect;
+
     public void RequireProviders(IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> modules, TypeResolver resolver)
     {
         foreach (var (effect, providers) in _providers)

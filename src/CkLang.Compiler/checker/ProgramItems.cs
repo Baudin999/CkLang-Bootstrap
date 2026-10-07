@@ -12,15 +12,9 @@ public sealed class ProgramItems : IItemVisitor
 {
     private const string DeliveredHelp = "This compiler checks `fn`, `const`, `record`, `data`, `effect`, `trait` and `impl` in a program so far.";
 
-    private ProgramItems()
+    public void Require(IEnumerable<SourceFile> files)
     {
-    }
-
-    public static void Require(IEnumerable<SourceFile> files) => new ProgramItems().RequireEach(files.SelectMany(file => file.Items));
-
-    private void RequireEach(IEnumerable<Item> items)
-    {
-        foreach (var item in items)
+        foreach (var item in files.SelectMany(file => file.Items))
         {
             item.Accept(this);
         }
@@ -32,21 +26,13 @@ public sealed class ProgramItems : IItemVisitor
 
     void IItemVisitor.VisitImpl(ImplDecl impl) => RequireImpl(impl);
 
-    void IItemVisitor.VisitConst(ConstDecl constant)
-    {
-    }
+    void IItemVisitor.VisitConst(ConstDecl constant) => Delivered();
 
-    void IItemVisitor.VisitRecord(RecordDecl record)
-    {
-    }
+    void IItemVisitor.VisitRecord(RecordDecl record) => Delivered();
 
-    void IItemVisitor.VisitData(DataDecl data)
-    {
-    }
+    void IItemVisitor.VisitData(DataDecl data) => Delivered();
 
-    void IItemVisitor.VisitEffect(EffectDecl effect)
-    {
-    }
+    void IItemVisitor.VisitEffect(EffectDecl effect) => Delivered();
 
     void IItemVisitor.VisitLeaf(LeafDecl leaf) => Undelivered(leaf);
 
@@ -55,6 +41,11 @@ public sealed class ProgramItems : IItemVisitor
     void IItemVisitor.VisitNewtype(NewtypeDecl newtype) => Undelivered(newtype);
 
     void IItemVisitor.VisitOperator(OperatorDecl declaration) => Undelivered(declaration);
+
+    /// <summary>A kind delivered in programs whole: nothing in it is refused here, and the checker reads it.</summary>
+    private static void Delivered()
+    {
+    }
 
     private static void Undelivered(Item item)
     {

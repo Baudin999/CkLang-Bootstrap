@@ -46,6 +46,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     private readonly Paths _paths;
     private readonly TraitCalls _traits;
     private readonly Effects _effects;
+    private readonly TraitRoster _roster;
 
     private readonly IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> _modules;
 
@@ -57,6 +58,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         _resolver = resolver;
         _operators = operators;
         _effects = effects;
+        _roster = roster;
         _modules = modules;
         _scopes = new Scopes(program.Owners);
         _operatorResolver = new OperatorResolver(roster, operators, resolver);
@@ -77,7 +79,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     public static CheckedProgram Check(IReadOnlyList<SourceFile> files, IReadOnlyList<SourceFile> stdlib, SourceFile types,
         OperatorTable operators, Configuration configuration)
     {
-        ProgramItems.Require(files);
+        new ProgramItems().Require(files);
         var effects = new Effects(files, configuration);
         List<DataDecl> data = [.. stdlib.Concat(files).SelectMany(file => file.Kinds.Data)];
         var declared = new RecordDeclarations([.. files.SelectMany(file => file.Kinds.Records)], data);
@@ -140,37 +142,44 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         }
     }
 
-    /// <summary>The other kinds only declare: none holds an expression to check.</summary>
-    public void VisitLeaf(LeafDecl leaf)
-    {
-    }
+    public void VisitLeaf(LeafDecl leaf) => Unreachable(leaf);
 
-    public void VisitAlias(AliasDecl alias)
-    {
-    }
+    public void VisitAlias(AliasDecl alias) => Unreachable(alias);
 
-    public void VisitNewtype(NewtypeDecl newtype)
-    {
-    }
+    public void VisitNewtype(NewtypeDecl newtype) => Unreachable(newtype);
 
-    public void VisitOperator(OperatorDecl declaration)
-    {
-    }
+    public void VisitOperator(OperatorDecl declaration) => Unreachable(declaration);
 
-    public void VisitRecord(RecordDecl record)
-    {
-    }
+    /// <summary>
+    /// A record, a data type, an effect and a trait hold no expression to check: an earlier pass declared each, and the
+    /// visit requires that it resolved this very item.
+    /// </summary>
+    public void VisitRecord(RecordDecl record) =>
+        Resolved(_program.Records.Named(record.Name.Text)?.Declaration == record, record.Name, nameof(RecordDeclarations));
 
+    /// <summary>A generic data type is made per instantiation, so the resolver holds its declaration instead.</summary>
     public void VisitData(DataDecl data)
     {
+        var name = data.Name.Text;
+        var held = data.Generics is null ? _program.Records.NamedData(name)?.Declaration : _resolver.Generic(name);
+        Resolved(held == data, data.Name, nameof(RecordDeclarations));
     }
 
-    public void VisitEffect(EffectDecl effect)
-    {
-    }
+    public void VisitEffect(EffectDecl effect) => Resolved(_effects.Declares(effect), effect.Name, nameof(Effects));
 
-    public void VisitTrait(TraitDecl trait)
+    public void VisitTrait(TraitDecl trait) => Resolved(_roster.Declares(trait), trait.Name, nameof(TraitRoster));
+
+    /// <summary>A kind <see cref="ProgramItems"/> refuses in a program, so reaching the checker is a compiler bug.</summary>
+    private static void Unreachable(Item item) => throw new InvalidOperationException(
+        $"the checker reached `{item.Tokens().First().Text}`, which {nameof(ProgramItems)} refuses in a program");
+
+    /// <summary>Throws when <paramref name="pass"/> did not resolve the item <paramref name="name"/> names, a compiler bug.</summary>
+    private static void Resolved(bool resolved, Token name, string pass)
     {
+        if (!resolved)
+        {
+            throw new InvalidOperationException($"the checker reached `{name.Text}`, which {pass} did not resolve");
+        }
     }
 
     private void CheckFn(FnDecl fn)
