@@ -10,3 +10,4 @@ An arm is written and checked like a lambda but runs in place, not as a closure:
 ## Edges
 - refines -> arms-are-lambdas
 - questions -> closures-allowed
+- built -> commit:3d2da475

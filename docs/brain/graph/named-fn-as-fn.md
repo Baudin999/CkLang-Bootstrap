@@ -9,3 +9,4 @@ A named function passes where a Fn is expected, resolved statically like a lambd
 
 ## Edges
 - closes -> named-fn-as-fn-open
+- built -> commit:6fb6cae4
