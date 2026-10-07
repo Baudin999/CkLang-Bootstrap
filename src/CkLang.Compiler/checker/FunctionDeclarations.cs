@@ -26,7 +26,7 @@ public static class FunctionDeclarations
     /// <summary>The functions of every module, by the module's name, across all its files, each named once.</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> Modules(IReadOnlyList<SourceFile> files) =>
         files.GroupBy(file => file.Module.Name.Text, StringComparer.Ordinal)
-            .ToDictionary(module => module.Key, module => Once(module.Key, [.. module.SelectMany(file => file.Items.OfType<FnDecl>())]),
+            .ToDictionary(module => module.Key, module => Once(module.Key, [.. module.SelectMany(file => file.Kinds.Fns)]),
                 StringComparer.Ordinal);
 
     public static FnDecl? Named(IReadOnlyList<FnDecl> functions, string name) => functions.FirstOrDefault(fn => fn.Name.Text == name);

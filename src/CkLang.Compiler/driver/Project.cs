@@ -67,7 +67,7 @@ public sealed class Project
             .ToList();
         var entry = files
             .Where(file => file.Module.Name.Text == EntryModule)
-            .SelectMany(file => file.Items.OfType<FnDecl>())
+            .SelectMany(file => file.Kinds.Fns)
             .FirstOrDefault(fn => fn.Name.Text == EntryFunction)
             ?? throw new CompilerException(
                 $"{directory} has no `fn {EntryFunction}` in `mod {EntryModule}`, so it has no entry");

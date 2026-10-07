@@ -25,18 +25,18 @@ public sealed class TraitRoster
     {
         _resolver = resolver;
         IReadOnlyList<SourceFile> units = [.. stdlib, .. program];
-        foreach (var trait in units.SelectMany(unit => unit.Items.OfType<TraitDecl>()))
+        foreach (var trait in units.SelectMany(unit => unit.Kinds.Traits))
         {
             Declare(trait);
         }
 
-        foreach (var leaf in stdlib.Where(unit => unit.Module.Name.Text == Syntax.FloorModule).SelectMany(unit => unit.Items.OfType<FnDecl>()))
+        foreach (var leaf in stdlib.Where(unit => unit.Module.Name.Text == Syntax.FloorModule).SelectMany(unit => unit.Kinds.Fns))
         {
             _leaves.Add(leaf.Name.Text);
         }
 
-        _program.UnionWith(program.SelectMany(unit => unit.Items.OfType<ImplDecl>()));
-        foreach (var impl in units.SelectMany(unit => unit.Items.OfType<ImplDecl>()))
+        _program.UnionWith(program.SelectMany(unit => unit.Kinds.Impls));
+        foreach (var impl in units.SelectMany(unit => unit.Kinds.Impls))
         {
             Add(impl);
         }

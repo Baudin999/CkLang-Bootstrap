@@ -12,7 +12,7 @@ namespace CkLang.Compiler.Checker;
 /// method, or against the type its place expects, through <see cref="Expect"/> and <see cref="Coerce"/>. Its helpers
 /// answer what they are handed and never call back. It stops at the first error.
 /// </summary>
-public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
+public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVisitor<CkType>
 {
     /// <summary>The type an integer literal takes, which Types.ck declares.</summary>
     private const string IntName = "Int";
@@ -77,11 +77,10 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     public static CheckedProgram Check(IReadOnlyList<SourceFile> files, IReadOnlyList<SourceFile> stdlib, SourceFile types,
         OperatorTable operators, Configuration configuration)
     {
-        var items = files.SelectMany(file => file.Items).ToList();
-        ProgramItems.Require(items);
+        ProgramItems.Require(files);
         var effects = new Effects(files, configuration);
-        List<DataDecl> data = [.. stdlib.SelectMany(unit => unit.Items).Concat(items).OfType<DataDecl>()];
-        var declared = new RecordDeclarations([.. items.OfType<RecordDecl>()], data);
+        List<DataDecl> data = [.. stdlib.Concat(files).SelectMany(file => file.Kinds.Data)];
+        var declared = new RecordDeclarations([.. files.SelectMany(file => file.Kinds.Records)], data);
         var stdlibTypes = StdlibTypes.Of(stdlib);
         RecordDeclarations.RequireParameters(data);
         var resolver = new TypeResolver(declared.Names(stdlibTypes), declared.Generic(), stdlibTypes);
@@ -96,9 +95,9 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         var names = new NodeTable<NameExpression, Node>();
         var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new(), new(), new CallGraph(names),
             new KnownValues(reached, new(), names), new(), new(), new(), new(), integer, truth);
-        FunctionDeclarations.Signatures(items.OfType<FnDecl>()
-            .Concat(items.OfType<EffectDecl>().SelectMany(effect => effect.Operations))
-            .Concat(items.OfType<ImplDecl>().SelectMany(impl => impl.Methods)), program, resolver);
+        FunctionDeclarations.Signatures(files.SelectMany(file => file.Kinds.Fns)
+            .Concat(files.SelectMany(file => file.Kinds.Effects).SelectMany(effect => effect.Operations))
+            .Concat(files.SelectMany(file => file.Kinds.Impls).SelectMany(impl => impl.Methods)), program, resolver);
         var modules = FunctionDeclarations.Modules(files);
         effects.RequireProviders(modules, resolver);
         var checker = new TypeChecker(program, locals, resolver, roster, operators, modules, effects);
@@ -123,29 +122,55 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
 
         foreach (var item in file.Items)
         {
-            CheckItem(item);
+            item.Accept(this);
         }
 
         _scopes.Pop();
     }
 
-    private void CheckItem(Item item)
+    public void VisitConst(ConstDecl constant) => Expect(constant.Value, _resolver.Resolve(constant.Type));
+
+    public void VisitFn(FnDecl fn) => CheckFn(fn);
+
+    public void VisitImpl(ImplDecl impl)
     {
-        if (item is ConstDecl constant)
+        foreach (var method in impl.Methods)
         {
-            Expect(constant.Value, _resolver.Resolve(constant.Type));
+            CheckFn(method);
         }
-        else if (item is FnDecl fn)
-        {
-            CheckFn(fn);
-        }
-        else if (item is ImplDecl impl)
-        {
-            foreach (var method in impl.Methods)
-            {
-                CheckFn(method);
-            }
-        }
+    }
+
+    /// <summary>The other kinds only declare: none holds an expression to check.</summary>
+    public void VisitLeaf(LeafDecl leaf)
+    {
+    }
+
+    public void VisitAlias(AliasDecl alias)
+    {
+    }
+
+    public void VisitNewtype(NewtypeDecl newtype)
+    {
+    }
+
+    public void VisitOperator(OperatorDecl declaration)
+    {
+    }
+
+    public void VisitRecord(RecordDecl record)
+    {
+    }
+
+    public void VisitData(DataDecl data)
+    {
+    }
+
+    public void VisitEffect(EffectDecl effect)
+    {
+    }
+
+    public void VisitTrait(TraitDecl trait)
+    {
     }
 
     private void CheckFn(FnDecl fn)

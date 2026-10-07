@@ -51,6 +51,8 @@ public sealed class OperatorDecl(
             ? method.Name
             : null;
 
+    public override void Accept(IItemVisitor visitor) => visitor.VisitOperator(this);
+
     public override IEnumerable<object?> Parts() =>
         [Keyword, Fixity, .. GlyphTokens, Attributes, Parameters, Arrow, Returns, Body];
 }

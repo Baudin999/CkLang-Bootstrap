@@ -25,5 +25,7 @@ public sealed class RecordDecl(SourceText file, Token keyword, Token name, Param
 
     public IReadOnlyList<Parameter> Fields => FieldList?.Parameters ?? [];
 
+    public override void Accept(IItemVisitor visitor) => visitor.VisitRecord(this);
+
     public override IEnumerable<object?> Parts() => [Keyword, Name, Generics, FieldList];
 }

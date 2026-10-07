@@ -8,33 +8,59 @@ namespace CkLang.Compiler.Checker;
 /// an effect, a trait that composes none, and an impl of a trait at named types. Every item parses in every file; the
 /// others only a stdlib unit declares yet, and a program that writes one is refused here.
 /// </summary>
-public static class ProgramItems
+public sealed class ProgramItems : IItemVisitor
 {
     private const string DeliveredHelp = "This compiler checks `fn`, `const`, `record`, `data`, `effect`, `trait` and `impl` in a program so far.";
 
-    public static void Require(IEnumerable<Item> items)
+    private ProgramItems()
+    {
+    }
+
+    public static void Require(IEnumerable<SourceFile> files) => new ProgramItems().RequireEach(files.SelectMany(file => file.Items));
+
+    private void RequireEach(IEnumerable<Item> items)
     {
         foreach (var item in items)
         {
-            if (item is FnDecl fn)
-            {
-                RequireFn(fn);
-            }
-            else if (item is TraitDecl trait)
-            {
-                RequireTrait(trait);
-            }
-            else if (item is ImplDecl impl)
-            {
-                RequireImpl(impl);
-            }
-            else if (item is not (ConstDecl or RecordDecl or DataDecl or EffectDecl))
-            {
-                var keyword = item.Tokens().First();
-                throw new DiagnosticException(item.File, keyword.Span,
-                    $"`{keyword.Text}` is not delivered in programs yet; only a stdlib unit declares it", DeliveredHelp);
-            }
+            item.Accept(this);
         }
+    }
+
+    void IItemVisitor.VisitFn(FnDecl fn) => RequireFn(fn);
+
+    void IItemVisitor.VisitTrait(TraitDecl trait) => RequireTrait(trait);
+
+    void IItemVisitor.VisitImpl(ImplDecl impl) => RequireImpl(impl);
+
+    void IItemVisitor.VisitConst(ConstDecl constant)
+    {
+    }
+
+    void IItemVisitor.VisitRecord(RecordDecl record)
+    {
+    }
+
+    void IItemVisitor.VisitData(DataDecl data)
+    {
+    }
+
+    void IItemVisitor.VisitEffect(EffectDecl effect)
+    {
+    }
+
+    void IItemVisitor.VisitLeaf(LeafDecl leaf) => Undelivered(leaf);
+
+    void IItemVisitor.VisitAlias(AliasDecl alias) => Undelivered(alias);
+
+    void IItemVisitor.VisitNewtype(NewtypeDecl newtype) => Undelivered(newtype);
+
+    void IItemVisitor.VisitOperator(OperatorDecl declaration) => Undelivered(declaration);
+
+    private static void Undelivered(Item item)
+    {
+        var keyword = item.Tokens().First();
+        throw new DiagnosticException(item.File, keyword.Span,
+            $"`{keyword.Text}` is not delivered in programs yet; only a stdlib unit declares it", DeliveredHelp);
     }
 
     /// <summary>A trait composes none, and declares each method's signature alone: no generics and no body.</summary>

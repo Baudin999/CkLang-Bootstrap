@@ -30,5 +30,7 @@ public sealed class DataDecl(
 
     public Token Close { get; } = close;
 
+    public override void Accept(IItemVisitor visitor) => visitor.VisitData(this);
+
     public override IEnumerable<object?> Parts() => [Keyword, Name, Generics, Open, .. Variants, Close];
 }

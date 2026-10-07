@@ -28,5 +28,7 @@ public sealed class TraitDecl(
 
     public Token Close { get; } = close;
 
+    public override void Accept(IItemVisitor visitor) => visitor.VisitTrait(this);
+
     public override IEnumerable<object?> Parts() => [Keyword, Name, Generics, Composes, Open, .. Methods, Close];
 }

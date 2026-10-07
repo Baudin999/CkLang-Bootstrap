@@ -24,7 +24,7 @@ public sealed class StdlibTypes
 
     private StdlibTypes(IReadOnlyList<SourceFile> units)
     {
-        foreach (var leaf in units.SelectMany(unit => unit.Items.OfType<LeafDecl>()))
+        foreach (var leaf in units.SelectMany(unit => unit.Kinds.Leaves))
         {
             if (Load(leaf) is { } type)
             {
@@ -36,12 +36,12 @@ public sealed class StdlibTypes
             }
         }
 
-        foreach (var alias in units.SelectMany(unit => unit.Items.OfType<AliasDecl>()))
+        foreach (var alias in units.SelectMany(unit => unit.Kinds.Aliases))
         {
             _aliases[alias.Name.Text] = alias;
         }
 
-        foreach (var newtype in units.SelectMany(unit => unit.Items.OfType<NewtypeDecl>()))
+        foreach (var newtype in units.SelectMany(unit => unit.Kinds.Newtypes))
         {
             _newtypes[newtype.Name.Text] = newtype;
         }

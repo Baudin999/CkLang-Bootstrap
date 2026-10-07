@@ -28,5 +28,7 @@ public sealed class ImplDecl(
 
     public Token Close { get; } = close;
 
+    public override void Accept(IItemVisitor visitor) => visitor.VisitImpl(this);
+
     public override IEnumerable<object?> Parts() => [Keyword, Generics, Trait, Open, .. Methods, Close];
 }

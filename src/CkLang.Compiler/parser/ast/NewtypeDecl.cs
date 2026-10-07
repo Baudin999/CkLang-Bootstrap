@@ -22,5 +22,7 @@ public sealed class NewtypeDecl(
 
     public ComposesClause Composes { get; } = composes;
 
+    public override void Accept(IItemVisitor visitor) => visitor.VisitNewtype(this);
+
     public override IEnumerable<object?> Parts() => [Keyword, Name, Generics, Composes];
 }

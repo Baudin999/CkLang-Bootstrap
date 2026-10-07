@@ -22,8 +22,8 @@ public static class ProgramLowering
         IReadOnlyDictionary<CallSite, CallDecision> flow, Layouts layouts)
     {
         var modules = files
-            .SelectMany(file => file.Items.OfType<FnDecl>().Select(fn => (fn, Module: file.Module.Name.Text)))
-            .Concat(files.SelectMany(file => file.Items.OfType<ImplDecl>().Select(impl => (impl, Module: file.Module.Name.Text)))
+            .SelectMany(file => file.Kinds.Fns.Select(fn => (fn, Module: file.Module.Name.Text)))
+            .Concat(files.SelectMany(file => file.Kinds.Impls.Select(impl => (impl, Module: file.Module.Name.Text)))
                 .SelectMany((pair, index) => pair.impl.Methods.Select(fn => (fn, Module: $"{pair.Module}{ImplSymbol}{index}"))))
             .ToDictionary(pair => pair.fn, pair => pair.Module);
         var specializations = new Specializations(modules, program, flow, layouts);

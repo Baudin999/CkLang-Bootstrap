@@ -21,7 +21,7 @@ public sealed class Stdlib
     private Stdlib(string directory)
     {
         var operators = Read(directory, Operators, LexerRules.Structural, OperatorTable.None);
-        var declarations = operators.Items.OfType<OperatorDecl>().ToList();
+        var declarations = operators.Kinds.Operators;
         Rules = LexerRules.WithOperators(declarations.Select(declaration => declaration.Glyph));
         OperatorTable = OperatorTable.Of(declarations);
         var floor = Read(directory, Floor, Rules, OperatorTable);

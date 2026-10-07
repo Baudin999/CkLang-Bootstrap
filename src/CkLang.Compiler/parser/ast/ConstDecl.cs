@@ -28,5 +28,7 @@ public sealed class ConstDecl(
 
     public Token Semicolon { get; } = semicolon;
 
+    public override void Accept(IItemVisitor visitor) => visitor.VisitConst(this);
+
     public override IEnumerable<object?> Parts() => [Keyword, Name, Colon, Type, EqualsSign, Value, Semicolon];
 }

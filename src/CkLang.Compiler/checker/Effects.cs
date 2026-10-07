@@ -25,7 +25,7 @@ public sealed class Effects
     public Effects(IReadOnlyList<SourceFile> files, Configuration configuration)
     {
         _configName = configuration.Name;
-        foreach (var effect in files.SelectMany(file => file.Items.OfType<EffectDecl>()))
+        foreach (var effect in files.SelectMany(file => file.Kinds.Effects))
         {
             Declare(effect);
         }
