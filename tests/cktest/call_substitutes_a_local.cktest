@@ -19,5 +19,5 @@ fn main() -> Int {
 // `n + n`, and main's region holds `n` and no slot for `x`.
 check clean
 flow main 7:4 double  substituted: leaf
-memory fn main   size 16  align 8   n Int @0, temporaries @8 (8)
+memory fn main   size 16  align 8   main_n Int @0, temporaries @8 (8)
 runs: 14

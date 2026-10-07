@@ -28,5 +28,5 @@ fn main() -> Int {
 # expected:
 check clean
 flow main 13:17 bump  inlined: single call site
-memory fn main   size 80  align 8   o Option<Int> @0 (16), v Int @16, bump#1.a Int @24, bump#1.b Int @32, temporaries @40 (40)
+memory fn main   size 80  align 8   main_o Option<Int> @0 (16), main_v Int @16, bump_a Int @24, bump_b Int @32, temporaries @40 (40)
 runs: 5

@@ -1,0 +1,39 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_in_a_substituted_leaf_keys_each_use";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn count(keep: Fn(Int) -> Bool, xs: List<Int, 8>) -> Int {
+   let mut n: Int = 0;
+   for x in xs {
+      if keep(x) {
+         n with mut n + 1;
+      }
+   }
+   n
+}
+
+// A leaf: each call substitutes its `t` into the lambda it passes on.
+fn above(t: Int, xs: List<Int, 8>) -> Int = count(n => n > t, xs)
+
+fn main() -> Int {
+   let xs: List<Int, 8> = [1, 5, 9, 12];
+   let none: Int = count(n => n > 100, xs);
+   let both: Int = above(4, xs) * 10 + above(10, xs);
+   both + none
+}
+
+# expected:
+// The lambda is written once, in `above`, but each call to `above` bakes its
+// own `t` into it, so each use keys a specialization of `count` of its own:
+// 3 values above 4, 1 above 10, none above 100. One shared specialization
+// would answer 33.
+check clean
+flow above 14:45 count  wrapped as fn count.2, count.3: called from 2 sites, keep takes the lambda at 14:51
+flow main 18:20 count  wrapped as fn count: called from 2 sites, keep takes the lambda at 18:26
+memory fn count.3  size 96  align 8   count_n Int @0, count_x Int @8, above_n Int @16
+runs: 31

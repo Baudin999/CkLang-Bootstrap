@@ -24,5 +24,5 @@ fn main() -> Int {
 check clean
 flow main 8:19 swap  substituted: leaf, p in a slot
 flow main 9:5 swap  substituted: leaf
-memory fn main   size 64  align 8   p Point @0 (16), temporaries @16 (48)
+memory fn main   size 64  align 8   main_p Point @0 (16), temporaries @16 (48)
 runs: 42

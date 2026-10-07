@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "call_substitution_nests_the_same_leaf";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn add(x: Int, y: Int) -> Int = x + y
+
+// Reads `x` twice, so a costly argument lowers once into its slot.
+fn twice(x: Int, y: Int) -> Int = (x + x) + y
+
+fn main() -> Int {
+   let xs: List<Int, 4> = [1, 2, 3, 8];
+   let sum: Int = add(add(xs[0], xs[1]), xs[3]);
+   let more: Int = twice(twice(add(xs[0], xs[1]), xs[1]), xs[3]);
+   if sum == 11 { more } else { 0 }
+}
+
+# expected:
+// Every call to `add` substitutes. The outer `x` lowers at its read, which
+// opens the inner `add` while the outer one is open: the inner names are those
+// of depth 2, so the outer `y` still reads `xs[3]`: 1 + 2 + 8 = 11. The outer
+// `twice` binds its `x` once into the slot `twice_x`, and lowering that
+// argument opens the inner `twice`, whose slot is `twice_x#2`:
+// (3 + 3) + 2 = 8, (8 + 8) + 8 = 24.
+check clean
+flow main 10:19 add  substituted: leaf
+flow main 10:23 add  substituted: leaf
+flow main 11:26 twice  substituted: leaf, x in a slot
+flow main 11:20 twice  substituted: leaf, x in a slot
+memory main_more Int @48, twice_x#2 Int @56, twice_x Int @64
+runs: 24

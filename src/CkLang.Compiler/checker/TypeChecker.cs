@@ -37,7 +37,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
 
     private readonly CheckedProgram _program;
     private readonly List<CheckedLocal> _locals;
-    private readonly Scopes _scopes = new();
+    private readonly Scopes _scopes;
     private readonly TypeResolver _resolver;
     private readonly OperatorTable _operators;
     private readonly OperatorResolver _operatorResolver;
@@ -58,6 +58,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         _operators = operators;
         _effects = effects;
         _modules = modules;
+        _scopes = new Scopes(program.Owners);
         _operatorResolver = new OperatorResolver(roster, operators, resolver);
         _records = new RecordLiterals(program, resolver, _scopes);
         _loops = new ForLoops(program, _scopes);
@@ -92,7 +93,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         var locals = new List<CheckedLocal>();
         var reached = new NodeTable<BinaryExpression, ResolvedOperator>();
         var names = new NodeTable<NameExpression, Node>();
-        var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new(), new CallGraph(names),
+        var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new(), new(), new CallGraph(names),
             new KnownValues(reached, new(), names), new(), new(), new(), new(), integer, truth);
         FunctionDeclarations.Signatures(items.OfType<FnDecl>()
             .Concat(items.OfType<EffectDecl>().SelectMany(effect => effect.Operations))
@@ -735,7 +736,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
                 $"Write one parameter per parameter of `{fn}`.", code: ErrorCodes.Arity);
         }
 
-        _scopes.Fence();
+        _scopes.Fence(lambda);
         foreach (var (parameter, type) in lambda.Parameters.Zip(fn.Parameters))
         {
             Bind(parameter, type, $"`{fn}`", LambdaTypeHelp);

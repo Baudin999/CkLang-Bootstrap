@@ -27,7 +27,7 @@ check clean
 memory Address   size 52  align 1   street.len u8 @0, street.bytes @1 (50), houseNumber i8 @51
 memory Person    size 80  align 8   name.len u8 @0, name.bytes @1 (14), age Int @16, addr Address @24 (52), 4 B tail padding
 memory main.people: List<Person, 12>  size 968  align 8   len u8 @0, items @8, stride 80
-memory fn main   size 1080  align 8   people List<Person, 12> @0 (968), temporaries @968 (112)
+memory fn main   size 1080  align 8   main_people List<Person, 12> @0 (968), temporaries @968 (112)
 memory image     size 1080  align 8   main @0
 // people[1] was rewritten by `with mut`, so its house number reads back 42.
 runs: 42

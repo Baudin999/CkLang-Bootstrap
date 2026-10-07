@@ -8,9 +8,10 @@ namespace CkLang.Compiler.Checker;
 /// Nested name scopes, innermost first on lookup. A name is declared by a `let`, a parameter or a function of the
 /// module, the outermost scope. Only the checker resolves a name; it records each name's declaration, and every later
 /// phase reads that record. A lambda's scope is fenced: it reads the scopes around it, which it captures. A scope also
-/// knows the function whose body holds it, whether its calls are call sites, and the list it iterates.
+/// knows the function whose body holds it, whether its calls are call sites, and the list it iterates. Each local
+/// declaration and each lambda is noted in <paramref name="owners"/> with that function, which lowering names it by.
 /// </summary>
-public sealed class Scopes
+public sealed class Scopes(NodeTable<Node, FnDecl> owners)
 {
     private readonly Stack<Scope> _stack = new();
 
@@ -30,8 +31,12 @@ public sealed class Scopes
     /// <summary>Opens the scope of the parameters of <paramref name="fn"/>, whose body it holds.</summary>
     public void Enter(FnDecl fn) => _stack.Push(new(fn, Live));
 
-    /// <summary>Opens the fenced scope of a lambda's parameters.</summary>
-    public void Fence() => _stack.Push(new(Caller, Live, Fenced: true));
+    /// <summary>Opens the fenced scope of the parameters of <paramref name="lambda"/>, written in the function read now.</summary>
+    public void Fence(LambdaExpression lambda)
+    {
+        owners.Note(lambda, Caller!);
+        _stack.Push(new(Caller, Live, Fenced: true));
+    }
 
     /// <summary>Opens the scope of a `for`'s variables, which iterates <paramref name="iterable"/>.</summary>
     public void Iterate(Expression iterable) => _stack.Push(new(Caller, Live, Iterated: iterable));
@@ -57,7 +62,16 @@ public sealed class Scopes
         return false;
     }
 
-    public void Bind(Token name, Node declaration) => _stack.Peek().Names[name.Text] = declaration;
+    /// <summary>Binds <paramref name="name"/> in the innermost scope; a declaration in a function's body is noted with that function.</summary>
+    public void Bind(Token name, Node declaration)
+    {
+        if (Caller is { } function)
+        {
+            owners.Note(declaration, function);
+        }
+
+        _stack.Peek().Names[name.Text] = declaration;
+    }
 
     /// <summary>The declaration a name refers to, or the error that it refers to none.</summary>
     public Node Find(NameExpression name) =>

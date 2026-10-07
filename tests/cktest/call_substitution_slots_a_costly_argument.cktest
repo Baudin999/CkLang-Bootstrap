@@ -22,10 +22,10 @@ fn main() -> Int {
 
 # expected:
 // `double` reads `x` twice and `inc(y)` is a call, so substituting it would run
-// `inc` twice. The argument lowers once into the slot `double#1.x`, and the
+// `inc` twice. The argument lowers once into the slot `double_x`, and the
 // leaf reads that slot twice.
 check clean
 flow main 13:11 inc  inlined: single call site
 flow main 13:4 double  substituted: leaf, x in a slot
-memory double#1.x Int @24
+memory double_x Int @24
 runs: 10

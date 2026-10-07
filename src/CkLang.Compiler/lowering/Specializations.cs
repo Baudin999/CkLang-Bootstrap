@@ -9,7 +9,9 @@ namespace CkLang.Compiler.Lowering;
 /// <summary>
 /// Every function lowered on its own, the first time it is named: the entry, and each specialization a wrapped call
 /// enters. A callee has one specialization per binding key: the first takes the callee's name, and each further one
-/// adds its number, as in `sum.2`. It keeps which specializations each wrapped call entered.
+/// adds its number, as in `sum.2`. It keeps which specializations each wrapped call entered. One <see cref="NameTable"/>
+/// serves every lowering, since a specialization lowers while the call that enters it does, inside the functions
+/// open there, and a lambda passed to it reads their names.
 /// </summary>
 public sealed class Specializations(IReadOnlyDictionary<FnDecl, string> modules, CheckedProgram program,
     IReadOnlyDictionary<CallSite, CallDecision> flow, Layouts layouts)
@@ -19,6 +21,7 @@ public sealed class Specializations(IReadOnlyDictionary<FnDecl, string> modules,
     private readonly List<(FnDecl Function, string Key)> _order = [];
     private readonly Dictionary<(FnDecl Function, string Key), IrFunction> _lowered = [];
     private readonly Dictionary<CallSite, List<string>> _entered = new(ReferenceEqualityComparer.Instance);
+    private readonly NameTable _names = new(program.Owners);
 
     public IReadOnlyList<IrFunction> Functions => [.. _order.Select(key => _lowered[key])];
 
@@ -57,6 +60,6 @@ public sealed class Specializations(IReadOnlyDictionary<FnDecl, string> modules,
         var named = count == 0 ? function.Name.Text : $"{function.Name.Text}{Numbered}{count + 1}";
         _order.Add(key);
         var symbol = ProgramLowering.Symbol(modules[function], named);
-        return _lowered[key] = FunctionLowering.Lower(symbol, named, function, binding, program, flow, layouts, this);
+        return _lowered[key] = FunctionLowering.Lower(symbol, named, function, binding, program, flow, layouts, this, _names);
     }
 }

@@ -29,6 +29,6 @@ fn main() -> Int {
 check clean
 flow main 13:17 sum  wrapped as fn sum: called from 2 sites
 flow main 14:17 sum  wrapped as fn sum: called from 2 sites
-memory fn sum    size 24  align 8   s Int @0, temporaries @8 (16)
+memory fn sum    size 24  align 8   sum_s Int @0, temporaries @8 (16)
 memory image     size 72  align 8   main @0, sum @48
 runs: 14

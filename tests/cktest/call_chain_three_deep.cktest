@@ -36,6 +36,6 @@ check clean
 flow main 5:4 first  inlined: single call site
 flow first 10:4 second  inlined: single call site
 flow second 15:4 third  inlined: single call site
-memory fn main   size 120  align 8   start Int @0, first#1.n Int @8, first#1.doubled Int @16, first#1.second#1.n Int @24, first#1.second#1.more Int @32, first#1.second#1.third#1.n Int @40, first#1.second#1.third#1.small Bool @48, first#1.second#1.third#1.last Int @56, temporaries @64 (56)
+memory fn main   size 120  align 8   main_start Int @0, first_n Int @8, first_doubled Int @16, second_n Int @24, second_more Int @32, third_n Int @40, third_small Bool @48, third_last Int @56, temporaries @64 (56)
 memory image     size 120  align 8   main @0
 runs: 42

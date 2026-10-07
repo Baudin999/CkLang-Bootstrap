@@ -17,8 +17,11 @@ namespace CkLang.Compiler.Lowering;
 /// <para>
 /// A call lowers the way flow decided: folded, it is its constant; substituted, its leaf's expression lowers here
 /// with each parameter read as its argument. Otherwise it binds once, every argument before any parameter: inlined,
-/// its callee's body lowers here under that binding, its parameters and locals named after the inline instance, as in
-/// `first#1.n`; wrapped, it enters the specialization of that binding.
+/// its callee's body lowers here under that binding; wrapped, it enters the specialization of that binding.
+/// </para>
+/// <para>
+/// Every name means what the one <see cref="NameTable"/> of the program says for its function's open instance. Every
+/// parameter and local is named function plus name, as `first_n`.
 /// </para>
 /// <para>
 /// A parameter of type `Fn` binds to a lambda or a function, never to a value. A call to it lowers the lambda's body
@@ -45,24 +48,20 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     private const string LoopExit = "while_exit";
 
     private readonly IrBuilder _builder;
-    private readonly Dictionary<Node, LoweredValue> _locals = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<Node, LoweredValue> _results = new(ReferenceEqualityComparer.Instance);
     private readonly CheckedProgram _program;
     private readonly IReadOnlyDictionary<CallSite, CallDecision> _flow;
     private readonly Layouts _layouts;
     private readonly Specializations _specializations;
     private readonly Words _words;
-    private readonly CallScope _scope = new();
-    private readonly Dictionary<Node, FnBinding> _passed = new(ReferenceEqualityComparer.Instance);
+    private readonly NameTable _names;
     private readonly string _symbol;
 
-    /// <summary>The lambda whose body lowers now, which reads the scope it was written in; null outside one.</summary>
-    private Closure? _captured;
-
     private FunctionLowering(string symbol, CheckedProgram program, IReadOnlyDictionary<CallSite, CallDecision> flow, Layouts layouts,
-        Specializations specializations)
+        Specializations specializations, NameTable names)
     {
         _symbol = symbol;
+        _names = names;
         _program = program;
         _flow = flow;
         _layouts = layouts;
@@ -73,14 +72,19 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
 
     /// <summary>
     /// <paramref name="fn"/> under the symbol and region name of one specialization, its parameters bound first by
-    /// <paramref name="binding"/>, which a function nothing calls has none of.
+    /// <paramref name="binding"/>, which a function nothing calls has none of, with <paramref name="fn"/> open in
+    /// <paramref name="names"/>.
     /// </summary>
     public static IrFunction Lower(string symbol, string name, FnDecl fn, CallBinding? binding, CheckedProgram program,
-        IReadOnlyDictionary<CallSite, CallDecision> flow, Layouts layouts, Specializations specializations)
+        IReadOnlyDictionary<CallSite, CallDecision> flow, Layouts layouts, Specializations specializations, NameTable names)
     {
-        var lowering = new FunctionLowering(symbol, program, flow, layouts, specializations);
-        var parameters = lowering.BindParameters(fn, binding);
-        lowering.LowerBody(fn, binding?.Result);
+        var lowering = new FunctionLowering(symbol, program, flow, layouts, specializations, names);
+        var parameters = names.Open(fn, () =>
+        {
+            var bound = lowering.BindParameters(fn, binding);
+            lowering.LowerBody(fn, binding?.Result);
+            return bound;
+        });
         return lowering._builder.Finish(name, layouts, [.. parameters.Select(parameter => parameter.Place)]);
     }
 
@@ -89,13 +93,13 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     {
         foreach (var (parameter, passed) in fn.Signature.Parameters.Parameters.Where(IsFn).Zip(binding?.Passed ?? []))
         {
-            _passed[parameter] = passed;
+            _names.Pass(parameter, passed);
         }
 
         return
         [
             .. fn.Signature.Parameters.Parameters.Where(parameter => !IsFn(parameter)).Select((parameter, index) =>
-                _locals[parameter] = Parameter(_scope.Prefix, parameter, binding?.Parameters[index])),
+                _names.Bind(parameter, Parameter(parameter, binding?.Parameters[index]))),
         ];
     }
 
@@ -123,9 +127,9 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     public void VisitLet(LetStatement let)
     {
         var type = _program.Stored.Of(let);
-        var place = _results.Remove(let, out var result) ? result.Place : IrPlace.Of(_builder.NewSlot(type, $"{_scope.Prefix}{let.Name.Text}"));
+        var place = _results.Remove(let, out var result) ? result.Place : IrPlace.Of(_builder.NewSlot(type, _names.Name(let, let.Name)));
         WriteInto(place, type, let.Value);
-        _locals[let] = new LoweredValue(place, type);
+        _names.Bind(let, new LoweredValue(place, type));
     }
 
     /// <summary>
@@ -182,9 +186,8 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         }
 
         var declaration = _program.Names.Of(name);
-        return _scope.Read(declaration) is { } read
-            ? read.Slot ?? _scope.Within(read, () => Converted(read.Argument, read.Type))
-            : _locals.TryGetValue(declaration, out var local) ? local : _captured!.Locals[declaration];
+        var meaning = _names.Of(declaration);
+        return meaning.Slot ?? Converted(meaning.Argument!, _program.Stored.Of(declaration));
     }
 
     public LoweredValue VisitInteger(IntegerExpression literal) => _builder.Word(_builder.Constant(_program.Known.Literals.Of(literal)));
@@ -534,7 +537,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     {
         if (!parameter.Discarded)
         {
-            _locals[parameter] = Bound(_scope.Prefix, parameter, value);
+            Bound(parameter, value);
         }
     }
 
@@ -588,11 +591,11 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
             counter => new LoweredValue(ListLength.ElementAt(source, layout, counter), list.Element));
     }
 
-    /// <summary>A loop variable takes a slot named in the instance the call scope stands in, and joins the locals.</summary>
+    /// <summary>A loop variable takes a slot of its own.</summary>
     private LoweredValue Declare(LoopVariable variable)
     {
         var type = _program.Stored.Of(variable);
-        return _locals[variable] = new LoweredValue(IrPlace.Of(_builder.NewSlot(type, $"{_scope.Prefix}{variable.Name.Text}")), type);
+        return _names.Bind(variable, new LoweredValue(IrPlace.Of(_builder.NewSlot(type, _names.Name(variable, variable.Name))), type));
     }
 
     /// <summary>
@@ -697,23 +700,25 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     }
 
     /// <summary>
-    /// What <paramref name="argument"/> passes to a parameter of type `Fn`: a lambda written here, with the scope it
-    /// reads, a function by its name, or what the parameter of type `Fn` it names binds, passed on.
+    /// What <paramref name="argument"/> passes to a parameter of type `Fn`: a lambda written here, in the instance of
+    /// its function open now, a function by its name, or what the parameter of type `Fn` it names binds, passed on.
     /// </summary>
     private FnBinding Passed(Expression argument)
     {
         var bare = ExpectedLiterals.Unwrap(argument);
         if (bare is LambdaExpression lambda)
         {
-            var (line, column) = lambda.File.Position(lambda.Span.Start);
-            return Closure.Capture(lambda, _locals, _scope.Reads, _passed, _captured,
-                $"{lambda.File.Path}:{line}:{column}@{_symbol}:{_scope.Prefix}");
+            return Closure.Written(lambda, _symbol, _names.Instance(lambda));
         }
 
         var declaration = _program.Names.Of((NameExpression)bare);
-        return declaration is FnDecl function ? new PassedFunction(function)
-            : _scope.Read(declaration) is { } read ? _scope.Within(read, () => Passed(read.Argument))
-            : _passed.TryGetValue(declaration, out var bound) ? bound : _captured!.Passed[declaration];
+        if (declaration is FnDecl function)
+        {
+            return new PassedFunction(function);
+        }
+
+        var meaning = _names.Of(declaration);
+        return meaning.Passed ?? Passed(meaning.Argument!);
     }
 
     /// <summary>
@@ -729,25 +734,18 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     }
 
     /// <summary>
-    /// `keep(n)`, which lowers the body of <paramref name="closure"/> here. Each argument lowers first, in this scope,
-    /// and binds its parameter of the lambda the way an inlined callee's does, as in `keep#1.n`. Every other name the
-    /// body reads it reads where the lambda was written.
+    /// `keep(n)`, which lowers the body of <paramref name="closure"/> here. Each argument lowers first and binds its
+    /// parameter of the lambda the way an inlined callee's does, named after the function the lambda was written in,
+    /// as in `main_n`. Every other name the body reads means what it means where the lambda was written, whose function
+    /// is still open.
     /// </summary>
     private LoweredValue Apply(CallExpression call, Closure closure, LoweredValue? destination)
     {
         var fn = (FnType)_program.Stored.Of(_program.Applied.Of(call));
         var arguments = call.Arguments.Zip(fn.Parameters, (argument, type) => Converted(argument.Value, type)).ToList();
-        var prefix = _scope.Next(_program.Applied.Of(call).Name.Text);
-        var outer = _captured;
-        _captured = closure;
-        var value = _scope.Within(prefix, closure.Reads, () =>
-        {
-            WriteScalars([.. closure.Lambda.Parameters.Select((parameter, index) =>
-                _locals[parameter] = Parameter(prefix, parameter, arguments[index]))], arguments);
-            return Answer(closure.Lambda.Body.Statements, closure.Lambda.Body.Tail!, fn.Result, destination);
-        });
-        _captured = outer;
-        return value;
+        WriteScalars([.. closure.Lambda.Parameters.Select((parameter, index) =>
+            _names.Bind(parameter, Parameter(parameter, arguments[index])))], arguments);
+        return Answer(closure.Lambda.Body.Statements, closure.Lambda.Body.Tail!, fn.Result, destination);
     }
 
     /// <summary>
@@ -766,32 +764,36 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     }
 
     /// <summary>
-    /// The leaf's expression at the call, each parameter it reads lowering its argument there, in the caller's scope,
-    /// never the leaf's. A parameter in <paramref name="slots"/> is bound once, at the call, as in `double#1.x`.
+    /// The leaf's expression at the call, its callee open one deeper, each parameter it reads lowering its argument
+    /// there, which reads the caller's names, open as they were. A parameter in <paramref name="slots"/> is bound once,
+    /// at the call, as in `double_x`.
     /// </summary>
     private LoweredValue Substitute(CallSite site, IReadOnlySet<Parameter> slots, LoweredValue? destination)
     {
         var callee = site.Callee;
-        var prefix = _scope.Next(callee.Name.Text);
-        var reads = callee.Signature.Parameters.Parameters
-            .Zip(site.Arguments, (parameter, argument) => KeyValuePair.Create<Node, ParameterRead>(parameter,
-                _scope.Argument(argument, _program.Stored.Of(parameter),
-                    slots.Contains(parameter) ? Slot(prefix, parameter, argument) : null)))
-            .ToList();
-        return _scope.Within(prefix, reads, () =>
-            Answer(callee.Body!.Statements, callee.Body.Tail!, _program.Results.Of(callee), destination));
+        return _names.Open(callee, () =>
+        {
+            foreach (var (parameter, argument) in callee.Signature.Parameters.Parameters.Zip(site.Arguments))
+            {
+                if (slots.Contains(parameter))
+                {
+                    Bound(parameter, Converted(argument, _program.Stored.Of(parameter)));
+                }
+                else
+                {
+                    _names.Substitute(parameter, argument);
+                }
+            }
+
+            return Answer(callee.Body!.Statements, callee.Body.Tail!, _program.Results.Of(callee), destination);
+        });
     }
 
-    /// <summary><paramref name="parameter"/> bound once, at the call, to its <paramref name="argument"/>.</summary>
-    private LoweredValue Slot(string prefix, Parameter parameter, Expression argument) =>
-        Bound(prefix, parameter, Converted(argument, _program.Stored.Of(parameter)));
-
-    /// <summary><paramref name="parameter"/> bound in the instance <paramref name="prefix"/> to <paramref name="value"/>.</summary>
-    private LoweredValue Bound(string prefix, Parameter parameter, LoweredValue value)
+    /// <summary><paramref name="parameter"/> bound in the instance of its function open now to <paramref name="value"/>.</summary>
+    private void Bound(Parameter parameter, LoweredValue value)
     {
-        var bound = Parameter(prefix, parameter, value);
+        var bound = _names.Bind(parameter, Parameter(parameter, value));
         WriteScalars([bound], [value]);
-        return bound;
     }
 
     /// <summary>
@@ -804,21 +806,21 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
             : destination ?? new LoweredValue(IrPlace.Of(_builder.NewSlot(returns, null)), returns);
 
     /// <summary>
-    /// <paramref name="parameter"/> bound in the instance <paramref name="prefix"/>: a record or list to the place of
-    /// its <paramref name="argument"/>, never copied, and a scalar to a slot of its own.
+    /// <paramref name="parameter"/> bound: a record or list to the place of its <paramref name="argument"/>, never
+    /// copied, and a scalar to a slot of its own.
     /// </summary>
-    private LoweredValue Parameter(string prefix, Parameter parameter, LoweredValue? argument)
+    private LoweredValue Parameter(Parameter parameter, LoweredValue? argument)
     {
         var type = _program.Stored.Of(parameter);
         var place = argument is { } bound && !type.IsScalar
             ? bound.Place
-            : IrPlace.Of(_builder.NewSlot(type, $"{prefix}{parameter.Name.Text}"));
+            : IrPlace.Of(_builder.NewSlot(type, _names.Name(parameter, parameter.Name)));
         return new LoweredValue(place, type);
     }
 
     /// <summary>The callee's body at the call, its tail written into the result's destination.</summary>
     private LoweredValue Inline(FnDecl callee, CallBinding binding) =>
-        _scope.Within(_scope.Next(callee.Name.Text), [], () =>
+        _names.Open(callee, () =>
         {
             WriteScalars(BindParameters(callee, binding), binding.Parameters);
             return LowerInto(callee.Body!.Statements, callee.Body.Tail!, binding.Result);
