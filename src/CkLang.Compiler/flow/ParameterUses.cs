@@ -42,8 +42,13 @@ public sealed class ParameterUses(Parameter parameter, CheckedProgram program) :
 
     public int VisitPath(PathExpression path) => 0;
 
-    /// <summary>A call reads the value of each of its callee's parameters, a receiver among them.</summary>
-    public int VisitCall(CallExpression call) => program.Arguments(call).Sum(argument => argument.Accept(this));
+    /// <summary>
+    /// A call reads the value of each of its callee's parameters, a receiver among them; one that builds a variant reads
+    /// its arguments.
+    /// </summary>
+    public int VisitCall(CallExpression call) =>
+        (program.Variants.Has(call) ? call.Arguments.Select(argument => argument.Value) : program.Arguments(call))
+            .Sum(argument => argument.Accept(this));
 
     public int VisitIf(IfExpression conditional) => Reads(conditional.Choice);
 

@@ -176,7 +176,9 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// <summary>A path read as a value names a variant, as in `Color::Red`; the checker lets through no other.</summary>
     public LoweredValue VisitPath(PathExpression path) => Temporary(path);
 
-    public LoweredValue VisitCall(CallExpression invocation) => Call(invocation, null);
+    /// <summary>A call that builds a variant, as `Option&lt;Int&gt;::Some(5)` does, is written like any variant.</summary>
+    public LoweredValue VisitCall(CallExpression invocation) =>
+        _program.Variants.Has(invocation) ? Temporary(invocation) : Call(invocation, null);
 
     /// <summary>An `if` whose value is used: each branch writes its value into one slot, which the `if` answers.</summary>
     public LoweredValue VisitIf(IfExpression conditional)
@@ -273,7 +275,10 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         }
     }
 
-    /// <summary>The tag of the variant <paramref name="variant"/> builds, then its fields when it writes any.</summary>
+    /// <summary>
+    /// The tag of the variant <paramref name="variant"/> builds, then its fields when it writes any: a record literal's
+    /// each at its offset, or the one value of a call such as `Some(5)`.
+    /// </summary>
     private void WriteVariant(IrPlace target, DataType type, Expression variant)
     {
         var layout = (DataLayout)_layouts.Of(type);
@@ -283,6 +288,11 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         if (variant is RecordExpression literal)
         {
             WriteRecord(target.Plus(layout.PayloadOffset), record, literal);
+        }
+        else if (variant is CallExpression { Arguments: [var value] })
+        {
+            var field = ((RecordLayout)_layouts.Of(record)).Fields[0];
+            WriteInto(target.Plus(layout.PayloadOffset + field.Offset), field.Type, value.Value);
         }
     }
 

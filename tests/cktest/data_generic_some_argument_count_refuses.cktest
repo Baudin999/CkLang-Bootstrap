@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_generic_some_argument_count_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let o: Option<Int> = Some(1, 2);
+   0
+}
+
+# trap
+E0701: 4, 25
+
+# expected:
+check a variant written `<T>` holds one value, and this call passes 2

@@ -43,3 +43,8 @@ type    String = String<64>          // bare `String` ≡ `String<64>` — LOCKE
 
 // The homogeneous, bounded sequence.
 newtype List<T, size: Size> composes Collection<T, size>, Equals, Ord, Show, Concat
+
+// The optional value: `Some<T>` holds one value, the record `Some<T> { value: T }`,
+// and `None` holds none. Each instantiation is its own type, `Option<Int>` is not
+// `Option<String<5>>`, and a variant is reached through it, as in `Option<Int>::None`.
+data Option<T> { | Some<T> | None }

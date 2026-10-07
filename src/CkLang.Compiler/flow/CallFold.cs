@@ -24,9 +24,17 @@ public sealed class CallFold(CheckedProgram program, CallExpression at) : KnownV
     public override Int128? VisitCoercion(CoercionExpression coercion) =>
         base.VisitCoercion(coercion) is { } value ? Fit(value, program.Types.Of(coercion), at) : null;
 
-    /// <summary>A call is known when its callee is a leaf and every argument is known. The call graph has no cycle.</summary>
+    /// <summary>
+    /// A call is known when its callee is a leaf and every argument is known; one that builds a variant never is. The
+    /// call graph has no cycle.
+    /// </summary>
     public override Int128? VisitCall(CallExpression call)
     {
+        if (program.Variants.Has(call))
+        {
+            return null;
+        }
+
         var callee = program.Callee(call);
         if (CallFlow.Leaf(callee) is not { } tail)
         {

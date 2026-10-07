@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_generic_layout";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data ManyOption<T, U> {
+  | Some<T, U> { a: T, b: U, c: Int }
+  | None
+}
+
+record Slot { o: Option<Int>, s: Option<String<5> > }
+
+fn main() -> Int {
+   let m: ManyOption<u8, Bool> = None;
+   0
+}
+
+# expected:
+// A generic data type is a type once its type arguments are written, one type
+// per instantiation: `Option<Int>` is not `Option<String<5>>`. Each lays out
+// like a data type without parameters: its tag, then its widest variant.
+// `Some<T>` is the record `Some<T> { value: T }`.
+check clean
+memory Option<Int>  size 16  align 8   tag u8 @0, Option<Int>::Some @8 (8), Option<Int>::None @8 (0)
+memory Option<Int>::Some  size 8  align 8   value Int @0
+memory Option<Int>::None  size 0  align 1
+memory Option<String<5>>  size 7  align 1   tag u8 @0, Option<String<5>>::Some @1 (6), Option<String<5>>::None @1 (0)
+memory ManyOption<u8, Bool>  size 24  align 8   tag u8 @0, ManyOption<u8, Bool>::Some @8 (16), ManyOption<u8, Bool>::None @8 (0)
+memory ManyOption<u8, Bool>::Some  size 16  align 8   a u8 @0, b Bool @1, c Int @8
+memory Slot      size 24  align 8   o Option<Int> @0 (16), s Option<String<5>> @16 (7), 1 B tail padding

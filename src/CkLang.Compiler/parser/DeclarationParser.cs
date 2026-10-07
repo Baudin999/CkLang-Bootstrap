@@ -28,7 +28,8 @@ public sealed class DeclarationParser
             [Const] = () => new ConstDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.ConstantName),
                 _cursor.Expect(Colon), _types.ParseType(), _cursor.Expect(EqualsSign), _expressions.Parse(),
                 _cursor.Expect(Semicolon)),
-            [Record] = () => new RecordDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.RecordName), ParseFields()),
+            [Record] = () => new RecordDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.RecordName), null,
+                ParseFields()),
             [Data] = ParseData,
             [EffectWord] = ParseEffect,
             [Newtype] = ParseNewtype,
@@ -82,11 +83,12 @@ public sealed class DeclarationParser
     /// <summary>`{ field: Type, … }`, the fields of a record or of a variant, one or more.</summary>
     private ParameterList ParseFields() => ParseParameters(OpenBrace, CloseBrace, Expectations.FieldName, typed: true);
 
-    /// <summary>`data Name { | Variant { field: Type, … } | Variant }`, one variant or more.</summary>
+    /// <summary>`data Name&lt;T&gt; { | Variant&lt;T&gt; { field: T, … } | Variant }`, one variant or more.</summary>
     private DataDecl ParseData()
     {
         var keyword = _cursor.Take();
         var name = _cursor.ExpectName(Expectations.DataName);
+        var generics = ParseGenerics();
         var open = _cursor.Expect(OpenBrace);
         var variants = new List<RecordDecl> { ParseVariant() };
         while (_cursor.Current.Is(Bar))
@@ -94,12 +96,12 @@ public sealed class DeclarationParser
             variants.Add(ParseVariant());
         }
 
-        return new DataDecl(File, keyword, name, open, variants, _cursor.Expect(CloseBrace));
+        return new DataDecl(File, keyword, name, generics, open, variants, _cursor.Expect(CloseBrace));
     }
 
-    /// <summary>`| Name { field: Type, … }`, a record opened by its `|`, or `| Name`, an empty one.</summary>
+    /// <summary>`| Name&lt;T&gt; { field: T, … }`, a record opened by its `|`, `| Name`, an empty one, or `| Name&lt;T&gt;`.</summary>
     private RecordDecl ParseVariant() =>
-        new(File, _cursor.Expect(Bar), _cursor.ExpectName(Expectations.VariantName),
+        new(File, _cursor.Expect(Bar), _cursor.ExpectName(Expectations.VariantName), ParseGenerics(),
             _cursor.Current.Is(OpenBrace) ? ParseFields() : null);
 
     private EffectDecl ParseEffect() =>

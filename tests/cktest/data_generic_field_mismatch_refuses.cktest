@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_generic_field_mismatch_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data ManyOption<T, U> {
+  | Some<T, U> { a: T, b: U, c: Int }
+  | None
+}
+
+fn main() -> Int {
+   let m: ManyOption<Int, Bool> = ManyOption<Int, Bool>::Some { a: 1 == 1, b: 1 == 1, c: 3 };
+   0
+}
+
+# expected:
+// T is Int in this instantiation, so its field `a` holds an Int.
+check Main.ck:9:68: error: this is Bool, but Int is expected here

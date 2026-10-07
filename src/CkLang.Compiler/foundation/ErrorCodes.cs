@@ -39,6 +39,12 @@ public static class ErrorCodes
     /// <summary>tests/cktest_parked/types/arity_mismatch.cktest: a call that passes another number of arguments than its callee declares.</summary>
     public const string Arity = "E0701";
 
+    /// <summary>tests/cktest/data_generic_type_arity_refuses.cktest: a generic data type written with another number of type arguments than it declares.</summary>
+    public const string TypeArity = "E0708";
+
+    /// <summary>tests/cktest/data_generic_none_needs_its_type_refuses.cktest: a generic data type's variant whose type arguments nothing gives.</summary>
+    public const string CannotInfer = "E0706";
+
     /// <summary>tests/cktest_parked/no_implicit_widening.cktest: a value of one type where a conversion into another is refused.</summary>
     public const string Mismatch = "E0702";
 

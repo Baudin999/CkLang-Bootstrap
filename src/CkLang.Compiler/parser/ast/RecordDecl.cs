@@ -5,19 +5,25 @@ namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
 /// `record Name { field: Type, … }`, or a variant of a data type, `| Circle { r: Int }`, which is a record opened by
-/// its `|`. A variant without fields, `| Red`, is an empty record. The source order of the fields is their layout order.
+/// its `|`. A variant without fields, `| Red`, is an empty record. A variant of a generic data type names the type
+/// parameters it uses, `| Some&lt;T, U&gt; { a: T, b: U }`; `| Some&lt;T&gt;` alone is the record `{ value: T }`. The source
+/// order of the fields is their layout order.
 /// </summary>
-public sealed class RecordDecl(SourceText file, Token keyword, Token name, ParameterList? fields) : Item(file)
+public sealed class RecordDecl(SourceText file, Token keyword, Token name, ParameterList? generics, ParameterList? fields)
+    : Item(file)
 {
     /// <summary>`record`, or the `|` that opens a variant.</summary>
     public Token Keyword { get; } = keyword;
 
     public Token Name { get; } = name;
 
+    /// <summary>The type parameters a variant uses, `&lt;T&gt;`; null for a record and for a variant that uses none.</summary>
+    public ParameterList? Generics { get; } = generics;
+
     /// <summary>The braces and the fields, each with its colon and type; null for a variant without fields.</summary>
     public ParameterList? FieldList { get; } = fields;
 
     public IReadOnlyList<Parameter> Fields => FieldList?.Parameters ?? [];
 
-    public override IEnumerable<object?> Parts() => [Keyword, Name, FieldList];
+    public override IEnumerable<object?> Parts() => [Keyword, Name, Generics, FieldList];
 }

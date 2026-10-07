@@ -3,20 +3,22 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// Every checked record and data type, in source order. <see cref="All"/> holds the records, then the variants of the
 /// data types, each a record of its own; a record is found by its type or its name, and a variant only through its
-/// data type.
+/// data type. The instantiations of the generic data types follow the declared data types; the checker makes more as
+/// it reads, so each list is read when asked for.
 /// </summary>
-public sealed class RecordSet(IReadOnlyList<CheckedRecord> records, IReadOnlyList<CheckedData> data)
+public sealed class RecordSet(IReadOnlyList<CheckedRecord> records, IReadOnlyList<CheckedData> data,
+    IReadOnlyList<CheckedData> instances)
 {
-    public IReadOnlyList<CheckedRecord> All { get; } = [.. records, .. data.SelectMany(union => union.Variants)];
+    public IReadOnlyList<CheckedRecord> All => [.. records, .. Data.SelectMany(union => union.Variants)];
 
-    public IReadOnlyList<CheckedData> Data { get; } = data;
+    public IReadOnlyList<CheckedData> Data => [.. data, .. instances];
 
     /// <summary>
     /// Every declared type: each data type followed by its variants, then the records. A variant is always met
     /// after its data type.
     /// </summary>
-    public IReadOnlyList<CkType> Types { get; } =
-        [.. data.SelectMany(union => union.Variants.Select(variant => (CkType)variant.Type).Prepend(union.Type)),
+    public IReadOnlyList<CkType> Types =>
+        [.. Data.SelectMany(union => union.Variants.Select(variant => (CkType)variant.Type).Prepend(union.Type)),
             .. records.Select(record => record.Type)];
 
     public CheckedRecord? Named(string name) => records.FirstOrDefault(record => record.Type.Name == name);

@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_generic_unknown_variant_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let o: Option<Int> = Option<Int>::Nothing;
+   0
+}
+
+# trap
+E0301: 4, 38
+
+# expected:
+check the data type `Option<Int>` has no variant `Nothing`

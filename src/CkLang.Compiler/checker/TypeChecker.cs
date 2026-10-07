@@ -59,7 +59,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     }
 
     /// <summary>
-    /// Checks a program against the stdlib units: their leaves and aliases are its types, and their impls with the
+    /// Checks a program against the stdlib units: their leaves, aliases and data types are its types, and their impls with the
     /// program's answer its operators, which <paramref name="operators"/> maps by glyph, and its trait calls. One resolver reads the types of both, so a record may not take
     /// a stdlib type's name. `Int` and `Bool`, the types every program needs, must be among them; a missing one is
     /// reported at <paramref name="types"/>, the unit that declares the stdlib's types. Every effect resolves to its
@@ -71,9 +71,10 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         var items = files.SelectMany(file => file.Items).ToList();
         ProgramItems.Require(items);
         var effects = new Effects(files, configuration);
-        var declared = new RecordDeclarations([.. items.OfType<RecordDecl>()], [.. items.OfType<DataDecl>()]);
+        var declared = new RecordDeclarations([.. items.OfType<RecordDecl>()],
+            [.. stdlib.SelectMany(unit => unit.Items).Concat(items).OfType<DataDecl>()]);
         var stdlibTypes = StdlibTypes.Of(stdlib);
-        var resolver = new TypeResolver(declared.Names(stdlibTypes), stdlibTypes);
+        var resolver = new TypeResolver(declared.Names(stdlibTypes), declared.Generic(), stdlibTypes);
         var roster = TraitRoster.Of(stdlib, files, stdlibTypes, operators, resolver);
         var records = declared.Resolve(resolver);
         var integer = resolver.Required(IntName, types) as IntegerType
@@ -311,7 +312,10 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         return Built(path, _records.Check(path));
     }
 
-    /// <summary>`Floor::iadd::&lt;i8&gt;(a, b)` converts a path; the type arguments belong on its last name.</summary>
+    /// <summary>
+    /// `Floor::iadd::&lt;i8&gt;(a, b)` converts a path; the type arguments belong on its last name. A call through a data
+    /// type's path builds a variant, as `Option&lt;Int&gt;::Some(5)` does.
+    /// </summary>
     public CkType VisitCall(CallExpression call)
     {
         if (call.Callee is CoercionExpression { Value: PathExpression path } coercion)
@@ -320,6 +324,11 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
             throw new DiagnosticException(call.File, coercion.Span,
                 $"`{call.File.Slice(coercion.Span)}` converts a path; type arguments sit on the name, as in `{named}(…)`",
                 "`::<T>` is always a coercion, and a path's type arguments follow the name they belong to.");
+        }
+
+        if (_records.Builds(call))
+        {
+            return Built(call, _records.Check(call, _records.Inferring(call)?.Accept(this)));
         }
 
         var callee = Callee(call);

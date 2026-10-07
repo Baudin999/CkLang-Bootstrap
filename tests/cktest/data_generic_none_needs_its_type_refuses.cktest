@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_generic_none_needs_its_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let o: Option<Int> = Option::None;
+   0
+}
+
+# trap
+E0706: 4, 25
+
+# expected:
+// `Option::Some(5)` takes T from its argument; `Option::None` has none, and a
+// path is not a bare variant, so its slot gives it nothing.
+check nothing gives the type arguments of `Option` here, so `Option::None` has no type

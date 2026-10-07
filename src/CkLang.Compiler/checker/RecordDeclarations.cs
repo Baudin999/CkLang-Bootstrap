@@ -7,7 +7,8 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// Reads every record and data declaration in two passes: first the names, so a type may name one declared after it,
 /// then each field's type. Each type is made once, here, and the second pass hands it on. A variant of a data type is
-/// a record, named by its data type's name and its own.
+/// a record, named by its data type's name and its own. A generic data type is made once per instantiation, by
+/// <see cref="TypeResolver"/>, when one is written.
 /// </summary>
 public sealed class RecordDeclarations(IReadOnlyList<RecordDecl> records, IReadOnlyList<DataDecl> data)
 {
@@ -16,21 +17,28 @@ public sealed class RecordDeclarations(IReadOnlyList<RecordDecl> records, IReadO
     private const string VariantKind = "variant";
     private const string FieldKind = "field";
 
+    /// <summary>The one field of a variant written `Some&lt;T&gt;`, the record `Some&lt;T&gt; { value: T }`.</summary>
+    private const string ValueField = "value";
+
     private readonly IReadOnlyList<(RecordDecl Declaration, RecordType Type)> _records =
         [.. records.Select(record => (record, new RecordType(record.Name.Text)))];
 
     private readonly IReadOnlyList<(DataDecl Declaration, DataType Type)> _data =
-        [.. data.Select(union => (union, new DataType(union.Name.Text)))];
+        [.. data.Where(union => union.Generics is null).Select(union => (union, new DataType(union.Name.Text)))];
+
+    private readonly IReadOnlyList<DataDecl> _generic = [.. data.Where(union => union.Generics is not null)];
 
     /// <summary>
     /// The types the program declares, by name: each record and data type, declared once and none a type the stdlib
-    /// already declares.
+    /// already declares. A generic data type is no type until its type arguments are written, so it is named alone.
     /// </summary>
     public IReadOnlyDictionary<string, CkType> Names(StdlibTypes stdlib)
     {
         var names = new Dictionary<string, CkType>(StringComparer.Ordinal);
-        var declared = _records.Select(record => ((Item)record.Declaration, record.Declaration.Name, (CkType)record.Type))
-            .Concat(_data.Select(union => ((Item)union.Declaration, union.Declaration.Name, (CkType)union.Type)));
+        var declared = _records.Select(record => ((Item)record.Declaration, record.Declaration.Name, (CkType?)record.Type))
+            .Concat(_data.Select(union => ((Item)union.Declaration, union.Declaration.Name, (CkType?)union.Type)))
+            .Concat(_generic.Select(union => ((Item)union, union.Name, (CkType?)null)));
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (declaration, name, type) in declared)
         {
             if (stdlib.Declares(name.Text))
@@ -39,22 +47,35 @@ public sealed class RecordDeclarations(IReadOnlyList<RecordDecl> records, IReadO
                     $"`{name.Text}` is already a type the stdlib declares", "Give the type its own name.");
             }
 
-            Once(!names.TryAdd(name.Text, type), declaration.File, name, $"the type `{name.Text}` is declared twice", TypeKind);
+            Once(!seen.Add(name.Text), declaration.File, name, $"the type `{name.Text}` is declared twice", TypeKind);
+            if (type is not null)
+            {
+                names[name.Text] = type;
+            }
         }
 
         return names;
     }
 
-    /// <summary>Every record and data type, each field's type resolved by <paramref name="resolver"/>.</summary>
+    /// <summary>The generic data types, by name, each made per instantiation.</summary>
+    public IReadOnlyDictionary<string, DataDecl> Generic() => _generic.ToDictionary(union => union.Name.Text, StringComparer.Ordinal);
+
+    /// <summary>
+    /// Every record and data type, each field's type resolved by <paramref name="resolver"/>, and every instantiation
+    /// of a generic data type it makes, then or later.
+    /// </summary>
     public RecordSet Resolve(TypeResolver resolver) =>
         new([.. _records.Select(record => Resolve(record.Declaration, record.Type, resolver))],
-            [.. _data.Select(union => Resolve(union.Declaration, union.Type, resolver))]);
+            [.. _data.Select(union => Resolve(union.Declaration, union.Type, resolver))], resolver.Instances);
 
-    /// <summary>A data type's variants, each declared once and each a record of its own.</summary>
-    private static CheckedData Resolve(DataDecl declaration, DataType type, TypeResolver resolver)
+    /// <summary>
+    /// A data type's variants, each declared once and each a record of its own, whose fields name the type parameters
+    /// it lists.
+    /// </summary>
+    public static CheckedData Resolve(DataDecl declaration, DataType type, TypeResolver resolver)
     {
         var union = new CheckedData(type, declaration, [.. declaration.Variants.Select(variant =>
-            Resolve(variant, new RecordType(Syntax.Path(type.Name, variant.Name.Text)), resolver))]);
+            Resolve(variant, new RecordType(Syntax.Path(type.Name, variant.Name.Text)), resolver.For(declaration, variant)))]);
         foreach (var variant in union.Variants)
         {
             var name = variant.Declaration.Name;
@@ -65,8 +86,18 @@ public sealed class RecordDeclarations(IReadOnlyList<RecordDecl> records, IReadO
         return union;
     }
 
+    /// <summary>A record or a variant. A variant written `Some&lt;T&gt;` is the record `{ value: T }`.</summary>
     private static CheckedRecord Resolve(RecordDecl declaration, RecordType type, TypeResolver resolver)
     {
+        if (declaration is { FieldList: null, Generics: { } generics })
+        {
+            return generics.Parameters is [var only]
+                ? new CheckedRecord(type, declaration, [new RecordField(ValueField, resolver.Resolve(new TypeRef(only.File, only.Name, null)))])
+                : throw new DiagnosticException(declaration.File, generics.Span,
+                    $"`{declaration.Name.Text}` uses {generics.Parameters.Count} type parameters, so its fields are written out",
+                    $"Write its fields, as in `{declaration.Name.Text}{declaration.File.Slice(generics.Span)} {{ a: …, b: … }}`.");
+        }
+
         var fields = new List<RecordField>();
         foreach (var field in declaration.Fields)
         {

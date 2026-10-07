@@ -1,0 +1,55 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_generic_values_pass_by_place";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data ManyOption<T, U> {
+  | Some<T, U> { a: T, b: U, c: Int }
+  | None
+}
+
+record Holder { o: Option<Int>, n: Int }
+
+// A leaf that builds its result through the instantiation's path.
+fn wrap(x: Int) -> Option<Int> = Option<Int>::Some(x)
+
+// Not a leaf, and called twice, so it wraps; each branch builds a bare variant
+// into the result the slot expects.
+fn pick(n: Int) -> Option<Int> {
+   let m: Int = n + 1;
+   if m > 2 { Some(m) } else { None }
+}
+
+fn weigh(o: Option<Int>, w: Int) -> Int = w
+
+fn main() -> Int {
+   let a: Option<Int> = Option<Int>::Some(5);
+   let b: Option<Int> = Option<Int>::None;
+   let c: Option<Int> = None;
+   let d: Option<Int> = Some(7);
+   let e: Option<Int> = Option::Some(9);
+   let f: Option<String<5> > = Some("hi");
+   let g: ManyOption<u8, Bool> = ManyOption<u8, Bool>::Some { a: 1::<u8>, b: 1 == 1, c: 3 };
+   let h: ManyOption<u8, Bool> = None;
+   let xs: List<Option<Int>, 3> = [Some(1), None, Option<Int>::Some { value: 3 }];
+   let k: Holder = Holder { o: Some(4), n: 2 };
+   let w: Option<Int> = wrap(6);
+   let p: Option<Int> = pick(1);
+   let q: Option<Int> = pick(5);
+   (weigh(None, 30) + weigh(Some(1), 10)) + k.n
+}
+
+# expected:
+// A variant of a generic data type is built through its instantiation's path,
+// by a call for one written `Some<T>`, by its bare name where the slot's type
+// is known, or as `Option::Some(9)`, whose argument, typed by itself, gives T.
+// A let, a list element, a record field, an argument and a result all hold it
+// in place. At run time it is only a tag and its variant's fields.
+check clean
+memory main.e: Option<Int>  size 16
+memory fn main   size 344  align 8   a Option<Int> @0 (16), b Option<Int> @16 (16)
+runs: 42

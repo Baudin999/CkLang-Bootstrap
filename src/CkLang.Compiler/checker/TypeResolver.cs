@@ -8,34 +8,76 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// Turns a written type into a checked one: a declared record or data type, a scalar or an alias the stdlib declares, or
 /// `List&lt;T, N&gt;` when the stdlib declares it, and `String&lt;N&gt;`, its name for `List&lt;byte, N&gt;`. An alias is transparent: `Int` is the `i64`
-/// leaf, printed as `Int`.
+/// leaf, printed as `Int`. A generic data type at type arguments, `Option&lt;Int&gt;`, is a data type of its own, made
+/// once per instantiation the first time it is written; inside it a type parameter names its argument.
 /// </summary>
-public sealed class TypeResolver(IReadOnlyDictionary<string, CkType> declared, StdlibTypes stdlib)
+public sealed class TypeResolver
 {
-    private readonly HashSet<string> _expanding = new(StringComparer.Ordinal);
+    private const string TypeArgumentWord = "type argument";
+
+    /// <summary>How an instantiation is named, `Option&lt;Int&gt;` or `ManyOption&lt;u8, Bool&gt;`.</summary>
+    private const string ArgumentsOpen = "<";
+    private const string ArgumentsClose = ">";
+    private const string ArgumentSeparator = ", ";
+
+    private readonly IReadOnlyDictionary<string, CkType> _declared;
+    private readonly IReadOnlyDictionary<string, DataDecl> _generic;
+    private readonly StdlibTypes _stdlib;
+    private readonly IReadOnlyDictionary<string, CkType> _bound;
+    private readonly HashSet<string> _expanding;
+    private readonly List<CheckedData> _instances;
+    private readonly HashSet<string> _instancing;
+
+    public TypeResolver(IReadOnlyDictionary<string, CkType> declared, IReadOnlyDictionary<string, DataDecl> generic,
+        StdlibTypes stdlib)
+        : this(declared, generic, stdlib, new Dictionary<string, CkType>(StringComparer.Ordinal),
+            new HashSet<string>(StringComparer.Ordinal), [], new HashSet<string>(StringComparer.Ordinal))
+    {
+    }
+
+    private TypeResolver(IReadOnlyDictionary<string, CkType> declared, IReadOnlyDictionary<string, DataDecl> generic,
+        StdlibTypes stdlib, IReadOnlyDictionary<string, CkType> bound, HashSet<string> expanding, List<CheckedData> instances,
+        HashSet<string> instancing)
+    {
+        _declared = declared;
+        _generic = generic;
+        _stdlib = stdlib;
+        _bound = bound;
+        _expanding = expanding;
+        _instances = instances;
+        _instancing = instancing;
+    }
+
+    /// <summary>Every instantiation of a generic data type made so far, in the order they were first written.</summary>
+    public IReadOnlyList<CheckedData> Instances => _instances;
 
     public CkType Resolve(TypeRef type)
     {
         var name = type.Name.Text;
         var arguments = type.Arguments?.Arguments ?? [];
-        if (arguments.Count == 0 && NamedOrAlias(name) is { } named)
+        if (arguments.Count == 0 && (_bound.GetValueOrDefault(name) ?? NamedOrAlias(name)) is { } named)
         {
             return named;
         }
 
-        if (name == ListType.StringName && stdlib.Newtype(name) is not null)
+        if (_generic.TryGetValue(name, out var data))
+        {
+            return Instance(data, Arguments(type, data, arguments));
+        }
+
+        if (name == ListType.StringName && _stdlib.Newtype(name) is not null)
         {
             return ResolveString(type, arguments);
         }
 
-        return name == ListType.ListName && stdlib.Newtype(name) is not null ? ResolveList(type, arguments) : throw Unknown(type);
+        return name == ListType.ListName && _stdlib.Newtype(name) is not null ? ResolveList(type, arguments) : throw Unknown(type);
     }
 
     /// <summary>
     /// The type, or null when it names a float leaf, which this compiler does not load. Any other type that does not
     /// resolve is an error, reported where it is written.
     /// </summary>
-    public CkType? ResolveIfLoaded(TypeRef type) => stdlib.Unloaded(type.Name.Text) ? null : Resolve(type);
+    public CkType? ResolveIfLoaded(TypeRef type) => _stdlib.Unloaded(type.Name.Text) ? null : Resolve(type);
 
     /// <summary>A type a `let` or a record field stores, which must carry every list's capacity.</summary>
     public CkType ResolveStored(TypeRef type)
@@ -49,7 +91,76 @@ public sealed class TypeResolver(IReadOnlyDictionary<string, CkType> declared, S
     }
 
     /// <summary>Whether a type of this name is declared, a record or data type of the program or a type of the stdlib.</summary>
-    public bool Declares(string name) => declared.ContainsKey(name) || stdlib.Declares(name);
+    public bool Declares(string name) => _declared.ContainsKey(name) || _generic.ContainsKey(name) || _stdlib.Declares(name);
+
+    /// <summary>The generic data type of this name, as `Option`, or null.</summary>
+    public DataDecl? Generic(string name) => _generic.GetValueOrDefault(name);
+
+    /// <summary>
+    /// <paramref name="data"/> at <paramref name="arguments"/>, one per type parameter, as `Option&lt;Int&gt;`: a data type
+    /// whose variants are made once, the first time it is named. A data type met again while its variants are made
+    /// holds itself, which layout refuses.
+    /// </summary>
+    public DataType Instance(DataDecl data, IReadOnlyList<CkType> arguments)
+    {
+        var type = new DataType($"{data.Name.Text}{ArgumentsOpen}{string.Join(ArgumentSeparator, arguments)}{ArgumentsClose}");
+        if (_instances.Exists(instance => instance.Type == type) || !_instancing.Add(type.Name))
+        {
+            return type;
+        }
+
+        var bound = data.Generics!.Parameters.Zip(arguments)
+            .ToDictionary(pair => pair.First.Name.Text, pair => pair.Second, StringComparer.Ordinal);
+        _instances.Add(RecordDeclarations.Resolve(data, type, Bound(bound)));
+        _instancing.Remove(type.Name);
+        return type;
+    }
+
+    /// <summary>
+    /// This resolver for the fields of <paramref name="variant"/> of <paramref name="data"/>: they name the type
+    /// parameters the variant lists, each a parameter of its data type, and no other.
+    /// </summary>
+    public TypeResolver For(DataDecl data, RecordDecl variant)
+    {
+        var bound = new Dictionary<string, CkType>(StringComparer.Ordinal);
+        foreach (var parameter in variant.Generics?.Parameters ?? [])
+        {
+            var name = parameter.Name;
+            bound[name.Text] = _bound.GetValueOrDefault(name.Text) ?? throw new DiagnosticException(parameter.File, name.Span,
+                $"`{data.Name.Text}` declares no type parameter `{name.Text}`",
+                "A variant uses the type parameters its data type declares, as in `data Option<T> { | Some<T> | None }`.",
+                code: ErrorCodes.UnknownType);
+        }
+
+        return Bound(bound);
+    }
+
+    private TypeResolver Bound(IReadOnlyDictionary<string, CkType> bound) =>
+        new(_declared, _generic, _stdlib, bound, _expanding, _instances, _instancing);
+
+    /// <summary>The type arguments of a generic data type: one stored type per type parameter.</summary>
+    private List<CkType> Arguments(TypeRef type, DataDecl data, IReadOnlyList<TypeArgument> arguments)
+    {
+        var parameters = data.Generics!.Parameters;
+        if (parameters.FirstOrDefault(parameter => parameter.Type is not null) is { } value)
+        {
+            throw new DiagnosticException(value.File, value.Span,
+                $"`{data.Name.Text}` declares the value parameter `{value.Name.Text}`, which is not delivered yet",
+                "Declare type parameters alone, as in `data Option<T>`.");
+        }
+
+        if (arguments.Count != parameters.Count)
+        {
+            throw new DiagnosticException(type.File, type.Span,
+                $"`{data.Name.Text}` takes {Plural.Of(parameters.Count, TypeArgumentWord)}, found {arguments.Count}",
+                $"Write one type per type parameter, as in `{data.Name.Text}<{string.Join(ArgumentSeparator, parameters.Select(parameter => parameter.Name.Text))}>`.",
+                code: ErrorCodes.TypeArity);
+        }
+
+        return [.. arguments.Select(argument => argument.Type is { } written ? ResolveStored(written)
+            : throw new DiagnosticException(argument.File, argument.Span, $"`{data.Name.Text}` takes a type here, not a size",
+                "Write a type, as in `Option<Int>`."))];
+    }
 
     /// <summary>A type the stdlib must declare by name, such as `Int`, the type an integer literal takes.</summary>
     public CkType Required(string name, SourceFile where) =>
@@ -59,7 +170,7 @@ public sealed class TypeResolver(IReadOnlyDictionary<string, CkType> declared, S
 
     /// <summary>A declared record or data type or a Floor leaf by its name, else the alias of that name expanded, else null.</summary>
     private CkType? NamedOrAlias(string name) =>
-        declared.GetValueOrDefault(name) ?? stdlib.Leaf(name) ?? (stdlib.Alias(name) is { } alias ? Expand(alias) : null);
+        _declared.GetValueOrDefault(name) ?? _stdlib.Leaf(name) ?? (_stdlib.Alias(name) is { } alias ? Expand(alias) : null);
 
     private CkType Expand(AliasDecl alias)
     {
@@ -88,7 +199,7 @@ public sealed class TypeResolver(IReadOnlyDictionary<string, CkType> declared, S
 
     /// <summary>The leaf a string holds, which Floor.ckh must declare.</summary>
     private CkType Text(TypeRef type) =>
-        stdlib.Leaf(ListType.TextElement) ?? throw new DiagnosticException(type.File, type.Span,
+        _stdlib.Leaf(ListType.TextElement) ?? throw new DiagnosticException(type.File, type.Span,
             $"`{ListType.StringName}` holds `{ListType.TextElement}`, which no stdlib unit declares",
             $"Declare the leaf `{ListType.TextElement}` in Floor.ckh.", code: ErrorCodes.UnknownType);
 
