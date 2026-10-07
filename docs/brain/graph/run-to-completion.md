@@ -1,6 +1,6 @@
 # run-to-completion
 
-A receive runs to completion in the actor's event loop; best for cache locality and performance, and that's what we want
+A call runs uninterrupted up to an await; its frame then waits in its slot while other frames run; best for cache locality and performance
 
 - Kind: decision
 - Named-by: user

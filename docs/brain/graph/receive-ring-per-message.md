@@ -1,6 +1,6 @@
 # receive-ring-per-message
 
-receive<CountMessage, 2>: each receive works on a ring sized for how many messages can be queued; default inbox size 1; processed one by one
+receive<M, N>: N slots, one plex per call holding message, locals and await point; reserved at start, reset when done; default 1
 
 - Kind: decision
 - Named-by: user

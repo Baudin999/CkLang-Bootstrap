@@ -1,6 +1,6 @@
 # inbox-overflow-crashes
 
-If the inbox of a receive function overflows, hard crash of the actor
+If a receive's slots overflow, hard crash of the actor: when an actor stalls everything stalls, when it crashes nothing happens
 
 - Kind: decision
 - Named-by: user

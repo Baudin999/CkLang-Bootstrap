@@ -1,6 +1,6 @@
 # reply-to-sender
 
-receive<Int>(n, sender: Actor): sender::SendMessage(n+1) is direct to that instance, skipping round robin; SendMessage<sender.Type> forces round robin
+A receive's return value is its answer: let count = await Supervisor::SendMessage<CounterStore>(m); a receive returning Unit is fire-and-forget
 
 - Kind: decision
 - Named-by: user
@@ -9,3 +9,4 @@ receive<Int>(n, sender: Actor): sender::SendMessage(n+1) is direct to that insta
 
 ## Edges
 - part-of -> bounded-actors
+- refines -> await-frames

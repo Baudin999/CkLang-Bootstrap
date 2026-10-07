@@ -1,6 +1,6 @@
 # receives-share-event-loop
 
-An actor's receive functions run concurrently on the same thread, an event loop just like JavaScript; they can mutate the same values, that's life
+An actor's receives share one event loop on one thread, like JavaScript; fields are shared by all frames and mutate even while one awaits
 
 - Kind: decision
 - Named-by: user

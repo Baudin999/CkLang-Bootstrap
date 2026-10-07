@@ -1,6 +1,6 @@
 # crash-policy-configured
 
-What happens after an actor crashes is configured; the default is restart the actor with fresh values
+restartOnCrash per actor in config, default restart with fresh values; the restart follows the pipeline flush rules
 
 - Kind: decision
 - Named-by: user

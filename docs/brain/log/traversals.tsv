@@ -704,3 +704,17 @@ date	from	rel	to
 2026-10-07	project:item-visitor	built	commit:b5d61f8c
 2026-10-07	project:item-visitor	closes	checker-scattered-concepts
 2026-10-07	project:item-visitor	implements	type-facts-and-visitors
+2026-10-07	project:bounded-actors	part-of	four-pillars
+2026-10-07	project:await-frames	part-of	bounded-actors
+2026-10-07	project:await-frames	refines	receive-ring-per-message
+2026-10-07	project:await-frames	refines	run-to-completion
+2026-10-07	project:reply-to-sender	refines	await-frames
+2026-10-07	project:pending-requests-table	questions	await-frames
+2026-10-07	project:flush-propagates	refines	supervisor-registers-finds
+2026-10-07	project:no-reply-plumbing	part-of	bounded-actors
+2026-10-07	project:no-reply-plumbing	refines	await-frames
+2026-10-07	project:await-frames	refines	personal:actors-are-a-cpu
+2026-10-07	project:crash-is-pipeline-flush	part-of	bounded-actors
+2026-10-07	project:crash-is-pipeline-flush	refines	crash-policy-configured
+2026-10-07	project:crash-is-pipeline-flush	refines	inbox-overflow-crashes
+2026-10-07	project:flush-propagates	refines	crash-is-pipeline-flush
