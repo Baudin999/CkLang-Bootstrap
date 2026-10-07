@@ -397,7 +397,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     public CkType VisitField(FieldExpression field)
     {
         var type = field.Target.Accept(this);
-        var found = type is RecordType record ? _program.Records.Find(record).Field(field.Name.Text) : null;
+        var found = _program.Records.RecordOf(type)?.Field(field.Name.Text);
         return found is not null ? _program.Types.Note(field, found.Type) : throw new DiagnosticException(field.File, field.Name.Span,
             $"{type} has no field `{field.Name.Text}`", "Read a field the record declares.");
     }

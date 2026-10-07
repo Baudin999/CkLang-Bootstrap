@@ -25,6 +25,9 @@ public sealed class RecordSet(IReadOnlyList<CheckedRecord> records, IReadOnlyLis
 
     public CheckedData? NamedData(string name) => Data.FirstOrDefault(union => union.Type.Name == name);
 
+    /// <summary>The record <paramref name="type"/> is, a variant among them, or null when it is a type of another kind.</summary>
+    public CheckedRecord? RecordOf(CkType type) => type is RecordType record ? Find(record) : null;
+
     public CheckedRecord Find(RecordType type) =>
         All.FirstOrDefault(record => record.Type == type)
         ?? throw new InvalidOperationException($"the checker let through the undeclared record `{type}`");

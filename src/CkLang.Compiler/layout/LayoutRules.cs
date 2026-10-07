@@ -33,10 +33,10 @@ public static class LayoutRules
     /// A scalar takes the whole bytes that hold the bits its Floor leaf declares, so a one-bit leaf still takes a
     /// byte, and it is aligned to its own size.
     /// </summary>
-    public static TypeLayout Scalar(int bits)
+    public static ScalarLayout Scalar(int bits)
     {
         var bytes = (bits + BitsPerByte - 1) / BitsPerByte;
-        return new TypeLayout(bytes, bytes);
+        return new ScalarLayout(bytes, bytes);
     }
 
     public static BoundedLayout Bounded(TypeLayout element, int capacity)

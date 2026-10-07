@@ -101,8 +101,8 @@ own '\bReferenceEquals\s*\(' 'checker/NodeTable.cs' \
     "finding what the checker settled for a node, which a NodeTable in CheckedProgram answers"
 
 # "Is this one scalar" was spelled out at each place that asked it.
-own '\b(IntegerType|BoolType)\s+or\s+\(?\s*(IntegerType|BoolType)\b' 'checker/CkType.cs' \
-    "whether a type is one scalar, which CkType.IsScalar answers"
+own '\b(IntegerType|BoolType)\s+or\s+\(?\s*(IntegerType|BoolType)\b' 'layout/Layouts.cs' \
+    "whether a type is one scalar, which Layouts.IsScalar answers"
 
 # The stdlib once had a second item grammar beside the program's, picked by a
 # flag, with its own call and `if` parser. One table reads every item, and one

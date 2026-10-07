@@ -50,7 +50,7 @@ public sealed class Specializations(IReadOnlyDictionary<FnDecl, string> modules,
     /// </summary>
     public IrFunction Of(FnDecl function, CallBinding? binding)
     {
-        var key = (function, binding?.Key ?? string.Empty);
+        var key = (function, binding?.Key(layouts) ?? string.Empty);
         if (_lowered.TryGetValue(key, out var lowered))
         {
             return lowered;

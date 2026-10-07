@@ -66,6 +66,9 @@ public sealed class Layouts : ICkTypeVisitor<TypeLayout>
         return layout;
     }
 
+    /// <summary>Whether a value of <paramref name="type"/> is one scalar, which a word holds.</summary>
+    public bool IsScalar(CkType type) => Of(type) is ScalarLayout;
+
     /// <summary>A scalar takes the bytes that hold the bits its Floor leaf declares, aligned to its own size.</summary>
     public TypeLayout VisitInteger(IntegerType integer) => LayoutRules.Scalar(integer.Bits);
 
@@ -100,7 +103,7 @@ public sealed class Layouts : ICkTypeVisitor<TypeLayout>
             return (union.File, union.Name);
         }
 
-        var record = _records.Find(type as RecordType
+        var record = (_records.RecordOf(type)
             ?? throw new InvalidOperationException($"`{type}` holds itself, and only a record or a data type can")).Declaration;
         return (record.File, record.Name);
     }

@@ -76,7 +76,7 @@ public sealed class LayoutReport(Layouts layouts)
     }
 
     private string SlotPart(string at, CkType type) =>
-        Scalars.Includes(type) ? at : $"{at} ({Number(layouts.Of(type).Size)})";
+        layouts.IsScalar(type) ? at : $"{at} ({Number(layouts.Of(type).Size)})";
 
     private IEnumerable<string> Parts(CkType type, TypeLayout layout)
     {

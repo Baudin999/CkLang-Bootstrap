@@ -1,4 +1,4 @@
-using CkLang.Compiler.Checker;
+using CkLang.Compiler.Layout;
 
 namespace CkLang.Compiler.Lowering;
 
@@ -17,7 +17,7 @@ public sealed record CallBinding(IReadOnlyList<LoweredValue> Parameters, Lowered
     /// shared specialization never writes a place another call site bound, and the lambdas and functions it calls. A
     /// scalar travels by value and keys nothing.
     /// </summary>
-    public string Key =>
-        string.Join(KeySeparator, Parameters.Append(Result).Where(bound => !Scalars.Includes(bound.Stored)).Select(bound => bound.Place.ToString())
+    public string Key(Layouts layouts) =>
+        string.Join(KeySeparator, Parameters.Append(Result).Where(bound => !layouts.IsScalar(bound.Stored)).Select(bound => bound.Place.ToString())
             .Concat(Passed.Select(passed => passed.Key)));
 }
