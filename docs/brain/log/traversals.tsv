@@ -736,3 +736,6 @@ date	from	rel	to
 2026-10-07	project:function-emitter-second-writer	closed-by	commit:96177a26
 2026-10-07	project:data-declared-lookup-twice	closed-by	commit:96177a26
 2026-10-07	project:declares-overload-naming	closed-by	commit:96177a26
+2026-10-07	project:list-alias-takes-name	built	commit:c1ec0aea
+2026-10-07	project:list-alias-name	closed-by	commit:c1ec0aea
+2026-10-07	project:is-text-keyed-on-name	questions	list-alias-takes-name

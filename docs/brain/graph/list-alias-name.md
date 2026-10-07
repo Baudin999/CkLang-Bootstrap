@@ -8,3 +8,4 @@ A list alias keeps the list's own name though ListType has a Name; integers take
 
 ## Edges
 - questions -> type-visitors-built
+- closed-by -> commit:c1ec0aea

@@ -9,3 +9,4 @@ A list alias takes the alias name, type Bytes = List<byte, 8> is Bytes, the same
 
 ## Edges
 - closes -> list-alias-name
+- built -> commit:c1ec0aea
