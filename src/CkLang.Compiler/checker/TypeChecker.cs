@@ -161,7 +161,7 @@ public sealed class TypeChecker : IStatementVisitor
             RequireTruth(filter);
         }
 
-        Valued(comprehension.Body, Runs(comprehension.Filter, comprehension.Body, null, comprehension.Body), element,
+        Valued(comprehension.Body, comprehension.Choice is not { } choice || Dead(choice) != comprehension.Body, element,
             BodyWithoutValue);
         _loops.Leave();
         return bound;
@@ -171,10 +171,11 @@ public sealed class TypeChecker : IStatementVisitor
     private void Valueless(IfExpression conditional)
     {
         RequireTruth(conditional.Condition);
-        Valueless(conditional.Then, Runs(conditional, conditional.Then));
+        var dead = Dead(conditional.Choice);
+        Valueless(conditional.Then, conditional.Then != dead);
         if (conditional.Otherwise is { } otherwise)
         {
-            Valueless(otherwise, Runs(conditional, otherwise));
+            Valueless(otherwise, otherwise != dead);
         }
     }
 
@@ -213,8 +214,9 @@ public sealed class TypeChecker : IStatementVisitor
         var otherwise = conditional.Otherwise ?? throw new DiagnosticException(conditional.File, conditional.IfWord.Span,
             "this `if` has no `else`, so it has no value when its condition is false",
             "Write an `else` branch, or use the `if` where its value is unused.", code: ErrorCodes.IfWithoutElse);
-        var type = Valued(conditional.Then, Runs(conditional, conditional.Then), Type, BranchWithoutValue);
-        var other = Valued(otherwise, Runs(conditional, otherwise), Type, BranchWithoutValue);
+        var dead = Dead(conditional.Choice);
+        var type = Valued(conditional.Then, conditional.Then != dead, Type, BranchWithoutValue);
+        var other = Valued(otherwise, otherwise != dead, Type, BranchWithoutValue);
         var at = otherwise.Tail!;
         return other == type ? type : throw new DiagnosticException(at.File, at.Span,
             $"this branch answers {other}, but the first branch answers {type}",
@@ -239,12 +241,9 @@ public sealed class TypeChecker : IStatementVisitor
         return type;
     }
 
-    private bool Runs(IfExpression conditional, Block branch) =>
-        Runs(conditional.Condition, conditional.Then, conditional.Otherwise, branch);
-
-    /// <summary>Whether <paramref name="branch"/> may run; a call in a dead branch is no call site.</summary>
-    private bool Runs(Expression? condition, Block then, Block? otherwise, Block branch) =>
-        !_program.Known.Picks(condition, then, otherwise, out var taken) || taken == branch;
+    /// <summary>The branch of <paramref name="choice"/> that never runs, or null; a call in it is no call site.</summary>
+    private Block? Dead(Choice choice) =>
+        !_program.Known.Picks(choice, out var taken) ? null : taken == choice.Then ? choice.Otherwise : choice.Then;
 
     /// <summary>The condition of an `if` or a `while` is a Bool; nothing else converts into one.</summary>
     private void RequireTruth(Expression condition)

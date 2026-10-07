@@ -43,7 +43,7 @@ public sealed class ParameterUses(Parameter parameter, CheckedProgram program) :
     /// <summary>A call reads the value of each of its callee's parameters, a receiver among them.</summary>
     public int VisitCall(CallExpression call) => program.Arguments(call).Sum(argument => argument.Accept(this));
 
-    public int VisitIf(IfExpression conditional) => Choice(conditional.Condition, conditional.Then, conditional.Otherwise);
+    public int VisitIf(IfExpression conditional) => Reads(conditional.Choice);
 
     public int VisitRecord(RecordExpression record) => record.Fields.Sum(field => field.Value.Accept(this));
 
@@ -59,25 +59,25 @@ public sealed class ParameterUses(Parameter parameter, CheckedProgram program) :
     {
         var reads = comprehension.Clause.Iterable.Accept(this);
         _branches++;
-        reads += Choice(comprehension.Filter, comprehension.Body, null);
+        reads += comprehension.Choice is { } choice ? Reads(choice) : Reads(comprehension.Body);
         _branches--;
         return reads;
     }
 
     /// <summary>
-    /// The reads of a choice between <paramref name="then"/> and <paramref name="otherwise"/>. A known condition reads
-    /// nothing and takes one branch, which always runs, and the other branch is dead.
+    /// The reads of <paramref name="choice"/>. A known condition reads nothing and takes one branch, which always runs,
+    /// and the other branch is dead.
     /// </summary>
-    private int Choice(Expression? condition, Block then, Block? otherwise)
+    private int Reads(Choice choice)
     {
-        if (program.Known.Picks(condition, then, otherwise, out var taken))
+        if (program.Known.Picks(choice, out var taken))
         {
             return taken is null ? 0 : Reads(taken);
         }
 
-        var reads = condition.Accept(this);
+        var reads = choice.Condition.Accept(this);
         _branches++;
-        reads += Reads(then) + (otherwise is null ? 0 : Reads(otherwise));
+        reads += Reads(choice.Then) + (choice.Otherwise is { } otherwise ? Reads(otherwise) : 0);
         _branches--;
         return reads;
     }

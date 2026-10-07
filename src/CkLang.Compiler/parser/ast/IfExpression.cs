@@ -17,13 +17,16 @@ public sealed class IfExpression(
 {
     public Token IfWord { get; } = ifWord;
 
-    public Expression Condition { get; } = condition;
+    /// <summary>The condition and the branch each outcome takes.</summary>
+    public Choice Choice { get; } = new(condition, then, otherwise);
 
-    public Block Then { get; } = then;
+    public Expression Condition => Choice.Condition;
+
+    public Block Then => Choice.Then;
 
     public Token? ElseWord { get; } = elseWord;
 
-    public Block? Otherwise { get; } = otherwise;
+    public Block? Otherwise => Choice.Otherwise;
 
     public override IEnumerable<object?> Parts() => [IfWord, Condition, Then, ElseWord, Otherwise];
 

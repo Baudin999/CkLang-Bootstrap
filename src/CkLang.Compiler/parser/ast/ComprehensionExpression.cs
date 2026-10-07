@@ -30,6 +30,9 @@ public sealed class ComprehensionExpression(
 
     public Block Body { get; } = body;
 
+    /// <summary>The filter's choice, whose then branch is the body; null when every iteration writes one.</summary>
+    public Choice? Choice { get; } = filter is null ? null : new(filter, body, null);
+
     public Token Close { get; } = close;
 
     public override IEnumerable<object?> Parts() => [Open, Clause, IfWord, Filter, Yields, Body, Close];

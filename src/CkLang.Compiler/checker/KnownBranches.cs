@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Checker;
@@ -11,15 +10,13 @@ namespace CkLang.Compiler.Checker;
 public static class KnownBranches
 {
     /// <summary>
-    /// Whether <paramref name="condition"/> is known, so it picks between <paramref name="then"/> and
-    /// <paramref name="otherwise"/>, with the branch it takes, null for none, in <paramref name="taken"/>. No filter
-    /// keeps every element, so it always takes <paramref name="then"/>.
+    /// Whether the condition of <paramref name="choice"/> is known, with the branch it takes, null for none, in
+    /// <paramref name="taken"/>.
     /// </summary>
-    public static bool Picks(this KnownValues known, [NotNullWhen(false)] Expression? condition, Block then, Block? otherwise,
-        out Block? taken)
+    public static bool Picks(this KnownValues known, Choice choice, out Block? taken)
     {
-        var value = condition is null ? 1 : condition.Accept(known);
-        taken = value is null ? null : value != 0 ? then : otherwise;
+        var value = choice.Condition.Accept(known);
+        taken = value is null ? null : value != 0 ? choice.Then : choice.Otherwise;
         return value is not null;
     }
 }

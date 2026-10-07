@@ -22,7 +22,7 @@ public sealed class BranchLowering(IrBuilder builder, Words words, LiteralWriter
     {
         var type = program.Types.Of(conditional);
         var result = IrPlace.Of(builder.NewSlot(type, null));
-        Branch(conditional, block =>
+        Branch(conditional.Choice, block =>
         {
             statements(block.Statements);
             literals.WriteInto(result, type, block.Tail!);
@@ -31,7 +31,7 @@ public sealed class BranchLowering(IrBuilder builder, Words words, LiteralWriter
     }
 
     /// <summary>An `if` whose value is unused.</summary>
-    public void Statement(IfExpression conditional) => Branch(conditional, Valueless);
+    public void Statement(IfExpression conditional) => Branch(conditional.Choice, Valueless);
 
     /// <summary>A block whose value is unused, a loop body or a branch: its statements, then the `if` that may end it.</summary>
     public void Valueless(Block block)
@@ -43,17 +43,13 @@ public sealed class BranchLowering(IrBuilder builder, Words words, LiteralWriter
         }
     }
 
-    private void Branch(IfExpression conditional, Action<Block> each) =>
-        Branch(conditional.Condition, conditional.Then, conditional.Otherwise, each);
-
     /// <summary>
-    /// Runs <paramref name="then"/> when <paramref name="condition"/> holds and <paramref name="otherwise"/>, if any,
-    /// when it does not, handing the branch taken to <paramref name="each"/>: an `if`, or a comprehension's filter,
-    /// where no filter always takes <paramref name="then"/>.
+    /// Runs the branch of <paramref name="choice"/> its condition takes, handing it to <paramref name="each"/>: an
+    /// `if`, or a comprehension's filter.
     /// </summary>
-    public void Branch(Expression? condition, Block then, Block? otherwise, Action<Block> each)
+    public void Branch(Choice choice, Action<Block> each)
     {
-        if (program.Known.Picks(condition, then, otherwise, out var taken))
+        if (program.Known.Picks(choice, out var taken))
         {
             if (taken is not null)
             {
@@ -65,10 +61,10 @@ public sealed class BranchLowering(IrBuilder builder, Words words, LiteralWriter
 
         var start = builder.NewLabel(ThenLabel);
         var join = builder.NewLabel(JoinLabel);
-        var other = otherwise is null ? join : builder.NewLabel(ElseLabel);
-        builder.Seal(new IrBranch(words.AsWord(lower(condition)), start, other));
-        Arm(start, then, join, each);
-        if (otherwise is not null)
+        var other = choice.Otherwise is null ? join : builder.NewLabel(ElseLabel);
+        builder.Seal(new IrBranch(words.AsWord(lower(choice.Condition)), start, other));
+        Arm(start, choice.Then, join, each);
+        if (choice.Otherwise is { } otherwise)
         {
             Arm(other, otherwise, join, each);
         }
@@ -84,11 +80,11 @@ public sealed class BranchLowering(IrBuilder builder, Words words, LiteralWriter
     }
 
     /// <summary>A branch. The next `if` of a chain writes the value slot of the first, so a chain costs one slot.</summary>
-    private void Take(Block branch, Action<Block> each)
+    public void Take(Block branch, Action<Block> each)
     {
         if (branch is { Statements.Count: 0, Tail: IfExpression chained })
         {
-            Branch(chained, each);
+            Branch(chained.Choice, each);
         }
         else
         {
