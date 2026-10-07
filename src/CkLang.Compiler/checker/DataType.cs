@@ -1,11 +1,30 @@
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// A declared data type, a union over the records of its variants, known by its name. At compile time a value of it
-/// is known to be this type; at run time a tag says which variant it holds.
+/// A declared data type, a union over the records of its variants, known by its declaration and, for an
+/// instantiation of a generic data type, its type arguments. Two data types are equal when their declaration and
+/// arguments are, so `Option&lt;Int&gt;` is `Option&lt;i64&gt;`; each prints its arguments as they were written. At
+/// compile time a value of it is known to be this type; at run time a tag says which variant it holds.
 /// </summary>
-public sealed record DataType(string Name) : CkType
+public sealed record DataType(string Declared, IReadOnlyList<CkType> Arguments) : CkType
 {
+    /// <summary>How an instantiation prints, `Option&lt;Int&gt;` or `ManyOption&lt;u8, Bool&gt;`.</summary>
+    public const string ArgumentSeparator = ", ";
+
+    public DataType(string declared)
+        : this(declared, [])
+    {
+    }
+
+    /// <summary>The name as written: the declaration's, followed by the arguments of an instantiation.</summary>
+    public string Name => Arguments.Count == 0 ? Declared : $"{Declared}<{string.Join(ArgumentSeparator, Arguments)}>";
+
+    public bool Equals(DataType? other) =>
+        other is not null && other.Declared == Declared && other.Arguments.SequenceEqual(Arguments);
+
+    public override int GetHashCode() =>
+        Arguments.Aggregate(StringComparer.Ordinal.GetHashCode(Declared), HashCode.Combine);
+
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitData(this);
 
     public override string ToString() => Name;

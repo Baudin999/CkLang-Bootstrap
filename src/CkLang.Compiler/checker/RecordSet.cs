@@ -36,5 +36,5 @@ public sealed class RecordSet(IReadOnlyList<CheckedRecord> records, IReadOnlyLis
     public CheckedData? DataOf(CkType type) => type is DataType data ? Find(data) : null;
 
     public CheckedData Find(DataType type) =>
-        NamedData(type.Name) ?? throw new InvalidOperationException($"the checker let through the undeclared data type `{type}`");
+        Data.FirstOrDefault(union => union.Type == type) ?? throw new InvalidOperationException($"the checker let through the undeclared data type `{type}`");
 }

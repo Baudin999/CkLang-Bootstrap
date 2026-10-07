@@ -1,0 +1,39 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_generic_instance_is_its_types";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+data Pair<T, U> {
+  | Both<T, U> { a: T, b: U }
+  | Neither
+}
+
+fn take(o: Option<i64>) -> Int = 10
+
+fn text(o: Option<List<byte, 5>>) -> Int = 20
+
+fn nested(o: Option<Option<i64>>) -> Int = 5
+
+fn point(p: Pair<Point, i64>) -> Int = 7
+
+fn main() -> Int {
+   let a: Option<Int> = Some(5);
+   let s: Option<String<5>> = Some("hi");
+   let n: Option<Option<Int>> = Some(Some(1));
+   let p: Pair<Point, Int> = Pair<Point, Int>::Both { a: Point { x: 1, y: 2 }, b: 3 };
+   (take(a) + text(s)) + (nested(n) + point(p))
+}
+
+# expected:
+// An instantiation is its declaration at its type arguments, whatever names
+// they were written by: `Option<Int>` is `Option<i64>`, `Option<String<5>>` is
+// `Option<List<byte, 5>>`, and so are the instantiations that hold them or a
+// record of the program.
+check clean
+runs: 42

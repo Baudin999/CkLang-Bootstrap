@@ -16,29 +16,24 @@ public sealed class TypeResolver
 {
     private const string TypeArgumentWord = "type argument";
 
-    /// <summary>How an instantiation is named, `Option&lt;Int&gt;` or `ManyOption&lt;u8, Bool&gt;`.</summary>
-    private const string ArgumentsOpen = "<";
-    private const string ArgumentsClose = ">";
-    private const string ArgumentSeparator = ", ";
-
     private readonly IReadOnlyDictionary<string, CkType> _declared;
     private readonly IReadOnlyDictionary<string, DataDecl> _generic;
     private readonly StdlibTypes _stdlib;
     private readonly IReadOnlyDictionary<string, CkType> _bound;
     private readonly HashSet<string> _expanding;
     private readonly List<CheckedData> _instances;
-    private readonly HashSet<string> _instancing;
+    private readonly HashSet<DataType> _instancing;
 
     public TypeResolver(IReadOnlyDictionary<string, CkType> declared, IReadOnlyDictionary<string, DataDecl> generic,
         StdlibTypes stdlib)
         : this(declared, generic, stdlib, new Dictionary<string, CkType>(StringComparer.Ordinal),
-            new HashSet<string>(StringComparer.Ordinal), [], new HashSet<string>(StringComparer.Ordinal))
+            new HashSet<string>(StringComparer.Ordinal), [], [])
     {
     }
 
     private TypeResolver(IReadOnlyDictionary<string, CkType> declared, IReadOnlyDictionary<string, DataDecl> generic,
         StdlibTypes stdlib, IReadOnlyDictionary<string, CkType> bound, HashSet<string> expanding, List<CheckedData> instances,
-        HashSet<string> instancing)
+        HashSet<DataType> instancing)
     {
         _declared = declared;
         _generic = generic;
@@ -120,8 +115,8 @@ public sealed class TypeResolver
     /// </summary>
     public DataType Instance(DataDecl data, IReadOnlyList<CkType> arguments)
     {
-        var type = new DataType($"{data.Name.Text}{ArgumentsOpen}{string.Join(ArgumentSeparator, arguments)}{ArgumentsClose}");
-        if (_instances.Exists(instance => instance.Type == type) || !_instancing.Add(type.Name))
+        var type = new DataType(data.Name.Text, arguments);
+        if (_instances.Exists(instance => instance.Type == type) || !_instancing.Add(type))
         {
             return type;
         }
@@ -129,7 +124,7 @@ public sealed class TypeResolver
         var bound = data.Generics!.Parameters.Zip(arguments)
             .ToDictionary(pair => pair.First.Name.Text, pair => pair.Second, StringComparer.Ordinal);
         _instances.Add(RecordDeclarations.Resolve(data, type, Bound(bound)));
-        _instancing.Remove(type.Name);
+        _instancing.Remove(type);
         return type;
     }
 
@@ -159,7 +154,7 @@ public sealed class TypeResolver
         {
             throw new DiagnosticException(type.File, type.Span,
                 $"`{data.Name.Text}` takes {Plural.Of(parameters.Count, TypeArgumentWord)}, found {arguments.Count}",
-                $"Write one type per type parameter, as in `{data.Name.Text}<{string.Join(ArgumentSeparator, parameters.Select(parameter => parameter.Name.Text))}>`.",
+                $"Write one type per type parameter, as in `{data.Name.Text}<{string.Join(DataType.ArgumentSeparator, parameters.Select(parameter => parameter.Name.Text))}>`.",
                 code: ErrorCodes.TypeArity);
         }
 
