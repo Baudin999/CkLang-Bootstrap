@@ -1,3 +1,5 @@
+using CkLang.Compiler.Checker;
+
 namespace CkLang.Compiler.Lowering;
 
 /// <summary>
@@ -16,6 +18,6 @@ public sealed record CallBinding(IReadOnlyList<LoweredValue> Parameters, Lowered
     /// scalar travels by value and keys nothing.
     /// </summary>
     public string Key =>
-        string.Join(KeySeparator, Parameters.Append(Result).Where(bound => !bound.Stored.IsScalar).Select(bound => bound.Place.ToString())
+        string.Join(KeySeparator, Parameters.Append(Result).Where(bound => !Scalars.Includes(bound.Stored)).Select(bound => bound.Place.ToString())
             .Concat(Passed.Select(passed => passed.Key)));
 }

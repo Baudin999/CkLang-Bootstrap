@@ -29,6 +29,9 @@ public sealed class RecordSet(IReadOnlyList<CheckedRecord> records, IReadOnlyLis
         All.FirstOrDefault(record => record.Type == type)
         ?? throw new InvalidOperationException($"the checker let through the undeclared record `{type}`");
 
+    /// <summary>The data type <paramref name="type"/> is, or null when it is a type of another kind.</summary>
+    public CheckedData? DataOf(CkType type) => type is DataType data ? Find(data) : null;
+
     public CheckedData Find(DataType type) =>
         NamedData(type.Name) ?? throw new InvalidOperationException($"the checker let through the undeclared data type `{type}`");
 }

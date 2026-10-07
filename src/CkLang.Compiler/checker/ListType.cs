@@ -26,9 +26,6 @@ public sealed record ListType(CkType Element, int? Capacity, string Name = ListT
     public int StoredCapacity =>
         Capacity ?? throw new InvalidOperationException($"`{this}` has no capacity, and only a sized list is stored");
 
-    /// <summary>Whether this list and every list inside it carries its capacity, so it can be stored.</summary>
-    public bool IsSized => Capacity is not null && (Element is not ListType inner || inner.IsSized);
-
     public bool Equals(ListType? other) => other is not null && other.Element == Element && other.Capacity == Capacity;
 
     public override int GetHashCode() => HashCode.Combine(Element, Capacity);

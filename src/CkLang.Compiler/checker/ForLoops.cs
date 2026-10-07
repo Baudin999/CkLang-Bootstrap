@@ -17,14 +17,7 @@ public sealed class ForLoops(CheckedProgram program, Scopes scopes)
     /// </summary>
     public Int128 Enter(ForClause clause, CkType iterable)
     {
-        var (element, bound) = iterable switch
-        {
-            ListType { Capacity: { } capacity } list => (list.Element, capacity),
-            IntegerType when clause.Iterable.Accept(program.Known) is { } count && count > 0 => (iterable, count),
-            CkType other => throw new DiagnosticException(clause.Iterable.File, clause.Iterable.Span,
-                $"this is {other}, and a `for` iterates a sized list or a positive integer known at compile time",
-                "Iterate a `List<T, N>`, or a number such as `for i in 12`, which runs i from 0 to 11."),
-        };
+        var (element, bound) = iterable.Accept(new Iteration(clause, program.Known));
         scopes.Iterate(clause.Iterable);
         Bind(clause.Value, element);
         if (clause.Index is { } index)
@@ -64,4 +57,29 @@ public sealed class ForLoops(CheckedProgram program, Scopes scopes)
         Places.Chain(part).Any(outer => Places.Same(program.Names, place, outer, (slot, twin) =>
             slot.Index.Accept(program.Known) is not { } at || twin.Index.Accept(program.Known) is not { } other
             || at == other));
+
+    /// <summary>
+    /// What a `for` iterates in a value of each type, and how many times at most: a sized list each element, up to its
+    /// capacity, and a positive integer known at compile time each number below it. Any other value is refused.
+    /// </summary>
+    private sealed class Iteration(ForClause clause, KnownValues known) : ICkTypeVisitor<(CkType Element, Int128 Bound)>
+    {
+        public (CkType Element, Int128 Bound) VisitInteger(IntegerType integer) =>
+            clause.Iterable.Accept(known) is { } count && count > 0 ? (integer, count) : throw Refused(integer);
+
+        public (CkType Element, Int128 Bound) VisitBool(BoolType truth) => throw Refused(truth);
+
+        public (CkType Element, Int128 Bound) VisitList(ListType list) =>
+            list.Capacity is { } capacity ? (list.Element, capacity) : throw Refused(list);
+
+        public (CkType Element, Int128 Bound) VisitRecord(RecordType record) => throw Refused(record);
+
+        public (CkType Element, Int128 Bound) VisitData(DataType data) => throw Refused(data);
+
+        public (CkType Element, Int128 Bound) VisitFn(FnType fn) => throw Refused(fn);
+
+        private DiagnosticException Refused(CkType other) => new(clause.Iterable.File, clause.Iterable.Span,
+            $"this is {other}, and a `for` iterates a sized list or a positive integer known at compile time",
+            "Iterate a `List<T, N>`, or a number such as `for i in 12`, which runs i from 0 to 11.");
+    }
 }

@@ -91,7 +91,7 @@ public sealed class TypeResolver
     public CkType ResolveStored(TypeRef type)
     {
         var resolved = Resolve(type);
-        return resolved is ListType { IsSized: false }
+        return !SizedTypes.Includes(resolved)
             ? throw new DiagnosticException(type.File, type.Span,
                 $"`{resolved}` has no capacity, so it cannot be stored",
                 "Write the most elements it may hold, as in `List<Int, 8>`.")
@@ -189,7 +189,7 @@ public sealed class TypeResolver
         try
         {
             var target = Resolve(alias.Target);
-            return target is IntegerType integer ? integer with { Name = alias.Name.Text } : target;
+            return target.Accept(new Aliased(alias.Name.Text));
         }
         finally
         {
@@ -226,4 +226,23 @@ public sealed class TypeResolver
         new DiagnosticException(type.File, type.Span, $"the type `{type.File.Slice(type.Span)}` is not known here",
             "This compiler knows the integer leaves and Bool of Floor.ckh, the aliases of the stdlib, String<N>, List<T, N> and the records and data types you declare so far.",
             code: ErrorCodes.UnknownType);
+
+    /// <summary>
+    /// An alias's target under the alias's name: an integer type prints the name it was written as, and a type of any
+    /// other kind keeps its own.
+    /// </summary>
+    private sealed class Aliased(string name) : ICkTypeVisitor<CkType>
+    {
+        public CkType VisitInteger(IntegerType integer) => integer with { Name = name };
+
+        public CkType VisitBool(BoolType truth) => truth;
+
+        public CkType VisitList(ListType list) => list;
+
+        public CkType VisitRecord(RecordType record) => record;
+
+        public CkType VisitData(DataType data) => data;
+
+        public CkType VisitFn(FnType fn) => fn;
+    }
 }

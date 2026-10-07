@@ -94,9 +94,9 @@ public sealed class Layouts : ICkTypeVisitor<TypeLayout>
     /// <summary>The file and the name that declare a record or a data type.</summary>
     private (SourceText File, Token Name) Declared(CkType type)
     {
-        if (type is DataType data)
+        if (_records.DataOf(type) is { } data)
         {
-            var union = _records.Find(data).Declaration;
+            var union = data.Declaration;
             return (union.File, union.Name);
         }
 

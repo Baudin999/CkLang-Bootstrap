@@ -23,12 +23,7 @@ public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators
     /// <paramref name="value"/>, which the compiler knows at compile time, when <paramref name="type"/> holds it. One
     /// that does not fit is refused at <paramref name="at"/>, never truncated and never left to wrap.
     /// </summary>
-    public static Int128 Fit(Int128 value, CkType type, Expression at) =>
-        type is not IntegerType integer || integer.Holds(value)
-            ? value
-            : throw new DiagnosticException(at.File, at.Span,
-                $"the value {value.ToString(CultureInfo.InvariantCulture)} does not fit `{integer}`, which holds {integer.Min} to {integer.Max}; a value known at compile time is refused, never truncated",
-                "Write a value the target type holds.", code: ErrorCodes.KnownValueDoesNotFit);
+    public static Int128 Fit(Int128 value, CkType type, Expression at) => type.Accept(new Fitting(value, at));
 
     /// <summary>A `let` without `mut` holds its value at every read, so the value of each read is the let's.</summary>
     public virtual Int128? VisitName(NameExpression name) =>
@@ -94,4 +89,25 @@ public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators
     public Int128? VisitTrue(TrueExpression truth) => Int128.One;
 
     public Int128? VisitLambda(LambdaExpression lambda) => null;
+
+    /// <summary>A known value fits an integer type that holds it; a value of any other type is taken as it is.</summary>
+    private sealed class Fitting(Int128 value, Expression at) : ICkTypeVisitor<Int128>
+    {
+        public Int128 VisitInteger(IntegerType integer) =>
+            integer.Holds(value)
+                ? value
+                : throw new DiagnosticException(at.File, at.Span,
+                    $"the value {value.ToString(CultureInfo.InvariantCulture)} does not fit `{integer}`, which holds {integer.Min} to {integer.Max}; a value known at compile time is refused, never truncated",
+                    "Write a value the target type holds.", code: ErrorCodes.KnownValueDoesNotFit);
+
+        public Int128 VisitBool(BoolType truth) => value;
+
+        public Int128 VisitList(ListType list) => value;
+
+        public Int128 VisitRecord(RecordType record) => value;
+
+        public Int128 VisitData(DataType data) => value;
+
+        public Int128 VisitFn(FnType fn) => value;
+    }
 }

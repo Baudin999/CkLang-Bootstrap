@@ -76,13 +76,12 @@ public sealed class RecordLiterals(CheckedProgram program, TypeResolver resolver
         code: ErrorCodes.UnknownType);
 
     /// <summary>
-    /// The variant of <paramref name="expected"/> that <paramref name="literal"/> builds by its bare name, as `Red` or
+    /// The variant of <paramref name="data"/> that <paramref name="literal"/> builds by its bare name, as `Red` or
     /// `Circle { r: 3 }` do where a value of their data type is expected, or null when it names none. A bare name
     /// that is also bound here is refused, since nothing in CkLang shadows; the variant's path names it alone.
     /// </summary>
-    public CheckedRecord? Variant(Expression literal, DataType expected)
+    public CheckedRecord? Variant(Expression literal, CheckedData data)
     {
-        var data = program.Records.Find(expected);
         if (Bare(literal) is not { } name || data.Variant(name.Text) is not { } variant)
         {
             return null;
@@ -166,7 +165,7 @@ public sealed class RecordLiterals(CheckedProgram program, TypeResolver resolver
         if (owner.Arguments is not null)
         {
             var written = new TypeRef(owner.File, owner.Name, owner.Arguments);
-            return resolver.Resolve(written) is DataType type ? program.Records.Find(type) : throw new DiagnosticException(owner.File,
+            return program.Records.DataOf(resolver.Resolve(written)) ?? throw new DiagnosticException(owner.File,
                 owner.Span, $"`{owner.File.Slice(owner.Span)}` is not a data type, so it has no variant `{member.Name.Text}`",
                 "Only a data type has variants; reach one through its data type, as in `Option<Int>::None`.", code: ErrorCodes.NotData);
         }

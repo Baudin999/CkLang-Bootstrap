@@ -522,7 +522,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
             return true;
         }
 
-        if (expected is not DataType data)
+        if (_program.Records.DataOf(expected) is not { } data)
         {
             return expected is ListType list && FitsList(literal, list, written);
         }
@@ -909,7 +909,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     private void Arms(MatchExpression match, Action<Block, bool> body)
     {
         var subject = match.Subject.Accept(this);
-        var patterns = new MatchPatterns(match, subject, subject is DataType data ? _program.Records.Find(data) : null,
+        var patterns = new MatchPatterns(match, subject, _program.Records.DataOf(subject),
             _program.Variants, _resolver);
         var binds = match.Arms.Select(arm => Pattern(arm.Pattern, subject, patterns)).ToList();
         patterns.Complete();

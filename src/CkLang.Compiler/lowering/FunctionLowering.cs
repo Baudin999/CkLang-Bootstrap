@@ -114,7 +114,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// </summary>
     private void LowerBody(FnDecl fn, LoweredValue? result)
     {
-        if (result is { Stored.IsScalar: false } destination)
+        if (result is { } destination && !Scalars.Includes(destination.Stored))
         {
             LowerInto(fn.Body!.Statements, fn.Body.Tail!, destination);
             _builder.Seal(new IrReturn(null));
@@ -313,7 +313,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         {
             Comprehend(target, (ListType)type, comprehension);
         }
-        else if (!type.IsScalar && literal is CallExpression call)
+        else if (!Scalars.Includes(type) && literal is CallExpression call)
         {
             Call(call, new LoweredValue(target, type));
         }
@@ -654,7 +654,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// </summary>
     private LoweredValue LowerInto(IReadOnlyList<Statement> statements, Expression tail, LoweredValue result)
     {
-        var local = !result.Stored.IsScalar && ExpectedLiterals.Unwrap(tail) is NameExpression name
+        var local = !Scalars.Includes(result.Stored) && ExpectedLiterals.Unwrap(tail) is NameExpression name
             ? _program.Names.Of(name) as LetStatement
             : null;
         if (local is not null)
@@ -755,7 +755,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// </summary>
     private LoweredValue Answer(IReadOnlyList<Statement> statements, Expression tail, CkType returns, LoweredValue? destination)
     {
-        if (!returns.IsScalar)
+        if (!Scalars.Includes(returns))
         {
             return LowerInto(statements, tail, Result(returns, destination));
         }
@@ -802,7 +802,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// list the caller's <paramref name="destination"/>, or else a slot of the result's type.
     /// </summary>
     private LoweredValue Result(CkType returns, LoweredValue? destination) =>
-        returns.IsScalar
+        Scalars.Includes(returns)
             ? _builder.Word(_builder.NewWord())
             : destination ?? new LoweredValue(IrPlace.Of(_builder.NewSlot(returns, null)), returns);
 
@@ -813,7 +813,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     private LoweredValue Parameter(Parameter parameter, LoweredValue? argument)
     {
         var type = _program.Stored.Of(parameter);
-        var place = argument is { } bound && !type.IsScalar
+        var place = argument is { } bound && !Scalars.Includes(type)
             ? bound.Place
             : IrPlace.Of(_builder.NewSlot(type, _names.Name(parameter, parameter.Name)));
         return new LoweredValue(place, type);
@@ -838,7 +838,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         WriteScalars(Values(site.Callee).Zip(function.Parameters,
             (parameter, place) => new LoweredValue(place, _program.Stored.Of(parameter))), binding.Parameters);
         var after = _builder.NewLabel(CallReturn);
-        _builder.Seal(new IrCall(function.Symbol, binding.Result.Stored.IsScalar ? binding.Result.Place.Slot : null, after));
+        _builder.Seal(new IrCall(function.Symbol, Scalars.Includes(binding.Result.Stored) ? binding.Result.Place.Slot : null, after));
         _builder.Start(after);
         return binding.Result;
     }
@@ -846,7 +846,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// <summary>Each scalar argument written into its parameter's slot; a record or list parameter is its argument's place.</summary>
     private void WriteScalars(IEnumerable<LoweredValue> parameters, IEnumerable<LoweredValue> arguments)
     {
-        foreach (var (parameter, argument) in parameters.Zip(arguments).Where(pair => pair.First.Stored.IsScalar))
+        foreach (var (parameter, argument) in parameters.Zip(arguments).Where(pair => Scalars.Includes(pair.First.Stored)))
         {
             _words.Store(parameter.Place, parameter.Stored, argument);
         }

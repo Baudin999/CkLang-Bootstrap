@@ -7,8 +7,5 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public abstract record CkType
 {
-    /// <summary>Whether a value of this type is one scalar: an integer or Bool, which a word holds.</summary>
-    public bool IsScalar => this is IntegerType or BoolType;
-
     public abstract T Accept<T>(ICkTypeVisitor<T> visitor);
 }
