@@ -66,6 +66,14 @@ public sealed class IrBuilder(IntegerType word, string symbol)
         return slot;
     }
 
+    /// <summary>A word loaded with the scalar of <paramref name="kind"/> that lies at <paramref name="place"/>.</summary>
+    public IrSlot Load(IrPlace place, IrScalar kind)
+    {
+        var word = NewWord();
+        _current.Add(new IrLoad(word, place, kind));
+        return word;
+    }
+
     /// <summary>The run-time check that a word holds a value of an integer type, bounded by what a word holds.</summary>
     public void Narrow(IrSlot word, IntegerType type) =>
         Emit(new IrNarrow(word, (long)Int128.Max(type.Min, WordType.Min), (long)Int128.Min(type.Max, WordType.Max)));

@@ -1,12 +1,13 @@
 using System.Collections.Immutable;
+using CkLang.Compiler.Checker;
 using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Lowering;
 
 /// <summary>
 /// Where lowering stands among the calls it lowers in place: the inline or substituted instance whose slots it names,
-/// as in `first#1.second#1.`, and the parameters of every substituted leaf it is inside, each bound to how its argument
-/// lowers. An argument lowers in the scope of its call, never in the leaf's.
+/// as in `first#1.second#1.`, and the parameters of every substituted leaf it is inside, each bound to what it reads.
+/// An argument lowers in the scope of its call, never in the leaf's.
 /// </summary>
 public sealed class CallScope
 {
@@ -14,8 +15,8 @@ public sealed class CallScope
     private const string Joiner = ".";
 
     private readonly Dictionary<string, int> _instances = new(StringComparer.Ordinal);
-    private ImmutableDictionary<Node, Func<LoweredValue>> _bound =
-        ImmutableDictionary.Create<Node, Func<LoweredValue>>(ReferenceEqualityComparer.Instance);
+    private ImmutableDictionary<Node, ParameterRead> _bound =
+        ImmutableDictionary.Create<Node, ParameterRead>(ReferenceEqualityComparer.Instance);
 
     public string Prefix { get; private set; } = string.Empty;
 
@@ -26,21 +27,24 @@ public sealed class CallScope
         return $"{name}{Instance}{_instances[name]}{Joiner}";
     }
 
-    /// <summary>The value a parameter of a substituted leaf reads here, or null for any other declaration.</summary>
-    public LoweredValue? Read(Node declaration) => _bound.TryGetValue(declaration, out var read) ? read() : null;
+    /// <summary>What a parameter of a substituted leaf reads here, or null for any other declaration.</summary>
+    public ParameterRead? Read(Node declaration) => _bound.GetValueOrDefault(declaration);
 
-    /// <summary><paramref name="lower"/>, to run later in the scope that stands now.</summary>
-    public Func<LoweredValue> Later(Func<LoweredValue> lower)
-    {
-        var (prefix, bound) = (Prefix, _bound);
-        return () => Within(prefix, bound, lower);
-    }
+    /// <summary>
+    /// The read of a parameter whose <paramref name="argument"/> lowers as <paramref name="type"/> in the scope that
+    /// stands now, or that reads <paramref name="slot"/> when its call bound it once.
+    /// </summary>
+    public ParameterRead Argument(Expression argument, CkType type, LoweredValue? slot) =>
+        new(slot, argument, type, Prefix, _bound);
 
     /// <summary><paramref name="lower"/> run in the instance <paramref name="prefix"/>, with <paramref name="parameters"/> bound.</summary>
-    public T Within<T>(string prefix, IEnumerable<KeyValuePair<Node, Func<LoweredValue>>> parameters, Func<T> lower) =>
+    public T Within<T>(string prefix, IEnumerable<KeyValuePair<Node, ParameterRead>> parameters, Func<T> lower) =>
         Within(prefix, _bound.SetItems(parameters), lower);
 
-    private T Within<T>(string prefix, ImmutableDictionary<Node, Func<LoweredValue>> bound, Func<T> lower)
+    /// <summary><paramref name="lower"/> run in the scope of the call <paramref name="read"/> came from.</summary>
+    public T Within<T>(ParameterRead read, Func<T> lower) => Within(read.Prefix, read.Reads, lower);
+
+    private T Within<T>(string prefix, ImmutableDictionary<Node, ParameterRead> bound, Func<T> lower)
     {
         var (outerPrefix, outerBound) = (Prefix, _bound);
         (Prefix, _bound) = (prefix, bound);

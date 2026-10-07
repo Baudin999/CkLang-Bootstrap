@@ -69,6 +69,29 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         return lowering._builder.Finish(name, layouts, [.. parameters.Select(parameter => parameter.Place)]);
     }
 
+    private IReadOnlyList<LoweredValue> BindParameters(FnDecl fn, CallBinding? binding) =>
+    [
+        .. fn.Signature.Parameters.Parameters.Select((parameter, index) =>
+            _locals[parameter] = Parameter(_scope.Prefix, parameter, binding?.Parameters[index])),
+    ];
+
+    /// <summary>
+    /// A scalar result travels in a register as a word. A record or list result is written into the destination
+    /// <paramref name="result"/> of the binding instead.
+    /// </summary>
+    private void LowerBody(FnDecl fn, LoweredValue? result)
+    {
+        if (result is { Stored.IsScalar: false } destination)
+        {
+            LowerInto(fn, destination);
+            _builder.Seal(new IrReturn(null));
+            return;
+        }
+
+        LowerStatements(fn.Body!.Statements);
+        _builder.Seal(new IrReturn(_words.AsWord(Lower(fn.Body.Tail!))));
+    }
+
     /// <summary>A local the body's tail names is the result's destination itself, and takes no slot of its own.</summary>
     public void VisitLet(LetStatement let)
     {
@@ -129,7 +152,9 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         }
 
         var declaration = _program.Names.Of(name);
-        return _scope.Read(declaration) ?? _locals[declaration];
+        return _scope.Read(declaration) is { } read
+            ? read.Slot ?? _scope.Within(read, () => Converted(read.Argument, read.Type))
+            : _locals[declaration];
     }
 
     public LoweredValue VisitInteger(IntegerExpression literal) => _builder.Word(_builder.Constant(_program.Known.Literals.Of(literal)));
@@ -309,8 +334,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     {
         var layout = (BoundedLayout)_layouts.Of(type);
         var length = ListLength.Of(list, layout);
-        var at = _builder.NewWord();
-        _builder.Emit(new IrLoad(at, length.Place, length.Kind));
+        var at = _builder.Load(length.Place, length.Kind);
         _builder.Emit(new IrReserveWrite(at, length.Place, length.Kind, length.Capacity));
         return ListLength.ElementAt(list, layout, at);
     }
@@ -424,12 +448,8 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         var source = Lower(iterable).Place;
         var layout = (BoundedLayout)_layouts.Of(list);
         var length = ListLength.Of(source, layout);
-        return (counter => Below(counter, () =>
-        {
-            var live = _builder.NewWord();
-            _builder.Emit(new IrLoad(live, length.Place, length.Kind));
-            return live;
-        }), counter => new LoweredValue(ListLength.ElementAt(source, layout, counter), list.Element));
+        return (counter => Below(counter, () => _builder.Load(length.Place, length.Kind)),
+            counter => new LoweredValue(ListLength.ElementAt(source, layout, counter), list.Element));
     }
 
     /// <summary>A loop variable takes a slot named in the instance the call scope stands in, and joins the locals.</summary>
@@ -475,28 +495,12 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     }
 
     /// <summary>A word that holds whether <paramref name="counter"/> lies below the word <paramref name="limit"/> makes.</summary>
+    /// <remarks>The limit is a Func so its word is allocated after <c>holds</c>, and every slot keeps its number.</remarks>
     private IrSlot Below(IrSlot counter, Func<IrSlot> limit)
     {
         var holds = _builder.NewWord();
         _builder.Emit(new IrLeaf(FloorLeaves.SignedLess, _builder.WordType, holds, counter, limit()));
         return holds;
-    }
-
-    /// <summary>
-    /// A scalar result travels in a register as a word. A record or list result is written into the destination
-    /// <paramref name="result"/> of the binding instead.
-    /// </summary>
-    private void LowerBody(FnDecl fn, LoweredValue? result)
-    {
-        if (result is { Stored.IsScalar: false } destination)
-        {
-            LowerInto(fn, destination);
-            _builder.Seal(new IrReturn(null));
-            return;
-        }
-
-        LowerStatements(fn.Body!.Statements);
-        _builder.Seal(new IrReturn(_words.AsWord(Lower(fn.Body.Tail!))));
     }
 
     /// <summary>
@@ -556,10 +560,9 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     {
         var prefix = _scope.Next(callee.Name.Text);
         var reads = callee.Signature.Parameters.Parameters
-            .Zip(_program.Arguments(call), (parameter, argument) => KeyValuePair.Create<Node, Func<LoweredValue>>(parameter,
-                slots.Contains(parameter)
-                    ? Slot(prefix, parameter, argument)
-                    : _scope.Later(() => Converted(argument, _program.Stored.Of(parameter)))))
+            .Zip(_program.Arguments(call), (parameter, argument) => KeyValuePair.Create<Node, ParameterRead>(parameter,
+                _scope.Argument(argument, _program.Stored.Of(parameter),
+                    slots.Contains(parameter) ? Slot(prefix, parameter, argument) : null)))
             .ToList();
         var returns = _program.Results.Of(callee);
         return _scope.Within(prefix, reads, () => returns.IsScalar
@@ -567,12 +570,13 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
             : LowerInto(callee, Result(callee, destination)));
     }
 
-    private Func<LoweredValue> Slot(string prefix, Parameter parameter, Expression argument)
+    /// <summary><paramref name="parameter"/> bound once, at the call, to its <paramref name="argument"/>.</summary>
+    private LoweredValue Slot(string prefix, Parameter parameter, Expression argument)
     {
         var value = Converted(argument, _program.Stored.Of(parameter));
         var bound = Parameter(prefix, parameter, value);
         WriteScalars([bound], [value]);
-        return () => bound;
+        return bound;
     }
 
     /// <summary>
@@ -599,12 +603,6 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
             : IrPlace.Of(_builder.NewSlot(type, $"{prefix}{parameter.Name.Text}"));
         return new LoweredValue(place, type);
     }
-
-    private IReadOnlyList<LoweredValue> BindParameters(FnDecl fn, CallBinding? binding) =>
-    [
-        .. fn.Signature.Parameters.Parameters.Select((parameter, index) =>
-            _locals[parameter] = Parameter(_scope.Prefix, parameter, binding?.Parameters[index])),
-    ];
 
     /// <summary>The callee's body at the call, its tail written into the result's destination.</summary>
     private LoweredValue Inline(FnDecl callee, CallBinding binding) =>

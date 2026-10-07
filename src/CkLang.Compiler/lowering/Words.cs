@@ -19,9 +19,7 @@ public sealed class Words(IrBuilder builder, Layouts layouts, KnownValues known)
             return value.Place.Slot;
         }
 
-        var word = builder.NewWord();
-        builder.Emit(new IrLoad(word, value.Place, Scalar(value.Stored)));
-        return word;
+        return builder.Load(value.Place, Scalar(value.Stored));
     }
 
     /// <summary>Writes a value of <paramref name="type"/> into a place: a scalar is stored, anything else copied.</summary>
