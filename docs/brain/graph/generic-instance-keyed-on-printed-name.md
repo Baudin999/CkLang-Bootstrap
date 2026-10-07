@@ -1,6 +1,6 @@
 # generic-instance-keyed-on-printed-name
 
-TypeResolver.Instance names a data instance by its arguments' ToString: Option<Size> and Option<u16> probably become two instances
+Confirmed: Option<Int> is not Option<i64>, and Option<String<5>> is not Option<List<byte,5>>, E0702; predates c1ec0aea
 
 - Kind: finding
 - Named-by: agent
@@ -8,3 +8,4 @@ TypeResolver.Instance names a data instance by its arguments' ToString: Option<S
 
 ## Edges
 - questions -> alias-vs-newtype
+- questions -> string-is-list
