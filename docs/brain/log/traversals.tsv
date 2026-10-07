@@ -657,3 +657,16 @@ date	from	rel	to
 2026-10-07	project:lambda-key-static	closes	prefix-names-locals
 2026-10-07	project:substitution-is-the-speed	bounds	fn-param-names
 2026-10-07	project:substitution-is-the-speed	refines	call-substitution
+2026-10-07	project:more-actors	refines	spawn-count-round-robin
+2026-10-07	project:more-actors	refines	bounded-actors
+2026-10-07	project:pending-requests-table	refines	web-response-cached
+2026-10-07	project:pending-requests-table	refines	reply-to-sender
+2026-10-07	project:name-table	built	commit:885bb049
+2026-10-07	project:fn-param-names	built	commit:885bb049
+2026-10-07	project:names-carry-open-depth	built	commit:885bb049
+2026-10-07	project:locals-named-by-function	built	commit:885bb049
+2026-10-07	project:lambda-key-static	built	commit:885bb049
+2026-10-07	project:name-table	closes	lowering-dynamic-scope
+2026-10-07	project:name-table	closes	fn-param-lazy-nesting
+2026-10-07	project:name-table	closes	prefix-names-locals
+2026-10-07	project:root-names-prefixed	refines	locals-named-by-function

@@ -10,3 +10,4 @@ A function open twice at compile time, as in add(add(a,b),c), adds the depth to 
 ## Edges
 - closes -> fn-param-lazy-nesting
 - refines -> rec-adds-depth
+- built -> commit:885bb049
