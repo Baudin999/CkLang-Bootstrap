@@ -1,6 +1,6 @@
 # rust-leftovers-on-disk
 
-src/rust/target (24G) and moved training output (30G, ~/Projects/CkLang-Bootstrap-training-output) wait for the owner to delete
+src/rust/target (24G) and the training output (30G) were deleted by the owner on 2026-10-07
 
 - Kind: fact
 - Named-by: agent
