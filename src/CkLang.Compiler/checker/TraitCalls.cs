@@ -8,30 +8,30 @@ namespace CkLang.Compiler.Checker;
 /// Resolves a call to a trait method, at compile time, to the one impl method that answers it, through the roster the
 /// operators resolve through. `Double&lt;Int&gt;::twice(21)` names the impl by its type. `x.twice()` is a method on
 /// the value, and `Double::twice(x)` names the trait alone: both find the impl from the type of the receiver, the
-/// method's first parameter.
+/// method's first parameter, which the checker types and hands in.
 /// </summary>
-public sealed class TraitCalls(TraitRoster roster, Func<Expression, CkType> type)
+public sealed class TraitCalls(TraitRoster roster)
 {
     /// <summary>Whether <paramref name="path"/> starts at a trait.</summary>
     public bool Reaches(PathExpression path) => roster.Declares(path.Segments[0].Name.Text);
 
-    public ResolvedCall Resolve(PathExpression path, CallExpression call, IReadOnlyList<Expression> arguments)
+    /// <summary>
+    /// The receiver whose type finds the impl of `Trait::method(x)`, or null when the path names the impl by its type,
+    /// as in `Trait&lt;T&gt;::method`.
+    /// </summary>
+    public static Expression? Receiver(PathExpression path, CallExpression call, IReadOnlyList<Expression> arguments)
     {
-        if (path.Segments is not [var owner, { Arguments: null } member])
-        {
-            throw new DiagnosticException(path.File, path.Span, $"`{path.File.Slice(path.Span)}` names no method",
-                "A trait method's path is `Trait<T>::method`, or `Trait::method` with the type taken from the first argument.");
-        }
+        var (owner, member) = Method(path);
+        return owner.Arguments is not null ? null : arguments.FirstOrDefault() ?? throw new DiagnosticException(call.File, call.Span,
+            $"`{call.File.Slice(path.Span)}` takes the impl from its first argument, and has none",
+            $"Name the impl by its type, as in `{owner.Name.Text}<T>::{member.Name.Text}()`.");
+    }
 
-        if (owner.Arguments is not { } types)
-        {
-            var receiver = arguments.FirstOrDefault() ?? throw new DiagnosticException(call.File, call.Span,
-                $"`{call.File.Slice(path.Span)}` takes the impl from its first argument, and has none",
-                $"Name the impl by its type, as in `{owner.Name.Text}<T>::{member.Name.Text}()`.");
-            return OnValue(owner.Name.Text, member.Name, receiver, arguments);
-        }
-
-        var impl = roster.Impl(owner.Name.Text, types) ?? throw new DiagnosticException(path.File, owner.Span,
+    /// <summary>`Trait&lt;T&gt;::method(a)`: the method of the impl the path names by its type.</summary>
+    public ResolvedCall Resolve(PathExpression path, IReadOnlyList<Expression> arguments)
+    {
+        var (owner, member) = Method(path);
+        var impl = (owner.Arguments is { } types ? roster.Impl(owner.Name.Text, types) : null) ?? throw new DiagnosticException(path.File, owner.Span,
             $"`{path.File.Slice(owner.Span)}` has no impl", "Call the trait at a type it is implemented for.");
         var method = impl.Methods.FirstOrDefault(candidate => candidate.Name.Text == member.Name.Text)
             ?? throw new DiagnosticException(member.File, member.Name.Span,
@@ -39,13 +39,22 @@ public sealed class TraitCalls(TraitRoster roster, Func<Expression, CkType> type
         return new ResolvedCall(Checked(impl, method, member.File, member.Name), null, arguments, 0);
     }
 
-    /// <summary>`x.m(a)`: the method `m` an impl gives the type of `x`, called with `x` first.</summary>
-    public ResolvedCall Resolve(FieldExpression method, IReadOnlyList<Expression> arguments) =>
-        OnValue(null, method.Name, method.Target, [method.Target, .. arguments]);
+    /// <summary>`Trait::method(x, a)`: the method an impl of the trait gives <paramref name="receives"/>, the type of `x`.</summary>
+    public ResolvedCall Resolve(PathExpression path, Expression receiver, CkType receives, IReadOnlyList<Expression> arguments) =>
+        OnValue(path.Segments[0].Name.Text, Method(path).Member.Name, receiver, receives, arguments);
 
-    private ResolvedCall OnValue(string? trait, Token name, Expression receiver, IReadOnlyList<Expression> arguments)
+    /// <summary>`x.m(a)`: the method `m` an impl gives <paramref name="receives"/>, the type of `x`, called with `x` first.</summary>
+    public ResolvedCall Resolve(FieldExpression method, CkType receives, IReadOnlyList<Expression> arguments) =>
+        OnValue(null, method.Name, method.Target, receives, [method.Target, .. arguments]);
+
+    /// <summary>The trait and the method a trait call's path names, `Trait::method` or `Trait&lt;T&gt;::method`.</summary>
+    private static (PathSegment Owner, PathSegment Member) Method(PathExpression path) =>
+        path.Segments is [var owner, { Arguments: null } member] ? (owner, member) : throw new DiagnosticException(path.File,
+            path.Span, $"`{path.File.Slice(path.Span)}` names no method",
+            "A trait method's path is `Trait<T>::method`, or `Trait::method` with the type taken from the first argument.");
+
+    private ResolvedCall OnValue(string? trait, Token name, Expression receiver, CkType receives, IReadOnlyList<Expression> arguments)
     {
-        var receives = type(receiver);
         var (impl, method) = roster.Method(trait, name.Text, [receives], receiver.File, name)
             ?? throw new DiagnosticException(receiver.File, name.Span, $"{receives} has no method `{name.Text}`",
                 $"Call a method an impl gives {receives}, or read a field without `()`.");

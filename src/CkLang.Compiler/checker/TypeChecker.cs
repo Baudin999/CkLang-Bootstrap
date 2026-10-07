@@ -6,27 +6,39 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// Checks the declarations and statements of a parsed project. It creates the program it hands on and the parts that
-/// fill it: the typer reads expressions, and the expected types fit a value to the type its place expects. It stops at
-/// the first error.
+/// Checks the declarations, statements and expressions of a parsed project in one recursive pass, and notes what it
+/// settles in the program it hands on. A statement holds expressions, and an `if` or a comprehension holds blocks of
+/// statements, so the pass owns all three. An expression is typed one of two ways: by itself, through its visitor
+/// method, or against the type its place expects, through <see cref="Expect"/> and <see cref="Coerce"/>. Its helpers
+/// answer what they are handed and never call back. It stops at the first error.
 /// </summary>
-public sealed class TypeChecker : IStatementVisitor
+public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
 {
     /// <summary>The type an integer literal takes, which Types.ck declares.</summary>
     private const string IntName = "Int";
 
+    /// <summary>The stdlib trait of `++`, which an append alone reads.</summary>
+    private const string ConcatTrait = "Concat";
+
+    private const string Argument = "argument";
+
     private const string BranchWithoutValue = "this branch ends without a value, and the `if` answers one";
     private const string BodyWithoutValue = "this body ends without a value, and a comprehension writes one element per iteration";
+
+    private const string OpenBoundedConversion =
+        "Converting a bounded value into another bound is not settled for inline storage; it is an open question.";
 
     private readonly CheckedProgram _program;
     private readonly List<CheckedLocal> _locals;
     private readonly Scopes _scopes = new();
     private readonly TypeResolver _resolver;
-    private readonly ExpressionTyper _typer;
-    private readonly ExpectedTypes _expected;
-    private readonly Effects _effects;
+    private readonly OperatorTable _operators;
+    private readonly OperatorResolver _operatorResolver;
+    private readonly RecordLiterals _records;
     private readonly ForLoops _loops;
-    private readonly AppendStatements _appends;
+    private readonly Paths _paths;
+    private readonly TraitCalls _traits;
+    private readonly Effects _effects;
 
     private readonly IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> _modules;
 
@@ -36,15 +48,14 @@ public sealed class TypeChecker : IStatementVisitor
         _program = program;
         _locals = locals;
         _resolver = resolver;
+        _operators = operators;
         _effects = effects;
         _modules = modules;
-        RecordLiterals? records = null;
-        _expected = new ExpectedTypes(program, Type, Comprehend, Conditional, (literal, data) => records!.Fits(literal, data));
-        records = new RecordLiterals(program, resolver, _scopes, _expected);
-        _loops = new ForLoops(program, _scopes, Type);
-        _appends = new AppendStatements(program, operators, _expected, Type);
-        _typer = new ExpressionTyper(program, _scopes, resolver, new OperatorResolver(roster, operators, resolver), _expected,
-            records, new Paths(modules, effects), new TraitCalls(roster, Type), conditional => Conditional(conditional, Type));
+        _operatorResolver = new OperatorResolver(roster, operators, resolver);
+        _records = new RecordLiterals(program, resolver, _scopes);
+        _loops = new ForLoops(program, _scopes);
+        _paths = new Paths(modules, effects);
+        _traits = new TraitCalls(roster);
     }
 
     /// <summary>
@@ -92,7 +103,7 @@ public sealed class TypeChecker : IStatementVisitor
     public void VisitLet(LetStatement let)
     {
         var type = _resolver.ResolveStored(let.Type);
-        _expected.Coerce(let.Value, type);
+        Coerce(let.Value, type);
         _program.Stored.Note(let, type);
         _scopes.Bind(let.Name, let);
         _locals.Add(new CheckedLocal(_program.Calls.Caller!, let));
@@ -111,17 +122,17 @@ public sealed class TypeChecker : IStatementVisitor
 
         if (declaration is not LetStatement { Mut: not null })
         {
-            var type = Type(root);
+            var type = root.Accept(this);
             throw new DiagnosticException(root.File, root.Span,
                 $"`{root.Name.Text}` is not declared `mut`, so `with mut` cannot write it",
                 $"Declare it as `let mut {root.Name.Text}: {type} = ...;`.");
         }
 
-        var target = Type(write.Target);
+        var target = write.Target.Accept(this);
         _loops.RequireNotIterated(write.Target);
-        if (!_appends.Check(write, target))
+        if (!Append(write, target))
         {
-            _expected.Expect(write.Value, target);
+            Expect(write.Value, target);
         }
     }
 
@@ -143,22 +154,412 @@ public sealed class TypeChecker : IStatementVisitor
 
     public void VisitFor(ForStatement loop)
     {
-        _loops.Enter(loop.Clause);
+        Enter(loop.Clause);
         Valueless(loop.Body);
         _loops.Leave();
     }
 
-    /// <summary>
-    /// A comprehension's filter is a Bool, and its body ends with the element it writes, which
-    /// <paramref name="element"/> fits to the destination's element type. A filter known false makes the body's calls
-    /// no call sites. It answers the most elements it writes.
-    /// </summary>
-    private Int128 Comprehend(ComprehensionExpression comprehension, Func<Expression, CkType> element)
+    /// <summary>A name reads the local it refers to; a function is a value only when it is called.</summary>
+    public CkType VisitName(NameExpression name)
     {
-        var bound = _loops.Enter(comprehension.Clause);
+        var declaration = _scopes.Find(name);
+        if (declaration is FnDecl)
+        {
+            throw new DiagnosticException(name.File, name.Span,
+                $"`{name.Name.Text}` is a function, which is a value only when it is called",
+                $"Call it, as in `{name.Name.Text}(…)`.");
+        }
+
+        _program.Names.Note(name, declaration);
+        return _program.Types.Note(name, _program.Stored.Of(declaration));
+    }
+
+    /// <summary>An integer literal is an Int, and the compiler knows its value from here on.</summary>
+    public CkType VisitInteger(IntegerExpression literal)
+    {
+        var integer = _program.Int;
+        if (!IntegerLiterals.TryRead(literal.Literal, out var value) || !integer.Holds(value))
+        {
+            throw new DiagnosticException(literal.File, literal.Span, $"`{literal.Literal.Text}` does not fit in an {integer}",
+                $"An {integer} holds values from {integer.Min} to {integer.Max}.");
+        }
+
+        _program.Known.Literals.Note(literal, value);
+        return _program.Types.Note(literal, integer);
+    }
+
+    public CkType VisitString(StringExpression literal) =>
+        throw new DiagnosticException(literal.File, literal.Span, "a string literal takes its bound from where it is written",
+            "Write it where a String<N> is expected, as in `let s: String<8> = \"hi\";`.");
+
+    public CkType VisitList(ListExpression list) =>
+        throw new DiagnosticException(list.File, list.Span, "a list literal needs a declared list type",
+            "Bind it with a type, as in `let xs: List<Int, 4> = [1, 2];`.");
+
+    public CkType VisitComprehension(ComprehensionExpression comprehension) =>
+        throw new DiagnosticException(comprehension.File, comprehension.Span, "a comprehension needs a declared list type",
+            "Bind it with a type, as in `let doubled: List<Int, 4> = [for n in xs => n * 2];`.");
+
+    /// <summary>The true of a comprehension without a filter is a Bool.</summary>
+    public CkType VisitTrue(TrueExpression truth) => _program.Types.Note(truth, _program.Bool);
+
+    /// <summary>
+    /// The operands are typed first, left before right, then the operator resolves through its trait to a Floor
+    /// leaf. A sum the compiler knows must fit the type it answers.
+    /// </summary>
+    public CkType VisitBinary(BinaryExpression binary)
+    {
+        var left = binary.Left.Accept(this);
+        var right = binary.Right.Accept(this);
+        var resolved = _program.Operators.Note(binary, _operatorResolver.Resolve(binary, left, right));
+        if (resolved.Result is IntegerType integer)
+        {
+            RequireHeld(binary, integer);
+        }
+
+        return _program.Types.Note(binary, resolved.Result);
+    }
+
+    public CkType VisitParen(ParenExpression paren) => _program.Types.Note(paren, paren.Inner.Accept(this));
+
+    public CkType VisitCoercion(CoercionExpression coercion)
+    {
+        var target = _resolver.Resolve(coercion.Target);
+        Coerce(coercion.Value, target);
+        return _program.Types.Note(coercion, target);
+    }
+
+    /// <summary>
+    /// A path whose last name is a type was meant as a coercion, as in `x::u8`. Any other names a variant, as in
+    /// `Color::Red`.
+    /// </summary>
+    public CkType VisitPath(PathExpression path)
+    {
+        var text = path.File.Slice(path.Span);
+        if (path.Segments is [.., var owner, { Arguments: null } last] && _resolver.Declares(last.Name.Text))
+        {
+            throw new DiagnosticException(path.File, path.Span,
+                $"`{text}` is a path, and `{last.Name.Text}` is a type; a coercion is `{path.File.Slice(TextSpan.Cover(path.Span, owner.Span))}::<{last.Name.Text}>`",
+                "`a::b` is always a path, and `::<T>` always a coercion.");
+        }
+
+        return Built(path, _records.Check(path));
+    }
+
+    /// <summary>`Floor::iadd::&lt;i8&gt;(a, b)` converts a path; the type arguments belong on its last name.</summary>
+    public CkType VisitCall(CallExpression call)
+    {
+        if (call.Callee is CoercionExpression { Value: PathExpression path } coercion)
+        {
+            var named = $"{call.File.Slice(path.Span)}<{call.File.Slice(coercion.Target.Span)}>";
+            throw new DiagnosticException(call.File, coercion.Span,
+                $"`{call.File.Slice(coercion.Span)}` converts a path; type arguments sit on the name, as in `{named}(…)`",
+                "`::<T>` is always a coercion, and a path's type arguments follow the name they belong to.");
+        }
+
+        var callee = Callee(call);
+        FitArguments(call, callee);
+        _program.Calls.Add(call, callee);
+        return _program.Types.Note(call, _program.Results.Of(callee.Function));
+    }
+
+    /// <summary>An `if` whose value is used, each branch's value typed by itself.</summary>
+    public CkType VisitIf(IfExpression conditional) =>
+        _program.Types.Note(conditional, Conditional(conditional, value => value.Accept(this)));
+
+    public CkType VisitRecord(RecordExpression record) => Built(record, _records.Check(record));
+
+    public CkType VisitField(FieldExpression field)
+    {
+        var type = field.Target.Accept(this);
+        var found = type is RecordType record ? _program.Records.Find(record).Field(field.Name.Text) : null;
+        return found is not null ? _program.Types.Note(field, found.Type) : throw new DiagnosticException(field.File, field.Name.Span,
+            $"{type} has no field `{field.Name.Text}`", "Read a field the record declares.");
+    }
+
+    public CkType VisitIndex(IndexExpression index)
+    {
+        var list = index.Target.Accept(this) as ListType
+            ?? throw new DiagnosticException(index.Target.File, index.Target.Span,
+                "only a List is read by `[index]` so far", "Index a value of type List<T, N>.");
+        Expect(index.Index, _program.Int);
+        var capacity = list.StoredCapacity;
+        if (index.Index.Accept(_program.Known) is { } known && (known < 0 || known >= capacity))
+        {
+            throw new DiagnosticException(index.Index.File, index.Index.Span,
+                $"index {known} is outside the declared size bound {capacity}",
+                $"An index of {list} lies from 0 to {capacity - 1}.", code: ErrorCodes.IndexOutsideBound);
+        }
+
+        return _program.Types.Note(index, list.Element);
+    }
+
+    /// <summary>
+    /// A value meets the type its place expects exactly: a field, an operand, a `with mut`. An expected literal, as
+    /// <see cref="ExpectedLiterals"/> lists them, takes the expected type when it fits.
+    /// </summary>
+    private void Expect(Expression expression, CkType expected)
+    {
+        var actual = Fitted(expression, expected, written: false) ?? expression.Accept(this);
+        if (actual != expected)
+        {
+            throw new DiagnosticException(expression.File, expression.Span,
+                $"this is {actual}, but {expected} is expected here", "Write a value of the expected type.");
+        }
+    }
+
+    /// <summary>
+    /// A value meets a written target, `::` or an annotated `let`, which converts within a class. An expected literal
+    /// takes the target type when it fits, as in <see cref="Expect"/>.
+    /// </summary>
+    private void Coerce(Expression expression, CkType target)
+    {
+        var actual = Fitted(expression, target, written: true) ?? expression.Accept(this);
+        if (actual == target)
+        {
+            return;
+        }
+
+        if (actual is IntegerType && target is IntegerType integer)
+        {
+            RequireHeld(expression, integer);
+            return;
+        }
+
+        throw actual.GetType() == target.GetType() && actual is ListType
+            ? new DiagnosticException(expression.File, expression.Span,
+                $"this {actual} does not convert into {target} yet", OpenBoundedConversion)
+            : new DiagnosticException(expression.File, expression.Span,
+                $"this is {actual}, which does not convert into {target}",
+                "A conversion stays within one class: integers, truth, text, lists, or one record.",
+                code: ErrorCodes.Mismatch);
+    }
+
+    /// <summary>When the compiler knows the value, the target type must hold it.</summary>
+    private void RequireHeld(Expression expression, IntegerType target)
+    {
+        if (expression.Accept(_program.Known) is { } value)
+        {
+            KnownValues.Fit(value, target, expression);
+        }
+    }
+
+    /// <summary>
+    /// The type an expected literal takes from <paramref name="expected"/>, or the type an `if` answers once its
+    /// branches took it; the parentheses around either take it too. Null for any other value, which its own type types.
+    /// </summary>
+    private CkType? Fitted(Expression expression, CkType expected, bool written)
+    {
+        var literal = ExpectedLiterals.Unwrap(expression);
+        var fitted = literal is IfExpression conditional
+            ? Conditional(conditional, value => Fitted(value, expected, written) ?? value.Accept(this))
+            : Fits(literal, expected, written) ? expected : null;
+        if (fitted is null)
+        {
+            return null;
+        }
+
+        for (var at = expression; at is ParenExpression paren; at = paren.Inner)
+        {
+            _program.Types.Note(at, fitted);
+        }
+
+        return _program.Types.Note(literal, fitted);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="literal"/> takes its type from <paramref name="expected"/>: a list literal or a
+    /// comprehension into a list, a string literal into a list of byte, or a variant named bare into its data type. A
+    /// string literal is a list literal written in quotes: its bytes are the elements of a list of byte.
+    /// </summary>
+    private bool Fits(Expression literal, CkType expected, bool written)
+    {
+        if (expected is DataType data)
+        {
+            if (_records.Variant(literal, data) is not { } variant)
+            {
+                return false;
+            }
+
+            Write(literal, variant);
+            return true;
+        }
+
+        if (expected is ListType bound && literal is ComprehensionExpression comprehension)
+        {
+            Measure(comprehension, Comprehend(comprehension, bound, written), bound.Capacity);
+            return true;
+        }
+
+        if (expected is ListType { HoldsText: true } text && literal is StringExpression quoted)
+        {
+            Measure(literal, _program.Strings.Note(quoted, StringLiterals.Bytes(quoted.Literal, quoted.File)).Length, text.Capacity);
+            return true;
+        }
+
+        if (expected is not ListType list || literal is not ListExpression elements)
+        {
+            return false;
+        }
+
+        Measure(literal, elements.Elements.Count, list.Capacity);
+        foreach (var element in elements.Elements)
+        {
+            FitElement(element.Value, list.Element, written);
+        }
+
+        return true;
+    }
+
+    /// <summary>What a record or variant literal builds: its fields written, and the type it takes.</summary>
+    private CkType Built(Expression literal, (CheckedRecord Built, CkType Type) built)
+    {
+        Write(literal, built.Built);
+        return _program.Types.Note(literal, built.Type);
+    }
+
+    /// <summary>Every field a record or variant literal writes, each value fitted to its field's type.</summary>
+    private void Write(Expression literal, CheckedRecord built)
+    {
+        foreach (var (value, type) in _records.Writes(literal, built))
+        {
+            Expect(value, type);
+        }
+    }
+
+    private void FitElement(Expression element, CkType type, bool written)
+    {
+        if (written)
+        {
+            Coerce(element, type);
+        }
+        else
+        {
+            Expect(element, type);
+        }
+    }
+
+    /// <summary>
+    /// A bare `List&lt;T&gt;` takes the measure of its literal. A comprehension measures one element per iteration of
+    /// its `for`.
+    /// </summary>
+    private static void Measure(Expression literal, Int128 measure, int? bound)
+    {
+        if (measure > bound)
+        {
+            throw new DiagnosticException(literal.File, literal.Span,
+                $"the value measures {measure} but its declared size bound is {bound}",
+                $"Declare a bound of at least {measure}, or write fewer elements.", code: ErrorCodes.OverMeasure);
+        }
+    }
+
+    /// <summary>
+    /// `xs with mut xs ++ [a, b];` appends a and b to xs in place: the one spelling of an append. Each element is of the
+    /// list's element type, and an append past the capacity raises at run time. `++` is the operator whose trait is the
+    /// stdlib's `Concat`; no impl of it is delivered, so this statement is the one place it is read. Answers whether
+    /// <paramref name="write"/> into a place of <paramref name="target"/> is an append, which it checks and notes.
+    /// </summary>
+    private bool Append(WithMutStatement write, CkType target)
+    {
+        if (target is not ListType list || write.Value is not BinaryExpression { Right: ListExpression added } concat
+            || _operators.Declaration(concat.Operator.Text).Trait?.Text != ConcatTrait)
+        {
+            return false;
+        }
+
+        concat.Left.Accept(this);
+        if (!Places.Same(_program.Names, concat.Left, write.Target))
+        {
+            throw new DiagnosticException(concat.Left.File, concat.Left.Span,
+                $"an append extends the list it writes, so `{concat.Left.File.Slice(concat.Left.Span)}` must be `{write.Target.File.Slice(write.Target.Span)}`",
+                "Write the append as `xs with mut xs ++ [v];`.");
+        }
+
+        foreach (var element in added.Elements)
+        {
+            Expect(element.Value, list.Element);
+        }
+
+        _program.Appends.Note(write, added);
+        return true;
+    }
+
+    /// <summary>
+    /// The function a call reaches: a function of this module by its bare name, one of another module or an effect's
+    /// provider by its path, or an impl's method by its trait's path or on a value. A method on a value finds its impl
+    /// by the type of its receiver.
+    /// </summary>
+    private ResolvedCall Callee(CallExpression call)
+    {
+        IReadOnlyList<Expression> arguments = [.. call.Arguments.Select(argument => argument.Value)];
+        if (call.Callee is PathExpression trait && _traits.Reaches(trait))
+        {
+            return TraitCalls.Receiver(trait, call, arguments) is { } receiver
+                ? _traits.Resolve(trait, receiver, receiver.Accept(this), arguments)
+                : _traits.Resolve(trait, arguments);
+        }
+
+        if (call.Callee is FieldExpression method)
+        {
+            return _traits.Resolve(method, method.Target.Accept(this), arguments);
+        }
+
+        if (call.Callee is PathExpression path && path.Segments.All(segment => segment.Arguments is null))
+        {
+            return _paths.Resolve(path, arguments);
+        }
+
+        if (call.Callee is not NameExpression callee)
+        {
+            throw new DiagnosticException(call.File, call.Callee.Span,
+                $"a call is not delivered in programs yet through `{call.File.Slice(call.Callee.Span)}`",
+                "Call a function by its name, as in `add(a, b)`, or by its path, as in `Util::double(4)`.");
+        }
+
+        var function = _scopes.Find(callee) as FnDecl
+            ?? throw new DiagnosticException(callee.File, callee.Span, $"`{callee.Name.Text}` is not a function",
+                "Call a function this module declares.");
+        return new ResolvedCall(function, null, arguments, 0);
+    }
+
+    /// <summary>
+    /// One value per parameter, each fitted to its parameter's type the way a `let` fits its value, except a receiver,
+    /// whose type found the callee.
+    /// </summary>
+    private void FitArguments(CallExpression call, ResolvedCall callee)
+    {
+        var parameters = callee.Function.Signature.Parameters.Parameters;
+        if (callee.Arguments.Count != parameters.Count)
+        {
+            throw new DiagnosticException(call.File, call.Span,
+                $"expected {Plural.Of(parameters.Count, Argument)}, found {callee.Arguments.Count}",
+                $"`{callee.Function.Name.Text}` declares {Plural.Of(parameters.Count, Argument)}; pass one per parameter.", code: ErrorCodes.Arity);
+        }
+
+        foreach (var (argument, parameter) in callee.Arguments.Zip(parameters).Skip(callee.Typed))
+        {
+            Coerce(argument, _program.Stored.Of(parameter));
+        }
+    }
+
+    /// <summary>Opens the scope of a `for` clause, its iterable typed first, and answers the most iterations it takes.</summary>
+    private Int128 Enter(ForClause clause) => _loops.Enter(clause, clause.Iterable.Accept(this));
+
+    /// <summary>
+    /// A comprehension into <paramref name="list"/>: its filter is a Bool, and its body ends with the element it
+    /// writes, fitted to the list's element type. A filter known false makes the body's calls no call sites. It
+    /// answers the most elements it writes, at most one per iteration.
+    /// </summary>
+    private Int128 Comprehend(ComprehensionExpression comprehension, ListType list, bool written)
+    {
+        var bound = Enter(comprehension.Clause);
         var choice = comprehension.Choice;
         RequireTruth(choice.Condition);
-        Valued(choice.Then, Dead(choice) != choice.Then, element, BodyWithoutValue);
+        Valued(choice.Then, Dead(choice) != choice.Then, element =>
+        {
+            FitElement(element, list.Element, written);
+            return list.Element;
+        }, BodyWithoutValue);
         _loops.Leave();
         return bound;
     }
@@ -203,7 +604,7 @@ public sealed class TypeChecker : IStatementVisitor
 
     /// <summary>
     /// An `if` whose value is used: it needs an `else`, and every branch answers a value of the type the first one
-    /// answers, each value typed by <paramref name="value"/>.
+    /// answers, each value typed by <paramref name="value"/>: by itself, or against the type the `if`'s place expects.
     /// </summary>
     private CkType Conditional(IfExpression conditional, Func<Expression, CkType> value)
     {
@@ -246,7 +647,7 @@ public sealed class TypeChecker : IStatementVisitor
     /// <summary>The condition of an `if` or a `while` is a Bool; nothing else converts into one.</summary>
     private void RequireTruth(Expression condition)
     {
-        var type = Type(condition);
+        var type = condition.Accept(this);
         if (type != _program.Bool)
         {
             throw new DiagnosticException(condition.File, condition.Span, $"this condition is {type}, but a condition is a Bool",
@@ -254,14 +655,11 @@ public sealed class TypeChecker : IStatementVisitor
         }
     }
 
-    /// <summary>The type of an expression, which the typer reads; the expected types reach the typer through it.</summary>
-    private CkType Type(Expression expression) => expression.Accept(_typer);
-
     private void CheckItem(Item item)
     {
         if (item is ConstDecl constant)
         {
-            _expected.Expect(constant.Value, _resolver.Resolve(constant.Type));
+            Expect(constant.Value, _resolver.Resolve(constant.Type));
         }
         else if (item is FnDecl fn)
         {
@@ -308,7 +706,7 @@ public sealed class TypeChecker : IStatementVisitor
         }
 
         CheckStatements(body.Statements);
-        _expected.Expect(tail, returns);
+        Expect(tail, returns);
         _scopes.Pop();
         EffectRows.Require(fn, _program.Calls.From(fn), _effects);
         _program.Calls.Caller = null;

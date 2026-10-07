@@ -9,14 +9,16 @@ namespace CkLang.Compiler.Checker;
 /// the index are read only, and the index is an Int, the type `xs[i]` reads by. A write that could change the length
 /// of a list being iterated is refused, since then the iteration's depth is unknown.
 /// </summary>
-public sealed class ForLoops(CheckedProgram program, Scopes scopes, Func<Expression, CkType> type)
+public sealed class ForLoops(CheckedProgram program, Scopes scopes)
 {
     private readonly List<Expression> _iterated = [];
 
-    /// <summary>Opens the scope of <paramref name="clause"/>'s variables, and answers the most iterations it takes.</summary>
-    public Int128 Enter(ForClause clause)
+    /// <summary>
+    /// Opens the scope of <paramref name="clause"/>'s variables, and answers the most iterations it takes;
+    /// <paramref name="iterable"/> is the type of what it iterates.
+    /// </summary>
+    public Int128 Enter(ForClause clause, CkType iterable)
     {
-        var iterable = type(clause.Iterable);
         var (element, bound) = iterable switch
         {
             ListType { Capacity: { } capacity } list => (list.Element, capacity),
