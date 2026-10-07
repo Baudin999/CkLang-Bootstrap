@@ -385,3 +385,6 @@ date	from	rel	to
 2026-10-07	project:conversions-not-inference	refines	losing-information
 2026-10-07	project:conversions-not-inference	refines	turbofish-is-coercion
 2026-10-07	project:sub-10ms-compiles	questions	forward-inference
+2026-10-07	project:lossy-is-named	refines	conversions-not-inference
+2026-10-07	project:lossy-is-named	refines	losing-information
+2026-10-07	project:convert-between-domains	part-of	lossy-is-named
