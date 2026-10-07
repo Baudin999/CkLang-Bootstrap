@@ -1,6 +1,6 @@
 # inline-or-wrap-algorithm
 
-Calls: single call site inline; small leaf inline; rec<N> wrap; else wrap per aggregate binding. Scalars by slot. Owned by flow/
+Calls: single site or small leaf inline; else wrap per aggregate binding, scalars by slot; rec<N> unrolls by factor over N frames. Owned by flow/
 
 - Kind: decision
 - Named-by: claude

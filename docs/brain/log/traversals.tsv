@@ -365,3 +365,12 @@ date	from	rel	to
 2026-10-07	project:list-comprehension-lambda	refines	no-append-to-iterated
 2026-10-07	project:call-wrapping	refines	inline-not-copy
 2026-10-07	project:list-comprehension-lambda	refines	no-append-to-iterated
+2026-10-07	project:ring-for-tail-calls	part-of	call-wrapping
+2026-10-07	project:proof-engine-unrolls	part-of	formal-proofs
+2026-10-07	project:prove-inform-help	refines	compiler-is-our-guide
+2026-10-07	project:proof-engine-unrolls	questions	recursion-refused
+2026-10-07	project:non-tail-recursion-open	questions	recursion-refused
+2026-10-07	project:recursion-allowed	closes	non-tail-recursion-open
+2026-10-07	project:recursion-allowed	questions	recursion-refused
+2026-10-07	project:rec-unroll-by-factor	part-of	recursion-allowed
+2026-10-07	project:rec-unroll-by-factor	refines	proof-engine-unrolls
