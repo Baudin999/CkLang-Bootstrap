@@ -19,36 +19,35 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     private const int FieldColonAhead = 2;
 
     /// <summary>Every primary expression: the token that opens it, and how it is read. A new primary is one row here.</summary>
-    private static readonly IReadOnlyList<(Func<Token, bool> Opens, Func<ExpressionParser, Expression> Read)> Primaries =
+    private static readonly IReadOnlyList<(Func<Token, bool> Opens, Func<ExpressionParser, string?, Expression> Read)> Primaries =
     [
-        (token => token.Kind == TokenKind.Integer, parser => parser.ParseInteger()),
-        (token => token.Kind == TokenKind.String, parser => parser.ParseString()),
-        (TokenCursor.IsName, parser => parser.ParseNamed()),
-        (token => token.Is(Trait), parser => parser.ParseWitness()),
-        (token => token.Is(If), parser => parser.ParseIf()),
-        (token => token.Is(Match), parser => parser.ParseMatch()),
-        (token => token.Is(OpenParen), parser => parser.ParseParen()),
-        (token => token.Is(OpenBracket), parser => parser.ParseList()),
+        (token => token.Kind == TokenKind.Integer, (parser, _) => parser.ParseInteger()),
+        (token => token.Kind == TokenKind.String, (parser, _) => parser.ParseString()),
+        (TokenCursor.IsName, (parser, stop) => parser.ParseNamed(stop)),
+        (token => token.Is(Trait), (parser, _) => parser.ParseWitness()),
+        (token => token.Is(If), (parser, stop) => parser.ParseIf(stop)),
+        (token => token.Is(Match), (parser, stop) => parser.ParseMatch(stop)),
+        (token => token.Is(OpenParen), (parser, _) => parser.ParseParen()),
+        (token => token.Is(OpenBracket), (parser, _) => parser.ParseList()),
     ];
-
-    /// <summary>
-    /// The glyph that ends the expression the parser reads here, or null: `=&gt;` in a comprehension's head, where it
-    /// opens no lambda, and `|` in a match arm's body without braces, where it is no operator.
-    /// </summary>
-    private string? _stop;
 
     private SourceText File => cursor.File;
 
-    public Expression Parse() => ParseBinary(0);
+    /// <summary>
+    /// An expression, ended by <paramref name="stop"/> when it is not null: `=&gt;` in a comprehension's head, where it
+    /// opens no lambda, and `|` in a match arm's body without braces, where it is no operator. A block, a list, a
+    /// call's arguments, an index and parentheses each read what they hold with no stop.
+    /// </summary>
+    public Expression Parse(string? stop = null) => ParseBinary(0, stop);
 
-    private Expression ParseBinary(int minimum)
+    private Expression ParseBinary(int minimum, string? stop)
     {
-        var left = ParsePostfix();
-        while (Infix(out var precedence) && precedence >= minimum)
+        var left = ParsePostfix(stop);
+        while (Infix(stop, out var precedence) && precedence >= minimum)
         {
             var op = cursor.Take();
-            var right = ParseBinary(precedence + 1);
-            if (Infix(out var next) && next == precedence)
+            var right = ParseBinary(precedence + 1, stop);
+            if (Infix(stop, out var next) && next == precedence)
             {
                 throw new DiagnosticException(File, cursor.Current.Span,
                     $"`{op.Text}` and `{cursor.Current.Text}` share a precedence, and operators do not associate",
@@ -61,16 +60,16 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         return left;
     }
 
-    /// <summary>Whether the current token is an infix operator, with its precedence, where no stop ends the expression.</summary>
-    private bool Infix(out int precedence)
+    /// <summary>Whether the current token is an infix operator, with its precedence, and not the <paramref name="stop"/>.</summary>
+    private bool Infix(string? stop, out int precedence)
     {
         precedence = 0;
-        return !(_stop is { } stop && cursor.Current.Is(stop)) && operators.TryInfix(cursor.Current, out precedence);
+        return !(stop is not null && cursor.Current.Is(stop)) && operators.TryInfix(cursor.Current, out precedence);
     }
 
-    private Expression ParsePostfix()
+    private Expression ParsePostfix(string? stop)
     {
-        var expression = ParsePrimary();
+        var expression = ParsePrimary(stop);
         while (ParseTail(expression) is { } longer)
         {
             expression = longer;
@@ -89,7 +88,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
 
         if (cursor.Current.Is(OpenBracket))
         {
-            return new IndexExpression(File, expression, cursor.Take(), Within(null, Parse), cursor.Expect(CloseBracket));
+            return new IndexExpression(File, expression, cursor.Take(), Parse(), cursor.Expect(CloseBracket));
         }
 
         if (cursor.Current.Is(OpenParen))
@@ -107,26 +106,26 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     private NameExpression ParseWitness() => new(File, cursor.Take());
 
     /// <summary>`if c { … }`, then no `else`, or `else` and a block, or a block without braces of the next `if`.</summary>
-    private IfExpression ParseIf()
+    private IfExpression ParseIf(string? stop)
     {
         var ifWord = cursor.Take();
-        var condition = Parse();
+        var condition = Parse(stop);
         var then = ParseBlock();
         var elseWord = cursor.Current.Is(Else) ? cursor.Take() : null;
-        var otherwise = elseWord is null ? null : cursor.Current.Is(If) ? Block.Braceless(ParseIf()) : ParseBlock();
+        var otherwise = elseWord is null ? null : cursor.Current.Is(If) ? Block.Braceless(ParseIf(stop)) : ParseBlock();
         return new IfExpression(File, ifWord, condition, then, elseWord, otherwise);
     }
 
     /// <summary>`match subject { | pattern =&gt; body … }`, one arm or more, each opened by `|`.</summary>
-    private MatchExpression ParseMatch()
+    private MatchExpression ParseMatch(string? stop)
     {
         var matchWord = cursor.Take();
-        var subject = Parse();
+        var subject = Parse(stop);
         var open = cursor.Expect(OpenBrace);
         var arms = new List<MatchArm>();
         do
         {
-            arms.Add(new MatchArm(File, cursor.Expect(Bar), ParsePattern(), cursor.Expect(Yields), Within(Bar, ParseArm)));
+            arms.Add(new MatchArm(File, cursor.Expect(Bar), ParsePattern(), cursor.Expect(Yields), ParseArm()));
         }
         while (!cursor.Current.Is(CloseBrace));
 
@@ -168,46 +167,36 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             return ParseBlock();
         }
 
-        var expression = Parse();
-        return cursor.Current.Is(With) ? Block.Braceless(ParseWrite(expression, closed: false)) : Block.Braceless(expression);
+        var expression = Parse(Bar);
+        return cursor.Current.Is(With) ? Block.Braceless(ParseWrite(expression, Bar)) : Block.Braceless(expression);
     }
 
-    private Expression ParsePrimary() =>
-        StartsLambda() ? ParseLambda()
-        : Primaries.FirstOrDefault(primary => primary.Opens(cursor.Current)).Read?.Invoke(this)
+    private Expression ParsePrimary(string? stop) =>
+        StartsLambda(stop) ? ParseLambda(stop)
+        : Primaries.FirstOrDefault(primary => primary.Opens(cursor.Current)).Read?.Invoke(this, stop)
         ?? throw cursor.Unexpected(Expectations.Expression);
 
     /// <summary>Whether `=&gt;` follows a name or a parenthesized list here, which opens a lambda outside a comprehension's head.</summary>
-    private bool StartsLambda()
+    private bool StartsLambda(string? stop)
     {
         var after = TokenCursor.IsName(cursor.Current) ? 1
             : cursor.Current.Is(OpenParen) ? cursor.Matching(0, OpenParen, CloseParen)
             : 0;
-        return _stop != Yields && after > 0 && cursor.Peek(after).Is(Yields);
+        return stop != Yields && after > 0 && cursor.Peek(after).Is(Yields);
     }
 
     /// <summary>`n =&gt; body`, or `(a: Arc, b) =&gt; body`, whose parameters may leave out their types.</summary>
-    private LambdaExpression ParseLambda()
+    private LambdaExpression ParseLambda(string? stop)
     {
         var list = cursor.Current.Is(OpenParen)
             ? types.ParseParameters(OpenParen, CloseParen, Expectations.BindingName, typed: false, empty: true)
             : null;
         var bare = list is null ? new Parameter(File, cursor.Take(), null, null, null) : null;
-        return new LambdaExpression(File, list, bare, cursor.Expect(Yields), ParseBody());
+        return new LambdaExpression(File, list, bare, cursor.Expect(Yields), ParseBody(stop));
     }
 
     /// <summary>The body after `=&gt;` of a lambda or a comprehension: a block, or one expression without braces.</summary>
-    private Block ParseBody() => cursor.Current.Is(OpenBrace) ? ParseBlock() : Block.Braceless(Parse());
-
-    /// <summary><paramref name="read"/> with <see cref="_stop"/> set to <paramref name="stop"/>, and then restored.</summary>
-    private T Within<T>(string? stop, Func<T> read)
-    {
-        var was = _stop;
-        _stop = stop;
-        var value = read();
-        _stop = was;
-        return value;
-    }
+    private Block ParseBody(string? stop) => cursor.Current.Is(OpenBrace) ? ParseBlock() : Block.Braceless(Parse(stop));
 
     private IntegerExpression ParseInteger() => new(File, cursor.Take());
 
@@ -217,12 +206,12 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     /// A path, or a name when it is one bare segment, or a record literal when `{ field:` follows either. An effect row
     /// reads its entries here too, so a row never holds a type.
     /// </summary>
-    public Expression ParseNamed()
+    public Expression ParseNamed(string? stop = null)
     {
         var segments = ParseSegments(Expectations.PathName);
         if (StartsRecordLiteral())
         {
-            return ParseRecord(segments);
+            return ParseRecord(segments, stop);
         }
 
         return PathSegment.Bare(segments) is { } bare ? new NameExpression(File, bare) : new PathExpression(File, segments);
@@ -276,16 +265,16 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         return cursor.PeekClosing(at + 1).Is(Less) ? ArgumentsEnd(at + 1) : at + 1;
     }
 
-    private ParenExpression ParseParen() => new(File, cursor.Take(), Within(null, Parse), cursor.Expect(CloseParen));
+    private ParenExpression ParseParen() => new(File, cursor.Take(), Parse(), cursor.Expect(CloseParen));
 
     private bool StartsRecordLiteral() =>
         cursor.Current.Is(OpenBrace) && TokenCursor.IsName(cursor.Peek(1)) && cursor.Peek(FieldColonAhead).Is(Colon);
 
-    private RecordExpression ParseRecord(IReadOnlyList<PathSegment> name)
+    private RecordExpression ParseRecord(IReadOnlyList<PathSegment> name, string? stop)
     {
         var open = cursor.Take();
         var fields = cursor.Separated(() => new FieldInit(File, cursor.ExpectName(Expectations.FieldName),
-            cursor.Expect(Colon), Parse(), cursor.TakeIf(Comma)));
+            cursor.Expect(Colon), Parse(stop), cursor.TakeIf(Comma)));
         return new RecordExpression(File, name, open, fields, cursor.Expect(CloseBrace));
     }
 
@@ -301,21 +290,19 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             return new ListExpression(File, open, ParseElements(CloseBracket), cursor.Expect(CloseBracket));
         }
 
-        var head = Within(Yields, ParseFor);
+        var head = ParseFor(Yields);
         var ifWord = cursor.Current.Is(If) ? cursor.Take() : null;
-        var filter = ifWord is null ? new TrueExpression(File) : Within(Yields, Parse);
+        var filter = ifWord is null ? new TrueExpression(File) : Parse(Yields);
         return new ComprehensionExpression(File, open, head, ifWord, filter, cursor.Expect(Yields),
-            Within(null, ParseBody), cursor.Expect(CloseBracket));
+            ParseBody(null), cursor.Expect(CloseBracket));
     }
 
     /// <summary>The elements of a list literal or the arguments of a call, none or more before <paramref name="close"/>.</summary>
     private List<ListElement> ParseElements(string close) =>
-        Within(null, () => cursor.Separated(() => new ListElement(File, Parse(), cursor.TakeIf(Comma)), close));
+        cursor.Separated(() => new ListElement(File, Parse(), cursor.TakeIf(Comma)), close);
 
     /// <summary>A block: its statements, then the expression that ends it, if one does. No stop ends an expression in it.</summary>
-    public Block ParseBlock() => Within(null, ParseStatements);
-
-    private Block ParseStatements()
+    public Block ParseBlock()
     {
         var open = cursor.Expect(OpenBrace);
         var statements = new List<Statement>();
@@ -332,22 +319,22 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             }
             else if (cursor.Current.Is(For))
             {
-                statements.Add(new ForStatement(File, ParseFor(), ParseBlock()));
+                statements.Add(new ForStatement(File, ParseFor(null), ParseBlock()));
             }
             else if (cursor.Current.Is(If))
             {
-                tail = ParseBranching(statements, ParseIf, conditional => new IfStatement(File, conditional));
+                tail = ParseBranching(statements, () => ParseIf(null), conditional => new IfStatement(File, conditional));
             }
             else if (cursor.Current.Is(Match))
             {
-                tail = ParseBranching(statements, ParseMatch, match => new MatchStatement(File, match));
+                tail = ParseBranching(statements, () => ParseMatch(null), match => new MatchStatement(File, match));
             }
             else
             {
                 var expression = Parse();
                 if (cursor.Current.Is(With))
                 {
-                    statements.Add(ParseWrite(expression, closed: true));
+                    statements.Add(ParseWrite(expression, null));
                 }
                 else
                 {
@@ -377,9 +364,12 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         return null;
     }
 
-    /// <summary>`target with mut value`, ended by a `;` when it is <paramref name="closed"/>, as in a block.</summary>
-    private WithMutStatement ParseWrite(Expression target, bool closed) =>
-        new(File, target, cursor.Take(), cursor.ExpectWord(Mut), Parse(), closed ? cursor.Expect(Semicolon) : null);
+    /// <summary>
+    /// `target with mut value`: ended by a `;` in a block, where <paramref name="stop"/> is null, and by the next arm's
+    /// `|` in a match arm's body without braces.
+    /// </summary>
+    private WithMutStatement ParseWrite(Expression target, string? stop) =>
+        new(File, target, cursor.Take(), cursor.ExpectWord(Mut), Parse(stop), stop is null ? cursor.Expect(Semicolon) : null);
 
     private LetStatement ParseLet()
     {
@@ -390,7 +380,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     }
 
     /// <summary>`for n in l` or `for (n, i) in l`, the head of a `for` loop and of a comprehension.</summary>
-    private ForClause ParseFor()
+    private ForClause ParseFor(string? stop)
     {
         var forWord = cursor.Take();
         var open = cursor.TakeIf(OpenParen);
@@ -398,7 +388,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         var comma = open is null ? null : cursor.Expect(Comma);
         var index = comma is null ? null : new LoopVariable(File, cursor.ExpectName(Expectations.BindingName));
         var close = open is null ? null : cursor.Expect(CloseParen);
-        return new ForClause(File, forWord, open, value, comma, index, close, cursor.ExpectWord(In), Parse());
+        return new ForClause(File, forWord, open, value, comma, index, close, cursor.ExpectWord(In), Parse(stop));
     }
 
     private WhileStatement ParseWhile()
