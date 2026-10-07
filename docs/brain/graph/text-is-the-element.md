@@ -11,3 +11,4 @@ Text is a fact of the type, a byte element; an alias name never changes behaviou
 - closes -> is-text-keyed-on-name
 - refines -> string-is-list
 - refines -> alias-vs-newtype
+- built -> commit:d3aad5bf

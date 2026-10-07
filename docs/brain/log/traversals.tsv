@@ -742,3 +742,6 @@ date	from	rel	to
 2026-10-07	project:text-is-the-element	closes	is-text-keyed-on-name
 2026-10-07	project:text-is-the-element	refines	string-is-list
 2026-10-07	project:text-is-the-element	refines	alias-vs-newtype
+2026-10-07	project:text-is-the-element	built	commit:d3aad5bf
+2026-10-07	project:is-text-keyed-on-name	closed-by	commit:d3aad5bf
+2026-10-07	project:generic-instance-keyed-on-printed-name	questions	alias-vs-newtype

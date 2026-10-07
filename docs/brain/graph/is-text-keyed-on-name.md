@@ -8,3 +8,4 @@ LayoutReport keys bytes-vs-items on IsText, Name == String; an alias of String<N
 
 ## Edges
 - questions -> list-alias-takes-name
+- closed-by -> commit:d3aad5bf
