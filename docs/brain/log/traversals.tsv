@@ -617,3 +617,4 @@ date	from	rel	to
 2026-10-07	project:cka-facts-migration	questions	data-clumps-wiring
 2026-10-07	project:path-props	refines	actor-path-field
 2026-10-07	project:bare-get	refines	web-actor-verbs
+2026-10-07	project:order-control-data	documented-in	commit:3ac0a7d0
