@@ -25,12 +25,6 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
     /// <summary>Every call, in the order the checker read it, an argument's call before its own.</summary>
     public IReadOnlyList<CallSite> Sites => _sites;
 
-    /// <summary>The function whose body the checker reads, or null while it reads anything else, such as a constant.</summary>
-    public FnDecl? Caller { get; set; }
-
-    /// <summary>False while the checker reads a branch its known condition never takes, whose calls are no sites.</summary>
-    public bool Live { get; set; } = true;
-
     public IReadOnlyList<CallSite> From(FnDecl caller) => Of(_from, caller);
 
     public IReadOnlyList<CallSite> To(FnDecl callee) => Of(_to, callee);
@@ -40,24 +34,28 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
     /// <summary>The site of `keep(n)`, a call to a parameter of type `Fn`, that calls <paramref name="callee"/>, passed to it.</summary>
     public CallSite Site(CallExpression call, FnDecl callee) => _byApplication[(call, callee)];
 
-    public void Add(CallExpression call, ResolvedCall resolved)
+    /// <summary>
+    /// The call <paramref name="call"/> in the body of <paramref name="caller"/>, null in a constant, which refuses it.
+    /// A call that is not <paramref name="live"/> lies in a branch that never runs, and is no site.
+    /// </summary>
+    public void Add(CallExpression call, ResolvedCall resolved, FnDecl? caller, bool live)
     {
         var callee = resolved.Function;
-        var caller = Caller ?? throw new DiagnosticException(call.File, call.Span,
+        var calling = caller ?? throw new DiagnosticException(call.File, call.Span,
             $"a constant cannot call `{callee.Name.Text}`; only a function body calls yet",
             "Write the constant's value with literals and operators.", code: ErrorCodes.ConstantCall);
-        if (Live)
+        if (live)
         {
-            Add(_byCall.Note(call, new CallSite(caller, call, callee, resolved.Through, resolved.Arguments)));
+            Add(_byCall.Note(call, new CallSite(calling, call, callee, resolved.Through, resolved.Arguments)));
         }
     }
 
-    /// <summary>`keep(n)`, a call to <paramref name="applied"/>, a parameter of type `Fn` of the function read now.</summary>
-    public void Apply(CallExpression call, Parameter applied)
+    /// <summary>`keep(n)`, a call to <paramref name="applied"/>, a parameter of type `Fn` of <paramref name="caller"/>.</summary>
+    public void Apply(CallExpression call, Parameter applied, FnDecl caller, bool live)
     {
-        if (Live)
+        if (live)
         {
-            _applications.Add((Caller!, call, applied));
+            _applications.Add((caller, call, applied));
         }
     }
 

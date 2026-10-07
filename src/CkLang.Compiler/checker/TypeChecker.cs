@@ -78,9 +78,10 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         var items = files.SelectMany(file => file.Items).ToList();
         ProgramItems.Require(items);
         var effects = new Effects(files, configuration);
-        var declared = new RecordDeclarations([.. items.OfType<RecordDecl>()],
-            [.. stdlib.SelectMany(unit => unit.Items).Concat(items).OfType<DataDecl>()]);
+        List<DataDecl> data = [.. stdlib.SelectMany(unit => unit.Items).Concat(items).OfType<DataDecl>()];
+        var declared = new RecordDeclarations([.. items.OfType<RecordDecl>()], data);
         var stdlibTypes = StdlibTypes.Of(stdlib);
+        RecordDeclarations.RequireParameters(data);
         var resolver = new TypeResolver(declared.Names(stdlibTypes), declared.Generic(), stdlibTypes);
         var roster = TraitRoster.Of(stdlib, files, stdlibTypes, operators, resolver);
         var records = declared.Resolve(resolver);
@@ -152,8 +153,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         var tail = body.Tail ?? throw new DiagnosticException(body.File, body.Span,
             $"`{fn.Name.Text}` returns {returns}, but its body ends without a value",
             "End the body with an expression of the return type, without a `;`.");
-        _program.Calls.Caller = fn;
-        _scopes.Push();
+        _scopes.Enter(fn);
         foreach (var parameter in fn.Signature.Parameters.Parameters)
         {
             _scopes.Bind(parameter.Name, parameter);
@@ -163,7 +163,6 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         Expect(tail, returns);
         _scopes.Pop();
         EffectRows.Require(fn, _program.Calls.From(fn), _program.Calls.Passed(fn), _effects);
-        _program.Calls.Caller = null;
     }
 
     private void CheckStatements(IEnumerable<Statement> statements)
@@ -180,7 +179,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         Coerce(let.Value, type);
         _program.Stored.Note(let, type);
         _scopes.Bind(let.Name, let);
-        _locals.Add(new CheckedLocal(_program.Calls.Caller!, let));
+        _locals.Add(new CheckedLocal(_scopes.Caller!, let));
     }
 
     public void VisitWithMut(WithMutStatement write)
@@ -238,7 +237,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     {
         Enter(loop.Clause);
         Valueless(loop.Body);
-        _loops.Leave();
+        _scopes.Pop();
     }
 
     /// <summary>
@@ -378,7 +377,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
 
         var callee = Callee(call);
         FitArguments(call, callee);
-        _program.Calls.Add(call, callee);
+        _program.Calls.Add(call, callee, _scopes.Caller, _scopes.Live);
         return _program.Types.Note(call, _program.Results.Of(callee.Function));
     }
 
@@ -484,9 +483,8 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
                 "Pass one lambda that chooses inside, as in `n => if c { isEven(n) } else { isOdd(n) }`.");
         }
 
-        Func<Expression, CkType> value = branch => Fitted(branch, expected, written) ?? branch.Accept(this);
-        var fitted = literal is IfExpression conditional ? Conditional(conditional, value)
-            : literal is MatchExpression match ? Matched(match, value)
+        var fitted = literal is IfExpression conditional ? Conditional(conditional, branch => Branch(branch, expected, written))
+            : literal is MatchExpression match ? Matched(match, branch => Branch(branch, expected, written))
             : Fits(literal, expected, written) ? expected : null;
         if (fitted is null)
         {
@@ -500,6 +498,10 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
 
         return _program.Types.Note(literal, fitted);
     }
+
+    /// <summary>The type of a branch or an arm of an `if` or a `match` that <see cref="Fitted"/> fits.</summary>
+    private CkType Branch(Expression branch, CkType expected, bool written) =>
+        Fitted(branch, expected, written) ?? branch.Accept(this);
 
     /// <summary>
     /// Whether <paramref name="literal"/> takes its type from <paramref name="expected"/>: a variant named bare into its
@@ -715,7 +717,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         }
 
         _program.Applied.Note(call, parameter);
-        _program.Calls.Apply(call, parameter);
+        _program.Calls.Apply(call, parameter, _scopes.Caller!, _scopes.Live);
         return _program.Types.Note(call, fn.Result);
     }
 
@@ -739,10 +741,10 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
             Bind(parameter, type, $"`{fn}`", LambdaTypeHelp);
         }
 
-        var was = Open(lambda.Body, live: true);
+        Open(lambda.Body);
         Expect(Tail(lambda.Body, LambdaWithoutValue), fn.Result);
-        Close(was);
-        _scopes.Unfence();
+        _scopes.Pop();
+        _scopes.Pop();
     }
 
     /// <summary>
@@ -802,10 +804,10 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         var bound = Enter(comprehension.Clause);
         var choice = comprehension.Choice;
         RequireTruth(choice.Condition);
-        var was = Open(choice.Then, Dead(choice) != choice.Then);
+        Open(choice.Then, Dead(choice) != choice.Then);
         FitElement(Tail(choice.Then, BodyWithoutValue), list.Element, written);
-        Close(was);
-        _loops.Leave();
+        _scopes.Pop();
+        _scopes.Pop();
         return bound;
     }
 
@@ -828,7 +830,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     /// </summary>
     private void Valueless(Block block, bool live = true)
     {
-        var was = Open(block, live);
+        Open(block, live);
         if (block.Tail is IfExpression conditional)
         {
             Valueless(conditional);
@@ -844,7 +846,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
                 "Write the expression as a statement, or move it out of the block.");
         }
 
-        Close(was);
+        _scopes.Pop();
     }
 
     /// <summary>
@@ -873,9 +875,9 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     /// </summary>
     private CkType Valued(Block block, bool live, Func<Expression, CkType> value, string missing = BranchWithoutValue)
     {
-        var was = Open(block, live);
+        Open(block, live);
         var type = value(Tail(block, missing));
-        Close(was);
+        _scopes.Pop();
         return type;
     }
 
@@ -962,23 +964,13 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         block.Close?.Span ?? block.Span, missing, "End it with an expression, without a `;`.");
 
     /// <summary>
-    /// Opens the scope of a block and checks its statements. A call in a block that is not <paramref name="live"/> is
-    /// no call site. Answers whether calls were live before, which <see cref="Close"/> restores.
+    /// Opens the scope of a block, which the caller pops, and checks its statements. A call in a block that is not
+    /// <paramref name="live"/> is no call site.
     /// </summary>
-    private bool Open(Block block, bool live)
+    private void Open(Block block, bool live = true)
     {
-        _scopes.Push();
-        var was = _program.Calls.Live;
-        _program.Calls.Live &= live;
+        _scopes.Push(live);
         CheckStatements(block.Statements);
-        return was;
-    }
-
-    /// <summary>Closes the scope <see cref="Open"/> opened, and restores whether calls are live.</summary>
-    private void Close(bool was)
-    {
-        _program.Calls.Live = was;
-        _scopes.Pop();
     }
 
     /// <summary>The branch of <paramref name="choice"/> that never runs, or null; a call in it is no call site.</summary>

@@ -38,11 +38,6 @@ public sealed class RecordDeclarations(IReadOnlyList<RecordDecl> records, IReadO
         var declared = _records.Select(record => ((Item)record.Declaration, record.Declaration.Name, (CkType?)record.Type))
             .Concat(_data.Select(union => ((Item)union.Declaration, union.Declaration.Name, (CkType?)union.Type)))
             .Concat(_generic.Select(union => ((Item)union, union.Name, (CkType?)null)));
-        foreach (var union in data)
-        {
-            RequireParameters(union);
-        }
-
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (declaration, name, type) in declared)
         {
@@ -60,6 +55,15 @@ public sealed class RecordDeclarations(IReadOnlyList<RecordDecl> records, IReadO
         }
 
         return names;
+    }
+
+    /// <summary>Each variant of every data type of <paramref name="data"/> lists only type parameters its data type declares.</summary>
+    public static void RequireParameters(IEnumerable<DataDecl> data)
+    {
+        foreach (var union in data)
+        {
+            RequireParameters(union);
+        }
     }
 
     /// <summary>

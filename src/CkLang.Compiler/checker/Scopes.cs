@@ -7,38 +7,57 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// Nested name scopes, innermost first on lookup. A name is declared by a `let`, a parameter or a function of the
 /// module, the outermost scope. Only the checker resolves a name; it records each name's declaration, and every later
-/// phase reads that record. A lambda's scope is fenced: it reads the scopes around it, which it captures.
+/// phase reads that record. A lambda's scope is fenced: it reads the scopes around it, which it captures. A scope also
+/// knows the function whose body holds it, whether its calls are call sites, and the list it iterates.
 /// </summary>
 public sealed class Scopes
 {
-    private readonly Stack<Dictionary<string, Node>> _stack = new();
+    private readonly Stack<Scope> _stack = new();
 
-    /// <summary>How many scopes lay below each fenced scope, the innermost first.</summary>
-    private readonly Stack<int> _fences = new();
+    /// <summary>The function whose body is read, or null while the checker reads anything else, such as a constant.</summary>
+    public FnDecl? Caller => _stack.TryPeek(out var scope) ? scope.Caller : null;
 
-    public void Push() => _stack.Push(new Dictionary<string, Node>(StringComparer.Ordinal));
+    /// <summary>False inside a branch its known condition never takes, whose calls are no call sites.</summary>
+    public bool Live => !_stack.TryPeek(out var scope) || scope.Live;
+
+    /// <summary>Each list a `for` around the scope read now iterates, the outermost first.</summary>
+    public IEnumerable<Expression> Iterated =>
+        _stack.Reverse().Where(scope => scope.Iterated is not null).Select(scope => scope.Iterated!);
+
+    /// <summary>Opens a scope inside the one read now; one that is not <paramref name="live"/> holds no call site.</summary>
+    public void Push(bool live = true) => _stack.Push(new(Caller, Live && live));
+
+    /// <summary>Opens the scope of the parameters of <paramref name="fn"/>, whose body it holds.</summary>
+    public void Enter(FnDecl fn) => _stack.Push(new(fn, Live));
+
+    /// <summary>Opens the fenced scope of a lambda's parameters.</summary>
+    public void Fence() => _stack.Push(new(Caller, Live, Fenced: true));
+
+    /// <summary>Opens the scope of a `for`'s variables, which iterates <paramref name="iterable"/>.</summary>
+    public void Iterate(Expression iterable) => _stack.Push(new(Caller, Live, Iterated: iterable));
 
     public void Pop() => _stack.Pop();
 
-    /// <summary>Opens the fenced scope of a lambda's parameters.</summary>
-    public void Fence()
-    {
-        _fences.Push(_stack.Count);
-        Push();
-    }
-
-    /// <summary>Closes the scope <see cref="Fence"/> opened.</summary>
-    public void Unfence()
-    {
-        Pop();
-        _fences.Pop();
-    }
-
     /// <summary>Whether <paramref name="name"/> is declared outside the innermost lambda, which captures it.</summary>
-    public bool Captures(NameExpression name) =>
-        _fences.TryPeek(out var below) && _stack.Take(_stack.Count - below).All(scope => !scope.ContainsKey(name.Name.Text));
+    public bool Captures(NameExpression name)
+    {
+        foreach (var scope in _stack)
+        {
+            if (scope.Names.ContainsKey(name.Name.Text))
+            {
+                return false;
+            }
 
-    public void Bind(Token name, Node declaration) => _stack.Peek()[name.Text] = declaration;
+            if (scope.Fenced)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public void Bind(Token name, Node declaration) => _stack.Peek().Names[name.Text] = declaration;
 
     /// <summary>The declaration a name refers to, or the error that it refers to none.</summary>
     public Node Find(NameExpression name) =>
@@ -50,12 +69,21 @@ public sealed class Scopes
     {
         foreach (var scope in _stack)
         {
-            if (scope.TryGetValue(name.Name.Text, out var declaration))
+            if (scope.Names.TryGetValue(name.Name.Text, out var declaration))
             {
                 return declaration;
             }
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// One scope: the names it declares, the function whose body holds it, whether its calls are call sites, whether
+    /// it is a lambda's, and the list it iterates when it is a `for`'s.
+    /// </summary>
+    private sealed record Scope(FnDecl? Caller, bool Live, bool Fenced = false, Expression? Iterated = null)
+    {
+        public Dictionary<string, Node> Names { get; } = new(StringComparer.Ordinal);
     }
 }

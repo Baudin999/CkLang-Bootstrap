@@ -11,10 +11,8 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public sealed class ForLoops(CheckedProgram program, Scopes scopes)
 {
-    private readonly List<Expression> _iterated = [];
-
     /// <summary>
-    /// Opens the scope of <paramref name="clause"/>'s variables, and answers the most iterations it takes;
+    /// Opens the scope of <paramref name="clause"/>'s variables, which the caller pops, and answers the most iterations it takes;
     /// <paramref name="iterable"/> is the type of what it iterates.
     /// </summary>
     public Int128 Enter(ForClause clause, CkType iterable)
@@ -27,22 +25,14 @@ public sealed class ForLoops(CheckedProgram program, Scopes scopes)
                 $"this is {other}, and a `for` iterates a sized list or a positive integer known at compile time",
                 "Iterate a `List<T, N>`, or a number such as `for i in 12`, which runs i from 0 to 11."),
         };
-        scopes.Push();
+        scopes.Iterate(clause.Iterable);
         Bind(clause.Value, element);
         if (clause.Index is { } index)
         {
             Bind(index, program.Int);
         }
 
-        _iterated.Add(clause.Iterable);
         return program.Bounds.Note(clause, bound);
-    }
-
-    /// <summary>Closes the scope the last <see cref="Enter"/> opened.</summary>
-    public void Leave()
-    {
-        _iterated.RemoveAt(_iterated.Count - 1);
-        scopes.Pop();
     }
 
     /// <summary>
@@ -51,7 +41,7 @@ public sealed class ForLoops(CheckedProgram program, Scopes scopes)
     /// </summary>
     public void RequireNotIterated(Expression target)
     {
-        if (_iterated.FirstOrDefault(iterable => Holds(target, iterable)) is { } iterated)
+        if (scopes.Iterated.FirstOrDefault(iterable => Holds(target, iterable)) is { } iterated)
         {
             throw new DiagnosticException(target.File, target.Span,
                 $"`{iterated.File.Slice(iterated.Span)}` is the list a `for` iterates, so the loop cannot write `{target.File.Slice(target.Span)}` whole: an append or a replacement would leave the iteration's depth unknown",
