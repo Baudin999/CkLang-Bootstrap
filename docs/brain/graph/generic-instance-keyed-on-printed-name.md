@@ -9,3 +9,4 @@ Confirmed: Option<Int> is not Option<i64>, and Option<String<5>> is not Option<L
 ## Edges
 - questions -> alias-vs-newtype
 - questions -> string-is-list
+- closed-by -> commit:5f3be5b7
