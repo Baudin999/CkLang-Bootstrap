@@ -720,3 +720,6 @@ date	from	rel	to
 2026-10-07	project:flush-propagates	refines	crash-is-pipeline-flush
 2026-10-07	project:checking-in-source-order	refines	item-visitor
 2026-10-07	project:receive-ring-per-message	refines	value-parameter-marked
+2026-10-07	project:program-items-not-bent	questions	item-visitor
+2026-10-07	project:program-items-forwarder	questions	item-visitor
+2026-10-07	project:fn-roster-twice	questions	item-visitor
