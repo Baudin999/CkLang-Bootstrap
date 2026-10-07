@@ -739,3 +739,6 @@ date	from	rel	to
 2026-10-07	project:list-alias-takes-name	built	commit:c1ec0aea
 2026-10-07	project:list-alias-name	closed-by	commit:c1ec0aea
 2026-10-07	project:is-text-keyed-on-name	questions	list-alias-takes-name
+2026-10-07	project:text-is-the-element	closes	is-text-keyed-on-name
+2026-10-07	project:text-is-the-element	refines	string-is-list
+2026-10-07	project:text-is-the-element	refines	alias-vs-newtype
