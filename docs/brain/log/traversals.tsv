@@ -651,3 +651,9 @@ date	from	rel	to
 2026-10-07	project:type-facts-and-visitors	refines	no-unreachable-arm
 2026-10-07	project:fn-param-lazy-nesting	blocks	fn-param-names
 2026-10-07	project:prefix-names-locals	blocks	param-table-not-context
+2026-10-07	project:names-carry-open-depth	closes	fn-param-lazy-nesting
+2026-10-07	project:names-carry-open-depth	refines	rec-adds-depth
+2026-10-07	project:locals-named-by-function	closes	prefix-names-locals
+2026-10-07	project:lambda-key-static	closes	prefix-names-locals
+2026-10-07	project:substitution-is-the-speed	bounds	fn-param-names
+2026-10-07	project:substitution-is-the-speed	refines	call-substitution
