@@ -9,7 +9,7 @@ namespace CkLang.Compiler.Checker;
 /// the index are read only, and the index is an Int, the type `xs[i]` reads by. A write that could change the length
 /// of a list being iterated is refused, since then the iteration's depth is unknown.
 /// </summary>
-public sealed class ForLoops(CheckedProgram program, Scopes scopes)
+public sealed class ForLoops(CheckerState state)
 {
     /// <summary>
     /// Opens the scope of <paramref name="clause"/>'s variables, which the caller pops, and answers the most iterations it takes;
@@ -17,15 +17,15 @@ public sealed class ForLoops(CheckedProgram program, Scopes scopes)
     /// </summary>
     public Int128 Enter(ForClause clause, CkType iterable)
     {
-        var (element, bound) = iterable.Accept(new Iteration(clause, program.Known));
-        scopes.Iterate(clause.Iterable);
+        var (element, bound) = iterable.Accept(new Iteration(clause, state.Program.Known));
+        state.Scopes.Iterate(clause.Iterable);
         Bind(clause.Value, element);
         if (clause.Index is { } index)
         {
-            Bind(index, program.Int);
+            Bind(index, state.Program.Int);
         }
 
-        return program.Bounds.Note(clause, bound);
+        return state.Program.Bounds.Note(clause, bound);
     }
 
     /// <summary>
@@ -34,7 +34,7 @@ public sealed class ForLoops(CheckedProgram program, Scopes scopes)
     /// </summary>
     public void RequireNotIterated(Expression target)
     {
-        if (scopes.Iterated.FirstOrDefault(iterable => Holds(target, iterable)) is { } iterated)
+        if (state.Scopes.Iterated.FirstOrDefault(iterable => Holds(target, iterable)) is { } iterated)
         {
             throw new DiagnosticException(target.File, target.Span,
                 $"`{iterated.File.Slice(iterated.Span)}` is the list a `for` iterates, so the loop cannot write `{target.File.Slice(target.Span)}` whole: an append or a replacement would leave the iteration's depth unknown",
@@ -45,8 +45,8 @@ public sealed class ForLoops(CheckedProgram program, Scopes scopes)
 
     private void Bind(LoopVariable variable, CkType variableType)
     {
-        scopes.Bind(variable.Name, variable);
-        program.Stored.Note(variable, variableType);
+        state.Scopes.Bind(variable.Name, variable);
+        state.Program.Stored.Note(variable, variableType);
     }
 
     /// <summary>
@@ -54,8 +54,8 @@ public sealed class ForLoops(CheckedProgram program, Scopes scopes)
     /// the compiler does not know may be any slot, so the write is refused.
     /// </summary>
     private bool Holds(Expression place, Expression part) =>
-        Places.Chain(part).Any(outer => Places.Same(program.Names, place, outer, (slot, twin) =>
-            slot.Index.Accept(program.Known) is not { } at || twin.Index.Accept(program.Known) is not { } other
+        Places.Chain(part).Any(outer => Places.Same(state.Program.Names, place, outer, (slot, twin) =>
+            slot.Index.Accept(state.Program.Known) is not { } at || twin.Index.Accept(state.Program.Known) is not { } other
             || at == other));
 
     /// <summary>

@@ -15,7 +15,7 @@ namespace CkLang.Compiler.Checker;
 /// it types bare. A variant takes the type of its data type, and the checker notes which variant it
 /// builds. Each answers the record or variant built, whose fields <see cref="Writes"/> lists for the checker to fit.
 /// </summary>
-public sealed class RecordLiterals(CheckedProgram program, TypeResolver resolver, Scopes scopes)
+public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
 {
     private const string UndeliveredHelp = "This compiler checks a path in a stdlib unit's operator and impl bodies alone so far.";
 
@@ -30,7 +30,7 @@ public sealed class RecordLiterals(CheckedProgram program, TypeResolver resolver
             return Variant(literal, Path(literal.Name, literal, Undeclared(literal), inferred));
         }
 
-        var declared = program.Records.Named(name.Text)
+        var declared = state.Program.Records.Named(name.Text)
             ?? throw new DiagnosticException(literal.File, name.Span,
                 $"no record named `{name.Text}` is declared", "Declare it with `record`, or check the name.",
                 code: ErrorCodes.UnknownType);
@@ -44,7 +44,7 @@ public sealed class RecordLiterals(CheckedProgram program, TypeResolver resolver
     /// <summary>Whether <paramref name="call"/> builds a variant by its path, as `Option&lt;Int&gt;::Some(5)` does.</summary>
     public bool Builds(CallExpression call) =>
         call.Callee is PathExpression { Segments: [var owner, _] }
-        && (program.Records.NamedData(owner.Name.Text) is not null || Generic(owner) is not null);
+        && (state.Program.Records.NamedData(owner.Name.Text) is not null || Generic(owner) is not null);
 
     /// <summary>
     /// The values that give the type arguments of a generic data type its path names without them, one per type
@@ -89,7 +89,7 @@ public sealed class RecordLiterals(CheckedProgram program, TypeResolver resolver
 
         if (((literal as CallExpression)?.Callee ?? literal) is NameExpression named)
         {
-            if (scopes.Bound(named) is not null)
+            if (state.Scopes.Bound(named) is not null)
             {
                 throw new DiagnosticException(named.File, named.Span,
                     $"`{name.Text}` is both a variant of `{data.Type}` and a name bound here",
@@ -97,7 +97,7 @@ public sealed class RecordLiterals(CheckedProgram program, TypeResolver resolver
                     code: ErrorCodes.AmbiguousName);
             }
 
-            program.Names.Note(named, variant.Declaration);
+            state.Program.Names.Note(named, variant.Declaration);
         }
 
         return Variant(literal, (data, variant)).Built;
@@ -127,7 +127,7 @@ public sealed class RecordLiterals(CheckedProgram program, TypeResolver resolver
     private DataDecl? Generic(PathSegment owner) => resolver.Generic(owner.Name.Text);
 
     private (CheckedRecord Built, CkType Type) Variant(Expression built, (CheckedData Data, CheckedRecord Variant) found) =>
-        (program.Variants.Note(built, found.Variant), found.Data.Type);
+        (state.Program.Variants.Note(built, found.Variant), found.Data.Type);
 
     /// <summary>
     /// The variant `Data::Variant` or `Data&lt;T&gt;::Variant` names. A path through a type that is not a data type, or to
@@ -145,7 +145,7 @@ public sealed class RecordLiterals(CheckedProgram program, TypeResolver resolver
                 "A variant is named by its data type and its own name, as in `Color::Red`.", code: ErrorCodes.UnknownType);
         }
 
-        var data = Instance(owner, member, inferred) ?? program.Records.NamedData(owner.Name.Text) ?? throw (resolver.Declares(owner.Name.Text)
+        var data = Instance(owner, member, inferred) ?? state.Program.Records.NamedData(owner.Name.Text) ?? throw (resolver.Declares(owner.Name.Text)
             ? new DiagnosticException(at.File, owner.Name.Span,
                 $"`{owner.Name.Text}` is not a data type, so it has no variant `{member.Name.Text}`",
                 "Only a data type has variants; reach one through its data type, as in `Color::Red`.", code: ErrorCodes.NotData)
@@ -165,7 +165,7 @@ public sealed class RecordLiterals(CheckedProgram program, TypeResolver resolver
         if (owner.Arguments is not null)
         {
             var written = new TypeRef(owner.File, owner.Name, owner.Arguments);
-            return program.Records.DataOf(resolver.Resolve(written)) ?? throw new DiagnosticException(owner.File,
+            return state.Program.Records.DataOf(resolver.Resolve(written)) ?? throw new DiagnosticException(owner.File,
                 owner.Span, $"`{owner.File.Slice(owner.Span)}` is not a data type, so it has no variant `{member.Name.Text}`",
                 "Only a data type has variants; reach one through its data type, as in `Option<Int>::None`.", code: ErrorCodes.NotData);
         }
@@ -176,7 +176,7 @@ public sealed class RecordLiterals(CheckedProgram program, TypeResolver resolver
         }
 
         Declared(generic, owner, member);
-        return inferred.Count > 0 ? program.Records.Find(resolver.Instance(generic, inferred)) : throw CannotInfer(owner, member);
+        return inferred.Count > 0 ? state.Program.Records.Find(resolver.Instance(generic, inferred)) : throw CannotInfer(owner, member);
     }
 
     /// <summary>The variant <paramref name="member"/> of the generic data type <paramref name="generic"/> declares.</summary>

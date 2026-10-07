@@ -60,8 +60,9 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         _modules = modules;
         _scopes = new Scopes(program.Owners);
         _operatorResolver = new OperatorResolver(roster, operators, resolver);
-        _records = new RecordLiterals(program, resolver, _scopes);
-        _loops = new ForLoops(program, _scopes);
+        var state = new CheckerState(program, _scopes);
+        _records = new RecordLiterals(state, resolver);
+        _loops = new ForLoops(state);
         _paths = new Paths(modules, effects);
         _traits = new TraitCalls(roster);
     }
