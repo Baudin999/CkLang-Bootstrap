@@ -209,13 +209,7 @@ public sealed class RecordLiterals(CheckedProgram program, TypeResolver resolver
     /// <summary>The one value a call fills a variant written `Some&lt;T&gt;` with, its field `value`.</summary>
     private IEnumerable<(Expression Value, CkType Type)> Fills(CallExpression call, CheckedRecord declared)
     {
-        if (declared.Declaration is not { FieldList: null, Generics.Parameters: [_] })
-        {
-            throw new DiagnosticException(call.File, call.Callee.Span,
-                $"`{declared.Type}` is not written `{declared.Declaration.Name.Text}<T>`, so no call builds it",
-                $"Build it with its fields in braces, or by its name alone when it has none, as in `{declared.Type}`.");
-        }
-
+        VariantFields.RequireOneValue(declared, call.Callee);
         if (call.Arguments.Count != 1)
         {
             throw ArgumentCount(call);
@@ -233,16 +227,7 @@ public sealed class RecordLiterals(CheckedProgram program, TypeResolver resolver
         var written = new HashSet<string>(StringComparer.Ordinal);
         foreach (var init in (literal as RecordExpression)?.Fields ?? [])
         {
-            var field = declared.Field(init.Name.Text)
-                ?? throw new DiagnosticException(init.File, init.Name.Span,
-                    $"{declared.Type} has no field `{init.Name.Text}`", "Write only the fields the record declares.");
-            if (!written.Add(field.Name))
-            {
-                throw new DiagnosticException(init.File, init.Name.Span, $"the field `{field.Name}` is written twice",
-                    "Write each field once.");
-            }
-
-            yield return (init.Value, field.Type);
+            yield return (init.Value, VariantFields.Field(declared, init, init.Name, written).Type);
         }
 
         var missing = declared.Fields.FirstOrDefault(field => !written.Contains(field.Name));

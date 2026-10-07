@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_number_needs_a_catch_all_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Proving that `0` and `1` cover `n % 2` waits for the integrity check, so a number match ends with a catch-all.
+fn parity(n: Int) -> Int =
+   match n % 2 {
+   | 0 => 0
+   | 1 => 1
+   }
+
+fn main() -> Int = parity(3)
+
+# expected:
+check this match on Int covers every value only when its last arm binds the whole value
+
+# trap
+E0719: 5, 4

@@ -7,8 +7,8 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// Checks the declarations, statements and expressions of a parsed project in one recursive pass, and notes what it
-/// settles in the program it hands on. A statement holds expressions, and an `if` or a comprehension holds blocks of
-/// statements, so the pass owns all three. An expression is typed one of two ways: by itself, through its visitor
+/// settles in the program it hands on. A statement holds expressions, and an `if`, a `match` or a comprehension holds
+/// blocks of statements, so the pass owns all three. An expression is typed one of two ways: by itself, through its visitor
 /// method, or against the type its place expects, through <see cref="Expect"/> and <see cref="Coerce"/>. Its helpers
 /// answer what they are handed and never call back. It stops at the first error.
 /// </summary>
@@ -24,8 +24,13 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     private const string LambdaParameter = "parameter";
 
     private const string BranchWithoutValue = "this branch ends without a value, and the `if` answers one";
+    private const string ArmWithoutValue = "this arm ends without a value, and the `match` answers one";
     private const string BodyWithoutValue = "this body ends without a value, and a comprehension writes one element per iteration";
     private const string LambdaWithoutValue = "this lambda's body ends without a value, and its type answers one";
+
+    private const string LambdaTypeHelp = "Leave the type out, and the lambda takes it from its parameter, or write that type.";
+    private const string MatchSource = "the match";
+    private const string ArmTypeHelp = "Leave the type out, and the arm takes it from the subject, or write that type.";
 
     private const string OpenBoundedConversion =
         "Converting a bounded value into another bound is not settled for inline storage; it is an open question.";
@@ -226,6 +231,8 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
 
     public void VisitIf(IfStatement statement) => Valueless(statement.If);
 
+    public void VisitMatch(MatchStatement statement) => Valueless(statement.Match);
+
     public void VisitFor(ForStatement loop)
     {
         Enter(loop.Clause);
@@ -233,7 +240,10 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         _loops.Leave();
     }
 
-    /// <summary>A name reads the local it refers to; a function is a value only when it is called.</summary>
+    /// <summary>
+    /// A name reads the local it refers to; a function is a value only when it is called, and `_` binds a value no
+    /// code reads.
+    /// </summary>
     public CkType VisitName(NameExpression name)
     {
         var declaration = _scopes.Find(name);
@@ -242,6 +252,12 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
             throw new DiagnosticException(name.File, name.Span,
                 $"`{name.Name.Text}` is a function, which is a value only when it is called",
                 $"Call it, as in `{name.Name.Text}(…)`.");
+        }
+
+        if (declaration is Parameter { Discarded: true })
+        {
+            throw new DiagnosticException(name.File, name.Span, "`_` binds a value no code reads",
+                "Bind the value to a name, as in `| n =>`, to read it.");
         }
 
         _program.Names.Note(name, declaration);
@@ -369,6 +385,9 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     public CkType VisitIf(IfExpression conditional) =>
         _program.Types.Note(conditional, Conditional(conditional, value => value.Accept(this)));
 
+    /// <summary>A `match` whose value is used, each arm's value typed by itself.</summary>
+    public CkType VisitMatch(MatchExpression match) => _program.Types.Note(match, Matched(match, value => value.Accept(this)));
+
     public CkType VisitRecord(RecordExpression record) => Built(record, _records.Check(record, Inferred(record)));
 
     /// <summary>The type arguments a variant's path leaves out, each the type of the value that gives it, typed by itself.</summary>
@@ -450,14 +469,16 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     }
 
     /// <summary>
-    /// The type an expected literal takes from <paramref name="expected"/>, or the type an `if` answers once its
-    /// branches took it; the parentheses around either take it too. Null for any other value, which its own type types.
+    /// The type an expected literal takes from <paramref name="expected"/>, or the type an `if` or a `match` answers
+    /// once its branches or arms took it; the parentheses around any of them take it too. Null for any other value,
+    /// which its own type types.
     /// </summary>
     private CkType? Fitted(Expression expression, CkType expected, bool written)
     {
         var literal = ExpectedLiterals.Unwrap(expression);
-        var fitted = literal is IfExpression conditional
-            ? Conditional(conditional, value => Fitted(value, expected, written) ?? value.Accept(this))
+        Func<Expression, CkType> value = branch => Fitted(branch, expected, written) ?? branch.Accept(this);
+        var fitted = literal is IfExpression conditional ? Conditional(conditional, value)
+            : literal is MatchExpression match ? Matched(match, value)
             : Fits(literal, expected, written) ? expected : null;
         if (fitted is null)
         {
@@ -700,23 +721,31 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         _scopes.Fence();
         foreach (var (parameter, type) in lambda.Parameters.Zip(fn.Parameters))
         {
-            var written = parameter.Type is { } declared ? _resolver.ResolveStored(declared) : type;
-            if (written != type)
-            {
-                throw new DiagnosticException(parameter.File, parameter.Type!.Span,
-                    $"this parameter is {written}, but `{fn}` passes {type}",
-                    "Leave the type out, and the lambda takes it from its parameter, or write that type.",
-                    code: ErrorCodes.Mismatch);
-            }
-
-            _program.Stored.Note(parameter, type);
-            _scopes.Bind(parameter.Name, parameter);
+            Bind(parameter, type, $"`{fn}`", LambdaTypeHelp);
         }
 
         var was = Open(lambda.Body, live: true);
         Expect(Tail(lambda.Body, LambdaWithoutValue), fn.Result);
         Close(was);
         _scopes.Unfence();
+    }
+
+    /// <summary>
+    /// Binds a parameter of a lambda or a match arm to <paramref name="type"/>, which <paramref name="source"/>
+    /// passes it. A type it writes must be that type, or it is refused with <paramref name="help"/>.
+    /// </summary>
+    private void Bind(Parameter parameter, CkType type, string source, string help)
+    {
+        var written = parameter.Type is { } declared ? _resolver.ResolveStored(declared) : type;
+        if (written != type)
+        {
+            throw new DiagnosticException(parameter.File, parameter.Type!.Span,
+                $"this parameter is {written}, but {source} passes {type}",
+                help, code: ErrorCodes.Mismatch);
+        }
+
+        _program.Stored.Note(parameter, type);
+        _scopes.Bind(parameter.Name, parameter);
     }
 
     /// <summary>Opens the scope of a `for` clause, its iterable typed first, and answers the most iterations it takes.</summary>
@@ -753,8 +782,8 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     }
 
     /// <summary>
-    /// A block whose value is unused, a loop body or a branch, ends with no expression but an `if` whose value is
-    /// unused.
+    /// A block whose value is unused, a loop body, a branch or an arm, ends with no expression but an `if` or a
+    /// `match` whose value is unused.
     /// </summary>
     private void Valueless(Block block, bool live = true)
     {
@@ -762,6 +791,10 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         if (block.Tail is IfExpression conditional)
         {
             Valueless(conditional);
+        }
+        else if (block.Tail is MatchExpression match)
+        {
+            Valueless(match);
         }
         else if (block.Tail is not null)
         {
@@ -783,7 +816,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         RequireTruth(choice.Condition);
         var otherwise = choice.Otherwise ?? throw new DiagnosticException(conditional.File, conditional.IfWord.Span,
             "this `if` has no `else`, so it has no value when its condition is false",
-            "Write an `else` branch, or use the `if` where its value is unused.", code: ErrorCodes.IfWithoutElse);
+            "Write an `else` branch, or use the `if` where its value is unused.", code: ErrorCodes.NotExhaustive);
         var dead = Dead(choice);
         var type = Valued(choice.Then, choice.Then != dead, value);
         var other = Valued(otherwise, otherwise != dead, value);
@@ -794,15 +827,84 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     }
 
     /// <summary>
-    /// The type a branch of an `if` whose value is used answers: its statements first, then its tail, which
-    /// <paramref name="value"/> types.
+    /// The type a branch of an `if` or an arm of a `match` whose value is used answers: its statements first, then its
+    /// tail, which <paramref name="value"/> types; one without a tail is refused with <paramref name="missing"/>.
     /// </summary>
-    private CkType Valued(Block block, bool live, Func<Expression, CkType> value)
+    private CkType Valued(Block block, bool live, Func<Expression, CkType> value, string missing = BranchWithoutValue)
     {
         var was = Open(block, live);
-        var type = value(Tail(block, BranchWithoutValue));
+        var type = value(Tail(block, missing));
         Close(was);
         return type;
+    }
+
+    /// <summary>A `match` whose value is unused: none of its arms answers a value.</summary>
+    private void Valueless(MatchExpression match) => Arms(match, (body, live) => Valueless(body, live));
+
+    /// <summary>
+    /// A `match` whose value is used: every arm answers a value of the type the first one answers, each value typed by
+    /// <paramref name="value"/>: by itself, or against the type the match's place expects.
+    /// </summary>
+    private CkType Matched(MatchExpression match, Func<Expression, CkType> value)
+    {
+        var types = new List<CkType>();
+        Arms(match, (body, live) => types.Add(Valued(body, live, value, ArmWithoutValue)));
+        var (other, at) = types.Zip(match.Arms).FirstOrDefault(arm => arm.First != types[0]);
+        return other is null ? types[0] : throw new DiagnosticException(at.File, at.Body.Tail!.Span,
+            $"this arm answers {other}, but the first arm answers {types[0]}",
+            "Make every arm of the `match` answer a value of one type.", code: ErrorCodes.Mismatch);
+    }
+
+    /// <summary>
+    /// Each arm of <paramref name="match"/>, written and checked like a lambda: its pattern is its parameter. Every
+    /// pattern is checked against the subject's type first, and together they must cover it. Then each body runs
+    /// through <paramref name="body"/> in a scope that binds its pattern's names, read only. The scope is not fenced:
+    /// an arm runs in place, so it writes what its block may write. A known subject leaves every arm but the one it
+    /// takes dead, and a call there is no call site.
+    /// </summary>
+    private void Arms(MatchExpression match, Action<Block, bool> body)
+    {
+        var subject = match.Subject.Accept(this);
+        var patterns = new MatchPatterns(match, subject, subject is DataType data ? _program.Records.Find(data) : null,
+            _program.Variants);
+        var binds = match.Arms.Select(arm => Pattern(arm.Pattern, subject, patterns)).ToList();
+        patterns.Complete();
+        var picked = _program.Picks(match, out var taken);
+        foreach (var (arm, names) in match.Arms.Zip(binds))
+        {
+            _scopes.Push();
+            foreach (var (parameter, type) in names)
+            {
+                Bind(parameter, type, MatchSource, ArmTypeHelp);
+            }
+
+            body(arm.Body, !picked || arm == taken);
+            _scopes.Pop();
+        }
+    }
+
+    /// <summary>
+    /// Each name <paramref name="pattern"/> binds of <paramref name="subject"/>, with its type, read in order by
+    /// <paramref name="patterns"/>: an integer, which fits the subject as a `let`'s value fits its type, binds none, a
+    /// variant the values it names, and any other bare name the whole value.
+    /// </summary>
+    private IReadOnlyList<(Parameter Binding, CkType Type)> Pattern(MatchPattern pattern, CkType subject, MatchPatterns patterns)
+    {
+        if (pattern.Literal is { } literal)
+        {
+            if (subject is not IntegerType)
+            {
+                throw new DiagnosticException(literal.File, literal.Span,
+                    $"an integer pattern matches a number, and this match is on {subject}",
+                    "Match its variants, or bind the whole value, as in `| n =>`.", code: ErrorCodes.Mismatch);
+            }
+
+            Coerce(literal, subject);
+            patterns.Literal(pattern, _program.Known.Literals.Of(literal));
+            return [];
+        }
+
+        return patterns.Variant(pattern) ?? patterns.Whole(pattern);
     }
 
     /// <summary>The tail of a block whose value is used; one without a tail is refused with <paramref name="missing"/>.</summary>

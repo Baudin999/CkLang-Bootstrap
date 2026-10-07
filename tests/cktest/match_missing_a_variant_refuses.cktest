@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_missing_a_variant_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Color { | Red | Green | Blue }
+
+// A match covers every case: without a catch-all it names every variant, and the refusal names the ones it misses.
+fn shade(c: Color) -> Int =
+   match c {
+   | Red => 1
+   }
+
+fn main() -> Int = shade(Color::Green)
+
+# expected:
+check this match on `Color` does not cover Green, Blue
+
+# trap
+E0719: 7, 4

@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_on_option_is_a_value";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape {
+  | Circle { r: Int }
+  | Rect { w: Int, h: Int }
+}
+
+// `Some(v)` mirrors the call `Some(5)` that builds the variant; `Rect { w, h }` binds the fields it names; `None`
+// names the subject type's variant bare. Every arm answers an Int, so the match does.
+fn unwrap(o: Option<Int>) -> Int =
+   match o {
+   | Some(v) => v
+   | None => 0
+   }
+
+fn area(s: Shape) -> Int =
+   match s {
+   | Circle { r } => (r * r) * 3
+   | Rect { w, h } => w * h
+   }
+
+fn main() -> Int {
+   let a: Option<Int> = Some(4);
+   let b: Option<Int> = None;
+   let c: Shape = Rect { w: 2, h: 5 };
+   let total: Int = match c {
+   | Circle { r } => r
+   | n => area(n) + area(Circle { r: 1 })
+   };
+   (unwrap(a) + unwrap(b)) + total
+}
+
+# expected:
+check clean
+runs: 17

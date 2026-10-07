@@ -33,6 +33,10 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     private const string ElseLabel = "if_else";
     private const string JoinLabel = "if_join";
 
+    private const string ArmLabel = "match_arm";
+    private const string NextArmLabel = "match_next";
+    private const string MatchJoinLabel = "match_join";
+
     private const string LoopHead = "while_head";
     private const string LoopGuard = "while_guard";
     private const string LoopExceeded = "while_exceeded";
@@ -165,6 +169,9 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// <summary>An `if` whose value is unused.</summary>
     public void VisitIf(IfStatement statement) => Valueless(statement.If);
 
+    /// <summary>A `match` whose value is unused.</summary>
+    public void VisitMatch(MatchStatement statement) => Match(statement.Match, Valueless);
+
     /// <summary>A name reads its value, or builds the variant it names bare, as `Red` does where a Color is expected.</summary>
     public LoweredValue VisitName(NameExpression name)
     {
@@ -207,11 +214,20 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         _program.Variants.Has(invocation) ? Temporary(invocation) : Call(invocation, null);
 
     /// <summary>An `if` whose value is used: each branch writes its value into one slot, which the `if` answers.</summary>
-    public LoweredValue VisitIf(IfExpression conditional)
+    public LoweredValue VisitIf(IfExpression conditional) => Answered(conditional, each => Branch(conditional.Choice, each));
+
+    /// <summary>A `match` whose value is used: each arm writes its value into one slot, which the match answers.</summary>
+    public LoweredValue VisitMatch(MatchExpression match) => Answered(match, each => Match(match, each));
+
+    /// <summary>
+    /// The slot <paramref name="branching"/>, an `if` or a `match`, answers: <paramref name="run"/> hands each block
+    /// that may run to the writer of its value there.
+    /// </summary>
+    private LoweredValue Answered(Expression branching, Action<Action<Block>> run)
     {
-        var type = _program.Types.Of(conditional);
+        var type = _program.Types.Of(branching);
         var result = IrPlace.Of(_builder.NewSlot(type, null));
-        Branch(conditional.Choice, block =>
+        run(block =>
         {
             LowerStatements(block.Statements);
             WriteInto(result, type, block.Tail!);
@@ -375,13 +391,20 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         return ListLength.ElementAt(list, layout, at);
     }
 
-    /// <summary>A block whose value is unused, a loop body or a branch: its statements, then the `if` that may end it.</summary>
+    /// <summary>
+    /// A block whose value is unused, a loop body, a branch or an arm: its statements, then the `if` or the `match`
+    /// that may end it.
+    /// </summary>
     private void Valueless(Block block)
     {
         LowerStatements(block.Statements);
         if (block.Tail is IfExpression conditional)
         {
             Valueless(conditional);
+        }
+        else if (block.Tail is MatchExpression match)
+        {
+            Match(match, Valueless);
         }
     }
 
@@ -409,19 +432,20 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         var join = _builder.NewLabel(JoinLabel);
         var other = choice.Otherwise is null ? join : _builder.NewLabel(ElseLabel);
         _builder.Seal(new IrBranch(_words.AsWord(Lower(choice.Condition)), start, other));
-        Arm(start, choice.Then, join, each);
+        Arm(start, join, () => Take(choice.Then, each));
         if (choice.Otherwise is { } otherwise)
         {
-            Arm(other, otherwise, join, each);
+            Arm(other, join, () => Take(otherwise, each));
         }
 
         _builder.Start(join);
     }
 
-    private void Arm(IrLabel label, Block branch, IrLabel join, Action<Block> each)
+    /// <summary>A block of IR at <paramref name="label"/> that runs <paramref name="body"/>, a branch or an arm, and jumps to the join.</summary>
+    private void Arm(IrLabel label, IrLabel join, Action body)
     {
         _builder.Start(label);
-        Take(branch, each);
+        body();
         _builder.Seal(new IrJump(join));
     }
 
@@ -435,6 +459,78 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         else
         {
             each(branch);
+        }
+    }
+
+    /// <summary>
+    /// Runs the arm of <paramref name="match"/> that matches its subject, handing its body to <paramref name="each"/>.
+    /// The subject lowers once. Each arm but the last tests its tag or its number and goes to its body or to the next
+    /// test; the last arm needs no test, since the match is exhaustive. Each body jumps to the join. A subject the
+    /// compiler knows takes its arm at compile time, and every other arm lowers to nothing.
+    /// </summary>
+    private void Match(MatchExpression match, Action<Block> each)
+    {
+        var subject = Lower(match.Subject);
+        if (_program.Picks(match, out var taken))
+        {
+            Enter(taken!, subject, each);
+            return;
+        }
+
+        var key = _words.Key(subject);
+        var join = _builder.NewLabel(MatchJoinLabel);
+        foreach (var arm in match.Arms.SkipLast(1))
+        {
+            var start = _builder.NewLabel(ArmLabel);
+            var next = _builder.NewLabel(NextArmLabel);
+            _builder.Seal(new IrBranch(Test(FloorLeaves.Equal, key, () => _builder.Constant(Case(arm.Pattern, subject))), start, next));
+            Arm(start, join, () => Enter(arm, subject, each));
+            _builder.Start(next);
+        }
+
+        Enter(match.Arms[^1], subject, each);
+        _builder.Seal(new IrJump(join));
+        _builder.Start(join);
+    }
+
+    /// <summary>The key an arm tests for: its variant's tag, or its number.</summary>
+    private Int128 Case(MatchPattern pattern, LoweredValue subject) =>
+        _program.Variants.Has(pattern)
+            ? ((DataLayout)_layouts.Of(subject.Stored)).Tag(_program.Variants.Of(pattern).Type)
+            : _program.Known.Literals.Of(pattern.Literal!);
+
+    /// <summary>
+    /// An arm that runs: each name its pattern binds, bound like a lambda's parameter to its part of the subject, then
+    /// its body. A variant's value lies at its field in the payload; a bare binding is the whole subject; `_` binds
+    /// nothing.
+    /// </summary>
+    private void Enter(MatchArm arm, LoweredValue subject, Action<Block> each)
+    {
+        var pattern = arm.Pattern;
+        if (_program.Variants.Has(pattern))
+        {
+            var payload = subject.Place.Plus(((DataLayout)_layouts.Of(subject.Stored)).PayloadOffset);
+            var record = (RecordLayout)_layouts.Of(_program.Variants.Of(pattern).Type);
+            foreach (var value in pattern.Values?.Parameters ?? [])
+            {
+                var field = pattern.Shorthand ? record.Fields[0] : record.Field(value.Name.Text);
+                Bind(value, new LoweredValue(payload.Plus(field.Offset), field.Type));
+            }
+        }
+        else if (pattern.Bare is { } bare)
+        {
+            Bind(bare, subject);
+        }
+
+        each(arm.Body);
+    }
+
+    /// <summary><paramref name="parameter"/> bound in this scope to <paramref name="value"/>, unless it is `_`.</summary>
+    private void Bind(Parameter parameter, LoweredValue value)
+    {
+        if (!parameter.Discarded)
+        {
+            _locals[parameter] = Bound(_scope.Prefix, parameter, value);
         }
     }
 
@@ -476,7 +572,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
 
     /// <summary>Over a known <paramref name="count"/>: the loop goes on below it, and the element is the counter.</summary>
     private (Func<IrSlot, IrSlot> GoesOn, Func<IrSlot, LoweredValue> Element) OverRange(Int128 count) =>
-        (counter => Below(counter, () => _builder.Constant(count)), _builder.Word);
+        (counter => Test(FloorLeaves.SignedLess, counter, () => _builder.Constant(count)), _builder.Word);
 
     /// <summary>Over a list: the loop goes on below the live length, and the element lies at the counter.</summary>
     private (Func<IrSlot, IrSlot> GoesOn, Func<IrSlot, LoweredValue> Element) OverList(Expression iterable, ListType list)
@@ -484,7 +580,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         var source = Lower(iterable).Place;
         var layout = (BoundedLayout)_layouts.Of(list);
         var length = ListLength.Of(source, layout);
-        return (counter => Below(counter, () => _builder.Load(length.Place, length.Kind)),
+        return (counter => Test(FloorLeaves.SignedLess, counter, () => _builder.Load(length.Place, length.Kind)),
             counter => new LoweredValue(ListLength.ElementAt(source, layout, counter), list.Element));
     }
 
@@ -516,7 +612,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         {
             var exceeded = _builder.NewLabel(LoopExceeded);
             _builder.Start(guard);
-            _builder.Seal(new IrBranch(Below(counter, () => _builder.Constant(most)), start, exceeded));
+            _builder.Seal(new IrBranch(Test(FloorLeaves.SignedLess, counter, () => _builder.Constant(most)), start, exceeded));
             _builder.Start(exceeded);
             _builder.Seal(new IrRaise(IrRaiseKind.IterationBoundExceeded));
         }
@@ -530,12 +626,15 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         _builder.Start(exit);
     }
 
-    /// <summary>A word that holds whether <paramref name="counter"/> lies below the word <paramref name="limit"/> makes.</summary>
-    /// <remarks>The limit is a Func so its word is allocated after <c>holds</c>, and every slot keeps its number.</remarks>
-    private IrSlot Below(IrSlot counter, Func<IrSlot> limit)
+    /// <summary>
+    /// A word that holds whether <paramref name="leaf"/> holds of the word <paramref name="left"/> and the word
+    /// <paramref name="right"/> makes, as whether a counter lies below its limit.
+    /// </summary>
+    /// <remarks>The right word is a Func so it is allocated after <c>holds</c>, and every slot keeps its number.</remarks>
+    private IrSlot Test(FloorLeaf leaf, IrSlot left, Func<IrSlot> right)
     {
         var holds = _builder.NewWord();
-        _builder.Emit(new IrLeaf(FloorLeaves.SignedLess, _builder.WordType, holds, counter, limit()));
+        _builder.Emit(new IrLeaf(leaf, _builder.WordType, holds, left, right()));
         return holds;
     }
 
@@ -668,9 +767,12 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     }
 
     /// <summary><paramref name="parameter"/> bound once, at the call, to its <paramref name="argument"/>.</summary>
-    private LoweredValue Slot(string prefix, Parameter parameter, Expression argument)
+    private LoweredValue Slot(string prefix, Parameter parameter, Expression argument) =>
+        Bound(prefix, parameter, Converted(argument, _program.Stored.Of(parameter)));
+
+    /// <summary><paramref name="parameter"/> bound in the instance <paramref name="prefix"/> to <paramref name="value"/>.</summary>
+    private LoweredValue Bound(string prefix, Parameter parameter, LoweredValue value)
     {
-        var value = Converted(argument, _program.Stored.Of(parameter));
         var bound = Parameter(prefix, parameter, value);
         WriteScalars([bound], [value]);
         return bound;

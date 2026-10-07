@@ -5,7 +5,7 @@ namespace CkLang.Compiler.Flow;
 
 /// <summary>
 /// How many times an expression reads <paramref name="parameter"/>, by the declaration each name refers to, and whether
-/// a read may not run, or run many times: one in a branch of an `if` or in a comprehension's body. A branch that holds statements counts as such a read, since only
+/// a read may not run, or run many times: one in a branch of an `if`, in an arm of a `match` or in a comprehension's body. A branch that holds statements counts as such a read, since only
 /// expressions are counted.
 /// </summary>
 public sealed class ParameterUses(Parameter parameter, CheckedProgram program) : IExpressionVisitor<int>
@@ -51,15 +51,18 @@ public sealed class ParameterUses(Parameter parameter, CheckedProgram program) :
             .Sum(argument => argument.Accept(this));
 
     /// <summary>A lambda's body runs once per call to its parameter, none or many times, which counts as a read in a branch.</summary>
-    public int VisitLambda(LambdaExpression lambda)
-    {
-        _branches++;
-        var reads = Reads(lambda.Body);
-        _branches--;
-        return reads;
-    }
+    public int VisitLambda(LambdaExpression lambda) => InBranches([lambda.Body]);
 
     public int VisitIf(IfExpression conditional) => Reads(conditional.Choice);
+
+    /// <summary>
+    /// A match reads its subject once, and each arm in a branch. A known subject takes one arm, which always runs, and
+    /// every other arm is dead.
+    /// </summary>
+    public int VisitMatch(MatchExpression match) =>
+        match.Subject.Accept(this) + (program.Picks(match, out var taken)
+            ? Reads(taken!.Body)
+            : InBranches(match.Arms.Select(arm => arm.Body)));
 
     public int VisitRecord(RecordExpression record) => record.Fields.Sum(field => field.Value.Accept(this));
 
@@ -91,9 +94,14 @@ public sealed class ParameterUses(Parameter parameter, CheckedProgram program) :
             return taken is null ? 0 : Reads(taken);
         }
 
-        var reads = choice.Condition.Accept(this);
+        return choice.Condition.Accept(this) + InBranches(choice.Otherwise is { } otherwise ? [choice.Then, otherwise] : [choice.Then]);
+    }
+
+    /// <summary>The reads of <paramref name="blocks"/>, each a branch, which may not run.</summary>
+    private int InBranches(IEnumerable<Block> blocks)
+    {
         _branches++;
-        reads += Reads(choice.Then) + (choice.Otherwise is { } otherwise ? Reads(otherwise) : 0);
+        var reads = blocks.Sum(Reads);
         _branches--;
         return reads;
     }

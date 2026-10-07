@@ -80,6 +80,9 @@ public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators
         return value is not null;
     }
 
+    /// <summary>The value of a match is not known yet; <see cref="CheckedProgram.Picks"/> knows the arm it takes.</summary>
+    public Int128? VisitMatch(MatchExpression match) => null;
+
     public Int128? VisitRecord(RecordExpression record) => null;
 
     public Int128? VisitField(FieldExpression field) => null;

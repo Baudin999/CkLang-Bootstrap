@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_field_binding_names_a_field";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape {
+  | Circle { r: Int }
+  | Rect { w: Int, h: Int }
+}
+
+// `Rect { w, d }` binds fields by their names, and Rect has no field `d`.
+fn area(s: Shape) -> Int =
+   match s {
+   | Circle { r } => r
+   | Rect { w, d } => w * d
+   }
+
+fn main() -> Int = area(Circle { r: 1 })
+
+# expected:
+check Shape::Rect has no field `d`

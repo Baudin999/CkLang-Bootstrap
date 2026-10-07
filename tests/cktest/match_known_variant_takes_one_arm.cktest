@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_known_variant_takes_one_arm";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `o` is a `let` without `mut` that builds `Some`, so the match takes its `Some` arm at compile time. The `None` arm
+// is dead: its call to `bump` is no call site, so `bump` keeps one site and inlines, and its `dead` local has no slot.
+fn bump(a: Int) -> Int {
+   let b: Int = a + 1;
+   b
+}
+
+fn main() -> Int {
+   let o: Option<Int> = Some(4);
+   match o {
+   | Some(v) => bump(v)
+   | None => {
+      let dead: Int = 9;
+      bump(dead)
+   }
+   }
+}
+
+# expected:
+check clean
+flow main 13:17 bump  inlined: single call site
+memory fn main   size 80  align 8   o Option<Int> @0 (16), v Int @16, bump#1.a Int @24, bump#1.b Int @32, temporaries @40 (40)
+runs: 5

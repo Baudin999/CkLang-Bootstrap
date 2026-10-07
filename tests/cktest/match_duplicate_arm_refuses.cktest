@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_duplicate_arm_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An arm that names a number an arm before it named is never reached.
+fn name(n: Int) -> Int =
+   match n {
+   | 0 => 10
+   | 1 => 11
+   | 0 => 12
+   | _ => 13
+   }
+
+fn main() -> Int = name(1)
+
+# expected:
+check this arm is never reached: an arm before it already matches 0
+
+# trap
+E0721: 8, 6

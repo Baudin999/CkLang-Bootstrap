@@ -11,5 +11,7 @@ public interface IStatementVisitor
 
     void VisitIf(IfStatement statement);
 
+    void VisitMatch(MatchStatement statement);
+
     void VisitFor(ForStatement loop);
 }

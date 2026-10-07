@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_unknown_variant_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A pattern with values names a variant of the subject's data type; Option has no `Many`.
+fn pick(o: Option<Int>) -> Int =
+   match o {
+   | Many(v) => v
+   | None => 0
+   }
+
+fn main() -> Int = pick(None)
+
+# expected:
+check the data type `Option<Int>` has no variant `Many`
+
+# trap
+E0301: 6, 6

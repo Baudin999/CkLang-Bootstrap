@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_arm_after_a_catch_all_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A binding matches every value, so an arm after it is never reached.
+fn unwrap(o: Option<Int>) -> Int =
+   match o {
+   | n => 0
+   | None => 1
+   }
+
+fn main() -> Int = unwrap(None)
+
+# expected:
+check this arm is never reached: the arm before it binds every value
+
+# trap
+E0721: 7, 6

@@ -21,8 +21,14 @@ public static class ErrorCodes
     /// <summary>tests/cktest/if_condition_is_a_bool.cktest: an `if` condition that is not a Bool.</summary>
     public const string ConditionNotBool = "E0754";
 
-    /// <summary>tests/cktest/if_value_needs_an_else.cktest: an `if` whose value is used and that has no `else`.</summary>
-    public const string IfWithoutElse = "E0719";
+    /// <summary>
+    /// tests/cktest/if_value_needs_an_else.cktest and tests/cktest/match_missing_a_variant_refuses.cktest: a value no
+    /// case covers, as of an `if` whose value is used and that has no `else`, or of a `match` that misses a case.
+    /// </summary>
+    public const string NotExhaustive = "E0719";
+
+    /// <summary>tests/cktest/match_unreachable_catch_all_refuses.cktest: a match arm the arms before it leave no value to match.</summary>
+    public const string UnreachableArm = "E0721";
 
     /// <summary>tests/cktest_parked/unknown_type_refuses_used_or_not.cktest: a type that names nothing.</summary>
     public const string UnknownType = "E0301";

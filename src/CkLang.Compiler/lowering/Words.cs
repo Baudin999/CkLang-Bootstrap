@@ -5,7 +5,10 @@ using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Lowering;
 
-/// <summary>Moves values between places and words: loads, stores, copies, and the run-time check of a narrowing.</summary>
+/// <summary>
+/// Moves values between places and words: loads, stores, copies, the word a match tests, and the run-time check of a
+/// narrowing.
+/// </summary>
 public sealed class Words(IrBuilder builder, Layouts layouts, KnownValues known)
 {
     /// <summary>How a scalar of this type is stored; its width is the layout layer's answer.</summary>
@@ -21,6 +24,12 @@ public sealed class Words(IrBuilder builder, Layouts layouts, KnownValues known)
 
         return builder.Load(value.Place, Scalar(value.Stored));
     }
+
+    /// <summary>The word a match tests: the tag of a data value, or the number itself.</summary>
+    public IrSlot Key(LoweredValue subject) =>
+        layouts.Of(subject.Stored) is DataLayout data
+            ? builder.Load(subject.Place.Plus(DataLayout.TagOffset), new IrScalar(data.TagWidth, Signed: false))
+            : AsWord(subject);
 
     /// <summary>Writes a value of <paramref name="type"/> into a place: a scalar is stored, anything else copied.</summary>
     public void Store(IrPlace target, CkType type, LoweredValue value)

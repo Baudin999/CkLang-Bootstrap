@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_unreachable_catch_all_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Color { | Red | Green | Blue }
+
+// We can never have too many arms: after Red, Green and Blue a `_` matches nothing, so it is refused.
+fn shade(c: Color) -> Int =
+   match c {
+   | Red => 1
+   | Green => 2
+   | Blue => 3
+   | _ => 4
+   }
+
+fn main() -> Int = shade(Color::Green)
+
+# expected:
+check this arm is never reached: the arms before it name every variant of `Color`
+
+# trap
+E0721: 11, 6

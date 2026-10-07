@@ -17,5 +17,8 @@ public sealed class Parameter(SourceText file, Token name, Token? colon, TypeRef
 
     public Token? Comma { get; } = comma;
 
+    /// <summary>Whether it is `_`, which binds a value no code reads.</summary>
+    public bool Discarded => Name.Text == Syntax.Discard;
+
     public override IEnumerable<object?> Parts() => [Name, Colon, Type, Comma];
 }

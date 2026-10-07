@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_underscore_is_never_read";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `_` is an ordinary binding to a name no code may read.
+fn pick(o: Option<Int>) -> Int =
+   match o {
+   | Some(_) => _
+   | None => 0
+   }
+
+fn main() -> Int = pick(None)
+
+# expected:
+check `_` binds a value no code reads

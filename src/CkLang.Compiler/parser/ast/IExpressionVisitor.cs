@@ -2,9 +2,10 @@ namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
 /// One method per expression node, so a new node is a compile error in every pass until it handles it. The literals'
-/// methods come from <see cref="ILiteralVisitor{T}"/>.
+/// methods come from <see cref="ILiteralVisitor{T}"/>, and those of the expressions that choose a block from
+/// <see cref="IBranchingVisitor{T}"/>.
 /// </summary>
-public interface IExpressionVisitor<out T> : ILiteralVisitor<T>
+public interface IExpressionVisitor<out T> : ILiteralVisitor<T>, IBranchingVisitor<T>
 {
     T VisitName(NameExpression name);
 
@@ -17,8 +18,6 @@ public interface IExpressionVisitor<out T> : ILiteralVisitor<T>
     T VisitPath(PathExpression path);
 
     T VisitCall(CallExpression call);
-
-    T VisitIf(IfExpression conditional);
 
     T VisitField(FieldExpression field);
 

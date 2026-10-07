@@ -37,6 +37,12 @@ public static class Syntax
     public const string If = "if";
     public const string Else = "else";
 
+    /// <summary>`match o { | Some(v) =&gt; v | None =&gt; 0 }`: `|` starts each arm, and `=&gt;` opens its body.</summary>
+    public const string Match = "match";
+
+    /// <summary>The name a binding takes when no code reads it, as in `| Some(_) =&gt;`.</summary>
+    public const string Discard = "_";
+
     // The words of a `for` loop and of a list comprehension, `[for n in l => n * 2]`.
     public const string For = "for";
     public const string In = "in";
@@ -49,7 +55,7 @@ public static class Syntax
     /// <summary>`Fn(Int) -> Bool`, the type of a lambda, which only a function's parameter has.</summary>
     public const string FnType = "Fn";
 
-    /// <summary>`=>` in a list comprehension, before the element each iteration writes, and in a lambda, before its body.</summary>
+    /// <summary>`=>` in a list comprehension, before the element each iteration writes, and in a lambda and a match arm, before its body.</summary>
     public const string Yields = "=>";
 
     /// <summary>`File &lt;- FileSystem` in a config file: the module that answers an effect.</summary>
@@ -74,7 +80,7 @@ public static class Syntax
     public const string Dot = ".";
     public const string Comma = ",";
 
-    /// <summary>`|` starts each variant of a `data` declaration.</summary>
+    /// <summary>`|` starts each variant of a `data` declaration, and each arm of a `match`.</summary>
     public const string Bar = "|";
     public const string EqualsSign = "=";
 
@@ -88,7 +94,7 @@ public static class Syntax
     public static IReadOnlyList<string> Keywords { get; } =
     [
         Mod, Fn, Const, Let, Mut, While, With, Record, Data, EffectWord, Provides, ConfigWord, Trait, Impl, TypeWord,
-        Newtype, Operator, Composes, Where, Is, Or, If, Else, For, In,
+        Newtype, Operator, Composes, Where, Is, Or, If, Else, Match, For, In,
     ];
 
     public static IReadOnlyList<string> Punctuation { get; } =
