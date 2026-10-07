@@ -7,54 +7,53 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Lowering;
 
 /// <summary>
-/// Lowers one checked function to blocks of IR, and owns its calls. Every scalar parameter, local and temporary gets a
-/// slot in the function's region, and the layout layer places them; a temporary dies with the statement it was made
-/// in. A call lowers the way flow decided: folded, it is its constant; substituted, its leaf's expression lowers here
+/// Lowers one checked function to blocks of IR in one recursive pass over its statements and expressions. Every
+/// scalar parameter, local and temporary gets a slot in the function's region, and the layout layer places them; a
+/// temporary dies with the statement it was made in. Every offset is the layout layer's answer.
+/// <para>
+/// An expression lowers to where its value lies. A record, variant or list literal is written straight into its
+/// destination, and a call that returns a record or a list is handed the destination, so nothing is copied.
+/// </para>
+/// <para>
+/// A call lowers the way flow decided: folded, it is its constant; substituted, its leaf's expression lowers here
 /// with each parameter read as its argument. Otherwise it binds once, every argument before any parameter: inlined,
 /// its callee's body lowers here under that binding, its parameters and locals named after the inline instance, as in
 /// `first#1.n`; wrapped, it enters the specialization of that binding.
+/// </para>
 /// </summary>
-public sealed class FunctionLowering : IStatementVisitor
+public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<LoweredValue>
 {
     private const string CallReturn = "call_return";
+
+    private const string ThenLabel = "if_then";
+    private const string ElseLabel = "if_else";
+    private const string JoinLabel = "if_join";
+
+    private const string LoopHead = "while_head";
+    private const string LoopGuard = "while_guard";
+    private const string LoopExceeded = "while_exceeded";
+    private const string LoopBody = "while_body";
+    private const string LoopExit = "while_exit";
 
     private readonly IrBuilder _builder;
     private readonly Dictionary<Node, LoweredValue> _locals = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<Node, LoweredValue> _results = new(ReferenceEqualityComparer.Instance);
     private readonly CheckedProgram _program;
     private readonly NodeTable<CallExpression, CallDecision> _flow;
+    private readonly Layouts _layouts;
     private readonly Specializations _specializations;
     private readonly Words _words;
-    private readonly LiteralWriter _literals;
-    private readonly ExpressionLowering _expressions;
-    private readonly BranchLowering _branches;
-    private readonly ListAppends _appends;
-    private readonly LoopLowering _loops;
     private readonly CallScope _scope = new();
 
-    /// <summary>
-    /// Creates the parts: a literal is written by the writer, an `if` lowered by the branches, a loop by the loops, and
-    /// anything else but a call by the expressions. The writer converts through the expressions and writes a
-    /// comprehension through the loops, which are created after it.
-    /// </summary>
     private FunctionLowering(string symbol, CheckedProgram program, NodeTable<CallExpression, CallDecision> flow, Layouts layouts,
         Specializations specializations)
     {
         _program = program;
         _flow = flow;
+        _layouts = layouts;
         _specializations = specializations;
         _builder = new IrBuilder(program.Int, symbol);
         _words = new Words(_builder, layouts, program.Known);
-        _literals = new LiteralWriter(_builder, _words, layouts, program, (value, type) => _expressions!.Converted(value, type),
-            (call, destination) => Call(call, destination),
-            (target, type, comprehension) => _loops!.Comprehend(target, type, comprehension));
-        _branches = new BranchLowering(_builder, _words, _literals, program, expression => _expressions!.Lower(expression),
-            LowerStatements);
-        _expressions = new ExpressionLowering(_builder, Name, program, layouts, _words, _literals, call => Call(call, null),
-            _branches.Value);
-        _appends = new ListAppends(_builder, _words, layouts, _expressions.Converted);
-        _loops = new LoopLowering(_builder, _words, layouts, _literals, _appends, program, _scope, _locals, _expressions.Lower,
-            LowerStatements, _branches);
     }
 
     /// <summary>
@@ -75,36 +74,413 @@ public sealed class FunctionLowering : IStatementVisitor
     {
         var type = _program.Stored.Of(let);
         var place = _results.Remove(let, out var result) ? result.Place : IrPlace.Of(_builder.NewSlot(type, $"{_scope.Prefix}{let.Name.Text}"));
-        _literals.WriteInto(place, type, let.Value);
+        WriteInto(place, type, let.Value);
         _locals[let] = new LoweredValue(place, type);
     }
 
     /// <summary>
     /// The value is computed first, into a temporary when it is a literal, so a value that reads the place it
     /// writes reads it whole. `xs[i] with mut v` may append: i at the live length grows the list by one. So does each
-    /// element of `xs with mut xs ++ [v]`.
+    /// element of `xs with mut xs ++ [v]`, each computed before it is appended, so an element that reads the list reads
+    /// it as it was.
     /// </summary>
     public void VisitWithMut(WithMutStatement write)
     {
         var type = _program.Types.Of(write.Target);
         if (_program.Appends.Has(write))
         {
-            _appends.Append(_expressions.Lower(write.Target).Place, (ListType)type, _program.Appends.Of(write));
+            var list = Lower(write.Target).Place;
+            var element = ((ListType)type).Element;
+            foreach (var added in _program.Appends.Of(write).Elements)
+            {
+                var value = Converted(added.Value, element);
+                _words.Store(Grow(list, (ListType)type), element, value);
+            }
+
             return;
         }
 
-        var value = _expressions.Lower(write.Value);
+        var written = Lower(write.Value);
         var target = write.Target is IndexExpression index
-            ? _expressions.Element(index, (at, length) => new IrReserveWrite(at, length.Place, length.Kind, length.Capacity))
-            : _expressions.Lower(write.Target);
-        _words.Store(target.Place, type, value);
+            ? Element(index, (at, length) => new IrReserveWrite(at, length.Place, length.Kind, length.Capacity))
+            : Lower(write.Target);
+        _words.Store(target.Place, type, written);
     }
 
-    public void VisitWhile(WhileStatement loop) => _loops.While(loop);
+    /// <summary>A `while&lt;N&gt;` has a guard that counts the iterations and raises before iteration N+1 begins.</summary>
+    public void VisitWhile(WhileStatement loop) =>
+        Loop(_ => _words.AsWord(Lower(loop.Condition)), _program.Bounds.Of(loop), _ => { }, () => Valueless(loop.Body));
 
-    public void VisitFor(ForStatement loop) => _loops.For(loop);
+    /// <summary>
+    /// A `for` needs no guard: over a list it goes on while its counter lies below the live length, which never passes
+    /// the capacity, and over a known N while the counter lies below N.
+    /// </summary>
+    public void VisitFor(ForStatement loop) => Over(loop.Clause, () => Valueless(loop.Body));
 
-    public void VisitIf(IfStatement statement) => _branches.Statement(statement.If);
+    /// <summary>An `if` whose value is unused.</summary>
+    public void VisitIf(IfStatement statement) => Valueless(statement.If);
+
+    /// <summary>A name reads its value, or builds the variant it names bare, as `Red` does where a Color is expected.</summary>
+    public LoweredValue VisitName(NameExpression name)
+    {
+        if (_program.Variants.Has(name))
+        {
+            return Temporary(name);
+        }
+
+        var declaration = _program.Names.Of(name);
+        return _scope.Read(declaration) ?? _locals[declaration];
+    }
+
+    public LoweredValue VisitInteger(IntegerExpression literal) => _builder.Word(_builder.Constant(_program.Known.Literals.Of(literal)));
+
+    public LoweredValue VisitString(StringExpression literal) => Temporary(literal);
+
+    public LoweredValue VisitList(ListExpression list) => Temporary(list);
+
+    public LoweredValue VisitRecord(RecordExpression record) => Temporary(record);
+
+    public LoweredValue VisitComprehension(ComprehensionExpression comprehension) => Temporary(comprehension);
+
+    public LoweredValue VisitTrue(TrueExpression truth) => _builder.Word(_builder.Constant(Int128.One));
+
+    public LoweredValue VisitParen(ParenExpression paren) => paren.Inner.Accept(this);
+
+    public LoweredValue VisitCoercion(CoercionExpression coerce) => Converted(coerce.Value, _program.Types.Of(coerce));
+
+    /// <summary>A path read as a value names a variant, as in `Color::Red`; the checker lets through no other.</summary>
+    public LoweredValue VisitPath(PathExpression path) => Temporary(path);
+
+    public LoweredValue VisitCall(CallExpression invocation) => Call(invocation, null);
+
+    /// <summary>An `if` whose value is used: each branch writes its value into one slot, which the `if` answers.</summary>
+    public LoweredValue VisitIf(IfExpression conditional)
+    {
+        var type = _program.Types.Of(conditional);
+        var result = IrPlace.Of(_builder.NewSlot(type, null));
+        Branch(conditional.Choice, block =>
+        {
+            LowerStatements(block.Statements);
+            WriteInto(result, type, block.Tail!);
+        });
+        return new LoweredValue(result, type);
+    }
+
+    /// <summary>A field read is its record's place plus the field's offset.</summary>
+    public LoweredValue VisitField(FieldExpression field)
+    {
+        var record = Lower(field.Target);
+        var layout = ((RecordLayout)_layouts.Of(record.Stored)).Field(field.Name.Text);
+        return new LoweredValue(record.Place.Plus(layout.Offset), layout.Type);
+    }
+
+    public LoweredValue VisitIndex(IndexExpression index) =>
+        Element(index, (at, length) => new IrCheckRead(at, length.Place, length.Kind));
+
+    /// <summary>The operands lower left before right, then the leaf the checker resolved lowers over their words.</summary>
+    public LoweredValue VisitBinary(BinaryExpression binary)
+    {
+        var left = _words.AsWord(Lower(binary.Left));
+        var right = _words.AsWord(Lower(binary.Right));
+        return _builder.Word(LeafLowering.Lower(_builder, binary, _program.Operators.Of(binary), left, right));
+    }
+
+    private LoweredValue Lower(Expression expression) => expression.Accept(this);
+
+    /// <summary><paramref name="expression"/> lowered and converted to <paramref name="type"/>.</summary>
+    private LoweredValue Converted(Expression expression, CkType type) =>
+        _words.Convert(expression, Lower(expression), _program.Types.Of(expression), type);
+
+    /// <summary>
+    /// `xs[i]` is its list's place plus the items offset plus i times the stride, once <paramref name="check"/> has
+    /// made i lawful: a read checks that i lies below the live length, and a write may append at it.
+    /// </summary>
+    private LoweredValue Element(IndexExpression index, Func<IrSlot, ListLength, IrInstruction> check)
+    {
+        var list = Lower(index.Target);
+        var layout = (BoundedLayout)_layouts.Of(list.Stored);
+        var at = _words.AsWord(Lower(index.Index));
+        _builder.Emit(check(at, ListLength.Of(list.Place, layout)));
+        return new LoweredValue(ListLength.ElementAt(list.Place, layout, at), ((ListType)list.Stored).Element);
+    }
+
+    /// <summary>A literal or a variant read as a value is written into a temporary of the type its slot gave it.</summary>
+    private LoweredValue Temporary(Expression literal)
+    {
+        var type = _program.Types.Of(literal);
+        var slot = _builder.NewSlot(type, null);
+        WriteInto(IrPlace.Of(slot), type, literal);
+        return new LoweredValue(IrPlace.Of(slot), type);
+    }
+
+    /// <summary>
+    /// Writes a value straight into its destination. A record literal writes each field at its offset, a variant its
+    /// tag and then its fields at the offset of the variant, a list literal its length and then each element; a string
+    /// literal is a list literal whose elements are its bytes. A call that returns a record or a list writes into the
+    /// destination itself. Any other expression is lowered, converted to the destination's type, and stored.
+    /// </summary>
+    private void WriteInto(IrPlace target, CkType type, Expression value)
+    {
+        var literal = ExpectedLiterals.Unwrap(value);
+        if (_program.Variants.Has(literal))
+        {
+            WriteVariant(target, (DataType)type, literal);
+        }
+        else if (literal is RecordExpression record)
+        {
+            WriteRecord(target, (RecordType)type, record);
+        }
+        else if (literal is ListExpression or StringExpression)
+        {
+            WriteList(target, (ListType)type, literal);
+        }
+        else if (literal is ComprehensionExpression comprehension)
+        {
+            Comprehend(target, (ListType)type, comprehension);
+        }
+        else if (!type.IsScalar && literal is CallExpression call)
+        {
+            Call(call, new LoweredValue(target, type));
+        }
+        else
+        {
+            _words.Store(target, type, Converted(value, type));
+        }
+    }
+
+    /// <summary>The tag of the variant <paramref name="variant"/> builds, then its fields when it writes any.</summary>
+    private void WriteVariant(IrPlace target, DataType type, Expression variant)
+    {
+        var layout = (DataLayout)_layouts.Of(type);
+        var record = _program.Variants.Of(variant).Type;
+        var tag = new IrScalar(layout.TagWidth, Signed: false);
+        _builder.Emit(new IrStoreConst(target.Plus(DataLayout.TagOffset), layout.Tag(record), tag));
+        if (variant is RecordExpression literal)
+        {
+            WriteRecord(target.Plus(layout.PayloadOffset), record, literal);
+        }
+    }
+
+    private void WriteRecord(IrPlace target, RecordType type, RecordExpression record)
+    {
+        var layout = (RecordLayout)_layouts.Of(type);
+        foreach (var init in record.Fields)
+        {
+            var field = layout.Field(init.Name.Text);
+            WriteInto(target.Plus(field.Offset), field.Type, init.Value);
+        }
+    }
+
+    /// <summary>The length, then each element at its offset. A string literal's elements are its bytes.</summary>
+    private void WriteList(IrPlace target, ListType type, Expression literal)
+    {
+        var layout = (BoundedLayout)_layouts.Of(type);
+        if (literal is ListExpression list)
+        {
+            WriteLength(target, layout, list.Elements.Count);
+            foreach (var (element, index) in list.Elements.Select((element, index) => (element, index)))
+            {
+                WriteInto(target.Plus(layout.ElementOffset(index)), type.Element, element.Value);
+            }
+
+            return;
+        }
+
+        var bytes = _program.Strings.Of((StringExpression)literal);
+        var kind = _words.Scalar(type.Element);
+        WriteLength(target, layout, bytes.Length);
+        foreach (var (value, index) in bytes.Select((value, index) => (value, index)))
+        {
+            _builder.Emit(new IrStoreConst(target.Plus(layout.ElementOffset(index)), value, kind));
+        }
+    }
+
+    private void WriteLength(IrPlace target, BoundedLayout layout, int count)
+    {
+        var length = ListLength.Of(target, layout);
+        _builder.Emit(new IrStoreConst(length.Place, count, length.Kind));
+    }
+
+    /// <summary>
+    /// Grows the live length of the list of <paramref name="type"/> at <paramref name="list"/> by one, raising when it
+    /// is full, and answers where the new element lies.
+    /// </summary>
+    private IrPlace Grow(IrPlace list, ListType type)
+    {
+        var layout = (BoundedLayout)_layouts.Of(type);
+        var length = ListLength.Of(list, layout);
+        var at = _builder.NewWord();
+        _builder.Emit(new IrLoad(at, length.Place, length.Kind));
+        _builder.Emit(new IrReserveWrite(at, length.Place, length.Kind, length.Capacity));
+        return ListLength.ElementAt(list, layout, at);
+    }
+
+    /// <summary>A block whose value is unused, a loop body or a branch: its statements, then the `if` that may end it.</summary>
+    private void Valueless(Block block)
+    {
+        LowerStatements(block.Statements);
+        if (block.Tail is IfExpression conditional)
+        {
+            Valueless(conditional);
+        }
+    }
+
+    private void Valueless(IfExpression conditional) => Branch(conditional.Choice, Valueless);
+
+    /// <summary>
+    /// Runs the branch of <paramref name="choice"/> its condition takes, handing it to <paramref name="each"/>: an
+    /// `if`, or a comprehension's filter. The condition lowers into a word, an <see cref="IrBranch"/> goes to one block
+    /// per branch, and each branch jumps to the join. A condition the compiler knows takes its branch at compile time,
+    /// and the other branch lowers to nothing.
+    /// </summary>
+    private void Branch(Choice choice, Action<Block> each)
+    {
+        if (_program.Known.Picks(choice, out var taken))
+        {
+            if (taken is not null)
+            {
+                Take(taken, each);
+            }
+
+            return;
+        }
+
+        var start = _builder.NewLabel(ThenLabel);
+        var join = _builder.NewLabel(JoinLabel);
+        var other = choice.Otherwise is null ? join : _builder.NewLabel(ElseLabel);
+        _builder.Seal(new IrBranch(_words.AsWord(Lower(choice.Condition)), start, other));
+        Arm(start, choice.Then, join, each);
+        if (choice.Otherwise is { } otherwise)
+        {
+            Arm(other, otherwise, join, each);
+        }
+
+        _builder.Start(join);
+    }
+
+    private void Arm(IrLabel label, Block branch, IrLabel join, Action<Block> each)
+    {
+        _builder.Start(label);
+        Take(branch, each);
+        _builder.Seal(new IrJump(join));
+    }
+
+    /// <summary>A branch. The next `if` of a chain writes the value slot of the first, so a chain costs one slot.</summary>
+    private void Take(Block branch, Action<Block> each)
+    {
+        if (branch is { Statements.Count: 0, Tail: IfExpression chained })
+        {
+            Branch(chained.Choice, each);
+        }
+        else
+        {
+            each(branch);
+        }
+    }
+
+    /// <summary>
+    /// Writes <paramref name="comprehension"/> into <paramref name="target"/>, a list of <paramref name="type"/>: its
+    /// length is zero, and each iteration its filter keeps runs the body's statements and appends its value. The
+    /// capacity holds every iteration, as the checker made sure.
+    /// </summary>
+    private void Comprehend(IrPlace target, ListType type, ComprehensionExpression comprehension)
+    {
+        WriteLength(target, (BoundedLayout)_layouts.Of(type), 0);
+        Over(comprehension.Clause, () => Branch(comprehension.Choice, body =>
+        {
+            LowerStatements(body.Statements);
+            WriteInto(Grow(target, type), type.Element, body.Tail!);
+        }));
+    }
+
+    /// <summary>
+    /// The loop of a `for` clause: its variables, how it goes on, and the element of each iteration. Each iteration
+    /// first copies its element, and the counter as its index, into the loop's variables.
+    /// </summary>
+    private void Over(ForClause clause, Action body)
+    {
+        var (goesOn, element) = _program.Types.Of(clause.Iterable) is ListType list
+            ? OverList(clause.Iterable, list)
+            : OverRange(_program.Bounds.Of(clause));
+        var value = Declare(clause.Value);
+        var index = clause.Index is { } variable ? Declare(variable) : null;
+        Loop(goesOn, null, counter =>
+        {
+            _words.Store(value.Place, value.Stored, element(counter));
+            if (index is not null)
+            {
+                _words.Store(index.Place, index.Stored, _builder.Word(counter));
+            }
+        }, body);
+    }
+
+    /// <summary>Over a known <paramref name="count"/>: the loop goes on below it, and the element is the counter.</summary>
+    private (Func<IrSlot, IrSlot> GoesOn, Func<IrSlot, LoweredValue> Element) OverRange(Int128 count) =>
+        (counter => Below(counter, () => _builder.Constant(count)), _builder.Word);
+
+    /// <summary>Over a list: the loop goes on below the live length, and the element lies at the counter.</summary>
+    private (Func<IrSlot, IrSlot> GoesOn, Func<IrSlot, LoweredValue> Element) OverList(Expression iterable, ListType list)
+    {
+        var source = Lower(iterable).Place;
+        var layout = (BoundedLayout)_layouts.Of(list);
+        var length = ListLength.Of(source, layout);
+        return (counter => Below(counter, () =>
+        {
+            var live = _builder.NewWord();
+            _builder.Emit(new IrLoad(live, length.Place, length.Kind));
+            return live;
+        }), counter => new LoweredValue(ListLength.ElementAt(source, layout, counter), list.Element));
+    }
+
+    /// <summary>A loop variable takes a slot named in the instance the call scope stands in, and joins the locals.</summary>
+    private LoweredValue Declare(LoopVariable variable)
+    {
+        var type = _program.Stored.Of(variable);
+        return _locals[variable] = new LoweredValue(IrPlace.Of(_builder.NewSlot(type, $"{_scope.Prefix}{variable.Name.Text}")), type);
+    }
+
+    /// <summary>
+    /// Every loop has one shape: <paramref name="goesOn"/> tests the counter at the head, a <paramref name="bound"/>
+    /// guards the iteration past it, <paramref name="enter"/> starts an iteration before the counter counts it, and
+    /// <paramref name="body"/> runs it.
+    /// </summary>
+    private void Loop(Func<IrSlot, IrSlot> goesOn, Int128? bound, Action<IrSlot> enter, Action body)
+    {
+        var head = _builder.NewLabel(LoopHead);
+        var start = _builder.NewLabel(LoopBody);
+        var exit = _builder.NewLabel(LoopExit);
+        var guard = bound is null ? start : _builder.NewLabel(LoopGuard);
+
+        var counter = _builder.Constant(0);
+        _builder.Seal(new IrJump(head));
+
+        _builder.Start(head);
+        _builder.Seal(new IrBranch(goesOn(counter), guard, exit));
+        if (bound is { } most)
+        {
+            var exceeded = _builder.NewLabel(LoopExceeded);
+            _builder.Start(guard);
+            _builder.Seal(new IrBranch(Below(counter, () => _builder.Constant(most)), start, exceeded));
+            _builder.Start(exceeded);
+            _builder.Seal(new IrRaise(IrRaiseKind.IterationBoundExceeded));
+        }
+
+        _builder.Start(start);
+        enter(counter);
+        _builder.Emit(new IrLeaf(FloorLeaves.Add, _builder.WordType, counter, counter, _builder.Constant(1)));
+        body();
+        _builder.Seal(new IrJump(head));
+
+        _builder.Start(exit);
+    }
+
+    /// <summary>A word that holds whether <paramref name="counter"/> lies below the word <paramref name="limit"/> makes.</summary>
+    private IrSlot Below(IrSlot counter, Func<IrSlot> limit)
+    {
+        var holds = _builder.NewWord();
+        _builder.Emit(new IrLeaf(FloorLeaves.SignedLess, _builder.WordType, holds, counter, limit()));
+        return holds;
+    }
 
     /// <summary>
     /// A scalar result travels in a register as a word. A record or list result is written into the destination
@@ -120,7 +496,7 @@ public sealed class FunctionLowering : IStatementVisitor
         }
 
         LowerStatements(fn.Body!.Statements);
-        _builder.Seal(new IrReturn(_words.AsWord(_expressions.Lower(fn.Body.Tail!))));
+        _builder.Seal(new IrReturn(_words.AsWord(Lower(fn.Body.Tail!))));
     }
 
     /// <summary>
@@ -141,7 +517,7 @@ public sealed class FunctionLowering : IStatementVisitor
         LowerStatements(fn.Body.Statements);
         if (local is null)
         {
-            _literals.WriteInto(result.Place, result.Stored, tail);
+            WriteInto(result.Place, result.Stored, tail);
         }
 
         return result;
@@ -167,7 +543,7 @@ public sealed class FunctionLowering : IStatementVisitor
 
         var result = Result(callee, destination);
         var arguments = callee.Signature.Parameters.Parameters.Zip(_program.Arguments(call),
-            (parameter, argument) => _expressions.Converted(argument, _program.Stored.Of(parameter)));
+            (parameter, argument) => Converted(argument, _program.Stored.Of(parameter)));
         var binding = new CallBinding([.. arguments], result);
         return decision.Kind == CallKind.Wrap ? Wrap(call, callee, binding) : Inline(callee, binding);
     }
@@ -183,17 +559,17 @@ public sealed class FunctionLowering : IStatementVisitor
             .Zip(_program.Arguments(call), (parameter, argument) => KeyValuePair.Create<Node, Func<LoweredValue>>(parameter,
                 slots.Contains(parameter)
                     ? Slot(prefix, parameter, argument)
-                    : _scope.Later(() => _expressions.Converted(argument, _program.Stored.Of(parameter)))))
+                    : _scope.Later(() => Converted(argument, _program.Stored.Of(parameter)))))
             .ToList();
         var returns = _program.Results.Of(callee);
         return _scope.Within(prefix, reads, () => returns.IsScalar
-            ? _expressions.Converted(callee.Body!.Tail!, returns)
+            ? Converted(callee.Body!.Tail!, returns)
             : LowerInto(callee, Result(callee, destination)));
     }
 
     private Func<LoweredValue> Slot(string prefix, Parameter parameter, Expression argument)
     {
-        var value = _expressions.Converted(argument, _program.Stored.Of(parameter));
+        var value = Converted(argument, _program.Stored.Of(parameter));
         var bound = Parameter(prefix, parameter, value);
         WriteScalars([bound], [value]);
         return () => bound;
@@ -260,13 +636,6 @@ public sealed class FunctionLowering : IStatementVisitor
         {
             _words.Store(parameter.Place, parameter.Stored, argument);
         }
-    }
-
-    /// <summary>A name reads the argument of a substituted leaf's parameter, or else the value of its `let` or parameter.</summary>
-    private LoweredValue Name(NameExpression name)
-    {
-        var declaration = _program.Names.Of(name);
-        return _scope.Read(declaration) ?? _locals[declaration];
     }
 
     private void LowerStatements(IEnumerable<Statement> statements)
