@@ -157,17 +157,12 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     public void VisitRecord(RecordDecl record) =>
         Resolved(_program.Records.Named(record.Name.Text)?.Declaration == record, record.Name, nameof(RecordDeclarations));
 
-    /// <summary>A generic data type is made per instantiation, so the resolver holds its declaration instead.</summary>
-    public void VisitData(DataDecl data)
-    {
-        var name = data.Name.Text;
-        var held = data.Generics is null ? _program.Records.NamedData(name)?.Declaration : _resolver.Generic(name);
-        Resolved(held == data, data.Name, nameof(RecordDeclarations));
-    }
+    public void VisitData(DataDecl data) =>
+        Resolved(_records.DataNamed(data.Name.Text) == data, data.Name, nameof(RecordDeclarations));
 
-    public void VisitEffect(EffectDecl effect) => Resolved(_effects.Declares(effect), effect.Name, nameof(Effects));
+    public void VisitEffect(EffectDecl effect) => Resolved(_effects.Holds(effect), effect.Name, nameof(Effects));
 
-    public void VisitTrait(TraitDecl trait) => Resolved(_roster.Declares(trait), trait.Name, nameof(TraitRoster));
+    public void VisitTrait(TraitDecl trait) => Resolved(_roster.Holds(trait), trait.Name, nameof(TraitRoster));
 
     /// <summary>A kind <see cref="ProgramItems"/> refuses in a program, so reaching the checker is a compiler bug.</summary>
     private static void Unreachable(Item item) => throw new InvalidOperationException(

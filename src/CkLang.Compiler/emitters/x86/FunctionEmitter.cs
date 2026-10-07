@@ -9,7 +9,7 @@ namespace CkLang.Compiler.Emitters.X86;
 /// </summary>
 public sealed class FunctionEmitter
 {
-    private readonly AsmWriter _writer;
+    private readonly EmitTarget _target;
     private readonly IrFunction _function;
     private readonly FunctionLabels _labels;
     private readonly InstructionEmitter _instructions;
@@ -17,19 +17,18 @@ public sealed class FunctionEmitter
 
     public FunctionEmitter(AsmWriter writer, IrFunction function, IReadOnlyDictionary<string, PlacedRegion> regions)
     {
-        _writer = writer;
         _function = function;
         _labels = new FunctionLabels(function.Symbol);
-        var target = new EmitTarget(writer, regions);
-        _instructions = new InstructionEmitter(target, _labels.Fresh);
-        _terminators = new TerminatorEmitter(target, _labels.Of);
+        _target = new EmitTarget(writer, regions);
+        _instructions = new InstructionEmitter(_target, _labels.Fresh);
+        _terminators = new TerminatorEmitter(_target, _labels.Of);
     }
 
-    public void Emit() => _writer.Function(_function.Symbol, () =>
+    public void Emit() => _target.Writer.Function(_function.Symbol, () =>
     {
         foreach (var block in _function.Blocks)
         {
-            _writer.Label(_labels.Of(block.Label));
+            _target.Writer.Label(_labels.Of(block.Label));
             foreach (var instruction in block.Instructions)
             {
                 instruction.Accept(_instructions);

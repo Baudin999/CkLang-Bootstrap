@@ -68,7 +68,7 @@ public sealed class TraitRoster
     public bool Declares(string trait) => _traits.ContainsKey(trait);
 
     /// <summary>Whether <paramref name="trait"/> is the declaration this roster holds under its name.</summary>
-    public bool Declares(TraitDecl trait) => _traits.GetValueOrDefault(trait.Name.Text) == trait;
+    public bool Holds(TraitDecl trait) => _traits.GetValueOrDefault(trait.Name.Text) == trait;
 
     /// <summary>Whether a program unit declares <paramref name="impl"/>, so the checker read its methods' bodies.</summary>
     public bool InProgram(ImplDecl impl) => _program.Contains(impl);

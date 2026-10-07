@@ -44,7 +44,10 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
     /// <summary>Whether <paramref name="call"/> builds a variant by its path, as `Option&lt;Int&gt;::Some(5)` does.</summary>
     public bool Builds(CallExpression call) =>
         call.Callee is PathExpression { Segments: [var owner, _] }
-        && (state.Program.Records.NamedData(owner.Name.Text) is not null || Generic(owner) is not null);
+        && DataNamed(owner.Name.Text) is not null;
+
+    /// <summary>The data type declared under <paramref name="name"/>, or null; the resolver holds a generic one.</summary>
+    public DataDecl? DataNamed(string name) => state.Program.Records.NamedData(name)?.Declaration ?? resolver.Generic(name);
 
     /// <summary>
     /// The values that give the type arguments of a generic data type its path names without them, one per type
