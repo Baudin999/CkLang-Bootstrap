@@ -8,3 +8,4 @@ FunctionLowering Bind(list) only binds while Bind(one) also writes, and Bind/Bou
 
 ## Edges
 - questions -> type-visitors-built
+- closed-by -> commit:1ac11f32

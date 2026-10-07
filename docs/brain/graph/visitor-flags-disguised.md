@@ -8,3 +8,4 @@ Aliased (5/6 unchanged) and Scalars (2 true/4 false) are flags in visitor form; 
 
 ## Edges
 - questions -> type-visitors-built
+- closed-by -> commit:1ac11f32

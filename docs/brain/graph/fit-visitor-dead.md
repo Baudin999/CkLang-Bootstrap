@@ -1,6 +1,6 @@
 # fit-visitor-dead
 
-KnownValues.Fitting: five unreachable methods; Fit's only caller passes IntegerType, so Fit should take IntegerType and the visitor goes
+Review finding did not hold: flow/CallFold.cs calls KnownValues.Fit with Bool types, so Fitting's VisitBool runs; Fitting stays
 
 - Kind: finding
 - Named-by: agent
@@ -8,3 +8,4 @@ KnownValues.Fitting: five unreachable methods; Fit's only caller passes IntegerT
 
 ## Edges
 - questions -> type-visitors-built
+- refuted-by -> commit:1ac11f32
