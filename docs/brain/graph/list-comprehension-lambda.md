@@ -9,6 +9,5 @@ List comprehension in lambda syntax: [for n in l => { n * 2 }]; the braces optio
 
 ## Edges
 - part-of -> order-control-data
-- refines -> no-append-in-loops
 - built -> commit:b830d073
 - refines -> no-append-to-iterated

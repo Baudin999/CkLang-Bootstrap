@@ -363,3 +363,5 @@ date	from	rel	to
 2026-10-07	project:list-comprehension-lambda	built	commit:b830d073
 2026-10-07	project:coherence-table	closes	record-shadows-stdlib
 2026-10-07	project:list-comprehension-lambda	refines	no-append-to-iterated
+2026-10-07	project:call-wrapping	refines	inline-not-copy
+2026-10-07	project:list-comprehension-lambda	refines	no-append-to-iterated

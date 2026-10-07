@@ -8,4 +8,3 @@ Imagine a compiler with data AST: every match needs every case, while we might b
 - Session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
 
 ## Edges
-- questions -> match-exhaustive
