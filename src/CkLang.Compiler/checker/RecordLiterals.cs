@@ -55,7 +55,7 @@ public sealed class RecordLiterals(CheckedProgram program, TypeResolver resolver
             {
                 throw new DiagnosticException(named.File, named.Span,
                     $"`{name.Text}` is both a variant of `{data.Type}` and a name bound here",
-                    $"Name the variant by its path, as in `{data.Type}::{name.Text}`, or rename the binding.",
+                    $"Name the variant by its path, as in `{Syntax.Path(data.Type.Name, name.Text)}`, or rename the binding.",
                     code: ErrorCodes.AmbiguousName);
             }
 

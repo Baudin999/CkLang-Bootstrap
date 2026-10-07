@@ -60,13 +60,11 @@ public sealed class TypeChecker : IStatementVisitor
         var items = files.SelectMany(file => file.Items).ToList();
         ProgramItems.Require(items);
         var effects = new Effects(files, configuration);
-        var declarations = items.OfType<RecordDecl>().ToList();
-        var unions = items.OfType<DataDecl>().ToList();
+        var declared = new RecordDeclarations([.. items.OfType<RecordDecl>()], [.. items.OfType<DataDecl>()]);
         var stdlibTypes = StdlibTypes.Of(stdlib);
-        var resolver = new TypeResolver(RecordDeclarations.Names(declarations, unions, stdlibTypes), stdlibTypes);
+        var resolver = new TypeResolver(declared.Names(stdlibTypes), stdlibTypes);
         var roster = TraitRoster.Of(stdlib, files, stdlibTypes, operators, resolver);
-        var records = new RecordSet([.. declarations.Select(declaration => RecordDeclarations.Resolve(declaration, resolver))],
-            [.. unions.Select(union => RecordDeclarations.Resolve(union, resolver))]);
+        var records = declared.Resolve(resolver);
         var integer = resolver.Required(IntName, types) as IntegerType
             ?? throw new DiagnosticException(types.File, types.Module.Name.Span, $"the stdlib's `{IntName}` is not an integer type",
                 $"Declare `{IntName}` as an alias of an integer leaf.", code: ErrorCodes.UnknownType);

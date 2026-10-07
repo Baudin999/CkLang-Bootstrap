@@ -63,6 +63,9 @@ public static class Syntax
     public const string Colon = ":";
     public const string PathSeparator = "::";
 
+    /// <summary>The path that names <paramref name="member"/> of <paramref name="owner"/>, as in `Shape::Circle`.</summary>
+    public static string Path(string owner, string member) => $"{owner}{PathSeparator}{member}";
+
     /// <summary>Opens a coercion, `value::&lt;T&gt;`: one glyph, so the lexer tells it from a path's `::` once.</summary>
     public const string CoercionOpen = "::<";
     public const string Dot = ".";

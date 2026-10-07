@@ -15,7 +15,7 @@ public static class LayoutRules
 
     private const int WidthGrowth = 2;
 
-    private const int BitsPerByte = 8;
+    public const int BitsPerByte = 8;
 
     /// <summary>The narrowest unsigned integer, in bytes, that holds every count up to <paramref name="most"/>.</summary>
     public static int CountWidth(int most)

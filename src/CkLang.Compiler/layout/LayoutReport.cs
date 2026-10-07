@@ -18,7 +18,6 @@ public sealed class LayoutReport(Layouts layouts)
     private const string PartSeparator = ", ";
     private const string LocalSeparator = ": ";
     private const string Unsigned = "u";
-    private const int BitsPerByte = 8;
     private const string Length = "len";
     private const string Bytes = "bytes";
     private const string Items = "items";
@@ -101,7 +100,7 @@ public sealed class LayoutReport(Layouts layouts)
     {
         var at = $"@{Number(data.PayloadOffset)}";
         var variants = data.Variants.Select(variant => $"{variant} {at} ({Number(layouts.Of(variant).Size)})");
-        var tag = $"{Tag} {Unsigned}{Number(data.TagWidth * BitsPerByte)} @{Number(DataLayout.TagOffset)}";
+        var tag = $"{Tag} {Count(data.TagWidth)} @{Number(DataLayout.TagOffset)}";
         return Padded(variants.Prepend(tag), data.TailPadding);
     }
 
@@ -128,7 +127,7 @@ public sealed class LayoutReport(Layouts layouts)
     private static IEnumerable<string> BoundedParts(string prefix, int offset, ListType type, BoundedLayout bounded,
         string itemsExtent, IEnumerable<string> itemsAfter)
     {
-        var length = $"{prefix}{Length} {Unsigned}{Number(bounded.LengthWidth * BitsPerByte)} @{Number(offset)}";
+        var length = $"{prefix}{Length} {Count(bounded.LengthWidth)} @{Number(offset)}";
         var at = $"@{Number(offset + bounded.ItemsOffset)}";
         if (type.IsText)
         {
@@ -138,6 +137,9 @@ public sealed class LayoutReport(Layouts layouts)
         var items = $"{prefix}{Items} {at}";
         return [length, itemsExtent.Length == 0 ? items : $"{items} {itemsExtent}", .. itemsAfter];
     }
+
+    /// <summary>The unsigned integer of <paramref name="width"/> bytes that holds a count, as in `u8`.</summary>
+    private static string Count(int width) => $"{Unsigned}{Number(width * LayoutRules.BitsPerByte)}";
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 }

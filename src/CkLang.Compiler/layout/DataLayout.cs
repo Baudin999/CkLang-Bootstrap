@@ -15,8 +15,8 @@ public sealed record DataLayout(int Size, int Alignment, int TagWidth, int Paylo
 
     public int Tag(RecordType variant)
     {
-        var tag = Variants.ToList().IndexOf(variant);
-        return tag >= 0
+        var tag = Variants.TakeWhile(known => known != variant).Count();
+        return tag < Variants.Count
             ? tag
             : throw new InvalidOperationException($"the checker let through `{variant}`, a variant of no data type");
     }

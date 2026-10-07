@@ -11,6 +11,14 @@ public sealed class RecordSet(IReadOnlyList<CheckedRecord> records, IReadOnlyLis
 
     public IReadOnlyList<CheckedData> Data { get; } = data;
 
+    /// <summary>
+    /// Every declared type: each data type followed by its variants, then the records. A variant is always met
+    /// after its data type.
+    /// </summary>
+    public IReadOnlyList<CkType> Types { get; } =
+        [.. data.SelectMany(union => union.Variants.Select(variant => (CkType)variant.Type).Prepend(union.Type)),
+            .. records.Select(record => record.Type)];
+
     public CheckedRecord? Named(string name) => records.FirstOrDefault(record => record.Type.Name == name);
 
     public CheckedData? NamedData(string name) => Data.FirstOrDefault(union => union.Type.Name == name);
