@@ -20,7 +20,12 @@ public sealed class Scopes
     public void Bind(Token name, Node declaration) => _stack.Peek()[name.Text] = declaration;
 
     /// <summary>The declaration a name refers to, or the error that it refers to none.</summary>
-    public Node Find(NameExpression name)
+    public Node Find(NameExpression name) =>
+        Bound(name) ?? throw new DiagnosticException(name.File, name.Span, $"`{name.Name.Text}` is not bound here",
+            "Bind it with `let` before this use.");
+
+    /// <summary>The declaration a name refers to, or null when it refers to none.</summary>
+    public Node? Bound(NameExpression name)
     {
         foreach (var scope in _stack)
         {
@@ -30,7 +35,6 @@ public sealed class Scopes
             }
         }
 
-        throw new DiagnosticException(name.File, name.Span, $"`{name.Name.Text}` is not bound here",
-            "Bind it with `let` before this use.");
+        return null;
     }
 }

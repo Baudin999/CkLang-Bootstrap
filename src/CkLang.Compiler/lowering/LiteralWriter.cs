@@ -20,23 +20,24 @@ public sealed class LiteralWriter(IrBuilder builder, Words words, Layouts layout
 {
     public void WriteInto(IrPlace target, CkType type, Expression value)
     {
-        if (program.Variants.Has(ExpectedLiterals.Unwrap(value)))
+        var literal = ExpectedLiterals.Unwrap(value);
+        if (program.Variants.Has(literal))
         {
-            WriteVariant(target, (DataType)type, ExpectedLiterals.Unwrap(value));
+            WriteVariant(target, (DataType)type, literal);
         }
-        else if (ExpectedLiterals.Unwrap(value) is RecordExpression record)
+        else if (literal is RecordExpression record)
         {
             WriteRecord(target, (RecordType)type, record);
         }
-        else if (ExpectedLiterals.Bounded(value) is { } literal)
+        else if (literal is ListExpression or StringExpression)
         {
             WriteList(target, (ListType)type, literal);
         }
-        else if (ExpectedLiterals.Unwrap(value) is ComprehensionExpression comprehension)
+        else if (literal is ComprehensionExpression comprehension)
         {
             comprehend(target, (ListType)type, comprehension);
         }
-        else if (!type.IsScalar && ExpectedLiterals.Unwrap(value) is CallExpression call)
+        else if (!type.IsScalar && literal is CallExpression call)
         {
             callInto(call, new LoweredValue(target, type));
         }

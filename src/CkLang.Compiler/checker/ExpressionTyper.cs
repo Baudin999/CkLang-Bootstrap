@@ -13,7 +13,6 @@ public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeR
     ExpectedTypes expected, RecordLiterals records, Paths paths, TraitCalls traits, Func<IfExpression, CkType> branches)
     : IExpressionVisitor<CkType>
 {
-    private const string UndeliveredHelp = "This compiler checks a path in a stdlib unit's operator and impl bodies alone so far.";
     private const string Argument = "argument";
 
     /// <summary>A name reads the local it refers to; a function is a value only when it is called.</summary>
@@ -87,8 +86,8 @@ public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeR
     }
 
     /// <summary>
-    /// A path whose last name is a type was meant as a coercion, as in `x::u8`. One that starts with a type names a
-    /// variant, as in `Color::Red`.
+    /// A path whose last name is a type was meant as a coercion, as in `x::u8`. Any other names a variant, as in
+    /// `Color::Red`.
     /// </summary>
     public CkType VisitPath(PathExpression path)
     {
@@ -100,9 +99,7 @@ public sealed class ExpressionTyper(CheckedProgram program, Scopes scopes, TypeR
                 "`a::b` is always a path, and `::<T>` always a coercion.");
         }
 
-        return resolver.Declares(path.Segments[0].Name.Text)
-            ? program.Types.Note(path, records.Check(path))
-            : throw new DiagnosticException(path.File, path.Span, $"`{text}` is a path, which is not delivered in programs yet", UndeliveredHelp);
+        return program.Types.Note(path, records.Check(path));
     }
 
     /// <summary>`Floor::iadd::&lt;i8&gt;(a, b)` converts a path; the type arguments belong on its last name.</summary>

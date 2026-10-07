@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_bare_variant_beside_a_local_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Color {
+  | Red
+  | Blue
+}
+
+// Nothing in CkLang shadows. Where a Color is expected, `Red` would name both the variant and the local, so it is
+// refused; `Color::Red` names the variant alone.
+fn main() -> Int {
+   let Red: Int = 3;
+   let c: Color = Red;
+   Red
+}
+
+# trap
+E0311: 12, 19
+
+# expected:
+typecheck: E0311

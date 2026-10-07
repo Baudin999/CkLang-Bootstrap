@@ -127,7 +127,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             return ParseRecord(segments);
         }
 
-        return segments is [{ Arguments: null } bare] ? new NameExpression(File, bare.Name) : new PathExpression(File, segments);
+        return PathSegment.Bare(segments) is { } bare ? new NameExpression(File, bare) : new PathExpression(File, segments);
     }
 
     /// <summary>

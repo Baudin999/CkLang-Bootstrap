@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "if_branch_answers_its_slot_type";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Color {
+  | Red
+  | Blue
+}
+
+// The first branch takes the Color its slot expects; the else branch answers an Int, which is no Color.
+fn main() -> Int {
+   let mut one: Int = 1;
+   let c: Color = if one > 0 { Red } else { 3 };
+   one
+}
+
+# trap
+E0702: 11, 45
+
+# expected:
+typecheck: E0702

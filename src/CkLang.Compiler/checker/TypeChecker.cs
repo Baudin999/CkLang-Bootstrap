@@ -39,12 +39,12 @@ public sealed class TypeChecker : IStatementVisitor
         _effects = effects;
         _modules = modules;
         RecordLiterals? records = null;
-        _expected = new ExpectedTypes(program, Type, Comprehend, (literal, data) => records!.Fits(literal, data));
-        records = new RecordLiterals(program, resolver, _expected);
+        _expected = new ExpectedTypes(program, Type, Comprehend, Conditional, (literal, data) => records!.Fits(literal, data));
+        records = new RecordLiterals(program, resolver, _scopes, _expected);
         _loops = new ForLoops(program, _scopes, Type);
         _appends = new AppendStatements(program, operators, _expected, Type);
         _typer = new ExpressionTyper(program, _scopes, resolver, new OperatorResolver(roster, operators, resolver), _expected,
-            records, new Paths(modules, effects), new TraitCalls(roster, Type), Conditional);
+            records, new Paths(modules, effects), new TraitCalls(roster, Type), conditional => Conditional(conditional, Type));
     }
 
     /// <summary>
@@ -205,9 +205,9 @@ public sealed class TypeChecker : IStatementVisitor
 
     /// <summary>
     /// An `if` whose value is used: it needs an `else`, and every branch answers a value of the type the first one
-    /// answers.
+    /// answers, each value typed by <paramref name="value"/>.
     /// </summary>
-    private CkType Conditional(IfExpression conditional)
+    private CkType Conditional(IfExpression conditional, Func<Expression, CkType> value)
     {
         var choice = conditional.Choice;
         RequireTruth(choice.Condition);
@@ -215,8 +215,8 @@ public sealed class TypeChecker : IStatementVisitor
             "this `if` has no `else`, so it has no value when its condition is false",
             "Write an `else` branch, or use the `if` where its value is unused.", code: ErrorCodes.IfWithoutElse);
         var dead = Dead(choice);
-        var type = Valued(choice.Then, choice.Then != dead, Type, BranchWithoutValue);
-        var other = Valued(otherwise, otherwise != dead, Type, BranchWithoutValue);
+        var type = Valued(choice.Then, choice.Then != dead, value, BranchWithoutValue);
+        var other = Valued(otherwise, otherwise != dead, value, BranchWithoutValue);
         var at = otherwise.Tail!;
         return other == type ? type : throw new DiagnosticException(at.File, at.Span,
             $"this branch answers {other}, but the first branch answers {type}",

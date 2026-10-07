@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "if_branch_takes_the_slot_type";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Color {
+  | Red
+  | Green
+  | Blue
+}
+
+data Shape {
+  | Circle { r: Int }
+  | Square { side: Int }
+}
+
+record Tile { color: Color, side: Int }
+
+// The type a slot expects reaches the value of each branch of an `if`, which takes it as it would in the slot itself:
+// a result, a `let`, a field, through parentheses and down an `else if`.
+fn paint(a: Int) -> Color = if a > 1 { Red } else { Blue }
+
+fn main() -> Int {
+   let mut one: Int = 1;
+   let c: Color = if one > 1 { Red } else if one > 0 { Green } else { Color::Blue };
+   let s: Shape = (if one > 0 { Circle { r: 3 } } else { Square { side: 4 } });
+   let t: Tile = Tile { color: if one > 0 { Green } else { paint(one) }, side: 8 };
+   let word: String<4> = if one > 0 { "hi" } else { "yo!" };
+   let xs: List<Int, 4> = if one > 0 { [30, 4] } else { [1] };
+   let sum: Int = xs[0] + xs[1];
+   let base: Int = sum + t.side;
+   base + ((word[0])::<Int> - 104)
+}
+
+# expected:
+check clean
+// "hi"[0] is 104, the list is [30, 4], and the tile's side is 8.
+runs: 42

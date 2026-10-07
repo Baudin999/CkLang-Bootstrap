@@ -33,6 +33,9 @@ public static class ErrorCodes
     /// <summary>tests/cktest/data_variant_declared_twice_refuses.cktest: a name declared twice in one table: a type, a variant of a data type, or a field.</summary>
     public const string Duplicate = "E0304";
 
+    /// <summary>tests/cktest/data_bare_variant_beside_a_local_refuses.cktest: a bare name that names both a variant its slot expects and a name bound in scope.</summary>
+    public const string AmbiguousName = "E0311";
+
     /// <summary>tests/cktest_parked/types/arity_mismatch.cktest: a call that passes another number of arguments than its callee declares.</summary>
     public const string Arity = "E0701";
 

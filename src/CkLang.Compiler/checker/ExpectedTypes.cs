@@ -7,26 +7,24 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// The two ways a value meets the type its place expects. <see cref="Expect"/> is exact: a field, an operand, a
 /// `with mut`. <see cref="Coerce"/> is a written target, `::` or an annotated `let`, which converts within a class. In
-/// both, a string or list literal takes its bound from the expected type, as long as its content fits, and a variant
-/// named bare takes the expected data type when <paramref name="variant"/> finds it there. The type of any
-/// other value comes from <paramref name="type"/>, the typer's answer, which its owner hands in. A comprehension fits
-/// like a list literal: <paramref name="comprehend"/> checks it, its body's value fitted to the element type, and
-/// answers the most elements it writes, which the capacity must hold.
+/// both, an expected literal, as <see cref="ExpectedLiterals"/> lists them, takes the expected type when it fits: a string
+/// or list literal takes its bound, as long as its content fits, and a variant named bare its data type when
+/// <paramref name="variant"/> finds it there. An `if` hands the expected type down to the value of each branch, which
+/// <paramref name="branches"/> checks; its type is the one they agree on. The type of any other value comes from
+/// <paramref name="type"/>, the typer's answer, which its owner hands in. A comprehension fits like a list literal:
+/// <paramref name="comprehend"/> checks it, its body's value fitted to the element type, and answers the most elements
+/// it writes, which the capacity must hold.
 /// </summary>
 public sealed class ExpectedTypes(CheckedProgram program, Func<Expression, CkType> type,
-    Func<ComprehensionExpression, Func<Expression, CkType>, Int128> comprehend, Func<Expression, DataType, bool> variant)
+    Func<ComprehensionExpression, Func<Expression, CkType>, Int128> comprehend,
+    Func<IfExpression, Func<Expression, CkType>, CkType> branches, Func<Expression, DataType, bool> variant)
 {
     private const string OpenBoundedConversion =
         "Converting a bounded value into another bound is not settled for inline storage; it is an open question.";
 
     public void Expect(Expression expression, CkType expected)
     {
-        if (FitsLiteral(expression, expected, written: false))
-        {
-            return;
-        }
-
-        var actual = type(expression);
+        var actual = Fitted(expression, expected, written: false) ?? type(expression);
         if (actual != expected)
         {
             throw new DiagnosticException(expression.File, expression.Span,
@@ -36,12 +34,7 @@ public sealed class ExpectedTypes(CheckedProgram program, Func<Expression, CkTyp
 
     public void Coerce(Expression expression, CkType target)
     {
-        if (FitsLiteral(expression, target, written: true))
-        {
-            return;
-        }
-
-        var actual = type(expression);
+        var actual = Fitted(expression, target, written: true) ?? type(expression);
         if (actual == target)
         {
             return;
@@ -71,49 +64,54 @@ public sealed class ExpectedTypes(CheckedProgram program, Func<Expression, CkTyp
         }
     }
 
-    /// <summary>A literal fitted to its expected type takes that type, and so do the parentheses around it.</summary>
-    private bool FitsLiteral(Expression expression, CkType expected, bool written)
+    /// <summary>
+    /// The type an expected literal takes from <paramref name="expected"/>, or the type an `if` answers once its
+    /// branches took it; the parentheses around either take it too. Null for any other value, which its own type types.
+    /// </summary>
+    private CkType? Fitted(Expression expression, CkType expected, bool written)
     {
         var literal = ExpectedLiterals.Unwrap(expression);
-        var fits = expected is ListType list ? Fits(literal, list, written) : expected is DataType data && variant(literal, data);
-        if (!fits)
+        var fitted = literal is IfExpression conditional
+            ? branches(conditional, value => Fitted(value, expected, written) ?? type(value))
+            : Fits(literal, expected, written) ? expected : null;
+        if (fitted is null)
         {
-            return false;
+            return null;
         }
 
         for (var at = expression; at is ParenExpression paren; at = paren.Inner)
         {
-            program.Types.Note(at, expected);
+            program.Types.Note(at, fitted);
         }
 
-        program.Types.Note(literal, expected);
-        return true;
+        return program.Types.Note(literal, fitted);
     }
 
     /// <summary>
-    /// Whether <paramref name="literal"/> takes its type from <paramref name="list"/>: a list literal, a comprehension,
-    /// or a string literal into a list of byte. A string literal is a list literal written in quotes: its bytes are the
-    /// elements of a list of byte.
+    /// Whether <paramref name="literal"/> takes its type from <paramref name="expected"/>: a list literal or a
+    /// comprehension into a list, a string literal into a list of byte, or a variant named bare into its data type. A
+    /// string literal is a list literal written in quotes: its bytes are the elements of a list of byte.
     /// </summary>
-    private bool Fits(Expression literal, ListType list, bool written)
+    private bool Fits(Expression literal, CkType expected, bool written)
     {
-        if (literal is ComprehensionExpression comprehension)
+        if (expected is DataType data)
         {
-            Comprehend(comprehension, list, written);
+            return variant(literal, data);
+        }
+
+        if (expected is ListType bound && literal is ComprehensionExpression comprehension)
+        {
+            Comprehend(comprehension, bound, written);
             return true;
         }
 
-        if (literal is StringExpression text)
+        if (expected is ListType { HoldsText: true } text && literal is StringExpression quoted)
         {
-            if (list.HoldsText)
-            {
-                Measure(literal, program.Strings.Note(text, StringLiterals.Bytes(text.Literal, text.File)).Length, list.Capacity);
-            }
-
-            return list.HoldsText;
+            Measure(literal, program.Strings.Note(quoted, StringLiterals.Bytes(quoted.Literal, quoted.File)).Length, text.Capacity);
+            return true;
         }
 
-        if (literal is not ListExpression elements)
+        if (expected is not ListType list || literal is not ListExpression elements)
         {
             return false;
         }
