@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "record_literal_missing_field_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+fn main() -> Int {
+   let p: Point = Point { x: 1 };
+   p.x
+}
+
+# expected:
+// A record literal writes every field.
+check this Point does not write its field `y`

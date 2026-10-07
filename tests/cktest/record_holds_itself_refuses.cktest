@@ -1,0 +1,16 @@
+# page: /project.ck
+mod Project
+
+const name: String = "record_holds_itself_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Node { value: Int, next: Node }
+
+fn main() -> Int = 0
+
+# expected:
+// A record is stored inline, so it cannot hold itself.
+check `Node` holds itself, so it has no finite size

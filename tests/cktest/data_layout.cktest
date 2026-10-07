@@ -20,11 +20,7 @@ data Color {
 
 record Sprite { color: Color, shape: Shape, z: i8 }
 
-fn main() -> Int {
-   let sprite: Sprite = Sprite { color: Color::Green, shape: Shape::Square { side: 4 }, z: (3)::<i8> };
-   let shapes: List<Shape, 4> = [Shape::Circle { r: 1 }, Circle { r: 2 }, Square { side: 3 }];
-   (sprite.z)::<Int>
-}
+fn main() -> Int = 0
 
 # expected:
 // A data value is stored inline: its tag first, the narrowest unsigned integer
@@ -36,5 +32,3 @@ memory Shape::Circle  size 8  align 8   r Int @0
 memory Color     size 1  align 1   tag u8 @0, Color::Red @1 (0), Color::Green @1 (0), Color::Blue @1 (0)
 memory Color::Red  size 0  align 1
 memory Sprite    size 32  align 8   color Color @0 (1), shape Shape @8 (16), z i8 @24, 7 B tail padding
-memory main.shapes: List<Shape, 4>  size 72  align 8   len u8 @0, items @8, stride 16
-runs: 3

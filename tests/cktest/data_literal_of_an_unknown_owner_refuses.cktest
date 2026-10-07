@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_literal_of_an_unknown_owner_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape {
+  | Circle { r: Int }
+}
+
+fn main() -> Int {
+   let s: Shape = Form::Circle { r: 1 };
+   0
+}
+
+# trap
+E0301: 8, 19
+
+# expected:
+check no data type named `Form` is declared

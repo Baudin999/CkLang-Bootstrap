@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_path_of_three_names_no_variant_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Color {
+  | Red
+}
+
+fn main() -> Int {
+   let c: Color = Paint::Color::Red;
+   0
+}
+
+# trap
+E0301: 8, 19
+
+# expected:
+// A variant is named by two names, its data type's and its own; a longer path
+// names no variant, whatever its first name.
+check `Paint::Color::Red` names no variant
