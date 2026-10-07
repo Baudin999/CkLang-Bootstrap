@@ -324,3 +324,15 @@ date	from	rel	to
 2026-10-06	project:e0715-second-diagnostic	built	commit:cbf3c7c2
 2026-10-06	project:places-same-slot-policy	built	commit:dce15b70
 2026-10-06	project:places-same-slot-policy	questions	append-is-not-concat
+2026-10-07	project:unproven-claim-refused	refines	integrity-check
+2026-10-07	project:unproven-claim-refused	refines	unknown-value-refuses-fit
+2026-10-07	project:unproven-claim-refused	closes	append-is-not-concat
+2026-10-07	project:conclusive-tests	part-of	integrity-check
+2026-10-07	project:conclusive-tests	questions	cktest-format
+2026-10-07	project:integrity-check-proven-first	refines	integrity-check
+2026-10-07	project:unproven-claim-refused	part-of	formal-proofs
+2026-10-07	project:integrity-check	part-of	formal-proofs
+2026-10-07	project:conclusive-tests-why	refines	conclusive-tests
+2026-10-07	project:one-claim-per-test	refines	conclusive-tests
+2026-10-07	project:proof-reference	part-of	conclusive-tests
+2026-10-07	project:proven-reference-refused	refines	proof-reference

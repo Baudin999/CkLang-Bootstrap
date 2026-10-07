@@ -9,3 +9,4 @@ Claims get backed three ways, proven first: the compiler runs small parts of the
 
 ## Edges
 - refines -> types-hard-values-soft
+- part-of -> formal-proofs
