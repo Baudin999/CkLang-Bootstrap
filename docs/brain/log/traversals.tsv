@@ -336,3 +336,12 @@ date	from	rel	to
 2026-10-07	project:one-claim-per-test	refines	conclusive-tests
 2026-10-07	project:proof-reference	part-of	conclusive-tests
 2026-10-07	project:proven-reference-refused	refines	proof-reference
+2026-10-07	project:unions-over-records	refines	data-is-union-of-records
+2026-10-07	project:variants-called-through-type	part-of	unions-over-records
+2026-10-07	project:match-arm-knows-union	part-of	unions-over-records
+2026-10-07	project:values-carry-type	part-of	match-arm-knows-union
+2026-10-07	project:runtime-tag-only	refines	values-carry-type
+2026-10-07	project:variant-construction	part-of	unions-over-records
+2026-10-07	project:bare-variant-in-typed-slot	refines	variants-called-through-type
+2026-10-07	project:union-syntax	part-of	unions-over-records
+2026-10-07	project:union-braces	supersedes	union-syntax
