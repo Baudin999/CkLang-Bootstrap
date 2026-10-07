@@ -157,7 +157,7 @@ public sealed class ExpectedTypes(CheckedProgram program, Func<Expression, CkTyp
         {
             throw new DiagnosticException(literal.File, literal.Span,
                 $"the value measures {measure} but its declared size bound is {bound}",
-                "Shorten the literal, or declare a larger bound.", code: ErrorCodes.OverMeasure);
+                $"Declare a bound of at least {measure}, or write fewer elements.", code: ErrorCodes.OverMeasure);
         }
     }
 }
