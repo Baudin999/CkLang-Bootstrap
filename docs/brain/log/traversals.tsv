@@ -674,3 +674,4 @@ date	from	rel	to
 2026-10-07	project:apply-restates-bound	refines	visitors-review-small-dups
 2026-10-07	project:stale-name-meanings	questions	name-table
 2026-10-07	project:shared-table-depth-names	questions	name-table
+2026-10-07	project:apply-restates-bound	closed-by	commit:fd3104cb
