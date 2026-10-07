@@ -10,3 +10,4 @@ An arm in a match is a function, just like the body of a lambda; these arms ARE 
 ## Edges
 - part-of -> match-arm-knows-union
 - refines -> list-comprehension-lambda
+- refines -> lambda-syntax
