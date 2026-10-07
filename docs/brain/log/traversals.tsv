@@ -751,3 +751,6 @@ date	from	rel	to
 2026-10-07	project:data-type-structural-identity	built	commit:5f3be5b7
 2026-10-07	project:generic-instance-keyed-on-printed-name	closed-by	commit:5f3be5b7
 2026-10-07	project:variant-printed-first-written	questions	data-type-structural-identity
+2026-10-07	project:variant-path-identity-precondition	questions	data-type-structural-identity
+2026-10-07	project:instance-check-twice	questions	data-type-structural-identity
+2026-10-07	project:nameddata-by-printed-name	questions	data-type-structural-identity
