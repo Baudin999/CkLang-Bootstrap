@@ -22,5 +22,8 @@ public sealed class Block(
 
     public Token? Close { get; } = close;
 
+    /// <summary>A block without braces or statements, whose value is <paramref name="tail"/>.</summary>
+    public static Block Braceless(Expression tail) => new(tail.File, null, [], tail, null);
+
     public override IEnumerable<object?> Parts() => [Open, .. Statements, Tail, Close];
 }

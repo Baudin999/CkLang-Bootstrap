@@ -97,7 +97,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         var condition = Parse();
         var then = ParseBlock();
         var elseWord = cursor.Current.Is(Else) ? cursor.Take() : null;
-        var otherwise = elseWord is null ? null : cursor.Current.Is(If) ? new Block(File, null, [], ParseIf(), null) : ParseBlock();
+        var otherwise = elseWord is null ? null : cursor.Current.Is(If) ? Block.Braceless(ParseIf()) : ParseBlock();
         return new IfExpression(File, ifWord, condition, then, elseWord, otherwise);
     }
 
@@ -194,7 +194,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         var ifWord = cursor.Current.Is(If) ? cursor.Take() : null;
         var filter = ifWord is null ? new TrueExpression(File) : Parse();
         var yields = cursor.Expect(Yields);
-        var body = cursor.Current.Is(OpenBrace) ? ParseBlock() : new Block(File, null, [], Parse(), null);
+        var body = cursor.Current.Is(OpenBrace) ? ParseBlock() : Block.Braceless(Parse());
         return new ComprehensionExpression(File, open, head, ifWord, filter, yields, body, cursor.Expect(CloseBracket));
     }
 
@@ -224,7 +224,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             }
             else if (cursor.Current.Is(If))
             {
-                tail = ParseIf(statements);
+                tail = ParseIfStatement(statements);
             }
             else
             {
@@ -248,7 +248,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     /// An `if` that opens a statement. Before the block's `}` it is the block's tail; anywhere else it is a statement,
     /// added to <paramref name="statements"/>, and no tail.
     /// </summary>
-    private IfExpression? ParseIf(List<Statement> statements)
+    private IfExpression? ParseIfStatement(List<Statement> statements)
     {
         var conditional = ParseIf();
         if (cursor.Current.Is(CloseBrace))
