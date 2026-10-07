@@ -63,9 +63,21 @@ public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators
 
     /// <summary>A known condition takes one branch, whose value is known when that branch is one known expression.</summary>
     public Int128? VisitIf(IfExpression conditional) =>
-        KnownBranches.Picks(this, conditional.Choice, out var taken) && taken is { Statements.Count: 0, Tail: { } value }
+        Picks(conditional.Choice, out var taken) && taken is { Statements.Count: 0, Tail: { } value }
             ? value.Accept(this)
             : null;
+
+    /// <summary>
+    /// The one dead-branch rule. Whether the condition of <paramref name="choice"/> is known, with the branch it takes,
+    /// null for none, in <paramref name="taken"/>. The other branch is dead: the checker counts no call site in it, flow
+    /// counts no read, and lowering emits nothing for it. An `if` and a comprehension's filter both choose by it.
+    /// </summary>
+    public bool Picks(Choice choice, out Block? taken)
+    {
+        var value = choice.Condition.Accept(this);
+        taken = value is null ? null : value != 0 ? choice.Then : choice.Otherwise;
+        return value is not null;
+    }
 
     public Int128? VisitRecord(RecordExpression record) => null;
 
