@@ -14,5 +14,5 @@ holds the old Rust compiler and still cuts pins for `~/Projects/CkLang`, whose
 ## Routine
 
 - A slice is one vertical, pinned by cktests; `scripts/test.sh` green, every other output byte-identical, net lines reported.
-- After each slice a fresh read-only reviewer asks "is anything implemented twice, and what can go?"; its findings are the next slice, before any new feature.
+- After each slice a fresh read-only reviewer asks "is anything implemented twice, what can go, and is the code well structured?"; its findings are the next slice, before any new feature.
 - A design question stops the worker and goes to the owner; no worker loosens a gate or `architecture.toml` to pass.
