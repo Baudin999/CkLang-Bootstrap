@@ -1,6 +1,6 @@
 # request-record
 
-record Request<T, U> { body: T, props: Props<U>, headers, etc }
+record Request<U> { props: U, headers, ... }; no body, the message is the first parameter, so a verb has receive's shape
 
 - Kind: idea
 - Named-by: user
