@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // The slot's type reaches every arm, as it reaches the branches of an `if`: each arm names a variant of Option<Int>
-// bare. `| n =>` binds the whole value, like a lambda's parameter.
+// bare. `| n: Int =>` binds the whole value, like a lambda's parameter.
 fn half(n: Int) -> Option<Int> =
    match n % 2 {
    | 0 => Some(n / 2)
@@ -19,7 +19,7 @@ fn main() -> Int {
    let a: Option<Int> = half(8);
    let b: Option<Int> = match 3 {
    | 1 => None
-   | n => Some(n * 2)
+   | n: Int => Some(n * 2)
    };
    let c: Int = match b {
    | Some(v) => v

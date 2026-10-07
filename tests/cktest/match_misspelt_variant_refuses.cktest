@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_misspelt_variant_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape {
+  | Circle { r: Int }
+  | Square { side: Int }
+}
+
+// A bare name in a pattern is always a variant, so a misspelt one is refused, not read as a binding of the whole
+// value, and the hint names the variant it most likely meant.
+fn area(s: Shape) -> Int =
+   match s {
+   | Circle { r } => r * r
+   | Sqaure => 1
+   }
+
+fn main() -> Int = area(Circle { r: 1 })
+
+# expected:
+check the data type `Shape` has no variant `Sqaure`; did you mean `Square`?
+
+# trap
+E0301: 13, 6

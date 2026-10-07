@@ -134,8 +134,8 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     }
 
     /// <summary>
-    /// `0`, `Some(v)`, `Some { a, b }`, a variant by its path, as `Shape::Circle { r }` or `Option&lt;Int&gt;::None`, or a
-    /// bare name, `None` or `n`, which the checker tells apart.
+    /// `0`, `Some(v)`, `Some { a, b }`, a variant by its path, as `Shape::Circle { r }` or `Option&lt;Int&gt;::None`, a
+    /// bare name, `None` or `_`, or a binding with its type, `n: Shape` or `sq: Square`.
     /// </summary>
     private MatchPattern ParsePattern()
     {
@@ -151,7 +151,9 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
                 ? types.ParseParameters(OpenBrace, CloseBrace, Expectations.FieldName, typed: false)
                 : null;
         return values is null && PathSegment.Bare(path) is { } name
-            ? new MatchPattern(File, null, null, null, new Parameter(File, name, null, null, null))
+            ? new MatchPattern(File, null, null, null, cursor.Current.Is(Colon)
+                ? new Parameter(File, name, cursor.Take(), types.ParseType(), null)
+                : new Parameter(File, name, null, null, null))
             : new MatchPattern(File, null, path, values, null);
     }
 

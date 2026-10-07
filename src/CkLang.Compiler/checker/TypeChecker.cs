@@ -779,6 +779,12 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
                 help, code: ErrorCodes.Mismatch);
         }
 
+        Declare(parameter, type);
+    }
+
+    /// <summary>Binds <paramref name="parameter"/> to <paramref name="type"/>, whose written type is already checked.</summary>
+    private void Declare(Parameter parameter, CkType type)
+    {
         _program.Stored.Note(parameter, type);
         _scopes.Bind(parameter.Name, parameter);
     }
@@ -910,7 +916,15 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
             _scopes.Push();
             foreach (var (parameter, type) in names)
             {
-                Bind(parameter, type, MatchSource, ArmTypeHelp);
+                // The pattern checked the type its own binding writes, which may name a variant rather than a type.
+                if (parameter == arm.Pattern.Bare)
+                {
+                    Declare(parameter, type);
+                }
+                else
+                {
+                    Bind(parameter, type, MatchSource, ArmTypeHelp);
+                }
             }
 
             body(arm.Body, !picked || arm == taken);
@@ -921,8 +935,8 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     /// <summary>
     /// Each name <paramref name="pattern"/> binds of <paramref name="subject"/>, with its type, read in order by
     /// <paramref name="patterns"/>: an integer, which fits the subject as a `let`'s value fits its type, binds none, a
-    /// variant, named bare or by a path through the subject's type, the values it names, and any other bare name the
-    /// whole value.
+    /// variant, named bare or by a path through the subject's type, the values it names, and a binding with its type
+    /// the whole value or the variant its type names.
     /// </summary>
     private IReadOnlyList<(Parameter Binding, CkType Type)> Pattern(MatchPattern pattern, CkType subject, MatchPatterns patterns)
     {
@@ -932,7 +946,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
             {
                 throw new DiagnosticException(literal.File, literal.Span,
                     $"an integer pattern matches a number, and this match is on {subject}",
-                    "Match its variants, or bind the whole value, as in `| n =>`.", code: ErrorCodes.Mismatch);
+                    $"Match its variants, or bind the whole value with its type, as in `| n: {subject} =>`.", code: ErrorCodes.Mismatch);
             }
 
             Coerce(literal, subject);
@@ -940,7 +954,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
             return [];
         }
 
-        return patterns.Variant(pattern) ?? patterns.Whole(pattern);
+        return patterns.Binds(pattern);
     }
 
     /// <summary>The tail of a block whose value is used; one without a tail is refused with <paramref name="missing"/>.</summary>

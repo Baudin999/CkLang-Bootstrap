@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_variant_binding_reads_its_record";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape {
+  | Circle { r: Int }
+  | Square { side: Int }
+}
+
+// `sq: Square` matches the variant Square and binds it as its record, whose fields it reads; it covers Square, so
+// the match needs no catch-all. `n: Shape` binds the whole value and covers what the arms before it left, and a
+// number match ends with `n: Int`.
+fn area(s: Shape) -> Int =
+   match s {
+   | Circle { r } => (r * r) * 3
+   | sq: Square => sq.side * sq.side
+   }
+
+fn radius(s: Shape) -> Int =
+   match s {
+   | Circle { r } => r
+   | n: Shape => area(n)
+   }
+
+fn bump(k: Int) -> Int =
+   match k {
+   | 0 => 1
+   | n: Int => n + 1
+   }
+
+fn main() -> Int = (area(Square { side: 4 }) + radius(Square { side: 2 })) + bump(radius(Circle { r: 6 }))
+
+# expected:
+check clean
+runs: 27

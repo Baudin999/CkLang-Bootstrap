@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_untyped_binding_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape {
+  | Circle { r: Int }
+  | Square { side: Int }
+}
+
+// A binding of the whole value writes its type, `| n: Shape =>`; written bare, `n` names a variant Shape lacks.
+fn area(s: Shape) -> Int =
+   match s {
+   | Circle { r } => r * r
+   | n => 0
+   }
+
+fn main() -> Int = area(Circle { r: 1 })
+
+# expected:
+check the data type `Shape` has no variant `n`
+
+# trap
+E0301: 12, 6

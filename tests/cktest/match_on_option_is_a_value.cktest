@@ -32,7 +32,7 @@ fn main() -> Int {
    let c: Shape = Rect { w: 2, h: 5 };
    let total: Int = match c {
    | Circle { r } => r
-   | n => area(n) + area(Circle { r: 1 })
+   | n: Shape => area(n) + area(Circle { r: 1 })
    };
    (unwrap(a) + unwrap(b)) + total
 }

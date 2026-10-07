@@ -502,25 +502,28 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
 
     /// <summary>
     /// An arm that runs: each name its pattern binds, bound like a lambda's parameter to its part of the subject, then
-    /// its body. A variant's value lies at its field in the payload; a bare binding is the whole subject; `_` binds
-    /// nothing.
+    /// its body. A variant's record is the payload, and each of its values lies at its field there; a binding with its
+    /// type is that record, or else the whole subject; `_` binds nothing.
     /// </summary>
     private void Enter(MatchArm arm, LoweredValue subject, Action<Block> each)
     {
         var pattern = arm.Pattern;
+        var matched = subject;
         if (_program.Variants.Has(pattern))
         {
-            var payload = subject.Place.Plus(((DataLayout)_layouts.Of(subject.Stored)).PayloadOffset);
-            var record = (RecordLayout)_layouts.Of(_program.Variants.Of(pattern).Type);
+            var variant = _program.Variants.Of(pattern).Type;
+            matched = new LoweredValue(subject.Place.Plus(((DataLayout)_layouts.Of(subject.Stored)).PayloadOffset), variant);
+            var record = (RecordLayout)_layouts.Of(variant);
             foreach (var value in pattern.Values?.Parameters ?? [])
             {
                 var field = pattern.Shorthand ? record.Fields[0] : record.Field(value.Name.Text);
-                Bind(value, new LoweredValue(payload.Plus(field.Offset), field.Type));
+                Bind(value, new LoweredValue(matched.Place.Plus(field.Offset), field.Type));
             }
         }
-        else if (pattern.Bare is { } bare)
+
+        if (pattern.Binding is { } binding)
         {
-            Bind(bare, subject);
+            Bind(binding, matched);
         }
 
         each(arm.Body);

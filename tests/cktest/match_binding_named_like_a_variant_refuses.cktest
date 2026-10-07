@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_binding_named_like_a_variant_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape {
+  | Circle { r: Int }
+  | Square { side: Int }
+}
+
+// Nothing in CkLang shadows: `Square: Square` would bind a name that is also a variant of Shape.
+fn area(s: Shape) -> Int =
+   match s {
+   | Circle { r } => r * r
+   | Square: Square => 1
+   }
+
+fn main() -> Int = area(Circle { r: 1 })
+
+# expected:
+check `Square` is both a variant of `Shape` and the name this arm binds
+
+# trap
+E0311: 12, 6
