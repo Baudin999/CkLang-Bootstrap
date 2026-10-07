@@ -620,11 +620,9 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         var bound = Enter(comprehension.Clause);
         var choice = comprehension.Choice;
         RequireTruth(choice.Condition);
-        Valued(choice.Then, Dead(choice) != choice.Then, element =>
-        {
-            FitElement(element, list.Element, written);
-            return list.Element;
-        }, BodyWithoutValue);
+        var was = Open(choice.Then, Dead(choice) != choice.Then);
+        FitElement(Tail(choice.Then, BodyWithoutValue), list.Element, written);
+        Close(was);
         _loops.Leave();
         return bound;
     }
@@ -642,12 +640,13 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
         }
     }
 
-    /// <summary>A block whose value is unused, a loop body or a branch, ends with no expression but an `if`.</summary>
-    private void Valueless(Block block, bool live = true) => Scoped(block, live, ValuelessTail);
-
-    /// <summary>The tail of a block whose value is unused, which answers it: none, or an `if` whose value is unused.</summary>
-    private Expression? ValuelessTail(Block block)
+    /// <summary>
+    /// A block whose value is unused, a loop body or a branch, ends with no expression but an `if` whose value is
+    /// unused.
+    /// </summary>
+    private void Valueless(Block block, bool live = true)
     {
+        var was = Open(block, live);
         if (block.Tail is IfExpression conditional)
         {
             Valueless(conditional);
@@ -659,7 +658,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
                 "Write the expression as a statement, or move it out of the block.");
         }
 
-        return block.Tail;
+        Close(was);
     }
 
     /// <summary>
@@ -674,8 +673,8 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
             "this `if` has no `else`, so it has no value when its condition is false",
             "Write an `else` branch, or use the `if` where its value is unused.", code: ErrorCodes.IfWithoutElse);
         var dead = Dead(choice);
-        var type = Valued(choice.Then, choice.Then != dead, value, BranchWithoutValue);
-        var other = Valued(otherwise, otherwise != dead, value, BranchWithoutValue);
+        var type = Valued(choice.Then, choice.Then != dead, value);
+        var other = Valued(otherwise, otherwise != dead, value);
         var at = otherwise.Tail!;
         return other == type ? type : throw new DiagnosticException(at.File, at.Span,
             $"this branch answers {other}, but the first branch answers {type}",
@@ -683,27 +682,39 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     }
 
     /// <summary>
-    /// The type a block whose value is used answers, a branch or a comprehension's body: its statements first, then
-    /// its tail, which <paramref name="tail"/> types. One without a tail is refused with <paramref name="missing"/>.
+    /// The type a branch of an `if` whose value is used answers: its statements first, then its tail, which
+    /// <paramref name="value"/> types.
     /// </summary>
-    private CkType Valued(Block block, bool live, Func<Expression, CkType> tail, string missing) =>
-        Scoped(block, live, scoped => tail(scoped.Tail ?? throw new DiagnosticException(scoped.File, scoped.Close!.Span,
-            missing, "End it with an expression, without a `;`.")));
+    private CkType Valued(Block block, bool live, Func<Expression, CkType> value)
+    {
+        var was = Open(block, live);
+        var type = value(Tail(block, BranchWithoutValue));
+        Close(was);
+        return type;
+    }
+
+    /// <summary>The tail of a block whose value is used; one without a tail is refused with <paramref name="missing"/>.</summary>
+    private static Expression Tail(Block block, string missing) => block.Tail ?? throw new DiagnosticException(block.File,
+        block.Close!.Span, missing, "End it with an expression, without a `;`.");
 
     /// <summary>
-    /// A block in a scope of its own: its statements, then what <paramref name="tail"/> answers of it. A call in a
-    /// block that is not <paramref name="live"/> is no call site.
+    /// Opens the scope of a block and checks its statements. A call in a block that is not <paramref name="live"/> is
+    /// no call site. Answers whether calls were live before, which <see cref="Close"/> restores.
     /// </summary>
-    private T Scoped<T>(Block block, bool live, Func<Block, T> tail)
+    private bool Open(Block block, bool live)
     {
         _scopes.Push();
         var was = _program.Calls.Live;
         _program.Calls.Live &= live;
         CheckStatements(block.Statements);
-        var answer = tail(block);
+        return was;
+    }
+
+    /// <summary>Closes the scope <see cref="Open"/> opened, and restores whether calls are live.</summary>
+    private void Close(bool was)
+    {
         _program.Calls.Live = was;
         _scopes.Pop();
-        return answer;
     }
 
     /// <summary>The branch of <paramref name="choice"/> that never runs, or null; a call in it is no call site.</summary>
