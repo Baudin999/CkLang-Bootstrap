@@ -811,3 +811,4 @@ date	from	rel	to
 2026-10-07	project:open-os-processes	part-of	bounded-actors
 2026-10-07	project:open-cktest-http	questions	actor-counter-spec
 2026-10-07	project:open-cktest-http	part-of	bounded-actors
+2026-10-07	project:cka-violations-are-ours	refines	cka-facts-migration
