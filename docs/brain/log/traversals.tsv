@@ -345,3 +345,17 @@ date	from	rel	to
 2026-10-07	project:bare-variant-in-typed-slot	refines	variants-called-through-type
 2026-10-07	project:union-syntax	part-of	unions-over-records
 2026-10-07	project:union-braces	supersedes	union-syntax
+2026-10-07	project:match-proven-complete	part-of	match-arm-knows-union
+2026-10-07	project:some-pattern-mirrors	part-of	match-arm-knows-union
+2026-10-07	project:raising-arm-fits	part-of	match-arm-knows-union
+2026-10-07	project:match-value-and-statement	part-of	match-arm-knows-union
+2026-10-07	project:arms-are-lambdas	part-of	match-arm-knows-union
+2026-10-07	project:match-proven-complete	part-of	formal-proofs
+2026-10-07	project:arms-are-lambdas	refines	list-comprehension-lambda
+2026-10-07	project:match-exhaustive	part-of	match-arm-knows-union
+2026-10-07	project:binding-pattern	refines	arms-are-lambdas
+2026-10-07	project:binding-pattern	closes	match-proven-complete
+2026-10-07	project:underscore-unused	part-of	binding-pattern
+2026-10-07	project:catch-all-on-data	questions	match-exhaustive
+2026-10-07	project:no-unreachable-arm	closes	catch-all-on-data
+2026-10-07	project:no-unreachable-arm	supersedes	match-exhaustive
