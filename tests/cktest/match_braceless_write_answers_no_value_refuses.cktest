@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_braceless_write_answers_no_value_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An arm without braces may be one write only where the match's value is unused; this match answers an Int.
+fn main() -> Int {
+   let mut n: Int = 0;
+   let t: Int = match n {
+   | 0 => n with mut 1
+   | _ => 2
+   };
+   t
+}
+
+# expected:
+check Main.ck:7:11: error: this arm ends without a value, and the `match` answers one

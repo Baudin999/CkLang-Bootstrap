@@ -866,7 +866,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     {
         var subject = match.Subject.Accept(this);
         var patterns = new MatchPatterns(match, subject, subject is DataType data ? _program.Records.Find(data) : null,
-            _program.Variants);
+            _program.Variants, _resolver);
         var binds = match.Arms.Select(arm => Pattern(arm.Pattern, subject, patterns)).ToList();
         patterns.Complete();
         var picked = _program.Picks(match, out var taken);
@@ -886,7 +886,8 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
     /// <summary>
     /// Each name <paramref name="pattern"/> binds of <paramref name="subject"/>, with its type, read in order by
     /// <paramref name="patterns"/>: an integer, which fits the subject as a `let`'s value fits its type, binds none, a
-    /// variant the values it names, and any other bare name the whole value.
+    /// variant, named bare or by a path through the subject's type, the values it names, and any other bare name the
+    /// whole value.
     /// </summary>
     private IReadOnlyList<(Parameter Binding, CkType Type)> Pattern(MatchPattern pattern, CkType subject, MatchPatterns patterns)
     {
@@ -909,7 +910,7 @@ public sealed class TypeChecker : IStatementVisitor, IExpressionVisitor<CkType>
 
     /// <summary>The tail of a block whose value is used; one without a tail is refused with <paramref name="missing"/>.</summary>
     private static Expression Tail(Block block, string missing) => block.Tail ?? throw new DiagnosticException(block.File,
-        block.Close!.Span, missing, "End it with an expression, without a `;`.");
+        block.Close?.Span ?? block.Span, missing, "End it with an expression, without a `;`.");
 
     /// <summary>
     /// Opens the scope of a block and checks its statements. A call in a block that is not <paramref name="live"/> is

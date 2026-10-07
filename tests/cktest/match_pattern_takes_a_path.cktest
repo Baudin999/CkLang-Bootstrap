@@ -1,0 +1,39 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_pattern_takes_a_path";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape {
+  | Circle { r: Int }
+  | Rect { w: Int, h: Int }
+}
+
+// A pattern names its variant by its path as construction does: through the subject's data type, with its type
+// arguments written or taken from the subject, as `Option::Some(5)` takes them from its value.
+fn area(s: Shape) -> Int =
+   match s {
+   | Shape::Circle { r } => (r * r) * 3
+   | Shape::Rect { w, h } => w * h
+   }
+
+fn unwrap(o: Option<Int>) -> Int =
+   match o {
+   | Option<Int>::Some(v) => v
+   | Option<Int>::None => 0
+   }
+
+fn twice(o: Option<Int>) -> Int =
+   match o {
+   | Option::Some(v) => v * 2
+   | None => 0
+   }
+
+fn main() -> Int = (area(Rect { w: 2, h: 5 }) + unwrap(Some(4))) + twice(Some(3))
+
+# expected:
+check clean
+runs: 20

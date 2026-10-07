@@ -6,7 +6,8 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// The patterns of one match's arms, read in order: what each names, what it binds, and what they cover together. A
 /// pattern reads a variant back the way a literal builds it: `None`, `Some(v)` for one written `Some&lt;T&gt;`, or
-/// `Some { a, b }`, which binds the fields it names. Any other bare name binds the whole value and covers every case.
+/// `Some { a, b }`, which binds the fields it names and may leave others out, since reading loses nothing. Each may name
+/// its variant by its path, as `Shape::Circle { r }`. Any other bare name binds the whole value and covers every case.
 /// <para>
 /// A match covers every case: it names every variant of its data type, or ends with a binding of the whole value,
 /// such as `| n =&gt;` or `| _ =&gt;`. A match on a number needs that binding, since proving its literals complete
@@ -14,7 +15,8 @@ namespace CkLang.Compiler.Checker;
 /// after a binding of the whole value, a variant or a number named twice, and a binding after every variant.
 /// </para>
 /// </summary>
-public sealed class MatchPatterns(MatchExpression match, CkType subject, CheckedData? data, NodeTable<Node, CheckedRecord> variants)
+public sealed class MatchPatterns(MatchExpression match, CkType subject, CheckedData? data, NodeTable<Node, CheckedRecord> variants,
+    TypeResolver resolver)
 {
     private const string Separator = ", ";
     private const string RemoveHelp = "Remove the arm; a match names each case once.";
@@ -25,14 +27,14 @@ public sealed class MatchPatterns(MatchExpression match, CkType subject, Checked
 
     /// <summary>
     /// The names <paramref name="pattern"/> binds in the variant it names, each with its field's type, or null when
-    /// it names none. A pattern with values names a variant, or is refused.
+    /// it names none. A pattern with values or a path names a variant, or is refused.
     /// </summary>
     public IReadOnlyList<(Parameter Binding, CkType Type)>? Variant(MatchPattern pattern)
     {
         var name = pattern.Name!;
         if (data?.Variant(name.Text) is not { } variant)
         {
-            return pattern.Values is null ? null : throw (data is null
+            return pattern.Bare is not null ? null : throw (data is null
                 ? new DiagnosticException(pattern.File, name.Span,
                     $"this match is on {subject}, which is no data type, so it has no variant `{name.Text}`",
                     "Match a data type's variants, or bind the whole value, as in `| n =>`.", code: ErrorCodes.NotData)
@@ -40,6 +42,7 @@ public sealed class MatchPatterns(MatchExpression match, CkType subject, Checked
                     "Name a variant the data type declares.", code: ErrorCodes.UnknownType));
         }
 
+        RequireThrough(pattern);
         Reach(pattern);
         if (!_variants.Add(name.Text))
         {
@@ -49,6 +52,29 @@ public sealed class MatchPatterns(MatchExpression match, CkType subject, Checked
         }
 
         return Binds(pattern, variants.Note(pattern, variant));
+    }
+
+    /// <summary>
+    /// Refuses a path that does not reach the variant <paramref name="pattern"/> names through the subject's data
+    /// type: `Shape::Circle` on a Shape, or `Option&lt;Int&gt;::Some` or `Option::Some` on an `Option&lt;Int&gt;`, which
+    /// takes the subject's type arguments as `Option::Some(5)` takes its value's. A variant named bare needs no path.
+    /// </summary>
+    private void RequireThrough(MatchPattern pattern)
+    {
+        if (pattern.Path is not { } path || path is [{ Arguments: null }])
+        {
+            return;
+        }
+
+        var through = path is [var owner, { Arguments: null }] && (owner.Arguments is null
+            ? owner.Name.Text == data!.Declaration.Name.Text
+            : resolver.Resolve(new TypeRef(owner.File, owner.Name, owner.Arguments)) == subject);
+        if (!through)
+        {
+            throw new DiagnosticException(pattern.File, path[0].Span,
+                $"this pattern names its variant through `{pattern.File.Slice(path[0].Span)}`, but the match is on `{subject}`",
+                $"Name a variant of `{subject}` by its path through that type, or bare.", code: ErrorCodes.Mismatch);
+        }
     }
 
     /// <summary>An integer, which no arm before it named.</summary>

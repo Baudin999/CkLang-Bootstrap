@@ -10,8 +10,8 @@ namespace CkLang.Compiler.Parser;
 /// hold, one recursive descent. Expressions read by precedence climbing over the operator table. Postfix tails,
 /// `.field`, `[index]`, `(arguments)` and the coercion `::&lt;T&gt;`, bind tighter than any infix operator. `a::b` is
 /// always a path. A `for` clause heads a `for` loop and a comprehension alike. A lambda, `n =&gt; n &gt; 2`, is a primary
-/// expression, except in a comprehension's head, which `=&gt;` ends. A match arm's body without braces ends at the
-/// `|` of the next arm.
+/// expression, except in a comprehension's head, which `=&gt;` ends. A match arm's body without braces, one expression
+/// or one write, ends at the `|` of the next arm.
 /// </summary>
 public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, OperatorTable operators)
 {
@@ -126,14 +126,17 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         var arms = new List<MatchArm>();
         do
         {
-            arms.Add(new MatchArm(File, cursor.Expect(Bar), ParsePattern(), cursor.Expect(Yields), Within(Bar, ParseBody)));
+            arms.Add(new MatchArm(File, cursor.Expect(Bar), ParsePattern(), cursor.Expect(Yields), Within(Bar, ParseArm)));
         }
         while (!cursor.Current.Is(CloseBrace));
 
         return new MatchExpression(File, matchWord, subject, open, arms, cursor.Expect(CloseBrace));
     }
 
-    /// <summary>`0`, `Some(v)`, `Some { a, b }`, or a bare name, `None` or `n`, which the checker tells apart.</summary>
+    /// <summary>
+    /// `0`, `Some(v)`, `Some { a, b }`, a variant by its path, as `Shape::Circle { r }` or `Option&lt;Int&gt;::None`, or a
+    /// bare name, `None` or `n`, which the checker tells apart.
+    /// </summary>
     private MatchPattern ParsePattern()
     {
         if (cursor.Current.Kind == TokenKind.Integer)
@@ -141,15 +144,30 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             return new MatchPattern(File, ParseInteger(), null, null, null);
         }
 
-        var name = cursor.ExpectName(Expectations.Pattern);
+        var path = ParseSegments(Expectations.Pattern);
         var values = cursor.Current.Is(OpenParen)
             ? types.ParseParameters(OpenParen, CloseParen, Expectations.BindingName, typed: false)
             : cursor.Current.Is(OpenBrace)
                 ? types.ParseParameters(OpenBrace, CloseBrace, Expectations.FieldName, typed: false)
                 : null;
-        return values is null
+        return values is null && PathSegment.Bare(path) is { } name
             ? new MatchPattern(File, null, null, null, new Parameter(File, name, null, null, null))
-            : new MatchPattern(File, null, name, values, null);
+            : new MatchPattern(File, null, path, values, null);
+    }
+
+    /// <summary>
+    /// The body of a match arm: a block, or without braces one expression, or one write, as in
+    /// `| 0 =&gt; even with mut even ++ [n]`, which the next arm's `|` ends without a `;`.
+    /// </summary>
+    private Block ParseArm()
+    {
+        if (cursor.Current.Is(OpenBrace))
+        {
+            return ParseBlock();
+        }
+
+        var expression = Parse();
+        return cursor.Current.Is(With) ? Block.Braceless(ParseWrite(expression, closed: false)) : Block.Braceless(expression);
     }
 
     private Expression ParsePrimary() =>
@@ -199,18 +217,25 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     /// </summary>
     public Expression ParseNamed()
     {
-        List<PathSegment> segments = [new(File, null, cursor.ExpectName(Expectations.PathName), ParseSegmentArguments())];
-        while (cursor.Current.Is(PathSeparator))
-        {
-            segments.Add(new(File, cursor.Take(), cursor.ExpectName(Expectations.PathName), ParseSegmentArguments()));
-        }
-
+        var segments = ParseSegments(Expectations.PathName);
         if (StartsRecordLiteral())
         {
             return ParseRecord(segments);
         }
 
         return PathSegment.Bare(segments) is { } bare ? new NameExpression(File, bare) : new PathExpression(File, segments);
+    }
+
+    /// <summary>The names of a path, `a::b`, each with its type arguments; the first is read as <paramref name="first"/>.</summary>
+    private List<PathSegment> ParseSegments(string first)
+    {
+        List<PathSegment> segments = [new(File, null, cursor.ExpectName(first), ParseSegmentArguments())];
+        while (cursor.Current.Is(PathSeparator))
+        {
+            segments.Add(new(File, cursor.Take(), cursor.ExpectName(Expectations.PathName), ParseSegmentArguments()));
+        }
+
+        return segments;
     }
 
     /// <summary>
@@ -320,8 +345,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
                 var expression = Parse();
                 if (cursor.Current.Is(With))
                 {
-                    statements.Add(new WithMutStatement(File, expression, cursor.Take(), cursor.ExpectWord(Mut),
-                        Parse(), cursor.Expect(Semicolon)));
+                    statements.Add(ParseWrite(expression, closed: true));
                 }
                 else
                 {
@@ -350,6 +374,10 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         statements.Add(statement(branching));
         return null;
     }
+
+    /// <summary>`target with mut value`, ended by a `;` when it is <paramref name="closed"/>, as in a block.</summary>
+    private WithMutStatement ParseWrite(Expression target, bool closed) =>
+        new(File, target, cursor.Take(), cursor.ExpectWord(Mut), Parse(), closed ? cursor.Expect(Semicolon) : null);
 
     private LetStatement ParseLet()
     {
