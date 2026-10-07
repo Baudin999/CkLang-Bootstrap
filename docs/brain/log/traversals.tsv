@@ -730,3 +730,6 @@ date	from	rel	to
 2026-10-07	project:item-visits-throw	built	commit:9f0f35ec
 2026-10-07	project:program-items-forwarder	closed-by	commit:9f0f35ec
 2026-10-07	project:cka-lcom4-static-loop	questions	item-visitor
+2026-10-07	project:function-emitter-second-writer	questions	emit-target-owns-writer
+2026-10-07	project:data-declared-lookup-twice	questions	item-visits-throw
+2026-10-07	project:declares-overload-naming	questions	item-visits-throw
