@@ -675,3 +675,7 @@ date	from	rel	to
 2026-10-07	project:stale-name-meanings	questions	name-table
 2026-10-07	project:shared-table-depth-names	questions	name-table
 2026-10-07	project:apply-restates-bound	closed-by	commit:fd3104cb
+2026-10-07	project:type-facts-and-visitors	built	commit:a94f93f0
+2026-10-07	project:type-visitors-built	built	commit:a94f93f0
+2026-10-07	project:type-visitors-built	refines	checker-scattered-concepts
+2026-10-07	project:item-visitor-question	blocks	checker-scattered-concepts

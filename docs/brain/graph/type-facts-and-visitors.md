@@ -10,3 +10,4 @@ A fact lives on its own type, no flags on the base; per-kind work goes through I
 ## Edges
 - closes -> checker-scattered-concepts
 - refines -> no-unreachable-arm
+- built -> commit:a94f93f0
