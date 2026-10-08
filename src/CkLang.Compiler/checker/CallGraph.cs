@@ -61,8 +61,8 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
 
     /// <summary>Each function the body of <paramref name="caller"/> passes by its name, with the argument that names it.</summary>
     public IEnumerable<(Expression Argument, FnDecl Function)> Passed(FnDecl caller) =>
-        From(caller).SelectMany(site => site.Arguments).Where(argument => Named(argument) is FnDecl)
-            .Select(argument => (argument, (FnDecl)Named(argument)!));
+        From(caller).SelectMany(site => site.Arguments).Select(argument => (argument, Named(argument).Function))
+            .Where(passed => passed.Function is not null).Select(passed => (passed.argument, passed.Function!));
 
     /// <summary>
     /// Adds a site for each function a call to a parameter of type `Fn` reaches, after every body was read: each one
@@ -107,14 +107,14 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
     private List<FnDecl> Passes(Expression argument, Dictionary<Parameter, HashSet<FnDecl>> taken)
     {
         var named = Named(argument);
-        return named is FnDecl function ? [function]
-            : named is Parameter parameter && taken.TryGetValue(parameter, out var functions) ? [.. functions]
+        return named.Function is { } function ? [function]
+            : named.Parameter is { } parameter && taken.TryGetValue(parameter, out var functions) ? [.. functions]
             : [];
     }
 
-    /// <summary>The declaration <paramref name="argument"/> names, when it is a name, or null.</summary>
-    private Node? Named(Expression argument) =>
-        ExpectedLiterals.Unwrap(argument) is NameExpression name && names.Has(name) ? names.Of(name) : null;
+    /// <summary>What <paramref name="argument"/> names, inside any parentheses, by the declaration the checker noted.</summary>
+    private Binding Named(Expression argument) =>
+        Binding.Of(ExpectedLiterals.Unwrap(argument), name => names.Has(name) ? names.Of(name) : null);
 
     private void Add(CallSite site)
     {

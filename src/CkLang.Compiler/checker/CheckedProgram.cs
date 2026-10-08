@@ -59,5 +59,5 @@ public sealed record CheckedProgram(
     private CheckedRecord? Variant(Expression subject) =>
         Variants.Has(subject) ? Variants.Of(subject)
         : subject is ParenExpression paren ? Variant(paren.Inner)
-        : subject is NameExpression name && Names.Of(name) is LetStatement { Mut: null } let ? Variant(let.Value) : null;
+        : Binding.Of(subject, Names.Of).Held is { } held ? Variant(held) : null;
 }

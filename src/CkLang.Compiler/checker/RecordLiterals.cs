@@ -90,9 +90,9 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
             return null;
         }
 
-        if (((literal as CallExpression)?.Callee ?? literal) is NameExpression named)
+        if (state.Scopes.Bound((literal as CallExpression)?.Callee ?? literal) is { Name: { } named } bound)
         {
-            if (state.Scopes.Bound(named) is not null)
+            if (bound.Declaration is not null)
             {
                 throw new DiagnosticException(named.File, named.Span,
                     $"`{name.Text}` is both a variant of `{data.Type}` and a name bound here",

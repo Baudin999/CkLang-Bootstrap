@@ -27,7 +27,7 @@ public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators
 
     /// <summary>A `let` without `mut` holds its value at every read, so the value of each read is the let's.</summary>
     public virtual Int128? VisitName(NameExpression name) =>
-        names.Of(name) is LetStatement { Mut: null } let ? let.Value.Accept(this) : null;
+        Binding.Of(name, names.Of).Held?.Accept(this);
 
     public Int128? VisitInteger(IntegerExpression literal) => literals.Of(literal);
 

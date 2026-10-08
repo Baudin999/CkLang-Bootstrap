@@ -73,13 +73,16 @@ public sealed class Scopes(NodeTable<Node, FnDecl> owners)
         _stack.Peek().Names[name.Text] = declaration;
     }
 
-    /// <summary>The declaration a name refers to, or the error that it refers to none.</summary>
-    public Node Find(NameExpression name) =>
-        Bound(name) ?? throw new DiagnosticException(name.File, name.Span, $"`{name.Name.Text}` is not bound here",
-            "Bind it with `let` before this use.");
+    /// <summary>What <paramref name="name"/> names, or the error that it refers to no declaration.</summary>
+    public Binding Find(NameExpression name) =>
+        new(name, Lookup(name) ?? throw new DiagnosticException(name.File, name.Span, $"`{name.Name.Text}` is not bound here",
+            "Bind it with `let` before this use."));
+
+    /// <summary>What <paramref name="expression"/> names in the scopes open now.</summary>
+    public Binding Bound(Expression expression) => Binding.Of(expression, Lookup);
 
     /// <summary>The declaration a name refers to, or null when it refers to none.</summary>
-    public Node? Bound(NameExpression name)
+    private Node? Lookup(NameExpression name)
     {
         foreach (var scope in _stack)
         {

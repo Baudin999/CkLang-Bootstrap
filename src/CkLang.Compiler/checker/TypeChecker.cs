@@ -223,14 +223,14 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
                 $"`{root.Name.Text}` lies outside this lambda, which reads the scope around it and never writes it",
                 "Write it outside the lambda, or bind a `let mut` in the lambda's body.");
         }
-        if (declaration is Parameter)
+        if (declaration.Parameter is not null)
         {
             throw new DiagnosticException(root.File, root.Span,
                 $"`{root.Name.Text}` is a parameter, so `with mut` cannot write it; a parameter is read only",
                 "Build the new value in a `let mut` local of this function and return it.");
         }
 
-        if (declaration is not LetStatement { Mut: not null })
+        if (!declaration.Mutable)
         {
             var type = root.Accept(this);
             throw new DiagnosticException(root.File, root.Span,
@@ -277,22 +277,22 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// </summary>
     public CkType VisitName(NameExpression name)
     {
-        var declaration = _scopes.Find(name);
-        if (declaration is FnDecl)
+        var named = _scopes.Find(name);
+        if (named.Function is not null)
         {
             throw new DiagnosticException(name.File, name.Span,
                 $"`{name.Name.Text}` is a function, which is a value only when it is called or passed to a parameter of type `Fn(…) -> …`",
                 $"Call it, as in `{name.Name.Text}(…)`.");
         }
 
-        if (declaration is Parameter { Discarded: true })
+        if (named.Parameter is { Discarded: true })
         {
             throw new DiagnosticException(name.File, name.Span, "`_` binds a value no code reads",
                 "Bind the value to a name, as in `| n =>`, to read it.");
         }
 
-        _program.Names.Note(name, declaration);
-        return _program.Types.Note(name, _program.Stored.Of(declaration));
+        _program.Names.Note(name, named.Declaration!);
+        return _program.Types.Note(name, _program.Stored.Of(named.Declaration!));
     }
 
     /// <summary>An integer literal is an Int, and the compiler knows its value from here on.</summary>
@@ -400,7 +400,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             return Built(call, _records.Check(call, Inferred(call)));
         }
 
-        if (call.Callee is NameExpression name && _scopes.Bound(name) is Parameter parameter
+        if (_scopes.Bound(call.Callee) is { Name: { } name, Parameter: { } parameter }
             && _program.Stored.Of(parameter) is FnType fn)
         {
             return Apply(call, name, parameter, fn);
@@ -546,7 +546,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             return true;
         }
 
-        if (expected is FnType contract && literal is NameExpression name && _scopes.Bound(name) is FnDecl function)
+        if (expected is FnType contract && _scopes.Bound(literal) is { Name: { } name, Function: { } function })
         {
             Pass(name, function, contract);
             return true;
@@ -697,14 +697,14 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             return _paths.Resolve(path, arguments);
         }
 
-        if (call.Callee is not NameExpression callee)
+        if (_scopes.Bound(call.Callee).Name is not { } callee)
         {
             throw new DiagnosticException(call.File, call.Callee.Span,
                 $"a call is not delivered in programs yet through `{call.File.Slice(call.Callee.Span)}`",
                 "Call a function by its name, as in `add(a, b)`, or by its path, as in `Util::double(4)`.");
         }
 
-        var function = _scopes.Find(callee) as FnDecl
+        var function = _scopes.Find(callee).Function
             ?? throw new DiagnosticException(callee.File, callee.Span, $"`{callee.Name.Text}` is not a function",
                 "Call a function this module declares.");
         return new ResolvedCall(function, null, arguments, 0);
