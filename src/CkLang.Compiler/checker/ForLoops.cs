@@ -15,6 +15,7 @@ public sealed class ForLoops(CheckerState state)
     /// <summary>
     /// Opens the scope of <paramref name="clause"/>'s variables, which the caller pops, and answers the most iterations it takes,
     /// null when only each instance of a bare `List` knows it; <paramref name="iterable"/> is the type of what it iterates.
+    /// Only a range notes its bound, the one lowering reads; a list's is its capacity.
     /// </summary>
     public Int128? Enter(ForClause clause, CkType iterable)
     {
@@ -26,7 +27,7 @@ public sealed class ForLoops(CheckerState state)
             Bind(index, state.Program.Int);
         }
 
-        return bound is { } most ? state.Program.Bounds.Note(clause, most) : null;
+        return bound is { } most && iterable is IntegerType ? state.Program.Bounds.Note(clause, most) : bound;
     }
 
     /// <summary>
