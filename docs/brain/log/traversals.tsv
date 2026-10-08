@@ -823,3 +823,5 @@ date	from	rel	to
 2026-10-08	project:cka-facts-migration	questions	lowering-dynamic-scope
 2026-10-08	project:cka-facts-migration	questions	checker-scattered-concepts
 2026-10-08	project:cka-facts-migration	questions	data-clumps-wiring
+2026-10-08	project:rewrite-merged-visitors	built	commit:b0b54da1
+2026-10-08	project:rewrite-merged-visitors	refines	cka-violations-are-ours
