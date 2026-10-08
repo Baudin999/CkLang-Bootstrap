@@ -843,3 +843,10 @@ date	from	rel	to
 2026-10-08	project:call-path-property	built	commit:0b0d913b
 2026-10-08	project:cka-floorcall-syntactic	refines	cka-syntactic-name-shape
 2026-10-08	project:cka-field-two-questions	refines	cka-syntactic-name-shape
+2026-10-08	project:call-path-cast-wrapper	reviews	commit:0b0d913b
+2026-10-08	project:recordliterals-path-thrice	reviews	commit:0b0d913b
+2026-10-08	project:no-expression-bare	reviews	commit:0b0d913b
+2026-10-08	project:binding-doc-contradicted	reviews	commit:1f8f2c0f
+2026-10-08	project:call-path-cast-wrapper	questions	call-path-property
+2026-10-08	project:rule-holder-not-cast	closes	no-expression-bare
+2026-10-08	project:rule-holder-not-cast	closes	call-path-cast-wrapper
