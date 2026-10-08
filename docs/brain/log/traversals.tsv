@@ -852,3 +852,9 @@ date	from	rel	to
 2026-10-08	project:rule-holder-not-cast	closes	call-path-cast-wrapper
 2026-10-08	project:cka-only-if-better	refines	cka-violations-are-ours
 2026-10-08	project:cka-only-if-better	serves	compiler-the-design-deserves
+2026-10-08	project:callexpr-path-removed	built	commit:989b0cae
+2026-10-08	project:builds-returns-path	built	commit:989b0cae
+2026-10-08	project:callexpr-path-removed	closes	call-path-cast-wrapper
+2026-10-08	project:builds-returns-path	closes	recordliterals-path-thrice
+2026-10-08	project:binding-doc-contradicted	built	commit:00756914
+2026-10-08	project:places-same-bypasses-binding	questions	binding
