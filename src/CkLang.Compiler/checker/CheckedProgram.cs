@@ -40,17 +40,16 @@ public sealed record CheckedProgram(
     /// The one dead-arm rule, the twin of <see cref="KnownValues.Picks"/>. Whether the subject of
     /// <paramref name="match"/> is known, a number <see cref="Known"/> knows or a variant built where the subject is
     /// written or in the `let` without `mut` it reads, with the first arm that matches it in <paramref name="taken"/>.
-    /// A match on a guarded type parameter is known only in a specialisation, where <paramref name="specialised"/>
-    /// answers the member its subject is, and takes the first arm that tests that member, or `_`.
+    /// A match on a guarded type parameter is known only in a specialisation, where its subject is the member
+    /// <paramref name="subject"/>, and takes the first arm that tests that member, or `_`.
     /// Every other arm is dead: the checker counts no call site in it, flow counts no read, and lowering emits nothing
     /// for it, not even a test. The match is exhaustive, so a known subject always takes an arm.
     /// </summary>
-    public bool Picks(MatchExpression match, out MatchArm? taken, Func<CkType, CkType>? specialised = null)
+    public bool Picks(MatchExpression match, out MatchArm? taken, CkType? subject = null)
     {
-        if (match.Arms.Any(arm => Tested.Has(arm.Pattern)))
+        if (TypeParameter.Guarding(Types.Of(match.Subject)) is not null)
         {
-            var member = specialised?.Invoke(Types.Of(match.Subject));
-            taken = member is null ? null : match.Arms.First(arm => !Tested.Has(arm.Pattern) || Tested.Of(arm.Pattern) == member);
+            taken = subject is null ? null : match.Arms.First(arm => !Tested.Has(arm.Pattern) || Tested.Of(arm.Pattern) == subject);
             return taken is not null;
         }
 

@@ -488,7 +488,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     private void Match(MatchExpression match, Action<Block> each)
     {
         var subject = Lower(match.Subject);
-        if (_program.Picks(match, out var taken, _names.Concrete))
+        if (_program.Picks(match, out var taken, TypeOf(match.Subject)))
         {
             Enter(taken!, subject, each);
             return;
