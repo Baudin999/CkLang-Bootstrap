@@ -6,19 +6,19 @@ namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
 /// Where one function's code goes: the writer of its assembly, and the operands of its slots, words and places. A slot
-/// is the image base plus a constant, addressed through %rip: the offset of its slot in the region
-/// <paramref name="regions"/> holds for the function it names. A constant word is an immediate when it fits the 32
-/// bits an instruction sign-extends, and otherwise goes through a register. A place with a scaled index is summed into
-/// %rdx, with %rcx for each product, so an operand may cost those two.
+/// is the register <paramref name="allocation"/> gives it, or else the image base plus a constant, addressed through
+/// %rip: the offset of its slot in the region <paramref name="regions"/> holds for the function it names. A constant
+/// word is an immediate when it fits the 32 bits an instruction sign-extends, and otherwise goes through a register. A
+/// place with a scaled index is summed into %rdx, with %rcx for each product, so an operand may cost those two.
 /// </summary>
-public sealed class EmitTarget(AsmWriter writer, IReadOnlyDictionary<string, PlacedRegion> regions)
+public sealed class EmitTarget(AsmWriter writer, IReadOnlyDictionary<string, PlacedRegion> regions, Allocation allocation)
 {
     /// <summary>The strides an address scales its index by itself, with no multiply.</summary>
     private static readonly IReadOnlySet<int> AddressScales = new HashSet<int> { 2, 4, 8 };
 
     public AsmWriter Writer => writer;
 
-    public string Slot(IrSlot slot) => Image(Offset(slot));
+    public string Slot(IrSlot slot) => allocation.Register(slot) ?? Image(Offset(slot));
 
     /// <summary>A constant word's immediate when it fits 32 bits; null for a slot's word or a wider constant.</summary>
     public static string? Immediate(IrOperand word) => word.Match<string?>(_ => null, ImmediateOf);
@@ -50,9 +50,17 @@ public sealed class EmitTarget(AsmWriter writer, IReadOnlyDictionary<string, Pla
         return register;
     }
 
-    /// <summary>The operand of a place, writing the address arithmetic first when it has a run-time index.</summary>
+    /// <summary>
+    /// The operand of a place: a slot itself is its slot's operand, and any other place lies in memory, its address
+    /// arithmetic written first when it has a run-time index.
+    /// </summary>
     public string Place(IrPlace place)
     {
+        if (place.IsSlot)
+        {
+            return Slot(place.Slot);
+        }
+
         if (place.Scales.Count == 0)
         {
             return Image(Offset(place.Slot) + place.Offset);

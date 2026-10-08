@@ -14,6 +14,16 @@ public static class X86Names
     public const string Rdx = "%rdx";
     public const string Rsi = "%rsi";
     public const string Rdi = "%rdi";
+    public const string Rbx = "%rbx";
+    public const string Rbp = "%rbp";
+    public const string R8 = "%r8";
+    public const string R9 = "%r9";
+    public const string R10 = "%r10";
+    public const string R11 = "%r11";
+    public const string R12 = "%r12";
+    public const string R13 = "%r13";
+    public const string R14 = "%r14";
+    public const string R15 = "%r15";
     public const string Rsp = "%rsp";
     public const string Rip = "%rip";
     public const string Edi = "%edi";

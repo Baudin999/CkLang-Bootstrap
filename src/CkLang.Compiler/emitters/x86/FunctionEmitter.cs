@@ -4,8 +4,8 @@ using CkLang.Compiler.Layout;
 namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
-/// Emits one IR function. It has no stack frame: its slots lie in its region of the image, at the offsets the layout
-/// layer gave them.
+/// Emits one IR function. It has no stack frame: its slots lie in the registers the allocation gives them, or in its
+/// region of the image, at the offsets the layout layer gave them.
 /// </summary>
 public sealed class FunctionEmitter
 {
@@ -15,11 +15,12 @@ public sealed class FunctionEmitter
     private readonly InstructionEmitter _instructions;
     private readonly TerminatorEmitter _terminators;
 
-    public FunctionEmitter(AsmWriter writer, IrFunction function, IReadOnlyDictionary<string, PlacedRegion> regions)
+    public FunctionEmitter(AsmWriter writer, IrFunction function, IReadOnlyDictionary<string, PlacedRegion> regions,
+        Allocation allocation)
     {
         _function = function;
         _labels = new FunctionLabels(function.Symbol);
-        _target = new EmitTarget(writer, regions);
+        _target = new EmitTarget(writer, regions, allocation);
         _instructions = new InstructionEmitter(_target, _labels.Fresh);
         _terminators = new TerminatorEmitter(_target, _labels.Of);
     }

@@ -35,9 +35,10 @@ public static class X86Emitter
         });
         var regions = program.Functions.Zip(program.Image.Regions)
             .ToDictionary(pair => pair.First.Symbol, pair => pair.Second, StringComparer.Ordinal);
+        var allocation = Allocation.Of(program, regions);
         foreach (var function in program.Functions)
         {
-            new FunctionEmitter(writer, function, regions).Emit();
+            new FunctionEmitter(writer, function, regions, allocation).Emit();
         }
 
         EmitRaises(writer);

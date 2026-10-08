@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "register_law_a_function_that_calls_keeps_memory";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn spin(n: Int) -> Int {
+   let mut total: Int = 0;
+   let mut i: Int = 0;
+   while<100> i < n {
+      total with mut total + i;
+      i with mut i + 1;
+   }
+   total
+}
+
+fn main() -> Int {
+   let mut kept: Int = 0;
+   let mut round: Int = 0;
+   while<10> round < 4 {
+      kept with mut kept + spin(round);
+      round with mut round + 1;
+   }
+   (kept + spin(5)) + 28
+}
+
+# expected:
+// `spin` wraps and calls nothing, so its words live in registers it never saves; its parameter `n` stays at its home,
+// which main writes. main calls, so every word of main keeps its home in the image and survives each call to `spin`:
+// kept is 0 + 0 + 1 + 3, and spin(5) is 10.
+check clean
+runs: 42

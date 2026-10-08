@@ -1,0 +1,51 @@
+# page: /project.ck
+mod Project
+
+const name: String = "register_law_loop_words_live_in_registers";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let mut a: Int = 0;
+   let mut b: Int = 1;
+   let mut c: Int = 2;
+   let mut d: Int = 3;
+   let mut e: Int = 4;
+   let mut f: Int = 5;
+   let mut g: Int = 6;
+   let mut h: Int = 7;
+   let mut k: Int = 8;
+   let mut m: Int = 9;
+   let mut n: Int = 10;
+   let mut i: Int = 0;
+   while<100> i < 10 {
+      let mut j: Int = 0;
+      while<100> j < i {
+         a with mut a + j;
+         j with mut j + 1;
+      }
+      b with mut b + c;
+      c with mut c + 1;
+      d with mut d + b;
+      e with mut e + i;
+      f with mut f + e;
+      g with mut g + d;
+      h with mut h + g;
+      k with mut k + i * i;
+      m with mut m + k;
+      n with mut n + a;
+      i with mut i + 1;
+   }
+   ((((a + b) + (c + d)) + ((e + f) + (g + h))) + ((k + m) + n)) - 6445
+}
+
+# expected:
+// The register law: main calls nothing, so each word its loops name only as a whole word lives in a register, the
+// homes named most first. Thirteen named words and the loop temporaries outnumber the ten registers, so the rest stay
+// at their homes in the image, and an instruction mixes the two. Every word keeps its home in the region, as `ckc memory`
+// shows, and the sums agree with the arithmetic.
+check clean
+memory fn main   size 192  align 8   main_a Int @0, main_b Int @8, main_c Int @16, main_d Int @24, main_e Int @32, main_f Int @40, main_g Int @48, main_h Int @56, main_k Int @64, main_m Int @72, main_n Int @80, main_i Int @88, main_j Int @96, temporaries @104 (88)
+runs: 42
