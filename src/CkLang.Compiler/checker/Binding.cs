@@ -6,7 +6,7 @@ namespace CkLang.Compiler.Checker;
 /// What an expression names: the bare name it is, and the declaration that name refers to, a function, a parameter or a
 /// `let`. Both are null for any other expression, and the declaration is null for a name that refers to none. While
 /// the checker reads, <see cref="Scopes"/> looks the name up in the scopes open then; afterwards the names table the
-/// checker noted answers. The checker asks here, and never matches the shape of a name itself.
+/// checker noted answers. The checker asks here what a name refers to, and nowhere else.
 /// </summary>
 public readonly record struct Binding(NameExpression? Name, Node? Declaration)
 {
