@@ -33,12 +33,24 @@ public static class Comparisons
             [FloorLeaves.UnsignedGreaterOrEqual] = GreaterOrEqual,
         };
 
+    /// <summary>The condition code that holds exactly when the other does not.</summary>
+    private static readonly IReadOnlyDictionary<string, string> Negations = new Dictionary<string, string>
+    {
+        [Equal] = NotEqual, [NotEqual] = Equal,
+        [Less] = GreaterOrEqual, [GreaterOrEqual] = Less,
+        [LessOrEqual] = Greater, [Greater] = LessOrEqual,
+    };
+
     /// <summary>The condition code <paramref name="leaf"/> holds on once its words are compared.</summary>
     public static string Condition(FloorLeaf leaf) => Conditions[leaf];
 
+    /// <summary>The condition code <paramref name="leaf"/> fails on once its words are compared.</summary>
+    public static string Negation(FloorLeaf leaf) => Negations[Conditions[leaf]];
+
     /// <summary>
     /// Compares <paramref name="left"/> with <paramref name="right"/> into the flags. A slot compares with a constant
-    /// in place; any other left word goes through %rax, and a constant past 32 bits through %rcx.
+    /// in place, and so does a left word that lives in a register; any other left word goes through %rax, and a constant
+    /// past 32 bits through %rcx.
     /// </summary>
     public static void Compare(EmitTarget target, IrOperand left, IrOperand right)
     {
@@ -48,8 +60,8 @@ public static class Comparisons
         }
         else
         {
-            target.Load(left, Rax);
-            target.Writer.Op(Cmp, target.Operand(right, Rcx), Rax);
+            var word = target.InRegister(left, Rax);
+            target.Writer.Op(Cmp, target.Operand(right, Rcx), word);
         }
     }
 }

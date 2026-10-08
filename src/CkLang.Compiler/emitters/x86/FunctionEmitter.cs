@@ -1,5 +1,4 @@
 using CkLang.Compiler.Ir;
-using CkLang.Compiler.Layout;
 
 namespace CkLang.Compiler.Emitters.X86;
 
@@ -15,27 +14,28 @@ public sealed class FunctionEmitter
     private readonly InstructionEmitter _instructions;
     private readonly TerminatorEmitter _terminators;
 
-    public FunctionEmitter(AsmWriter writer, IrFunction function, IReadOnlyDictionary<string, PlacedRegion> regions,
-        Allocation allocation)
+    public FunctionEmitter(AsmWriter writer, IrFunction function, Allocation allocation)
     {
         _function = function;
         _labels = new FunctionLabels(function.Symbol);
-        _target = new EmitTarget(writer, regions, allocation);
+        _target = new EmitTarget(writer, allocation);
         _instructions = new InstructionEmitter(_target, _labels.Fresh);
         _terminators = new TerminatorEmitter(_target, _labels.Of);
     }
 
     public void Emit() => _target.Writer.Function(_function.Symbol, () =>
     {
-        foreach (var block in _function.Blocks)
+        var blocks = _function.Blocks;
+        for (var index = 0; index < blocks.Count; index++)
         {
+            var block = blocks[index];
             _target.Writer.Label(_labels.Of(block.Label));
             foreach (var instruction in block.Instructions)
             {
                 instruction.Accept(_instructions);
             }
 
-            block.Terminator.Accept(_terminators);
+            _terminators.Emit(block.Terminator, index + 1 < blocks.Count ? blocks[index + 1].Label : null);
         }
     });
 }

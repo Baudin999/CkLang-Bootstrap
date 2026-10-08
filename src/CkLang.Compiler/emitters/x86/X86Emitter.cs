@@ -38,7 +38,7 @@ public static class X86Emitter
         var allocation = Allocation.Of(program, regions);
         foreach (var function in program.Functions)
         {
-            new FunctionEmitter(writer, function, regions, allocation).Emit();
+            new FunctionEmitter(writer, function, allocation).Emit();
         }
 
         EmitRaises(writer);

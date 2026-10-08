@@ -1,24 +1,41 @@
 using CkLang.Compiler.Ir;
-using CkLang.Compiler.Layout;
 using static CkLang.Compiler.Emitters.X86.X86Names;
 
 namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
 /// Where one function's code goes: the writer of its assembly, and the operands of its slots, words and places. A slot
-/// is the register <paramref name="allocation"/> gives it, or else the image base plus a constant, addressed through
-/// %rip: the offset of its slot in the region <paramref name="regions"/> holds for the function it names. A constant
-/// word is an immediate when it fits the 32 bits an instruction sign-extends, and otherwise goes through a register. A
-/// place with a scaled index is summed into %rdx, with %rcx for each product, so an operand may cost those two.
+/// is the register <paramref name="allocation"/> gives it, or else the image base plus its home, addressed through
+/// %rip. A constant word is an immediate when it fits the 32 bits an instruction sign-extends, and otherwise goes
+/// through a register. A place with a scaled index is summed into %rdx, with %rcx for each product, so an operand may
+/// cost those two; its last index, when it lives in a register at a stride an address scales by, stays in the operand.
 /// </summary>
-public sealed class EmitTarget(AsmWriter writer, IReadOnlyDictionary<string, PlacedRegion> regions, Allocation allocation)
+public sealed class EmitTarget(AsmWriter writer, Allocation allocation)
 {
     /// <summary>The strides an address scales its index by itself, with no multiply.</summary>
-    private static readonly IReadOnlySet<int> AddressScales = new HashSet<int> { 2, 4, 8 };
+    private static readonly IReadOnlySet<int> AddressScales = new HashSet<int> { 1, 2, 4, 8 };
 
     public AsmWriter Writer => writer;
 
-    public string Slot(IrSlot slot) => allocation.Register(slot) ?? Image(Offset(slot));
+    public string Slot(IrSlot slot) => allocation.Register(slot) ?? Image(allocation.Home(slot));
+
+    /// <summary>The register a slot lives in; null for a slot at its home in the image.</summary>
+    public string? Register(IrSlot slot) => allocation.Register(slot);
+
+    /// <summary>The register a word lives in; null for a word at its home in the image or a constant.</summary>
+    public string? Register(IrOperand word) => word is IrOperand.InSlot read ? Register(read.Slot) : null;
+
+    /// <summary>The register a word lives in, or else <paramref name="scratch"/>, once the word is written into it.</summary>
+    public string InRegister(IrOperand word, string scratch)
+    {
+        if (Register(word) is { } register)
+        {
+            return register;
+        }
+
+        Load(word, scratch);
+        return scratch;
+    }
 
     /// <summary>A constant word's immediate when it fits 32 bits; null for a slot's word or a wider constant.</summary>
     public static string? Immediate(IrOperand word) => word.Match<string?>(_ => null, ImmediateOf);
@@ -30,9 +47,14 @@ public sealed class EmitTarget(AsmWriter writer, IReadOnlyDictionary<string, Pla
     public string Operand(IrOperand word, string scratch) =>
         word.Match(Slot, value => ImmediateOf(value) ?? Loaded(value, scratch));
 
-    /// <summary>Writes a word into all 64 bits of <paramref name="register"/>.</summary>
+    /// <summary>Writes a word into all 64 bits of <paramref name="register"/>; a word already there costs nothing.</summary>
     public void Load(IrOperand word, string register)
     {
+        if (Register(word) == register)
+        {
+            return;
+        }
+
         var (mnemonic, source) = word.Match(
             slot => (Mov, Slot(slot)),
             value => (ImmediateOf(value) is null ? Movabs : Mov, AsmWriter.Immediate(value)));
@@ -52,7 +74,8 @@ public sealed class EmitTarget(AsmWriter writer, IReadOnlyDictionary<string, Pla
 
     /// <summary>
     /// The operand of a place: a slot itself is its slot's operand, and any other place lies in memory, its address
-    /// arithmetic written first when it has a run-time index.
+    /// arithmetic written first when it has a run-time index. A last index that lives in a register and scales in the
+    /// address is read there, so only the indices before it are summed into %rdx.
     /// </summary>
     public string Place(IrPlace place)
     {
@@ -61,23 +84,34 @@ public sealed class EmitTarget(AsmWriter writer, IReadOnlyDictionary<string, Pla
             return Slot(place.Slot);
         }
 
+        var image = Image(allocation.Home(place.Slot) + place.Offset);
         if (place.Scales.Count == 0)
         {
-            return Image(Offset(place.Slot) + place.Offset);
+            return image;
         }
 
-        IntoRdx(place);
+        var last = place.Scales[^1];
+        if (AddressScales.Contains(last.Stride) && allocation.Register(last.Index) is { } index)
+        {
+            IntoRdx(image, place.Scales.SkipLast(1));
+            return AsmWriter.Indexed(Rdx, index, last.Stride);
+        }
+
+        IntoRdx(image, place.Scales);
         return AsmWriter.Memory(0, Rdx);
     }
 
+    /// <summary>Writes the address of a place into %rdx.</summary>
+    public void IntoRdx(IrPlace place) => IntoRdx(Image(allocation.Home(place.Slot) + place.Offset), place.Scales);
+
     /// <summary>
-    /// Writes the address of a place into %rdx. An index of stride 1 adds itself, of stride 2, 4 or 8 scales in the
-    /// address, and of any other stride is multiplied.
+    /// Writes <paramref name="image"/>'s address plus each scaled index into %rdx. An index of stride 1 adds itself, of
+    /// stride 2, 4 or 8 scales in the address, and of any other stride is multiplied.
     /// </summary>
-    public void IntoRdx(IrPlace place)
+    private void IntoRdx(string image, IEnumerable<IrScale> scales)
     {
-        writer.Op(Lea, Image(Offset(place.Slot) + place.Offset), Rdx);
-        foreach (var scale in place.Scales)
+        writer.Op(Lea, image, Rdx);
+        foreach (var scale in scales)
         {
             if (scale.Stride == 1)
             {
@@ -96,8 +130,6 @@ public sealed class EmitTarget(AsmWriter writer, IReadOnlyDictionary<string, Pla
             writer.Op(Add, Rcx, Rdx);
         }
     }
-
-    private int Offset(IrSlot slot) => regions[slot.Function].SlotOffset(slot.Index);
 
     private static string Image(int offset) => $"{ImageSymbol}+{AsmWriter.Number(offset)}({Rip})";
 }

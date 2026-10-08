@@ -717,7 +717,8 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// <summary>
     /// Every loop has one shape: <paramref name="goesOn"/> tests the counter at the head, a <paramref name="bound"/>
     /// guards the iteration past it, <paramref name="enter"/> starts an iteration before the counter counts it, and
-    /// <paramref name="body"/> runs it.
+    /// <paramref name="body"/> runs it. The raise of an exceeded bound comes after the body, so the guard falls through
+    /// into the body.
     /// </summary>
     private void Loop(Func<IrOperand, IrCompare> goesOn, Int128? bound, Action<IrOperand> enter, Action body)
     {
@@ -725,6 +726,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         var start = _builder.NewLabel(LoopBody);
         var exit = _builder.NewLabel(LoopExit);
         var guard = bound is null ? start : _builder.NewLabel(LoopGuard);
+        IrLabel? exceeded = bound is null ? null : _builder.NewLabel(LoopExceeded);
 
         var counter = new IrOperand.InSlot(_builder.NewWord());
         _builder.Emit(new IrStore(IrPlace.Of(counter.Slot), new IrOperand.Constant(0), _words.Scalar(_builder.WordType)));
@@ -732,13 +734,10 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
 
         _builder.Start(head);
         _builder.Seal(new IrBranch(goesOn(counter), guard, exit));
-        if (bound is { } most)
+        if (bound is { } most && exceeded is { } past)
         {
-            var exceeded = _builder.NewLabel(LoopExceeded);
             _builder.Start(guard);
-            _builder.Seal(new IrBranch(new IrCompare(FloorLeaves.SignedLess, counter, new IrOperand.Constant((long)most)), start, exceeded));
-            _builder.Start(exceeded);
-            _builder.Seal(new IrRaise(IrRaiseKind.IterationBoundExceeded));
+            _builder.Seal(new IrBranch(new IrCompare(FloorLeaves.SignedLess, counter, new IrOperand.Constant((long)most)), start, past));
         }
 
         _builder.Start(start);
@@ -746,6 +745,12 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         _builder.Emit(new IrLeaf(FloorLeaves.Add, _builder.WordType, counter.Slot, counter, new IrOperand.Constant(1)));
         body();
         _builder.Seal(new IrJump(head));
+
+        if (exceeded is { } raised)
+        {
+            _builder.Start(raised);
+            _builder.Seal(new IrRaise(IrRaiseKind.IterationBoundExceeded));
+        }
 
         _builder.Start(exit);
     }

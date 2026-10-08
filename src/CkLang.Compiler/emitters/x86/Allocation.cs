@@ -17,17 +17,19 @@ public sealed class Allocation
 {
     private static readonly IReadOnlyList<string> Free = [Rbx, Rbp, R8, R9, R10, R11, R12, R13, R14, R15];
 
+    private readonly IReadOnlyDictionary<string, PlacedRegion> _regions;
     private readonly Dictionary<IrSlot, string> _registers = [];
+
+    private Allocation(IReadOnlyDictionary<string, PlacedRegion> regions) => _regions = regions;
 
     public static Allocation Of(IrProgram program, IReadOnlyDictionary<string, PlacedRegion> regions)
     {
         var uses = SlotUses.Of(program);
-        var allocation = new Allocation();
+        var allocation = new Allocation(regions);
         foreach (var function in program.Functions.Where(function => !uses.Calls(function.Symbol)))
         {
-            var region = regions[function.Symbol];
             var homes = uses.Words(function.Symbol)
-                .GroupBy(word => region.SlotOffset(word.Slot.Index))
+                .GroupBy(word => allocation.Offset(word.Slot))
                 .OrderByDescending(home => home.Sum(word => word.Count))
                 .ThenBy(home => home.Key);
             foreach (var (home, register) in homes.Zip(Free))
@@ -44,4 +46,14 @@ public sealed class Allocation
 
     /// <summary>The register <paramref name="slot"/> lives in, or null when it lives at its home in the image.</summary>
     public string? Register(IrSlot slot) => _registers.GetValueOrDefault(slot);
+
+    /// <summary>
+    /// The offset of <paramref name="slot"/>'s home in the image, for an operand that addresses it. A slot that lives
+    /// in a register is never read at its home, so asking for its address is a miscompile and throws.
+    /// </summary>
+    public int Home(IrSlot slot) => Register(slot) is { } register
+        ? throw new InvalidOperationException($"{slot.Function}#{slot.Index} lives in {register}, so it has no address")
+        : Offset(slot);
+
+    private int Offset(IrSlot slot) => _regions[slot.Function].SlotOffset(slot.Index);
 }

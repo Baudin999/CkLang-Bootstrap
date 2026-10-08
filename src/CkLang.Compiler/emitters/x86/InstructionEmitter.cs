@@ -4,8 +4,8 @@ using static CkLang.Compiler.Emitters.X86.X86Names;
 namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
-/// Emits the straight-line instructions of one function. Words go through %rax, a second operand through %rcx, and a
-/// place's address through %rdx. Every check jumps to the stub of its raise.
+/// Emits the straight-line instructions of one function. A word that lives in a register is read and written there;
+/// any other goes through %rax, a second operand through %rcx, and a place's address through %rdx. Every check jumps to the stub of its raise.
 /// </summary>
 public sealed class InstructionEmitter(EmitTarget target, Func<string, string> newLabel)
     : IIrInstructionVisitor
@@ -14,15 +14,29 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
 
     private readonly LeafEmitter _leaves = new(target, newLabel);
 
+    /// <summary>A target that lives in a register is loaded straight into it; one in memory through %rax.</summary>
     public void VisitLoad(IrLoad load)
     {
-        Registers.Load(target.Writer, load.Kind, target.Place(load.Source), Rax);
-        target.Writer.Op(Mov, Rax, target.Slot(load.Target));
+        var into = target.Register(load.Target) ?? Rax;
+        Registers.Load(target.Writer, load.Kind, target.Place(load.Source), into);
+        if (into == Rax)
+        {
+            target.Writer.Op(Mov, Rax, target.Slot(load.Target));
+        }
     }
 
-    /// <summary>A constant that fits 32 bits is stored as an immediate; any other word goes through %rax.</summary>
+    /// <summary>
+    /// A constant that fits 32 bits is stored as an immediate, and a target that lives in a register is loaded straight
+    /// from the word. Any other word is stored from its register, or through %rax.
+    /// </summary>
     public void VisitStore(IrStore store)
     {
+        if (store.Target.IsSlot && target.Register(store.Target.Slot) is { } register)
+        {
+            target.Load(store.Source, register);
+            return;
+        }
+
         var destination = target.Place(store.Target);
         if (EmitTarget.Immediate(store.Source) is { } immediate)
         {
@@ -30,8 +44,8 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
             return;
         }
 
-        target.Load(store.Source, Rax);
-        target.Writer.Op(Mov, Registers.Named(Rax, store.Kind.Bytes), destination);
+        var source = target.InRegister(store.Source, Rax);
+        target.Writer.Op(Mov, Registers.Named(source, store.Kind.Bytes), destination);
     }
 
     public void VisitCopy(IrCopy copy)
@@ -49,18 +63,17 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
     public void VisitNarrow(IrNarrow narrow)
     {
         var raise = X86Emitter.RaiseSymbol(IrRaiseKind.IntegerOverflow);
-        target.Load(narrow.Value, Rax);
-        target.Writer.Op(Cmp, target.Operand(narrow.Min, Rcx), Rax);
+        var value = target.InRegister(narrow.Value, Rax);
+        target.Writer.Op(Cmp, target.Operand(narrow.Min, Rcx), value);
         target.Writer.Op(Jl, raise);
-        target.Writer.Op(Cmp, target.Operand(narrow.Max, Rcx), Rax);
+        target.Writer.Op(Cmp, target.Operand(narrow.Max, Rcx), value);
         target.Writer.Op(Jg, raise);
     }
 
     public void VisitCheckRead(IrCheckRead check)
     {
         Registers.Load(target.Writer, check.LengthKind, target.Place(check.Length), Rcx);
-        target.Load(check.Index, Rax);
-        target.Writer.Op(Cmp, Rcx, Rax);
+        target.Writer.Op(Cmp, Rcx, target.InRegister(check.Index, Rax));
         target.Writer.Op(Jae, X86Emitter.RaiseSymbol(IrRaiseKind.ReadPastLength));
     }
 
@@ -71,8 +84,7 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
         var writable = newLabel(WritableStem);
         var length = target.Place(reserve.Length);
         Registers.Load(target.Writer, reserve.LengthKind, length, Rcx);
-        target.Load(reserve.Index, Rax);
-        target.Writer.Op(Cmp, Rcx, Rax);
+        target.Writer.Op(Cmp, Rcx, target.InRegister(reserve.Index, Rax));
         target.Writer.Op(Jb, writable);
         target.Writer.Op(Ja, raise);
         target.Writer.Op(Cmp, AsmWriter.Immediate(reserve.Capacity), Rcx);
