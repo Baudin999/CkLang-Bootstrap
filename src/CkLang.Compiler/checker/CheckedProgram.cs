@@ -103,8 +103,9 @@ public sealed record CheckedProgram(
             : pattern.Literal is not { } literal || Known.Literals.Of(literal) == value;
     }
 
-    /// <summary>The case <paramref name="pattern"/> names, a variant or a member, as the cases of its subject name it.</summary>
-    public string Case(MatchPattern pattern) => Variants.Has(pattern) ? Variants.Of(pattern).Declaration.Name.Text : Tested.Of(pattern).ToString();
+    /// <summary>The case <paramref name="pattern"/> names, a variant or a member, as the cases of its subject name it; null when it names none.</summary>
+    public string? Case(MatchPattern pattern) =>
+        Variants.Has(pattern) ? Variants.Of(pattern).Declaration.Name.Text : Tested.Has(pattern) ? Tested.Of(pattern).ToString() : null;
 
     /// <summary>The variant <paramref name="subject"/> is known to be, built there or by the `let` without `mut` it reads.</summary>
     private CheckedRecord? Variant(Expression subject)

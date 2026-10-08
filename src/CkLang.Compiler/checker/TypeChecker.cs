@@ -1070,26 +1070,32 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// <summary>
     /// Each arm of <paramref name="match"/>, written and checked like a lambda: its pattern is its parameter. Every
     /// pattern is checked against the subject's type first, and together they must cover it. Then each body runs
-    /// through <paramref name="body"/> in a scope that binds its pattern's names, read only. An arm that tests a member
-    /// narrows the type parameter its subject is to that member, in every value and every written type of the arm. The
-    /// scope is not fenced: an arm runs in place, so it writes what its block may write. A known subject leaves every
-    /// arm but the one it takes dead, and a call there is no call site.
+    /// through <paramref name="body"/> in a scope that binds its pattern's names, read only, and that each arm narrows
+    /// by <see cref="RuleOut"/>. The scope is not fenced: an arm runs in place, so it writes what its block may write. A
+    /// known subject leaves every arm but the one it takes dead, and a call there is no call site.
     /// </summary>
     private void Arms(MatchExpression match, Action<Block, bool> body)
     {
         var subject = match.Subject.Accept(this);
+        var narrowed = Narrows(match.Subject, subject);
         var patterns = new MatchPatterns(match, subject, _program.Records.DataOf(subject), _program.Variants, _program.Tested, Written,
-            Narrows(match.Subject, subject) is { } narrowed ? _scopes.RuledOut(narrowed) : ImmutableHashSet<string>.Empty);
+            narrowed is { } narrows ? _scopes.RuledOut(narrows.Subject) : ImmutableHashSet<string>.Empty);
         var binds = match.Arms.Select(arm => Pattern(arm.Pattern, subject, patterns)).ToList();
         patterns.Complete();
         var picked = _program.Picks(match, out var taken);
-        var guard = TypeParameter.Guarding(subject);
+        var before = new List<string>();
         foreach (var (arm, names) in match.Arms.Zip(binds))
         {
             _scopes.Push();
-            if (guard is not null && _program.Tested.Has(arm.Pattern))
+            var named = _program.Case(arm.Pattern);
+            if (narrowed is { } narrowing)
             {
-                _scopes.Narrow(guard, _program.Tested.Of(arm.Pattern));
+                RuleOut(narrowing, before, named);
+            }
+
+            if (named is not null)
+            {
+                before.Add(named);
             }
 
             foreach (var (parameter, type) in names)
@@ -1157,30 +1163,38 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
     /// <summary>
     /// Narrows the subject of <paramref name="test"/> in the branch read now, where the test <paramref name="holds"/>
-    /// or not. `if t is i32` narrows T to i32, and its else rules i32 out of T; `if s is P` rules every other variant out
-    /// of s, and its else rules out P. `not` swaps the two.
+    /// or not, as the two arms `| P =&gt;` and `| _ =&gt;` after it narrow: `not` swaps them.
     /// </summary>
     private void Narrow(IsExpression test, bool holds)
     {
-        var type = _program.Types.Of(test.Subject);
-        if (Narrows(test.Subject, type) is not { } subject)
+        if (Narrows(test.Subject, _program.Types.Of(test.Subject)) is { } narrowing)
         {
-            return;
+            var tested = _program.Case(test.Pattern)!;
+            var first = holds != test.Negated;
+            RuleOut(narrowing, first ? [] : [tested], first ? tested : null);
         }
-
-        var tested = _program.Case(test.Pattern);
-        var cases = MatchPatterns.Cases(_program.Records.DataOf(type), TypeParameter.Guarding(type))!;
-        _scopes.RuleOut(subject, holds != test.Negated ? cases.Where(other => other != tested) : [tested]);
     }
 
     /// <summary>
-    /// What a test or a match on <paramref name="subject"/> of <paramref name="type"/> narrows: a guarded type parameter,
-    /// or the declaration of a data value's name whose value never changes; null for anything else.
+    /// The one narrowing rule. An arm rules out of its subject, in the scope read now, the cases the arms before it
+    /// name, <paramref name="before"/>, and every other case when it names one, <paramref name="named"/>. A branch of
+    /// `if s is P` is the two-arm case: its then is the arm `| P =&gt;`, and its else the `| _ =&gt;` after it.
     /// </summary>
-    private object? Narrows(Expression subject, CkType type) =>
-        TypeParameter.Guarding(type) is { } guard ? guard
-        : _program.Records.DataOf(type) is null ? null
-        : Binding.Of(ExpectedLiterals.Unwrap(subject), _program.Names.Of).Fixed;
+    private void RuleOut((object Subject, IEnumerable<string> Cases) narrowing, IEnumerable<string> before, string? named) =>
+        _scopes.RuleOut(narrowing.Subject, named is null ? before : before.Concat(narrowing.Cases.Where(other => other != named)));
+
+    /// <summary>
+    /// What a test or a match on <paramref name="subject"/> of <paramref name="type"/> narrows, with every case it has:
+    /// a guarded type parameter, or the declaration of a data value's name whose value never changes; null for
+    /// anything else.
+    /// </summary>
+    private (object Subject, IEnumerable<string> Cases)? Narrows(Expression subject, CkType type)
+    {
+        var data = _program.Records.DataOf(type);
+        var guard = TypeParameter.Guarding(type);
+        var narrowed = (object?)guard ?? (data is null ? null : Binding.Of(ExpectedLiterals.Unwrap(subject), _program.Names.Of).Fixed);
+        return narrowed is null ? null : (narrowed, MatchPatterns.Cases(data, guard)!);
+    }
 
     /// <summary>The branch of <paramref name="choice"/> that never runs, or null; a call in it is no call site.</summary>
     private Block? Dead(Choice choice) =>

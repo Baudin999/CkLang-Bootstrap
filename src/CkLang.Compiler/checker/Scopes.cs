@@ -82,13 +82,6 @@ public sealed class Scopes(NodeTable<Node, FnDecl> owners)
     }
 
     /// <summary>
-    /// Narrows <paramref name="parameter"/> to <paramref name="member"/> in the innermost scope and every scope it opens:
-    /// inside the arm `| i32 =&gt;` of a match on a `T`, and inside `if t is i32`, T is i32.
-    /// </summary>
-    public void Narrow(TypeParameter parameter, CkType member) =>
-        RuleOut(parameter, parameter.Guard.Members.Where(other => other != member).Select(other => other.ToString()));
-
-    /// <summary>
     /// Rules out <paramref name="cases"/> of <paramref name="subject"/>, a guarded type parameter or a value's
     /// declaration, in the innermost scope and every scope it opens: in the else of `if s is P`, s is not P.
     /// </summary>

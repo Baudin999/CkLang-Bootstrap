@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_catch_all_rules_out_the_arms_before";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data S { | P | Q | Z }
+
+// The arm `| P =>` rules P out of s for the arms after it, so the match in `| _ =>` covers Q and Z, exactly the
+// variants left, as the else of `if s is P` does.
+fn score(s: S) -> Int {
+   match s {
+   | P => 1
+   | _ => match s {
+      | Q => 2
+      | Z => 3
+      }
+   }
+}
+
+fn main() -> Int = (score(S::P) + score(S::Q)) + score(S::Z)
+
+# expected:
+check clean
+runs: 6
