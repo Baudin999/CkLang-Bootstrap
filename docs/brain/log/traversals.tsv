@@ -812,3 +812,14 @@ date	from	rel	to
 2026-10-07	project:open-cktest-http	questions	actor-counter-spec
 2026-10-07	project:open-cktest-http	part-of	bounded-actors
 2026-10-07	project:cka-violations-are-ours	refines	cka-facts-migration
+2026-10-08	project:cka-facts-migration	built	commit:0b087379
+2026-10-08	project:cka-facts-migration	built	commit:6974377d
+2026-10-08	project:cka-facts-migration	built	commit:43197d99
+2026-10-08	project:cka-facts-migration	built	commit:f31f86c2
+2026-10-08	project:cka-facts-migration	built	commit:54dedfd1
+2026-10-08	project:cka-facts-migration	built	commit:f4940bde
+2026-10-08	project:cka-facts-migration	closes	visitors-review-contract-stale
+2026-10-08	project:cka-facts-migration	closes	visitors-review-visitor-split
+2026-10-08	project:cka-facts-migration	questions	lowering-dynamic-scope
+2026-10-08	project:cka-facts-migration	questions	checker-scattered-concepts
+2026-10-08	project:cka-facts-migration	questions	data-clumps-wiring
