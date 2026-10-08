@@ -18,14 +18,14 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGua
     /// <summary>
     /// The refusal of a call that pins this type parameter through <paramref name="argument"/> to
     /// <paramref name="pinned"/>, or null when its guard admits it: a member of a union, or a type parameter whose guard
-    /// holds only members of it; a type with an impl of each of its traits, which <paramref name="implemented"/> asks the
-    /// coherence table for, or a type parameter whose guard gives each of them. An unguarded type parameter admits every
+    /// holds only members of it; a type <paramref name="roster"/> holds an impl of each of its traits at, or a type
+    /// parameter whose guard gives each of them. An unguarded type parameter admits every
     /// type.
     /// </summary>
-    public DiagnosticException? Refuses(Expression argument, CkType pinned, Func<TraitDecl, bool> implemented)
+    public DiagnosticException? Refuses(Expression argument, CkType pinned, TraitRoster roster)
     {
         var given = pinned as TypeParameter;
-        var lacking = Guard.IsUnion || given is not null ? null : Guard.Traits.FirstOrDefault(trait => !implemented(trait));
+        var lacking = Guard.IsUnion || given is not null ? null : Guard.Traits.FirstOrDefault(trait => roster.Impl(trait.Name.Text, pinned) is null);
         var admits = given is not null ? Guard.Holds(given.Guard) : Guard.IsUnion ? Guard.Members.Contains(pinned) : lacking is null;
         if (admits)
         {
