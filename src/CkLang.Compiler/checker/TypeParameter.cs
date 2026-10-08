@@ -26,15 +26,12 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGua
     public DiagnosticException? Refuses(Expression argument, CkType pinned, TraitRoster roster, Func<TypeParameter, IReadOnlyList<TraitDecl>> given)
     {
         var passed = pinned as TypeParameter;
-        List<TraitDecl> lacking = Guard.IsUnion || passed is not null ? [] : [.. Guard.Traits.Where(trait => roster.Impl(trait.Name.Text, pinned) is null)];
-        var admits = passed is not null ? Guard.Holds(passed.Guard, given(passed))
-            : Guard.IsUnion ? Guard.Members.Contains(pinned)
-            : Guard.IsChoice ? lacking.Count < Guard.Traits.Count
-            : lacking.Count == 0;
-        if (admits)
+        if (passed is not null ? Guard.Holds(passed.Guard, given(passed)) : Guard.Admits(pinned, roster))
         {
             return null;
         }
+
+        IReadOnlyList<TraitDecl> lacking = passed is not null ? [] : Guard.Lacking(pinned, roster);
 
         var owner = Owner.Name.Text;
         var impls = Guard.IsChoice ? lacking : lacking.Take(1);

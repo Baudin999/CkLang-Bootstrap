@@ -47,7 +47,6 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     private readonly Paths _paths;
     private readonly TraitCalls _traits;
     private readonly Effects _effects;
-    private readonly TraitRoster _roster;
 
     private readonly IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> _modules;
 
@@ -60,7 +59,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// <summary>The resolver of a type written where the checker reads now: <see cref="_written"/>, narrowed in a type arm.</summary>
     private TypeResolver Written => _scopes.NarrowedTypes is { } narrowing ? _written.Narrowed(narrowing) : _written;
 
-    private TypeChecker(CheckedProgram program, List<CheckedLocal> locals, TypeResolver resolver, TraitRoster roster,
+    private TypeChecker(CheckedProgram program, List<CheckedLocal> locals, TypeResolver resolver,
         OperatorTable operators, IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> modules, Effects effects)
     {
         _program = program;
@@ -69,15 +68,14 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         _written = resolver;
         _operators = operators;
         _effects = effects;
-        _roster = roster;
         _modules = modules;
         _scopes = new Scopes(program.Owners);
-        _operatorResolver = new OperatorResolver(roster, operators, resolver);
+        _operatorResolver = new OperatorResolver(program.Roster, operators, resolver);
         var state = new CheckerState(program, _scopes);
         _records = new RecordLiterals(state, resolver);
         _loops = new ForLoops(state);
         _paths = new Paths(modules, effects);
-        _traits = new TraitCalls(roster, Given);
+        _traits = new TraitCalls(program.Roster, Given);
     }
 
     /// <summary>
@@ -106,14 +104,14 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var locals = new List<CheckedLocal>();
         var reached = new NodeTable<BinaryExpression, ResolvedOperator>();
         var names = new NodeTable<NameExpression, Node>();
-        var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new(), new(), new(), new TraitArms(roster), new CallGraph(names),
+        var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new(), new(), new(), roster, new CallGraph(names),
             new KnownValues(reached, new(), names), new(), new(), new(), integer, truth);
         FunctionDeclarations.Signatures(files.SelectMany(file => file.Kinds.Fns)
             .Concat(files.SelectMany(file => file.Kinds.Effects).SelectMany(effect => effect.Operations))
             .Concat(files.SelectMany(file => file.Kinds.Impls).SelectMany(impl => impl.Methods)), program, resolver, roster);
         var modules = FunctionDeclarations.Modules(files);
         effects.RequireProviders(modules, resolver);
-        var checker = new TypeChecker(program, locals, resolver, roster, operators, modules, effects);
+        var checker = new TypeChecker(program, locals, resolver, operators, modules, effects);
         foreach (var file in files)
         {
             checker.CheckFile(file);
@@ -173,7 +171,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
     public void VisitEffect(EffectDecl effect) => Resolved(_effects.Holds(effect), effect.Name, nameof(Effects));
 
-    public void VisitTrait(TraitDecl trait) => Resolved(_roster.Holds(trait), trait.Name, nameof(TraitRoster));
+    public void VisitTrait(TraitDecl trait) => Resolved(_program.Roster.Holds(trait), trait.Name, nameof(TraitRoster));
 
     /// <summary>A kind <see cref="ProgramItems"/> refuses in a program, so reaching the checker is a compiler bug.</summary>
     private static void Unreachable(Item item) => throw new InvalidOperationException(
@@ -196,7 +194,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             $"`{fn.Name.Text}` returns {returns}, but its body ends without a value",
             "End the body with an expression of the return type, without a `;`.");
         _scopes.Enter(fn);
-        _written = _resolver.Within(fn, _roster.Traits);
+        _written = _resolver.Within(fn, _program.Roster.Traits);
         foreach (var parameter in fn.Signature.Parameters.Parameters)
         {
             _scopes.Bind(parameter.Name, parameter);
@@ -404,7 +402,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
                 code: ErrorCodes.Mismatch);
         }
 
-        new MatchPatterns(null, subject, data, _program.Variants, _program.Tested, _program.Proving, Written, ImmutableHashSet<string>.Empty).Test(test.Pattern);
+        new MatchPatterns(null, subject, data, _program.Variants, _program.Narrower, Written, ImmutableHashSet<string>.Empty).Test(test.Pattern);
         return _program.Types.Note(test, _program.Bool);
     }
 
@@ -856,14 +854,14 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// <summary>A call pins <paramref name="parameter"/> through <paramref name="argument"/> to a type its guard admits.</summary>
     private void RequireAdmitted(Expression argument, TypeParameter parameter, CkType pinned)
     {
-        if (parameter.Refuses(argument, pinned, _roster, Given) is { } refusal)
+        if (parameter.Refuses(argument, pinned, _program.Roster, Given) is { } refusal)
         {
             throw refusal;
         }
     }
 
     /// <summary>The traits <paramref name="parameter"/> has where the checker reads now.</summary>
-    private IReadOnlyList<TraitDecl> Given(TypeParameter parameter) => _scopes.Narrowing.Given(parameter, _program.Proving, _program.Types);
+    private IReadOnlyList<TraitDecl> Given(TypeParameter parameter) => _scopes.Narrowing.Given(parameter, _program.Narrower, _program.Types);
 
     private static void RequireArity(CallExpression call, string callee, int declared, int found)
     {
@@ -1082,7 +1080,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     {
         var subject = match.Subject.Accept(this);
         var narrowed = Narrows(match.Subject, subject);
-        var patterns = new MatchPatterns(match, subject, _program.Records.DataOf(subject), _program.Variants, _program.Tested, _program.Proving, Written,
+        var patterns = new MatchPatterns(match, subject, _program.Records.DataOf(subject), _program.Variants, _program.Narrower, Written,
             narrowed is { } narrows ? _scopes.RuledOut(narrows.Subject) : ImmutableHashSet<string>.Empty);
         var binds = match.Arms.Select(arm => Pattern(arm.Pattern, subject, patterns)).ToList();
         patterns.Complete();

@@ -42,6 +42,17 @@ public sealed record TypeGuard
     public IReadOnlyList<TraitDecl> Given(IEnumerable<TraitDecl> proved) => IsChoice ? [.. Traits.Intersect(proved)] : Traits;
 
     /// <summary>
+    /// Whether this guard admits <paramref name="at"/>, a concrete type: a member of a union, or a type
+    /// <paramref name="roster"/> holds an impl of each trait at, of at least one for a union of traits. An arm or a test
+    /// that names a narrower guard matches each type that guard admits.
+    /// </summary>
+    public bool Admits(CkType at, TraitRoster roster) =>
+        IsUnion ? Members.Contains(at) : Lacking(at, roster) is var lacking && (IsChoice ? lacking.Count < Traits.Count : lacking.Count == 0);
+
+    /// <summary>Each trait of this guard <paramref name="roster"/> holds no impl of at <paramref name="at"/>, in the guard's order.</summary>
+    public IReadOnlyList<TraitDecl> Lacking(CkType at, TraitRoster roster) => [.. Traits.Where(trait => roster.Impl(trait.Name.Text, at) is null)];
+
+    /// <summary>
     /// Whether every type <paramref name="narrower"/> admits, this guard admits too, where a type parameter of it has
     /// <paramref name="given"/>: each of its members a member of this union; each trait of this guard one given; or,
     /// for a union of traits, each trait of a narrower union, or at least one trait given.

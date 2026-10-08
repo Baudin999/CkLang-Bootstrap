@@ -16,8 +16,8 @@ public sealed record CheckedProgram(
     NodeTable<NameExpression, Node> Names,
     NodeTable<Node, FnDecl> Owners,
     NodeTable<Node, CheckedRecord> Variants,
-    NodeTable<MatchPattern, CkType> Tested,
-    TraitArms Proving,
+    NodeTable<MatchPattern, TypeGuard> Narrower,
+    TraitRoster Roster,
     CallGraph Calls,
     KnownValues Known,
     NodeTable<StringExpression, byte[]> Strings,
@@ -68,16 +68,14 @@ public sealed record CheckedProgram(
     /// Whether <paramref name="pattern"/>, an arm's or an `is` test's, matches <paramref name="subject"/>, or null when
     /// the subject is not known: a variant built where the subject is written or in the `let` without `mut` it reads,
     /// or a number <see cref="Known"/> knows. A guarded type parameter is known only in a specialisation, where it is
-    /// <paramref name="member"/>: a pattern holds that names it, or traits it has an impl of each of. A binding of the
-    /// whole value and `_` match every subject.
+    /// <paramref name="member"/>: a pattern holds whose <see cref="Narrower"/> guard admits it. A binding of the whole
+    /// value and `_` match every subject.
     /// </summary>
     public bool? Holds(MatchPattern pattern, Expression subject, CkType? member)
     {
         if (TypeParameter.Testing(Types.Of(subject)) is not null)
         {
-            return member is null ? null
-                : Tested.Has(pattern) ? Tested.Of(pattern) == member
-                : !Proving.Has(pattern) || Proving.HeldAt(pattern, member);
+            return member is null ? null : !Narrower.Has(pattern) || Narrower.Of(pattern).Admits(member, Roster);
         }
 
         var variant = Variant(subject);
@@ -95,7 +93,7 @@ public sealed record CheckedProgram(
 
     /// <summary>The case <paramref name="pattern"/> names, a variant or a member, as the cases of its subject name it; null when it names none.</summary>
     public string? Case(MatchPattern pattern) =>
-        Variants.Has(pattern) ? Variants.Of(pattern).Declaration.Name.Text : Tested.Has(pattern) ? Tested.Of(pattern).ToString() : null;
+        Variants.Has(pattern) ? Variants.Of(pattern).Declaration.Name.Text : Narrower.Has(pattern) && Narrower.Of(pattern) is { Members: [var member] } ? member.ToString() : null;
 
     /// <summary>The variant <paramref name="subject"/> is known to be, built there or by the `let` without `mut` it reads.</summary>
     private CheckedRecord? Variant(Expression subject)

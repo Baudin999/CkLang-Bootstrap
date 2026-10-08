@@ -33,7 +33,7 @@ namespace CkLang.Compiler.Checker;
 /// </para>
 /// </summary>
 public sealed class MatchPatterns(MatchExpression? match, CkType subject, CheckedData? data, NodeTable<Node, CheckedRecord> variants,
-    NodeTable<MatchPattern, CkType> tested, TraitArms proving, TypeResolver resolver, IReadOnlySet<string> ruledOut)
+    NodeTable<MatchPattern, TypeGuard> narrower, TypeResolver resolver, IReadOnlySet<string> ruledOut)
 {
     private const string Separator = ", ";
     private const string RemoveHelp = "Remove the arm; a match names each case once.";
@@ -88,7 +88,7 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
 
     /// <summary>
     /// The case the `is` test <paramref name="pattern"/> names, which the subject's type has: a variant of its data type,
-    /// noted in the variants table, or a member of its guard, noted in the tested table.
+    /// noted in the variants table, or a member or the traits of its guard, noted in the narrower table.
     /// </summary>
     public void Test(MatchPattern pattern)
     {
@@ -121,7 +121,7 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
         return [];
     }
 
-    /// <summary>The member of <paramref name="guard"/> <paramref name="pattern"/> names bare, noted in the tested table.</summary>
+    /// <summary>The member of <paramref name="guard"/> <paramref name="pattern"/> names bare, noted in the narrower table as a union of it alone.</summary>
     private CkType Member(MatchPattern pattern, TypeParameter guard)
     {
         if (pattern.Bare is not { Type: null } bare)
@@ -136,7 +136,8 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
         var member = guard.Guard.Members.FirstOrDefault(member => member == written) ?? throw new DiagnosticException(pattern.File,
             pattern.Span, $"{Never}: `{subject}` is {guard.Guard.Written}, never {written}", NeverHelp,
             code: ErrorCodes.UnreachableArm);
-        return tested.Note(pattern, member);
+        narrower.Note(pattern, TypeGuard.Union([member]));
+        return member;
     }
 
     /// <summary>
@@ -170,7 +171,7 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
 
     /// <summary>
     /// The traits of the guard of <paramref name="choice"/> <paramref name="pattern"/> names, bare and joined by `and`,
-    /// each once, noted in the proving table.
+    /// each once, noted in the narrower table as the guard that gives them.
     /// </summary>
     private IReadOnlyList<TraitDecl> Traits(MatchPattern pattern, TypeParameter choice)
     {
@@ -199,7 +200,7 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
                 $"this pattern names `{name.Text}` twice", "Name each trait once.", code: ErrorCodes.Mismatch));
         }
 
-        return proving.Note(pattern, traits);
+        return narrower.Note(pattern, TypeGuard.Giving(traits)).Traits;
     }
 
     /// <summary>What reads the pattern, as a refusal names it: a test or an arm.</summary>
