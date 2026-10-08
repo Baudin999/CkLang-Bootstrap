@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_guard_narrowing_ends_with_its_arm";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn twice<T>(t: T, u: T)
+  where T is i32 or i64
+  -> T {
+  let s: T = match t {
+    | i32 => t
+    | i64 => t
+  };
+  s + u
+}
+
+fn main() -> Int = twice(1, 2)
+
+# expected:
+// T is narrowed inside each arm alone: after the match, s is a T again, which
+// has no `+` until a match narrows it.
+check Main.ck:10:3: error: `s` is a `T`, which is i32 or i64 and has no operator `+` until a `match` narrows it

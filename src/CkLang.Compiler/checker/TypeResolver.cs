@@ -165,6 +165,10 @@ public sealed class TypeResolver
         return _within[fn] = generics.Count == 0 ? this : Bound(bound);
     }
 
+    /// <summary>This resolver inside type arms, where each type parameter <paramref name="narrowing"/> narrows names its member.</summary>
+    public TypeResolver Narrowed(Substitution narrowing) =>
+        Bound(_bound.ToDictionary(pair => pair.Key, pair => pair.Value.Accept(narrowing), StringComparer.Ordinal));
+
     /// <summary>
     /// The members each guard of <paramref name="fn"/>'s `where` lists, by its type parameter: floor types, each once.
     /// A guard names a type parameter of the function, and guards each at most once.

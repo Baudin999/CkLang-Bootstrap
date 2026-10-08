@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_guard_arm_answers_the_member_as_t";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn next<T>(t: T)
+  where T is i32 or i64
+  -> T {
+  match t {
+    | i32 => {
+      let r: i32 = t + t;
+      r
+    }
+    | i64 => t
+  }
+}
+
+fn main() -> Int = next(21::<i32>)::<Int> + next(0)
+
+# expected:
+// A value written as the member answers the T the function returns: the i32
+// arm's `r: i32` is its T.
+check clean
+runs: 42

@@ -14,6 +14,19 @@ public sealed class Substitution(IReadOnlyDictionary<FnDecl, IReadOnlyList<CkTyp
     public static CkType Of(CkType type, FnDecl function, IReadOnlyList<CkType?> arguments) =>
         arguments.Count == 0 ? type : type.Accept(new Substitution(new Dictionary<FnDecl, IReadOnlyList<CkType?>> { [function] = arguments }));
 
+    private readonly IReadOnlyDictionary<FnDecl, IReadOnlyList<CkType?>> _types = types;
+
+    /// <summary><paramref name="outer"/>, or no substitution, that also replaces <paramref name="parameter"/> by <paramref name="member"/>.</summary>
+    public static Substitution With(Substitution? outer, TypeParameter parameter, CkType member)
+    {
+        var types = outer is null ? new Dictionary<FnDecl, IReadOnlyList<CkType?>>(ReferenceEqualityComparer.Instance)
+            : new Dictionary<FnDecl, IReadOnlyList<CkType?>>(outer._types, ReferenceEqualityComparer.Instance);
+        CkType?[] arguments = types.TryGetValue(parameter.Owner, out var held) ? [.. held] : new CkType?[parameter.Owner.Signature.Generics!.Parameters.Count];
+        arguments[parameter.Index] = member;
+        types[parameter.Owner] = arguments;
+        return new Substitution(types);
+    }
+
     /// <summary>
     /// The type parameter a call pins through a parameter of <paramref name="declared"/>, or null: `T` itself, or the
     /// element of `List&lt;T, N&gt;`, which <see cref="Pin"/> reaches. A stored type holds a type parameter nowhere else.
@@ -54,5 +67,5 @@ public sealed class Substitution(IReadOnlyDictionary<FnDecl, IReadOnlyList<CkTyp
     public CkType VisitFn(FnType fn) => new FnType([.. fn.Parameters.Select(parameter => parameter.Accept(this))], fn.Result.Accept(this));
 
     public CkType VisitParameter(TypeParameter parameter) =>
-        types.GetValueOrDefault(parameter.Owner)?[parameter.Index] ?? parameter;
+        _types.GetValueOrDefault(parameter.Owner)?[parameter.Index] ?? parameter;
 }

@@ -21,25 +21,31 @@ public sealed class Scopes(NodeTable<Node, FnDecl> owners)
     /// <summary>False inside a branch its known condition never takes, whose calls are no call sites.</summary>
     public bool Live => !_stack.TryPeek(out var scope) || scope.Live;
 
+    /// <summary>
+    /// Each type parameter the type arms around the scope read now narrow, replaced by its member; null outside every
+    /// type arm.
+    /// </summary>
+    public Substitution? Narrowing => _stack.TryPeek(out var scope) ? scope.Narrowing : null;
+
     /// <summary>Each list a `for` around the scope read now iterates, the outermost first.</summary>
     public IEnumerable<Expression> Iterated =>
         _stack.Reverse().Where(scope => scope.Iterated is not null).Select(scope => scope.Iterated!);
 
     /// <summary>Opens a scope inside the one read now; one that is not <paramref name="live"/> holds no call site.</summary>
-    public void Push(bool live = true) => _stack.Push(new(Caller, Live && live));
+    public void Push(bool live = true) => _stack.Push(new(Caller, Live && live, Narrowing));
 
     /// <summary>Opens the scope of the parameters of <paramref name="fn"/>, whose body it holds.</summary>
-    public void Enter(FnDecl fn) => _stack.Push(new(fn, Live));
+    public void Enter(FnDecl fn) => _stack.Push(new(fn, Live, Narrowing));
 
     /// <summary>Opens the fenced scope of the parameters of <paramref name="lambda"/>, written in the function read now.</summary>
     public void Fence(LambdaExpression lambda)
     {
         owners.Note(lambda, Caller!);
-        _stack.Push(new(Caller, Live, Fenced: true));
+        _stack.Push(new(Caller, Live, Narrowing, Fenced: true));
     }
 
     /// <summary>Opens the scope of a `for`'s variables, which iterates <paramref name="iterable"/>.</summary>
-    public void Iterate(Expression iterable) => _stack.Push(new(Caller, Live, Iterated: iterable));
+    public void Iterate(Expression iterable) => _stack.Push(new(Caller, Live, Narrowing, Iterated: iterable));
 
     public void Pop() => _stack.Pop();
 
@@ -74,14 +80,14 @@ public sealed class Scopes(NodeTable<Node, FnDecl> owners)
     }
 
     /// <summary>
-    /// Narrows <paramref name="declaration"/> to <paramref name="type"/> in the innermost scope: inside the arm
-    /// `| i32 =&gt;` of `match t`, `t` is an i32.
+    /// Narrows <paramref name="parameter"/> to <paramref name="member"/> in the innermost scope and every scope it opens:
+    /// inside the arm `| i32 =&gt;` of a match on a `T`, T is i32.
     /// </summary>
-    public void Narrow(Node declaration, CkType type) => (_stack.Peek().Narrowed ??= new(ReferenceEqualityComparer.Instance))[declaration] = type;
-
-    /// <summary>The type the innermost arm around the scope read now narrows <paramref name="declaration"/> to, or null.</summary>
-    public CkType? Narrowed(Node declaration) =>
-        _stack.Select(scope => scope.Narrowed?.GetValueOrDefault(declaration)).FirstOrDefault(type => type is not null);
+    public void Narrow(TypeParameter parameter, CkType member)
+    {
+        var scope = _stack.Pop();
+        _stack.Push(scope with { Narrowing = Substitution.With(scope.Narrowing, parameter, member) });
+    }
 
     /// <summary>What <paramref name="name"/> names, or the error that it refers to no declaration.</summary>
     public Binding Find(NameExpression name) => Required(new(name, Lookup(name)));
@@ -111,13 +117,11 @@ public sealed class Scopes(NodeTable<Node, FnDecl> owners)
     }
 
     /// <summary>
-    /// One scope: the names it declares, the function whose body holds it, whether its calls are call sites, whether
-    /// it is a lambda's, the list it iterates when it is a `for`'s, and the declarations a type arm narrows.
+    /// One scope: the names it declares, the function whose body holds it, whether its calls are call sites, the type
+    /// parameters the type arms around it narrow, whether it is a lambda's, and the list it iterates when it is a `for`'s.
     /// </summary>
-    private sealed record Scope(FnDecl? Caller, bool Live, bool Fenced = false, Expression? Iterated = null)
+    private sealed record Scope(FnDecl? Caller, bool Live, Substitution? Narrowing, bool Fenced = false, Expression? Iterated = null)
     {
         public Dictionary<string, Node> Names { get; } = new(StringComparer.Ordinal);
-
-        public Dictionary<Node, CkType>? Narrowed { get; set; }
     }
 }

@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_guard_arm_narrows_t";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn twice<T>(t: T, u: T)
+  where T is i32 or i64
+  -> T {
+  match t {
+    | i32 => t + u
+    | i64 => t + u
+  }
+}
+
+fn main() -> Int = twice(20::<i32>, 1::<i32>)::<Int> + twice(10, 11)
+
+# expected:
+// A type arm narrows T, not only t: in `| i32 =>` both t and u are i32s, and
+// the arm answers its i32 as the T the function returns.
+check clean
+runs: 42

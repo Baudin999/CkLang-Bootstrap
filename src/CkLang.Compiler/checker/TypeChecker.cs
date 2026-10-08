@@ -56,6 +56,9 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// </summary>
     private TypeResolver _written;
 
+    /// <summary>The resolver of a type written where the checker reads now: <see cref="_written"/>, narrowed in a type arm.</summary>
+    private TypeResolver Written => _scopes.Narrowing is { } narrowing ? _written.Narrowed(narrowing) : _written;
+
     private TypeChecker(CheckedProgram program, List<CheckedLocal> locals, TypeResolver resolver, TraitRoster roster,
         OperatorTable operators, IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> modules, Effects effects)
     {
@@ -216,7 +219,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
     public void VisitLet(LetStatement let)
     {
-        var type = _written.ResolveStored(let.Type);
+        var type = Written.ResolveStored(let.Type);
         Coerce(let.Value, type);
         _program.Stored.Note(let, type);
         _scopes.Bind(let.Name, let);
@@ -306,7 +309,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
         var declaration = named.Declaration!;
         _program.Names.Note(name, declaration);
-        return _program.Types.Note(name, _scopes.Narrowed(declaration) ?? _program.Stored.Of(declaration));
+        return _program.Types.Note(name, Narrowed(_program.Stored.Of(declaration)));
     }
 
     /// <summary>An integer literal is an Int, and the compiler knows its value from here on.</summary>
@@ -373,7 +376,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
     public CkType VisitCoercion(CoercionExpression coercion)
     {
-        var target = _written.Resolve(coercion.Target);
+        var target = Written.Resolve(coercion.Target);
         Coerce(coercion.Value, target);
         return _program.Types.Note(coercion, target);
     }
@@ -470,11 +473,12 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// </summary>
     private void Expect(Expression expression, CkType expected)
     {
-        RequireExpected(expression, Fitted(expression, expected, written: false) ?? expression.Accept(this), expected);
+        RequireExpected(expression, Fitted(expression, Narrowed(expected), written: false) ?? expression.Accept(this), expected);
     }
 
-    private static void RequireExpected(Expression expression, CkType actual, CkType expected)
+    private void RequireExpected(Expression expression, CkType actual, CkType expected)
     {
+        expected = Narrowed(expected);
         if (actual != expected)
         {
             throw new DiagnosticException(expression.File, expression.Span,
@@ -549,9 +553,22 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         return fitted;
     }
 
-    /// <summary>The type of a branch or an arm of an `if` or a `match` that <see cref="Fitted"/> fits.</summary>
-    private CkType Branch(Expression branch, CkType expected, bool written) =>
-        Fitted(branch, expected, written) ?? branch.Accept(this);
+    /// <summary>
+    /// The type of a branch or an arm of an `if` or a `match` that <see cref="Fitted"/> fits. In a type arm a value of
+    /// the member <paramref name="expected"/> narrows to answers <paramref name="expected"/>: the arm `| i32 =&gt;` of a
+    /// match on a `T` answers its i32 as T.
+    /// </summary>
+    private CkType Branch(Expression branch, CkType expected, bool written)
+    {
+        var type = Fitted(branch, expected, written) ?? branch.Accept(this);
+        return type == Narrowed(expected) ? expected : type;
+    }
+
+    /// <summary>
+    /// <paramref name="type"/> with each type parameter the type arms open now narrow replaced by its member, or
+    /// <paramref name="type"/> itself outside every type arm.
+    /// </summary>
+    private CkType Narrowed(CkType type) => _scopes.Narrowing is { } narrowing ? type.Accept(narrowing) : type;
 
     /// <summary>
     /// Whether <paramref name="literal"/> takes its type from <paramref name="expected"/>: a variant named bare into its
@@ -869,7 +886,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// </summary>
     private void Bind(Parameter parameter, CkType type, string source, string help)
     {
-        var written = parameter.Type is { } declared ? _written.ResolveStored(declared) : type;
+        var written = parameter.Type is { } declared ? Written.ResolveStored(declared) : type;
         if (written != type)
         {
             throw new DiagnosticException(parameter.File, parameter.Type!.Span,
@@ -998,25 +1015,25 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// Each arm of <paramref name="match"/>, written and checked like a lambda: its pattern is its parameter. Every
     /// pattern is checked against the subject's type first, and together they must cover it. Then each body runs
     /// through <paramref name="body"/> in a scope that binds its pattern's names, read only. An arm that tests a member
-    /// narrows the name its subject is to that member. The scope is not fenced: an arm runs in place, so it writes what
-    /// its block may write. A known subject leaves every arm but the one it
-    /// takes dead, and a call there is no call site.
+    /// narrows the type parameter its subject is to that member, in every value and every written type of the arm. The
+    /// scope is not fenced: an arm runs in place, so it writes what its block may write. A known subject leaves every
+    /// arm but the one it takes dead, and a call there is no call site.
     /// </summary>
     private void Arms(MatchExpression match, Action<Block, bool> body)
     {
         var subject = match.Subject.Accept(this);
         var patterns = new MatchPatterns(match, subject, _program.Records.DataOf(subject),
-            _program.Variants, _program.Tested, _written);
+            _program.Variants, _program.Tested, Written);
         var binds = match.Arms.Select(arm => Pattern(arm.Pattern, subject, patterns)).ToList();
         patterns.Complete();
         var picked = _program.Picks(match, out var taken);
-        var narrowed = _scopes.Bound(match.Subject).Declaration;
+        var guard = TypeParameter.Guarding(subject);
         foreach (var (arm, names) in match.Arms.Zip(binds))
         {
             _scopes.Push();
-            if (narrowed is not null && _program.Tested.Has(arm.Pattern))
+            if (guard is not null && _program.Tested.Has(arm.Pattern))
             {
-                _scopes.Narrow(narrowed, _program.Tested.Of(arm.Pattern));
+                _scopes.Narrow(guard, _program.Tested.Of(arm.Pattern));
             }
 
             foreach (var (parameter, type) in names)
