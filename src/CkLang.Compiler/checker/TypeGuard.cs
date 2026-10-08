@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Checker;
@@ -40,7 +39,7 @@ public sealed record TypeGuard
     /// The traits a type parameter of this guard has where the tests around it prove <paramref name="proved"/>: each of
     /// its traits joined by `and`, and of a union of traits the proved ones alone, in the guard's order.
     /// </summary>
-    public IReadOnlyList<TraitDecl> Given(IReadOnlySet<TraitDecl> proved) => IsChoice ? [.. Traits.Where(proved.Contains)] : Traits;
+    public IReadOnlyList<TraitDecl> Given(IEnumerable<TraitDecl> proved) => IsChoice ? [.. Traits.Intersect(proved)] : Traits;
 
     /// <summary>
     /// Whether every type <paramref name="narrower"/> admits, this guard admits too: each of its members a member of
@@ -49,7 +48,7 @@ public sealed record TypeGuard
     /// </summary>
     public bool Holds(TypeGuard narrower) =>
         IsUnion ? narrower.IsUnion && narrower.Members.All(Members.Contains)
-        : !IsChoice ? Traits.All(narrower.Given(ImmutableHashSet<TraitDecl>.Empty).Contains)
+        : !IsChoice ? Traits.All((narrower.IsChoice ? [] : narrower.Traits).Contains)
         : narrower.IsChoice ? narrower.Traits.All(Traits.Contains)
         : narrower.Traits.Any(Traits.Contains);
 }

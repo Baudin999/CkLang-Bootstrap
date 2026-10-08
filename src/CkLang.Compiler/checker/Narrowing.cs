@@ -4,19 +4,18 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// What the tests around a scope tell of its subjects, in two maps. The first holds, for each subject, the cases it is
+/// What the tests around a scope tell of its subjects. <see cref="Ruled"/> holds, for each subject, the cases it is
 /// known not to be. A subject is a guarded type parameter, whose cases are its members, or the declaration of a value
 /// of a data type that never changes, whose cases are its variants. A type arm and an `if t is i32` rule out every
 /// other member, and an else rules out the one its `if` tested. A type parameter with one member left is that member:
 /// <see cref="Types"/> replaces it in every value and every written type, so narrowing T and narrowing a data value are
-/// one table. The second holds, for each type parameter guarded by a union of traits, the traits an arm or a test
-/// proves it has; proving a trait rules nothing out.
+/// one table. <see cref="Under"/> holds each test of a type parameter around the scope, which only a specialisation
+/// decides, and where a test on a union of traits holds, T has each trait it names.
 /// </summary>
 public sealed record Narrowing(ImmutableDictionary<object, ImmutableHashSet<string>> Ruled, Substitution? Types,
-    ImmutableDictionary<TypeParameter, ImmutableHashSet<TraitDecl>> Proved)
+    ImmutableList<TypeTest> Under)
 {
-    public static readonly Narrowing None = new(ImmutableDictionary<object, ImmutableHashSet<string>>.Empty, null,
-        ImmutableDictionary<TypeParameter, ImmutableHashSet<TraitDecl>>.Empty);
+    public static readonly Narrowing None = new(ImmutableDictionary<object, ImmutableHashSet<string>>.Empty, null, []);
 
     /// <summary>The cases <paramref name="subject"/> is known not to be.</summary>
     public IReadOnlySet<string> RuledOut(object subject) => Ruled.GetValueOrDefault(subject, ImmutableHashSet<string>.Empty);
@@ -33,11 +32,14 @@ public sealed record Narrowing(ImmutableDictionary<object, ImmutableHashSet<stri
         };
     }
 
-    /// <summary>The traits <paramref name="parameter"/> has here: the ones its guard gives, and the ones the tests around prove.</summary>
-    public IReadOnlyList<TraitDecl> Given(TypeParameter parameter) =>
-        parameter.Guard.Given(Proved.GetValueOrDefault(parameter, ImmutableHashSet<TraitDecl>.Empty));
+    /// <summary>This narrowing with <paramref name="test"/> around it too.</summary>
+    public Narrowing Assume(TypeTest test) => this with { Under = Under.Add(test) };
 
-    /// <summary>This narrowing with <paramref name="traits"/> proved of <paramref name="parameter"/> too.</summary>
-    public Narrowing Prove(TypeParameter parameter, IEnumerable<TraitDecl> traits) =>
-        this with { Proved = Proved.SetItem(parameter, Proved.GetValueOrDefault(parameter, ImmutableHashSet<TraitDecl>.Empty).Union(traits)) };
+    /// <summary>
+    /// The traits <paramref name="parameter"/> has here: the ones its guard gives, and the ones each test around that
+    /// holds names of it, as <paramref name="program"/> noted them.
+    /// </summary>
+    public IReadOnlyList<TraitDecl> Given(TypeParameter parameter, CheckedProgram program) =>
+        parameter.Guard.Given(Under.Where(test => test.Holds && program.Proving.Has(test.Pattern) && program.Types.Of(test.Subject) == parameter)
+            .SelectMany(test => program.Proving.Of(test.Pattern)));
 }

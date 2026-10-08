@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser.Ast;
@@ -28,31 +27,28 @@ public sealed class Scopes(NodeTable<Node, FnDecl> owners)
     /// </summary>
     public Substitution? NarrowedTypes => Narrowing.Types;
 
-    /// <summary>What the tests around the scope read now rule out.</summary>
-    private Narrowing Narrowing => _stack.TryPeek(out var scope) ? scope.Narrowing : Narrowing.None;
-
-    /// <summary>The tests of a type parameter around the scope read now, which decide the specialisations it runs in.</summary>
-    public ImmutableList<TypeTest> Under => _stack.TryPeek(out var scope) ? scope.Under : [];
+    /// <summary>What the tests around the scope read now tell of its subjects.</summary>
+    public Narrowing Narrowing => _stack.TryPeek(out var scope) ? scope.Narrowing : Narrowing.None;
 
     /// <summary>Each list a `for` around the scope read now iterates, the outermost first.</summary>
     public IEnumerable<Expression> Iterated =>
         _stack.Reverse().Where(scope => scope.Iterated is not null).Select(scope => scope.Iterated!);
 
     /// <summary>Opens a scope inside the one read now; one that is not <paramref name="live"/> holds no call site.</summary>
-    public void Push(bool live = true) => _stack.Push(new(Caller, Live && live, Narrowing, Under));
+    public void Push(bool live = true) => _stack.Push(new(Caller, Live && live, Narrowing));
 
     /// <summary>Opens the scope of the parameters of <paramref name="fn"/>, whose body it holds.</summary>
-    public void Enter(FnDecl fn) => _stack.Push(new(fn, Live, Narrowing, Under));
+    public void Enter(FnDecl fn) => _stack.Push(new(fn, Live, Narrowing));
 
     /// <summary>Opens the fenced scope of the parameters of <paramref name="lambda"/>, written in the function read now.</summary>
     public void Fence(LambdaExpression lambda)
     {
         owners.Note(lambda, Caller!);
-        _stack.Push(new(Caller, Live, Narrowing, Under, Fenced: true));
+        _stack.Push(new(Caller, Live, Narrowing, Fenced: true));
     }
 
     /// <summary>Opens the scope of a `for`'s variables, which iterates <paramref name="iterable"/>.</summary>
-    public void Iterate(Expression iterable) => _stack.Push(new(Caller, Live, Narrowing, Under, Iterated: iterable));
+    public void Iterate(Expression iterable) => _stack.Push(new(Caller, Live, Narrowing, Iterated: iterable));
 
     public void Pop() => _stack.Pop();
 
@@ -96,25 +92,12 @@ public sealed class Scopes(NodeTable<Node, FnDecl> owners)
         _stack.Push(scope with { Narrowing = scope.Narrowing.RuleOut(subject, cases) });
     }
 
-    /// <summary>
-    /// Proves <paramref name="traits"/> of <paramref name="parameter"/>, guarded by a union of traits, in the innermost
-    /// scope and every scope it opens: in the arm `| Area =>`, T has Area.
-    /// </summary>
-    public void Prove(TypeParameter parameter, IEnumerable<TraitDecl> traits)
-    {
-        var scope = _stack.Pop();
-        _stack.Push(scope with { Narrowing = scope.Narrowing.Prove(parameter, traits) });
-    }
-
     /// <summary>Notes <paramref name="test"/> around the innermost scope and every scope it opens.</summary>
     public void Assume(TypeTest test)
     {
         var scope = _stack.Pop();
-        _stack.Push(scope with { Under = scope.Under.Add(test) });
+        _stack.Push(scope with { Narrowing = scope.Narrowing.Assume(test) });
     }
-
-    /// <summary>The traits <paramref name="parameter"/> has in the scope read now.</summary>
-    public IReadOnlyList<TraitDecl> Given(TypeParameter parameter) => Narrowing.Given(parameter);
 
     /// <summary>The cases of <paramref name="subject"/> the tests around the scope read now rule out.</summary>
     public IReadOnlySet<string> RuledOut(object subject) => Narrowing.RuledOut(subject);
@@ -151,7 +134,7 @@ public sealed class Scopes(NodeTable<Node, FnDecl> owners)
     /// tests around it rule out and prove, the tests each specialisation decides, whether it is a lambda's, and the list
     /// it iterates when it is a `for`'s.
     /// </summary>
-    private sealed record Scope(FnDecl? Caller, bool Live, Narrowing Narrowing, ImmutableList<TypeTest> Under, bool Fenced = false,
+    private sealed record Scope(FnDecl? Caller, bool Live, Narrowing Narrowing, bool Fenced = false,
         Expression? Iterated = null)
     {
         public Dictionary<string, Node> Names { get; } = new(StringComparer.Ordinal);

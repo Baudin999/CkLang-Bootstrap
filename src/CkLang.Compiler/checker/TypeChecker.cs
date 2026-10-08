@@ -77,7 +77,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         _records = new RecordLiterals(state, resolver);
         _loops = new ForLoops(state);
         _paths = new Paths(modules, effects);
-        _traits = new TraitCalls(roster, _scopes.Given);
+        _traits = new TraitCalls(roster, parameter => _scopes.Narrowing.Given(parameter, program));
     }
 
     /// <summary>
@@ -483,7 +483,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             Coerce(argument, applied.ResolveParameter(parameter.Type!));
         }
 
-        _program.Calls.Defer(call, new Deferral(_scopes.Caller!, Given: given) { Under = _scopes.Under }, _scopes.Live);
+        _program.Calls.Defer(call, new Deferral(_scopes.Caller!, Given: given) { Under = _scopes.Narrowing.Under }, _scopes.Live);
         return _program.Types.Note(call, applied.ResolveStored(method.Signature.Returns));
     }
 
@@ -1193,15 +1193,9 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// </summary>
     private void Assume(Expression subject, MatchPattern pattern, bool holds)
     {
-        if (TypeParameter.Testing(_program.Types.Of(subject)) is not { } parameter)
+        if (TypeParameter.Testing(_program.Types.Of(subject)) is not null)
         {
-            return;
-        }
-
-        _scopes.Assume(new TypeTest(pattern, subject, holds));
-        if (holds && _program.Proving.Has(pattern))
-        {
-            _scopes.Prove(parameter, _program.Proving.Of(pattern));
+            _scopes.Assume(new TypeTest(pattern, subject, holds));
         }
     }
 
