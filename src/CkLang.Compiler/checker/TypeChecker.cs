@@ -89,8 +89,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     public static CheckedProgram Check(IReadOnlyList<SourceFile> files, IReadOnlyList<SourceFile> stdlib, SourceFile types,
         OperatorTable operators, Configuration configuration)
     {
-        var traits = stdlib.Concat(files).SelectMany(file => file.Kinds.Traits).Select(trait => trait.Name.Text).ToHashSet();
-        new ProgramItems(traits).Require(files);
+        new ProgramItems().Require(files);
         var effects = new Effects(files, configuration);
         List<DataDecl> data = [.. stdlib.Concat(files).SelectMany(file => file.Kinds.Data)];
         var declared = new RecordDeclarations([.. files.SelectMany(file => file.Kinds.Records)], data);
@@ -110,7 +109,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             new KnownValues(reached, new(), names), new(), new(), new(), new(), integer, truth);
         FunctionDeclarations.Signatures(files.SelectMany(file => file.Kinds.Fns)
             .Concat(files.SelectMany(file => file.Kinds.Effects).SelectMany(effect => effect.Operations))
-            .Concat(files.SelectMany(file => file.Kinds.Impls).SelectMany(impl => impl.Methods)), program, resolver);
+            .Concat(files.SelectMany(file => file.Kinds.Impls).SelectMany(impl => impl.Methods)), program, resolver, roster);
         var modules = FunctionDeclarations.Modules(files);
         effects.RequireProviders(modules, resolver);
         var checker = new TypeChecker(program, locals, resolver, roster, operators, modules, effects);
@@ -119,7 +118,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             checker.CheckFile(file);
         }
 
-        program.Calls.Reach();
+        program.Calls.Reach(checker._traits);
         program.Calls.RequireAcyclic();
         return program;
     }
@@ -196,7 +195,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             $"`{fn.Name.Text}` returns {returns}, but its body ends without a value",
             "End the body with an expression of the return type, without a `;`.");
         _scopes.Enter(fn);
-        _written = _resolver.Within(fn);
+        _written = _resolver.Within(fn, _roster.Traits);
         foreach (var parameter in fn.Signature.Parameters.Parameters)
         {
             _scopes.Bind(parameter.Name, parameter);
@@ -424,9 +423,33 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         }
 
         var callee = Callee(call);
+        if (callee.Dispatch is { } dispatch)
+        {
+            return Dispatched(call, callee, dispatch);
+        }
+
         var types = FitArguments(call, callee);
         _program.Calls.Add(call, callee with { Types = types }, _scopes.Caller, _scopes.Live);
         return _program.Types.Note(call, Substitution.Of(_program.Results.Of(callee.Function), callee.Function, types));
+    }
+
+    /// <summary>
+    /// `t.area()`, a method the guard of the receiver's type parameter gives: checked once, against the trait's method
+    /// with the trait's type parameter naming the receiver's type. Each specialisation reaches its impl's method later.
+    /// </summary>
+    private CkType Dispatched(CallExpression call, ResolvedCall given, Dispatch dispatch)
+    {
+        var method = given.Function;
+        var parameters = method.Signature.Parameters.Parameters;
+        RequireArity(call, method.Name.Text, parameters.Count, given.Arguments.Count);
+        var applied = _resolver.Applying(dispatch.Trait, dispatch.Receives);
+        foreach (var (argument, parameter) in given.Arguments.Zip(parameters).Skip(given.Typed))
+        {
+            Coerce(argument, applied.ResolveParameter(parameter.Type!));
+        }
+
+        _program.Calls.Dispatch(call, given, _scopes.Caller!, _scopes.Live);
+        return _program.Types.Note(call, applied.ResolveStored(method.Signature.Returns));
     }
 
     /// <summary>An `if` whose value is used, each branch's value typed by itself.</summary>
@@ -796,13 +819,11 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     }
 
     /// <summary>A call pins <paramref name="parameter"/> through <paramref name="argument"/> to a type its guard admits.</summary>
-    private static void RequireAdmitted(Expression argument, TypeParameter parameter, CkType pinned)
+    private void RequireAdmitted(Expression argument, TypeParameter parameter, CkType pinned)
     {
-        if (!parameter.Admits(pinned))
+        if (parameter.Refuses(argument, pinned, _roster.Implemented(pinned)) is { } refusal)
         {
-            throw new DiagnosticException(argument.File, argument.Span,
-                $"this argument pins `{parameter}` to {pinned}, but `{parameter.Owner.Name.Text}` takes `{parameter}` as {parameter.Union}",
-                $"Pass a value of {parameter.Union}.", code: ErrorCodes.Mismatch);
+            throw refusal;
         }
     }
 

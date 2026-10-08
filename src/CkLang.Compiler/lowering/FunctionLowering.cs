@@ -680,9 +680,14 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         return result;
     }
 
-    /// <summary>A call, or `keep(n)`, a call to a parameter of type `Fn`.</summary>
+    /// <summary>
+    /// A call, `keep(n)`, a call to a parameter of type `Fn`, or `t.area()`, a method a guard gives, which reaches the
+    /// impl at the concrete type its receiver has in the specialisation open now.
+    /// </summary>
     private LoweredValue Call(CallExpression call, LoweredValue? destination) =>
-        _program.Applied.Has(call) ? Apply(call, destination) : Call(_program.Calls.Site(call), destination);
+        _program.Applied.Has(call) ? Apply(call, destination)
+        : _program.Calls.Receiver(call) is { } receiver ? Call(_program.Calls.Site(call, TypeOf(receiver)), destination)
+        : Call(_program.Calls.Site(call), destination);
 
     /// <summary>
     /// A call whose record or list result has a <paramref name="destination"/> writes there. An inlined or wrapped call

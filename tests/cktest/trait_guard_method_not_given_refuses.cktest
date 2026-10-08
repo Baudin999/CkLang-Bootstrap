@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_guard_method_not_given_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Area<T> {
+   fn area(shape: T) -> Int
+}
+
+trait Sides<T> {
+   fn sides(shape: T) -> Int
+}
+
+record Rect { width: Int, height: Int }
+record Square { side: Int }
+
+impl Area<Rect>    { fn area(r: Rect) -> Int = r.width * r.height }
+impl Sides<Rect>   { fn sides(r: Rect) -> Int = 4 }
+impl Area<Square>  { fn area(s: Square) -> Int = s.side * s.side }
+impl Sides<Square> { fn sides(s: Square) -> Int = 4 }
+
+fn measure<T>(t: T) where T is Area -> Int = t.area() + t.sides()
+
+fn main() -> Int = measure(Rect { width: 3, height: 4 })
+
+# expected:
+// The guard gives Area's methods alone, though every type it admits here
+// also has Sides: the body is checked once, against the guard.
+check Main.ck:19:57: error: `t` is a `T`, which is Area and has no method `sides`: its guard gives the methods of Area alone

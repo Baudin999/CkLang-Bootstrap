@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_guard_without_a_call_checks_clean";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Tag<T> {
+   fn tag(t: T) -> Int
+}
+
+fn f<T>(x: T) where T is Tag -> Int = x.tag()
+
+fn main() -> Int = 0
+
+# expected:
+// The body is checked once, at the declaration, against its guard; with no
+// call, no specialisation reaches an impl, and Tag needs none.
+check clean
+runs: 0

@@ -168,21 +168,15 @@ public sealed class DeclarationParser
 
     private ComposesClause ParseComposes() => new(File, _cursor.ExpectWord(Composes), _types.ParseTypeList());
 
-    /// <summary>`T is i8 or i16`, one guard of a `where`, and the comma after it.</summary>
+    /// <summary>`T is i8 or i16` or `T is Area and Sides`, one guard of a `where`, and the comma after it.</summary>
     private Guard ParseGuard()
     {
         var name = _cursor.ExpectName(Expectations.TypeName);
         var isWord = _cursor.ExpectWord(Is);
-        var types = new List<(Token? Or, TypeRef Type)> { (null, _types.ParseType()) };
-        while (_cursor.Current.Is(Or))
+        var types = new List<(Token? Joiner, TypeRef Type)> { (null, _types.ParseType()) };
+        while (_cursor.Current.Is(Or) || _cursor.Current.Is(And))
         {
             types.Add((_cursor.Take(), _types.ParseType()));
-        }
-
-        if (_cursor.Current.Is(And))
-        {
-            throw new DiagnosticException(File, _cursor.Current.Span, "`and` in a guard, which gives both, is the next vertical",
-                "Join the types a type parameter may take with `or`, as in `where T is i32 or i64`.");
         }
 
         return new Guard(File, name, isWord, types, _cursor.TakeIf(Comma));

@@ -8,7 +8,8 @@ namespace CkLang.Compiler.Checker;
 /// Resolves a call to a trait method, at compile time, to the one impl method that answers it, through the roster the
 /// operators resolve through. `Double&lt;Int&gt;::twice(21)` names the impl by its type. `x.twice()` is a method on
 /// the value, and `Double::twice(x)` names the trait alone: both find the impl from the type of the receiver, the
-/// method's first parameter, which the checker types and hands in.
+/// method's first parameter, which the checker types and hands in. On a type parameter, the method is the one its
+/// guard gives, and each specialisation resolves it the same way at its concrete receiver.
 /// </summary>
 public sealed class TraitCalls(TraitRoster roster)
 {
@@ -53,13 +54,45 @@ public sealed class TraitCalls(TraitRoster roster)
             path.Span, $"`{path.File.Slice(path.Span)}` names no method",
             "A trait method's path is `Trait<T>::method`, or `Trait::method` with the type taken from the first argument.");
 
+    /// <summary>
+    /// The specialisation of <paramref name="given"/>, a method a guard gave a type parameter, where the receiver is the
+    /// concrete <paramref name="receives"/>: the method of the one impl of the guard's trait at it.
+    /// </summary>
+    public ResolvedCall Specialised(ResolvedCall given, CkType receives) =>
+        OnValue(given.Dispatch!.Trait.Name.Text, given.Dispatch.Method, given.Arguments[0], receives, given.Arguments);
+
+    /// <summary>
+    /// The method <paramref name="name"/> of <paramref name="trait"/>, or of any trait when it is null, at
+    /// <paramref name="receives"/>: an impl's method at a concrete type, and the trait's own method when a guard gives
+    /// it to a type parameter, which each specialisation resolves to its impl's.
+    /// </summary>
     private ResolvedCall OnValue(string? trait, Token name, Expression receiver, CkType receives, IReadOnlyList<Expression> arguments)
     {
+        if (Given(trait, name, receiver, receives) is var (given, declared))
+        {
+            return new ResolvedCall(declared, null, arguments, 1) { Dispatch = new Dispatch(given, name, receives) };
+        }
+
         var (impl, method) = roster.Method(trait, name.Text, [receives], receiver.File, name)
             ?? throw TypeParameter.Lacks(receiver, receives, $"no method `{name.Text}`")
                 ?? new DiagnosticException(receiver.File, name.Span, $"{receives} has no method `{name.Text}`",
                     $"Call a method an impl gives {receives}, or read a field without `()`.");
         return new ResolvedCall(Checked(impl, method, receiver.File, name), new Provided(null, impl.File.Slice(impl.Trait.Span)), arguments, 1);
+    }
+
+    /// <summary>The one trait method the guard of <paramref name="receives"/> gives as <paramref name="name"/>, or null.</summary>
+    private static (TraitDecl Trait, FnDecl Method)? Given(string? trait, Token name, Expression receiver, CkType receives)
+    {
+        var given = TypeParameter.Gives(receives, trait, name.Text);
+        if (given.Count <= 1)
+        {
+            return given.Count == 0 ? null : given[0];
+        }
+
+        var traits = given.Select(candidate => candidate.Trait.Name.Text).ToList();
+        throw new DiagnosticException(receiver.File, name.Span,
+            $"method `{name.Text}` is ambiguous: `{receives}` is {string.Join(" and ", traits)}, and each declares it",
+            $"Name the trait to choose, as in `{traits[0]}::{name.Text}(…)`.", code: ErrorCodes.AmbiguousMethod);
     }
 
     /// <summary>A stdlib impl's body is one Floor leaf, which its operator reaches; a call reaches a program's impls only.</summary>

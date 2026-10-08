@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_guard_call_without_the_impl_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Area<T> {
+   fn area(shape: T) -> Int
+}
+
+trait Sides<T> {
+   fn sides(shape: T) -> Int
+}
+
+record Rect { width: Int, height: Int }
+record Square { side: Int }
+
+impl Area<Rect>    { fn area(r: Rect) -> Int = r.width * r.height }
+impl Sides<Rect>   { fn sides(r: Rect) -> Int = 4 }
+impl Area<Square>  { fn area(s: Square) -> Int = s.side * s.side }
+impl Sides<Square> { fn sides(s: Square) -> Int = 4 }
+
+record Circle { radius: Int }
+
+impl Area<Circle> { fn area(c: Circle) -> Int = (3 * c.radius) * c.radius }
+
+fn measure<T>(t: T) where T is Area and Sides -> Int = t.area() + t.sides()
+
+fn main() -> Int = measure(Circle { radius: 2 })
+
+# expected:
+// Circle has no impl of Sides, so the call is refused at its argument.
+check Main.ck:25:28: error[E0702]: this argument pins `T` to Circle, which has no impl `Sides<Circle>`, and `measure` takes `T` as Area and Sides

@@ -11,11 +11,11 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public static class FunctionDeclarations
 {
-    public static void Signatures(IEnumerable<FnDecl> functions, CheckedProgram program, TypeResolver resolver)
+    public static void Signatures(IEnumerable<FnDecl> functions, CheckedProgram program, TypeResolver resolver, TraitRoster roster)
     {
         foreach (var fn in functions)
         {
-            var within = resolver.Within(fn);
+            var within = resolver.Within(fn, roster.Traits);
             program.Results.Note(fn, within.ResolveStored(fn.Signature.Returns));
             foreach (var parameter in fn.Signature.Parameters.Parameters)
             {

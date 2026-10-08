@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_guard_passes_t_on_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Area<T> {
+   fn area(shape: T) -> Int
+}
+
+trait Sides<T> {
+   fn sides(shape: T) -> Int
+}
+
+record Rect { width: Int, height: Int }
+record Square { side: Int }
+
+impl Area<Rect>    { fn area(r: Rect) -> Int = r.width * r.height }
+impl Sides<Rect>   { fn sides(r: Rect) -> Int = 4 }
+impl Area<Square>  { fn area(s: Square) -> Int = s.side * s.side }
+impl Sides<Square> { fn sides(s: Square) -> Int = 4 }
+
+fn measure<T>(t: T) where T is Area and Sides -> Int = t.area() + t.sides()
+
+fn area<A>(a: A) where A is Area -> Int = a.area()
+
+fn both<U>(u: U) where U is Sides and Area -> Int = measure(u) + area(u)
+
+fn main() -> Int = both(Rect { width: 3, height: 4 }) + both(Square { side: 5 })
+
+# expected:
+// A guarded U passes on to a guard of the same traits and to a narrower one.
+check clean
+runs: 82

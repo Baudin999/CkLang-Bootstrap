@@ -1,0 +1,16 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_guard_and_joins_traits_alone_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn keep<T>(t: T) where T is i32 and i64 -> T = t
+
+fn main() -> Int = 0
+
+# expected:
+// `and` gives both, and no type is two floor types.
+check Main.ck:3:33: error: `and` joins traits in a guard, and `i64` is no trait: a type is never two floor types at once

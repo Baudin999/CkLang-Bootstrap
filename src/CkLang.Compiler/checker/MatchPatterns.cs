@@ -87,14 +87,14 @@ public sealed class MatchPatterns(MatchExpression match, CkType subject, Checked
         if (pattern.Bare is not { Type: null } bare)
         {
             throw new DiagnosticException(pattern.File, pattern.Span,
-                $"this match is on `{subject}`, a type parameter, so it tests a type, and an arm names one member of {guard.Union}",
+                $"this match is on `{subject}`, a type parameter, so it tests a type, and an arm names one member of {guard.Written}",
                 $"Name a member, as in `| {guard.Members[0]} =>`, or end with `| _ =>`; a type match has no value arms.",
                 code: ErrorCodes.Mismatch);
         }
 
         var written = resolver.Resolve(new TypeRef(bare.File, bare.Name, null));
         var member = guard.Members.FirstOrDefault(member => member == written) ?? throw new DiagnosticException(pattern.File,
-            pattern.Span, $"this arm is never reached: `{subject}` is {guard.Union}, never {written}", RemoveHelp,
+            pattern.Span, $"this arm is never reached: `{subject}` is {guard.Written}, never {written}", RemoveHelp,
             code: ErrorCodes.UnreachableArm);
         Cover(pattern, member.ToString());
         tested.Note(pattern, member);

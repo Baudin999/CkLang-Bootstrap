@@ -1,0 +1,16 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_guard_of_several_type_parameters_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn total<T>(t: T) where T is Add -> T = t
+
+fn main() -> Int = total(1)
+
+# expected:
+// What `T is Add` asks of `Add<A, B, R>` is an open question.
+check Main.ck:3:30: error: `Add` takes 3 type parameters, and a guard names a trait of one alone so far: not delivered yet

@@ -34,7 +34,7 @@ public sealed record CheckedProgram(
     CkType Bool)
 {
     /// <summary>The value of each parameter of the callee of <paramref name="call"/>, in order.</summary>
-    public IReadOnlyList<Expression> Arguments(CallExpression call) => Calls.Site(call).Arguments;
+    public IReadOnlyList<Expression> Arguments(CallExpression call) => Calls.Arguments(call);
 
     /// <summary>
     /// The one dead-arm rule, the twin of <see cref="KnownValues.Picks"/>. Whether the subject of

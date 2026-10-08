@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_guard_by_method_and_by_path_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Area<T> {
+   fn area(shape: T) -> Int
+}
+
+record Rect { width: Int, height: Int }
+
+impl Area<Rect> { fn area(r: Rect) -> Int = r.width * r.height }
+
+fn twice<T>(t: T) where T is Area -> Int = t.area() + Area::area(t)
+
+fn main() -> Int = twice(Rect { width: 6, height: 7 })
+
+# expected:
+// The guard gives T the trait's method, called on the value and by the
+// trait's path alike.
+check clean
+flow twice 11:44 t.area -> Area<Rect>::area
+flow twice 11:55 Area::area -> Area<Rect>::area
+runs: 84

@@ -67,6 +67,16 @@ public sealed class TraitRoster
 
     public bool Declares(string trait) => _traits.ContainsKey(trait);
 
+    /// <summary>Every trait, by its name.</summary>
+    public IReadOnlyDictionary<string, TraitDecl> Traits => _traits;
+
+    /// <summary>
+    /// Each trait <paramref name="type"/> is: each trait of one type parameter whose one application at the type the
+    /// coherence table holds, as `Area` for `impl Area&lt;Rect&gt;`.
+    /// </summary>
+    public IReadOnlyList<TraitDecl> Implemented(CkType type) =>
+        [.. _impls.Where(held => held.Key is [var only] && Equals(only, type)).Select(held => _traits[held.Impl.Trait.Name.Text])];
+
     /// <summary>Whether <paramref name="trait"/> is the declaration this roster holds under its name.</summary>
     public bool Holds(TraitDecl trait) => _traits.GetValueOrDefault(trait.Name.Text) == trait;
 

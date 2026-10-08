@@ -7,7 +7,8 @@ namespace CkLang.Compiler.Checker;
 /// The static call graph: every call the checker read, in source order, found by the function it lies in and by the
 /// function it reaches. A function passed by its name to a parameter of type `Fn`, as in `count(isEven, xs)`, makes
 /// each call to that parameter, `keep(n)`, a site of its own that calls it; the call is one site per function it
-/// reaches. A function has one static region, so a call cycle would overwrite the region of a call still running:
+/// reaches. A method a guard gives a type parameter, `t.area()`, is a site of each impl method it reaches, one per
+/// concrete type the specialisations of its function pin the receiver to. A function has one static region, so a call cycle would overwrite the region of a call still running:
 /// every cycle, direct or mutual, is refused, at the call that closes it. <paramref name="names"/> holds the
 /// declaration every name refers to.
 /// </summary>
@@ -21,6 +22,9 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
     private readonly NodeTable<CallExpression, CallSite> _byCall = new();
     private readonly List<(FnDecl Caller, CallExpression Call, Parameter Applied)> _applications = [];
     private readonly Dictionary<(CallExpression Call, FnDecl Callee), CallSite> _byApplication = [];
+    private readonly List<(FnDecl Caller, CallExpression Call, ResolvedCall Given)> _dispatches = [];
+    private readonly NodeTable<CallExpression, ResolvedCall> _given = new();
+    private readonly Dictionary<(CallExpression Call, CkType Receives), CallSite> _byReceiver = [];
 
     /// <summary>Every call, in the order the checker read it, an argument's call before its own.</summary>
     public IReadOnlyList<CallSite> Sites => _sites;
@@ -33,6 +37,15 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
 
     /// <summary>The site of `keep(n)`, a call to a parameter of type `Fn`, that calls <paramref name="callee"/>, passed to it.</summary>
     public CallSite Site(CallExpression call, FnDecl callee) => _byApplication[(call, callee)];
+
+    /// <summary>The site of `t.area()`, a method a guard gives, in the specialisation whose receiver is <paramref name="receives"/>.</summary>
+    public CallSite Site(CallExpression call, CkType receives) => _byReceiver[(call, receives)];
+
+    /// <summary>The receiver of <paramref name="call"/> when it calls a method a guard gives, which each specialisation resolves; else null.</summary>
+    public Expression? Receiver(CallExpression call) => _given.Has(call) ? _given.Of(call).Arguments[0] : null;
+
+    /// <summary>The value of each parameter of the callee of <paramref name="call"/>, in order, whichever impl a specialisation reaches.</summary>
+    public IReadOnlyList<Expression> Arguments(CallExpression call) => _given.Has(call) ? _given.Of(call).Arguments : Site(call).Arguments;
 
     /// <summary>
     /// The call <paramref name="call"/> in the body of <paramref name="caller"/>, null in a constant, which refuses it.
@@ -47,6 +60,15 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
         if (live)
         {
             Add(_byCall.Note(call, new CallSite(calling, call, callee, resolved.Through, resolved.Arguments) { Types = resolved.Types }));
+        }
+    }
+
+    /// <summary>`t.area()` in <paramref name="caller"/>, the method <paramref name="given"/> a guard gives, which <see cref="Reach"/> resolves.</summary>
+    public void Dispatch(CallExpression call, ResolvedCall given, FnDecl caller, bool live)
+    {
+        if (live)
+        {
+            _dispatches.Add((caller, call, _given.Note(call, given)));
         }
     }
 
@@ -67,9 +89,10 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
     /// <summary>
     /// Adds a site for each function a call to a parameter of type `Fn` reaches, after every body was read: each one
     /// passed to the parameter by its name, or passed on through a parameter of type `Fn` of the caller, as `any`
-    /// passes `keep` on to `count`.
+    /// passes `keep` on to `count`. Then a site for each impl method a method a guard gives reaches, which
+    /// <paramref name="traits"/> resolves at each concrete receiver.
     /// </summary>
-    public void Reach()
+    public void Reach(TraitCalls traits)
     {
         var taken = Taken();
         foreach (var (caller, call, applied) in _applications)
@@ -80,6 +103,54 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
                 Add(_byApplication[(call, callee)] = new CallSite(caller, call, callee, null, arguments, applied));
             }
         }
+
+        var pinnings = new Dictionary<FnDecl, List<IReadOnlyList<CkType>>>(ReferenceEqualityComparer.Instance);
+        foreach (var (caller, call, given) in _dispatches)
+        {
+            foreach (var types in Pinnings(caller, pinnings))
+            {
+                var receives = Substitution.Of(given.Dispatch!.Receives, caller, types);
+                if (!_byReceiver.ContainsKey((call, receives)))
+                {
+                    var resolved = traits.Specialised(given, receives);
+                    Add(_byReceiver[(call, receives)] = new CallSite(caller, call, resolved.Function, resolved.Through, resolved.Arguments));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The concrete types each specialisation of <paramref name="function"/> pins its type parameters to, each list
+    /// once, gathered from every call to it in every specialisation of its caller; one empty list for a function
+    /// without generics. A call cycle, refused after, reaches none.
+    /// </summary>
+    private List<IReadOnlyList<CkType>> Pinnings(FnDecl function, Dictionary<FnDecl, List<IReadOnlyList<CkType>>> known)
+    {
+        if (function.Signature.Generics is null)
+        {
+            return [[]];
+        }
+
+        if (known.TryGetValue(function, out var found))
+        {
+            return found;
+        }
+
+        known[function] = [];
+        var pinnings = new List<IReadOnlyList<CkType>>();
+        foreach (var site in To(function).Where(site => site.Applied is null))
+        {
+            foreach (var outer in Pinnings(site.Caller, known))
+            {
+                IReadOnlyList<CkType> types = [.. site.Types.Select(type => Substitution.Of(type, site.Caller, outer))];
+                if (!pinnings.Any(held => held.SequenceEqual(types)))
+                {
+                    pinnings.Add(types);
+                }
+            }
+        }
+
+        return known[function] = pinnings;
     }
 
     /// <summary>Each function every parameter of type `Fn` takes, gathered over every site until no site adds one.</summary>
