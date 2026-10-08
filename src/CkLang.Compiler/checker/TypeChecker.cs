@@ -58,7 +58,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     private TypeResolver _written;
 
     /// <summary>The resolver of a type written where the checker reads now: <see cref="_written"/>, narrowed in a type arm.</summary>
-    private TypeResolver Written => _scopes.Narrowing is { } narrowing ? _written.Narrowed(narrowing) : _written;
+    private TypeResolver Written => _scopes.NarrowedTypes is { } narrowing ? _written.Narrowed(narrowing) : _written;
 
     private TypeChecker(CheckedProgram program, List<CheckedLocal> locals, TypeResolver resolver, TraitRoster roster,
         OperatorTable operators, IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> modules, Effects effects)
@@ -626,7 +626,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// <paramref name="type"/> with each type parameter the type arms open now narrow replaced by its member, or
     /// <paramref name="type"/> itself outside every type arm.
     /// </summary>
-    private CkType Narrowed(CkType type) => _scopes.Narrowing is { } narrowing ? type.Accept(narrowing) : type;
+    private CkType Narrowed(CkType type) => _scopes.NarrowedTypes is { } narrowing ? type.Accept(narrowing) : type;
 
     /// <summary>
     /// Whether <paramref name="literal"/> takes its type from <paramref name="expected"/>: a variant named bare into its

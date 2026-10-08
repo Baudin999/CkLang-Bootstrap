@@ -9,8 +9,8 @@ namespace CkLang.Compiler.Parser;
 /// The one reader of expressions, and of the blocks of statements an `if`, a comprehension, a loop and a function body
 /// hold, one recursive descent. Expressions read by precedence climbing over the operator table. Postfix tails,
 /// `.field`, `[index]`, `(arguments)` and the coercion `::&lt;T&gt;`, bind tighter than any infix operator, and so does
-/// a type test, `s is P`. `a::b` is always a path. A `for` clause heads a `for` loop and a comprehension alike. A lambda, `n =&gt; n &gt; 2`, is a primary
-/// expression, except in a comprehension's head, which `=&gt;` ends. A match arm's body without braces, one expression
+/// a type test, `s is P`. `a::b` is always a path. A `for` clause heads a `for` loop and a comprehension alike. A
+/// lambda, `n =&gt; n &gt; 2`, is a primary expression, except in a comprehension's head, which `=&gt;` ends. A match arm's body without braces, one expression
 /// or one write, ends at the `|` of the next arm.
 /// </summary>
 public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, OperatorTable operators)

@@ -51,10 +51,6 @@ public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators
 
     public Int128? VisitParen(ParenExpression paren) => paren.Inner.Accept(this);
 
-    /// <summary>
-    /// A test of a data value runs at run time, like a match arm's, and a test of a guarded type parameter is decided
-    /// per specialisation, which <see cref="CheckedProgram.Decides"/> answers; neither is known here.
-    /// </summary>
     public Int128? VisitIs(IsExpression test) => null;
 
     public virtual Int128? VisitCoercion(CoercionExpression coercion) => coercion.Value.Accept(this);

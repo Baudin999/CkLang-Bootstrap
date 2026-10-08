@@ -24,30 +24,30 @@ public sealed class Scopes(NodeTable<Node, FnDecl> owners)
     /// <summary>
     /// Each type parameter the tests around the scope read now narrow to one member, replaced by it; null where none does.
     /// </summary>
-    public Substitution? Narrowing => Narrowed.Types;
+    public Substitution? NarrowedTypes => Narrowing.Types;
 
     /// <summary>What the tests around the scope read now rule out.</summary>
-    private Narrowing Narrowed => _stack.TryPeek(out var scope) ? scope.Narrowing : Checker.Narrowing.None;
+    private Narrowing Narrowing => _stack.TryPeek(out var scope) ? scope.Narrowing : Narrowing.None;
 
     /// <summary>Each list a `for` around the scope read now iterates, the outermost first.</summary>
     public IEnumerable<Expression> Iterated =>
         _stack.Reverse().Where(scope => scope.Iterated is not null).Select(scope => scope.Iterated!);
 
     /// <summary>Opens a scope inside the one read now; one that is not <paramref name="live"/> holds no call site.</summary>
-    public void Push(bool live = true) => _stack.Push(new(Caller, Live && live, Narrowed));
+    public void Push(bool live = true) => _stack.Push(new(Caller, Live && live, Narrowing));
 
     /// <summary>Opens the scope of the parameters of <paramref name="fn"/>, whose body it holds.</summary>
-    public void Enter(FnDecl fn) => _stack.Push(new(fn, Live, Narrowed));
+    public void Enter(FnDecl fn) => _stack.Push(new(fn, Live, Narrowing));
 
     /// <summary>Opens the fenced scope of the parameters of <paramref name="lambda"/>, written in the function read now.</summary>
     public void Fence(LambdaExpression lambda)
     {
         owners.Note(lambda, Caller!);
-        _stack.Push(new(Caller, Live, Narrowed, Fenced: true));
+        _stack.Push(new(Caller, Live, Narrowing, Fenced: true));
     }
 
     /// <summary>Opens the scope of a `for`'s variables, which iterates <paramref name="iterable"/>.</summary>
-    public void Iterate(Expression iterable) => _stack.Push(new(Caller, Live, Narrowed, Iterated: iterable));
+    public void Iterate(Expression iterable) => _stack.Push(new(Caller, Live, Narrowing, Iterated: iterable));
 
     public void Pop() => _stack.Pop();
 
@@ -92,7 +92,7 @@ public sealed class Scopes(NodeTable<Node, FnDecl> owners)
     }
 
     /// <summary>The cases of <paramref name="subject"/> the tests around the scope read now rule out.</summary>
-    public IReadOnlySet<string> RuledOut(object subject) => Narrowed.RuledOut(subject);
+    public IReadOnlySet<string> RuledOut(object subject) => Narrowing.RuledOut(subject);
 
     /// <summary>What <paramref name="name"/> names, or the error that it refers to no declaration.</summary>
     public Binding Find(NameExpression name) => Required(new(name, Lookup(name)));
