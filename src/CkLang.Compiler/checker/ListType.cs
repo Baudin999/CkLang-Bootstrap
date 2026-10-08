@@ -30,7 +30,7 @@ public sealed record ListType(CkType Element, int? Capacity, string Name = ListT
     /// </summary>
     public static CkType? ElementOf(CkType list) =>
         list is ListType sized ? sized.Element
-        : list is TypeParameter { Guard.IsBareList: true } parameter ? parameter with { Guard = TypeGuard.None, IsElement = true }
+        : list is TypeParameter { Guard: InstancesGuard } parameter ? parameter with { Guard = TypeGuard.None, IsElement = true }
         : null;
 
     public bool Equals(ListType? other) => other is not null && other.Element == Element && other.Capacity == Capacity;

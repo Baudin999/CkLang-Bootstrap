@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser.Ast;
@@ -42,7 +43,7 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
     private readonly TypeParameter? _guard = data is null ? TypeParameter.Guarding(subject) : null;
 
     /// <summary>The type parameter guarded by a union of traits a trait match tests, or null.</summary>
-    private readonly TypeParameter? _choice = data is null ? TypeParameter.Choosing(subject) : null;
+    private readonly EitherGuard? _choice = data is null ? TypeParameter.Choosing(subject)?.Guard as EitherGuard : null;
 
     private readonly HashSet<object> _covered = [];
     private readonly List<IReadOnlyList<TraitDecl>> _armed = [];
@@ -127,23 +128,10 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
     /// </summary>
     private CkType Member(MatchPattern pattern, TypeParameter guard)
     {
-        var lists = guard.Guard.IsBareList;
-        var example = lists ? $"{ListType.ListName}<i64, 8>" : guard.Guard.Members[0].ToString();
-        var named = pattern switch
-        {
-            { Bare: { Type: null } bare } => new TypeRef(bare.File, bare.Name, null),
-            { Path: [var only], Values: null } when lists => new TypeRef(only.File, only.Name, only.Arguments),
-            _ => throw new DiagnosticException(pattern.File, pattern.Span,
-                $"this match is on `{subject}`, a type parameter, so it tests a type, and an arm names one {(lists ? "instance" : "member")} of {guard.Guard.Written}",
-                $"Name {(lists ? "an instance" : "a member")}, as in `| {example} =>`, or end with `| _ =>`; a type match has no value arms.",
-                code: ErrorCodes.Mismatch),
-        };
-
-        var written = lists ? resolver.ResolveStored(named) : resolver.Resolve(named);
-        var member = (lists ? written as ListType : guard.Guard.Members.FirstOrDefault(member => member == written))
-            ?? throw new DiagnosticException(pattern.File, pattern.Span, $"{Never}: `{subject}` is {guard.Guard.Written}, never {written}", NeverHelp,
-                code: ErrorCodes.UnreachableArm);
-        narrower.Note(pattern, TypeGuard.Union([member]));
+        var (written, named) = guard.Guard.Accept(new Arm(pattern, subject, resolver));
+        var member = named ?? throw new DiagnosticException(pattern.File, pattern.Span, $"{Never}: `{subject}` is {guard.Guard.Written}, never {written}",
+            NeverHelp, code: ErrorCodes.UnreachableArm);
+        narrower.Note(pattern, new UnionGuard([member]));
         return member;
     }
 
@@ -151,7 +139,7 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
     /// An arm of a match on <paramref name="choice"/>: `_`, or the traits of its guard it names, which every type with
     /// each of them matches. It binds nothing; the checker proves the traits of the subject in the arm.
     /// </summary>
-    private IReadOnlyList<(Parameter Binding, CkType Type)> Proves(MatchPattern pattern, TypeParameter choice)
+    private IReadOnlyList<(Parameter Binding, CkType Type)> Proves(MatchPattern pattern, EitherGuard choice)
     {
         if (pattern.Bare is { Discarded: true, Type: null } discard && pattern.Joined is [])
         {
@@ -180,13 +168,13 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
     /// The traits of the guard of <paramref name="choice"/> <paramref name="pattern"/> names, bare and joined by `and`,
     /// each once, noted in the narrower table as the guard that gives them.
     /// </summary>
-    private IReadOnlyList<TraitDecl> Traits(MatchPattern pattern, TypeParameter choice)
+    private IReadOnlyList<TraitDecl> Traits(MatchPattern pattern, EitherGuard choice)
     {
         if (pattern.Bare is not { Type: null, Discarded: false } bare)
         {
             throw new DiagnosticException(pattern.File, pattern.Span,
-                $"this pattern is on `{subject}`, which is {choice.Guard.Written}, so it tests its traits, and names traits of its guard joined by `and`",
-                $"Name traits, as in `| {choice.Guard.Traits[0].Name.Text} =>`, or end with `| _ =>`; a trait match has no value arms.",
+                $"this pattern is on `{subject}`, which is {choice.Written}, so it tests its traits, and names traits of its guard joined by `and`",
+                $"Name traits, as in `| {choice.Traits[0].Name.Text} =>`, or end with `| _ =>`; a trait match has no value arms.",
                 code: ErrorCodes.Mismatch);
         }
 
@@ -200,14 +188,15 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
         var traits = new List<TraitDecl>();
         foreach (var name in pattern.Joined.Select(joined => joined.Name).Prepend(bare.Name))
         {
-            var trait = choice.Guard.Traits.FirstOrDefault(trait => trait.Name.Text == name.Text) ?? throw new DiagnosticException(pattern.File,
-                name.Span, $"`{name.Text}` is no trait of the guard of `{subject}`, which is {choice.Guard.Written}",
-                $"Name a trait of the guard, as in `| {choice.Guard.Traits[0].Name.Text} =>`.", code: ErrorCodes.Mismatch);
+            var trait = choice.Traits.FirstOrDefault(trait => trait.Name.Text == name.Text) ?? throw new DiagnosticException(pattern.File,
+                name.Span, $"`{name.Text}` is no trait of the guard of `{subject}`, which is {choice.Written}",
+                $"Name a trait of the guard, as in `| {choice.Traits[0].Name.Text} =>`.", code: ErrorCodes.Mismatch);
             traits.Add(!traits.Contains(trait) ? trait : throw new DiagnosticException(pattern.File, name.Span,
                 $"this pattern names `{name.Text}` twice", "Name each trait once.", code: ErrorCodes.Mismatch));
         }
 
-        return narrower.Note(pattern, TypeGuard.Giving(traits)).Traits;
+        narrower.Note(pattern, new GivingGuard(traits));
+        return traits;
     }
 
     /// <summary>What reads the pattern, as a refusal names it: a test or an arm.</summary>
@@ -358,14 +347,14 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
     /// subject, which only a binding of the whole value covers.
     /// </summary>
     private IEnumerable<object>? Cases() =>
-        (_choice?.Guard.Traits.Select(trait => (object)trait.Name.Text) ?? Cases(data, _guard))?.Where(name => !ruledOut.Contains(name));
+        (_choice?.Traits.Select(trait => (object)trait.Name.Text) ?? Cases(data, _guard))?.Where(name => !ruledOut.Contains(name));
 
     /// <summary>
     /// Every case of a subject of <paramref name="data"/>, each variant, or of <paramref name="guard"/>, each member;
     /// null when it is neither, or the bare `List`, whose instances are never all listed.
     /// </summary>
     public static IEnumerable<object>? Cases(CheckedData? data, TypeParameter? guard) =>
-        data?.Variants.Select(variant => (object)variant.Declaration.Name.Text) ?? (guard is { Guard.IsUnion: true } ? guard.Guard.Members : null);
+        data?.Variants.Select(variant => (object)variant.Declaration.Name.Text) ?? (guard?.Guard is UnionGuard union ? union.Members : null);
 
     private string CaseWord => _choice is not null ? "trait" : _guard is null ? "variant" : "member";
 
@@ -400,5 +389,44 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
         return values.Count == 1 ? [(values[0], variant.Fields[0].Type)] : throw new DiagnosticException(pattern.File,
             pattern.Values!.Span, $"a variant written `<T>` holds one value, and this pattern binds {values.Count}",
             "Bind its one value, as in `Some(v)`.", code: ErrorCodes.Arity);
+    }
+
+    /// <summary>
+    /// The type an arm <paramref name="pattern"/> of a match on <paramref name="subject"/> names, which
+    /// <paramref name="resolver"/> resolves, with the case of the guard it is, or null when the guard has no such case:
+    /// a member of a union, named bare, or an instance of the bare `List`, as `List&lt;i64, 8&gt;` or `String&lt;5&gt;`.
+    /// A match on a guard of traits names traits, and an unguarded type parameter takes no type match.
+    /// </summary>
+    private sealed class Arm(MatchPattern pattern, CkType subject, TypeResolver resolver) : ITypeGuardVisitor<(CkType Written, CkType? Member)>
+    {
+        public (CkType Written, CkType? Member) VisitNone(NoGuard none) => throw Unreachable(none);
+
+        public (CkType Written, CkType? Member) VisitUnion(UnionGuard union)
+        {
+            var written = resolver.Resolve(Bare() ?? throw Shape(union, "member", "a member", union.Members[0].ToString()));
+            return (written, union.Members.FirstOrDefault(member => member == written));
+        }
+
+        public (CkType Written, CkType? Member) VisitGiving(GivingGuard giving) => throw Unreachable(giving);
+
+        public (CkType Written, CkType? Member) VisitEither(EitherGuard either) => throw Unreachable(either);
+
+        public (CkType Written, CkType? Member) VisitInstances(InstancesGuard instances)
+        {
+            var named = Bare() ?? (pattern is { Path: [var only], Values: null } ? new TypeRef(only.File, only.Name, only.Arguments) : null)
+                ?? throw Shape(instances, "instance", "an instance", $"{ListType.ListName}<i64, 8>");
+            var written = resolver.ResolveStored(named);
+            return (written, written as ListType);
+        }
+
+        /// <summary>The type the pattern names bare, or null when it is no bare name.</summary>
+        private TypeRef? Bare() => pattern.Bare is { Type: null } bare ? new TypeRef(bare.File, bare.Name, null) : null;
+
+        private DiagnosticException Shape(TypeGuard guard, string word, string one, string example) => new(pattern.File, pattern.Span,
+            $"this match is on `{subject}`, a type parameter, so it tests a type, and an arm names one {word} of {guard.Written}",
+            $"Name {one}, as in `| {example} =>`, or end with `| _ =>`; a type match has no value arms.", code: ErrorCodes.Mismatch);
+
+        private UnreachableException Unreachable(TypeGuard guard) =>
+            new($"a match on `{subject}`, which is {guard.Written}, tests no type, so no arm names one");
     }
 }

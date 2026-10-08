@@ -95,7 +95,7 @@ public sealed record CheckedProgram(
     public object? Case(MatchPattern pattern) => Variants.Has(pattern) ? Variants.Of(pattern).Declaration.Name.Text : Member(pattern);
 
     /// <summary>The one type <paramref name="pattern"/> names of a type parameter, a member of its guard or an instance of the bare `List`; else null.</summary>
-    public CkType? Member(MatchPattern pattern) => Narrower.Has(pattern) && Narrower.Of(pattern) is { Members: [var member] } ? member : null;
+    public CkType? Member(MatchPattern pattern) => Narrower.Has(pattern) && Narrower.Of(pattern) is UnionGuard { Members: [var member] } ? member : null;
 
     /// <summary>The variant <paramref name="subject"/> is known to be, built there or by the `let` without `mut` it reads.</summary>
     private CheckedRecord? Variant(Expression subject)

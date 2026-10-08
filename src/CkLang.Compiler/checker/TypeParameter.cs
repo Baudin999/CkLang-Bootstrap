@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Parser.Ast;
 
@@ -42,20 +43,12 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGua
         }
 
         IReadOnlyList<TraitDecl> lacking = passed is not null ? [] : Guard.Lacking(pinned, roster);
-
-        var owner = Owner.Name.Text;
-        var impls = Guard.IsChoice ? lacking : lacking.Take(1);
-        var named = string.Join(" or ", impls.Select(trait => $"`{trait.Name.Text}<{pinned}>`"));
-        var written = string.Join(" or ", impls.Select(trait => $"`impl {trait.Name.Text}<{pinned}>`"));
+        var named = string.Join(" or ", lacking.Select(trait => $"`{trait.Name.Text}<{pinned}>`"));
         return new DiagnosticException(argument.File, argument.Span,
             lacking.Count == 0
-                ? $"this argument pins `{this}` to {pinned}, but `{owner}` takes `{this}` as {Guard.Written}"
-                : $"this argument pins `{this}` to {pinned}, which has no impl {named}, and `{owner}` takes `{this}` as {Guard.Written}",
-            Guard.IsUnion ? $"Pass a value of {Guard.Written}."
-            : Guard.IsBareList ? $"Pass a list, as a `List<E, N>` or a `String<N>`."
-            : passed is { Guard.IsChoice: true } ? $"Pass it where an arm or a test proves {Guard.Written}, as in `match {argument.File.Slice(argument.Span)} {{ | {(Guard.IsChoice ? Guard.Traits[0].Name.Text : Guard.Written)} => {owner}({argument.File.Slice(argument.Span)}) … }}`."
-            : lacking.Count == 0 ? $"Guard `{pinned}` with {Guard.Written} too, as `{owner}` does."
-            : $"Write {written}, or pass a value of a type that has one.", code: ErrorCodes.Mismatch);
+                ? $"this argument pins `{this}` to {pinned}, but `{Owner.Name.Text}` takes `{this}` as {Guard.Written}"
+                : $"this argument pins `{this}` to {pinned}, which has no impl {named}, and `{Owner.Name.Text}` takes `{this}` as {Guard.Written}",
+            Guard.Accept(new Pass(this, argument, pinned, lacking)), code: ErrorCodes.Mismatch);
     }
 
     /// <summary>
@@ -87,10 +80,10 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGua
     /// or is the bare `List`, whose instances an arm names one at a time; else null.
     /// </summary>
     public static TypeParameter? Guarding(CkType type) =>
-        type is TypeParameter parameter && (parameter.Guard.IsUnion || parameter.Guard.IsBareList) ? parameter : null;
+        type is TypeParameter parameter && parameter.Guard.Accept(ByType.Instance) ? parameter : null;
 
     /// <summary>The type parameter <paramref name="type"/> is when a guard joins its traits with `or`, else null.</summary>
-    public static TypeParameter? Choosing(CkType type) => type is TypeParameter { Guard.IsChoice: true } parameter ? parameter : null;
+    public static TypeParameter? Choosing(CkType type) => type is TypeParameter { Guard: EitherGuard } parameter ? parameter : null;
 
     /// <summary>
     /// The type parameter <paramref name="type"/> is when an arm or an `is` test tests its type, a union of members or of
@@ -102,29 +95,86 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGua
     /// The refusal of <paramref name="missing"/>, an operator, a field or a method, on <paramref name="value"/> when
     /// its <paramref name="type"/> is a type parameter, which has only what its guard gives; else null, for the caller's own.
     /// </summary>
-    public static DiagnosticException? Lacks(Expression value, CkType type, string missing) =>
-        type is not TypeParameter parameter ? null
-        : parameter.IsElement
-            ? new DiagnosticException(value.File, value.Span,
-                $"`{value.File.Slice(value.Span)}` is an element of `{parameter.Name}`, which is {ListType.ListName}, and has {missing}: the element of a bare {ListType.ListName} gets nothing for free",
+    public static DiagnosticException? Lacks(Expression value, CkType type, string missing)
+    {
+        if (type is not TypeParameter parameter)
+        {
+            return null;
+        }
+
+        var slice = value.File.Slice(value.Span);
+        var (message, help) = parameter.IsElement
+            ? ($"`{slice}` is an element of `{parameter.Name}`, which is {ListType.ListName}, and has {missing}: the element of a bare {ListType.ListName} gets nothing for free",
                 $"Hold, pass and return it, or match `{parameter.Name}` on one instance first, as in `| {ListType.ListName}<i64, 8> => …`, where its element is i64.")
-        : parameter.Guard.IsBareList
-            ? new DiagnosticException(value.File, value.Span,
-                $"`{value.File.Slice(value.Span)}` is a `{parameter}`, which is {ListType.ListName} and has {missing} until a `match` narrows it to one instance",
-                $"Iterate it with `for`, or match on its type, as in `match {value.File.Slice(value.Span)} {{ | {ListType.ListName}<i64, 8> => … | _ => … }}`, and use it as that instance in the arm.")
-        : parameter.Guard.IsUnion
-            ? new DiagnosticException(value.File, value.Span,
-                $"`{value.File.Slice(value.Span)}` is a `{parameter}`, which is {parameter.Guard.Written} and has {missing} until a `match` narrows it",
-                $"Match on its type, as in `match {value.File.Slice(value.Span)} {{ | {parameter.Guard.Members[0]} => … }}`, and use it as that member in the arm.")
-        : parameter.Guard.IsChoice
-            ? new DiagnosticException(value.File, value.Span,
-                $"`{value.File.Slice(value.Span)}` is a `{parameter}`, which is {parameter.Guard.Written}, at least one of them, and has {missing} where no arm or test proves the trait that declares it",
-                $"Match on its traits, as in `match {value.File.Slice(value.Span)} {{ | {parameter.Guard.Traits[0].Name.Text} => … }}`, and call the trait's methods in the arm.")
-        : parameter.Guard.Traits.Count > 0
-            ? new DiagnosticException(value.File, value.Span,
-                $"`{value.File.Slice(value.Span)}` is a `{parameter}`, which is {parameter.Guard.Written} and has {missing}: its guard gives the methods of {parameter.Guard.Written} alone",
-                $"Call a method {parameter.Guard.Written} declares, or guard `{parameter}` with the trait that declares this one.")
-            : new DiagnosticException(value.File, value.Span,
-                $"`{value.File.Slice(value.Span)}` is a `{parameter}`, an unguarded type parameter, which has {missing}: it gets nothing for free",
+            : parameter.Guard.Accept(new Lack(parameter, slice, missing));
+        return new DiagnosticException(value.File, value.Span, message, help);
+    }
+
+    /// <summary>Whether a `match` on a type parameter of each guard tests which type it is: a union's members, or the bare `List`'s instances.</summary>
+    private sealed class ByType : ITypeGuardVisitor<bool>
+    {
+        public static readonly ByType Instance = new();
+
+        public bool VisitNone(NoGuard none) => false;
+
+        public bool VisitUnion(UnionGuard union) => true;
+
+        public bool VisitGiving(GivingGuard giving) => false;
+
+        public bool VisitEither(EitherGuard either) => false;
+
+        public bool VisitInstances(InstancesGuard instances) => true;
+    }
+
+    /// <summary>
+    /// The help of a refusal of a call that pins <paramref name="parameter"/> through <paramref name="argument"/> to
+    /// <paramref name="pinned"/>, which lacks <paramref name="lacking"/>, by the guard of <paramref name="parameter"/>.
+    /// </summary>
+    private sealed class Pass(TypeParameter parameter, Expression argument, CkType pinned, IReadOnlyList<TraitDecl> lacking) : ITypeGuardVisitor<string>
+    {
+        public string VisitNone(NoGuard none) => throw new UnreachableException($"`{parameter}` is unguarded, which admits every type");
+
+        public string VisitUnion(UnionGuard union) => $"Pass a value of {union.Written}.";
+
+        public string VisitGiving(GivingGuard giving) => Traits(giving, giving.Written);
+
+        public string VisitEither(EitherGuard either) => Traits(either, either.Traits[0].Name.Text);
+
+        public string VisitInstances(InstancesGuard instances) => "Pass a list, as a `List<E, N>` or a `String<N>`.";
+
+        /// <summary>The help for a guard of traits, whose arm proving it names <paramref name="arm"/>.</summary>
+        private string Traits(TypeGuard guard, string arm)
+        {
+            var owner = parameter.Owner.Name.Text;
+            var slice = argument.File.Slice(argument.Span);
+            return Choosing(pinned) is not null
+                ? $"Pass it where an arm or a test proves {guard.Written}, as in `match {slice} {{ | {arm} => {owner}({slice}) … }}`."
+                : lacking.Count == 0 ? $"Guard `{pinned}` with {guard.Written} too, as `{owner}` does."
+                : $"Write {string.Join(" or ", lacking.Select(trait => $"`impl {trait.Name.Text}<{pinned}>`"))}, or pass a value of a type that has one.";
+        }
+    }
+
+    /// <summary>The message and the help of a refusal of <paramref name="missing"/> on <paramref name="slice"/>, a value of <paramref name="parameter"/>, by its guard.</summary>
+    private sealed class Lack(TypeParameter parameter, string slice, string missing) : ITypeGuardVisitor<(string Message, string Help)>
+    {
+        public (string Message, string Help) VisitNone(NoGuard none) =>
+            ($"`{slice}` is a `{parameter}`, an unguarded type parameter, which has {missing}: it gets nothing for free",
                 $"Hold, pass and return a `{parameter}`, or guard it, as in `where {parameter} is i32 or i64`, and match on its type.");
+
+        public (string Message, string Help) VisitUnion(UnionGuard union) =>
+            ($"`{slice}` is a `{parameter}`, which is {union.Written} and has {missing} until a `match` narrows it",
+                $"Match on its type, as in `match {slice} {{ | {union.Members[0]} => … }}`, and use it as that member in the arm.");
+
+        public (string Message, string Help) VisitGiving(GivingGuard giving) =>
+            ($"`{slice}` is a `{parameter}`, which is {giving.Written} and has {missing}: its guard gives the methods of {giving.Written} alone",
+                $"Call a method {giving.Written} declares, or guard `{parameter}` with the trait that declares this one.");
+
+        public (string Message, string Help) VisitEither(EitherGuard either) =>
+            ($"`{slice}` is a `{parameter}`, which is {either.Written}, at least one of them, and has {missing} where no arm or test proves the trait that declares it",
+                $"Match on its traits, as in `match {slice} {{ | {either.Traits[0].Name.Text} => … }}`, and call the trait's methods in the arm.");
+
+        public (string Message, string Help) VisitInstances(InstancesGuard instances) =>
+            ($"`{slice}` is a `{parameter}`, which is {ListType.ListName} and has {missing} until a `match` narrows it to one instance",
+                $"Iterate it with `for`, or match on its type, as in `match {slice} {{ | {ListType.ListName}<i64, 8> => … | _ => … }}`, and use it as that instance in the arm.");
+    }
 }

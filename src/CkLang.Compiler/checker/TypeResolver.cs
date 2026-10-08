@@ -213,7 +213,7 @@ public sealed class TypeResolver
     {
         if (guard.Types.Select(entry => entry.Type).FirstOrDefault(BareGeneric) is { } bare)
         {
-            return guard.Types.Count == 1 ? TypeGuard.Lists : throw new DiagnosticException(bare.File, bare.Span,
+            return guard.Types.Count == 1 ? TypeGuard.Instances : throw new DiagnosticException(bare.File, bare.Span,
                 $"the guard of `{guard.Name.Text}` joins the bare `{ListType.ListName}` with more, and a bare generic guard stands alone so far",
                 $"Guard `{guard.Name.Text}` with `{ListType.ListName}` alone, as in `where {guard.Name.Text} is {ListType.ListName}`.");
         }
@@ -246,7 +246,7 @@ public sealed class TypeResolver
             }
         }
 
-        return !trait ? TypeGuard.Union(members) : word == Syntax.Or ? TypeGuard.Either(traits) : TypeGuard.Giving(traits);
+        return !trait ? new UnionGuard(members) : word == Syntax.Or ? new EitherGuard(traits) : new GivingGuard(traits);
     }
 
     /// <summary>

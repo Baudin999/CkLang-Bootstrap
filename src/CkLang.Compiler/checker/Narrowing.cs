@@ -29,7 +29,7 @@ public sealed record Narrowing(ImmutableDictionary<object, ImmutableHashSet<obje
     {
         var ruled = Ruled.GetValueOrDefault(subject, ImmutableHashSet<object>.Empty).Union(cases);
         List<CkType> left = only is { } named ? [named]
-            : subject is TypeParameter parameter ? parameter.Guard.Members.Where(member => !ruled.Contains(member)).ToList() : [];
+            : subject is TypeParameter { Guard: UnionGuard union } ? union.Members.Where(member => !ruled.Contains(member)).ToList() : [];
         return this with
         {
             Ruled = Ruled.SetItem(subject, ruled),
@@ -46,5 +46,5 @@ public sealed record Narrowing(ImmutableDictionary<object, ImmutableHashSet<obje
     /// </summary>
     public IReadOnlyList<TraitDecl> Given(TypeParameter parameter, NodeTable<MatchPattern, TypeGuard> narrower, NodeTable<Expression, CkType> types) =>
         parameter.Guard.Given(Under.Where(test => test.Holds && narrower.Has(test.Pattern) && types.Of(test.Subject) == parameter)
-            .SelectMany(test => narrower.Of(test.Pattern).Traits));
+            .SelectMany(test => narrower.Of(test.Pattern).Given([])));
 }
