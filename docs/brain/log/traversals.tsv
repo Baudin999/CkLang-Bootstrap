@@ -850,3 +850,5 @@ date	from	rel	to
 2026-10-08	project:call-path-cast-wrapper	questions	call-path-property
 2026-10-08	project:rule-holder-not-cast	closes	no-expression-bare
 2026-10-08	project:rule-holder-not-cast	closes	call-path-cast-wrapper
+2026-10-08	project:cka-only-if-better	refines	cka-violations-are-ours
+2026-10-08	project:cka-only-if-better	serves	compiler-the-design-deserves
