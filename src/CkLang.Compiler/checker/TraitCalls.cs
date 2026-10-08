@@ -80,10 +80,10 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     public ResolvedCall Specialised(ResolvedCall given, CkType receives)
     {
         var trait = given.Given!.Name.Text;
-        var impl = roster.Impl(trait, receives) ?? throw new InvalidOperationException(
-            $"`{trait}<{receives}>` has no impl, though the call that pinned the receiver was admitted only at a type with one");
-        var method = impl.Methods.First(candidate => candidate.Name.Text == given.Function.Name.Text);
         var receiver = given.Arguments[0];
+        var (impl, method) = roster.Method(trait, given.Function.Name.Text, [receives], receiver.File, given.Function.Name)
+            ?? throw new InvalidOperationException(
+                $"`{trait}<{receives}>` has no impl, though the call that pinned the receiver was admitted only at a type with one");
         return Answered(impl, method, receiver, receiver.Span, given.Arguments);
     }
 
