@@ -43,23 +43,10 @@ public sealed record CheckedProgram(
     /// </summary>
     public bool Picks(MatchExpression match, out MatchArm? taken, CkType? member = null)
     {
-        taken = null;
-        foreach (var arm in match.Arms)
-        {
-            // Whether a pattern holds is unknown for every pattern or for none: it is the subject that is unknown.
-            if (Holds(arm.Pattern, match.Subject, member) is not { } holds)
-            {
-                return false;
-            }
-
-            if (holds)
-            {
-                taken = arm;
-                return true;
-            }
-        }
-
-        return false;
+        // Whether a pattern holds is unknown for every pattern or for none: it is the subject that is unknown.
+        taken = Holds(match.Arms[0].Pattern, match.Subject, member) is null ? null
+            : match.Arms.First(arm => Holds(arm.Pattern, match.Subject, member) == true);
+        return taken is not null;
     }
 
     /// <summary>
