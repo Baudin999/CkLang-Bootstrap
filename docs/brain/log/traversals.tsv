@@ -919,3 +919,5 @@ date	from	rel	to
 2026-10-08	project:bare-t-refused-at-its-refusal	built	commit:efba58ca
 2026-10-08	project:bare-t-refused-at-its-refusal	refines	compiler-is-our-guide
 2026-10-08	project:substitution-is-data	refines	type-parameter-names-in-nametable
+2026-10-08	project:subject-decides-the-arm	refines	match-tests-type
+2026-10-08	project:subject-decides-the-arm	refines	binding-pattern
