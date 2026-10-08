@@ -95,7 +95,7 @@ public sealed class ParameterUses(Parameter parameter, CheckedProgram program) :
     {
         if (program.Picks(choice, out var taken))
         {
-            return (choice.Test?.Subject.Accept(this) ?? 0) + (taken is null ? 0 : Reads(taken));
+            return (CheckedProgram.Test(choice)?.Subject.Accept(this) ?? 0) + (taken is null ? 0 : Reads(taken));
         }
 
         return choice.Condition.Accept(this) + InBranches(choice.Otherwise is { } otherwise ? [choice.Then, otherwise] : [choice.Then]);

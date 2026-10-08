@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "comprehension_is_filter_narrows";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The filter `t is i64` narrows T to i64 in the body, as it narrows an `if`, so `n + t` adds two Ints. The call
+// pins T to i64, so the filter holds at compile time and every element is kept.
+fn added<T>(xs: List<Int, 3>, t: T)
+  where T is i32 or i64
+  -> List<Int, 3> = [for n in xs if t is i64 => n + t]
+
+fn main() -> Int {
+   let xs: List<Int, 3> = [1, 2, 3];
+   let k: Int = 5;
+   let ys: List<Int, 3> = added(xs, k);
+   let mut total: Int = 0;
+   for n in ys {
+      total with mut total + n;
+   }
+   total
+}
+
+# expected:
+check clean
+runs: 21

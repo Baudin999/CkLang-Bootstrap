@@ -452,7 +452,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     {
         if (_program.Picks(choice, out var taken, TypeOf))
         {
-            if (choice.Test is { } test && ExpectedLiterals.Unwrap(test.Subject) is not NameExpression)
+            if (CheckedProgram.Test(choice) is { } test && ExpectedLiterals.Unwrap(test.Subject) is not NameExpression)
             {
                 Lower(test.Subject);
             }

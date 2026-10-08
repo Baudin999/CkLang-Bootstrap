@@ -964,15 +964,16 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
     /// <summary>
     /// A comprehension into <paramref name="list"/>: its filter is a Bool, and its body ends with the element it
-    /// writes, fitted to the list's element type. A filter known false makes the body's calls no call sites. It
-    /// answers the most elements it writes, at most one per iteration.
+    /// writes, fitted to the list's element type. A filter known false makes the body's calls no call sites, and an
+    /// `is` test narrows the body as it narrows an `if`. It answers the most elements it writes, at most one per
+    /// iteration.
     /// </summary>
     private Int128 Comprehend(ComprehensionExpression comprehension, ListType list, bool written)
     {
         var bound = Enter(comprehension.Clause);
         var choice = comprehension.Choice;
         RequireTruth(choice.Condition);
-        Open(choice.Then, Dead(choice) != choice.Then);
+        Open(choice.Then, Dead(choice) != choice.Then, choice);
         FitElement(Tail(choice.Then, BodyWithoutValue), list.Element, written);
         _scopes.Pop();
         _scopes.Pop();
@@ -1147,13 +1148,13 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
     /// <summary>
     /// Opens the scope of a block, which the caller pops, and checks its statements. A call in a block that is not
-    /// <paramref name="live"/> is no call site. A branch of an `if` <paramref name="choice"/> whose condition is an `is`
-    /// test is narrowed by it.
+    /// <paramref name="live"/> is no call site. A branch of a <paramref name="choice"/> whose condition is an `is` test
+    /// is narrowed by it.
     /// </summary>
     private void Open(Block block, bool live = true, Choice? choice = null)
     {
         _scopes.Push(live);
-        if (choice?.Test is { } test)
+        if (choice is not null && CheckedProgram.Test(choice) is { } test)
         {
             Narrow(test, block == choice.Then);
         }

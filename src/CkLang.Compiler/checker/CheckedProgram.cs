@@ -70,7 +70,7 @@ public sealed record CheckedProgram(
     /// </summary>
     public bool Picks(Choice choice, out Block? taken, Func<Expression, CkType>? typeOf = null)
     {
-        if (choice.Test is { } test && Decides(test, typeOf?.Invoke(test.Subject)) is { } holds)
+        if (Test(choice) is { } test && Decides(test, typeOf?.Invoke(test.Subject)) is { } holds)
         {
             taken = holds ? choice.Then : choice.Otherwise;
             return true;
@@ -102,6 +102,12 @@ public sealed record CheckedProgram(
             : Variants.Has(pattern) ? Variants.Of(pattern) == variant
             : pattern.Literal is not { } literal || Known.Literals.Of(literal) == value;
     }
+
+    /// <summary>
+    /// The type test the condition of <paramref name="choice"/> is inside its parentheses, as `s is P` in
+    /// `if (s is P) { … }`, which narrows each branch; else null.
+    /// </summary>
+    public static IsExpression? Test(Choice choice) => ExpectedLiterals.Unwrap(choice.Condition) as IsExpression;
 
     /// <summary>The case <paramref name="pattern"/> names, a variant or a member, as the cases of its subject name it; null when it names none.</summary>
     public string? Case(MatchPattern pattern) =>
