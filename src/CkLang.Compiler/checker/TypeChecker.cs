@@ -361,7 +361,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// </summary>
     public CkType VisitBinary(BinaryExpression binary)
     {
-        if (new[] { binary.Left, binary.Right }.Select(ExpectedLiterals.Unwrap).OfType<IsExpression>().FirstOrDefault() is { } test)
+        if ((ExpectedLiterals.Unwrap(binary.Left) as IsExpression ?? ExpectedLiterals.Unwrap(binary.Right) as IsExpression) is { } test)
         {
             throw new DiagnosticException(test.File, test.Span,
                 $"`{test.File.Slice(test.Span)}` is a type test, and joining it with `{binary.Operator.Text}` is a later vertical",
