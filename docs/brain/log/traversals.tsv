@@ -362,14 +362,14 @@ project:generic-decl-checked-at-declaration	refines	compiler-is-our-guide	1.9923
 project:generic-instance-keyed-on-printed-name	closed-by	commit:5f3be5b7	1.9923279462629435	2026-10-08
 project:generic-instance-keyed-on-printed-name	questions	alias-vs-newtype	1.9923279462629435	2026-10-08
 project:generic-instance-keyed-on-printed-name	questions	string-is-list	1.9923279462629435	2026-10-08
-project:generic-is-bare	part-of	generics-is	1	2026-10-08
+project:generic-is-bare	part-of	generics-is	2	2026-10-08
 project:generic-path-syntax	closes	generic-path-in-expression	1	2026-10-06
 project:generics-is	refines	traits-split	4	2026-10-08
 project:glyph-map-twice	concerns	stdlib-single-reader	1	2026-10-06
 project:goal-old-stdlib-compiles	part-of	finish-line	1	2026-10-06
 project:grammar-in-cklang	part-of	cklang-compiler	1	2026-10-06
-project:guard-bare-generic-use	refines	generic-is-bare	1	2026-10-08
-project:guard-bare-generic-use	refines	guard-gives-the-trait	1	2026-10-08
+project:guard-bare-generic-use	refines	generic-is-bare	2	2026-10-08
+project:guard-bare-generic-use	refines	guard-gives-the-trait	2	2026-10-08
 project:guard-gives-the-trait	part-of	generics-is	2	2026-10-08
 project:guard-logic	part-of	generics-is	4	2026-10-08
 project:guards-without-vtable	part-of	generics-is	4	2026-10-08
@@ -412,7 +412,7 @@ project:integrity-check	refines	types-hard-values-soft	1	2026-10-06
 project:integrity-check-proven-first	refines	integrity-check	1	2026-10-07
 project:is-text-keyed-on-name	closed-by	commit:d3aad5bf	1	2026-10-07
 project:is-text-keyed-on-name	questions	list-alias-takes-name	1	2026-10-07
-project:is-trait-application	part-of	generics-is	1	2026-10-08
+project:is-trait-application	part-of	generics-is	2	2026-10-08
 project:item-sort-in-ast	built	commit:b5d61f8c	1	2026-10-07
 project:item-sort-in-ast	closes	item-visitor-question	1	2026-10-07
 project:item-visitor	built	commit:b5d61f8c	1	2026-10-07
