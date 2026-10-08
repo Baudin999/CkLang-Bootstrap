@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_guard_or_arm_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Area<T>  { fn area(shape: T) -> Int }
+trait Sides<T> { fn sides(shape: T) -> Int }
+
+record Rect { width: Int, height: Int }
+record Circle { r: Int }
+record Line { n: Int }
+
+impl Area<Rect>   { fn area(r: Rect) -> Int = r.width * r.height }
+impl Sides<Rect>  { fn sides(r: Rect) -> Int = 4 }
+impl Area<Circle> { fn area(c: Circle) -> Int = (3 * c.r) * c.r }
+impl Sides<Line>  { fn sides(l: Line) -> Int = 1 }
+
+fn describe<T>(t: T)
+  where T is Area or Sides
+  -> Int {
+  match t {
+    | Area or Sides => 1
+  }
+}
+
+fn main() -> Int = describe(Rect { width: 3, height: 4 })
+
+# expected:
+// An arm proves each trait it names; `or` in an arm is a later slice.
+check Main.ck:19:12: error: `or` between traits in an arm is not delivered yet: an arm proves each trait it names

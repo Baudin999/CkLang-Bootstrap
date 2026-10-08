@@ -184,11 +184,25 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             : Case(path, values);
     }
 
-    /// <summary>A variant or a member named by <paramref name="path"/>, with the <paramref name="values"/> it binds: bare when it is one name.</summary>
-    private MatchPattern Case(List<PathSegment> path, ParameterList? values) =>
-        values is null && PathSegment.Bare(path) is { } name
-            ? new MatchPattern(File, null, null, null, new Parameter(File, name, null, null, null))
-            : new MatchPattern(File, null, path, values, null);
+    /// <summary>
+    /// A variant or a member named by <paramref name="path"/>, with the <paramref name="values"/> it binds: bare when it
+    /// is one name, which may join more after `and` or `or`, as the traits `Area and Sides`.
+    /// </summary>
+    private MatchPattern Case(List<PathSegment> path, ParameterList? values)
+    {
+        if (values is not null || PathSegment.Bare(path) is not { } name)
+        {
+            return new MatchPattern(File, null, path, values, null);
+        }
+
+        var joined = new List<(Token Joiner, Token Name)>();
+        while (cursor.Current.Is(And) || cursor.Current.Is(Or))
+        {
+            joined.Add((cursor.Take(), cursor.ExpectName(Expectations.TypeName)));
+        }
+
+        return new MatchPattern(File, null, null, null, new Parameter(File, name, null, null, null), joined);
+    }
 
     /// <summary>
     /// The body of a match arm: a block, or without braces one expression, or one write, as in

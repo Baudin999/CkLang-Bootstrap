@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_guard_or_arm_outside_the_guard_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Area<T>  { fn area(shape: T) -> Int }
+trait Sides<T> { fn sides(shape: T) -> Int }
+
+record Rect { width: Int, height: Int }
+record Circle { r: Int }
+record Line { n: Int }
+
+impl Area<Rect>   { fn area(r: Rect) -> Int = r.width * r.height }
+impl Sides<Rect>  { fn sides(r: Rect) -> Int = 4 }
+impl Area<Circle> { fn area(c: Circle) -> Int = (3 * c.r) * c.r }
+impl Sides<Line>  { fn sides(l: Line) -> Int = 1 }
+
+trait Perim<T> { fn perim(shape: T) -> Int }
+
+fn describe<T>(t: T)
+  where T is Area or Sides
+  -> Int {
+  match t {
+    | Perim => 0
+    | _ => 1
+  }
+}
+
+fn main() -> Int = describe(Rect { width: 3, height: 4 })
+
+# expected:
+check Main.ck:21:7: error[E0702]: `Perim` is no trait of the guard of `T`, which is Area or Sides

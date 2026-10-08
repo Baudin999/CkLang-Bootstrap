@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_guard_or_call_without_either_impl_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Area<T>  { fn area(shape: T) -> Int }
+trait Sides<T> { fn sides(shape: T) -> Int }
+
+record Rect { width: Int, height: Int }
+record Circle { r: Int }
+record Line { n: Int }
+
+impl Area<Rect>   { fn area(r: Rect) -> Int = r.width * r.height }
+impl Sides<Rect>  { fn sides(r: Rect) -> Int = 4 }
+impl Area<Circle> { fn area(c: Circle) -> Int = (3 * c.r) * c.r }
+impl Sides<Line>  { fn sides(l: Line) -> Int = 1 }
+
+record Dot { x: Int }
+
+fn describe<T>(t: T)
+  where T is Area or Sides
+  -> Int {
+  match t {
+    | Area => t.area()
+    | Sides => t.sides()
+  }
+}
+
+fn main() -> Int = describe(Dot { x: 1 })
+
+# expected:
+check Main.ck:26:29: error[E0702]
+check this argument pins `T` to Dot, which has no impl `Area<Dot>` or `Sides<Dot>`, and `describe` takes `T` as Area or Sides

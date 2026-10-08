@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_guard_or_if_is_narrows";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Area<T>  { fn area(shape: T) -> Int }
+trait Sides<T> { fn sides(shape: T) -> Int }
+
+record Rect { width: Int, height: Int }
+record Circle { r: Int }
+record Line { n: Int }
+
+impl Area<Rect>   { fn area(r: Rect) -> Int = r.width * r.height }
+impl Sides<Rect>  { fn sides(r: Rect) -> Int = 4 }
+impl Area<Circle> { fn area(c: Circle) -> Int = (3 * c.r) * c.r }
+impl Sides<Line>  { fn sides(l: Line) -> Int = 1 }
+
+fn area_or_zero<T>(t: T)
+  where T is Area or Sides
+  -> Int {
+  if t is Area { t.area() } else { 0 }
+}
+
+fn sides_or_zero<T>(t: T)
+  where T is Area or Sides
+  -> Int {
+  if t is not Sides { 0 } else { t.sides() }
+}
+
+fn main() -> Int = (area_or_zero(Rect { width: 3, height: 4 }) + area_or_zero(Line { n: 9 })) + sides_or_zero(Line { n: 9 })
+
+# expected:
+// `if t is Area` is the two-arm case: its then proves Area, and its else
+// proves nothing. `is not` swaps them. Each specialisation keeps one branch.
+check clean
+flow area_or_zero 18:18 t.area -> Area<Rect>::area
+flow sides_or_zero 24:34 t.sides -> Sides<Line>::sides
+runs: 13

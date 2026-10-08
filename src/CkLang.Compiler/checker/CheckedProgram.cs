@@ -7,7 +7,8 @@ namespace CkLang.Compiler.Checker;
 /// every local stores by its declaration, a `let`, a parameter or a loop variable, the type every function returns,
 /// the leaf every operator reached, the declaration every name refers to, the function every local declaration and
 /// every lambda is written in, the variant every expression that builds one
-/// builds and every match pattern that names one names, the member every arm of a type match tests, the call graph, what it knows of each value,
+/// builds and every match pattern that names one names, the member every arm of a type match tests, the traits every
+/// arm or test on a union of traits names, the call graph, what it knows of each value,
 /// every string literal's bytes, the iteration bound of every `while` and every `for` clause, the elements of every
 /// append, `Int`, the stdlib's type an integer literal takes and a
 /// machine word holds, and `Bool`, the type a condition takes. The checker fills its
@@ -24,6 +25,7 @@ public sealed record CheckedProgram(
     NodeTable<Node, FnDecl> Owners,
     NodeTable<Node, CheckedRecord> Variants,
     NodeTable<MatchPattern, CkType> Tested,
+    TraitArms Proving,
     CallGraph Calls,
     KnownValues Known,
     NodeTable<StringExpression, byte[]> Strings,
@@ -74,13 +76,16 @@ public sealed record CheckedProgram(
     /// Whether <paramref name="pattern"/>, an arm's or an `is` test's, matches <paramref name="subject"/>, or null when
     /// the subject is not known: a variant built where the subject is written or in the `let` without `mut` it reads,
     /// or a number <see cref="Known"/> knows. A guarded type parameter is known only in a specialisation, where it is
-    /// <paramref name="member"/>. A binding of the whole value and `_` match every subject.
+    /// <paramref name="member"/>: a pattern holds that names it, or traits it has an impl of each of. A binding of the
+    /// whole value and `_` match every subject.
     /// </summary>
     public bool? Holds(MatchPattern pattern, Expression subject, CkType? member)
     {
-        if (TypeParameter.Guarding(Types.Of(subject)) is not null)
+        if (TypeParameter.Testing(Types.Of(subject)) is not null)
         {
-            return member is null ? null : !Tested.Has(pattern) || Tested.Of(pattern) == member;
+            return member is null ? null
+                : Tested.Has(pattern) ? Tested.Of(pattern) == member
+                : !Proving.Has(pattern) || Proving.HeldAt(pattern, member);
         }
 
         var variant = Variant(subject);

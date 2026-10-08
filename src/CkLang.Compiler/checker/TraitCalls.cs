@@ -8,10 +8,11 @@ namespace CkLang.Compiler.Checker;
 /// Resolves a call to a trait method, at compile time, to the one impl method that answers it, through the roster the
 /// operators resolve through. `Double&lt;Int&gt;::twice(21)` names the impl by its type. `x.twice()` is a method on
 /// the value, and `Double::twice(x)` names the trait alone: both find the impl from the type of the receiver, the
-/// method's first parameter, which the checker types and hands in. On a type parameter, the method is the one its
-/// guard gives, and each specialisation resolves it the same way at its concrete receiver.
+/// method's first parameter, which the checker types and hands in. On a type parameter, the method is the one a trait
+/// it has where the call is read gives, which <paramref name="given"/> answers, and each specialisation resolves it the
+/// same way at its concrete receiver.
 /// </summary>
-public sealed class TraitCalls(TraitRoster roster)
+public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnlyList<TraitDecl>> given)
 {
     /// <summary>Whether <paramref name="path"/> starts at a trait.</summary>
     public bool Reaches(PathExpression path) => roster.Declares(path.Segments[0].Name.Text);
@@ -92,16 +93,16 @@ public sealed class TraitCalls(TraitRoster roster)
     private ResolvedCall Answered(ImplDecl impl, FnDecl method, Expression receiver, TextSpan at, IReadOnlyList<Expression> arguments) =>
         new(Checked(impl, method, receiver.File, at), new Provided(null, impl.File.Slice(impl.Trait.Span)), arguments, 1);
 
-    /// <summary>The one trait method the guard of <paramref name="receives"/> gives as <paramref name="name"/>, or null.</summary>
-    private static (TraitDecl Trait, FnDecl Method)? Given(string? trait, Token name, Expression receiver, CkType receives)
+    /// <summary>The one trait method a trait <paramref name="receives"/> has gives as <paramref name="name"/>, or null.</summary>
+    private (TraitDecl Trait, FnDecl Method)? Given(string? trait, Token name, Expression receiver, CkType receives)
     {
-        var given = TypeParameter.Gives(receiver, receives, trait, name.Text);
-        if (given.Count <= 1)
+        var gives = receives is TypeParameter parameter ? TypeParameter.Gives(receiver, parameter, given(parameter), trait, name.Text) : [];
+        if (gives.Count <= 1)
         {
-            return given.Count == 0 ? null : given[0];
+            return gives.Count == 0 ? null : gives[0];
         }
 
-        var traits = given.Select(candidate => candidate.Trait.Name.Text).ToList();
+        var traits = gives.Select(candidate => candidate.Trait.Name.Text).ToList();
         throw new DiagnosticException(receiver.File, name.Span,
             $"method `{name.Text}` is ambiguous: `{receives}` is {string.Join(" and ", traits)}, and each declares it",
             $"Name the trait to choose, as in `{traits[0]}::{name.Text}(…)`.", code: ErrorCodes.AmbiguousMethod);

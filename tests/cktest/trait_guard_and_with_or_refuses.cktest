@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_guard_and_with_or_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Area<T>  { fn area(shape: T) -> Int }
+trait Sides<T> { fn sides(shape: T) -> Int }
+
+record Rect { width: Int, height: Int }
+record Circle { r: Int }
+record Line { n: Int }
+
+impl Area<Rect>   { fn area(r: Rect) -> Int = r.width * r.height }
+impl Sides<Rect>  { fn sides(r: Rect) -> Int = 4 }
+impl Area<Circle> { fn area(c: Circle) -> Int = (3 * c.r) * c.r }
+impl Sides<Line>  { fn sides(l: Line) -> Int = 1 }
+
+trait Perim<T> { fn perim(shape: T) -> Int }
+
+fn describe<T>(t: T)
+  where T is Area and Sides or Perim
+  -> Int = 0
+
+fn main() -> Int = describe(Rect { width: 3, height: 4 })
+
+# expected:
+check Main.ck:18:29: error: this guard joins its traits with `and`, and `and` and `or` in one guard are not delivered yet

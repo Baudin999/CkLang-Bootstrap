@@ -206,22 +206,24 @@ public sealed class TypeResolver
 
     /// <summary>
     /// What <paramref name="guard"/> gives: the floor types it joins with `or`, or the traits of <paramref name="declared"/>
-    /// it joins with `and`, each once. Its first entry decides which, and a guard of the other kind is a later slice.
+    /// it joins with `and` or with `or`, one word throughout, each once. Its first entry decides floor types or traits,
+    /// and a guard of both is a later slice.
     /// </summary>
     private TypeGuard Gives(Guard guard, IReadOnlyDictionary<string, TraitDecl> declared)
     {
         var trait = declared.ContainsKey(guard.Types[0].Type.Name.Text);
+        var word = !trait ? Syntax.Or : guard.Types.Count > 1 ? guard.Types[1].Joiner!.Text : Syntax.And;
         var members = new List<CkType>();
         var traits = new List<TraitDecl>();
         foreach (var (joiner, written) in guard.Types)
         {
             RequireKind(guard, written, declared, trait);
-            if (joiner is not null && joiner.Text != (trait ? Syntax.And : Syntax.Or))
+            if (joiner is not null && joiner.Text != word)
             {
                 throw trait
                     ? new DiagnosticException(guard.File, joiner.Span,
-                        "`or` between traits in a guard is not delivered yet: a trait guard gives each trait it names",
-                        "Join the traits with `and`, as in `where T is Area and Sides`.")
+                        $"this guard joins its traits with `{word}`, and `and` and `or` in one guard are not delivered yet",
+                        $"Join every trait of the guard with one word, as in `where T is Area {word} Sides`.")
                     : new DiagnosticException(guard.File, joiner.Span,
                         $"`and` joins traits in a guard, and `{written.Name.Text}` is no trait: a type is never two floor types at once",
                         "Join the floor types a type parameter may take with `or`, as in `where T is i32 or i64`.");
@@ -237,7 +239,7 @@ public sealed class TypeResolver
             }
         }
 
-        return trait ? TypeGuard.Giving(traits) : TypeGuard.Union(members);
+        return !trait ? TypeGuard.Union(members) : word == Syntax.Or ? TypeGuard.Either(traits) : TypeGuard.Giving(traits);
     }
 
     /// <summary>The floor type <paramref name="written"/> in <paramref name="guard"/>, a Floor leaf the guard lists once.</summary>

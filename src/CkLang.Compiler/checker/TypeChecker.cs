@@ -77,7 +77,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         _records = new RecordLiterals(state, resolver);
         _loops = new ForLoops(state);
         _paths = new Paths(modules, effects);
-        _traits = new TraitCalls(roster);
+        _traits = new TraitCalls(roster, _scopes.Given);
     }
 
     /// <summary>
@@ -106,7 +106,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var locals = new List<CheckedLocal>();
         var reached = new NodeTable<BinaryExpression, ResolvedOperator>();
         var names = new NodeTable<NameExpression, Node>();
-        var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new(), new(), new(), new CallGraph(names),
+        var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new(), new(), new(), new TraitArms(roster), new CallGraph(names),
             new KnownValues(reached, new(), names), new(), new(), new(), integer, truth);
         FunctionDeclarations.Signatures(files.SelectMany(file => file.Kinds.Fns)
             .Concat(files.SelectMany(file => file.Kinds.Effects).SelectMany(effect => effect.Operations))
@@ -119,7 +119,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             checker.CheckFile(file);
         }
 
-        program.Calls.Reach(checker._traits, program.Types);
+        program.Calls.Reach(checker._traits, program);
         program.Calls.RequireAcyclic();
         return program;
     }
@@ -382,7 +382,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     public CkType VisitParen(ParenExpression paren) => _program.Types.Note(paren, paren.Inner.Accept(this));
 
     /// <summary>
-    /// `s is P` answers a Bool: whether a data value is the variant P, or a guarded `T` the member P. The subject's type
+    /// `s is P` answers a Bool: whether a data value is the variant P, or a guarded `T` the member P or the traits P names. The subject's type
     /// decides which, and the case must be one it has. The left is a value; a type there is a later vertical.
     /// </summary>
     public CkType VisitIs(IsExpression test)
@@ -396,7 +396,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
         var subject = test.Subject.Accept(this);
         var data = _program.Records.DataOf(subject);
-        if (data is null && TypeParameter.Guarding(subject) is null)
+        if (data is null && TypeParameter.Testing(subject) is null)
         {
             throw new DiagnosticException(test.Subject.File, test.Subject.Span,
                 $"`{test.File.Slice(test.Subject.Span)}` is {subject}, and `is` tests the variant of a data value or the member of a guarded type parameter",
@@ -404,7 +404,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
                 code: ErrorCodes.Mismatch);
         }
 
-        new MatchPatterns(null, subject, data, _program.Variants, _program.Tested, Written, ImmutableHashSet<string>.Empty).Test(test.Pattern);
+        new MatchPatterns(null, subject, data, _program.Variants, _program.Tested, _program.Proving, Written, ImmutableHashSet<string>.Empty).Test(test.Pattern);
         return _program.Types.Note(test, _program.Bool);
     }
 
@@ -483,7 +483,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             Coerce(argument, applied.ResolveParameter(parameter.Type!));
         }
 
-        _program.Calls.Defer(call, new Deferral(_scopes.Caller!, Given: given), _scopes.Live);
+        _program.Calls.Defer(call, new Deferral(_scopes.Caller!, Given: given) { Under = _scopes.Under }, _scopes.Live);
         return _program.Types.Note(call, applied.ResolveStored(method.Signature.Returns));
     }
 
@@ -1079,7 +1079,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     {
         var subject = match.Subject.Accept(this);
         var narrowed = Narrows(match.Subject, subject);
-        var patterns = new MatchPatterns(match, subject, _program.Records.DataOf(subject), _program.Variants, _program.Tested, Written,
+        var patterns = new MatchPatterns(match, subject, _program.Records.DataOf(subject), _program.Variants, _program.Tested, _program.Proving, Written,
             narrowed is { } narrows ? _scopes.RuledOut(narrows.Subject) : ImmutableHashSet<string>.Empty);
         var binds = match.Arms.Select(arm => Pattern(arm.Pattern, subject, patterns)).ToList();
         patterns.Complete();
@@ -1098,6 +1098,13 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             {
                 before.Add(named);
             }
+
+            foreach (var earlier in match.Arms.TakeWhile(earlier => earlier != arm))
+            {
+                Assume(match.Subject, earlier.Pattern, false);
+            }
+
+            Assume(match.Subject, arm.Pattern, true);
 
             foreach (var (parameter, type) in names)
             {
@@ -1173,6 +1180,28 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             var tested = _program.Case(test.Pattern)!;
             var first = holds != test.Negated;
             RuleOut(narrowing, first ? [] : [tested], first ? tested : null);
+        }
+
+        Assume(test.Subject, test.Pattern, holds != test.Negated);
+    }
+
+    /// <summary>
+    /// The one proving rule, beside <see cref="RuleOut"/>. Where <paramref name="pattern"/> of an arm or an `is` test on
+    /// <paramref name="subject"/>, a type parameter whose type each specialisation decides, <paramref name="holds"/> as
+    /// the scope read now assumes, the scope runs only in the specialisations where it does, and where it holds, the
+    /// type parameter has each trait it names. An arm assumes each pattern before it fails and its own holds.
+    /// </summary>
+    private void Assume(Expression subject, MatchPattern pattern, bool holds)
+    {
+        if (TypeParameter.Testing(_program.Types.Of(subject)) is not { } parameter)
+        {
+            return;
+        }
+
+        _scopes.Assume(new TypeTest(pattern, subject, holds));
+        if (holds && _program.Proving.Has(pattern))
+        {
+            _scopes.Prove(parameter, _program.Proving.Of(pattern));
         }
     }
 

@@ -8,10 +8,11 @@ namespace CkLang.Compiler.Parser.Ast;
 /// `Some { a, b }`, the variant named bare or by its path, as `Shape::Circle { r }`; a variant by its path alone,
 /// `Option&lt;Int&gt;::None`; a bare name, `None`, which names a variant of the subject's data type; or a binding with
 /// its type, `n: Shape`, which binds the whole value, or `sq: Square`, which binds the variant it names. `_` binds a
-/// value no code reads.
+/// value no code reads. On a type parameter guarded by traits, a bare name may join more names, each after its type
+/// word, as `Area and Sides`.
 /// </summary>
 public sealed class MatchPattern(SourceText file, IntegerExpression? literal, IReadOnlyList<PathSegment>? path,
-    ParameterList? values, Parameter? bare) : Node(file)
+    ParameterList? values, Parameter? bare, IReadOnlyList<(Token Joiner, Token Name)>? joined = null) : Node(file)
 {
     public IntegerExpression? Literal { get; } = literal;
 
@@ -24,6 +25,9 @@ public sealed class MatchPattern(SourceText file, IntegerExpression? literal, IR
     /// <summary>A bare name, as `None` or `_`, or a binding with its type, as `n: Shape` or `sq: Square`.</summary>
     public Parameter? Bare { get; } = bare;
 
+    /// <summary>Each name after the bare one, with the type word, `and` or `or`, before it, as `and Sides` in `Area and Sides`.</summary>
+    public IReadOnlyList<(Token Joiner, Token Name)> Joined { get; } = joined ?? [];
+
     /// <summary>The name of the variant this pattern names, if it names one: the last name of its path, or its bare name.</summary>
     public Token? Name => Path?[^1].Name ?? Bare?.Name;
 
@@ -33,5 +37,5 @@ public sealed class MatchPattern(SourceText file, IntegerExpression? literal, IR
     /// <summary>Whether its values are written `(v)`, the one value of a variant written `Some&lt;T&gt;`.</summary>
     public bool Shorthand => Values?.Open.Is(Syntax.OpenParen) == true;
 
-    public override IEnumerable<object?> Parts() => [Literal, .. Path ?? [], Values, Bare];
+    public override IEnumerable<object?> Parts() => [Literal, .. Path ?? [], Values, Bare, .. Joined.SelectMany(name => new object?[] { name.Joiner, name.Name })];
 }

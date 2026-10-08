@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_guard_or_repeated_arm_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Area<T>  { fn area(shape: T) -> Int }
+trait Sides<T> { fn sides(shape: T) -> Int }
+
+record Rect { width: Int, height: Int }
+record Circle { r: Int }
+record Line { n: Int }
+
+impl Area<Rect>   { fn area(r: Rect) -> Int = r.width * r.height }
+impl Sides<Rect>  { fn sides(r: Rect) -> Int = 4 }
+impl Area<Circle> { fn area(c: Circle) -> Int = (3 * c.r) * c.r }
+impl Sides<Line>  { fn sides(l: Line) -> Int = 1 }
+
+fn describe<T>(t: T)
+  where T is Area or Sides
+  -> Int {
+  match t {
+    | Area => t.area()
+    | Sides => t.sides()
+    | Area => 0
+  }
+}
+
+fn main() -> Int = describe(Rect { width: 3, height: 4 })
+
+# expected:
+check Main.ck:21:7: error[E0721]
+check this arm is never reached: the arms before it already match every type that is Area

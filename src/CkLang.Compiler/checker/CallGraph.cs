@@ -86,15 +86,17 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
     /// Adds a site for each function a call to a parameter of type `Fn` reaches, after every body was read: each one
     /// passed to the parameter by its name, or passed on through a parameter of type `Fn` of the caller, as `any`
     /// passes `keep` on to `count`. Then a site for each impl method a method a guard gives reaches, which
-    /// <paramref name="traits"/> resolves at each concrete receiver, the type <paramref name="types"/> holds for the
-    /// receiver in each specialisation of its caller.
+    /// <paramref name="traits"/> resolves at each concrete receiver, the type <paramref name="program"/> holds for the
+    /// receiver in each specialisation of its caller whose tests the call runs under hold.
     /// </summary>
-    public void Reach(TraitCalls traits, NodeTable<Expression, CkType> types)
+    public void Reach(TraitCalls traits, CheckedProgram program)
     {
+        var types = program.Types;
         var taken = Taken();
         var pinnings = new Dictionary<FnDecl, List<IReadOnlyList<CkType>>>(ReferenceEqualityComparer.Instance);
-        foreach (var (call, (caller, applied, given)) in _deferrals)
+        foreach (var (call, deferral) in _deferrals)
         {
+            var (caller, applied, given) = deferral;
             if (applied is not null)
             {
                 foreach (var callee in taken.GetValueOrDefault(applied, []))
@@ -105,7 +107,7 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
                 continue;
             }
 
-            foreach (var pinned in Pinnings(caller, pinnings))
+            foreach (var pinned in Pinnings(caller, pinnings).Where(pinned => Runs(deferral, pinned, program)))
             {
                 var receives = Substitution.Of(types.Of(given!.Arguments[0]), caller, pinned);
                 if (!_resolved.ContainsKey((call, receives)))
@@ -116,6 +118,14 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
             }
         }
     }
+
+    /// <summary>
+    /// Whether <paramref name="deferral"/> runs in the specialisation of its caller at <paramref name="pinned"/>: each
+    /// test around it holds as it says, where its subject is the concrete type <paramref name="program"/> holds there.
+    /// </summary>
+    private static bool Runs(Deferral deferral, IReadOnlyList<CkType> pinned, CheckedProgram program) =>
+        deferral.Under.All(test =>
+            program.Holds(test.Pattern, test.Subject, Substitution.Of(program.Types.Of(test.Subject), deferral.Caller, pinned)) == test.Holds);
 
     /// <summary>
     /// The concrete types each specialisation of <paramref name="function"/> pins its type parameters to, each list

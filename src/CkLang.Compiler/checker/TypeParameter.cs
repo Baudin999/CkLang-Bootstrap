@@ -7,10 +7,11 @@ namespace CkLang.Compiler.Checker;
 /// `T` in `fn id&lt;T&gt;(t: T) -&gt; T`: a type parameter of a generic function, known by its function and its place in
 /// the function's generics, and made once per function by <see cref="TypeResolver.Within"/>. The body is checked once,
 /// with T standing for every type a call may give it. T gets nothing for free: an unguarded T is held, passed and
-/// returned and nothing else. Its <see cref="Guard"/> gives T what it names, in one of two forms. `where T is i32 or
+/// returned and nothing else. Its <see cref="Guard"/> gives T what it names, in one of three forms. `where T is i32 or
 /// i64` makes T the union of its members, and a call may pin T to a member alone; the body still narrows a T with a
 /// `match` before it uses it as a member. `where T is Area and Sides` gives T each method of its traits, and a call
-/// may pin T only to a type the coherence table holds an impl of each at. Each call
+/// may pin T only to a type the coherence table holds an impl of each at. `where T is Area or Sides` admits a type
+/// with an impl of at least one, and gives T a trait's methods only where an arm or a test proves it. Each call
 /// pins T to the type its arguments have, and lowering specialises the body to that type.
 /// </summary>
 public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGuard Guard) : CkType
@@ -18,43 +19,50 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGua
     /// <summary>
     /// The refusal of a call that pins this type parameter through <paramref name="argument"/> to
     /// <paramref name="pinned"/>, or null when its guard admits it: a member of a union, or a type parameter whose guard
-    /// holds only members of it; a type <paramref name="roster"/> holds an impl of each of its traits at, or a type
-    /// parameter whose guard gives each of them. An unguarded type parameter admits every
+    /// holds only members of it; a type <paramref name="roster"/> holds an impl of each of its traits at, of at least one
+    /// for a union of traits, or a type parameter whose guard gives them. An unguarded type parameter admits every
     /// type.
     /// </summary>
     public DiagnosticException? Refuses(Expression argument, CkType pinned, TraitRoster roster)
     {
         var given = pinned as TypeParameter;
-        var lacking = Guard.IsUnion || given is not null ? null : Guard.Traits.FirstOrDefault(trait => roster.Impl(trait.Name.Text, pinned) is null);
-        var admits = given is not null ? Guard.Holds(given.Guard) : Guard.IsUnion ? Guard.Members.Contains(pinned) : lacking is null;
+        List<TraitDecl> lacking = Guard.IsUnion || given is not null ? [] : [.. Guard.Traits.Where(trait => roster.Impl(trait.Name.Text, pinned) is null)];
+        var admits = given is not null ? Guard.Holds(given.Guard)
+            : Guard.IsUnion ? Guard.Members.Contains(pinned)
+            : Guard.IsChoice ? lacking.Count < Guard.Traits.Count
+            : lacking.Count == 0;
         if (admits)
         {
             return null;
         }
 
         var owner = Owner.Name.Text;
+        var impls = Guard.IsChoice ? lacking : lacking.Take(1);
+        var named = string.Join(" or ", impls.Select(trait => $"`{trait.Name.Text}<{pinned}>`"));
+        var written = string.Join(" or ", impls.Select(trait => $"`impl {trait.Name.Text}<{pinned}>`"));
         return new DiagnosticException(argument.File, argument.Span,
-            lacking is null
+            lacking.Count == 0
                 ? $"this argument pins `{this}` to {pinned}, but `{owner}` takes `{this}` as {Guard.Written}"
-                : $"this argument pins `{this}` to {pinned}, which has no impl `{lacking.Name.Text}<{pinned}>`, and `{owner}` takes `{this}` as {Guard.Written}",
+                : $"this argument pins `{this}` to {pinned}, which has no impl {named}, and `{owner}` takes `{this}` as {Guard.Written}",
             Guard.IsUnion ? $"Pass a value of {Guard.Written}."
-            : lacking is null ? $"Guard `{pinned}` with {Guard.Written} too, as `{owner}` does."
-            : $"Write `impl {lacking.Name.Text}<{pinned}>`, or pass a value of a type that has one.", code: ErrorCodes.Mismatch);
+            : lacking.Count == 0 ? $"Guard `{pinned}` with {Guard.Written} too, as `{owner}` does."
+            : $"Write {written}, or pass a value of a type that has one.", code: ErrorCodes.Mismatch);
     }
 
     /// <summary>
-    /// Each method named <paramref name="method"/> that a trait of the guard of <paramref name="receives"/> declares, of
-    /// the trait named <paramref name="trait"/> alone when it is not null, with that trait; none when
-    /// <paramref name="receives"/> is no type parameter. A guard gives a method only when its first parameter is the
-    /// trait's own type parameter, through which <paramref name="receiver"/> reaches the one impl at its concrete type.
+    /// Each method named <paramref name="method"/> that a trait of <paramref name="given"/>, the traits
+    /// <paramref name="parameter"/> has where <paramref name="receiver"/> is read, declares, of the trait named
+    /// <paramref name="trait"/> alone when it is not null, with that trait. A guard gives a method only when its first
+    /// parameter is the trait's own type parameter, through which <paramref name="receiver"/> reaches the one impl at its
+    /// concrete type.
     /// </summary>
-    public static IReadOnlyList<(TraitDecl Trait, FnDecl Method)> Gives(Expression receiver, CkType receives, string? trait, string method) =>
-        receives is not TypeParameter parameter ? []
-        : [.. parameter.Guard.Traits.Where(given => trait is null || given.Name.Text == trait)
-            .SelectMany(given => given.Methods.Where(declared => declared.Name.Text == method)
-                .Select(declared => TakesFirst(given, declared) ? (given, declared) : throw new DiagnosticException(receiver.File, receiver.Span,
-                    $"`{receiver.File.Slice(receiver.Span)}` is a `{parameter}`, which is {parameter.Guard.Written}, and `{given.Name.Text}::{method}` takes no `{given.Generics!.Parameters[0].Name.Text}` first, so `{receiver.File.Slice(receiver.Span)}` cannot reach its impl",
-                    $"Declare `{method}` with the trait's type parameter first, as in `fn {method}(value: {given.Generics!.Parameters[0].Name.Text}, …)`.")))];
+    public static IReadOnlyList<(TraitDecl Trait, FnDecl Method)> Gives(Expression receiver, TypeParameter parameter, IReadOnlyList<TraitDecl> given,
+        string? trait, string method) =>
+        [.. given.Where(declared => trait is null || declared.Name.Text == trait)
+            .SelectMany(declared => declared.Methods.Where(candidate => candidate.Name.Text == method)
+                .Select(candidate => TakesFirst(declared, candidate) ? (declared, candidate) : throw new DiagnosticException(receiver.File, receiver.Span,
+                    $"`{receiver.File.Slice(receiver.Span)}` is a `{parameter}`, which is {parameter.Guard.Written}, and `{declared.Name.Text}::{method}` takes no `{declared.Generics!.Parameters[0].Name.Text}` first, so `{receiver.File.Slice(receiver.Span)}` cannot reach its impl",
+                    $"Declare `{method}` with the trait's type parameter first, as in `fn {method}(value: {declared.Generics!.Parameters[0].Name.Text}, …)`.")))];
 
     /// <summary>Whether the first parameter of <paramref name="method"/> is the one type parameter of <paramref name="trait"/>.</summary>
     private static bool TakesFirst(TraitDecl trait, FnDecl method) =>
@@ -68,6 +76,15 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGua
     /// <summary>The type parameter <paramref name="type"/> is when a guard lists its members, else null.</summary>
     public static TypeParameter? Guarding(CkType type) => type is TypeParameter { Guard.IsUnion: true } parameter ? parameter : null;
 
+    /// <summary>The type parameter <paramref name="type"/> is when a guard joins its traits with `or`, else null.</summary>
+    public static TypeParameter? Choosing(CkType type) => type is TypeParameter { Guard.IsChoice: true } parameter ? parameter : null;
+
+    /// <summary>
+    /// The type parameter <paramref name="type"/> is when an arm or an `is` test tests its type, a union of members or of
+    /// traits, which each specialisation decides; else null.
+    /// </summary>
+    public static TypeParameter? Testing(CkType type) => Guarding(type) ?? Choosing(type);
+
     /// <summary>
     /// The refusal of <paramref name="missing"/>, an operator, a field or a method, on <paramref name="value"/> when
     /// its <paramref name="type"/> is a type parameter, which has only what its guard gives; else null, for the caller's own.
@@ -78,6 +95,10 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGua
             ? new DiagnosticException(value.File, value.Span,
                 $"`{value.File.Slice(value.Span)}` is a `{parameter}`, which is {parameter.Guard.Written} and has {missing} until a `match` narrows it",
                 $"Match on its type, as in `match {value.File.Slice(value.Span)} {{ | {parameter.Guard.Members[0]} => … }}`, and use it as that member in the arm.")
+        : parameter.Guard.IsChoice
+            ? new DiagnosticException(value.File, value.Span,
+                $"`{value.File.Slice(value.Span)}` is a `{parameter}`, which is {parameter.Guard.Written}, at least one of them, and has {missing} where no arm or test proves the trait that declares it",
+                $"Match on its traits, as in `match {value.File.Slice(value.Span)} {{ | {parameter.Guard.Traits[0].Name.Text} => … }}`, and call the trait's methods in the arm.")
         : parameter.Guard.Traits.Count > 0
             ? new DiagnosticException(value.File, value.Span,
                 $"`{value.File.Slice(value.Span)}` is a `{parameter}`, which is {parameter.Guard.Written} and has {missing}: its guard gives the methods of {parameter.Guard.Written} alone",
