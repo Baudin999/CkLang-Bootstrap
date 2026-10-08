@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "if_is_on_a_known_variant_folds";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data S { | P | Q }
+
+// `s` is a `let` without `mut` that builds `P`, so `s is P` holds at compile time, by the rule a match on `s` takes
+// its `P` arm by. The else is dead: its call to `bump` is no call site, so `bump` keeps one site and inlines, and
+// `main` has the frame the equivalent match has.
+fn bump(a: Int) -> Int {
+   let b: Int = a + 1;
+   b
+}
+
+fn main() -> Int {
+   let s: S = S::P;
+   if s is P {
+      bump(4)
+   }
+   else {
+      let dead: Int = 9;
+      bump(dead)
+   }
+}
+
+# expected:
+check clean
+flow main 16:7 bump  inlined: single call site
+memory fn main   size 64  align 8   main_s S @0 (1), bump_a Int @8, bump_b Int @16, temporaries @24 (40)
+runs: 5

@@ -220,7 +220,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// </summary>
     public LoweredValue VisitIs(IsExpression test)
     {
-        if (_program.Decides(test, TypeOf) is { } holds)
+        if (_program.Decides(test, TypeOf(test.Subject)) is { } holds)
         {
             return _builder.Word(_builder.Constant(holds ? Int128.One : Int128.Zero));
         }
@@ -444,13 +444,19 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// <summary>
     /// Runs the branch of <paramref name="choice"/> its condition takes, handing it to <paramref name="each"/>: an
     /// `if`, or a comprehension's filter. The condition lowers into a word, an <see cref="IrBranch"/> goes to one block
-    /// per branch, and each branch jumps to the join. A condition the compiler knows, or a test of a guarded type
-    /// parameter in a specialisation, takes its branch at compile time, and the other branch lowers to nothing.
+    /// per branch, and each branch jumps to the join. A condition the compiler knows takes its branch at compile time,
+    /// and the other branch lowers to nothing. A decided `is` test still lowers a subject that does work, such as a
+    /// variant built in place, as a known match does; a name does none.
     /// </summary>
     private void Branch(Choice choice, Action<Block> each)
     {
         if (_program.Picks(choice, out var taken, TypeOf))
         {
+            if (choice.Test is { } test && ExpectedLiterals.Unwrap(test.Subject) is not NameExpression)
+            {
+                Lower(test.Subject);
+            }
+
             if (taken is not null)
             {
                 Take(taken, each);

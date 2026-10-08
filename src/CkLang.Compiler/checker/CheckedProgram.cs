@@ -36,38 +36,41 @@ public sealed record CheckedProgram(
     public IReadOnlyList<Expression> Arguments(CallExpression call) => Calls.Arguments(call);
 
     /// <summary>
-    /// The one dead-arm rule, the twin of <see cref="KnownValues.Picks"/>. Whether the subject of
-    /// <paramref name="match"/> is known, a number <see cref="Known"/> knows or a variant built where the subject is
-    /// written or in the `let` without `mut` it reads, with the first arm that matches it in <paramref name="taken"/>.
-    /// A match on a guarded type parameter is known only in a specialisation, where its subject is the member
-    /// <paramref name="subject"/>, and takes the first arm that tests that member, or `_`.
-    /// Every other arm is dead: the checker counts no call site in it, flow counts no read, and lowering emits nothing
-    /// for it, not even a test. The match is exhaustive, so a known subject always takes an arm.
+    /// The one dead-arm rule. Whether the subject of <paramref name="match"/> is known, with the first arm whose pattern
+    /// <see cref="Holds"/> in <paramref name="taken"/>. Every other arm is dead: the checker counts no call site in it,
+    /// flow counts no read, and lowering emits nothing for it, not even a test. The match is exhaustive, so a known
+    /// subject always takes an arm.
     /// </summary>
-    public bool Picks(MatchExpression match, out MatchArm? taken, CkType? subject = null)
+    public bool Picks(MatchExpression match, out MatchArm? taken, CkType? member = null)
     {
-        if (TypeParameter.Guarding(Types.Of(match.Subject)) is not null)
+        taken = null;
+        foreach (var arm in match.Arms)
         {
-            taken = subject is null ? null : match.Arms.First(arm => !Tested.Has(arm.Pattern) || Tested.Of(arm.Pattern) == subject);
-            return taken is not null;
+            // Whether a pattern holds is unknown for every pattern or for none: it is the subject that is unknown.
+            if (Holds(arm.Pattern, match.Subject, member) is not { } holds)
+            {
+                return false;
+            }
+
+            if (holds)
+            {
+                taken = arm;
+                return true;
+            }
         }
 
-        var variant = Variant(match.Subject);
-        var value = variant is null ? match.Subject.Accept(Known) : null;
-        taken = variant is null && value is null ? null : match.Arms.First(arm =>
-            Variants.Has(arm.Pattern) ? Variants.Of(arm.Pattern) == variant
-            : arm.Pattern.Literal is not { } literal || Known.Literals.Of(literal) == value);
-        return taken is not null;
+        return false;
     }
 
     /// <summary>
-    /// The dead-branch rule of <see cref="KnownValues.Picks"/> in a specialisation, where <paramref name="typeOf"/>
-    /// answers each expression's concrete type: an `if` whose condition tests a guarded type parameter takes the branch
-    /// its test decides, and every other choice is decided as <see cref="KnownValues.Picks"/> decides it.
+    /// The one dead-branch rule. Whether the condition of <paramref name="choice"/> is known, with the branch it takes,
+    /// null for none, in <paramref name="taken"/>: an `is` test that <see cref="Decides"/>, or a number
+    /// <see cref="Known"/> knows. In a specialisation <paramref name="typeOf"/> answers each expression's concrete type.
+    /// The other branch is dead, as a dead arm is. An `if` and a comprehension's filter both choose by it.
     /// </summary>
-    public bool Picks(Choice choice, out Block? taken, Func<Expression, CkType> typeOf)
+    public bool Picks(Choice choice, out Block? taken, Func<Expression, CkType>? typeOf = null)
     {
-        if (choice.Test is { } test && Decides(test, typeOf) is { } holds)
+        if (choice.Test is { } test && Decides(test, typeOf?.Invoke(test.Subject)) is { } holds)
         {
             taken = holds ? choice.Then : choice.Otherwise;
             return true;
@@ -76,13 +79,29 @@ public sealed record CheckedProgram(
         return Known.Picks(choice, out taken);
     }
 
+    /// <summary>Whether <paramref name="test"/> holds, as its pattern <see cref="Holds"/> as an arm; null when that is unknown.</summary>
+    public bool? Decides(IsExpression test, CkType? member) =>
+        Holds(test.Pattern, test.Subject, member) is { } holds ? holds != test.Negated : null;
+
     /// <summary>
-    /// Whether <paramref name="test"/> holds when its subject is a guarded type parameter, which each specialisation
-    /// decides at compile time by the subject's concrete type, as <paramref name="typeOf"/> answers it. Null for a test
-    /// of a data value, which runs at run time like a match arm's.
+    /// Whether <paramref name="pattern"/>, an arm's or an `is` test's, matches <paramref name="subject"/>, or null when
+    /// the subject is not known: a variant built where the subject is written or in the `let` without `mut` it reads,
+    /// or a number <see cref="Known"/> knows. A guarded type parameter is known only in a specialisation, where it is
+    /// <paramref name="member"/>. A binding of the whole value and `_` match every subject.
     /// </summary>
-    public bool? Decides(IsExpression test, Func<Expression, CkType> typeOf) =>
-        TypeParameter.Guarding(Types.Of(test.Subject)) is null ? null : (Tested.Of(test.Pattern) == typeOf(test.Subject)) != test.Negated;
+    public bool? Holds(MatchPattern pattern, Expression subject, CkType? member)
+    {
+        if (TypeParameter.Guarding(Types.Of(subject)) is not null)
+        {
+            return member is null ? null : !Tested.Has(pattern) || Tested.Of(pattern) == member;
+        }
+
+        var variant = Variant(subject);
+        var value = variant is null ? subject.Accept(Known) : null;
+        return variant is null && value is null ? null
+            : Variants.Has(pattern) ? Variants.Of(pattern) == variant
+            : pattern.Literal is not { } literal || Known.Literals.Of(literal) == value;
+    }
 
     /// <summary>The case <paramref name="pattern"/> names, a variant or a member, as the cases of its subject name it.</summary>
     public string Case(MatchPattern pattern) => Variants.Has(pattern) ? Variants.Of(pattern).Declaration.Name.Text : Tested.Of(pattern).ToString();

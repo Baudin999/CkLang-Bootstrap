@@ -1184,7 +1184,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
     /// <summary>The branch of <paramref name="choice"/> that never runs, or null; a call in it is no call site.</summary>
     private Block? Dead(Choice choice) =>
-        !_program.Known.Picks(choice, out var taken) ? null : taken == choice.Then ? choice.Otherwise : choice.Then;
+        !_program.Picks(choice, out var taken) ? null : taken == choice.Then ? choice.Otherwise : choice.Then;
 
     /// <summary>The condition of an `if` or a `while` is a Bool; nothing else converts into one.</summary>
     private void RequireTruth(Expression condition)

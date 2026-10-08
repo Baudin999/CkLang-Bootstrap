@@ -88,14 +88,14 @@ public sealed class ParameterUses(Parameter parameter, CheckedProgram program) :
     }
 
     /// <summary>
-    /// The reads of <paramref name="choice"/>. A known condition reads nothing and takes one branch, which always runs,
-    /// and the other branch is dead.
+    /// The reads of <paramref name="choice"/>. A known condition takes one branch, which always runs, and the other
+    /// branch is dead. A known number reads nothing; a decided `is` test reads its subject, as a known match does.
     /// </summary>
     private int Reads(Choice choice)
     {
-        if (program.Known.Picks(choice, out var taken))
+        if (program.Picks(choice, out var taken))
         {
-            return taken is null ? 0 : Reads(taken);
+            return (choice.Test?.Subject.Accept(this) ?? 0) + (taken is null ? 0 : Reads(taken));
         }
 
         return choice.Condition.Accept(this) + InBranches(choice.Otherwise is { } otherwise ? [choice.Then, otherwise] : [choice.Then]);

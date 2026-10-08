@@ -70,9 +70,9 @@ public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators
             : null;
 
     /// <summary>
-    /// The one dead-branch rule. Whether the condition of <paramref name="choice"/> is known, with the branch it takes,
-    /// null for none, in <paramref name="taken"/>. The other branch is dead: the checker counts no call site in it, flow
-    /// counts no read, and lowering emits nothing for it. An `if` and a comprehension's filter both choose by it.
+    /// Whether the condition of <paramref name="choice"/> is a number this knows, with the branch it takes, null for
+    /// none, in <paramref name="taken"/>. <see cref="CheckedProgram.Picks(Choice, out Block?, Func{Expression, CkType}?)"/>
+    /// folds a choice by it when no `is` test decides it.
     /// </summary>
     public bool Picks(Choice choice, out Block? taken)
     {
