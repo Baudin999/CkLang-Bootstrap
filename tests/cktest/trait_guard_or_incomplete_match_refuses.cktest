@@ -31,4 +31,4 @@ fn main() -> Int = both(Rect { width: 3, height: 4 })
 
 # expected:
 check Main.ck:18:3: error[E0719]
-check this match on `T` does not cover Area without Sides, Sides without Area
+check this match on `T` does not cover Area alone, Sides alone

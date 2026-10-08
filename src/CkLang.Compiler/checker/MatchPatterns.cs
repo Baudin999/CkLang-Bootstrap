@@ -1,4 +1,3 @@
-using System.Numerics;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser.Ast;
@@ -16,9 +15,9 @@ namespace CkLang.Compiler.Checker;
 /// <para>
 /// A match on a guarded type parameter tests its subject's type: each arm names one member of the guard, `| i32 =&gt;`,
 /// or is `_`, and binds nothing. A type match has no value arms. On a union of traits, `where T is Area or Sides`, an
-/// arm names traits of the guard joined by `and`, `| Area and Sides =&gt;`, and matches every type with each of them.
-/// Its cases are the combinations of the guard's traits a type may have, at least one, so arms may overlap, and the
-/// first that holds wins.
+/// arm names traits of the guard joined by `and`, `| Area and Sides =&gt;`, and matches every type with each of them,
+/// so arms may overlap, and the first that holds wins. An arm is unreachable when an arm before it names only traits it
+/// names too, and the arms cover the guard when each of its traits has an arm that names it alone.
 /// </para>
 /// <para>
 /// A match covers every case: it names every variant of its data type or every member of its guard, or ends with a
@@ -46,6 +45,7 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
     private readonly TypeParameter? _choice = data is null ? TypeParameter.Choosing(subject) : null;
 
     private readonly HashSet<string> _covered = new(StringComparer.Ordinal);
+    private readonly List<IReadOnlyList<TraitDecl>> _armed = [];
     private readonly HashSet<Int128> _values = [];
     private MatchPattern? _whole;
 
@@ -140,8 +140,8 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
     }
 
     /// <summary>
-    /// An arm of a match on <paramref name="choice"/>: `_`, or the traits of its guard it names, which every combination
-    /// that holds each of them matches. It binds nothing; the checker proves the traits of the subject in the arm.
+    /// An arm of a match on <paramref name="choice"/>: `_`, or the traits of its guard it names, which every type with
+    /// each of them matches. It binds nothing; the checker proves the traits of the subject in the arm.
     /// </summary>
     private IReadOnlyList<(Parameter Binding, CkType Type)> Proves(MatchPattern pattern, TypeParameter choice)
     {
@@ -152,15 +152,19 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
 
         var traits = Traits(pattern, choice);
         Reach(pattern);
-        var matched = Combinations(choice).Where(held => traits.All(held.Contains)).Select(Written).ToList();
-        if (matched.All(_covered.Contains))
+        if (_armed.Any(earlier => earlier.All(traits.Contains)))
         {
             throw new DiagnosticException(pattern.File, pattern.Span,
                 $"this arm is never reached: the arms before it already match every type that is {string.Join(" and ", traits.Select(trait => trait.Name.Text))}",
                 RemoveHelp, code: ErrorCodes.UnreachableArm);
         }
 
-        _covered.UnionWith(matched);
+        _armed.Add(traits);
+        if (traits is [var alone])
+        {
+            _covered.Add(alone.Name.Text);
+        }
+
         return [];
     }
 
@@ -207,28 +211,6 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
     private bool Single(MatchPattern pattern) => pattern.Joined is [] ? true : throw new DiagnosticException(pattern.File, pattern.Joined[0].Joiner.Span,
         $"`{pattern.Joined[0].Joiner.Text}` joins traits in a pattern on a type parameter guarded by traits joined by `or`, and this one is on {subject}",
         "Name one case.", code: ErrorCodes.Mismatch);
-
-    /// <summary>
-    /// Every combination of the traits of the guard of <paramref name="choice"/> a type it admits may have, at least
-    /// one: the most traits first, and in the guard's order among as many.
-    /// </summary>
-    private static IEnumerable<IReadOnlyList<TraitDecl>> Combinations(TypeParameter choice)
-    {
-        var traits = choice.Guard.Traits;
-        return Enumerable.Range(1, (1 << traits.Count) - 1).OrderByDescending(mask => BitOperations.PopCount((uint)mask)).ThenBy(mask => mask)
-            .Select(mask => (IReadOnlyList<TraitDecl>)[.. traits.Where((_, index) => (mask & (1 << index)) != 0)]);
-    }
-
-    /// <summary>
-    /// A combination as a case names it, as `Area and Sides` or `Area without Sides`, by the traits of the guard of
-    /// <see cref="_choice"/> it has and the ones it lacks.
-    /// </summary>
-    private string Written(IReadOnlyList<TraitDecl> held)
-    {
-        var has = string.Join(" and ", held.Select(trait => trait.Name.Text));
-        var lacks = _choice!.Guard.Traits.Where(trait => !held.Contains(trait)).Select(trait => trait.Name.Text).ToList();
-        return lacks.Count == 0 ? has : $"{has} without {string.Join(" or ", lacks)}";
-    }
 
     /// <summary>How a case the subject is never is refused: an arm that names it is never reached, and a test of it is decided before it runs.</summary>
     private string Never => match is null ? "this test is decided before it runs" : "this arm is never reached";
@@ -357,18 +339,18 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
         if (missing.Count > 0)
         {
             throw new DiagnosticException(match!.File, match.MatchWord.Span,
-                $"this match on `{subject}` does not cover {string.Join(Separator, missing)}",
+                $"this match on `{subject}` does not cover {string.Join(Separator, missing.Select(name => _choice is null ? name : $"{name} alone"))}",
                 $"Write an arm for each {CaseWord} it misses, or end it with `| _ =>`.", code: ErrorCodes.NotExhaustive);
         }
     }
 
     /// <summary>
-    /// The cases the arms name to cover the subject: each variant of its data type, or each member of its guard, but
-    /// the ones a test around the match rules out; null for any other subject, which only a binding of the whole value
-    /// covers.
+    /// The cases the arms name to cover the subject: each variant of its data type, each member of its guard, or each
+    /// trait of its union of traits, named alone, but the ones a test around the match rules out; null for any other
+    /// subject, which only a binding of the whole value covers.
     /// </summary>
     private IEnumerable<string>? Cases() =>
-        (_choice is not null ? Combinations(_choice).Select(Written) : Cases(data, _guard))?.Where(name => !ruledOut.Contains(name));
+        (_choice?.Guard.Traits.Select(trait => trait.Name.Text) ?? Cases(data, _guard))?.Where(name => !ruledOut.Contains(name));
 
     /// <summary>
     /// Every case of a subject of <paramref name="data"/>, each variant, or of <paramref name="guard"/>, each member;
@@ -377,7 +359,7 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
     public static IEnumerable<string>? Cases(CheckedData? data, TypeParameter? guard) =>
         data?.Variants.Select(variant => variant.Declaration.Name.Text) ?? guard?.Guard.Members.Select(member => member.ToString());
 
-    private string CaseWord => _choice is not null ? "combination of traits" : _guard is null ? "variant" : "member";
+    private string CaseWord => _choice is not null ? "trait" : _guard is null ? "variant" : "member";
 
     /// <summary>Each of <paramref name="cases"/> no arm names yet.</summary>
     private List<string> Missing(IEnumerable<string> cases) => [.. cases.Where(name => !_covered.Contains(name))];
