@@ -821,7 +821,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// <summary>A call pins <paramref name="parameter"/> through <paramref name="argument"/> to a type its guard admits.</summary>
     private void RequireAdmitted(Expression argument, TypeParameter parameter, CkType pinned)
     {
-        if (parameter.Refuses(argument, pinned, _roster.Implemented(pinned)) is { } refusal)
+        if (parameter.Refuses(argument, pinned, trait => _roster.Impl(trait.Name.Text, pinned) is not null) is { } refusal)
         {
             throw refusal;
         }

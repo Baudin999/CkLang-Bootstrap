@@ -24,13 +24,14 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, IReadOn
     /// <summary>
     /// The refusal of a call that pins this type parameter through <paramref name="argument"/> to
     /// <paramref name="pinned"/>, or null when its guard admits it: a member of a union, or a type parameter whose guard
-    /// holds only members of it; a type with an impl of each of its traits, which <paramref name="implemented"/> lists,
-    /// or a type parameter whose guard gives each of them. An unguarded type parameter admits every type.
+    /// holds only members of it; a type with an impl of each of its traits, which <paramref name="implemented"/> asks the
+    /// coherence table for, or a type parameter whose guard gives each of them. An unguarded type parameter admits every
+    /// type.
     /// </summary>
-    public DiagnosticException? Refuses(Expression argument, CkType pinned, IReadOnlyCollection<TraitDecl> implemented)
+    public DiagnosticException? Refuses(Expression argument, CkType pinned, Func<TraitDecl, bool> implemented)
     {
         var given = pinned as TypeParameter;
-        var lacking = Guarded || given is not null ? null : Traits.FirstOrDefault(trait => !implemented.Contains(trait));
+        var lacking = Guarded || given is not null ? null : Traits.FirstOrDefault(trait => !implemented(trait));
         var admits = Guarded ? given is null ? Members.Contains(pinned) : given.Guarded && given.Members.All(Members.Contains)
             : given is null ? lacking is null : Traits.All(given.Traits.Contains);
         if (admits)
