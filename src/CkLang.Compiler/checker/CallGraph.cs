@@ -61,8 +61,8 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
 
     /// <summary>Each function the body of <paramref name="caller"/> passes by its name, with the argument that names it.</summary>
     public IEnumerable<(Expression Argument, FnDecl Function)> Passed(FnDecl caller) =>
-        From(caller).SelectMany(site => site.Arguments).Select(argument => (argument, Named(argument).Function))
-            .Where(passed => passed.Function is not null).Select(passed => (passed.argument, passed.Function!));
+        From(caller).SelectMany(site => site.Arguments).SelectMany(argument =>
+            Named(argument).Function is { } function ? [(argument, function)] : Array.Empty<(Expression, FnDecl)>());
 
     /// <summary>
     /// Adds a site for each function a call to a parameter of type `Fn` reaches, after every body was read: each one

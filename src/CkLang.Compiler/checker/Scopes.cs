@@ -74,9 +74,14 @@ public sealed class Scopes(NodeTable<Node, FnDecl> owners)
     }
 
     /// <summary>What <paramref name="name"/> names, or the error that it refers to no declaration.</summary>
-    public Binding Find(NameExpression name) =>
-        new(name, Lookup(name) ?? throw new DiagnosticException(name.File, name.Span, $"`{name.Name.Text}` is not bound here",
-            "Bind it with `let` before this use."));
+    public Binding Find(NameExpression name) => Required(new(name, Lookup(name)));
+
+    /// <summary>The name <paramref name="named"/>, or the error that it refers to no declaration.</summary>
+    public static Binding Required(Binding named) =>
+        named is { Name: { } name, Declaration: null }
+            ? throw new DiagnosticException(name.File, name.Span, $"`{name.Name.Text}` is not bound here",
+                "Bind it with `let` before this use.")
+            : named;
 
     /// <summary>What <paramref name="expression"/> names in the scopes open now.</summary>
     public Binding Bound(Expression expression) => Binding.Of(expression, Lookup);

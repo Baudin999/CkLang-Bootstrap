@@ -216,21 +216,21 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     public void VisitWithMut(WithMutStatement write)
     {
         var root = Places.Root(write.Target);
-        var declaration = _scopes.Find(root);
+        var written = _scopes.Find(root);
         if (_scopes.Captures(root))
         {
             throw new DiagnosticException(root.File, root.Span,
                 $"`{root.Name.Text}` lies outside this lambda, which reads the scope around it and never writes it",
                 "Write it outside the lambda, or bind a `let mut` in the lambda's body.");
         }
-        if (declaration.Parameter is not null)
+        if (written.Parameter is not null)
         {
             throw new DiagnosticException(root.File, root.Span,
                 $"`{root.Name.Text}` is a parameter, so `with mut` cannot write it; a parameter is read only",
                 "Build the new value in a `let mut` local of this function and return it.");
         }
 
-        if (!declaration.Mutable)
+        if (!written.Mutable)
         {
             var type = root.Accept(this);
             throw new DiagnosticException(root.File, root.Span,
@@ -291,8 +291,9 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
                 "Bind the value to a name, as in `| n =>`, to read it.");
         }
 
-        _program.Names.Note(name, named.Declaration!);
-        return _program.Types.Note(name, _program.Stored.Of(named.Declaration!));
+        var declaration = named.Declaration!;
+        _program.Names.Note(name, declaration);
+        return _program.Types.Note(name, _program.Stored.Of(declaration));
     }
 
     /// <summary>An integer literal is an Int, and the compiler knows its value from here on.</summary>
@@ -697,14 +698,15 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             return _paths.Resolve(path, arguments);
         }
 
-        if (_scopes.Bound(call.Callee).Name is not { } callee)
+        var named = _scopes.Bound(call.Callee);
+        if (named.Name is not { } callee)
         {
             throw new DiagnosticException(call.File, call.Callee.Span,
                 $"a call is not delivered in programs yet through `{call.File.Slice(call.Callee.Span)}`",
                 "Call a function by its name, as in `add(a, b)`, or by its path, as in `Util::double(4)`.");
         }
 
-        var function = _scopes.Find(callee).Function
+        var function = Scopes.Required(named).Function
             ?? throw new DiagnosticException(callee.File, callee.Span, $"`{callee.Name.Text}` is not a function",
                 "Call a function this module declares.");
         return new ResolvedCall(function, null, arguments, 0);
