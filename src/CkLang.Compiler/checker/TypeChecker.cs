@@ -737,23 +737,39 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var function = callee.Function;
         var parameters = function.Signature.Parameters.Parameters;
         RequireArity(call, function.Name.Text, parameters.Count, callee.Arguments.Count);
+        var fitted = callee.Arguments.Zip(parameters.Select(_program.Stored.Of)).Skip(callee.Typed);
         var pinned = new CkType?[function.Signature.Generics?.Parameters.Count ?? 0];
-        var fitted = callee.Arguments.Zip(parameters).Skip(callee.Typed).ToList();
-        var pinning = fitted.Where(pair => Substitution.Pins(_program.Stored.Of(pair.Second))).ToList();
-        foreach (var (argument, parameter) in pinning)
+        if (pinned.Length == 0)
         {
-            var declared = _program.Stored.Of(parameter);
+            foreach (var (argument, declared) in fitted)
+            {
+                Coerce(argument, declared);
+            }
+
+            return [];
+        }
+
+        var unpinning = new List<(Expression Argument, CkType Declared)>();
+        foreach (var (argument, declared) in fitted)
+        {
+            if (Substitution.Reached(declared) is null)
+            {
+                unpinning.Add((argument, declared));
+                continue;
+            }
+
             var actual = argument.Accept(this);
             Substitution.Pin(declared, actual, pinned);
-            RequireExpected(argument, actual, Substitution.Of(declared, function, pinned!));
+            RequireExpected(argument, actual, Substitution.Of(declared, function, pinned));
         }
 
-        foreach (var (argument, parameter) in fitted.Except(pinning))
+        foreach (var (argument, declared) in unpinning)
         {
-            Coerce(argument, Substitution.Of(_program.Stored.Of(parameter), function, pinned!));
+            Coerce(argument, Substitution.Of(declared, function, pinned));
         }
 
-        return pinned!;
+        return [.. pinned.Select(type => type ?? throw new InvalidOperationException(
+            $"a call to `{function.Name.Text}` left a type parameter unpinned, which its declaration was checked to forbid"))];
     }
 
     /// <summary>

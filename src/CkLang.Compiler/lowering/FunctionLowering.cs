@@ -704,11 +704,11 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         var types = Instance(site);
         var result = Result(Substitution.Of(_program.Results.Of(callee), callee, types), destination);
         var arguments = callee.Signature.Parameters.Parameters.Zip(site.Arguments).ToList();
-        var binding = new CallBinding(types,
-            [.. arguments.Where(pair => !IsFn(pair.First))
-                .Select(pair => Converted(pair.Second, Substitution.Of(_program.Stored.Of(pair.First), callee, types)))],
+        var values = arguments.Where(pair => !IsFn(pair.First)).ToList();
+        IReadOnlyList<CkType> stored = [.. values.Select(pair => Substitution.Of(_program.Stored.Of(pair.First), callee, types))];
+        var binding = new CallBinding(types, [.. values.Zip(stored, (pair, type) => Converted(pair.Second, type))],
             result, [.. arguments.Where(pair => IsFn(pair.First)).Select(pair => Passed(pair.Second))]);
-        return decision.Kind == CallKind.Wrap ? Wrap(site, binding) : Inline(callee, binding);
+        return decision.Kind == CallKind.Wrap ? Wrap(site, binding, stored) : Inline(callee, binding);
     }
 
     /// <summary>
@@ -839,15 +839,14 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         });
 
     /// <summary>
-    /// A call into the specialization of this binding, its scalars written into the specialization's parameter slots.
-    /// A record or list result the specialization writes into the destination itself.
+    /// A call into the specialization of this binding, its scalars written into the specialization's parameter slots,
+    /// each of the type in <paramref name="stored"/>. A record or list result the specialization writes into the
+    /// destination itself.
     /// </summary>
-    private LoweredValue Wrap(CallSite site, CallBinding binding)
+    private LoweredValue Wrap(CallSite site, CallBinding binding, IReadOnlyList<CkType> stored)
     {
         var function = _specializations.Enter(site, binding);
-        WriteScalars(Values(site.Callee).Zip(function.Parameters,
-            (parameter, place) => new LoweredValue(place, Substitution.Of(_program.Stored.Of(parameter), site.Callee, binding.Types))),
-            binding.Parameters);
+        WriteScalars(function.Parameters.Zip(stored, (place, type) => new LoweredValue(place, type)), binding.Parameters);
         var after = _builder.NewLabel(CallReturn);
         _builder.Seal(new IrCall(function.Symbol, _layouts.IsScalar(binding.Result.Stored) ? binding.Result.Place.Slot : null, after));
         _builder.Start(after);

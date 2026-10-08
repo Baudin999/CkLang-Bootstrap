@@ -196,7 +196,7 @@ public sealed class TypeResolver
     private CkType Concrete(DataDecl data, TypeRef written)
     {
         var type = ResolveStored(written);
-        return Substitution.Parameters(type) is [var parameter, ..]
+        return Substitution.Reached(type) is { } parameter
             ? throw new DiagnosticException(written.File, written.Span,
                 $"`{data.Name.Text}` at the type parameter `{parameter}` is not delivered yet",
                 $"Hold the value as `{parameter}` itself, or as a list of it.")

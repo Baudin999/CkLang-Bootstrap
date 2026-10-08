@@ -23,14 +23,14 @@ public sealed class NameTable
     private readonly Dictionary<FnDecl, int> _openings = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<FnDecl, Dictionary<int, int>> _instances = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<Node, Dictionary<int, NameMeaning>> _meanings = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<FnDecl, Dictionary<int, IReadOnlyList<CkType>>> _types = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<FnDecl, IReadOnlyList<CkType?>> _types = new(ReferenceEqualityComparer.Instance);
     private readonly NodeTable<Node, FnDecl> _owners;
     private readonly Substitution _concrete;
 
     public NameTable(NodeTable<Node, FnDecl> owners)
     {
         _owners = owners;
-        _concrete = new Substitution(parameter => _types[parameter.Owner][Depth(parameter.Owner)][parameter.Index]);
+        _concrete = new Substitution(_types);
     }
 
     /// <summary>
@@ -42,9 +42,11 @@ public sealed class NameTable
         var depth = _depths[function] = Depth(function) + 1;
         var opening = _openings[function] = _openings.GetValueOrDefault(function) + 1;
         ByDepth(_instances, function)[depth] = opening;
-        ByDepth(_types, function)[depth] = types;
+        var outer = _types.GetValueOrDefault(function);
+        _types[function] = types;
         var value = lower();
         _depths[function] = depth - 1;
+        _types[function] = outer ?? [];
         return value;
     }
 

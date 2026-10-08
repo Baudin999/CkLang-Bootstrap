@@ -3,36 +3,26 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// A type with each type parameter in it replaced by what <paramref name="meaning"/> answers for it. A type that holds
-/// no type parameter is answered as it is. A generic data type is never instantiated at a type parameter, so a data
-/// type holds none.
+/// A type with each type parameter in it replaced by the type <paramref name="types"/> holds for it, one per type
+/// parameter of its function. A type parameter whose function it does not hold, or which is not pinned yet, stays
+/// itself. A type that holds no type parameter is answered as it is. A generic data type is never instantiated at a
+/// type parameter, so a data type holds none.
 /// </summary>
-public sealed class Substitution(Func<TypeParameter, CkType> meaning) : ICkTypeVisitor<CkType>
+public sealed class Substitution(IReadOnlyDictionary<FnDecl, IReadOnlyList<CkType?>> types) : ICkTypeVisitor<CkType>
 {
     /// <summary><paramref name="type"/>, written in <paramref name="function"/>, at the type arguments of one call to it.</summary>
-    public static CkType Of(CkType type, FnDecl function, IReadOnlyList<CkType> arguments) =>
-        arguments.Count == 0 ? type : type.Accept(new Substitution(parameter => parameter.Owner == function ? arguments[parameter.Index] : parameter));
-
-    /// <summary>Every type parameter <paramref name="type"/> holds.</summary>
-    public static IReadOnlyList<TypeParameter> Parameters(CkType type)
-    {
-        var found = new List<TypeParameter>();
-        type.Accept(new Substitution(parameter =>
-        {
-            found.Add(parameter);
-            return parameter;
-        }));
-        return found;
-    }
+    public static CkType Of(CkType type, FnDecl function, IReadOnlyList<CkType?> arguments) =>
+        arguments.Count == 0 ? type : type.Accept(new Substitution(new Dictionary<FnDecl, IReadOnlyList<CkType?>> { [function] = arguments }));
 
     /// <summary>
-    /// Whether a parameter of <paramref name="type"/> pins a type parameter at a call: it takes a value, not a lambda,
-    /// and its type holds one.
+    /// The type parameter a call pins through a parameter of <paramref name="declared"/>, or null: `T` itself, or the
+    /// element of `List&lt;T, N&gt;`, which <see cref="Pin"/> reaches. A stored type holds a type parameter nowhere else.
     /// </summary>
-    public static bool Pins(CkType type) => type is not FnType && Parameters(type).Count > 0;
+    public static TypeParameter? Reached(CkType declared) =>
+        declared is ListType list ? Reached(list.Element) : declared as TypeParameter;
 
     /// <summary>
-    /// Pins each type parameter <paramref name="declared"/> holds, which is not pinned yet, to the part of
+    /// Pins the type parameter <paramref name="declared"/> reaches, unless it is pinned already, to the part of
     /// <paramref name="actual"/> at its place: `T` to the whole, and the element of `List&lt;T, N&gt;` to the element.
     /// </summary>
     public static void Pin(CkType declared, CkType actual, CkType?[] pinned)
@@ -63,5 +53,6 @@ public sealed class Substitution(Func<TypeParameter, CkType> meaning) : ICkTypeV
 
     public CkType VisitFn(FnType fn) => new FnType([.. fn.Parameters.Select(parameter => parameter.Accept(this))], fn.Result.Accept(this));
 
-    public CkType VisitParameter(TypeParameter parameter) => meaning(parameter);
+    public CkType VisitParameter(TypeParameter parameter) =>
+        types.GetValueOrDefault(parameter.Owner)?[parameter.Index] ?? parameter;
 }

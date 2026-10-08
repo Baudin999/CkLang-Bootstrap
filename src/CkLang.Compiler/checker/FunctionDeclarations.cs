@@ -27,13 +27,13 @@ public static class FunctionDeclarations
     }
 
     /// <summary>
-    /// Each type parameter of <paramref name="fn"/> is in the type of a parameter that takes a value, never written at
-    /// a call: a call pins it from the argument there.
+    /// Each type parameter of <paramref name="fn"/> is reached by the type of a parameter, never written at a call: a
+    /// call pins it from the argument there.
     /// </summary>
     private static void RequirePinned(FnDecl fn, CheckedProgram program)
     {
-        var pinned = fn.Signature.Parameters.Parameters.Select(program.Stored.Of).Where(Substitution.Pins)
-            .SelectMany(Substitution.Parameters).Select(parameter => parameter.Index).ToHashSet();
+        var pinned = fn.Signature.Parameters.Parameters.Select(parameter => Substitution.Reached(program.Stored.Of(parameter))?.Index)
+            .ToHashSet();
         var loose = (fn.Signature.Generics?.Parameters ?? []).Where((_, index) => !pinned.Contains(index)).FirstOrDefault();
         if (loose is not null)
         {
