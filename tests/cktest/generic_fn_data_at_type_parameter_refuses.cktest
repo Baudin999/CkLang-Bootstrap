@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_data_at_type_parameter_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Maybe<T> { | Just<T> | Nothing }
+
+fn wrap<T>(t: T) -> Maybe<T> = Just(t)
+
+fn main() -> Int = 0
+
+# expected:
+// A generic data type is made per instantiation; one at a type parameter is
+// not delivered yet.
+check Main.ck:5:27: error: `Maybe` at the type parameter `T` is not delivered yet

@@ -15,11 +15,32 @@ public static class FunctionDeclarations
     {
         foreach (var fn in functions)
         {
-            program.Results.Note(fn, resolver.ResolveStored(fn.Signature.Returns));
+            var within = resolver.Within(fn);
+            program.Results.Note(fn, within.ResolveStored(fn.Signature.Returns));
             foreach (var parameter in fn.Signature.Parameters.Parameters)
             {
-                program.Stored.Note(parameter, resolver.ResolveParameter(parameter.Type!));
+                program.Stored.Note(parameter, within.ResolveParameter(parameter.Type!));
             }
+
+            RequirePinned(fn, program);
+        }
+    }
+
+    /// <summary>
+    /// Each type parameter of <paramref name="fn"/> is in the type of a parameter that takes a value, never written at
+    /// a call: a call pins it from the argument there.
+    /// </summary>
+    private static void RequirePinned(FnDecl fn, CheckedProgram program)
+    {
+        var pinned = fn.Signature.Parameters.Parameters.Select(program.Stored.Of).Where(Substitution.Pins)
+            .SelectMany(Substitution.Parameters).Select(parameter => parameter.Index).ToHashSet();
+        var loose = (fn.Signature.Generics?.Parameters ?? []).Where((_, index) => !pinned.Contains(index)).FirstOrDefault();
+        if (loose is not null)
+        {
+            throw new DiagnosticException(loose.File, loose.Name.Span,
+                $"`{loose.Name.Text}` is the type of no parameter of `{fn.Name.Text}`, so no call can pin it",
+                $"A call never writes a type argument; it pins `{loose.Name.Text}` from what it passes. Give a parameter that type, as in `fn {fn.Name.Text}<{loose.Name.Text}>(value: {loose.Name.Text})`.",
+                code: ErrorCodes.CannotInfer);
         }
     }
 

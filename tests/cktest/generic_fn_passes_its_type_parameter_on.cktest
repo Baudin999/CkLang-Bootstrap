@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_passes_its_type_parameter_on";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn id<T>(t: T) -> T = t
+
+fn pass<U>(u: U) -> U {
+   let a: U = id(u);
+   id(id(a))
+}
+
+fn pick<T>(a: T, b: T, first: Bool) -> T = if first { a } else { b }
+
+fn main() -> Int {
+   let small: u8 = (20)::<u8>;
+   let wide: Int = pass(small);
+   let other: Int = pass(wide);
+   (pick(wide, other, 1 == 2) + pick(1, 21, 1 == 1)) + 21
+}
+
+# expected:
+// A generic body passes its own type parameter on: `pass` at u8 calls `id` at
+// u8, and at Int calls `id` at Int. Two parameters of type T pin T once, and
+// each value must be that type.
+check clean
+runs: 42

@@ -12,8 +12,9 @@ namespace CkLang.Compiler.Lowering;
 /// is open, as the inner `add` of `add(add(a, b), c)` does when the outer one reads its `x`. Without recursion nothing
 /// else opens a function twice, so a declaration and its function's depth name one instance, and a name past the first
 /// depth carries it, as `add_x#2`. Each opening is numbered per function, which tells a lambda's instances apart.
+/// A generic function opens at the types its call pins, so a type parameter, `T`, names the type of its instance.
 /// </summary>
-public sealed class NameTable(NodeTable<Node, FnDecl> owners)
+public sealed class NameTable
 {
     private const string Joiner = "_";
     private const string Deeper = "#";
@@ -22,22 +23,38 @@ public sealed class NameTable(NodeTable<Node, FnDecl> owners)
     private readonly Dictionary<FnDecl, int> _openings = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<FnDecl, Dictionary<int, int>> _instances = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<Node, Dictionary<int, NameMeaning>> _meanings = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<FnDecl, Dictionary<int, IReadOnlyList<CkType>>> _types = new(ReferenceEqualityComparer.Instance);
+    private readonly NodeTable<Node, FnDecl> _owners;
+    private readonly Substitution _concrete;
 
-    /// <summary><paramref name="lower"/> run with <paramref name="function"/> open one deeper.</summary>
-    public T Open<T>(FnDecl function, Func<T> lower)
+    public NameTable(NodeTable<Node, FnDecl> owners)
+    {
+        _owners = owners;
+        _concrete = new Substitution(parameter => _types[parameter.Owner][Depth(parameter.Owner)][parameter.Index]);
+    }
+
+    /// <summary>
+    /// <paramref name="lower"/> run with <paramref name="function"/> open one deeper, at <paramref name="types"/>, one
+    /// concrete type per type parameter of a generic function.
+    /// </summary>
+    public T Open<T>(FnDecl function, IReadOnlyList<CkType> types, Func<T> lower)
     {
         var depth = _depths[function] = Depth(function) + 1;
         var opening = _openings[function] = _openings.GetValueOrDefault(function) + 1;
         ByDepth(_instances, function)[depth] = opening;
+        ByDepth(_types, function)[depth] = types;
         var value = lower();
         _depths[function] = depth - 1;
         return value;
     }
 
+    /// <summary><paramref name="type"/> with each type parameter in it the type of its function's instance open now.</summary>
+    public CkType Concrete(CkType type) => type.Accept(_concrete);
+
     /// <summary>`function_name`, the name of <paramref name="declaration"/>, with its function's depth past the first.</summary>
     public string Name(Node declaration, Token name)
     {
-        var function = owners.Of(declaration);
+        var function = _owners.Of(declaration);
         var depth = Depth(function);
         return depth > 1 ? $"{function.Name.Text}{Joiner}{name.Text}{Deeper}{depth}" : $"{function.Name.Text}{Joiner}{name.Text}";
     }
@@ -48,7 +65,7 @@ public sealed class NameTable(NodeTable<Node, FnDecl> owners)
     /// </summary>
     public string Instance(LambdaExpression lambda)
     {
-        var function = owners.Of(lambda);
+        var function = _owners.Of(lambda);
         var depth = Depth(function);
         return $"{depth}{Deeper}{_instances[function][depth]}";
     }
@@ -67,9 +84,9 @@ public sealed class NameTable(NodeTable<Node, FnDecl> owners)
     public void Pass(Parameter parameter, FnBinding passed) => Set(parameter, new NameMeaning(null, null, passed));
 
     /// <summary>What <paramref name="declaration"/> means in the instance of its function open now.</summary>
-    public NameMeaning Of(Node declaration) => _meanings[declaration][Depth(owners.Of(declaration))];
+    public NameMeaning Of(Node declaration) => _meanings[declaration][Depth(_owners.Of(declaration))];
 
-    private void Set(Node declaration, NameMeaning meaning) => ByDepth(_meanings, declaration)[Depth(owners.Of(declaration))] = meaning;
+    private void Set(Node declaration, NameMeaning meaning) => ByDepth(_meanings, declaration)[Depth(_owners.Of(declaration))] = meaning;
 
     private int Depth(FnDecl function) => _depths.GetValueOrDefault(function);
 

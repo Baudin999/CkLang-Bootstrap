@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_arguments_pin_one_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn both<T>(a: T, b: T) -> T = a
+
+fn main() -> Int {
+   let small: u8 = (1)::<u8>;
+   both(small, 2)
+}
+
+# expected:
+// The first argument pins T to u8, and the second is that type exactly: an Int
+// is refused, never converted.
+check Main.ck:7:16: error: this is Int, but u8 is expected here

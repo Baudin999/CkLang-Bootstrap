@@ -135,6 +135,33 @@ public sealed class TypeResolver
         Bound((variant.Generics?.Parameters ?? []).ToDictionary(parameter => parameter.Name.Text,
             parameter => _bound[parameter.Name.Text], StringComparer.Ordinal));
 
+    /// <summary>
+    /// This resolver for the signature and body of <paramref name="fn"/>, in which each of its type parameters names
+    /// itself. A function without generics reads its types with this resolver.
+    /// </summary>
+    public TypeResolver Within(FnDecl fn)
+    {
+        var generics = fn.Signature.Generics?.Parameters ?? [];
+        var bound = new Dictionary<string, CkType>(StringComparer.Ordinal);
+        foreach (var (parameter, index) in generics.Select((parameter, index) => (parameter, index)))
+        {
+            if (parameter.Type is not null)
+            {
+                throw new DiagnosticException(parameter.File, parameter.Span,
+                    $"`{fn.Name.Text}` declares the value parameter `{parameter.Name.Text}`, which is not delivered yet",
+                    $"Declare type parameters alone, as in `fn {fn.Name.Text}<T>(value: T)`.");
+            }
+
+            if (!bound.TryAdd(parameter.Name.Text, new TypeParameter(fn, index, parameter.Name.Text)))
+            {
+                throw new DiagnosticException(parameter.File, parameter.Name.Span,
+                    $"`{fn.Name.Text}` declares the type parameter `{parameter.Name.Text}` twice", "Give each type parameter its own name.");
+            }
+        }
+
+        return generics.Count == 0 ? this : Bound(bound);
+    }
+
     private TypeResolver Bound(IReadOnlyDictionary<string, CkType> bound) =>
         new(_declared, _generic, _stdlib, bound, _expanding, _instances, _instanced);
 
@@ -157,9 +184,23 @@ public sealed class TypeResolver
                 code: ErrorCodes.TypeArity);
         }
 
-        return [.. arguments.Select(argument => argument.Type is { } written ? ResolveStored(written)
+        return [.. arguments.Select(argument => argument.Type is { } written ? Concrete(data, written)
             : throw new DiagnosticException(argument.File, argument.Span, $"`{data.Name.Text}` takes a type here, not a size",
                 "Write a type, as in `Option<Int>`."))];
+    }
+
+    /// <summary>
+    /// A type argument of <paramref name="data"/>, which holds no type parameter: a generic data type is made per
+    /// instantiation, and one at a type parameter is not delivered yet.
+    /// </summary>
+    private CkType Concrete(DataDecl data, TypeRef written)
+    {
+        var type = ResolveStored(written);
+        return Substitution.Parameters(type) is [var parameter, ..]
+            ? throw new DiagnosticException(written.File, written.Span,
+                $"`{data.Name.Text}` at the type parameter `{parameter}` is not delivered yet",
+                $"Hold the value as `{parameter}` itself, or as a list of it.")
+            : type;
     }
 
     /// <summary>A type the stdlib must declare by name, such as `Int`, the type an integer literal takes.</summary>
@@ -238,5 +279,7 @@ public sealed class TypeResolver
         public CkType VisitData(DataType data) => data;
 
         public CkType VisitFn(FnType fn) => fn;
+
+        public CkType VisitParameter(TypeParameter parameter) => parameter;
     }
 }

@@ -21,4 +21,7 @@ public sealed class SizedTypes : ICkTypeVisitor<bool>
     public bool VisitData(DataType data) => true;
 
     public bool VisitFn(FnType fn) => true;
+
+    /// <summary>A type parameter stands for the type of a value its call passes, which is stored.</summary>
+    public bool VisitParameter(TypeParameter parameter) => true;
 }

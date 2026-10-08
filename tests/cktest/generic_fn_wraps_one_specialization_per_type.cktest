@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_wraps_one_specialization_per_type";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+fn keep<T>(t: T) -> T {
+   let held: T = t;
+   held
+}
+
+fn main() -> Int {
+   let small: u8 = (20)::<u8>;
+   let p: Point = keep(Point { x: 1, y: 21 });
+   let wide: Int = keep(small);
+   let again: Int = keep(wide);
+   ((again - wide) + (wide + p.y)) + p.x
+}
+
+# expected:
+// `keep` wraps, and a generic function's specialization is its declaration plus
+// its types: one at Point, one at u8 and one at Int, each with its own region.
+// At Point `held` is the caller's destination and takes no slot.
+check clean
+flow main 12:19 keep  wrapped as fn keep: called from 3 sites
+flow main 13:20 keep  wrapped as fn keep.2: called from 3 sites
+flow main 14:21 keep  wrapped as fn keep.3: called from 3 sites
+memory fn keep   size 0  align 1
+memory fn keep.2  size 16  align 8   keep_t u8 @0, keep_held u8 @1, temporaries @8 (8)
+memory fn keep.3  size 16  align 8   keep_t Int @0, keep_held Int @8
+runs: 42

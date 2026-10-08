@@ -14,4 +14,6 @@ public interface ICkTypeVisitor<out T>
     T VisitData(DataType data);
 
     T VisitFn(FnType fn);
+
+    T VisitParameter(TypeParameter parameter);
 }

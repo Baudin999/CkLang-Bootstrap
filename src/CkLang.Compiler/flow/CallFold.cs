@@ -35,13 +35,14 @@ public sealed class CallFold(CheckedProgram program, CallExpression at) : KnownV
             return null;
         }
 
-        var callee = program.Callee(call);
+        var site = program.Calls.Site(call);
+        var callee = site.Callee;
         if (CallFlow.Leaf(callee) is not { } tail)
         {
             return null;
         }
 
-        var arguments = program.Arguments(call).Select(argument => argument.Accept(this)).ToList();
+        var arguments = site.Arguments.Select(argument => argument.Accept(this)).ToList();
         if (arguments.Any(argument => argument is null))
         {
             return null;
@@ -50,7 +51,7 @@ public sealed class CallFold(CheckedProgram program, CallExpression at) : KnownV
         var parameters = callee.Signature.Parameters.Parameters;
         foreach (var (parameter, argument) in parameters.Zip(arguments))
         {
-            _bound[parameter] = Fit(argument!.Value, program.Stored.Of(parameter), at);
+            _bound[parameter] = Fit(argument!.Value, Substitution.Of(program.Stored.Of(parameter), callee, site.Types), at);
         }
 
         var value = tail.Accept(this);
@@ -59,6 +60,6 @@ public sealed class CallFold(CheckedProgram program, CallExpression at) : KnownV
             _bound.Remove(parameter);
         }
 
-        return value is { } known ? Fit(known, program.Results.Of(callee), at) : null;
+        return value is { } known ? Fit(known, Substitution.Of(program.Results.Of(callee), callee, site.Types), at) : null;
     }
 }

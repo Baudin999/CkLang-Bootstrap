@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_method_on_bare_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Tag<T> {
+   fn tag(t: T) -> Int
+}
+
+impl Tag<Int> {
+   fn tag(t: Int) -> Int = t
+}
+
+fn tagged<T>(t: T) -> Int = t.tag()
+
+fn main() -> Int = tagged(42)
+
+# expected:
+// A method call on an unguarded T is refused at the declaration; a guard,
+// `where T is Tag`, is the next vertical.
+check Main.ck:11:29: error: `t` is a `T`, an unguarded type parameter, which has no method `tag`: it gets nothing for free

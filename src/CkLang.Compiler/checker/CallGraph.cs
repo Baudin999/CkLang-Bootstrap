@@ -46,7 +46,7 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
             "Write the constant's value with literals and operators.", code: ErrorCodes.ConstantCall);
         if (live)
         {
-            Add(_byCall.Note(call, new CallSite(calling, call, callee, resolved.Through, resolved.Arguments)));
+            Add(_byCall.Note(call, new CallSite(calling, call, callee, resolved.Through, resolved.Arguments) { Types = resolved.Types }));
         }
     }
 

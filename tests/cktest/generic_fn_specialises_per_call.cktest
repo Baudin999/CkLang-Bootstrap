@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_specialises_per_call";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+fn id<T>(t: T) -> T = t
+
+fn main() -> Int {
+   let small: u8 = (20)::<u8>;
+   let p: Point = id(Point { x: 1, y: 21 });
+   let wide: Int = id(small);
+   (wide + id(p).y) + p.x
+}
+
+# expected:
+// One generic function, called at a record and at a u8. No call writes the
+// type argument: each pins T from its argument, and each call is specialised
+// to its type. `id` is a leaf, so each call substitutes; the one at a known
+// u8 folds.
+check clean
+flow main 9:19 id  substituted: leaf
+flow main 10:20 id  substituted: leaf, folds to 20
+flow main 11:12 id  substituted: leaf
+runs: 42

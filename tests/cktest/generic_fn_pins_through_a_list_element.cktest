@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_pins_through_a_list_element";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn first<T>(xs: List<T, 3>) -> T = xs[0]
+
+fn apply<T>(t: T, f: Fn(T) -> T) -> T = f(t)
+
+fn main() -> Int {
+   let xs: List<u8, 3> = [(20)::<u8>, (1)::<u8>];
+   let head: Int = first(xs);
+   apply(head, n => n + 22)
+}
+
+# expected:
+// T is pinned through the element of a list, and a lambda is fitted at the
+// pinned type: `n` is an Int, so `n + 22` is an Int's sum.
+check clean
+runs: 42

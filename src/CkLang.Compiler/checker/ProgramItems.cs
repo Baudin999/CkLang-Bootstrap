@@ -4,9 +4,10 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// The items a program may declare so far: a function with a body and no generics, a constant, a record, a data type,
-/// an effect, a trait that composes none, and an impl of a trait at named types. Every item parses in every file; the
-/// others only a stdlib unit declares yet, and a program that writes one is refused here.
+/// The items a program may declare so far: a function with a body, generic or not but unguarded, a constant, a record,
+/// a data type, an effect whose operations take no generics, a trait that composes none, and an impl of a trait at
+/// named types. Every item parses in every file; the others only a stdlib unit declares yet, and a program that writes
+/// one is refused here.
 /// </summary>
 public sealed class ProgramItems : IItemVisitor
 {
@@ -20,7 +21,11 @@ public sealed class ProgramItems : IItemVisitor
         }
     }
 
-    void IItemVisitor.VisitFn(FnDecl fn) => RequireFn(fn);
+    void IItemVisitor.VisitFn(FnDecl fn)
+    {
+        RequireUnguarded(fn);
+        RequireBody(fn);
+    }
 
     void IItemVisitor.VisitTrait(TraitDecl trait) => RequireTrait(trait);
 
@@ -32,7 +37,7 @@ public sealed class ProgramItems : IItemVisitor
 
     void IItemVisitor.VisitData(DataDecl data) => Delivered();
 
-    void IItemVisitor.VisitEffect(EffectDecl effect) => Delivered();
+    void IItemVisitor.VisitEffect(EffectDecl effect) => effect.Operations.ToList().ForEach(RequireNoGenerics);
 
     void IItemVisitor.VisitLeaf(LeafDecl leaf) => Undelivered(leaf);
 
@@ -82,7 +87,11 @@ public sealed class ProgramItems : IItemVisitor
                 "Implement the trait at named types, as in `impl Double<Int>`.");
         }
 
-        impl.Methods.ToList().ForEach(RequireFn);
+        foreach (var method in impl.Methods)
+        {
+            RequireNoGenerics(method);
+            RequireBody(method);
+        }
     }
 
     private static void RequireNoGenerics(FnDecl fn)
@@ -96,9 +105,19 @@ public sealed class ProgramItems : IItemVisitor
         }
     }
 
-    private static void RequireFn(FnDecl fn)
+    /// <summary>A function's type parameters take no guard: `where` is the next vertical.</summary>
+    private static void RequireUnguarded(FnDecl fn)
     {
-        RequireNoGenerics(fn);
+        if (fn.Signature.Where is { } where)
+        {
+            throw new DiagnosticException(fn.File, where.Keyword.Span,
+                $"`{fn.Name.Text}` guards its type parameters with `where`, and guards are the next vertical: not delivered in programs yet",
+                "Leave the type parameters unguarded; the body holds, passes and returns their values.");
+        }
+    }
+
+    private static void RequireBody(FnDecl fn)
+    {
         if (fn.Body is null)
         {
             throw new DiagnosticException(fn.File, fn.Name.Span,

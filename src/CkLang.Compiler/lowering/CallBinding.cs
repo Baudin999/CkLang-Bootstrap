@@ -1,3 +1,4 @@
+using CkLang.Compiler.Checker;
 using CkLang.Compiler.Layout;
 
 namespace CkLang.Compiler.Lowering;
@@ -6,9 +7,11 @@ namespace CkLang.Compiler.Lowering;
 /// How one call binds, computed once at the call before its callee runs: each parameter to the caller's place, for a
 /// record or a list, which is never copied, or to the caller's value, for a scalar, which is written into the
 /// parameter's slot like a `let`; each parameter of type `Fn`, in <see cref="Passed"/>, to its lambda or function; and
-/// the result to the caller's destination.
+/// the result to the caller's destination. A generic callee also binds, in <see cref="Types"/>, the concrete type of
+/// each of its type parameters.
 /// </summary>
-public sealed record CallBinding(IReadOnlyList<LoweredValue> Parameters, LoweredValue Result, IReadOnlyList<FnBinding> Passed)
+public sealed record CallBinding(IReadOnlyList<CkType> Types, IReadOnlyList<LoweredValue> Parameters, LoweredValue Result,
+    IReadOnlyList<FnBinding> Passed)
 {
     private const string KeySeparator = ", ";
 

@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_operator_on_bare_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn twice<T>(t: T) -> T = t + t
+
+fn main() -> Int = twice(21)
+
+# expected:
+// An unguarded T gets nothing for free: an operator on it is refused where the
+// function is declared, whatever its calls pass.
+check Main.ck:3:26: error: `t` is a `T`, an unguarded type parameter, which has no operator `+`: it gets nothing for free

@@ -130,6 +130,12 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         _scopes.Pop();
     }
 
+    /// <summary>
+    /// The resolver of a type written in the function being read: a generic function's body names its type parameters,
+    /// and is checked once, with each standing for every type a call may pin it to.
+    /// </summary>
+    private TypeResolver Written => _scopes.Caller is { } fn ? _resolver.Within(fn) : _resolver;
+
     public void VisitConst(ConstDecl constant) => Expect(constant.Value, _resolver.Resolve(constant.Type));
 
     public void VisitFn(FnDecl fn) => CheckFn(fn);
@@ -206,11 +212,14 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
     public void VisitLet(LetStatement let)
     {
-        var type = _resolver.ResolveStored(let.Type);
+        var type = Written.ResolveStored(let.Type);
         Coerce(let.Value, type);
         _program.Stored.Note(let, type);
         _scopes.Bind(let.Name, let);
-        _locals.Add(new CheckedLocal(_scopes.Caller!, let));
+        if (_scopes.Caller!.Signature.Generics is null)
+        {
+            _locals.Add(new CheckedLocal(_scopes.Caller, let));
+        }
     }
 
     public void VisitWithMut(WithMutStatement write)
@@ -345,8 +354,8 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// </summary>
     public CkType VisitBinary(BinaryExpression binary)
     {
-        var left = binary.Left.Accept(this);
-        var right = binary.Right.Accept(this);
+        var left = Concrete(binary.Left, binary.Left.Accept(this), $"no operator `{binary.Operator.Text}`");
+        var right = Concrete(binary.Right, binary.Right.Accept(this), $"no operator `{binary.Operator.Text}`");
         var resolved = _program.Operators.Note(binary, _operatorResolver.Resolve(binary, left, right));
         if (resolved.Result is IntegerType integer)
         {
@@ -360,7 +369,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
     public CkType VisitCoercion(CoercionExpression coercion)
     {
-        var target = _resolver.Resolve(coercion.Target);
+        var target = Written.Resolve(coercion.Target);
         Coerce(coercion.Value, target);
         return _program.Types.Note(coercion, target);
     }
@@ -408,9 +417,9 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         }
 
         var callee = Callee(call);
-        FitArguments(call, callee);
-        _program.Calls.Add(call, callee, _scopes.Caller, _scopes.Live);
-        return _program.Types.Note(call, _program.Results.Of(callee.Function));
+        var types = FitArguments(call, callee);
+        _program.Calls.Add(call, callee with { Types = types }, _scopes.Caller, _scopes.Live);
+        return _program.Types.Note(call, Substitution.Of(_program.Results.Of(callee.Function), callee.Function, types));
     }
 
     /// <summary>An `if` whose value is used, each branch's value typed by itself.</summary>
@@ -427,7 +436,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
     public CkType VisitField(FieldExpression field)
     {
-        var type = field.Target.Accept(this);
+        var type = Concrete(field.Target, field.Target.Accept(this), $"no field `{field.Name.Text}`");
         var found = _program.Records.RecordOf(type)?.Field(field.Name.Text);
         return found is not null ? _program.Types.Note(field, found.Type) : throw new DiagnosticException(field.File, field.Name.Span,
             $"{type} has no field `{field.Name.Text}`", "Read a field the record declares.");
@@ -456,7 +465,11 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// </summary>
     private void Expect(Expression expression, CkType expected)
     {
-        var actual = Fitted(expression, expected, written: false) ?? expression.Accept(this);
+        RequireExpected(expression, Fitted(expression, expected, written: false) ?? expression.Accept(this), expected);
+    }
+
+    private static void RequireExpected(Expression expression, CkType actual, CkType expected)
+    {
         if (actual != expected)
         {
             throw new DiagnosticException(expression.File, expression.Span,
@@ -685,13 +698,13 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         if (path is not null && _traits.Reaches(path))
         {
             return TraitCalls.Receiver(path, call, arguments) is { } receiver
-                ? _traits.Resolve(path, receiver, receiver.Accept(this), arguments)
+                ? _traits.Resolve(path, receiver, Concrete(receiver, receiver.Accept(this), $"no method `{path.Segments[^1].Name.Text}`"), arguments)
                 : _traits.Resolve(path, arguments);
         }
 
         if (call.Callee is FieldExpression method)
         {
-            return _traits.Resolve(method, method.Target.Accept(this), arguments);
+            return _traits.Resolve(method, Concrete(method.Target, method.Target.Accept(this), $"no method `{method.Name.Text}`"), arguments);
         }
 
         if (path is not null && path.Segments.All(segment => segment.Arguments is null))
@@ -715,17 +728,44 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
     /// <summary>
     /// One value per parameter, each fitted to its parameter's type the way a `let` fits its value, except a receiver,
-    /// whose type found the callee.
+    /// whose type found the callee. A generic callee's type parameters are pinned first, each by the type of the value
+    /// its parameter takes, typed by itself and exactly the type its parameter is there; every other value is then
+    /// fitted at the pinned types. Answers the type each type parameter is pinned to.
     /// </summary>
-    private void FitArguments(CallExpression call, ResolvedCall callee)
+    private IReadOnlyList<CkType> FitArguments(CallExpression call, ResolvedCall callee)
     {
-        var parameters = callee.Function.Signature.Parameters.Parameters;
-        RequireArity(call, callee.Function.Name.Text, parameters.Count, callee.Arguments.Count);
-        foreach (var (argument, parameter) in callee.Arguments.Zip(parameters).Skip(callee.Typed))
+        var function = callee.Function;
+        var parameters = function.Signature.Parameters.Parameters;
+        RequireArity(call, function.Name.Text, parameters.Count, callee.Arguments.Count);
+        var pinned = new CkType?[function.Signature.Generics?.Parameters.Count ?? 0];
+        var fitted = callee.Arguments.Zip(parameters).Skip(callee.Typed).ToList();
+        var pinning = fitted.Where(pair => Substitution.Pins(_program.Stored.Of(pair.Second))).ToList();
+        foreach (var (argument, parameter) in pinning)
         {
-            Coerce(argument, _program.Stored.Of(parameter));
+            var declared = _program.Stored.Of(parameter);
+            var actual = argument.Accept(this);
+            Substitution.Pin(declared, actual, pinned);
+            RequireExpected(argument, actual, Substitution.Of(declared, function, pinned!));
         }
+
+        foreach (var (argument, parameter) in fitted.Except(pinning))
+        {
+            Coerce(argument, Substitution.Of(_program.Stored.Of(parameter), function, pinned!));
+        }
+
+        return pinned!;
     }
+
+    /// <summary>
+    /// <paramref name="type"/>, the type of <paramref name="value"/>, unless it is a type parameter: an unguarded type
+    /// parameter gets nothing for free, so <paramref name="missing"/>, an operator, a field or a method, is refused.
+    /// </summary>
+    private static CkType Concrete(Expression value, CkType type, string missing) =>
+        type is TypeParameter parameter
+            ? throw new DiagnosticException(value.File, value.Span,
+                $"`{value.File.Slice(value.Span)}` is a `{parameter}`, an unguarded type parameter, which has {missing}: it gets nothing for free",
+                $"Hold, pass and return a `{parameter}`; guards, as in `where {parameter} is …`, are the next vertical.")
+            : type;
 
     private static void RequireArity(CallExpression call, string callee, int declared, int found)
     {
@@ -807,7 +847,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// </summary>
     private void Bind(Parameter parameter, CkType type, string source, string help)
     {
-        var written = parameter.Type is { } declared ? _resolver.ResolveStored(declared) : type;
+        var written = parameter.Type is { } declared ? Written.ResolveStored(declared) : type;
         if (written != type)
         {
             throw new DiagnosticException(parameter.File, parameter.Type!.Span,
@@ -943,7 +983,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     {
         var subject = match.Subject.Accept(this);
         var patterns = new MatchPatterns(match, subject, _program.Records.DataOf(subject),
-            _program.Variants, _resolver);
+            _program.Variants, Written);
         var binds = match.Arms.Select(arm => Pattern(arm.Pattern, subject, patterns)).ToList();
         patterns.Complete();
         var picked = _program.Picks(match, out var taken);

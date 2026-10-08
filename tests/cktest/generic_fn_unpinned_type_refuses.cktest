@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_unpinned_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn make<T>(n: Int) -> T = n
+
+fn main() -> Int = make(42)
+
+# expected:
+// A call never writes a type argument, and `::<T>` is a coercion, so a T that
+// no parameter has can never be pinned: it is refused at the declaration.
+check Main.ck:3:9: error[E0706]: `T` is the type of no parameter of `make`, so no call can pin it

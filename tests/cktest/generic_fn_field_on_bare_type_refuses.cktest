@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_field_on_bare_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+fn across<T>(t: T) -> Int = t.x
+
+fn main() -> Int = across(Point { x: 42, y: 0 })
+
+# expected:
+// A field read on an unguarded T is refused at the declaration, even though
+// the one call passes a record that has the field.
+check Main.ck:5:29: error: `t` is a `T`, an unguarded type parameter, which has no field `x`: it gets nothing for free

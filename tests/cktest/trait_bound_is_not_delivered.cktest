@@ -16,5 +16,6 @@ fn f<T>(x: T) where T is Tag -> Int = 1
 fn main() -> Int = 0
 
 # expected:
-// A generic function with a bound is the next vertical.
-check `f` declares generics or a `where` clause, which are not delivered in programs yet
+// A generic function is delivered unguarded; a guard, `where`, is the next
+// vertical.
+check Main.ck:7:15: error: `f` guards its type parameters with `where`, and guards are the next vertical: not delivered in programs yet

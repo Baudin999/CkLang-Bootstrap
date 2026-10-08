@@ -109,5 +109,7 @@ public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators
         public Int128 VisitData(DataType data) => value;
 
         public Int128 VisitFn(FnType fn) => value;
+
+        public Int128 VisitParameter(TypeParameter parameter) => value;
     }
 }

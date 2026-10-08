@@ -32,9 +32,6 @@ public sealed record CheckedProgram(
     IntegerType Int,
     CkType Bool)
 {
-    /// <summary>The function <paramref name="call"/> reaches, which the call graph notes with the call.</summary>
-    public FnDecl Callee(CallExpression call) => Calls.Site(call).Callee;
-
     /// <summary>The value of each parameter of the callee of <paramref name="call"/>, in order.</summary>
     public IReadOnlyList<Expression> Arguments(CallExpression call) => Calls.Site(call).Arguments;
 

@@ -78,6 +78,8 @@ public sealed class ForLoops(CheckerState state)
 
         public (CkType Element, Int128 Bound) VisitFn(FnType fn) => throw Refused(fn);
 
+        public (CkType Element, Int128 Bound) VisitParameter(TypeParameter parameter) => throw Refused(parameter);
+
         private DiagnosticException Refused(CkType other) => new(clause.Iterable.File, clause.Iterable.Span,
             $"this is {other}, and a `for` iterates a sized list or a positive integer known at compile time",
             "Iterate a `List<T, N>`, or a number such as `for i in 12`, which runs i from 0 to 11.");

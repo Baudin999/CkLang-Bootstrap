@@ -8,8 +8,8 @@ namespace CkLang.Compiler.Lowering;
 
 /// <summary>
 /// Every function lowered on its own, the first time it is named: the entry, and each specialization a wrapped call
-/// enters. A callee has one specialization per binding key: the first takes the callee's name, and each further one
-/// adds its number, as in `sum.2`. It keeps which specializations each wrapped call entered. One <see cref="NameTable"/>
+/// enters. A callee has one specialization per binding key and, when it is generic, per concrete type of its type
+/// parameters: the first takes the callee's name, and each further one adds its number, as in `sum.2`. It keeps which specializations each wrapped call entered. One <see cref="NameTable"/>
 /// serves every lowering, since a specialization lowers while the call that enters it does, inside the functions
 /// open there, and a lambda passed to it reads their names.
 /// </summary>
@@ -18,8 +18,8 @@ public sealed class Specializations(IReadOnlyDictionary<FnDecl, string> modules,
 {
     private const string Numbered = ".";
 
-    private readonly List<(FnDecl Function, string Key)> _order = [];
-    private readonly Dictionary<(FnDecl Function, string Key), IrFunction> _lowered = [];
+    private readonly List<SpecializationKey> _order = [];
+    private readonly Dictionary<SpecializationKey, IrFunction> _lowered = [];
     private readonly Dictionary<CallSite, List<string>> _entered = new(ReferenceEqualityComparer.Instance);
     private readonly NameTable _names = new(program.Owners);
 
@@ -50,7 +50,7 @@ public sealed class Specializations(IReadOnlyDictionary<FnDecl, string> modules,
     /// </summary>
     public IrFunction Of(FnDecl function, CallBinding? binding)
     {
-        var key = (function, binding?.Key(layouts) ?? string.Empty);
+        var key = new SpecializationKey(function, binding?.Types ?? [], binding?.Key(layouts) ?? string.Empty);
         if (_lowered.TryGetValue(key, out var lowered))
         {
             return lowered;
