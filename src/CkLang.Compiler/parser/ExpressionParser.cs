@@ -195,10 +195,10 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             return new MatchPattern(File, null, path, values, null);
         }
 
-        var joined = new List<(Token Joiner, Token Name)>();
+        var joined = new List<JoinedName>();
         while (cursor.Current.Is(And) || cursor.Current.Is(Or))
         {
-            joined.Add((cursor.Take(), cursor.ExpectName(Expectations.TypeName)));
+            joined.Add(new JoinedName(File, cursor.Take(), cursor.ExpectName(Expectations.TypeName)));
         }
 
         return new MatchPattern(File, null, null, null, new Parameter(File, name, null, null, null), joined);

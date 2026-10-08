@@ -12,7 +12,7 @@ namespace CkLang.Compiler.Parser.Ast;
 /// word, as `Area and Sides`.
 /// </summary>
 public sealed class MatchPattern(SourceText file, IntegerExpression? literal, IReadOnlyList<PathSegment>? path,
-    ParameterList? values, Parameter? bare, IReadOnlyList<(Token Joiner, Token Name)>? joined = null) : Node(file)
+    ParameterList? values, Parameter? bare, IReadOnlyList<JoinedName>? joined = null) : Node(file)
 {
     public IntegerExpression? Literal { get; } = literal;
 
@@ -26,7 +26,7 @@ public sealed class MatchPattern(SourceText file, IntegerExpression? literal, IR
     public Parameter? Bare { get; } = bare;
 
     /// <summary>Each name after the bare one, with the type word, `and` or `or`, before it, as `and Sides` in `Area and Sides`.</summary>
-    public IReadOnlyList<(Token Joiner, Token Name)> Joined { get; } = joined ?? [];
+    public IReadOnlyList<JoinedName> Joined { get; } = joined ?? [];
 
     /// <summary>The name of the variant this pattern names, if it names one: the last name of its path, or its bare name.</summary>
     public Token? Name => Path?[^1].Name ?? Bare?.Name;
@@ -37,5 +37,5 @@ public sealed class MatchPattern(SourceText file, IntegerExpression? literal, IR
     /// <summary>Whether its values are written `(v)`, the one value of a variant written `Some&lt;T&gt;`.</summary>
     public bool Shorthand => Values?.Open.Is(Syntax.OpenParen) == true;
 
-    public override IEnumerable<object?> Parts() => [Literal, .. Path ?? [], Values, Bare, .. Joined.SelectMany(name => new object?[] { name.Joiner, name.Name })];
+    public override IEnumerable<object?> Parts() => [Literal, .. Path ?? [], Values, Bare, .. Joined];
 }

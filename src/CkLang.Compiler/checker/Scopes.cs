@@ -7,10 +7,9 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// Nested name scopes, innermost first on lookup. A name is declared by a `let`, a parameter or a function of the
 /// module, the outermost scope. Only the checker resolves a name; it records each name's declaration, and every later
-/// phase reads that record. A lambda's scope is fenced: it reads the scopes around it, which it captures. A scope also
-/// knows the function whose body holds it, whether its calls are call sites, the tests of a type parameter around it
-/// that each specialisation decides, and the list it iterates. Each local
-/// declaration and each lambda is noted in <paramref name="owners"/> with that function, which lowering names it by.
+/// phase reads that record. A lambda's scope is fenced: it reads the scopes around it, which it captures. Each local
+/// declaration and each lambda is noted in <paramref name="owners"/> with the function it is written in, which
+/// lowering names it by.
 /// </summary>
 public sealed class Scopes(NodeTable<Node, FnDecl> owners)
 {
@@ -129,11 +128,7 @@ public sealed class Scopes(NodeTable<Node, FnDecl> owners)
         return null;
     }
 
-    /// <summary>
-    /// One scope: the names it declares, the function whose body holds it, whether its calls are call sites, what the
-    /// tests around it rule out and prove, the tests each specialisation decides, whether it is a lambda's, and the list
-    /// it iterates when it is a `for`'s.
-    /// </summary>
+    /// <summary>One scope: the names it declares, and what holds where it is read.</summary>
     private sealed record Scope(FnDecl? Caller, bool Live, Narrowing Narrowing, bool Fenced = false,
         Expression? Iterated = null)
     {

@@ -1084,6 +1084,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var binds = match.Arms.Select(arm => Pattern(arm.Pattern, subject, patterns)).ToList();
         patterns.Complete();
         var picked = _program.Picks(match, out var taken);
+        var testing = TypeParameter.Testing(subject) is not null;
         var before = new List<string>();
         foreach (var (arm, names) in match.Arms.Zip(binds))
         {
@@ -1099,12 +1100,15 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
                 before.Add(named);
             }
 
-            foreach (var earlier in match.Arms.TakeWhile(earlier => earlier != arm))
+            if (testing)
             {
-                Assume(match.Subject, earlier.Pattern, false);
-            }
+                foreach (var earlier in match.Arms.TakeWhile(earlier => earlier != arm))
+                {
+                    _scopes.Assume(new TypeTest(earlier.Pattern, match.Subject, false));
+                }
 
-            Assume(match.Subject, arm.Pattern, true);
+                _scopes.Assume(new TypeTest(arm.Pattern, match.Subject, true));
+            }
 
             foreach (var (parameter, type) in names)
             {
@@ -1182,20 +1186,9 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             RuleOut(narrowing, first ? [] : [tested], first ? tested : null);
         }
 
-        Assume(test.Subject, test.Pattern, holds != test.Negated);
-    }
-
-    /// <summary>
-    /// The one proving rule, beside <see cref="RuleOut"/>. Where <paramref name="pattern"/> of an arm or an `is` test on
-    /// <paramref name="subject"/>, a type parameter whose type each specialisation decides, <paramref name="holds"/> as
-    /// the scope read now assumes, the scope runs only in the specialisations where it does, and where it holds, the
-    /// type parameter has each trait it names. An arm assumes each pattern before it fails and its own holds.
-    /// </summary>
-    private void Assume(Expression subject, MatchPattern pattern, bool holds)
-    {
-        if (TypeParameter.Testing(_program.Types.Of(subject)) is not null)
+        if (TypeParameter.Testing(_program.Types.Of(test.Subject)) is not null)
         {
-            _scopes.Assume(new TypeTest(pattern, subject, holds));
+            _scopes.Assume(new TypeTest(test.Pattern, test.Subject, holds != test.Negated));
         }
     }
 
