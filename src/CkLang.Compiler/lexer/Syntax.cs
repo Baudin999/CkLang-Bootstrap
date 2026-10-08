@@ -31,6 +31,7 @@ public static class Syntax
     public const string Composes = "composes";
     public const string Precedence = "precedence";
     public const string Infix = "infix";
+    public const string Prefix = "prefix";
     public const string Where = "where";
     public const string Is = "is";
     public const string Or = "or";

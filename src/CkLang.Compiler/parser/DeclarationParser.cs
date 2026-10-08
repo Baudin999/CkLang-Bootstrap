@@ -145,7 +145,9 @@ public sealed class DeclarationParser
     private OperatorDecl ParseOperator()
     {
         var keyword = _cursor.Take();
-        var fixity = _cursor.ExpectName(Expectations.Fixity);
+        var fixity = _cursor.Current.Is(Infix) || _cursor.Current.Is(Prefix)
+            ? _cursor.Take()
+            : throw _cursor.Unexpected(Expectations.Fixity);
         var glyph = new List<Token>();
         while (_cursor.Current.Kind == TokenKind.Punctuation && !_cursor.Current.Is(OpenBrace)
             && (glyph.Count == 0 || _cursor.Current.LeadingTrivia.Length == 0))

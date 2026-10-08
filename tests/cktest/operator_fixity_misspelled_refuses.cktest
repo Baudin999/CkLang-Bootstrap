@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "operator_fixity_misspelled_refuses";
+const deps: List<String> = [];
+
+# page: /stdlib/Operators.ck
+// An operator is `infix` or `prefix`; any other fixity is refused, never read as `prefix`.
+mod Operators
+
+operator postfix ! {
+   precedence: 11,
+   trait: Not<T>,
+} (a: T) -> T = trait.not(a)
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 0
+
+# expected:
+check Operators.ck:4:10: error: expected `infix` or `prefix`, found `postfix`

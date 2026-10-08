@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "bool_not_binds_tighter_than_equality_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `!n == 3` is `(!n) == 3`: `!` reaches `n`, an Int, which has no `Not`. Read as `!(n == 3)` it would check clean.
+fn main() -> Int {
+   let n: Int = 3;
+   if !n == 3 { 1 } else { 0 }
+}
+
+# expected:
+check Main.ck:6:7: error: `!` goes through `Not`, and no impl of `Not` takes Int
