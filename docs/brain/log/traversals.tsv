@@ -906,3 +906,11 @@ date	from	rel	to
 2026-10-08	project:generic-instance-keyed-on-printed-name	questions	string-is-list
 2026-10-08	project:generic-instance-keyed-on-printed-name	closed-by	commit:5f3be5b7
 2026-10-08	project:traits-split	refines	next-traits
+2026-10-08	project:signature-order-built	built	commit:c7148cc6
+2026-10-08	project:signature-order-built	refines	effect-before-arrow
+2026-10-08	project:type-parameter-pinned-by-argument	built	commit:ad0e82a2
+2026-10-08	project:type-parameter-pinned-by-argument	refines	conversions-not-inference
+2026-10-08	project:type-parameter-names-in-nametable	built	commit:ad0e82a2
+2026-10-08	project:type-parameter-names-in-nametable	refines	substitution-is-the-speed
+2026-10-08	project:specialization-is-fn-types-binding	built	commit:ad0e82a2
+2026-10-08	project:specialization-is-fn-types-binding	refines	generic-instance-keyed-on-printed-name
