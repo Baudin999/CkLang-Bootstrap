@@ -879,3 +879,7 @@ date	from	rel	to
 2026-10-08	project:asserts-crash	refines	trap-before-code
 2026-10-08	project:generics-is	refines	traits-split
 2026-10-08	project:signature-reads-like-a-story	refines	personal:thinks-in-shapes
+2026-10-08	project:trait-parameter-sugar-later	serves	sub-10ms-compiles
+2026-10-08	project:trait-parameter-sugar-later	part-of	generics-is
+2026-10-08	project:trait-type-parameters-only	part-of	generics-is
+2026-10-08	project:trait-type-parameters-only	refines	guards-without-vtable
