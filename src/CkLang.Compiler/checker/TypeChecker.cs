@@ -102,7 +102,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
                 $"Declare `{IntName}` as an alias of an integer leaf.", code: ErrorCodes.UnknownType);
         var truth = resolver.Required(BoolType.BoolName, types);
         var locals = new List<CheckedLocal>();
-        var reached = new NodeTable<BinaryExpression, ResolvedOperator>();
+        var reached = new NodeTable<OperatorExpression, ResolvedOperator>();
         var names = new NodeTable<NameExpression, Node>();
         var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new(), new(), new(), roster, new CallGraph(names),
             new KnownValues(reached, new(), names), new(), new(), new(), new(), integer, truth);
@@ -354,27 +354,30 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     public CkType VisitBool(BoolExpression literal) => _program.Types.Note(literal, _program.Bool);
 
     /// <summary>
-    /// The operands are typed first, left before right, then the operator resolves through its trait to a Floor
-    /// leaf. A sum the compiler knows must fit the type it answers.
+    /// The operands are typed first, in source order, then the operator resolves through its trait to a Floor leaf. A
+    /// sum the compiler knows must fit the type it answers. A type test is never an operand: `not` after `is` negates it.
     /// </summary>
-    public CkType VisitBinary(BinaryExpression binary)
+    public CkType VisitOperator(OperatorExpression application)
     {
-        if ((ExpectedLiterals.Unwrap(binary.Left) as IsExpression ?? ExpectedLiterals.Unwrap(binary.Right) as IsExpression) is { } test)
+        if (application.Operands.Select(ExpectedLiterals.Unwrap).OfType<IsExpression>().FirstOrDefault() is { } test)
         {
-            throw new DiagnosticException(test.File, test.Span,
-                $"`{test.File.Slice(test.Span)}` is a type test, and joining it with `{binary.Operator.Text}` is a later vertical",
-                "Test alone, as in `if s is P { … }`, and nest an `if` for the rest.");
+            throw application.Infix
+                ? new DiagnosticException(test.File, test.Span,
+                    $"`{test.File.Slice(test.Span)}` is a type test, and joining it with `{application.Operator.Text}` is a later vertical",
+                    "Test alone, as in `if s is P { … }`, and nest an `if` for the rest.")
+                : new DiagnosticException(test.File, test.Span,
+                    $"`{test.File.Slice(test.Span)}` is a type test, which `{application.Operator.Text}` does not negate",
+                    "Negate a type test with the type operator `not`, as in `s is not P`.");
         }
 
-        var left = binary.Left.Accept(this);
-        var right = binary.Right.Accept(this);
-        var resolved = _program.Operators.Note(binary, _operatorResolver.Resolve(binary, left, right));
+        List<CkType> operands = [.. application.Operands.Select(operand => operand.Accept(this))];
+        var resolved = _program.Operators.Note(application, _operatorResolver.Resolve(application, operands));
         if (resolved.Result is IntegerType integer)
         {
-            RequireHeld(binary, integer);
+            RequireHeld(application, integer);
         }
 
-        return _program.Types.Note(binary, resolved.Result);
+        return _program.Types.Note(application, resolved.Result);
     }
 
     public CkType VisitParen(ParenExpression paren) => _program.Types.Note(paren, paren.Inner.Accept(this));
@@ -753,7 +756,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     private bool Append(WithMutStatement write, CkType target)
     {
         if (target is not ListType list || write.Value is not BinaryExpression { Right: ListExpression added } concat
-            || _operators.Declaration(concat.Operator.Text).Trait?.Text != ConcatTrait)
+            || _operators.Declaration(concat).Trait?.Text != ConcatTrait)
         {
             return false;
         }

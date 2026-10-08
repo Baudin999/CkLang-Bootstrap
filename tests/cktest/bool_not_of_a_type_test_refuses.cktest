@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "bool_not_of_a_type_test_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data S { | P | Q }
+
+// `!` is a value operator: a type test is negated by the type operator `not`, as in `s is not P`.
+fn score(s: S) -> Int = if !(s is P) { 1 } else { 0 }
+
+fn main() -> Int = score(S::Q)
+
+# expected:
+check Main.ck:6:30: error: `s is P` is a type test, which `!` does not negate

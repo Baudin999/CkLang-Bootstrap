@@ -34,7 +34,7 @@ public sealed class ParameterUses(Parameter parameter, CheckedProgram program) :
 
     public int VisitList(ListExpression list) => list.Elements.Sum(element => element.Value.Accept(this));
 
-    public int VisitBinary(BinaryExpression binary) => binary.Left.Accept(this) + binary.Right.Accept(this);
+    public int VisitOperator(OperatorExpression application) => application.Operands.Sum(operand => operand.Accept(this));
 
     public int VisitParen(ParenExpression paren) => paren.Inner.Accept(this);
 

@@ -4,15 +4,15 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>`left op right` for an infix operator.</summary>
-public sealed class BinaryExpression(SourceText file, Expression left, Token op, Expression right) : Expression(file)
+public sealed class BinaryExpression(SourceText file, Expression left, Token op, Expression right) : OperatorExpression(file, op)
 {
     public Expression Left { get; } = left;
 
-    public Token Operator { get; } = op;
-
     public Expression Right { get; } = right;
 
-    public override IEnumerable<object?> Parts() => [Left, Operator, Right];
+    public override bool Infix => true;
 
-    public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitBinary(this);
+    public override IReadOnlyList<Expression> Operands => [Left, Right];
+
+    public override IEnumerable<object?> Parts() => [Left, Operator, Right];
 }

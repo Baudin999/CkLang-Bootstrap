@@ -12,7 +12,7 @@ public sealed record CheckedProgram(
     NodeTable<Expression, CkType> Types,
     NodeTable<Node, CkType> Stored,
     NodeTable<FnDecl, CkType> Results,
-    NodeTable<BinaryExpression, ResolvedOperator> Operators,
+    NodeTable<OperatorExpression, ResolvedOperator> Operators,
     NodeTable<NameExpression, Node> Names,
     NodeTable<Node, FnDecl> Owners,
     NodeTable<Node, CheckedRecord> Variants,

@@ -18,11 +18,12 @@ public static class LeafLowering
     private static readonly IReadOnlySet<FloorLeaf> Bounded =
         new HashSet<FloorLeaf> { FloorLeaves.Add, FloorLeaves.Subtract, FloorLeaves.Multiply, FloorLeaves.SignedDivide };
 
-    public static IrSlot Lower(IrBuilder builder, BinaryExpression binary, ResolvedOperator resolved, IrSlot left, IrSlot right)
+    public static IrSlot Lower(IrBuilder builder, OperatorExpression application, ResolvedOperator resolved, IReadOnlyList<IrSlot> arguments)
     {
-        if (resolved.Integer is not { } at || !builder.WordType.HoldsAll(at) || !FloorLeaves.Lowers(resolved.Leaf))
+        if (resolved.Integer is not { } at || !builder.WordType.HoldsAll(at) || !FloorLeaves.Lowers(resolved.Leaf)
+            || arguments is not [var left, var right])
         {
-            throw Unlowered(binary, resolved);
+            throw Unlowered(application, resolved);
         }
 
         var target = builder.NewWord();
@@ -35,8 +36,8 @@ public static class LeafLowering
         return target;
     }
 
-    private static DiagnosticException Unlowered(BinaryExpression binary, ResolvedOperator resolved) =>
-        new(binary.File, binary.Operator.Span,
-            $"`{binary.Operator.Text}` reaches `Floor::{resolved.Leaf}` at {resolved.At}, which does not lower to native code yet",
+    private static DiagnosticException Unlowered(OperatorExpression application, ResolvedOperator resolved) =>
+        new(application.File, application.Operator.Span,
+            $"`{application.Operator.Text}` reaches `Floor::{resolved.Leaf}` at {resolved.At}, which does not lower to native code yet",
             LoweredLeaves);
 }

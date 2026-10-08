@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "prefix_operator_without_an_impl_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `-` is declared prefix in Operators.ck through `Neg`, so `-a` parses; the stdlib delivers no impl of `Neg` yet.
+fn main() -> Int {
+   let a: Int = 3;
+   -a
+}
+
+# expected:
+check Main.ck:6:4: error: `-` goes through `Neg`, and no impl of `Neg` takes Int

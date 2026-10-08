@@ -6,66 +6,85 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// Resolves an operator application the way Operators.ck spells it: `a + b` is `trait.add(a, b)`, the trait's impl
-/// is the one whose method takes the operand types, and that impl's body names one Floor leaf.
+/// Resolves an operator application the way Operators.ck spells it: `a + b` is `trait.add(a, b)` and `!a` is
+/// `trait.not(a)`, the trait's impl is the one whose method takes the operand types, and that impl's body names one
+/// Floor leaf.
 /// </summary>
 public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators, TypeResolver resolver)
 {
     private const string ArgumentSeparator = ", ";
 
-    private const string LeafOnlyHelp =
-        "This compiler resolves an impl whose body is one Floor leaf over its parameters, as in `= Floor::iadd<i64>(a, b)`.";
+    private const string OperandSeparator = " and ";
 
-    public ResolvedOperator Resolve(BinaryExpression binary, CkType left, CkType right)
+    private const string LeafOnlyHelp =
+        "This compiler resolves an impl whose body is one Floor leaf over its parameters in order, with `true` or `false` among them, as in `= Floor::iadd<i64>(a, b)` or `= Floor::ieq<Bool>(a, false)`.";
+
+    public ResolvedOperator Resolve(OperatorExpression application, IReadOnlyList<CkType> operands)
     {
-        var glyph = binary.Operator.Text;
-        var declaration = operators.Declaration(glyph);
+        var glyph = application.Operator.Text;
+        var declaration = operators.Declaration(application);
         if (declaration.Trait is not { } trait || declaration.Method is not { } method)
         {
-            throw new DiagnosticException(binary.File, binary.Operator.Span,
+            throw new DiagnosticException(application.File, application.Operator.Span,
                 $"`{glyph}` has no trait in Operators.ck; its body is written out, and this compiler does not lower that body yet",
                 "Write the condition with an operator that goes through a trait.");
         }
 
-        var (impl, implMethod) = roster.Method(trait.Text, method.Text, [left, right], binary.File, binary.Operator)
-            ?? throw TypeParameter.Lacks(binary.Left, left, $"no operator `{glyph}`") ?? TypeParameter.Lacks(binary.Right, right, $"no operator `{glyph}`")
-                ?? new DiagnosticException(binary.File, binary.Operator.Span,
-                    $"`{glyph}` goes through `{trait.Text}`, and no impl of `{trait.Text}` takes {left} and {right}",
+        var (impl, implMethod) = roster.Method(trait.Text, method.Text, operands, application.File, application.Operator)
+            ?? throw application.Operands.Zip(operands)
+                .Select(operand => TypeParameter.Lacks(operand.First, operand.Second, $"no operator `{glyph}`"))
+                .FirstOrDefault(lacks => lacks is not null)
+                ?? new DiagnosticException(application.File, application.Operator.Span,
+                    $"`{glyph}` goes through `{trait.Text}`, and no impl of `{trait.Text}` takes {string.Join(OperandSeparator, operands)}",
                     "Write operands of one type that the stdlib implements the trait for, converting one with `::` if needed.");
-        return Leaf(binary, impl, implMethod, left);
+        return Leaf(application, impl, implMethod, operands);
     }
 
-    private ResolvedOperator Leaf(BinaryExpression binary, ImplDecl impl, FnDecl implMethod, CkType left)
+    private ResolvedOperator Leaf(OperatorExpression application, ImplDecl impl, FnDecl implMethod, IReadOnlyList<CkType> operands)
     {
         var method = implMethod.Signature;
-        if (FloorCall(implMethod) is not ({ } leaf, { } leafType) || !roster.IsLeaf(leaf.Text))
+        if (FloorCall(implMethod, application.Operands) is not ({ } leaf, { } leafType, { } arguments) || !roster.IsLeaf(leaf.Text))
         {
-            var arguments = string.Join(ArgumentSeparator,
+            var typeArguments = string.Join(ArgumentSeparator,
                 impl.Trait.Arguments?.Arguments.Select(argument => argument.File.Slice(argument.Type?.Span ?? argument.Size!.Span)) ?? []);
-            throw new DiagnosticException(binary.File, binary.Operator.Span,
-                $"`{binary.Operator.Text}` resolves to `{impl.Trait.Name.Text}<{arguments}>::{method.Name.Text}`, whose body is not one Floor leaf",
+            throw new DiagnosticException(application.File, application.Operator.Span,
+                $"`{application.Operator.Text}` resolves to `{impl.Trait.Name.Text}<{typeArguments}>::{method.Name.Text}`, whose body is not one Floor leaf",
                 LeafOnlyHelp);
         }
 
         var result = resolver.Resolve(method.Returns);
-        return new ResolvedOperator(FloorLeaves.Named(leaf.Text), resolver.Resolve(leafType), result == left ? left : result);
+        var first = operands[0];
+        return new ResolvedOperator(FloorLeaves.Named(leaf.Text), resolver.Resolve(leafType), result == first ? first : result, arguments);
     }
 
     /// <summary>
-    /// The leaf and its one type argument when the body is `Floor::leaf&lt;T&gt;(a, b)` over the method's own
-    /// parameters in order; else null.
+    /// The leaf, its one type argument, and its arguments with the <paramref name="operands"/> standing for the method's
+    /// parameters, when the body is `Floor::leaf&lt;T&gt;(…)` over the method's own parameters in order, with `true` or
+    /// `false` among them; else null.
     /// </summary>
-    private static (Token Leaf, TypeRef Type)? FloorCall(FnDecl method) =>
-        method.Body?.Value is CallExpression
-        {
-            Callee: PathExpression
+    private static (Token Leaf, TypeRef Type, IReadOnlyList<Expression> Arguments)? FloorCall(FnDecl method, IReadOnlyList<Expression> operands)
+    {
+        if (method.Body?.Value is not CallExpression
             {
-                Segments: [{ Name: var floor, Arguments: null }, { Name: var leaf, Arguments.Arguments: [{ Type: { } leafType }] }],
-            },
-        } call
-        && floor.Is(Syntax.FloorModule)
-        && call.Arguments.Select(argument => (argument.Value as NameExpression)?.Name.Text)
-            .SequenceEqual(method.Signature.Parameters.Parameters.Select(parameter => parameter.Name.Text))
-            ? (leaf, leafType)
-            : null;
+                Callee: PathExpression
+                {
+                    Segments: [{ Name: var floor, Arguments: null }, { Name: var leaf, Arguments.Arguments: [{ Type: { } leafType }] }],
+                },
+            } call
+            || !floor.Is(Syntax.FloorModule))
+        {
+            return null;
+        }
+
+        var parameters = method.Signature.Parameters.Parameters.Select(parameter => parameter.Name.Text).ToList();
+        var read = call.Arguments.Where(argument => BoolExpression.Literal(argument.Value) is null)
+            .Select(argument => (argument.Value as NameExpression)?.Name.Text);
+        if (parameters.Count != operands.Count || !read.SequenceEqual(parameters))
+        {
+            return null;
+        }
+
+        var next = 0;
+        return (leaf, leafType, [.. call.Arguments.Select(argument => BoolExpression.Literal(argument.Value) ?? operands[next++])]);
+    }
 }

@@ -24,7 +24,7 @@ public interface IExpressionVisitor<out T>
 
     T VisitName(NameExpression name);
 
-    T VisitBinary(BinaryExpression binary);
+    T VisitOperator(OperatorExpression application);
 
     T VisitIs(IsExpression test);
 

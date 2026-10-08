@@ -14,7 +14,7 @@ fn main() -> Int {
    composite[1] with mut true;
    let mut f: Int = 2;
    while<999> f * f <= 1000000 {
-      if composite[f] == false {
+      if !composite[f] {
          let mut j: Int = f * f;
          while<499999> j <= 1000000 {
             composite[j] with mut true;
@@ -24,7 +24,7 @@ fn main() -> Int {
       f with mut f + 1;
    }
    let mut count: Int = 0;
-   for c in composite { if c == false { count with mut count + 1; } }
+   for c in composite { if !c { count with mut count + 1; } }
    if count == 78498 { 42 } else { 1 }
 }
 

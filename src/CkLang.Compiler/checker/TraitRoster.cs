@@ -43,14 +43,14 @@ public sealed class TraitRoster
     }
 
     /// <summary>
-    /// The roster of the <paramref name="stdlib"/> and <paramref name="program"/> units, whose infix operators
-    /// <paramref name="operators"/> maps by glyph.
+    /// The roster of the <paramref name="stdlib"/> and <paramref name="program"/> units, whose operators
+    /// <paramref name="operators"/> maps by glyph and fixity.
     /// </summary>
     public static TraitRoster Of(IReadOnlyList<SourceFile> stdlib, IReadOnlyList<SourceFile> program, StdlibTypes types,
         OperatorTable operators, TypeResolver resolver)
     {
         var roster = new TraitRoster(stdlib, program, resolver);
-        foreach (var declaration in operators.Infix)
+        foreach (var declaration in operators.Declarations)
         {
             roster.RequireMethod(declaration);
         }

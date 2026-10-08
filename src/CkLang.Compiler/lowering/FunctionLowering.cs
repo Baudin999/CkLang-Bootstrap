@@ -284,12 +284,15 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     public LoweredValue VisitIndex(IndexExpression index) =>
         Element(index, (at, length) => new IrCheckRead(at, length.Place, length.Kind));
 
-    /// <summary>The operands lower left before right, then the leaf the checker resolved lowers over their words.</summary>
-    public LoweredValue VisitBinary(BinaryExpression binary)
+    /// <summary>
+    /// The leaf's arguments lower in order, the operands as they stand in the source, then the leaf the checker resolved
+    /// lowers over their words.
+    /// </summary>
+    public LoweredValue VisitOperator(OperatorExpression application)
     {
-        var left = _words.AsWord(Lower(binary.Left));
-        var right = _words.AsWord(Lower(binary.Right));
-        return _builder.Word(LeafLowering.Lower(_builder, binary, _program.Operators.Of(binary), left, right));
+        var resolved = _program.Operators.Of(application);
+        List<IrSlot> words = [.. resolved.Arguments.Select(argument => _words.AsWord(Lower(argument)))];
+        return _builder.Word(LeafLowering.Lower(_builder, application, resolved, words));
     }
 
     private LoweredValue Lower(Expression expression) => expression.Accept(this);

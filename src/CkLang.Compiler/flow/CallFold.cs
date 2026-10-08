@@ -18,8 +18,8 @@ public sealed class CallFold(CheckedProgram program, CallExpression at) : KnownV
     public override Int128? VisitName(NameExpression name) =>
         _bound.TryGetValue(program.Names.Of(name), out var value) ? value : base.VisitName(name);
 
-    public override Int128? VisitBinary(BinaryExpression binary) =>
-        Fold(binary, at) is { } value ? Fit(value, program.Types.Of(binary), at) : null;
+    public override Int128? VisitOperator(OperatorExpression application) =>
+        Fold(application, at) is { } value ? Fit(value, program.Types.Of(application), at) : null;
 
     public override Int128? VisitCoercion(CoercionExpression coercion) =>
         base.VisitCoercion(coercion) is { } value ? Fit(value, program.Types.Of(coercion), at) : null;

@@ -295,14 +295,17 @@ impl Shr<bit, bit, bit> { fn shr(a: bit, n: bit) -> bit = Floor::ushr<bit>(a, n)
 // ═══════════════════════════════════════════════════════════════════════════
 //  Logical NOT — `!` over Bool. Total and eager (one instruction), so it is an
 //  ordinary unary trait, not the branch-tier carve-out `&&`/`||` are. `!a` is
-//  `a == false`. `not` is contextual in name position (owner 2026-07-18), so
-//  `fn not` is a plain method name here while `not` stays the keyword in
-//  expression position — the T-2 omission (debt #31) is CLOSED.
+//  `a == false`, so Bool's impl is `ieq` against `false`. `!` is a value
+//  operator; `not` is a type operator, which negates a test after `is` and
+//  never a value (owner, two-operator-sets). `not` is contextual in name
+//  position, so `fn not` is a plain method name here.
 // ═══════════════════════════════════════════════════════════════════════════
 
 trait Not<T> {
    fn not(a: T) -> T
 }
+
+impl Not<Bool> { fn not(a: Bool) -> Bool = Floor::ieq<Bool>(a, false) }
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  Declared, impls PENDING (OWNED DIVERGENCE, traits T-2). These four bottom out

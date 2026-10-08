@@ -82,7 +82,7 @@ public sealed class StdlibTypes
     }
 
     /// <summary>Whether the leaf sets the attribute to `true`.</summary>
-    private static bool Holds(LeafDecl leaf, string name) => Attribute(leaf, name).Value is BoolExpression { Value: true };
+    private static bool Holds(LeafDecl leaf, string name) => BoolExpression.Literal(Attribute(leaf, name).Value) is { Value: true };
 
     private static NamedValue Attribute(LeafDecl leaf, string name) =>
         leaf.Attributes.Find(name) ?? throw new DiagnosticException(leaf.File, leaf.Name.Span,

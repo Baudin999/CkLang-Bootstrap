@@ -7,7 +7,8 @@ namespace CkLang.Compiler.Parser;
 
 /// <summary>
 /// The one reader of expressions, and of the blocks of statements an `if`, a comprehension, a loop and a function body
-/// hold, one recursive descent. Expressions read by precedence climbing over the operator table. Postfix tails,
+/// hold, one recursive descent. Expressions read by precedence climbing over the operator table, whose prefix operators
+/// take an operand that binds tighter than they do, so `!!a` is `!(!a)` and `-a * b` is `(-a) * b`. Postfix tails,
 /// `.field`, `[index]`, `(arguments)` and the coercion `::&lt;T&gt;`, bind tighter than any infix operator, and so does
 /// a type test, `s is P`. `a::b` is always a path. A `for` clause heads a `for` loop and a comprehension alike. A
 /// lambda, `n =&gt; n &gt; 2`, is a primary expression, except in a comprehension's head, which `=&gt;` ends. A match arm's body without braces, one expression
@@ -44,7 +45,9 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
 
     private Expression ParseBinary(int minimum, string? stop)
     {
-        var left = ParsePostfix(stop);
+        var left = operators.TryPrefix(cursor.Current, out var prefix)
+            ? new PrefixExpression(File, cursor.Take(), ParseBinary(prefix + 1, stop))
+            : ParsePostfix(stop);
         if (cursor.Current.Is(Is))
         {
             left = ParseIs(left);
@@ -89,7 +92,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     /// <summary>`not` opens no expression: it negates a type test after `is`, and never a value.</summary>
     private DiagnosticException NotOnAValue() => new(File, cursor.Current.Span,
         "`not` negates a type test, as in `s is not P`, and never a value",
-        "`not` is a type operator and follows `is`; a value is negated with the value operators.");
+        "`not` is a type operator and follows `is`; a Bool value is negated with `!`, as in `!done`.");
 
     /// <summary>Whether the current token is an infix operator, with its precedence, and not the <paramref name="stop"/>.</summary>
     private bool Infix(string? stop, out int precedence)
