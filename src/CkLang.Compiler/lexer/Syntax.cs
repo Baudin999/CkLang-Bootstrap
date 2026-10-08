@@ -37,6 +37,9 @@ public static class Syntax
 
     /// <summary>`and` in a guard, which gives both traits it joins; no keyword yet.</summary>
     public const string And = "and";
+
+    /// <summary>`not` after `is`, which negates a type test, as in `s is not P`; no keyword, and never an operator on a value.</summary>
+    public const string Not = "not";
     public const string If = "if";
     public const string Else = "else";
 

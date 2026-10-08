@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "is_answers_a_bool";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data S { | P | Q | Z }
+
+// `s is P` is a Bool like any other: a `let` holds it, and an `if` reads it later. Only an `if` that tests with `is`
+// narrows; this one reads a Bool.
+fn score(s: S) -> Int {
+   let p: Bool = s is P;
+   if p { 10 } else { 1 }
+}
+
+fn main() -> Int = (score(S::P) + score(S::Q)) + score(S::Z)
+
+# expected:
+check clean
+runs: 12

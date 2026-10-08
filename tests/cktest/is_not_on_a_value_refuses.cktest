@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "is_not_on_a_value_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `not` is a type operator: it negates a test after `is`, and never a Bool value.
+fn flip(a: Int) -> Int {
+   let big: Bool = a > 2;
+   let small: Bool = not big;
+   if small { 1 } else { 0 }
+}
+
+fn main() -> Int = flip(1)
+
+# expected:
+check Main.ck:6:22: error: `not` negates a type test, as in `s is not P`, and never a value

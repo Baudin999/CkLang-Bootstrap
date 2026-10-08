@@ -214,6 +214,21 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
 
     public LoweredValue VisitParen(ParenExpression paren) => paren.Inner.Accept(this);
 
+    /// <summary>
+    /// A test of a data value tests its tag the way a match arm does. A test of a guarded type parameter is a constant,
+    /// decided by the type the specialisation open now pins it to.
+    /// </summary>
+    public LoweredValue VisitIs(IsExpression test)
+    {
+        if (_program.Decides(test, TypeOf) is { } holds)
+        {
+            return _builder.Word(_builder.Constant(holds ? Int128.One : Int128.Zero));
+        }
+
+        var subject = Lower(test.Subject);
+        return _builder.Word(Matches(_words.Key(subject), test.Pattern, subject, test.Negated ? FloorLeaves.NotEqual : FloorLeaves.Equal));
+    }
+
     public LoweredValue VisitCoercion(CoercionExpression coerce) => Converted(coerce.Value, TypeOf(coerce));
 
     /// <summary>A path read as a value names a variant, as in `Color::Red`; the checker lets through no other.</summary>
@@ -429,12 +444,12 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// <summary>
     /// Runs the branch of <paramref name="choice"/> its condition takes, handing it to <paramref name="each"/>: an
     /// `if`, or a comprehension's filter. The condition lowers into a word, an <see cref="IrBranch"/> goes to one block
-    /// per branch, and each branch jumps to the join. A condition the compiler knows takes its branch at compile time,
-    /// and the other branch lowers to nothing.
+    /// per branch, and each branch jumps to the join. A condition the compiler knows, or a test of a guarded type
+    /// parameter in a specialisation, takes its branch at compile time, and the other branch lowers to nothing.
     /// </summary>
     private void Branch(Choice choice, Action<Block> each)
     {
-        if (_program.Known.Picks(choice, out var taken))
+        if (_program.Picks(choice, out var taken, TypeOf))
         {
             if (taken is not null)
             {
@@ -500,7 +515,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         {
             var start = _builder.NewLabel(ArmLabel);
             var next = _builder.NewLabel(NextArmLabel);
-            _builder.Seal(new IrBranch(Test(FloorLeaves.Equal, key, () => _builder.Constant(Case(arm.Pattern, subject))), start, next));
+            _builder.Seal(new IrBranch(Matches(key, arm.Pattern, subject, FloorLeaves.Equal), start, next));
             Arm(start, join, () => Enter(arm, subject, each));
             _builder.Start(next);
         }
@@ -509,6 +524,14 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         _builder.Seal(new IrJump(join));
         _builder.Start(join);
     }
+
+    /// <summary>
+    /// A word that holds whether <paramref name="leaf"/> holds of <paramref name="key"/>, the key of
+    /// <paramref name="subject"/>, and the key <paramref name="pattern"/> tests for: the one test of a match arm and of
+    /// an `is` test, which tests with <see cref="FloorLeaves.NotEqual"/> when `not` negates it.
+    /// </summary>
+    private IrSlot Matches(IrSlot key, MatchPattern pattern, LoweredValue subject, FloorLeaf leaf) =>
+        Test(leaf, key, () => _builder.Constant(Case(pattern, subject)));
 
     /// <summary>The key an arm tests for: its variant's tag, or its number.</summary>
     private Int128 Case(MatchPattern pattern, LoweredValue subject) =>

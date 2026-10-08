@@ -103,8 +103,12 @@ public sealed class TypeResolver
             ? new FnType([.. function.Parameters.Select(parameter => ResolveStored(parameter.Type!))], ResolveStored(function.Result))
             : ResolveStored(type);
 
-    /// <summary>Whether a type of this name is declared, a record or data type of the program or a type of the stdlib.</summary>
-    public bool Declares(string name) => _declared.ContainsKey(name) || _generic.ContainsKey(name) || _stdlib.Declares(name);
+    /// <summary>
+    /// Whether a type of this name is declared, a record or data type of the program, a type of the stdlib, or a type
+    /// parameter this resolver binds.
+    /// </summary>
+    public bool Declares(string name) =>
+        _bound.ContainsKey(name) || _declared.ContainsKey(name) || _generic.ContainsKey(name) || _stdlib.Declares(name);
 
     /// <summary>The generic data type of this name, as `Option`, or null.</summary>
     public DataDecl? Generic(string name) => _generic.GetValueOrDefault(name);

@@ -1,0 +1,14 @@
+# page: /project.ck
+mod Project
+
+const name: String = "is_type_on_the_left_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The left of `is` is a value; comparing two types, as in `Int is i64`, is a later vertical.
+fn main() -> Int = if Int is i64 { 1 } else { 0 }
+
+# expected:
+check Main.ck:4:23: error: `Int` is a type, and a type on the left of `is`, as in `Int is i64`, is a later vertical

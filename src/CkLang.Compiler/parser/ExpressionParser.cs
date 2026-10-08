@@ -8,8 +8,8 @@ namespace CkLang.Compiler.Parser;
 /// <summary>
 /// The one reader of expressions, and of the blocks of statements an `if`, a comprehension, a loop and a function body
 /// hold, one recursive descent. Expressions read by precedence climbing over the operator table. Postfix tails,
-/// `.field`, `[index]`, `(arguments)` and the coercion `::&lt;T&gt;`, bind tighter than any infix operator. `a::b` is
-/// always a path. A `for` clause heads a `for` loop and a comprehension alike. A lambda, `n =&gt; n &gt; 2`, is a primary
+/// `.field`, `[index]`, `(arguments)` and the coercion `::&lt;T&gt;`, bind tighter than any infix operator, and so does
+/// a type test, `s is P`. `a::b` is always a path. A `for` clause heads a `for` loop and a comprehension alike. A lambda, `n =&gt; n &gt; 2`, is a primary
 /// expression, except in a comprehension's head, which `=&gt;` ends. A match arm's body without braces, one expression
 /// or one write, ends at the `|` of the next arm.
 /// </summary>
@@ -23,6 +23,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     [
         (token => token.Kind == TokenKind.Integer, (parser, _) => parser.ParseInteger()),
         (token => token.Kind == TokenKind.String, (parser, _) => parser.ParseString()),
+        (token => token.Is(Not), (parser, _) => throw parser.NotOnAValue()),
         (TokenCursor.IsName, (parser, stop) => parser.ParseNamed(stop)),
         (token => token.Is(Trait), (parser, _) => parser.ParseWitness()),
         (token => token.Is(If), (parser, stop) => parser.ParseIf(stop)),
@@ -43,6 +44,11 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     private Expression ParseBinary(int minimum, string? stop)
     {
         var left = ParsePostfix(stop);
+        if (cursor.Current.Is(Is))
+        {
+            left = ParseIs(left);
+        }
+
         while (Infix(stop, out var precedence) && precedence >= minimum)
         {
             var op = cursor.Take();
@@ -57,14 +63,32 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             left = new BinaryExpression(File, left, op, right);
         }
 
-        if (cursor.Current.Is(Is))
-        {
-            throw new DiagnosticException(File, cursor.Current.Span, "`is` as an expression, as in `t is i32`, is the next vertical",
-                "Test a value's type with `match`, as in `match t { | i32 => … | _ => … }`.");
-        }
-
         return left;
     }
+
+    /// <summary>
+    /// `s is P`, `t is i32` or `s is not P`, which binds tighter than every operator: the value on its left, and the case
+    /// it tests, named bare or by its path. A test that binds a variant's values is a later vertical.
+    /// </summary>
+    private IsExpression ParseIs(Expression subject)
+    {
+        var isWord = cursor.Take();
+        var notWord = cursor.Current.Is(Not) ? cursor.Take() : null;
+        var path = ParseSegments(Expectations.Case);
+        if (cursor.Current.Is(OpenParen))
+        {
+            throw new DiagnosticException(File, cursor.Current.Span,
+                "a test that binds a variant's values, as in `o is Some(v)`, is a later vertical",
+                "Test the variant alone, as in `o is Some`, and bind its values with `match`.");
+        }
+
+        return new IsExpression(File, subject, isWord, notWord, Case(path, null));
+    }
+
+    /// <summary>`not` opens no expression: it negates a type test after `is`, and never a value.</summary>
+    private DiagnosticException NotOnAValue() => new(File, cursor.Current.Span,
+        "`not` negates a type test, as in `s is not P`, and never a value",
+        "`not` is a type operator and follows `is`; a value is negated with the value operators.");
 
     /// <summary>Whether the current token is an infix operator, with its precedence, and not the <paramref name="stop"/>.</summary>
     private bool Infix(string? stop, out int precedence)
@@ -155,12 +179,16 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             : cursor.Current.Is(OpenBrace)
                 ? types.ParseParameters(OpenBrace, CloseBrace, Expectations.FieldName, typed: false)
                 : null;
-        return values is null && PathSegment.Bare(path) is { } name
-            ? new MatchPattern(File, null, null, null, cursor.Current.Is(Colon)
-                ? new Parameter(File, name, cursor.Take(), types.ParseType(), null)
-                : new Parameter(File, name, null, null, null))
-            : new MatchPattern(File, null, path, values, null);
+        return values is null && cursor.Current.Is(Colon) && PathSegment.Bare(path) is { } name
+            ? new MatchPattern(File, null, null, null, new Parameter(File, name, cursor.Take(), types.ParseType(), null))
+            : Case(path, values);
     }
+
+    /// <summary>A variant or a member named by <paramref name="path"/>, with the <paramref name="values"/> it binds: bare when it is one name.</summary>
+    private MatchPattern Case(List<PathSegment> path, ParameterList? values) =>
+        values is null && PathSegment.Bare(path) is { } name
+            ? new MatchPattern(File, null, null, null, new Parameter(File, name, null, null, null))
+            : new MatchPattern(File, null, path, values, null);
 
     /// <summary>
     /// The body of a match arm: a block, or without braces one expression, or one write, as in

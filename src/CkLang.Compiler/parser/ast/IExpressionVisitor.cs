@@ -26,6 +26,8 @@ public interface IExpressionVisitor<out T>
 
     T VisitBinary(BinaryExpression binary);
 
+    T VisitIs(IsExpression test);
+
     T VisitParen(ParenExpression paren);
 
     T VisitCoercion(CoercionExpression coercion);

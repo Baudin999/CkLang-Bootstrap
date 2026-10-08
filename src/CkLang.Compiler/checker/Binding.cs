@@ -24,6 +24,12 @@ public readonly record struct Binding(NameExpression? Name, Node? Declaration)
     /// <summary>Whether the name refers to a `let mut`, which `with mut` writes.</summary>
     public bool Mutable => Let is { Mut: not null };
 
+    /// <summary>
+    /// The declaration when its value never changes in its scope, a parameter or a `let` without `mut`, which a test of
+    /// the name narrows; else null.
+    /// </summary>
+    public Node? Fixed => Parameter ?? (Node?)(Let is { Mut: null } let ? let : null);
+
     /// <summary>The value a `let` without `mut` holds at every read of the name, or null.</summary>
     public Expression? Held => Let is { Mut: null } let ? let.Value : null;
 }

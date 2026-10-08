@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "if_is_not_narrows_the_then";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data S { | P | Q | Z }
+
+// `is not` negates the test: the then branch holds Q and Z, the variants left, and the else holds P.
+fn score(s: S) -> Int {
+   if s is not P {
+      match s {
+      | Q => 2
+      | Z => 3
+      }
+   }
+   else {
+      1
+   }
+}
+
+fn main() -> Int = (score(S::P) + score(S::Q)) + score(S::Z)
+
+# expected:
+check clean
+runs: 6

@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "is_joined_with_an_operator_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data S { | P | Q | Z }
+
+// Narrowing through `&&` and `||` is a later vertical, so a test joined with an operator is refused.
+fn score(s: S, t: S) -> Int = if s is P && t is Q { 1 } else { 0 }
+
+fn main() -> Int = score(S::P, S::Q)
+
+# expected:
+check Main.ck:6:34: error: `s is P` is a type test, and joining it with `&&` is a later vertical

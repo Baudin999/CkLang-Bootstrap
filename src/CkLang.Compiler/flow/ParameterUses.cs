@@ -38,6 +38,10 @@ public sealed class ParameterUses(Parameter parameter, CheckedProgram program) :
 
     public int VisitParen(ParenExpression paren) => paren.Inner.Accept(this);
 
+    /// <summary>A test reads its subject, unless the subject is of a guarded type parameter, whose test each specialisation decides.</summary>
+    public int VisitIs(IsExpression test) =>
+        TypeParameter.Guarding(program.Types.Of(test.Subject)) is null ? test.Subject.Accept(this) : 0;
+
     public int VisitCoercion(CoercionExpression coercion) => coercion.Value.Accept(this);
 
     public int VisitPath(PathExpression path) => 0;

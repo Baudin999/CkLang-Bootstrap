@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "if_is_member_outside_the_guard_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn width<T>(t: T)
+  where T is i32 or i64
+  -> Int {
+  if t is i8 {
+    8
+  }
+  else {
+    64
+  }
+}
+
+fn main() -> Int = width(1::<i32>)
+
+# expected:
+// T is i32 or i64, so `t is i8` never holds, and the test is refused, as an arm testing i8 is.
+check this test is decided before it runs: `T` is i32 or i64, never i8
+
+# trap
+E0721: 6, 11

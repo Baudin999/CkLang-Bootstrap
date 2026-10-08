@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser;
@@ -360,6 +361,13 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// </summary>
     public CkType VisitBinary(BinaryExpression binary)
     {
+        if (new[] { binary.Left, binary.Right }.Select(ExpectedLiterals.Unwrap).OfType<IsExpression>().FirstOrDefault() is { } test)
+        {
+            throw new DiagnosticException(test.File, test.Span,
+                $"`{test.File.Slice(test.Span)}` is a type test, and joining it with `{binary.Operator.Text}` is a later vertical",
+                "Test alone, as in `if s is P { … }`, and nest an `if` for the rest.");
+        }
+
         var left = binary.Left.Accept(this);
         var right = binary.Right.Accept(this);
         var resolved = _program.Operators.Note(binary, _operatorResolver.Resolve(binary, left, right));
@@ -372,6 +380,33 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     }
 
     public CkType VisitParen(ParenExpression paren) => _program.Types.Note(paren, paren.Inner.Accept(this));
+
+    /// <summary>
+    /// `s is P` answers a Bool: whether a data value is the variant P, or a guarded `T` the member P. The subject's type
+    /// decides which, and the case must be one it has. The left is a value; a type there is a later vertical.
+    /// </summary>
+    public CkType VisitIs(IsExpression test)
+    {
+        if (_scopes.Bound(test.Subject) is { Name: { } name, Declaration: null } && Written.Declares(name.Name.Text))
+        {
+            throw new DiagnosticException(name.File, name.Span,
+                $"`{name.Name.Text}` is a type, and a type on the left of `is`, as in `Int is i64`, is a later vertical",
+                "Test a value, as in `t is i32`; the left of `is` is a value.");
+        }
+
+        var subject = test.Subject.Accept(this);
+        var data = _program.Records.DataOf(subject);
+        if (data is null && TypeParameter.Guarding(subject) is null)
+        {
+            throw new DiagnosticException(test.Subject.File, test.Subject.Span,
+                $"`{test.File.Slice(test.Subject.Span)}` is {subject}, and `is` tests the variant of a data value or the member of a guarded type parameter",
+                "Test a data value, as in `s is P`, or a value of a type parameter guarded by a union, as in `t is i32`.",
+                code: ErrorCodes.Mismatch);
+        }
+
+        new MatchPatterns(null, subject, data, _program.Variants, _program.Tested, Written, ImmutableHashSet<string>.Empty).Test(test.Pattern);
+        return _program.Types.Note(test, _program.Bool);
+    }
 
     public CkType VisitCoercion(CoercionExpression coercion)
     {
@@ -950,10 +985,10 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var choice = conditional.Choice;
         RequireTruth(choice.Condition);
         var dead = Dead(choice);
-        Valueless(choice.Then, choice.Then != dead);
+        Valueless(choice.Then, choice.Then != dead, choice);
         if (choice.Otherwise is { } otherwise)
         {
-            Valueless(otherwise, otherwise != dead);
+            Valueless(otherwise, otherwise != dead, choice);
         }
     }
 
@@ -961,9 +996,9 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// A block whose value is unused, a loop body, a branch or an arm, ends with no expression but an `if` or a
     /// `match` whose value is unused.
     /// </summary>
-    private void Valueless(Block block, bool live = true)
+    private void Valueless(Block block, bool live = true, Choice? choice = null)
     {
-        Open(block, live);
+        Open(block, live, choice);
         if (block.Tail is IfExpression conditional)
         {
             Valueless(conditional);
@@ -994,8 +1029,8 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             "this `if` has no `else`, so it has no value when its condition is false",
             "Write an `else` branch, or use the `if` where its value is unused.", code: ErrorCodes.NotExhaustive);
         var dead = Dead(choice);
-        var type = Valued(choice.Then, choice.Then != dead, value);
-        var other = Valued(otherwise, otherwise != dead, value);
+        var type = Valued(choice.Then, choice.Then != dead, value, choice: choice);
+        var other = Valued(otherwise, otherwise != dead, value, choice: choice);
         var at = otherwise.Tail!;
         return other == type ? type : throw new DiagnosticException(at.File, at.Span,
             $"this branch answers {other}, but the first branch answers {type}",
@@ -1006,9 +1041,10 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// The type a branch of an `if` or an arm of a `match` whose value is used answers: its statements first, then its
     /// tail, which <paramref name="value"/> types; one without a tail is refused with <paramref name="missing"/>.
     /// </summary>
-    private CkType Valued(Block block, bool live, Func<Expression, CkType> value, string missing = BranchWithoutValue)
+    private CkType Valued(Block block, bool live, Func<Expression, CkType> value, string missing = BranchWithoutValue,
+        Choice? choice = null)
     {
-        Open(block, live);
+        Open(block, live, choice);
         var type = value(Tail(block, missing));
         _scopes.Pop();
         return type;
@@ -1042,8 +1078,8 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     private void Arms(MatchExpression match, Action<Block, bool> body)
     {
         var subject = match.Subject.Accept(this);
-        var patterns = new MatchPatterns(match, subject, _program.Records.DataOf(subject),
-            _program.Variants, _program.Tested, Written);
+        var patterns = new MatchPatterns(match, subject, _program.Records.DataOf(subject), _program.Variants, _program.Tested, Written,
+            Narrows(match.Subject, subject) is { } narrowed ? _scopes.RuledOut(narrowed) : ImmutableHashSet<string>.Empty);
         var binds = match.Arms.Select(arm => Pattern(arm.Pattern, subject, patterns)).ToList();
         patterns.Complete();
         var picked = _program.Picks(match, out var taken);
@@ -1105,13 +1141,46 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
     /// <summary>
     /// Opens the scope of a block, which the caller pops, and checks its statements. A call in a block that is not
-    /// <paramref name="live"/> is no call site.
+    /// <paramref name="live"/> is no call site. A branch of an `if` <paramref name="choice"/> whose condition is an `is`
+    /// test is narrowed by it.
     /// </summary>
-    private void Open(Block block, bool live = true)
+    private void Open(Block block, bool live = true, Choice? choice = null)
     {
         _scopes.Push(live);
+        if (choice?.Test is { } test)
+        {
+            Narrow(test, block == choice.Then);
+        }
+
         CheckStatements(block.Statements);
     }
+
+    /// <summary>
+    /// Narrows the subject of <paramref name="test"/> in the branch read now, where the test <paramref name="holds"/>
+    /// or not. `if t is i32` narrows T to i32, and its else rules i32 out of T; `if s is P` rules every other variant out
+    /// of s, and its else rules out P. `not` swaps the two.
+    /// </summary>
+    private void Narrow(IsExpression test, bool holds)
+    {
+        var type = _program.Types.Of(test.Subject);
+        if (Narrows(test.Subject, type) is not { } subject)
+        {
+            return;
+        }
+
+        var tested = _program.Case(test.Pattern);
+        var cases = MatchPatterns.Cases(_program.Records.DataOf(type), TypeParameter.Guarding(type))!;
+        _scopes.RuleOut(subject, holds != test.Negated ? cases.Where(other => other != tested) : [tested]);
+    }
+
+    /// <summary>
+    /// What a test or a match on <paramref name="subject"/> of <paramref name="type"/> narrows: a guarded type parameter,
+    /// or the declaration of a data value's name whose value never changes; null for anything else.
+    /// </summary>
+    private object? Narrows(Expression subject, CkType type) =>
+        TypeParameter.Guarding(type) is { } guard ? guard
+        : _program.Records.DataOf(type) is null ? null
+        : Binding.Of(ExpectedLiterals.Unwrap(subject), _program.Names.Of).Fixed;
 
     /// <summary>The branch of <paramref name="choice"/> that never runs, or null; a call in it is no call site.</summary>
     private Block? Dead(Choice choice) =>

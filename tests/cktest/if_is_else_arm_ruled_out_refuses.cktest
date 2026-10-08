@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "if_is_else_arm_ruled_out_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data S { | P | Q | Z }
+
+// The else of `if s is P` narrows s to `is not P`, so an arm there that names P is never reached.
+fn score(s: S) -> Int {
+   if s is P {
+      1
+   }
+   else {
+      match s {
+      | P => 4
+      | Q => 2
+      | Z => 3
+      }
+   }
+}
+
+fn main() -> Int = score(S::Q)
+
+# expected:
+check this arm is never reached: a test around this match rules out `P`
+
+# trap
+E0721: 12, 9

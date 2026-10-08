@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "if_is_narrows_the_else";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data S { | P | Q | Z }
+
+// `s is P` tests the variant at run time, as a match arm does. The else narrows s to `is not P`, so its match
+// covers Q and Z, exactly the variants left.
+fn score(s: S) -> Int {
+   if s is P {
+      1
+   }
+   else {
+      match s {
+      | Q => 2
+      | Z => 3
+      }
+   }
+}
+
+fn main() -> Int = (score(S::P) + score(S::Q)) + score(S::Z)
+
+# expected:
+check clean
+runs: 6

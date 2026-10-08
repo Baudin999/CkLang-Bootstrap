@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "if_is_narrows_a_guarded_t_to_i64";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn width<T>(t: T)
+  where T is i32 or i64
+  -> Int {
+  if t is i32 {
+    let narrow: i32 = t + t;
+    narrow::<Int>
+  }
+  else {
+    let wide: i64 = t * 3;
+    wide
+  }
+}
+
+fn main() -> Int = width(14)
+
+# expected:
+// The call pins T to i64, so the specialisation takes the else at compile time: the then branch lowers to nothing,
+// and `narrow` has no slot.
+check clean
+flow main 16:20 width  substituted: leaf
+memory fn main   size 40  align 8   width_wide i64 @0, temporaries @8 (32)
+runs: 42
