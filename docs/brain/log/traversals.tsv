@@ -914,3 +914,8 @@ date	from	rel	to
 2026-10-08	project:type-parameter-names-in-nametable	refines	substitution-is-the-speed
 2026-10-08	project:specialization-is-fn-types-binding	built	commit:ad0e82a2
 2026-10-08	project:specialization-is-fn-types-binding	refines	generic-instance-keyed-on-printed-name
+2026-10-08	project:substitution-is-data	built	commit:939a8e97
+2026-10-08	project:pin-reach-decided-once	built	commit:939a8e97
+2026-10-08	project:bare-t-refused-at-its-refusal	built	commit:efba58ca
+2026-10-08	project:bare-t-refused-at-its-refusal	refines	compiler-is-our-guide
+2026-10-08	project:substitution-is-data	refines	type-parameter-names-in-nametable
