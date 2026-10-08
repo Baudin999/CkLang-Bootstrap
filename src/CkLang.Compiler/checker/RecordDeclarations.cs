@@ -109,7 +109,7 @@ public sealed class RecordDeclarations(IReadOnlyList<RecordDecl> records, IReadO
     /// </summary>
     public RecordSet Resolve(TypeResolver resolver) =>
         new([.. _records.Select(record => Resolve(record.Declaration, record.Type, resolver))],
-            [.. _data.Select(union => Resolve(union.Declaration, union.Type, resolver))], resolver.Instances);
+            [.. _data.Select(union => Resolve(union.Declaration, union.Type, resolver))], resolver);
 
     /// <summary>
     /// A data type's variants, each declared once and each a record of its own, whose fields name the type parameters
@@ -118,7 +118,7 @@ public sealed class RecordDeclarations(IReadOnlyList<RecordDecl> records, IReadO
     public static CheckedData Resolve(DataDecl declaration, DataType type, TypeResolver resolver)
     {
         var union = new CheckedData(type, declaration, [.. declaration.Variants.Select(variant =>
-            Resolve(variant, new RecordType(Syntax.Path(type.Name, variant.Name.Text)), resolver.For(variant)))]);
+            Resolve(variant, RecordType.Of(type, variant.Name.Text), resolver.For(variant)))]);
         foreach (var variant in union.Variants)
         {
             var name = variant.Declaration.Name;

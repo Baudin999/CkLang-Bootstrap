@@ -9,7 +9,9 @@ namespace CkLang.Compiler.Checker;
 /// Turns a written type into a checked one: a declared record or data type, a scalar or an alias the stdlib declares, or
 /// `List&lt;T, N&gt;` when the stdlib declares it, and `String&lt;N&gt;`, its name for `List&lt;byte, N&gt;`. An alias is transparent: `Int` is the `i64`
 /// leaf, printed as `Int`. A generic data type at type arguments, `Option&lt;Int&gt;`, is a data type of its own, made
-/// once per instantiation the first time it is written; inside it a type parameter names its argument. `Fn(Int) -&gt;
+/// once per instantiation the first time it is named; inside it a type parameter names its argument. An instance at a
+/// type parameter, `Option&lt;T&gt;` in a generic function, is made the same way, and each specialisation names its
+/// concrete instance through <see cref="Instanced"/>, so it is never laid out itself. `Fn(Int) -&gt;
 /// Bool`, the type of a lambda, is a function parameter's type alone.
 /// </summary>
 public sealed class TypeResolver
@@ -22,7 +24,7 @@ public sealed class TypeResolver
     private readonly IReadOnlyDictionary<string, CkType> _bound;
     private readonly HashSet<string> _expanding;
     private readonly List<CheckedData> _instances;
-    private readonly HashSet<DataType> _instanced;
+    private readonly Dictionary<DataType, CheckedData?> _instanced;
     private readonly Dictionary<FnDecl, TypeResolver> _within = new(ReferenceEqualityComparer.Instance);
 
     public TypeResolver(IReadOnlyDictionary<string, CkType> declared, IReadOnlyDictionary<string, DataDecl> generic,
@@ -34,7 +36,7 @@ public sealed class TypeResolver
 
     private TypeResolver(IReadOnlyDictionary<string, CkType> declared, IReadOnlyDictionary<string, DataDecl> generic,
         StdlibTypes stdlib, IReadOnlyDictionary<string, CkType> bound, HashSet<string> expanding, List<CheckedData> instances,
-        HashSet<DataType> instanced)
+        Dictionary<DataType, CheckedData?> instanced)
     {
         _declared = declared;
         _generic = generic;
@@ -45,7 +47,10 @@ public sealed class TypeResolver
         _instanced = instanced;
     }
 
-    /// <summary>Every instantiation of a generic data type made so far, in the order they were first written.</summary>
+    /// <summary>
+    /// Every instantiation of a generic data type at concrete types made so far, in the order they were first named. An
+    /// instance at a type parameter is not among them: only its specialisations are laid out.
+    /// </summary>
     public IReadOnlyList<CheckedData> Instances => _instances;
 
     public CkType Resolve(TypeRef type)
@@ -114,23 +119,36 @@ public sealed class TypeResolver
     public DataDecl? Generic(string name) => _generic.GetValueOrDefault(name);
 
     /// <summary>
-    /// <paramref name="data"/> at <paramref name="arguments"/>, one per type parameter, as `Option&lt;Int&gt;`: a data type
-    /// whose variants are made once, the first time it is named, so it is recorded before they are. A data type met
-    /// again while its variants are made holds itself, which layout refuses.
+    /// <paramref name="data"/> at <paramref name="arguments"/>, one per type parameter, as `Option&lt;Int&gt;` or
+    /// `Option&lt;T&gt;`: a data type whose variants are made once, the first time it is named, so it is recorded before
+    /// they are. A data type met again while its variants are made holds itself, which layout refuses.
     /// </summary>
     public DataType Instance(DataDecl data, IReadOnlyList<CkType> arguments)
     {
         var type = new DataType(data.Name.Text, arguments);
-        if (!_instanced.Add(type))
+        if (!_instanced.TryAdd(type, null))
         {
             return type;
         }
 
         var bound = data.Generics!.Parameters.Zip(arguments)
             .ToDictionary(pair => pair.First.Name.Text, pair => pair.Second, StringComparer.Ordinal);
-        _instances.Add(RecordDeclarations.Resolve(data, type, Bound(bound)));
+        var made = _instanced[type] = RecordDeclarations.Resolve(data, type, Bound(bound));
+        if (arguments.All(argument => Substitution.Reached(argument) is null))
+        {
+            _instances.Add(made);
+        }
+
         return type;
     }
+
+    /// <summary>
+    /// The instance <paramref name="type"/> names, made by <see cref="Instance"/> when no type named it before, as a
+    /// specialisation names `Option&lt;i64&gt;` for `Option&lt;T&gt;`; null when it is no instance of a generic data type.
+    /// </summary>
+    public CheckedData? Instanced(DataType type) =>
+        _generic.TryGetValue(type.Declared, out var data) && type.Arguments.Count > 0
+            ? _instanced.GetValueOrDefault(Instance(data, type.Arguments)) : null;
 
     /// <summary>
     /// This resolver for the fields of <paramref name="variant"/>: they name the type parameters it lists, which its
@@ -360,23 +378,9 @@ public sealed class TypeResolver
                 code: ErrorCodes.TypeArity);
         }
 
-        return [.. arguments.Select(argument => argument.Type is { } written ? RequireConcrete(data, written)
+        return [.. arguments.Select(argument => argument.Type is { } written ? ResolveStored(written)
             : throw new DiagnosticException(argument.File, argument.Span, $"`{data.Name.Text}` takes a type here, not a size",
                 "Write a type, as in `Option<Int>`."))];
-    }
-
-    /// <summary>
-    /// A type argument of <paramref name="data"/>, which holds no type parameter: a generic data type is made per
-    /// instantiation, and one at a type parameter is not delivered yet.
-    /// </summary>
-    private CkType RequireConcrete(DataDecl data, TypeRef written)
-    {
-        var type = ResolveStored(written);
-        return Substitution.Reached(type) is { } parameter
-            ? throw new DiagnosticException(written.File, written.Span,
-                $"`{data.Name.Text}` at the type parameter `{parameter}` is not delivered yet",
-                $"Hold the value as `{parameter}` itself, or as a list of it.")
-            : type;
     }
 
     /// <summary>A type the stdlib must declare by name, such as `Int`, the type an integer literal takes.</summary>

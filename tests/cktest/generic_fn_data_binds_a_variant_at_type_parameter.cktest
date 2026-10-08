@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_data_binds_a_variant_at_type_parameter";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn get<T>(o: Option<T>, d: T) -> T {
+  match o {
+    | s: Some => s.value
+    | None => d
+  }
+}
+
+fn main() -> Int {
+  let small: u8 = (2)::<u8>;
+  let b: Int = get(Option::Some(small), small);
+  get(Option::Some(4), 0) * 10 + b
+}
+
+# expected:
+// A binding of a variant of `Option<T>` is the variant of the instance each
+// specialisation pins: `Some` of `Option<Int>`, then of `Option<u8>`. A variant
+// is known by its data type and its name, not by how its path prints.
+check clean
+runs: 42

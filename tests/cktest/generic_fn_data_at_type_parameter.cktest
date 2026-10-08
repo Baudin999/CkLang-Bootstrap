@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_data_at_type_parameter";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn first<T>(xs: List<T, 4>) -> Option<T> {
+  if xs.len() > 0 { Some(xs[0]) } else { None }
+}
+
+fn or_else<T>(o: Option<T>, fallback: T) -> T {
+  match o {
+    | Some(v) => v
+    | None => fallback
+  }
+}
+
+fn main() -> Int {
+  let ints: List<Int, 4> = [4, 5];
+  let bytes: List<u8, 4> = [];
+  let seven: u8 = (7)::<u8>;
+  let a: Int = or_else(first(ints), 0);
+  let b: Int = or_else(first(bytes), seven);
+  a * 10 + b
+}
+
+# expected:
+// Generic data stands at a type parameter: `first` answers an `Option<T>`, and
+// `or_else` takes one and pins T through it. The body is checked once, at
+// `Option<T>`, which is never laid out; each specialisation is its concrete
+// instance, `Option<Int>` and `Option<u8>`. 4 * 10 + 7 = 47.
+check clean
+memory Option<Int>  size 16  align 8   tag u8 @0, Option<Int>::Some @8 (8), Option<Int>::None @8 (0)
+memory Option<u8>  size 2  align 1   tag u8 @0, Option<u8>::Some @1 (1), Option<u8>::None @1 (0)
+runs: 47

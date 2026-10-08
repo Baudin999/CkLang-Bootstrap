@@ -1,0 +1,39 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_data_nests_an_instance_nobody_wrote";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn wrap<T>(t: T) -> Option<Option<T>> {
+  let inner: Option<T> = Some(t);
+  let outer: Option<Option<T>> = Some(inner);
+  outer
+}
+
+fn depth<T>(o: Option<Option<T>>) -> Int {
+  match o {
+    | Some(i) => match i {
+      | Some(_) => 2
+      | None => 1
+    }
+    | None => 0
+  }
+}
+
+fn main() -> Int {
+  let small: u8 = (3)::<u8>;
+  depth(wrap(5)) * 10 + depth(wrap(small))
+}
+
+# expected:
+// A specialisation names instances nobody wrote: `Option<Option<T>>` at u8 is
+// `Option<Option<u8>>`, made by the one instancing path the first time it is
+// named, and laid out like any instance. 2 * 10 + 2 = 22.
+check clean
+flow main 21:31 wrap  wrapped as fn wrap.2: called from 2 sites
+memory Option<Option<u8>>  size 3  align 1   tag u8 @0, Option<Option<u8>>::Some @1 (2), Option<Option<u8>>::None @1 (0)
+memory fn wrap.2  size 16  align 8   wrap_t u8 @0, wrap_inner Option<u8> @1 (2)
+runs: 22

@@ -356,6 +356,12 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// <summary>The slot a leaf may write a value of <paramref name="type"/> into at <paramref name="target"/>: a word's.</summary>
     private IrSlot? Into(IrPlace target, CkType type) => target.IsSlot && type == _builder.WordType ? target.Slot : null;
 
+    /// <summary>
+    /// The record of the variant <paramref name="node"/> builds or matches, in the instance of its function open now: a
+    /// variant of `Option&lt;T&gt;` is the variant of the same name of the concrete instance, as of `Option&lt;i64&gt;`.
+    /// </summary>
+    private RecordType Variant(Node node) => (RecordType)_names.Concrete(_program.Variants.Of(node).Type);
+
     /// <summary>The type the checker gave <paramref name="expression"/>, in the instance of its function open now.</summary>
     private CkType TypeOf(Expression expression) => _names.Concrete(_program.Types.Of(expression));
 
@@ -428,7 +434,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     private void WriteVariant(IrPlace target, DataType type, Expression variant)
     {
         var layout = (DataLayout)_layouts.Of(type);
-        var record = _program.Variants.Of(variant).Type;
+        var record = Variant(variant);
         var tag = new IrScalar(layout.TagWidth, Signed: false);
         _builder.Emit(new IrStore(target.Plus(DataLayout.TagOffset), new IrOperand.Constant(layout.Tag(record)), tag));
         if (variant is RecordExpression literal)
@@ -615,7 +621,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// <summary>The key an arm tests for: its variant's tag, or its number.</summary>
     private Int128 Case(MatchPattern pattern, LoweredValue subject) =>
         _program.Variants.Has(pattern)
-            ? ((DataLayout)_layouts.Of(subject.Stored)).Tag(_program.Variants.Of(pattern).Type)
+            ? ((DataLayout)_layouts.Of(subject.Stored)).Tag(Variant(pattern))
             : _program.Known.Literals.Of(pattern.Literal!);
 
     /// <summary>
@@ -629,7 +635,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         var matched = subject;
         if (_program.Variants.Has(pattern))
         {
-            var variant = _program.Variants.Of(pattern).Type;
+            var variant = Variant(pattern);
             var payload = _words.Place(subject).Plus(((DataLayout)_layouts.Of(subject.Stored)).PayloadOffset);
             matched = new LoweredValue.Placed(payload, variant);
             var record = (RecordLayout)_layouts.Of(variant);
