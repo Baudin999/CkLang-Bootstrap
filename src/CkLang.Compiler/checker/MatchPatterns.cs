@@ -394,7 +394,7 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
     /// <summary>
     /// The type an arm <paramref name="pattern"/> of a match on <paramref name="subject"/> names, which
     /// <paramref name="resolver"/> resolves, with the case of the guard it is, or null when the guard has no such case:
-    /// a member of a union, named bare, or an instance of the bare `List`, as `List&lt;i64, 8&gt;` or `String&lt;5&gt;`.
+    /// a member of a union, named bare, or an instance of a bare generic, as `List&lt;i64, 8&gt;`, `String&lt;5&gt;` or `Option&lt;i64&gt;`.
     /// A match on a guard of traits names traits, and an unguarded type parameter takes no type match.
     /// </summary>
     private sealed class Arm(MatchPattern pattern, CkType subject, TypeResolver resolver) : ITypeGuardVisitor<(CkType Written, CkType? Member)>
@@ -414,9 +414,9 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
         public (CkType Written, CkType? Member) VisitInstances(InstancesGuard instances)
         {
             var named = Bare() ?? (pattern is { Path: [var only], Values: null } ? new TypeRef(only.File, only.Name, only.Arguments) : null)
-                ?? throw Shape(instances, "instance", "an instance", $"{ListType.ListName}<i64, 8>");
+                ?? throw Shape(instances, "instance", "an instance", instances.Example);
             var written = resolver.ResolveStored(named);
-            return (written, written as ListType);
+            return (written, instances.Includes(written) ? written : null);
         }
 
         /// <summary>The type the pattern names bare, or null when it is no bare name.</summary>

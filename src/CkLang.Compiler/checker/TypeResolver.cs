@@ -206,16 +206,17 @@ public sealed class TypeResolver
 
     /// <summary>
     /// What <paramref name="guard"/> gives: the floor types it joins with `or`, or the traits of <paramref name="declared"/>
-    /// it joins with `and` or with `or`, one word throughout, each once, or the bare `List`, alone. Its first entry
+    /// it joins with `and` or with `or`, one word throughout, each once, or a bare generic, `List` or `Option`, alone. Its first entry
     /// decides floor types or traits, and a guard of both is a later slice.
     /// </summary>
     private TypeGuard Gives(Guard guard, IReadOnlyDictionary<string, TraitDecl> declared)
     {
-        if (guard.Types.Select(entry => entry.Type).FirstOrDefault(BareGeneric) is { } bare)
+        if (guard.Types.Select(entry => (Written: entry.Type, Bare: BareGeneric(entry.Type))).FirstOrDefault(entry => entry.Bare is not null)
+            is ({ } generic, { } bare))
         {
-            return guard.Types.Count == 1 ? TypeGuard.Instances : throw new DiagnosticException(bare.File, bare.Span,
-                $"the guard of `{guard.Name.Text}` joins the bare `{ListType.ListName}` with more, and a bare generic guard stands alone so far",
-                $"Guard `{guard.Name.Text}` with `{ListType.ListName}` alone, as in `where {guard.Name.Text} is {ListType.ListName}`.");
+            return guard.Types.Count == 1 ? bare : throw new DiagnosticException(generic.File, generic.Span,
+                $"the guard of `{guard.Name.Text}` joins the bare `{bare.Generic}` with more, and a bare generic guard stands alone so far",
+                $"Guard `{guard.Name.Text}` with `{bare.Generic}` alone, as in `where {guard.Name.Text} is {bare.Generic}`.");
         }
 
         var trait = declared.ContainsKey(guard.Types[0].Type.Name.Text);
@@ -250,22 +251,20 @@ public sealed class TypeResolver
     }
 
     /// <summary>
-    /// Whether <paramref name="written"/> names the generic `List` bare, which a guard admits every instance of. A generic
-    /// data type named bare, as `Option`, is refused: as a guard it is not delivered yet.
+    /// The guard of every instance of the generic <paramref name="written"/> names bare, `List` or a generic data type
+    /// as `Option`, or null when it names none.
     /// </summary>
-    private bool BareGeneric(TypeRef written)
+    private InstancesGuard? BareGeneric(TypeRef written)
     {
         var name = written.Name.Text;
         if (written.Arguments is not null || written.Function is not null || _bound.ContainsKey(name))
         {
-            return false;
+            return null;
         }
 
-        return _generic.ContainsKey(name)
-            ? throw new DiagnosticException(written.File, written.Span,
-                $"`{name}` is a generic data type, and a guard of a bare generic other than `{ListType.ListName}` is not delivered yet",
-                $"Guard with `{ListType.ListName}`, with floor types or with traits, or take a `{name}<…>` of one instance.")
-            : name == ListType.ListName && _stdlib.Newtype(name) is not null;
+        return _generic.TryGetValue(name, out var data) ? new InstancesGuard(name, DataType.Applied(name, data.Generics!.Parameters.Select(_ => "i64")))
+            : name == ListType.ListName && _stdlib.Newtype(name) is not null ? InstancesGuard.Lists
+            : null;
     }
 
     /// <summary>The floor type <paramref name="written"/> in <paramref name="guard"/>, a Floor leaf the guard lists once.</summary>

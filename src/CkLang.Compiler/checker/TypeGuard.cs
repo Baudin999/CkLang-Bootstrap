@@ -6,7 +6,7 @@ namespace CkLang.Compiler.Checker;
 /// What a guard gives a type parameter, one of five forms, a record each: none, <see cref="NoGuard"/>, which gives
 /// nothing; a union of floor types, `i32 or i64`, <see cref="UnionGuard"/>; the traits it joins, `Area and Sides`, each
 /// of which a type has, <see cref="GivingGuard"/>; a union of traits, `Area or Sides`, at least one of which a type
-/// has, <see cref="EitherGuard"/>; or the bare generic `List`, which every instance `List&lt;E, N&gt;` is,
+/// has, <see cref="EitherGuard"/>; or a generic type named bare, `List` or `Option`, which every instance of it is,
 /// <see cref="InstancesGuard"/>. Each form answers what a guard is by itself, and a site outside that tells the forms
 /// apart visits them through <see cref="ITypeGuardVisitor{T}"/>, so a new form is a compile error at each. An arm or a
 /// test names a narrower guard: a union of the one type it names, or the traits it joins.
@@ -16,9 +16,6 @@ public abstract record TypeGuard
     protected const string Or = " or ";
 
     public static readonly TypeGuard None = new NoGuard();
-
-    /// <summary>`List`, bare: every instance of the generic List, `String&lt;N&gt;` too, which is `List&lt;byte, N&gt;`.</summary>
-    public static readonly TypeGuard Instances = new InstancesGuard();
 
     /// <summary>The guard as written, as `i32 or i64`, `Area and Sides` or `Area or Sides`.</summary>
     public abstract string Written { get; }

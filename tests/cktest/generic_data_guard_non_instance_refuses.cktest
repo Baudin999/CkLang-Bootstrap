@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_data_guard_non_instance_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `where T is Option` admits the instances of Option alone, and an Int is none.
+fn kind<T>(o: T)
+  where T is Option
+  -> Int = 1
+
+fn main() -> Int = kind(4)
+
+# expected:
+check Main.ck:8:25: error[E0702]: this argument pins `T` to Int, but `kind` takes `T` as Option

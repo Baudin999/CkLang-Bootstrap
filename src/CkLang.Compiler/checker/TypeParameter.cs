@@ -77,7 +77,7 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGua
 
     /// <summary>
     /// The type parameter <paramref name="type"/> is when a `match` tests which type it is: its guard lists its members,
-    /// or is the bare `List`, whose instances an arm names one at a time; else null.
+    /// or is a bare generic, `List` or `Option`, whose instances an arm names one at a time; else null.
     /// </summary>
     public static TypeParameter? Guarding(CkType type) =>
         type is TypeParameter parameter && parameter.Guard.Accept(ByType.Instance) ? parameter : null;
@@ -110,7 +110,7 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGua
         return new DiagnosticException(value.File, value.Span, message, help);
     }
 
-    /// <summary>Whether a `match` on a type parameter of each guard tests which type it is: a union's members, or the bare `List`'s instances.</summary>
+    /// <summary>Whether a `match` on a type parameter of each guard tests which type it is: a union's members, or a bare generic's instances.</summary>
     private sealed class ByType : ITypeGuardVisitor<bool>
     {
         public static readonly ByType Instance = new();
@@ -140,7 +140,8 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGua
 
         public string VisitEither(EitherGuard either) => Traits(either, either.Traits[0].Name.Text);
 
-        public string VisitInstances(InstancesGuard instances) => "Pass a list, as a `List<E, N>` or a `String<N>`.";
+        public string VisitInstances(InstancesGuard instances) =>
+            instances.OfLists ? "Pass a list, as a `List<E, N>` or a `String<N>`." : $"Pass an instance of {instances.Generic}, as `{instances.Example}`.";
 
         /// <summary>The help for a guard of traits, whose arm proving it names <paramref name="arm"/>.</summary>
         private string Traits(TypeGuard guard, string arm)
@@ -174,7 +175,7 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGua
                 $"Match on its traits, as in `match {slice} {{ | {either.Traits[0].Name.Text} => … }}`, and call the trait's methods in the arm.");
 
         public (string Message, string Help) VisitInstances(InstancesGuard instances) =>
-            ($"`{slice}` is a `{parameter}`, which is {ListType.ListName} and has {missing} until a `match` narrows it to one instance",
-                $"Iterate it with `for`, or match on its type, as in `match {slice} {{ | {ListType.ListName}<i64, 8> => … | _ => … }}`, and use it as that instance in the arm.");
+            ($"`{slice}` is a `{parameter}`, which is {instances.Generic} and has {missing} until a `match` narrows it to one instance",
+                $"{(instances.OfLists ? "Iterate it with `for`, or match" : "Match")} on its type, as in `match {slice} {{ | {instances.Example} => … | _ => … }}`, and use it as that instance in the arm.");
     }
 }

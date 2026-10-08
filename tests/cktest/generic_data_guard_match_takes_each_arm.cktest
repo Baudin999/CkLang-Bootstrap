@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_data_guard_match_takes_each_arm";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `where T is Option` admits every instance of Option, and a `match` on T names
+// one instance per arm, or ends with `_`. Each call specialises the match to the
+// one arm its instance takes. 1 * 10 + 2 = 12.
+fn kind<T>(o: T)
+  where T is Option
+  -> Int {
+  match o {
+    | Option<i64> => 1
+    | _ => 2
+  }
+}
+
+fn main() -> Int {
+  let a: Option<Int> = Some(4);
+  let b: Option<Bool> = None;
+  kind(a) * 10 + kind(b)
+}
+
+# expected:
+check clean
+runs: 12
