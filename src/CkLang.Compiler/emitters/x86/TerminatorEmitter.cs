@@ -6,20 +6,11 @@ namespace CkLang.Compiler.Emitters.X86;
 /// <summary>
 /// Emits how each block ends. A function keeps no frame, so a return is its value in %rax and `ret`, and the return
 /// address `call` pushes is the only thing a call puts on the stack. A block that goes on to the block written after
-/// it falls through to it with no jump.
+/// it falls through to it with no jump. One emitter ends one block, the block written before <paramref name="next"/>.
 /// </summary>
-public sealed class TerminatorEmitter(EmitTarget target, Func<IrLabel, string> label)
+public sealed class TerminatorEmitter(EmitTarget target, Func<IrLabel, string> label, IrLabel? next)
     : IIrTerminatorVisitor
 {
-    private IrLabel? _next;
-
-    /// <summary>Emits <paramref name="terminator"/>, the end of the block written before <paramref name="next"/>.</summary>
-    public void Emit(IrTerminator terminator, IrLabel? next)
-    {
-        _next = next;
-        terminator.Accept(this);
-    }
-
     public void VisitJump(IrJump jump) => GoTo(jump.Target);
 
     /// <summary>
@@ -30,7 +21,7 @@ public sealed class TerminatorEmitter(EmitTarget target, Func<IrLabel, string> l
     {
         var test = branch.Test;
         Comparisons.Compare(target, test.Left, test.Right);
-        if (branch.WhenTrue == _next)
+        if (branch.WhenTrue == next)
         {
             target.Writer.Op(Jump + Comparisons.Negation(test.Leaf), label(branch.WhenFalse));
             return;
@@ -57,7 +48,7 @@ public sealed class TerminatorEmitter(EmitTarget target, Func<IrLabel, string> l
         target.Writer.Op(Call, call.Callee);
         if (call.Result is { } result)
         {
-            target.Writer.Op(Mov, Rax, target.Slot(result));
+            target.Settle(Rax, result);
         }
 
         GoTo(call.Continue);
@@ -66,7 +57,7 @@ public sealed class TerminatorEmitter(EmitTarget target, Func<IrLabel, string> l
     /// <summary>A jump to <paramref name="block"/>, unless it comes next.</summary>
     private void GoTo(IrLabel block)
     {
-        if (block != _next)
+        if (block != next)
         {
             target.Writer.Op(Jmp, label(block));
         }

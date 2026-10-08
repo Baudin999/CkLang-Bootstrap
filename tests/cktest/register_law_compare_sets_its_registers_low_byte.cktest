@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "register_law_compare_sets_its_registers_low_byte";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let mut low: List<Bool, 8> = [];
+   let mut i: Int = 0;
+   while<9> i < 8 {
+      low[i] with mut i * i < 20;
+      i with mut i + 1;
+   }
+   let mut n: Int = 0;
+   for b in low {
+      if b {
+         n with mut n + 1;
+      }
+   }
+   n
+}
+
+# expected:
+// main calls nothing, so its words live in registers. The comparison reads the product i * i from its register and sets
+// the low byte of the register its target lives in, which the Bool list stores. A comparison writes a new word, so its
+// target never shares a register with an operand. The squares of 0 to 4 are below 20, so 5 of the 8 are true; the
+// negated condition would make 3.
+check clean
+runs: 5

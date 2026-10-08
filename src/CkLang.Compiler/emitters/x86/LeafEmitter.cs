@@ -7,9 +7,10 @@ namespace CkLang.Compiler.Emitters.X86;
 /// <summary>
 /// Emits each Floor leaf as x86, keyed by the checker's <see cref="FloorLeaves"/> entry. Each row answers the register
 /// its result is in. A leaf whose target lives in a register computes there, unless a division needs %rax or the right
-/// operand lives there too; any other leaf computes in %rax. The right operand goes through %rcx, or is an immediate. A
-/// leaf that raises may clobber its target first: a raise never returns. A word holds every value of the type the leaf works at, sign-
-/// or zero-extended, so a 64-bit shift or quotient of a narrower value is exact; <see cref="Comparisons"/> compares.
+/// operand lives there too; any other leaf computes in %rax. The right operand goes through %rcx, or is an immediate.
+/// A leaf that raises may clobber its target first: a raise never returns. A word holds every value of the type the
+/// leaf works at, sign- or zero-extended, so a 64-bit shift or quotient of a narrower value is exact;
+/// <see cref="Comparisons"/> compares.
 /// </summary>
 public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel)
 {
@@ -36,29 +37,18 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
         };
 
     /// <summary>A comparison writes its condition as 1 or 0; any other leaf goes by its row.</summary>
-    public void Emit(IrLeaf leaf)
-    {
-        var result = FloorLeaves.Compares(leaf.Leaf) ? Compare(leaf) : Emitters[leaf.Leaf](this, leaf);
-        var home = target.Slot(leaf.Target);
-        if (result != home)
-        {
-            target.Writer.Op(Mov, result, home);
-        }
-    }
+    public void Emit(IrLeaf leaf) =>
+        target.Settle(FloorLeaves.Compares(leaf.Leaf) ? Compare(leaf) : Emitters[leaf.Leaf](this, leaf), leaf.Target);
 
     private static string Raise(IrRaiseKind kind) => X86Emitter.RaiseSymbol(kind);
 
-    /// <summary>The target's register, or %rax when the target lives in memory or <paramref name="read"/> is read from it.</summary>
-    private string Into(IrLeaf leaf, IrOperand? read = null)
-    {
-        var register = target.Register(leaf.Target);
-        return register is null || (read is { } word && target.Register(word) == register) ? Rax : register;
-    }
-
-    /// <summary>Loading the left word into the target would overwrite a right word that lives there.</summary>
+    /// <summary>
+    /// The left word, loaded into the register the target computes in, then <paramref name="mnemonic"/> with the right.
+    /// The right word is read after the load, so a target register it lives in is not the one computed in.
+    /// </summary>
     private string Apply(IrLeaf leaf, string mnemonic, bool overflows)
     {
-        var into = Into(leaf, leaf.Right);
+        var into = target.Into(leaf.Target, leaf.Right);
         target.Load(leaf.Left, into);
         target.Writer.Op(mnemonic, target.Operand(leaf.Right, Rcx), into);
         if (overflows)
@@ -71,7 +61,7 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
 
     private string Compare(IrLeaf leaf)
     {
-        var into = Into(leaf);
+        var into = target.Into(leaf.Target);
         var low = Registers.Named(into, ByteBytes);
         Comparisons.Compare(target, leaf.Left, leaf.Right);
         target.Writer.Op(Set + Comparisons.Condition(leaf.Leaf), low);
@@ -144,7 +134,7 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
         target.Load(leaf.Right, Rcx);
         target.Writer.Op(Cmp, AsmWriter.Immediate(leaf.At.Bits), Rcx);
         target.Writer.Op(Jae, Raise(IrRaiseKind.ShiftPastWidth));
-        var into = Into(leaf);
+        var into = target.Into(leaf.Target);
         target.Load(leaf.Left, into);
         target.Writer.Op(mnemonic, Cl, into);
         if (mnemonic == Shl && leaf.At.Bits < WordBits)

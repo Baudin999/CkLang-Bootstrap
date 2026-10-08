@@ -12,7 +12,6 @@ public sealed class FunctionEmitter
     private readonly IrFunction _function;
     private readonly FunctionLabels _labels;
     private readonly InstructionEmitter _instructions;
-    private readonly TerminatorEmitter _terminators;
 
     public FunctionEmitter(AsmWriter writer, IrFunction function, Allocation allocation)
     {
@@ -20,7 +19,6 @@ public sealed class FunctionEmitter
         _labels = new FunctionLabels(function.Symbol);
         _target = new EmitTarget(writer, allocation);
         _instructions = new InstructionEmitter(_target, _labels.Fresh);
-        _terminators = new TerminatorEmitter(_target, _labels.Of);
     }
 
     public void Emit() => _target.Writer.Function(_function.Symbol, () =>
@@ -35,7 +33,8 @@ public sealed class FunctionEmitter
                 instruction.Accept(_instructions);
             }
 
-            _terminators.Emit(block.Terminator, index + 1 < blocks.Count ? blocks[index + 1].Label : null);
+            IrLabel? next = index + 1 < blocks.Count ? blocks[index + 1].Label : null;
+            block.Terminator.Accept(new TerminatorEmitter(_target, _labels.Of, next));
         }
     });
 }

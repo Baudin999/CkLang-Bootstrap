@@ -5,7 +5,8 @@ namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
 /// Emits the straight-line instructions of one function. A word that lives in a register is read and written there;
-/// any other goes through %rax, a second operand through %rcx, and a place's address through %rdx. Every check jumps to the stub of its raise.
+/// any other goes through %rax, a second operand through %rcx, and a place's address through %rdx. Every check jumps
+/// to the stub of its raise.
 /// </summary>
 public sealed class InstructionEmitter(EmitTarget target, Func<string, string> newLabel)
     : IIrInstructionVisitor
@@ -17,12 +18,9 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
     /// <summary>A target that lives in a register is loaded straight into it; one in memory through %rax.</summary>
     public void VisitLoad(IrLoad load)
     {
-        var into = target.Register(load.Target) ?? Rax;
+        var into = target.Into(load.Target);
         Registers.Load(target.Writer, load.Kind, target.Place(load.Source), into);
-        if (into == Rax)
-        {
-            target.Writer.Op(Mov, Rax, target.Slot(load.Target));
-        }
+        target.Settle(into, load.Target);
     }
 
     /// <summary>

@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "register_law_divide_operand_is_its_target";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let mut x: Int = 7;
+   let mut i: Int = 0;
+   while<2> i < 1 {
+      x with mut 1000 / x;
+      x with mut x % 100;
+      i with mut i + 1;
+   }
+   x
+}
+
+# expected:
+// main calls nothing, so x lives in a register, and `1000 / x` writes the register its divisor lives in, and `x % 100`
+// the register its dividend lives in. The division reads both into %rcx and %rax before it writes x: 1000 / 7 is 142,
+// and 142 % 100 is 42.
+check clean
+runs: 42

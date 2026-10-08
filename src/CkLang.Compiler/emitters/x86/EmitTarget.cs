@@ -37,6 +37,26 @@ public sealed class EmitTarget(AsmWriter writer, Allocation allocation)
         return scratch;
     }
 
+    /// <summary>
+    /// The register a write to <paramref name="slot"/> computes in: the slot's own, unless the slot lives in memory or
+    /// <paramref name="read"/>, a word read after the write starts, lives there too. Then it is %rax.
+    /// </summary>
+    public string Into(IrSlot slot, IrOperand? read = null)
+    {
+        var register = Register(slot);
+        return register is null || (read is { } word && Register(word) == register) ? Rax : register;
+    }
+
+    /// <summary>Writes <paramref name="result"/>, a register, into <paramref name="slot"/>, unless it is the slot's own.</summary>
+    public void Settle(string result, IrSlot slot)
+    {
+        var operand = Slot(slot);
+        if (result != operand)
+        {
+            writer.Op(Mov, result, operand);
+        }
+    }
+
     /// <summary>A constant word's immediate when it fits 32 bits; null for a slot's word or a wider constant.</summary>
     public static string? Immediate(IrOperand word) => word.Match<string?>(_ => null, ImmediateOf);
 

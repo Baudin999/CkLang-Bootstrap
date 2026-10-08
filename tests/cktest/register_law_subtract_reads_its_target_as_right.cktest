@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "register_law_subtract_reads_its_target_as_right";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let mut x: Int = 3;
+   let mut i: Int = 0;
+   while<4> i < 3 {
+      x with mut 50 - x;
+      i with mut i + 1;
+   }
+   x
+}
+
+# expected:
+// main calls nothing, so x lives in a register, and `50 - x` writes the register its right operand lives in. It
+// computes in %rax and keeps x: x goes 3, 47, 3, 47. Loading 50 into x's register first would leave 50 - 50, so 0.
+check clean
+runs: 47

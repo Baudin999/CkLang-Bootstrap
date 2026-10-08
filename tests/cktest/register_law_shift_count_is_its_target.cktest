@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "register_law_shift_count_is_its_target";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let mut n: Int = 1;
+   let mut i: Int = 0;
+   while<4> i < 3 {
+      n with mut 1 << n;
+      i with mut i + 1;
+   }
+   n
+}
+
+# expected:
+// main calls nothing, so n lives in a register, and `1 << n` writes the register its count lives in. The count
+// goes into %cl before 1 goes into n's register: n goes 1, 2, 4, 16. Loading 1 first would shift by 1 each time, so 2.
+check clean
+runs: 16
