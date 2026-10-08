@@ -25,13 +25,13 @@ public sealed class CallFold(CheckedProgram program, CallExpression at) : KnownV
         base.VisitCoercion(coercion) is { } value ? Fit(value, program.Types.Of(coercion), at) : null;
 
     /// <summary>
-    /// A call is known when its callee is a leaf and every argument is known; one that builds a variant, applies a
-    /// lambda or calls a method a guard gives, whose impl only a specialisation knows, never is. The call graph has no
+    /// A call is known when its callee is a leaf and every argument is known; one that builds a variant, reads a list's
+    /// length, applies a lambda or calls a method a guard gives, whose impl only a specialisation knows, never is. The call graph has no
     /// cycle.
     /// </summary>
     public override Int128? VisitCall(CallExpression call)
     {
-        if (program.Variants.Has(call) || program.Calls.Deferred(call) is not null)
+        if (program.Variants.Has(call) || program.Lengths.Has(call) || program.Calls.Deferred(call) is not null)
         {
             return null;
         }

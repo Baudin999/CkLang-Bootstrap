@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_len_on_a_non_list_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Only a list has a length: an Int has no method `len`.
+fn main() -> Int {
+  let n: Int = 4;
+  n.len()
+}
+
+# expected:
+check Main.ck:6:5: error: Int has no method `len`

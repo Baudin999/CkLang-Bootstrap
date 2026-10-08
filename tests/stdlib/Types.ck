@@ -25,7 +25,7 @@ trait Sized<T, size: Size> {
 }
 
 trait Collection<T, size: Size> composes Sized<T, size> {
-   fn len(c: T) -> usize               // the live count, always ≤ size
+   fn len(c: T) -> Int                 // the live count, always ≤ size
 }
 
 // Each composes the behaviour traits it supports. The behaviour traits (`Equals`/

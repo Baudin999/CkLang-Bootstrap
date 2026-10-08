@@ -48,10 +48,12 @@ public sealed class ParameterUses(Parameter parameter, CheckedProgram program) :
 
     /// <summary>
     /// A call reads the value of each of its callee's parameters, a receiver among them; one that builds a variant reads
-    /// its arguments.
+    /// its arguments, and `xs.len()` reads xs.
     /// </summary>
     public int VisitCall(CallExpression call) =>
-        (program.Variants.Has(call) ? call.Arguments.Select(argument => argument.Value) : program.Arguments(call))
+        (program.Variants.Has(call) ? call.Arguments.Select(argument => argument.Value)
+            : program.Lengths.Has(call) ? [program.Lengths.Of(call)]
+            : program.Arguments(call))
             .Sum(argument => argument.Accept(this));
 
     /// <summary>A lambda's body runs once per call to its parameter, none or many times, which counts as a read in a branch.</summary>

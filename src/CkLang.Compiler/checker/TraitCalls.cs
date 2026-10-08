@@ -14,6 +14,9 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnlyList<TraitDecl>> given)
 {
+    /// <summary>The method every list has, which answers its live length as an Int.</summary>
+    private const string LengthName = "len";
+
     /// <summary>Whether <paramref name="path"/> starts at a trait.</summary>
     public bool Reaches(PathExpression path) => roster.Declares(path.Segments[0].Name.Text);
 
@@ -48,6 +51,15 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     /// <summary>`x.m(a)`: the method `m` an impl gives <paramref name="receives"/>, the type of `x`, called with `x` first.</summary>
     public ResolvedCall Resolve(FieldExpression method, CkType receives, IReadOnlyList<Expression> arguments) =>
         OnValue(null, method.Name, method.Target, receives, [method.Target, .. arguments]);
+
+    /// <summary>
+    /// Whether `x.len()`, <paramref name="method"/> on a value of <paramref name="receives"/>, reads the live length
+    /// every list has, a String too: no impl gives a list a method of that name, and a type parameter guarded by the
+    /// bare `List` has a length, as every instance has.
+    /// </summary>
+    public bool Measures(FieldExpression method, CkType receives) =>
+        method.Name.Text == LengthName && ListType.ElementOf(receives) is not null
+        && roster.Method(null, LengthName, [receives], method.File, method.Name) is null;
 
     /// <summary>The trait and the method a trait call's path names, `Trait::method` or `Trait&lt;T&gt;::method`.</summary>
     private static (PathSegment Owner, PathSegment Member) Method(PathExpression path) =>

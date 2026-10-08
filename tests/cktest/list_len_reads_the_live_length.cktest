@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_len_reads_the_live_length";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `xs.len()` reads a list's live length, not its capacity, and answers an Int:
+// 2 of a literal list, 5 of a String, and 3 after an append. 2 * 100 + 5 * 10 + 3 = 253.
+fn main() -> Int {
+  let xs: List<Int, 8> = [4, 5];
+  let s: String<16> = "hello";
+  let mut ys: List<Int, 4> = [1, 2];
+  ys[2] with mut 3;
+  (xs.len() * 100 + s.len() * 10) + ys.len()
+}
+
+# expected:
+check clean
+runs: 253

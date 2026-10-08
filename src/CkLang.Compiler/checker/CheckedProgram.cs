@@ -23,6 +23,7 @@ public sealed record CheckedProgram(
     NodeTable<StringExpression, byte[]> Strings,
     NodeTable<Node, Int128> Bounds,
     NodeTable<WithMutStatement, ListExpression> Appends,
+    NodeTable<CallExpression, Expression> Lengths,
     IntegerType Int,
     CkType Bool)
 {

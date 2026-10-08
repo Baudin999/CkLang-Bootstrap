@@ -234,9 +234,22 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// <summary>A path read as a value names a variant, as in `Color::Red`; the checker lets through no other.</summary>
     public LoweredValue VisitPath(PathExpression path) => Temporary(path);
 
-    /// <summary>A call that builds a variant, as `Option&lt;Int&gt;::Some(5)` does, is written like any variant.</summary>
+    /// <summary>
+    /// A call that builds a variant, as `Option&lt;Int&gt;::Some(5)` does, is written like any variant, and `xs.len()` is
+    /// one load of the live length of xs, a word.
+    /// </summary>
     public LoweredValue VisitCall(CallExpression invocation) =>
-        _program.Variants.Has(invocation) ? Temporary(invocation) : Call(invocation, null);
+        _program.Variants.Has(invocation) ? Temporary(invocation)
+        : _program.Lengths.Has(invocation) ? Length(_program.Lengths.Of(invocation))
+        : Call(invocation, null);
+
+    /// <summary>The live length of <paramref name="measured"/>, a list, loaded into a word.</summary>
+    private LoweredValue Length(Expression measured)
+    {
+        var list = Lower(measured);
+        var length = ListLength.Of(list.Place, (BoundedLayout)_layouts.Of(list.Stored));
+        return _builder.Word(_builder.Load(length.Place, length.Kind));
+    }
 
     /// <summary>An `if` whose value is used: each branch writes its value into one slot, which the `if` answers.</summary>
     public LoweredValue VisitIf(IfExpression conditional) => Answered(conditional, each => Branch(conditional.Choice, each));
