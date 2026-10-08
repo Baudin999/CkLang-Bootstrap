@@ -7,6 +7,7 @@
 - Named-by: user
 - Born: 2026-10-08
 - Session: 3c14e1ad-4801-46a4-90bf-ba34ad616051
+- Superseded-by: two-operator-sets
 
 ## Edges
 - relates-to -> value-vs-type-operators
