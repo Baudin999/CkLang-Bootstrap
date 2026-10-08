@@ -825,3 +825,7 @@ date	from	rel	to
 2026-10-08	project:cka-facts-migration	questions	data-clumps-wiring
 2026-10-08	project:rewrite-merged-visitors	built	commit:b0b54da1
 2026-10-08	project:rewrite-merged-visitors	refines	cka-violations-are-ours
+2026-10-08	project:binding	built	commit:1f8f2c0f
+2026-10-08	project:binding	grew-from	name-table
+2026-10-08	project:binding	closes	item-sort-in-ast
+2026-10-08	project:cka-syntactic-name-shape	found-by	binding
