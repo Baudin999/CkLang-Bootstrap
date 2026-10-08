@@ -25,19 +25,21 @@ public sealed class TypeResolver
     private readonly HashSet<string> _expanding;
     private readonly List<CheckedData> _instances;
     private readonly Dictionary<DataType, CheckedData?> _instanced;
+    private readonly Dictionary<string, DataType> _making;
     private readonly Dictionary<FnDecl, IReadOnlyList<Parameter>> _implemented;
     private readonly Dictionary<FnDecl, TypeResolver> _within = new(ReferenceEqualityComparer.Instance);
 
     public TypeResolver(IReadOnlyDictionary<string, CkType> declared, IReadOnlyDictionary<string, DataDecl> generic,
         StdlibTypes stdlib)
         : this(declared, generic, stdlib, new Dictionary<string, CkType>(StringComparer.Ordinal),
-            new HashSet<string>(StringComparer.Ordinal), [], [], new(ReferenceEqualityComparer.Instance))
+            new HashSet<string>(StringComparer.Ordinal), [], [], new(StringComparer.Ordinal), new(ReferenceEqualityComparer.Instance))
     {
     }
 
     private TypeResolver(IReadOnlyDictionary<string, CkType> declared, IReadOnlyDictionary<string, DataDecl> generic,
         StdlibTypes stdlib, IReadOnlyDictionary<string, CkType> bound, HashSet<string> expanding, List<CheckedData> instances,
-        Dictionary<DataType, CheckedData?> instanced, Dictionary<FnDecl, IReadOnlyList<Parameter>> implemented)
+        Dictionary<DataType, CheckedData?> instanced, Dictionary<string, DataType> making,
+        Dictionary<FnDecl, IReadOnlyList<Parameter>> implemented)
     {
         _declared = declared;
         _generic = generic;
@@ -46,6 +48,7 @@ public sealed class TypeResolver
         _expanding = expanding;
         _instances = instances;
         _instanced = instanced;
+        _making = making;
         _implemented = implemented;
     }
 
@@ -73,7 +76,12 @@ public sealed class TypeResolver
 
         if (_generic.TryGetValue(name, out var data))
         {
-            return Instance(data, Arguments(type, data, arguments));
+            var instance = Arguments(type, data, arguments);
+            return _making.TryGetValue(name, out var making) && !making.Arguments.SequenceEqual(instance)
+                ? throw new DiagnosticException(type.File, type.Span,
+                    $"`{type.File.Slice(type.Span)}` names `{name}` inside `{making}` at other type arguments, so each instance holds a new one and they never end",
+                    "A data type cannot contain itself, at any type arguments, directly or through another type or a list.")
+                : Instance(data, instance);
         }
 
         if (name == ListType.StringName && _stdlib.Newtype(name) is not null)
@@ -135,7 +143,17 @@ public sealed class TypeResolver
 
         var bound = data.Generics!.Parameters.Zip(arguments)
             .ToDictionary(pair => pair.First.Name.Text, pair => pair.Second, StringComparer.Ordinal);
-        var made = _instanced[type] = RecordDeclarations.Resolve(data, type, Bound(bound));
+        _making[data.Name.Text] = type;
+        CheckedData made;
+        try
+        {
+            made = _instanced[type] = RecordDeclarations.Resolve(data, type, Bound(bound));
+        }
+        finally
+        {
+            _making.Remove(data.Name.Text);
+        }
+
         if (arguments.All(argument => Substitution.Reached(argument) is null))
         {
             _instances.Add(made);
@@ -419,7 +437,7 @@ public sealed class TypeResolver
     }
 
     private TypeResolver Bound(IReadOnlyDictionary<string, CkType> bound) =>
-        new(_declared, _generic, _stdlib, bound, _expanding, _instances, _instanced, _implemented);
+        new(_declared, _generic, _stdlib, bound, _expanding, _instances, _instanced, _making, _implemented);
 
     /// <summary>The type arguments of a generic data type: one stored type per type parameter.</summary>
     private List<CkType> Arguments(TypeRef type, DataDecl data, IReadOnlyList<TypeArgument> arguments)
