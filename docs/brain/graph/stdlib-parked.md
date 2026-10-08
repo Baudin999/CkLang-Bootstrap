@@ -8,4 +8,3 @@ tests/stdlib_parked: the old 76-file stdlib, unchanged, the goal the compiler me
 
 ## Edges
 - built -> commit:fb597052
-- part-of -> goal-old-stdlib-compiles

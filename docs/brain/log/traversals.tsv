@@ -323,7 +323,7 @@ project:env-constant	part-of	effects-di-vertical	1	2026-10-06
 project:every-vertical-perfect	part-of	no-old-horror	1	2026-10-06
 project:exceptions-as-control-flow	concerns	no-old-horror	1	2026-10-06
 project:expression-types	built	commit:445093da	1	2026-10-06
-project:first-arm-wins	refines	match-tests-type	2	2026-10-08
+project:first-arm-wins	refines	match-tests-type	3	2026-10-08
 project:fit-visitor-dead	questions	type-visitors-built	1	2026-10-07
 project:fit-visitor-dead	refuted-by	commit:1ac11f32	1	2026-10-07
 project:floor-leaf-generic-spelling	blocks	turbofish-is-coercion	1	2026-10-06
@@ -743,7 +743,7 @@ project:string-reserves-capacity	part-of	plex-memory	1	2026-10-06
 project:string-reserves-capacity	refines	list-definition	1	2026-10-06
 project:sub-10ms-compiles	questions	forward-inference	1	2026-10-07
 project:subject-decides-the-arm	refines	binding-pattern	2	2026-10-08
-project:subject-decides-the-arm	refines	match-tests-type	2	2026-10-08
+project:subject-decides-the-arm	refines	match-tests-type	3	2026-10-08
 project:substitution-is-data	built	commit:939a8e97	1	2026-10-08
 project:substitution-is-data	refines	type-parameter-names-in-nametable	1	2026-10-08
 project:substitution-is-the-speed	bounds	fn-param-names	1.9923279462629435	2026-10-08
