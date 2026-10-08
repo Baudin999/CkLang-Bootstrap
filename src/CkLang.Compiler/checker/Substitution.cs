@@ -69,6 +69,6 @@ public sealed class Substitution(IReadOnlyDictionary<FnDecl, IReadOnlyList<CkTyp
 
     public CkType VisitParameter(TypeParameter parameter) =>
         _types.GetValueOrDefault(parameter.Owner)?[parameter.Index] is not { } type ? parameter
-        : parameter.IsElement ? TypeParameter.ElementOf(type) ?? parameter
+        : parameter.IsElement ? ListType.ElementOf(type) ?? parameter
         : type;
 }

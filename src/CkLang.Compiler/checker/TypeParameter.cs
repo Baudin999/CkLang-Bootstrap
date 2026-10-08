@@ -13,7 +13,7 @@ namespace CkLang.Compiler.Checker;
 /// may pin T only to a type the coherence table holds an impl of each at. `where T is Area or Sides` admits a type
 /// with an impl of at least one, and gives T a trait's methods only where an arm or a test proves it. `where T is List`
 /// admits every list and gives T what every list has: a `for` iterates it, and its element is the type parameter
-/// <see cref="ElementOf"/> makes, which gets nothing for free. A `match` narrows T to one instance before the body uses
+/// <see cref="ListType.ElementOf"/> makes, which gets nothing for free. A `match` narrows T to one instance before the body uses
 /// anything only an instance has. Each call pins T to the type its arguments have, and lowering specialises the body to
 /// that type.
 /// </summary>
@@ -24,7 +24,7 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGua
     /// <see cref="Index"/>, guarded by the bare `List`: each specialisation makes it the element of the list that one
     /// stands for.
     /// </summary>
-    public bool IsElement { get; private init; }
+    public bool IsElement { get; init; }
 
     /// <summary>
     /// The refusal of a call that pins this type parameter through <paramref name="argument"/> to
@@ -81,15 +81,6 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGua
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitParameter(this);
 
     public override string ToString() => IsElement ? $"element of {Name}" : Name;
-
-    /// <summary>
-    /// The element of a value of <paramref name="list"/>: a list's own, or of a type parameter guarded by the bare
-    /// `List`, the unguarded type parameter that stands for each instance's element; null for any other type.
-    /// </summary>
-    public static CkType? ElementOf(CkType list) =>
-        list is ListType sized ? sized.Element
-        : list is TypeParameter { Guard.IsBareList: true } parameter ? parameter with { Guard = TypeGuard.None, IsElement = true }
-        : null;
 
     /// <summary>
     /// The type parameter <paramref name="type"/> is when a `match` tests which type it is: its guard lists its members,

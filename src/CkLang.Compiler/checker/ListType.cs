@@ -24,6 +24,15 @@ public sealed record ListType(CkType Element, int? Capacity, string Name = ListT
     public int StoredCapacity =>
         Capacity ?? throw new InvalidOperationException($"`{this}` has no capacity, and only a sized list is stored");
 
+    /// <summary>
+    /// The element of a value of <paramref name="list"/>: a list's own, or of a type parameter guarded by the bare
+    /// `List`, the unguarded type parameter that stands for each instance's element; null for any other type.
+    /// </summary>
+    public static CkType? ElementOf(CkType list) =>
+        list is ListType sized ? sized.Element
+        : list is TypeParameter { Guard.IsBareList: true } parameter ? parameter with { Guard = TypeGuard.None, IsElement = true }
+        : null;
+
     public bool Equals(ListType? other) => other is not null && other.Element == Element && other.Capacity == Capacity;
 
     public override int GetHashCode() => HashCode.Combine(Element, Capacity);
