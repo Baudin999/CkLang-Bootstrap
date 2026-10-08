@@ -35,6 +35,8 @@ project:apply-restates-bound	questions	name-table	1	2026-10-07
 project:apply-restates-bound	refines	visitors-review-small-dups	1	2026-10-07
 project:apps-not-gated	part-of	three-test-kinds	1	2026-10-06
 project:arch-rules-in-compiler	part-of	ai-from-day-one	1	2026-10-06
+project:arm-model-over-guarded-impls	part-of	generics-is	1	2026-10-08
+project:arm-model-over-guarded-impls	refines	match-tests-type	1	2026-10-08
 project:arm-narrows-t	refines	type-arm-narrows-the-name	1	2026-10-08
 project:arms-are-lambdas	built	commit:3d2da475	1.9923279462629435	2026-10-08
 project:arms-are-lambdas	part-of	match-arm-knows-union	1.9923279462629435	2026-10-08
@@ -357,6 +359,7 @@ project:function-declarations-extract	concerns	call-flow	1	2026-10-06
 project:function-emitter-second-writer	closed-by	commit:96177a26	1	2026-10-07
 project:function-emitter-second-writer	questions	emit-target-owns-writer	1	2026-10-07
 project:generic-data	built	commit:c96ba4a6	1	2026-10-07
+project:generic-data-at-t-everywhere	part-of	generics-is	1	2026-10-08
 project:generic-decl-checked-at-declaration	built	commit:94527e32	1.9923279462629435	2026-10-08
 project:generic-decl-checked-at-declaration	refines	compiler-is-our-guide	1.9923279462629435	2026-10-08
 project:generic-instance-keyed-on-printed-name	closed-by	commit:5f3be5b7	1.9923279462629435	2026-10-08
