@@ -10,7 +10,7 @@
 mod Link
 
 /// Refuse a program that reads a letter nothing binds. Raises `Unbound`.
-fn check(names: Names) -> Unit effect Panic {
+fn check(names: Names) effect Panic -> Unit {
   let mut i: Int = 0;
   while<compiler::Mini::LETTERS> i < (names.read.len())::Int {
     if !Searchable::contains(names.read[i], names.bound) {

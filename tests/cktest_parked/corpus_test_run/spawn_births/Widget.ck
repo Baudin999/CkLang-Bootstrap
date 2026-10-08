@@ -14,7 +14,7 @@ actor Widget {
   // The only evidence the birth happened. An empty `spawn` would leave this app
   // asserting exit 0, which a program that never started the child would also
   // satisfy — the line is what makes the gate mean something.
-  fn spawn() -> Unit effect Log {
+  fn spawn() effect Log -> Unit {
     Log::info("widget alive\n");
   }
 }

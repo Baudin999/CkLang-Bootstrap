@@ -18,7 +18,7 @@ fn area(s: Shape) -> Int =
       Shape::Square(a) -> a * a,
    }
 
-test fn area_of_a_square_is_its_side_squared() -> Unit effect Assert {
+test fn area_of_a_square_is_its_side_squared() effect Assert -> Unit {
    Assert::equal(area(Shape::Square(6)), 36, "6 x 6 is 36");
 }
 

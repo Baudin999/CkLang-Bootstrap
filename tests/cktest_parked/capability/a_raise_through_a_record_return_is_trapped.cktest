@@ -23,7 +23,7 @@ data Refused composes Error {
   TooBig
 }
 
-fn make(n: Int) -> Pair effect Panic {
+fn make(n: Int) effect Panic -> Pair {
   match n > 10 {
     true -> Panic::raise(Refused::TooBig, "past ten")
     false -> Pair { a: n, b: n }

@@ -18,7 +18,7 @@ data Refused composes Error {
   TooBig,
 }
 
-fn admit(n: Int) -> Int effect Panic {
+fn admit(n: Int) effect Panic -> Int {
   match n > 0 {
     true  -> Panic::raise(Refused::TooBig, "a positive number is refused")
     false -> n
@@ -48,7 +48,7 @@ fn admit(n: Int) -> Int effect Panic {
 
 mod Main
 
-fn main() -> Int effect Guard {
+fn main() effect Guard -> Int {
   trap(e: Refused) {
     42
   }

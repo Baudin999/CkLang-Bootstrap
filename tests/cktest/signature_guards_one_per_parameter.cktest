@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "signature_guards_one_per_parameter";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 0
+
+# page: /stdlib/Guards.ck
+mod Guards
+
+fn pick<T, U>(t: T, u: U)
+  where T is i8 or i16,
+        U is i32 or i64
+  effect Panic
+  -> T
+
+# expected:
+// A signature reads generics and parameters, then `where` with one guard per
+// type parameter, comma separated, then `effect`, then `->` and the result.
+// The stdlib page parses in that order and prints back to its exact bytes.
+check clean

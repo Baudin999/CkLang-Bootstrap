@@ -19,7 +19,7 @@ fn render(t: Todo::Task) -> String<68> {
 // Seed two tasks, complete one, render the list. Each fallible call is matched;
 // the error arm `return`s the `TaskErr`, which is what puts `or Todo::TaskErr`
 // on this signature.
-fn snapshot() -> List<String, 12> or Todo::TaskErr effect TaskStore {
+fn snapshot() effect TaskStore -> List<String, 12> or Todo::TaskErr {
   match TaskStore::add("buy milk") {
     t: Todo::Task    -> { }
     e: Todo::TaskErr -> { return e; }
@@ -36,7 +36,7 @@ fn snapshot() -> List<String, 12> or Todo::TaskErr effect TaskStore {
 }
 
 actor Main {
-  fn spawn() -> Unit effect Log {
+  fn spawn() effect Log -> Unit {
     match snapshot() {
       lines: List<String, 12> -> { for line in lines { Log::info(line); } }
       e: Todo::TaskErr        -> Log::error("task store failed: " ++ e.hint)

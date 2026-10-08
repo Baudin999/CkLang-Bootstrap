@@ -44,7 +44,7 @@ mod Main
 
 fn wants_eight(xs: List<byte, 8>) -> Int = 0
 
-fn main() -> Int effect Source {
+fn main() effect Source -> Int {
   let xs = Source::take(4::Size);
   wants_eight(xs)
 }

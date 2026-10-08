@@ -10,7 +10,7 @@ effect Panic {
   }
 }
 
-fn boom() -> Nothing effect Panic {
+fn boom() effect Panic -> Nothing {
   Panic::raise(42, "boom")
 }
 
@@ -147,7 +147,7 @@ error[E0702]: argument has type `i64`, parameter declared with type `Error`
   --> /src/main.ck:12:16
    |
 10 |
-11 | fn boom() -> Nothing effect Panic {
+11 | fn boom() effect Panic -> Nothing {
 12 |   Panic::raise(42, "boom")
    |                ^^ E0702
 13 | }

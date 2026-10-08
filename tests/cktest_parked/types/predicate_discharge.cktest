@@ -12,7 +12,7 @@ impl Show<Cat> {
   fn show(c: Cat) -> String { "cat"::String }
 }
 
-fn inner<T>(x: T) -> String where T is Show { "ok"::String }
+fn inner<T>(x: T) where T is Show -> String { "ok"::String }
 
 fn outer<T>(x: T) -> String { inner::<T>(x) }
 
@@ -24,7 +24,7 @@ error[E0710]: to call `inner`, add `T is Show` to the enclosing `where`-clause
    |
 11 | }
 12 |
-13 | fn inner<T>(x: T) -> String where T is Show { "ok"::String }
+13 | fn inner<T>(x: T) where T is Show -> String { "ok"::String }
    |                                        ^^^^ note
 14 |
 15 | fn outer<T>(x: T) -> String { inner::<T>(x) }

@@ -22,7 +22,7 @@ mod Main
 
 // The shared function under test: names the `Log` interface in its effect row,
 // resolved callee-driven. Under `ckc test` `Log::info` routes to the bundled mock.
-fn greet(name: String) -> Unit effect Log {
+fn greet(name: String) effect Log -> Unit {
   Log::info("Hi, " ++ name)
 }
 

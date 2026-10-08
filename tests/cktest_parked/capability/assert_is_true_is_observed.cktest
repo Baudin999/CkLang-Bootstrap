@@ -32,7 +32,7 @@ mod Main
 
 fn main() -> Int { 0 }
 
-test fn is_true_reaches_the_aggregator() -> Unit effect Assert {
+test fn is_true_reaches_the_aggregator() effect Assert -> Unit {
   Assert::is_true(1 == 2, "the boolean assert is observed like check");
 }
 

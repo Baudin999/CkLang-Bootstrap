@@ -9,9 +9,9 @@ mod Main
 
 fn main() -> Int = greet(20)
 
-fn greet(base: Int) -> Int effect Meter = Meter::reading(base)
+fn greet(base: Int) effect Meter -> Int = Meter::reading(base)
 
-fn spawn() -> Int effect Meter = greet(1)
+fn spawn() effect Meter -> Int = greet(1)
 
 # page: /Gauge.ck
 mod Gauge provides Meter
@@ -26,7 +26,7 @@ effect Meter {
 }
 
 # trap
-E0509: 7, 26
+E0509: 7, 19
 
 # expected:
 // A row names exactly the effects its own body uses. `main` calls `greet`,

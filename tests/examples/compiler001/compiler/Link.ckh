@@ -17,4 +17,4 @@ fn note(letters: List<Int>, letter: Int) -> Unit
 
 /// <summary>Refuse a program that reads a letter nothing binds. Raises
 /// `compiler::Mini::Refusal::Unbound`.</summary>
-fn check(names: Names) -> Unit effect Panic
+fn check(names: Names) effect Panic -> Unit

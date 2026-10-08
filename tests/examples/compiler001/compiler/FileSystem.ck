@@ -9,7 +9,7 @@ mod FileSystem provides compiler::Sources
 /// One `linux_dirent64`: 19 header bytes, a name of up to 255, and padding.
 const RECORD: Size = 512;
 
-fn entry(dir: String<64>, from: i64) -> compiler::Sources::Entry effect Panic {
+fn entry(dir: String<64>, from: i64) effect Panic -> compiler::Sources::Entry {
   let fd = Floor::openat(-100, dir, 65536, 0);        // AT_FDCWD, O_RDONLY | O_DIRECTORY
   if fd < 0 {
     Panic::raise(compiler::Sources::SourceRefusal::Unreadable,
@@ -29,7 +29,7 @@ fn entry(dir: String<64>, from: i64) -> compiler::Sources::Entry effect Panic {
   }
 }
 
-fn load(dir: String<64>, name: String<64>, most: Size) -> List<byte, most> effect Panic {
+fn load(dir: String<64>, name: String<64>, most: Size) effect Panic -> List<byte, most> {
   let dfd = Floor::openat(-100, dir, 65536, 0);       // AT_FDCWD, O_RDONLY | O_DIRECTORY
   if dfd < 0 {
     Panic::raise(compiler::Sources::SourceRefusal::Unreadable,
@@ -82,7 +82,7 @@ fn is_mini(rec: List<byte>) -> Bool {
   ((e - 19) > 5) && (((b(rec, e - 5) == 46) && (b(rec, e - 4) == 109)) && ((b(rec, e - 3) == 105) && ((b(rec, e - 2) == 110) && (b(rec, e - 1) == 105))))
 }
 
-fn name_of(rec: List<byte>) -> String<64> effect Panic {
+fn name_of(rec: List<byte>) effect Panic -> String<64> {
   let e = name_end(rec);
   if (e - 19) > 64 {
     Panic::raise(compiler::Sources::SourceRefusal::LongName,

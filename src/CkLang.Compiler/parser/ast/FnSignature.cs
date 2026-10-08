@@ -4,8 +4,8 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
-/// `fn iadd&lt;T&gt;(a: T, b: T) -> T where T is i8 or …`: a function's header, its generics, its effect row and its
-/// `where` clause each when present.
+/// `fn iadd&lt;T&gt;(a: T, b: T) where T is i8 or … effect Panic -> T`: a function's header, in the one order it is
+/// written, its generics, its `where` clause and its effect row each when present.
 /// </summary>
 public sealed class FnSignature(
     SourceText file,
@@ -13,10 +13,10 @@ public sealed class FnSignature(
     Token name,
     ParameterList? generics,
     ParameterList parameters,
-    Token arrow,
-    TypeRef returns,
+    WhereClause? where,
     EffectRow? row,
-    WhereClause? where) : Node(file)
+    Token arrow,
+    TypeRef returns) : Node(file)
 {
     public Token Fn { get; } = fn;
 
@@ -26,13 +26,13 @@ public sealed class FnSignature(
 
     public ParameterList Parameters { get; } = parameters;
 
+    public WhereClause? Where { get; } = where;
+
+    public EffectRow? Row { get; } = row;
+
     public Token Arrow { get; } = arrow;
 
     public TypeRef Returns { get; } = returns;
 
-    public EffectRow? Row { get; } = row;
-
-    public WhereClause? Where { get; } = where;
-
-    public override IEnumerable<object?> Parts() => [Fn, Name, Generics, Parameters, Arrow, Returns, Row, Where];
+    public override IEnumerable<object?> Parts() => [Fn, Name, Generics, Parameters, Where, Row, Arrow, Returns];
 }

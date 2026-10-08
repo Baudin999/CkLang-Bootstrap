@@ -12,9 +12,9 @@ impl Show<Cat> {
   fn show(c: Cat) -> String { "cat"::String }
 }
 
-fn inner<T>(x: T) -> String where T is Show { "ok"::String }
+fn inner<T>(x: T) where T is Show -> String { "ok"::String }
 
-fn outer<T>(x: T) -> String where T is Show { inner::<T>(x) }
+fn outer<T>(x: T) where T is Show -> String { inner::<T>(x) }
 
 # expected: diagnostics
 

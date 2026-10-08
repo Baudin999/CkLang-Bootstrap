@@ -30,7 +30,7 @@ effect Beacon {
 }
 
 // A fn under test that calls the interface op. Its effect row names `Beacon`.
-fn do_ping() -> Unit effect Beacon {
+fn do_ping() effect Beacon -> Unit {
   Beacon::ping()
 }
 

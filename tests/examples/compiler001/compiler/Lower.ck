@@ -13,7 +13,7 @@ mod Lower
 /// The one place the heap grows, so the one function here that names
 /// `effect Heap`. `lower` calls it and names nothing: rows name what a body
 /// does directly.
-fn emit(ops: List<compiler::Mini::Op, ?>, op: compiler::Mini::Op) -> Unit effect Heap {
+fn emit(ops: List<compiler::Mini::Op, ?>, op: compiler::Mini::Op) effect Heap -> Unit {
   ops with mut ops ++ [op];
 }
 
@@ -40,7 +40,7 @@ fn lower(nodes: List<compiler::Mini::Node>, count: Int, ops: List<compiler::Mini
   }
 }
 
-fn bind(names: compiler::Link::Names, letter: Int) -> Unit effect Panic {
+fn bind(names: compiler::Link::Names, letter: Int) effect Panic -> Unit {
   if Searchable::contains(letter, names.bound) {
     Panic::raise(compiler::Mini::Refusal::Twice,
       "a name is bound once in the whole program; this letter already has a `let`, in this file or another");

@@ -59,7 +59,7 @@ actor Counter {
   // (`announce(…)` becomes `CounterOps::announce(c, …)`; `stop()` becomes
   // `Actor::stop(c)` — a helper stopping the actor is exactly as legal as a
   // `receive` body doing it, plan §7).
-  fn announce(line: String) -> Unit effect Log {
+  fn announce(line: String) effect Log -> Unit {
     Log::info(line);
 
     stop();

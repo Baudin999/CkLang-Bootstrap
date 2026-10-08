@@ -32,7 +32,7 @@
 mod Main
 
 actor Main {
-  fn spawn() -> Unit effect Log {
+  fn spawn() effect Log -> Unit {
     Log::info("hello, world")
   }
   test {}

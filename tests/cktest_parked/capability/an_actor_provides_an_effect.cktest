@@ -68,7 +68,7 @@ actor Counter provides Tally {
 
 mod Main
 
-fn main() -> Int effect Tally = Tally::value()
+fn main() effect Tally -> Int = Tally::value()
 
 # capability
 

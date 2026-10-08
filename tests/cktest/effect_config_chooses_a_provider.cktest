@@ -12,7 +12,7 @@ config {
 # page: /Main.ck
 mod Main
 
-fn main() -> Int effect Meter {
+fn main() effect Meter -> Int {
   let n: Int = Meter::reading(20);
   n + 1
 }

@@ -5,4 +5,4 @@ The IR as text. Impl in Ir.ck.
 """
 
 /// <summary>Write `op` as one line to the terminal.</summary>
-fn print(op: compiler::Mini::Op) -> Unit effect console::Terminal
+fn print(op: compiler::Mini::Op) effect console::Terminal -> Unit

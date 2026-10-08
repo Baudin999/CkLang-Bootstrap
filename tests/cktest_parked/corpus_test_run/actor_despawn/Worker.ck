@@ -10,7 +10,7 @@ actor Worker {
 
   let mut index: u8 = 0::u8;
 
-  fn spawn() -> Unit effect Log {
+  fn spawn() effect Log -> Unit {
     Log::info("worker spawned\n");
   }
 
@@ -23,7 +23,7 @@ actor Worker {
     stop();
   }
 
-  fn despawn() -> Unit effect Log {
+  fn despawn() effect Log -> Unit {
     Log::info(("counted to: " ++ Show::show(index::u64)) ++ "\n");
   }
 }

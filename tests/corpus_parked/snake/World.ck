@@ -26,7 +26,7 @@ actor World {
   // exactly `NetCap` (effect-rows.md · direct effects only — not `Log` or
   // `Assert`, which `apply` reaches). `apply`'s `Assert::check` is AMBIENT (never
   // written on a row — assert_meta_model) and `Rules::*` is pure, so neither adds.
-  fn receive<Cmd>(msg: Cmd) -> Unit effect NetCap {
+  fn receive<Cmd>(msg: Cmd) effect NetCap -> Unit {
     match msg {
       Cmd::Tick -> {
         for intent in NetCap::intents() {
@@ -47,7 +47,7 @@ actor World {
 // non-fatal; assert_meta_model) that a detector actor reads off the stream while
 // the tick proceeds and the bad move is dropped. Ambient `Assert`, pure `Rules` —
 // no effect row.
-fn apply(board: Snake::Board, intent: Snake::Intent) -> Snake::Board effect Assert {
+fn apply(board: Snake::Board, intent: Snake::Intent) effect Assert -> Snake::Board {
   match intent {
     Snake::Intent::Join(id) -> match Rules::join(board, id) {
       refused: Snake::GameErr -> {

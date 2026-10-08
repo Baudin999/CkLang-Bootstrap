@@ -36,7 +36,7 @@ effect Bag {
 }
 
 // A fn under test that calls the interface op; its effect row names `Bag`.
-fn do_add() -> Unit effect Bag {
+fn do_add() effect Bag -> Unit {
   Bag::add()
 }
 

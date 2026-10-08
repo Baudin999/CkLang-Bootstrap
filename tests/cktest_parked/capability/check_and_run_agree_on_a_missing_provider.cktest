@@ -43,7 +43,7 @@ effect Beacon {
 
 mod Main
 
-fn main() -> Int effect Beacon {
+fn main() effect Beacon -> Int {
   Beacon::ping();
   41 + 1
 }

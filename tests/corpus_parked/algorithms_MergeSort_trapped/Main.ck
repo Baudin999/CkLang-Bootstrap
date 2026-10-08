@@ -92,7 +92,7 @@ fn rec<9> deal<T>(xs: List<T, 16>) -> (| left: List<T, 16>, right: List<T, 16> |
 // decision, and it is STRICT (`<`): on a tie the LEFT head is emitted first,
 // which is exactly what makes the sort stable. `Ord<_>` is the only thing this
 // function knows about `T`.
-fn rec<33> merge<T>(xs: List<T, 16>, ys: List<T, 16>) -> List<T, 16> where T is Ord<_> =
+fn rec<33> merge<T>(xs: List<T, 16>, ys: List<T, 16>) where T is Ord<_> -> List<T, 16> =
   match xs {
     [] -> ys,
     [x, ..xrest] -> match ys {
@@ -104,7 +104,7 @@ fn rec<33> merge<T>(xs: List<T, 16>, ys: List<T, 16>) -> List<T, 16> where T is 
 
 // Sort. A list of fewer than two elements is already sorted, and that is the
 // whole base case — `[_, _, ..]` says "two or more" without a length probe.
-fn rec<6> sort<T>(xs: List<T, 16>) -> List<T, 16> where T is Ord<_> =
+fn rec<6> sort<T>(xs: List<T, 16>) where T is Ord<_> -> List<T, 16> =
   match xs {
     [_, _, ..] -> {
       let halves = deal::<T>(xs);

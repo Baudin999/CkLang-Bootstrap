@@ -18,7 +18,7 @@ data Refused composes Error {
   TooBig,
 }
 
-fn admit(n: Int) -> Int effect Panic {
+fn admit(n: Int) effect Panic -> Int {
   match n > 0 {
     true  -> Panic::raise(Refused::TooBig, "a positive number is refused")
     false -> n
@@ -56,14 +56,14 @@ data Next composes Error {
 
 // Raises `Next::Ran`, which `main` traps to 42: reaching it means the code
 // after the raising call ran.
-fn next_raises(n: Int) -> Int effect Panic {
+fn next_raises(n: Int) effect Panic -> Int {
   match n > 0 {
     true -> Panic::raise(Next::Ran, "the code after the raising call ran")
     false -> n
   }
 }
 
-fn main() -> Int effect Guard {
+fn main() effect Guard -> Int {
   trap(e: Next) {
     42
   }

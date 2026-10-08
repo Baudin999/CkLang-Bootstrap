@@ -2,7 +2,7 @@
 
 mod Logger
 
-fn save(line: String) -> Unit effect File, Time {
+fn save(line: String) effect File, Time -> Unit {
   File::write("/var/log/app.log", line.bytes())
 }
 
@@ -92,7 +92,7 @@ error[E0728]: no method `bytes` on type `String<64>` — no trait implemented fo
   |
 1 | mod Logger
 2 |
-3 | fn save(line: String) -> Unit effect File, Time {
+3 | fn save(line: String) effect File, Time -> Unit {
   |                                      ^^^^ E0506
   |                                            ^^^^ E0506
 4 |   File::write("/var/log/app.log", line.bytes())

@@ -76,7 +76,7 @@ actor Spread {
   }
 }
 
-fn verify(n: Int, elapsed: Int) -> Int effect Panic {
+fn verify(n: Int, elapsed: Int) effect Panic -> Int {
   match n == 4 {
     true  -> match elapsed > 1000000 {
       true  -> 0

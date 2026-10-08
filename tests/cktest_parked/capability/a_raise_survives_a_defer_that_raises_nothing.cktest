@@ -23,7 +23,7 @@ data Refused composes Error {
 
 fn twice(a: Int) -> Int = a * 2
 
-fn refuse(n: Int) -> Int effect Panic {
+fn refuse(n: Int) effect Panic -> Int {
   match n > 0 {
     true -> Panic::raise(Refused::TooBig, "a positive number is refused")
     false -> n

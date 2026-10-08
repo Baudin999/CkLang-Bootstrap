@@ -60,7 +60,7 @@ actor Sink {
     i
   }
 
-  fn announce(line: String) -> Unit effect Log {
+  fn announce(line: String) effect Log -> Unit {
     Log::info(line);
   }
 }

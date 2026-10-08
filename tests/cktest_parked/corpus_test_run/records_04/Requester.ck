@@ -63,7 +63,7 @@ actor Requester {
   }
 
   // Print the verdict and self-stop (§3a option 1) — the counter pattern.
-  fn announce(line: String) -> Unit effect Log {
+  fn announce(line: String) effect Log -> Unit {
     Log::info(line);
 
     stop();

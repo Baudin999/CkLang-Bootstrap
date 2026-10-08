@@ -25,7 +25,7 @@ data BoomErr composes Error {
   Oops
 }
 
-fn risky(r: Region) -> Int effect Panic {
+fn risky(r: Region) effect Panic -> Int {
   defer {
     Floor::store::<Int>(Floor::address_at(r, 0::u64), 42);
   };
@@ -33,7 +33,7 @@ fn risky(r: Region) -> Int effect Panic {
   Panic::raise(BoomErr::Oops, "risky failed past its defer")
 }
 
-fn run(r: Region) -> Int effect Log {
+fn run(r: Region) effect Log -> Int {
   trap(e: BoomErr) {
     Log::info("trapped error");
     // The cell read is the handler's TAIL, not a discarded statement — the

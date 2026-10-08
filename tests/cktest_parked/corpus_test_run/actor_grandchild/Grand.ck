@@ -7,11 +7,11 @@ record Go2 {}
 
 actor Grand {
 
-  fn spawn() -> Unit effect Log {
+  fn spawn() effect Log -> Unit {
     Log::info("grand spawned\n");
   }
 
-  fn receive<Go2>(m: Go2) -> Unit effect Log {
+  fn receive<Go2>(m: Go2) effect Log -> Unit {
     Log::info("grand dispatched\n");
     stop();
   }

@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn main() -> Int effect Meter {
+fn main() effect Meter -> Int {
   let n: Int = Meter::reading(40);
   n + 1
 }

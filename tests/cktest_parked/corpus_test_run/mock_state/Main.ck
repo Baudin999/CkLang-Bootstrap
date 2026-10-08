@@ -37,7 +37,7 @@ effect Store {
 }
 
 // A fn under test that calls the interface op; its effect row names `Store`.
-fn do_peek() -> Unit effect Store {
+fn do_peek() effect Store -> Unit {
   Store::peek()
 }
 

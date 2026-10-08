@@ -9,7 +9,7 @@ trait Tag<T> {
   fn tag(t: T) -> Int
 }
 
-fn twice<T>(x: T) -> Int where T is Tag
+fn twice<T>(x: T) where T is Tag -> Int
 fn a() -> A
 fn b() -> B
 
@@ -37,7 +37,7 @@ mod Tags
 impl Tag<A> { fn tag(t: A) -> Int = 40 }
 impl Tag<B> { fn tag(t: B) -> Int = 2 }
 
-fn twice<T>(x: T) -> Int where T is Tag = Tag::tag(x)
+fn twice<T>(x: T) where T is Tag -> Int = Tag::tag(x)
 
 fn a() -> A = A(1)
 fn b() -> B = B(1)

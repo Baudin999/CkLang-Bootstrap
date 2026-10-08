@@ -45,7 +45,7 @@ mod Main
 
 fn main() -> Int { 42 }
 
-test fn a_body_with_a_run_time_range() -> Unit effect Assert {
+test fn a_body_with_a_run_time_range() effect Assert -> Unit {
   let n: Int = 3;
   for i in 0..n {
     Assert::check(i < n, "the index stays below the endpoint");

@@ -9,7 +9,7 @@ mod Main
 
 fn boom(z: Int) -> Int = 1 / z
 
-fn main() -> Int effect Guard {
+fn main() effect Guard -> Int {
   Guard::admit(1);
   boom(0)
 }
@@ -32,7 +32,7 @@ data Refused composes Error {
   TooBig,
 }
 
-fn admit(n: Int) -> Int effect Panic {
+fn admit(n: Int) effect Panic -> Int {
   match n > 0 {
     true  -> Panic::raise(Refused::TooBig, "a positive number is refused")
     false -> n

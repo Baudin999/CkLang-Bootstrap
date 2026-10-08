@@ -24,7 +24,7 @@ fn main() -> Int {
   0
 }
 
-test fn a_true_predicate_should_pass() -> Unit effect Assert {
+test fn a_true_predicate_should_pass() effect Assert -> Unit {
   Assert::check(2 == 2, "two is two");
 }
 

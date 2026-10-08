@@ -29,7 +29,7 @@ fn parse(toks: List<compiler::Mini::Token>, into: List<compiler::Mini::Node, tok
 }
 
 /// `let x =`: answers the letter, or refuses.
-fn binding_name(toks: List<compiler::Mini::Token>, at: Int) -> Int effect Panic {
+fn binding_name(toks: List<compiler::Mini::Token>, at: Int) effect Panic -> Int {
   if toks[at + 1].kind != compiler::Mini::Kind::Name {
     Panic::raise(compiler::Mini::Refusal::Expected,
       "`let` names what it binds, and a name is one lowercase letter");
@@ -41,7 +41,7 @@ fn binding_name(toks: List<compiler::Mini::Token>, at: Int) -> Int effect Panic 
   toks[at + 1].value
 }
 
-fn finish(toks: List<compiler::Mini::Token>, at: Int) -> Unit effect Panic {
+fn finish(toks: List<compiler::Mini::Token>, at: Int) effect Panic -> Unit {
   if toks[at].kind != compiler::Mini::Kind::End {
     Panic::raise(compiler::Mini::Refusal::Expected,
       "a Mini file is `let` bindings and nothing else; this token starts none");
@@ -69,7 +69,7 @@ fn product(toks: List<compiler::Mini::Token>, into: List<compiler::Mini::Node>, 
 }
 
 /// `atom := number | name`
-fn atom(toks: List<compiler::Mini::Token>, into: List<compiler::Mini::Node>, c: Cursor) -> Cursor effect Panic {
+fn atom(toks: List<compiler::Mini::Token>, into: List<compiler::Mini::Node>, c: Cursor) effect Panic -> Cursor {
   let t = toks[c.at];
   let next = c with { at: c.at + 1 };
   match t.kind {

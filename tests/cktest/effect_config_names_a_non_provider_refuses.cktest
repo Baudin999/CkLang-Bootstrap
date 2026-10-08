@@ -12,7 +12,7 @@ config {
 # page: /Main.ck
 mod Main
 
-fn main() -> Int effect Meter = Meter::reading(20)
+fn main() effect Meter -> Int = Meter::reading(20)
 
 # page: /Gauge.ck
 mod Gauge provides Meter

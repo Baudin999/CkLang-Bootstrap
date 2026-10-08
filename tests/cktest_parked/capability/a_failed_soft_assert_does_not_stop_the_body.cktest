@@ -28,7 +28,7 @@ fn main() -> Int {
   0
 }
 
-test fn a_body_continues_past_a_failed_assert() -> Unit effect Assert {
+test fn a_body_continues_past_a_failed_assert() effect Assert -> Unit {
   Assert::check(2 == 3, "the failing observation");
   Assert::check(3 == 3, "reached only if the body ran on");
 }

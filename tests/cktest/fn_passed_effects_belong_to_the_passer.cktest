@@ -17,9 +17,9 @@ fn count(keep: Fn(Int) -> Bool, xs: List<Int, 4>) -> Int {
    n
 }
 
-fn isHigh(n: Int) -> Bool effect Meter = n > Meter::reading(1)
+fn isHigh(n: Int) effect Meter -> Bool = n > Meter::reading(1)
 
-fn tally(xs: List<Int, 4>) -> Int effect Meter = count(isHigh, xs)
+fn tally(xs: List<Int, 4>) effect Meter -> Int = count(isHigh, xs)
 
 fn main() -> Int {
    let xs: List<Int, 4> = [1, 5, 3, 7];

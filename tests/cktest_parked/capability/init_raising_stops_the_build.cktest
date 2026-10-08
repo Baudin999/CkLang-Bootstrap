@@ -27,7 +27,7 @@ data Refusal composes Error {
   Nothing,
 }
 
-fn refuse(n: Int) -> Int effect Panic {
+fn refuse(n: Int) effect Panic -> Int {
   match n > 0 {
     true  -> Panic::raise(Refusal::Nothing, "there is nothing to measure")
     false -> n

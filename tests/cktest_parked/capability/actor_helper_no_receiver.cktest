@@ -51,7 +51,7 @@ actor Main {
   }
 
   // Reaches nothing: a plain `fn`.
-  fn shout(line: String) -> Unit effect Log {
+  fn shout(line: String) effect Log -> Unit {
     Log::info(line);
   }
 

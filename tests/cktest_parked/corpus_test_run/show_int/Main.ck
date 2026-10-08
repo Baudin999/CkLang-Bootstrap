@@ -12,7 +12,7 @@
 mod Main
 
 actor Main {
-  fn spawn() -> Unit effect Log {
+  fn spawn() effect Log -> Unit {
     Log::info(Show::show(0::u64));          Log::info("\n"::String);
     Log::info(Show::show(7::u8));           Log::info("\n"::String);
     Log::info(Show::show(255::u8));         Log::info("\n"::String);

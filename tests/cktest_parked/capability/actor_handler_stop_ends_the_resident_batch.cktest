@@ -55,7 +55,7 @@ actor Killer {
   }
 }
 
-fn guard(n: Int) -> Int effect Panic {
+fn guard(n: Int) effect Panic -> Int {
   match n == 2 {
     true  -> 0
     false -> Panic::raise(Broken::Overrun, "a message was dispatched after the handler stopped the actor — the drain walked its count out over a freed region")

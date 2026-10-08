@@ -39,7 +39,7 @@ fn reading(base: Int) -> Int = base + 2
 
 mod Main
 
-fn main() -> Int effect Meter {
+fn main() effect Meter -> Int {
   let n = Meter::reading(40);
   n + 1
 }

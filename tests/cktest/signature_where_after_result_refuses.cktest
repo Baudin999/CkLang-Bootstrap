@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "signature_where_after_result_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn pick<T>(t: T) -> T where T is i8 = t
+
+fn main() -> Int = 0
+
+# expected:
+// A `where` comes before `->`: the old order, the guards after the result, is
+// refused, not also accepted.
+check Main.ck:3:23: error: expected `=`, a block or the next item: a `where` and an effect row come before `->`, found `where`

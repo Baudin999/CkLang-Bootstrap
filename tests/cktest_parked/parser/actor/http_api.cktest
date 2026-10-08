@@ -7,11 +7,11 @@ actor UsersApi {
 
   fn spawn() -> Unit {}
 
-  fn http(path: String, req: Request) -> Response effect Db {
+  fn http(path: String, req: Request) effect Db -> Response {
     get_user(path)
   }
 
-  fn get_user(p: String) -> Response effect Db { lookup(p) }
+  fn get_user(p: String) effect Db -> Response { lookup(p) }
 
   fn despawn() -> Unit {}
   test { fn spawn() {} }
@@ -220,12 +220,12 @@ error[E0506]: effect `Db` is named in an `effect` row but is declared nowhere in
    |
  6 |   fn spawn() -> Unit {}
  7 |
- 8 |   fn http(path: String, req: Request) -> Response effect Db {
+ 8 |   fn http(path: String, req: Request) effect Db -> Response {
    |                                                          ^^ E0506
  9 |     get_user(path)
 10 |   }
 11 |
-12 |   fn get_user(p: String) -> Response effect Db { lookup(p) }
+12 |   fn get_user(p: String) effect Db -> Response { lookup(p) }
    |                                             ^^ E0506
 13 |
 14 |   fn despawn() -> Unit {}

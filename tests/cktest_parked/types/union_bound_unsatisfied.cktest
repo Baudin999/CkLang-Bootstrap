@@ -8,7 +8,7 @@ record Dog { name: String }
 
 record Fish { name: String }
 
-fn pick<T>(x: T) -> T where T is Cat or Dog { x }
+fn pick<T>(x: T) where T is Cat or Dog -> T { x }
 
 fn run(f: Fish) -> Fish { pick::<Fish>(f) }
 
@@ -24,7 +24,7 @@ error[E0750]: unsatisfied bound `T is Cat or Dog`: `Fish` is not one of `Cat or 
    |
  7 | record Fish { name: String }
  8 |
- 9 | fn pick<T>(x: T) -> T where T is Cat or Dog { x }
+ 9 | fn pick<T>(x: T) where T is Cat or Dog -> T { x }
    |                                 ^^^^^^^^^^^ note
 10 |
 11 | fn run(f: Fish) -> Fish { pick::<Fish>(f) }

@@ -38,7 +38,7 @@ fn count(from: List<byte>) -> Int = (from.size)::Int
 
 mod Main
 
-fn main() -> Int effect Sink {
+fn main() effect Sink -> Int {
   let a: List<byte, 8> = [1, 2, 3];
   let b: List<byte, 32> = [];
   Sink::count(a) + Sink::count(b)

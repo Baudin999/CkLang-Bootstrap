@@ -44,7 +44,7 @@ actor Sink {
     report();
   }
 
-  fn report() -> Unit effect Log {
+  fn report() effect Log -> Unit {
     Log::info("handler stopped its actor\n");
 
     stop();

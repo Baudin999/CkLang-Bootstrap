@@ -28,7 +28,7 @@ actor Sink {
   // (`announce()` becomes `SinkOps::announce(c)`; `stop()` becomes
   // `Actor::stop(c)` — a helper stopping the actor is exactly as legal as a
   // `receive` body doing it, plan §7).
-  fn announce() -> Unit effect Log {
+  fn announce() effect Log -> Unit {
     Log::info("ping received\n");
 
     stop();

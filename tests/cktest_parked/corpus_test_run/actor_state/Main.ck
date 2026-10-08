@@ -27,7 +27,7 @@ actor Main {
     total with mut (total + n);
   }
 
-  fn report() -> Unit effect Log {
+  fn report() effect Log -> Unit {
     Log::info(Show::show(total::u64));
 
     stop();

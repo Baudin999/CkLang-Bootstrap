@@ -23,17 +23,17 @@ actor SocketNet provides NetCap {
 
   // `spawn` calls `Socket::listen` directly, so it names `Socket` (effect-rows.md
   // · a row is exactly the DIRECT effects). The same holds for the two operations.
-  fn spawn() -> Unit effect Socket {
+  fn spawn() effect Socket -> Unit {
     Socket::listen(9000)
   }
 
-  fn broadcast(frame: Snake::Frame) -> Unit effect Socket {
+  fn broadcast(frame: Snake::Frame) effect Socket -> Unit {
     for c in clients {
       Socket::send(c, Wire::encode(frame))
     }
   }
 
-  fn intents() -> List<Snake::Intent, 100> effect Socket {
+  fn intents() effect Socket -> List<Snake::Intent, 100> {
     let batch = Socket::poll();
     clients with mut (clients ++ batch.map((p: Socket::Packet) => p.from));
     batch.map((p: Socket::Packet) => Wire::decode(p.bytes))

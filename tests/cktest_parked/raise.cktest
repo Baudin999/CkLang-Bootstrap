@@ -13,7 +13,7 @@ data Refusal composes Error {
 
 fn divides(a: Int, b: Int) -> Bool = ((a / b) * b) == a
 
-fn quotient(a: Int, b: Int) -> Int effect Panic {
+fn quotient(a: Int, b: Int) effect Panic -> Int {
    match divides(a, b) {
       true  -> a / b
       false -> Panic::raise(Refusal::Inexact,

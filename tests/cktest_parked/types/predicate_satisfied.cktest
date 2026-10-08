@@ -12,7 +12,7 @@ impl Show<Cat> {
   fn show(c: Cat) -> String { "cat"::String }
 }
 
-fn show_all<T>(x: T) -> String where T is Show { "ok"::String }
+fn show_all<T>(x: T) where T is Show -> String { "ok"::String }
 
 fn run(c: Cat) -> String { show_all::<Cat>(c) }
 

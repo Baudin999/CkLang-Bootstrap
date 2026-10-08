@@ -45,7 +45,7 @@ actor Main {
   }
 }
 
-test fn failing_test() -> Unit effect Assert {
+test fn failing_test() effect Assert -> Unit {
   Assert::check(2 == 3, "oh my, that's a mistake");
 }
 

@@ -25,7 +25,7 @@ actor Sink {
 // `lower: RaiseCallPosition`, which would have made the whole program stop
 // before the boundary it exists to exercise. V5 checks a call where it stands
 // (ruling R21); the `let` stays.
-fn guard(n: Int) -> Int effect Panic {
+fn guard(n: Int) effect Panic -> Int {
   match n == 5 {
     true  -> n
     false -> Panic::raise(Wrong::Length, "the string payload lost its length crossing the actor boundary")

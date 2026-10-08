@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn main() -> Int effect Quad {
+fn main() effect Quad -> Int {
   let xs: List<byte, 4> = Quad::four();
   (xs[2])::<Int> * 10 + (xs[3])::<Int>
 }

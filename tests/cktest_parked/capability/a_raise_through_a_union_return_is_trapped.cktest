@@ -20,7 +20,7 @@ data Refused composes Error {
   TooBig
 }
 
-fn pick(n: Int) -> Maybe effect Panic {
+fn pick(n: Int) effect Panic -> Maybe {
   match n > 10 {
     true -> Panic::raise(Refused::TooBig, "past ten")
     false -> Maybe::Some(n)

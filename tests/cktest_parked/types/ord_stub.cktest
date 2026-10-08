@@ -2,7 +2,7 @@
 
 mod OrdStub
 
-fn pick<T>(a: T, b: T) -> T where T is Ord { a }
+fn pick<T>(a: T, b: T) where T is Ord -> T { a }
 
 fn run(x: Int) -> Int { pick::<Int>(x, x) }
 
@@ -14,7 +14,7 @@ error[E0712]: trait `Ord` is not yet available
   |
 1 | mod OrdStub
 2 |
-3 | fn pick<T>(a: T, b: T) -> T where T is Ord { a }
+3 | fn pick<T>(a: T, b: T) where T is Ord -> T { a }
   |                                        ^^^ note
 4 |
 5 | fn run(x: Int) -> Int { pick::<Int>(x, x) }

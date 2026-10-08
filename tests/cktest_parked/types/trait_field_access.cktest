@@ -4,7 +4,7 @@ mod TraitFieldAccess
 
 trait Error { hint: String }
 
-fn describe<E>(e: E) -> String where E is Error { e.hint }
+fn describe<E>(e: E) where E is Error -> String { e.hint }
 
 # expected: diagnostics
 

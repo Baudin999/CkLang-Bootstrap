@@ -26,7 +26,7 @@
 
 mod Main
 
-fn main() -> Int effect Console {
+fn main() effect Console -> Int {
   let region  = Alloc::os_acquire(8192::usize);
   let scratch = Alloc::slice(region, 0::usize, 64::usize);
   let ctl     = Alloc::slice(region, 64::usize, 40::usize);

@@ -18,7 +18,7 @@ data Refused composes Error {
   ShortRead,
 }
 
-fn take(bytes: Size) -> List<byte, bytes> effect Panic {
+fn take(bytes: Size) effect Panic -> List<byte, bytes> {
   let out: List<byte, bytes> = [];
   if (bytes)::Int > 0 {
     Panic::raise(Refused::ShortRead, "fewer bytes arrived than the call named");
@@ -55,14 +55,14 @@ data Next composes Error {
 
 // Raises `Next::Ran`, which `main` traps to 42: reaching it means the code
 // after the raising call ran.
-fn next_raises(n: Int) -> Int effect Panic {
+fn next_raises(n: Int) effect Panic -> Int {
   match n > 0 {
     true -> Panic::raise(Next::Ran, "the code after the raising call ran")
     false -> n
   }
 }
 
-fn main() -> Int effect Source {
+fn main() effect Source -> Int {
   trap(e: Next) {
     42
   }

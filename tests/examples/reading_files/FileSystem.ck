@@ -16,7 +16,7 @@ mod FileSystem provides File
 /// One `lseek` to the end answers the byte count. Not a read loop that counts:
 /// that would be a second spelling of the same fact, and the day the two
 /// disagree nobody can say which one measured the file.
-fn size(path: String<64>) -> Int effect Panic {
+fn size(path: String<64>) effect Panic -> Int {
   let fd = Floor::openat(-100, path, 0, 0);          // AT_FDCWD, O_RDONLY
   if fd < 0 {
     Panic::raise(File::FileRefusal::Missing,
@@ -43,7 +43,7 @@ fn verify(path: String<64>, expected: Size) -> Bool {
 /// The floor writes `out` through a `Region`, not through `with mut`: the one
 /// write in this project the mutation surface does not show, and `out.len`
 /// stays 0 after it. No floor leaf answers a filled list yet.
-fn read(path: String<64>, bytes: Size) -> List<byte, bytes> effect Panic {
+fn read(path: String<64>, bytes: Size) effect Panic -> List<byte, bytes> {
   let fd = Floor::openat(-100, path, 0, 0);          // AT_FDCWD, O_RDONLY
   if fd < 0 {
     Panic::raise(File::FileRefusal::Missing,
@@ -61,7 +61,7 @@ fn read(path: String<64>, bytes: Size) -> List<byte, bytes> effect Panic {
 }
 
 /// All of `from`, straight to `path`.
-fn write(path: String<64>, from: List<byte>) -> Unit effect Panic {
+fn write(path: String<64>, from: List<byte>) effect Panic -> Unit {
   let fd = Floor::openat(-100, path, 577, 420);      // O_WRONLY|O_CREAT|O_TRUNC, 0644
   if fd < 0 {
     Panic::raise(File::FileRefusal::Unwritable,

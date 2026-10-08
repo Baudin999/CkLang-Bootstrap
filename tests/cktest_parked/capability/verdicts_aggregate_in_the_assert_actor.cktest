@@ -44,7 +44,7 @@ mod Main
 
 fn main() -> Int { 0 }
 
-fn one_frame_down(a: Int, b: Int) -> Unit effect Assert {
+fn one_frame_down(a: Int, b: Int) effect Assert -> Unit {
   Assert::check(a == b, "observed one frame below the test body");
 }
 
@@ -52,7 +52,7 @@ fn two_frames_down(a: Int, b: Int) -> Unit {
   one_frame_down(a, b);
 }
 
-test fn observes_at_the_body() -> Unit effect Assert {
+test fn observes_at_the_body() effect Assert -> Unit {
   Assert::check(1 == 1, "observed in the test body itself");
 }
 

@@ -24,7 +24,7 @@ actor heap<64MiB> Compiler "every file's IR waits here until the program links, 
 
   fn spawn() -> Unit {}
 
-  fn receive<Next>(m: Next) -> Unit effect compiler::Sources {
+  fn receive<Next>(m: Next) effect compiler::Sources -> Unit {
     let entry = compiler::Sources::entry(compiler::Mini::DIR, m.from);
     match entry {
       compiler::Sources::Entry::Source(name, next) -> {
@@ -39,7 +39,7 @@ actor heap<64MiB> Compiler "every file's IR waits here until the program links, 
     }
   }
 
-  fn receive<Emit>(m: Emit) -> Unit effect console::Terminal {
+  fn receive<Emit>(m: Emit) effect console::Terminal -> Unit {
     if m.at == (sections.len())::Int {
       stop();
     } else {
@@ -56,7 +56,7 @@ actor heap<64MiB> Compiler "every file's IR waits here until the program links, 
   }
 
   /// One file, from bytes to IR. Every plex but the heap's is a local here.
-  fn compile(name: String<64>) -> Unit effect compiler::Sources, Heap {
+  fn compile(name: String<64>) effect compiler::Sources, Heap -> Unit {
     let source = compiler::Sources::load(compiler::Mini::DIR, name, compiler::Mini::MOST_BYTES);
     let tokens: List<compiler::Mini::Token, source.size + 1> = [];        // a token needs a byte; `End` needs none
     let nodes:  List<compiler::Mini::Node, tokens.size - 1>  = [];        // a node needs a token that is not `End`

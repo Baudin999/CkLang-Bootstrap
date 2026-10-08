@@ -6,7 +6,7 @@ record Cat { name: String }
 
 record Dog { name: String }
 
-fn pick<T>(x: T) -> T where T is Cat or Dog { x }
+fn pick<T>(x: T) where T is Cat or Dog -> T { x }
 
 fn run(c: Cat) -> Cat { pick::<Cat>(c) }
 

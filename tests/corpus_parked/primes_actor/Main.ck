@@ -66,35 +66,35 @@ fn strike(flags: Region, scratch: Region, f: Int) -> Unit {
 // The five crash-or-clean guards — each returns 0 when its invariant holds and
 // raises its own variant otherwise (the scheduler_tick `verify` shape: the
 // `raise` op sits in the `false` arm, unifying Nothing with Int).
-fn want_count(count: Int) -> Int effect Panic {
+fn want_count(count: Int) effect Panic -> Int {
   match count == 78498 {
     true  -> 0
     false -> Panic::raise(SieveBroken::Count, "the sieve counted a wrong number of primes under 1,000,000 — pi(10^6) is exactly 78,498; a mis-struck multiple or a mis-walked count loop moved the total")
   }
 }
 
-fn want_top_prime(top: u8) -> Int effect Panic {
+fn want_top_prime(top: u8) effect Panic -> Int {
   match top == 0::u8 {
     true  -> 0
     false -> Panic::raise(SieveBroken::TopStruck, "999,983 (the largest prime under 1,000,000) was struck as composite — striking must start at f*f, so no prime is ever marked; a strike walk started too low")
   }
 }
 
-fn want_comp_struck(comp: u8) -> Int effect Panic {
+fn want_comp_struck(comp: u8) effect Panic -> Int {
   match comp == 1::u8 {
     true  -> 0
     false -> Panic::raise(SieveBroken::CompMissed, "999,981 = 3 * 333,327 (a composite two below the top prime) was left unmarked — f = 3's strike walk must reach the top of the region; the strike loop stopped short")
   }
 }
 
-fn want_two_prime(two: u8) -> Int effect Panic {
+fn want_two_prime(two: u8) effect Panic -> Int {
   match two == 0::u8 {
     true  -> 0
     false -> Panic::raise(SieveBroken::TwoStruck, "2 was struck as composite — the first strike is 4 = 2*2, never 2; a strike walk started at f instead of f*f")
   }
 }
 
-fn want_four_struck(four: u8) -> Int effect Panic {
+fn want_four_struck(four: u8) effect Panic -> Int {
   match four == 1::u8 {
     true  -> 0
     false -> Panic::raise(SieveBroken::FourMissed, "4 was left unmarked — 4 = 2*2 is the very first strike; the factor walk never ran or never struck")

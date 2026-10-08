@@ -29,7 +29,7 @@ data Inner composes Error {
   Noise
 }
 
-fn noisy(n: Int) -> Int effect Panic {
+fn noisy(n: Int) effect Panic -> Int {
   match n > 0 {
     true -> Panic::raise(Inner::Noise, "raised and trapped inside the defer")
     false -> n
@@ -43,7 +43,7 @@ fn tidy() -> Int {
   noisy(1)
 }
 
-fn refuse(n: Int) -> Int effect Panic {
+fn refuse(n: Int) effect Panic -> Int {
   match n > 0 {
     true -> Panic::raise(Outer::First, "the raise the defer must not lose")
     false -> n

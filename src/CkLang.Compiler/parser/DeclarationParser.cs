@@ -49,14 +49,21 @@ public sealed class DeclarationParser
             ? parse()
             : throw _cursor.Unexpected(Expectations.Item);
 
-    /// <summary>`fn name&lt;T&gt;(a: T) -> R where T is …` and its body, when one follows.</summary>
+    /// <summary>`fn name&lt;T&gt;(a: T) where T is … effect Row -> R` and its body, when one follows.</summary>
     private FnDecl ParseFn() =>
         new(File, new FnSignature(File, _cursor.Take(), _cursor.ExpectName(Expectations.FunctionName), ParseGenerics(),
                 _types.ParseParameters(OpenParen, CloseParen, Expectations.BindingName, typed: true, empty: true),
-                _cursor.Expect(Arrow), _types.ParseType(),
+                _cursor.Current.Is(Where) ? new WhereClause(File, _cursor.Take(), _cursor.Separated(ParseGuard)) : null,
                 _cursor.Current.Is(EffectWord) ? new EffectRow(File, _cursor.Take(), _cursor.Separated(ParseRowEntry)) : null,
-                _cursor.Current.Is(Where) ? ParseWhere() : null),
+                _cursor.Expect(Arrow), ParseResult()),
             ParseBody());
+
+    /// <summary>The type after `->`, which ends the signature: a `where` or an effect row after it is refused.</summary>
+    private TypeRef ParseResult()
+    {
+        var result = _types.ParseType();
+        return _cursor.Current.Is(Where) || _cursor.Current.Is(EffectWord) ? throw _cursor.Unexpected(Expectations.AfterResult) : result;
+    }
 
     /// <summary>`= expression` or a block; null when neither follows, as after a Floor leaf or a trait's method.</summary>
     private FnBody? ParseBody()
@@ -161,9 +168,9 @@ public sealed class DeclarationParser
 
     private ComposesClause ParseComposes() => new(File, _cursor.ExpectWord(Composes), _types.ParseTypeList());
 
-    private WhereClause ParseWhere()
+    /// <summary>`T is i8 or i16`, one guard of a `where`, and the comma after it.</summary>
+    private Guard ParseGuard()
     {
-        var keyword = _cursor.Take();
         var name = _cursor.ExpectName(Expectations.TypeName);
         var isWord = _cursor.ExpectWord(Is);
         var types = new List<(Token? Or, TypeRef Type)> { (null, _types.ParseType()) };
@@ -172,7 +179,7 @@ public sealed class DeclarationParser
             types.Add((_cursor.Take(), _types.ParseType()));
         }
 
-        return new WhereClause(File, keyword, name, isWord, types);
+        return new Guard(File, name, isWord, types, _cursor.TakeIf(Comma));
     }
 
     /// <summary>`{ name: value, … }`; the comma after the last attribute is optional.</summary>

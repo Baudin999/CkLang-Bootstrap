@@ -42,7 +42,7 @@ effect Bag {
 // The SHARED user fn both tests call. Its effect row names `Bag`, which has no
 // production provider, so `Bag::push` routes to the bundled mock under
 // `ckc test` (E2). Emitted once for the whole object (P2.6).
-fn store(n: Int) -> Unit effect Bag {
+fn store(n: Int) effect Bag -> Unit {
   Bag::push(n);
 }
 

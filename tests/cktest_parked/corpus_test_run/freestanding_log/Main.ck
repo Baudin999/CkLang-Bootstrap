@@ -21,6 +21,6 @@
 
 mod Main
 
-fn main() -> Unit effect Log {
+fn main() effect Log -> Unit {
   Log::info("Hello, world")
 }

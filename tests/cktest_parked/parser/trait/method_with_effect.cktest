@@ -3,7 +3,7 @@
 mod Sink
 
 trait Sink<T> {
-  fn write(t: T) -> Unit effect File
+  fn write(t: T) effect File -> Unit
 }
 
 # trap
@@ -69,6 +69,6 @@ error[E0506]: effect `File` is named in an `effect` row but is declared nowhere 
   |
 2 |
 3 | trait Sink<T> {
-4 |   fn write(t: T) -> Unit effect File
+4 |   fn write(t: T) effect File -> Unit
   |                                 ^^^^ E0506
 5 | }

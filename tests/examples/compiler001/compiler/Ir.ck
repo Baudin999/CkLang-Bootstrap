@@ -4,7 +4,7 @@ mod Ir
 
 fn letter(slot: Int) -> String = Show::show((slot + 97)::Char)
 
-fn print(op: compiler::Mini::Op) -> Unit effect console::Terminal {
+fn print(op: compiler::Mini::Op) effect console::Terminal -> Unit {
   match op {
     compiler::Mini::Op::Push(n)  -> { console::Terminal::write("  push "::String);  console::Terminal::write(Show::show(n)); },
     compiler::Mini::Op::Load(s)  -> { console::Terminal::write("  load "::String);  console::Terminal::write(letter(s)); },

@@ -19,14 +19,14 @@ data Which composes Error {
   Second
 }
 
-fn first(n: Int) -> Int effect Panic {
+fn first(n: Int) effect Panic -> Int {
   match n > 0 {
     true -> Panic::raise(Which::First, "the left operand raises")
     false -> n
   }
 }
 
-fn second(n: Int) -> Int effect Panic {
+fn second(n: Int) effect Panic -> Int {
   match n > 0 {
     true -> Panic::raise(Which::Second, "the right operand raises")
     false -> n

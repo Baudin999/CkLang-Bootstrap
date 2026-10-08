@@ -50,7 +50,7 @@ actor Sink {
     let n = helper(2);
   }
 
-  fn helper(v: Int) -> Int effect Panic {
+  fn helper(v: Int) effect Panic -> Int {
     Panic::raise(Broken::Reached, "the pure handler was dispatched — it reached this helper with no actor-scope access of any kind")
   }
 }

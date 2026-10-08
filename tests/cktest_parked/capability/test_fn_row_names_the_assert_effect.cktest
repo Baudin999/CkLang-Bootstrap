@@ -39,11 +39,11 @@
 
 mod Main
 
-test fn passes() -> Unit effect Assert {
+test fn passes() effect Assert -> Unit {
   Assert::check(2 == 2, "two is two");
 }
 
-test fn fails() -> Unit effect Assert {
+test fn fails() effect Assert -> Unit {
   Assert::check(2 == 3, "two is not three");
 }
 

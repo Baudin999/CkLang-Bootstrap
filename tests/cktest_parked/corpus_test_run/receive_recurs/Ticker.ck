@@ -96,7 +96,7 @@ actor Ticker {
   // The fourth arrival is the last: verify the count, report it, and stop.
   // Stopping releases the region and disarms this actor's row, which is what
   // ends the program — program exit is the last active row going away.
-  fn settle(n: Int) -> Unit effect Log {
+  fn settle(n: Int) effect Log -> Unit {
     let v = verify(n);
     Log::info(("arrivals: " ++ Show::show(n::u64)) ++ "\n");
     stop();
@@ -106,7 +106,7 @@ actor Ticker {
 // The count proof: raises unless exactly four arrivals were counted when the
 // gate fired. In statement/`let` position — a may-raise call is never an
 // operand (LC10).
-fn verify(n: Int) -> Int effect Panic {
+fn verify(n: Int) effect Panic -> Int {
   match n == 4 {
     true  -> 0
     false -> Panic::raise(Broken::WrongCount, "the gate fired without exactly four counted arrivals — an arrival was lost or double-counted between the self-send, the mailbox and the dispatch")
@@ -115,6 +115,6 @@ fn verify(n: Int) -> Int effect Panic {
 
 // The poison slot's arm: no `Stray` is ever sent, so reaching it is a routing
 // failure, not a message.
-fn strayed() -> Int effect Panic {
+fn strayed() effect Panic -> Int {
   Panic::raise(Broken::Strayed, "the Stray slot dispatched, but this app never sends a Stray — the drive routed a message into the wrong mailbox")
 }

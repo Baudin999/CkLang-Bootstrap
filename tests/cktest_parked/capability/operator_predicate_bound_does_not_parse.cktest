@@ -39,7 +39,7 @@ impl Add<Meters, Meters, Meters> {
   fn add(a: Meters, b: Meters) -> Meters = Meters(a.value + b.value)
 }
 
-fn sum2<A, B, R>(a: A, b: B) -> R where Add<A, B, R> = a + b
+fn sum2<A, B, R>(a: A, b: B) where Add<A, B, R> -> R = a + b
 
 fn main() -> Int {
   let a: Meters = Meters(40);

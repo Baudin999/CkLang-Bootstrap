@@ -53,7 +53,7 @@ fn bump(n: Int) -> Unit { hits with mut (hits + n) }
 
 mod Main
 
-fn main() -> Int effect Tally {
+fn main() effect Tally -> Int {
   Tally::bump(3);
   0
 }

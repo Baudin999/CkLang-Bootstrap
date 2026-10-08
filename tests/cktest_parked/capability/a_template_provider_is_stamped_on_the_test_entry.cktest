@@ -41,7 +41,7 @@ mod Main
 
 fn main() -> Int { 0 }
 
-test fn a_template_provider_from_a_test() -> Unit effect Assert, Source {
+test fn a_template_provider_from_a_test() effect Assert, Source -> Unit {
   let xs = Source::take(4::Size);
   Assert::check((xs.size)::Int == 4, "the stamp carries the call's bound");
 }

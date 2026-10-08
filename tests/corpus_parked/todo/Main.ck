@@ -34,7 +34,7 @@ actor Main {
 
   // The ack arm binds the `Unit` member of the reply union by type, the same
   // way the error arms bind theirs — `()` is not a pattern the parser reaches.
-  fn receive<Unit or Todo::TaskErr>(r: Unit or Todo::TaskErr) -> Unit effect Log {
+  fn receive<Unit or Todo::TaskErr>(r: Unit or Todo::TaskErr) effect Log -> Unit {
     match r {
       u: Unit                     -> { }
       Todo::TaskErr::NotFound(id) -> Log::error("no task with id " ++ Show::show(id))
@@ -42,7 +42,7 @@ actor Main {
     }
   }
 
-  fn receive<List<Todo::Task, 12>>(tasks: List<Todo::Task, 12>) -> Unit effect Log {
+  fn receive<List<Todo::Task, 12>>(tasks: List<Todo::Task, 12>) effect Log -> Unit {
     for t in tasks { Log::info(render(t)); }
     stop()
   }

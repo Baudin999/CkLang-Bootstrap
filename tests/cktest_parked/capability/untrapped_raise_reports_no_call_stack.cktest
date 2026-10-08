@@ -54,7 +54,7 @@ data Sunk composes Error {
    Bottom,
 }
 
-fn deep(n: Int) -> Int effect Panic {
+fn deep(n: Int) effect Panic -> Int {
   match n < 1 {
     true  -> Panic::raise(Sunk::Bottom, "bottom of the chain")
     false -> n

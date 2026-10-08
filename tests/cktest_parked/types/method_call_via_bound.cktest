@@ -6,7 +6,7 @@ trait Show<T> {
   fn show(t: T) -> String
 }
 
-fn describe<T>(x: T) -> String where T is Show {
+fn describe<T>(x: T) where T is Show -> String {
   x.show()
 }
 

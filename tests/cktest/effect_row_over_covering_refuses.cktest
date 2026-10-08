@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn main() -> Int effect Meter = 20
+fn main() effect Meter -> Int = 20
 
 # page: /Gauge.ck
 mod Gauge provides Meter
@@ -22,4 +22,4 @@ effect Meter {
 }
 
 # trap
-E0509: 3, 25
+E0509: 3, 18

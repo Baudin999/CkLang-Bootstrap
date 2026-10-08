@@ -59,7 +59,7 @@ fn run_of(src: List<byte>, from: Int, live: Int, class: Fn(Int) -> Bool) -> Int 
 
 /// The digits, read once. The check comes before the multiply, so an `Int`
 /// that would overflow is refused and never wraps.
-fn number(src: List<byte>, from: Int, end: Int) -> Int effect Panic {
+fn number(src: List<byte>, from: Int, end: Int) effect Panic -> Int {
   let mut value: Int = 0;
   let mut i: Int = from;
   while<src.size> i < end {
@@ -75,7 +75,7 @@ fn number(src: List<byte>, from: Int, end: Int) -> Int effect Panic {
 }
 
 /// A run of letters: `let`, or a one-letter name.
-fn word(src: List<byte>, from: Int, end: Int) -> compiler::Mini::Token effect Panic {
+fn word(src: List<byte>, from: Int, end: Int) effect Panic -> compiler::Mini::Token {
   if (end - from) == 1 {
     compiler::Mini::Token { kind: compiler::Mini::Kind::Name, value: at(src, from) - 97 }
   } else if is_let(src, from, end) {
@@ -90,7 +90,7 @@ fn is_let(src: List<byte>, from: Int, end: Int) -> Bool =
   ((end - from) == 3) && ((at(src, from) == 108) && ((at(src, from + 1) == 101) && (at(src, from + 2) == 116)))
 
 /// The one-byte lexemes, in one place.
-fn glyph(b: Int) -> compiler::Mini::Kind effect Panic =
+fn glyph(b: Int) effect Panic -> compiler::Mini::Kind =
   match b {
     61 -> compiler::Mini::Kind::Equals,
     43 -> compiler::Mini::Kind::Plus,

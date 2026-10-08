@@ -18,7 +18,7 @@
 
 mod Main
 
-fn main() -> Unit effect Log {
+fn main() effect Log -> Unit {
   let msg = "bound and printed\n";
   Log::info(msg);
 }

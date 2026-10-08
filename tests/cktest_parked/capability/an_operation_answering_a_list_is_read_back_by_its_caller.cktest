@@ -42,7 +42,7 @@ fn four() -> List<byte, 4> {
 
 mod Main
 
-fn main() -> Int effect Quad {
+fn main() effect Quad -> Int {
   let xs = Quad::four();
   (xs[2])::Int * 10 + (xs[3])::Int
 }

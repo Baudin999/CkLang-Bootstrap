@@ -19,7 +19,7 @@ data Refusal composes Error {
 }
 
 /// Named by `main` in project.ck.
-fn start() -> Int effect File, Panic {
+fn start() effect File, Panic -> Int {
   let path = "myfile.md"::String<64>;
 
   let fresh: Bool = File::verify(path, Project::measured.myfile);

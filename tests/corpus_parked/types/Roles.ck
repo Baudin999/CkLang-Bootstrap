@@ -131,6 +131,6 @@ fn label(r: Roles) -> Name {
 // Functions that should only accept admins are typed accordingly. No
 // runtime "if (role == Admin)" — the type system refuses the call when
 // `u: User` is passed.
-fn audit_admin_access(a: Admin) -> Unit effect Log {
+fn audit_admin_access(a: Admin) effect Log -> Unit {
   Log::info("admin audited: " ++ a.tag)
 }

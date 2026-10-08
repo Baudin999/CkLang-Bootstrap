@@ -98,10 +98,10 @@ record Tape<T, size: Size> composes Collection<T, size> {
 // no matter how it was constructed. That's not a special method on
 // Collection — it falls out of the parameter-as-field rule (temp.md ·
 // "Named lowercase parameters").
-fn capacity<T>(c: T) -> Size where T is Sized<_, _> {
+fn capacity<T>(c: T) where T is Sized<_, _> -> Size {
   c.size
 }
 
-fn used<T>(c: T) -> usize where T is Collection<_, _> {
+fn used<T>(c: T) where T is Collection<_, _> -> usize {
   c.len()
 }

@@ -47,7 +47,7 @@ actor Sink {
     announce();
   }
 
-  fn announce() -> Unit effect Log {
+  fn announce() effect Log -> Unit {
     Log::info("self-send delivered\n");
 
     stop();

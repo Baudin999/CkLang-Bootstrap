@@ -35,7 +35,7 @@ mod Main
 // provider — it depends on the `Log` interface, which resolves callee-driven
 // (docs/effects.md · "Resolving an effect to a provider"). `Log::info` is an
 // effect operation, called in `::` form. Body is verbatim from docs/effects.md.
-fn greet(name: String) -> Unit effect Log {
+fn greet(name: String) effect Log -> Unit {
   Log::info("Hi, " ++ name)
 }
 

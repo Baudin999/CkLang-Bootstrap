@@ -118,7 +118,7 @@ mod Main
 actor Main {
   let mut seen: Int = 0;
 
-  fn spawn() -> Unit effect Tally {
+  fn spawn() effect Tally -> Unit {
     let a = Tally::bump(3);
     let b = Tally::bump(4);
     let d = Tally::probe(7);

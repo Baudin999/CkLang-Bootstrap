@@ -18,7 +18,7 @@ trait Located { line: Int }
 
 trait Error composes Located { hint: String }
 
-fn line_of<E>(e: E) -> Int where E is Error { e.line }
+fn line_of<E>(e: E) where E is Error -> Int { e.line }
 
 # page: /src/TransitiveCollision.ck
 

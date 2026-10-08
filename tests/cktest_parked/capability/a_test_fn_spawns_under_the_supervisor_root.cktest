@@ -57,7 +57,7 @@ mod Main
 
 fn main() -> Int { 0 }
 
-test fn a_transient_child_registers_nothing() -> Unit effect Assert {
+test fn a_transient_child_registers_nothing() effect Assert -> Unit {
   let sup: ActorRef<Supervisor::Supervisor> = Actor::start::<Supervisor::Supervisor>();
   let w: ActorRef<Widget::Widget> = Spawn::spawn::<Widget::Widget>(sup);
   Assert::check(Supervisor::live(sup.id) == 0, "a transient child registers nothing");

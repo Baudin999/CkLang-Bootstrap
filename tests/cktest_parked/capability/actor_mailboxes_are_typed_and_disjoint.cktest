@@ -52,7 +52,7 @@ actor Sink {
     report(String((| line.value.position, line.value.len |)));
   }
 
-  fn report(line: String) -> Unit effect Log {
+  fn report(line: String) effect Log -> Unit {
     Log::info(line);
 
     stop();

@@ -16,6 +16,6 @@
 
 mod Main
 
-fn main() -> Unit effect Log {
+fn main() effect Log -> Unit {
   Log::info("config selected StdoutLog")
 }

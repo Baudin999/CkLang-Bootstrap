@@ -39,7 +39,7 @@ mod Main
 
 fn wants_int(n: Int) -> Int = n
 
-fn main() -> Int effect Gate {
+fn main() effect Gate -> Int {
   let ok = Gate::open(7);
   wants_int(ok)
 }

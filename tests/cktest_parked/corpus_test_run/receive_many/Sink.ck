@@ -69,7 +69,7 @@ actor Sink {
   // Helper — touches `stop`, so it takes the receiver under §2a
   // (`announce(…)` becomes `SinkOps::announce(c, …)`; `stop()` becomes
   // `Actor::stop(c)`, plan_actor_state.md §7).
-  fn announce(line: String) -> Unit effect Log {
+  fn announce(line: String) effect Log -> Unit {
     Log::info(line);
 
     stop();

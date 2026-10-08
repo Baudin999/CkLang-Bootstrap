@@ -44,7 +44,7 @@ actor Console provides console::Terminal {
     flush();
   }
 
-  fn read_line(into: List<byte>) -> Int effect Panic {
+  fn read_line(into: List<byte>) effect Panic -> Int {
     let mut n: Int = 0;
     let mut more: Bool = true;
     while<into.size + 1> more {

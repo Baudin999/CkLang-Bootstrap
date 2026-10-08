@@ -44,7 +44,7 @@ mod Main
 
 fn main() -> Int { 0 }
 
-test fn a_test_fn_can_start_an_actor() -> Unit effect Assert {
+test fn a_test_fn_can_start_an_actor() effect Assert -> Unit {
   let w: ActorRef<Widget::Widget> = Actor::start::<Widget::Widget>();
   Assert::check(w.id != 0::usize, "the root doorway hands back a real id");
 }

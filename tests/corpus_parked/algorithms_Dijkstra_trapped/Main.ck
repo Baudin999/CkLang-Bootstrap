@@ -133,7 +133,7 @@ fn rec<9> cheapest(s: Search, pending: List<Int, 8>, best: Option<Int>) -> Optio
 // The distance to a node that HAS been settled. The `None` arm cannot happen —
 // settling a node is what puts it in the map — so it raises rather than
 // inventing a sentinel. `Nothing` coerces to `Int`, so the match still types.
-fn settled_cost(s: Search, v: Int) -> Int effect Panic =
+fn settled_cost(s: Search, v: Int) effect Panic -> Int =
   match s.dist.get(v) {
     Option::Some(d) -> d,
     Option::None -> Panic::raise(Unreachable {},
