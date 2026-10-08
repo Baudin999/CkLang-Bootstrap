@@ -829,3 +829,8 @@ date	from	rel	to
 2026-10-08	project:binding	grew-from	name-table
 2026-10-08	project:binding	closes	item-sort-in-ast
 2026-10-08	project:cka-syntactic-name-shape	found-by	binding
+2026-10-08	project:compiler-the-design-deserves	refines	cklang-compiler
+2026-10-08	project:cka-violations-are-ours	serves	compiler-the-design-deserves
+2026-10-08	project:binding-review	reviews	commit:1f8f2c0f
+2026-10-08	project:binding-review	questions	binding
+2026-10-08	project:binding-serves-lowering	closes	binding-review
