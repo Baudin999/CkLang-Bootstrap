@@ -31,7 +31,7 @@ public sealed class CallFold(CheckedProgram program, CallExpression at) : KnownV
     /// </summary>
     public override Int128? VisitCall(CallExpression call)
     {
-        if (program.Variants.Has(call) || program.Applied.Has(call) || program.Calls.Receiver(call) is not null)
+        if (program.Variants.Has(call) || program.Calls.Deferred(call) is not null)
         {
             return null;
         }

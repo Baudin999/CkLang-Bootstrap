@@ -9,7 +9,7 @@ namespace CkLang.Compiler.Checker;
 /// every lambda is written in, the variant every expression that builds one
 /// builds and every match pattern that names one names, the member every arm of a type match tests, the call graph, what it knows of each value,
 /// every string literal's bytes, the iteration bound of every `while` and every `for` clause, the elements of every
-/// append, the parameter of type `Fn` every call to one applies, `Int`, the stdlib's type an integer literal takes and a
+/// append, `Int`, the stdlib's type an integer literal takes and a
 /// machine word holds, and `Bool`, the type a condition takes. The checker fills its
 /// tables as it reads.
 /// </summary>
@@ -29,7 +29,6 @@ public sealed record CheckedProgram(
     NodeTable<StringExpression, byte[]> Strings,
     NodeTable<Node, Int128> Bounds,
     NodeTable<WithMutStatement, ListExpression> Appends,
-    NodeTable<CallExpression, Parameter> Applied,
     IntegerType Int,
     CkType Bool)
 {

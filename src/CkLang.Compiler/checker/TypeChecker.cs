@@ -106,7 +106,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var reached = new NodeTable<BinaryExpression, ResolvedOperator>();
         var names = new NodeTable<NameExpression, Node>();
         var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new(), new(), new(), new CallGraph(names),
-            new KnownValues(reached, new(), names), new(), new(), new(), new(), integer, truth);
+            new KnownValues(reached, new(), names), new(), new(), new(), integer, truth);
         FunctionDeclarations.Signatures(files.SelectMany(file => file.Kinds.Fns)
             .Concat(files.SelectMany(file => file.Kinds.Effects).SelectMany(effect => effect.Operations))
             .Concat(files.SelectMany(file => file.Kinds.Impls).SelectMany(impl => impl.Methods)), program, resolver, roster);
@@ -448,7 +448,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             Coerce(argument, applied.ResolveParameter(parameter.Type!));
         }
 
-        _program.Calls.Dispatch(call, given, _scopes.Caller!, _scopes.Live);
+        _program.Calls.Defer(call, new Deferral(_scopes.Caller!, Given: given), _scopes.Live);
         return _program.Types.Note(call, applied.ResolveStored(method.Signature.Returns));
     }
 
@@ -850,8 +850,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             Coerce(argument.Value, type);
         }
 
-        _program.Applied.Note(call, parameter);
-        _program.Calls.Apply(call, parameter, _scopes.Caller!, _scopes.Live);
+        _program.Calls.Defer(call, new Deferral(_scopes.Caller!, parameter), _scopes.Live);
         return _program.Types.Note(call, fn.Result);
     }
 

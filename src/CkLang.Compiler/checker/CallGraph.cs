@@ -8,8 +8,9 @@ namespace CkLang.Compiler.Checker;
 /// function it reaches. A function passed by its name to a parameter of type `Fn`, as in `count(isEven, xs)`, makes
 /// each call to that parameter, `keep(n)`, a site of its own that calls it; the call is one site per function it
 /// reaches. A method a guard gives a type parameter, `t.area()`, is a site of each impl method it reaches, one per
-/// concrete type the specialisations of its function pin the receiver to. A function has one static region, so a call cycle would overwrite the region of a call still running:
-/// every cycle, direct or mutual, is refused, at the call that closes it. <paramref name="names"/> holds the
+/// concrete type the specialisations of its function pin the receiver to. Both are a <see cref="Deferral"/>, whose sites
+/// <see cref="Reach"/> adds after every body was read. A function has one static region, so a call cycle would
+/// overwrite the region of a call still running: every cycle, direct or mutual, is refused, at the call that closes it. <paramref name="names"/> holds the
 /// declaration every name refers to.
 /// </summary>
 public sealed class CallGraph(NodeTable<NameExpression, Node> names)
@@ -20,11 +21,9 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
     private readonly Dictionary<FnDecl, List<CallSite>> _from = [];
     private readonly Dictionary<FnDecl, List<CallSite>> _to = [];
     private readonly NodeTable<CallExpression, CallSite> _byCall = new();
-    private readonly List<(FnDecl Caller, CallExpression Call, Parameter Applied)> _applications = [];
-    private readonly Dictionary<(CallExpression Call, FnDecl Callee), CallSite> _byApplication = [];
-    private readonly List<(FnDecl Caller, CallExpression Call, ResolvedCall Given)> _dispatches = [];
-    private readonly NodeTable<CallExpression, ResolvedCall> _given = new();
-    private readonly Dictionary<(CallExpression Call, CkType Receives), CallSite> _byReceiver = [];
+    private readonly List<(CallExpression Call, Deferral Deferral)> _deferrals = [];
+    private readonly NodeTable<CallExpression, Deferral> _deferred = new();
+    private readonly Dictionary<(CallExpression Call, object Key), CallSite> _resolved = [];
 
     /// <summary>Every call, in the order the checker read it, an argument's call before its own.</summary>
     public IReadOnlyList<CallSite> Sites => _sites;
@@ -35,17 +34,32 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
 
     public CallSite Site(CallExpression call) => _byCall.Of(call);
 
-    /// <summary>The site of `keep(n)`, a call to a parameter of type `Fn`, that calls <paramref name="callee"/>, passed to it.</summary>
-    public CallSite Site(CallExpression call, FnDecl callee) => _byApplication[(call, callee)];
+    /// <summary>
+    /// The site of <paramref name="call"/>, a deferred call, at <paramref name="key"/>: the function passed to the
+    /// parameter of type `Fn` it applies, or the concrete type of the receiver of the method a guard gives.
+    /// </summary>
+    public CallSite Site(CallExpression call, object key)
+    {
+        if (_resolved.TryGetValue((call, key), out var site))
+        {
+            return site;
+        }
 
-    /// <summary>The site of `t.area()`, a method a guard gives, in the specialisation whose receiver is <paramref name="receives"/>.</summary>
-    public CallSite Site(CallExpression call, CkType receives) => _byReceiver[(call, receives)];
+        var deferral = _deferred.Of(call);
+        throw new InvalidOperationException(
+            $"`{deferral.Caller.Name.Text}` reaches the call `{call.File.Slice(call.Span)}` at `{(deferral.Applied is null ? key : ((FnDecl)key).Name.Text)}`, "
+            + "which Reach resolved no site for: Pinnings listed fewer specialisations than lowering walks");
+    }
 
-    /// <summary>The receiver of <paramref name="call"/> when it calls a method a guard gives, which each specialisation resolves; else null.</summary>
-    public Expression? Receiver(CallExpression call) => _given.Has(call) ? _given.Of(call).Arguments[0] : null;
+    /// <summary>The deferred call <paramref name="call"/> is, whose callee only <see cref="Reach"/> knows, or null.</summary>
+    public Deferral? Deferred(CallExpression call) => _deferred.Has(call) ? _deferred.Of(call) : null;
 
-    /// <summary>The value of each parameter of the callee of <paramref name="call"/>, in order, whichever impl a specialisation reaches.</summary>
-    public IReadOnlyList<Expression> Arguments(CallExpression call) => _given.Has(call) ? _given.Of(call).Arguments : Site(call).Arguments;
+    /// <summary>The value of each parameter of the callee of <paramref name="call"/>, in order, whichever callee a deferred call reaches.</summary>
+    public IReadOnlyList<Expression> Arguments(CallExpression call) =>
+        Deferred(call) is not { } deferral ? Site(call).Arguments : deferral.Given?.Arguments ?? Values(call);
+
+    /// <summary>The value of each argument <paramref name="call"/> writes, in order.</summary>
+    private static IReadOnlyList<Expression> Values(CallExpression call) => [.. call.Arguments.Select(argument => argument.Value)];
 
     /// <summary>
     /// The call <paramref name="call"/> in the body of <paramref name="caller"/>, null in a constant, which refuses it.
@@ -63,21 +77,12 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
         }
     }
 
-    /// <summary>`t.area()` in <paramref name="caller"/>, the method <paramref name="given"/> a guard gives, which <see cref="Reach"/> resolves.</summary>
-    public void Dispatch(CallExpression call, ResolvedCall given, FnDecl caller, bool live)
+    /// <summary>The deferred call <paramref name="call"/>, which <see cref="Reach"/> resolves.</summary>
+    public void Defer(CallExpression call, Deferral deferral, bool live)
     {
         if (live)
         {
-            _dispatches.Add((caller, call, _given.Note(call, given)));
-        }
-    }
-
-    /// <summary>`keep(n)`, a call to <paramref name="applied"/>, a parameter of type `Fn` of <paramref name="caller"/>.</summary>
-    public void Apply(CallExpression call, Parameter applied, FnDecl caller, bool live)
-    {
-        if (live)
-        {
-            _applications.Add((caller, call, applied));
+            _deferrals.Add((call, _deferred.Note(call, deferral)));
         }
     }
 
@@ -96,27 +101,37 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
     public void Reach(TraitCalls traits, NodeTable<Expression, CkType> types)
     {
         var taken = Taken();
-        foreach (var (caller, call, applied) in _applications)
-        {
-            foreach (var callee in taken.GetValueOrDefault(applied, []))
-            {
-                IReadOnlyList<Expression> arguments = [.. call.Arguments.Select(argument => argument.Value)];
-                Add(_byApplication[(call, callee)] = new CallSite(caller, call, callee, null, arguments, applied));
-            }
-        }
-
         var pinnings = new Dictionary<FnDecl, List<IReadOnlyList<CkType>>>(ReferenceEqualityComparer.Instance);
-        foreach (var (caller, call, given) in _dispatches)
+        foreach (var (call, (caller, applied, given)) in _deferrals)
         {
+            if (applied is not null)
+            {
+                foreach (var callee in taken.GetValueOrDefault(applied, []))
+                {
+                    Resolve(call, callee, () => new CallSite(caller, call, callee, null, Values(call), applied));
+                }
+
+                continue;
+            }
+
             foreach (var pinned in Pinnings(caller, pinnings))
             {
-                var receives = Substitution.Of(types.Of(given.Arguments[0]), caller, pinned);
-                if (!_byReceiver.ContainsKey((call, receives)))
+                var receives = Substitution.Of(types.Of(given!.Arguments[0]), caller, pinned);
+                Resolve(call, receives, () =>
                 {
                     var resolved = traits.Specialised(given, receives);
-                    Add(_byReceiver[(call, receives)] = new CallSite(caller, call, resolved.Function, resolved.Through, resolved.Arguments));
-                }
+                    return new CallSite(caller, call, resolved.Function, resolved.Through, resolved.Arguments);
+                });
             }
+        }
+    }
+
+    /// <summary>Adds the site <paramref name="site"/> builds for <paramref name="call"/> at <paramref name="key"/>, once.</summary>
+    private void Resolve(CallExpression call, object key, Func<CallSite> site)
+    {
+        if (!_resolved.ContainsKey((call, key)))
+        {
+            Add(_resolved[(call, key)] = site());
         }
     }
 

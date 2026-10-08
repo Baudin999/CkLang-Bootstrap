@@ -685,9 +685,9 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// impl at the concrete type its receiver has in the specialisation open now.
     /// </summary>
     private LoweredValue Call(CallExpression call, LoweredValue? destination) =>
-        _program.Applied.Has(call) ? Apply(call, destination)
-        : _program.Calls.Receiver(call) is { } receiver ? Call(_program.Calls.Site(call, TypeOf(receiver)), destination)
-        : Call(_program.Calls.Site(call), destination);
+        _program.Calls.Deferred(call) is not { } deferred ? Call(_program.Calls.Site(call), destination)
+        : deferred.Applied is { } applied ? Apply(call, applied, destination)
+        : Call(_program.Calls.Site(call, TypeOf(deferred.Given!.Arguments[0])), destination);
 
     /// <summary>
     /// A call whose record or list result has a <paramref name="destination"/> writes there. An inlined or wrapped call
@@ -740,15 +740,15 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     }
 
     /// <summary>
-    /// `keep(n)`: a call to the function bound to keep, at the site flow decided for that function, or else the body
-    /// of the lambda bound to keep, which lowers here.
+    /// `keep(n)`, which applies <paramref name="applied"/>: a call to the function bound to keep, at the site flow
+    /// decided for that function, or else the body of the lambda bound to keep, which lowers here.
     /// </summary>
-    private LoweredValue Apply(CallExpression call, LoweredValue? destination)
+    private LoweredValue Apply(CallExpression call, Parameter applied, LoweredValue? destination)
     {
         var passed = Passed(call.Callee);
         return passed is PassedFunction named
             ? Call(_program.Calls.Site(call, named.Function), destination)
-            : Apply(call, (Closure)passed, destination);
+            : Apply(call, applied, (Closure)passed, destination);
     }
 
     /// <summary>
@@ -757,9 +757,9 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// as in `main_n`. Every other name the body reads means what it means where the lambda was written, whose function
     /// is still open.
     /// </summary>
-    private LoweredValue Apply(CallExpression call, Closure closure, LoweredValue? destination)
+    private LoweredValue Apply(CallExpression call, Parameter applied, Closure closure, LoweredValue? destination)
     {
-        var fn = (FnType)StoredOf(_program.Applied.Of(call));
+        var fn = (FnType)StoredOf(applied);
         var arguments = call.Arguments.Zip(fn.Parameters, (argument, type) => Converted(argument.Value, type)).ToList();
         BindAndWrite(closure.Lambda.Parameters, arguments);
         return Answer(closure.Lambda.Body.Statements, closure.Lambda.Body.Tail!, fn.Result, destination);
