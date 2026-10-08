@@ -834,3 +834,8 @@ date	from	rel	to
 2026-10-08	project:binding-review	reviews	commit:1f8f2c0f
 2026-10-08	project:binding-review	questions	binding
 2026-10-08	project:binding-serves-lowering	closes	binding-review
+2026-10-08	project:binding-review-applied	built	commit:2b2a4628
+2026-10-08	project:binding-review-applied	built	commit:6c7db79e
+2026-10-08	project:binding-review-applied	closes	binding-review
+2026-10-08	project:scopes-required	built	commit:2b2a4628
+2026-10-08	project:binding-let	built	commit:6c7db79e
