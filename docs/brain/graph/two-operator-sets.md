@@ -11,4 +11,3 @@ Two sets of operators: symbols like ! == && on values, words is and or not on ty
 ## Edges
 - refines -> not-is-logical
 - part-of -> generics-is
-- supersedes -> bang-is-value-not
