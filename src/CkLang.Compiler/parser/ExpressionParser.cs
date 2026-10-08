@@ -57,6 +57,12 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             left = new BinaryExpression(File, left, op, right);
         }
 
+        if (cursor.Current.Is(Is))
+        {
+            throw new DiagnosticException(File, cursor.Current.Span, "`is` as an expression, as in `t is i32`, is the next vertical",
+                "Test a value's type with `match`, as in `match t { | i32 => … | _ => … }`.");
+        }
+
         return left;
     }
 

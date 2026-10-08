@@ -179,6 +179,12 @@ public sealed class DeclarationParser
             types.Add((_cursor.Take(), _types.ParseType()));
         }
 
+        if (_cursor.Current.Is(And))
+        {
+            throw new DiagnosticException(File, _cursor.Current.Span, "`and` in a guard, which gives both, is the next vertical",
+                "Join the types a type parameter may take with `or`, as in `where T is i32 or i64`.");
+        }
+
         return new Guard(File, name, isWord, types, _cursor.TakeIf(Comma));
     }
 

@@ -34,6 +34,9 @@ public static class Syntax
     public const string Where = "where";
     public const string Is = "is";
     public const string Or = "or";
+
+    /// <summary>`and` in a guard, which gives both; no keyword yet, and the parser refuses it as the next vertical.</summary>
+    public const string And = "and";
     public const string If = "if";
     public const string Else = "else";
 
