@@ -1,0 +1,45 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_guard_or_arm_passes_t_on_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Area<T>  { fn area(shape: T) -> Int }
+trait Sides<T> { fn sides(shape: T) -> Int }
+
+record Rect { width: Int, height: Int }
+record Circle { r: Int }
+record Line { n: Int }
+
+impl Area<Rect>   { fn area(r: Rect) -> Int = r.width * r.height }
+impl Sides<Rect>  { fn sides(r: Rect) -> Int = 4 }
+impl Area<Circle> { fn area(c: Circle) -> Int = (3 * c.r) * c.r }
+impl Sides<Line>  { fn sides(l: Line) -> Int = 1 }
+
+fn total<U>(u: U)
+  where U is Area
+  -> Int = u.area()
+
+fn describe<T>(t: T)
+  where T is Area or Sides
+  -> Int {
+  match t {
+    | Area => total(t)
+    | Sides => t.sides()
+  }
+}
+
+fn main() -> Int = (describe(Rect { width: 3, height: 4 }) + describe(Circle { r: 2 })) + describe(Line { n: 9 })
+
+# expected:
+// In `| Area =>` T has Area, so `t` passes on to a fn guarded by Area alone.
+// Line takes the `| Sides` arm, so no specialisation reaches `total` at Line,
+// which has no impl of Area.
+check clean
+flow total 17:12 u.area -> Area<Rect>::area
+flow total 17:12 u.area -> Area<Circle>::area
+flow describe 24:16 t.sides -> Sides<Line>::sides
+runs: 25

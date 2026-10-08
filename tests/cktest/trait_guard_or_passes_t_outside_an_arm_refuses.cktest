@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_guard_or_passes_t_outside_an_arm_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Area<T>  { fn area(shape: T) -> Int }
+trait Sides<T> { fn sides(shape: T) -> Int }
+
+record Rect { width: Int, height: Int }
+record Circle { r: Int }
+record Line { n: Int }
+
+impl Area<Rect>   { fn area(r: Rect) -> Int = r.width * r.height }
+impl Sides<Rect>  { fn sides(r: Rect) -> Int = 4 }
+impl Area<Circle> { fn area(c: Circle) -> Int = (3 * c.r) * c.r }
+impl Sides<Line>  { fn sides(l: Line) -> Int = 1 }
+
+fn total<U>(u: U)
+  where U is Area
+  -> Int = u.area()
+
+fn describe<T>(t: T)
+  where T is Area or Sides
+  -> Int = total(t)
+
+fn main() -> Int = describe(Rect { width: 3, height: 4 })
+
+# expected:
+// Outside an arm, a T that is Area or Sides may have Sides alone, so it does
+// not pass on to a fn guarded by Area.
+check Main.ck:21:18: error[E0702]
+check this argument pins `U` to T, but `total` takes `U` as Area

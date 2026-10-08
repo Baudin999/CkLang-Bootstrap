@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_guard_or_if_is_passes_t_on_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Area<T>  { fn area(shape: T) -> Int }
+trait Sides<T> { fn sides(shape: T) -> Int }
+
+record Rect { width: Int, height: Int }
+record Circle { r: Int }
+record Line { n: Int }
+
+impl Area<Rect>   { fn area(r: Rect) -> Int = r.width * r.height }
+impl Sides<Rect>  { fn sides(r: Rect) -> Int = 4 }
+impl Area<Circle> { fn area(c: Circle) -> Int = (3 * c.r) * c.r }
+impl Sides<Line>  { fn sides(l: Line) -> Int = 1 }
+
+fn total<U>(u: U)
+  where U is Area
+  -> Int = u.area()
+
+fn area_or_zero<T>(t: T)
+  where T is Area or Sides
+  -> Int {
+  if t is Area { total(t) } else { 0 }
+}
+
+fn main() -> Int = (area_or_zero(Rect { width: 3, height: 4 }) + area_or_zero(Circle { r: 2 })) + area_or_zero(Line { n: 9 })
+
+# expected:
+// The then of `if t is Area` is the arm `| Area =>`: T has Area there, and
+// only the specialisations that take it reach `total`.
+check clean
+flow total 17:12 u.area -> Area<Rect>::area
+flow total 17:12 u.area -> Area<Circle>::area
+runs: 24

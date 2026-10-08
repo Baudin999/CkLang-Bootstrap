@@ -20,14 +20,14 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGua
     /// The refusal of a call that pins this type parameter through <paramref name="argument"/> to
     /// <paramref name="pinned"/>, or null when its guard admits it: a member of a union, or a type parameter whose guard
     /// holds only members of it; a type <paramref name="roster"/> holds an impl of each of its traits at, of at least one
-    /// for a union of traits, or a type parameter whose guard gives them. An unguarded type parameter admits every
-    /// type.
+    /// for a union of traits, or a type parameter that has them where the call is read, which <paramref name="given"/>
+    /// answers. An unguarded type parameter admits every type.
     /// </summary>
-    public DiagnosticException? Refuses(Expression argument, CkType pinned, TraitRoster roster)
+    public DiagnosticException? Refuses(Expression argument, CkType pinned, TraitRoster roster, Func<TypeParameter, IReadOnlyList<TraitDecl>> given)
     {
-        var given = pinned as TypeParameter;
-        List<TraitDecl> lacking = Guard.IsUnion || given is not null ? [] : [.. Guard.Traits.Where(trait => roster.Impl(trait.Name.Text, pinned) is null)];
-        var admits = given is not null ? Guard.Holds(given.Guard)
+        var passed = pinned as TypeParameter;
+        List<TraitDecl> lacking = Guard.IsUnion || passed is not null ? [] : [.. Guard.Traits.Where(trait => roster.Impl(trait.Name.Text, pinned) is null)];
+        var admits = passed is not null ? Guard.Holds(passed.Guard, given(passed))
             : Guard.IsUnion ? Guard.Members.Contains(pinned)
             : Guard.IsChoice ? lacking.Count < Guard.Traits.Count
             : lacking.Count == 0;
@@ -45,6 +45,7 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGua
                 ? $"this argument pins `{this}` to {pinned}, but `{owner}` takes `{this}` as {Guard.Written}"
                 : $"this argument pins `{this}` to {pinned}, which has no impl {named}, and `{owner}` takes `{this}` as {Guard.Written}",
             Guard.IsUnion ? $"Pass a value of {Guard.Written}."
+            : passed is { Guard.IsChoice: true } ? $"Pass it where an arm or a test proves {Guard.Written}, as in `match {argument.File.Slice(argument.Span)} {{ | {(Guard.IsChoice ? Guard.Traits[0].Name.Text : Guard.Written)} => {owner}({argument.File.Slice(argument.Span)}) … }}`."
             : lacking.Count == 0 ? $"Guard `{pinned}` with {Guard.Written} too, as `{owner}` does."
             : $"Write {written}, or pass a value of a type that has one.", code: ErrorCodes.Mismatch);
     }

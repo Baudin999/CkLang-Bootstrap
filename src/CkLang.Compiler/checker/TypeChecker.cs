@@ -77,7 +77,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         _records = new RecordLiterals(state, resolver);
         _loops = new ForLoops(state);
         _paths = new Paths(modules, effects);
-        _traits = new TraitCalls(roster, parameter => _scopes.Narrowing.Given(parameter, program.Proving, program.Types));
+        _traits = new TraitCalls(roster, Given);
     }
 
     /// <summary>
@@ -856,11 +856,14 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// <summary>A call pins <paramref name="parameter"/> through <paramref name="argument"/> to a type its guard admits.</summary>
     private void RequireAdmitted(Expression argument, TypeParameter parameter, CkType pinned)
     {
-        if (parameter.Refuses(argument, pinned, _roster) is { } refusal)
+        if (parameter.Refuses(argument, pinned, _roster, Given) is { } refusal)
         {
             throw refusal;
         }
     }
+
+    /// <summary>The traits <paramref name="parameter"/> has where the checker reads now.</summary>
+    private IReadOnlyList<TraitDecl> Given(TypeParameter parameter) => _scopes.Narrowing.Given(parameter, _program.Proving, _program.Types);
 
     private static void RequireArity(CallExpression call, string callee, int declared, int found)
     {

@@ -42,13 +42,12 @@ public sealed record TypeGuard
     public IReadOnlyList<TraitDecl> Given(IEnumerable<TraitDecl> proved) => IsChoice ? [.. Traits.Intersect(proved)] : Traits;
 
     /// <summary>
-    /// Whether every type <paramref name="narrower"/> admits, this guard admits too: each of its members a member of
-    /// this union; each trait of this guard one it gives; or, for a union of traits, at least one trait it gives, or
-    /// each trait of a narrower union.
+    /// Whether every type <paramref name="narrower"/> admits, this guard admits too, where a type parameter of it has
+    /// <paramref name="given"/>: each of its members a member of this union; each trait of this guard one given; or,
+    /// for a union of traits, each trait of a narrower union, or at least one trait given.
     /// </summary>
-    public bool Holds(TypeGuard narrower) =>
+    public bool Holds(TypeGuard narrower, IReadOnlyList<TraitDecl> given) =>
         IsUnion ? narrower.IsUnion && narrower.Members.All(Members.Contains)
-        : !IsChoice ? Traits.All((narrower.IsChoice ? [] : narrower.Traits).Contains)
-        : narrower.IsChoice ? narrower.Traits.All(Traits.Contains)
-        : narrower.Traits.Any(Traits.Contains);
+        : !IsChoice ? Traits.All(given.Contains)
+        : (narrower.IsChoice && narrower.Traits.All(Traits.Contains)) || given.Any(Traits.Contains);
 }
