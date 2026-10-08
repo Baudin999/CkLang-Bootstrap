@@ -883,3 +883,4 @@ date	from	rel	to
 2026-10-08	project:trait-parameter-sugar-later	part-of	generics-is
 2026-10-08	project:trait-type-parameters-only	part-of	generics-is
 2026-10-08	project:trait-type-parameters-only	refines	guards-without-vtable
+2026-10-08	project:effect-before-arrow	refines	signature-reads-like-a-story
