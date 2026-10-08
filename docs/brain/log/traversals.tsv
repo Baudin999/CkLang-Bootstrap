@@ -35,6 +35,7 @@ project:apply-restates-bound	questions	name-table	1	2026-10-07
 project:apply-restates-bound	refines	visitors-review-small-dups	1	2026-10-07
 project:apps-not-gated	part-of	three-test-kinds	1	2026-10-06
 project:arch-rules-in-compiler	part-of	ai-from-day-one	1	2026-10-06
+project:arm-narrows-t	refines	type-arm-narrows-the-name	1	2026-10-08
 project:arms-are-lambdas	built	commit:3d2da475	1.9923279462629435	2026-10-08
 project:arms-are-lambdas	part-of	match-arm-knows-union	1.9923279462629435	2026-10-08
 project:arms-are-lambdas	refines	lambda-syntax	1.9923279462629435	2026-10-08
@@ -363,15 +364,15 @@ project:generic-instance-keyed-on-printed-name	questions	alias-vs-newtype	1.9923
 project:generic-instance-keyed-on-printed-name	questions	string-is-list	1.9923279462629435	2026-10-08
 project:generic-is-bare	part-of	generics-is	1	2026-10-08
 project:generic-path-syntax	closes	generic-path-in-expression	1	2026-10-06
-project:generics-is	refines	traits-split	3	2026-10-08
+project:generics-is	refines	traits-split	4	2026-10-08
 project:glyph-map-twice	concerns	stdlib-single-reader	1	2026-10-06
 project:goal-old-stdlib-compiles	part-of	finish-line	1	2026-10-06
 project:grammar-in-cklang	part-of	cklang-compiler	1	2026-10-06
 project:guard-bare-generic-use	refines	generic-is-bare	1	2026-10-08
 project:guard-bare-generic-use	refines	guard-gives-the-trait	1	2026-10-08
-project:guard-gives-the-trait	part-of	generics-is	1	2026-10-08
-project:guard-logic	part-of	generics-is	3	2026-10-08
-project:guards-without-vtable	part-of	generics-is	3	2026-10-08
+project:guard-gives-the-trait	part-of	generics-is	2	2026-10-08
+project:guard-logic	part-of	generics-is	4	2026-10-08
+project:guards-without-vtable	part-of	generics-is	4	2026-10-08
 project:heap-is-the-exception	example	file:tests/examples/compiler001/compiler/Compiler.ck	1	2026-10-06
 project:heap-is-the-exception	part-of	plex-memory	1	2026-10-06
 project:heap-is-the-exception	refines	no-heap	1	2026-10-06
@@ -384,7 +385,7 @@ project:if-dead-branch-call-site	built	commit:18ad6143	1	2026-10-06
 project:if-dead-branch-call-site	concerns	if-else-delivered	1	2026-10-06
 project:if-else-delivered	built	commit:4b3398a0	1	2026-10-06
 project:if-else-delivered	part-of	order-control-data	1	2026-10-06
-project:if-is-narrows	part-of	generics-is	1	2026-10-08
+project:if-is-narrows	part-of	generics-is	2	2026-10-08
 project:if-is-narrows	refines	no-unreachable-arm	2	2026-10-08
 project:if-leaf-substitutes	built	commit:4b3398a0	1	2026-10-06
 project:if-otherwise-node-dispatch	built	commit:dae85dfc	1	2026-10-06
@@ -483,7 +484,7 @@ project:match-arm-knows-union	part-of	unions-over-records	1	2026-10-07
 project:match-exhaustive	part-of	match-arm-knows-union	1	2026-10-07
 project:match-proven-complete	part-of	formal-proofs	1.9923279462629435	2026-10-08
 project:match-proven-complete	part-of	match-arm-knows-union	1.9923279462629435	2026-10-08
-project:match-tests-type	part-of	generics-is	2	2026-10-08
+project:match-tests-type	part-of	generics-is	3	2026-10-08
 project:match-tests-type	refines	match-arm-knows-union	2	2026-10-08
 project:match-value-and-statement	built	commit:3d2da475	1	2026-10-07
 project:match-value-and-statement	part-of	match-arm-knows-union	1	2026-10-07
@@ -539,7 +540,7 @@ project:node-roundtrip	part-of	cklang-compiler	1	2026-10-06
 project:node-table	built	commit:1b3ab198	1	2026-10-06
 project:node-table	closes	dup-name-resolution	1	2026-10-06
 project:non-tail-recursion-open	questions	recursion-refused	1	2026-10-07
-project:not-is-logical	part-of	generics-is	1	2026-10-08
+project:not-is-logical	part-of	generics-is	2	2026-10-08
 project:number-match-completeness-later	refines	match-proven-complete	1	2026-10-07
 project:one-claim-per-test	refines	conclusive-tests	1	2026-10-07
 project:one-contract-match	built	commit:dbe33467	1	2026-10-06
@@ -778,8 +779,10 @@ project:traits-split	refines	next-traits	2.984714752934431	2026-10-08
 project:trap-before-code	refines	match-tests-type	1	2026-10-08
 project:tricks-become-trivial	because	single-flow-of-data	1	2026-10-06
 project:true-literal-absorbs-true-expression	questions	unfiltered-is-known-true-built	1	2026-10-07
+project:two-operator-sets	part-of	generics-is	1	2026-10-08
 project:two-operator-sets	refines	not-is-logical	1	2026-10-08
 project:two-phases	part-of	four-pillars	1	2026-10-06
+project:type-arm-narrows-the-name	refines	match-tests-type	1	2026-10-08
 project:type-close-splits-shift	built	commit:94527e32	1	2026-10-07
 project:type-facts-and-visitors	built	commit:a94f93f0	1	2026-10-07
 project:type-facts-and-visitors	closes	checker-scattered-concepts	2	2026-10-07
