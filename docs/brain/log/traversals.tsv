@@ -839,3 +839,7 @@ date	from	rel	to
 2026-10-08	project:binding-review-applied	closes	binding-review
 2026-10-08	project:scopes-required	built	commit:2b2a4628
 2026-10-08	project:binding-let	built	commit:6c7db79e
+2026-10-08	project:paren-one-unwrap	built	commit:512f642c
+2026-10-08	project:call-path-property	built	commit:0b0d913b
+2026-10-08	project:cka-floorcall-syntactic	refines	cka-syntactic-name-shape
+2026-10-08	project:cka-field-two-questions	refines	cka-syntactic-name-shape
