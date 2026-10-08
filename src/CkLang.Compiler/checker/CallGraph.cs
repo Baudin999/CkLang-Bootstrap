@@ -90,9 +90,10 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
     /// Adds a site for each function a call to a parameter of type `Fn` reaches, after every body was read: each one
     /// passed to the parameter by its name, or passed on through a parameter of type `Fn` of the caller, as `any`
     /// passes `keep` on to `count`. Then a site for each impl method a method a guard gives reaches, which
-    /// <paramref name="traits"/> resolves at each concrete receiver.
+    /// <paramref name="traits"/> resolves at each concrete receiver, the type <paramref name="types"/> holds for the
+    /// receiver in each specialisation of its caller.
     /// </summary>
-    public void Reach(TraitCalls traits)
+    public void Reach(TraitCalls traits, NodeTable<Expression, CkType> types)
     {
         var taken = Taken();
         foreach (var (caller, call, applied) in _applications)
@@ -107,9 +108,9 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
         var pinnings = new Dictionary<FnDecl, List<IReadOnlyList<CkType>>>(ReferenceEqualityComparer.Instance);
         foreach (var (caller, call, given) in _dispatches)
         {
-            foreach (var types in Pinnings(caller, pinnings))
+            foreach (var pinned in Pinnings(caller, pinnings))
             {
-                var receives = Substitution.Of(given.Dispatch!.Receives, caller, types);
+                var receives = Substitution.Of(types.Of(given.Arguments[0]), caller, pinned);
                 if (!_byReceiver.ContainsKey((call, receives)))
                 {
                     var resolved = traits.Specialised(given, receives);

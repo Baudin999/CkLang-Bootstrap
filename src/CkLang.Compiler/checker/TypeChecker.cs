@@ -118,7 +118,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             checker.CheckFile(file);
         }
 
-        program.Calls.Reach(checker._traits);
+        program.Calls.Reach(checker._traits, program.Types);
         program.Calls.RequireAcyclic();
         return program;
     }
@@ -423,9 +423,9 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         }
 
         var callee = Callee(call);
-        if (callee.Dispatch is { } dispatch)
+        if (callee.Given is { } trait)
         {
-            return Dispatched(call, callee, dispatch);
+            return Dispatched(call, callee, trait);
         }
 
         var types = FitArguments(call, callee);
@@ -437,12 +437,12 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// `t.area()`, a method the guard of the receiver's type parameter gives: checked once, against the trait's method
     /// with the trait's type parameter naming the receiver's type. Each specialisation reaches its impl's method later.
     /// </summary>
-    private CkType Dispatched(CallExpression call, ResolvedCall given, Dispatch dispatch)
+    private CkType Dispatched(CallExpression call, ResolvedCall given, TraitDecl trait)
     {
         var method = given.Function;
         var parameters = method.Signature.Parameters.Parameters;
         RequireArity(call, method.Name.Text, parameters.Count, given.Arguments.Count);
-        var applied = _resolver.Applying(dispatch.Trait, dispatch.Receives);
+        var applied = _resolver.Applying(trait, _program.Types.Of(given.Arguments[0]));
         foreach (var (argument, parameter) in given.Arguments.Zip(parameters).Skip(given.Typed))
         {
             Coerce(argument, applied.ResolveParameter(parameter.Type!));

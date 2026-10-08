@@ -37,7 +37,7 @@ public sealed class TraitCalls(TraitRoster roster)
         var method = impl.Methods.FirstOrDefault(candidate => candidate.Name.Text == member.Name.Text)
             ?? throw new DiagnosticException(member.File, member.Name.Span,
                 $"the trait `{owner.Name.Text}` declares no method `{member.Name.Text}`", "Call a method the trait declares.");
-        return new ResolvedCall(Checked(impl, method, member.File, member.Name), null, arguments, 0);
+        return new ResolvedCall(Checked(impl, method, member.File, member.Name.Span), null, arguments, 0);
     }
 
     /// <summary>`Trait::method(x, a)`: the method an impl of the trait gives <paramref name="receives"/>, the type of `x`.</summary>
@@ -61,11 +61,12 @@ public sealed class TraitCalls(TraitRoster roster)
     /// </summary>
     public ResolvedCall Specialised(ResolvedCall given, CkType receives)
     {
-        var (trait, name) = (given.Dispatch!.Trait.Name.Text, given.Dispatch.Method);
+        var trait = given.Given!.Name.Text;
         var impl = roster.Impl(trait, receives) ?? throw new InvalidOperationException(
             $"`{trait}<{receives}>` has no impl, though the call that pinned the receiver was admitted only at a type with one");
-        var method = impl.Methods.First(candidate => candidate.Name.Text == name.Text);
-        return Answered(impl, method, given.Arguments[0], name, given.Arguments);
+        var method = impl.Methods.First(candidate => candidate.Name.Text == given.Function.Name.Text);
+        var receiver = given.Arguments[0];
+        return Answered(impl, method, receiver, receiver.Span, given.Arguments);
     }
 
     /// <summary>
@@ -77,19 +78,19 @@ public sealed class TraitCalls(TraitRoster roster)
     {
         if (Given(trait, name, receiver, receives) is var (given, declared))
         {
-            return new ResolvedCall(declared, null, arguments, 1) { Dispatch = new Dispatch(given, name, receives) };
+            return new ResolvedCall(declared, null, arguments, 1) { Given = given };
         }
 
         var (impl, method) = roster.Method(trait, name.Text, [receives], receiver.File, name)
             ?? throw TypeParameter.Lacks(receiver, receives, $"no method `{name.Text}`")
                 ?? new DiagnosticException(receiver.File, name.Span, $"{receives} has no method `{name.Text}`",
                     $"Call a method an impl gives {receives}, or read a field without `()`.");
-        return Answered(impl, method, receiver, name, arguments);
+        return Answered(impl, method, receiver, name.Span, arguments);
     }
 
     /// <summary>The call of <paramref name="method"/> of <paramref name="impl"/>, which answers it, with the receiver first.</summary>
-    private ResolvedCall Answered(ImplDecl impl, FnDecl method, Expression receiver, Token name, IReadOnlyList<Expression> arguments) =>
-        new(Checked(impl, method, receiver.File, name), new Provided(null, impl.File.Slice(impl.Trait.Span)), arguments, 1);
+    private ResolvedCall Answered(ImplDecl impl, FnDecl method, Expression receiver, TextSpan at, IReadOnlyList<Expression> arguments) =>
+        new(Checked(impl, method, receiver.File, at), new Provided(null, impl.File.Slice(impl.Trait.Span)), arguments, 1);
 
     /// <summary>The one trait method the guard of <paramref name="receives"/> gives as <paramref name="name"/>, or null.</summary>
     private static (TraitDecl Trait, FnDecl Method)? Given(string? trait, Token name, Expression receiver, CkType receives)
@@ -107,8 +108,8 @@ public sealed class TraitCalls(TraitRoster roster)
     }
 
     /// <summary>A stdlib impl's body is one Floor leaf, which its operator reaches; a call reaches a program's impls only.</summary>
-    private FnDecl Checked(ImplDecl impl, FnDecl method, SourceText file, Token at) =>
-        roster.InProgram(impl) ? method : throw new DiagnosticException(file, at.Span,
+    private FnDecl Checked(ImplDecl impl, FnDecl method, SourceText file, TextSpan at) =>
+        roster.InProgram(impl) ? method : throw new DiagnosticException(file, at,
             $"`{impl.File.Slice(impl.Trait.Span)}::{method.Name.Text}` is the stdlib's, which an operator reaches, not a call",
             "Write the operator, as in `a + b`.");
 }
