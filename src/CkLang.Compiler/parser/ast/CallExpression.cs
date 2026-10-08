@@ -19,9 +19,6 @@ public sealed class CallExpression(
 
     public Token Close { get; } = close;
 
-    /// <summary>The path the callee is written as, `Util::double` in `Util::double(4)`, or null for any other callee.</summary>
-    public PathExpression? Path => Callee as PathExpression;
-
     public override IEnumerable<object?> Parts() => [Callee, Open, .. Arguments, Close];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitCall(this);

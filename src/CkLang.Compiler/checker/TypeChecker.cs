@@ -396,9 +396,9 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
                 "`::<T>` is always a coercion, and a path's type arguments follow the name they belong to.");
         }
 
-        if (_records.Builds(call))
+        if (_records.Builds(call) is { } variant)
         {
-            return Built(call, _records.Check(call, Inferred(call)));
+            return Built(call, _records.Check(call, variant, Inferred(call)));
         }
 
         if (_scopes.Bound(call.Callee) is { Name: { } name, Parameter: { } parameter }
@@ -681,11 +681,12 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     private ResolvedCall Callee(CallExpression call)
     {
         IReadOnlyList<Expression> arguments = [.. call.Arguments.Select(argument => argument.Value)];
-        if (call.Path is { } trait && _traits.Reaches(trait))
+        var path = call.Callee as PathExpression;
+        if (path is not null && _traits.Reaches(path))
         {
-            return TraitCalls.Receiver(trait, call, arguments) is { } receiver
-                ? _traits.Resolve(trait, receiver, receiver.Accept(this), arguments)
-                : _traits.Resolve(trait, arguments);
+            return TraitCalls.Receiver(path, call, arguments) is { } receiver
+                ? _traits.Resolve(path, receiver, receiver.Accept(this), arguments)
+                : _traits.Resolve(path, arguments);
         }
 
         if (call.Callee is FieldExpression method)
@@ -693,7 +694,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             return _traits.Resolve(method, method.Target.Accept(this), arguments);
         }
 
-        if (call.Path is { } path && path.Segments.All(segment => segment.Arguments is null))
+        if (path is not null && path.Segments.All(segment => segment.Arguments is null))
         {
             return _paths.Resolve(path, arguments);
         }
