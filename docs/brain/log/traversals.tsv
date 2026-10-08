@@ -385,7 +385,7 @@ project:if-dead-branch-call-site	concerns	if-else-delivered	1	2026-10-06
 project:if-else-delivered	built	commit:4b3398a0	1	2026-10-06
 project:if-else-delivered	part-of	order-control-data	1	2026-10-06
 project:if-is-narrows	part-of	generics-is	1	2026-10-08
-project:if-is-narrows	refines	no-unreachable-arm	1	2026-10-08
+project:if-is-narrows	refines	no-unreachable-arm	2	2026-10-08
 project:if-leaf-substitutes	built	commit:4b3398a0	1	2026-10-06
 project:if-otherwise-node-dispatch	built	commit:dae85dfc	1	2026-10-06
 project:if-otherwise-node-dispatch	concerns	if-else-delivered	1	2026-10-06
@@ -778,6 +778,7 @@ project:traits-split	refines	next-traits	2.984714752934431	2026-10-08
 project:trap-before-code	refines	match-tests-type	1	2026-10-08
 project:tricks-become-trivial	because	single-flow-of-data	1	2026-10-06
 project:true-literal-absorbs-true-expression	questions	unfiltered-is-known-true-built	1	2026-10-07
+project:two-operator-sets	refines	not-is-logical	1	2026-10-08
 project:two-phases	part-of	four-pillars	1	2026-10-06
 project:type-close-splits-shift	built	commit:94527e32	1	2026-10-07
 project:type-facts-and-visitors	built	commit:a94f93f0	1	2026-10-07
