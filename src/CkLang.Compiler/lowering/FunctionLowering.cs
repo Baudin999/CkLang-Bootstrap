@@ -718,7 +718,8 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// Every loop has one shape: <paramref name="goesOn"/> tests the counter at the head, a <paramref name="bound"/>
     /// guards the iteration past it, <paramref name="enter"/> starts an iteration before the counter counts it, and
     /// <paramref name="body"/> runs it. The raise of an exceeded bound comes after the body, so the guard falls through
-    /// into the body.
+    /// into the body. Only the loop writes its counter, so when the last test before the body found the counter below a
+    /// word, the counter plus one fits a word, and its sum is not checked.
     /// </summary>
     private void Loop(Func<IrOperand, IrCompare> goesOn, Int128? bound, Action<IrOperand> enter, Action body)
     {
@@ -733,16 +734,21 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         _builder.Seal(new IrJump(head));
 
         _builder.Start(head);
-        _builder.Seal(new IrBranch(goesOn(counter), guarded?.Guard ?? start, exit));
+        var entered = goesOn(counter);
+        _builder.Seal(new IrBranch(entered, guarded?.Guard ?? start, exit));
         if (guarded is { } guard)
         {
+            entered = new IrCompare(FloorLeaves.SignedLess, counter, new IrOperand.Constant((long)guard.Most));
             _builder.Start(guard.Guard);
-            _builder.Seal(new IrBranch(new IrCompare(FloorLeaves.SignedLess, counter, new IrOperand.Constant((long)guard.Most)), start, guard.Exceeded));
+            _builder.Seal(new IrBranch(entered, start, guard.Exceeded));
         }
 
         _builder.Start(start);
         enter(counter);
-        _builder.Emit(new IrLeaf(FloorLeaves.Add, _builder.WordType, counter.Slot, counter, new IrOperand.Constant(1)));
+        _builder.Emit(new IrLeaf(FloorLeaves.Add, _builder.WordType, counter.Slot, counter, new IrOperand.Constant(1))
+        {
+            Fits = entered.Leaf == FloorLeaves.SignedLess && entered.Left == counter,
+        });
         body();
         _builder.Seal(new IrJump(head));
 

@@ -4,14 +4,15 @@ using static CkLang.Compiler.Emitters.X86.X86Names;
 namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
-/// How a program's IR names each slot: how often, and whether always as a whole word inside its own function; and
-/// which functions call. A slot is pinned to memory when an instruction names it any other way: as the base of a place
-/// with an offset or an index, as a scalar narrower than a word, in a copy, or from another function, as a caller
-/// writes a callee's parameter.
+/// How a program's IR names each slot: how often, and whether always as a whole scalar of one width inside its own
+/// function; and which functions call. A word an operand reads is a scalar 8 bytes wide. A slot is pinned to memory
+/// when an instruction names it any other way: as the base of a place with an offset or an index, as scalars of two
+/// widths, in a copy, or from another function, as a caller writes a callee's parameter.
 /// </summary>
 public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
 {
     private readonly Dictionary<IrSlot, int> _counts = [];
+    private readonly Dictionary<IrSlot, int> _widths = [];
     private readonly HashSet<IrSlot> _pinned = [];
     private readonly HashSet<string> _callers = [];
     private string _function = string.Empty;
@@ -39,7 +40,7 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
     /// <summary>Whether <paramref name="function"/> makes a call.</summary>
     public bool Calls(string function) => _callers.Contains(function);
 
-    /// <summary>Each slot of <paramref name="function"/> named only as a whole word, with how often it is named.</summary>
+    /// <summary>Each slot of <paramref name="function"/> named only as a whole scalar of one width, with how often it is named.</summary>
     public IEnumerable<(IrSlot Slot, int Count)> Words(string function) =>
         _counts.Where(pair => pair.Key.Function == function && !_pinned.Contains(pair.Key))
             .Select(pair => (pair.Key, pair.Value));
@@ -114,12 +115,12 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
         }
     }
 
-    /// <summary>A scalar at a place: a whole word when the place is a slot itself and the scalar is a word wide.</summary>
+    /// <summary>A scalar at a place: a whole scalar when the place is a slot itself.</summary>
     private void Place(IrPlace place, IrScalar kind)
     {
-        if (place.IsSlot && kind.Bytes == QuadBytes)
+        if (place.IsSlot)
         {
-            Word(place.Slot);
+            Scalar(place.Slot, kind.Bytes);
             return;
         }
 
@@ -145,12 +146,17 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
         }
     }
 
-    private void Word(IrSlot slot)
+    private void Word(IrSlot slot) => Scalar(slot, QuadBytes);
+
+    /// <summary>The slot named as a whole scalar <paramref name="bytes"/> wide; pinned when another width names it too.</summary>
+    private void Scalar(IrSlot slot, int bytes)
     {
         _counts[slot] = _counts.GetValueOrDefault(slot) + 1;
-        if (slot.Function != _function)
+        if (slot.Function != _function || _widths.GetValueOrDefault(slot, bytes) != bytes)
         {
             _pinned.Add(slot);
         }
+
+        _widths[slot] = bytes;
     }
 }

@@ -6,9 +6,11 @@ namespace CkLang.Compiler.Emitters.X86;
 /// <summary>
 /// Where one function's code goes: the writer of its assembly, and the operands of its slots, words and places. A slot
 /// is the register <paramref name="allocation"/> gives it, or else the image base plus its home, addressed through
-/// %rip. A constant word is an immediate when it fits the 32 bits an instruction sign-extends, and otherwise goes
-/// through a register. A place with a scaled index is summed into %rdx, with %rcx for each product, so an operand may
-/// cost those two; its last index, when it lives in a register at a stride an address scales by, stays in the operand.
+/// %rip. A narrow scalar in a register is written whole and read through its narrow part, so a read extends exactly
+/// what a store to memory would have kept. A constant word is an immediate when it fits the 32 bits an instruction
+/// sign-extends, and otherwise goes through a register. A place with a scaled index is summed into %rdx, with %rcx for
+/// each product, so an operand may cost those two; its last index, when it lives in a register at a stride an address
+/// scales by, stays in the operand.
 /// </summary>
 public sealed class EmitTarget(AsmWriter writer, Allocation allocation)
 {
@@ -93,15 +95,16 @@ public sealed class EmitTarget(AsmWriter writer, Allocation allocation)
     }
 
     /// <summary>
-    /// The operand of a place: a slot itself is its slot's operand, and any other place lies in memory, its address
-    /// arithmetic written first when it has a run-time index. A last index that lives in a register and scales in the
-    /// address is read there, so only the indices before it are summed into %rdx.
+    /// The operand of a scalar <paramref name="bytes"/> wide at a place. A slot itself is its slot's operand, named by
+    /// its part that wide when it lives in a register. Any other place lies in memory, its address arithmetic written
+    /// first when it has a run-time index. A last index that lives in a register and scales in the address is read
+    /// there, so only the indices before it are summed into %rdx.
     /// </summary>
-    public string Place(IrPlace place)
+    public string Place(IrPlace place, int bytes)
     {
         if (place.IsSlot)
         {
-            return Slot(place.Slot);
+            return Register(place.Slot) is { } register ? Registers.Named(register, bytes) : Slot(place.Slot);
         }
 
         var image = Image(allocation.Home(place.Slot) + place.Offset);

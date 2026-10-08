@@ -1,0 +1,39 @@
+# page: /project.ck
+mod Project
+
+const name: String = "register_law_narrow_scalars_live_in_registers";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let mut seen: List<Int, 8> = [];
+   let mut odd: Bool = false;
+   let mut odds: Int = 0;
+   let mut low: i8 = (0)::<i8>;
+   let mut i: Int = 0;
+   while<20> i < 8 {
+      seen[i] with mut i * i;
+      odd with mut !odd;
+      if odd {
+         odds with mut odds + 1;
+      }
+      low with mut low - (5)::<i8>;
+      i with mut i + 1;
+   }
+   let mut sum: Int = 0;
+   for v in seen {
+      sum with mut sum + v;
+   }
+   if (low)::<Int> == 0 - 40 { (sum - odds) - 94 } else { 1 }
+}
+
+# expected:
+// A Bool is a byte and an i8 a byte, each named only as a whole scalar of one width, so `odd` and `low` live in
+// registers beside the words `i`, `odds`, `sum` and `v`. The list `seen`, whose element is a place with an index,
+// keeps its home in the image. A narrow register is written whole and read through its low byte, extended: `low` goes
+// down by 5 eight times to -40, which only a sign-extending read gives back. The squares of 0 to 7 sum to 140, and four
+// of the eight rounds are odd.
+check clean
+runs: 42

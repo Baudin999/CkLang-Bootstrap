@@ -11,5 +11,8 @@ namespace CkLang.Compiler.Ir;
 /// </summary>
 public sealed record IrLeaf(FloorLeaf Leaf, IntegerType At, IrSlot Target, IrOperand Left, IrOperand Right) : IrInstruction
 {
+    /// <summary>Whether the lowering proved the result fits the word, so a sum past it is never checked for.</summary>
+    public bool Fits { get; init; }
+
     public override void Accept(IIrInstructionVisitor visitor) => visitor.VisitLeaf(this);
 }

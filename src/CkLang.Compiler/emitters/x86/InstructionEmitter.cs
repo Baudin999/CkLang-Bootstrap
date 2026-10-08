@@ -19,7 +19,7 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
     public void VisitLoad(IrLoad load)
     {
         var into = target.Into(load.Target);
-        Registers.Load(target.Writer, load.Kind, target.Place(load.Source), into);
+        Registers.Load(target.Writer, load.Kind, target.Place(load.Source, load.Kind.Bytes), into);
         target.Settle(into, load.Target);
     }
 
@@ -35,7 +35,7 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
             return;
         }
 
-        var destination = target.Place(store.Target);
+        var destination = target.Place(store.Target, store.Kind.Bytes);
         if (EmitTarget.Immediate(store.Source) is { } immediate)
         {
             target.Writer.Op(Registers.Store(store.Kind.Bytes), immediate, destination);
@@ -70,7 +70,7 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
 
     public void VisitCheckRead(IrCheckRead check)
     {
-        Registers.Load(target.Writer, check.LengthKind, target.Place(check.Length), Rcx);
+        Registers.Load(target.Writer, check.LengthKind, target.Place(check.Length, check.LengthKind.Bytes), Rcx);
         target.Writer.Op(Cmp, Rcx, target.InRegister(check.Index, Rax));
         target.Writer.Op(Jae, X86Emitter.RaiseSymbol(IrRaiseKind.ReadPastLength));
     }
@@ -80,7 +80,7 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
     {
         var raise = X86Emitter.RaiseSymbol(IrRaiseKind.WritePastLength);
         var writable = newLabel(WritableStem);
-        var length = target.Place(reserve.Length);
+        var length = target.Place(reserve.Length, reserve.LengthKind.Bytes);
         Registers.Load(target.Writer, reserve.LengthKind, length, Rcx);
         target.Writer.Op(Cmp, Rcx, target.InRegister(reserve.Index, Rax));
         target.Writer.Op(Jb, writable);

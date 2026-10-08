@@ -21,9 +21,11 @@ public sealed class FunctionEmitter
         _instructions = new InstructionEmitter(_target, _labels.Fresh);
     }
 
+    /// <summary>Writes each block a jump lands on, in order; each ends by falling through to the next one written.</summary>
     public void Emit() => _target.Writer.Function(_function.Symbol, () =>
     {
-        var blocks = _function.Blocks;
+        var threads = new Threads(_function);
+        var blocks = _function.Blocks.Where(block => threads.Written(block.Label)).ToList();
         for (var index = 0; index < blocks.Count; index++)
         {
             var block = blocks[index];
@@ -34,7 +36,7 @@ public sealed class FunctionEmitter
             }
 
             IrLabel? next = index + 1 < blocks.Count ? blocks[index + 1].Label : null;
-            block.Terminator.Accept(new TerminatorEmitter(_target, _labels.Of, next));
+            block.Terminator.Accept(new TerminatorEmitter(_target, threads, _labels.Of, next));
         }
     });
 }

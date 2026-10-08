@@ -51,7 +51,7 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
         var into = target.Into(leaf.Target, leaf.Right);
         target.Load(leaf.Left, into);
         target.Writer.Op(mnemonic, target.Operand(leaf.Right, Rcx), into);
-        if (overflows)
+        if (overflows && !leaf.Fits)
         {
             target.Writer.Op(Jo, Raise(IrRaiseKind.IntegerOverflow));
         }

@@ -48,20 +48,25 @@ public static class Comparisons
     public static string Negation(FloorLeaf leaf) => Negations[Conditions[leaf]];
 
     /// <summary>
-    /// Compares <paramref name="left"/> with <paramref name="right"/> into the flags. A slot compares with a constant
-    /// in place, and so does a left word that lives in a register; any other left word goes through %rax, and a constant
-    /// past 32 bits through %rcx.
+    /// Compares <paramref name="left"/> with <paramref name="right"/> into the flags. A slot in memory compares with a
+    /// constant in place; any other left word is read in its register, or through %rax, and a constant past 32 bits
+    /// goes through %rcx. A word tests itself against 0, which sets the flags `cmp $0` does.
     /// </summary>
     public static void Compare(EmitTarget target, IrOperand left, IrOperand right)
     {
-        if (left is IrOperand.InSlot read && EmitTarget.Immediate(right) is { } immediate)
+        if (left is IrOperand.InSlot read && target.Register(read.Slot) is null && EmitTarget.Immediate(right) is { } immediate)
         {
             target.Writer.Op(Cmpq, immediate, target.Slot(read.Slot));
+            return;
         }
-        else
+
+        var word = target.InRegister(left, Rax);
+        if (right.Match(_ => false, value => value == 0))
         {
-            var word = target.InRegister(left, Rax);
-            target.Writer.Op(Cmp, target.Operand(right, Rcx), word);
+            target.Writer.Op(Test, word, word);
+            return;
         }
+
+        target.Writer.Op(Cmp, target.Operand(right, Rcx), word);
     }
 }
