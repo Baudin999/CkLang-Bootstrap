@@ -28,9 +28,10 @@ public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators
         }
 
         var (impl, implMethod) = roster.Method(trait.Text, method.Text, [left, right], binary.File, binary.Operator)
-            ?? throw new DiagnosticException(binary.File, binary.Operator.Span,
-                $"`{glyph}` goes through `{trait.Text}`, and no impl of `{trait.Text}` takes {left} and {right}",
-                "Write operands of one type that the stdlib implements the trait for, converting one with `::` if needed.");
+            ?? throw TypeParameter.Lacks(binary.Left, left, $"no operator `{glyph}`") ?? TypeParameter.Lacks(binary.Right, right, $"no operator `{glyph}`")
+                ?? new DiagnosticException(binary.File, binary.Operator.Span,
+                    $"`{glyph}` goes through `{trait.Text}`, and no impl of `{trait.Text}` takes {left} and {right}",
+                    "Write operands of one type that the stdlib implements the trait for, converting one with `::` if needed.");
         return Leaf(binary, impl, implMethod, left);
     }
 

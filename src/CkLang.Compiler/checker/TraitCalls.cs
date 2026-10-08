@@ -56,8 +56,9 @@ public sealed class TraitCalls(TraitRoster roster)
     private ResolvedCall OnValue(string? trait, Token name, Expression receiver, CkType receives, IReadOnlyList<Expression> arguments)
     {
         var (impl, method) = roster.Method(trait, name.Text, [receives], receiver.File, name)
-            ?? throw new DiagnosticException(receiver.File, name.Span, $"{receives} has no method `{name.Text}`",
-                $"Call a method an impl gives {receives}, or read a field without `()`.");
+            ?? throw TypeParameter.Lacks(receiver, receives, $"no method `{name.Text}`")
+                ?? new DiagnosticException(receiver.File, name.Span, $"{receives} has no method `{name.Text}`",
+                    $"Call a method an impl gives {receives}, or read a field without `()`.");
         return new ResolvedCall(Checked(impl, method, receiver.File, name), new Provided(null, impl.File.Slice(impl.Trait.Span)), arguments, 1);
     }
 

@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Checker;
@@ -13,4 +14,15 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name) : CkTyp
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitParameter(this);
 
     public override string ToString() => Name;
+
+    /// <summary>
+    /// The refusal of <paramref name="missing"/>, an operator, a field or a method, on <paramref name="value"/> when
+    /// its <paramref name="type"/> is a type parameter, which gets nothing for free; else null, for the caller's own.
+    /// </summary>
+    public static DiagnosticException? Lacks(Expression value, CkType type, string missing) =>
+        type is TypeParameter parameter
+            ? new DiagnosticException(value.File, value.Span,
+                $"`{value.File.Slice(value.Span)}` is a `{parameter}`, an unguarded type parameter, which has {missing}: it gets nothing for free",
+                $"Hold, pass and return a `{parameter}`; guards, as in `where {parameter} is …`, are the next vertical.")
+            : null;
 }

@@ -1,0 +1,16 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_type_parameter_twice_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn pair<T, T>(a: T, b: T) -> T = a
+
+fn main() -> Int = pair(1, 2)
+
+# expected:
+// Two type parameters of one function never share a name.
+check Main.ck:3:12: error: `pair` declares the type parameter `T` twice

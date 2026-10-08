@@ -142,16 +142,10 @@ public sealed class TypeResolver
     public TypeResolver Within(FnDecl fn)
     {
         var generics = fn.Signature.Generics?.Parameters ?? [];
+        RequireTypeParameters(fn.Name.Text, generics, $"fn {fn.Name.Text}<T>(value: T)");
         var bound = new Dictionary<string, CkType>(StringComparer.Ordinal);
         foreach (var (parameter, index) in generics.Select((parameter, index) => (parameter, index)))
         {
-            if (parameter.Type is not null)
-            {
-                throw new DiagnosticException(parameter.File, parameter.Span,
-                    $"`{fn.Name.Text}` declares the value parameter `{parameter.Name.Text}`, which is not delivered yet",
-                    $"Declare type parameters alone, as in `fn {fn.Name.Text}<T>(value: T)`.");
-            }
-
             if (!bound.TryAdd(parameter.Name.Text, new TypeParameter(fn, index, parameter.Name.Text)))
             {
                 throw new DiagnosticException(parameter.File, parameter.Name.Span,
@@ -162,6 +156,20 @@ public sealed class TypeResolver
         return generics.Count == 0 ? this : Bound(bound);
     }
 
+    /// <summary>
+    /// Each of <paramref name="generics"/>, which <paramref name="owner"/> declares, is a type parameter: a value
+    /// parameter, as `n: Int`, is not delivered yet, and <paramref name="example"/> shows the form that is.
+    /// </summary>
+    private static void RequireTypeParameters(string owner, IReadOnlyList<Parameter> generics, string example)
+    {
+        if (generics.FirstOrDefault(parameter => parameter.Type is not null) is { } value)
+        {
+            throw new DiagnosticException(value.File, value.Span,
+                $"`{owner}` declares the value parameter `{value.Name.Text}`, which is not delivered yet",
+                $"Declare type parameters alone, as in `{example}`.");
+        }
+    }
+
     private TypeResolver Bound(IReadOnlyDictionary<string, CkType> bound) =>
         new(_declared, _generic, _stdlib, bound, _expanding, _instances, _instanced);
 
@@ -169,12 +177,7 @@ public sealed class TypeResolver
     private List<CkType> Arguments(TypeRef type, DataDecl data, IReadOnlyList<TypeArgument> arguments)
     {
         var parameters = data.Generics!.Parameters;
-        if (parameters.FirstOrDefault(parameter => parameter.Type is not null) is { } value)
-        {
-            throw new DiagnosticException(value.File, value.Span,
-                $"`{data.Name.Text}` declares the value parameter `{value.Name.Text}`, which is not delivered yet",
-                "Declare type parameters alone, as in `data Option<T>`.");
-        }
+        RequireTypeParameters(data.Name.Text, parameters, "data Option<T>");
 
         if (arguments.Count != parameters.Count)
         {
@@ -184,7 +187,7 @@ public sealed class TypeResolver
                 code: ErrorCodes.TypeArity);
         }
 
-        return [.. arguments.Select(argument => argument.Type is { } written ? Concrete(data, written)
+        return [.. arguments.Select(argument => argument.Type is { } written ? RequireConcrete(data, written)
             : throw new DiagnosticException(argument.File, argument.Span, $"`{data.Name.Text}` takes a type here, not a size",
                 "Write a type, as in `Option<Int>`."))];
     }
@@ -193,7 +196,7 @@ public sealed class TypeResolver
     /// A type argument of <paramref name="data"/>, which holds no type parameter: a generic data type is made per
     /// instantiation, and one at a type parameter is not delivered yet.
     /// </summary>
-    private CkType Concrete(DataDecl data, TypeRef written)
+    private CkType RequireConcrete(DataDecl data, TypeRef written)
     {
         var type = ResolveStored(written);
         return Substitution.Reached(type) is { } parameter
