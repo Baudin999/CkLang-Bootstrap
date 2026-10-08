@@ -1,0 +1,16 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_guard_names_no_type_parameter_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn keep<T>(t: T) where U is i32 -> T = t
+
+fn main() -> Int = keep(1)
+
+# expected:
+// A guard names a type parameter of its function.
+check Main.ck:3:24: error[E0301]: `U` is no type parameter of `keep`, so it takes no guard

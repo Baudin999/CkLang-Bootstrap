@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_guard_match_missing_a_member_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn width<T>(t: T)
+  where T is i32 or i64
+  -> Int {
+  match t {
+    | i32 => 32
+  }
+}
+
+fn main() -> Int = width(1::<i32>)
+
+# expected:
+// A match on a guarded T covers every member of its guard, or ends with `_`.
+check Main.ck:6:3: error[E0719]: this match on `T` does not cover i64

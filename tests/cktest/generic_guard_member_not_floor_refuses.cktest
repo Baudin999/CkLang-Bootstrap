@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_guard_member_not_floor_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+fn keep<T>(t: T) where T is i32 or Point -> T = t
+
+fn main() -> Int = keep(1)
+
+# expected:
+// A guard lists floor types so far; a record in one is a later vertical.
+check Main.ck:5:36: error: `Point` is no floor type, and a guard lists floor types so far

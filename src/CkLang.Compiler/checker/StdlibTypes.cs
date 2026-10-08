@@ -54,6 +54,9 @@ public sealed class StdlibTypes
 
     public CkType? Leaf(string name) => _leaves.GetValueOrDefault(name);
 
+    /// <summary>Whether <paramref name="type"/> is a loaded Floor leaf, named as itself or by an alias.</summary>
+    public bool IsLeaf(CkType type) => _leaves.ContainsValue(type);
+
     /// <summary>Whether this names a float leaf, which the stdlib declares and this compiler does not load.</summary>
     public bool Unloaded(string name) => _unloaded.Contains(name);
 

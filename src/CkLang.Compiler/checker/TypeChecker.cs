@@ -86,7 +86,8 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     public static CheckedProgram Check(IReadOnlyList<SourceFile> files, IReadOnlyList<SourceFile> stdlib, SourceFile types,
         OperatorTable operators, Configuration configuration)
     {
-        new ProgramItems().Require(files);
+        var traits = stdlib.Concat(files).SelectMany(file => file.Kinds.Traits).Select(trait => trait.Name.Text).ToHashSet();
+        new ProgramItems(traits).Require(files);
         var effects = new Effects(files, configuration);
         List<DataDecl> data = [.. stdlib.Concat(files).SelectMany(file => file.Kinds.Data)];
         var declared = new RecordDeclarations([.. files.SelectMany(file => file.Kinds.Records)], data);
@@ -102,7 +103,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var locals = new List<CheckedLocal>();
         var reached = new NodeTable<BinaryExpression, ResolvedOperator>();
         var names = new NodeTable<NameExpression, Node>();
-        var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new(), new(), new CallGraph(names),
+        var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new(), new(), new(), new CallGraph(names),
             new KnownValues(reached, new(), names), new(), new(), new(), new(), integer, truth);
         FunctionDeclarations.Signatures(files.SelectMany(file => file.Kinds.Fns)
             .Concat(files.SelectMany(file => file.Kinds.Effects).SelectMany(effect => effect.Operations))
@@ -305,7 +306,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
         var declaration = named.Declaration!;
         _program.Names.Note(name, declaration);
-        return _program.Types.Note(name, _program.Stored.Of(declaration));
+        return _program.Types.Note(name, _scopes.Narrowed(declaration) ?? _program.Stored.Of(declaration));
     }
 
     /// <summary>An integer literal is an Int, and the compiler knows its value from here on.</summary>
@@ -756,7 +757,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var unpinning = new List<(Expression Argument, CkType Declared)>();
         foreach (var (argument, declared) in fitted)
         {
-            if (Substitution.Reached(declared) is null)
+            if (Substitution.Reached(declared) is not { } reached)
             {
                 unpinning.Add((argument, declared));
                 continue;
@@ -765,6 +766,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             var actual = argument.Accept(this);
             Substitution.Pin(declared, actual, pinned);
             RequireExpected(argument, actual, Substitution.Of(declared, function, pinned));
+            RequireAdmitted(argument, reached, pinned[reached.Index]!);
         }
 
         foreach (var (argument, declared) in unpinning)
@@ -774,6 +776,17 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
         return [.. pinned.Select(type => type ?? throw new InvalidOperationException(
             $"a call to `{function.Name.Text}` left a type parameter unpinned, which its declaration was checked to forbid"))];
+    }
+
+    /// <summary>A call pins <paramref name="parameter"/> through <paramref name="argument"/> to a type its guard admits.</summary>
+    private static void RequireAdmitted(Expression argument, TypeParameter parameter, CkType pinned)
+    {
+        if (!parameter.Admits(pinned))
+        {
+            throw new DiagnosticException(argument.File, argument.Span,
+                $"this argument pins `{parameter}` to {pinned}, but `{parameter.Owner.Name.Text}` takes `{parameter}` as {parameter.Union}",
+                $"Pass a value of {parameter.Union}.", code: ErrorCodes.Mismatch);
+        }
     }
 
     private static void RequireArity(CallExpression call, string callee, int declared, int found)
@@ -984,21 +997,28 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// <summary>
     /// Each arm of <paramref name="match"/>, written and checked like a lambda: its pattern is its parameter. Every
     /// pattern is checked against the subject's type first, and together they must cover it. Then each body runs
-    /// through <paramref name="body"/> in a scope that binds its pattern's names, read only. The scope is not fenced:
-    /// an arm runs in place, so it writes what its block may write. A known subject leaves every arm but the one it
+    /// through <paramref name="body"/> in a scope that binds its pattern's names, read only. An arm that tests a member
+    /// narrows the name its subject is to that member. The scope is not fenced: an arm runs in place, so it writes what
+    /// its block may write. A known subject leaves every arm but the one it
     /// takes dead, and a call there is no call site.
     /// </summary>
     private void Arms(MatchExpression match, Action<Block, bool> body)
     {
         var subject = match.Subject.Accept(this);
         var patterns = new MatchPatterns(match, subject, _program.Records.DataOf(subject),
-            _program.Variants, _written);
+            _program.Variants, _program.Tested, _written);
         var binds = match.Arms.Select(arm => Pattern(arm.Pattern, subject, patterns)).ToList();
         patterns.Complete();
         var picked = _program.Picks(match, out var taken);
+        var narrowed = _scopes.Bound(match.Subject).Declaration;
         foreach (var (arm, names) in match.Arms.Zip(binds))
         {
             _scopes.Push();
+            if (narrowed is not null && _program.Tested.Has(arm.Pattern))
+            {
+                _scopes.Narrow(narrowed, _program.Tested.Of(arm.Pattern));
+            }
+
             foreach (var (parameter, type) in names)
             {
                 // The pattern checked the type its own binding writes, which may name a variant rather than a type.

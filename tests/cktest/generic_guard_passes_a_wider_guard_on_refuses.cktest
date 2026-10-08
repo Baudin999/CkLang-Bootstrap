@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_guard_passes_a_wider_guard_on_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn width<T>(t: T)
+  where T is i32 or i64
+  -> Int {
+  match t {
+    | i32 => 32
+    | i64 => 64
+  }
+}
+
+fn wide<U>(u: U) where U is i32 or i8 -> Int = width(u)
+
+fn main() -> Int = wide(1::<i32>)
+
+# expected:
+// U may be an i8, which width's guard does not admit.
+check Main.ck:12:54: error[E0702]: this argument pins `T` to U, but `width` takes `T` as i32 or i64

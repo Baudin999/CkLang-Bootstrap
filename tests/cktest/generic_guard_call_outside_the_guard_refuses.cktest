@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_guard_call_outside_the_guard_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn width<T>(t: T)
+  where T is i32 or i64
+  -> Int {
+  match t {
+    | i32 => 32
+    | i64 => 64
+  }
+}
+
+fn main() -> Int = width(1::<i8>)
+
+# expected:
+// The call pins T to i8, which the guard does not list; the refusal is at
+// the call.
+check Main.ck:12:26: error[E0702]: this argument pins `T` to i8, but `width` takes `T` as i32 or i64

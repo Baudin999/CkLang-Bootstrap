@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_guard_specialisation_lowers_one_arm";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn width<T>(t: T)
+  where T is i32 or i64
+  -> Int {
+  match t {
+    | i32 => {
+      let narrow: i32 = t + t;
+      narrow::<Int>
+    }
+    | i64 => {
+      let wide: i64 = t * 3;
+      wide
+    }
+  }
+}
+
+fn main() -> Int = width(21::<i32>)
+
+# expected:
+// The call pins T to i32, and the specialisation lowers the i32 arm alone: no
+// runtime test, and `wide` of the i64 arm has no slot in main's region.
+check clean
+flow main 18:20 width  substituted: leaf, t in a slot
+memory fn main   size 48  align 8   width_t i32 @0, width_narrow i32 @4, temporaries @8 (40)
+runs: 42

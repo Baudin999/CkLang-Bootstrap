@@ -482,12 +482,13 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// Runs the arm of <paramref name="match"/> that matches its subject, handing its body to <paramref name="each"/>.
     /// The subject lowers once. Each arm but the last tests its tag or its number and goes to its body or to the next
     /// test; the last arm needs no test, since the match is exhaustive. Each body jumps to the join. A subject the
-    /// compiler knows takes its arm at compile time, and every other arm lowers to nothing.
+    /// compiler knows, or a type match in a specialisation, takes its arm at compile time, and every other arm lowers
+    /// to nothing.
     /// </summary>
     private void Match(MatchExpression match, Action<Block> each)
     {
         var subject = Lower(match.Subject);
-        if (_program.Picks(match, out var taken))
+        if (_program.Picks(match, out var taken, _names.Concrete))
         {
             Enter(taken!, subject, each);
             return;

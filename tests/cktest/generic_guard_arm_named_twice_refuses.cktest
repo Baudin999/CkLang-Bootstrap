@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_guard_arm_named_twice_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn width<T>(t: T)
+  where T is i32 or i64
+  -> Int {
+  match t {
+    | i64 => 64
+    | i32 => 32
+    | Int => 64
+  }
+}
+
+fn main() -> Int = width(1::<i32>)
+
+# expected:
+// `Int` is the i64 under another name, so the third arm tests i64 again and is
+// never reached.
+check Main.ck:9:7: error[E0721]: this arm is never reached: an arm before it already matches `i64`

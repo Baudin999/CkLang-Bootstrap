@@ -4,12 +4,12 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// The items a program may declare so far: a function with a body, generic or not but unguarded, a constant, a record,
+/// The items a program may declare so far: a function with a body, generic or not, its guards floor types, a constant, a record,
 /// a data type, an effect whose operations take no generics, a trait that composes none, and an impl of a trait at
 /// named types. Every item parses in every file; the others only a stdlib unit declares yet, and a program that writes
 /// one is refused here.
 /// </summary>
-public sealed class ProgramItems : IItemVisitor
+public sealed class ProgramItems(IReadOnlySet<string> traits) : IItemVisitor
 {
     private const string DeliveredHelp = "This compiler checks `fn`, `const`, `record`, `data`, `effect`, `trait` and `impl` in a program so far.";
 
@@ -23,7 +23,7 @@ public sealed class ProgramItems : IItemVisitor
 
     void IItemVisitor.VisitFn(FnDecl fn)
     {
-        RequireUnguarded(fn);
+        RequireTypeGuards(fn);
         RequireBody(fn);
     }
 
@@ -105,14 +105,15 @@ public sealed class ProgramItems : IItemVisitor
         }
     }
 
-    /// <summary>A function's type parameters take no guard: `where` is the next vertical.</summary>
-    private static void RequireUnguarded(FnDecl fn)
+    /// <summary>A guard lists types: a trait in one, as `where T is Show`, is the next vertical.</summary>
+    private void RequireTypeGuards(FnDecl fn)
     {
-        if (fn.Signature.Where is { } where)
+        var types = (fn.Signature.Where?.Guards ?? []).SelectMany(guard => guard.Types.Select(member => member.Type));
+        if (types.FirstOrDefault(type => traits.Contains(type.Name.Text)) is { } trait)
         {
-            throw new DiagnosticException(fn.File, where.Keyword.Span,
-                $"`{fn.Name.Text}` guards its type parameters with `where`, and guards are the next vertical: not delivered in programs yet",
-                "Leave the type parameters unguarded; the body holds, passes and returns their values.");
+            throw new DiagnosticException(trait.File, trait.Span,
+                $"`{fn.Name.Text}` guards a type parameter with the trait `{trait.Name.Text}`, and trait guards are the next vertical: not delivered in programs yet",
+                "Guard with floor types joined by `or`, as in `where T is i32 or i64`.");
         }
     }
 

@@ -73,6 +73,16 @@ public sealed class Scopes(NodeTable<Node, FnDecl> owners)
         _stack.Peek().Names[name.Text] = declaration;
     }
 
+    /// <summary>
+    /// Narrows <paramref name="declaration"/> to <paramref name="type"/> in the innermost scope: inside the arm
+    /// `| i32 =&gt;` of `match t`, `t` is an i32.
+    /// </summary>
+    public void Narrow(Node declaration, CkType type) => (_stack.Peek().Narrowed ??= new(ReferenceEqualityComparer.Instance))[declaration] = type;
+
+    /// <summary>The type the innermost arm around the scope read now narrows <paramref name="declaration"/> to, or null.</summary>
+    public CkType? Narrowed(Node declaration) =>
+        _stack.Select(scope => scope.Narrowed?.GetValueOrDefault(declaration)).FirstOrDefault(type => type is not null);
+
     /// <summary>What <paramref name="name"/> names, or the error that it refers to no declaration.</summary>
     public Binding Find(NameExpression name) => Required(new(name, Lookup(name)));
 
@@ -102,10 +112,12 @@ public sealed class Scopes(NodeTable<Node, FnDecl> owners)
 
     /// <summary>
     /// One scope: the names it declares, the function whose body holds it, whether its calls are call sites, whether
-    /// it is a lambda's, and the list it iterates when it is a `for`'s.
+    /// it is a lambda's, the list it iterates when it is a `for`'s, and the declarations a type arm narrows.
     /// </summary>
     private sealed record Scope(FnDecl? Caller, bool Live, bool Fenced = false, Expression? Iterated = null)
     {
         public Dictionary<string, Node> Names { get; } = new(StringComparer.Ordinal);
+
+        public Dictionary<Node, CkType>? Narrowed { get; set; }
     }
 }

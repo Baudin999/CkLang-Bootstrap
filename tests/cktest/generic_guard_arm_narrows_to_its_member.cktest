@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_guard_arm_narrows_to_its_member";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn twice<T>(t: T)
+  where T is i32 or i64
+  -> Int {
+  match t {
+    | i32 => (t + t)::<Int>
+    | i64 => t * 3
+  }
+}
+
+fn main() -> Int = twice(6::<i32>) + twice(10)
+
+# expected:
+// Inside `| i32 =>`, t is an i32, so `t + t` is i32 addition, which `::`
+// widens into the Int the function returns. `10` is an Int, the i64 under another
+// name, so it pins T to a member, and its arm multiplies.
+check clean
+runs: 42

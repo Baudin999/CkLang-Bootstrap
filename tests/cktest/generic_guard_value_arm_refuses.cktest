@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_guard_value_arm_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn width<T>(t: T)
+  where T is i32 or i64
+  -> Int {
+  match t {
+    | i32 => 32
+    | n: i64 => 64
+  }
+}
+
+fn main() -> Int = width(1::<i32>)
+
+# expected:
+// A match on a guarded T tests its type: an arm names a member or is `_`,
+// never a value.
+check Main.ck:8:7: error[E0702]: this match is on `T`, a type parameter, so it tests a type, and an arm names one member of i32 or i64

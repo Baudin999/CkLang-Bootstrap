@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_guard_match_takes_the_member_arm";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn width<T>(t: T)
+  where T is i32 or i64
+  -> Int {
+  match t {
+    | i32 => 32
+    | i64 => 64
+  }
+}
+
+fn main() -> Int = width(1::<i32>) + width(1::<i64>)
+
+# expected:
+// `or` makes T the union of i32 and i64, and the match tests which member t
+// is. Each call specialises `width`, and its arm is decided at compile time.
+check clean
+runs: 96

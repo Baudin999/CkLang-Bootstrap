@@ -1,0 +1,16 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_guard_member_listed_twice_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn keep<T>(t: T) where T is i64 or i32 or Int -> T = t
+
+fn main() -> Int = keep(1)
+
+# expected:
+// `Int` is the i64 under another name, so the guard lists it twice.
+check Main.ck:3:43: error: the guard of `T` lists `Int` twice

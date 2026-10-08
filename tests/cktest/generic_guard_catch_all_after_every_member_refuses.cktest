@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_guard_catch_all_after_every_member_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn width<T>(t: T)
+  where T is i32 or i64
+  -> Int {
+  match t {
+    | i32 => 32
+    | i64 => 64
+    | _ => 0
+  }
+}
+
+fn main() -> Int = width(1::<i32>)
+
+# expected:
+// The arms before `_` name every member, so `_` is never reached.
+check Main.ck:9:7: error[E0721]: this arm is never reached: the arms before it name every member of `T`

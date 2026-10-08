@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_guard_unnarrowed_operator_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn twice<T>(t: T)
+  where T is i32 or i64
+  -> T = t + t
+
+fn main() -> Int = twice(1)
+
+# expected:
+// A guarded T still gets nothing for free: the body narrows t with a match
+// before it adds.
+check Main.ck:5:10: error: `t` is a `T`, which is i32 or i64 and has no operator `+` until a `match` narrows it

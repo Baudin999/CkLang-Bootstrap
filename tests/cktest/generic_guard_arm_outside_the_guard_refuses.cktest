@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_guard_arm_outside_the_guard_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn width<T>(t: T)
+  where T is i32 or i64
+  -> Int {
+  match t {
+    | i32 => 32
+    | i64 => 64
+    | i8 => 8
+  }
+}
+
+fn main() -> Int = width(1::<i32>)
+
+# expected:
+// T is i32 or i64, so an arm testing i8 is never reached.
+check Main.ck:9:7: error[E0721]: this arm is never reached: `T` is i32 or i64, never i8

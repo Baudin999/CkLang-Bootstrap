@@ -7,7 +7,7 @@ namespace CkLang.Compiler.Checker;
 /// every local stores by its declaration, a `let`, a parameter or a loop variable, the type every function returns,
 /// the leaf every operator reached, the declaration every name refers to, the function every local declaration and
 /// every lambda is written in, the variant every expression that builds one
-/// builds and every match pattern that names one names, the call graph, what it knows of each value,
+/// builds and every match pattern that names one names, the member every arm of a type match tests, the call graph, what it knows of each value,
 /// every string literal's bytes, the iteration bound of every `while` and every `for` clause, the elements of every
 /// append, the parameter of type `Fn` every call to one applies, `Int`, the stdlib's type an integer literal takes and a
 /// machine word holds, and `Bool`, the type a condition takes. The checker fills its
@@ -23,6 +23,7 @@ public sealed record CheckedProgram(
     NodeTable<NameExpression, Node> Names,
     NodeTable<Node, FnDecl> Owners,
     NodeTable<Node, CheckedRecord> Variants,
+    NodeTable<MatchPattern, CkType> Tested,
     CallGraph Calls,
     KnownValues Known,
     NodeTable<StringExpression, byte[]> Strings,
@@ -39,11 +40,20 @@ public sealed record CheckedProgram(
     /// The one dead-arm rule, the twin of <see cref="KnownValues.Picks"/>. Whether the subject of
     /// <paramref name="match"/> is known, a number <see cref="Known"/> knows or a variant built where the subject is
     /// written or in the `let` without `mut` it reads, with the first arm that matches it in <paramref name="taken"/>.
+    /// A match on a guarded type parameter is known only in a specialisation, where <paramref name="specialised"/>
+    /// answers the member its subject is, and takes the first arm that tests that member, or `_`.
     /// Every other arm is dead: the checker counts no call site in it, flow counts no read, and lowering emits nothing
-    /// for it. The match is exhaustive, so a known subject always takes an arm.
+    /// for it, not even a test. The match is exhaustive, so a known subject always takes an arm.
     /// </summary>
-    public bool Picks(MatchExpression match, out MatchArm? taken)
+    public bool Picks(MatchExpression match, out MatchArm? taken, Func<CkType, CkType>? specialised = null)
     {
+        if (match.Arms.Any(arm => Tested.Has(arm.Pattern)))
+        {
+            var member = specialised?.Invoke(Types.Of(match.Subject));
+            taken = member is null ? null : match.Arms.First(arm => !Tested.Has(arm.Pattern) || Tested.Of(arm.Pattern) == member);
+            return taken is not null;
+        }
+
         var variant = Variant(match.Subject);
         var value = variant is null ? match.Subject.Accept(Known) : null;
         taken = variant is null && value is null ? null : match.Arms.First(arm =>

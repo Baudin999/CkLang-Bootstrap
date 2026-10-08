@@ -23,6 +23,7 @@ public sealed class TypeResolver
     private readonly HashSet<string> _expanding;
     private readonly List<CheckedData> _instances;
     private readonly HashSet<DataType> _instanced;
+    private readonly Dictionary<FnDecl, TypeResolver> _within = new(ReferenceEqualityComparer.Instance);
 
     public TypeResolver(IReadOnlyDictionary<string, CkType> declared, IReadOnlyDictionary<string, DataDecl> generic,
         StdlibTypes stdlib)
@@ -137,23 +138,83 @@ public sealed class TypeResolver
 
     /// <summary>
     /// This resolver for the signature and body of <paramref name="fn"/>, in which each of its type parameters names
-    /// itself. A function without generics reads its types with this resolver.
+    /// itself, with the members its guard lists. It is made once per function, so its signature and its body name the
+    /// same type parameters. A function without generics reads its types with this resolver.
     /// </summary>
     public TypeResolver Within(FnDecl fn)
     {
+        if (_within.TryGetValue(fn, out var within))
+        {
+            return within;
+        }
+
         var generics = fn.Signature.Generics?.Parameters ?? [];
         RequireTypeParameters(fn.Name.Text, generics, $"fn {fn.Name.Text}<T>(value: T)");
+        var guards = Guards(fn, generics);
         var bound = new Dictionary<string, CkType>(StringComparer.Ordinal);
         foreach (var (parameter, index) in generics.Select((parameter, index) => (parameter, index)))
         {
-            if (!bound.TryAdd(parameter.Name.Text, new TypeParameter(fn, index, parameter.Name.Text)))
+            var members = guards.GetValueOrDefault(parameter.Name.Text) ?? [];
+            if (!bound.TryAdd(parameter.Name.Text, new TypeParameter(fn, index, parameter.Name.Text, members)))
             {
                 throw new DiagnosticException(parameter.File, parameter.Name.Span,
                     $"`{fn.Name.Text}` declares the type parameter `{parameter.Name.Text}` twice", "Give each type parameter its own name.");
             }
         }
 
-        return generics.Count == 0 ? this : Bound(bound);
+        return _within[fn] = generics.Count == 0 ? this : Bound(bound);
+    }
+
+    /// <summary>
+    /// The members each guard of <paramref name="fn"/>'s `where` lists, by its type parameter: floor types, each once.
+    /// A guard names a type parameter of the function, and guards each at most once.
+    /// </summary>
+    private Dictionary<string, IReadOnlyList<CkType>> Guards(FnDecl fn, IReadOnlyList<Parameter> generics)
+    {
+        var guards = new Dictionary<string, IReadOnlyList<CkType>>(StringComparer.Ordinal);
+        foreach (var guard in fn.Signature.Where?.Guards ?? [])
+        {
+            var name = guard.Name;
+            if (generics.All(parameter => parameter.Name.Text != name.Text))
+            {
+                throw new DiagnosticException(guard.File, name.Span, $"`{name.Text}` is no type parameter of `{fn.Name.Text}`, so it takes no guard",
+                    $"Guard a type parameter `{fn.Name.Text}` declares, as in `where T is i32 or i64`.", code: ErrorCodes.UnknownType);
+            }
+
+            if (!guards.TryAdd(name.Text, Members(guard)))
+            {
+                throw new DiagnosticException(guard.File, name.Span, $"`{fn.Name.Text}` guards `{name.Text}` twice",
+                    $"Join every type `{name.Text}` may take in one guard with `or`.");
+            }
+        }
+
+        return guards;
+    }
+
+    /// <summary>The types <paramref name="guard"/> joins with `or`: floor types, the loaded Floor leaves, each once.</summary>
+    private List<CkType> Members(Guard guard)
+    {
+        var members = new List<CkType>();
+        foreach (var (_, written) in guard.Types)
+        {
+            var member = Resolve(written);
+            if (!_stdlib.IsLeaf(member))
+            {
+                throw new DiagnosticException(written.File, written.Span,
+                    $"`{member}` is no floor type, and a guard lists floor types so far",
+                    "Guard with floor types joined by `or`, as in `where T is i32 or i64`; other guards are the next vertical.");
+            }
+
+            if (members.Contains(member))
+            {
+                throw new DiagnosticException(written.File, written.Span, $"the guard of `{guard.Name.Text}` lists `{member}` twice",
+                    "List each type once; an alias is the type it names.");
+            }
+
+            members.Add(member);
+        }
+
+        return members;
     }
 
     /// <summary>
