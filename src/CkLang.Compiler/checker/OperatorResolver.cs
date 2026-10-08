@@ -57,7 +57,7 @@ public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators
     private static (Token Leaf, TypeRef Type)? FloorCall(FnDecl method) =>
         method.Body?.Value is CallExpression
         {
-            Callee: PathExpression
+            Path:
             {
                 Segments: [{ Name: var floor, Arguments: null }, { Name: var leaf, Arguments.Arguments: [{ Type: { } leafType }] }],
             },

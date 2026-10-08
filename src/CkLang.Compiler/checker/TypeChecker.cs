@@ -681,7 +681,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     private ResolvedCall Callee(CallExpression call)
     {
         IReadOnlyList<Expression> arguments = [.. call.Arguments.Select(argument => argument.Value)];
-        if (call.Callee is PathExpression trait && _traits.Reaches(trait))
+        if (call.Path is { } trait && _traits.Reaches(trait))
         {
             return TraitCalls.Receiver(trait, call, arguments) is { } receiver
                 ? _traits.Resolve(trait, receiver, receiver.Accept(this), arguments)
@@ -693,7 +693,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             return _traits.Resolve(method, method.Target.Accept(this), arguments);
         }
 
-        if (call.Callee is PathExpression path && path.Segments.All(segment => segment.Arguments is null))
+        if (call.Path is { } path && path.Segments.All(segment => segment.Arguments is null))
         {
             return _paths.Resolve(path, arguments);
         }

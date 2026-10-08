@@ -43,7 +43,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
 
     /// <summary>Whether <paramref name="call"/> builds a variant by its path, as `Option&lt;Int&gt;::Some(5)` does.</summary>
     public bool Builds(CallExpression call) =>
-        call.Callee is PathExpression { Segments: [var owner, _] }
+        call.Path is { Segments: [var owner, _] }
         && DataNamed(owner.Name.Text) is not null;
 
     /// <summary>The data type declared under <paramref name="name"/>, or null; the resolver holds a generic one.</summary>
@@ -72,7 +72,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
 
     /// <summary>`Option&lt;Int&gt;::Some(5)`, or `Option::Some(5)` once <paramref name="inferred"/> gave its type argument.</summary>
     public (CheckedRecord Built, CkType Type) Check(CallExpression call, IReadOnlyList<CkType> inferred) =>
-        Variant(call, Path(((PathExpression)call.Callee).Segments, call, Undeclared(call), inferred));
+        Variant(call, Path(call.Path!.Segments, call, Undeclared(call), inferred));
 
     private static Func<Token, DiagnosticException> Undeclared(Node at) => owner => new DiagnosticException(at.File,
         owner.Span, $"no data type named `{owner.Text}` is declared", "Declare it with `data`, or check the name.",
@@ -115,7 +115,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
     /// <summary>The path a variant literal or call names its variant by, or null for a bare name.</summary>
     private static IReadOnlyList<PathSegment>? Owner(Expression literal) =>
         literal is RecordExpression { Name.Count: > 1 } record ? record.Name
-        : literal is CallExpression { Callee: PathExpression path } ? path.Segments : null;
+        : (literal as CallExpression)?.Path?.Segments;
 
     /// <summary>
     /// Every field a literal writes, by name, with its value: a record literal's, or the field `value` that a call
