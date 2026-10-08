@@ -10,8 +10,8 @@ namespace CkLang.Compiler.Checker;
 /// reaches. A method a guard gives a type parameter, `t.area()`, is a site of each impl method it reaches, one per
 /// concrete type the specialisations of its function pin the receiver to. Both are a <see cref="Deferral"/>, whose sites
 /// <see cref="Reach"/> adds after every body was read. A function has one static region, so a call cycle would
-/// overwrite the region of a call still running: every cycle, direct or mutual, is refused, at the call that closes it. <paramref name="names"/> holds the
-/// declaration every name refers to.
+/// overwrite the region of a call still running: every cycle, direct or mutual, is refused, at the call that closes it.
+/// <paramref name="names"/> holds the declaration every name refers to.
 /// </summary>
 public sealed class CallGraph(NodeTable<NameExpression, Node> names)
 {
@@ -38,18 +38,9 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
     /// The site of <paramref name="call"/>, a deferred call, at <paramref name="key"/>: the function passed to the
     /// parameter of type `Fn` it applies, or the concrete type of the receiver of the method a guard gives.
     /// </summary>
-    public CallSite Site(CallExpression call, object key)
-    {
-        if (_resolved.TryGetValue((call, key), out var site))
-        {
-            return site;
-        }
-
-        var deferral = _deferred.Of(call);
-        throw new InvalidOperationException(
-            $"`{deferral.Caller.Name.Text}` reaches the call `{call.File.Slice(call.Span)}` at `{(deferral.Applied is null ? key : ((FnDecl)key).Name.Text)}`, "
-            + "which Reach resolved no site for: Pinnings listed fewer specialisations than lowering walks");
-    }
+    public CallSite Site(CallExpression call, object key) => _resolved.GetValueOrDefault((call, key)) ?? throw new InvalidOperationException(
+        $"`{_deferred.Of(call).Caller.Name.Text}` reaches the call `{call.File.Slice(call.Span)}` at `{(_deferred.Of(call).Applied is null ? key : ((FnDecl)key).Name.Text)}`, "
+        + "which Reach resolved no site for: Pinnings listed fewer specialisations than lowering walks");
 
     /// <summary>The deferred call <paramref name="call"/> is, whose callee only <see cref="Reach"/> knows, or null.</summary>
     public Deferral? Deferred(CallExpression call) => _deferred.Has(call) ? _deferred.Of(call) : null;
@@ -108,7 +99,7 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
             {
                 foreach (var callee in taken.GetValueOrDefault(applied, []))
                 {
-                    Resolve(call, callee, () => new CallSite(caller, call, callee, null, Values(call), applied));
+                    Add(_resolved[(call, callee)] = new CallSite(caller, call, callee, null, Values(call), applied));
                 }
 
                 continue;
@@ -117,21 +108,12 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
             foreach (var pinned in Pinnings(caller, pinnings))
             {
                 var receives = Substitution.Of(types.Of(given!.Arguments[0]), caller, pinned);
-                Resolve(call, receives, () =>
+                if (!_resolved.ContainsKey((call, receives)))
                 {
                     var resolved = traits.Specialised(given, receives);
-                    return new CallSite(caller, call, resolved.Function, resolved.Through, resolved.Arguments);
-                });
+                    Add(_resolved[(call, receives)] = new CallSite(caller, call, resolved.Function, resolved.Through, resolved.Arguments));
+                }
             }
-        }
-    }
-
-    /// <summary>Adds the site <paramref name="site"/> builds for <paramref name="call"/> at <paramref name="key"/>, once.</summary>
-    private void Resolve(CallExpression call, object key, Func<CallSite> site)
-    {
-        if (!_resolved.ContainsKey((call, key)))
-        {
-            Add(_resolved[(call, key)] = site());
         }
     }
 

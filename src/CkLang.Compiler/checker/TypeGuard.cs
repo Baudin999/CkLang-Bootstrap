@@ -4,8 +4,8 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// What a guard gives a type parameter, one of two forms and never both: a union of floor types, `i32 or i64`, made by
-/// <see cref="Union"/>, or the traits it joins, `Area and Sides`, made by <see cref="Giving"/>. An unguarded type
-/// parameter's guard is <see cref="None"/>, which gives no trait.
+/// <see cref="Union"/>, or the traits it joins, `Area and Sides`, made by <see cref="Giving"/>; only these set either.
+/// An unguarded type parameter's guard is <see cref="None"/>, which gives no trait.
 /// </summary>
 public sealed record TypeGuard
 {
@@ -13,10 +13,6 @@ public sealed record TypeGuard
     private const string And = " and ";
 
     public static readonly TypeGuard None = new();
-
-    private TypeGuard()
-    {
-    }
 
     public IReadOnlyList<CkType> Members { get; private init; } = [];
 
