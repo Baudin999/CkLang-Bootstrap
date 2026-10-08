@@ -156,8 +156,7 @@ public sealed class TypeResolver
         var bound = new Dictionary<string, CkType>(StringComparer.Ordinal);
         foreach (var (parameter, index) in generics.Select((parameter, index) => (parameter, index)))
         {
-            var (members, traits) = guards.GetValueOrDefault(parameter.Name.Text, ([], []));
-            if (!bound.TryAdd(parameter.Name.Text, new TypeParameter(fn, index, parameter.Name.Text, members, traits)))
+            if (!bound.TryAdd(parameter.Name.Text, new TypeParameter(fn, index, parameter.Name.Text, guards.GetValueOrDefault(parameter.Name.Text, TypeGuard.None))))
             {
                 throw new DiagnosticException(parameter.File, parameter.Name.Span,
                     $"`{fn.Name.Text}` declares the type parameter `{parameter.Name.Text}` twice", "Give each type parameter its own name.");
@@ -179,10 +178,9 @@ public sealed class TypeResolver
     /// What each guard of <paramref name="fn"/>'s `where` gives, by its type parameter. A guard names a type parameter
     /// of the function, and guards each at most once.
     /// </summary>
-    private Dictionary<string, (IReadOnlyList<CkType> Members, IReadOnlyList<TraitDecl> Traits)> Guards(FnDecl fn,
-        IReadOnlyList<Parameter> generics, IReadOnlyDictionary<string, TraitDecl> declared)
+    private Dictionary<string, TypeGuard> Guards(FnDecl fn, IReadOnlyList<Parameter> generics, IReadOnlyDictionary<string, TraitDecl> declared)
     {
-        var guards = new Dictionary<string, (IReadOnlyList<CkType>, IReadOnlyList<TraitDecl>)>(StringComparer.Ordinal);
+        var guards = new Dictionary<string, TypeGuard>(StringComparer.Ordinal);
         foreach (var guard in fn.Signature.Where?.Guards ?? [])
         {
             var name = guard.Name;
@@ -206,87 +204,76 @@ public sealed class TypeResolver
     /// What <paramref name="guard"/> gives: the floor types it joins with `or`, or the traits of <paramref name="declared"/>
     /// it joins with `and`, each once. Its first entry decides which, and a guard of the other kind is a later slice.
     /// </summary>
-    private (IReadOnlyList<CkType> Members, IReadOnlyList<TraitDecl> Traits) Gives(Guard guard,
-        IReadOnlyDictionary<string, TraitDecl> declared) =>
-        declared.ContainsKey(guard.Types[0].Type.Name.Text) ? ([], Traits(guard, declared)) : (Members(guard, declared), []);
-
-    /// <summary>The types <paramref name="guard"/> joins with `or`: floor types, the loaded Floor leaves, each once.</summary>
-    private List<CkType> Members(Guard guard, IReadOnlyDictionary<string, TraitDecl> declared)
+    private TypeGuard Gives(Guard guard, IReadOnlyDictionary<string, TraitDecl> declared)
     {
+        var trait = declared.ContainsKey(guard.Types[0].Type.Name.Text);
         var members = new List<CkType>();
-        foreach (var (joiner, written) in guard.Types)
-        {
-            RequireKind(guard, written, declared, trait: false);
-            if (joiner is { Text: Syntax.And })
-            {
-                throw new DiagnosticException(guard.File, joiner.Span,
-                    $"`and` joins traits in a guard, and `{written.Name.Text}` is no trait: a type is never two floor types at once",
-                    "Join the floor types a type parameter may take with `or`, as in `where T is i32 or i64`.");
-            }
-
-            var member = Resolve(written);
-            if (!_stdlib.IsLeaf(member))
-            {
-                throw new DiagnosticException(written.File, written.Span,
-                    $"`{member}` is no floor type, and a guard lists floor types so far",
-                    "Guard with floor types joined by `or`, as in `where T is i32 or i64`; other guards are the next vertical.");
-            }
-
-            if (members.Contains(member))
-            {
-                throw new DiagnosticException(written.File, written.Span, $"the guard of `{guard.Name.Text}` lists `{member}` twice",
-                    "List each type once; an alias is the type it names.");
-            }
-
-            members.Add(member);
-        }
-
-        return members;
-    }
-
-    /// <summary>
-    /// The traits <paramref name="guard"/> joins with `and`, each once, each of one type parameter: `T is Area` asks
-    /// for the one application `Area&lt;T&gt;`, and what it asks of a trait of several is an open question.
-    /// </summary>
-    private List<TraitDecl> Traits(Guard guard, IReadOnlyDictionary<string, TraitDecl> declared)
-    {
         var traits = new List<TraitDecl>();
         foreach (var (joiner, written) in guard.Types)
         {
-            RequireKind(guard, written, declared, trait: true);
-            if (joiner is { Text: Syntax.Or })
+            RequireKind(guard, written, declared, trait);
+            if (joiner is not null && joiner.Text != (trait ? Syntax.And : Syntax.Or))
             {
-                throw new DiagnosticException(guard.File, joiner.Span,
-                    "`or` between traits in a guard is not delivered yet: a trait guard gives each trait it names",
-                    "Join the traits with `and`, as in `where T is Area and Sides`.");
+                throw trait
+                    ? new DiagnosticException(guard.File, joiner.Span,
+                        "`or` between traits in a guard is not delivered yet: a trait guard gives each trait it names",
+                        "Join the traits with `and`, as in `where T is Area and Sides`.")
+                    : new DiagnosticException(guard.File, joiner.Span,
+                        $"`and` joins traits in a guard, and `{written.Name.Text}` is no trait: a type is never two floor types at once",
+                        "Join the floor types a type parameter may take with `or`, as in `where T is i32 or i64`.");
             }
 
-            var trait = declared[written.Name.Text];
-            if (written.Arguments is { } arguments)
+            if (trait)
             {
-                throw new DiagnosticException(written.File, arguments.Span,
-                    $"a guard names the trait `{trait.Name.Text}` bare: `{guard.Name.Text} is {trait.Name.Text}` asks for `{trait.Name.Text}<{guard.Name.Text}>`",
-                    $"Write `where {guard.Name.Text} is {trait.Name.Text}`.");
+                traits.Add(Trait(guard, written, declared[written.Name.Text], traits));
             }
-
-            var arity = trait.Generics?.Parameters.Count ?? 0;
-            if (arity != 1)
+            else
             {
-                throw new DiagnosticException(written.File, written.Span,
-                    $"`{trait.Name.Text}` takes {Plural.Of(arity, "type parameter")}, and a guard names a trait of one alone so far: not delivered yet",
-                    "Guard with a trait of one type parameter, as `Area` in `trait Area<T>`.");
+                members.Add(Member(guard, written, members));
             }
-
-            if (traits.Contains(trait))
-            {
-                throw new DiagnosticException(written.File, written.Span, $"the guard of `{guard.Name.Text}` names `{trait.Name.Text}` twice",
-                    "Name each trait once.");
-            }
-
-            traits.Add(trait);
         }
 
-        return traits;
+        return trait ? TypeGuard.Giving(traits) : TypeGuard.Union(members);
+    }
+
+    /// <summary>The floor type <paramref name="written"/> in <paramref name="guard"/>, a Floor leaf the guard lists once.</summary>
+    private CkType Member(Guard guard, TypeRef written, List<CkType> members)
+    {
+        var member = Resolve(written);
+        if (!_stdlib.IsLeaf(member))
+        {
+            throw new DiagnosticException(written.File, written.Span,
+                $"`{member}` is no floor type, and a guard lists floor types so far",
+                "Guard with floor types joined by `or`, as in `where T is i32 or i64`; other guards are the next vertical.");
+        }
+
+        return !members.Contains(member) ? member : throw new DiagnosticException(written.File, written.Span,
+            $"the guard of `{guard.Name.Text}` lists `{member}` twice", "List each type once; an alias is the type it names.");
+    }
+
+    /// <summary>
+    /// The trait <paramref name="written"/> names in <paramref name="guard"/>, once, of one type parameter: `T is Area`
+    /// asks for the one application `Area&lt;T&gt;`, and what it asks of a trait of several is an open question.
+    /// </summary>
+    private static TraitDecl Trait(Guard guard, TypeRef written, TraitDecl trait, List<TraitDecl> traits)
+    {
+        if (written.Arguments is { } arguments)
+        {
+            throw new DiagnosticException(written.File, arguments.Span,
+                $"a guard names the trait `{trait.Name.Text}` bare: `{guard.Name.Text} is {trait.Name.Text}` asks for `{trait.Name.Text}<{guard.Name.Text}>`",
+                $"Write `where {guard.Name.Text} is {trait.Name.Text}`.");
+        }
+
+        var arity = trait.Generics?.Parameters.Count ?? 0;
+        if (arity != 1)
+        {
+            throw new DiagnosticException(written.File, written.Span,
+                $"`{trait.Name.Text}` takes {Plural.Of(arity, "type parameter")}, and a guard names a trait of one alone so far: not delivered yet",
+                "Guard with a trait of one type parameter, as `Area` in `trait Area<T>`.");
+        }
+
+        return !traits.Contains(trait) ? trait : throw new DiagnosticException(written.File, written.Span,
+            $"the guard of `{guard.Name.Text}` names `{trait.Name.Text}` twice", "Name each trait once.");
     }
 
     /// <summary>

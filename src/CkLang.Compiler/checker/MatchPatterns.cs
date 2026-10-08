@@ -87,14 +87,14 @@ public sealed class MatchPatterns(MatchExpression match, CkType subject, Checked
         if (pattern.Bare is not { Type: null } bare)
         {
             throw new DiagnosticException(pattern.File, pattern.Span,
-                $"this match is on `{subject}`, a type parameter, so it tests a type, and an arm names one member of {guard.Written}",
-                $"Name a member, as in `| {guard.Members[0]} =>`, or end with `| _ =>`; a type match has no value arms.",
+                $"this match is on `{subject}`, a type parameter, so it tests a type, and an arm names one member of {guard.Guard.Written}",
+                $"Name a member, as in `| {guard.Guard.Members[0]} =>`, or end with `| _ =>`; a type match has no value arms.",
                 code: ErrorCodes.Mismatch);
         }
 
         var written = resolver.Resolve(new TypeRef(bare.File, bare.Name, null));
-        var member = guard.Members.FirstOrDefault(member => member == written) ?? throw new DiagnosticException(pattern.File,
-            pattern.Span, $"this arm is never reached: `{subject}` is {guard.Written}, never {written}", RemoveHelp,
+        var member = guard.Guard.Members.FirstOrDefault(member => member == written) ?? throw new DiagnosticException(pattern.File,
+            pattern.Span, $"this arm is never reached: `{subject}` is {guard.Guard.Written}, never {written}", RemoveHelp,
             code: ErrorCodes.UnreachableArm);
         Cover(pattern, member.ToString());
         tested.Note(pattern, member);
@@ -227,7 +227,7 @@ public sealed class MatchPatterns(MatchExpression match, CkType subject, Checked
     /// for any other subject, which only a binding of the whole value covers.
     /// </summary>
     private IEnumerable<string>? Cases() =>
-        data?.Variants.Select(variant => variant.Declaration.Name.Text) ?? _guard?.Members.Select(member => member.ToString());
+        data?.Variants.Select(variant => variant.Declaration.Name.Text) ?? _guard?.Guard.Members.Select(member => member.ToString());
 
     private string CaseWord => _guard is null ? "variant" : "member";
 
