@@ -26,6 +26,10 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
     private readonly NodeTable<CallExpression, Deferral> _deferred = new();
     private readonly NodeTable<CallExpression, IReadOnlyList<TypeTest>> _under = new();
     private readonly Dictionary<(CallExpression Call, object Key), CallSite> _resolved = [];
+    private readonly List<(FnDecl Caller, TypeTest Test)> _tests = [];
+
+    /// <summary>The test of every arm's `where` that runs, with the function it lies in, in the order the checker read them.</summary>
+    public IReadOnlyList<(FnDecl Caller, TypeTest Test)> Tests => _tests;
 
     /// <summary>Every call, in the order the checker read it, an argument's call before its own.</summary>
     public IReadOnlyList<CallSite> Sites => _sites;
@@ -80,6 +84,21 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
         }
     }
 
+    /// <summary>The test of an arm's `where`, <paramref name="test"/>, where <paramref name="scopes"/> stand, when it runs.</summary>
+    public void Test(TypeTest test, Scopes scopes)
+    {
+        if (scopes.Live)
+        {
+            _tests.Add((scopes.Caller!, test));
+        }
+    }
+
+    /// <summary>
+    /// The concrete types each specialisation of <paramref name="function"/> pins its type parameters to, once
+    /// <see cref="Reach"/> added every site; one empty list for a function without generics.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<CkType>> Specialisations(FnDecl function, CheckedProgram program) => Pinnings(function, new(ReferenceEqualityComparer.Instance), program);
+
     /// <summary>Whether <paramref name="call"/> runs where <paramref name="scopes"/> stand, noting the tests around it when it does.</summary>
     private bool Live(CallExpression call, Scopes scopes)
     {
@@ -127,19 +146,30 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
                 if (!_resolved.ContainsKey((call, receives)))
                 {
                     var resolved = traits.Specialised(given, receives);
-                    Add(_resolved[(call, receives)] = new CallSite(caller, call, resolved.Function, resolved.Through, resolved.Arguments));
+                    Add(_resolved[(call, receives)] = new CallSite(caller, call, resolved.Function, resolved.Through, resolved.Arguments)
+                    {
+                        Types = Pins(resolved.Function, receives, program),
+                    });
                 }
             }
         }
     }
 
     /// <summary>
+    /// The type each type parameter of <paramref name="method"/>, an impl's method, is pinned to by its receiver of
+    /// <paramref name="receives"/>: a method of a generic impl takes its impl's type parameters from it, as
+    /// `Option&lt;T&gt;` from `Option&lt;Rect&gt;`; a method of a concrete impl takes none.
+    /// </summary>
+    private static IReadOnlyList<CkType> Pins(FnDecl method, CkType receives, CheckedProgram program) =>
+        [.. Substitution.Pinned(method, program.Stored.Of(method.Signature.Parameters.Parameters[0]), receives).Select(type => type
+            ?? throw new InvalidOperationException($"the receiver {receives} pins no type of `{method.Name.Text}`, though its impl's key reaches each"))];
+
+    /// <summary>
     /// Whether <paramref name="call"/> runs in the specialisation of <paramref name="caller"/> at <paramref name="pinned"/>:
-    /// each test around it holds as it says, where its subject is the concrete type <paramref name="program"/> holds there.
+    /// each test around it holds as it says of the concrete type its type parameter is there.
     /// </summary>
     private bool Runs(CallExpression call, FnDecl caller, IReadOnlyList<CkType> pinned, CheckedProgram program) =>
-        _under.Of(call).All(test =>
-            program.Holds(test.Pattern, test.Subject, Substitution.Of(program.Types.Of(test.Subject), caller, pinned)) == test.Holds);
+        _under.Of(call).All(test => program.Admits(test.Test, Substitution.Of(test.Parameter, caller, pinned)) == test.Holds);
 
     /// <summary>
     /// The concrete types each specialisation of <paramref name="function"/> pins its type parameters to, each list
@@ -148,7 +178,7 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
     /// </summary>
     private List<IReadOnlyList<CkType>> Pinnings(FnDecl function, Dictionary<FnDecl, List<IReadOnlyList<CkType>>> known, CheckedProgram program)
     {
-        if (function.Signature.Generics is null)
+        if (!function.IsGeneric)
         {
             return [[]];
         }

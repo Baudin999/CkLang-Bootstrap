@@ -9,7 +9,9 @@ namespace CkLang.Compiler.Checker;
 /// The traits, impls and Floor leaves of the stdlib and the program, one roster for both. It checks on load that every
 /// operator names a trait that declares its method, that String and List compose only declared traits, that each impl
 /// matches its trait, and that no two impls hold one key: the trait at the same types, where an alias is the type it
-/// names.
+/// names. A generic impl, `impl&lt;T&gt; Describe&lt;Option&lt;T&gt;&gt;`, holds the key of every instance it covers, so a
+/// concrete impl at one of them is a second impl of that key; one at a bare type parameter, which would cover every
+/// type, is refused.
 /// </summary>
 public sealed class TraitRoster
 {
@@ -77,13 +79,33 @@ public sealed class TraitRoster
     public bool InProgram(ImplDecl impl) => _program.Contains(impl);
 
     /// <summary>The impl of <paramref name="trait"/> at <paramref name="arguments"/>, or null.</summary>
-    public ImplDecl? Impl(string trait, TypeArguments arguments) => Held(trait, Key(arguments));
+    public ImplDecl? Impl(string trait, TypeArguments arguments) => Held(trait, Key(arguments, _resolver));
 
     /// <summary>The impl of <paramref name="trait"/>, a trait of one type parameter, at <paramref name="at"/>, or null.</summary>
     public ImplDecl? Impl(string trait, CkType at) => Held(trait, [at]);
 
+    /// <summary>
+    /// Each trait of one type parameter an impl gives every instance of the generic data type <paramref name="generic"/>
+    /// names, as `impl&lt;T&gt; Describe&lt;Option&lt;T&gt;&gt;` gives `Describe` to every `Option&lt;…&gt;`.
+    /// </summary>
+    public IEnumerable<TraitDecl> Over(string generic) =>
+        _impls.Where(held => held.Key is [DataType { Arguments: var arguments } data] && data.Declared == generic
+                && arguments.All(argument => argument is TypeParameter) && arguments.Distinct().Count() == arguments.Count)
+            .Select(held => _traits[held.Impl.Trait.Name.Text]);
+
     private ImplDecl? Held(string trait, List<object?> key) =>
-        _impls.FirstOrDefault(held => held.Impl.Trait.Name.Text == trait && held.Key.SequenceEqual(key)).Impl;
+        _impls.FirstOrDefault(held => held.Impl.Trait.Name.Text == trait && Covers(held.Key, key)).Impl;
+
+    /// <summary>
+    /// Whether the key <paramref name="general"/> covers <paramref name="key"/>: each type of it covers the type at its
+    /// place, as `Option&lt;T&gt;` covers `Option&lt;i64&gt;`, and anything else is equal.
+    /// </summary>
+    private static bool Covers(IReadOnlyList<object?> general, IReadOnlyList<object?> key) =>
+        general.Count == key.Count && general.Zip(key).All(pair =>
+            pair.First is CkType type && pair.Second is CkType at ? Substitution.Covers(type, at) : Equals(pair.First, pair.Second));
+
+    /// <summary>The resolver of <paramref name="method"/>'s types, which binds the type parameters of a generic impl as its own.</summary>
+    private TypeResolver Within(FnDecl method) => method.IsGeneric ? _resolver.Within(method, _traits) : _resolver;
 
     /// <summary>
     /// The one impl method named <paramref name="method"/>, of <paramref name="trait"/> or of any trait when it is
@@ -96,7 +118,7 @@ public sealed class TraitRoster
         [
             .. _impls.Where(held => trait is null || held.Impl.Trait.Name.Text == trait)
                 .SelectMany(held => held.Impl.Methods
-                    .Where(candidate => candidate.Name.Text == method && Takes(candidate.Signature, takes))
+                    .Where(candidate => candidate.Name.Text == method && Takes(candidate, takes))
                     .Select(candidate => (held.Impl, candidate))),
         ];
         if (found.Count <= 1)
@@ -110,15 +132,17 @@ public sealed class TraitRoster
             $"Name the impl by its type to choose, as in `{impls[0]}::{method}(…)`.", code: ErrorCodes.AmbiguousMethod);
     }
 
-    private bool Takes(FnSignature method, IReadOnlyList<CkType> takes) =>
-        method.Parameters.Parameters.Count >= takes.Count
-        && takes.Select((type, index) => Equals(ResolveIfLoaded(method.Parameters.Parameters[index].Type), type)).All(holds => holds);
+    /// <summary>Whether the leading parameters of <paramref name="method"/> take <paramref name="takes"/>, a method of a generic impl at any instance it covers.</summary>
+    private bool Takes(FnDecl method, IReadOnlyList<CkType> takes)
+    {
+        var parameters = method.Signature.Parameters.Parameters;
+        return parameters.Count >= takes.Count && takes.Select((type, index) =>
+            parameters[index].Type is { } written && Within(method).ResolveIfLoaded(written) is { } declared && Substitution.Covers(declared, type)).All(holds => holds);
+    }
 
-    private CkType? ResolveIfLoaded(TypeRef? type) => type is null ? null : _resolver.ResolveIfLoaded(type);
-
-    /// <summary>What a key compares: each type resolved, a float leaf by its name, and a size by its digits.</summary>
-    private List<object?> Key(TypeArguments? arguments) =>
-        [.. arguments?.Arguments.Select(argument => argument.Type is { } type ? (object?)ResolveIfLoaded(type) ?? type.Name.Text : argument.Size?.Text) ?? []];
+    /// <summary>What a key compares: each type <paramref name="resolver"/> resolves, a float leaf by its name, and a size by its digits.</summary>
+    private static List<object?> Key(TypeArguments? arguments, TypeResolver resolver) =>
+        [.. arguments?.Arguments.Select(argument => argument.Type is { } type ? (object?)resolver.ResolveIfLoaded(type) ?? type.Name.Text : argument.Size?.Text) ?? []];
 
     private void Declare(TraitDecl trait)
     {
@@ -134,12 +158,22 @@ public sealed class TraitRoster
         var name = impl.Trait.Name.Text;
         var trait = _traits.GetValueOrDefault(name) ?? throw new DiagnosticException(impl.File, impl.Trait.Name.Span,
             $"`{name}` is no trait", "Implement a trait the program or the stdlib declares.");
-        ImplSignatures.Require(impl, trait, _resolver);
-        var key = Key(impl.Trait.Arguments);
-        if (Held(name, key) is not null)
+        ImplSignatures.Require(impl, trait, Within);
+        var key = Key(impl.Trait.Arguments, impl.Methods.Count > 0 ? Within(impl.Methods[0]) : _resolver);
+        if (key.FirstOrDefault(type => type is TypeParameter) is TypeParameter blanket)
         {
             throw new DiagnosticException(impl.File, impl.Trait.Span,
-                $"`{impl.File.Slice(impl.Trait.Span)}` is already implemented; one impl answers each trait at each type",
+                $"`{impl.File.Slice(impl.Trait.Span)}` is at the bare type parameter `{blanket}`, which would give `{name}` to every type: a blanket impl is not delivered",
+                $"Implement `{name}` at named types, or at every instance of a generic type, as in `impl<{blanket}> {name}<Option<{blanket}>>`.");
+        }
+
+        if (_impls.FirstOrDefault(held => held.Impl.Trait.Name.Text == name && (Covers(held.Key, key) || Covers(key, held.Key))).Impl is { } earlier)
+        {
+            var written = impl.File.Slice(impl.Trait.Span);
+            var held = impl.Generics is not null && earlier.Generics is null
+                ? $"`{written}` covers `{earlier.File.Slice(earlier.Trait.Span)}`, which is already implemented"
+                : $"`{written}` is already implemented";
+            throw new DiagnosticException(impl.File, impl.Trait.Span, $"{held}; one impl answers each trait at each type",
                 "Remove this impl, or implement the trait at another type.", code: ErrorCodes.DuplicateImpl);
         }
 

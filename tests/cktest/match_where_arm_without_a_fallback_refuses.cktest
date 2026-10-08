@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_where_arm_without_a_fallback_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Area<T> { fn area(shape: T) -> Int }
+
+fn sum<T>(o: Option<T>) -> Int {
+  match o {
+    | Some(t) where T is Area => t.area()
+    | None => 0
+  }
+}
+
+fn main() -> Int = 0
+
+# expected:
+// An arm with a `where` may not hold, so it covers nothing: a match needs an
+// arm that covers its case too.
+check Main.ck:6:3: error[E0719]: this match on `Option<T>` does not cover Some

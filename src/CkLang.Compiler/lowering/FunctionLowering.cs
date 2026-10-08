@@ -583,12 +583,12 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// The subject lowers once. Each arm but the last tests its tag or its number and goes to its body or to the next
     /// test; the last arm needs no test, since the match is exhaustive. Each body jumps to the join. A subject the
     /// compiler knows, or a type match in a specialisation, takes its arm at compile time, and every other arm lowers
-    /// to nothing.
+    /// to nothing. So does an arm whose `where` fails in the specialisation open now.
     /// </summary>
     private void Match(MatchExpression match, Action<Block> each)
     {
         var subject = Lower(match.Subject);
-        if (_program.Picks(match, out var taken, TypeOf(match.Subject)))
+        if (_program.Picks(match, out var taken, TypeOf(match.Subject), _names.Concrete))
         {
             Enter(taken!, subject, each);
             return;
@@ -596,7 +596,8 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
 
         var key = _words.Key(subject);
         var join = _builder.NewLabel(MatchJoinLabel);
-        foreach (var arm in match.Arms.SkipLast(1))
+        var arms = match.Arms.Where(arm => _program.Lives(arm, _names.Concrete) == true).ToList();
+        foreach (var arm in arms.SkipLast(1))
         {
             var start = _builder.NewLabel(ArmLabel);
             var next = _builder.NewLabel(NextArmLabel);
@@ -605,7 +606,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
             _builder.Start(next);
         }
 
-        Enter(match.Arms[^1], subject, each);
+        Enter(arms[^1], subject, each);
         _builder.Seal(new IrJump(join));
         _builder.Start(join);
     }

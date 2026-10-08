@@ -23,7 +23,7 @@ public sealed class Substitution(IReadOnlyDictionary<FnDecl, IReadOnlyList<CkTyp
     {
         var types = outer is null ? new Dictionary<FnDecl, IReadOnlyList<CkType?>>(ReferenceEqualityComparer.Instance)
             : new Dictionary<FnDecl, IReadOnlyList<CkType?>>(outer._types, ReferenceEqualityComparer.Instance);
-        CkType?[] arguments = types.TryGetValue(parameter.Owner, out var held) ? [.. held] : new CkType?[parameter.Owner.Signature.Generics!.Parameters.Count];
+        CkType?[] arguments = types.TryGetValue(parameter.Owner, out var held) ? [.. held] : new CkType?[parameter.Owner.TypeParameters.Count];
         arguments[parameter.Index] = member;
         types[parameter.Owner] = arguments;
         return new Substitution(types);
@@ -61,6 +61,25 @@ public sealed class Substitution(IReadOnlyDictionary<FnDecl, IReadOnlyList<CkTyp
                 Pin(argument, at, pinned);
             }
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="general"/> becomes <paramref name="type"/> once each type parameter it reaches is pinned
+    /// from <paramref name="type"/> by <see cref="Pin"/>: `Option&lt;T&gt;` covers every `Option&lt;…&gt;`, and a type that holds
+    /// no type parameter covers itself alone.
+    /// </summary>
+    public static bool Covers(CkType general, CkType type) =>
+        Reached(general) is not { } parameter ? general == type : Of(general, parameter.Owner, Pinned(parameter.Owner, general, type)) == type;
+
+    /// <summary>
+    /// The type each type parameter of <paramref name="function"/> is pinned to where <paramref name="declared"/>, written
+    /// in it, takes <paramref name="actual"/>, or null for one it does not reach.
+    /// </summary>
+    public static CkType?[] Pinned(FnDecl function, CkType declared, CkType actual)
+    {
+        var pinned = new CkType?[function.TypeParameters.Count];
+        Pin(declared, actual, pinned);
+        return pinned;
     }
 
     public CkType VisitInteger(IntegerType integer) => integer;

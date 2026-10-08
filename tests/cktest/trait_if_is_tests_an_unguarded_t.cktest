@@ -1,0 +1,45 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_if_is_tests_an_unguarded_t";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Area<T> { fn area(shape: T) -> Int }
+
+record Rect { width: Int, height: Int }
+
+impl Area<Rect> { fn area(r: Rect) -> Int = r.width * r.height }
+
+fn area_or_one<T>(t: T) -> Int {
+  let one: Int = 1;
+  if t is Area { t.area() } else { one }
+}
+
+fn sum<T>(o: Option<T>) -> Int {
+  let zero: Int = 0;
+  match o {
+    | Some(t) where T is Area => t.area() + 100
+    | Some(t) => area_or_one(t)
+    | None => zero
+  }
+}
+
+fn main() -> Int {
+  let r: Option<Rect> = Some(Rect { width: 3, height: 4 });
+  let n: Option<Int> = Some(5);
+  let e: Option<Int> = None;
+  ((sum(r) + sum(n)) + sum(e)) + area_or_one(Rect { width: 2, height: 5 })
+}
+
+# expected:
+// `if t is Area` tests an unguarded T: its then has Area, and each
+// specialisation keeps one branch, as with an arm's `where`. Wrapped bodies
+// lower only the arms whose test holds. 112 + 1 + 0 + 10 = 123.
+check clean
+flow area_or_one 11:18 t.area -> Area<Rect>::area  substituted: leaf
+flow sum 17:15 where T is Area  holds at T = Rect
+flow sum 17:15 where T is Area  fails at T = Int
+runs: 123

@@ -5,13 +5,15 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// Holds an impl to its trait: one type argument per trait parameter, and exactly the trait's methods, each once,
-/// each taking and answering the trait's types with the impl's arguments in place of the trait's parameters.
+/// each taking and answering the trait's types with the impl's arguments in place of the trait's parameters. A method
+/// reads its types with the resolver it is checked with, which for a method of a generic impl binds the impl's type
+/// parameters as its own.
 /// </summary>
 public static class ImplSignatures
 {
     private const string TypeSeparator = ", ";
 
-    public static void Require(ImplDecl impl, TraitDecl trait, TypeResolver resolver)
+    public static void Require(ImplDecl impl, TraitDecl trait, Func<FnDecl, TypeResolver> within)
     {
         var parameters = trait.Generics?.Parameters ?? [];
         var arguments = impl.Trait.Arguments?.Arguments ?? [];
@@ -42,7 +44,7 @@ public static class ImplSignatures
                     "An impl writes each method its trait declares exactly once.");
             }
 
-            if (Mismatch(declared, found[0], bound, resolver) is var (actual, wanted))
+            if (Mismatch(declared, found[0], bound, within(found[0])) is var (actual, wanted))
             {
                 throw new DiagnosticException(found[0].File, found[0].Name.Span,
                     $"`{written}::{declared.Name.Text}` is `{actual}`, but its trait declares it as `{wanted}`",

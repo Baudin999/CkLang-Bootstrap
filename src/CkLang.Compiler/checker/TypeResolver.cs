@@ -172,7 +172,7 @@ public sealed class TypeResolver
             return within;
         }
 
-        var generics = fn.Signature.Generics?.Parameters ?? [];
+        var generics = fn.TypeParameters;
         RequireTypeParameters(fn.Name.Text, generics, $"fn {fn.Name.Text}<T>(value: T)");
         var guards = Guards(fn, generics, declared);
         var bound = new Dictionary<string, CkType>(StringComparer.Ordinal);
@@ -195,6 +195,16 @@ public sealed class TypeResolver
     /// <summary>This resolver for a method of <paramref name="trait"/>, whose one type parameter names <paramref name="at"/>.</summary>
     public TypeResolver Applying(TraitDecl trait, CkType at) =>
         Bound(new Dictionary<string, CkType>(StringComparer.Ordinal) { [trait.Generics!.Parameters[0].Name.Text] = at });
+
+    /// <summary>
+    /// The type parameter <paramref name="guard"/>, the guard of a match arm's `where`, tests, and the narrower guard that decides
+    /// it, read as a function's guard is: the type parameter is one this resolver binds, guarded or not.
+    /// </summary>
+    public (TypeParameter Parameter, TypeGuard Narrower) Test(Guard guard, IReadOnlyDictionary<string, TraitDecl> declared) =>
+        _bound.GetValueOrDefault(guard.Name.Text) is TypeParameter parameter
+            ? (parameter, Gives(guard, declared))
+            : throw new DiagnosticException(guard.File, guard.Name.Span, $"`{guard.Name.Text}` is no type parameter here, so an arm cannot test it",
+                "Test a type parameter of the function or of its impl, as in `| Some(t) where T is Area =>`.", code: ErrorCodes.UnknownType);
 
     /// <summary>
     /// What each guard of <paramref name="fn"/>'s `where` gives, by its type parameter. A guard names a type parameter
@@ -302,15 +312,16 @@ public sealed class TypeResolver
 
     /// <summary>
     /// The trait <paramref name="written"/> names in <paramref name="guard"/>, once, of one type parameter: `T is Area`
-    /// asks for the one application `Area&lt;T&gt;`, and what it asks of a trait of several is an open question.
+    /// asks for the one application `Area&lt;T&gt;`. A trait of several is guarded by its application, as in
+    /// `T is Add&lt;T, T, T&gt;`, which is not delivered yet.
     /// </summary>
     private static TraitDecl Trait(Guard guard, TypeRef written, TraitDecl trait, List<TraitDecl> traits)
     {
         if (written.Arguments is { } arguments)
         {
             throw new DiagnosticException(written.File, arguments.Span,
-                $"a guard names the trait `{trait.Name.Text}` bare: `{guard.Name.Text} is {trait.Name.Text}` asks for `{trait.Name.Text}<{guard.Name.Text}>`",
-                $"Write `where {guard.Name.Text} is {trait.Name.Text}`.");
+                $"a guard of the application `{written.File.Slice(written.Span)}` is not delivered yet: a guard names a trait of one type parameter bare so far",
+                $"Guard with a trait of one type parameter, as in `where {guard.Name.Text} is {(trait.Generics?.Parameters.Count == 1 ? trait.Name.Text : "Area")}`.");
         }
 
         var arity = trait.Generics?.Parameters.Count ?? 0;

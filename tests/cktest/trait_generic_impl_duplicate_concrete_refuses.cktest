@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_generic_impl_duplicate_concrete_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Describe<T> { fn describe(x: T) -> Int }
+
+impl<T> Describe<Option<T>> { fn describe(o: Option<T>) -> Int = 1 }
+impl Describe<Option<Int>> { fn describe(o: Option<Int>) -> Int = 2 }
+
+fn main() -> Int = 0
+
+# expected:
+// The generic impl answers `Describe` at every `Option<…>`, `Option<Int>` too,
+// so a concrete impl beside it is a second answer. Specialise inside the one
+// impl with an arm's `where` instead.
+check Main.ck:6:6: error[E0709]: `Describe<Option<Int>>` is already implemented; one impl answers each trait at each type

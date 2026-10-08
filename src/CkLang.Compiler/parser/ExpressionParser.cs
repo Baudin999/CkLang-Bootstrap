@@ -150,7 +150,10 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         return new IfExpression(File, ifWord, condition, then, elseWord, otherwise);
     }
 
-    /// <summary>`match subject { | pattern =&gt; body … }`, one arm or more, each opened by `|`.</summary>
+    /// <summary>
+    /// `match subject { | pattern =&gt; body … }`, one arm or more, each opened by `|`, and each pattern may be followed by
+    /// a test of a type parameter, as in `| Some(t) where T is Area =&gt;`.
+    /// </summary>
     private MatchExpression ParseMatch(string? stop)
     {
         var matchWord = cursor.Take();
@@ -159,7 +162,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         var arms = new List<MatchArm>();
         do
         {
-            arms.Add(new MatchArm(File, cursor.Expect(Bar), ParsePattern(), cursor.Expect(Yields), ParseArm()));
+            arms.Add(new MatchArm(File, cursor.Expect(Bar), ParsePattern(), types.ParseWhere(), cursor.Expect(Yields), ParseArm()));
         }
         while (!cursor.Current.Is(CloseBrace));
 

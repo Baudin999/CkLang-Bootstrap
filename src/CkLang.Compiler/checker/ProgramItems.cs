@@ -6,7 +6,7 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// The items a program may declare so far: a function with a body, generic or not, a constant, a record,
 /// a data type, an effect whose operations take no generics, a trait that composes none, and an impl of a trait at
-/// named types. Every item parses in every file; the others only a stdlib unit declares yet, and a program that writes
+/// named types or, with generics, at every instance of a generic type, and without a `where`. Every item parses in every file; the others only a stdlib unit declares yet, and a program that writes
 /// one is refused here.
 /// </summary>
 public sealed class ProgramItems : IItemVisitor
@@ -77,10 +77,11 @@ public sealed class ProgramItems : IItemVisitor
 
     private static void RequireImpl(ImplDecl impl)
     {
-        if (impl.Generics is { } generics)
+        if (impl.Where is { } where)
         {
-            throw new DiagnosticException(impl.File, generics.Span, "an impl with generics, as in `impl<T>`, is not delivered in programs yet",
-                "Implement the trait at named types, as in `impl Double<Int>`.");
+            throw new DiagnosticException(impl.File, where.Keyword.Span,
+                "an impl takes no `where`: one impl answers each trait at each type, and a type test on an arm specialises it",
+                "Remove the `where`, and test the type where it matters, as in `| Some(t) where T is Area => …`.");
         }
 
         foreach (var method in impl.Methods)

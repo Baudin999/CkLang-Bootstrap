@@ -7,7 +7,7 @@ public sealed record UnionGuard(IReadOnlyList<CkType> Members) : TypeGuard
 {
     public override string Written => string.Join(Or, Members);
 
-    public override IReadOnlyList<TraitDecl> Given(IEnumerable<TraitDecl> proved) => [];
+    public override IReadOnlyList<TraitDecl> Given(IEnumerable<TraitDecl> proved, TraitRoster roster) => [.. proved.Distinct()];
 
     public override bool Admits(CkType at, TraitRoster roster) => Members.Contains(at);
 

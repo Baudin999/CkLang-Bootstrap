@@ -38,7 +38,9 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
 
     /// <summary>
     /// The lines `ckc flow` prints: one per call site, how it lowers and why. Flow decides that a call wraps; a wrapped
-    /// call names the specializations lowering made it enter, which only exist once its binding's places do.
+    /// call names the specializations lowering made it enter, which only exist once its binding's places do. After the
+    /// calls, one line per arm's `where` per specialisation says whether its test holds there.
     /// </summary>
-    public IReadOnlyList<string> Calls() => [.. Program.Calls.Sites.Select(site => Flow[site].Line(Lowered.Entered(site)))];
+    public IReadOnlyList<string> Calls() =>
+        [.. Program.Calls.Sites.Select(site => Flow[site].Line(Lowered.Entered(site))), .. TestFlow.Lines(Program)];
 }

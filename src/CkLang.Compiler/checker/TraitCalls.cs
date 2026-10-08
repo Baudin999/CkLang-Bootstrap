@@ -10,7 +10,8 @@ namespace CkLang.Compiler.Checker;
 /// the value, and `Double::twice(x)` names the trait alone: both find the impl from the type of the receiver, the
 /// method's first parameter, which the checker types and hands in. On a type parameter, the method is the one a trait
 /// it has where the call is read gives, which <paramref name="given"/> answers, and each specialisation resolves it the
-/// same way at its concrete receiver.
+/// same way at its concrete receiver. A method of a generic impl answers every receiver its impl covers, and the call
+/// pins the impl's type parameters from the receiver, as a call to a generic function pins its own.
 /// </summary>
 public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnlyList<TraitDecl>> given)
 {

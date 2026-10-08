@@ -104,7 +104,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var locals = new List<CheckedLocal>();
         var reached = new NodeTable<OperatorExpression, ResolvedOperator>();
         var names = new NodeTable<NameExpression, Node>();
-        var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new(), new(), new(), roster, new CallGraph(names),
+        var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new(), new(), new(), new(), roster, new CallGraph(names),
             new KnownValues(reached, new(), names), new(), new(), new(), new(), integer, truth);
         FunctionDeclarations.Signatures(files.SelectMany(file => file.Kinds.Fns)
             .Concat(files.SelectMany(file => file.Kinds.Effects).SelectMany(effect => effect.Operations))
@@ -221,7 +221,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         Coerce(let.Value, type);
         _program.Stored.Note(let, type);
         _scopes.Bind(let.Name, let);
-        if (_scopes.Caller!.Signature.Generics is null)
+        if (!_scopes.Caller!.IsGeneric)
         {
             _locals.Add(new CheckedLocal(_scopes.Caller, let));
         }
@@ -405,7 +405,8 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
                 code: ErrorCodes.Mismatch);
         }
 
-        new MatchPatterns(null, subject, data, _program.Variants, _program.Narrower, Written, ImmutableHashSet<object>.Empty).Test(test.Pattern);
+        new MatchPatterns(null, subject, data, _program.Variants, _program.Narrower, Written, ImmutableHashSet<object>.Empty, _program.Roster.Traits)
+            .Test(test.Pattern);
         return _program.Types.Note(test, _program.Bool);
     }
 
@@ -830,7 +831,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var parameters = function.Signature.Parameters.Parameters;
         RequireArity(call, function.Name.Text, parameters.Count, callee.Arguments.Count);
         var fitted = callee.Arguments.Zip(parameters.Select(_program.Stored.Of)).Skip(callee.Typed);
-        var pinned = new CkType?[function.Signature.Generics?.Parameters.Count ?? 0];
+        var pinned = new CkType?[function.TypeParameters.Count];
         if (pinned.Length == 0)
         {
             foreach (var (argument, declared) in fitted)
@@ -839,6 +840,11 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             }
 
             return [];
+        }
+
+        foreach (var (argument, declared) in callee.Arguments.Zip(parameters.Select(_program.Stored.Of)).Take(callee.Typed))
+        {
+            Substitution.Pin(declared, _program.Types.Of(argument), pinned);
         }
 
         var unpinning = new List<(Expression Argument, CkType Declared)>();
@@ -875,7 +881,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     }
 
     /// <summary>The traits <paramref name="parameter"/> has where the checker reads now.</summary>
-    private IReadOnlyList<TraitDecl> Given(TypeParameter parameter) => _scopes.Narrowing.Given(parameter, _program.Narrower, _program.Types);
+    private IReadOnlyList<TraitDecl> Given(TypeParameter parameter) => _scopes.Narrowing.Given(parameter, _program.Narrower, _program.Roster);
 
     private static void RequireArity(CallExpression call, string callee, int declared, int found)
     {
@@ -1093,18 +1099,19 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// pattern is checked against the subject's type first, and together they must cover it. Then each body runs
     /// through <paramref name="body"/> in a scope that binds its pattern's names, read only, and that each arm narrows
     /// by <see cref="RuleOut"/>. The scope is not fenced: an arm runs in place, so it writes what its block may write. A
-    /// known subject leaves every arm but the one it takes dead, and a call there is no call site.
+    /// known subject leaves every arm but the one it takes dead, and a call there is no call site. An arm with a `where`
+    /// also assumes its test, and since the test may fail, it covers nothing and rules nothing out of the arms after it.
     /// </summary>
     private void Arms(MatchExpression match, Action<Block, bool> body)
     {
         var subject = match.Subject.Accept(this);
         var narrowed = Narrows(match.Subject, subject);
         var patterns = new MatchPatterns(match, subject, _program.Records.DataOf(subject), _program.Variants, _program.Narrower, Written,
-            narrowed is { } narrows ? _scopes.RuledOut(narrows.Subject) : ImmutableHashSet<object>.Empty);
-        var binds = match.Arms.Select(arm => Pattern(arm.Pattern, subject, patterns)).ToList();
+            narrowed is { } narrows ? _scopes.RuledOut(narrows.Subject) : ImmutableHashSet<object>.Empty, _program.Roster.Traits);
+        var binds = match.Arms.Select(arm => Pattern(arm, subject, patterns)).ToList();
         patterns.Complete();
         var picked = _program.Picks(match, out var taken);
-        var testing = TypeParameter.Testing(subject) is not null;
+        var tested = TypeParameter.Testing(subject);
         var before = new List<object>();
         foreach (var (arm, names) in match.Arms.Zip(binds))
         {
@@ -1115,19 +1122,24 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
                 RuleOut(narrowing, before, arm.Pattern);
             }
 
-            if (named is not null)
+            if (named is not null && arm.Where is null)
             {
                 before.Add(named);
             }
 
-            if (testing)
+            if (tested is not null)
             {
-                foreach (var earlier in match.Arms.TakeWhile(earlier => earlier != arm))
+                foreach (var earlier in match.Arms.TakeWhile(earlier => earlier != arm).Where(earlier => earlier.Where is null))
                 {
-                    _scopes.Assume(new TypeTest(earlier.Pattern, match.Subject, false));
+                    _scopes.Assume(new TypeTest(earlier.Pattern, tested, false));
                 }
 
-                _scopes.Assume(new TypeTest(arm.Pattern, match.Subject, true));
+                _scopes.Assume(new TypeTest(arm.Pattern, tested, true));
+            }
+
+            if (arm.Where is { } where)
+            {
+                _scopes.Assume(_program.Tests.Of(where));
             }
 
             foreach (var (parameter, type) in names)
@@ -1154,8 +1166,10 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// variant, named bare or by a path through the subject's type, the values it names, and a binding with its type
     /// the whole value or the variant its type names.
     /// </summary>
-    private IReadOnlyList<(Parameter Binding, CkType Type)> Pattern(MatchPattern pattern, CkType subject, MatchPatterns patterns)
+    private IReadOnlyList<(Parameter Binding, CkType Type)> Pattern(MatchArm arm, CkType subject, MatchPatterns patterns)
     {
+        var pattern = arm.Pattern;
+        var tested = arm.Where is { } where && Tested(where);
         if (pattern.Literal is { } literal)
         {
             if (subject is not IntegerType)
@@ -1166,11 +1180,29 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             }
 
             Coerce(literal, subject);
-            patterns.Literal(pattern, _program.Known.Literals.Of(literal));
+            patterns.Literal(pattern, _program.Known.Literals.Of(literal), tested);
             return [];
         }
 
-        return patterns.Binds(pattern);
+        return patterns.Binds(pattern, tested);
+    }
+
+    /// <summary>
+    /// The test the `where` of an arm writes, `where T is Area`: one guard of a type parameter here, guarded or not, read
+    /// as a function's guard is, whose narrower guard decides it in each specialisation. Answers true.
+    /// </summary>
+    private bool Tested(WhereClause where)
+    {
+        if (where.Guards is not [var guard])
+        {
+            throw new DiagnosticException(where.File, where.Guards[1].Span, "an arm's `where` tests one type parameter",
+                "Test one type parameter per arm, joining its traits with `and`, as in `where T is Area and Sides`.");
+        }
+
+        var (parameter, narrower) = Written.Test(guard, _program.Roster.Traits);
+        _program.Narrower.Note(where, narrower);
+        _program.Calls.Test(_program.Tests.Note(where, new TypeTest(where, parameter, true)), _scopes);
+        return true;
     }
 
     /// <summary>The tail of a block whose value is used; one without a tail is refused with <paramref name="missing"/>.</summary>
@@ -1205,9 +1237,9 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             RuleOut(narrowing, first ? [] : [_program.Case(test.Pattern)!], first ? test.Pattern : null);
         }
 
-        if (TypeParameter.Testing(_program.Types.Of(test.Subject)) is not null)
+        if (TypeParameter.Testing(_program.Types.Of(test.Subject)) is { } tested)
         {
-            _scopes.Assume(new TypeTest(test.Pattern, test.Subject, holds != test.Negated));
+            _scopes.Assume(new TypeTest(test.Pattern, tested, holds != test.Negated));
         }
     }
 

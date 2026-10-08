@@ -41,10 +41,10 @@ public sealed record Narrowing(ImmutableDictionary<object, ImmutableHashSet<obje
     public Narrowing Assume(TypeTest test) => this with { Under = Under.Add(test) };
 
     /// <summary>
-    /// The traits <paramref name="parameter"/> has here: the ones its guard gives, and the ones each test around that
-    /// holds names of it in <paramref name="narrower"/>, where <paramref name="types"/> holds the type of its subject.
+    /// The traits <paramref name="parameter"/> has here: the ones its guard gives, with <paramref name="roster"/>, and the
+    /// ones each test of it around that holds names in <paramref name="narrower"/>.
     /// </summary>
-    public IReadOnlyList<TraitDecl> Given(TypeParameter parameter, NodeTable<MatchPattern, TypeGuard> narrower, NodeTable<Expression, CkType> types) =>
-        parameter.Guard.Given(Under.Where(test => test.Holds && narrower.Has(test.Pattern) && types.Of(test.Subject) == parameter)
-            .SelectMany(test => narrower.Of(test.Pattern).Given([])));
+    public IReadOnlyList<TraitDecl> Given(TypeParameter parameter, NodeTable<Node, TypeGuard> narrower, TraitRoster roster) =>
+        parameter.Guard.Given(Under.Where(test => test.Holds && test.Parameter == parameter && narrower.Has(test.Test))
+            .SelectMany(test => narrower.Of(test.Test).Given([], roster)), roster);
 }

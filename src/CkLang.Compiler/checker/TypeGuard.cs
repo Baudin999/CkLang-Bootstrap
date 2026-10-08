@@ -21,10 +21,12 @@ public abstract record TypeGuard
     public abstract string Written { get; }
 
     /// <summary>
-    /// The traits a type parameter of this guard has where the tests around it prove <paramref name="proved"/>: each of
-    /// its traits joined by `and`, and of a union of traits the proved ones alone, in the guard's order.
+    /// The traits a type parameter of this guard has where the tests around it prove <paramref name="proved"/>: what the
+    /// guard gives, each of its traits joined by `and`, or each trait <paramref name="roster"/> holds an impl of at every
+    /// instance of a bare generic, in the guard's order, then each proved trait. A test proves a trait of an unguarded
+    /// type parameter too, but only where it holds.
     /// </summary>
-    public abstract IReadOnlyList<TraitDecl> Given(IEnumerable<TraitDecl> proved);
+    public abstract IReadOnlyList<TraitDecl> Given(IEnumerable<TraitDecl> proved, TraitRoster roster);
 
     /// <summary>
     /// Whether this guard admits <paramref name="at"/>, a concrete type: any list for the bare `List`, a member of a union, or a type

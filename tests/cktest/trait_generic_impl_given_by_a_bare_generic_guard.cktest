@@ -1,0 +1,43 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_generic_impl_given_by_a_bare_generic_guard";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Describe<T> { fn describe(x: T) -> Int }
+
+record Rect { width: Int, height: Int }
+
+impl<T> Describe<Option<T>> {
+  fn describe(o: Option<T>) -> Int {
+    match o {
+      | Some(t) => 2
+      | None => 1
+    }
+  }
+}
+
+fn kinds<T>(x: T)
+  where T is Option
+  -> Int = x.describe()
+
+fn twice<T>(x: T)
+  where T is Describe
+  -> Int = x.describe() * 2
+
+fn main() -> Int {
+  let r: Option<Rect> = Some(Rect { width: 3, height: 4 });
+  let e: Option<Int> = None;
+  (kinds(r) * 10 + kinds(e)) + twice(e) * 100
+}
+
+# expected:
+// `where T is Option` gives T each trait an impl gives every `Option<…>`, so
+// `x.describe()` is checked once and each specialisation reaches the one impl.
+// `Option<Int>` is Describe, so `twice` takes it. 20 + 1 + 200 = 221.
+check clean
+flow kinds 18:12 x.describe -> Describe<Option<T>>::describe  substituted: leaf
+runs: 221

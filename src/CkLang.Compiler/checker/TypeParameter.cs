@@ -5,10 +5,11 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// `T` in `fn id&lt;T&gt;(t: T) -&gt; T`: a type parameter of a generic function, known by its function and its place in
-/// the function's generics, and made once per function by <see cref="TypeResolver.Within"/>. The body is checked once,
-/// with T standing for every type a call may give it. T gets nothing for free: an unguarded T is held, passed and
-/// returned and nothing else. Its <see cref="Guard"/> gives T what it names, in one of three forms. `where T is i32 or
+/// `T` in `fn id&lt;T&gt;(t: T) -&gt; T`: a type parameter of a generic function, or of an impl, `impl&lt;T&gt;`, whose every
+/// method takes it as its own, known by its function and its place in the function's generics, and made once per
+/// function by <see cref="TypeResolver.Within"/>. The body is checked once, with T standing for every type a call may
+/// give it. T gets nothing for free: an unguarded T is held, passed and returned and nothing else, except inside a test
+/// that proves a trait of it, `if t is Area` or an arm's `where T is Area`, which each specialisation decides. Its <see cref="Guard"/> gives T what it names, in one of three forms. `where T is i32 or
 /// i64` makes T the union of its members, and a call may pin T to a member alone; the body still narrows a T with a
 /// `match` before it uses it as a member. `where T is Area and Sides` gives T each method of its traits, and a call
 /// may pin T only to a type the coherence table holds an impl of each at. `where T is Area or Sides` admits a type
@@ -82,12 +83,15 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGua
     public static TypeParameter? Guarding(CkType type) =>
         type is TypeParameter parameter && parameter.Guard.Accept(ByType.Instance) ? parameter : null;
 
-    /// <summary>The type parameter <paramref name="type"/> is when a guard joins its traits with `or`, else null.</summary>
-    public static TypeParameter? Choosing(CkType type) => type is TypeParameter { Guard: EitherGuard } parameter ? parameter : null;
+    /// <summary>
+    /// The type parameter <paramref name="type"/> is when an arm or a test may prove its traits: a guard joins its traits
+    /// with `or`, or it is unguarded, and gets a trait only where a test of it holds; else null.
+    /// </summary>
+    public static TypeParameter? Choosing(CkType type) => type is TypeParameter { Guard: EitherGuard or NoGuard } parameter ? parameter : null;
 
     /// <summary>
     /// The type parameter <paramref name="type"/> is when an arm or an `is` test tests its type, a union of members or of
-    /// traits, which each specialisation decides; else null.
+    /// traits, or the traits of an unguarded one, which each specialisation decides; else null.
     /// </summary>
     public static TypeParameter? Testing(CkType type) => Guarding(type) ?? Choosing(type);
 

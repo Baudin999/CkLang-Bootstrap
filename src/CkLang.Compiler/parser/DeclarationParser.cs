@@ -36,8 +36,8 @@ public sealed class DeclarationParser
             [TypeWord] = () => new AliasDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.TypeName),
                 _cursor.Expect(EqualsSign), _types.ParseType()),
             [Trait] = ParseTrait,
-            [Impl] = () => new ImplDecl(File, _cursor.Take(), ParseGenerics(), _types.ParseType(), _cursor.Expect(OpenBrace), ParseMethods(),
-                _cursor.Expect(CloseBrace)),
+            [Impl] = () => new ImplDecl(File, _cursor.Take(), ParseGenerics(), _types.ParseType(), _types.ParseWhere(), _cursor.Expect(OpenBrace),
+                ParseMethods(), _cursor.Expect(CloseBrace)),
             [Operator] = ParseOperator,
         };
     }
@@ -53,7 +53,7 @@ public sealed class DeclarationParser
     private FnDecl ParseFn() =>
         new(File, new FnSignature(File, _cursor.Take(), _cursor.ExpectName(Expectations.FunctionName), ParseGenerics(),
                 _types.ParseParameters(OpenParen, CloseParen, Expectations.BindingName, typed: true, empty: true),
-                _cursor.Current.Is(Where) ? new WhereClause(File, _cursor.Take(), _cursor.Separated(ParseGuard)) : null,
+                _types.ParseWhere(),
                 _cursor.Current.Is(EffectWord) ? new EffectRow(File, _cursor.Take(), _cursor.Separated(ParseRowEntry)) : null,
                 _cursor.Expect(Arrow), ParseResult()),
             ParseBody());
@@ -169,20 +169,6 @@ public sealed class DeclarationParser
         _cursor.Current.Is(Less) ? _types.ParseParameters(Less, Greater, Expectations.BindingName, typed: false) : null;
 
     private ComposesClause ParseComposes() => new(File, _cursor.ExpectWord(Composes), _types.ParseTypeList());
-
-    /// <summary>`T is i8 or i16` or `T is Area and Sides`, one guard of a `where`, and the comma after it.</summary>
-    private Guard ParseGuard()
-    {
-        var name = _cursor.ExpectName(Expectations.TypeName);
-        var isWord = _cursor.ExpectWord(Is);
-        var types = new List<(Token? Joiner, TypeRef Type)> { (null, _types.ParseType()) };
-        while (_cursor.Current.Is(Or) || _cursor.Current.Is(And))
-        {
-            types.Add((_cursor.Take(), _types.ParseType()));
-        }
-
-        return new Guard(File, name, isWord, types, _cursor.TakeIf(Comma));
-    }
 
     /// <summary>`{ name: value, … }`; the comma after the last attribute is optional.</summary>
     private AttributeBlock ParseAttributes() =>

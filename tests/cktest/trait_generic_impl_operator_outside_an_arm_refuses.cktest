@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_generic_impl_operator_outside_an_arm_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Area<T> { fn area(shape: T) -> Int }
+trait Describe<T> { fn describe(x: T) -> Int }
+
+impl<T> Describe<Option<T>> {
+  fn describe(o: Option<T>) -> Int {
+    match o {
+      | Some(t) where T is Area => t.area()
+      | Some(t) => t + 1
+      | None => 0
+    }
+  }
+}
+
+fn main() -> Int = 0
+
+# expected:
+// T gets nothing for free outside the arm that tests it.
+check Main.ck:10:20: error: `t` is a `T`, an unguarded type parameter, which has no operator `+`: it gets nothing for free

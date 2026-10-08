@@ -1,0 +1,44 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_generic_impl_arm_where_specialises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Area<T> { fn area(shape: T) -> Int }
+trait Describe<T> { fn describe(x: T) -> Int }
+
+record Rect { width: Int, height: Int }
+
+impl Area<Rect> { fn area(r: Rect) -> Int = r.width * r.height }
+
+impl<T> Describe<Option<T>> {
+  fn describe(o: Option<T>) -> Int {
+    match o {
+      | Some(t) where T is Area => t.area()
+      | Some(t) => 1
+      | None => 0
+    }
+  }
+}
+
+fn main() -> Int {
+  let r: Option<Rect> = Some(Rect { width: 3, height: 4 });
+  let n: Option<Int> = Some(5);
+  let e: Option<Int> = None;
+  (r.describe() + n.describe()) + e.describe()
+}
+
+# expected:
+// One impl answers `Describe` at every `Option<…>`; its T is a type parameter
+// of its method, pinned by each receiver. The arm's `where` tests T, unguarded
+// outside it: inside, T is Area. Each specialisation decides the test once, and
+// flow shows which arm it takes. 12 + 1 + 0 = 13.
+check clean
+flow main 24:4 r.describe -> Describe<Option<T>>::describe  substituted: leaf
+flow describe 13:36 t.area -> Area<Rect>::area  substituted: leaf
+flow describe 13:17 where T is Area  holds at T = Rect
+flow describe 13:17 where T is Area  fails at T = Int
+runs: 13

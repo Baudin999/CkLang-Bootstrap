@@ -17,7 +17,7 @@ public sealed record InstancesGuard(string Generic, string Example) : TypeGuard
     /// <summary>Whether this guard is the bare `List`, whose instances have elements.</summary>
     public bool OfLists => Generic == ListType.ListName;
 
-    public override IReadOnlyList<TraitDecl> Given(IEnumerable<TraitDecl> proved) => [];
+    public override IReadOnlyList<TraitDecl> Given(IEnumerable<TraitDecl> proved, TraitRoster roster) => [.. roster.Over(Generic).Union(proved)];
 
     public override bool Admits(CkType at, TraitRoster roster) => Includes(at);
 

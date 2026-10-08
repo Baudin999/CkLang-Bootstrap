@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_guard_application_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn total<T>(t: T)
+  where T is Add<T, T, T>
+  -> Int = 0
+
+fn main() -> Int = total(1)
+
+# expected:
+// A trait of several type parameters is guarded by its application, which is
+// the next slice.
+check Main.ck:4:17: error: a guard of the application `Add<T, T, T>` is not delivered yet: a guard names a trait of one type parameter bare so far

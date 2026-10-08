@@ -7,7 +7,8 @@ namespace CkLang.Compiler.Parser;
 
 /// <summary>
 /// Reads types: a name and its `&lt;…&gt;` arguments, each a type or an integer size, or the type of a lambda,
-/// `Fn(Int) -&gt; Bool`; and the parameters that are names with their types.
+/// `Fn(Int) -&gt; Bool`; the parameters that are names with their types; and the guards of a `where`, which a
+/// function's signature and a match arm both write.
 /// </summary>
 public sealed class TypeParser(TokenCursor cursor)
 {
@@ -39,6 +40,23 @@ public sealed class TypeParser(TokenCursor cursor)
         var name = cursor.ExpectName(what);
         var colon = typed ? cursor.Expect(Colon) : cursor.TakeIf(Colon);
         return new Parameter(cursor.File, name, colon, colon is null ? null : ParseType(), cursor.TakeIf(Comma));
+    }
+
+    /// <summary>A `where` clause, `where T is i8 or i16, U is Foo`, when one follows; else null.</summary>
+    public WhereClause? ParseWhere() => cursor.Current.Is(Where) ? new WhereClause(cursor.File, cursor.Take(), cursor.Separated(ParseGuard)) : null;
+
+    /// <summary>`T is i8 or i16` or `T is Area and Sides`, one guard of a `where`, and the comma after it.</summary>
+    private Guard ParseGuard()
+    {
+        var name = cursor.ExpectName(Expectations.TypeName);
+        var isWord = cursor.ExpectWord(Is);
+        var types = new List<(Token? Joiner, TypeRef Type)> { (null, ParseType()) };
+        while (cursor.Current.Is(Or) || cursor.Current.Is(And))
+        {
+            types.Add((cursor.Take(), ParseType()));
+        }
+
+        return new Guard(cursor.File, name, isWord, types, cursor.TakeIf(Comma));
     }
 
     /// <summary>`&lt;A, 8&gt;`: type arguments, each a type or an integer size.</summary>

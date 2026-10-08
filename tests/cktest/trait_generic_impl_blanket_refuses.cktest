@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_generic_impl_blanket_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Firsts<C> {
+   fn first(c: C) -> Int
+}
+
+impl<T> Firsts<T> {
+   fn first(c: T) -> Int = 1
+}
+
+fn main() -> Int = 0
+
+# expected:
+// An impl at a bare type parameter would give its trait to every type: a
+// blanket impl is not delivered. A generic impl names a generic type.
+check Main.ck:7:9: error: `Firsts<T>` is at the bare type parameter `T`, which would give `Firsts` to every type: a blanket impl is not delivered

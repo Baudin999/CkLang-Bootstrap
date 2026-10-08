@@ -34,7 +34,7 @@ public static class FunctionDeclarations
     {
         var pinned = fn.Signature.Parameters.Parameters.Select(parameter => Substitution.Reached(program.Stored.Of(parameter))?.Index)
             .ToHashSet();
-        var loose = (fn.Signature.Generics?.Parameters ?? []).Where((_, index) => !pinned.Contains(index)).FirstOrDefault();
+        var loose = fn.TypeParameters.Where((_, index) => !pinned.Contains(index)).FirstOrDefault();
         if (loose is not null)
         {
             throw new DiagnosticException(loose.File, loose.Name.Span,

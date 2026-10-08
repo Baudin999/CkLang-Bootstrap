@@ -16,7 +16,8 @@ public sealed record CheckedProgram(
     NodeTable<NameExpression, Node> Names,
     NodeTable<Node, FnDecl> Owners,
     NodeTable<Node, CheckedRecord> Variants,
-    NodeTable<MatchPattern, TypeGuard> Narrower,
+    NodeTable<Node, TypeGuard> Narrower,
+    NodeTable<WhereClause, TypeTest> Tests,
     TraitRoster Roster,
     CallGraph Calls,
     KnownValues Known,
@@ -36,13 +37,54 @@ public sealed record CheckedProgram(
     /// flow counts no read, and lowering emits nothing for it, not even a test. The match is exhaustive, so a known
     /// subject always takes an arm.
     /// </summary>
-    public bool Picks(MatchExpression match, out MatchArm? taken, CkType? member = null)
+    public bool Picks(MatchExpression match, out MatchArm? taken, CkType? member = null, Func<CkType, CkType>? concrete = null)
     {
+        taken = null;
+
         // Whether a pattern holds is unknown for every pattern or for none: it is the subject that is unknown.
-        taken = Holds(match.Arms[0].Pattern, match.Subject, member) is null ? null
-            : match.Arms.First(arm => Holds(arm.Pattern, match.Subject, member) == true);
-        return taken is not null;
+        if (Holds(match.Arms[0].Pattern, match.Subject, member) is null)
+        {
+            return false;
+        }
+
+        foreach (var arm in match.Arms.Where(arm => Holds(arm.Pattern, match.Subject, member) == true))
+        {
+            if (Lives(arm, concrete) is not { } lives)
+            {
+                return false;
+            }
+
+            if (lives)
+            {
+                taken = arm;
+                return true;
+            }
+        }
+
+        throw new InvalidOperationException("a known subject matched no arm, though the arms without a `where` cover it");
     }
+
+    /// <summary>
+    /// Whether <paramref name="arm"/> may run: always without a `where`, and with one where its test holds of the type
+    /// <paramref name="concrete"/> makes of the type parameter it tests; null where only a specialisation decides it.
+    /// An arm whose test fails is dead, as an arm a known subject never takes.
+    /// </summary>
+    public bool? Lives(MatchArm arm, Func<CkType, CkType>? concrete)
+    {
+        if (arm.Where is not { } where)
+        {
+            return true;
+        }
+
+        return concrete?.Invoke(Tests.Of(where).Parameter) is { } tested and not TypeParameter ? Admits(where, tested) : null;
+    }
+
+    /// <summary>
+    /// The one rule that decides a type test in a specialisation: whether <paramref name="member"/>, the concrete type
+    /// the test's subject is there, is a type the narrower guard of <paramref name="test"/>, a pattern or a `where`,
+    /// admits. A test without one, `_`, holds of every type.
+    /// </summary>
+    public bool Admits(Node test, CkType member) => !Narrower.Has(test) || Narrower.Of(test).Admits(member, Roster);
 
     /// <summary>
     /// The one dead-branch rule. Whether the condition of <paramref name="choice"/> is known, with the branch it takes,
@@ -76,7 +118,7 @@ public sealed record CheckedProgram(
     {
         if (TypeParameter.Testing(Types.Of(subject)) is not null)
         {
-            return member is null ? null : !Narrower.Has(pattern) || Narrower.Of(pattern).Admits(member, Roster);
+            return member is null ? null : Admits(pattern, member);
         }
 
         var variant = Variant(subject);
