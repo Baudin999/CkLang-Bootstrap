@@ -51,5 +51,5 @@ fn main() -> Int {
 // in place. At run time it is only a tag and its variant's fields.
 check clean
 memory main.e: Option<Int>  size 16
-memory fn main   size 344  align 8   main_a Option<Int> @0 (16), main_b Option<Int> @16 (16)
+memory fn main   size 320  align 8   main_a Option<Int> @0 (16), main_b Option<Int> @16 (16)
 runs: 42

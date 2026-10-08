@@ -35,5 +35,5 @@ fn main() -> Int {
 check clean
 flow above 14:45 count  wrapped as fn count.2, count.3: called from 2 sites, keep takes the lambda at 14:51
 flow main 18:20 count  wrapped as fn count: called from 2 sites, keep takes the lambda at 18:26
-memory fn count.3  size 96  align 8   count_n Int @0, count_x Int @8, above_n Int @16
+memory fn count.3  size 56  align 8   count_n Int @0, count_x Int @8, above_n Int @16
 runs: 31

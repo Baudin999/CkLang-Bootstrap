@@ -36,8 +36,9 @@ public sealed class IrBuilder(IntegerType word, string symbol)
     /// <summary>A word: a temporary Int that holds any scalar, extended to 64 bits.</summary>
     public IrSlot NewWord() => NewSlot(WordType, null);
 
-    /// <summary>A computed scalar, which lies in a word whatever the expression's own type.</summary>
-    public LoweredValue Word(IrSlot word) => new(IrPlace.Of(word), WordType);
+    /// <summary>A computed scalar, which lies in a word whatever the expression's own type, or a constant word.</summary>
+    public LoweredValue Word(IrOperand word) =>
+        word.Slot is { } slot ? new(IrPlace.Of(slot), WordType) : new(null, WordType, word.Value);
 
     public int Mark => _slots.Count;
 
@@ -59,13 +60,8 @@ public sealed class IrBuilder(IntegerType word, string symbol)
 
     public void Emit(IrInstruction instruction) => _open.Instructions.Add(instruction);
 
-    /// <summary>A word holding a value the checker settled, which Int holds.</summary>
-    public IrSlot Constant(Int128 value)
-    {
-        var slot = NewWord();
-        _open.Instructions.Add(new IrConst(slot, (long)value));
-        return slot;
-    }
+    /// <summary>A value the checker settled, which Int holds: a word the instruction that reads it carries.</summary>
+    public static IrOperand Constant(Int128 value) => IrOperand.Constant((long)value);
 
     /// <summary>A word loaded with the scalar of <paramref name="kind"/> that lies at <paramref name="place"/>.</summary>
     public IrSlot Load(IrPlace place, IrScalar kind)
@@ -76,7 +72,7 @@ public sealed class IrBuilder(IntegerType word, string symbol)
     }
 
     /// <summary>The run-time check that a word holds a value of an integer type, bounded by what a word holds.</summary>
-    public void Narrow(IrSlot word, IntegerType type) =>
+    public void Narrow(IrOperand word, IntegerType type) =>
         Emit(new IrNarrow(word, (long)Int128.Max(type.Min, WordType.Min), (long)Int128.Min(type.Max, WordType.Max)));
 
     public void Seal(IrTerminator terminator) => _blocks.Add(new IrBlock(_open.Label, _open.Instructions, terminator));

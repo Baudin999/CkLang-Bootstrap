@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_constant_index_past_the_capacity_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn at(xs: List<Int, 4>, i: Int) -> Int = xs[i]
+
+fn main() -> Int {
+   let xs: List<Int, 4> = [1, 2];
+   at(xs, 1) + at(xs, 9)
+}
+
+# expected:
+// The checker refuses a known index past the capacity, but `at` reads `xs[i]` with `i` unknown. Substituted, each call
+// reads its index as the constant its argument is: 1 lies at a constant offset, and 9, past the capacity, raises
+// `IndexBound::ReadPastLength` before any element is read; untrapped, the program exits 101.
+check clean
+flow main 7:4 at  substituted: leaf
+flow main 7:16 at  substituted: leaf
+runs: 101

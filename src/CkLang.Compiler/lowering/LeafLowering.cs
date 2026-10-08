@@ -18,23 +18,38 @@ public static class LeafLowering
     private static readonly IReadOnlySet<FloorLeaf> Bounded =
         new HashSet<FloorLeaf> { FloorLeaves.Add, FloorLeaves.Subtract, FloorLeaves.Multiply, FloorLeaves.SignedDivide };
 
-    public static IrSlot Lower(IrBuilder builder, OperatorExpression application, ResolvedOperator resolved, IReadOnlyList<IrSlot> arguments)
+    /// <summary>
+    /// The leaf over its words, written into <paramref name="into"/> when it is given and the leaf narrows nothing, so
+    /// a word never holds a value its type does not; else into a new word. Answers the slot written.
+    /// </summary>
+    public static IrSlot Lower(IrBuilder builder, OperatorExpression application, ResolvedOperator resolved,
+        IReadOnlyList<IrOperand> arguments, IrSlot? into)
     {
-        if (resolved.Integer is not { } at || !builder.WordType.HoldsAll(at) || !FloorLeaves.Lowers(resolved.Leaf)
-            || arguments is not [var left, var right])
-        {
-            throw Unlowered(application, resolved);
-        }
-
-        var target = builder.NewWord();
+        var (at, left, right) = Lowerable(builder, application, resolved, arguments);
+        var narrows = Bounded.Contains(resolved.Leaf) && !at.HoldsAll(builder.WordType);
+        var target = into is { } slot && !narrows ? slot : builder.NewWord();
         builder.Emit(new IrLeaf(resolved.Leaf, at, target, left, right));
-        if (Bounded.Contains(resolved.Leaf) && !at.HoldsAll(builder.WordType))
+        if (narrows)
         {
             builder.Narrow(target, at);
         }
 
         return target;
     }
+
+    /// <summary>A comparison leaf over its words as the test of a branch, which writes no word.</summary>
+    public static IrCompare Compare(IrBuilder builder, OperatorExpression application, ResolvedOperator resolved,
+        IReadOnlyList<IrOperand> arguments)
+    {
+        var (_, left, right) = Lowerable(builder, application, resolved, arguments);
+        return new IrCompare(resolved.Leaf, left, right);
+    }
+
+    private static (IntegerType At, IrOperand Left, IrOperand Right) Lowerable(IrBuilder builder, OperatorExpression application,
+        ResolvedOperator resolved, IReadOnlyList<IrOperand> arguments) =>
+        resolved.Integer is { } at && builder.WordType.HoldsAll(at) && FloorLeaves.Lowers(resolved.Leaf) && arguments is [var left, var right]
+            ? (at, left, right)
+            : throw Unlowered(application, resolved);
 
     private static DiagnosticException Unlowered(OperatorExpression application, ResolvedOperator resolved) =>
         new(application.File, application.Operator.Span,

@@ -12,10 +12,11 @@ public sealed class TerminatorEmitter(EmitTarget target, Func<IrLabel, string> l
 {
     public void VisitJump(IrJump jump) => target.Writer.Op(Jmp, label(jump.Target));
 
+    /// <summary>The test compares and jumps on its own condition: no word holds its answer.</summary>
     public void VisitBranch(IrBranch branch)
     {
-        target.Writer.Op(Cmpq, AsmWriter.Immediate(0), target.Slot(branch.Condition));
-        target.Writer.Op(Jne, label(branch.WhenTrue));
+        var test = branch.Test;
+        Comparisons.Compare(target, test.Leaf, test.Left, test.Right, condition => condition.Jump, label(branch.WhenTrue));
         target.Writer.Op(Jmp, label(branch.WhenFalse));
     }
 
@@ -23,7 +24,7 @@ public sealed class TerminatorEmitter(EmitTarget target, Func<IrLabel, string> l
     {
         if (ret.Value is { } value)
         {
-            target.Writer.Op(Mov, target.Slot(value), Rax);
+            target.Load(value, Rax);
         }
 
         target.Writer.Op(Ret);

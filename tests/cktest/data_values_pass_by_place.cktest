@@ -61,5 +61,5 @@ fn main() -> Int {
 // for the tile.
 check clean
 memory fn weigh  size 16  align 8   weigh_w Int @0, temporaries @8 (8)
-memory fn main   size 256  align 8   main_c Color @0 (1), main_shapes List<Shape, 4> @8 (72), main_a Tile @80 (32), main_b Tile @112 (32)
+memory fn main   size 248  align 8   main_c Color @0 (1), main_shapes List<Shape, 4> @8 (72), main_a Tile @80 (32), main_b Tile @112 (32)
 runs: 42

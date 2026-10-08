@@ -5,7 +5,7 @@ namespace CkLang.Compiler.Ir;
 /// the length grows by one, an append. Anything else raises <see cref="IrRaiseKind.WritePastLength"/>. The index is
 /// compared unsigned.
 /// </summary>
-public sealed record IrReserveWrite(IrSlot Index, IrPlace Length, IrScalar LengthKind, int Capacity) : IrInstruction
+public sealed record IrReserveWrite(IrOperand Index, IrPlace Length, IrScalar LengthKind, int Capacity) : IrInstruction
 {
     public override void Accept(IIrInstructionVisitor visitor) => visitor.VisitReserveWrite(this);
 }

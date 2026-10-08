@@ -40,5 +40,5 @@ flow main 19:19 count  wrapped as fn count: called from 3 sites, keep takes the 
 flow main 20:19 count  wrapped as fn count.2: called from 3 sites, keep takes the lambda at 20:25
 flow main 21:20 any  substituted: leaf, keep takes the lambda at 21:24
 flow any 14:59 count  wrapped as fn count.3: called from 3 sites, keep takes keep
-memory fn count  size 88  align 8   count_n Int @0, count_x Int @8, main_n Int @16
+memory fn count  size 56  align 8   count_n Int @0, count_x Int @8, main_n Int @16
 runs: 34

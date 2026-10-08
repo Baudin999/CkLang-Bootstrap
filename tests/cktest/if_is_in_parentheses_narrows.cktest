@@ -27,5 +27,5 @@ fn main() -> Int = width(14)
 // i64, so the specialisation takes the else at compile time and `narrow` has no slot.
 check clean
 flow main 16:20 width  substituted: leaf
-memory fn main   size 40  align 8   width_wide i64 @0, temporaries @8 (32)
+memory fn main   size 16  align 8   width_wide i64 @0, temporaries @8 (8)
 runs: 42

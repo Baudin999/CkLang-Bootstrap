@@ -6,8 +6,8 @@ namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
 /// Emits each Floor leaf as x86, keyed by the checker's <see cref="FloorLeaves"/> entry. The left operand goes through
-/// %rax and the right through %rcx. A word holds every value of the type the leaf works at, sign- or zero-extended, so
-/// the signed orders answer the unsigned comparisons too, and a 64-bit shift or quotient of a narrower value is exact.
+/// %rax and the right through %rcx, or is an immediate. A word holds every value of the type the leaf works at, sign-
+/// or zero-extended, so a 64-bit shift or quotient of a narrower value is exact; <see cref="Comparisons"/> compares.
 /// </summary>
 public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel)
 {
@@ -25,16 +25,16 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
             [FloorLeaves.UnsignedDivide] = (emitter, leaf) => emitter.UnsignedDivide(leaf, remainder: false),
             [FloorLeaves.SignedRemainder] = (emitter, leaf) => emitter.SignedDivide(leaf, remainder: true),
             [FloorLeaves.UnsignedRemainder] = (emitter, leaf) => emitter.UnsignedDivide(leaf, remainder: true),
-            [FloorLeaves.Equal] = (emitter, leaf) => emitter.Compare(leaf, Sete),
-            [FloorLeaves.NotEqual] = (emitter, leaf) => emitter.Compare(leaf, Setne),
-            [FloorLeaves.SignedLess] = (emitter, leaf) => emitter.Compare(leaf, Setl),
-            [FloorLeaves.SignedLessOrEqual] = (emitter, leaf) => emitter.Compare(leaf, Setle),
-            [FloorLeaves.SignedGreater] = (emitter, leaf) => emitter.Compare(leaf, Setg),
-            [FloorLeaves.SignedGreaterOrEqual] = (emitter, leaf) => emitter.Compare(leaf, Setge),
-            [FloorLeaves.UnsignedLess] = (emitter, leaf) => emitter.Compare(leaf, Setl),
-            [FloorLeaves.UnsignedLessOrEqual] = (emitter, leaf) => emitter.Compare(leaf, Setle),
-            [FloorLeaves.UnsignedGreater] = (emitter, leaf) => emitter.Compare(leaf, Setg),
-            [FloorLeaves.UnsignedGreaterOrEqual] = (emitter, leaf) => emitter.Compare(leaf, Setge),
+            [FloorLeaves.Equal] = (emitter, leaf) => emitter.Compare(leaf),
+            [FloorLeaves.NotEqual] = (emitter, leaf) => emitter.Compare(leaf),
+            [FloorLeaves.SignedLess] = (emitter, leaf) => emitter.Compare(leaf),
+            [FloorLeaves.SignedLessOrEqual] = (emitter, leaf) => emitter.Compare(leaf),
+            [FloorLeaves.SignedGreater] = (emitter, leaf) => emitter.Compare(leaf),
+            [FloorLeaves.SignedGreaterOrEqual] = (emitter, leaf) => emitter.Compare(leaf),
+            [FloorLeaves.UnsignedLess] = (emitter, leaf) => emitter.Compare(leaf),
+            [FloorLeaves.UnsignedLessOrEqual] = (emitter, leaf) => emitter.Compare(leaf),
+            [FloorLeaves.UnsignedGreater] = (emitter, leaf) => emitter.Compare(leaf),
+            [FloorLeaves.UnsignedGreaterOrEqual] = (emitter, leaf) => emitter.Compare(leaf),
             [FloorLeaves.And] = (emitter, leaf) => emitter.Apply(leaf, And, overflows: false),
             [FloorLeaves.Or] = (emitter, leaf) => emitter.Apply(leaf, Or, overflows: false),
             [FloorLeaves.Xor] = (emitter, leaf) => emitter.Apply(leaf, Xor, overflows: false),
@@ -53,29 +53,27 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
 
     private void Apply(IrLeaf leaf, string mnemonic, bool overflows)
     {
-        target.Writer.Op(Mov, target.Slot(leaf.Left), Rax);
-        target.Writer.Op(mnemonic, target.Slot(leaf.Right), Rax);
+        target.Load(leaf.Left, Rax);
+        target.Writer.Op(mnemonic, target.Operand(leaf.Right, Rcx), Rax);
         if (overflows)
         {
             target.Writer.Op(Jo, Raise(IrRaiseKind.IntegerOverflow));
         }
     }
 
-    private void Compare(IrLeaf leaf, string set)
+    private void Compare(IrLeaf leaf)
     {
-        target.Writer.Op(Mov, target.Slot(leaf.Left), Rax);
-        target.Writer.Op(Cmp, target.Slot(leaf.Right), Rax);
-        target.Writer.Op(set, Al);
+        Comparisons.Compare(target, leaf.Leaf, leaf.Left, leaf.Right, condition => condition.Set, Al);
         target.Writer.Op(Movzbq, Al, Rax);
     }
 
     /// <summary>The divisor in %rcx, which raises when it is zero, and the dividend in %rax.</summary>
     private void Operands(IrLeaf leaf)
     {
-        target.Writer.Op(Mov, target.Slot(leaf.Right), Rcx);
+        target.Load(leaf.Right, Rcx);
         target.Writer.Op(Test, Rcx, Rcx);
         target.Writer.Op(Je, Raise(IrRaiseKind.DivideByZero));
-        target.Writer.Op(Mov, target.Slot(leaf.Left), Rax);
+        target.Load(leaf.Left, Rax);
     }
 
     /// <summary>
@@ -129,10 +127,10 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
     /// </summary>
     private void Shift(IrLeaf leaf, string mnemonic)
     {
-        target.Writer.Op(Mov, target.Slot(leaf.Right), Rcx);
+        target.Load(leaf.Right, Rcx);
         target.Writer.Op(Cmp, AsmWriter.Immediate(leaf.At.Bits), Rcx);
         target.Writer.Op(Jae, Raise(IrRaiseKind.ShiftPastWidth));
-        target.Writer.Op(Mov, target.Slot(leaf.Left), Rax);
+        target.Load(leaf.Left, Rax);
         target.Writer.Op(mnemonic, Cl, Rax);
         if (mnemonic == Shl && leaf.At.Bits < WordBits)
         {

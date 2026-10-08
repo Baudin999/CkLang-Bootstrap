@@ -1,0 +1,43 @@
+# page: /project.ck
+mod Project
+
+const name: String = "constants_are_immediates_of_every_width";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let mut big: Int = 5000000000;
+   let mut n: Int = 7;
+   n with mut n + 6000000000;
+   let mut wide: List<i32, 4> = [2000000000, 7];
+   wide[2] with mut (2000000000)::<i32>;
+   let mut half: List<i16, 3> = [30000];
+   half[1] with mut (30000)::<i16>;
+   let mut bytes: List<u8, 3> = [255];
+   bytes[1] with mut (1)::<u8>;
+   let mut words: List<Int, 3> = [9000000000];
+   let mut score: Int = 0;
+   if n > big { score with mut score + 1; }
+   if 9000000000 == words[0] { score with mut score + 1; }
+   if 3 < n { score with mut score + 1; }
+   if wide[0] - wide[2] == (0)::<i32> { score with mut score + 1; }
+   let mut halves: Int = 0;
+   for h in half { halves with mut halves + (h)::<Int>; }
+   if halves == 60000 { score with mut score + 1; }
+   let mut total: Int = 0;
+   for b in bytes { total with mut total + (b)::<Int>; }
+   if total == 256 { score with mut score + 1; }
+   let ahead: Bool = n - 6000000000 > 6;
+   if ahead { score with mut score + 1; }
+   score with mut score * 6;
+   score
+}
+
+# expected:
+// A constant is an immediate when it fits 32 bits and goes through a register when it does not: as a leaf's operand,
+// on either side of a compare, stored into an element of each width, and as an index. Each of the seven tests holds,
+// so main returns 7 * 6.
+check clean
+runs: 42

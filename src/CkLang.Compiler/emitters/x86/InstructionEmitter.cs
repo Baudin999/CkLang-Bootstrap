@@ -14,29 +14,23 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
 
     private readonly LeafEmitter _leaves = new(target, newLabel);
 
-    public void VisitConst(IrConst constant)
-    {
-        target.Writer.Op(Movabs, AsmWriter.Immediate(constant.Value), Rax);
-        target.Writer.Op(Mov, Rax, target.Slot(constant.Target));
-    }
-
     public void VisitLoad(IrLoad load)
     {
         Registers.Load(target.Writer, load.Kind, target.Place(load.Source), Rax);
         target.Writer.Op(Mov, Rax, target.Slot(load.Target));
     }
 
+    /// <summary>A constant that fits 32 bits is stored as an immediate; any other word goes through %rax.</summary>
     public void VisitStore(IrStore store)
     {
         var destination = target.Place(store.Target);
-        target.Writer.Op(Mov, target.Slot(store.Source), Rax);
-        target.Writer.Op(Mov, Registers.Named(Rax, store.Kind.Bytes), destination);
-    }
+        if (EmitTarget.Immediate(store.Source) is { } immediate)
+        {
+            target.Writer.Op(Registers.Store(store.Kind.Bytes), immediate, destination);
+            return;
+        }
 
-    public void VisitStoreConst(IrStoreConst store)
-    {
-        var destination = target.Place(store.Target);
-        target.Writer.Op(Movabs, AsmWriter.Immediate(store.Value), Rax);
+        target.Load(store.Source, Rax);
         target.Writer.Op(Mov, Registers.Named(Rax, store.Kind.Bytes), destination);
     }
 
@@ -55,7 +49,7 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
     public void VisitNarrow(IrNarrow narrow)
     {
         var raise = X86Emitter.RaiseSymbol(IrRaiseKind.IntegerOverflow);
-        target.Writer.Op(Mov, target.Slot(narrow.Value), Rax);
+        target.Load(narrow.Value, Rax);
         target.Writer.Op(Movabs, AsmWriter.Immediate(narrow.Min), Rcx);
         target.Writer.Op(Cmp, Rcx, Rax);
         target.Writer.Op(Jl, raise);
@@ -67,7 +61,7 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
     public void VisitCheckRead(IrCheckRead check)
     {
         Registers.Load(target.Writer, check.LengthKind, target.Place(check.Length), Rcx);
-        target.Writer.Op(Mov, target.Slot(check.Index), Rax);
+        target.Load(check.Index, Rax);
         target.Writer.Op(Cmp, Rcx, Rax);
         target.Writer.Op(Jae, X86Emitter.RaiseSymbol(IrRaiseKind.ReadPastLength));
     }
@@ -79,7 +73,7 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
         var writable = newLabel(WritableStem);
         var length = target.Place(reserve.Length);
         Registers.Load(target.Writer, reserve.LengthKind, length, Rcx);
-        target.Writer.Op(Mov, target.Slot(reserve.Index), Rax);
+        target.Load(reserve.Index, Rax);
         target.Writer.Op(Cmp, Rcx, Rax);
         target.Writer.Op(Jb, writable);
         target.Writer.Op(Ja, raise);

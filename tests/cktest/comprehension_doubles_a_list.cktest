@@ -33,6 +33,6 @@ fn main() -> Int {
 # expected:
 check clean
 // Each comprehension's destination is its `let`, or `returned` through the substituted leaf; the temporaries are words.
-memory fn main   size 312  align 8   main_xs List<Int, 4> @0 (40), main_once List<Int, 4> @40 (40), main_n Int @80, main_wide List<Int, 8> @88 (72), main_n Int @160, main_returned List<Int, 4> @168 (40), doubled_n Int @208, main_total Int @216, main_n Int @224, main_n Int @232, main_n Int @240, temporaries @248 (64)
+memory fn main   size 288  align 8   main_xs List<Int, 4> @0 (40), main_once List<Int, 4> @40 (40), main_n Int @80, main_wide List<Int, 8> @88 (72), main_n Int @160, main_returned List<Int, 4> @168 (40), doubled_n Int @208, main_total Int @216, main_n Int @224, main_n Int @232, main_n Int @240, temporaries @248 (40)
 flow main 12:33 doubled  substituted: leaf
 runs: 36

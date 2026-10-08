@@ -29,5 +29,5 @@ fn main() -> Int = width(21::<i32>)
 // runtime test, and `wide` of the i64 arm has no slot in main's region.
 check clean
 flow main 18:20 width  substituted: leaf, t in a slot
-memory fn main   size 48  align 8   width_t i32 @0, width_narrow i32 @4, temporaries @8 (40)
+memory fn main   size 40  align 8   width_t i32 @0, width_narrow i32 @4, temporaries @8 (32)
 runs: 42

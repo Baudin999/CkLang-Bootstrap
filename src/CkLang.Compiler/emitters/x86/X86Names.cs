@@ -22,6 +22,8 @@ public static class X86Names
     public const string Mov = "mov";
     public const string Movq = "movq";
     public const string Movl = "movl";
+    public const string Movw = "movw";
+    public const string Movb = "movb";
     public const string Movabs = "movabs";
     public const string Movslq = "movslq";
     public const string Movswq = "movswq";
@@ -56,6 +58,8 @@ public static class X86Names
     public const string Jo = "jo";
     public const string Jl = "jl";
     public const string Jg = "jg";
+    public const string Jle = "jle";
+    public const string Jge = "jge";
     public const string Jb = "jb";
     public const string Ja = "ja";
     public const string Jae = "jae";

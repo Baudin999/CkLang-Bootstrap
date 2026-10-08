@@ -5,16 +5,56 @@ using static CkLang.Compiler.Emitters.X86.X86Names;
 namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
-/// Where one function's code goes: the writer of its assembly, and the operands of its slots and places. A slot is the
-/// image base plus a constant, addressed through %rip: the offset of its slot in the region <paramref name="regions"/>
-/// holds for the function it names. A place with a scaled index is summed into %rdx, with %rcx for each product, so an
-/// operand may cost those two.
+/// Where one function's code goes: the writer of its assembly, and the operands of its slots, words and places. A slot
+/// is the image base plus a constant, addressed through %rip: the offset of its slot in the region
+/// <paramref name="regions"/> holds for the function it names. A constant word is an immediate when it fits the 32
+/// bits an instruction sign-extends, and otherwise goes through a register. A place with a scaled index is summed into
+/// %rdx, with %rcx for each product, so an operand may cost those two.
 /// </summary>
 public sealed class EmitTarget(AsmWriter writer, IReadOnlyDictionary<string, PlacedRegion> regions)
 {
+    /// <summary>The strides an address scales its index by itself, with no multiply.</summary>
+    private static readonly IReadOnlySet<int> AddressScales = new HashSet<int> { 2, 4, 8 };
+
     public AsmWriter Writer => writer;
 
     public string Slot(IrSlot slot) => Image(Offset(slot));
+
+    /// <summary>A constant word's immediate when it fits 32 bits; null for a slot's word or a wider constant.</summary>
+    public static string? Immediate(IrOperand word) =>
+        word.Slot is null && word.Value is >= int.MinValue and <= int.MaxValue ? AsmWriter.Immediate(word.Value) : null;
+
+    /// <summary>
+    /// The operand of a word an instruction reads: its slot, or its immediate. A constant wider than 32 bits is
+    /// written into <paramref name="scratch"/> first.
+    /// </summary>
+    public string Operand(IrOperand word, string scratch)
+    {
+        if (word.Slot is { } slot)
+        {
+            return Slot(slot);
+        }
+
+        if (Immediate(word) is { } immediate)
+        {
+            return immediate;
+        }
+
+        Load(word, scratch);
+        return scratch;
+    }
+
+    /// <summary>Writes a word into all 64 bits of <paramref name="register"/>.</summary>
+    public void Load(IrOperand word, string register)
+    {
+        if (word.Slot is { } slot)
+        {
+            writer.Op(Mov, Slot(slot), register);
+            return;
+        }
+
+        writer.Op(Immediate(word) is null ? Movabs : Mov, AsmWriter.Immediate(word.Value), register);
+    }
 
     /// <summary>The operand of a place, writing the address arithmetic first when it has a run-time index.</summary>
     public string Place(IrPlace place)
@@ -28,13 +68,28 @@ public sealed class EmitTarget(AsmWriter writer, IReadOnlyDictionary<string, Pla
         return AsmWriter.Memory(0, Rdx);
     }
 
-    /// <summary>Writes the address of a place into %rdx.</summary>
+    /// <summary>
+    /// Writes the address of a place into %rdx. An index of stride 1 adds itself, of stride 2, 4 or 8 scales in the
+    /// address, and of any other stride is multiplied.
+    /// </summary>
     public void IntoRdx(IrPlace place)
     {
         writer.Op(Lea, Image(Offset(place.Slot) + place.Offset), Rdx);
         foreach (var scale in place.Scales)
         {
+            if (scale.Stride == 1)
+            {
+                writer.Op(Add, Slot(scale.Index), Rdx);
+                continue;
+            }
+
             writer.Op(Mov, Slot(scale.Index), Rcx);
+            if (AddressScales.Contains(scale.Stride))
+            {
+                writer.Op(Lea, AsmWriter.Indexed(Rdx, Rcx, scale.Stride), Rdx);
+                continue;
+            }
+
             writer.Op(Imul, AsmWriter.Immediate(scale.Stride), Rcx, Rcx);
             writer.Op(Add, Rcx, Rdx);
         }

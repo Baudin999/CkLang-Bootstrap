@@ -46,5 +46,5 @@ flow main 26:25 count  wrapped as fn count.2: called from 3 sites, keep takes fn
 flow any 13:59 count  wrapped as fn count.2: called from 3 sites, keep takes keep
 flow count 6:10 keep -> isEven  substituted: leaf
 flow count 6:10 keep -> isBig  inlined: single call site
-memory fn count.2  size 104  align 8   count_n Int @0, count_x Int @8, isBig_n Int @16, isBig_limit Int @24
+memory fn count.2  size 64  align 8   count_n Int @0, count_x Int @8, isBig_n Int @16, isBig_limit Int @24
 runs: 23

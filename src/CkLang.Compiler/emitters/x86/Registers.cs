@@ -29,8 +29,17 @@ public static class Registers
             [new IrScalar(ByteBytes, false)] = (Movzbq, QuadBytes),
         };
 
+    /// <summary>The `mov` that stores an immediate of each width, which names the width itself.</summary>
+    private static readonly IReadOnlyDictionary<int, string> Stores = new Dictionary<int, string>
+    {
+        [QuadBytes] = Movq, [LongBytes] = Movl, [WordBytes] = Movw, [ByteBytes] = Movb,
+    };
+
     /// <summary>The part of %rax or %rcx, named by <paramref name="quad"/>, that is <paramref name="bytes"/> wide.</summary>
     public static string Named(string quad, int bytes) => Names[(quad, bytes)];
+
+    /// <summary>The `mov` that stores an immediate into a scalar <paramref name="bytes"/> wide.</summary>
+    public static string Store(int bytes) => Stores[bytes];
 
     /// <summary>Loads the scalar at <paramref name="memory"/> into all 64 bits of <paramref name="quad"/>.</summary>
     public static void Load(AsmWriter writer, IrScalar kind, string memory, string quad)

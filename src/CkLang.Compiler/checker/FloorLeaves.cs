@@ -74,10 +74,19 @@ public static class FloorLeaves
         UnsignedGreaterOrEqual, And, Or, Xor, ShiftLeft, SignedShiftRight, UnsignedShiftRight,
     ];
 
+    private static readonly IReadOnlySet<FloorLeaf> Comparisons = new HashSet<FloorLeaf>
+    {
+        Equal, NotEqual, SignedLess, SignedLessOrEqual, SignedGreater, SignedGreaterOrEqual, UnsignedLess,
+        UnsignedLessOrEqual, UnsignedGreater, UnsignedGreaterOrEqual,
+    };
+
     /// <summary>The table's entry for a leaf the stdlib names, or a leaf this compiler neither folds nor lowers.</summary>
     public static FloorLeaf Named(string name) => Known.FirstOrDefault(leaf => leaf.Name == name) ?? new FloorLeaf(name, null);
 
     public static bool Lowers(FloorLeaf leaf) => Known.Contains(leaf);
+
+    /// <summary>Whether the leaf compares two values and answers 1 or 0, so a branch can take it as its test.</summary>
+    public static bool Compares(FloorLeaf leaf) => Comparisons.Contains(leaf);
 
     /// <summary>A product past what Int128 holds, two u64 at most, folds to a value no integer type holds.</summary>
     private static Int128 Product(Int128 a, Int128 b) =>

@@ -56,5 +56,5 @@ flow main 30:19 fold  inlined: single call site, step takes the lambda at 30:24
 flow above 25:47 count  wrapped as fn count.2: called from 3 sites, keep takes the lambda at 25:53
 flow main 36:18 above  substituted: leaf, v in a slot
 memory main_acc Int @136, main_v Int @144, main_twice Int @152
-memory fn count  size 88  align 8   count_n Int @0, count_a Arc @8 (16)
+memory fn count  size 48  align 8   count_n Int @0, count_a Arc @8 (16)
 runs: 230
