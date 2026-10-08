@@ -859,3 +859,4 @@ date	from	rel	to
 2026-10-08	project:binding-doc-contradicted	built	commit:00756914
 2026-10-08	project:places-same-bypasses-binding	questions	binding
 2026-10-08	project:traits-split	refines	next-traits
+2026-10-08	project:rewrite-merged-visitors	built	commit:0b9f6400
