@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_constant_compares_on_either_side";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let values: List<Int, 2> = [7, 5000000000];
+   let n: Int = values[0];
+   let big: Int = values[1];
+   let mut score: Int = 0;
+   if 3 < n { score with mut score + 1; }
+   if n < 8 { score with mut score + 1; }
+   if 9000000000 > big { score with mut score + 1; }
+   if big < 9000000000 { score with mut score + 1; }
+   if big != 5000000001 { score with mut score + 1; }
+   let below: Bool = n < 9000000000;
+   if below { score with mut score + 1; }
+   score * 7
+}
+
+# expected:
+// A constant compares on either side, as an immediate or through a register past 32 bits, as a branch's test and as a
+// value. Each of the six tests holds, so main returns 6 * 7.
+// No constant takes a slot, so the memory line holds only the temporaries the loads and compares need.
+check clean
+memory fn main   size 64  align 8   main_values List<Int, 2> @0 (24), main_n Int @24, main_big Int @32, main_score Int @40, main_below Bool @48, temporaries @56 (8)
+runs: 42

@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_constant_stores_into_each_element_width";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let mut longs: List<i32, 2> = [2000000000];
+   longs[1] with mut (2000000000)::<i32>;
+   let mut halves: List<i16, 2> = [30000];
+   halves[1] with mut (30000)::<i16>;
+   let mut bytes: List<u8, 2> = [255];
+   bytes[1] with mut (1)::<u8>;
+   let mut words: List<Int, 2> = [9000000000];
+   words[1] with mut 9000000000;
+   let wide: Int = ((longs[0])::<Int> + (longs[1])::<Int>) - 4000000000;
+   let half: Int = ((halves[0])::<Int> + (halves[1])::<Int>) - 60000;
+   let byte: Int = ((bytes[0])::<Int> + (bytes[1])::<Int>) - 256;
+   let word: Int = (words[0] + words[1]) - 18000000000;
+   ((wide + half) + (byte + word)) + 42
+}
+
+# expected:
+// A constant stores into an element of each width, 4, 2, 1 and 8 bytes, as a list literal's element and as a write at
+// an index; one past 32 bits goes through a register. Each sum is 0 only when every store kept its constant whole.
+// No constant takes a slot, so the memory line holds only the temporaries the loads and compares need.
+check clean
+memory fn main   size 112  align 8   main_longs List<i32, 2> @0 (12), main_halves List<i16, 2> @12 (6), main_bytes List<u8, 2> @18 (3), main_words List<Int, 2> @24 (24), main_wide Int @48, main_half Int @56, main_byte Int @64, main_word Int @72, temporaries @80 (32)
+runs: 42

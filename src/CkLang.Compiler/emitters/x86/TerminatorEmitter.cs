@@ -16,7 +16,8 @@ public sealed class TerminatorEmitter(EmitTarget target, Func<IrLabel, string> l
     public void VisitBranch(IrBranch branch)
     {
         var test = branch.Test;
-        Comparisons.Compare(target, test.Leaf, test.Left, test.Right, condition => condition.Jump, label(branch.WhenTrue));
+        Comparisons.Compare(target, test.Left, test.Right);
+        target.Writer.Op(Jump + Comparisons.Condition(test.Leaf), label(branch.WhenTrue));
         target.Writer.Op(Jmp, label(branch.WhenFalse));
     }
 

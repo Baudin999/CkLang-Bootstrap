@@ -26,5 +26,7 @@ fn score(s: S) -> Int {
 fn main() -> Int = (score(S::P) + score(S::Q)) + score(S::Z)
 
 # expected:
+// An `if` on an `is` test the compiler leaves to run time branches on the tag itself, so no word holds the answer.
 check clean
+memory fn main   size 136  align 8   temporaries @0 (136)
 runs: 6

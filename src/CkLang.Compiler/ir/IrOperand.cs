@@ -1,12 +1,27 @@
 namespace CkLang.Compiler.Ir;
 
 /// <summary>
-/// A word an instruction reads: the word in <see cref="Slot"/>, or, without one, the constant <see cref="Value"/>,
-/// which the instruction carries and no slot holds.
+/// A word an instruction reads: the word a slot holds, or a constant the instruction carries and no slot holds. The two
+/// cases are closed, and <see cref="Match{T}"/> makes each reader say what it does with both.
 /// </summary>
-public readonly record struct IrOperand(IrSlot? Slot, long Value)
+public abstract record IrOperand
 {
-    public static IrOperand Constant(long value) => new(null, value);
+    private IrOperand()
+    {
+    }
 
-    public static implicit operator IrOperand(IrSlot slot) => new(slot, 0);
+    /// <summary>What <paramref name="inSlot"/> makes of a slot's word, or <paramref name="constant"/> of a constant.</summary>
+    public abstract T Match<T>(Func<IrSlot, T> inSlot, Func<long, T> constant);
+
+    /// <summary>The word <see cref="Slot"/> holds.</summary>
+    public sealed record InSlot(IrSlot Slot) : IrOperand
+    {
+        public override T Match<T>(Func<IrSlot, T> inSlot, Func<long, T> constant) => inSlot(Slot);
+    }
+
+    /// <summary>A value the checker settled, which a word holds.</summary>
+    public sealed record Constant(long Value) : IrOperand
+    {
+        public override T Match<T>(Func<IrSlot, T> inSlot, Func<long, T> constant) => constant(Value);
+    }
 }

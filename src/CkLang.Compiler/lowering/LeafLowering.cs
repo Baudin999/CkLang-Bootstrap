@@ -31,7 +31,7 @@ public static class LeafLowering
         builder.Emit(new IrLeaf(resolved.Leaf, at, target, left, right));
         if (narrows)
         {
-            builder.Narrow(target, at);
+            builder.Narrow(new IrOperand.InSlot(target), at);
         }
 
         return target;

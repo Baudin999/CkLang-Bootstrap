@@ -4,12 +4,29 @@ using CkLang.Compiler.Ir;
 namespace CkLang.Compiler.Lowering;
 
 /// <summary>
-/// An expression's value: the place it lies, and the type stored there. A computed scalar lies in a word, whose
-/// stored type is Int whatever the expression's own type. A constant lies in no place: it is the word
-/// <see cref="Constant"/>, which each instruction that reads it carries.
+/// An expression's value, and the type stored for it: the place it lies, or a constant that lies nowhere. A computed
+/// scalar lies in a word, whose stored type is Int whatever the expression's own type. A constant is a word each
+/// instruction that reads it carries. The two cases are closed, and <see cref="Match{T}"/> makes each reader say what
+/// it does with both.
 /// </summary>
-public sealed record LoweredValue(IrPlace? Lies, CkType Stored, long? Constant = null)
+public abstract record LoweredValue
 {
-    /// <summary>Where the value lies. A constant lies nowhere, and is only ever read as a word.</summary>
-    public IrPlace Place => Lies ?? throw new InvalidOperationException($"the constant {Constant} lies in no place");
+    private LoweredValue(CkType stored) => Stored = stored;
+
+    public CkType Stored { get; }
+
+    /// <summary>What <paramref name="placed"/> makes of a value's place, or <paramref name="constant"/> of a constant.</summary>
+    public abstract T Match<T>(Func<IrPlace, T> placed, Func<long, T> constant);
+
+    /// <summary>A value that lies at <see cref="Place"/>.</summary>
+    public sealed record Placed(IrPlace Place, CkType Stored) : LoweredValue(Stored)
+    {
+        public override T Match<T>(Func<IrPlace, T> placed, Func<long, T> constant) => placed(Place);
+    }
+
+    /// <summary>A constant word, <see cref="Value"/>.</summary>
+    public sealed record Constant(long Value, CkType Stored) : LoweredValue(Stored)
+    {
+        public override T Match<T>(Func<IrPlace, T> placed, Func<long, T> constant) => constant(Value);
+    }
 }

@@ -21,39 +21,33 @@ public sealed class EmitTarget(AsmWriter writer, IReadOnlyDictionary<string, Pla
     public string Slot(IrSlot slot) => Image(Offset(slot));
 
     /// <summary>A constant word's immediate when it fits 32 bits; null for a slot's word or a wider constant.</summary>
-    public static string? Immediate(IrOperand word) =>
-        word.Slot is null && word.Value is >= int.MinValue and <= int.MaxValue ? AsmWriter.Immediate(word.Value) : null;
+    public static string? Immediate(IrOperand word) => word.Match<string?>(_ => null, ImmediateOf);
 
     /// <summary>
     /// The operand of a word an instruction reads: its slot, or its immediate. A constant wider than 32 bits is
     /// written into <paramref name="scratch"/> first.
     /// </summary>
-    public string Operand(IrOperand word, string scratch)
-    {
-        if (word.Slot is { } slot)
-        {
-            return Slot(slot);
-        }
-
-        if (Immediate(word) is { } immediate)
-        {
-            return immediate;
-        }
-
-        Load(word, scratch);
-        return scratch;
-    }
+    public string Operand(IrOperand word, string scratch) =>
+        word.Match(Slot, value => ImmediateOf(value) ?? Loaded(value, scratch));
 
     /// <summary>Writes a word into all 64 bits of <paramref name="register"/>.</summary>
     public void Load(IrOperand word, string register)
     {
-        if (word.Slot is { } slot)
-        {
-            writer.Op(Mov, Slot(slot), register);
-            return;
-        }
+        var (mnemonic, source) = word.Match(
+            slot => (Mov, Slot(slot)),
+            value => (ImmediateOf(value) is null ? Movabs : Mov, AsmWriter.Immediate(value)));
+        writer.Op(mnemonic, source, register);
+    }
 
-        writer.Op(Immediate(word) is null ? Movabs : Mov, AsmWriter.Immediate(word.Value), register);
+    /// <summary>The immediate of <paramref name="value"/> when it fits 32 bits, else null.</summary>
+    private static string? ImmediateOf(long value) =>
+        value is >= int.MinValue and <= int.MaxValue ? AsmWriter.Immediate(value) : null;
+
+    /// <summary><paramref name="register"/>, once a constant is written into it.</summary>
+    private string Loaded(long value, string register)
+    {
+        Load(new IrOperand.Constant(value), register);
+        return register;
     }
 
     /// <summary>The operand of a place, writing the address arithmetic first when it has a run-time index.</summary>

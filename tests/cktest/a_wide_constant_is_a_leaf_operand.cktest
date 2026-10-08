@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_wide_constant_is_a_leaf_operand";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let mut n: Int = 7;
+   n with mut n + 6000000000;
+   let small: Int = n - 5999999965;
+   small
+}
+
+# expected:
+// A constant past 32 bits goes through a register and takes no slot: each leaf writes its local itself, so main keeps
+// no temporary, and 7 + 6000000000 - 5999999965 is 42 only when no bit of either constant is lost.
+check clean
+memory fn main   size 16  align 8   main_n Int @0, main_small Int @8
+runs: 42

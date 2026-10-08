@@ -38,7 +38,10 @@ public sealed class IrBuilder(IntegerType word, string symbol)
 
     /// <summary>A computed scalar, which lies in a word whatever the expression's own type, or a constant word.</summary>
     public LoweredValue Word(IrOperand word) =>
-        word.Slot is { } slot ? new(IrPlace.Of(slot), WordType) : new(null, WordType, word.Value);
+        word.Match(Word, value => new LoweredValue.Constant(value, WordType));
+
+    /// <summary>A computed scalar, which lies in the word <paramref name="slot"/> whatever the expression's own type.</summary>
+    public LoweredValue Word(IrSlot slot) => new LoweredValue.Placed(IrPlace.Of(slot), WordType);
 
     public int Mark => _slots.Count;
 
@@ -60,20 +63,17 @@ public sealed class IrBuilder(IntegerType word, string symbol)
 
     public void Emit(IrInstruction instruction) => _open.Instructions.Add(instruction);
 
-    /// <summary>A value the checker settled, which Int holds: a word the instruction that reads it carries.</summary>
-    public static IrOperand Constant(Int128 value) => IrOperand.Constant((long)value);
-
     /// <summary>A word loaded with the scalar of <paramref name="kind"/> that lies at <paramref name="place"/>.</summary>
-    public IrSlot Load(IrPlace place, IrScalar kind)
+    public IrOperand.InSlot Load(IrPlace place, IrScalar kind)
     {
         var word = NewWord();
         _open.Instructions.Add(new IrLoad(word, place, kind));
-        return word;
+        return new(word);
     }
 
     /// <summary>The run-time check that a word holds a value of an integer type, bounded by what a word holds.</summary>
     public void Narrow(IrOperand word, IntegerType type) =>
-        Emit(new IrNarrow(word, (long)Int128.Max(type.Min, WordType.Min), (long)Int128.Min(type.Max, WordType.Max)));
+        Emit(new IrNarrow(word, new((long)Int128.Max(type.Min, WordType.Min)), new((long)Int128.Min(type.Max, WordType.Max))));
 
     public void Seal(IrTerminator terminator) => _blocks.Add(new IrBlock(_open.Label, _open.Instructions, terminator));
 

@@ -50,11 +50,9 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
     {
         var raise = X86Emitter.RaiseSymbol(IrRaiseKind.IntegerOverflow);
         target.Load(narrow.Value, Rax);
-        target.Writer.Op(Movabs, AsmWriter.Immediate(narrow.Min), Rcx);
-        target.Writer.Op(Cmp, Rcx, Rax);
+        target.Writer.Op(Cmp, target.Operand(narrow.Min, Rcx), Rax);
         target.Writer.Op(Jl, raise);
-        target.Writer.Op(Movabs, AsmWriter.Immediate(narrow.Max), Rcx);
-        target.Writer.Op(Cmp, Rcx, Rax);
+        target.Writer.Op(Cmp, target.Operand(narrow.Max, Rcx), Rax);
         target.Writer.Op(Jg, raise);
     }
 

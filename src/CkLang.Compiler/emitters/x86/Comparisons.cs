@@ -5,46 +5,51 @@ using static CkLang.Compiler.Emitters.X86.X86Names;
 namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
-/// How a comparison leaf compares two words, and the condition it leaves in the flags: the `set` that writes it as 1 or
-/// 0, and the jump a branch takes on it. A word holds every value of the type the leaf works at, sign- or
-/// zero-extended, so the signed conditions answer the unsigned comparisons too.
+/// How a comparison leaf compares two words, and the condition code it leaves in the flags, which the caller reads with
+/// its own `set` or jump. A word holds every value of the type the leaf works at, sign- or zero-extended, so the signed
+/// conditions answer the unsigned comparisons too.
 /// </summary>
 public static class Comparisons
 {
-    private static readonly IReadOnlyDictionary<FloorLeaf, Condition> Conditions =
-        new Dictionary<FloorLeaf, Condition>
+    private const string Equal = "e";
+    private const string NotEqual = "ne";
+    private const string Less = "l";
+    private const string LessOrEqual = "le";
+    private const string Greater = "g";
+    private const string GreaterOrEqual = "ge";
+
+    private static readonly IReadOnlyDictionary<FloorLeaf, string> Conditions =
+        new Dictionary<FloorLeaf, string>
         {
-            [FloorLeaves.Equal] = new(Sete, Je),
-            [FloorLeaves.NotEqual] = new(Setne, Jne),
-            [FloorLeaves.SignedLess] = new(Setl, Jl),
-            [FloorLeaves.SignedLessOrEqual] = new(Setle, Jle),
-            [FloorLeaves.SignedGreater] = new(Setg, Jg),
-            [FloorLeaves.SignedGreaterOrEqual] = new(Setge, Jge),
-            [FloorLeaves.UnsignedLess] = new(Setl, Jl),
-            [FloorLeaves.UnsignedLessOrEqual] = new(Setle, Jle),
-            [FloorLeaves.UnsignedGreater] = new(Setg, Jg),
-            [FloorLeaves.UnsignedGreaterOrEqual] = new(Setge, Jge),
+            [FloorLeaves.Equal] = Equal,
+            [FloorLeaves.NotEqual] = NotEqual,
+            [FloorLeaves.SignedLess] = Less,
+            [FloorLeaves.SignedLessOrEqual] = LessOrEqual,
+            [FloorLeaves.SignedGreater] = Greater,
+            [FloorLeaves.SignedGreaterOrEqual] = GreaterOrEqual,
+            [FloorLeaves.UnsignedLess] = Less,
+            [FloorLeaves.UnsignedLessOrEqual] = LessOrEqual,
+            [FloorLeaves.UnsignedGreater] = Greater,
+            [FloorLeaves.UnsignedGreaterOrEqual] = GreaterOrEqual,
         };
 
+    /// <summary>The condition code <paramref name="leaf"/> holds on once its words are compared.</summary>
+    public static string Condition(FloorLeaf leaf) => Conditions[leaf];
+
     /// <summary>
-    /// Compares <paramref name="left"/> with <paramref name="right"/>, then writes the instruction
-    /// <paramref name="reads"/> picks of the condition <paramref name="leaf"/> holds on, over <paramref name="operand"/>.
-    /// A slot compares with a constant in place; any other left word goes through %rax, and a constant past 32 bits
-    /// through %rcx.
+    /// Compares <paramref name="left"/> with <paramref name="right"/> into the flags. A slot compares with a constant
+    /// in place; any other left word goes through %rax, and a constant past 32 bits through %rcx.
     /// </summary>
-    public static void Compare(EmitTarget target, FloorLeaf leaf, IrOperand left, IrOperand right, Func<Condition, string> reads,
-        string operand)
+    public static void Compare(EmitTarget target, IrOperand left, IrOperand right)
     {
-        if (left.Slot is { } slot && EmitTarget.Immediate(right) is { } immediate)
+        if (left is IrOperand.InSlot read && EmitTarget.Immediate(right) is { } immediate)
         {
-            target.Writer.Op(Cmpq, immediate, target.Slot(slot));
+            target.Writer.Op(Cmpq, immediate, target.Slot(read.Slot));
         }
         else
         {
             target.Load(left, Rax);
             target.Writer.Op(Cmp, target.Operand(right, Rcx), Rax);
         }
-
-        target.Writer.Op(reads(Conditions[leaf]), operand);
     }
 }

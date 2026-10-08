@@ -15,25 +15,19 @@ public sealed class Words(IrBuilder builder, Layouts layouts, KnownValues known)
     public IrScalar Scalar(CkType type) => new(layouts.Of(type).Size, type is IntegerType { Signed: true });
 
     /// <summary>The value as a word. A constant or a word already is one; any other scalar is loaded.</summary>
-    public IrOperand AsWord(LoweredValue value)
-    {
-        if (value.Constant is { } constant)
-        {
-            return IrOperand.Constant(constant);
-        }
+    public IrOperand AsWord(LoweredValue value) =>
+        value.Match<IrOperand>(place => AsWord(place, value.Stored), constant => new IrOperand.Constant(constant));
 
-        if (value.Place.IsSlot && value.Stored == builder.WordType)
-        {
-            return value.Place.Slot;
-        }
-
-        return builder.Load(value.Place, Scalar(value.Stored));
-    }
+    /// <summary>
+    /// Where a value lies: its place, or for a constant a new word written with it, the home the constant has when an
+    /// instruction needs it in memory.
+    /// </summary>
+    public IrPlace Place(LoweredValue value) => value.Match(place => place, Spilled);
 
     /// <summary>The word a match tests: the tag of a data value, or the number itself.</summary>
     public IrOperand Key(LoweredValue subject) =>
         layouts.Of(subject.Stored) is DataLayout data
-            ? builder.Load(subject.Place.Plus(DataLayout.TagOffset), new IrScalar(data.TagWidth, Signed: false))
+            ? builder.Load(Place(subject).Plus(DataLayout.TagOffset), new IrScalar(data.TagWidth, Signed: false))
             : AsWord(subject);
 
     /// <summary>
@@ -42,7 +36,7 @@ public sealed class Words(IrBuilder builder, Layouts layouts, KnownValues known)
     /// </summary>
     public void Store(IrPlace target, CkType type, LoweredValue value)
     {
-        if (value.Stored == type && value.Lies is { IsSlot: true } lies && target.IsSlot && lies.Slot == target.Slot)
+        if (value.Stored == type && target.IsSlot && value.Match(place => place.IsSlot && place.Slot == target.Slot, _ => false))
         {
             return;
         }
@@ -53,7 +47,7 @@ public sealed class Words(IrBuilder builder, Layouts layouts, KnownValues known)
             return;
         }
 
-        builder.Emit(new IrCopy(target, value.Place, layouts.Of(type).Size));
+        builder.Emit(new IrCopy(target, Place(value), layouts.Of(type).Size));
     }
 
     /// <summary>
@@ -75,5 +69,16 @@ public sealed class Words(IrBuilder builder, Layouts layouts, KnownValues known)
         var word = AsWord(value);
         builder.Narrow(word, narrow);
         return builder.Word(word);
+    }
+
+    /// <summary>A word-typed slot already is a word; any other scalar at <paramref name="place"/> is loaded.</summary>
+    private IrOperand AsWord(IrPlace place, CkType stored) =>
+        place.IsSlot && stored == builder.WordType ? new IrOperand.InSlot(place.Slot) : builder.Load(place, Scalar(stored));
+
+    private IrPlace Spilled(long constant)
+    {
+        var word = IrPlace.Of(builder.NewWord());
+        builder.Emit(new IrStore(word, new IrOperand.Constant(constant), Scalar(builder.WordType)));
+        return word;
     }
 }

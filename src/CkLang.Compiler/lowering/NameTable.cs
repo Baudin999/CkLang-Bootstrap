@@ -73,7 +73,7 @@ public sealed class NameTable
     }
 
     /// <summary><paramref name="declaration"/> means the slot or place <paramref name="value"/>.</summary>
-    public LoweredValue Bind(Node declaration, LoweredValue value)
+    public LoweredValue.Placed Bind(Node declaration, LoweredValue.Placed value)
     {
         Set(declaration, new NameMeaning(value, null, null));
         return value;

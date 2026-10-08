@@ -25,16 +25,6 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
             [FloorLeaves.UnsignedDivide] = (emitter, leaf) => emitter.UnsignedDivide(leaf, remainder: false),
             [FloorLeaves.SignedRemainder] = (emitter, leaf) => emitter.SignedDivide(leaf, remainder: true),
             [FloorLeaves.UnsignedRemainder] = (emitter, leaf) => emitter.UnsignedDivide(leaf, remainder: true),
-            [FloorLeaves.Equal] = (emitter, leaf) => emitter.Compare(leaf),
-            [FloorLeaves.NotEqual] = (emitter, leaf) => emitter.Compare(leaf),
-            [FloorLeaves.SignedLess] = (emitter, leaf) => emitter.Compare(leaf),
-            [FloorLeaves.SignedLessOrEqual] = (emitter, leaf) => emitter.Compare(leaf),
-            [FloorLeaves.SignedGreater] = (emitter, leaf) => emitter.Compare(leaf),
-            [FloorLeaves.SignedGreaterOrEqual] = (emitter, leaf) => emitter.Compare(leaf),
-            [FloorLeaves.UnsignedLess] = (emitter, leaf) => emitter.Compare(leaf),
-            [FloorLeaves.UnsignedLessOrEqual] = (emitter, leaf) => emitter.Compare(leaf),
-            [FloorLeaves.UnsignedGreater] = (emitter, leaf) => emitter.Compare(leaf),
-            [FloorLeaves.UnsignedGreaterOrEqual] = (emitter, leaf) => emitter.Compare(leaf),
             [FloorLeaves.And] = (emitter, leaf) => emitter.Apply(leaf, And, overflows: false),
             [FloorLeaves.Or] = (emitter, leaf) => emitter.Apply(leaf, Or, overflows: false),
             [FloorLeaves.Xor] = (emitter, leaf) => emitter.Apply(leaf, Xor, overflows: false),
@@ -43,9 +33,18 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
             [FloorLeaves.UnsignedShiftRight] = (emitter, leaf) => emitter.Shift(leaf, Shr),
         };
 
+    /// <summary>A comparison writes its condition as 1 or 0; any other leaf goes by its row.</summary>
     public void Emit(IrLeaf leaf)
     {
-        Emitters[leaf.Leaf](this, leaf);
+        if (FloorLeaves.Compares(leaf.Leaf))
+        {
+            Compare(leaf);
+        }
+        else
+        {
+            Emitters[leaf.Leaf](this, leaf);
+        }
+
         target.Writer.Op(Mov, Rax, target.Slot(leaf.Target));
     }
 
@@ -63,7 +62,8 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
 
     private void Compare(IrLeaf leaf)
     {
-        Comparisons.Compare(target, leaf.Leaf, leaf.Left, leaf.Right, condition => condition.Set, Al);
+        Comparisons.Compare(target, leaf.Left, leaf.Right);
+        target.Writer.Op(Set + Comparisons.Condition(leaf.Leaf), Al);
         target.Writer.Op(Movzbq, Al, Rax);
     }
 

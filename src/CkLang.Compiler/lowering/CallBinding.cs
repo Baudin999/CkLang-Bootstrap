@@ -10,7 +10,7 @@ namespace CkLang.Compiler.Lowering;
 /// the result to the caller's destination. A generic callee also binds, in <see cref="Types"/>, the concrete type of
 /// each of its type parameters.
 /// </summary>
-public sealed record CallBinding(IReadOnlyList<CkType> Types, IReadOnlyList<LoweredValue> Parameters, LoweredValue Result,
+public sealed record CallBinding(IReadOnlyList<CkType> Types, IReadOnlyList<LoweredValue> Parameters, LoweredValue.Placed Result,
     IReadOnlyList<FnBinding> Passed)
 {
     private const string KeySeparator = ", ";
@@ -21,6 +21,8 @@ public sealed record CallBinding(IReadOnlyList<CkType> Types, IReadOnlyList<Lowe
     /// scalar travels by value and keys nothing.
     /// </summary>
     public string Key(Layouts layouts) =>
-        string.Join(KeySeparator, Parameters.Append(Result).Where(bound => !layouts.IsScalar(bound.Stored)).Select(bound => bound.Place.ToString())
+        string.Join(KeySeparator, Parameters.Append(Result)
+            .Where(bound => !layouts.IsScalar(bound.Stored))
+            .Select(bound => bound.Match(place => place.ToString(), constant => $"{constant}"))
             .Concat(Passed.Select(passed => passed.Key)));
 }
