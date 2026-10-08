@@ -58,6 +58,6 @@ fn main() -> Int {
 
 # expected:
 check clean
-memory fn tally  size 104  align 8   tally_n Int @0, tally_x i64 @8, pick_u i64 @16, tally_y i64 @24, temporaries @32 (72)
-memory fn tally.2  size 80  align 8   tally_n Int @0, tally_x byte @8, pick_u byte @9, temporaries @16 (64)
+memory fn tally  size 72  align 8   tally_n Int @0, tally_x i64 @8, pick_u i64 @16, tally_y i64 @24, temporaries @32 (40)
+memory fn tally.2  size 48  align 8   tally_n Int @0, tally_x byte @8, pick_u byte @9, temporaries @16 (32)
 runs: 122
