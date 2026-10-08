@@ -1,0 +1,55 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_where_arm_rules_out_the_arms_it_covers";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Area<T> { fn area(shape: T) -> Int }
+
+record Rect { width: Int, height: Int }
+
+impl Area<Rect> { fn area(r: Rect) -> Int = r.width * r.height }
+
+fn fallback<T>(t: T) -> Int {
+  match t {
+    | _ where T is Area => 2
+    | _ => 1
+  }
+}
+
+fn measure<T>(t: T) -> Int {
+  match t {
+    | _ where T is Area => t.area()
+    | _ => fallback(t)
+  }
+}
+
+fn kind<T>(o: Option<T>) -> Int {
+  match o {
+    | Some(t) where T is Area => t.area()
+    | Some(t) => fallback(t)
+    | None => 0
+  }
+}
+
+fn main() -> Int {
+  let r: Rect = Rect { width: 3, height: 4 };
+  let s: Option<Rect> = Some(r);
+  let n: Option<Int> = Some(5);
+  ((measure(r) + measure(7)) * 10 + kind(s)) + kind(n)
+}
+
+# expected:
+// Where an arm's `where` holds, the arm takes every subject its pattern
+// matches, so a later arm it covers, `_` after `_` or `Some(t)` after
+// `Some(t)`, runs only where the test fails. At T = Rect neither `measure` nor
+// `kind` reaches `fallback`, so `fallback` has no specialisation at Rect and its
+// own test is decided at Int alone. 13 * 10 + 12 + 1 = 143.
+check clean
+flow fallback 11:9 where T is Area  fails at T = Int
+flow measure 18:9 where T is Area  holds at T = Rect
+flow kind 25:15 where T is Area  holds at T = Rect
+runs: 143

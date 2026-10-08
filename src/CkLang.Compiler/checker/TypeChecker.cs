@@ -1101,7 +1101,8 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// through <paramref name="body"/> in a scope that binds its pattern's names, read only, and that each arm narrows
     /// by <see cref="RuleOut"/>. The scope is not fenced: an arm runs in place, so it writes what its block may write. A
     /// known subject leaves every arm but the one it takes dead, and a call there is no call site. An arm with a `where`
-    /// also assumes its test, and since the test may fail, it covers nothing and rules nothing out of the arms after it.
+    /// also assumes its test, and since the test may fail, it covers nothing and rules nothing out of the arms after it;
+    /// an arm after it that it <see cref="CheckedProgram.Covers"/> assumes its test failed.
     /// </summary>
     private void Arms(MatchExpression match, Action<Block, bool> body)
     {
@@ -1136,6 +1137,14 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
                 }
 
                 _scopes.Assume(new TypeTest(arm.Pattern, tested, true));
+            }
+
+            foreach (var earlier in match.Arms.TakeWhile(earlier => earlier != arm).Where(earlier => _program.Covers(earlier.Pattern, arm.Pattern)))
+            {
+                if (earlier.Where is { } failed)
+                {
+                    _scopes.Assume(_program.Tests.Of(failed) with { Holds = false });
+                }
             }
 
             if (arm.Where is { } where)

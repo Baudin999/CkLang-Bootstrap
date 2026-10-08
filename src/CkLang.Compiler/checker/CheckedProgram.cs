@@ -134,6 +134,14 @@ public sealed record CheckedProgram(
     /// </summary>
     public static IsExpression? Test(Choice choice) => ExpectedLiterals.Unwrap(choice.Condition) as IsExpression;
 
+    /// <summary>
+    /// Whether <paramref name="earlier"/> matches every subject <paramref name="later"/> matches: it is `_` or binds the
+    /// whole value, or it names the same case. So where an arm with a `where` before <paramref name="later"/> runs, its
+    /// test failed wherever <paramref name="later"/> runs.
+    /// </summary>
+    public bool Covers(MatchPattern earlier, MatchPattern later) =>
+        (!Variants.Has(earlier) && earlier.Literal is null && !Narrower.Has(earlier)) || (Case(earlier) is { } named && named.Equals(Case(later)));
+
     /// <summary>The case <paramref name="pattern"/> names, a variant or a type, as the cases of its subject name it; null when it names none.</summary>
     public object? Case(MatchPattern pattern) => Variants.Has(pattern) ? Variants.Of(pattern).Declaration.Name.Text : Member(pattern);
 

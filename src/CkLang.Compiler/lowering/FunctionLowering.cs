@@ -583,7 +583,8 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// The subject lowers once. Each arm but the last tests its tag or its number and goes to its body or to the next
     /// test; the last arm needs no test, since the match is exhaustive. Each body jumps to the join. A subject the
     /// compiler knows, or a type match in a specialisation, takes its arm at compile time, and every other arm lowers
-    /// to nothing. So does an arm whose `where` fails in the specialisation open now.
+    /// to nothing. So does an arm whose `where` fails in the specialisation open now, and an arm whose case a live arm
+    /// before it takes.
     /// </summary>
     private void Match(MatchExpression match, Action<Block> each)
     {
@@ -596,9 +597,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
 
         var key = _words.Key(subject);
         var join = _builder.NewLabel(MatchJoinLabel);
-        IReadOnlyList<MatchArm> arms = match.Arms.Any(arm => arm.Where is not null)
-            ? [.. match.Arms.Where(arm => _program.Lives(arm, _names.Concrete) == true)]
-            : match.Arms;
+        var arms = match.Arms.Any(arm => arm.Where is not null) ? Live(match) : match.Arms;
         foreach (var arm in arms.SkipLast(1))
         {
             var start = _builder.NewLabel(ArmLabel);
@@ -611,6 +610,24 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         Enter(arms[^1], subject, each);
         _builder.Seal(new IrJump(join));
         _builder.Start(join);
+    }
+
+    /// <summary>
+    /// The arms of <paramref name="match"/> that run in the specialisation open now: each whose `where` holds there, and
+    /// none whose case a live arm before it already takes.
+    /// </summary>
+    private List<MatchArm> Live(MatchExpression match)
+    {
+        var live = new List<MatchArm>();
+        foreach (var arm in match.Arms)
+        {
+            if (_program.Lives(arm, _names.Concrete) == true && !live.Any(earlier => _program.Covers(earlier.Pattern, arm.Pattern)))
+            {
+                live.Add(arm);
+            }
+        }
+
+        return live;
     }
 
     /// <summary>
