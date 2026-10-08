@@ -86,7 +86,7 @@ public sealed class Scopes(NodeTable<Node, FnDecl> owners)
     /// declaration, in the innermost scope and every scope it opens: in the else of `if s is P`, s is not P. A type
     /// parameter <paramref name="only"/> names is that type.
     /// </summary>
-    public void RuleOut(object subject, IEnumerable<string> cases, CkType? only)
+    public void RuleOut(object subject, IEnumerable<object> cases, CkType? only)
     {
         var scope = _stack.Pop();
         _stack.Push(scope with { Narrowing = scope.Narrowing.RuleOut(subject, cases, only) });
@@ -100,7 +100,7 @@ public sealed class Scopes(NodeTable<Node, FnDecl> owners)
     }
 
     /// <summary>The cases of <paramref name="subject"/> the tests around the scope read now rule out.</summary>
-    public IReadOnlySet<string> RuledOut(object subject) => Narrowing.RuledOut(subject);
+    public IReadOnlySet<object> RuledOut(object subject) => Narrowing.RuledOut(subject);
 
     /// <summary>What <paramref name="name"/> names, or the error that it refers to no declaration.</summary>
     public Binding Find(NameExpression name) => Required(new(name, Lookup(name)));

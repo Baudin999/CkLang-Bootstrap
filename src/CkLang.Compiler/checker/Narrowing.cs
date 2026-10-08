@@ -13,23 +13,23 @@ namespace CkLang.Compiler.Checker;
 /// one table. <see cref="Under"/> holds each test of a type parameter around the scope, which only a specialisation
 /// decides, and where a test on a union of traits holds, T has each trait it names.
 /// </summary>
-public sealed record Narrowing(ImmutableDictionary<object, ImmutableHashSet<string>> Ruled, Substitution? Types,
+public sealed record Narrowing(ImmutableDictionary<object, ImmutableHashSet<object>> Ruled, Substitution? Types,
     ImmutableList<TypeTest> Under)
 {
-    public static readonly Narrowing None = new(ImmutableDictionary<object, ImmutableHashSet<string>>.Empty, null, []);
+    public static readonly Narrowing None = new(ImmutableDictionary<object, ImmutableHashSet<object>>.Empty, null, []);
 
     /// <summary>The cases <paramref name="subject"/> is known not to be.</summary>
-    public IReadOnlySet<string> RuledOut(object subject) => Ruled.GetValueOrDefault(subject, ImmutableHashSet<string>.Empty);
+    public IReadOnlySet<object> RuledOut(object subject) => Ruled.GetValueOrDefault(subject, ImmutableHashSet<object>.Empty);
 
     /// <summary>
     /// This narrowing with <paramref name="cases"/> of <paramref name="subject"/> ruled out too, and a type parameter
     /// known to be <paramref name="only"/> when an arm or a test names it.
     /// </summary>
-    public Narrowing RuleOut(object subject, IEnumerable<string> cases, CkType? only)
+    public Narrowing RuleOut(object subject, IEnumerable<object> cases, CkType? only)
     {
-        var ruled = Ruled.GetValueOrDefault(subject, ImmutableHashSet<string>.Empty).Union(cases);
+        var ruled = Ruled.GetValueOrDefault(subject, ImmutableHashSet<object>.Empty).Union(cases);
         List<CkType> left = only is { } named ? [named]
-            : subject is TypeParameter parameter ? parameter.Guard.Members.Where(member => !ruled.Contains(member.ToString())).ToList() : [];
+            : subject is TypeParameter parameter ? parameter.Guard.Members.Where(member => !ruled.Contains(member)).ToList() : [];
         return this with
         {
             Ruled = Ruled.SetItem(subject, ruled),

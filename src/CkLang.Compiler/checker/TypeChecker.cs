@@ -402,7 +402,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
                 code: ErrorCodes.Mismatch);
         }
 
-        new MatchPatterns(null, subject, data, _program.Variants, _program.Narrower, Written, ImmutableHashSet<string>.Empty).Test(test.Pattern);
+        new MatchPatterns(null, subject, data, _program.Variants, _program.Narrower, Written, ImmutableHashSet<object>.Empty).Test(test.Pattern);
         return _program.Types.Note(test, _program.Bool);
     }
 
@@ -1087,12 +1087,12 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var subject = match.Subject.Accept(this);
         var narrowed = Narrows(match.Subject, subject);
         var patterns = new MatchPatterns(match, subject, _program.Records.DataOf(subject), _program.Variants, _program.Narrower, Written,
-            narrowed is { } narrows ? _scopes.RuledOut(narrows.Subject) : ImmutableHashSet<string>.Empty);
+            narrowed is { } narrows ? _scopes.RuledOut(narrows.Subject) : ImmutableHashSet<object>.Empty);
         var binds = match.Arms.Select(arm => Pattern(arm.Pattern, subject, patterns)).ToList();
         patterns.Complete();
         var picked = _program.Picks(match, out var taken);
         var testing = TypeParameter.Testing(subject) is not null;
-        var before = new List<string>();
+        var before = new List<object>();
         foreach (var (arm, names) in match.Arms.Zip(binds))
         {
             _scopes.Push();
@@ -1204,10 +1204,10 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// a type parameter then is. A branch of `if s is P` is the two-arm case: its then is the arm `| P =&gt;`, and its else
     /// the `| _ =&gt;` after it.
     /// </summary>
-    private void RuleOut((object Subject, IEnumerable<string> Cases) narrowing, IEnumerable<string> before, MatchPattern? naming)
+    private void RuleOut((object Subject, IEnumerable<object> Cases) narrowing, IEnumerable<object> before, MatchPattern? naming)
     {
         var named = naming is null ? null : _program.Case(naming);
-        _scopes.RuleOut(narrowing.Subject, named is null ? before : before.Concat(narrowing.Cases.Where(other => other != named)),
+        _scopes.RuleOut(narrowing.Subject, named is null ? before : before.Concat(narrowing.Cases.Where(other => !other.Equals(named))),
             naming is null ? null : _program.Member(naming));
     }
 
@@ -1216,7 +1216,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// a guarded type parameter, or the declaration of a data value's name whose value never changes; null for
     /// anything else.
     /// </summary>
-    private (object Subject, IEnumerable<string> Cases)? Narrows(Expression subject, CkType type)
+    private (object Subject, IEnumerable<object> Cases)? Narrows(Expression subject, CkType type)
     {
         var data = _program.Records.DataOf(type);
         var guard = TypeParameter.Guarding(type);

@@ -92,8 +92,7 @@ public sealed record CheckedProgram(
     public static IsExpression? Test(Choice choice) => ExpectedLiterals.Unwrap(choice.Condition) as IsExpression;
 
     /// <summary>The case <paramref name="pattern"/> names, a variant or a type, as the cases of its subject name it; null when it names none.</summary>
-    public string? Case(MatchPattern pattern) =>
-        Variants.Has(pattern) ? Variants.Of(pattern).Declaration.Name.Text : Member(pattern)?.ToString();
+    public object? Case(MatchPattern pattern) => Variants.Has(pattern) ? Variants.Of(pattern).Declaration.Name.Text : Member(pattern);
 
     /// <summary>The one type <paramref name="pattern"/> names of a type parameter, a member of its guard or an instance of the bare `List`; else null.</summary>
     public CkType? Member(MatchPattern pattern) => Narrower.Has(pattern) && Narrower.Of(pattern) is { Members: [var member] } ? member : null;

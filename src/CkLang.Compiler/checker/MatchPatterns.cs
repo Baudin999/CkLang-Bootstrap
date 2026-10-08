@@ -33,7 +33,7 @@ namespace CkLang.Compiler.Checker;
 /// </para>
 /// </summary>
 public sealed class MatchPatterns(MatchExpression? match, CkType subject, CheckedData? data, NodeTable<Node, CheckedRecord> variants,
-    NodeTable<MatchPattern, TypeGuard> narrower, TypeResolver resolver, IReadOnlySet<string> ruledOut)
+    NodeTable<MatchPattern, TypeGuard> narrower, TypeResolver resolver, IReadOnlySet<object> ruledOut)
 {
     private const string Separator = ", ";
     private const string RemoveHelp = "Remove the arm; a match names each case once.";
@@ -44,7 +44,7 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
     /// <summary>The type parameter guarded by a union of traits a trait match tests, or null.</summary>
     private readonly TypeParameter? _choice = data is null ? TypeParameter.Choosing(subject) : null;
 
-    private readonly HashSet<string> _covered = new(StringComparer.Ordinal);
+    private readonly HashSet<object> _covered = [];
     private readonly List<IReadOnlyList<TraitDecl>> _armed = [];
     private readonly HashSet<Int128> _values = [];
     private MatchPattern? _whole;
@@ -117,14 +117,13 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
             return Whole(pattern, discard);
         }
 
-        Cover(pattern, Member(pattern, guard).ToString());
+        Cover(pattern, Member(pattern, guard));
         return [];
     }
 
     /// <summary>
     /// The type <paramref name="pattern"/> names of <paramref name="guard"/>, noted in the narrower table as a union of it
-    /// alone: a member, named bare, or an instance of the bare `List`, as `List&lt;i64, 8&gt;` or `String&lt;5&gt;`, which
-    /// is noted as the `List` it is.
+    /// alone: a member, named bare, or an instance of the bare `List`, as `List&lt;i64, 8&gt;` or `String&lt;5&gt;`.
     /// </summary>
     private CkType Member(MatchPattern pattern, TypeParameter guard)
     {
@@ -141,7 +140,7 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
         };
 
         var written = lists ? resolver.ResolveStored(named) : resolver.Resolve(named);
-        var member = (lists ? written is ListType list ? list with { Name = ListType.ListName } : null : guard.Guard.Members.FirstOrDefault(member => member == written))
+        var member = (lists ? written as ListType : guard.Guard.Members.FirstOrDefault(member => member == written))
             ?? throw new DiagnosticException(pattern.File, pattern.Span, $"{Never}: `{subject}` is {guard.Guard.Written}, never {written}", NeverHelp,
                 code: ErrorCodes.UnreachableArm);
         narrower.Note(pattern, TypeGuard.Union([member]));
@@ -261,8 +260,8 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
         return variants.Note(pattern, variant);
     }
 
-    /// <summary>The case <paramref name="name"/>, a variant or a member, which no arm before <paramref name="pattern"/> named.</summary>
-    private void Cover(MatchPattern pattern, string name)
+    /// <summary>The case <paramref name="name"/>, a variant or a type, which no arm before <paramref name="pattern"/> named.</summary>
+    private void Cover(MatchPattern pattern, object name)
     {
         Reach(pattern);
         if (ruledOut.Contains(name))
@@ -271,10 +270,10 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
                 $"this arm is never reached: a test around this match rules out `{name}`", RemoveHelp, code: ErrorCodes.UnreachableArm);
         }
 
-        if (!_covered.Add(name))
+        if (!_covered.Add(name) && _covered.TryGetValue(name, out var earlier))
         {
             throw new DiagnosticException(pattern.File, pattern.Span,
-                $"this arm is never reached: an arm before it already matches `{name}`",
+                $"this arm is never reached: an arm before it already matches `{earlier}`",
                 RemoveHelp, code: ErrorCodes.UnreachableArm);
         }
     }
@@ -348,7 +347,7 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
         if (missing.Count > 0)
         {
             throw new DiagnosticException(match!.File, match.MatchWord.Span,
-                $"this match on `{subject}` does not cover {string.Join(Separator, missing.Select(name => _choice is null ? name : $"{name} alone"))}",
+                $"this match on `{subject}` does not cover {string.Join(Separator, missing.Select(name => _choice is null ? $"{name}" : $"{name} alone"))}",
                 $"Write an arm for each {CaseWord} it misses, or end it with `| _ =>`.", code: ErrorCodes.NotExhaustive);
         }
     }
@@ -358,20 +357,20 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
     /// trait of its union of traits, named alone, but the ones a test around the match rules out; null for any other
     /// subject, which only a binding of the whole value covers.
     /// </summary>
-    private IEnumerable<string>? Cases() =>
-        (_choice?.Guard.Traits.Select(trait => trait.Name.Text) ?? Cases(data, _guard))?.Where(name => !ruledOut.Contains(name));
+    private IEnumerable<object>? Cases() =>
+        (_choice?.Guard.Traits.Select(trait => (object)trait.Name.Text) ?? Cases(data, _guard))?.Where(name => !ruledOut.Contains(name));
 
     /// <summary>
     /// Every case of a subject of <paramref name="data"/>, each variant, or of <paramref name="guard"/>, each member;
     /// null when it is neither, or the bare `List`, whose instances are never all listed.
     /// </summary>
-    public static IEnumerable<string>? Cases(CheckedData? data, TypeParameter? guard) =>
-        data?.Variants.Select(variant => variant.Declaration.Name.Text) ?? (guard is { Guard.IsUnion: true } ? guard.Guard.Members.Select(member => member.ToString()) : null);
+    public static IEnumerable<object>? Cases(CheckedData? data, TypeParameter? guard) =>
+        data?.Variants.Select(variant => (object)variant.Declaration.Name.Text) ?? (guard is { Guard.IsUnion: true } ? guard.Guard.Members : null);
 
     private string CaseWord => _choice is not null ? "trait" : _guard is null ? "variant" : "member";
 
     /// <summary>Each of <paramref name="cases"/> no arm names yet.</summary>
-    private List<string> Missing(IEnumerable<string> cases) => [.. cases.Where(name => !_covered.Contains(name))];
+    private List<object> Missing(IEnumerable<object> cases) => [.. cases.Where(name => !_covered.Contains(name))];
 
     /// <summary>Refuses <paramref name="pattern"/> after an arm that binds the whole value, which matches every value.</summary>
     private void Reach(MatchPattern pattern)
