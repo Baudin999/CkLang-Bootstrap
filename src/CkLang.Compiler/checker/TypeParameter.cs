@@ -54,12 +54,21 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, IReadOn
     /// <summary>
     /// Each method named <paramref name="method"/> that a trait of the guard of <paramref name="receives"/> declares, of
     /// the trait named <paramref name="trait"/> alone when it is not null, with that trait; none when
-    /// <paramref name="receives"/> is no type parameter.
+    /// <paramref name="receives"/> is no type parameter. A guard gives a method only when its first parameter is the
+    /// trait's own type parameter, through which <paramref name="receiver"/> reaches the one impl at its concrete type.
     /// </summary>
-    public static IReadOnlyList<(TraitDecl Trait, FnDecl Method)> Gives(CkType receives, string? trait, string method) =>
+    public static IReadOnlyList<(TraitDecl Trait, FnDecl Method)> Gives(Expression receiver, CkType receives, string? trait, string method) =>
         receives is not TypeParameter parameter ? []
         : [.. parameter.Traits.Where(given => trait is null || given.Name.Text == trait)
-            .SelectMany(given => given.Methods.Where(declared => declared.Name.Text == method).Select(declared => (given, declared)))];
+            .SelectMany(given => given.Methods.Where(declared => declared.Name.Text == method)
+                .Select(declared => TakesFirst(given, declared) ? (given, declared) : throw new DiagnosticException(receiver.File, receiver.Span,
+                    $"`{receiver.File.Slice(receiver.Span)}` is a `{parameter}`, which is {parameter.Written}, and `{given.Name.Text}::{method}` takes no `{given.Generics!.Parameters[0].Name.Text}` first, so `{receiver.File.Slice(receiver.Span)}` cannot reach its impl",
+                    $"Declare `{method}` with the trait's type parameter first, as in `fn {method}(value: {given.Generics!.Parameters[0].Name.Text}, …)`.")))];
+
+    /// <summary>Whether the first parameter of <paramref name="method"/> is the one type parameter of <paramref name="trait"/>.</summary>
+    private static bool TakesFirst(TraitDecl trait, FnDecl method) =>
+        method.Signature.Parameters.Parameters.FirstOrDefault()?.Type is { Arguments: null, Function: null } first
+        && first.Name.Text == trait.Generics!.Parameters[0].Name.Text;
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitParameter(this);
 

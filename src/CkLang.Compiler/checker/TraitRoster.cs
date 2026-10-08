@@ -86,6 +86,9 @@ public sealed class TraitRoster
     /// <summary>The impl of <paramref name="trait"/> at <paramref name="arguments"/>, or null.</summary>
     public ImplDecl? Impl(string trait, TypeArguments arguments) => Held(trait, Key(arguments));
 
+    /// <summary>The impl of <paramref name="trait"/>, a trait of one type parameter, at <paramref name="at"/>, or null.</summary>
+    public ImplDecl? Impl(string trait, CkType at) => Held(trait, [at]);
+
     private ImplDecl? Held(string trait, List<object?> key) =>
         _impls.FirstOrDefault(held => held.Impl.Trait.Name.Text == trait && held.Key.SequenceEqual(key)).Impl;
 

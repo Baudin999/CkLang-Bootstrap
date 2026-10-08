@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_guard_method_without_t_first_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Make<T> {
+   fn make(n: Int) -> T
+}
+
+record Rect { width: Int, height: Int }
+
+impl Make<Rect> { fn make(n: Int) -> Rect = Rect { width: n, height: n } }
+
+fn build<T>(t: T) where T is Make -> T = t.make()
+
+fn main() -> Int = 0 + build(Rect { width: 3, height: 4 }).width
+
+# expected:
+// `make` takes no `T` first, so a value of `T` reaches no impl through it:
+// the body is refused once, at the declaration, never in a specialisation.
+check Main.ck:11:42: error: `t` is a `T`, which is Make, and `Make::make` takes no `T` first, so `t` cannot reach its impl

@@ -56,10 +56,17 @@ public sealed class TraitCalls(TraitRoster roster)
 
     /// <summary>
     /// The specialisation of <paramref name="given"/>, a method a guard gave a type parameter, where the receiver is the
-    /// concrete <paramref name="receives"/>: the method of the one impl of the guard's trait at it.
+    /// concrete <paramref name="receives"/>: the method of the one impl of the guard's trait at it, the coherence entry
+    /// the call was admitted through.
     /// </summary>
-    public ResolvedCall Specialised(ResolvedCall given, CkType receives) =>
-        OnValue(given.Dispatch!.Trait.Name.Text, given.Dispatch.Method, given.Arguments[0], receives, given.Arguments);
+    public ResolvedCall Specialised(ResolvedCall given, CkType receives)
+    {
+        var (trait, name) = (given.Dispatch!.Trait.Name.Text, given.Dispatch.Method);
+        var impl = roster.Impl(trait, receives) ?? throw new InvalidOperationException(
+            $"`{trait}<{receives}>` has no impl, though the call that pinned the receiver was admitted only at a type with one");
+        var method = impl.Methods.First(candidate => candidate.Name.Text == name.Text);
+        return Answered(impl, method, given.Arguments[0], name, given.Arguments);
+    }
 
     /// <summary>
     /// The method <paramref name="name"/> of <paramref name="trait"/>, or of any trait when it is null, at
@@ -77,13 +84,17 @@ public sealed class TraitCalls(TraitRoster roster)
             ?? throw TypeParameter.Lacks(receiver, receives, $"no method `{name.Text}`")
                 ?? new DiagnosticException(receiver.File, name.Span, $"{receives} has no method `{name.Text}`",
                     $"Call a method an impl gives {receives}, or read a field without `()`.");
-        return new ResolvedCall(Checked(impl, method, receiver.File, name), new Provided(null, impl.File.Slice(impl.Trait.Span)), arguments, 1);
+        return Answered(impl, method, receiver, name, arguments);
     }
+
+    /// <summary>The call of <paramref name="method"/> of <paramref name="impl"/>, which answers it, with the receiver first.</summary>
+    private ResolvedCall Answered(ImplDecl impl, FnDecl method, Expression receiver, Token name, IReadOnlyList<Expression> arguments) =>
+        new(Checked(impl, method, receiver.File, name), new Provided(null, impl.File.Slice(impl.Trait.Span)), arguments, 1);
 
     /// <summary>The one trait method the guard of <paramref name="receives"/> gives as <paramref name="name"/>, or null.</summary>
     private static (TraitDecl Trait, FnDecl Method)? Given(string? trait, Token name, Expression receiver, CkType receives)
     {
-        var given = TypeParameter.Gives(receives, trait, name.Text);
+        var given = TypeParameter.Gives(receiver, receives, trait, name.Text);
         if (given.Count <= 1)
         {
             return given.Count == 0 ? null : given[0];
