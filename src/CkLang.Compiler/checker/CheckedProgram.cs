@@ -56,8 +56,9 @@ public sealed record CheckedProgram(
     }
 
     /// <summary>The variant <paramref name="subject"/> is known to be, built there or by the `let` without `mut` it reads.</summary>
-    private CheckedRecord? Variant(Expression subject) =>
-        Variants.Has(subject) ? Variants.Of(subject)
-        : subject is ParenExpression paren ? Variant(paren.Inner)
-        : Binding.Of(subject, Names.Of).Held is { } held ? Variant(held) : null;
+    private CheckedRecord? Variant(Expression subject)
+    {
+        var bare = ExpectedLiterals.Unwrap(subject);
+        return Variants.Has(bare) ? Variants.Of(bare) : Binding.Of(bare, Names.Of).Held is { } held ? Variant(held) : null;
+    }
 }

@@ -523,12 +523,12 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             return null;
         }
 
-        for (var at = expression; at is ParenExpression paren; at = paren.Inner)
+        foreach (var layer in ExpectedLiterals.Layers(expression))
         {
-            _program.Types.Note(at, fitted);
+            _program.Types.Note(layer, fitted);
         }
 
-        return _program.Types.Note(literal, fitted);
+        return fitted;
     }
 
     /// <summary>The type of a branch or an arm of an `if` or a `match` that <see cref="Fitted"/> fits.</summary>

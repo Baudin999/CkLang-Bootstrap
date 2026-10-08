@@ -11,6 +11,10 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public static class ExpectedLiterals
 {
-    public static Expression Unwrap(Expression expression) =>
-        expression is ParenExpression paren ? Unwrap(paren.Inner) : expression;
+    /// <summary><paramref name="expression"/> inside every pair of parentheses around it.</summary>
+    public static Expression Unwrap(Expression expression) => Layers(expression).Last();
+
+    /// <summary><paramref name="expression"/>, then each expression inside its parentheses, out to the one none wrap.</summary>
+    public static IEnumerable<Expression> Layers(Expression expression) =>
+        expression is ParenExpression paren ? Layers(paren.Inner).Prepend(paren) : [expression];
 }
