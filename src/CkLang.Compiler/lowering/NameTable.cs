@@ -27,6 +27,9 @@ public sealed class NameTable
     private readonly NodeTable<Node, FnDecl> _owners;
     private readonly Substitution _concrete;
 
+    /// <summary>How many generic functions are open now; with none, every type is concrete as written.</summary>
+    private int _generic;
+
     public NameTable(NodeTable<Node, FnDecl> owners)
     {
         _owners = owners;
@@ -44,14 +47,17 @@ public sealed class NameTable
         ByDepth(_instances, function)[depth] = opening;
         var outer = _types.GetValueOrDefault(function);
         _types[function] = types;
+        var generic = types.Count > 0 ? 1 : 0;
+        _generic += generic;
         var value = lower();
+        _generic -= generic;
         _depths[function] = depth - 1;
         _types[function] = outer ?? [];
         return value;
     }
 
     /// <summary><paramref name="type"/> with each type parameter in it the type of its function's instance open now.</summary>
-    public CkType Concrete(CkType type) => type.Accept(_concrete);
+    public CkType Concrete(CkType type) => _generic == 0 ? type : type.Accept(_concrete);
 
     /// <summary>`function_name`, the name of <paramref name="declaration"/>, with its function's depth past the first.</summary>
     public string Name(Node declaration, Token name)

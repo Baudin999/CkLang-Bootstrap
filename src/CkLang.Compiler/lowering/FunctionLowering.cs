@@ -596,7 +596,9 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
 
         var key = _words.Key(subject);
         var join = _builder.NewLabel(MatchJoinLabel);
-        var arms = match.Arms.Where(arm => _program.Lives(arm, _names.Concrete) == true).ToList();
+        IReadOnlyList<MatchArm> arms = match.Arms.Any(arm => arm.Where is not null)
+            ? [.. match.Arms.Where(arm => _program.Lives(arm, _names.Concrete) == true)]
+            : match.Arms;
         foreach (var arm in arms.SkipLast(1))
         {
             var start = _builder.NewLabel(ArmLabel);

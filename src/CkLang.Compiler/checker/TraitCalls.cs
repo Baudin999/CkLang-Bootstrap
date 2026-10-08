@@ -49,18 +49,22 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     public ResolvedCall Resolve(PathExpression path, Expression receiver, CkType receives, IReadOnlyList<Expression> arguments) =>
         OnValue(path.Segments[0].Name.Text, Method(path).Member.Name, receiver, receives, arguments);
 
-    /// <summary>`x.m(a)`: the method `m` an impl gives <paramref name="receives"/>, the type of `x`, called with `x` first.</summary>
-    public ResolvedCall Resolve(FieldExpression method, CkType receives, IReadOnlyList<Expression> arguments) =>
-        OnValue(null, method.Name, method.Target, receives, [method.Target, .. arguments]);
-
     /// <summary>
-    /// Whether `x.len()`, <paramref name="method"/> on a value of <paramref name="receives"/>, reads the live length
-    /// every list has, a String too: no impl gives a list a method of that name, and a type parameter guarded by the
-    /// bare `List` has a length, as every instance has.
+    /// `x.m(a)`: the method `m` an impl gives <paramref name="receives"/>, the type of `x`, called with `x` first. Null
+    /// when `x.len()` reads the live length every list has, a String too: no impl gives a list a method of that name,
+    /// and a type parameter guarded by the bare `List` has a length, as every instance has.
     /// </summary>
-    public bool Measures(FieldExpression method, CkType receives) =>
-        method.Name.Text == LengthName && ListType.ElementOf(receives) is not null
-        && roster.Method(null, LengthName, [receives], method.File, method.Name) is null;
+    public ResolvedCall? Resolve(FieldExpression method, CkType receives, IReadOnlyList<Expression> arguments)
+    {
+        if (method.Name.Text != LengthName || ListType.ElementOf(receives) is null)
+        {
+            return OnValue(null, method.Name, method.Target, receives, [method.Target, .. arguments]);
+        }
+
+        return roster.Method(null, LengthName, [receives], method.File, method.Name) is { } found
+            ? OnValue(null, method.Name, method.Target, receives, [method.Target, .. arguments], found)
+            : null;
+    }
 
     /// <summary>The trait and the method a trait call's path names, `Trait::method` or `Trait&lt;T&gt;::method`.</summary>
     private static (PathSegment Owner, PathSegment Member) Method(PathExpression path) =>
@@ -86,16 +90,18 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     /// <summary>
     /// The method <paramref name="name"/> of <paramref name="trait"/>, or of any trait when it is null, at
     /// <paramref name="receives"/>: an impl's method at a concrete type, and the trait's own method when a guard gives
-    /// it to a type parameter, which each specialisation resolves to its impl's.
+    /// it to a type parameter, which each specialisation resolves to its impl's. <paramref name="found"/> is the impl
+    /// method the roster answered already, when it was asked.
     /// </summary>
-    private ResolvedCall OnValue(string? trait, Token name, Expression receiver, CkType receives, IReadOnlyList<Expression> arguments)
+    private ResolvedCall OnValue(string? trait, Token name, Expression receiver, CkType receives, IReadOnlyList<Expression> arguments,
+        (ImplDecl Impl, FnDecl Method)? found = null)
     {
         if (Given(trait, name, receiver, receives) is var (given, declared))
         {
             return new ResolvedCall(declared, null, arguments, 1) { Given = given };
         }
 
-        var (impl, method) = roster.Method(trait, name.Text, [receives], receiver.File, name)
+        var (impl, method) = found ?? roster.Method(trait, name.Text, [receives], receiver.File, name)
             ?? throw TypeParameter.Lacks(receiver, receives, $"no method `{name.Text}`")
                 ?? new DiagnosticException(receiver.File, name.Span, $"{receives} has no method `{name.Text}`",
                     $"Call a method an impl gives {receives}, or read a field without `()`.");

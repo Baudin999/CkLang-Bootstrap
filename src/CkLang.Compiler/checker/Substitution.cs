@@ -34,10 +34,28 @@ public sealed class Substitution(IReadOnlyDictionary<FnDecl, IReadOnlyList<CkTyp
     /// element of `List&lt;T, N&gt;`, or the first type argument of `Option&lt;T&gt;` that holds one, which
     /// <see cref="Pin"/> reaches. A stored type holds a type parameter nowhere else, so a type it reaches none in holds none.
     /// </summary>
-    public static TypeParameter? Reached(CkType declared) =>
-        declared is ListType list ? Reached(list.Element)
-        : declared is DataType data ? data.Arguments.Select(Reached).FirstOrDefault(reached => reached is not null)
-        : declared as TypeParameter;
+    public static TypeParameter? Reached(CkType declared)
+    {
+        if (declared is ListType list)
+        {
+            return Reached(list.Element);
+        }
+
+        if (declared is not DataType data)
+        {
+            return declared as TypeParameter;
+        }
+
+        foreach (var argument in data.Arguments)
+        {
+            if (Reached(argument) is { } reached)
+            {
+                return reached;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Pins the type parameter <paramref name="declared"/> reaches, unless it is pinned already, to the part of

@@ -462,14 +462,13 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
         var method = call.Callee as FieldExpression;
         var receives = method?.Target.Accept(this);
-        if (method is not null && _traits.Measures(method, receives!))
+        if (Callee(call, receives) is not { } callee)
         {
-            RequireArity(call, method.Name.Text, 1, 1 + call.Arguments.Count);
+            RequireArity(call, method!.Name.Text, 1, 1 + call.Arguments.Count);
             _program.Lengths.Note(call, method.Target);
             return _program.Types.Note(call, _program.Int);
         }
 
-        var callee = Callee(call, receives);
         if (callee.Given is { } trait)
         {
             return Dispatched(call, callee, trait);
@@ -782,9 +781,10 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// <summary>
     /// The function a call reaches: a function of this module by its bare name, one of another module or an effect's
     /// provider by its path, or an impl's method by its trait's path or on a value. A method on a value finds its impl
-    /// by <paramref name="receives"/>, the type of its receiver, typed already.
+    /// by <paramref name="receives"/>, the type of its receiver, typed already. Null when `x.len()` reads a list's
+    /// live length.
     /// </summary>
-    private ResolvedCall Callee(CallExpression call, CkType? receives)
+    private ResolvedCall? Callee(CallExpression call, CkType? receives)
     {
         IReadOnlyList<Expression> arguments = [.. call.Arguments.Select(argument => argument.Value)];
         var path = call.Callee as PathExpression;

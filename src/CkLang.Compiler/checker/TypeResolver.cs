@@ -147,7 +147,8 @@ public sealed class TypeResolver
     /// specialisation names `Option&lt;i64&gt;` for `Option&lt;T&gt;`; null when it is no instance of a generic data type.
     /// </summary>
     public CheckedData? Instanced(DataType type) =>
-        _generic.TryGetValue(type.Declared, out var data) && type.Arguments.Count > 0
+        _instanced.TryGetValue(type, out var made) ? made
+        : _generic.TryGetValue(type.Declared, out var data) && type.Arguments.Count > 0
             ? _instanced.GetValueOrDefault(Instance(data, type.Arguments)) : null;
 
     /// <summary>

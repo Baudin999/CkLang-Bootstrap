@@ -20,6 +20,8 @@ public sealed class TraitRoster
     private readonly Dictionary<string, TraitDecl> _traits = new(StringComparer.Ordinal);
     private readonly HashSet<string> _leaves = new(StringComparer.Ordinal);
     private readonly List<(ImplDecl Impl, IReadOnlyList<object?> Key)> _impls = [];
+    private readonly Dictionary<string, List<Keyed>> _byTrait = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<Answer>> _byMethod = new(StringComparer.Ordinal);
     private readonly HashSet<ImplDecl> _program = [];
     private readonly TypeResolver _resolver;
 
@@ -93,8 +95,18 @@ public sealed class TraitRoster
                 && arguments.All(argument => argument is TypeParameter) && arguments.Distinct().Count() == arguments.Count)
             .Select(held => _traits[held.Impl.Trait.Name.Text]);
 
-    private ImplDecl? Held(string trait, List<object?> key) =>
-        _impls.FirstOrDefault(held => held.Impl.Trait.Name.Text == trait && Covers(held.Key, key)).Impl;
+    private ImplDecl? Held(string trait, List<object?> key)
+    {
+        foreach (var held in _byTrait.GetValueOrDefault(trait) ?? [])
+        {
+            if (held.Generic ? Covers(held.Key, key) : held.Key.SequenceEqual(key))
+            {
+                return held.Impl;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Whether the key <paramref name="general"/> covers <paramref name="key"/>: each type of it covers the type at its
@@ -114,30 +126,30 @@ public sealed class TraitRoster
     /// </summary>
     public (ImplDecl Impl, FnDecl Method)? Method(string? trait, string method, IReadOnlyList<CkType> takes, SourceText file, Token at)
     {
-        List<(ImplDecl Impl, FnDecl Method)> found =
-        [
-            .. _impls.Where(held => trait is null || held.Impl.Trait.Name.Text == trait)
-                .SelectMany(held => held.Impl.Methods
-                    .Where(candidate => candidate.Name.Text == method && Takes(candidate, takes))
-                    .Select(candidate => (held.Impl, candidate))),
-        ];
-        if (found.Count <= 1)
+        (ImplDecl Impl, FnDecl Method)? first = null;
+        List<(ImplDecl Impl, FnDecl Method)>? found = null;
+        foreach (var answer in _byMethod.GetValueOrDefault(method) ?? [])
         {
-            return found.Count == 0 ? null : found[0];
+            if ((trait is null || answer.Impl.Trait.Name.Text == trait) && answer.Takes(takes))
+            {
+                if (first is { } earlier)
+                {
+                    (found ??= [earlier]).Add((answer.Impl, answer.Method));
+                }
+
+                first ??= (answer.Impl, answer.Method);
+            }
+        }
+
+        if (found is null)
+        {
+            return first;
         }
 
         var impls = found.Select(candidate => candidate.Impl.File.Slice(candidate.Impl.Trait.Span)).Order(StringComparer.Ordinal).ToList();
         throw new DiagnosticException(file, at.Span,
             $"method `{method}` is ambiguous: declared by {string.Join(Separator, impls)}",
             $"Name the impl by its type to choose, as in `{impls[0]}::{method}(…)`.", code: ErrorCodes.AmbiguousMethod);
-    }
-
-    /// <summary>Whether the leading parameters of <paramref name="method"/> take <paramref name="takes"/>, a method of a generic impl at any instance it covers.</summary>
-    private bool Takes(FnDecl method, IReadOnlyList<CkType> takes)
-    {
-        var parameters = method.Signature.Parameters.Parameters;
-        return parameters.Count >= takes.Count && takes.Select((type, index) =>
-            parameters[index].Type is { } written && Within(method).ResolveIfLoaded(written) is { } declared && Substitution.Covers(declared, type)).All(holds => holds);
     }
 
     /// <summary>What a key compares: each type <paramref name="resolver"/> resolves, a float leaf by its name, and a size by its digits.</summary>
@@ -167,7 +179,7 @@ public sealed class TraitRoster
                 $"Implement `{name}` at named types, or at every instance of a generic type, as in `impl<{blanket}> {name}<Option<{blanket}>>`.");
         }
 
-        if (_impls.FirstOrDefault(held => held.Impl.Trait.Name.Text == name && (Covers(held.Key, key) || Covers(key, held.Key))).Impl is { } earlier)
+        if ((_byTrait.GetValueOrDefault(name) ?? []).FirstOrDefault(held => Covers(held.Key, key) || Covers(key, held.Key))?.Impl is { } earlier)
         {
             var written = impl.File.Slice(impl.Trait.Span);
             var held = impl.Generics is not null && earlier.Generics is null
@@ -178,6 +190,14 @@ public sealed class TraitRoster
         }
 
         _impls.Add((impl, key));
+        var generic = key.Any(part => part is CkType type && Substitution.Reached(type) is not null);
+        (_byTrait.TryGetValue(name, out var keyed) ? keyed : _byTrait[name] = []).Add(new Keyed(impl, key, generic));
+        foreach (var method in impl.Methods)
+        {
+            var resolver = Within(method);
+            var answer = Answer.Of(impl, method, [.. method.Signature.Parameters.Parameters.Select(parameter => parameter.Type is { } written ? resolver.ResolveIfLoaded(written) : null)]);
+            (_byMethod.TryGetValue(method.Name.Text, out var answers) ? answers : _byMethod[method.Name.Text] = []).Add(answer);
+        }
     }
 
     private void RequireMethod(OperatorDecl declaration)
@@ -205,6 +225,38 @@ public sealed class TraitRoster
             throw new DiagnosticException(newtype!.File, trait.Span,
                 $"`{newtype.Name.Text}` composes `{trait.Text}`, which no stdlib unit declares", "Compose a declared trait.",
                 code: ErrorCodes.UnknownComposedTrait);
+        }
+    }
+
+    /// <summary>An impl held under its trait, with its key, and whether the key holds a type parameter, which only <see cref="Covers"/> matches.</summary>
+    private sealed record Keyed(ImplDecl Impl, IReadOnlyList<object?> Key, bool Generic);
+
+    /// <summary>
+    /// A method of an impl, with the type of each of its parameters, resolved once, null for a float leaf, and whether
+    /// any holds a type parameter, so that it takes every instance it covers.
+    /// </summary>
+    private sealed record Answer(ImplDecl Impl, FnDecl Method, IReadOnlyList<CkType?> Parameters, bool Generic)
+    {
+        public static Answer Of(ImplDecl impl, FnDecl method, IReadOnlyList<CkType?> parameters) =>
+            new(impl, method, parameters, parameters.Any(type => type is not null && Substitution.Reached(type) is not null));
+
+        /// <summary>Whether the leading parameters take <paramref name="takes"/>, a method of a generic impl at any instance it covers.</summary>
+        public bool Takes(IReadOnlyList<CkType> takes)
+        {
+            if (Parameters.Count < takes.Count)
+            {
+                return false;
+            }
+
+            for (var index = 0; index < takes.Count; index++)
+            {
+                if (Parameters[index] is not { } declared || !(Generic ? Substitution.Covers(declared, takes[index]) : declared == takes[index]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
     }
 }
