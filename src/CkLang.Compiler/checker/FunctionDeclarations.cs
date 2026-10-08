@@ -22,7 +22,7 @@ public static class FunctionDeclarations
                 program.Stored.Note(parameter, within.ResolveParameter(parameter.Type!));
             }
 
-            RequirePinned(fn, program);
+            RequirePinned(fn, resolver.TypeParameters(fn), program);
         }
     }
 
@@ -30,11 +30,11 @@ public static class FunctionDeclarations
     /// Each type parameter of <paramref name="fn"/> is reached by the type of a parameter, never written at a call: a
     /// call pins it from the argument there.
     /// </summary>
-    private static void RequirePinned(FnDecl fn, CheckedProgram program)
+    private static void RequirePinned(FnDecl fn, IReadOnlyList<Parameter> generics, CheckedProgram program)
     {
         var pinned = fn.Signature.Parameters.Parameters.Select(parameter => Substitution.Reached(program.Stored.Of(parameter))?.Index)
             .ToHashSet();
-        var loose = fn.TypeParameters.Where((_, index) => !pinned.Contains(index)).FirstOrDefault();
+        var loose = generics.Where((_, index) => !pinned.Contains(index)).FirstOrDefault();
         if (loose is not null)
         {
             throw new DiagnosticException(loose.File, loose.Name.Span,

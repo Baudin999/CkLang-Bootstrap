@@ -116,8 +116,11 @@ public sealed class TraitRoster
         general.Count == key.Count && general.Zip(key).All(pair =>
             pair.First is CkType type && pair.Second is CkType at ? Substitution.Covers(type, at) : Equals(pair.First, pair.Second));
 
+    /// <summary>The type parameters <paramref name="fn"/> takes, its own or, for a method, its impl's.</summary>
+    public IReadOnlyList<Parameter> TypeParameters(FnDecl fn) => _resolver.TypeParameters(fn);
+
     /// <summary>The resolver of <paramref name="method"/>'s types, which binds the type parameters of a generic impl as its own.</summary>
-    private TypeResolver Within(FnDecl method) => method.IsGeneric ? _resolver.Within(method, _traits) : _resolver;
+    private TypeResolver Within(FnDecl method) => TypeParameters(method).Count > 0 ? _resolver.Within(method, _traits) : _resolver;
 
     /// <summary>
     /// The one impl method named <paramref name="method"/>, of <paramref name="trait"/> or of any trait when it is
@@ -170,8 +173,9 @@ public sealed class TraitRoster
         var name = impl.Trait.Name.Text;
         var trait = _traits.GetValueOrDefault(name) ?? throw new DiagnosticException(impl.File, impl.Trait.Name.Span,
             $"`{name}` is no trait", "Implement a trait the program or the stdlib declares.");
+        _resolver.Implements(impl);
         ImplSignatures.Require(impl, trait, Within);
-        var key = Key(impl.Trait.Arguments, impl.Methods.Count > 0 ? Within(impl.Methods[0]) : _resolver);
+        var key = Key(impl.Trait.Arguments, _resolver.Within(impl));
         if (key.FirstOrDefault(type => type is TypeParameter) is TypeParameter blanket)
         {
             throw new DiagnosticException(impl.File, impl.Trait.Span,

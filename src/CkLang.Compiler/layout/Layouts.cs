@@ -88,7 +88,7 @@ public sealed class Layouts : ICkTypeVisitor<TypeLayout>
 
     /// <summary>A type parameter has a layout only as the type a call pins it to, which lowering asks for instead.</summary>
     public TypeLayout VisitParameter(TypeParameter parameter) =>
-        throw new InvalidOperationException($"`{parameter}` is a type parameter of `{parameter.Owner.Name.Text}`, which lowering specialises before any layout");
+        throw new InvalidOperationException($"`{parameter}` is a type parameter of `{parameter.OwnerName}`, which lowering specialises before any layout");
 
     /// <summary>Only a record or a data type can hold itself: a list holds no type of its own name.</summary>
     private DiagnosticException HoldsItself(CkType type)

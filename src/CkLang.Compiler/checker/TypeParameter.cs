@@ -19,8 +19,11 @@ namespace CkLang.Compiler.Checker;
 /// anything only an instance has. Each call pins T to the type its arguments have, and lowering specialises the body to
 /// that type.
 /// </summary>
-public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGuard Guard) : CkType
+public sealed record TypeParameter(Item Owner, int Index, int Arity, string Name, TypeGuard Guard) : CkType
 {
+    /// <summary>How a message names <see cref="Owner"/>: a function by its name, the key of an impl as it is written.</summary>
+    public string OwnerName => Owner is ImplDecl impl ? impl.File.Slice(impl.Trait.Span) : ((FnDecl)Owner).Name.Text;
+
     /// <summary>
     /// Whether this type parameter is the element of the type parameter of its <see cref="Owner"/> and
     /// <see cref="Index"/>, guarded by the bare `List`: each specialisation makes it the element of the list that one
@@ -47,8 +50,8 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGua
         var named = string.Join(" or ", lacking.Select(trait => $"`{trait.Name.Text}<{pinned}>`"));
         return new DiagnosticException(argument.File, argument.Span,
             lacking.Count == 0
-                ? $"this argument pins `{this}` to {pinned}, but `{Owner.Name.Text}` takes `{this}` as {Guard.Written}"
-                : $"this argument pins `{this}` to {pinned}, which has no impl {named}, and `{Owner.Name.Text}` takes `{this}` as {Guard.Written}",
+                ? $"this argument pins `{this}` to {pinned}, but `{OwnerName}` takes `{this}` as {Guard.Written}"
+                : $"this argument pins `{this}` to {pinned}, which has no impl {named}, and `{OwnerName}` takes `{this}` as {Guard.Written}",
             Guard.Accept(new Pass(this, argument, pinned, lacking)), code: ErrorCodes.Mismatch);
     }
 
@@ -150,7 +153,7 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGua
         /// <summary>The help for a guard of traits, whose arm proving it names <paramref name="arm"/>.</summary>
         private string Traits(TypeGuard guard, string arm)
         {
-            var owner = parameter.Owner.Name.Text;
+            var owner = parameter.OwnerName;
             var slice = argument.File.Slice(argument.Span);
             return Choosing(pinned) is not null
                 ? $"Pass it where an arm or a test proves {guard.Written}, as in `match {slice} {{ | {arm} => {owner}({slice}) … }}`."

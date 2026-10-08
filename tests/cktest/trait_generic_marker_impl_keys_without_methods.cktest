@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_generic_marker_impl_keys_without_methods";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Tagged<T> {}
+
+impl<T> Tagged<Option<T>> {}
+
+fn tagged<T>(x: T)
+  where T is Tagged
+  -> Int = 7
+
+fn main() -> Int {
+  let e: Option<Int> = None;
+  tagged(e)
+}
+
+# expected:
+// An impl's key names its own type parameters, so a generic impl of a trait
+// without methods still answers `Tagged` at every `Option<…>`.
+check clean
+runs: 7

@@ -22,7 +22,7 @@ public static class TestFlow
         var where = test.Test;
         var (line, column) = where.File.Position(where.Span.Start);
         var holds = program.Admits(where, Substitution.Of(test.Parameter, caller, pinned)) ? "holds" : "fails";
-        var at = string.Join(Separator, caller.TypeParameters.Zip(pinned).Select(pair => $"{pair.First.Name.Text} = {pair.Second}"));
+        var at = string.Join(Separator, program.Roster.TypeParameters(caller).Zip(pinned).Select(pair => $"{pair.First.Name.Text} = {pair.Second}"));
         return $"{caller.Name.Text} {line}:{column} {where.File.Slice(where.Span)}  {holds} at {at}";
     }
 }

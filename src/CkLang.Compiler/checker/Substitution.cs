@@ -10,20 +10,20 @@ namespace CkLang.Compiler.Checker;
 /// <see cref="RecordSet.Find(DataType)"/> makes the first time it is named. The element of a type parameter guarded by
 /// the bare `List` is the element of the type that one is replaced by.
 /// </summary>
-public sealed class Substitution(IReadOnlyDictionary<FnDecl, IReadOnlyList<CkType?>> types) : ICkTypeVisitor<CkType>
+public sealed class Substitution(IReadOnlyDictionary<Item, IReadOnlyList<CkType?>> types) : ICkTypeVisitor<CkType>
 {
     /// <summary><paramref name="type"/>, written in <paramref name="function"/>, at the type arguments of one call to it.</summary>
-    public static CkType Of(CkType type, FnDecl function, IReadOnlyList<CkType?> arguments) =>
-        arguments.Count == 0 ? type : type.Accept(new Substitution(new Dictionary<FnDecl, IReadOnlyList<CkType?>> { [function] = arguments }));
+    public static CkType Of(CkType type, Item function, IReadOnlyList<CkType?> arguments) =>
+        arguments.Count == 0 ? type : type.Accept(new Substitution(new Dictionary<Item, IReadOnlyList<CkType?>> { [function] = arguments }));
 
-    private readonly IReadOnlyDictionary<FnDecl, IReadOnlyList<CkType?>> _types = types;
+    private readonly IReadOnlyDictionary<Item, IReadOnlyList<CkType?>> _types = types;
 
     /// <summary><paramref name="outer"/>, or no substitution, that also replaces <paramref name="parameter"/> by <paramref name="member"/>.</summary>
     public static Substitution With(Substitution? outer, TypeParameter parameter, CkType member)
     {
-        var types = outer is null ? new Dictionary<FnDecl, IReadOnlyList<CkType?>>(ReferenceEqualityComparer.Instance)
-            : new Dictionary<FnDecl, IReadOnlyList<CkType?>>(outer._types, ReferenceEqualityComparer.Instance);
-        CkType?[] arguments = types.TryGetValue(parameter.Owner, out var held) ? [.. held] : new CkType?[parameter.Owner.TypeParameters.Count];
+        var types = outer is null ? new Dictionary<Item, IReadOnlyList<CkType?>>(ReferenceEqualityComparer.Instance)
+            : new Dictionary<Item, IReadOnlyList<CkType?>>(outer._types, ReferenceEqualityComparer.Instance);
+        CkType?[] arguments = types.TryGetValue(parameter.Owner, out var held) ? [.. held] : new CkType?[parameter.Arity];
         arguments[parameter.Index] = member;
         types[parameter.Owner] = arguments;
         return new Substitution(types);
@@ -87,15 +87,15 @@ public sealed class Substitution(IReadOnlyDictionary<FnDecl, IReadOnlyList<CkTyp
     /// no type parameter covers itself alone.
     /// </summary>
     public static bool Covers(CkType general, CkType type) =>
-        Reached(general) is not { } parameter ? general == type : Of(general, parameter.Owner, Pinned(parameter.Owner, general, type)) == type;
+        Reached(general) is not { } parameter ? general == type : Of(general, parameter.Owner, Pinned(parameter.Arity, general, type)) == type;
 
     /// <summary>
-    /// The type each type parameter of <paramref name="function"/> is pinned to where <paramref name="declared"/>, written
-    /// in it, takes <paramref name="actual"/>, or null for one it does not reach.
+    /// The type each of the <paramref name="arity"/> type parameters of a function is pinned to where
+    /// <paramref name="declared"/>, written in it, takes <paramref name="actual"/>, or null for one it does not reach.
     /// </summary>
-    public static CkType?[] Pinned(FnDecl function, CkType declared, CkType actual)
+    public static CkType?[] Pinned(int arity, CkType declared, CkType actual)
     {
-        var pinned = new CkType?[function.TypeParameters.Count];
+        var pinned = new CkType?[arity];
         Pin(declared, actual, pinned);
         return pinned;
     }

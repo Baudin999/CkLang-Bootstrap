@@ -161,7 +161,7 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
     /// `Option&lt;T&gt;` from `Option&lt;Rect&gt;`; a method of a concrete impl takes none.
     /// </summary>
     private static IReadOnlyList<CkType> Pins(FnDecl method, CkType receives, CheckedProgram program) =>
-        [.. Substitution.Pinned(method, program.Stored.Of(method.Signature.Parameters.Parameters[0]), receives).Select(type => type
+        [.. Substitution.Pinned(program.Roster.TypeParameters(method).Count, program.Stored.Of(method.Signature.Parameters.Parameters[0]), receives).Select(type => type
             ?? throw new InvalidOperationException($"the receiver {receives} pins no type of `{method.Name.Text}`, though its impl's key reaches each"))];
 
     /// <summary>
@@ -178,7 +178,7 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
     /// </summary>
     private List<IReadOnlyList<CkType>> Pinnings(FnDecl function, Dictionary<FnDecl, List<IReadOnlyList<CkType>>> known, CheckedProgram program)
     {
-        if (!function.IsGeneric)
+        if (program.Roster.TypeParameters(function).Count == 0)
         {
             return [[]];
         }

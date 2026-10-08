@@ -23,7 +23,7 @@ public sealed class NameTable
     private readonly Dictionary<FnDecl, int> _openings = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<FnDecl, Dictionary<int, int>> _instances = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<Node, Dictionary<int, NameMeaning>> _meanings = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<FnDecl, IReadOnlyList<CkType?>> _types = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<Item, IReadOnlyList<CkType?>> _types = new(ReferenceEqualityComparer.Instance);
     private readonly NodeTable<Node, FnDecl> _owners;
     private readonly Substitution _concrete;
 

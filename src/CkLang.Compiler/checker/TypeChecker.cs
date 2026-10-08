@@ -221,9 +221,10 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         Coerce(let.Value, type);
         _program.Stored.Note(let, type);
         _scopes.Bind(let.Name, let);
-        if (!_scopes.Caller!.IsGeneric)
+        var caller = _scopes.Caller!;
+        if (_resolver.TypeParameters(caller).Count == 0)
         {
-            _locals.Add(new CheckedLocal(_scopes.Caller, let));
+            _locals.Add(new CheckedLocal(caller, let));
         }
     }
 
@@ -831,7 +832,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var parameters = function.Signature.Parameters.Parameters;
         RequireArity(call, function.Name.Text, parameters.Count, callee.Arguments.Count);
         var fitted = callee.Arguments.Zip(parameters.Select(_program.Stored.Of)).Skip(callee.Typed);
-        var pinned = new CkType?[function.TypeParameters.Count];
+        var pinned = new CkType?[_resolver.TypeParameters(function).Count];
         if (pinned.Length == 0)
         {
             foreach (var (argument, declared) in fitted)

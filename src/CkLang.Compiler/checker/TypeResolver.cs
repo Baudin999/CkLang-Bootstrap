@@ -25,18 +25,19 @@ public sealed class TypeResolver
     private readonly HashSet<string> _expanding;
     private readonly List<CheckedData> _instances;
     private readonly Dictionary<DataType, CheckedData?> _instanced;
+    private readonly Dictionary<FnDecl, IReadOnlyList<Parameter>> _implemented;
     private readonly Dictionary<FnDecl, TypeResolver> _within = new(ReferenceEqualityComparer.Instance);
 
     public TypeResolver(IReadOnlyDictionary<string, CkType> declared, IReadOnlyDictionary<string, DataDecl> generic,
         StdlibTypes stdlib)
         : this(declared, generic, stdlib, new Dictionary<string, CkType>(StringComparer.Ordinal),
-            new HashSet<string>(StringComparer.Ordinal), [], [])
+            new HashSet<string>(StringComparer.Ordinal), [], [], new(ReferenceEqualityComparer.Instance))
     {
     }
 
     private TypeResolver(IReadOnlyDictionary<string, CkType> declared, IReadOnlyDictionary<string, DataDecl> generic,
         StdlibTypes stdlib, IReadOnlyDictionary<string, CkType> bound, HashSet<string> expanding, List<CheckedData> instances,
-        Dictionary<DataType, CheckedData?> instanced)
+        Dictionary<DataType, CheckedData?> instanced, Dictionary<FnDecl, IReadOnlyList<Parameter>> implemented)
     {
         _declared = declared;
         _generic = generic;
@@ -45,6 +46,7 @@ public sealed class TypeResolver
         _expanding = expanding;
         _instances = instances;
         _instanced = instanced;
+        _implemented = implemented;
     }
 
     /// <summary>
@@ -173,20 +175,63 @@ public sealed class TypeResolver
             return within;
         }
 
-        var generics = fn.TypeParameters;
+        var generics = TypeParameters(fn);
         RequireTypeParameters(fn.Name.Text, generics, $"fn {fn.Name.Text}<T>(value: T)");
         var guards = Guards(fn, generics, declared);
+        return _within[fn] = generics.Count == 0 ? this : Binding(fn, generics, guards);
+    }
+
+    /// <summary>
+    /// This resolver for the key of <paramref name="impl"/>, `Describe&lt;Option&lt;T&gt;&gt;` of `impl&lt;T&gt;`, in which
+    /// each of the impl's type parameters names itself, unguarded, whether or not the impl writes a method.
+    /// </summary>
+    public TypeResolver Within(ImplDecl impl)
+    {
+        if (impl.Generics is not { Parameters: var generics })
+        {
+            return this;
+        }
+
+        var trait = impl.Trait.Name.Text;
+        RequireTypeParameters(impl.File.Slice(impl.Trait.Span), generics, $"impl<T> {trait}<Option<T>>");
+        return Binding(impl, generics, []);
+    }
+
+    /// <summary>Records that each method of <paramref name="impl"/> takes the impl's type parameters as its own.</summary>
+    public void Implements(ImplDecl impl)
+    {
+        if (impl.Generics is not { Parameters: var generics })
+        {
+            return;
+        }
+
+        foreach (var method in impl.Methods)
+        {
+            _implemented[method] = generics;
+        }
+    }
+
+    /// <summary>The type parameters <paramref name="fn"/> takes: its own, as `T` of `fn id&lt;T&gt;`, or its impl's, as `T` of `impl&lt;T&gt;`.</summary>
+    public IReadOnlyList<Parameter> TypeParameters(FnDecl fn) => fn.Signature.Generics?.Parameters ?? _implemented.GetValueOrDefault(fn) ?? [];
+
+    /// <summary>
+    /// This resolver with each of <paramref name="generics"/>, which <paramref name="owner"/> declares, naming a type
+    /// parameter of its own, with what <paramref name="guards"/> gives it.
+    /// </summary>
+    private TypeResolver Binding(Item owner, IReadOnlyList<Parameter> generics, Dictionary<string, TypeGuard> guards)
+    {
         var bound = new Dictionary<string, CkType>(StringComparer.Ordinal);
         foreach (var (parameter, index) in generics.Select((parameter, index) => (parameter, index)))
         {
-            if (!bound.TryAdd(parameter.Name.Text, new TypeParameter(fn, index, parameter.Name.Text, guards.GetValueOrDefault(parameter.Name.Text, TypeGuard.None))))
+            var made = new TypeParameter(owner, index, generics.Count, parameter.Name.Text, guards.GetValueOrDefault(parameter.Name.Text, TypeGuard.None));
+            if (!bound.TryAdd(parameter.Name.Text, made))
             {
                 throw new DiagnosticException(parameter.File, parameter.Name.Span,
-                    $"`{fn.Name.Text}` declares the type parameter `{parameter.Name.Text}` twice", "Give each type parameter its own name.");
+                    $"`{made.OwnerName}` declares the type parameter `{parameter.Name.Text}` twice", "Give each type parameter its own name.");
             }
         }
 
-        return _within[fn] = generics.Count == 0 ? this : Bound(bound);
+        return Bound(bound);
     }
 
     /// <summary>This resolver inside type arms, where each type parameter <paramref name="narrowing"/> narrows names its member.</summary>
@@ -374,7 +419,7 @@ public sealed class TypeResolver
     }
 
     private TypeResolver Bound(IReadOnlyDictionary<string, CkType> bound) =>
-        new(_declared, _generic, _stdlib, bound, _expanding, _instances, _instanced);
+        new(_declared, _generic, _stdlib, bound, _expanding, _instances, _instanced, _implemented);
 
     /// <summary>The type arguments of a generic data type: one stored type per type parameter.</summary>
     private List<CkType> Arguments(TypeRef type, DataDecl data, IReadOnlyList<TypeArgument> arguments)
