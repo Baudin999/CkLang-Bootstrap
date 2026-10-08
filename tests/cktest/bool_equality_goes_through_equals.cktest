@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "bool_equality_goes_through_equals";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let mut a: Bool = true;
+   let b: Bool = false;
+   let mut n: Int = 0;
+   if a == true { n with mut n + 1; }
+   if a != b { n with mut n + 2; }
+   if b == false { n with mut n + 4; }
+   a with mut false;
+   if a == b { n with mut n + 8; }
+   if a != false { n with mut n + 16; }
+   n
+}
+
+# expected:
+// `==` and `!=` at Bool go through Prelude's `Equals<Bool>`, whose body is Floor's `ieq` and `ine`.
+check clean
+runs: 15

@@ -27,7 +27,7 @@ public sealed class ComprehensionExpression(
 
     /// <summary>
     /// The filter's choice, whose then branch is the body. Without an `if` its condition is a
-    /// <see cref="TrueExpression"/>, which the parts leave out.
+    /// synthetic <see cref="BoolExpression"/>, which the parts leave out.
     /// </summary>
     public Choice Choice { get; } = new(filter, body, null);
 

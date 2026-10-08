@@ -2,7 +2,7 @@ namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
 /// One method per expression node, so a new node is a compile error in every pass until it handles it. The literals
-/// include the true that stands for the missing filter of a comprehension, which no source spells.
+/// include `true` and `false`, and the true that stands for the missing filter of a comprehension.
 /// </summary>
 public interface IExpressionVisitor<out T>
 {
@@ -14,7 +14,7 @@ public interface IExpressionVisitor<out T>
 
     T VisitRecord(RecordExpression record);
 
-    T VisitTrue(TrueExpression truth);
+    T VisitBool(BoolExpression literal);
 
     T VisitLambda(LambdaExpression lambda);
 

@@ -30,7 +30,7 @@ public sealed class ParameterUses(Parameter parameter, CheckedProgram program) :
 
     public int VisitString(StringExpression literal) => 0;
 
-    public int VisitTrue(TrueExpression truth) => 0;
+    public int VisitBool(BoolExpression literal) => 0;
 
     public int VisitList(ListExpression list) => list.Elements.Sum(element => element.Value.Accept(this));
 

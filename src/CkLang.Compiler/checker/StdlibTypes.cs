@@ -15,7 +15,6 @@ public sealed class StdlibTypes
     private const string SizeAttribute = "size";
     private const string SignedAttribute = "signed";
     private const string FloatAttribute = "float";
-    private const string True = "true";
 
     private readonly Dictionary<string, CkType> _leaves = new(StringComparer.Ordinal);
     private readonly HashSet<string> _unloaded = new(StringComparer.Ordinal);
@@ -69,7 +68,7 @@ public sealed class StdlibTypes
     private static CkType? Load(LeafDecl leaf)
     {
         var bits = Attribute(leaf, SizeAttribute);
-        if (Attribute(leaf, FloatAttribute).Text == True)
+        if (Attribute(leaf, FloatAttribute).Text == Syntax.True)
         {
             return null;
         }
@@ -80,7 +79,7 @@ public sealed class StdlibTypes
                 "Declare its width in bits, as in `size: 8`.");
         return leaf.Name.Text == BoolType.BoolName
             ? new BoolType(width)
-            : IntegerType.Of(leaf.Name.Text, width, Attribute(leaf, SignedAttribute).Text == True);
+            : IntegerType.Of(leaf.Name.Text, width, Attribute(leaf, SignedAttribute).Text == Syntax.True);
     }
 
     private static Token Attribute(LeafDecl leaf, string name) =>

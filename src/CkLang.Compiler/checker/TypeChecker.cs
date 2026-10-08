@@ -350,8 +350,8 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
                 "a lambda is passed straight into a call, to a parameter of type `Fn(…) -> …`, and is no value to store",
                 "Pass it to such a parameter, as in `count(n => n > 2, xs)`."));
 
-    /// <summary>The true of a comprehension without a filter is a Bool.</summary>
-    public CkType VisitTrue(TrueExpression truth) => _program.Types.Note(truth, _program.Bool);
+    /// <summary>`true`, `false` and the true of a comprehension without a filter are each a Bool.</summary>
+    public CkType VisitBool(BoolExpression literal) => _program.Types.Note(literal, _program.Bool);
 
     /// <summary>
     /// The operands are typed first, left before right, then the operator resolves through its trait to a Floor

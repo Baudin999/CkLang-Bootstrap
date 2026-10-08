@@ -7,20 +7,20 @@ namespace CkLang.Compiler.Lowering;
 
 /// <summary>
 /// The compiler's half of a Floor leaf: one <see cref="IrLeaf"/> carrying the checker's <see cref="FloorLeaves"/> entry.
-/// A word holds what the stdlib's Int holds, so a leaf lowers at an integer type whose every value Int holds. A word
-/// holds every value of such a type, so only a sum, difference, product or signed quotient can leave a narrower type,
-/// and only those are narrowed back, raising when they do not fit.
+/// A word holds what the stdlib's Int holds, so a leaf lowers at an integer type whose every value Int holds, and at
+/// Bool as the unsigned word it is. A word holds every value of such a type, so only a sum, difference, product or
+/// signed quotient can leave a narrower type, and only those are narrowed back, raising when they do not fit.
 /// </summary>
 public static class LeafLowering
 {
-    private const string LoweredLeaves = "This compiler lowers the integer leaves of Floor.ckh at every integer type a word holds, which is every one but u64, so far.";
+    private const string LoweredLeaves = "This compiler lowers the integer leaves of Floor.ckh at Bool and at every integer type a word holds, which is every one but u64, so far.";
 
     private static readonly IReadOnlySet<FloorLeaf> Bounded =
         new HashSet<FloorLeaf> { FloorLeaves.Add, FloorLeaves.Subtract, FloorLeaves.Multiply, FloorLeaves.SignedDivide };
 
     public static IrSlot Lower(IrBuilder builder, BinaryExpression binary, ResolvedOperator resolved, IrSlot left, IrSlot right)
     {
-        if (resolved.At is not IntegerType at || !builder.WordType.HoldsAll(at) || !FloorLeaves.Lowers(resolved.Leaf))
+        if (resolved.Word is not { } at || !builder.WordType.HoldsAll(at) || !FloorLeaves.Lowers(resolved.Leaf))
         {
             throw Unlowered(binary, resolved);
         }

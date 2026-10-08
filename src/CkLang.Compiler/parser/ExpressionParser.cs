@@ -24,6 +24,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         (token => token.Kind == TokenKind.Integer, (parser, _) => parser.ParseInteger()),
         (token => token.Kind == TokenKind.String, (parser, _) => parser.ParseString()),
         (token => token.Is(Not), (parser, _) => throw parser.NotOnAValue()),
+        (token => token.Is(True) || token.Is(False), (parser, _) => parser.ParseBool()),
         (TokenCursor.IsName, (parser, stop) => parser.ParseNamed(stop)),
         (token => token.Is(Trait), (parser, _) => parser.ParseWitness()),
         (token => token.Is(If), (parser, stop) => parser.ParseIf(stop)),
@@ -250,6 +251,12 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
 
     private StringExpression ParseString() => new(File, cursor.Take());
 
+    private BoolExpression ParseBool()
+    {
+        var word = cursor.Take();
+        return new BoolExpression(File, word, word.Is(True));
+    }
+
     /// <summary>
     /// A path, or a name when it is one bare segment, or a record literal when `{ field:` follows either. An effect row
     /// reads its entries here too, so a row never holds a type.
@@ -344,7 +351,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
 
         var head = ParseFor(Yields);
         var ifWord = cursor.Current.Is(If) ? cursor.Take() : null;
-        var filter = ifWord is null ? new TrueExpression(File) : Parse(Yields);
+        var filter = ifWord is null ? new BoolExpression(File, null, true) : Parse(Yields);
         return new ComprehensionExpression(File, open, head, ifWord, filter, cursor.Expect(Yields),
             ParseBody(null), cursor.Expect(CloseBracket));
     }

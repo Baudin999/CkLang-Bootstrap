@@ -6,10 +6,10 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// The integer an expression is known to be at compile time, or null. Known means what
-/// tests/cktest_parked/known_arithmetic_must_fit.cktest lets the fold settle: a literal, the true of a comprehension
-/// without a filter, parentheses, a coercion and an operator whose
-/// Floor leaf folds, over known values, a read of a `let` without `mut` whose value is known, and an `if` whose known
-/// condition takes a branch of one known expression. A `let mut` is never known. The checker notes each integer
+/// tests/cktest_parked/known_arithmetic_must_fit.cktest lets the fold settle: an integer literal, `true`, `false`, the
+/// true of a comprehension without a filter, parentheses, a coercion and an operator whose Floor leaf folds, over
+/// known values, a read of a `let` without `mut` whose value is known, and an `if` whose known condition takes a
+/// branch of one known expression. A `let mut` is never known. The checker notes each integer
 /// literal's value here once, when it reads the literal. A fold that knows more, such as the parameters of a call flow
 /// substitutes, extends this one and reads the same literals.
 /// </summary>
@@ -42,7 +42,7 @@ public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators
     /// on a zero divisor or a shift amount outside the width, so the raise is refused at <paramref name="at"/>.
     /// </summary>
     protected Int128? Fold(BinaryExpression binary, Expression at) =>
-        operators.Of(binary) is { Leaf.Fold: { } fold, At: IntegerType type } && binary.Left.Accept(this) is { } left
+        operators.Of(binary) is { Leaf.Fold: { } fold, Word: { } type } && binary.Left.Accept(this) is { } left
         && binary.Right.Accept(this) is { } right
             ? fold(type, left, right) ?? throw new DiagnosticException(at.File, at.Span,
                 $"`{binary.File.Slice(binary.Span)}` raises whenever it runs: `{operators.Of(binary).Leaf}` refuses the operands {left.ToString(CultureInfo.InvariantCulture)} and {right.ToString(CultureInfo.InvariantCulture)}, which are known at compile time",
@@ -88,7 +88,7 @@ public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators
 
     public Int128? VisitComprehension(ComprehensionExpression comprehension) => null;
 
-    public Int128? VisitTrue(TrueExpression truth) => Int128.One;
+    public Int128? VisitBool(BoolExpression literal) => literal.Value ? Int128.One : Int128.Zero;
 
     public Int128? VisitLambda(LambdaExpression lambda) => null;
 

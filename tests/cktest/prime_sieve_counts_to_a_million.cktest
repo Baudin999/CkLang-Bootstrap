@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "prime_sieve_counts_to_a_million";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let mut composite: List<Bool, 1000001> = [];
+   for i in 1000001 { composite[i] with mut false; }
+   composite[0] with mut true;
+   composite[1] with mut true;
+   let mut f: Int = 2;
+   while<999> f * f <= 1000000 {
+      if composite[f] == false {
+         let mut j: Int = f * f;
+         while<499999> j <= 1000000 {
+            composite[j] with mut true;
+            j with mut j + f;
+         }
+      }
+      f with mut f + 1;
+   }
+   let mut count: Int = 0;
+   for c in composite { if c == false { count with mut count + 1; } }
+   if count == 78498 { 42 } else { 1 }
+}
+
+# expected:
+// A sieve of Eratosthenes over a million-slot Bool list counts pi(10^6) = 78498 primes, so main returns 42.
+check clean
+runs: 42

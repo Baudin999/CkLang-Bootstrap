@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "bool_literals_are_values";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let yes: Bool = true;
+   let mut no: Bool = false;
+   no with mut yes;
+   if no { 7 } else { 1 }
+}
+
+# expected:
+// `true` and `false` are the two values of Bool: a let holds one, a write moves one, and a condition reads one.
+check clean
+runs: 7

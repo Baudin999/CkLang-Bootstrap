@@ -43,6 +43,10 @@ public static class Syntax
     public const string If = "if";
     public const string Else = "else";
 
+    /// <summary>The two values of Bool.</summary>
+    public const string True = "true";
+    public const string False = "false";
+
     /// <summary>`match o { | Some(v) =&gt; v | None =&gt; 0 }`: `|` starts each arm, and `=&gt;` opens its body.</summary>
     public const string Match = "match";
 
@@ -100,7 +104,7 @@ public static class Syntax
     public static IReadOnlyList<string> Keywords { get; } =
     [
         Mod, Fn, Const, Let, Mut, While, With, Record, Data, EffectWord, Provides, ConfigWord, Trait, Impl, TypeWord,
-        Newtype, Operator, Composes, Where, Is, Or, If, Else, Match, For, In,
+        Newtype, Operator, Composes, Where, Is, Or, If, Else, True, False, Match, For, In,
     ];
 
     public static IReadOnlyList<string> Punctuation { get; } =
