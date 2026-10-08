@@ -77,7 +77,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         _records = new RecordLiterals(state, resolver);
         _loops = new ForLoops(state);
         _paths = new Paths(modules, effects);
-        _traits = new TraitCalls(roster, parameter => _scopes.Narrowing.Given(parameter, program));
+        _traits = new TraitCalls(roster, parameter => _scopes.Narrowing.Given(parameter, program.Proving, program.Types));
     }
 
     /// <summary>
@@ -464,7 +464,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         }
 
         var types = FitArguments(call, callee);
-        _program.Calls.Add(call, callee with { Types = types }, _scopes.Caller, _scopes.Live);
+        _program.Calls.Add(call, callee with { Types = types }, _scopes);
         return _program.Types.Note(call, Substitution.Of(_program.Results.Of(callee.Function), callee.Function, types));
     }
 
@@ -483,7 +483,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             Coerce(argument, applied.ResolveParameter(parameter.Type!));
         }
 
-        _program.Calls.Defer(call, new Deferral(_scopes.Caller!, Given: given) { Under = _scopes.Narrowing.Under }, _scopes.Live);
+        _program.Calls.Defer(call, new Deferral(_scopes.Caller!, Given: given), _scopes);
         return _program.Types.Note(call, applied.ResolveStored(method.Signature.Returns));
     }
 
@@ -885,7 +885,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             Coerce(argument.Value, type);
         }
 
-        _program.Calls.Defer(call, new Deferral(_scopes.Caller!, parameter), _scopes.Live);
+        _program.Calls.Defer(call, new Deferral(_scopes.Caller!, parameter), _scopes);
         return _program.Types.Note(call, fn.Result);
     }
 

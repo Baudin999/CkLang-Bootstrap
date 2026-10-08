@@ -9,7 +9,8 @@ namespace CkLang.Compiler.Checker;
 /// each call to that parameter, `keep(n)`, a site of its own that calls it; the call is one site per function it
 /// reaches. A method a guard gives a type parameter, `t.area()`, is a site of each impl method it reaches, one per
 /// concrete type the specialisations of its function pin the receiver to. Both are a <see cref="Deferral"/>, whose sites
-/// <see cref="Reach"/> adds after every body was read. A function has one static region, so a call cycle would
+/// <see cref="Reach"/> adds after every body was read. A call inside a test of a type parameter runs only in the
+/// specialisations of its caller where the test holds as the scope assumes. A function has one static region, so a call cycle would
 /// overwrite the region of a call still running: every cycle, direct or mutual, is refused, at the call that closes it.
 /// <paramref name="names"/> holds the declaration every name refers to.
 /// </summary>
@@ -23,6 +24,7 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
     private readonly NodeTable<CallExpression, CallSite> _byCall = new();
     private readonly List<(CallExpression Call, Deferral Deferral)> _deferrals = [];
     private readonly NodeTable<CallExpression, Deferral> _deferred = new();
+    private readonly NodeTable<CallExpression, IReadOnlyList<TypeTest>> _under = new();
     private readonly Dictionary<(CallExpression Call, object Key), CallSite> _resolved = [];
 
     /// <summary>Every call, in the order the checker read it, an argument's call before its own.</summary>
@@ -53,28 +55,40 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
     private static IReadOnlyList<Expression> Values(CallExpression call) => [.. call.Arguments.Select(argument => argument.Value)];
 
     /// <summary>
-    /// The call <paramref name="call"/> in the body of <paramref name="caller"/>, null in a constant, which refuses it.
-    /// A call that is not <paramref name="live"/> lies in a branch that never runs, and is no site.
+    /// The call <paramref name="call"/> where <paramref name="scopes"/> stand, in the body of a function; a constant
+    /// refuses it. A call in a branch that never runs is no site, and a call inside a test of a type parameter is a site
+    /// only in the specialisations of its caller where the test holds as the scope assumes.
     /// </summary>
-    public void Add(CallExpression call, ResolvedCall resolved, FnDecl? caller, bool live)
+    public void Add(CallExpression call, ResolvedCall resolved, Scopes scopes)
     {
         var callee = resolved.Function;
-        var calling = caller ?? throw new DiagnosticException(call.File, call.Span,
+        var calling = scopes.Caller ?? throw new DiagnosticException(call.File, call.Span,
             $"a constant cannot call `{callee.Name.Text}`; only a function body calls yet",
             "Write the constant's value with literals and operators.", code: ErrorCodes.ConstantCall);
-        if (live)
+        if (Live(call, scopes))
         {
             Add(_byCall.Note(call, new CallSite(calling, call, callee, resolved.Through, resolved.Arguments) { Types = resolved.Types }));
         }
     }
 
-    /// <summary>The deferred call <paramref name="call"/>, which <see cref="Reach"/> resolves.</summary>
-    public void Defer(CallExpression call, Deferral deferral, bool live)
+    /// <summary>The deferred call <paramref name="call"/> where <paramref name="scopes"/> stand, which <see cref="Reach"/> resolves.</summary>
+    public void Defer(CallExpression call, Deferral deferral, Scopes scopes)
     {
-        if (live)
+        if (Live(call, scopes))
         {
             _deferrals.Add((call, _deferred.Note(call, deferral)));
         }
+    }
+
+    /// <summary>Whether <paramref name="call"/> runs where <paramref name="scopes"/> stand, noting the tests around it when it does.</summary>
+    private bool Live(CallExpression call, Scopes scopes)
+    {
+        if (scopes.Live)
+        {
+            _under.Note(call, scopes.Narrowing.Under);
+        }
+
+        return scopes.Live;
     }
 
     /// <summary>Each function the body of <paramref name="caller"/> passes by its name, with the argument that names it.</summary>
@@ -87,7 +101,7 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
     /// passed to the parameter by its name, or passed on through a parameter of type `Fn` of the caller, as `any`
     /// passes `keep` on to `count`. Then a site for each impl method a method a guard gives reaches, which
     /// <paramref name="traits"/> resolves at each concrete receiver, the type <paramref name="program"/> holds for the
-    /// receiver in each specialisation of its caller whose tests the call runs under hold.
+    /// receiver in each specialisation of its caller the call <see cref="Runs"/> in.
     /// </summary>
     public void Reach(TraitCalls traits, CheckedProgram program)
     {
@@ -107,7 +121,7 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
                 continue;
             }
 
-            foreach (var pinned in Pinnings(caller, pinnings).Where(pinned => Runs(deferral, pinned, program)))
+            foreach (var pinned in Pinnings(caller, pinnings, program).Where(pinned => Runs(call, caller, pinned, program)))
             {
                 var receives = Substitution.Of(types.Of(given!.Arguments[0]), caller, pinned);
                 if (!_resolved.ContainsKey((call, receives)))
@@ -120,19 +134,19 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
     }
 
     /// <summary>
-    /// Whether <paramref name="deferral"/> runs in the specialisation of its caller at <paramref name="pinned"/>: each
-    /// test around it holds as it says, where its subject is the concrete type <paramref name="program"/> holds there.
+    /// Whether <paramref name="call"/> runs in the specialisation of <paramref name="caller"/> at <paramref name="pinned"/>:
+    /// each test around it holds as it says, where its subject is the concrete type <paramref name="program"/> holds there.
     /// </summary>
-    private static bool Runs(Deferral deferral, IReadOnlyList<CkType> pinned, CheckedProgram program) =>
-        deferral.Under.All(test =>
-            program.Holds(test.Pattern, test.Subject, Substitution.Of(program.Types.Of(test.Subject), deferral.Caller, pinned)) == test.Holds);
+    private bool Runs(CallExpression call, FnDecl caller, IReadOnlyList<CkType> pinned, CheckedProgram program) =>
+        _under.Of(call).All(test =>
+            program.Holds(test.Pattern, test.Subject, Substitution.Of(program.Types.Of(test.Subject), caller, pinned)) == test.Holds);
 
     /// <summary>
     /// The concrete types each specialisation of <paramref name="function"/> pins its type parameters to, each list
-    /// once, gathered from every call to it in every specialisation of its caller; one empty list for a function
-    /// without generics. A call cycle, refused after, reaches none.
+    /// once, gathered from every call to it in every specialisation of its caller the call runs in; one empty list for
+    /// a function without generics. A call cycle, refused after, reaches none.
     /// </summary>
-    private List<IReadOnlyList<CkType>> Pinnings(FnDecl function, Dictionary<FnDecl, List<IReadOnlyList<CkType>>> known)
+    private List<IReadOnlyList<CkType>> Pinnings(FnDecl function, Dictionary<FnDecl, List<IReadOnlyList<CkType>>> known, CheckedProgram program)
     {
         if (function.Signature.Generics is null)
         {
@@ -148,7 +162,7 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
         var pinnings = new List<IReadOnlyList<CkType>>();
         foreach (var site in To(function).Where(site => site.Applied is null))
         {
-            foreach (var outer in Pinnings(site.Caller, known))
+            foreach (var outer in Pinnings(site.Caller, known, program).Where(outer => Runs(site.Call, site.Caller, outer, program)))
             {
                 IReadOnlyList<CkType> types = [.. site.Types.Select(type => Substitution.Of(type, site.Caller, outer))];
                 if (!pinnings.Any(held => held.SequenceEqual(types)))
