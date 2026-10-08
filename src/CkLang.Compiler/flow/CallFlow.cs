@@ -47,7 +47,7 @@ public static class CallFlow
     private static string Taken(Expression argument, CheckedProgram program)
     {
         var bare = ExpectedLiterals.Unwrap(argument);
-        if (bare is NameExpression name && program.Names.Of(name) is FnDecl function)
+        if (Binding.Of(bare, program.Names.Of).Function is { } function)
         {
             return $"{Syntax.Fn} {function.Name.Text}";
         }

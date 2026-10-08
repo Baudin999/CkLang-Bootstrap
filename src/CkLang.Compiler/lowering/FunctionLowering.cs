@@ -658,9 +658,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// </summary>
     private LoweredValue LowerInto(IReadOnlyList<Statement> statements, Expression tail, LoweredValue result)
     {
-        var local = !_layouts.IsScalar(result.Stored) && ExpectedLiterals.Unwrap(tail) is NameExpression name
-            ? _program.Names.Of(name) as LetStatement
-            : null;
+        var local = _layouts.IsScalar(result.Stored) ? null : Binding.Of(ExpectedLiterals.Unwrap(tail), _program.Names.Of).Let;
         if (local is not null)
         {
             _results[local] = result;
@@ -717,13 +715,13 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
             return Closure.Written(lambda, _symbol, _names.Instance(lambda));
         }
 
-        var declaration = _program.Names.Of((NameExpression)bare);
-        if (declaration is FnDecl function)
+        var named = Binding.Of(bare, _program.Names.Of);
+        if (named.Function is { } function)
         {
             return new PassedFunction(function);
         }
 
-        var meaning = _names.Of(declaration);
+        var meaning = _names.Of(named.Declaration!);
         return meaning.Passed ?? Passed(meaning.Argument!);
     }
 
