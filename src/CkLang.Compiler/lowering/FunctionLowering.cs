@@ -206,7 +206,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
 
     public LoweredValue VisitComprehension(ComprehensionExpression comprehension) => Temporary(comprehension);
 
-    public LoweredValue VisitBool(BoolExpression literal) => _builder.Word(_builder.Constant(literal.Value ? Int128.One : Int128.Zero));
+    public LoweredValue VisitBool(BoolExpression literal) => _builder.Word(_builder.Constant(BoolType.Truth(literal.Value)));
 
     /// <summary>A lambda is no value: its body lowers where the parameter it is bound to is called.</summary>
     public LoweredValue VisitLambda(LambdaExpression lambda) =>

@@ -46,16 +46,16 @@ public static class FloorLeaves
     public static readonly FloorLeaf UnsignedRemainder = new(UnsignedRemainderName, (_, a, b) => b == 0 ? null : a % b);
 
     // Comparisons answer 1 or 0. A value is its mathematical value, so the signed and unsigned orders fold alike.
-    public static readonly FloorLeaf Equal = new(EqualName, (_, a, b) => Truth(a == b));
-    public static readonly FloorLeaf NotEqual = new(NotEqualName, (_, a, b) => Truth(a != b));
-    public static readonly FloorLeaf SignedLess = new(SignedLessName, (_, a, b) => Truth(a < b));
-    public static readonly FloorLeaf SignedLessOrEqual = new(SignedLessOrEqualName, (_, a, b) => Truth(a <= b));
-    public static readonly FloorLeaf SignedGreater = new(SignedGreaterName, (_, a, b) => Truth(a > b));
-    public static readonly FloorLeaf SignedGreaterOrEqual = new(SignedGreaterOrEqualName, (_, a, b) => Truth(a >= b));
-    public static readonly FloorLeaf UnsignedLess = new(UnsignedLessName, (_, a, b) => Truth(a < b));
-    public static readonly FloorLeaf UnsignedLessOrEqual = new(UnsignedLessOrEqualName, (_, a, b) => Truth(a <= b));
-    public static readonly FloorLeaf UnsignedGreater = new(UnsignedGreaterName, (_, a, b) => Truth(a > b));
-    public static readonly FloorLeaf UnsignedGreaterOrEqual = new(UnsignedGreaterOrEqualName, (_, a, b) => Truth(a >= b));
+    public static readonly FloorLeaf Equal = new(EqualName, (_, a, b) => BoolType.Truth(a == b));
+    public static readonly FloorLeaf NotEqual = new(NotEqualName, (_, a, b) => BoolType.Truth(a != b));
+    public static readonly FloorLeaf SignedLess = new(SignedLessName, (_, a, b) => BoolType.Truth(a < b));
+    public static readonly FloorLeaf SignedLessOrEqual = new(SignedLessOrEqualName, (_, a, b) => BoolType.Truth(a <= b));
+    public static readonly FloorLeaf SignedGreater = new(SignedGreaterName, (_, a, b) => BoolType.Truth(a > b));
+    public static readonly FloorLeaf SignedGreaterOrEqual = new(SignedGreaterOrEqualName, (_, a, b) => BoolType.Truth(a >= b));
+    public static readonly FloorLeaf UnsignedLess = new(UnsignedLessName, (_, a, b) => BoolType.Truth(a < b));
+    public static readonly FloorLeaf UnsignedLessOrEqual = new(UnsignedLessOrEqualName, (_, a, b) => BoolType.Truth(a <= b));
+    public static readonly FloorLeaf UnsignedGreater = new(UnsignedGreaterName, (_, a, b) => BoolType.Truth(a > b));
+    public static readonly FloorLeaf UnsignedGreaterOrEqual = new(UnsignedGreaterOrEqualName, (_, a, b) => BoolType.Truth(a >= b));
 
     // Bitwise: on values of the type, the answer is one too.
     public static readonly FloorLeaf And = new(AndName, (_, a, b) => a & b);
@@ -78,8 +78,6 @@ public static class FloorLeaves
     public static FloorLeaf Named(string name) => Known.FirstOrDefault(leaf => leaf.Name == name) ?? new FloorLeaf(name, null);
 
     public static bool Lowers(FloorLeaf leaf) => Known.Contains(leaf);
-
-    private static Int128 Truth(bool holds) => holds ? Int128.One : Int128.Zero;
 
     /// <summary>A product past what Int128 holds, two u64 at most, folds to a value no integer type holds.</summary>
     private static Int128 Product(Int128 a, Int128 b) =>

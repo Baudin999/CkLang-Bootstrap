@@ -1,7 +1,7 @@
 # page: /project.ck
 mod Project
 
-const name: String = "bool_equality_goes_through_equals";
+const name: String = "bool_equality_runs";
 const deps: List<String> = [];
 
 # page: /Main.ck
@@ -21,6 +21,6 @@ fn main() -> Int {
 }
 
 # expected:
-// `==` and `!=` at Bool go through Prelude's `Equals<Bool>`, whose body is Floor's `ieq` and `ine`.
+// `==` and `!=` run at Bool: `b`, a known let, folds, while `a`, a let mut, lowers, so both paths run.
 check clean
 runs: 15

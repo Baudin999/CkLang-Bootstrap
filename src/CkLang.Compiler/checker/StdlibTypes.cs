@@ -67,22 +67,24 @@ public sealed class StdlibTypes
     /// <summary>An integer leaf, `Bool`, or null for a float leaf.</summary>
     private static CkType? Load(LeafDecl leaf)
     {
-        var bits = Attribute(leaf, SizeAttribute);
-        if (Attribute(leaf, FloatAttribute).Text == Syntax.True)
+        if (Holds(leaf, FloatAttribute))
         {
             return null;
         }
 
-        var width = IntegerLiterals.TryReadSize(bits, out var parsed)
+        var size = Attribute(leaf, SizeAttribute);
+        var width = size.Word is { } bits && IntegerLiterals.TryReadSize(bits, out var parsed)
             ? parsed
-            : throw new DiagnosticException(leaf.File, bits.Span, $"the leaf `{leaf.Name.Text}` has no positive size",
+            : throw new DiagnosticException(leaf.File, size.Span, $"the leaf `{leaf.Name.Text}` has no positive size",
                 "Declare its width in bits, as in `size: 8`.");
-        return leaf.Name.Text == BoolType.BoolName
-            ? new BoolType(width)
-            : IntegerType.Of(leaf.Name.Text, width, Attribute(leaf, SignedAttribute).Text == Syntax.True);
+        var integer = IntegerType.Of(leaf.Name.Text, width, Holds(leaf, SignedAttribute));
+        return leaf.Name.Text == BoolType.BoolName ? new BoolType(integer) : integer;
     }
 
-    private static Token Attribute(LeafDecl leaf, string name) =>
-        leaf.Attributes.Find(name)?.Word ?? throw new DiagnosticException(leaf.File, leaf.Name.Span,
+    /// <summary>Whether the leaf sets the attribute to `true`.</summary>
+    private static bool Holds(LeafDecl leaf, string name) => Attribute(leaf, name).Value is BoolExpression { Value: true };
+
+    private static NamedValue Attribute(LeafDecl leaf, string name) =>
+        leaf.Attributes.Find(name) ?? throw new DiagnosticException(leaf.File, leaf.Name.Span,
             $"the leaf `{leaf.Name.Text}` does not declare `{name}`", "A Floor leaf declares `size`, `signed` and `float`.");
 }

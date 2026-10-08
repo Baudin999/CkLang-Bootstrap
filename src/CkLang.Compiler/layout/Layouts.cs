@@ -72,7 +72,7 @@ public sealed class Layouts : ICkTypeVisitor<TypeLayout>
     /// <summary>A scalar takes the bytes that hold the bits its Floor leaf declares, aligned to its own size.</summary>
     public TypeLayout VisitInteger(IntegerType integer) => LayoutRules.Scalar(integer.Bits);
 
-    public TypeLayout VisitBool(BoolType truth) => LayoutRules.Scalar(truth.Bits);
+    public TypeLayout VisitBool(BoolType truth) => LayoutRules.Scalar(truth.Integer.Bits);
 
     public TypeLayout VisitList(ListType list) =>
         LayoutRules.Bounded(Of(list.Element), list.StoredCapacity);

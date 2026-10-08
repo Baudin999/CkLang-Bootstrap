@@ -42,7 +42,7 @@ public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators
     /// on a zero divisor or a shift amount outside the width, so the raise is refused at <paramref name="at"/>.
     /// </summary>
     protected Int128? Fold(BinaryExpression binary, Expression at) =>
-        operators.Of(binary) is { Leaf.Fold: { } fold, Word: { } type } && binary.Left.Accept(this) is { } left
+        operators.Of(binary) is { Leaf.Fold: { } fold, Integer: { } type } && binary.Left.Accept(this) is { } left
         && binary.Right.Accept(this) is { } right
             ? fold(type, left, right) ?? throw new DiagnosticException(at.File, at.Span,
                 $"`{binary.File.Slice(binary.Span)}` raises whenever it runs: `{operators.Of(binary).Leaf}` refuses the operands {left.ToString(CultureInfo.InvariantCulture)} and {right.ToString(CultureInfo.InvariantCulture)}, which are known at compile time",
@@ -88,7 +88,7 @@ public class KnownValues(NodeTable<BinaryExpression, ResolvedOperator> operators
 
     public Int128? VisitComprehension(ComprehensionExpression comprehension) => null;
 
-    public Int128? VisitBool(BoolExpression literal) => literal.Value ? Int128.One : Int128.Zero;
+    public Int128? VisitBool(BoolExpression literal) => BoolType.Truth(literal.Value);
 
     public Int128? VisitLambda(LambdaExpression lambda) => null;
 

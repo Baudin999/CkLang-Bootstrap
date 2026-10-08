@@ -1,15 +1,16 @@
 namespace CkLang.Compiler.Checker;
 
-/// <summary>`Bool`, the class of truth: it converts into no other class. Floor.ckh declares its width.</summary>
-public sealed record BoolType(int Bits) : CkType
+/// <summary>
+/// `Bool`, the class of truth: it converts into no other class. Floor.ckh declares it as a leaf with a width and a
+/// signedness, the <see cref="Integer"/> at which Floor's integer leaves accept it.
+/// </summary>
+public sealed record BoolType(IntegerType Integer) : CkType
 {
     /// <summary>The Floor leaf that is the class of truth, the type a condition takes.</summary>
     public const string BoolName = "Bool";
 
-    /// <summary>
-    /// The unsigned word a Bool is, 0 for false and 1 for true, at which Floor.ckh's integer leaves accept it.
-    /// </summary>
-    public IntegerType Word => IntegerType.Of(BoolName, Bits, signed: false);
+    /// <summary>The integer a truth is: 1 for true, 0 for false.</summary>
+    public static Int128 Truth(bool holds) => holds ? Int128.One : Int128.Zero;
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitBool(this);
 

@@ -6,6 +6,6 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public sealed record ResolvedOperator(FloorLeaf Leaf, CkType At, CkType Result)
 {
-    /// <summary>The integer type the leaf folds and lowers at: <see cref="At"/>, or the word a Bool is; else null.</summary>
-    public IntegerType? Word => At as IntegerType ?? (At as BoolType)?.Word;
+    /// <summary>The integer type the leaf folds and lowers at: <see cref="At"/>, or a Bool's integer; else null.</summary>
+    public IntegerType? Integer => At as IntegerType ?? (At as BoolType)?.Integer;
 }
