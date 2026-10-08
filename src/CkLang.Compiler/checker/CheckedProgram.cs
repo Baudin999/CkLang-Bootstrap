@@ -91,9 +91,12 @@ public sealed record CheckedProgram(
     /// </summary>
     public static IsExpression? Test(Choice choice) => ExpectedLiterals.Unwrap(choice.Condition) as IsExpression;
 
-    /// <summary>The case <paramref name="pattern"/> names, a variant or a member, as the cases of its subject name it; null when it names none.</summary>
+    /// <summary>The case <paramref name="pattern"/> names, a variant or a type, as the cases of its subject name it; null when it names none.</summary>
     public string? Case(MatchPattern pattern) =>
-        Variants.Has(pattern) ? Variants.Of(pattern).Declaration.Name.Text : Narrower.Has(pattern) && Narrower.Of(pattern) is { Members: [var member] } ? member.ToString() : null;
+        Variants.Has(pattern) ? Variants.Of(pattern).Declaration.Name.Text : Member(pattern)?.ToString();
+
+    /// <summary>The one type <paramref name="pattern"/> names of a type parameter, a member of its guard or an instance of the bare `List`; else null.</summary>
+    public CkType? Member(MatchPattern pattern) => Narrower.Has(pattern) && Narrower.Of(pattern) is { Members: [var member] } ? member : null;
 
     /// <summary>The variant <paramref name="subject"/> is known to be, built there or by the `let` without `mut` it reads.</summary>
     private CheckedRecord? Variant(Expression subject)

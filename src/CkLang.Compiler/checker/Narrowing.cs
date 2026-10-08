@@ -7,7 +7,8 @@ namespace CkLang.Compiler.Checker;
 /// What the tests around a scope tell of its subjects. <see cref="Ruled"/> holds, for each subject, the cases it is
 /// known not to be. A subject is a guarded type parameter, whose cases are its members, or the declaration of a value
 /// of a data type that never changes, whose cases are its variants. A type arm and an `if t is i32` rule out every
-/// other member, and an else rules out the one its `if` tested. A type parameter with one member left is that member:
+/// other member, and an else rules out the one its `if` tested. A type parameter with one member left, or the one
+/// instance of the bare `List` an arm or a test names, is that type:
 /// <see cref="Types"/> replaces it in every value and every written type, so narrowing T and narrowing a data value are
 /// one table. <see cref="Under"/> holds each test of a type parameter around the scope, which only a specialisation
 /// decides, and where a test on a union of traits holds, T has each trait it names.
@@ -20,11 +21,15 @@ public sealed record Narrowing(ImmutableDictionary<object, ImmutableHashSet<stri
     /// <summary>The cases <paramref name="subject"/> is known not to be.</summary>
     public IReadOnlySet<string> RuledOut(object subject) => Ruled.GetValueOrDefault(subject, ImmutableHashSet<string>.Empty);
 
-    /// <summary>This narrowing with <paramref name="cases"/> of <paramref name="subject"/> ruled out too.</summary>
-    public Narrowing RuleOut(object subject, IEnumerable<string> cases)
+    /// <summary>
+    /// This narrowing with <paramref name="cases"/> of <paramref name="subject"/> ruled out too, and a type parameter
+    /// known to be <paramref name="only"/> when an arm or a test names it.
+    /// </summary>
+    public Narrowing RuleOut(object subject, IEnumerable<string> cases, CkType? only)
     {
         var ruled = Ruled.GetValueOrDefault(subject, ImmutableHashSet<string>.Empty).Union(cases);
-        var left = subject is TypeParameter parameter ? parameter.Guard.Members.Where(member => !ruled.Contains(member.ToString())).ToList() : [];
+        List<CkType> left = only is { } named ? [named]
+            : subject is TypeParameter parameter ? parameter.Guard.Members.Where(member => !ruled.Contains(member.ToString())).ToList() : [];
         return this with
         {
             Ruled = Ruled.SetItem(subject, ruled),

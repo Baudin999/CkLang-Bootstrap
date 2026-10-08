@@ -1,0 +1,63 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_list_guard_passes_elements_on";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn keep<U>(u: U) -> U {
+  u
+}
+
+fn pick<U>(u: U) -> Int {
+  1
+}
+
+fn width<U>(u: U)
+  where U is i64 or byte
+  -> Int {
+  match u {
+    | i64 => 8
+    | byte => 1
+  }
+}
+
+// The element of a bare List is an unguarded type parameter: the loop holds it
+// and passes it on, and each specialisation stores it as its own element type.
+// In the arm `| List<i64, 3> =>`, xs is that instance, so its element is an i64
+// that `width` admits. tally(ys) = 2 + 8 + 8, tally(s) = 3 + 100 and
+// tally(bs) = 1, so 18 + 103 + 1 = 122.
+fn tally<T>(xs: T)
+  where T is List
+  -> Int {
+  let mut n: Int = 0;
+  for x in xs {
+    n with mut n + pick(keep(x));
+  }
+  match xs {
+    | List<i64, 3> => {
+      for y in xs {
+        n with mut n + width(y);
+      }
+      n
+    }
+    | String<5> => n + 100
+    | _ => n
+  }
+}
+
+fn main() -> Int {
+  let ys: List<i64, 3> = [1, 2];
+  let s: String<5> = "abc";
+  let bs: List<byte, 7> = [1];
+  let a: Int = tally(ys) + tally(s);
+  a + tally(bs)
+}
+
+# expected:
+check clean
+memory fn tally  size 104  align 8   tally_n Int @0, tally_x i64 @8, pick_u i64 @16, tally_y i64 @24, temporaries @32 (72)
+memory fn tally.2  size 80  align 8   tally_n Int @0, tally_x byte @8, pick_u byte @9, temporaries @16 (64)
+runs: 122

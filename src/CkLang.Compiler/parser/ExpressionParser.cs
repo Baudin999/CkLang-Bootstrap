@@ -74,7 +74,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     {
         var isWord = cursor.Take();
         var notWord = cursor.Current.Is(Not) ? cursor.Take() : null;
-        var path = ParseSegments(Expectations.Case);
+        var path = ParseSegments(Expectations.Case, cases: true);
         if (cursor.Current.Is(OpenParen))
         {
             throw new DiagnosticException(File, cursor.Current.Span,
@@ -173,7 +173,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             return new MatchPattern(File, ParseInteger(), null, null, null);
         }
 
-        var path = ParseSegments(Expectations.Pattern);
+        var path = ParseSegments(Expectations.Pattern, cases: true);
         var values = cursor.Current.Is(OpenParen)
             ? types.ParseParameters(OpenParen, CloseParen, Expectations.BindingName, typed: false)
             : cursor.Current.Is(OpenBrace)
@@ -265,24 +265,28 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         return PathSegment.Bare(segments) is { } bare ? new NameExpression(File, bare) : new PathExpression(File, segments);
     }
 
-    /// <summary>The names of a path, `a::b`, each with its type arguments; the first is read as <paramref name="first"/>.</summary>
-    private List<PathSegment> ParseSegments(string first)
+    /// <summary>
+    /// The names of a path, `a::b`, each with its type arguments; the first is read as <paramref name="first"/>. A path
+    /// that names <paramref name="cases"/>, after `is` or in a pattern, names a type, as `List&lt;i64, 8&gt;`, too.
+    /// </summary>
+    private List<PathSegment> ParseSegments(string first, bool cases = false)
     {
-        List<PathSegment> segments = [new(File, null, cursor.ExpectName(first), ParseSegmentArguments())];
+        List<PathSegment> segments = [new(File, null, cursor.ExpectName(first), ParseSegmentArguments(cases))];
         while (cursor.Current.Is(PathSeparator))
         {
-            segments.Add(new(File, cursor.Take(), cursor.ExpectName(Expectations.PathName), ParseSegmentArguments()));
+            segments.Add(new(File, cursor.Take(), cursor.ExpectName(Expectations.PathName), ParseSegmentArguments(cases)));
         }
 
         return segments;
     }
 
     /// <summary>
-    /// The `&lt;…&gt;` after a path's name, read as its type arguments when `::`, `::&lt;` or `(` follows the `&gt;`.
-    /// Comparisons never chain, so `a &lt; b &gt; c` can be nothing else; any other `&lt;` is a comparison.
+    /// The `&lt;…&gt;` after a path's name, read as its type arguments when `::`, `::&lt;` or `(` follows the `&gt;`, or
+    /// always where a path names <paramref name="cases"/>, which no comparison reads. Comparisons never chain, so
+    /// `a &lt; b &gt; c` can be nothing else; any other `&lt;` is a comparison.
     /// </summary>
-    private TypeArguments? ParseSegmentArguments() =>
-        cursor.Current.Is(Less) && ArgumentsEnd(0) is { } end && ContinuesPath(cursor.PeekClosing(end)) ? types.ParseArguments() : null;
+    private TypeArguments? ParseSegmentArguments(bool cases) =>
+        cursor.Current.Is(Less) && ArgumentsEnd(0) is { } end && (cases || ContinuesPath(cursor.PeekClosing(end))) ? types.ParseArguments() : null;
 
     /// <summary>Whether a path goes on after this token: a `::` and its next name, a coercion, or a call's `(`.</summary>
     private static bool ContinuesPath(Token next) => next.Is(PathSeparator) || next.Is(CoercionOpen) || next.Is(OpenParen);

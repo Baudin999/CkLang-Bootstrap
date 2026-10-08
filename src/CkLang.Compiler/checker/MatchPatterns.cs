@@ -121,21 +121,29 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
         return [];
     }
 
-    /// <summary>The member of <paramref name="guard"/> <paramref name="pattern"/> names bare, noted in the narrower table as a union of it alone.</summary>
+    /// <summary>
+    /// The type <paramref name="pattern"/> names of <paramref name="guard"/>, noted in the narrower table as a union of it
+    /// alone: a member, named bare, or an instance of the bare `List`, as `List&lt;i64, 8&gt;` or `String&lt;5&gt;`, which
+    /// is noted as the `List` it is.
+    /// </summary>
     private CkType Member(MatchPattern pattern, TypeParameter guard)
     {
-        if (pattern.Bare is not { Type: null } bare)
+        var lists = guard.Guard.IsBareList;
+        var example = lists ? $"{ListType.ListName}<i64, 8>" : guard.Guard.Members[0].ToString();
+        var named = pattern switch
         {
-            throw new DiagnosticException(pattern.File, pattern.Span,
-                $"this match is on `{subject}`, a type parameter, so it tests a type, and an arm names one member of {guard.Guard.Written}",
-                $"Name a member, as in `| {guard.Guard.Members[0]} =>`, or end with `| _ =>`; a type match has no value arms.",
-                code: ErrorCodes.Mismatch);
-        }
+            { Bare: { Type: null } bare } => new TypeRef(bare.File, bare.Name, null),
+            { Path: [var only], Values: null } when lists => new TypeRef(only.File, only.Name, only.Arguments),
+            _ => throw new DiagnosticException(pattern.File, pattern.Span,
+                $"this match is on `{subject}`, a type parameter, so it tests a type, and an arm names one {(lists ? "instance" : "member")} of {guard.Guard.Written}",
+                $"Name {(lists ? "an instance" : "a member")}, as in `| {example} =>`, or end with `| _ =>`; a type match has no value arms.",
+                code: ErrorCodes.Mismatch),
+        };
 
-        var written = resolver.Resolve(new TypeRef(bare.File, bare.Name, null));
-        var member = guard.Guard.Members.FirstOrDefault(member => member == written) ?? throw new DiagnosticException(pattern.File,
-            pattern.Span, $"{Never}: `{subject}` is {guard.Guard.Written}, never {written}", NeverHelp,
-            code: ErrorCodes.UnreachableArm);
+        var written = lists ? resolver.ResolveStored(named) : resolver.Resolve(named);
+        var member = (lists ? written is ListType list ? list with { Name = ListType.ListName } : null : guard.Guard.Members.FirstOrDefault(member => member == written))
+            ?? throw new DiagnosticException(pattern.File, pattern.Span, $"{Never}: `{subject}` is {guard.Guard.Written}, never {written}", NeverHelp,
+                code: ErrorCodes.UnreachableArm);
         narrower.Note(pattern, TypeGuard.Union([member]));
         return member;
     }
@@ -355,10 +363,10 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
 
     /// <summary>
     /// Every case of a subject of <paramref name="data"/>, each variant, or of <paramref name="guard"/>, each member;
-    /// null when it is neither.
+    /// null when it is neither, or the bare `List`, whose instances are never all listed.
     /// </summary>
     public static IEnumerable<string>? Cases(CheckedData? data, TypeParameter? guard) =>
-        data?.Variants.Select(variant => variant.Declaration.Name.Text) ?? guard?.Guard.Members.Select(member => member.ToString());
+        data?.Variants.Select(variant => variant.Declaration.Name.Text) ?? (guard is { Guard.IsUnion: true } ? guard.Guard.Members.Select(member => member.ToString()) : null);
 
     private string CaseWord => _choice is not null ? "trait" : _guard is null ? "variant" : "member";
 

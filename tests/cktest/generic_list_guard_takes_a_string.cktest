@@ -1,0 +1,39 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_list_guard_takes_a_string";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `String<N>` is `List<byte, N>`, so `where T is List` admits a string, and the
+// arm `| List<byte, 5> =>` matches a `String<5>`. 5 * 10 + 1 = 51.
+fn count<T>(xs: T)
+  where T is List
+  -> Int {
+  let mut n: Int = 0;
+  for x in xs {
+    n with mut n + 1;
+  }
+  n
+}
+
+fn kind<T>(xs: T)
+  where T is List
+  -> Int {
+  match xs {
+    | List<byte, 5> => 1
+    | _ => 2
+  }
+}
+
+fn main() -> Int {
+  let s: String<24> = "hello";
+  let t: String<5> = "abc";
+  count(s) * 10 + kind(t)
+}
+
+# expected:
+check clean
+runs: 51

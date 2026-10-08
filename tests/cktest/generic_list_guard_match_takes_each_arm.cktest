@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_list_guard_match_takes_each_arm";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An arm names one instance, and its value parameters compare by value. Each
+// call is one specialisation, so its arm is decided and the others vanish.
+// 1 + 2 * 10 + 3 * 100 = 321, which exits as 321 - 256 = 65.
+fn kind<T>(xs: T)
+  where T is List
+  -> Int {
+  match xs {
+    | List<byte, 5> => 1
+    | List<i64, 3> => 2
+    | _ => 3
+  }
+}
+
+fn main() -> Int {
+  let bs: List<byte, 5> = [1, 2];
+  let ys: List<i64, 3> = [1];
+  let zs: List<i64, 4> = [1];
+  let a: Int = kind(bs) + kind(ys) * 10;
+  a + kind(zs) * 100
+}
+
+# expected:
+check clean
+flow main 20:16 kind  substituted: leaf
+flow main 20:27 kind  substituted: leaf
+flow main 21:7 kind  substituted: leaf
+runs: 65

@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_list_guard_counts_any_list";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `where T is List` admits every instance of List, whatever its element and
+// capacity, and a `for` reads its length the way it reads any list's: once per
+// element below the live length. 3 * 10 + 2 = 32.
+fn count<T>(xs: T)
+  where T is List
+  -> Int {
+  let mut n: Int = 0;
+  for x in xs {
+    n with mut n + 1;
+  }
+  n
+}
+
+fn main() -> Int {
+  let xs: List<Int, 4> = [10, 11, 11];
+  let bs: List<byte, 5> = [1, 2];
+  count(xs) * 10 + count(bs)
+}
+
+# expected:
+check clean
+flow main 19:3 count  wrapped as fn count: called from 2 sites
+flow main 19:20 count  wrapped as fn count.2: called from 2 sites
+runs: 32

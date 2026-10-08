@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_list_guard_non_list_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn count<T>(xs: T)
+  where T is List
+  -> Int {
+  0
+}
+
+fn main() -> Int = count(5)
+
+# expected:
+check Main.ck:9:26: error[E0702]: this argument pins `T` to Int, but `count` takes `T` as List

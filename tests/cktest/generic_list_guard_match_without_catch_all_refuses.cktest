@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_list_guard_match_without_catch_all_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The instances of List are never all listed, so a match on a bare List ends
+// with `_`.
+fn kind<T>(xs: T)
+  where T is List
+  -> Int {
+  match xs {
+    | List<byte, 5> => 1
+    | List<i64, 3> => 2
+  }
+}
+
+fn main() -> Int {
+  let ys: List<i64, 3> = [1, 2];
+  kind(ys)
+}
+
+# expected:
+check Main.ck:8:3: error[E0719]: this match on T covers every value only when its last arm binds the whole value

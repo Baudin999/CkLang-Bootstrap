@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_bare_data_guard_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Only List is delivered as a bare generic guard; `Option` waits.
+fn kind<T>(o: T)
+  where T is Option
+  -> Int = 1
+
+fn main() -> Int = 1
+
+# expected:
+check Main.ck:5:14: error: `Option` is a generic data type, and a guard of a bare generic other than `List` is not delivered yet

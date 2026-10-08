@@ -508,8 +508,9 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
     public CkType VisitIndex(IndexExpression index)
     {
-        var list = index.Target.Accept(this) as ListType
-            ?? throw new DiagnosticException(index.Target.File, index.Target.Span,
+        var target = index.Target.Accept(this);
+        var list = target as ListType
+            ?? throw TypeParameter.Lacks(index.Target, target, "no `[index]`") ?? new DiagnosticException(index.Target.File, index.Target.Span,
                 "only a List is read by `[index]` so far", "Index a value of type List<T, N>.");
         Expect(index.Index, _program.Int);
         var capacity = list.StoredCapacity;
@@ -960,18 +961,23 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         _scopes.Bind(parameter.Name, parameter);
     }
 
-    /// <summary>Opens the scope of a `for` clause, its iterable typed first, and answers the most iterations it takes.</summary>
-    private Int128 Enter(ForClause clause) => _loops.Enter(clause, clause.Iterable.Accept(this));
+    /// <summary>
+    /// Opens the scope of a `for` clause, its iterable typed first, and answers the most iterations it takes, null when
+    /// only each instance of a bare `List` knows it.
+    /// </summary>
+    private Int128? Enter(ForClause clause) => _loops.Enter(clause, clause.Iterable.Accept(this));
 
     /// <summary>
     /// A comprehension into <paramref name="list"/>: its filter is a Bool, and its body ends with the element it
     /// writes, fitted to the list's element type. A filter known false makes the body's calls no call sites, and an
     /// `is` test narrows the body as it narrows an `if`. It answers the most elements it writes, at most one per
-    /// iteration.
+    /// iteration, which a list only one instance of a bare `List` measures is refused for.
     /// </summary>
     private Int128 Comprehend(ComprehensionExpression comprehension, ListType list, bool written)
     {
-        var bound = Enter(comprehension.Clause);
+        var bound = Enter(comprehension.Clause) ?? throw new DiagnosticException(comprehension.Clause.Iterable.File, comprehension.Clause.Iterable.Span,
+            $"`{comprehension.File.Slice(comprehension.Clause.Iterable.Span)}` is a `{_program.Types.Of(comprehension.Clause.Iterable)}`, which is {ListType.ListName}, and only each instance knows how many elements it holds, so {list} may not hold them all",
+            $"Match on its type first, as in `| {ListType.ListName}<i64, 8> => …`, and write the comprehension in the arm.");
         var choice = comprehension.Choice;
         RequireTruth(choice.Condition);
         Open(choice.Then, Dead(choice) != choice.Then, choice);
@@ -1093,7 +1099,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             var named = _program.Case(arm.Pattern);
             if (narrowed is { } narrowing)
             {
-                RuleOut(narrowing, before, named);
+                RuleOut(narrowing, before, arm.Pattern);
             }
 
             if (named is not null)
@@ -1182,9 +1188,8 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     {
         if (Narrows(test.Subject, _program.Types.Of(test.Subject)) is { } narrowing)
         {
-            var tested = _program.Case(test.Pattern)!;
             var first = holds != test.Negated;
-            RuleOut(narrowing, first ? [] : [tested], first ? tested : null);
+            RuleOut(narrowing, first ? [] : [_program.Case(test.Pattern)!], first ? test.Pattern : null);
         }
 
         if (TypeParameter.Testing(_program.Types.Of(test.Subject)) is not null)
@@ -1195,11 +1200,16 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
     /// <summary>
     /// The one narrowing rule. An arm rules out of its subject, in the scope read now, the cases the arms before it
-    /// name, <paramref name="before"/>, and every other case when it names one, <paramref name="named"/>. A branch of
-    /// `if s is P` is the two-arm case: its then is the arm `| P =&gt;`, and its else the `| _ =&gt;` after it.
+    /// name, <paramref name="before"/>, and every other case when its pattern <paramref name="naming"/> names one, which
+    /// a type parameter then is. A branch of `if s is P` is the two-arm case: its then is the arm `| P =&gt;`, and its else
+    /// the `| _ =&gt;` after it.
     /// </summary>
-    private void RuleOut((object Subject, IEnumerable<string> Cases) narrowing, IEnumerable<string> before, string? named) =>
-        _scopes.RuleOut(narrowing.Subject, named is null ? before : before.Concat(narrowing.Cases.Where(other => other != named)));
+    private void RuleOut((object Subject, IEnumerable<string> Cases) narrowing, IEnumerable<string> before, MatchPattern? naming)
+    {
+        var named = naming is null ? null : _program.Case(naming);
+        _scopes.RuleOut(narrowing.Subject, named is null ? before : before.Concat(narrowing.Cases.Where(other => other != named)),
+            naming is null ? null : _program.Member(naming));
+    }
 
     /// <summary>
     /// What a test or a match on <paramref name="subject"/> of <paramref name="type"/> narrows, with every case it has:
@@ -1211,7 +1221,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var data = _program.Records.DataOf(type);
         var guard = TypeParameter.Guarding(type);
         var narrowed = (object?)guard ?? (data is null ? null : Binding.Of(ExpectedLiterals.Unwrap(subject), _program.Names.Of).Fixed);
-        return narrowed is null ? null : (narrowed, MatchPatterns.Cases(data, guard)!);
+        return narrowed is null ? null : (narrowed, MatchPatterns.Cases(data, guard) ?? []);
     }
 
     /// <summary>The branch of <paramref name="choice"/> that never runs, or null; a call in it is no call site.</summary>

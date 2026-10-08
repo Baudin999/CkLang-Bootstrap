@@ -83,12 +83,13 @@ public sealed class Scopes(NodeTable<Node, FnDecl> owners)
 
     /// <summary>
     /// Rules out <paramref name="cases"/> of <paramref name="subject"/>, a guarded type parameter or a value's
-    /// declaration, in the innermost scope and every scope it opens: in the else of `if s is P`, s is not P.
+    /// declaration, in the innermost scope and every scope it opens: in the else of `if s is P`, s is not P. A type
+    /// parameter <paramref name="only"/> names is that type.
     /// </summary>
-    public void RuleOut(object subject, IEnumerable<string> cases)
+    public void RuleOut(object subject, IEnumerable<string> cases, CkType? only)
     {
         var scope = _stack.Pop();
-        _stack.Push(scope with { Narrowing = scope.Narrowing.RuleOut(subject, cases) });
+        _stack.Push(scope with { Narrowing = scope.Narrowing.RuleOut(subject, cases, only) });
     }
 
     /// <summary>Notes <paramref name="test"/> around the innermost scope and every scope it opens.</summary>

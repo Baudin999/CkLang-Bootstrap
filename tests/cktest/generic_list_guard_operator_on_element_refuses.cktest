@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_list_guard_operator_on_element_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The element of a bare List gets nothing for free: only a match on one
+// instance says what it is.
+fn sum<T>(xs: T)
+  where T is List
+  -> Int {
+  let mut n: Int = 0;
+  for x in xs {
+    n with mut x + 1;
+  }
+  n
+}
+
+fn main() -> Int {
+  let ys: List<i64, 3> = [1, 2];
+  sum(ys)
+}
+
+# expected:
+check Main.ck:10:16: error: `x` is an element of `T`, which is List, and has no operator `+`: the element of a bare List gets nothing for free

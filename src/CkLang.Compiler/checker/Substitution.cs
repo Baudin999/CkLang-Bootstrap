@@ -6,7 +6,8 @@ namespace CkLang.Compiler.Checker;
 /// A type with each type parameter in it replaced by the type <paramref name="types"/> holds for it, one per type
 /// parameter of its function. A type parameter whose function it does not hold, or which is not pinned yet, stays
 /// itself. A type that holds no type parameter is answered as it is. A generic data type is never instantiated at a
-/// type parameter, so a data type holds none.
+/// type parameter, so a data type holds none. The element of a type parameter guarded by the bare `List` is the element
+/// of the type that one is replaced by.
 /// </summary>
 public sealed class Substitution(IReadOnlyDictionary<FnDecl, IReadOnlyList<CkType?>> types) : ICkTypeVisitor<CkType>
 {
@@ -67,5 +68,7 @@ public sealed class Substitution(IReadOnlyDictionary<FnDecl, IReadOnlyList<CkTyp
     public CkType VisitFn(FnType fn) => new FnType([.. fn.Parameters.Select(parameter => parameter.Accept(this))], fn.Result.Accept(this));
 
     public CkType VisitParameter(TypeParameter parameter) =>
-        _types.GetValueOrDefault(parameter.Owner)?[parameter.Index] ?? parameter;
+        _types.GetValueOrDefault(parameter.Owner)?[parameter.Index] is not { } type ? parameter
+        : parameter.IsElement ? TypeParameter.ElementOf(type) ?? parameter
+        : type;
 }

@@ -11,11 +11,21 @@ namespace CkLang.Compiler.Checker;
 /// i64` makes T the union of its members, and a call may pin T to a member alone; the body still narrows a T with a
 /// `match` before it uses it as a member. `where T is Area and Sides` gives T each method of its traits, and a call
 /// may pin T only to a type the coherence table holds an impl of each at. `where T is Area or Sides` admits a type
-/// with an impl of at least one, and gives T a trait's methods only where an arm or a test proves it. Each call
-/// pins T to the type its arguments have, and lowering specialises the body to that type.
+/// with an impl of at least one, and gives T a trait's methods only where an arm or a test proves it. `where T is List`
+/// admits every list and gives T what every list has: a `for` iterates it, and its element is the type parameter
+/// <see cref="ElementOf"/> makes, which gets nothing for free. A `match` narrows T to one instance before the body uses
+/// anything only an instance has. Each call pins T to the type its arguments have, and lowering specialises the body to
+/// that type.
 /// </summary>
 public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGuard Guard) : CkType
 {
+    /// <summary>
+    /// Whether this type parameter is the element of the type parameter of its <see cref="Owner"/> and
+    /// <see cref="Index"/>, guarded by the bare `List`: each specialisation makes it the element of the list that one
+    /// stands for.
+    /// </summary>
+    public bool IsElement { get; private init; }
+
     /// <summary>
     /// The refusal of a call that pins this type parameter through <paramref name="argument"/> to
     /// <paramref name="pinned"/>, or null when its guard admits it: a member of a union, or a type parameter whose guard
@@ -42,6 +52,7 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGua
                 ? $"this argument pins `{this}` to {pinned}, but `{owner}` takes `{this}` as {Guard.Written}"
                 : $"this argument pins `{this}` to {pinned}, which has no impl {named}, and `{owner}` takes `{this}` as {Guard.Written}",
             Guard.IsUnion ? $"Pass a value of {Guard.Written}."
+            : Guard.IsBareList ? $"Pass a list, as a `List<E, N>` or a `String<N>`."
             : passed is { Guard.IsChoice: true } ? $"Pass it where an arm or a test proves {Guard.Written}, as in `match {argument.File.Slice(argument.Span)} {{ | {(Guard.IsChoice ? Guard.Traits[0].Name.Text : Guard.Written)} => {owner}({argument.File.Slice(argument.Span)}) … }}`."
             : lacking.Count == 0 ? $"Guard `{pinned}` with {Guard.Written} too, as `{owner}` does."
             : $"Write {written}, or pass a value of a type that has one.", code: ErrorCodes.Mismatch);
@@ -69,10 +80,23 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGua
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitParameter(this);
 
-    public override string ToString() => Name;
+    public override string ToString() => IsElement ? $"element of {Name}" : Name;
 
-    /// <summary>The type parameter <paramref name="type"/> is when a guard lists its members, else null.</summary>
-    public static TypeParameter? Guarding(CkType type) => type is TypeParameter { Guard.IsUnion: true } parameter ? parameter : null;
+    /// <summary>
+    /// The element of a value of <paramref name="list"/>: a list's own, or of a type parameter guarded by the bare
+    /// `List`, the unguarded type parameter that stands for each instance's element; null for any other type.
+    /// </summary>
+    public static CkType? ElementOf(CkType list) =>
+        list is ListType sized ? sized.Element
+        : list is TypeParameter { Guard.IsBareList: true } parameter ? parameter with { Guard = TypeGuard.None, IsElement = true }
+        : null;
+
+    /// <summary>
+    /// The type parameter <paramref name="type"/> is when a `match` tests which type it is: its guard lists its members,
+    /// or is the bare `List`, whose instances an arm names one at a time; else null.
+    /// </summary>
+    public static TypeParameter? Guarding(CkType type) =>
+        type is TypeParameter parameter && (parameter.Guard.IsUnion || parameter.Guard.IsBareList) ? parameter : null;
 
     /// <summary>The type parameter <paramref name="type"/> is when a guard joins its traits with `or`, else null.</summary>
     public static TypeParameter? Choosing(CkType type) => type is TypeParameter { Guard.IsChoice: true } parameter ? parameter : null;
@@ -89,6 +113,14 @@ public sealed record TypeParameter(FnDecl Owner, int Index, string Name, TypeGua
     /// </summary>
     public static DiagnosticException? Lacks(Expression value, CkType type, string missing) =>
         type is not TypeParameter parameter ? null
+        : parameter.IsElement
+            ? new DiagnosticException(value.File, value.Span,
+                $"`{value.File.Slice(value.Span)}` is an element of `{parameter.Name}`, which is {ListType.ListName}, and has {missing}: the element of a bare {ListType.ListName} gets nothing for free",
+                $"Hold, pass and return it, or match `{parameter.Name}` on one instance first, as in `| {ListType.ListName}<i64, 8> => …`, where its element is i64.")
+        : parameter.Guard.IsBareList
+            ? new DiagnosticException(value.File, value.Span,
+                $"`{value.File.Slice(value.Span)}` is a `{parameter}`, which is {ListType.ListName} and has {missing} until a `match` narrows it to one instance",
+                $"Iterate it with `for`, or match on its type, as in `match {value.File.Slice(value.Span)} {{ | {ListType.ListName}<i64, 8> => … | _ => … }}`, and use it as that instance in the arm.")
         : parameter.Guard.IsUnion
             ? new DiagnosticException(value.File, value.Span,
                 $"`{value.File.Slice(value.Span)}` is a `{parameter}`, which is {parameter.Guard.Written} and has {missing} until a `match` narrows it",
