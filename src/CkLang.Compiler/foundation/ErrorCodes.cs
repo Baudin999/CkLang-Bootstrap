@@ -6,6 +6,12 @@ public static class ErrorCodes
     /// <summary>tests/cktest_parked/unbounded_while.cktest: a `while` without its `&lt;N&gt;` bound.</summary>
     public const string UnboundedWhile = "E0123";
 
+    /// <summary>tests/cktest/integer_literal_double_separator_refuses.cktest: a number token with a stray `_`, a digit its base lacks or no digit after `0x` or `0b`.</summary>
+    public const string MalformedNumber = "E0011";
+
+    /// <summary>tests/cktest/integer_literal_running_into_a_name_refuses.cktest: a decimal number token that runs straight into letters, as `123abc`.</summary>
+    public const string NumberRunsIntoName = "E0008";
+
     /// <summary>tests/cktest/assoc.cktest: two operators of one precedence in a row, which do not associate.</summary>
     public const string SamePrecedenceChain = "E0146";
 

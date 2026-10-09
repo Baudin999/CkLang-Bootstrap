@@ -1,0 +1,44 @@
+# page: /project.ck
+mod Project
+
+const name: String = "integer_literal_binary_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn hide(v: Int) -> Int {
+   let mut n: Int = 0;
+   while<1> n < 1 {
+      n with mut n + 1;
+   }
+   v * n
+}
+
+// A binary literal is the exact number its digits write, at a result, a `let`, an argument, an operand and a pattern.
+fn top() -> u8 = 0b11111111
+
+fn pick(n: Int) -> Int = match n {
+  | 0b101 => 1
+  | 0b0 => 2
+  | _ => 0
+}
+
+fn main() -> Int {
+   let a: Int = 0b10;
+   let low: i8 = -0b10000000;
+   let mut n: Int = 0;
+   if a == 2 { n with mut n + 1; }
+   if top() == 255 { n with mut n + 2; }
+   if hide(0b110) == 6 { n with mut n + 4; }
+   if a + 0b1001 == 11 { n with mut n + 8; }
+   if pick(hide(5)) == 1 { n with mut n + 16; }
+   if pick(hide(0)) == 2 { n with mut n + 32; }
+   if low == -128 { n with mut n + 64; }
+   if pick(hide(10)) == 0 { n with mut n + 128; }
+   n
+}
+
+# expected:
+check clean
+runs: 255

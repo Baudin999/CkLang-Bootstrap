@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "integer_literal_prefix_without_digits_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A prefix alone writes no number.
+fn main() -> Int = 0x
+
+# trap
+E0011: 4, 20
+
+# expected:
+check `0x` has no digits after its prefix

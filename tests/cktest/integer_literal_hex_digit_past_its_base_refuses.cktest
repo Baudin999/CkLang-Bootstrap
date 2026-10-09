@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "integer_literal_hex_digit_past_its_base_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A hex literal takes 0-9, a-f and A-F; the whole word is one refused token.
+fn main() -> Int = 0x1G
+
+# trap
+E0011: 4, 20
+
+# expected:
+check `0x1G` holds `G`, which is no hex digit

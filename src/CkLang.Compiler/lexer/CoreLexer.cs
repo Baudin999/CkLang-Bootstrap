@@ -52,7 +52,13 @@ public sealed class CoreLexer(SourceText source, LexerRules rules)
 
         if (char.IsAsciiDigit(c))
         {
-            _at = Scan(_at, char.IsAsciiDigit);
+            var start = _at;
+            _at = Scan(_at, ch => char.IsAsciiLetterOrDigit(ch) || ch == Syntax.Underscore);
+            if (IntegerLiterals.Refusal(_text[start.._at]) is var (message, help, code))
+            {
+                throw new DiagnosticException(source, new TextSpan(start, _at), message, help, code);
+            }
+
             return TokenKind.Integer;
         }
 

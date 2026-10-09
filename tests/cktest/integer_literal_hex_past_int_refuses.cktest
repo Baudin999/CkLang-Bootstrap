@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "integer_literal_hex_past_int_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A literal is exact up to its token, and 0xFFFF_FFFF_FFFF_FFFF is past what Int holds.
+fn main() -> Int = 0xFFFF_FFFF_FFFF_FFFF
+
+# trap
+E0764: 4, 20
+
+# expected:
+check the value 18446744073709551615 does not fit `Int`

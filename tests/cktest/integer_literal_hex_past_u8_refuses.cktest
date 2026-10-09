@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "integer_literal_hex_past_u8_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A hex literal is the exact number its digits write, and 0x100 is 256, which u8 does not hold.
+const k: u8 = 0x100;
+
+fn main() -> Int = 0
+
+# trap
+E0764: 4, 15
+
+# expected:
+check the value 256 does not fit `u8`

@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "integer_literal_trailing_separator_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A `_` stands only between two digits, so a number cannot end with one.
+fn main() -> Int = 1_
+
+# trap
+E0011: 4, 20
+
+# expected:
+check `1_` has a `_` that does not stand between two digits

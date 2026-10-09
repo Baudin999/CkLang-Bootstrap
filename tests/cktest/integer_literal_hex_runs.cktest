@@ -1,0 +1,45 @@
+# page: /project.ck
+mod Project
+
+const name: String = "integer_literal_hex_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn hide(v: Int) -> Int {
+   let mut n: Int = 0;
+   while<1> n < 1 {
+      n with mut n + 1;
+   }
+   v * n
+}
+
+// A hex literal is the exact number its digits write, at a result, a `let`, an argument, an operand and a pattern.
+// `-0x80` is the literal minus 128, which i8 holds.
+fn top() -> u8 = 0xFF
+
+fn pick(n: Int) -> Int = match n {
+  | 0x1F => 1
+  | 0xfe => 2
+  | _ => 0
+}
+
+fn main() -> Int {
+   let a: Int = 0x10;
+   let low: i8 = -0x80;
+   let mut n: Int = 0;
+   if a == 16 { n with mut n + 1; }
+   if top() == 255 { n with mut n + 2; }
+   if hide(0x20) == 32 { n with mut n + 4; }
+   if a + 0xA == 26 { n with mut n + 8; }
+   if pick(hide(31)) == 1 { n with mut n + 16; }
+   if pick(hide(254)) == 2 { n with mut n + 32; }
+   if low == -128 { n with mut n + 64; }
+   if 0x7FFFFFFFFFFFFFFF == 9223372036854775807 { n with mut n + 128; }
+   n
+}
+
+# expected:
+check clean
+runs: 255

@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "integer_literal_binary_digit_past_its_base_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A binary literal takes 0 and 1; the whole word is one refused token.
+fn main() -> Int = 0b102
+
+# trap
+E0011: 4, 20
+
+# expected:
+check `0b102` holds `2`, which is no binary digit
