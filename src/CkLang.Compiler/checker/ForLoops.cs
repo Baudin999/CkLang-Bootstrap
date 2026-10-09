@@ -43,7 +43,7 @@ public sealed class ForLoops(CheckerState state)
     private sealed class Iteration(ForClause clause, KnownValues known) : ICkTypeVisitor<(CkType Element, Int128? Bound)>
     {
         public (CkType Element, Int128? Bound) VisitInteger(IntegerType integer) =>
-            clause.Iterable.Accept(known) is { } count && count > 0 ? (integer, count) : throw Refused(integer);
+            clause.Iterable.Accept(known) is { } count && count > 0 ? (integer, KnownValues.Fit(count, integer, clause.Iterable)) : throw Refused(integer);
 
         public (CkType Element, Int128? Bound) VisitBool(BoolType truth) => throw Refused(truth);
 

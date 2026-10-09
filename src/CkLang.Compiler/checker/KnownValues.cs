@@ -23,7 +23,8 @@ public class KnownValues(NodeTable<OperatorExpression, ResolvedOperator> operato
 
     /// <summary>
     /// <paramref name="value"/>, which the compiler knows at compile time, when <paramref name="type"/> holds it. One
-    /// that does not fit is refused at <paramref name="at"/>, never truncated and never left to wrap.
+    /// that does not fit is refused at <paramref name="at"/>, never truncated and never left to wrap. An integer past
+    /// the signed 64-bit word lowering carries it in is refused too, until u64 lowers.
     /// </summary>
     public static Int128 Fit(Int128 value, CkType type, Expression at) => type.Accept(new Fitting(value, at));
 
@@ -123,11 +124,16 @@ public class KnownValues(NodeTable<OperatorExpression, ResolvedOperator> operato
     private sealed class Fitting(Int128 value, Expression at) : ICkTypeVisitor<Int128>
     {
         public Int128 VisitInteger(IntegerType integer) =>
-            integer.Holds(value)
-                ? value
-                : throw new DiagnosticException(at.File, at.Span,
+            !integer.Holds(value)
+                ? throw new DiagnosticException(at.File, at.Span,
                     $"the value {value.ToString(CultureInfo.InvariantCulture)} does not fit `{integer}`, which holds {integer.Min} to {integer.Max}; a value known at compile time is refused, never truncated",
-                    "Write a value the target type holds.", code: ErrorCodes.KnownValueDoesNotFit);
+                    "Write a value the target type holds.", code: ErrorCodes.KnownValueDoesNotFit)
+                : !IntegerType.LoweringWord.Holds(value)
+                    ? throw new DiagnosticException(at.File, at.Span,
+                        $"the value {value.ToString(CultureInfo.InvariantCulture)} fits `{integer}`, but this compiler lowers every value into a signed 64-bit word, which holds {IntegerType.LoweringWord.Min} to {IntegerType.LoweringWord.Max}",
+                        "Write a value the word holds. This is a limit of this compiler until u64 lowers, not a rule of the language.",
+                        code: ErrorCodes.PastTheWord)
+                    : value;
 
         public Int128 VisitBool(BoolType truth) => value;
 

@@ -208,7 +208,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     }
 
     public LoweredValue VisitInteger(IntegerExpression literal) =>
-        _builder.Word(new IrOperand.Constant((long)_program.Known.Literals.Of(literal)));
+        _builder.Word(IrOperand.Constant.Of(_program.Known.Literals.Of(literal)));
 
     public LoweredValue VisitString(StringExpression literal) => Temporary(literal);
 
@@ -218,7 +218,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
 
     public LoweredValue VisitComprehension(ComprehensionExpression comprehension) => Temporary(comprehension);
 
-    public LoweredValue VisitBool(BoolExpression literal) => _builder.Word(new IrOperand.Constant((long)BoolType.Truth(literal.Value)));
+    public LoweredValue VisitBool(BoolExpression literal) => _builder.Word(IrOperand.Constant.Of(BoolType.Truth(literal.Value)));
 
     /// <summary>A lambda is no value: its body lowers where the parameter it is bound to is called.</summary>
     public LoweredValue VisitLambda(LambdaExpression lambda) =>
@@ -733,7 +733,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// <see cref="FloorLeaves.NotEqual"/> when `not` negates it.
     /// </summary>
     private IrCompare Matches(IrOperand key, MatchPattern pattern, LoweredValue subject, FloorLeaf leaf) =>
-        new(leaf, key, new IrOperand.Constant((long)Case(pattern, subject)));
+        new(leaf, key, IrOperand.Constant.Of(Case(pattern, subject)));
 
     /// <summary>The key an arm tests for: its variant's tag, or its number.</summary>
     private Int128 Case(MatchPattern pattern, LoweredValue subject) =>
@@ -822,7 +822,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
 
     /// <summary>Over a known <paramref name="count"/>: the loop goes on below it, and the element is the counter.</summary>
     private (Func<IrOperand, IrCompare> GoesOn, Func<IrOperand, LoweredValue> Element) OverRange(Int128 count) =>
-        (counter => new IrCompare(FloorLeaves.SignedLess, counter, new IrOperand.Constant((long)count)), counter => _builder.Word(counter));
+        (counter => new IrCompare(FloorLeaves.SignedLess, counter, IrOperand.Constant.Of(count)), counter => _builder.Word(counter));
 
     /// <summary>Over a list: the loop goes on below the live length, and the element lies at the counter.</summary>
     private (Func<IrOperand, IrCompare> GoesOn, Func<IrOperand, LoweredValue> Element) OverList(Expression iterable, ListType list)
@@ -866,7 +866,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
 
         if (guarded is { } guard)
         {
-            entered = new IrCompare(FloorLeaves.SignedLess, counter, new IrOperand.Constant((long)guard.Most));
+            entered = new IrCompare(FloorLeaves.SignedLess, counter, IrOperand.Constant.Of(guard.Most));
             _builder.Start(guard.Guard);
             _builder.Seal(new IrBranch(entered, start, guard.Exceeded));
         }
@@ -932,7 +932,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         var callee = site.Callee;
         if (decision.Folds is { } value)
         {
-            return _builder.Word(new IrOperand.Constant((long)value));
+            return _builder.Word(IrOperand.Constant.Of(value));
         }
 
         if (decision.Kind == CallKind.Substitute)

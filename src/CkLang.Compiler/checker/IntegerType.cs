@@ -12,6 +12,12 @@ public sealed record IntegerType(string Name, string Leaf, int Bits, Int128 Min,
             ? new(leaf, leaf, bits, -(Int128.One << (bits - 1)), (Int128.One << (bits - 1)) - 1)
             : new(leaf, leaf, bits, Int128.Zero, (Int128.One << bits) - 1);
 
+    /// <summary>
+    /// The signed 64-bit word lowering carries every integer in, as <c>IrOperand.Constant</c>. A known value past it
+    /// is refused until u64 lowers, a limit of this compiler and no rule of the language.
+    /// </summary>
+    public static IntegerType LoweringWord { get; } = Of("word", 64, signed: true);
+
     public bool Signed => Min < 0;
 
     public bool Holds(Int128 value) => value >= Min && value <= Max;

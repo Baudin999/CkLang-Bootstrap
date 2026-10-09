@@ -1,3 +1,5 @@
+using CkLang.Compiler.Checker;
+
 namespace CkLang.Compiler.Ir;
 
 /// <summary>
@@ -22,6 +24,15 @@ public abstract record IrOperand
     /// <summary>A value the checker settled, which a word holds.</summary>
     public sealed record Constant(long Value) : IrOperand
     {
+        /// <summary>
+        /// The constant word of <paramref name="value"/>. The checker refuses a known value past the word, so one here
+        /// is a compiler bug.
+        /// </summary>
+        public static Constant Of(Int128 value) =>
+            IntegerType.LoweringWord.Holds(value)
+                ? new((long)value)
+                : throw new InvalidOperationException($"compiler bug: the checker let through the value {value}, past the signed 64-bit word lowering carries");
+
         public override T Match<T>(Func<IrSlot, T> inSlot, Func<long, T> constant) => constant(Value);
     }
 }

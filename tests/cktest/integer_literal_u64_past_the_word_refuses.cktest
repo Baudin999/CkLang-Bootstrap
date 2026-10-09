@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "integer_literal_u64_past_the_word_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// u64 holds 0xFFFF_FFFF_FFFF_FFFF, but this compiler lowers every value into a signed 64-bit word.
+fn main() -> Int {
+   let a: u64 = 0xFFFF_FFFF_FFFF_FFFF;
+   0
+}
+
+# trap
+E0777: 5, 17
+
+# expected:
+check the value 18446744073709551615 fits `u64`, but this compiler lowers every value into a signed 64-bit word

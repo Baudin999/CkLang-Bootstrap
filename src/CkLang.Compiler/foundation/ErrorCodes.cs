@@ -90,6 +90,9 @@ public static class ErrorCodes
     /// <summary>tests/cktest_parked/known_value_must_fit.cktest: a value the compiler knows that its target type does not hold.</summary>
     public const string KnownValueDoesNotFit = "E0764";
 
+    /// <summary>tests/cktest/integer_literal_u64_past_the_word_refuses.cktest: a known value its type holds but the signed 64-bit word lowering carries it in does not, a limit of this compiler until u64 lowers.</summary>
+    public const string PastTheWord = "E0777";
+
     /// <summary>tests/cktest/known_division_by_zero_refuses.cktest: a leaf that raises on operands the compiler knows.</summary>
     public const string KnownRaise = "E0771";
 

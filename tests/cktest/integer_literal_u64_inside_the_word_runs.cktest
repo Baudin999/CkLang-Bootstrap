@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "integer_literal_u64_inside_the_word_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The widest value the word holds runs at u64.
+fn main() -> Int {
+   let a: u64 = 0x7FFF_FFFF_FFFF_FFFF;
+   if a == (9223372036854775807)::<u64> { 7 } else { 0 }
+}
+
+# expected:
+check clean
+runs: 7

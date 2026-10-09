@@ -73,7 +73,7 @@ public sealed class IrBuilder(IntegerType word, string symbol)
 
     /// <summary>The run-time check that a word holds a value of an integer type, bounded by what a word holds.</summary>
     public void Narrow(IrOperand word, IntegerType type) =>
-        Emit(new IrNarrow(word, new((long)Int128.Max(type.Min, WordType.Min)), new((long)Int128.Min(type.Max, WordType.Max))));
+        Emit(new IrNarrow(word, IrOperand.Constant.Of(Int128.Max(type.Min, WordType.Min)), IrOperand.Constant.Of(Int128.Min(type.Max, WordType.Max))));
 
     public void Seal(IrTerminator terminator) => _blocks.Add(new IrBlock(_open.Label, _open.Instructions, terminator));
 
