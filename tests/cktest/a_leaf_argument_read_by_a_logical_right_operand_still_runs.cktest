@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_leaf_argument_read_by_a_logical_right_operand_still_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn hide(v: Int) -> Int {
+   let mut n: Int = 0;
+   while<1> n < 1 {
+      n with mut n + 1;
+   }
+   v * n
+}
+
+fn boom(z: Int) -> Bool = 10 / z == 1
+
+fn both(a: Bool, b: Bool) -> Bool = a && b
+
+// An argument runs before its call. `both` reads `b` only when `a` holds, so `boom(z)` lowers into a slot and still
+// runs, and raises, though `f` is false.
+fn main() -> Int {
+   let z: Int = hide(0);
+   let f: Bool = hide(1) == 0;
+   if both(f, boom(z)) { 1 } else { 0 }
+}
+
+# expected:
+check clean
+flow main 20:7 both  substituted: leaf, b in a slot
+runs: 101
