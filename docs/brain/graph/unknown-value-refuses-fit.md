@@ -10,3 +10,4 @@ If even one operand is received through a mailbox instead of a const, we refuse 
 
 ## Edges
 - part-of -> types-hard-values-soft
+- part-of -> append-must-fit

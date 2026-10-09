@@ -40,8 +40,8 @@ item folds to one line with its outcome.
 
 Compiler and language:
 
-16. append-is-not-concat: a `mut … with` append keeps the list's bound and raises when full, Concat adds the bounds;
-    conflicts with types-hard-values-soft?
+16. ~~append-is-not-concat~~ resolved: an append not proven to fit is a compile error, never a run-time raise
+    (append-must-fit, cklang-domains). Open: does that hold for every raise the cktests pin today?
 17. ckc-append-to-slot-refused: is `mut rows[0] with rows[0] ++ [v]` legal? Refused today.
 18. dead-branch-effects-cycles: calls in a known-dead branch no longer count toward effect rows and cycle refusal.
     Right?

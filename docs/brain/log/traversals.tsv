@@ -426,7 +426,7 @@ project:instrument-until-we-know	serves	blazingly-fast-runtime	1	2026-10-09
 project:integer-leaves-lower	built	commit:64346a14	1	2026-10-06
 project:integer-leaves-lower	closes	leaf-ir-naming-gap	1.977159968434246	2026-10-09
 project:integrity-check	part-of	formal-proofs	1.9847147529344311	2026-10-09
-project:integrity-check	refines	types-hard-values-soft	1	2026-10-06
+project:integrity-check	refines	types-hard-values-soft	1.977159968434246	2026-10-09
 project:integrity-check-proven-first	refines	integrity-check	1	2026-10-07
 project:is-narrows-fixed-names	refines	if-is-narrows	1	2026-10-09
 project:is-reads-case-like-an-arm	refines	subject-decides-the-arm	1	2026-10-09
@@ -826,7 +826,7 @@ project:typed-whole-binding	built	commit:a107b6bf	1	2026-10-07
 project:typed-whole-binding	closes	bare-typo-catch-all	1.9847147529344311	2026-10-09
 project:typed-whole-binding	refines	binding-pattern	1.9847147529344311	2026-10-09
 project:types-and-defect	blocks	stdlib-single-reader-choice	1	2026-10-06
-project:types-hard-values-soft	refines	position-is-live-length	1	2026-10-06
+project:types-hard-values-soft	refines	position-is-live-length	1.977159968434246	2026-10-09
 project:underscore-unused	built	commit:3d2da475	1	2026-10-07
 project:underscore-unused	part-of	binding-pattern	1	2026-10-07
 project:unfiltered-is-known-true	built	commit:dd1cb24b	1	2026-10-07
@@ -839,7 +839,7 @@ project:union-braces	supersedes	union-syntax	1	2026-10-07
 project:union-syntax	part-of	unions-over-records	1	2026-10-07
 project:unions-over-records	built	commit:0ea89fcc	1	2026-10-07
 project:unions-over-records	refines	data-is-union-of-records	1	2026-10-07
-project:unknown-value-refuses-fit	part-of	types-hard-values-soft	1	2026-10-06
+project:unknown-value-refuses-fit	part-of	types-hard-values-soft	1.977159968434246	2026-10-09
 project:unproven-claim-refused	closes	append-is-not-concat	1	2026-10-07
 project:unproven-claim-refused	part-of	formal-proofs	1	2026-10-07
 project:unproven-claim-refused	refines	integrity-check	1	2026-10-07
