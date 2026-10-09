@@ -1,0 +1,44 @@
+# page: /project.ck
+mod Project
+
+const name: String = "logical_operators_answer_their_truth_tables_as_values";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn truth(v: Int) -> Bool {
+   let mut n: Int = 0;
+   while<1> n < 1 {
+      n with mut n + 1;
+   }
+   v * n == 1
+}
+
+// `&&` and `||` as values, over Bools the folder does not know. A wrong answer adds or drops its bit.
+fn main() -> Int {
+   let t: Bool = truth(1);
+   let f: Bool = truth(0);
+   let tt: Bool = t && t;
+   let tf: Bool = t && f;
+   let ft: Bool = f && t;
+   let ff: Bool = f && f;
+   let ott: Bool = t || t;
+   let otf: Bool = t || f;
+   let oft: Bool = f || t;
+   let off: Bool = f || f;
+   let mut n: Int = 0;
+   if tt { n with mut n + 1; }
+   if tf { n with mut n + 2; }
+   if ft { n with mut n + 4; }
+   if ff { n with mut n + 8; }
+   if ott { n with mut n + 16; }
+   if otf { n with mut n + 32; }
+   if oft { n with mut n + 64; }
+   if off { n with mut n + 128; }
+   n
+}
+
+# expected:
+check clean
+runs: 113

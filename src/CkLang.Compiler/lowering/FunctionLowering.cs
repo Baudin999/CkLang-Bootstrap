@@ -311,7 +311,10 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     public LoweredValue VisitIndex(IndexExpression index) =>
         Element(index, (at, length) => new IrCheckRead(at, length.Place, length.Kind));
 
-    public LoweredValue VisitOperator(OperatorExpression application) => _builder.Word(Operate(application, null));
+    /// <summary>An operator whose body is written out lowers as the `if` it stands for, so a branch it skips never runs.</summary>
+    public LoweredValue VisitOperator(OperatorExpression application) =>
+        _program.Bodies.Has(application) ? Answered(application, each => Branch(_program.Bodies.Of(application), each))
+        : _builder.Word(Operate(application, null));
 
     /// <summary>
     /// The leaf's arguments lower in order, the operands as they stand in the source, then the leaf the checker resolved
@@ -333,8 +336,8 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// </summary>
     private IrCompare BranchTest(Expression condition)
     {
-        if (condition is OperatorExpression application && _program.Operators.Of(application) is { } resolved
-            && FloorLeaves.Compares(resolved.Leaf))
+        if (condition is OperatorExpression application && _program.Operators.Has(application)
+            && _program.Operators.Of(application) is var resolved && FloorLeaves.Compares(resolved.Leaf))
         {
             return LeafLowering.Compare(_builder, application, resolved, Arguments(resolved));
         }
@@ -362,7 +365,9 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// <paramref name="expression"/> lowered, an operator's leaf into <paramref name="into"/> when it may write there.
     /// </summary>
     private LoweredValue LowerWritingLeafInto(Expression expression, IrSlot? into) =>
-        expression is OperatorExpression application ? _builder.Word(Operate(application, into)) : Lower(expression);
+        expression is OperatorExpression application && _program.Operators.Has(application)
+            ? _builder.Word(Operate(application, into))
+            : Lower(expression);
 
     /// <summary>
     /// <paramref name="expression"/> lowered and converted to <paramref name="type"/>, an operator's leaf into

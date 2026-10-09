@@ -1,0 +1,16 @@
+# page: /project.ck
+mod Project
+
+const name: String = "logical_operator_chain_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `&&` shares its precedence with itself, and operators do not associate: the chain is grouped with parentheses.
+fn all(a: Bool, b: Bool, c: Bool) -> Bool = a && b && c
+
+fn main() -> Int = if all(true, true, true) { 1 } else { 0 }
+
+# trap
+E0146: 4, 52

@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "logical_operators_answer_their_truth_tables_as_conditions";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn truth(v: Int) -> Bool {
+   let mut n: Int = 0;
+   while<1> n < 1 {
+      n with mut n + 1;
+   }
+   v * n == 1
+}
+
+// `&&` and `||` as the condition of an `if` and of a `while`, over Bools the folder does not know.
+fn main() -> Int {
+   let t: Bool = truth(1);
+   let f: Bool = truth(0);
+   let mut n: Int = 0;
+   if t && t { n with mut n + 1; }
+   if t && f { n with mut n + 2; }
+   if f && t { n with mut n + 4; }
+   if f && f { n with mut n + 8; }
+   if t || t { n with mut n + 16; }
+   if t || f { n with mut n + 32; }
+   if f || t { n with mut n + 64; }
+   if f || f { n with mut n + 128; }
+   let mut i: Int = 0;
+   while<3> t && i < 2 {
+      i with mut i + 1;
+   }
+   if i == 2 { n with mut n + 100; }
+   n - 100
+}
+
+# expected:
+check clean
+runs: 113

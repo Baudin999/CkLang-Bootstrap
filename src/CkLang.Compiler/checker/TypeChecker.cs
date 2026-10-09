@@ -105,9 +105,10 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var truth = resolver.Required(BoolType.BoolName, types);
         var locals = new List<CheckedLocal>();
         var reached = new NodeTable<OperatorExpression, ResolvedOperator>();
+        var bodies = new NodeTable<OperatorExpression, Choice>();
         var names = new NodeTable<NameExpression, Node>();
-        var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new(), new(), new(), new(), roster, new CallGraph(names),
-            new KnownValues(reached, new(), names), new(), new(), new(), new(), integer, truth);
+        var program = new CheckedProgram(records, locals, new(), new(), new(), reached, bodies, names, new(), new(), new(), new(), roster,
+            new CallGraph(names), new KnownValues(reached, bodies, new(), names), new(), new(), new(), new(), integer, truth);
         FunctionDeclarations.Signatures(files.SelectMany(file => file.Kinds.Fns)
             .Concat(files.SelectMany(file => file.Kinds.Effects).SelectMany(effect => effect.Operations))
             .Concat(files.SelectMany(file => file.Kinds.Impls).SelectMany(impl => impl.Methods)), program, resolver, roster);
@@ -342,8 +343,9 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     public CkType VisitBool(BoolExpression literal) => _program.Types.Note(literal, _program.Bool);
 
     /// <summary>
-    /// The operands are typed first, then the operator resolves through its trait to a Floor leaf. A sum the compiler
-    /// knows must fit the type it answers. A type test is never an operand: `not` after `is` negates it.
+    /// An operator whose body is written out is checked as the `if` its body is; any other has its operands typed first,
+    /// then resolves through its trait to a Floor leaf. A sum the compiler knows must fit the type it answers. A type
+    /// test is never an operand: `not` after `is` negates it.
     /// </summary>
     public CkType VisitOperator(OperatorExpression application)
     {
@@ -358,7 +360,29 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
                     "Negate a type test with the type operator `not`, as in `s is not P`.");
         }
 
-        return Applied(application, Operands(application));
+        return _operatorResolver.Body(application, _program.Bool) is { } body
+            ? WrittenOut(application, _program.Bodies.Note(application, body))
+            : Applied(application, Operands(application));
+    }
+
+    /// <summary>
+    /// `a &amp;&amp; b` or `a || b` as the `if` Operators.ck writes for it: every operand is exactly a Bool, and the
+    /// operand a branch reads is checked in that branch, so a branch a known condition rules out makes no call site.
+    /// </summary>
+    private CkType WrittenOut(OperatorExpression application, Choice choice)
+    {
+        Expect(choice.Condition, _program.Bool);
+        var dead = Dead(choice);
+        foreach (var branch in (Block[])[choice.Then, choice.Otherwise!])
+        {
+            Valued(branch, branch != dead, tail =>
+            {
+                Expect(tail, _program.Bool);
+                return _program.Bool;
+            }, choice: choice);
+        }
+
+        return _program.Types.Note(application, _program.Bool);
     }
 
     /// <summary>

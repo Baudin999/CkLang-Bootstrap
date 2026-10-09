@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "logical_and_runs_its_right_operand_when_the_left_holds";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn hide(v: Int) -> Int {
+   let mut n: Int = 0;
+   while<1> n < 1 {
+      n with mut n + 1;
+   }
+   v * n
+}
+
+fn boom(z: Int) -> Bool = 10 / z == 1
+
+// A true left of `&&` leaves the answer to the right, so `boom(z)` runs and raises on its zero divisor.
+fn main() -> Int {
+   let z: Int = hide(0);
+   let t: Bool = hide(1) == 1;
+   if t && boom(z) { 1 } else { 0 }
+}
+
+# expected:
+check clean
+runs: 101

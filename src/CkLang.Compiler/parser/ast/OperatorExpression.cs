@@ -5,7 +5,8 @@ namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
 /// An application of an operator Operators.ck declares: its glyph, its fixity and its operands in source order. Every
-/// pass reads an infix and a prefix application alike, through the one trait the declaration names.
+/// pass reads an infix and a prefix application alike, through the one trait the declaration names, or as the `if` its
+/// body is written out as.
 /// </summary>
 public abstract class OperatorExpression(SourceText file, Token op) : Expression(file)
 {

@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "logical_operators_skip_their_right_operand";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn hide(v: Int) -> Int {
+   let mut n: Int = 0;
+   while<1> n < 1 {
+      n with mut n + 1;
+   }
+   v * n
+}
+
+fn boom(z: Int) -> Bool = 10 / z == 1
+
+// `boom(z)` divides by a zero the folder does not know, so it raises whenever it runs. A false left of `&&` and a
+// true left of `||` decide the answer, and the right never runs, as a value and as a condition.
+fn main() -> Int {
+   let z: Int = hide(0);
+   let t: Bool = hide(1) == 1;
+   let f: Bool = hide(1) == 0;
+   let a: Bool = f && boom(z);
+   let o: Bool = t || boom(z);
+   let mut n: Int = 0;
+   if !a { n with mut n + 1; }
+   if o { n with mut n + 2; }
+   if f && boom(z) { n with mut n + 8; }
+   if t || boom(z) { n with mut n + 4; }
+   n
+}
+
+# expected:
+check clean
+runs: 7

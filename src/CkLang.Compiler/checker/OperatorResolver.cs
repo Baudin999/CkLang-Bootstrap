@@ -8,7 +8,8 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// Resolves an operator application the way Operators.ck spells it: `a + b` is `trait.add(a, b)` and `!a` is
 /// `trait.not(a)`, the trait's impl is the one whose method takes the operand types, and that impl's body names one
-/// Floor leaf.
+/// Floor leaf. An operator without a trait has its body written out, and an application of it is that body with the
+/// operands in place of the parameters: `a &amp;&amp; b` is `if a { b } else { false }`.
 /// </summary>
 public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators, TypeResolver resolver)
 {
@@ -19,6 +20,41 @@ public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators
     private const string LeafOnlyHelp =
         "This compiler resolves an impl whose body is one Floor leaf over its parameters in order, with `true` or `false` among them, as in `= Floor::iadd<i64>(a, b)` or `= Floor::ieq<Bool>(a, false)`.";
 
+    private const string WrittenHelp =
+        "This compiler lowers a written body that is an `if` over Bool parameters and answers a Bool, whose condition and branches each are a parameter, read once, or `true` or `false`, as in `if a { b } else { false }`.";
+
+    /// <summary>
+    /// The `if` an application of an operator whose body is written out stands for: the body's condition and branches,
+    /// each operand read where the body reads its parameter. The body reads each parameter once, so an operand runs only
+    /// when the branch that reads it runs, and `false &amp;&amp; f()` never calls `f`. Its parameters and its result are each
+    /// <paramref name="truth"/>, the Bool. Null for an operator with a trait.
+    /// </summary>
+    public Choice? Body(OperatorExpression application, CkType truth)
+    {
+        var declaration = operators.Declaration(application);
+        if (declaration.Trait is not null)
+        {
+            return null;
+        }
+
+        if (WrittenIf(declaration) is not { } body
+            || !declaration.Parameters.Parameters.Select(parameter => parameter.Type).Append(declaration.Returns)
+                .All(type => type is not null && resolver.Resolve(type) == truth))
+        {
+            throw new DiagnosticException(application.File, application.Operator.Span,
+                $"`{application.Operator.Text}` has its body written out in Operators.ck, and this compiler does not lower that body",
+                WrittenHelp);
+        }
+
+        var parameters = Names(declaration);
+        return new Choice(Read(body.Condition, application, parameters), Block.Braceless(Read(body.Then.Tail!, application, parameters)),
+            Block.Braceless(Read(body.Otherwise!.Tail!, application, parameters)));
+    }
+
+    /// <summary><paramref name="part"/> of a written body, with the operand in place of a parameter it reads.</summary>
+    private static Expression Read(Expression part, OperatorExpression application, List<string> parameters) =>
+        part is NameExpression name ? application.Operands[parameters.IndexOf(name.Name.Text)] : part;
+
     public ResolvedOperator Resolve(OperatorExpression application, IReadOnlyList<CkType> operands)
     {
         var glyph = application.Operator.Text;
@@ -26,8 +62,8 @@ public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators
         if (declaration.Trait is not { } trait || declaration.Method is null)
         {
             throw new DiagnosticException(application.File, application.Operator.Span,
-                $"`{glyph}` has no trait in Operators.ck; its body is written out, and this compiler does not lower that body yet",
-                "Write the condition with an operator that goes through a trait.");
+                $"`{glyph}` names a trait in Operators.ck, and its body does not call that trait's method",
+                "Write the body as the trait's method over the parameters, as in `= trait.add(a, b)`.");
         }
 
         var (impl, implMethod) = Impl(application, operands)
@@ -105,4 +141,25 @@ public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators
         var next = 0;
         return (leaf, leafType, [.. call.Arguments.Select(argument => BoolExpression.Literal(argument.Value) ?? operands[next++])]);
     }
+
+    /// <summary>
+    /// The `if` <paramref name="declaration"/>'s body is, when its condition and its two branches each are a parameter
+    /// or `true` or `false`, and it reads each parameter once; else null.
+    /// </summary>
+    private static Choice? WrittenIf(OperatorDecl declaration)
+    {
+        if (declaration.Choice is not { Then: { Statements.Count: 0, Tail: { } then }, Otherwise: { Statements.Count: 0, Tail: { } otherwise } } body)
+        {
+            return null;
+        }
+
+        Expression[] parts = [body.Condition, then, otherwise];
+        var read = parts.OfType<NameExpression>().Select(name => name.Name.Text);
+        return parts.All(part => part is BoolExpression or NameExpression) && read.Order().SequenceEqual(Names(declaration).Order())
+            ? body
+            : null;
+    }
+
+    private static List<string> Names(OperatorDecl declaration) =>
+        [.. declaration.Parameters.Parameters.Select(parameter => parameter.Name.Text)];
 }

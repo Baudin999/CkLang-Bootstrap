@@ -13,8 +13,8 @@ namespace CkLang.Compiler.Checker;
 /// literal's value here once, when it reads the literal. A fold that knows more, such as the parameters of a call flow
 /// substitutes, extends this one and reads the same literals.
 /// </summary>
-public class KnownValues(NodeTable<OperatorExpression, ResolvedOperator> operators, NodeTable<IntegerExpression, Int128> literals,
-    NodeTable<NameExpression, Node> names) : IExpressionVisitor<Int128?>
+public class KnownValues(NodeTable<OperatorExpression, ResolvedOperator> operators, NodeTable<OperatorExpression, Choice> bodies,
+    NodeTable<IntegerExpression, Int128> literals, NodeTable<NameExpression, Node> names) : IExpressionVisitor<Int128?>
 {
     private const string OperandSeparator = " and ";
 
@@ -40,12 +40,18 @@ public class KnownValues(NodeTable<OperatorExpression, ResolvedOperator> operato
     public virtual Int128? VisitOperator(OperatorExpression application) => Fold(application, application);
 
     /// <summary>
-    /// The value of <paramref name="application"/> when its leaf's arguments are known. A leaf whose fold answers
+    /// The value of <paramref name="application"/> when its leaf's arguments are known, or, for an operator whose body
+    /// is written out, when the `if` it stands for <see cref="Chooses"/> a known value. A leaf whose fold answers
     /// nothing raises on them, on a zero divisor or a shift amount outside the width, so the raise is refused at
     /// <paramref name="at"/>.
     /// </summary>
     protected Int128? Fold(OperatorExpression application, Expression at)
     {
+        if (bodies.Has(application))
+        {
+            return Chooses(bodies.Of(application));
+        }
+
         if (operators.Of(application) is not { Leaf: { Fold: { } fold } leaf, Integer: { } type, Arguments: var arguments }
             || arguments.Count != leaf.Arity)
         {
@@ -78,9 +84,11 @@ public class KnownValues(NodeTable<OperatorExpression, ResolvedOperator> operato
 
     public virtual Int128? VisitCall(CallExpression call) => null;
 
+    public Int128? VisitIf(IfExpression conditional) => Chooses(conditional.Choice);
+
     /// <summary>A known condition takes one branch, whose value is known when that branch is one known expression.</summary>
-    public Int128? VisitIf(IfExpression conditional) =>
-        Picks(conditional.Choice, out var taken) && taken is { Statements.Count: 0, Tail: { } value }
+    private Int128? Chooses(Choice choice) =>
+        Picks(choice, out var taken) && taken is { Statements.Count: 0, Tail: { } value }
             ? value.Accept(this)
             : null;
 

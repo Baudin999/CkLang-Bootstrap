@@ -51,6 +51,9 @@ public sealed class OperatorDecl(
             ? method.Name
             : null;
 
+    /// <summary>The condition and branches of a body written out as an `if`, as `if a { b } else { false }`, or null.</summary>
+    public Choice? Choice => Body is { Statements.Count: 0, Tail: IfExpression conditional } ? conditional.Choice : null;
+
     public override void Accept(IItemVisitor visitor) => visitor.VisitOperator(this);
 
     public override IEnumerable<object?> Parts() =>

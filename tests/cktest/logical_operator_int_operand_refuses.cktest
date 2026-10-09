@@ -1,0 +1,16 @@
+# page: /project.ck
+mod Project
+
+const name: String = "logical_operator_int_operand_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The operands of `||` are exactly Bools: an Int is no truth value.
+fn either(a: Bool, n: Int) -> Bool = a || n
+
+fn main() -> Int = if either(false, 1) { 1 } else { 0 }
+
+# trap
+E0702: 4, 43
