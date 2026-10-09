@@ -576,13 +576,13 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     private void Expect(Expression expression, CkType expected, bool pins = false)
     {
         var narrowed = Narrowed(expected);
-        RequireExpected(expression, Fitted(expression, narrowed) ?? expression.Accept(this), narrowed, pins);
+        RequireExpected(expression, Fitted(expression, narrowed, pins) ?? expression.Accept(this), narrowed, pins);
     }
 
     /// <summary>A value of <paramref name="actual"/> meets <paramref name="expected"/>, narrowed by the type arms open now.</summary>
     private static void RequireExpected(Expression expression, CkType actual, CkType expected, bool pins = false)
     {
-        if (pins ? actual == expected : Meets(actual, expected))
+        if (Meets(actual, expected, pins))
         {
             return;
         }
@@ -606,9 +606,12 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         return Places.Postfix(expression) || ExpectedLiterals.Unwrap(expression) != expression ? text : $"({text})";
     }
 
-    /// <summary>Whether a value of <paramref name="actual"/> meets <paramref name="expected"/>: it is it, or widens into it.</summary>
-    private static bool Meets(CkType actual, CkType expected) =>
-        actual == expected || actual is IntegerType from && expected is IntegerType into && from.WidensInto(into);
+    /// <summary>
+    /// Whether a value of <paramref name="actual"/> meets <paramref name="expected"/>: it is it, or widens into it unless
+    /// it <paramref name="pins"/> a type parameter.
+    /// </summary>
+    private static bool Meets(CkType actual, CkType expected, bool pins) =>
+        actual == expected || !pins && actual is IntegerType from && expected is IntegerType into && from.WidensInto(into);
 
     /// <summary>
     /// A value meets a written `::<T>`, which converts within a class: an integer narrows there. An expected literal
@@ -646,9 +649,9 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// <summary>
     /// The type an expected literal takes from <paramref name="expected"/>, or the type an `if` or a `match` answers
     /// once its branches or arms took it; the parentheses around any of them take it too. Null for any other value,
-    /// which its own type types.
+    /// which its own type types. A branch that <paramref name="pins"/> a type parameter answers it only when it is it.
     /// </summary>
-    private CkType? Fitted(Expression expression, CkType expected)
+    private CkType? Fitted(Expression expression, CkType expected, bool pins = false)
     {
         var literal = ExpectedLiterals.Unwrap(expression);
         if (expected is FnType fn && literal is IfExpression or MatchExpression)
@@ -658,8 +661,8 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
                 "Pass one lambda that chooses inside, as in `n => if c { isEven(n) } else { isOdd(n) }`.");
         }
 
-        var fitted = literal is IfExpression conditional ? Conditional(conditional, branch => Branch(branch, expected))
-            : literal is MatchExpression match ? Matched(match, branch => Branch(branch, expected))
+        var fitted = literal is IfExpression conditional ? Conditional(conditional, branch => Branch(branch, expected, pins))
+            : literal is MatchExpression match ? Matched(match, branch => Branch(branch, expected, pins))
             : Fits(literal, expected) ? expected : null;
         if (fitted is null)
         {
@@ -677,12 +680,13 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// <summary>
     /// The type of a branch or an arm of an `if` or a `match` that <see cref="Fitted"/> fits. In a type arm a value of
     /// the member <paramref name="expected"/> narrows to answers <paramref name="expected"/>: the arm `| i32 =&gt;` of a
-    /// match on a `T` answers its i32 as T. An integer that widens into <paramref name="expected"/> answers it too.
+    /// match on a `T` answers its i32 as T. An integer that widens into <paramref name="expected"/> answers it too,
+    /// unless the branch <paramref name="pins"/> a type parameter.
     /// </summary>
-    private CkType Branch(Expression branch, CkType expected)
+    private CkType Branch(Expression branch, CkType expected, bool pins)
     {
-        var type = Fitted(branch, expected) ?? branch.Accept(this);
-        return Meets(type, Narrowed(expected)) ? expected : type;
+        var type = Fitted(branch, expected, pins) ?? branch.Accept(this);
+        return Meets(type, Narrowed(expected), pins) ? expected : type;
     }
 
     /// <summary>

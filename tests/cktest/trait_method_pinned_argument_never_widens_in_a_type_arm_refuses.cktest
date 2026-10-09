@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_method_pinned_argument_never_widens_in_a_type_arm_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Same<T> {
+   fn same(a: T, b: T) -> Bool
+}
+
+impl Same<i16> { fn same(a: i16, b: i16) -> Bool = a == b }
+
+impl Same<u8> { fn same(a: u8, b: u8) -> Bool = a == b }
+
+fn f<T>(t: T, a: u8, c: Bool)
+  where T is i16 or u8
+  -> Bool {
+  match t {
+  | i16 => t.same(if c { a } else { a })
+  | _ => false
+  }
+}
+
+fn main() -> Int = if f(1::<i16>, 1, true) { 1 } else { 0 }
+
+# expected:
+// In the arm `| i16 =>` the receiver is an i16, which pins the trait's T, and
+// the branch's u8 is refused, never widened into the member the arm narrows to.
+check Main.ck:15:19: error[E0702]: this is u8, but i16 is expected here

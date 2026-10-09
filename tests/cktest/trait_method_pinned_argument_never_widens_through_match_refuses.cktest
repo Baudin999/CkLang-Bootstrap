@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_method_pinned_argument_never_widens_through_match_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Same<T> {
+   fn same(a: T, b: T) -> Bool
+}
+
+impl Same<i16> { fn same(a: i16, b: i16) -> Bool = a == b }
+
+impl Same<u8> { fn same(a: u8, b: u8) -> Bool = a == b }
+
+fn main() -> Int {
+   let n: i16 = 1;
+   let a: u8 = 1;
+   if n.same(match n { | 1 => a | _ => a }) { 1 } else { 0 }
+}
+
+# expected:
+// The receiver pins the trait's T to i16, and each arm of the `match` is that
+// type exactly: a u8 arm is refused, never widened, as a bare u8 is.
+check Main.ck:14:14: error[E0702]: this is u8, but i16 is expected here

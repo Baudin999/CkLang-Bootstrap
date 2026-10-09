@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_method_by_path_pinned_argument_never_widens_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Same<T> {
+   fn same(a: T, b: T) -> Bool
+}
+
+impl Same<i16> { fn same(a: i16, b: i16) -> Bool = a == b }
+
+impl Same<u8> { fn same(a: u8, b: u8) -> Bool = a == b }
+
+fn main() -> Int {
+   let n: i16 = 1;
+   let a: u8 = 1;
+   if Same::same(n, a) { 1 } else { 0 }
+}
+
+# expected:
+// `Same::same(n, a)` finds the impl from its first argument as `n.same(a)`
+// does, and pins the trait's T to i16 the same way.
+check Main.ck:14:21: error[E0702]: this is u8, but i16 is expected here
