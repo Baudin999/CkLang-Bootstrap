@@ -22,8 +22,13 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
         return new CheckedProject(project, program, CallFlow.Plan(program), Layouts.Of(program));
     }
 
-    /// <summary>The entry lowered, and every specialization the wrapped calls it reaches enter, once per load.</summary>
-    public Specializations Lowered { get; } = ProgramLowering.Specialize(Project.Files, Project.Entry, Program, Flow, Layouts);
+    private readonly Lazy<Specializations> _lowered = new(() => ProgramLowering.Specialize(Project.Files, Project.Entry, Program, Flow, Layouts));
+
+    /// <summary>
+    /// The entry lowered, and every specialization the wrapped calls it reaches enter, once per load and only when a
+    /// verb past `check` first asks. A lowering refusal is kept, so every later verb sees the same one.
+    /// </summary>
+    public Specializations Lowered => _lowered.Value;
 
     /// <summary>The program as IR, its functions' regions placed in the image.</summary>
     public IrProgram Lower() => ProgramLowering.Lower(Lowered, Project.EntryModule, Project.EntryFunction);
@@ -37,8 +42,12 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
     /// <summary>
     /// The lines `ckc flow` prints: one per call site, how it lowers and why. Flow decides that a call wraps; a wrapped
     /// call names the specializations lowering made it enter, which only exist once its binding's places do. After the
-    /// calls, one line per arm's `where` per specialisation says whether its test holds there.
+    /// calls, one line per arm's `where` per specialisation says whether its test holds there. It lowers even a
+    /// program without a call, so `flow` refuses what lowering refuses.
     /// </summary>
-    public IReadOnlyList<string> Calls() =>
-        [.. Program.Calls.Sites.Select(site => Flow[site].Line(Lowered.Entered(site))), .. TestFlow.Lines(Program)];
+    public IReadOnlyList<string> Calls()
+    {
+        var lowered = Lowered;
+        return [.. Program.Calls.Sites.Select(site => Flow[site].Line(lowered.Entered(site))), .. TestFlow.Lines(Program)];
+    }
 }

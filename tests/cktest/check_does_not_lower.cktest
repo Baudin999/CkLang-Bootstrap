@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "check_does_not_lower";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `ckc check` lexes, parses and type-checks; it does not lower. A u64 sum type-checks, and only lowering, which `run`
+// and `flow` reach, refuses it: a u64 leaf does not lower to native code yet.
+fn main() -> Int {
+   let mut a: u64 = (1)::<u64>;
+   let b: u64 = a + a;
+   0
+}
+
+# expected:
+check clean
+flow does not lower to native code yet
+typecheck: does not lower to native code yet
