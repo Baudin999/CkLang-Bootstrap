@@ -34,7 +34,7 @@ item folds to one line with its outcome.
 
 15. Whys written in: effect-before-arrow, variant-binding-pattern, unused-mut-refused, mailbox-memcopy, died-envelope,
     receiver-exact-by-design, one-completeness-for-variants-and-members, convert-between-domains, cli-frozen;
-    for-index-is-int forgotten. conclusive-tests rests on proof-leaves-gaps. Open: ckc-run-report, delete-unneeded.
+    for-index-is-int forgotten. conclusive-tests rests on proof-leaves-gaps. ckc-run-report and delete-unneeded concrete with their whys. Group C done.
 
 ## D. Open questions, taken out of the graph
 
