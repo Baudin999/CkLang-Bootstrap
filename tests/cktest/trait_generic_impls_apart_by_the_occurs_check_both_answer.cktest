@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_generic_impls_apart_by_the_occurs_check_both_answer";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Pair<T, U> {
+  | Both<T, U> { a: T, b: U }
+  | Neither
+}
+
+trait Describe<T> { fn describe(x: T) -> Int }
+
+impl<T> Describe<Pair<T, Option<T>>> { fn describe(p: Pair<T, Option<T>>) -> Int = 1 }
+impl<U> Describe<Pair<Option<U>, U>> { fn describe(p: Pair<Option<U>, U>) -> Int = 2 }
+
+fn main() -> Int {
+  let p: Pair<i64, Option<i64>> = Neither;
+  let q: Pair<Option<i64>, i64> = Neither;
+  p.describe() * 10 + q.describe()
+}
+
+# expected:
+// A key at both would need `T` to be `Option<U>` and `U` to be `Option<T>`,
+// a type that holds itself, so no key is at both and each impl answers its
+// own instances. 1 * 10 + 2.
+check clean
+runs: 12

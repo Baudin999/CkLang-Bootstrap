@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_generic_impls_overlapping_through_a_repeated_type_parameter_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Pair<T, U> {
+  | Both<T, U> { a: T, b: U }
+  | Neither
+}
+
+trait Describe<T> { fn describe(x: T) -> Int }
+
+impl<T> Describe<Pair<T, T>> { fn describe(p: Pair<T, T>) -> Int = 1 }
+impl<U> Describe<Pair<U, i64>> { fn describe(p: Pair<U, i64>) -> Int = 2 }
+
+fn main() -> Int = 0
+
+# expected:
+// `T` is one type across `Pair<T, T>`, so it meets `Pair<U, i64>` only where
+// `U` is `i64` too: both are at `Pair<i64, i64>`, and the second is refused.
+check Main.ck:11:9: error[E0709]: `Describe<Pair<U, i64>>` overlaps `Describe<Pair<T, T>>` at `Describe<Pair<i64, i64>>`; one impl answers each trait at each type
