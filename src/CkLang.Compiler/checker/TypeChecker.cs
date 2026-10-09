@@ -107,7 +107,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var reached = new NodeTable<OperatorExpression, ResolvedOperator>();
         var names = new NodeTable<NameExpression, Node>();
         var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new(), new(), new(), new(), roster,
-            new CallGraph(names), new KnownValues(reached, new(), names), new(), new(), new(), new(), integer, truth);
+            new CallGraph(names), new KnownValues(reached, new(), names), new(), new(), new(), new(), new(), integer, truth);
         FunctionDeclarations.Signatures(files.SelectMany(file => file.Kinds.Fns)
             .Concat(files.SelectMany(file => file.Kinds.Effects).SelectMany(effect => effect.Operations))
             .Concat(files.SelectMany(file => file.Kinds.Impls).SelectMany(impl => impl.Methods)), program, resolver, roster);
@@ -539,13 +539,55 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// <summary>The type arguments a variant's path leaves out, each the type of the value that gives it, typed by itself.</summary>
     private List<CkType> Inferred(Expression literal) => [.. _records.Inferring(literal).Select(value => value.Accept(this))];
 
+    /// <summary>
+    /// A field of a record, or of the one variant a data value can still be where it is read, as `s.r` in
+    /// `if s is Circle { s.r }`.
+    /// </summary>
     public CkType VisitField(FieldExpression field)
     {
         var type = field.Target.Accept(this);
-        var found = _program.Records.RecordOf(type)?.Field(field.Name.Text);
+        var record = _program.Records.RecordOf(type) ?? Through(field, type);
+        var found = record?.Field(field.Name.Text);
         return found is not null ? _program.Types.Note(field, found.Type)
             : throw TypeParameter.Lacks(field.Target, type, $"no field `{field.Name.Text}`") ?? new DiagnosticException(field.File,
-                field.Name.Span, $"{type} has no field `{field.Name.Text}`", "Read a field the record declares.");
+                field.Name.Span, $"{record?.Type ?? type} has no field `{field.Name.Text}`", "Read a field the record declares.");
+    }
+
+    /// <summary>
+    /// The variant a field read of a data value goes through, noted for lowering: the one variant the tests around leave
+    /// its name, which must be a parameter or a `let` without `mut`. Null when <paramref name="type"/> is no data type.
+    /// </summary>
+    private CheckedRecord? Through(FieldExpression field, CkType type)
+    {
+        if (_program.Records.DataOf(type) is not { } data)
+        {
+            return null;
+        }
+
+        var target = field.File.Slice(field.Target.Span);
+        var name = field.Name.Text;
+        if (Narrows(field.Target, type) is not { } narrowing)
+        {
+            throw new DiagnosticException(field.File, field.Target.Span,
+                _scopes.Bound(ExpectedLiterals.Unwrap(field.Target)).Mutable
+                    ? $"`{target}` is a `let mut`, which can change, so no test narrows it to one variant of {type} to read `{name}` from"
+                    : $"`{target}` is no name a test narrows, so it may be any variant of {type} to read `{name}` from",
+                "Read the field from a parameter or a `let` without `mut` that a test narrows, or bind it in a `match` arm.",
+                code: ErrorCodes.NotNarrowable);
+        }
+
+        var ruledOut = _scopes.RuledOut(narrowing.Subject);
+        var left = narrowing.Cases.Where(variant => !ruledOut.Contains(variant)).Cast<string>().ToList();
+        if (left is not [var only])
+        {
+            var holder = left.FirstOrDefault(variant => data.Variant(variant)!.Field(name) is not null) ?? left[0];
+            throw new DiagnosticException(field.File, field.Span,
+                $"`{target}` may be any of {string.Join(", ", left)} here, so `{name}` is read through no one variant",
+                $"Read `{name}` after a test leaves one variant, as in `if {target} is {holder} {{ {target}.{name} }}`.",
+                code: ErrorCodes.VariantNotNarrowed);
+        }
+
+        return _program.Through.Note(field, data.Variant(only)!);
     }
 
     public CkType VisitIndex(IndexExpression index)

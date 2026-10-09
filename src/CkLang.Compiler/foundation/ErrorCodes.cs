@@ -92,4 +92,10 @@ public static class ErrorCodes
 
     /// <summary>tests/cktest/match_arm_writes_the_subjects_index_refuses.cktest: an arm that binds names writes a name its subject reads.</summary>
     public const string WriteToMatched = "E0773";
+
+    /// <summary>tests/cktest/data_field_of_two_variants_refuses.cktest: a field read of a data value that may still be more than one variant.</summary>
+    public const string VariantNotNarrowed = "E0774";
+
+    /// <summary>tests/cktest/data_field_of_a_let_mut_refuses.cktest: a field read of a data value no test narrows, a `let mut` or no name.</summary>
+    public const string NotNarrowable = "E0775";
 }

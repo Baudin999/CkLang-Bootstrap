@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_field_of_a_generic_variant_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `o is Some && o.value > 3` reads the field of `Some<T>` in the instance `Option<Int>`, and a generic function reads
+// it in each instance it is called at.
+fn above(o: Option<Int>) -> Int = if o is Some && o.value > 3 { o.value } else { 0 }
+
+fn either<T>(o: Option<T>, fallback: T) -> T = if o is Some { o.value } else { fallback }
+
+fn main() -> Int {
+   let a: Int = above(Some(5)) + above(Some(2));
+   let b: Int = above(None);
+   let c: Int = either(Option<u8>::Some(4::<u8>), 1::<u8>);
+   ((a + b) + (10 * either(Option<Int>::None, 3))) + (50 * c)
+}
+
+# expected:
+check clean
+runs: 235

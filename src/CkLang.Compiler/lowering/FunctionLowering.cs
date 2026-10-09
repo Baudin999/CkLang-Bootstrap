@@ -300,13 +300,25 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         return new LoweredValue.Placed(result, type);
     }
 
-    /// <summary>A field read is its record's place plus the field's offset.</summary>
+    /// <summary>
+    /// A field read is its record's place plus the field's offset. A data value's field lies in the payload of the one
+    /// variant the checker found it can be there.
+    /// </summary>
     public LoweredValue VisitField(FieldExpression field)
     {
         var record = Lower(field.Target);
+        if (_program.Through.Has(field))
+        {
+            record = Payload(record, (RecordType)_names.Concrete(_program.Through.Of(field).Type));
+        }
+
         var layout = ((RecordLayout)_layouts.Of(record.Stored)).Field(field.Name.Text);
         return new LoweredValue.Placed(_words.Place(record).Plus(layout.Offset), layout.Type);
     }
+
+    /// <summary>The payload of <paramref name="data"/>, a data value known to be <paramref name="variant"/>: that variant's record.</summary>
+    private LoweredValue.Placed Payload(LoweredValue data, RecordType variant) =>
+        new(_words.Place(data).Plus(((DataLayout)_layouts.Of(data.Stored)).PayloadOffset), variant);
 
     public LoweredValue VisitIndex(IndexExpression index) =>
         Element(index, (at, length) => new IrCheckRead(at, length.Place, length.Kind));
@@ -735,14 +747,13 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         var matched = subject;
         if (_program.Variants.Has(pattern))
         {
-            var variant = Variant(pattern);
-            var payload = _words.Place(subject).Plus(((DataLayout)_layouts.Of(subject.Stored)).PayloadOffset);
-            matched = new LoweredValue.Placed(payload, variant);
-            var record = (RecordLayout)_layouts.Of(variant);
+            var payload = Payload(subject, Variant(pattern));
+            matched = payload;
+            var record = (RecordLayout)_layouts.Of(payload.Stored);
             foreach (var value in pattern.Values?.Parameters ?? [])
             {
                 var field = pattern.Shorthand ? record.Fields[0] : record.Field(value.Name.Text);
-                BindAndWrite(value, new LoweredValue.Placed(payload.Plus(field.Offset), field.Type));
+                BindAndWrite(value, new LoweredValue.Placed(payload.Place.Plus(field.Offset), field.Type));
             }
         }
 

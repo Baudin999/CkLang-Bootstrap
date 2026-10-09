@@ -25,6 +25,7 @@ public sealed record CheckedProgram(
     NodeTable<Node, Int128> Bounds,
     NodeTable<WithMutStatement, ListExpression> Appends,
     NodeTable<CallExpression, Expression> Lengths,
+    NodeTable<FieldExpression, CheckedRecord> Through,
     IntegerType Int,
     CkType Bool)
 {

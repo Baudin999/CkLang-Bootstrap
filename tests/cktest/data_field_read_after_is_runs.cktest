@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_field_read_after_is_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Square { side: Int } | Dot }
+
+// In the then of `if s is Circle`, s can only be a Circle, so `s.r` reads the field of that variant: from a parameter,
+// and from a `let` without `mut`.
+fn radius(s: Shape) -> Int = if s is Circle { s.r } else { 0 }
+
+fn main() -> Int {
+   let t: Shape = Shape::Square { side: 4 };
+   let side: Int = if t is Square { t.side } else { 0 };
+   (radius(Shape::Circle { r: 3 }) + radius(Shape::Dot)) + (10 * side)
+}
+
+# expected:
+check clean
+runs: 43

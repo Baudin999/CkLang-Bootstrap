@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_field_of_two_variants_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Square { side: Int } | Dot }
+
+// After `s is not Dot`, s may still be a Circle or a Square, so `r` is read through no one variant.
+fn radius(s: Shape) -> Int = if s is not Dot { s.r } else { 0 }
+
+fn main() -> Int = radius(Shape::Dot)
+
+# expected:
+check `s` may be any of Circle, Square here, so `r` is read through no one variant
+
+# trap
+E0774: 6, 48

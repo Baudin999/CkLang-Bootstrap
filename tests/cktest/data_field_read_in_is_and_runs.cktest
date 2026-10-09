@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_field_read_in_is_and_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Square { side: Int } | Dot }
+
+// The right operand of `s is Circle && s.r > 2` runs only where s is a Circle, so it reads `r`: as a value, and as
+// the condition of an `if`.
+fn big(s: Shape) -> Bool = s is Circle && s.r > 2
+
+fn score(s: Shape) -> Int = if s is Circle && s.r > 2 { s.r } else { 0 }
+
+fn count(b: Bool) -> Int = if b { 1 } else { 0 }
+
+fn main() -> Int {
+   let big_circle: Shape = Shape::Circle { r: 5 };
+   let small_circle: Shape = Shape::Circle { r: 1 };
+   let square: Shape = Shape::Square { side: 9 };
+   let flags: Int = (count(big(big_circle)) + (2 * count(big(small_circle)))) + (4 * count(big(square)));
+   (flags + (10 * score(big_circle))) + (100 * (score(small_circle) + score(square)))
+}
+
+# expected:
+check clean
+runs: 51

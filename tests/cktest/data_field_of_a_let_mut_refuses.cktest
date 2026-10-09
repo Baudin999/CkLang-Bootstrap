@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_field_of_a_let_mut_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Dot }
+
+// A `let mut` can change between the test and the read, so no test narrows it, and `r` is refused.
+fn main() -> Int {
+   let mut s: Shape = Shape::Circle { r: 2 };
+   if s is Circle { s.r } else { 0 }
+}
+
+# expected:
+check `s` is a `let mut`, which can change, so no test narrows it to one variant of Shape to read `r` from
+
+# trap
+E0775: 8, 21
