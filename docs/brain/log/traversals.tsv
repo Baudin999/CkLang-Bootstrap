@@ -851,7 +851,7 @@ project:value-parameters	refines	size-is-type	1	2026-10-07
 project:value-vs-type-operators	closes	types-and-defect	1	2026-10-06
 project:values-carry-type	part-of	match-arm-knows-union	1	2026-10-07
 project:variant-binding-pattern	built	commit:a107b6bf	1	2026-10-07
-project:variant-binding-pattern	part-of	typed-whole-binding	1	2026-10-07
+project:variant-binding-pattern	part-of	typed-whole-binding	1.9847147529344311	2026-10-09
 project:variant-construction	built	commit:c96ba4a6	1	2026-10-07
 project:variant-construction	part-of	unions-over-records	1	2026-10-07
 project:variant-lists-its-params	refines	data-multi-params	1	2026-10-07

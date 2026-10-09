@@ -14,8 +14,8 @@ item folds to one line with its outcome.
    (recursion-allowed).
 4. ~~Async~~ resolved: between awaits a call is one single flow of data; a plex per concurrent call shares nothing;
    actor fields are a free for all (single-flow-of-data, actor-fields-free-for-all).
-5. **Binding.** binding-pattern (`| n =>` binds the whole value) against typed-whole-binding (a whole binding needs a
-   type).
+5. ~~Binding~~ resolved, no tension: both are catch-alls; `| n: Int =>` binds the rest, `| _ =>` cannot be read
+   (binding-pattern, typed-whole-binding).
 
 ## B. Nodes left untouched: the judge would cost the owner's words
 

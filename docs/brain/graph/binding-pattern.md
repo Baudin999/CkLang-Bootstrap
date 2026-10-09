@@ -1,6 +1,6 @@
 # binding-pattern
 
-| n => is the binding and supersedes _ syntax; _ binds to _, which is no legal name, so you cannot use it
+A catch-all arm | n: Int => binds the rest like a lambda's parameter; | _ => binds _, no legal name, so unreadable
 
 - Kind: decision
 - Phase: idea
