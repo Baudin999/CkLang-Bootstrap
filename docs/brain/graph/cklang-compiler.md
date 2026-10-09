@@ -9,5 +9,5 @@ We rewrite ckc in C# as CkLang.Compiler and CkLang.CLI, validated by cka, becaus
 - Session: 9b64293f-2c3c-4f11-93d1-341034c75201
 
 ## Edges
-- because -> global:cklang-rewrite-design-first
 - because -> personal:prefers-csharp
+- because -> global:claude-writes-not-mutates
