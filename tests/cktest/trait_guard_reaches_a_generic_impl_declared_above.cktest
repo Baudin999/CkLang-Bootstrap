@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_guard_reaches_a_generic_impl_declared_above";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Area<T> { fn area(shape: T) -> Int }
+trait Describe<T> { fn describe(x: T) -> Int }
+
+record Rect { width: Int, height: Int }
+
+impl Area<Rect> { fn area(r: Rect) -> Int = r.width * r.height }
+
+impl<T> Describe<Option<T>> {
+  fn describe(o: Option<T>) -> Int {
+    match o {
+      | Some(t) where T is Area => t.area()
+      | Some(t) => 1
+      | None => 0
+    }
+  }
+}
+
+fn total<S>(s: S) where S is Describe -> Int = s.describe()
+
+fn main() -> Int {
+  let r: Option<Rect> = Some(Rect { width: 3, height: 4 });
+  let n: Option<Int> = Some(5);
+  total(r) + total(n)
+}
+
+# expected:
+// The impl method is declared above `total`, the only function that reaches it,
+// through the method its guard gives. Its own guard-given call `t.area()` is
+// resolved after `total` pins it, whatever the order. 12 + 1 = 13.
+check clean
+flow describe 13:36 t.area -> Area<Rect>::area  substituted: leaf
+runs: 13

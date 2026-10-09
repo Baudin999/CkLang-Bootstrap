@@ -120,9 +120,23 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
     /// passed to the parameter by its name, or passed on through a parameter of type `Fn` of the caller, as `any`
     /// passes `keep` on to `count`. Then a site for each impl method a method a guard gives reaches, which
     /// <paramref name="traits"/> resolves at each concrete receiver, the type <paramref name="program"/> holds for the
-    /// receiver in each specialisation of its caller the call <see cref="Runs"/> in.
+    /// receiver in each specialisation of its caller the call <see cref="Runs"/> in. A site added can give a function
+    /// a caller, a specialisation or a function passed by name that a deferred call read before, so the rounds repeat
+    /// until one adds no site. Each round ends by refusing every call cycle, so a cycle cannot pin types without end.
     /// </summary>
     public void Reach(TraitCalls traits, CheckedProgram program)
+    {
+        var before = -1;
+        while (_sites.Count > before)
+        {
+            before = _sites.Count;
+            Round(traits, program);
+            RequireAcyclic();
+        }
+    }
+
+    /// <summary>One round of <see cref="Reach"/>: a site for each callee of each deferred call that has none yet, read from the sites so far.</summary>
+    private void Round(TraitCalls traits, CheckedProgram program)
     {
         var types = program.Types;
         var taken = Taken();
@@ -132,7 +146,7 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
             var (caller, applied, given) = deferral;
             if (applied is not null)
             {
-                foreach (var callee in taken.GetValueOrDefault(applied, []))
+                foreach (var callee in taken.GetValueOrDefault(applied, []).Where(callee => !_resolved.ContainsKey((call, callee))))
                 {
                     Add(_resolved[(call, callee)] = new CallSite(caller, call, callee, null, Values(call), applied));
                 }
@@ -247,7 +261,7 @@ public sealed class CallGraph(NodeTable<NameExpression, Node> names)
     }
 
     /// <summary>Walks the calls from every caller in source order and refuses the first cycle it meets.</summary>
-    public void RequireAcyclic()
+    private void RequireAcyclic()
     {
         var done = new HashSet<FnDecl>();
         foreach (var site in _sites)

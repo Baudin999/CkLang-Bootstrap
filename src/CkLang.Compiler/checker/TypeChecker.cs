@@ -118,7 +118,6 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         }
 
         program.Calls.Reach(checker._traits, program);
-        program.Calls.RequireAcyclic();
         return program;
     }
 
