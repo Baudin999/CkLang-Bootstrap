@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_literal_takes_the_pinned_type";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn first<T>(a: T, b: T) -> T = a
+
+fn second<T>(a: T, b: T) -> T = b
+
+fn hide(v: Int) -> Int {
+   let mut n: Int = 0;
+   while<1> n < 1 {
+      n with mut n + 1;
+   }
+   v * n
+}
+
+// small, hidden from the compiler, pins T to u8 on either side, and the literal beside it is a u8: 200 and `2 + 3`
+// fit.
+fn main() -> Int {
+   let small: u8 = hide(7)::<u8>;
+   let a: u8 = second(small, 200);
+   let b: u8 = first(2 + 3, small);
+   let c: u8 = second(1, small);
+   (a + b) + c
+}
+
+# expected:
+check clean
+runs: 212

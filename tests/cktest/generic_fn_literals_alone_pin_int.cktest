@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_literals_alone_pin_int";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn second<T>(a: T, b: T) -> T = b
+
+// No value but literals takes T, so T is Int, and 300 fits it.
+fn main() -> Int {
+   let wide: Int = second(3, 300);
+   wide - 258
+}
+
+# expected:
+check clean
+runs: 42

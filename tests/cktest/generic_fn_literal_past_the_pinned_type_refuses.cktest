@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_literal_past_the_pinned_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn second<T>(a: T, b: T) -> T = b
+
+// small pins T to u8, and 300 is no u8.
+fn main() -> Int {
+   let small: u8 = (7)::<u8>;
+   second(300, small)
+}
+
+# expected:
+check the value 300 does not fit `u8`
+
+# trap
+E0764: 8, 11

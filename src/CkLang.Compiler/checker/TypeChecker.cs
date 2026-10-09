@@ -928,8 +928,10 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// One value per parameter, each fitted to its parameter's type the way a `let` fits its value, except a receiver,
     /// whose type found the callee. A generic callee's type parameters are pinned first, each by the type of the value
     /// its parameter takes, typed by itself and exactly the type its parameter is there: a value a bare type parameter
-    /// takes is exactly the type the first one pinned, never widened into it. Every other value is then fitted at the
-    /// pinned types. A trait method's value of the trait's type parameter, which its receiver pinned, is exactly that
+    /// takes is exactly the type the first one pinned, never widened into it. An untyped integer literal a bare type
+    /// parameter takes waits for the values that are not literals: it is fitted at the type they pin, on either side,
+    /// and pins the parameter to Int only where no other value does. Every other value is then fitted at the pinned
+    /// types. A trait method's value of the trait's type parameter, which its receiver pinned, is exactly that
     /// type too. Answers the type each type parameter is pinned to.
     /// </summary>
     private IReadOnlyList<CkType> FitArguments(CallExpression call, ResolvedCall callee)
@@ -955,18 +957,33 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         }
 
         var unpinning = new List<(Expression Argument, CkType Declared)>();
+        var literals = new List<(Expression Argument, TypeParameter Reached)>();
         foreach (var (argument, declared) in fitted)
         {
             if (Substitution.Reached(declared) is not { } reached)
             {
                 unpinning.Add((argument, declared));
-                continue;
             }
+            else if (declared == reached && ExpectedLiterals.Untyped(argument))
+            {
+                literals.Add((argument, reached));
+            }
+            else
+            {
+                Pin(argument, declared, reached, function, pinned);
+            }
+        }
 
-            var actual = argument.Accept(this);
-            Substitution.Pin(declared, actual, pinned);
-            RequireExpected(argument, actual, Narrowed(Substitution.Of(declared, function, pinned)), pins: declared == reached);
-            RequireAdmitted(argument, reached, pinned[reached.Index]!);
+        foreach (var (argument, reached) in literals)
+        {
+            if (pinned[reached.Index] is { } type)
+            {
+                Expect(argument, type, pins: true);
+            }
+            else
+            {
+                Pin(argument, reached, reached, function, pinned);
+            }
         }
 
         foreach (var (argument, declared) in unpinning)
@@ -976,6 +993,18 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
         return [.. pinned.Select(type => type ?? throw new InvalidOperationException(
             $"a call to `{function.Name.Text}` left a type parameter unpinned, which its declaration was checked to forbid"))];
+    }
+
+    /// <summary>
+    /// <paramref name="argument"/>, typed by itself, pins the type parameter <paramref name="reached"/> that
+    /// <paramref name="declared"/> reaches, and is exactly the type its parameter is once pinned.
+    /// </summary>
+    private void Pin(Expression argument, CkType declared, TypeParameter reached, FnDecl function, CkType?[] pinned)
+    {
+        var actual = argument.Accept(this);
+        Substitution.Pin(declared, actual, pinned);
+        RequireExpected(argument, actual, Narrowed(Substitution.Of(declared, function, pinned)), pins: declared == reached);
+        RequireAdmitted(argument, reached, pinned[reached.Index]!);
     }
 
     /// <summary>A call pins <paramref name="parameter"/> through <paramref name="argument"/> to a type its guard admits.</summary>

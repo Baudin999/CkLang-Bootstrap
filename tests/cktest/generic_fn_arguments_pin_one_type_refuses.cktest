@@ -11,10 +11,11 @@ fn both<T>(a: T, b: T) -> T = a
 
 fn main() -> Int {
    let small: u8 = (1)::<u8>;
-   both(small, 2)
+   let wide: Int = 2;
+   both(small, wide)
 }
 
 # expected:
 // The first argument pins T to u8, and the second is that type exactly: an Int
-// is refused, never converted.
-check Main.ck:7:16: error[E0702]: this is Int, but u8 is expected here
+// is refused, never converted. Only an untyped literal takes the pinned type.
+check Main.ck:8:16: error[E0702]: this is Int, but u8 is expected here
