@@ -377,7 +377,15 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
                     "Negate a type test with the type operator `not`, as in `s is not P`.");
         }
 
-        var operands = Operands(application);
+        return Applied(application, Operands(application));
+    }
+
+    /// <summary>
+    /// <paramref name="application"/> over operands of <paramref name="operands"/>, resolved through its trait. A sum the
+    /// compiler knows must fit the type it answers.
+    /// </summary>
+    private CkType Applied(OperatorExpression application, List<CkType> operands)
+    {
         var resolved = _program.Operators.Note(application, _operatorResolver.Resolve(application, operands));
         if (resolved.Result is IntegerType integer)
         {
@@ -388,13 +396,14 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     }
 
     /// <summary>
-    /// The type of each operand. Every operand but an integer literal is typed by itself first, in source order; a
-    /// literal then takes the integer type of the other operand, on either side, and two literals stay Int.
+    /// The type of each operand. Every operand but an integer literal, or an operator over literals alone, is typed by
+    /// itself first, in source order; such an operand then takes the integer type of the other operand, on either side,
+    /// and two of them stay Int.
     /// </summary>
     private List<CkType> Operands(OperatorExpression application)
     {
         var typed = application.Operands
-            .Select(operand => ExpectedLiterals.Unwrap(operand) is IntegerExpression ? null : operand.Accept(this)).ToList();
+            .Select(operand => ExpectedLiterals.Untyped(operand) ? null : operand.Accept(this)).ToList();
         var other = typed.OfType<IntegerType>().FirstOrDefault();
         return [.. application.Operands.Zip(typed, (operand, type) =>
             type ?? (other is null ? null : Fitted(operand, other, written: false)) ?? operand.Accept(this))];
@@ -662,7 +671,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
     /// <summary>
     /// Whether <paramref name="literal"/> takes its type from <paramref name="expected"/>: an integer literal into an
-    /// integer type, a variant named bare into its data type, a lambda or a function by its name into a parameter of
+    /// integer type, an operator over literals alone into an integer type it answers over operands of it, a variant named bare into its data type, a lambda or a function by its name into a parameter of
     /// type `Fn`, or a literal into a list.
     /// </summary>
     private bool Fits(Expression literal, CkType expected, bool written)
@@ -670,6 +679,12 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         if (expected is IntegerType integer && literal is IntegerExpression number)
         {
             Number(number, integer);
+            return true;
+        }
+
+        if (expected is IntegerType kept && ExpectedLiterals.Operator(literal) is { } application && _operatorResolver.Keeps(application, kept))
+        {
+            Applied(application, [.. application.Operands.Select(operand => Fitted(operand, kept, written) ?? operand.Accept(this))]);
             return true;
         }
 

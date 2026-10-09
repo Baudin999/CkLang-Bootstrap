@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "type_flows_down_through_with_mut";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Pick {
+  | A
+  | B
+}
+
+fn compute(p: Pick) -> u8 = 250
+
+fn widen(b: u8) -> Int = (b)::<Int>
+
+// The written type of `r` types the match in the place of the `with mut`, and through it each arm's literal.
+fn main() -> Int {
+   let n: Pick = B;
+   let mut r: u8 = 0;
+   r with mut match n {
+   | A => 5
+   | B => compute(n)
+   };
+   widen(r) - 200
+}
+
+# expected:
+check clean
+runs: 50

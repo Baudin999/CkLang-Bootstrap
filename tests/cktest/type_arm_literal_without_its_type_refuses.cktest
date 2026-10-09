@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "type_arm_literal_without_its_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A type arm narrows `t`, not the written result T: no written integer type is above the literal, so it is an Int.
+fn five<T>(t: T)
+  where T is i32 or i64
+  -> T {
+  match t {
+    | i64 => t
+    | i32 => 5
+  }
+}
+
+fn main() -> Int = 0
+
+# trap
+E0702: 9, 14
+
+# expected:
+check this arm answers Int, but the first arm answers T

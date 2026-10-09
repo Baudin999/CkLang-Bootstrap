@@ -40,6 +40,17 @@ public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators
         return Leaf(application, impl, implMethod, operands);
     }
 
+    /// <summary>
+    /// Whether <paramref name="application"/> answers <paramref name="type"/> over operands of <paramref name="type"/>:
+    /// its trait's impl at that type returns it, as `Add&lt;u8, u8, u8&gt;` does and `Ord&lt;u8&gt;`, whose `lt` answers a
+    /// Bool, does not.
+    /// </summary>
+    public bool Keeps(OperatorExpression application, CkType type) =>
+        operators.Declaration(application) is { Trait: { } trait, Method: { } method }
+        && roster.Method(trait.Text, method.Text, [.. application.Operands.Select(_ => type)], application.File, application.Operator)
+            is { Method.Signature.Returns: var returns }
+        && resolver.Resolve(returns) == type;
+
     private ResolvedOperator Leaf(OperatorExpression application, ImplDecl impl, FnDecl implMethod, IReadOnlyList<CkType> operands)
     {
         var method = implMethod.Signature;

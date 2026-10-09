@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "type_flows_not_up_into_an_argument";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The callee's written parameter types the argument, never the place of the call: 300 is an i16 here, though the
+// branch it stands in answers a u8.
+fn low(n: i16) -> u8 = if n > 255 { 7 } else { 0 }
+
+fn pick(c: Bool) -> u8 = if c { low(300) } else { 1 }
+
+fn main() -> Int = (pick(true))::<Int>
+
+# expected:
+check clean
+runs: 7

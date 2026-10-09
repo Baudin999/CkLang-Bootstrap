@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "literal_operator_past_its_place_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn f() -> u8 = 200 + 100
+
+fn main() -> Int = 0
+
+# trap
+E0764: 3, 16
+
+# expected:
+// The sum is a u8, and its value, 300, is known at compile time.
+check the value 300 does not fit `u8`

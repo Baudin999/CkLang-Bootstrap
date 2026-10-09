@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "type_flows_not_across_statements_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `x` is an Int where it is written, and a later u8 place does not retype it.
+fn f() -> u8 {
+   let x: Int = 5;
+   x
+}
+
+fn main() -> Int = 0
+
+# expected:
+check Main.ck:6:4: error: this is Int, but u8 is expected here

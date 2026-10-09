@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "literal_operator_takes_its_place_type";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An operator over literals alone takes the type of its place when the operator answers the type of its operands: a
+// result, a sum beside an operand of a type, a nested product and a `with mut`. A comparison answers a Bool, so its
+// literals stay Int.
+fn three() -> u8 = 1 + 2
+
+fn bump(a: u8) -> u8 = (1 + 2) + a
+
+fn nine() -> i16 = (1 + 2) * 3
+
+fn below() -> Bool = 1 < 2
+
+fn widen(b: u8) -> Int = (b)::<Int>
+
+fn main() -> Int {
+   let mut q: u8 = 0;
+   q with mut 4 + 5;
+   let truth: Int = if below() { 1 } else { 0 };
+   ((widen(three()) + widen(bump(10))) + ((nine())::<Int> + widen(q))) + truth
+}
+
+# expected:
+check clean
+// 3 + 13, then 9 + 9, then 1.
+runs: 35
