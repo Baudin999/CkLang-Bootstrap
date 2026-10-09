@@ -49,8 +49,8 @@ Compiler and language:
 19. ~~record-shadows-stdlib~~ resolved: refused, no shadowing, period (no-shadowing).
 20. ~~temporaries-in-region~~ resolved: temporaries take real homes, so ckc memory shows a line per slot
     (memory-shows-every-slot); the one-span report is a slice for later.
-21. unused-argument-still-runs: does an argument whose parameter is never read still take a slot, so it can raise,
-    unless it is an integer literal?
+21. ~~unused-argument-still-runs~~ resolved: an argument passes as its expression, unread costs nothing
+    (argument-is-its-expression).
 22. literal-as-const-open: should an immediate operand remove one word from call_inlines_a_leaf?
 23. leaf-ir-naming-gap: only iadd, slt and ult lower; the other Floor leaves need an IR naming decision.
 24. namespace-layering-gap: who owns the shared root types?
