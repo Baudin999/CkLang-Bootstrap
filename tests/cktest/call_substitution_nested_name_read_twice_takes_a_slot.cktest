@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "call_substitution_nested_name_read_twice_takes_a_slot";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `twice` reads `v` twice. At `outer`'s call `v` takes the name `x`, a parameter of a leaf, which stands for
+// `outer`'s argument `xs[0] * xs[1]`. So `v` takes a slot, and the product runs once, not once per read.
+fn twice(v: Int) -> Int = v + v
+
+fn outer(x: Int) -> Int = twice(x)
+
+fn main() -> Int {
+   let xs: List<Int, 2> = [3, 4];
+   outer(xs[0] * xs[1])
+}
+
+# expected:
+check clean
+flow outer 7:27 twice  substituted: leaf, v in a slot
+flow main 11:4 outer  substituted: leaf
+runs: 24

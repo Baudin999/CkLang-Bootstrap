@@ -78,7 +78,8 @@ public static class CallFlow
     /// A known call folds. Otherwise each argument takes its parameter's place in the leaf's expression, except a
     /// costly argument its parameter reads more than once, any argument but a literal its parameter never reads, and
     /// any argument but a literal or a name its parameter reads in a branch of an `if`, which lowers once into a slot:
-    /// it still runs, and may still raise, whichever branch the condition takes.
+    /// it still runs, and may still raise, whichever branch the condition takes. A name counts as a name only when it
+    /// holds a value: a parameter of a caller that is itself a leaf may stand for its own argument expression.
     /// </summary>
     private static CallDecision Substitute(CallSite site, Expression leaf, CheckedProgram program)
     {
@@ -91,29 +92,40 @@ public static class CallFlow
         var slots = site.Callee.Signature.Parameters.Parameters
             .Zip(site.Arguments, (parameter, argument) => (parameter, Value: argument))
             .Where(pair => program.Stored.Of(pair.parameter) is not FnType
-                && TakesSlot(new ParameterUses(pair.parameter, program), leaf, pair.Value))
+                && TakesSlot(new ParameterUses(pair.parameter, program), leaf, pair.Value, site.Caller, program))
             .Select(pair => pair.parameter)
             .ToHashSet();
         var reason = string.Concat(slots.Select(parameter => $", {parameter.Name.Text} in a slot"));
         return new CallDecision(site, $"{LeafReason}{reason}", CallKind.Substitute, null, slots);
     }
 
-    private static bool TakesSlot(ParameterUses uses, Expression leaf, Expression argument)
+    private static bool TakesSlot(ParameterUses uses, Expression leaf, Expression argument, FnDecl caller, CheckedProgram program)
     {
         var reads = leaf.Accept(uses);
         var bare = ExpectedLiterals.Unwrap(argument);
-        return uses.InBranch ? bare is not (IntegerExpression or NameExpression)
+        return uses.InBranch ? !Held(bare, caller, program)
             : reads == 0 ? bare is not IntegerExpression
-            : reads > 1 && !Cheap(argument);
+            : reads > 1 && !Cheap(argument, caller, program);
     }
 
     /// <summary>A literal, a name, or a field or element read of cheap parts: read again at each use, it costs nothing.</summary>
-    private static bool Cheap(Expression argument)
+    private static bool Cheap(Expression argument, FnDecl caller, CheckedProgram program)
     {
         var bare = ExpectedLiterals.Unwrap(argument);
-        return bare is IntegerExpression or NameExpression || CheapRead(bare);
+        return Held(bare, caller, program) || CheapRead(bare, caller, program);
     }
 
-    private static bool CheapRead(Expression read) =>
-        read is FieldExpression field ? Cheap(field.Target) : read is IndexExpression index && Cheap(index.Target) && Cheap(index.Index);
+    private static bool CheapRead(Expression read, FnDecl caller, CheckedProgram program) =>
+        read is FieldExpression field ? Cheap(field.Target, caller, program)
+            : read is IndexExpression index && Cheap(index.Target, caller, program) && Cheap(index.Index, caller, program);
+
+    /// <summary>
+    /// A literal, or a name that holds its value. A parameter of a leaf caller may be substituted, and then each read
+    /// of it lowers its argument again.
+    /// </summary>
+    private static bool Held(Expression bare, FnDecl caller, CheckedProgram program) =>
+        bare is IntegerExpression
+        || bare is NameExpression name
+            && !(Leaf(caller) is not null && program.Names.Of(name) is Parameter parameter
+                && caller.Signature.Parameters.Parameters.Contains(parameter));
 }

@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "call_substitution_nested_branch_argument_still_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `inner` reads `v` only in a branch. At `outer`'s call `v` takes the name `x`, but `x` is a parameter of a leaf,
+// which itself substitutes its argument. So `v` takes a slot: `big * two` runs whichever branch `c` picks, and its
+// overflow raises.
+fn inner(v: Int, c: Int) -> Int = if c > 0 { v } else { 0 }
+
+fn outer(x: Int, c: Int) -> Int = inner(x, c)
+
+fn main() -> Int {
+   let big: Int = 4611686018427387904;
+   let mut two: Int = 1;
+   while<1> two < 2 {
+      two with mut two + 1;
+   }
+   outer(big * two, two - 2)
+}
+
+# expected:
+check clean
+flow outer 8:35 inner  substituted: leaf, v in a slot
+flow main 16:4 outer  substituted: leaf
+runs: 101
