@@ -1,8 +1,9 @@
 # scalar-result-rax
 
-a scalar result returns in %rax into the caller's word; only record/list results bind by place and key the specialization
+A scalar result returns in %rax into the caller's word; only record and list results bind by place and key the specialization
 
 - Kind: decision
+- Phase: idea
 - Named-by: agent
 - Born: 2026-10-06
 

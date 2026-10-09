@@ -3,6 +3,7 @@
 ckc reads Floor.ckh, Types.ck, Prelude.ck and Operators.ck; primitives, aliases, traits, impls and operators come from them
 
 - Kind: decision
+- Phase: idea
 - Named-by: agent
 - Born: 2026-10-06
 

@@ -7,4 +7,3 @@ Types.ck:471 uses `and` in an expression; neither Operators.ck nor Grammar.ckx d
 - Born: 2026-10-06
 
 ## Edges
-- blocks -> stdlib-single-reader-choice

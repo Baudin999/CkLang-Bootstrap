@@ -9,4 +9,3 @@ Only driver/ may catch an exception; check-owners gates it
 
 ## Edges
 - built -> commit:116d1ece
-- closes -> stdlib-last-unit-contract

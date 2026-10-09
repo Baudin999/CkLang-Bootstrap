@@ -1,8 +1,9 @@
 # proof-reference
 
-With the # symbol we could introduce our proof references: even with mut even ++ [n] #test1 links the line to test fn test1
+We could introduce proof references with the # symbol: even with mut even ++ [n] #test1 links the line to test fn test1
 
-- Kind: idea
+- Kind: decision
+- Phase: idea
 - Named-by: user
 - Born: 2026-10-07
 - Session: ab384fea-fc48-4840-b74b-d4abc9c5bf24

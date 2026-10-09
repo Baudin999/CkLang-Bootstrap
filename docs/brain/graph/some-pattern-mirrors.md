@@ -1,8 +1,9 @@
 # some-pattern-mirrors
 
-The one-value pattern mirrors construction: | Some(v) =>, alongside | Some { a, b, c } =>
+Patterns mirror construction: the one-value pattern | Some(v) => sits alongside | Some { a, b, c } =>
 
 - Kind: decision
+- Phase: idea
 - Named-by: user
 - Born: 2026-10-07
 - Session: ab384fea-fc48-4840-b74b-d4abc9c5bf24

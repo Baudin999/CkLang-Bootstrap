@@ -1,8 +1,9 @@
 # pending-requests-table
 
-Rejected: a manual Hash<RequestId, Request, 100> per actor becomes a mess at 10, 20 or 100 hops deep; await with frames replaces it
+A call pauses with await and frames, not a manual Hash<RequestId, Request, 100> per actor, because that becomes a mess 10 to 100 hops deep
 
-- Kind: idea
+- Kind: decision
+- Phase: concept
 - Named-by: user
 - Born: 2026-10-07
 - Session: 2f6c5c7f-1ba9-43dc-86e5-91c020815b94

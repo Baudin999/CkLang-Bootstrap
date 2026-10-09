@@ -9,4 +9,3 @@ Effect rows are transitive: a signature names every effect it reaches, all the w
 - Superseded-by: rows-direct
 
 ## Edges
-- closes -> row-direct-vs-transitive

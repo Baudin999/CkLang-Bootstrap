@@ -9,5 +9,4 @@ Lets, loop variables, match bindings and lambda parameters are named function pl
 - Session: e12ec965-c196-4fd4-8571-17e3f73359b3
 
 ## Edges
-- closes -> prefix-names-locals
 - built -> commit:885bb049

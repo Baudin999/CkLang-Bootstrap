@@ -1,8 +1,9 @@
 # segment-args-lookahead
 
-Name<...> is type args only when :: or ( follows >, else read again as a comparison; sound because comparisons never chain
+Name<...> reads as type arguments only when :: or ( follows >, else as a comparison, because comparisons never chain
 
 - Kind: decision
+- Phase: concrete
 - Named-by: agent
 - Born: 2026-10-06
 

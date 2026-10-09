@@ -1,8 +1,8 @@
 # owners-gate
 
-scripts/check-owners.sh: layout, source reading, CkType subclasses and the one capacity-carrying type each held to one owner
+scripts/check-owners.sh holds layout, source reading, CkType subclasses, Scopes, literal readers, int ranges and capacity-carrying types each to one owner
 
-- Kind: gate
+- Kind: tool
 - Named-by: agent
 - Born: 2026-10-06
 
@@ -11,3 +11,4 @@ scripts/check-owners.sh: layout, source reading, CkType subclasses and the one c
 - guards -> no-old-horror
 - allow-lists -> stdlib-skim-reader
 - guards -> layout-layer
+- built -> commit:1b3ab198

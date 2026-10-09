@@ -9,4 +9,3 @@ One NameTable shared by all lowerings: meaning keyed by declaration and the open
 
 ## Edges
 - built -> commit:885bb049
-- closes -> prefix-names-locals
