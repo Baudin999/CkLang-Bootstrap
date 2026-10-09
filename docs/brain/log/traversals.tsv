@@ -395,6 +395,7 @@ project:high-performance-check	part-of	ai-from-day-one	1.977159968434246	2026-10
 project:high-performance-check	refines	layout-heart	1.977159968434246	2026-10-09
 project:hp-rewrites-source	because	node-roundtrip	1.977159968434246	2026-10-09
 project:hp-rewrites-source	part-of	high-performance-check	1.977159968434246	2026-10-09
+project:hp-rewrites-source	refines	node-roundtrip	1	2026-10-09
 project:if-branch-slot-type	questions	bare-variant-in-typed-slot	1.9847147529344311	2026-10-09
 project:if-dead-branch-call-site	built	commit:18ad6143	1	2026-10-06
 project:if-dead-branch-call-site	concerns	if-else-delivered	1.977159968434246	2026-10-09
@@ -804,7 +805,7 @@ project:trait-type-parameters-only	part-of	generics-is	1	2026-10-08
 project:trait-type-parameters-only	refines	guards-without-vtable	1	2026-10-08
 project:traits-split	refines	next-traits	2.984714752934431	2026-10-08
 project:trap-before-code	refines	match-tests-type	1	2026-10-08
-project:tricks-become-trivial	because	single-flow-of-data	1	2026-10-06
+project:tricks-become-trivial	because	single-flow-of-data	1.977159968434246	2026-10-09
 project:true-literal-absorbs-true-expression	questions	unfiltered-is-known-true-built	1	2026-10-07
 project:two-operator-sets	part-of	generics-is	1	2026-10-08
 project:two-operator-sets	refines	not-is-logical	1	2026-10-08
@@ -846,8 +847,8 @@ project:unproven-claim-refused	refines	unknown-value-refuses-fit	1	2026-10-07
 project:unused-argument-still-runs	questions	call-substitution	1	2026-10-06
 project:unused-mut-refused	part-of	imperative-regions	1	2026-10-07
 project:value-parameter-marked	refines	value-parameters	1	2026-10-07
-project:value-parameters	refines	losing-information	1	2026-10-07
-project:value-parameters	refines	size-is-type	1	2026-10-07
+project:value-parameters	refines	losing-information	1.9847147529344311	2026-10-09
+project:value-parameters	refines	size-is-type	1.9847147529344311	2026-10-09
 project:value-vs-type-operators	closes	types-and-defect	1	2026-10-06
 project:values-carry-type	part-of	match-arm-knows-union	1	2026-10-07
 project:variant-binding-pattern	built	commit:a107b6bf	1	2026-10-07

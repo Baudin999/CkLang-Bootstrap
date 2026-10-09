@@ -21,12 +21,12 @@ item folds to one line with its outcome.
 
 6. ~~nested-list-append~~ resolved: superseded by nested-append-spelling.
 7. ~~node-roundtrip~~ resolved: equal until a formatter and a sugar resolver rewrite source (resolve-on-save).
-8. not-is-logical: "we do not need not in guards ... but it exists".
-9. passed-fn-effects: "try that first, larger examples may change it later".
+8. ~~not-is-logical~~ resolved: a concept with its why.
+9. ~~passed-fn-effects~~ resolved: an idea, the hedge kept.
 10. plex-wire-format: a ruling to make our own wire format, or a belief?
-11. stateful-instances-split: a ruling against a compiler check?
+11. ~~stateful-instances-split~~ forgotten: each instance owning its fields is what an instance is, nothing to decide.
 12. tricks-become-trivial: a lasting principle, or a remark?
-13. value-parameters: three wordings keeping the `greet<N>` example refused.
+13. ~~value-parameters~~ resolved: a concept, the example kept.
 14. Words already lost to the judge in round 3: imperative-regions dropped "we should really think about it";
     hp-rewrites-source dropped "the knife cuts both ways". Put back?
 
