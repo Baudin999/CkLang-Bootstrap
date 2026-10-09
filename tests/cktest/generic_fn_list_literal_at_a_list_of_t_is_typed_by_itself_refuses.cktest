@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_list_literal_at_a_list_of_t_is_typed_by_itself_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn at<T>(xs: List<T, 2>, b: T) -> T = b
+
+fn main() -> Int {
+   let small: u8 = (7)::<u8>;
+   let b: u8 = at([1, 2], small);
+   b::<Int>
+}
+
+# expected:
+// A literal at `List<T, 2>` does not wait for small to pin T: it is typed by
+// itself, as before, and a list literal needs a declared list type.
+check Main.ck:7:19: error: a list literal needs a declared list type

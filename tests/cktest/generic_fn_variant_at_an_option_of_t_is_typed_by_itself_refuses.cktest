@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_variant_at_an_option_of_t_is_typed_by_itself_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn other<T>(o: Option<T>, b: T) -> T = b
+
+fn main() -> Int {
+   let small: u8 = (7)::<u8>;
+   let b: u8 = other(Some(200), small);
+   b::<Int>
+}
+
+# expected:
+// A variant at `Option<T>` does not wait for small to pin T: it is typed by
+// itself, as before, and a bare variant needs its data type.
+check Main.ck:7:22: error: `Some` is not bound here

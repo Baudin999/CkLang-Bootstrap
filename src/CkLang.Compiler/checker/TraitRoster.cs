@@ -18,7 +18,7 @@ public sealed class TraitRoster
     private const string Separator = ", ";
 
     private readonly Dictionary<string, TraitDecl> _traits = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _leaves = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, FnDecl> _leaves = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<TraitDecl>> _over = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Impls> _byTrait = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Answers> _byMethod = new(StringComparer.Ordinal);
@@ -36,7 +36,7 @@ public sealed class TraitRoster
 
         foreach (var leaf in stdlib.Where(unit => unit.Module.Name.Text == Syntax.FloorModule).SelectMany(unit => unit.Kinds.Fns))
         {
-            _leaves.Add(leaf.Name.Text);
+            _leaves[leaf.Name.Text] = leaf;
         }
 
         _program.UnionWith(program.SelectMany(unit => unit.Kinds.Impls));
@@ -67,7 +67,8 @@ public sealed class TraitRoster
         return roster;
     }
 
-    public bool IsLeaf(string name) => _leaves.Contains(name);
+    /// <summary>The Floor leaf of this name as Floor.ckh declares it, or null.</summary>
+    public FnDecl? Leaf(string name) => _leaves.GetValueOrDefault(name);
 
     public bool Declares(string trait) => _traits.ContainsKey(trait);
 

@@ -403,7 +403,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     private List<CkType> Operands(OperatorExpression application, IntegerType? placed = null)
     {
         var typed = application.Operands
-            .Select(operand => ExpectedLiterals.Untyped(operand) ? null : operand.Accept(this)).ToList();
+            .Select(operand => ExpectedLiterals.LiteralsAlone(operand) ? null : operand.Accept(this)).ToList();
         var other = typed.OfType<IntegerType>().FirstOrDefault() ?? placed;
         return [.. application.Operands.Zip(typed, (operand, type) =>
             type ?? (other is null ? null : Fitted(operand, other)) ?? operand.Accept(this))];
@@ -964,7 +964,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             {
                 unpinning.Add((argument, declared));
             }
-            else if (declared == reached && ExpectedLiterals.Untyped(argument))
+            else if (declared == reached && ExpectedLiterals.LiteralsAlone(argument))
             {
                 literals.Add((argument, reached));
             }

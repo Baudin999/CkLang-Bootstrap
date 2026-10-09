@@ -18,13 +18,14 @@ public static class ExpectedLiterals
 
     /// <summary>
     /// Whether <paramref name="expression"/> is an integer literal or an operator over such literals alone, as `1 + 2`
-    /// and `(1 + 2) * 3` are: no operand of it has a type of its own.
+    /// and `(1 + 2) * 3` are: no operand of it has a type of its own. What the operator answers is not read, so `1 &lt; 2`,
+    /// which answers a Bool, is one too.
     /// </summary>
-    public static bool Untyped(Expression expression) => Unwrap(expression) is IntegerExpression || Operator(expression) is not null;
+    public static bool LiteralsAlone(Expression expression) => Unwrap(expression) is IntegerExpression || Operator(expression) is not null;
 
     /// <summary>The operator over integer literals alone <paramref name="expression"/> is, or null.</summary>
     public static OperatorExpression? Operator(Expression expression) =>
-        Unwrap(expression) is OperatorExpression application && application.Operands.All(Untyped) ? application : null;
+        Unwrap(expression) is OperatorExpression application && application.Operands.All(LiteralsAlone) ? application : null;
 
     /// <summary><paramref name="expression"/>, then each expression inside its parentheses, out to the one none wrap.</summary>
     public static IEnumerable<Expression> Layers(Expression expression) =>

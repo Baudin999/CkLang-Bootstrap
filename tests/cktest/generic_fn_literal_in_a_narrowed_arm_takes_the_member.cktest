@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_literal_in_a_narrowed_arm_takes_the_member";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn second<U>(a: U, b: U) -> U = b
+
+fn pick<T>(t: T)
+  where T is u8 or i64
+  -> Int {
+  match t {
+    | u8 => (second(t, 200))::<Int>
+    | i64 => t
+  }
+}
+
+fn main() -> Int = pick(7::<u8>) + pick(10)
+
+# expected:
+// Inside `| u8 =>` t is a u8, so it pins U to u8 and 200 beside it is a u8.
+check clean
+runs: 210

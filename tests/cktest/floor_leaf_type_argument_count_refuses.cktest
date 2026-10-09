@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "floor_leaf_type_argument_count_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn widen(a: Int, n: u8) -> Int = a + n
+
+fn main() -> Int = widen(1, 2)
+
+# page: /stdlib/Operators.ck
+mod Operators
+
+operator infix + {
+   precedence: 9,
+   trait: Add<A, B, R>,
+} (a: A, b: B) -> R = trait.add(a, b)
+
+# page: /stdlib/Prelude.ck
+mod Prelude
+
+trait Add<A, B, R> { fn add(a: A, b: B) -> R }
+trait Equals<T> { fn equals(a: T, b: T) -> Bool }
+trait Ord<T> { fn lt(a: T, b: T) -> Bool }
+trait Show<T> { fn show(x: T) -> String }
+trait Concat<A, B, R> { fn concat(a: A, b: B) -> R }
+
+impl Add<i64, u8, i64> { fn add(a: i64, n: u8) -> i64 = Floor::iadd<i64, u8>(a, n) }
+
+# expected:
+// Floor.ckh declares `iadd<T>`, one type parameter. An impl body that gives
+// the leaf two is refused where an operator resolves to it.
+check Main.ck:3:36: error: `+` resolves to `Add<i64, u8, i64>::add`, which gives `Floor::iadd` 2 type arguments, but it takes 1

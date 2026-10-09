@@ -101,33 +101,54 @@ public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators
     private ResolvedOperator Leaf(OperatorExpression application, ImplDecl impl, FnDecl implMethod, IReadOnlyList<CkType> operands)
     {
         var method = implMethod.Signature;
-        if (FloorCall(implMethod, application.Operands) is not ({ } leaf, { } leafType, { } arguments) || !roster.IsLeaf(leaf.Text))
+        if (FloorCall(implMethod, application.Operands) is not ({ } leaf, { } given, { } arguments) || roster.Leaf(leaf.Text) is not { } declared)
         {
-            var typeArguments = string.Join(ArgumentSeparator,
-                impl.Trait.Arguments?.Arguments.Select(argument => argument.File.Slice(argument.Type?.Span ?? argument.Size!.Span)) ?? []);
             throw new DiagnosticException(application.File, application.Operator.Span,
-                $"`{application.Operator.Text}` resolves to `{impl.Trait.Name.Text}<{typeArguments}>::{method.Name.Text}`, whose body is not one Floor leaf",
-                LeafOnlyHelp);
+                $"`{application.Operator.Text}` resolves to `{Named(impl, method)}`, whose body is not one Floor leaf", LeafOnlyHelp);
         }
 
+        RequireTypeArguments(application, Named(impl, method), declared, given.Count);
         var result = resolver.Resolve(method.Returns);
         var first = operands[0];
-        return new ResolvedOperator(FloorLeaves.Named(leaf.Text), resolver.Resolve(leafType), result == first ? first : result, arguments);
+        return new ResolvedOperator(FloorLeaves.Named(leaf.Text), resolver.Resolve(given[0].Type!), result == first ? first : result, arguments);
     }
 
     /// <summary>
-    /// The leaf, its first type argument, the type it works at, and its arguments with the <paramref name="operands"/>
+    /// Refuses <paramref name="application"/> when the body of <paramref name="method"/>, so named, gives the Floor leaf
+    /// <paramref name="leaf"/> other than one type argument per type parameter Floor.ckh declares.
+    /// </summary>
+    private static void RequireTypeArguments(OperatorExpression application, string method, FnDecl leaf, int given)
+    {
+        var takes = leaf.Signature.Generics?.Parameters.Count ?? 0;
+        if (given != takes)
+        {
+            throw new DiagnosticException(application.File, application.Operator.Span,
+                $"`{application.Operator.Text}` resolves to `{method}`, which gives `Floor::{leaf.Name.Text}` {given} type arguments, but it takes {takes}",
+                "Give a Floor leaf one type argument per type parameter Floor.ckh declares, as in `Floor::ishl<i64, u8>(a, n)`.");
+        }
+    }
+
+    /// <summary>How a message names <paramref name="method"/> of <paramref name="impl"/>: `Add&lt;i64, i64, i64&gt;::add`.</summary>
+    private static string Named(ImplDecl impl, FnSignature method)
+    {
+        var typeArguments = string.Join(ArgumentSeparator,
+            impl.Trait.Arguments?.Arguments.Select(argument => argument.File.Slice(argument.Type?.Span ?? argument.Size!.Span)) ?? []);
+        return $"{impl.Trait.Name.Text}<{typeArguments}>::{method.Name.Text}";
+    }
+
+    /// <summary>
+    /// The leaf, its type arguments, the first of which is the type it works at, and its arguments with the <paramref name="operands"/>
     /// standing for the method's parameters, when the body is `Floor::leaf&lt;T&gt;(…)`, or `Floor::ishl&lt;T, N&gt;(…)`
     /// with the shift's count type, over the method's own parameters in order, with `true` or `false` among them; else
     /// null.
     /// </summary>
-    private static (Token Leaf, TypeRef Type, IReadOnlyList<Expression> Arguments)? FloorCall(FnDecl method, IReadOnlyList<Expression> operands)
+    private static (Token Leaf, IReadOnlyList<TypeArgument> Given, IReadOnlyList<Expression> Arguments)? FloorCall(FnDecl method, IReadOnlyList<Expression> operands)
     {
         if (method.Body?.Value is not CallExpression
             {
                 Callee: PathExpression
                 {
-                    Segments: [{ Name: var floor, Arguments: null }, { Name: var leaf, Arguments.Arguments: [{ Type: { } leafType }, ..] }],
+                    Segments: [{ Name: var floor, Arguments: null }, { Name: var leaf, Arguments.Arguments: [{ Type: not null }, ..] given }],
                 },
             } call
             || !floor.Is(Syntax.FloorModule))
@@ -144,6 +165,6 @@ public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators
         }
 
         var next = 0;
-        return (leaf, leafType, [.. call.Arguments.Select(argument => BoolExpression.Literal(argument.Value) ?? operands[next++])]);
+        return (leaf, given, [.. call.Arguments.Select(argument => BoolExpression.Literal(argument.Value) ?? operands[next++])]);
     }
 }
