@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "logical_operator_while_condition_reaches_its_bound";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn truth(v: Int) -> Bool {
+   let mut n: Int = 0;
+   while<1> n < 1 {
+      n with mut n + 1;
+   }
+   v * n == 1
+}
+
+// A `while<2>` whose `&&` condition still holds before a third iteration raises.
+fn main() -> Int {
+   let t: Bool = truth(1);
+   let mut i: Int = 0;
+   while<2> t && i < 5 {
+      i with mut i + 1;
+   }
+   i
+}
+
+# expected:
+check clean
+runs: 101

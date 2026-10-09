@@ -43,7 +43,7 @@ public sealed class OperatorDecl(
     public Token? Precedence => Attributes.Find(Syntax.Precedence)?.Word;
 
     /// <summary>The trait the `trait:` attribute names, or null.</summary>
-    public Token? Trait => Attributes.Find(Syntax.Trait)?.Type?.Name;
+    public Token? Trait => TraitOf(Attributes);
 
     /// <summary>The method of the body `trait.method(…)`, or null when the body is written out.</summary>
     public Token? Method =>
@@ -85,7 +85,7 @@ public sealed class OperatorDecl(
 
     private static Choice? WrittenIf(AttributeBlock attributes, ParameterList parameters, FnBody body)
     {
-        if (attributes.Find(Syntax.Trait)?.Type?.Name is not null
+        if (TraitOf(attributes) is not null
             || body is not { Statements.Count: 0, Tail: IfExpression { Choice: var choice } }
             || choice is not { Then: { Statements.Count: 0, Tail: { } then }, Otherwise: { Statements.Count: 0, Tail: { } otherwise } })
         {
@@ -98,6 +98,8 @@ public sealed class OperatorDecl(
             ? choice
             : null;
     }
+
+    private static Token? TraitOf(AttributeBlock attributes) => attributes.Find(Syntax.Trait)?.Type?.Name;
 
     private static List<string> Names(ParameterList parameters) => [.. parameters.Parameters.Select(parameter => parameter.Name.Text)];
 }

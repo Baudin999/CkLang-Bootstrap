@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "logical_operators_combine_in_every_condition";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn truth(v: Int) -> Bool {
+   let mut n: Int = 0;
+   while<1> n < 1 {
+      n with mut n + 1;
+   }
+   v * n == 1
+}
+
+// `&&` and `||` nested in parentheses, under `!`, as an `else if` condition and as a comprehension's filter, over
+// Bools the folder does not know.
+fn main() -> Int {
+   let t: Bool = truth(1);
+   let f: Bool = truth(0);
+   let mut n: Int = 0;
+   if (t && f) || (t && t) { n with mut n + 1; }
+   if (f && t) || (t && f) { n with mut n + 2; }
+   if f && t { n with mut n + 4; } else if t && t { n with mut n + 8; } else { n with mut n + 16; }
+   if f && t { n with mut n + 32; } else if t && f { n with mut n + 64; } else { n with mut n + 128; }
+   if !(t && f) { n with mut n + 256; }
+   if !(t && t) { n with mut n + 512; }
+   if t && (f || t) { n with mut n + 1024; }
+   if t && (f || f) { n with mut n + 2048; }
+   let xs: List<Int, 4> = [1, 2, 3, 4];
+   let ys: List<Int, 4> = [for x in xs if t && x > 2 => x];
+   for y in ys {
+      n with mut n + y;
+   }
+   n - 1300
+}
+
+# expected:
+check clean
+runs: 124
