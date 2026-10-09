@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_field_read_in_a_match_arm_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Square { side: Int } | Dot }
+
+data Tint { | Red | Blue }
+
+// The arms of a match on t run inside `s is Circle`, so each reads `r` of s.
+fn score(s: Shape, t: Tint) -> Int = if s is Circle {
+   match t {
+      | Red => s.r
+      | Blue => s.r * 2
+   }
+}
+else {
+   0
+}
+
+fn main() -> Int = (score(Shape::Circle { r: 5 }, Tint::Red) + (10 * score(Shape::Circle { r: 7 }, Tint::Blue))) + score(Shape::Dot, Tint::Red)
+
+# expected:
+check clean
+runs: 145

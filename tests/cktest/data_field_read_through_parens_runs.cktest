@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_field_read_through_parens_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Square { side: Int } | Dot }
+
+// `(s).r` reads the same field as `s.r`: the parentheses hold the name a test narrows.
+fn radius(s: Shape) -> Int = if s is Circle { (s).r } else { 0 }
+
+fn main() -> Int = radius(Shape::Circle { r: 6 }) + radius(Shape::Dot)
+
+# expected:
+check clean
+runs: 6

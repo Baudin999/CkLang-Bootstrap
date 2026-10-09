@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_field_read_in_a_lambda_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Square { side: Int } | Dot }
+
+fn total(f: Fn(Int) -> Int, xs: List<Int, 4>) -> Int {
+   let mut n: Int = 0;
+   for x in xs {
+      n with mut n + f(x);
+   }
+   n
+}
+
+// The lambda is written where s is a Circle, so it reads `r` of the s it captures.
+// total has two callers and a loop, so it wraps.
+fn grow(s: Shape) -> Int = if s is Circle { total(n => n + s.r, [1, 2]) } else { 0 }
+
+fn main() -> Int = (grow(Shape::Circle { r: 5 }) + total(n => n * 2, [3])) + grow(Shape::Dot)
+
+# expected:
+check clean
+flow wrapped as fn total
+runs: 19

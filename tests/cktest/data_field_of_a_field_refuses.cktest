@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_field_of_a_field_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Square { side: Int } | Dot }
+
+record Holder { inner: Shape }
+
+// `h.inner` is no name, so no test narrows it, and `h.inner.r` reads through no one variant.
+fn radius(h: Holder) -> Int = if h.inner is Circle { h.inner.r } else { 0 }
+
+fn main() -> Int = radius(Holder { inner: Shape::Dot })
+
+# expected:
+check `h.inner` is no name a test narrows, so it may be any variant of Shape to read `r` from
+
+# trap
+E0775: 8, 54

@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_field_of_a_mixed_width_variant_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Packet { | Mixed { a: u8, b: Int, c: Int } | Empty }
+
+// Mixed holds a byte beside two Ints, so b or c sits at a field offset past 0, and a read at a wrong offset changes
+// the sum.
+fn sum(p: Packet) -> Int = if p is Mixed { (p.c * 10) + p.b } else { 0 }
+
+fn main() -> Int {
+   let p: Packet = Packet::Mixed { a: 7, b: 5, c: 4 };
+   sum(p) + sum(Packet::Empty)
+}
+
+# expected:
+check clean
+memory Packet::Mixed  size 24  align 8   a u8 @0, b Int @8, c Int @16
+runs: 45
