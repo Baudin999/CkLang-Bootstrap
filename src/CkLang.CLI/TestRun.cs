@@ -37,6 +37,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         };
 
     private readonly Lazy<Stdlib> _stdlib = new(() => test.Over(stdlib));
+    private Lazy<CheckedProject>? _checked;
     private readonly Dictionary<string, string> _outputs = new(StringComparer.Ordinal);
     private (string Output, string Report)? _run;
 
@@ -150,7 +151,8 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         return _outputs[verb] = output.ToString();
     }
 
-    private CheckedProject Load() => Verbs.Checked(test.Project, _stdlib.Value);
+    /// <summary>The test's project, checked once for every verb; a refusal is cached and reported by each verb alike.</summary>
+    private CheckedProject Load() => (_checked ??= new(() => Verbs.Checked(test.Project, _stdlib.Value))).Value;
 
     /// <summary>Runs a verb into <paramref name="output"/>: a reported failure prints there, and so does a defect.</summary>
     private static int Capture(StringWriter output, Func<int> verb)
