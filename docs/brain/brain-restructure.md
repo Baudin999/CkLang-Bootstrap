@@ -23,7 +23,7 @@ item folds to one line with its outcome.
 7. ~~node-roundtrip~~ resolved: equal until a formatter and a sugar resolver rewrite source (resolve-on-save).
 8. ~~not-is-logical~~ resolved: a concept with its why.
 9. ~~passed-fn-effects~~ resolved: an idea, the hedge kept.
-10. plex-wire-format: a ruling to make our own wire format, or a belief?
+10. ~~plex-wire-format~~ resolved: plex bytes plus a layout hash, MessagePack-like across versions.
 11. ~~stateful-instances-split~~ forgotten: each instance owning its fields is what an instance is, nothing to decide.
 12. tricks-become-trivial: a lasting principle, or a remark?
 13. ~~value-parameters~~ resolved: a concept, the example kept.
@@ -77,7 +77,7 @@ Actors and the web:
 42. send naming: `Supervisor::SendMessage<Tally>(m)` or `Message::SendMessage<Tally>(m)`?
 43. event loop: ready slots in arrival order or round robin per receive?
 44. an await on a slow actor that never crashes: time out, or wait forever?
-45. wire between servers of one release: plex bytes plus a layout hash, MessagePack-like only across versions?
+45. ~~wire between servers~~ resolved by plex-wire-format.
 
 ## E. Owner-named nodes forgotten (veto any)
 
