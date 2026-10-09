@@ -1,0 +1,77 @@
+# page: /project.ck
+mod Project
+
+const name: String = "widening_extends_by_sign_in_more_places_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// As widening_extends_by_sign_in_every_place_runs, at a function's result, a `with mut` of a scalar, a branch of an
+// `if` and a list literal: i8 -1 reads -1 as an i16 and as an Int, and u8 200 reads 200 as an i16. A zero extension
+// of -1 reads 255 and a sign extension of 200 reads -56, so each place scores its point only when its widening
+// extends right. The values come from a loop the checker does not fold.
+
+// Each scoring function holds a statement, so it is no leaf: called from several sites, each call wraps.
+fn neg16(x: i16) -> Int {
+   let y: i16 = x;
+   if y == (0 - 1) { 1 } else { 0 }
+}
+
+fn neg64(x: Int) -> Int {
+   let y: Int = x;
+   if y == (0 - 1) { 1 } else { 0 }
+}
+
+fn two16(x: i16) -> Int {
+   let y: i16 = x;
+   if y == 200 { 1 } else { 0 }
+}
+
+// Each widens its parameter into its result, and holds a statement, so each of its two calls wraps.
+fn signed16(x: i8) -> i16 {
+   let y: i8 = x;
+   y
+}
+
+fn signed64(x: i8) -> Int {
+   let y: i8 = x;
+   y
+}
+
+fn unsigned16(x: u8) -> i16 {
+   let y: u8 = x;
+   y
+}
+
+fn main() -> Int {
+   let mut z: Int = 0;
+   while<1> z < 1 {
+      z with mut z + 1;
+   }
+   let m: i8 = (0 - z)::<i8>;
+   let u: u8 = (z * 200)::<u8>;
+   let results: Int = (neg16(signed16(m)) + neg64(signed64(m))) + two16(unsigned16(u));
+   let again: Int = (neg16(signed16(m)) + neg64(signed64(m))) + two16(unsigned16(u));
+   let mut w16: i16 = 0;
+   w16 with mut m;
+   let mut w64: Int = 0;
+   w64 with mut m;
+   let mut wu: i16 = 0;
+   wu with mut u;
+   let writes: Int = (neg16(w16) + neg64(w64)) + two16(wu);
+   let b16: i16 = if z == 1 { m } else { 0 };
+   let b64: Int = if z == 1 { m } else { 0 };
+   let bu: i16 = if z == 1 { u } else { 0 };
+   let branches: Int = (neg16(b16) + neg64(b64)) + two16(bu);
+   let xs: List<i16, 2> = [m, u];
+   let ys: List<Int, 1> = [m];
+   let lists: Int = (neg16(xs[0]) + two16(xs[1])) + neg64(ys[0]);
+   ((results + again) + writes) + (branches + lists)
+}
+
+# expected:
+// Four places, three widenings each, the result's twice: 15.
+check clean
+flow main 47:30 signed16  wrapped as fn signed16: called from 2 sites
+runs: 15

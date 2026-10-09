@@ -597,12 +597,13 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
     /// <summary>
     /// The text of <paramref name="expression"/> as the value a `::<T>` converts: in parentheses unless it is a name, a
-    /// call, a field or an index read, or in parentheses already.
+    /// call, a field or an index read, a `::<T>`, or in parentheses already.
     /// </summary>
     private static string Converted(Expression expression)
     {
         var text = expression.File.Slice(expression.Span);
-        return Places.Postfix(expression) || ExpectedLiterals.Unwrap(expression) != expression ? text : $"({text})";
+        return Places.Postfix(expression) || expression is CoercionExpression || ExpectedLiterals.Unwrap(expression) != expression
+            ? text : $"({text})";
     }
 
     /// <summary>
