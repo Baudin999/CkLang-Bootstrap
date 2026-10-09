@@ -161,13 +161,6 @@ public sealed class Substitution(IReadOnlyDictionary<Item, IReadOnlyList<CkType?
     }
 
     /// <summary>
-    /// Whether <paramref name="general"/> becomes <paramref name="type"/> once each type parameter it reaches is pinned
-    /// from <paramref name="type"/> by <see cref="Pin"/>: `Option&lt;T&gt;` covers every `Option&lt;…&gt;`, and a type that holds
-    /// no type parameter covers itself alone.
-    /// </summary>
-    public static bool Covers(CkType general, CkType type) => Covers([(general, type)]);
-
-    /// <summary>
     /// Whether each general type of <paramref name="pairs"/>, written in one function or impl, becomes its type once the
     /// type parameters they reach are pinned across all of them: `Pair&lt;T, T&gt;` covers `Pair&lt;i64, i64&gt;`, not
     /// `Pair&lt;i64, i32&gt;`.
