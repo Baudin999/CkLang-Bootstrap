@@ -311,18 +311,24 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         return _program.Types.Note(name, Narrowed(_program.Stored.Of(declaration)));
     }
 
-    /// <summary>An integer literal is an Int, and the compiler knows its value from here on.</summary>
-    public CkType VisitInteger(IntegerExpression literal)
+    /// <summary>An integer literal that no place gives a type is an Int.</summary>
+    public CkType VisitInteger(IntegerExpression literal) => Number(literal, _program.Int);
+
+    /// <summary>
+    /// An integer literal of <paramref name="type"/>, which must hold its value; the compiler knows that value from
+    /// here on. One that does not fit is refused at the literal.
+    /// </summary>
+    private CkType Number(IntegerExpression literal, IntegerType type)
     {
-        var integer = _program.Int;
-        if (!IntegerLiterals.TryRead(literal.Literal, out var value) || !integer.Holds(value))
+        if (!IntegerLiterals.TryRead(literal.Literal, out var value))
         {
-            throw new DiagnosticException(literal.File, literal.Span, $"`{literal.Literal.Text}` does not fit in an {integer}",
-                $"An {integer} holds values from {integer.Min} to {integer.Max}.");
+            throw new DiagnosticException(literal.File, literal.Span,
+                $"`{literal.Literal.Text}` does not fit `{type}`, which holds {type.Min} to {type.Max}",
+                "Write a value the target type holds.", code: ErrorCodes.KnownValueDoesNotFit);
         }
 
-        _program.Known.Literals.Note(literal, value);
-        return _program.Types.Note(literal, integer);
+        _program.Known.Literals.Note(literal, KnownValues.Fit(value, type, literal));
+        return _program.Types.Note(literal, type);
     }
 
     public CkType VisitString(StringExpression literal) =>
@@ -355,8 +361,8 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     public CkType VisitBool(BoolExpression literal) => _program.Types.Note(literal, _program.Bool);
 
     /// <summary>
-    /// The operands are typed first, in source order, then the operator resolves through its trait to a Floor leaf. A
-    /// sum the compiler knows must fit the type it answers. A type test is never an operand: `not` after `is` negates it.
+    /// The operands are typed first, then the operator resolves through its trait to a Floor leaf. A sum the compiler
+    /// knows must fit the type it answers. A type test is never an operand: `not` after `is` negates it.
     /// </summary>
     public CkType VisitOperator(OperatorExpression application)
     {
@@ -371,7 +377,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
                     "Negate a type test with the type operator `not`, as in `s is not P`.");
         }
 
-        List<CkType> operands = [.. application.Operands.Select(operand => operand.Accept(this))];
+        var operands = Operands(application);
         var resolved = _program.Operators.Note(application, _operatorResolver.Resolve(application, operands));
         if (resolved.Result is IntegerType integer)
         {
@@ -379,6 +385,19 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         }
 
         return _program.Types.Note(application, resolved.Result);
+    }
+
+    /// <summary>
+    /// The type of each operand. Every operand but an integer literal is typed by itself first, in source order; a
+    /// literal then takes the integer type of the other operand, on either side, and two literals stay Int.
+    /// </summary>
+    private List<CkType> Operands(OperatorExpression application)
+    {
+        var typed = application.Operands
+            .Select(operand => ExpectedLiterals.Unwrap(operand) is IntegerExpression ? null : operand.Accept(this)).ToList();
+        var other = typed.OfType<IntegerType>().FirstOrDefault();
+        return [.. application.Operands.Zip(typed, (operand, type) =>
+            type ?? (other is null ? null : Fitted(operand, other, written: false)) ?? operand.Accept(this))];
     }
 
     public CkType VisitParen(ParenExpression paren) => _program.Types.Note(paren, paren.Inner.Accept(this));
@@ -642,11 +661,18 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     private CkType Narrowed(CkType type) => _scopes.NarrowedTypes is { } narrowing ? type.Accept(narrowing) : type;
 
     /// <summary>
-    /// Whether <paramref name="literal"/> takes its type from <paramref name="expected"/>: a variant named bare into its
-    /// data type, a lambda or a function by its name into a parameter of type `Fn`, or a literal into a list.
+    /// Whether <paramref name="literal"/> takes its type from <paramref name="expected"/>: an integer literal into an
+    /// integer type, a variant named bare into its data type, a lambda or a function by its name into a parameter of
+    /// type `Fn`, or a literal into a list.
     /// </summary>
     private bool Fits(Expression literal, CkType expected, bool written)
     {
+        if (expected is IntegerType integer && literal is IntegerExpression number)
+        {
+            Number(number, integer);
+            return true;
+        }
+
         if (expected is FnType fn && literal is LambdaExpression lambda)
         {
             Lambda(lambda, fn);

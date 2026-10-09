@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "integer_literal_past_its_result_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn f() -> i8 = 128
+
+fn main() -> Int = 0
+
+# trap
+E0764: 3, 16
+
+# expected:
+check the value 128 does not fit `i8`

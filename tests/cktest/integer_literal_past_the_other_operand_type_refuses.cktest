@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "integer_literal_past_the_other_operand_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn f(a: u8) -> u8 = a + 300
+
+fn main() -> Int = 0
+
+# trap
+E0764: 3, 25
+
+# expected:
+// The literal takes u8 from `a`, and 300 does not fit it.
+check the value 300 does not fit `u8`

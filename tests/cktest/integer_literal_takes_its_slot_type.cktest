@@ -1,0 +1,55 @@
+# page: /project.ck
+mod Project
+
+const name: String = "integer_literal_takes_its_slot_type";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pixel { level: u8, marks: List<u8, 2> }
+
+data Shape {
+  | Circle { r: i8 }
+  | Dot
+}
+
+const limit: u16 = 300;
+
+// A literal takes the type of the slot it is written in: a result, through an `if` and a `match`, a field of a record
+// or a variant, a list element in a field, a `with mut`, a constant and an argument.
+fn five() -> u8 = 5
+
+fn pick(c: Bool) -> u8 = if c { 7 } else { (9) }
+
+fn grade(n: Int) -> i16 = match n {
+  | 0 => 100
+  | _ => 200
+}
+
+fn widen(b: u8) -> Int = (b)::<Int>
+
+fn radius(s: Shape) -> Int = match s {
+  | Circle { r } => (r)::<Int>
+  | Dot => 0
+}
+
+fn main() -> Int {
+   let p: Pixel = Pixel { level: 10, marks: [1, 2] };
+   let mut q: u8 = 0;
+   q with mut 3;
+   let s: Shape = Circle { r: 4 };
+   let o: Option<u8> = Option<u8>::Some(6);
+   let found: Int = match o {
+   | Some(v) => widen(v)
+   | None => 0
+   };
+   let small: Int = widen(five()) + widen(pick(false));
+   let fields: Int = (widen(p.level) + widen(p.marks[1])) + (widen(q) + radius(s));
+   ((small + fields) + found) + ((grade(1))::<Int> - 200)
+}
+
+# expected:
+check clean
+// 5 + 9, then 10 + 2 + 3 + 4, then 6, and grade(1) - 200 is 0.
+runs: 39

@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "integer_literal_takes_the_other_operand_type";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A literal operand takes the type of the other operand, on either side, in arithmetic and in a comparison; a chain
+// hands the type on from the left.
+fn bump(a: u8) -> u8 = a + 1
+
+fn flip(a: u8) -> u8 = 10 - a
+
+fn chain(a: i16) -> i16 = (a * 2) + 3
+
+fn widen(b: u8) -> Int = (b)::<Int>
+
+fn main() -> Int {
+   let a: u8 = 5;
+   let same: Int = if a == 5 { 1 } else { 0 };
+   let below: Int = if 4 < a { 10 } else { 0 };
+   ((widen(bump(a)) + widen(flip(a))) + ((chain(10))::<Int> + same)) + below
+}
+
+# expected:
+check clean
+// 6 + 5 + 23 + 1 + 10.
+runs: 45
