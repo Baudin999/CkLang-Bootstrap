@@ -10,8 +10,8 @@ item folds to one line with its outcome.
 1. ~~Mutation spelling~~ resolved: `mut x with 3`, old spelling forgotten everywhere, `mut { … }` blocks, `mut for`; mutation is explicit, not feared
    (mutation-spelling).
 2. ~~CLI verbs~~ resolved: everyday tools and language tools, a verb comes or goes only on the owner's word (cli-frozen).
-3. **Recursion.** recursion-refused is in place (E0901 on every cycle); recursion-allowed plans rec<N> and tail rings.
-   Nothing says when one ends and the other starts.
+3. ~~Recursion~~ resolved: tail calls through a ring, rec<N> with a proven depth, every other kind disallowed
+   (recursion-allowed).
 4. **Async.** single-flow-of-data says no sharing and no async until actors land; the full actor and await design
    sits beside it.
 5. **Binding.** binding-pattern (`| n =>` binds the whole value) against typed-whole-binding (a whole binding needs a

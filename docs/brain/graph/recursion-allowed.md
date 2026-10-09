@@ -1,6 +1,6 @@
 # recursion-allowed
 
-Let's allow recursion: non-tail recursion under rec<N> with the depth proven; tail calls run in a ring
+Recursion: a tail call runs through a ring-like structure, rec<N> needs a proven depth, every other kind is disallowed
 
 - Kind: decision
 - Phase: idea
@@ -9,4 +9,4 @@ Let's allow recursion: non-tail recursion under rec<N> with the depth proven; ta
 - Session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
 
 ## Edges
-- questions -> recursion-refused
+- built -> commit:ebb01a25

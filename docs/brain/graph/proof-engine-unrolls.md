@@ -10,4 +10,4 @@ A powerful proof engine decides how to unroll; full unrolling is bad for memory 
 
 ## Edges
 - part-of -> formal-proofs
-- questions -> recursion-refused
+- refines -> recursion-allowed
