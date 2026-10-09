@@ -1,6 +1,6 @@
 # single-flow-of-data
 
-No sharing and no async until actors land, so we compute the entire call stack and reduce it to a single flow of data
+Between awaits a call is one single flow of data: we compute the entire call stack and reduce it
 
 - Kind: decision
 - Phase: idea
@@ -9,3 +9,4 @@ No sharing and no async until actors land, so we compute the entire call stack a
 - Session: 9b64293f-2c3c-4f11-93d1-341034c75201
 
 ## Edges
+- refines -> run-to-completion

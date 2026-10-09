@@ -12,8 +12,8 @@ item folds to one line with its outcome.
 2. ~~CLI verbs~~ resolved: everyday tools and language tools, a verb comes or goes only on the owner's word (cli-frozen).
 3. ~~Recursion~~ resolved: tail calls through a ring, rec<N> with a proven depth, every other kind disallowed
    (recursion-allowed).
-4. **Async.** single-flow-of-data says no sharing and no async until actors land; the full actor and await design
-   sits beside it.
+4. ~~Async~~ resolved: between awaits a call is one single flow of data; a plex per concurrent call shares nothing;
+   actor fields are a free for all (single-flow-of-data, actor-fields-free-for-all).
 5. **Binding.** binding-pattern (`| n =>` binds the whole value) against typed-whole-binding (a whole binding needs a
    type).
 
@@ -67,7 +67,7 @@ Actors and the web:
 32. config effect syntax: `Terminal { provider: Console }` or `Terminal <- Console`?
 33. crash loop: are restarts counted, and what does the Supervisor do when an actor keeps crashing?
 34. an opt-in handler for a flushed await, for retry or fallback?
-35. lost update: a field read before an await and written after it, a compile error?
+35. ~~lost update~~ resolved: no check, actor fields are a free for all (actor-fields-free-for-all).
 36. actors in different OS processes: shared memory before a mailbox memcopy works?
 37. path checks: `{id}` against props, Request<U> inferred from the path, a static router table?
 38. reading state: `receive<Read>` returning Int, or `Add { by: 0 }` as in the example?
