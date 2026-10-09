@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "is_and_narrows_a_guarded_t";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The right of `t is i32 && …` is checked where T is i32, so `t + t` adds two i32s.
+fn big<T>(t: T)
+  where T is i32 or i64
+  -> Int = if t is i32 && t + t > 4 { 1 } else { 0 }
+
+fn main() -> Int = (big(3::<i32>) + (2 * big(1::<i32>))) + (4 * big(9::<i64>))
+
+# expected:
+check clean
+runs: 1

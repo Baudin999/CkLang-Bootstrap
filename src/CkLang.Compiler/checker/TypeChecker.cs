@@ -344,11 +344,11 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// <summary>
     /// An operator whose body is written out is checked as the `if` its body is; any other has its operands typed first,
     /// then resolves through its trait to a Floor leaf. A sum the compiler knows must fit the type it answers. A type
-    /// test is never an operand: `not` after `is` negates it.
+    /// test is an operand only of a written operator, as `s is P &amp;&amp; s.r &gt; 2`: `not` after `is` negates it.
     /// </summary>
     public CkType VisitOperator(OperatorExpression application)
     {
-        if (application.Operands.Select(ExpectedLiterals.Unwrap).OfType<IsExpression>().FirstOrDefault() is { } test)
+        if (application.Written is null && application.Operands.Select(ExpectedLiterals.Unwrap).OfType<IsExpression>().FirstOrDefault() is { } test)
         {
             throw application.Infix
                 ? new DiagnosticException(test.File, test.Span,
@@ -366,7 +366,8 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
     /// <summary>
     /// `a &amp;&amp; b` or `a || b` as the `if` Operators.ck writes for it: every operand is exactly a Bool, and the
-    /// operand a branch reads is checked in that branch, so a branch a known condition rules out makes no call site.
+    /// operand a branch reads is checked in that branch, so a branch a known condition rules out makes no call site,
+    /// and so `s.r` in `s is Circle &amp;&amp; s.r &gt; 2` reads a Circle.
     /// </summary>
     private CkType WrittenOut(OperatorExpression application, Choice choice)
     {
@@ -1297,15 +1298,18 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
     /// <summary>
     /// Opens the scope of a block, which the caller pops, and checks its statements. A call in a block that is not
-    /// <paramref name="live"/> is no call site. A branch of a <paramref name="choice"/> whose condition is an `is` test
-    /// is narrowed by it.
+    /// <paramref name="live"/> is no call site. A branch of a <paramref name="choice"/> is narrowed by every type test
+    /// its condition proves there, as `s is P &amp;&amp; t is Q` proves both in its then.
     /// </summary>
     private void Open(Block block, bool live = true, Choice? choice = null)
     {
         _scopes.Push(live);
-        if (choice is not null && CheckedProgram.Test(choice) is { } test)
+        if (choice is not null)
         {
-            Narrow(test, block == choice.Then);
+            foreach (var (test, holds) in CheckedProgram.Facts(choice.Condition, block == choice.Then))
+            {
+                Narrow(test, holds);
+            }
         }
 
         CheckStatements(block.Statements);

@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "if_and_narrows_its_then_by_both_tests";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data S { | P | Q | Z }
+
+// The then of `if s is P && t is Q` runs only where both hold, so it narrows s to P and t to Q.
+fn score(s: S, t: S) -> Int {
+   if s is P && t is Q {
+      let a: Int = match s { | P => 1 };
+      let b: Int = match t { | Q => 2 };
+      a + b
+   }
+   else {
+      0
+   }
+}
+
+fn main() -> Int = (score(S::P, S::Q) + score(S::P, S::Z)) + score(S::Q, S::Q)
+
+# expected:
+check clean
+runs: 3

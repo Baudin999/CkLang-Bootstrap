@@ -551,13 +551,8 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// </summary>
     private void Branch(Choice choice, Action<Block> each)
     {
-        if (_program.Picks(choice, out var taken, TypeOf))
+        if (Picked(choice, out var taken))
         {
-            if (CheckedProgram.Test(choice) is { } test)
-            {
-                Decided(test);
-            }
-
             if (taken is not null)
             {
                 Take(taken, each);
@@ -580,6 +575,25 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     }
 
     /// <summary>
+    /// Whether the condition of <paramref name="choice"/> is known, with the branch it takes, null for none, in
+    /// <paramref name="taken"/>. A decided `is` test's subject still does its work, lowered here.
+    /// </summary>
+    private bool Picked(Choice choice, out Block? taken)
+    {
+        if (!_program.Picks(choice, out taken, TypeOf))
+        {
+            return false;
+        }
+
+        if (CheckedProgram.Test(choice) is { } test)
+        {
+            Decided(test);
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Seals the block on <paramref name="condition"/>: to <paramref name="yes"/> when it holds, to <paramref name="no"/>
     /// when it does not. A written operator's `if`, as `a &amp;&amp; b`, branches on its own condition, and each of its
     /// branches jumps on its tail: `true` or `false` straight to its label, an operand by its own test. So the operator
@@ -594,7 +608,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
             return;
         }
 
-        if (_program.Picks(written, out var taken, TypeOf))
+        if (Picked(written, out var taken))
         {
             JumpOn(taken!.Tail!, yes, no);
             return;

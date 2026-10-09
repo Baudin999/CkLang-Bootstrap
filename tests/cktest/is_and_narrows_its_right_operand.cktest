@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "is_and_narrows_its_right_operand";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data S { | P | Q | Z }
+
+// In `a && b`, b runs only where a holds, so it is checked as inside `if a { … }`: after `s is not P`, a match on s
+// covers Q and Z, exactly the variants left.
+fn score(s: S) -> Int = if s is not P && (match s { | Q => true | Z => false }) { 1 } else { 0 }
+
+fn main() -> Int = (score(S::Q) + (2 * score(S::Z))) + (4 * score(S::P))
+
+# expected:
+check clean
+runs: 1

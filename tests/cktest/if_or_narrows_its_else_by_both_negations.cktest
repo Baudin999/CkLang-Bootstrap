@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "if_or_narrows_its_else_by_both_negations";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data S { | P | Q | Z }
+
+// The else of `if s is P || t is Q` runs only where both failed, so it narrows s to `is not P` and t to `is not Q`.
+fn score(s: S, t: S) -> Int {
+   if s is P || t is Q {
+      0
+   }
+   else {
+      let a: Int = match s { | Q => 1 | Z => 2 };
+      let b: Int = match t { | P => 4 | Z => 8 };
+      a + b
+   }
+}
+
+fn main() -> Int = (score(S::Q, S::P) + score(S::Z, S::Z)) + score(S::P, S::P)
+
+# expected:
+check clean
+runs: 15

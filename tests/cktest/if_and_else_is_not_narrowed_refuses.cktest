@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "if_and_else_is_not_narrowed_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data S { | P | Q | Z }
+
+// The else of `if s is P && n > 0` runs where either failed, so s is not narrowed there and a match without P is
+// not exhaustive.
+fn score(s: S, n: Int) -> Int {
+   if s is P && n > 0 {
+      1
+   }
+   else {
+      match s { | Q => 2 | Z => 3 }
+   }
+}
+
+fn main() -> Int = score(S::Q, 1)
+
+# expected:
+check this match on `S` does not cover P
+
+# trap
+E0719: 12, 7

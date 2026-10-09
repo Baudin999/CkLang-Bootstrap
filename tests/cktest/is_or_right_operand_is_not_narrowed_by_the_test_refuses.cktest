@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "is_or_right_operand_is_not_narrowed_by_the_test_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data S { | P | Q | Z }
+
+// The right of `s is P || …` runs only where s is not P, so an arm there that names P is never reached.
+fn score(s: S) -> Int = if s is P || (match s { | P => true | Q => true | Z => false }) { 1 } else { 0 }
+
+fn main() -> Int = score(S::Q)
+
+# expected:
+check this arm is never reached: a test around this match rules out `P`
+
+# trap
+E0721: 6, 51

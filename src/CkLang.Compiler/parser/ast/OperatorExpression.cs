@@ -18,6 +18,9 @@ public abstract class OperatorExpression(SourceText file, Token op, Choice? writ
     /// </summary>
     public Choice? Written { get; } = written;
 
+    /// <summary>The <see cref="Written"/> `if` of <paramref name="expression"/> when it is such an application, else null.</summary>
+    public static Choice? WrittenOf(Expression expression) => (expression as OperatorExpression)?.Written;
+
     /// <summary>Whether the operator stands between two operands, rather than before one.</summary>
     public abstract bool Infix { get; }
 

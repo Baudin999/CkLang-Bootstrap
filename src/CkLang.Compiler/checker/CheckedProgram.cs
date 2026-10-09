@@ -135,6 +135,26 @@ public sealed record CheckedProgram(
     public static IsExpression? Test(Choice choice) => ExpectedLiterals.Unwrap(choice.Condition) as IsExpression;
 
     /// <summary>
+    /// The type tests <paramref name="condition"/> proves where it <paramref name="holds"/>, or where it fails, each
+    /// with whether it holds there. A type test proves itself. A written operator's `if`, as `a &amp;&amp; b`, proves
+    /// what its condition and its branch's tail prove when only one branch can answer so: `a &amp;&amp; b` holding
+    /// proves `a` and `b` hold, and `a || b` failing proves both fail. Anything else proves nothing.
+    /// </summary>
+    public static IEnumerable<(IsExpression Test, bool Holds)> Facts(Expression condition, bool holds) =>
+        ExpectedLiterals.Unwrap(condition) is var bare && bare is IsExpression test ? [(test, holds)]
+        : OperatorExpression.WrittenOf(bare) is { } written ? Proven(written, holds)
+        : [];
+
+    /// <summary>What a written operator's `if` proves where it answers <paramref name="holds"/>; see <see cref="Facts"/>.</summary>
+    private static IEnumerable<(IsExpression Test, bool Holds)> Proven(Choice written, bool holds)
+    {
+        var (then, otherwise) = (written.Then.Tail!, written.Otherwise!.Tail!);
+        return BoolExpression.Literal(then)?.Value == !holds ? [.. Facts(written.Condition, false), .. Facts(otherwise, holds)]
+            : BoolExpression.Literal(otherwise)?.Value == !holds ? [.. Facts(written.Condition, true), .. Facts(then, holds)]
+            : [];
+    }
+
+    /// <summary>
     /// Whether <paramref name="earlier"/> matches every subject <paramref name="later"/> matches: it is `_` or binds the
     /// whole value, or it names the same case. So where an arm with a `where` before <paramref name="later"/> runs, its
     /// test failed wherever <paramref name="later"/> runs.

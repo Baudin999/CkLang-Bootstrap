@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "if_or_then_is_not_narrowed_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data S { | P | Q | Z }
+
+// The then of `if s is P || n > 0` runs where either holds, so s is not narrowed there and a match naming only P is
+// not exhaustive.
+fn score(s: S, n: Int) -> Int {
+   if s is P || n > 0 {
+      match s { | P => 1 }
+   }
+   else {
+      0
+   }
+}
+
+fn main() -> Int = score(S::P, 1)
+
+# expected:
+check this match on `S` does not cover Q, Z
+
+# trap
+E0719: 9, 7
