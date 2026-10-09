@@ -8,5 +8,4 @@ Lists within lists are allowed, so appending to lists within lists is allowed: l
 - Session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
 
 ## Edges
-- closes -> ckc-append-to-slot-refused
 - refines -> no-append-to-iterated

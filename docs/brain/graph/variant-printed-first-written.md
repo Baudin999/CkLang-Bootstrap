@@ -7,4 +7,3 @@ A variant prints as its instance was first written: Option<i64> code may show Op
 - Born: 2026-10-07
 
 ## Edges
-- questions -> data-type-structural-identity

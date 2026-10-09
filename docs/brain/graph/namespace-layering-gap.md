@@ -7,4 +7,4 @@ cka cannot enforce namespace direction; lexer, parser, lowering reach root types
 - Born: 2026-10-06
 
 ## Edges
-- concerns -> compiler-layout
+- concerns -> compiler-layer-order

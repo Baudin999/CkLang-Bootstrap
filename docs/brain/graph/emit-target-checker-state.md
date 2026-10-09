@@ -7,4 +7,3 @@ EmitTarget(writer, addresses) for x86 emitters and CheckerState(program, scopes)
 - Born: 2026-10-07
 
 ## Edges
-- closes -> data-clumps-wiring

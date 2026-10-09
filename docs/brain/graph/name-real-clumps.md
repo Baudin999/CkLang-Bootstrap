@@ -8,6 +8,5 @@ Name a parameter group only when it means one thing in a sentence: EmitTarget(wr
 - Session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
 
 ## Edges
-- closes -> data-clumps-wiring
 - built -> commit:cd028813
 - built -> commit:90c54b20

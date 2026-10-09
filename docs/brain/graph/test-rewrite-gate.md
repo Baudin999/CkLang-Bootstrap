@@ -8,4 +8,3 @@ scripts/test-rewrite.sh: build on E-cores, cka, round trip, green examples again
 
 ## Edges
 - built -> commit:e1e041c2
-- gates -> ckc-slice1

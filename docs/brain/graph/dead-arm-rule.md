@@ -1,8 +1,9 @@
 # dead-arm-rule
 
-CheckedProgram.Picks: a known number, or a variant built in the subject or its non-mut let, takes one arm; others are dead
+A match on a known number, or on a variant built in the subject or its non-mut let, takes one arm; the others are dead
 
 - Kind: decision
+- Phase: idea
 - Named-by: agent
 - Born: 2026-10-07
 

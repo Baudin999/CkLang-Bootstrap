@@ -9,5 +9,4 @@ rewrite fast-forwarded to visitors at b0b54da1 with cka red at 22; the owner mer
 
 ## Edges
 - built -> commit:b0b54da1
-- refines -> cka-violations-are-ours
 - built -> commit:0b9f6400

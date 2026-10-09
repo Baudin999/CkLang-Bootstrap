@@ -1,12 +1,12 @@
 # const-call-refused
 
-a const's call is E0903; CallGraph.Caller is the one current function
+A const may not call a function: a const's call is E0903
 
 - Kind: decision
+- Phase: idea
 - Named-by: agent
 - Born: 2026-10-06
 
 ## Edges
 - built -> commit:bce76e6d
-- closes -> const-call-crash
 - closes -> function-declarations-extract

@@ -10,5 +10,3 @@ if x { Red } else { Blue } in a Color slot works: Red is tagged as a Color, so i
 ## Edges
 - closes -> if-branch-slot-type
 - built -> commit:164011bf
-- closes -> data-expected-literal-four-sites
-- closes -> data-variant-four-entries

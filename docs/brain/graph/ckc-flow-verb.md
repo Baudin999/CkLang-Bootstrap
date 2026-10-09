@@ -1,8 +1,9 @@
 # ckc-flow-verb
 
-ckc flow prints each call site's decision; cktests pin it with flow <text>
+ckc flow prints each call site's decision, and cktests pin it
 
-- Kind: concept
+- Kind: decision
+- Phase: idea
 - Named-by: agent
 - Born: 2026-10-06
 

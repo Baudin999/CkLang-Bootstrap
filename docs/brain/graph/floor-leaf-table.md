@@ -8,4 +8,3 @@ FloorLeaves: one entry per leaf with name and fold; lowering keys IR by the same
 
 ## Edges
 - built -> commit:3c052a0d
-- closes -> dup-leaf-semantics

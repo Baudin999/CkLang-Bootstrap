@@ -1,8 +1,9 @@
 # ckc-one-dead-branch-rule
 
-KnownBranches.Picks is the one rule a known condition picks its branch by, for checker, flow and lowering, if and filter
+A known condition picks its branch by one rule shared by checker, flow and lowering, for if and filter, because four copies drifted apart
 
 - Kind: decision
+- Phase: concrete
 - Named-by: agent
 - Born: 2026-10-07
 
@@ -10,7 +11,4 @@ KnownBranches.Picks is the one rule a known condition picks its branch by, for c
 - built -> commit:71ab735e
 - built -> commit:a7c90fe6
 - built -> commit:e3253a75
-- closes -> ckc-known-branch-four-ways
-- closes -> ckc-flow-filter-not-folded
-- closes -> ckc-e0715-hint-literal
-- closes -> ckc-iterated-slot-unpinned
+- built -> commit:9dfc480f

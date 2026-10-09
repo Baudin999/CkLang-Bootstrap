@@ -7,4 +7,3 @@ LayoutReport.Lines keeps its records-then-data walk: merging leaves cka shotgun-
 - Born: 2026-10-07
 
 ## Edges
-- blocks -> data-layout-walk-twice

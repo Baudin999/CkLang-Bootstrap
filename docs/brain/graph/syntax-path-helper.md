@@ -7,4 +7,3 @@ Syntax.Path joins owner::member in lexer, since check-owners gives PathSeparator
 - Born: 2026-10-07
 
 ## Edges
-- part-of -> data-dedupe-slice

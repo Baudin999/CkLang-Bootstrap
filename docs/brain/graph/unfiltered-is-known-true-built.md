@@ -8,6 +8,3 @@ Every comprehension carries a Choice; an unfiltered one has a tokenless TrueExpr
 
 ## Edges
 - built -> commit:dd1cb24b
-- closes -> ckc-comprehend-double-filter-test
-- closes -> ckc-ast-dual-accessors
-- closes -> ckc-take-public-misnamed

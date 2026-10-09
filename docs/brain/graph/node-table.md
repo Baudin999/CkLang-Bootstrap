@@ -8,4 +8,3 @@ NodeTable<TNode,TValue>: the checker's one side-table shape for types, operators
 
 ## Edges
 - built -> commit:1b3ab198
-- closes -> dup-name-resolution

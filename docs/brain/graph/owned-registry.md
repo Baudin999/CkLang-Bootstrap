@@ -9,6 +9,4 @@ check-owners.sh own registry: Scopes, literal readers, int ranges, FloorLeaf, li
 ## Edges
 - built -> commit:1b3ab198
 - guards -> no-old-horror
-- closes -> dup-literal-reads
-- closes -> dup-expression-start
 - extends -> owners-gate

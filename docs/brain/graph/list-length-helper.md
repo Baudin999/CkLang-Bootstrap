@@ -8,4 +8,3 @@ lowering/ListLength.Of gives length place, scalar and capacity from the BoundedL
 
 ## Edges
 - built -> commit:4ad567d2
-- closes -> dup-list-length
