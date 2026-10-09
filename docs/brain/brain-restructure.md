@@ -7,9 +7,8 @@ item folds to one line with its outcome.
 
 ## A. Tensions between decisions
 
-1. **Mutation spelling.** Built and in every test: `x with mut v`, `l[0][1] with mut l[0][1] ++ [2]`
-   (append-spelling, nested-append-spelling). Wished: `mut l with 12`, opening `mut { … }` (mut-first-syntax,
-   mut-with-survives, part of imperative-regions). nested-list-append still spells `l with mut l[0][1] ++ [2]`.
+1. ~~Mutation spelling~~ resolved: `mut x with 3`, `mut { … }` blocks, `mut for`; mutation is explicit, not feared
+   (mutation-spelling).
 2. **CLI verbs.** cli-frozen ("no new verbs unless the user says so") and cli-three-verbs stand beside ckc-memory
    (asked for) and ckc-flow-verb (asked for?).
 3. **Recursion.** recursion-refused is in place (E0901 on every cycle); recursion-allowed plans rec<N> and tail rings.
@@ -21,7 +20,7 @@ item folds to one line with its outcome.
 
 ## B. Nodes left untouched: the judge would cost the owner's words
 
-6. nested-list-append: still needed beside nested-append-spelling?
+6. ~~nested-list-append~~ resolved: superseded by nested-append-spelling.
 7. node-roundtrip: "for now they must be equal"; does it still hold?
 8. not-is-logical: "we do not need not in guards ... but it exists".
 9. passed-fn-effects: "try that first, larger examples may change it later".

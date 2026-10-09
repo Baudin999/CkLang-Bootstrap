@@ -1,6 +1,6 @@
 # imperative-regions
 
-We might add imperative regions: mut { p.street.address = "..."; p.age = 42; index += 1 }
+A mut { x = z; y = x; z = y } block is an imperative region; if and for are allowed inside it
 
 - Kind: decision
 - Phase: idea
@@ -9,4 +9,4 @@ We might add imperative regions: mut { p.street.address = "..."; p.age = 42; ind
 - Session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
 
 ## Edges
-- refines -> mut-first-syntax
+- refines -> mutation-spelling

@@ -540,6 +540,7 @@ project:narrowing-one-table	refines	arm-narrows-t	1	2026-10-09
 project:nested-append-spelling	refines	nested-list-append	1.9847147529344311	2026-10-09
 project:nested-list-append	closes	ckc-append-to-slot-refused	1	2026-10-07
 project:nested-list-append	refines	no-append-to-iterated	1.9847147529344311	2026-10-09
+project:nested-lists-uniform	part-of	nested-append-spelling	1	2026-10-09
 project:nested-lists-uniform	part-of	nested-list-append	1.9847147529344311	2026-10-09
 project:never-write-ugly	part-of	finish-line	1.977159968434246	2026-10-09
 project:no-append-in-loops	part-of	order-control-data	1	2026-10-06

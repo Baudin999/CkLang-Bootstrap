@@ -9,4 +9,4 @@ Nested lists are uniform in shape: List<List<List<Int, 12>, 10>, 4>; a record wi
 - Session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
 
 ## Edges
-- part-of -> nested-list-append
+- part-of -> nested-append-spelling

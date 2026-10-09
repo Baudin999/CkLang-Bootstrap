@@ -9,4 +9,4 @@ Several fields at once: p with mut { p.address.street = "…", p.age = 41 }; try
 - Session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
 
 ## Edges
-- part-of -> mut-first-syntax
+- part-of -> mutation-spelling
