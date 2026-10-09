@@ -13,7 +13,6 @@ public sealed record CheckedProgram(
     NodeTable<Node, CkType> Stored,
     NodeTable<FnDecl, CkType> Results,
     NodeTable<OperatorExpression, ResolvedOperator> Operators,
-    NodeTable<OperatorExpression, Choice> Bodies,
     NodeTable<NameExpression, Node> Names,
     NodeTable<Node, FnDecl> Owners,
     NodeTable<Node, CheckedRecord> Variants,

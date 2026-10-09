@@ -36,7 +36,7 @@ public sealed class ParameterUses(Parameter parameter, CheckedProgram program) :
 
     /// <summary>An operator whose body is written out reads its operands as the `if` it stands for does.</summary>
     public int VisitOperator(OperatorExpression application) =>
-        program.Bodies.Has(application) ? Reads(program.Bodies.Of(application)) : application.Operands.Sum(operand => operand.Accept(this));
+        application.Written is { } written ? Reads(written) : application.Operands.Sum(operand => operand.Accept(this));
 
     public int VisitParen(ParenExpression paren) => paren.Inner.Accept(this);
 

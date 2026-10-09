@@ -105,10 +105,9 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var truth = resolver.Required(BoolType.BoolName, types);
         var locals = new List<CheckedLocal>();
         var reached = new NodeTable<OperatorExpression, ResolvedOperator>();
-        var bodies = new NodeTable<OperatorExpression, Choice>();
         var names = new NodeTable<NameExpression, Node>();
-        var program = new CheckedProgram(records, locals, new(), new(), new(), reached, bodies, names, new(), new(), new(), new(), roster,
-            new CallGraph(names), new KnownValues(reached, bodies, new(), names), new(), new(), new(), new(), integer, truth);
+        var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new(), new(), new(), new(), roster,
+            new CallGraph(names), new KnownValues(reached, new(), names), new(), new(), new(), new(), integer, truth);
         FunctionDeclarations.Signatures(files.SelectMany(file => file.Kinds.Fns)
             .Concat(files.SelectMany(file => file.Kinds.Effects).SelectMany(effect => effect.Operations))
             .Concat(files.SelectMany(file => file.Kinds.Impls).SelectMany(impl => impl.Methods)), program, resolver, roster);
@@ -360,8 +359,8 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
                     "Negate a type test with the type operator `not`, as in `s is not P`.");
         }
 
-        return _operatorResolver.Body(application, _program.Bool) is { } body
-            ? WrittenOut(application, _program.Bodies.Note(application, body))
+        return _operatorResolver.Written(application, _program.Bool) is { } written
+            ? WrittenOut(application, written)
             : Applied(application, Operands(application));
     }
 

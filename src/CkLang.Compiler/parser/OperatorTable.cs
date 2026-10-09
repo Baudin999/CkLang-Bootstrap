@@ -38,10 +38,13 @@ public sealed class OperatorTable(IReadOnlyDictionary<(bool Infix, string Glyph)
     public bool TryPrefix(Token token, out int precedence) => TryFind(infix: false, token, out precedence);
 
     /// <summary>The declaration of the operator a parsed application carries.</summary>
-    public OperatorDecl Declaration(OperatorExpression application) =>
-        declared.TryGetValue((application.Infix, application.Operator.Text), out var entry)
+    public OperatorDecl Declaration(OperatorExpression application) => Declaration(application.Infix, application.Operator);
+
+    /// <summary>The declaration of the operator <paramref name="op"/> of that fixity, which the parser found declared.</summary>
+    public OperatorDecl Declaration(bool infix, Token op) =>
+        declared.TryGetValue((infix, op.Text), out var entry)
             ? entry.Declaration
-            : throw new InvalidOperationException($"the parser let through the undeclared operator `{application.Operator.Text}`");
+            : throw new InvalidOperationException($"the parser let through the undeclared operator `{op.Text}`");
 
     private bool TryFind(bool infix, Token token, out int precedence)
     {

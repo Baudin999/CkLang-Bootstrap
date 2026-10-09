@@ -13,8 +13,8 @@ namespace CkLang.Compiler.Checker;
 /// literal's value here once, when it reads the literal. A fold that knows more, such as the parameters of a call flow
 /// substitutes, extends this one and reads the same literals.
 /// </summary>
-public class KnownValues(NodeTable<OperatorExpression, ResolvedOperator> operators, NodeTable<OperatorExpression, Choice> bodies,
-    NodeTable<IntegerExpression, Int128> literals, NodeTable<NameExpression, Node> names) : IExpressionVisitor<Int128?>
+public class KnownValues(NodeTable<OperatorExpression, ResolvedOperator> operators, NodeTable<IntegerExpression, Int128> literals,
+    NodeTable<NameExpression, Node> names) : IExpressionVisitor<Int128?>
 {
     private const string OperandSeparator = " and ";
 
@@ -47,9 +47,9 @@ public class KnownValues(NodeTable<OperatorExpression, ResolvedOperator> operato
     /// </summary>
     protected Int128? Fold(OperatorExpression application, Expression at)
     {
-        if (bodies.Has(application))
+        if (application.Written is { } written)
         {
-            return Chooses(bodies.Of(application));
+            return Chooses(written);
         }
 
         if (operators.Of(application) is not { Leaf: { Fold: { } fold } leaf, Integer: { } type, Arguments: var arguments }

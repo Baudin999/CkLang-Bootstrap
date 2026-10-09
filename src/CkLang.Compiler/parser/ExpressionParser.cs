@@ -46,7 +46,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     private Expression ParseBinary(int minimum, string? stop)
     {
         var left = operators.TryPrefix(cursor.Current, out var prefix) && !StartsInteger()
-            ? new PrefixExpression(File, cursor.Take(), ParseBinary(prefix + 1, stop))
+            ? ParsePrefix(prefix, stop)
             : ParsePostfix(stop);
         if (cursor.Current.Is(Is))
         {
@@ -64,10 +64,18 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
                     "Group the chain with parentheses, as in `(a + b) + c`.", code: ErrorCodes.SamePrecedenceChain);
             }
 
-            left = new BinaryExpression(File, left, op, right);
+            left = new BinaryExpression(File, left, op, right, operators.Declaration(infix: true, op).Apply([left, right]));
         }
 
         return left;
+    }
+
+    /// <summary>A prefix operator and its operand, which binds tighter than <paramref name="precedence"/>.</summary>
+    private PrefixExpression ParsePrefix(int precedence, string? stop)
+    {
+        var op = cursor.Take();
+        var operand = ParseBinary(precedence + 1, stop);
+        return new PrefixExpression(File, op, operand, operators.Declaration(infix: false, op).Apply([operand]));
     }
 
     /// <summary>

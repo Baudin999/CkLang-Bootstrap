@@ -23,13 +23,16 @@ public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators
     private const string WrittenHelp =
         "This compiler lowers a written body that is an `if` over Bool parameters and answers a Bool, whose condition and branches each are a parameter, read once, or `true` or `false`, as in `if a { b } else { false }`.";
 
+    /// <summary>Whether each declaration whose body is written out as an `if` takes and answers only the Bool.</summary>
+    private readonly Dictionary<OperatorDecl, bool> _overTruth = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>
-    /// The `if` an application of an operator whose body is written out stands for: the body's condition and branches,
-    /// each operand read where the body reads its parameter. The body reads each parameter once, so an operand runs only
-    /// when the branch that reads it runs, and `false &amp;&amp; f()` never calls `f`. Its parameters and its result are each
-    /// <paramref name="truth"/>, the Bool. Null for an operator with a trait.
+    /// The `if` <paramref name="application"/> stands for when its operator's body is written out, as
+    /// <see cref="OperatorExpression.Written"/> holds it, or null for an operator with a trait. That body is refused at
+    /// the application unless it is such an `if` whose parameters and result are each <paramref name="truth"/>, the
+    /// Bool, which each declaration is checked for once.
     /// </summary>
-    public Choice? Body(OperatorExpression application, CkType truth)
+    public Choice? Written(OperatorExpression application, CkType truth)
     {
         var declaration = operators.Declaration(application);
         if (declaration.Trait is not null)
@@ -37,23 +40,24 @@ public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators
             return null;
         }
 
-        if (WrittenIf(declaration) is not { } body
-            || !declaration.Parameters.Parameters.Select(parameter => parameter.Type).Append(declaration.Returns)
-                .All(type => type is not null && resolver.Resolve(type) == truth))
-        {
-            throw new DiagnosticException(application.File, application.Operator.Span,
+        return application.Written is { } written && OverTruth(declaration, truth)
+            ? written
+            : throw new DiagnosticException(application.File, application.Operator.Span,
                 $"`{application.Operator.Text}` has its body written out in Operators.ck, and this compiler does not lower that body",
                 WrittenHelp);
-        }
-
-        var parameters = Names(declaration);
-        return new Choice(Read(body.Condition, application, parameters), Block.Braceless(Read(body.Then.Tail!, application, parameters)),
-            Block.Braceless(Read(body.Otherwise!.Tail!, application, parameters)));
     }
 
-    /// <summary><paramref name="part"/> of a written body, with the operand in place of a parameter it reads.</summary>
-    private static Expression Read(Expression part, OperatorExpression application, List<string> parameters) =>
-        part is NameExpression name ? application.Operands[parameters.IndexOf(name.Name.Text)] : part;
+    private bool OverTruth(OperatorDecl declaration, CkType truth)
+    {
+        if (!_overTruth.TryGetValue(declaration, out var over))
+        {
+            over = declaration.Parameters.Parameters.Select(parameter => parameter.Type).Append(declaration.Returns)
+                .All(type => type is not null && resolver.Resolve(type) == truth);
+            _overTruth.Add(declaration, over);
+        }
+
+        return over;
+    }
 
     public ResolvedOperator Resolve(OperatorExpression application, IReadOnlyList<CkType> operands)
     {
@@ -141,25 +145,4 @@ public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators
         var next = 0;
         return (leaf, leafType, [.. call.Arguments.Select(argument => BoolExpression.Literal(argument.Value) ?? operands[next++])]);
     }
-
-    /// <summary>
-    /// The `if` <paramref name="declaration"/>'s body is, when its condition and its two branches each are a parameter
-    /// or `true` or `false`, and it reads each parameter once; else null.
-    /// </summary>
-    private static Choice? WrittenIf(OperatorDecl declaration)
-    {
-        if (declaration.Choice is not { Then: { Statements.Count: 0, Tail: { } then }, Otherwise: { Statements.Count: 0, Tail: { } otherwise } } body)
-        {
-            return null;
-        }
-
-        Expression[] parts = [body.Condition, then, otherwise];
-        var read = parts.OfType<NameExpression>().Select(name => name.Name.Text);
-        return parts.All(part => part is BoolExpression or NameExpression) && read.Order().SequenceEqual(Names(declaration).Order())
-            ? body
-            : null;
-    }
-
-    private static List<string> Names(OperatorDecl declaration) =>
-        [.. declaration.Parameters.Parameters.Select(parameter => parameter.Name.Text)];
 }
