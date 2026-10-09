@@ -22,6 +22,13 @@ public static class Places
     }
 
     /// <summary>
+    /// The names <paramref name="place"/> reads to find its slot: its root and each index that is a name, which lowering
+    /// reads in place rather than copies. Any other expression reads no name that stays bound to it.
+    /// </summary>
+    public static IEnumerable<NameExpression> Reads(Expression place) =>
+        Chain(place).Select(at => at is IndexExpression slot ? slot.Index : at).OfType<NameExpression>();
+
+    /// <summary>
     /// Whether two places the checker typed are one: the same declaration, and the same fields and slots of it. Two
     /// slots are one when <paramref name="slots"/> answers so; without it a slot is never the same place as another.
     /// </summary>

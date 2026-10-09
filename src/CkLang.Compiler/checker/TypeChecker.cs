@@ -255,6 +255,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
         var target = write.Target.Accept(this);
         _loops.RequireNotIterated(write.Target);
+        RequireNotMatched(root);
         if (!Append(write, target))
         {
             Expect(write.Value, target);
@@ -754,6 +755,21 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// stdlib's `Concat`; no impl of it is delivered, so this statement is the one place it is read. Answers whether
     /// <paramref name="write"/> into a place of <paramref name="target"/> is an append, which it checks and notes.
     /// </summary>
+    /// <summary>
+    /// Refuses a `with mut` of <paramref name="root"/> where it is a name a match subject reads and an arm's names bind
+    /// that subject's place: an arm binds the place, not a copy, so the write would move what they read.
+    /// </summary>
+    private void RequireNotMatched(NameExpression root)
+    {
+        if (_scopes.Matched.Any(read => Places.Same(_program.Names, read, root)))
+        {
+            throw new DiagnosticException(root.File, root.Span,
+                $"`{root.Name.Text}` is read by the subject of the match around this arm, whose names bind the subject's place, so the arm cannot write it",
+                $"Bind what the arm needs with `let` first, or write `{root.Name.Text}` after the match.",
+                code: ErrorCodes.WriteToMatched);
+        }
+    }
+
     private bool Append(WithMutStatement write, CkType target)
     {
         if (target is not ListType list || write.Value is not BinaryExpression { Right: ListExpression added } concat
@@ -1099,7 +1115,8 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// Each arm of <paramref name="match"/>, written and checked like a lambda: its pattern is its parameter. Every
     /// pattern is checked against the subject's type first, and together they must cover it. Then each body runs
     /// through <paramref name="body"/> in a scope that binds its pattern's names, read only, and that each arm narrows
-    /// by <see cref="RuleOut"/>. The scope is not fenced: an arm runs in place, so it writes what its block may write. A
+    /// by <see cref="RuleOut"/>. The scope is not fenced: an arm runs in place, so it writes what its block may write,
+    /// except a name the subject reads while its names bind the subject's place. A
     /// known subject leaves every arm but the one it takes dead, and a call there is no call site. An arm with a `where`
     /// also assumes its test, and since the test may fail, it covers nothing and rules nothing out of the arms after it;
     /// an arm after it that it <see cref="CheckedProgram.Covers"/> assumes its test failed.
@@ -1117,7 +1134,15 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var before = new List<object>();
         foreach (var (arm, names) in match.Arms.Zip(binds))
         {
-            _scopes.Push();
+            if (names.Count == 0)
+            {
+                _scopes.Push();
+            }
+            else
+            {
+                _scopes.Match(match.Subject);
+            }
+
             var named = _program.Case(arm.Pattern);
             if (narrowed is { } narrowing)
             {

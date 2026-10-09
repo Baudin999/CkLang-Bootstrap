@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_arm_writes_another_local_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+data Shape {
+  | Circle { c: Point }
+  | Rect { w: Int, h: Int }
+}
+
+// An arm that binds names writes any local its subject does not read. An arm that binds none may write the subject's
+// index, since nothing in it reads the subject after the test.
+fn main() -> Int {
+   let rs: List<Shape, 2> = [Circle { c: Point { x: 7, y: 8 } }, Rect { w: 30, h: 40 }];
+   let mut i: Int = 0;
+   let mut t: Int = 0;
+   match rs[i] {
+   | Circle { c } => { t with mut t + c.x; }
+   | Rect { w, h } => { t with mut t + w; }
+   }
+   match rs[i] {
+   | Circle => { i with mut i + 1; }
+   | Rect => { }
+   }
+   match rs[i] {
+   | Circle { c } => { t with mut t + c.y; }
+   | Rect { w, h } => { t with mut t + h; }
+   }
+   t
+}
+
+# expected:
+check clean
+runs: 47

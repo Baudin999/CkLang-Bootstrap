@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_arm_writes_the_subjects_index_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+data Shape {
+  | Circle { c: Point }
+  | Rect { w: Int, h: Int }
+}
+
+// An arm's names are the subject's place, not a copy of it, so an arm that binds a name cannot write a name the
+// subject reads: after `i with mut i + 1`, `c` would read `rs[1]`, another variant, never bounds-checked.
+fn main() -> Int {
+   let rs: List<Shape, 2> = [Circle { c: Point { x: 7, y: 8 } }, Rect { w: 30, h: 40 }];
+   let mut i: Int = 0;
+   match rs[i] {
+   | Circle { c } => { i with mut i + 1; c.x }
+   | Rect { w, h } => w * h
+   }
+}
+
+# trap
+E0773: 16, 24

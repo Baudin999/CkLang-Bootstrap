@@ -33,8 +33,19 @@ public sealed class Scopes(NodeTable<Node, FnDecl> owners)
     public IEnumerable<Expression> Iterated =>
         _stack.Reverse().Where(scope => scope.Iterated is not null).Select(scope => scope.Iterated!);
 
+    /// <summary>Each name a match subject around the scope read now reads, while an arm binds its place.</summary>
+    public IEnumerable<NameExpression> Matched =>
+        _stack.Where(scope => scope.Matched is not null).SelectMany(scope => scope.Matched!);
+
     /// <summary>Opens a scope inside the one read now; one that is not <paramref name="live"/> holds no call site.</summary>
     public void Push(bool live = true) => _stack.Push(new(Caller, Live && live, Narrowing));
+
+    /// <summary>
+    /// Opens the scope of a match arm whose names bind the place of <paramref name="subject"/>, so a write of a name
+    /// that place reads would move them.
+    /// </summary>
+    public void Match(Expression subject) =>
+        _stack.Push(new(Caller, Live, Narrowing, Matched: Places.Reads(subject).ToList()));
 
     /// <summary>Opens the scope of the parameters of <paramref name="fn"/>, whose body it holds.</summary>
     public void Enter(FnDecl fn) => _stack.Push(new(fn, Live, Narrowing));
@@ -131,7 +142,7 @@ public sealed class Scopes(NodeTable<Node, FnDecl> owners)
 
     /// <summary>One scope: the names it declares, and what holds where it is read.</summary>
     private sealed record Scope(FnDecl? Caller, bool Live, Narrowing Narrowing, bool Fenced = false,
-        Expression? Iterated = null)
+        Expression? Iterated = null, IReadOnlyList<NameExpression>? Matched = null)
     {
         public Dictionary<string, Node> Names { get; } = new(StringComparer.Ordinal);
     }

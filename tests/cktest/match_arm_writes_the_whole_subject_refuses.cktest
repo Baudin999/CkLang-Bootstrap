@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_arm_writes_the_whole_subject_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair { a: Int, b: Int }
+
+data Box {
+  | Full { p: Pair }
+  | Empty
+}
+
+// `p` is the place inside `b`, so writing `b` whole in the arm would change what `p` reads.
+fn main() -> Int {
+   let mut b: Box = Full { p: Pair { a: 1, b: 2 } };
+   let q: Box = Full { p: Pair { a: 5, b: 6 } };
+   match b {
+   | Full { p } => { b with mut q; p.a }
+   | Empty => 0
+   }
+}
+
+# trap
+E0773: 15, 22

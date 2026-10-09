@@ -89,4 +89,7 @@ public static class ErrorCodes
 
     /// <summary>tests/cktest/for_append_to_the_iterated_list_refuses.cktest: a write that could change the length of the list a `for` iterates.</summary>
     public const string AppendToIterated = "E0772";
+
+    /// <summary>tests/cktest/match_arm_writes_the_subjects_index_refuses.cktest: an arm that binds names writes a name its subject reads.</summary>
+    public const string WriteToMatched = "E0773";
 }
