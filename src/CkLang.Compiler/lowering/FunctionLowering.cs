@@ -223,13 +223,31 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     public LoweredValue VisitParen(ParenExpression paren) => paren.Inner.Accept(this);
 
     /// <summary>
-    /// A test of a data value tests its tag the way a match arm does. A test of a guarded type parameter is a constant,
-    /// decided by the type the specialisation open now pins it to.
+    /// A test of a data value tests its tag the way a match arm does. A test the compiler decides, such as one of a
+    /// guarded type parameter in the specialisation open now, is a constant, after its subject does its work.
     /// </summary>
-    public LoweredValue VisitIs(IsExpression test) =>
-        _program.Decides(test, TypeOf(test.Subject)) is { } holds
-            ? _builder.Word(new IrOperand.Constant(holds ? 1 : 0))
-            : _builder.Word(Holds(Tested(test)));
+    public LoweredValue VisitIs(IsExpression test)
+    {
+        if (_program.Decides(test, TypeOf(test.Subject)) is not { } holds)
+        {
+            return _builder.Word(Holds(Tested(test)));
+        }
+
+        Decided(test);
+        return _builder.Word(new IrOperand.Constant(holds ? 1 : 0));
+    }
+
+    /// <summary>
+    /// The subject of an `is` test the compiler decides still lowers when it does work, such as a variant built in
+    /// place, as a known match's subject does; a name does none.
+    /// </summary>
+    private void Decided(IsExpression test)
+    {
+        if (ExpectedLiterals.Unwrap(test.Subject) is not NameExpression)
+        {
+            Lower(test.Subject);
+        }
+    }
 
     /// <summary>An `is` test the compiler leaves to run time: its subject's key tested the way a match arm tests it.</summary>
     private IrCompare Tested(IsExpression test)
@@ -524,16 +542,15 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// Runs the branch of <paramref name="choice"/> its condition takes, handing it to <paramref name="each"/>: an
     /// `if`, or a comprehension's filter. The condition lowers to a test, an <see cref="IrBranch"/> goes to one block
     /// per branch, and each branch jumps to the join. A condition the compiler knows takes its branch at compile time,
-    /// and the other branch lowers to nothing. A decided `is` test still lowers a subject that does work, such as a
-    /// variant built in place, as a known match does; a name does none.
+    /// and the other branch lowers to nothing, though a decided `is` test's subject still does its work.
     /// </summary>
     private void Branch(Choice choice, Action<Block> each)
     {
         if (_program.Picks(choice, out var taken, TypeOf))
         {
-            if (CheckedProgram.Test(choice) is { } test && ExpectedLiterals.Unwrap(test.Subject) is not NameExpression)
+            if (CheckedProgram.Test(choice) is { } test)
             {
-                Lower(test.Subject);
+                Decided(test);
             }
 
             if (taken is not null)
