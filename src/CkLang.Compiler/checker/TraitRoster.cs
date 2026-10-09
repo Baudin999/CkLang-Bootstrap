@@ -19,9 +19,9 @@ public sealed class TraitRoster
 
     private readonly Dictionary<string, TraitDecl> _traits = new(StringComparer.Ordinal);
     private readonly HashSet<string> _leaves = new(StringComparer.Ordinal);
-    private readonly List<(ImplDecl Impl, IReadOnlyList<object?> Key)> _impls = [];
-    private readonly Dictionary<string, List<Keyed>> _byTrait = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, List<Answer>> _byMethod = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<TraitDecl>> _over = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Impls> _byTrait = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Answers> _byMethod = new(StringComparer.Ordinal);
     private readonly HashSet<ImplDecl> _program = [];
     private readonly TypeResolver _resolver;
 
@@ -81,40 +81,16 @@ public sealed class TraitRoster
     public bool InProgram(ImplDecl impl) => _program.Contains(impl);
 
     /// <summary>The impl of <paramref name="trait"/> at <paramref name="arguments"/>, or null.</summary>
-    public ImplDecl? Impl(string trait, TypeArguments arguments) => Held(trait, Key(arguments, _resolver));
+    public ImplDecl? Impl(string trait, TypeArguments arguments) => _byTrait.GetValueOrDefault(trait)?.Held(Key(arguments, _resolver));
 
     /// <summary>The impl of <paramref name="trait"/>, a trait of one type parameter, at <paramref name="at"/>, or null.</summary>
-    public ImplDecl? Impl(string trait, CkType at) => Held(trait, [at]);
+    public ImplDecl? Impl(string trait, CkType at) => _byTrait.GetValueOrDefault(trait)?.Held([at]);
 
     /// <summary>
     /// Each trait of one type parameter an impl gives every instance of the generic data type <paramref name="generic"/>
     /// names, as `impl&lt;T&gt; Describe&lt;Option&lt;T&gt;&gt;` gives `Describe` to every `Option&lt;…&gt;`.
     /// </summary>
-    public IEnumerable<TraitDecl> Over(string generic) =>
-        _impls.Where(held => held.Key is [DataType { Arguments: var arguments } data] && data.Declared == generic
-                && arguments.All(argument => argument is TypeParameter) && arguments.Distinct().Count() == arguments.Count)
-            .Select(held => _traits[held.Impl.Trait.Name.Text]);
-
-    private ImplDecl? Held(string trait, List<object?> key)
-    {
-        foreach (var held in _byTrait.GetValueOrDefault(trait) ?? [])
-        {
-            if (held.Generic ? Covers(held.Key, key) : held.Key.SequenceEqual(key))
-            {
-                return held.Impl;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// Whether the key <paramref name="general"/> covers <paramref name="key"/>: each type of it covers the type at its
-    /// place, as `Option&lt;T&gt;` covers `Option&lt;i64&gt;`, and anything else is equal.
-    /// </summary>
-    private static bool Covers(IReadOnlyList<object?> general, IReadOnlyList<object?> key) =>
-        general.Count == key.Count && general.Zip(key).All(pair =>
-            pair.First is CkType type && pair.Second is CkType at ? Substitution.Covers(type, at) : Equals(pair.First, pair.Second));
+    public IEnumerable<TraitDecl> Over(string generic) => _over.GetValueOrDefault(generic) ?? [];
 
     /// <summary>The type parameters <paramref name="fn"/> takes, its own or, for a method, its impl's.</summary>
     public IReadOnlyList<Parameter> TypeParameters(FnDecl fn) => _resolver.TypeParameters(fn);
@@ -131,7 +107,7 @@ public sealed class TraitRoster
     {
         (ImplDecl Impl, FnDecl Method)? first = null;
         List<(ImplDecl Impl, FnDecl Method)>? found = null;
-        foreach (var answer in _byMethod.GetValueOrDefault(method) ?? [])
+        foreach (var answer in _byMethod.GetValueOrDefault(method)?.Taking(takes) ?? [])
         {
             if ((trait is null || answer.Impl.Trait.Name.Text == trait) && answer.Takes(takes))
             {
@@ -183,24 +159,30 @@ public sealed class TraitRoster
                 $"Implement `{name}` at named types, or at every instance of a generic type, as in `impl<{blanket}> {name}<Option<{blanket}>>`.");
         }
 
-        if ((_byTrait.GetValueOrDefault(name) ?? []).FirstOrDefault(held => Covers(held.Key, key) || Covers(key, held.Key))?.Impl is { } earlier)
+        var generic = Impls.Generic(key);
+        var impls = _byTrait.TryGetValue(name, out var held) ? held : _byTrait[name] = new Impls();
+        if (impls.Clash(key, generic) is { } earlier)
         {
             var written = impl.File.Slice(impl.Trait.Span);
-            var held = impl.Generics is not null && earlier.Generics is null
+            var already = impl.Generics is not null && earlier.Generics is null
                 ? $"`{written}` covers `{earlier.File.Slice(earlier.Trait.Span)}`, which is already implemented"
                 : $"`{written}` is already implemented";
-            throw new DiagnosticException(impl.File, impl.Trait.Span, $"{held}; one impl answers each trait at each type",
+            throw new DiagnosticException(impl.File, impl.Trait.Span, $"{already}; one impl answers each trait at each type",
                 "Remove this impl, or implement the trait at another type.", code: ErrorCodes.DuplicateImpl);
         }
 
-        _impls.Add((impl, key));
-        var generic = key.Any(part => part is CkType type && Substitution.Reached(type) is not null);
-        (_byTrait.TryGetValue(name, out var keyed) ? keyed : _byTrait[name] = []).Add(new Keyed(impl, key, generic));
+        impls.Add(new Keyed(impl, key, generic));
+        if (key is [DataType { Arguments: var arguments } data] && arguments.All(argument => argument is TypeParameter)
+            && arguments.Distinct().Count() == arguments.Count)
+        {
+            (_over.TryGetValue(data.Declared, out var traits) ? traits : _over[data.Declared] = []).Add(trait);
+        }
+
         foreach (var method in impl.Methods)
         {
             var resolver = Within(method);
             var answer = Answer.Of(impl, method, [.. method.Signature.Parameters.Parameters.Select(parameter => parameter.Type is { } written ? resolver.ResolveIfLoaded(written) : null)]);
-            (_byMethod.TryGetValue(method.Name.Text, out var answers) ? answers : _byMethod[method.Name.Text] = []).Add(answer);
+            (_byMethod.TryGetValue(method.Name.Text, out var answers) ? answers : _byMethod[method.Name.Text] = new Answers()).Add(answer);
         }
     }
 
@@ -232,8 +214,110 @@ public sealed class TraitRoster
         }
     }
 
-    /// <summary>An impl held under its trait, with its key, and whether the key holds a type parameter, which only <see cref="Covers"/> matches.</summary>
+    /// <summary>An impl held under its trait, with its key, and whether the key holds a type parameter, which only <see cref="Impls.Covers"/> matches.</summary>
     private sealed record Keyed(ImplDecl Impl, IReadOnlyList<object?> Key, bool Generic);
+
+    /// <summary>
+    /// The impls of one trait in declaration order, a concrete key found by its types' own equality and a generic one by
+    /// whether it covers the key.
+    /// </summary>
+    private sealed class Impls
+    {
+        private readonly List<Keyed> _all = [];
+        private readonly List<Keyed> _generic = [];
+        private readonly Dictionary<IReadOnlyList<object?>, ImplDecl> _concrete = new(KeyEquality.Instance);
+
+        public void Add(Keyed held)
+        {
+            _all.Add(held);
+            if (held.Generic)
+            {
+                _generic.Add(held);
+            }
+            else
+            {
+                _concrete.Add(held.Key, held.Impl);
+            }
+        }
+
+        /// <summary>Whether <paramref name="key"/> holds a type parameter, so it equals no concrete key.</summary>
+        public static bool Generic(IReadOnlyList<object?> key) => key.Any(part => part is CkType type && Substitution.Reached(type) is not null);
+
+        /// <summary>
+        /// The impl held at <paramref name="key"/>. A concrete impl equal to it and a generic one covering it never both
+        /// exist, since the later of them would clash with the earlier.
+        /// </summary>
+        public ImplDecl? Held(IReadOnlyList<object?> key) =>
+            (Generic(key) ? null : _concrete.GetValueOrDefault(key)) ?? _generic.FirstOrDefault(held => Covers(held.Key, key))?.Impl;
+
+        /// <summary>
+        /// The earliest impl a new <paramref name="key"/> clashes with: one covers the other. A concrete key covers only
+        /// its equal, so it is held or covered by a generic key; a generic key is compared with every key.
+        /// </summary>
+        public ImplDecl? Clash(IReadOnlyList<object?> key, bool generic) =>
+            generic ? _all.FirstOrDefault(held => Covers(held.Key, key) || Covers(key, held.Key))?.Impl : Held(key);
+
+        /// <summary>
+        /// Whether the key <paramref name="general"/> covers <paramref name="key"/>: each type of it covers the type at its
+        /// place, as `Option&lt;T&gt;` covers `Option&lt;i64&gt;`, and anything else is equal.
+        /// </summary>
+        public static bool Covers(IReadOnlyList<object?> general, IReadOnlyList<object?> key)
+        {
+            if (general.Count != key.Count)
+            {
+                return false;
+            }
+
+            for (var index = 0; index < key.Count; index++)
+            {
+                var covered = general[index] is CkType type && key[index] is CkType at ? Substitution.Covers(type, at) : Equals(general[index], key[index]);
+                if (!covered)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>Two keys are equal when each part is equal by its own equality, a type by its types' equality.</summary>
+    private sealed class KeyEquality : IEqualityComparer<IReadOnlyList<object?>>
+    {
+        public static readonly KeyEquality Instance = new();
+
+        public bool Equals(IReadOnlyList<object?>? x, IReadOnlyList<object?>? y) => x is not null && y is not null && x.SequenceEqual(y);
+
+        public int GetHashCode(IReadOnlyList<object?> key) => key.Aggregate(key.Count, (hash, part) => HashCode.Combine(hash, part));
+    }
+
+    /// <summary>
+    /// The impl methods of one name: those whose first parameter is a concrete type by that type, and the rest, a
+    /// method of a generic impl or one without a first parameter, apart.
+    /// </summary>
+    private sealed class Answers
+    {
+        private readonly List<Answer> _all = [];
+        private readonly List<Answer> _open = [];
+        private readonly Dictionary<CkType, List<Answer>> _byFirst = [];
+
+        public void Add(Answer answer)
+        {
+            _all.Add(answer);
+            if (!answer.Generic && answer.Parameters is [{ } first, ..])
+            {
+                (_byFirst.TryGetValue(first, out var answers) ? answers : _byFirst[first] = []).Add(answer);
+            }
+            else
+            {
+                _open.Add(answer);
+            }
+        }
+
+        /// <summary>The methods that may take <paramref name="takes"/>: a concrete one only at its first parameter's type.</summary>
+        public IEnumerable<Answer> Taking(IReadOnlyList<CkType> takes) =>
+            takes.Count == 0 ? _all : (_byFirst.GetValueOrDefault(takes[0]) ?? []).Concat(_open);
+    }
 
     /// <summary>
     /// A method of an impl, with the type of each of its parameters, resolved once, null for a float leaf, and whether
