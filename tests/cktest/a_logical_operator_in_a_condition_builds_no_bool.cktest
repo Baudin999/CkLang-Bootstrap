@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_logical_operator_in_a_condition_builds_no_bool";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `a && b` and `a || b` as a condition jump on each operand to the branch it decides, so neither builds a Bool in a
+// slot to test again: `joined` takes the memory `nested`, its `if`s written out by hand, takes.
+fn joined(a: Bool, b: Bool) -> Int {
+   let mut n: Int = 0;
+   if a && b { n with mut n + 1; }
+   if a || b { n with mut n + 2; }
+   n
+}
+
+fn nested(a: Bool, b: Bool) -> Int {
+   let mut n: Int = 0;
+   if a { if b { n with mut n + 1; } }
+   if a { n with mut n + 2; } else { if b { n with mut n + 2; } }
+   n
+}
+
+// Each answers 1 when `a && b` holds, plus 2 when `a || b` holds.
+fn main() -> Int {
+   let j: Int = ((joined(true, true) + joined(true, false) * 4) + joined(false, true) * 16) + joined(false, false) * 64;
+   let k: Int = ((nested(true, true) + nested(true, false) * 4) + nested(false, true) * 16) + nested(false, false) * 64;
+   j * 2 - k
+}
+
+# expected:
+check clean
+memory fn joined  size 32  align 8   joined_a Bool @0, joined_b Bool @1, joined_n Int @8, temporaries @16 (16)
+memory fn nested  size 32  align 8   nested_a Bool @0, nested_b Bool @1, nested_n Int @8, temporaries @16 (16)
+runs: 43

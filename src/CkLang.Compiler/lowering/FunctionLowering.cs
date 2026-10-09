@@ -176,7 +176,11 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
 
     /// <summary>A `while&lt;N&gt;` has a guard that counts the iterations and raises before iteration N+1 begins.</summary>
     public void VisitWhile(WhileStatement loop) =>
-        Loop(_ => BranchTest(loop.Condition), _program.Bounds.Of(loop), _ => { }, () => Valueless(loop.Body));
+        Loop((_, yes, no) =>
+        {
+            Jump(loop.Condition, yes, no);
+            return null;
+        }, _program.Bounds.Of(loop), _ => { }, () => Valueless(loop.Body));
 
     /// <summary>
     /// A `for` needs no guard: over a list it goes on while its counter lies below the live length, which never passes
@@ -569,7 +573,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         var start = _builder.NewLabel(ThenLabel);
         var join = _builder.NewLabel(JoinLabel);
         var other = choice.Otherwise is null ? join : _builder.NewLabel(ElseLabel);
-        _builder.Seal(new IrBranch(BranchTest(choice.Condition), start, other));
+        Jump(choice.Condition, start, other);
         Arm(start, join, () => Take(choice.Then, each));
         if (choice.Otherwise is { } otherwise)
         {
@@ -577,6 +581,49 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         }
 
         _builder.Start(join);
+    }
+
+    /// <summary>
+    /// Seals the block on <paramref name="condition"/>: to <paramref name="yes"/> when it holds, to <paramref name="no"/>
+    /// when it does not. A written operator's `if`, as `a &amp;&amp; b`, branches on its own condition, and each of its
+    /// branches jumps on its tail: `true` or `false` straight to its label, an operand by its own test. So the operator
+    /// builds no Bool to test again, and an operand runs only when its branch does.
+    /// </summary>
+    private void Jump(Expression condition, IrLabel yes, IrLabel no)
+    {
+        var bare = ExpectedLiterals.Unwrap(condition);
+        if (bare is not OperatorExpression { Written: { } written })
+        {
+            _builder.Seal(new IrBranch(BranchTest(bare), yes, no));
+            return;
+        }
+
+        if (_program.Picks(written, out var taken, TypeOf))
+        {
+            JumpOn(taken!.Tail!, yes, no);
+            return;
+        }
+
+        var then = _builder.NewLabel(ThenLabel);
+        var other = _builder.NewLabel(ElseLabel);
+        Jump(written.Condition, then, other);
+        _builder.Start(then);
+        JumpOn(written.Then.Tail!, yes, no);
+        _builder.Start(other);
+        JumpOn(written.Otherwise!.Tail!, yes, no);
+    }
+
+    /// <summary>A branch of a written operator's `if` whose <paramref name="tail"/> is `true` or `false` jumps to its label; else it tests the tail.</summary>
+    private void JumpOn(Expression tail, IrLabel yes, IrLabel no)
+    {
+        if (BoolExpression.Literal(tail) is { } known)
+        {
+            _builder.Seal(new IrJump(known.Value ? yes : no));
+        }
+        else
+        {
+            Jump(tail, yes, no);
+        }
     }
 
     /// <summary>A block of IR at <paramref name="label"/> that runs <paramref name="body"/>, a branch or an arm, and jumps to the join.</summary>
@@ -732,7 +779,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
             : OverRange(_program.Bounds.Of(clause));
         var value = Declare(clause.Value);
         var index = clause.Index is { } variable ? Declare(variable) : null;
-        Loop(goesOn, null, counter =>
+        Loop((counter, yes, no) => Counts(goesOn(counter), yes, no), null, counter =>
         {
             _words.Store(value.Place, value.Stored, element(counter));
             if (index is not null)
@@ -740,6 +787,13 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
                 _words.Store(index.Place, index.Stored, _builder.Word(counter));
             }
         }, body);
+    }
+
+    /// <summary>Seals the head of a `for` loop on <paramref name="test"/> of its counter, and answers the test.</summary>
+    private IrCompare Counts(IrCompare test, IrLabel yes, IrLabel no)
+    {
+        _builder.Seal(new IrBranch(test, yes, no));
+        return test;
     }
 
     /// <summary>Over a known <paramref name="count"/>: the loop goes on below it, and the element is the counter.</summary>
@@ -764,13 +818,14 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     }
 
     /// <summary>
-    /// Every loop has one shape: <paramref name="goesOn"/> tests the counter at the head, a <paramref name="bound"/>
+    /// Every loop has one shape: <paramref name="goesOn"/> seals the head, going on into the loop or to its exit, and
+    /// answers its test when that tests the counter, null when it jumps on a condition; a <paramref name="bound"/>
     /// guards the iteration past it, <paramref name="enter"/> starts an iteration before the counter counts it, and
     /// <paramref name="body"/> runs it. The raise of an exceeded bound comes after the body, so the guard falls through
     /// into the body. Only the loop writes its counter, so when the last test before the body found the counter below a
     /// word, the counter plus one fits a word, and its sum is not checked.
     /// </summary>
-    private void Loop(Func<IrOperand, IrCompare> goesOn, Int128? bound, Action<IrOperand> enter, Action body)
+    private void Loop(Func<IrOperand, IrLabel, IrLabel, IrCompare?> goesOn, Int128? bound, Action<IrOperand> enter, Action body)
     {
         var head = _builder.NewLabel(LoopHead);
         var start = _builder.NewLabel(LoopBody);
@@ -783,8 +838,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         _builder.Seal(new IrJump(head));
 
         _builder.Start(head);
-        var entered = goesOn(counter);
-        _builder.Seal(new IrBranch(entered, guarded?.Guard ?? start, exit));
+        var entered = goesOn(counter, guarded?.Guard ?? start, exit);
         if (guarded is { } guard)
         {
             entered = new IrCompare(FloorLeaves.SignedLess, counter, new IrOperand.Constant((long)guard.Most));
@@ -796,7 +850,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         enter(counter);
         _builder.Emit(new IrLeaf(FloorLeaves.Add, _builder.WordType, counter.Slot, [counter, new IrOperand.Constant(1)])
         {
-            Fits = entered.Leaf == FloorLeaves.SignedLess && entered.Left == counter,
+            Fits = entered?.Leaf == FloorLeaves.SignedLess && entered.Left == counter,
         });
         body();
         _builder.Seal(new IrJump(head));
