@@ -20,7 +20,7 @@ item folds to one line with its outcome.
 ## B. Nodes left untouched: the judge would cost the owner's words
 
 6. ~~nested-list-append~~ resolved: superseded by nested-append-spelling.
-7. node-roundtrip: "for now they must be equal"; does it still hold?
+7. ~~node-roundtrip~~ resolved: equal until a formatter and a sugar resolver rewrite source (resolve-on-save).
 8. not-is-logical: "we do not need not in guards ... but it exists".
 9. passed-fn-effects: "try that first, larger examples may change it later".
 10. plex-wire-format: a ruling to make our own wire format, or a belief?

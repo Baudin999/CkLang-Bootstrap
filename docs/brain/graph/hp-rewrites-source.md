@@ -11,3 +11,4 @@ High performance mode changes the record order in the source itself, through AST
 ## Edges
 - part-of -> high-performance-check
 - because -> node-roundtrip
+- refines -> node-roundtrip
