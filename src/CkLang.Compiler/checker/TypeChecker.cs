@@ -253,8 +253,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         }
 
         var target = write.Target.Accept(this);
-        _loops.RequireNotIterated(write.Target);
-        _loops.RequireNotMatched(root);
+        _scopes.RequireWritable(write.Target, root, _program.Names, _program.Known);
         if (!Append(write, target))
         {
             Expect(write.Value, target);
