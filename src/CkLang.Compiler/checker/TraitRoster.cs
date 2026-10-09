@@ -162,12 +162,12 @@ public sealed class TraitRoster
 
         var generic = Impls.Generic(key);
         var impls = _byTrait.TryGetValue(name, out var held) ? held : _byTrait[name] = new Impls();
-        if (impls.Clash(key, generic) is { } earlier)
+        if (impls.Clash(key, generic) is ({ } earlier, var at))
         {
             var already = impl.Generics is not null && earlier.Impl.Generics is null
                 ? $"`{impl.Written}` covers `{earlier.Impl.Written}`, which is already implemented"
                 : Impls.Covers(earlier.Key, key) || Impls.Covers(key, earlier.Key) ? $"`{impl.Written}` is already implemented"
-                : $"`{impl.Written}` overlaps `{earlier.Impl.Written}` at `{name}<{string.Join(Separator, Impls.Overlap(key, earlier.Key)!)}>`";
+                : $"`{impl.Written}` overlaps `{earlier.Impl.Written}` at `{name}<{string.Join(Separator, at)}>`";
             throw new DiagnosticException(impl.File, impl.Trait.Span, $"{already}; one impl answers each trait at each type",
                 "Remove this impl, or implement the trait at another type.", code: ErrorCodes.DuplicateImpl);
         }
@@ -251,11 +251,26 @@ public sealed class TraitRoster
         public ImplDecl? Held(IReadOnlyList<object?> key) => Holding(key)?.Impl;
 
         /// <summary>
-        /// The earliest impl a new <paramref name="key"/> clashes with: some key is at both. A concrete key is at itself
+        /// The earliest impl a new <paramref name="key"/> clashes with, and the key at both. A concrete key is at itself
         /// alone, so it is held or covered by a generic key; a generic key is compared with every key.
         /// </summary>
-        public Keyed? Clash(IReadOnlyList<object?> key, bool generic) =>
-            generic ? _all.FirstOrDefault(held => Overlap(key, held.Key) is not null) : Holding(key);
+        public (Keyed Earlier, IReadOnlyList<object?> At)? Clash(IReadOnlyList<object?> key, bool generic)
+        {
+            if (!generic)
+            {
+                return Holding(key) is { } held ? (held, key) : null;
+            }
+
+            foreach (var held in _all)
+            {
+                if (Overlap(key, held.Key) is { } at)
+                {
+                    return (held, at);
+                }
+            }
+
+            return null;
+        }
 
         /// <summary>
         /// Whether the key <paramref name="general"/> covers <paramref name="key"/>: one type for each type parameter it
