@@ -25,10 +25,10 @@ item folds to one line with its outcome.
 9. ~~passed-fn-effects~~ resolved: an idea, the hedge kept.
 10. ~~plex-wire-format~~ resolved: plex bytes plus a layout hash, MessagePack-like across versions.
 11. ~~stateful-instances-split~~ forgotten: each instance owning its fields is what an instance is, nothing to decide.
-12. tricks-become-trivial: a lasting principle, or a remark?
+12. ~~tricks-become-trivial~~ forgotten: offhand, not testable.
 13. ~~value-parameters~~ resolved: a concept, the example kept.
-14. Words already lost to the judge in round 3: imperative-regions dropped "we should really think about it";
-    hp-rewrites-source dropped "the knife cuts both ways". Put back?
+14. ~~Lost words~~ resolved: hp-rewrites-source says the compiler writes optimized source back to the file;
+    imperative-regions moot, the block is designed.
 
 ## C. Whys the judge refused (now phase idea)
 

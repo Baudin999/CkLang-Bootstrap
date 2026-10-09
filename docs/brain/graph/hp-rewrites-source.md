@@ -1,6 +1,6 @@
 # hp-rewrites-source
 
-High performance mode changes the record order in the source itself, through AST nodes back to language
+In high performance mode the compiler writes optimized source back to the file, reordering records, through AST nodes back to language
 
 - Kind: decision
 - Phase: idea
