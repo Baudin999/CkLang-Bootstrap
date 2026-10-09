@@ -371,17 +371,11 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     private CkType WrittenOut(OperatorExpression application, Choice choice)
     {
         Expect(choice.Condition, _program.Bool);
-        var dead = Dead(choice);
-        foreach (var branch in (Block[])[choice.Then, choice.Otherwise!])
+        return _program.Types.Note(application, Conditional(choice, tail =>
         {
-            Valued(branch, branch != dead, tail =>
-            {
-                Expect(tail, _program.Bool);
-                return _program.Bool;
-            }, choice: choice);
-        }
-
-        return _program.Types.Note(application, _program.Bool);
+            Expect(tail, _program.Bool);
+            return _program.Bool;
+        }));
     }
 
     /// <summary>
@@ -1113,11 +1107,22 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// </summary>
     private CkType Conditional(IfExpression conditional, Func<Expression, CkType> value)
     {
-        var choice = conditional.Choice;
-        RequireTruth(choice.Condition);
-        var otherwise = choice.Otherwise ?? throw new DiagnosticException(conditional.File, conditional.IfWord.Span,
-            "this `if` has no `else`, so it has no value when its condition is false",
-            "Write an `else` branch, or use the `if` where its value is unused.", code: ErrorCodes.NotExhaustive);
+        RequireTruth(conditional.Choice.Condition);
+        return conditional.Choice.Otherwise is null
+            ? throw new DiagnosticException(conditional.File, conditional.IfWord.Span,
+                "this `if` has no `else`, so it has no value when its condition is false",
+                "Write an `else` branch, or use the `if` where its value is unused.", code: ErrorCodes.NotExhaustive)
+            : Conditional(conditional.Choice, value);
+    }
+
+    /// <summary>
+    /// The branches of <paramref name="choice"/>, whose condition is checked and which has an `else`: each answers a
+    /// value typed by <paramref name="value"/>, of the type the first one answers. A branch a known condition rules
+    /// out is dead, and a call in it is no call site.
+    /// </summary>
+    private CkType Conditional(Choice choice, Func<Expression, CkType> value)
+    {
+        var otherwise = choice.Otherwise!;
         var dead = Dead(choice);
         var type = Valued(choice.Then, choice.Then != dead, value, choice: choice);
         var other = Valued(otherwise, otherwise != dead, value, choice: choice);
