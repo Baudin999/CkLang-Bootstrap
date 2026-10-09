@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_binds_a_whole_record";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A match on a record or a list has one arm, which binds the whole value by its place and reads it. One arm tests
+// nothing, so the subject has no key to load; loading one crashed the emitter on a scalar of 16 or 24 bytes.
+record Pair { a: Int, b: Int }
+
+fn pair(p: Pair) -> Int =
+   match p {
+   | r: Pair => r.a + r.b
+   }
+
+fn list(l: List<Int, 2>) -> Int =
+   match l {
+   | r: List<Int, 2> => r[0] + r[1]
+   }
+
+fn main() -> Int {
+   let p: Pair = Pair { a: 30, b: 2 };
+   let l: List<Int, 2> = [6, 4];
+   pair(p) + list(l)
+}
+
+# expected:
+check clean
+runs: 42

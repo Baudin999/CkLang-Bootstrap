@@ -598,7 +598,8 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     /// <summary>
     /// Runs the arm of <paramref name="match"/> that matches its subject, handing its body to <paramref name="each"/>.
     /// The subject lowers once. Each arm but the last tests its tag or its number and goes to its body or to the next
-    /// test; the last arm needs no test, since the match is exhaustive. Each body jumps to the join. A subject the
+    /// test; the last arm needs no test, since the match is exhaustive. The key loads at the first test, so a match of
+    /// one arm, the only kind a record or list subject has, loads none. Each body jumps to the join. A subject the
     /// compiler knows, or a type match in a specialisation, takes its arm at compile time, and every other arm lowers
     /// to nothing. So does an arm whose `where` fails in the specialisation open now, and an arm whose case a live arm
     /// before it takes.
@@ -612,14 +613,14 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
             return;
         }
 
-        var key = _words.Key(subject);
+        IrOperand? key = null;
         var join = _builder.NewLabel(MatchJoinLabel);
         var arms = match.Arms.Any(arm => arm.Where is not null) ? Live(match) : match.Arms;
         foreach (var arm in arms.SkipLast(1))
         {
             var start = _builder.NewLabel(ArmLabel);
             var next = _builder.NewLabel(NextArmLabel);
-            _builder.Seal(new IrBranch(Matches(key, arm.Pattern, subject, FloorLeaves.Equal), start, next));
+            _builder.Seal(new IrBranch(Matches(key ??= _words.Key(subject), arm.Pattern, subject, FloorLeaves.Equal), start, next));
             Arm(start, join, () => Enter(arm, subject, each));
             _builder.Start(next);
         }
