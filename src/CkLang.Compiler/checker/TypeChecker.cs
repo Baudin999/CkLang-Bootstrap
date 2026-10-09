@@ -254,7 +254,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
         var target = write.Target.Accept(this);
         _loops.RequireNotIterated(write.Target);
-        RequireNotMatched(root);
+        _loops.RequireNotMatched(root);
         if (!Append(write, target))
         {
             Expect(write.Value, target);
@@ -398,13 +398,14 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// <summary>
     /// The type of each operand. Every operand but an integer literal, or an operator over literals alone, is typed by
     /// itself first, in source order; such an operand then takes the integer type of the other operand, on either side,
-    /// and two of them stay Int.
+    /// or else <paramref name="placed"/>, the type of the place an operator over literals alone is written in, and
+    /// without either it stays Int.
     /// </summary>
-    private List<CkType> Operands(OperatorExpression application)
+    private List<CkType> Operands(OperatorExpression application, IntegerType? placed = null)
     {
         var typed = application.Operands
             .Select(operand => ExpectedLiterals.Untyped(operand) ? null : operand.Accept(this)).ToList();
-        var other = typed.OfType<IntegerType>().FirstOrDefault();
+        var other = typed.OfType<IntegerType>().FirstOrDefault() ?? placed;
         return [.. application.Operands.Zip(typed, (operand, type) =>
             type ?? (other is null ? null : Fitted(operand, other)) ?? operand.Accept(this))];
     }
@@ -705,7 +706,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
         if (expected is IntegerType kept && ExpectedLiterals.Operator(literal) is { } application && _operatorResolver.Keeps(application, kept))
         {
-            Applied(application, [.. application.Operands.Select(operand => Fitted(operand, kept) ?? operand.Accept(this))]);
+            Applied(application, Operands(application, kept));
             return true;
         }
 
@@ -804,21 +805,6 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// stdlib's `Concat`; no impl of it is delivered, so this statement is the one place it is read. Answers whether
     /// <paramref name="write"/> into a place of <paramref name="target"/> is an append, which it checks and notes.
     /// </summary>
-    /// <summary>
-    /// Refuses a `with mut` of <paramref name="root"/> where it is a name a match subject reads and an arm's names bind
-    /// that subject's place: an arm binds the place, not a copy, so the write would move what they read.
-    /// </summary>
-    private void RequireNotMatched(NameExpression root)
-    {
-        if (_scopes.Matched.Any(read => Places.Same(_program.Names, read, root)))
-        {
-            throw new DiagnosticException(root.File, root.Span,
-                $"`{root.Name.Text}` is read by the subject of the match around this arm, whose names bind the subject's place, so the arm cannot write it",
-                $"Bind what the arm needs with `let` first, or write `{root.Name.Text}` after the match.",
-                code: ErrorCodes.WriteToMatched);
-        }
-    }
-
     private bool Append(WithMutStatement write, CkType target)
     {
         if (target is not ListType list || write.Value is not BinaryExpression { Right: ListExpression added } concat

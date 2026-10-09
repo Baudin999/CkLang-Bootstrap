@@ -23,14 +23,14 @@ public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators
     {
         var glyph = application.Operator.Text;
         var declaration = operators.Declaration(application);
-        if (declaration.Trait is not { } trait || declaration.Method is not { } method)
+        if (declaration.Trait is not { } trait || declaration.Method is null)
         {
             throw new DiagnosticException(application.File, application.Operator.Span,
                 $"`{glyph}` has no trait in Operators.ck; its body is written out, and this compiler does not lower that body yet",
                 "Write the condition with an operator that goes through a trait.");
         }
 
-        var (impl, implMethod) = roster.Method(trait.Text, method.Text, operands, application.File, application.Operator)
+        var (impl, implMethod) = Impl(application, operands)
             ?? throw application.Operands.Zip(operands)
                 .Select(operand => TypeParameter.Lacks(operand.First, operand.Second, $"no operator `{glyph}`"))
                 .FirstOrDefault(lacks => lacks is not null)
@@ -46,10 +46,17 @@ public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators
     /// Bool, does not.
     /// </summary>
     public bool Keeps(OperatorExpression application, CkType type) =>
-        operators.Declaration(application) is { Trait: { } trait, Method: { } method }
-        && roster.Method(trait.Text, method.Text, [.. application.Operands.Select(_ => type)], application.File, application.Operator)
-            is { Method.Signature.Returns: var returns }
+        Impl(application, [.. application.Operands.Select(_ => type)]) is { Method.Signature.Returns: var returns }
         && resolver.Resolve(returns) == type;
+
+    /// <summary>
+    /// The impl of <paramref name="application"/>'s trait whose method takes <paramref name="operands"/>, and that
+    /// method; null when the operator has no trait or no impl takes them.
+    /// </summary>
+    private (ImplDecl Impl, FnDecl Method)? Impl(OperatorExpression application, IReadOnlyList<CkType> operands) =>
+        operators.Declaration(application) is { Trait: { } trait, Method: { } method }
+            ? roster.Method(trait.Text, method.Text, operands, application.File, application.Operator)
+            : null;
 
     private ResolvedOperator Leaf(OperatorExpression application, ImplDecl impl, FnDecl implMethod, IReadOnlyList<CkType> operands)
     {

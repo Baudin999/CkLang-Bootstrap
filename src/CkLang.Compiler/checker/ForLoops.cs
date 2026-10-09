@@ -8,7 +8,8 @@ namespace CkLang.Compiler.Checker;
 /// A sized list runs once per element, at most its capacity; a known integer N runs from 0 to N - 1. A value of a type
 /// parameter guarded by the bare `List` runs once per element too, at most a capacity each instance knows. The element and
 /// the index are read only, and the index is an Int, the type `xs[i]` reads by. A write that could change the length
-/// of a list being iterated is refused, since then the iteration's depth is unknown.
+/// of a list being iterated is refused, since then the iteration's depth is unknown, and so is a write to a name a
+/// match subject reads, inside its arms.
 /// </summary>
 public sealed class ForLoops(CheckerState state)
 {
@@ -42,6 +43,21 @@ public sealed class ForLoops(CheckerState state)
                 $"`{iterated.File.Slice(iterated.Span)}` is the list a `for` iterates, so the loop cannot write `{target.File.Slice(target.Span)}` whole: an append or a replacement would leave the iteration's depth unknown",
                 "Write the new elements into another list, or overwrite one element by its index, as in `xs[i] with mut v;`.",
                 code: ErrorCodes.AppendToIterated);
+        }
+    }
+
+    /// <summary>
+    /// Refuses a `with mut` of <paramref name="root"/> where it is a name a match subject reads and an arm's names bind
+    /// that subject's place: an arm binds the place, not a copy, so the write would move what they read.
+    /// </summary>
+    public void RequireNotMatched(NameExpression root)
+    {
+        if (state.Scopes.Matched.Any(read => Places.Same(state.Program.Names, read, root)))
+        {
+            throw new DiagnosticException(root.File, root.Span,
+                $"`{root.Name.Text}` is read by the subject of the match around this arm, whose names bind the subject's place, so the arm cannot write it",
+                $"Bind what the arm needs with `let` first, or write `{root.Name.Text}` after the match.",
+                code: ErrorCodes.WriteToMatched);
         }
     }
 

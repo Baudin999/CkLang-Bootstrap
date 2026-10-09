@@ -89,41 +89,42 @@ public static class CallFlow
                 value, NoSlots);
         }
 
+        var held = Held(site.Caller, program);
         var slots = site.Callee.Signature.Parameters.Parameters
             .Zip(site.Arguments, (parameter, argument) => (parameter, Value: argument))
             .Where(pair => program.Stored.Of(pair.parameter) is not FnType
-                && TakesSlot(new ParameterUses(pair.parameter, program), leaf, pair.Value, site.Caller, program))
+                && TakesSlot(new ParameterUses(pair.parameter, program), leaf, pair.Value, held))
             .Select(pair => pair.parameter)
             .ToHashSet();
         var reason = string.Concat(slots.Select(parameter => $", {parameter.Name.Text} in a slot"));
         return new CallDecision(site, $"{LeafReason}{reason}", CallKind.Substitute, null, slots);
     }
 
-    private static bool TakesSlot(ParameterUses uses, Expression leaf, Expression argument, FnDecl caller, CheckedProgram program)
+    private static bool TakesSlot(ParameterUses uses, Expression leaf, Expression argument, Func<Expression, bool> held)
     {
         var reads = leaf.Accept(uses);
         var bare = ExpectedLiterals.Unwrap(argument);
-        return uses.InBranch ? !Held(bare, caller, program)
+        return uses.InBranch ? !held(bare)
             : reads == 0 ? bare is not IntegerExpression
-            : reads > 1 && !Cheap(argument, caller, program);
+            : reads > 1 && !Cheap(argument, held);
     }
 
     /// <summary>A literal, a name, or a field or element read of cheap parts: read again at each use, it costs nothing.</summary>
-    private static bool Cheap(Expression argument, FnDecl caller, CheckedProgram program)
+    private static bool Cheap(Expression argument, Func<Expression, bool> held)
     {
         var bare = ExpectedLiterals.Unwrap(argument);
-        return Held(bare, caller, program) || CheapRead(bare, caller, program);
+        return held(bare) || CheapRead(bare, held);
     }
 
-    private static bool CheapRead(Expression read, FnDecl caller, CheckedProgram program) =>
-        read is FieldExpression field ? Cheap(field.Target, caller, program)
-            : read is IndexExpression index && Cheap(index.Target, caller, program) && Cheap(index.Index, caller, program);
+    private static bool CheapRead(Expression read, Func<Expression, bool> held) =>
+        read is FieldExpression field ? Cheap(field.Target, held)
+            : read is IndexExpression index && Cheap(index.Target, held) && Cheap(index.Index, held);
 
     /// <summary>
-    /// A literal, or a name that holds its value. A parameter of a leaf caller may be substituted, and then each read
-    /// of it lowers its argument again.
+    /// Whether a bare argument in <paramref name="caller"/> holds its value: a literal, or a name that holds its value.
+    /// A parameter of a leaf caller may be substituted, and then each read of it lowers its argument again.
     /// </summary>
-    private static bool Held(Expression bare, FnDecl caller, CheckedProgram program) =>
+    private static Func<Expression, bool> Held(FnDecl caller, CheckedProgram program) => bare =>
         bare is IntegerExpression
         || bare is NameExpression name
             && !(Leaf(caller) is not null && program.Names.Of(name) is Parameter parameter

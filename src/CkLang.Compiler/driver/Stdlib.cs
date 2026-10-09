@@ -20,6 +20,7 @@ public sealed class Stdlib
 
     private Stdlib(SourceTree tree)
     {
+        Tree = tree;
         var operators = Read(tree, Operators, LexerRules.Structural, OperatorTable.None);
         var declarations = operators.Kinds.Operators;
         Rules = LexerRules.WithOperators(declarations.Select(declaration => declaration.Glyph));
@@ -28,6 +29,9 @@ public sealed class Stdlib
         TypesUnit = Read(tree, Types, Rules, OperatorTable);
         Units = [floor, TypesUnit, Read(tree, Prelude, Rules, OperatorTable), operators];
     }
+
+    /// <summary>The source tree the units were read from.</summary>
+    public SourceTree Tree { get; }
 
     /// <summary>The units in the order Floor.ckh, Types.ck, Prelude.ck, Operators.ck.</summary>
     public IReadOnlyList<SourceFile> Units { get; }

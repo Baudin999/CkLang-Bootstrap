@@ -163,11 +163,7 @@ public static class Verbs
     };
 
     /// <summary>The compiler test's project against the stdlib in <paramref name="stdlib"/>, loaded when called.</summary>
-    private static Func<CheckedProject> InMemory(CkTest test, string stdlib) => () =>
-    {
-        var tree = SourceTree.Disk(stdlib) ?? throw new CompilerException($"the stdlib {stdlib} is not a directory");
-        return Checked(test.Project, test.Over(Stdlib.Load(tree), tree));
-    };
+    private static Func<CheckedProject> InMemory(CkTest test, string stdlib) => () => Checked(test.Project, test.Over(Stdlib.Load(stdlib)));
 
     private static string ProjectName(string directory) =>
         Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)));

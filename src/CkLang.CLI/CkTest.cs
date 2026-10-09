@@ -48,13 +48,13 @@ public sealed class CkTest
         .ToDictionary(page => page.Key[StdlibFolder.Length..], page => page.Value);
 
     /// <summary>
-    /// The stdlib the test checks against: <paramref name="stdlib"/>, or the units of <paramref name="tree"/> with the
-    /// test's `/stdlib/` pages in their place, parsed for this test alone.
+    /// The stdlib the test checks against: <paramref name="stdlib"/>, or its units with the test's `/stdlib/` pages in
+    /// their place, parsed for this test alone.
     /// </summary>
-    public Stdlib Over(Stdlib stdlib, SourceTree tree)
+    public Stdlib Over(Stdlib stdlib)
     {
         var pages = StdlibPages;
-        return pages.Count == 0 ? stdlib : Stdlib.Load(tree.With(pages));
+        return pages.Count == 0 ? stdlib : Stdlib.Load(stdlib.Tree.With(pages));
     }
 
     public static bool Is(string path) => path.EndsWith(Extension, StringComparison.Ordinal) && File.Exists(path);

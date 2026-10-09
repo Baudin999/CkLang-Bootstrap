@@ -40,13 +40,12 @@ public static class Tests
 
         return Failures.Guard(options, () =>
         {
-            var tree = SourceTree.Disk(options.Stdlib) ?? throw new CompilerException($"the stdlib {options.Stdlib} is not a directory");
-            var stdlib = Stdlib.Load(tree);
+            var stdlib = Stdlib.Load(options.Stdlib);
             using var toolchain = Toolchain.Open(Verbs.CrtSource);
             var failed = 0;
             foreach (var (file, name) in tests)
             {
-                var failures = new TestRun(CkTest.Read(file, name), stdlib, tree, toolchain).Failed();
+                var failures = new TestRun(CkTest.Read(file, name), stdlib, toolchain).Failed();
                 if (failures.Count == 0)
                 {
                     Console.WriteLine(Pass + name);

@@ -7,7 +7,7 @@ namespace CkLang.CLI;
 /// runs at most once, and a line reads the verb's output the way it reads `ckc`'s: what the verb prints and what it
 /// reports, together. A defect the verb hits is output too, so one test cannot stop the others.
 /// </summary>
-public sealed class TestRun(CkTest test, Stdlib stdlib, SourceTree stdlibTree, Toolchain toolchain)
+public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
 {
     private const string CheckClean = "check clean";
     private const string Clean = "clean";
@@ -36,7 +36,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, SourceTree stdlibTree, T
             [Verbs.FlowVerb] = Verbs.Flow,
         };
 
-    private readonly Lazy<Stdlib> _stdlib = new(() => test.Over(stdlib, stdlibTree));
+    private readonly Lazy<Stdlib> _stdlib = new(() => test.Over(stdlib));
     private readonly Dictionary<string, string> _outputs = new(StringComparer.Ordinal);
     private (string Output, string Report)? _run;
 
