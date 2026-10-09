@@ -80,15 +80,6 @@ Actors and the web, parked by the owner: far away, the core is clear. Also asser
 44. an await on a slow actor that never crashes: time out, or wait forever?
 45. ~~wire between servers~~ resolved by plex-wire-format.
 
-## E. Owner-named nodes forgotten (veto any)
-
-46. book-scares-agents, delete-book-move-examples, drop-outcome (done in d4dfb74c); catch-all-on-data (answered by
-    typed-whole-binding); cka-fix-lcom4, cka-violations-are-ours (cka work); keep-pushing-dlm, next-reading-files,
-    next-traits, order-control-data, traits-split, real-solution-over-interfaces (done work orders);
-    non-tail-recursion-open (answered by recursion-allowed); stored-path-hard-part (answered by stored-path-rule);
-    more-actors, no-reply-plumbing, value-vs-type-operators, effects-zero-cost (folded into the node they repeated);
-    compiler-layout (superseded by compiler-layer-order).
-
 ## F. Beyond this project
 
 47. Global and personal still hold 93 nodes on old kinds and 35 decisions without a phase.

@@ -294,8 +294,10 @@ project:descriptor-conflicts	refines	layout-layer	1	2026-10-06
 project:deterministic-is-the-norm	part-of	plex-memory	1.977159968434246	2026-10-09
 project:died-config-type-field	questions	actors-list-by-type	1.9847147529344311	2026-10-09
 project:died-envelope	questions	no-reply-plumbing	1.9847147529344311	2026-10-09
+project:died-partition-by	part-of	bounded-actors	1	2026-10-09
 project:died-partition-by	questions	stateful-instances-split	1.9847147529344311	2026-10-09
 project:died-partition-by	refines	spawn-count-round-robin	1	2026-10-09
+project:died-reply-token	part-of	bounded-actors	1	2026-10-09
 project:died-reply-token	questions	no-reply-plumbing	1.9847147529344311	2026-10-09
 project:died-system-block	questions	actor-declaration	1.9847147529344311	2026-10-09
 project:dot-is-values	refines	generic-path-syntax	1.977159968434246	2026-10-09
@@ -659,6 +661,7 @@ project:plex-wire-format	refines	mailbox-memcopy	1.9847147529344311	2026-10-09
 project:plex-wire-format	refines	plex-is-offset	1.9847147529344311	2026-10-09
 project:position-is-live-length	part-of	list-definition	1.977159968434246	2026-10-09
 project:prefix-names-locals	blocks	param-table-not-context	1.9847147529344311	2026-10-09
+project:prefix-operators-from-the-table	serves	two-operator-sets	1	2026-10-09
 project:program-items-forwarder	closed-by	commit:9f0f35ec	1	2026-10-07
 project:program-items-forwarder	questions	item-visitor	1	2026-10-07
 project:program-items-not-bent	questions	item-visitor	1	2026-10-07
@@ -763,8 +766,8 @@ project:stdlib-single-reader-choice	refines	stdlib-skim-reader	1.977159968434246
 project:stdlib-skim-reader	part-of	stdlib-primitives	1.977159968434246	2026-10-09
 project:stored-path-hard-part	questions	paths-are-offsets	1	2026-10-07
 project:stored-path-rule	closes	stored-path-hard-part	1	2026-10-07
-project:stored-path-rule	part-of	formal-proofs	1	2026-10-07
-project:stored-path-rule	refines	paths-are-offsets	1	2026-10-07
+project:stored-path-rule	part-of	formal-proofs	1.9847147529344311	2026-10-09
+project:stored-path-rule	refines	paths-are-offsets	1.9847147529344311	2026-10-09
 project:string-is-list	built	commit:dabf423e	1	2026-10-06
 project:string-is-list	enforced-by	owners-gate	1.977159968434246	2026-10-09
 project:string-is-list	part-of	list-definition	1.977159968434246	2026-10-09
@@ -807,8 +810,8 @@ project:traits-split	refines	next-traits	2.984714752934431	2026-10-08
 project:trap-before-code	refines	match-tests-type	1	2026-10-08
 project:tricks-become-trivial	because	single-flow-of-data	1.977159968434246	2026-10-09
 project:true-literal-absorbs-true-expression	questions	unfiltered-is-known-true-built	1	2026-10-07
-project:two-operator-sets	part-of	generics-is	1	2026-10-08
-project:two-operator-sets	refines	not-is-logical	1	2026-10-08
+project:two-operator-sets	part-of	generics-is	1.9923279462629435	2026-10-09
+project:two-operator-sets	refines	not-is-logical	1.9923279462629435	2026-10-09
 project:two-phases	part-of	four-pillars	1	2026-10-06
 project:type-arm-narrows-the-name	refines	match-tests-type	1.9923279462629435	2026-10-09
 project:type-close-splits-shift	built	commit:94527e32	1	2026-10-07
