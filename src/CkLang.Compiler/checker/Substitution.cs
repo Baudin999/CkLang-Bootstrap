@@ -92,12 +92,101 @@ public sealed class Substitution(IReadOnlyDictionary<Item, IReadOnlyList<CkType?
     }
 
     /// <summary>
+    /// The type each first type of <paramref name="pairs"/> becomes under the one substitution of the type parameters
+    /// both sides reach that makes each pair one type, or null when none does: `Pair&lt;T, i64&gt;` and
+    /// `Pair&lt;i64, U&gt;` are both `Pair&lt;i64, i64&gt;`. A type parameter reached anywhere in the pairs is one type.
+    /// </summary>
+    public static IReadOnlyList<CkType>? Unified(IReadOnlyList<(CkType First, CkType Second)> pairs)
+    {
+        var bound = new Dictionary<TypeParameter, CkType>();
+        if (!pairs.All(pair => Unify(pair.First, pair.Second, bound)))
+        {
+            return null;
+        }
+
+        Substitution? substitution = null;
+        foreach (var (parameter, type) in bound)
+        {
+            substitution = With(substitution, parameter, type);
+        }
+
+        return [.. pairs.Select(pair => Settled(pair.First, substitution))];
+    }
+
+    /// <summary>Whether one substitution, extending <paramref name="bound"/>, makes <paramref name="first"/> and <paramref name="second"/> one type.</summary>
+    private static bool Unify(CkType first, CkType second, Dictionary<TypeParameter, CkType> bound)
+    {
+        var (one, other) = (Bound(first, bound), Bound(second, bound));
+        var (shape, given) = (one.Accept(Shapes.Instance), other.Accept(Shapes.Instance));
+        if (shape.Parameter is { } parameter)
+        {
+            return Bind(parameter, other, bound);
+        }
+
+        if (given.Parameter is { } at)
+        {
+            return Bind(at, one, bound);
+        }
+
+        return Equals(shape.Kind, given.Kind) && Equals(shape.Measure, given.Measure) && shape.Parts.Count == given.Parts.Count
+            && shape.Parts.Zip(given.Parts).All(pair => Unify(pair.First, pair.Second, bound));
+    }
+
+    /// <summary>Binds <paramref name="parameter"/>, which <paramref name="bound"/> leaves free, to <paramref name="type"/>, unless the type holds it.</summary>
+    private static bool Bind(TypeParameter parameter, CkType type, Dictionary<TypeParameter, CkType> bound) =>
+        type == parameter || (!Occurs(parameter, type, bound) && bound.TryAdd(parameter, type));
+
+    /// <summary>Whether <paramref name="type"/> holds <paramref name="parameter"/>, itself or through a type parameter <paramref name="bound"/> binds.</summary>
+    private static bool Occurs(TypeParameter parameter, CkType type, Dictionary<TypeParameter, CkType> bound) =>
+        Reaching(type).Any(reached => reached == parameter || (bound.TryGetValue(reached, out var held) && Occurs(parameter, held, bound)));
+
+    /// <summary><paramref name="type"/>, or when it is a type parameter <paramref name="bound"/> binds, the type that is bound to.</summary>
+    private static CkType Bound(CkType type, Dictionary<TypeParameter, CkType> bound) =>
+        type.Accept(Shapes.Instance).Parameter is { } parameter && bound.TryGetValue(parameter, out var held) ? Bound(held, bound) : type;
+
+    /// <summary><paramref name="type"/> under <paramref name="substitution"/>, again until it no longer changes.</summary>
+    private static CkType Settled(CkType type, Substitution? substitution)
+    {
+        if (substitution is null)
+        {
+            return type;
+        }
+
+        for (var next = type.Accept(substitution); next != type; next = type.Accept(substitution))
+        {
+            type = next;
+        }
+
+        return type;
+    }
+
+    /// <summary>
     /// Whether <paramref name="general"/> becomes <paramref name="type"/> once each type parameter it reaches is pinned
     /// from <paramref name="type"/> by <see cref="Pin"/>: `Option&lt;T&gt;` covers every `Option&lt;…&gt;`, and a type that holds
     /// no type parameter covers itself alone.
     /// </summary>
-    public static bool Covers(CkType general, CkType type) =>
-        Reaching(general).FirstOrDefault() is not { } parameter ? general == type : Of(general, parameter.Owner, Pinned(parameter.Arity, general, type)) == type;
+    public static bool Covers(CkType general, CkType type) => Covers([(general, type)]);
+
+    /// <summary>
+    /// Whether each general type of <paramref name="pairs"/>, written in one function or impl, becomes its type once the
+    /// type parameters they reach are pinned across all of them: `Pair&lt;T, T&gt;` covers `Pair&lt;i64, i64&gt;`, not
+    /// `Pair&lt;i64, i32&gt;`.
+    /// </summary>
+    public static bool Covers(IReadOnlyList<(CkType General, CkType Type)> pairs)
+    {
+        if (pairs.SelectMany(pair => Reaching(pair.General)).FirstOrDefault() is not { } parameter)
+        {
+            return pairs.All(pair => pair.General == pair.Type);
+        }
+
+        var pinned = new CkType?[parameter.Arity];
+        foreach (var (general, type) in pairs)
+        {
+            Pin(general, type, pinned);
+        }
+
+        return pairs.All(pair => Of(pair.General, parameter.Owner, pinned) == pair.Type);
+    }
 
     /// <summary>
     /// The type each of the <paramref name="arity"/> type parameters of a function is pinned to where

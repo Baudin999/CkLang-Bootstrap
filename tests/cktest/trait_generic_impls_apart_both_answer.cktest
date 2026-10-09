@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_generic_impls_apart_both_answer";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Pair<T, U> {
+  | Both<T, U> { a: T, b: U }
+  | Neither
+}
+
+trait Describe<T> { fn describe(x: T) -> Int }
+
+impl<T> Describe<Pair<T, i64>> { fn describe(p: Pair<T, i64>) -> Int = 1 }
+impl<T> Describe<Pair<T, i32>> { fn describe(p: Pair<T, i32>) -> Int = 2 }
+
+fn main() -> Int {
+  let p: Pair<Bool, i64> = Neither;
+  let q: Pair<Bool, i32> = Neither;
+  p.describe() * 10 + q.describe()
+}
+
+# expected:
+// No key is at both `Pair<T, i64>` and `Pair<T, i32>`, so each impl answers
+// its own instances. 1 * 10 + 2.
+check clean
+runs: 12

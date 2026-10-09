@@ -164,9 +164,10 @@ public sealed class TraitRoster
         var impls = _byTrait.TryGetValue(name, out var held) ? held : _byTrait[name] = new Impls();
         if (impls.Clash(key, generic) is { } earlier)
         {
-            var already = impl.Generics is not null && earlier.Generics is null
-                ? $"`{impl.Written}` covers `{earlier.Written}`, which is already implemented"
-                : $"`{impl.Written}` is already implemented";
+            var already = impl.Generics is not null && earlier.Impl.Generics is null
+                ? $"`{impl.Written}` covers `{earlier.Impl.Written}`, which is already implemented"
+                : Impls.Covers(earlier.Key, key) || Impls.Covers(key, earlier.Key) ? $"`{impl.Written}` is already implemented"
+                : $"`{impl.Written}` overlaps `{earlier.Impl.Written}` at `{name}<{string.Join(Separator, Impls.Overlap(key, earlier.Key)!)}>`";
             throw new DiagnosticException(impl.File, impl.Trait.Span, $"{already}; one impl answers each trait at each type",
                 "Remove this impl, or implement the trait at another type.", code: ErrorCodes.DuplicateImpl);
         }
@@ -219,13 +220,13 @@ public sealed class TraitRoster
 
     /// <summary>
     /// The impls of one trait in declaration order, a concrete key found by its types' own equality and a generic one by
-    /// whether it covers the key.
+    /// whether it covers the key. Two keys clash when some key is at both.
     /// </summary>
     private sealed class Impls
     {
         private readonly List<Keyed> _all = [];
         private readonly List<Keyed> _generic = [];
-        private readonly Dictionary<IReadOnlyList<object?>, ImplDecl> _concrete = new(KeyEquality.Instance);
+        private readonly Dictionary<IReadOnlyList<object?>, Keyed> _concrete = new(KeyEquality.Instance);
 
         public void Add(Keyed held)
         {
@@ -236,7 +237,7 @@ public sealed class TraitRoster
             }
             else
             {
-                _concrete.Add(held.Key, held.Impl);
+                _concrete.Add(held.Key, held);
             }
         }
 
@@ -247,37 +248,62 @@ public sealed class TraitRoster
         /// The impl held at <paramref name="key"/>. A concrete impl equal to it and a generic one covering it never both
         /// exist, since the later of them would clash with the earlier.
         /// </summary>
-        public ImplDecl? Held(IReadOnlyList<object?> key) =>
-            (Generic(key) ? null : _concrete.GetValueOrDefault(key)) ?? _generic.FirstOrDefault(held => Covers(held.Key, key))?.Impl;
+        public ImplDecl? Held(IReadOnlyList<object?> key) => Holding(key)?.Impl;
 
         /// <summary>
-        /// The earliest impl a new <paramref name="key"/> clashes with: one covers the other. A concrete key covers only
-        /// its equal, so it is held or covered by a generic key; a generic key is compared with every key.
+        /// The earliest impl a new <paramref name="key"/> clashes with: some key is at both. A concrete key is at itself
+        /// alone, so it is held or covered by a generic key; a generic key is compared with every key.
         /// </summary>
-        public ImplDecl? Clash(IReadOnlyList<object?> key, bool generic) =>
-            generic ? _all.FirstOrDefault(held => Covers(held.Key, key) || Covers(key, held.Key))?.Impl : Held(key);
+        public Keyed? Clash(IReadOnlyList<object?> key, bool generic) =>
+            generic ? _all.FirstOrDefault(held => Overlap(key, held.Key) is not null) : Holding(key);
 
         /// <summary>
-        /// Whether the key <paramref name="general"/> covers <paramref name="key"/>: each type of it covers the type at its
-        /// place, as `Option&lt;T&gt;` covers `Option&lt;i64&gt;`, and anything else is equal.
+        /// Whether the key <paramref name="general"/> covers <paramref name="key"/>: one type for each type parameter it
+        /// reaches makes it the key, as `Option&lt;T&gt;` covers `Option&lt;i64&gt;`, and anything else is equal.
         /// </summary>
-        public static bool Covers(IReadOnlyList<object?> general, IReadOnlyList<object?> key)
+        public static bool Covers(IReadOnlyList<object?> general, IReadOnlyList<object?> key) =>
+            Paired(general, key) is { } pairs && Substitution.Covers(pairs);
+
+        /// <summary>
+        /// The key <paramref name="key"/> and <paramref name="other"/> are both at, each impl's type parameters its own,
+        /// or null when there is none: `Pair&lt;T, i64&gt;` and `Pair&lt;i64, U&gt;` are both at `Pair&lt;i64, i64&gt;`.
+        /// </summary>
+        public static IReadOnlyList<object?>? Overlap(IReadOnlyList<object?> key, IReadOnlyList<object?> other)
         {
-            if (general.Count != key.Count)
+            if (Paired(key, other) is not { } pairs || Substitution.Unified(pairs) is not { } types)
             {
-                return false;
+                return null;
             }
 
-            for (var index = 0; index < key.Count; index++)
+            var next = 0;
+            return [.. key.Select(part => part is CkType ? types[next++] : part)];
+        }
+
+        private Keyed? Holding(IReadOnlyList<object?> key) =>
+            (Generic(key) ? null : _concrete.GetValueOrDefault(key)) ?? _generic.FirstOrDefault(held => Covers(held.Key, key));
+
+        /// <summary>The types of <paramref name="first"/> and <paramref name="second"/> paired by place, or null when another part differs.</summary>
+        private static List<(CkType, CkType)>? Paired(IReadOnlyList<object?> first, IReadOnlyList<object?> second)
+        {
+            if (first.Count != second.Count)
             {
-                var covered = general[index] is CkType type && key[index] is CkType at ? Substitution.Covers(type, at) : Equals(general[index], key[index]);
-                if (!covered)
+                return null;
+            }
+
+            var pairs = new List<(CkType, CkType)>(first.Count);
+            for (var index = 0; index < first.Count; index++)
+            {
+                if (first[index] is CkType type && second[index] is CkType at)
                 {
-                    return false;
+                    pairs.Add((type, at));
+                }
+                else if (!Equals(first[index], second[index]))
+                {
+                    return null;
                 }
             }
 
-            return true;
+            return pairs;
         }
     }
 

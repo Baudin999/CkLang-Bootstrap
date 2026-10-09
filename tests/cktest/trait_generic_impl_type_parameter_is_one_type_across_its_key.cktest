@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_generic_impl_type_parameter_is_one_type_across_its_key";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Both<A, B> { fn both(a: A, b: B) -> Int }
+
+impl<T> Both<Option<T>, Option<T>> { fn both(a: Option<T>, b: Option<T>) -> Int = 1 }
+impl Both<Option<i64>, Option<i32>> { fn both(a: Option<i64>, b: Option<i32>) -> Int = 2 }
+
+fn main() -> Int {
+  let a: Option<i64> = None;
+  let b: Option<i32> = None;
+  Both<Option<i64>, Option<i64>>::both(a, a) * 10 + Both<Option<i64>, Option<i32>>::both(a, b)
+}
+
+# expected:
+// `T` is one type across the generic key, so `Both<Option<T>, Option<T>>` is
+// at `Both<Option<i64>, Option<i64>>` and not at `Both<Option<i64>, Option<i32>>`,
+// which the concrete impl answers. 1 * 10 + 2.
+check clean
+runs: 12
