@@ -789,12 +789,14 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
 
     /// <summary>
     /// A body, its <paramref name="statements"/> and then its <paramref name="tail"/> written into
-    /// <paramref name="result"/>, which it answers. A record or list tail that names a local of the body is never
-    /// written: that local is the destination from its `let` on.
+    /// <paramref name="result"/>, which it answers. A record or list tail that names a local `let` among
+    /// <paramref name="statements"/> is never written: that local is the destination from its `let` on. A lambda's tail
+    /// may name a local of the function it was written in, which is written like any other value.
     /// </summary>
     private LoweredValue.Placed WriteBodyInto(IReadOnlyList<Statement> statements, Expression tail, LoweredValue.Placed result)
     {
-        var local = _layouts.IsScalar(result.Stored) ? null : Binding.Of(ExpectedLiterals.Unwrap(tail), _program.Names.Of).Let;
+        var named = _layouts.IsScalar(result.Stored) ? null : Binding.Of(ExpectedLiterals.Unwrap(tail), _program.Names.Of).Let;
+        var local = named is not null && statements.Contains(named) ? named : null;
         if (local is not null)
         {
             _results[local] = result;

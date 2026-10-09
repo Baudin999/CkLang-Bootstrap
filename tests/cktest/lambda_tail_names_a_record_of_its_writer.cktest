@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_tail_names_a_record_of_its_writer";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+fn make(f: Fn(Int) -> Point) -> Point = f(1)
+
+fn main() -> Int {
+   let base: Point = Point { x: 7, y: 9 };
+   let p: Point = make(n => base);
+   p.x + p.y * 10
+}
+
+# expected:
+// The lambda's tail names `base`, a local of `main`, not of the lambda's body.
+// Its value is written into the destination `p`. 7 + 9 * 10 = 97.
+check clean
+runs: 97
