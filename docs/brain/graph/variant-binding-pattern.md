@@ -11,3 +11,4 @@
 ## Edges
 - part-of -> typed-whole-binding
 - built -> commit:a107b6bf
+- part-of -> no-shadowing

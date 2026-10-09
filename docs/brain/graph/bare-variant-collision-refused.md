@@ -10,3 +10,4 @@ A bare variant colliding with a local of the same name is refused, because there
 
 ## Edges
 - built -> commit:164011bf
+- part-of -> no-shadowing

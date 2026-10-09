@@ -46,7 +46,7 @@ Compiler and language:
     exit 101 are the code's lag, a slice for later.
 17. ~~slot append~~ resolved: legal, nested-append-spelling; a refusal in code is a bug.
 18. ~~dead-branch calls~~ resolved: no effects, no cycles, still type-checked (dead-branch-no-calls).
-19. record-shadows-stdlib: refuse a record named like a stdlib type? It used to be allowed as shadowing.
+19. ~~record-shadows-stdlib~~ resolved: refused, no shadowing, period (no-shadowing).
 20. temporaries-in-region: do temporaries get region slots after the named locals, reported as one span?
 21. unused-argument-still-runs: does an argument whose parameter is never read still take a slot, so it can raise,
     unless it is an integer literal?
