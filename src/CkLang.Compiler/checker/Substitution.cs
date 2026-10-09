@@ -30,25 +30,21 @@ public sealed class Substitution(IReadOnlyDictionary<Item, IReadOnlyList<CkType?
     }
 
     /// <summary>
-    /// The type parameter a call pins through a parameter of <paramref name="declared"/>, or null: `T` itself, the
-    /// element of `List&lt;T, N&gt;`, or the first type argument of `Option&lt;T&gt;` that holds one, which
-    /// <see cref="Pin"/> reaches. A stored type holds a type parameter nowhere else, so a type it reaches none in holds none.
+    /// The type parameter a call pins through a parameter of <paramref name="declared"/>, or null: the first of
+    /// <see cref="Reaching"/> outside a function type. A function value is typed by the parameter it is passed to,
+    /// never by itself, so a call pins no type parameter through `Fn(T) -&gt; T`; another parameter pins it.
     /// </summary>
     public static TypeParameter? Reached(CkType declared)
     {
-        if (declared is ListType list)
+        var shape = declared.Accept(Shapes.Instance);
+        if (shape.Parameter is not null || !shape.Typed)
         {
-            return Reached(list.Element);
+            return shape.Parameter;
         }
 
-        if (declared is not DataType data)
+        foreach (var part in shape.Parts)
         {
-            return declared as TypeParameter;
-        }
-
-        foreach (var argument in data.Arguments)
-        {
-            if (Reached(argument) is { } reached)
+            if (Reached(part) is { } reached)
             {
                 return reached;
             }
@@ -58,25 +54,39 @@ public sealed class Substitution(IReadOnlyDictionary<Item, IReadOnlyList<CkType?
     }
 
     /// <summary>
-    /// Pins the type parameter <paramref name="declared"/> reaches, unless it is pinned already, to the part of
-    /// <paramref name="actual"/> at its place: `T` to the whole, the element of `List&lt;T, N&gt;` to the element, and each
-    /// type argument of `Option&lt;T&gt;` to the argument of an instance of the same data type.
+    /// Each type parameter <paramref name="type"/> holds, in the order <see cref="Pin"/> reaches them: `T` itself, the
+    /// element of `List&lt;T, N&gt;`, each type argument of `Option&lt;T&gt;` and of the data type of a variant, and each
+    /// parameter and the result of `Fn(T) -&gt; U`. A type it reaches none in holds none.
+    /// </summary>
+    public static IEnumerable<TypeParameter> Reaching(CkType type)
+    {
+        var shape = type.Accept(Shapes.Instance);
+        return shape.Parameter is { } parameter ? [parameter] : shape.Parts.SelectMany(Reaching);
+    }
+
+    /// <summary>Whether <paramref name="type"/> holds a type parameter anywhere.</summary>
+    public static bool Holds(CkType type) => Reaching(type).Any();
+
+    /// <summary>
+    /// Pins each type parameter <paramref name="declared"/> reaches, unless it is pinned already, to the part of
+    /// <paramref name="actual"/> at its place: `T` to the whole, the element of `List&lt;T, N&gt;` to the element of a
+    /// list of any capacity, and each part of any other type to the part of a type of the same kind.
     /// </summary>
     public static void Pin(CkType declared, CkType actual, CkType?[] pinned)
     {
-        if (declared is TypeParameter parameter)
+        var shape = declared.Accept(Shapes.Instance);
+        if (shape.Parameter is { } parameter)
         {
             pinned[parameter.Index] ??= actual;
+            return;
         }
-        else if (declared is ListType list && actual is ListType given)
+
+        var given = actual.Accept(Shapes.Instance);
+        if (Equals(shape.Kind, given.Kind) && shape.Parts.Count == given.Parts.Count)
         {
-            Pin(list.Element, given.Element, pinned);
-        }
-        else if (declared is DataType data && actual is DataType instance && instance.Declared == data.Declared)
-        {
-            foreach (var (argument, at) in data.Arguments.Zip(instance.Arguments))
+            foreach (var (part, at) in shape.Parts.Zip(given.Parts))
             {
-                Pin(argument, at, pinned);
+                Pin(part, at, pinned);
             }
         }
     }
@@ -87,7 +97,7 @@ public sealed class Substitution(IReadOnlyDictionary<Item, IReadOnlyList<CkType?
     /// no type parameter covers itself alone.
     /// </summary>
     public static bool Covers(CkType general, CkType type) =>
-        Reached(general) is not { } parameter ? general == type : Of(general, parameter.Owner, Pinned(parameter.Arity, general, type)) == type;
+        Reaching(general).FirstOrDefault() is not { } parameter ? general == type : Of(general, parameter.Owner, Pinned(parameter.Arity, general, type)) == type;
 
     /// <summary>
     /// The type each of the <paramref name="arity"/> type parameters of a function is pinned to where
@@ -112,10 +122,10 @@ public sealed class Substitution(IReadOnlyDictionary<Item, IReadOnlyList<CkType?
 
     /// <summary>A variant of `Option&lt;T&gt;` is the variant of the same name of the instance its data type becomes.</summary>
     public CkType VisitRecord(RecordType record) =>
-        record.Union is { } union && Reached(union) is not null ? RecordType.Of((DataType)VisitData(union), record.Variant!) : record;
+        record.Union is { } union && Holds(union) ? RecordType.Of((DataType)VisitData(union), record.Variant!) : record;
 
     public CkType VisitData(DataType data) =>
-        Reached(data) is null ? data : data with { Arguments = [.. data.Arguments.Select(argument => argument.Accept(this))] };
+        !Holds(data) ? data : data with { Arguments = [.. data.Arguments.Select(argument => argument.Accept(this))] };
 
     public CkType VisitFn(FnType fn) => new FnType([.. fn.Parameters.Select(parameter => parameter.Accept(this))], fn.Result.Accept(this));
 
@@ -123,4 +133,33 @@ public sealed class Substitution(IReadOnlyDictionary<Item, IReadOnlyList<CkType?
         _types.GetValueOrDefault(parameter.Owner)?[parameter.Index] is not { } type ? parameter
         : parameter.IsElement ? ListType.ElementOf(type) ?? parameter
         : type;
+
+    /// <summary>
+    /// What a type is made of: the type parameter it is, or its kind, a list's capacity, and its parts, each of which
+    /// may hold a type parameter, and whether a value of it is typed by itself, so a call pins through its parts.
+    /// </summary>
+    private sealed record Shape(TypeParameter? Parameter, object? Kind, int? Measure, IReadOnlyList<CkType> Parts, bool Typed = true);
+
+    /// <summary>The <see cref="Shape"/> of each kind of type.</summary>
+    private sealed class Shapes : ICkTypeVisitor<Shape>
+    {
+        public static readonly Shapes Instance = new();
+
+        public Shape VisitInteger(IntegerType integer) => new(null, integer, null, []);
+
+        public Shape VisitBool(BoolType truth) => new(null, truth, null, []);
+
+        public Shape VisitList(ListType list) => new(null, ListType.ListName, list.Capacity, [list.Element]);
+
+        /// <summary>A variant is its data type's, at the same arguments; a record holds no type parameter.</summary>
+        public Shape VisitRecord(RecordType record) =>
+            record.Union is { } union ? new(null, (union.Declared, record.Variant), null, union.Arguments) : new(null, record, null, []);
+
+        public Shape VisitData(DataType data) => new(null, data.Declared, null, data.Arguments);
+
+        /// <summary>A function value is typed by the parameter it is passed to, never by itself.</summary>
+        public Shape VisitFn(FnType fn) => new(null, (nameof(FnType), fn.Parameters.Count), null, [.. fn.Parameters, fn.Result], Typed: false);
+
+        public Shape VisitParameter(TypeParameter parameter) => new(parameter, null, null, []);
+    }
 }

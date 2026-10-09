@@ -241,7 +241,7 @@ public sealed class TraitRoster
         }
 
         /// <summary>Whether <paramref name="key"/> holds a type parameter, so it equals no concrete key.</summary>
-        public static bool Generic(IReadOnlyList<object?> key) => key.Any(part => part is CkType type && Substitution.Reached(type) is not null);
+        public static bool Generic(IReadOnlyList<object?> key) => key.Any(part => part is CkType type && Substitution.Holds(type));
 
         /// <summary>
         /// The impl held at <paramref name="key"/>. A concrete impl equal to it and a generic one covering it never both
@@ -326,7 +326,7 @@ public sealed class TraitRoster
     private sealed record Answer(ImplDecl Impl, FnDecl Method, IReadOnlyList<CkType?> Parameters, bool Generic)
     {
         public static Answer Of(ImplDecl impl, FnDecl method, IReadOnlyList<CkType?> parameters) =>
-            new(impl, method, parameters, parameters.Any(type => type is not null && Substitution.Reached(type) is not null));
+            new(impl, method, parameters, parameters.Any(type => type is not null && Substitution.Holds(type)));
 
         /// <summary>Whether the leading parameters take <paramref name="takes"/>, a method of a generic impl at any instance it covers.</summary>
         public bool Takes(IReadOnlyList<CkType> takes)

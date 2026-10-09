@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_pins_no_type_through_a_function_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn apply<T>(f: Fn(T) -> T) -> Int = 1
+
+fn inc(n: Int) -> Int = n + 1
+
+fn main() -> Int = apply(inc)
+
+# expected:
+// A function value is typed by the parameter it is passed to, never by itself,
+// so `Fn(T) -> T` pins no T: another parameter must, as in
+// generic_fn_pins_through_a_list_element.
+check Main.ck:3:10: error[E0706]: `T` is the type of no parameter of `apply`, so no call can pin it

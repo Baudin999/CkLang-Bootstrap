@@ -154,7 +154,7 @@ public sealed class TypeResolver
             _making.Remove(data.Name.Text);
         }
 
-        if (arguments.All(argument => Substitution.Reached(argument) is null))
+        if (!arguments.Any(Substitution.Holds))
         {
             _instances.Add(made);
         }
