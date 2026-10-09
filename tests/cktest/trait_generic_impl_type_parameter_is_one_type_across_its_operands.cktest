@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_generic_impl_type_parameter_is_one_type_across_its_operands";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+impl<T> Add<Option<T>, Option<T>, i64> { fn add(a: Option<T>, b: Option<T>) -> i64 = 1 }
+impl Add<Option<i64>, Option<i32>, i64> { fn add(a: Option<i64>, b: Option<i32>) -> i64 = 2 }
+
+fn main() -> Int {
+  let a: Option<i64> = None;
+  let b: Option<i32> = None;
+  a + b
+}
+
+# expected:
+// `T` is one type across the generic method's parameters, so the operands
+// `(Option<i64>, Option<i32>)` take the concrete impl alone, not both. Its body
+// is no Floor leaf, so the operator is refused there.
+check Main.ck:9:5: error: `+` resolves to `Add<Option<i64>, Option<i32>, i64>::add`, whose body is not one Floor leaf

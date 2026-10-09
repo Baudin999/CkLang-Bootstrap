@@ -354,23 +354,19 @@ public sealed class TraitRoster
         public static Answer Of(ImplDecl impl, FnDecl method, IReadOnlyList<CkType?> parameters) =>
             new(impl, method, parameters, parameters.Any(type => type is not null && Substitution.Holds(type)));
 
-        /// <summary>Whether the leading parameters take <paramref name="takes"/>, a method of a generic impl at any instance it covers.</summary>
+        /// <summary>
+        /// Whether the leading parameters take <paramref name="takes"/>, a method of a generic impl at any instance it
+        /// covers, each type parameter one type across them all.
+        /// </summary>
         public bool Takes(IReadOnlyList<CkType> takes)
         {
-            if (Parameters.Count < takes.Count)
+            if (Parameters.Count < takes.Count || Parameters.Take(takes.Count).Any(declared => declared is null))
             {
                 return false;
             }
 
-            for (var index = 0; index < takes.Count; index++)
-            {
-                if (Parameters[index] is not { } declared || !(Generic ? Substitution.Covers(declared, takes[index]) : declared == takes[index]))
-                {
-                    return false;
-                }
-            }
-
-            return true;
+            var pairs = Parameters.Take(takes.Count).Zip(takes, (declared, type) => (General: declared!, Type: type));
+            return Generic ? Substitution.Covers([.. pairs]) : pairs.All(pair => pair.General == pair.Type);
         }
     }
 }
