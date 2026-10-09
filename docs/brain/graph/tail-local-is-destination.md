@@ -3,6 +3,7 @@
 A callee's tail local takes no slot; it is the caller's destination from its let on
 
 - Kind: decision
+- Phase: idea
 - Named-by: agent
 - Born: 2026-10-06
 

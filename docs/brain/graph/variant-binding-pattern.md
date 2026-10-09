@@ -1,8 +1,9 @@
 # variant-binding-pattern
 
-| sq: Square => matches the variant and binds it as the Square record; | Square: Square collides with no shadowing
+We bind a variant with | sq: Square =>, giving the Square record; | Square: Square collides, as there is no shadowing
 
 - Kind: decision
+- Phase: idea
 - Named-by: user
 - Born: 2026-10-07
 - Session: ab384fea-fc48-4840-b74b-d4abc9c5bf24

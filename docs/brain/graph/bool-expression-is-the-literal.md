@@ -9,4 +9,3 @@ One BoolExpression holds true and false, the comprehension's missing filter its 
 
 ## Edges
 - built -> commit:44c5e8dc
-- realizes -> true-literal-absorbs-true-expression

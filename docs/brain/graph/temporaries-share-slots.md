@@ -2,7 +2,8 @@
 
 Temporaries die at their statement's end; layout reuses a dead slot of the same size and alignment
 
-- Kind: concept
+- Kind: decision
+- Phase: idea
 - Named-by: agent
 - Born: 2026-10-06
 

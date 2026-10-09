@@ -9,4 +9,3 @@ No compiler layer names a later layer, not even through the shared parent namesp
 
 ## Edges
 - built -> commit:27a613ac
-- part-of -> test-rewrite-gate

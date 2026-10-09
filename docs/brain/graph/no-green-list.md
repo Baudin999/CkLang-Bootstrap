@@ -9,4 +9,3 @@ gate runs every tests/cktest/**/*.cktest; every file must pass; a failing test b
 
 ## Edges
 - built -> commit:8292a3b9
-- changes -> test-rewrite-gate

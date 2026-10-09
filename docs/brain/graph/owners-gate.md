@@ -9,6 +9,5 @@ scripts/check-owners.sh holds layout, source reading, CkType subclasses, Scopes,
 ## Edges
 - built -> commit:2e93ef29
 - guards -> no-old-horror
-- allow-lists -> stdlib-skim-reader
 - guards -> layout-layer
 - built -> commit:1b3ab198

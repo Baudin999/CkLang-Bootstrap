@@ -764,8 +764,8 @@ project:stored-path-rule	closes	stored-path-hard-part	1	2026-10-07
 project:stored-path-rule	part-of	formal-proofs	1	2026-10-07
 project:stored-path-rule	refines	paths-are-offsets	1	2026-10-07
 project:string-is-list	built	commit:dabf423e	1	2026-10-06
-project:string-is-list	enforced-by	owners-gate	1	2026-10-06
-project:string-is-list	part-of	list-definition	1	2026-10-06
+project:string-is-list	enforced-by	owners-gate	1.977159968434246	2026-10-09
+project:string-is-list	part-of	list-definition	1.977159968434246	2026-10-09
 project:string-reserves-capacity	part-of	plex-memory	1	2026-10-06
 project:string-reserves-capacity	refines	list-definition	1	2026-10-06
 project:sub-10ms-compiles	questions	forward-inference	1	2026-10-07

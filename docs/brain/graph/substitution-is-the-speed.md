@@ -1,8 +1,9 @@
 # substitution-is-the-speed
 
-As long as we do not compromise substitution, that's where the real speed comes from
+We never compromise substitution, because that's where the real speed comes from
 
-- Kind: principle
+- Kind: decision
+- Phase: concept
 - Named-by: user
 - Born: 2026-10-07
 - Session: e12ec965-c196-4fd4-8571-17e3f73359b3
