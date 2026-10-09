@@ -44,9 +44,8 @@ Compiler and language:
     (append-must-fit, cklang-domains). Every run-time raise goes the same way
     (no-runtime-raise); an actor is the failure boundary (actors-are-failure-boundaries). The 11 cktests pinning
     exit 101 are the code's lag, a slice for later.
-17. ckc-append-to-slot-refused: is `mut rows[0] with rows[0] ++ [v]` legal? Refused today.
-18. dead-branch-effects-cycles: calls in a known-dead branch no longer count toward effect rows and cycle refusal.
-    Right?
+17. ~~slot append~~ resolved: legal, nested-append-spelling; a refusal in code is a bug.
+18. ~~dead-branch calls~~ resolved: no effects, no cycles, still type-checked (dead-branch-no-calls).
 19. record-shadows-stdlib: refuse a record named like a stdlib type? It used to be allowed as shadowing.
 20. temporaries-in-region: do temporaries get region slots after the named locals, reported as one span?
 21. unused-argument-still-runs: does an argument whose parameter is never read still take a slot, so it can raise,
@@ -59,7 +58,7 @@ Compiler and language:
 27. image-alignment: is the 64-byte actor-line alignment needed?
 28. layout-report-walk-blocked: probably dead with shotgun-dispatch folded.
 
-Actors and the web:
+Actors and the web, parked by the owner: far away, the core is clear. Also asserts-crash (actor or application?).
 
 29. await fan-out: `await all` / `await race` over two sends?
 30. bad input: JSON or props overflowing String<N> or missing a field answer 400 before the verb runs?
