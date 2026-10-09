@@ -211,7 +211,7 @@ public sealed class TypeResolver
         }
 
         var trait = impl.Trait.Name.Text;
-        RequireTypeParameters(impl.File.Slice(impl.Trait.Span), generics, $"impl<T> {trait}<Option<T>>");
+        RequireTypeParameters(impl.Written, generics, $"impl<T> {trait}<Option<T>>");
         return Binding(impl, generics, []);
     }
 

@@ -22,7 +22,7 @@ namespace CkLang.Compiler.Checker;
 public sealed record TypeParameter(Item Owner, int Index, int Arity, string Name, TypeGuard Guard) : CkType
 {
     /// <summary>How a message names <see cref="Owner"/>: a function by its name, the key of an impl as it is written.</summary>
-    public string OwnerName => Owner is ImplDecl impl ? impl.File.Slice(impl.Trait.Span) : ((FnDecl)Owner).Name.Text;
+    public string OwnerName => Owner is ImplDecl impl ? impl.Written : ((FnDecl)Owner).Name.Text;
 
     /// <summary>
     /// Whether this type parameter is the element of the type parameter of its <see cref="Owner"/> and

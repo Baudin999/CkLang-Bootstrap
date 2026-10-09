@@ -116,7 +116,7 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     {
         var answer = Checked(impl, method, receiver.File, at);
         var trait = roster.Traits[impl.Trait.Name.Text];
-        return new(answer, new Provided(null, impl.File.Slice(impl.Trait.Span)), arguments, 1)
+        return new(answer, new Provided(null, impl.Written), arguments, 1)
         {
             Declared = (trait, trait.Methods.First(declared => declared.Name.Text == method.Name.Text)),
         };
@@ -140,6 +140,6 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     /// <summary>A stdlib impl's body is one Floor leaf, which its operator reaches; a call reaches a program's impls only.</summary>
     private FnDecl Checked(ImplDecl impl, FnDecl method, SourceText file, TextSpan at) =>
         roster.InProgram(impl) ? method : throw new DiagnosticException(file, at,
-            $"`{impl.File.Slice(impl.Trait.Span)}::{method.Name.Text}` is the stdlib's, which an operator reaches, not a call",
+            $"`{impl.Written}::{method.Name.Text}` is the stdlib's, which an operator reaches, not a call",
             "Write the operator, as in `a + b`.");
 }

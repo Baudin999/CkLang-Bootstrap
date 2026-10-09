@@ -13,8 +13,6 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators, TypeResolver resolver)
 {
-    private const string ArgumentSeparator = ", ";
-
     private const string OperandSeparator = " and ";
 
     private const string LeafOnlyHelp =
@@ -129,12 +127,7 @@ public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators
     }
 
     /// <summary>How a message names <paramref name="method"/> of <paramref name="impl"/>: `Add&lt;i64, i64, i64&gt;::add`.</summary>
-    private static string Named(ImplDecl impl, FnSignature method)
-    {
-        var typeArguments = string.Join(ArgumentSeparator,
-            impl.Trait.Arguments?.Arguments.Select(argument => argument.File.Slice(argument.Type?.Span ?? argument.Size!.Span)) ?? []);
-        return $"{impl.Trait.Name.Text}<{typeArguments}>::{method.Name.Text}";
-    }
+    private static string Named(ImplDecl impl, FnSignature method) => $"{impl.Written}::{method.Name.Text}";
 
     /// <summary>
     /// The leaf, its type arguments, the first of which is the type it works at, and its arguments with the <paramref name="operands"/>

@@ -126,7 +126,7 @@ public sealed class TraitRoster
             return first;
         }
 
-        var impls = found.Select(candidate => candidate.Impl.File.Slice(candidate.Impl.Trait.Span)).Order(StringComparer.Ordinal).ToList();
+        var impls = found.Select(candidate => candidate.Impl.Written).Order(StringComparer.Ordinal).ToList();
         throw new DiagnosticException(file, at.Span,
             $"method `{method}` is ambiguous: declared by {string.Join(Separator, impls)}",
             $"Name the impl by its type to choose, as in `{impls[0]}::{method}(…)`.", code: ErrorCodes.AmbiguousMethod);
@@ -156,7 +156,7 @@ public sealed class TraitRoster
         if (key.FirstOrDefault(type => type is TypeParameter) is TypeParameter blanket)
         {
             throw new DiagnosticException(impl.File, impl.Trait.Span,
-                $"`{impl.File.Slice(impl.Trait.Span)}` is at the bare type parameter `{blanket}`, which would give `{name}` to every type: a blanket impl is not delivered",
+                $"`{impl.Written}` is at the bare type parameter `{blanket}`, which would give `{name}` to every type: a blanket impl is not delivered",
                 $"Implement `{name}` at named types, or at every instance of a generic type, as in `impl<{blanket}> {name}<Option<{blanket}>>`.");
         }
 
@@ -164,10 +164,9 @@ public sealed class TraitRoster
         var impls = _byTrait.TryGetValue(name, out var held) ? held : _byTrait[name] = new Impls();
         if (impls.Clash(key, generic) is { } earlier)
         {
-            var written = impl.File.Slice(impl.Trait.Span);
             var already = impl.Generics is not null && earlier.Generics is null
-                ? $"`{written}` covers `{earlier.File.Slice(earlier.Trait.Span)}`, which is already implemented"
-                : $"`{written}` is already implemented";
+                ? $"`{impl.Written}` covers `{earlier.Written}`, which is already implemented"
+                : $"`{impl.Written}` is already implemented";
             throw new DiagnosticException(impl.File, impl.Trait.Span, $"{already}; one impl answers each trait at each type",
                 "Remove this impl, or implement the trait at another type.", code: ErrorCodes.DuplicateImpl);
         }
