@@ -10,3 +10,4 @@ A division by zero or shift past the width with known values is refused at compi
 
 ## Edges
 - built -> commit:6a14125d
+- part-of -> no-runtime-raise

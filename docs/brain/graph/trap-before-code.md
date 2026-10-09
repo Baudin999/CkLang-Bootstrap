@@ -10,3 +10,4 @@ trap arms match error types, the union of errors that can happen, with catch all
 
 ## Edges
 - refines -> match-tests-type
+- part-of -> no-runtime-raise

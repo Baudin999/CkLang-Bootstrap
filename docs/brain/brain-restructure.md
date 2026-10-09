@@ -41,7 +41,9 @@ item folds to one line with its outcome.
 Compiler and language:
 
 16. ~~append-is-not-concat~~ resolved: an append not proven to fit is a compile error, never a run-time raise
-    (append-must-fit, cklang-domains). Open: does that hold for every raise the cktests pin today?
+    (append-must-fit, cklang-domains). Every run-time raise goes the same way
+    (no-runtime-raise); an actor is the failure boundary (actors-are-failure-boundaries). The 11 cktests pinning
+    exit 101 are the code's lag, a slice for later.
 17. ckc-append-to-slot-refused: is `mut rows[0] with rows[0] ++ [v]` legal? Refused today.
 18. dead-branch-effects-cycles: calls in a known-dead branch no longer count toward effect rows and cycle refusal.
     Right?

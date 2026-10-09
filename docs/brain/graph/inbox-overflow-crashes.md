@@ -10,3 +10,4 @@ If a receive's slots overflow, hard crash of the actor: when an actor stalls eve
 
 ## Edges
 - part-of -> bounded-actors
+- part-of -> actors-are-failure-boundaries

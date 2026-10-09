@@ -11,3 +11,4 @@ An in-place append not proven to fit is a compile error, never a run-time raise,
 ## Edges
 - part-of -> types-hard-values-soft
 - serves -> cklang-domains
+- part-of -> no-runtime-raise
