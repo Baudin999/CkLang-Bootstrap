@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "narrowing_byte_into_u8_is_written_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let b: byte = 5;
+   let u: u8 = b;
+   0
+}
+
+# expected:
+// byte and u8 hold the same values, and a widening is strictly wider, so byte
+// into u8 is written. This is the one pair only the width tells apart.
+check Main.ck:5:16: error[E0702]: this is byte, which narrows into u8, and a narrowing is written

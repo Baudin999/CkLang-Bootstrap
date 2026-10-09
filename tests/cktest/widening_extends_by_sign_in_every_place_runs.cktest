@@ -1,0 +1,84 @@
+# page: /project.ck
+mod Project
+
+const name: String = "widening_extends_by_sign_in_every_place_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A widening extends by the sign of the type it widens from: i8 -1 reads -1 as an i16 and as an Int, and u8 200 reads
+// 200 as an i16. A zero extension of -1 reads 255 and a sign extension of 200 reads -56, so each place below scores
+// its point only when its widening extends right. The values come from a loop the checker does not fold.
+record Wide { a: i16, b: Int, c: i16 }
+
+// Each scoring function holds a statement, so it is no leaf: called from several sites, each call wraps, and its
+// argument widens into its parameter's slot.
+fn neg16(x: i16) -> Int {
+   let y: i16 = x;
+   if y == (0 - 1) { 1 } else { 0 }
+}
+
+fn neg64(x: Int) -> Int {
+   let y: Int = x;
+   if y == (0 - 1) { 1 } else { 0 }
+}
+
+fn two16(x: i16) -> Int {
+   let y: i16 = x;
+   if y == 200 { 1 } else { 0 }
+}
+
+fn main() -> Int {
+   let mut z: Int = 0;
+   while<1> z < 1 {
+      z with mut z + 1;
+   }
+   let m: i8 = (0 - z)::<i8>;
+   let u: u8 = (z * 200)::<u8>;
+   let l16: i16 = m;
+   let l64: Int = m;
+   let lu: i16 = u;
+   let lets: Int = (neg16(l16) + neg64(l64)) + two16(lu);
+   let arguments: Int = (neg16(m) + neg64(m)) + two16(u);
+   let r: Wide = Wide { a: m, b: m, c: u };
+   let fields: Int = (neg16(r.a) + neg64(r.b)) + two16(r.c);
+   let ma: i16 = match z {
+      | 1 => m
+      | _ => 0
+   };
+   let mb: Int = match z {
+      | 1 => m
+      | _ => 0
+   };
+   let mc: i16 = match z {
+      | 1 => u
+      | _ => 0
+   };
+   let arms: Int = (neg16(ma) + neg64(mb)) + two16(mc);
+   let mut xs: List<i16, 4> = [];
+   xs with mut xs ++ [m, u];
+   let mut ys: List<Int, 2> = [];
+   ys with mut ys ++ [m];
+   let appends: Int = (neg16(xs[0]) + two16(xs[1])) + neg64(ys[0]);
+   let ms: List<i8, 1> = [m];
+   let us: List<u8, 1> = [u];
+   let c16: List<i16, 1> = [for n in ms => n];
+   let c64: List<Int, 1> = [for n in ms => n];
+   let cu: List<i16, 1> = [for n in us => n];
+   let bodies: Int = (neg16(c16[0]) + neg64(c64[0])) + two16(cu[0]);
+   let mut big: List<Int, 256> = [];
+   let mut i: Int = 0;
+   while<256> i < 256 {
+      big with mut big ++ [i];
+      i with mut i + 1;
+   }
+   let index: Int = if big[u] == 200 { 1 } else { 0 };
+   ((lets + arguments) + (fields + arms)) + ((appends + bodies) + index)
+}
+
+# expected:
+// Seven places, three widenings each but the index's one: 19.
+check clean
+flow main 36:26 neg16  wrapped as fn neg16: called from 6 sites
+runs: 19

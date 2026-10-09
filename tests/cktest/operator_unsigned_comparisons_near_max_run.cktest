@@ -10,7 +10,8 @@ mod Main
 // Each unsigned comparison at u32, the widest unsigned type that lowers, on two values near its max that the checker
 // does not fold. Each answers true and false, written into a Bool and as the test of an `if`, whose jump to its else
 // block takes the negated condition. Each answer adds its own bit: the four Bools must make 5, and then the eight
-// branches answer 255.
+// branches answer 255. A u32 compares as a 64-bit word below 2^63, where the signed conditions answer as the unsigned
+// ones do, so this test tells them apart only once u64 lowers.
 fn bit(holds: Bool, value: Int) -> Int {
    if holds { value } else { 0 }
 }
