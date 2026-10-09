@@ -9,7 +9,11 @@ public static class Failures
     private static bool IsReported(Exception error) => error is DiagnosticException or CompilerException or IOException;
 
     /// <summary>Runs the verb; a reported failure prints, then <paramref name="reported"/> runs, and the status is 1.</summary>
-    public static int Guard(Options options, Func<int> action, Action? reported = null)
+    public static int Guard(Options options, Func<int> action, Action? reported = null) =>
+        Guard(options.Verbose, Console.Error, action, reported);
+
+    /// <summary>As above, the failure printed to <paramref name="errors"/>.</summary>
+    public static int Guard(bool verbose, TextWriter errors, Func<int> action, Action? reported = null)
     {
         try
         {
@@ -17,7 +21,7 @@ public static class Failures
         }
         catch (Exception error) when (IsReported(error))
         {
-            Console.Error.WriteLine(Describe(error, options.Verbose));
+            errors.WriteLine(Describe(error, verbose));
             reported?.Invoke();
             return 1;
         }

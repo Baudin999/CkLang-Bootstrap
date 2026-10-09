@@ -2,7 +2,8 @@
 
 A `.cktest` file is one compiler test: a small project and what the compiler
 must do with it. `scripts/test.sh` runs every `.cktest` under this
-directory, and every one must pass. A test the compiler does not pass yet
+directory through `ckc test`, which reads each one in memory, and every one
+must pass. A test the compiler does not pass yet
 belongs in `tests/cktest_parked`, which nothing runs.
 
 ## Format
@@ -10,8 +11,7 @@ belongs in `tests/cktest_parked`, which nothing runs.
 A line that is exactly one of these headers starts a section. A section runs to
 the next header. Text before the first header is ignored.
 
-- `# page: /<path>` holds one file of the project, written to `<path>` in a
-  scratch directory. Trailing blank lines are dropped. `/project.ck` is the
+- `# page: /<path>` holds one file of the project at `<path>`. Trailing blank lines are dropped. `/project.ck` is the
   project file. A page under `/stdlib/`, such as `/stdlib/Types.ck`,
   replaces that unit of `tests/stdlib` for this test alone.
 - `# trap` holds one line per refusal, `<code>: <line>, <column>`. `ckc check`

@@ -1,89 +1,111 @@
+using CkLang.Compiler.Driver;
+using CkLang.Compiler.Foundation;
+
 namespace CkLang.CLI;
 
 /// <summary>
-/// Unpacks a compiler test into a scratch directory under the working directory, in the format tests/cktest/README.md
-/// defines: each `# page: /path` section becomes a file of the project, and a page under `/stdlib/` replaces that
-/// stdlib unit. `# trap` and `# expected:` end a page and are not written.
+/// A compiler test read into memory, in the format tests/cktest/README.md defines: each `# page: /path` section is a
+/// file of the project, a page under `/stdlib/` replaces that stdlib unit, and the `# trap` and `# expected:` sections
+/// hold one line each. A section runs to the next header, and a page loses its trailing blank lines. This is the one
+/// reader of the format.
 /// </summary>
-public static class CkTest
+public sealed class CkTest
 {
-    /// <summary>The prefix of every scratch directory; `.gitignore` names it.</summary>
-    private const string ScratchPrefix = ".ckc-run-";
-
     private const string Extension = ".cktest";
     private const string PageHeader = "# page: /";
     private const string TrapHeader = "# trap";
     private const string ExpectedHeader = "# expected:";
-    private const string StdlibFolder = "stdlib";
+    private const string StdlibFolder = "stdlib/";
+    private const char Separator = '/';
     private const char NewLine = '\n';
-    private const string HexFormat = "N";
+
+    private CkTest(string name, IReadOnlyDictionary<string, string> pages, IReadOnlyList<string> traps, IReadOnlyList<string> expected)
+    {
+        Name = name;
+        Pages = pages;
+        Traps = traps;
+        Expected = expected;
+    }
+
+    /// <summary>The test's name: its path under the tests directory, without the extension.</summary>
+    public string Name { get; }
+
+    /// <summary>Every page by its path, without the leading `/`.</summary>
+    public IReadOnlyDictionary<string, string> Pages { get; }
+
+    /// <summary>The lines of the `# trap` sections.</summary>
+    public IReadOnlyList<string> Traps { get; }
+
+    /// <summary>The lines of the `# expected:` sections.</summary>
+    public IReadOnlyList<string> Expected { get; }
+
+    /// <summary>The project: every page directly under `/`, by the test's name.</summary>
+    public SourceTree Project => SourceTree.Memory(Name, Pages.Where(page => !page.Key.Contains(Separator)).ToDictionary());
+
+    /// <summary>The units the test's `/stdlib/` pages replace, by file name; empty when it replaces none.</summary>
+    public IReadOnlyDictionary<string, string> StdlibPages => Pages
+        .Where(page => page.Key.StartsWith(StdlibFolder, StringComparison.Ordinal) && !page.Key[StdlibFolder.Length..].Contains(Separator))
+        .ToDictionary(page => page.Key[StdlibFolder.Length..], page => page.Value);
+
+    /// <summary>
+    /// The stdlib the test checks against: <paramref name="stdlib"/>, or the units of <paramref name="tree"/> with the
+    /// test's `/stdlib/` pages in their place, parsed for this test alone.
+    /// </summary>
+    public Stdlib Over(Stdlib stdlib, SourceTree tree)
+    {
+        var pages = StdlibPages;
+        return pages.Count == 0 ? stdlib : Stdlib.Load(tree.With(pages));
+    }
 
     public static bool Is(string path) => path.EndsWith(Extension, StringComparison.Ordinal) && File.Exists(path);
 
-    /// <summary>A new, empty scratch directory under the working directory.</summary>
-    public static string Scratch() =>
-        Directory.CreateDirectory(Path.Combine(Directory.GetCurrentDirectory(), ScratchPrefix + Guid.NewGuid().ToString(HexFormat))).FullName;
+    /// <summary>The name of a test file given alone: its path without the extension.</summary>
+    public static string NameOf(string file) => file[..^Extension.Length];
 
-    /// <summary>Writes the test's pages into <paramref name="scratch"/>; answers the project directory and its stdlib.</summary>
-    public static (string Project, string Stdlib) Unpack(string file, string scratch, string stdlib)
+    /// <summary>Every test file under <paramref name="directory"/>, in ordinal order, by its name there.</summary>
+    public static IEnumerable<(string File, string Name)> Under(string directory) =>
+        Directory.EnumerateFiles(directory, "*" + Extension, SearchOption.AllDirectories)
+            .Order(StringComparer.Ordinal)
+            .Select(file => (file, NameOf(Path.GetRelativePath(directory, file))));
+
+    /// <summary>The page as a source file, its path under the test's name.</summary>
+    public SourceText Page(string path) => new(Path.Combine(Name, path), Pages[path]);
+
+    public static CkTest Read(string file, string name)
     {
-        var project = Path.Combine(scratch, Path.GetFileNameWithoutExtension(file));
+        var pages = new Dictionary<string, string>(StringComparer.Ordinal);
+        var traps = new List<string>();
+        var expected = new List<string>();
         string? page = null;
         var body = new List<string>();
+        List<string>? section = null;
         foreach (var line in File.ReadLines(file))
         {
-            if (IsHeader(line))
+            if (line.StartsWith(PageHeader, StringComparison.Ordinal) || line == TrapHeader || line == ExpectedHeader)
             {
-                Write(page, body);
-                page = line.StartsWith(PageHeader, StringComparison.Ordinal) ? Path.Combine(project, line[PageHeader.Length..]) : null;
-                body.Clear();
+                Flush(pages, page, body);
+                page = line.StartsWith(PageHeader, StringComparison.Ordinal) ? line[PageHeader.Length..] : null;
+                section = page is not null ? body : line == TrapHeader ? traps : expected;
             }
-            else if (page is not null)
+            else
             {
-                body.Add(line);
+                section?.Add(line);
             }
         }
 
-        Write(page, body);
-        return (project, Stdlib(project, scratch, stdlib));
+        Flush(pages, page, body);
+        return new CkTest(name, pages, traps, expected);
     }
 
-    private static bool IsHeader(string line) =>
-        line.StartsWith(PageHeader, StringComparison.Ordinal) || line == TrapHeader || line == ExpectedHeader;
-
-    /// <summary>A page loses its trailing blank lines.</summary>
-    private static void Write(string? page, List<string> body)
+    /// <summary>Ends a page: its lines joined, the trailing blank lines folded into its last line break.</summary>
+    private static void Flush(Dictionary<string, string> pages, string? page, List<string> body)
     {
-        if (page is null)
+        if (page is not null)
         {
-            return;
+            var text = string.Concat(body.Select(line => line + NewLine));
+            pages[page] = text.Length == 0 ? text : text.TrimEnd(NewLine) + NewLine;
         }
 
-        var kept = body.Count;
-        while (kept > 0 && body[kept - 1].Length == 0)
-        {
-            kept--;
-        }
-
-        Directory.CreateDirectory(Path.GetDirectoryName(page)!);
-        File.WriteAllText(page, string.Concat(body.Take(kept).Select(line => line + NewLine)));
-    }
-
-    /// <summary>The stdlib with the test's `/stdlib/` pages laid over it, or the stdlib itself when it has none.</summary>
-    private static string Stdlib(string project, string scratch, string stdlib)
-    {
-        var pages = Path.Combine(project, StdlibFolder);
-        if (!Directory.Exists(pages))
-        {
-            return stdlib;
-        }
-
-        var merged = Directory.CreateDirectory(Path.Combine(scratch, StdlibFolder)).FullName;
-        foreach (var unit in Directory.GetFiles(stdlib).Concat(Directory.GetFiles(pages)))
-        {
-            File.Copy(unit, Path.Combine(merged, Path.GetFileName(unit)), overwrite: true);
-        }
-
-        return merged;
+        body.Clear();
     }
 }

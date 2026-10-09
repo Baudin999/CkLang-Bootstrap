@@ -23,8 +23,6 @@ public sealed class Project
 
     private const string SourceExtension = ".ck";
 
-    private const string SourcePattern = "*" + SourceExtension;
-
     private const string ConfigPrefix = "config.";
 
     private Project(string directory, IReadOnlyList<SourceFile> files, FnDecl entry, ConfigFile? config)
@@ -47,22 +45,21 @@ public sealed class Project
 
     public static bool IsConfig(string path) => System.IO.Path.GetFileName(path).StartsWith(ConfigPrefix, StringComparison.Ordinal);
 
-    /// <summary>Loads and parses a project with the operators the stdlib declares. Throws at the first error.</summary>
-    public static Project Load(string directory, Stdlib stdlib)
-    {
-        if (!System.IO.Directory.Exists(directory))
-        {
-            throw new CompilerException($"{directory} is not a directory");
-        }
+    /// <summary>Loads and parses the project in <paramref name="directory"/>. Throws at the first error.</summary>
+    public static Project Load(string directory, Stdlib stdlib) =>
+        Load(SourceTree.Disk(directory) ?? throw new CompilerException($"{directory} is not a directory"), stdlib);
 
-        if (!File.Exists(System.IO.Path.Combine(directory, Manifest)))
+    /// <summary>Loads and parses a project with the operators the stdlib declares. Throws at the first error.</summary>
+    public static Project Load(SourceTree tree, Stdlib stdlib)
+    {
+        var directory = tree.Root;
+        if (tree.Read(Manifest) is null)
         {
             throw new CompilerException($"{directory} has no {Manifest}, so it is not a project");
         }
 
-        var files = System.IO.Directory.GetFiles(directory, SourcePattern)
-            .Where(path => !IsConfig(path))
-            .Order(StringComparer.Ordinal)
+        var files = tree.Files
+            .Where(file => file.Path.EndsWith(SourceExtension, StringComparison.Ordinal) && !IsConfig(file.Path))
             .Select(stdlib.Parse)
             .ToList();
         var entry = files
@@ -71,7 +68,7 @@ public sealed class Project
             .FirstOrDefault(fn => fn.Name.Text == EntryFunction)
             ?? throw new CompilerException(
                 $"{directory} has no `fn {EntryFunction}` in `mod {EntryModule}`, so it has no entry");
-        var config = System.IO.Path.Combine(directory, ConfigName);
-        return new Project(directory, files, entry, File.Exists(config) ? stdlib.ParseConfig(config) : null);
+        var config = tree.Read(ConfigName);
+        return new Project(directory, files, entry, config is null ? null : stdlib.ParseConfig(config));
     }
 }

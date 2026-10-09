@@ -46,7 +46,3 @@ Thumbs.db
 
 # .NET build output of the C# rewrite. `bin/` above already matches at any depth.
 obj/
-
-# `ckc run <file.cktest>` splits the test's pages into a scratch directory here
-# and deletes it when done; one left by a crash is never repo content.
-.ckc-run-*/

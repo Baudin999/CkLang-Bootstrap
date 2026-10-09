@@ -14,11 +14,9 @@ namespace CkLang.Compiler.Driver;
 public sealed record CheckedProject(Project Project, CheckedProgram Program, IReadOnlyDictionary<CallSite, CallDecision> Flow,
     Layouts Layouts)
 {
-    /// <summary>Loads, parses, type-checks and lays out a project against the stdlib in <paramref name="stdlibDirectory"/>.</summary>
-    public static CheckedProject Load(string directory, string stdlibDirectory)
+    /// <summary>Type-checks and lays out a project parsed against <paramref name="stdlib"/>.</summary>
+    public static CheckedProject Load(Project project, Stdlib stdlib)
     {
-        var stdlib = Stdlib.Load(stdlibDirectory);
-        var project = Project.Load(directory, stdlib);
         var program = TypeChecker.Check(project.Files, stdlib.Units, stdlib.TypesUnit, stdlib.OperatorTable,
             new Configuration(Project.ConfigName, project.Config));
         return new CheckedProject(project, program, CallFlow.Plan(program), Layouts.Of(program));

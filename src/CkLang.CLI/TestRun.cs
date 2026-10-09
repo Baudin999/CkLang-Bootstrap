@@ -1,0 +1,185 @@
+using CkLang.Compiler.Driver;
+
+namespace CkLang.CLI;
+
+/// <summary>
+/// One compiler test held to its trap and expected lines, as tests/cktest/README.md defines them. Each verb a line names
+/// runs at most once, and a line reads the verb's output the way it reads `ckc`'s: what the verb prints and what it
+/// reports, together. A defect the verb hits is output too, so one test cannot stop the others.
+/// </summary>
+public sealed class TestRun(CkTest test, Stdlib stdlib, SourceTree stdlibTree, Toolchain toolchain)
+{
+    private const string CheckClean = "check clean";
+    private const string Clean = "clean";
+    private const string IsClean = "is clean";
+    private const string Comment = "//";
+    private const string RunsPrefix = "runs: ";
+    private const string TypecheckPrefix = "typecheck: ";
+    private const string BuildFailed = "ckc run: build failed";
+    private const string Defect = "Unhandled exception. ";
+    private const string PageExtension = ".ck";
+    private const string CodeEnd = ":";
+    private const string AtStart = ": ";
+    private const string ColumnStart = ", ";
+    private const string ReportSeparator = ", ";
+    private const string VerbEnd = " ";
+    private const int TrapLines = 6;
+    private const int VerbLines = 6;
+    private const int RunLines = 7;
+
+    /// <summary>The verbs an expected line may name, each printing what it prints for `ckc`.</summary>
+    private static readonly IReadOnlyDictionary<string, Func<Func<CheckedProject>, TextWriter, int>> Printers =
+        new Dictionary<string, Func<Func<CheckedProject>, TextWriter, int>>(StringComparer.Ordinal)
+        {
+            [Verbs.CheckVerb] = Verbs.Check,
+            [Verbs.MemoryVerb] = (load, output) => Verbs.Memory(load, [], output),
+            [Verbs.FlowVerb] = Verbs.Flow,
+        };
+
+    private readonly Lazy<Stdlib> _stdlib = new(() => test.Over(stdlib, stdlibTree));
+    private readonly Dictionary<string, string> _outputs = new(StringComparer.Ordinal);
+    private (string Output, string Report)? _run;
+
+    /// <summary>What failed, one entry per line that does not hold: its message, then the output that tells why.</summary>
+    public IReadOnlyList<string> Failed()
+    {
+        var failures = new List<string>();
+        if (test.Expected.Contains(CheckClean))
+        {
+            failures.AddRange(RoundTrips());
+        }
+
+        failures.AddRange(test.Traps.Where(line => line.Length > 0).Select(Trap).OfType<string>());
+        failures.AddRange(test.Expected.Where(line => line.Length > 0 && !line.StartsWith(Comment, StringComparison.Ordinal))
+            .Select(Expectation).OfType<string>());
+        return failures;
+    }
+
+    /// <summary>Only a program that checks clean has a whole tree to print back, so only its `.ck` pages round-trip.</summary>
+    private IEnumerable<string> RoundTrips()
+    {
+        foreach (var page in test.Pages.Keys.Where(page => page.EndsWith(PageExtension, StringComparison.Ordinal)).Order(StringComparer.Ordinal))
+        {
+            var output = new StringWriter();
+            var status = Capture(output, () =>
+            {
+                var failure = Verbs.RoundTripFailure(_stdlib.Value, test.Page(page));
+                output.WriteLine(failure);
+                return failure is null ? 0 : 1;
+            });
+            if (status != 0)
+            {
+                yield return With($"{page} does not round-trip:", output.ToString(), VerbLines);
+            }
+        }
+    }
+
+    /// <summary>A trap line `code: line, column` holds when `check` reports `:line:column: error[code]`.</summary>
+    private string? Trap(string line)
+    {
+        var code = Before(line, CodeEnd);
+        var at = After(line, AtStart);
+        var want = $":{Before(at, ColumnStart)}:{After(at, ColumnStart)}: error[{code}]";
+        var output = Output(Verbs.CheckVerb);
+        return output.Contains(want, StringComparison.Ordinal) ? null : With($"`check` does not trap `{line}`:", output, TrapLines);
+    }
+
+    private string? Expectation(string line)
+    {
+        if (line.StartsWith(RunsPrefix, StringComparison.Ordinal) || line.StartsWith(TypecheckPrefix, StringComparison.Ordinal))
+        {
+            return Answers(line) ? null : With($"`run` does not answer `{line}`:", Ran().Output, RunLines);
+        }
+
+        var verb = Before(line, VerbEnd);
+        if (!line.Contains(VerbEnd, StringComparison.Ordinal) || !Printers.ContainsKey(verb))
+        {
+            return $"`{line}` is not an expectation the gate knows";
+        }
+
+        var want = After(line, VerbEnd);
+        want = want == Clean ? IsClean : want;
+        var output = Output(verb);
+        return output.Contains(want, StringComparison.Ordinal) ? null : With($"`{verb}` output does not contain `{want}`:", output, VerbLines);
+    }
+
+    /// <summary>`runs: n` holds when the run reports `exit n`; `typecheck: code` when the build fails naming the code.</summary>
+    private bool Answers(string line)
+    {
+        var (output, report) = Ran();
+        if (line.StartsWith(RunsPrefix, StringComparison.Ordinal))
+        {
+            var want = $"exit {line[RunsPrefix.Length..]}";
+            return report.EndsWith(ReportSeparator + want, StringComparison.Ordinal)
+                || report.Contains(ReportSeparator + want + ReportSeparator, StringComparison.Ordinal);
+        }
+
+        return report.StartsWith(BuildFailed, StringComparison.Ordinal) && output.Contains(line[TypecheckPrefix.Length..], StringComparison.Ordinal);
+    }
+
+    private (string Output, string Report) Ran()
+    {
+        if (_run is { } run)
+        {
+            return run;
+        }
+
+        var output = new StringWriter();
+        var report = string.Empty;
+        Capture(output, () =>
+        {
+            int status;
+            (status, report) = Verbs.Run(verbose: false, output, Load, toolchain, silent: true);
+            return status;
+        });
+        output.WriteLine(report);
+        _run = (output.ToString(), report);
+        return _run.Value;
+    }
+
+    /// <summary>What `check`, `memory` or `flow` prints for the test, run once.</summary>
+    private string Output(string verb)
+    {
+        if (_outputs.TryGetValue(verb, out var cached))
+        {
+            return cached;
+        }
+
+        var output = new StringWriter();
+        Capture(output, () => Printers[verb](Load, output));
+        return _outputs[verb] = output.ToString();
+    }
+
+    private CheckedProject Load() => Verbs.Checked(test.Project, _stdlib.Value);
+
+    /// <summary>Runs a verb into <paramref name="output"/>: a reported failure prints there, and so does a defect.</summary>
+    private static int Capture(StringWriter output, Func<int> verb)
+    {
+        try
+        {
+            return Failures.Guard(verbose: false, output, verb);
+        }
+        catch (Exception defect)
+        {
+            output.WriteLine(Defect + defect);
+            return 1;
+        }
+    }
+
+    private static string With(string message, string output, int lines) =>
+        string.Join('\n', [message, .. output.Split('\n').Take(lines)]).TrimEnd('\n');
+
+    /// <summary>The text before the first <paramref name="separator"/>, or all of it, as the shell's `${x%%sep*}`.</summary>
+    private static string Before(string text, string separator)
+    {
+        var index = text.IndexOf(separator, StringComparison.Ordinal);
+        return index < 0 ? text : text[..index];
+    }
+
+    /// <summary>The text after the first <paramref name="separator"/>, or all of it, as the shell's `${x#*sep}`.</summary>
+    private static string After(string text, string separator)
+    {
+        var index = text.IndexOf(separator, StringComparison.Ordinal);
+        return index < 0 ? text : text[(index + separator.Length)..];
+    }
+}
