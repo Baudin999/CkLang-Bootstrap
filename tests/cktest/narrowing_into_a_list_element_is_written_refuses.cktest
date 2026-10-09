@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "narrowing_into_a_list_element_is_written_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Each element of a list literal meets the element type.
+fn keep(n: Int) -> Int {
+   let xs: List<u8, 2> = [n, 1];
+   (xs[1])::<Int>
+}
+
+fn main() -> Int = keep(7)
+
+# trap
+E0702: 5, 27
+
+# expected:
+check this is Int, which narrows into u8

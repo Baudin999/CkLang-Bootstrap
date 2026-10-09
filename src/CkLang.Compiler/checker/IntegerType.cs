@@ -19,6 +19,12 @@ public sealed record IntegerType(string Name, string Leaf, int Bits, Int128 Min,
     /// <summary>Whether every value of <paramref name="other"/> is a value of this type.</summary>
     public bool HoldsAll(IntegerType other) => Holds(other.Min) && Holds(other.Max);
 
+    /// <summary>
+    /// Whether this type widens into <paramref name="wider"/>: it is strictly wider and holds every value of this one.
+    /// Any other pair of integer types narrows, `u64` into `i64` and `byte` into `u8` among them.
+    /// </summary>
+    public bool WidensInto(IntegerType wider) => wider.Bits > Bits && wider.HoldsAll(this);
+
     public bool Equals(IntegerType? other) => other is not null && other.Leaf == Leaf;
 
     public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Leaf);

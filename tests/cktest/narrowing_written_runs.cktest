@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "narrowing_written_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A narrowing written with `::<T>` converts, and checks at run time a value the
+// compiler does not know.
+record Small { tag: u8 }
+
+fn narrow(n: Int) -> u8 = n::<u8>
+
+fn small(b: u8) -> Int = b
+
+fn main() -> Int {
+   let mut n: Int = 0;
+   while<1> n < 5 {
+      n with mut n + 5;
+   }
+   let b: u8 = n::<u8>;
+   let s: Small = Small { tag: n::<u8> };
+   (narrow(n) + b)::<Int> + ((s.tag)::<Int> + small(n::<u8>))
+}
+
+# expected:
+check clean
+runs: 20

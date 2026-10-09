@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "narrowing_into_an_if_branch_is_written_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An `if` whose branches answer Int narrows into the u8 its place is written with.
+fn pick(c: Bool, m: Int, n: Int) -> u8 = if c { n } else { m }
+
+fn main() -> Int = pick(1 == 1, 1, 7)::<Int>
+
+# trap
+E0702: 4, 42
+
+# expected:
+check this is Int, which narrows into u8

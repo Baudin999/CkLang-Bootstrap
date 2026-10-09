@@ -217,7 +217,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     public void VisitLet(LetStatement let)
     {
         var type = Written.ResolveStored(let.Type);
-        Coerce(let.Value, type);
+        Expect(let.Value, type);
         _program.Stored.Note(let, type);
         _scopes.Bind(let.Name, let);
         var caller = _scopes.Caller!;
@@ -406,7 +406,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             .Select(operand => ExpectedLiterals.Untyped(operand) ? null : operand.Accept(this)).ToList();
         var other = typed.OfType<IntegerType>().FirstOrDefault();
         return [.. application.Operands.Zip(typed, (operand, type) =>
-            type ?? (other is null ? null : Fitted(operand, other, written: false)) ?? operand.Accept(this))];
+            type ?? (other is null ? null : Fitted(operand, other)) ?? operand.Accept(this))];
     }
 
     public CkType VisitParen(ParenExpression paren) => _program.Types.Note(paren, paren.Inner.Accept(this));
@@ -520,7 +520,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var applied = _resolver.Applying(trait, _program.Types.Of(given.Arguments[0]));
         foreach (var (argument, parameter) in given.Arguments.Zip(parameters).Skip(given.Typed))
         {
-            Coerce(argument, applied.ResolveParameter(parameter.Type!));
+            Expect(argument, applied.ResolveParameter(parameter.Type!));
         }
 
         _program.Calls.Defer(call, new Deferral(_scopes.Caller!, Given: given), _scopes);
@@ -567,31 +567,42 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     }
 
     /// <summary>
-    /// A value meets the type its place expects exactly: a field, an operand, a `with mut`. An expected literal, as
-    /// <see cref="ExpectedLiterals"/> lists them, takes the expected type when it fits.
+    /// A value meets the type its place expects, the same at every place: a `let`, a result, a field, an argument, an
+    /// element, a `with mut`. It is that type, or an integer that widens into it; a narrowing is written with `::<T>`.
+    /// An expected literal, as <see cref="ExpectedLiterals"/> lists them, takes the expected type when it fits.
     /// </summary>
     private void Expect(Expression expression, CkType expected)
     {
-        RequireExpected(expression, Fitted(expression, Narrowed(expected), written: false) ?? expression.Accept(this), expected);
+        RequireExpected(expression, Fitted(expression, Narrowed(expected)) ?? expression.Accept(this), expected);
     }
 
     private void RequireExpected(Expression expression, CkType actual, CkType expected)
     {
         expected = Narrowed(expected);
-        if (actual != expected)
+        if (Meets(actual, expected))
         {
-            throw new DiagnosticException(expression.File, expression.Span,
-                $"this is {actual}, but {expected} is expected here", "Write a value of the expected type.");
+            return;
         }
+
+        throw actual is IntegerType && expected is IntegerType
+            ? new DiagnosticException(expression.File, expression.Span,
+                $"this is {actual}, which narrows into {expected}, and a narrowing is written",
+                $"Write `{expression.File.Slice(expression.Span)}::<{expected}>`, which checks the value at run time.",
+                code: ErrorCodes.Mismatch)
+            : Refused(expression, actual, expected, $"but {expected} is expected here", "Write a value of the expected type.");
     }
 
+    /// <summary>Whether a value of <paramref name="actual"/> meets <paramref name="expected"/>: it is it, or widens into it.</summary>
+    private static bool Meets(CkType actual, CkType expected) =>
+        actual == expected || actual is IntegerType from && expected is IntegerType into && from.WidensInto(into);
+
     /// <summary>
-    /// A value meets a written target, `::` or an annotated `let`, which converts within a class. An expected literal
+    /// A value meets a written `::<T>`, which converts within a class: an integer narrows there. An expected literal
     /// takes the target type when it fits, as in <see cref="Expect"/>.
     /// </summary>
     private void Coerce(Expression expression, CkType target)
     {
-        var actual = Fitted(expression, target, written: true) ?? expression.Accept(this);
+        var actual = Fitted(expression, target) ?? expression.Accept(this);
         if (actual == target)
         {
             return;
@@ -603,14 +614,15 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             return;
         }
 
-        throw actual.GetType() == target.GetType() && actual is ListType
-            ? new DiagnosticException(expression.File, expression.Span,
-                $"this {actual} does not convert into {target} yet", OpenBoundedConversion)
-            : new DiagnosticException(expression.File, expression.Span,
-                $"this is {actual}, which does not convert into {target}",
-                "A conversion stays within one class: integers, truth, text, lists, or one record.",
-                code: ErrorCodes.Mismatch);
+        throw Refused(expression, actual, target, $"which does not convert into {target}",
+            "A conversion stays within one class: integers, truth, text, lists, or one record.");
     }
+
+    /// <summary>The refusal of a value of <paramref name="actual"/> where <paramref name="target"/> is written.</summary>
+    private static DiagnosticException Refused(Expression expression, CkType actual, CkType target, string refusal, string help) =>
+        actual is ListType && target is ListType
+            ? new DiagnosticException(expression.File, expression.Span, $"this {actual} does not convert into {target} yet", OpenBoundedConversion)
+            : new DiagnosticException(expression.File, expression.Span, $"this is {actual}, {refusal}", help, code: ErrorCodes.Mismatch);
 
     /// <summary>When the compiler knows the value, the target type must hold it.</summary>
     private void RequireHeld(Expression expression, IntegerType target)
@@ -626,7 +638,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// once its branches or arms took it; the parentheses around any of them take it too. Null for any other value,
     /// which its own type types.
     /// </summary>
-    private CkType? Fitted(Expression expression, CkType expected, bool written)
+    private CkType? Fitted(Expression expression, CkType expected)
     {
         var literal = ExpectedLiterals.Unwrap(expression);
         if (expected is FnType fn && literal is IfExpression or MatchExpression)
@@ -636,9 +648,9 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
                 "Pass one lambda that chooses inside, as in `n => if c { isEven(n) } else { isOdd(n) }`.");
         }
 
-        var fitted = literal is IfExpression conditional ? Conditional(conditional, branch => Branch(branch, expected, written))
-            : literal is MatchExpression match ? Matched(match, branch => Branch(branch, expected, written))
-            : Fits(literal, expected, written) ? expected : null;
+        var fitted = literal is IfExpression conditional ? Conditional(conditional, branch => Branch(branch, expected))
+            : literal is MatchExpression match ? Matched(match, branch => Branch(branch, expected))
+            : Fits(literal, expected) ? expected : null;
         if (fitted is null)
         {
             return null;
@@ -655,12 +667,12 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// <summary>
     /// The type of a branch or an arm of an `if` or a `match` that <see cref="Fitted"/> fits. In a type arm a value of
     /// the member <paramref name="expected"/> narrows to answers <paramref name="expected"/>: the arm `| i32 =&gt;` of a
-    /// match on a `T` answers its i32 as T.
+    /// match on a `T` answers its i32 as T. An integer that widens into <paramref name="expected"/> answers it too.
     /// </summary>
-    private CkType Branch(Expression branch, CkType expected, bool written)
+    private CkType Branch(Expression branch, CkType expected)
     {
-        var type = Fitted(branch, expected, written) ?? branch.Accept(this);
-        return type == Narrowed(expected) ? expected : type;
+        var type = Fitted(branch, expected) ?? branch.Accept(this);
+        return Meets(type, Narrowed(expected)) ? expected : type;
     }
 
     /// <summary>
@@ -674,7 +686,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// integer type, an operator over literals alone into an integer type it answers over operands of it, a variant named bare into its data type, a lambda or a function by its name into a parameter of
     /// type `Fn`, or a literal into a list.
     /// </summary>
-    private bool Fits(Expression literal, CkType expected, bool written)
+    private bool Fits(Expression literal, CkType expected)
     {
         if (expected is IntegerType integer && literal is IntegerExpression number)
         {
@@ -684,7 +696,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
         if (expected is IntegerType kept && ExpectedLiterals.Operator(literal) is { } application && _operatorResolver.Keeps(application, kept))
         {
-            Applied(application, [.. application.Operands.Select(operand => Fitted(operand, kept, written) ?? operand.Accept(this))]);
+            Applied(application, [.. application.Operands.Select(operand => Fitted(operand, kept) ?? operand.Accept(this))]);
             return true;
         }
 
@@ -702,7 +714,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
         if (_program.Records.DataOf(expected) is not { } data)
         {
-            return expected is ListType list && FitsList(literal, list, written);
+            return expected is ListType list && FitsList(literal, list);
         }
 
         if (_records.Variant(literal, data) is not { } variant)
@@ -719,11 +731,11 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// or a string literal into a list of byte. A string literal is a list literal written in quotes: its bytes are the
     /// elements of a list of byte.
     /// </summary>
-    private bool FitsList(Expression literal, ListType list, bool written)
+    private bool FitsList(Expression literal, ListType list)
     {
         if (literal is ComprehensionExpression comprehension)
         {
-            Measure(comprehension, Comprehend(comprehension, list, written), list.Capacity);
+            Measure(comprehension, Comprehend(comprehension, list), list.Capacity);
             return true;
         }
 
@@ -741,7 +753,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         Measure(literal, elements.Elements.Count, list.Capacity);
         foreach (var element in elements.Elements)
         {
-            FitElement(element.Value, list.Element, written);
+            Expect(element.Value, list.Element);
         }
 
         return true;
@@ -760,18 +772,6 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         foreach (var (value, type) in _records.Writes(literal, built))
         {
             Expect(value, type);
-        }
-    }
-
-    private void FitElement(Expression element, CkType type, bool written)
-    {
-        if (written)
-        {
-            Coerce(element, type);
-        }
-        else
-        {
-            Expect(element, type);
         }
     }
 
@@ -893,7 +893,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         {
             foreach (var (argument, declared) in fitted)
             {
-                Coerce(argument, declared);
+                Expect(argument, declared);
             }
 
             return [];
@@ -921,7 +921,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
         foreach (var (argument, declared) in unpinning)
         {
-            Coerce(argument, Substitution.Of(declared, function, pinned));
+            Expect(argument, Substitution.Of(declared, function, pinned));
         }
 
         return [.. pinned.Select(type => type ?? throw new InvalidOperationException(
@@ -960,7 +960,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         _program.Names.Note(callee, parameter);
         foreach (var (argument, type) in call.Arguments.Zip(fn.Parameters))
         {
-            Coerce(argument.Value, type);
+            Expect(argument.Value, type);
         }
 
         _program.Calls.Defer(call, new Deferral(_scopes.Caller!, parameter), _scopes);
@@ -1049,7 +1049,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// `is` test narrows the body as it narrows an `if`. It answers the most elements it writes, at most one per
     /// iteration, which a list only one instance of a bare `List` measures is refused for.
     /// </summary>
-    private Int128 Comprehend(ComprehensionExpression comprehension, ListType list, bool written)
+    private Int128 Comprehend(ComprehensionExpression comprehension, ListType list)
     {
         var bound = Enter(comprehension.Clause) ?? throw new DiagnosticException(comprehension.Clause.Iterable.File, comprehension.Clause.Iterable.Span,
             $"`{comprehension.File.Slice(comprehension.Clause.Iterable.Span)}` is a `{_program.Types.Of(comprehension.Clause.Iterable)}`, which is {ListType.ListName}, and only each instance knows how many elements it holds, so {list} may not hold them all",
@@ -1057,7 +1057,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var choice = comprehension.Choice;
         RequireTruth(choice.Condition);
         Open(choice.Then, Dead(choice) != choice.Then, choice);
-        FitElement(Tail(choice.Then, BodyWithoutValue), list.Element, written);
+        Expect(Tail(choice.Then, BodyWithoutValue), list.Element);
         _scopes.Pop();
         _scopes.Pop();
         return bound;
@@ -1254,7 +1254,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
                     $"Match its variants, or bind the whole value with its type, as in `| n: {subject} =>`.", code: ErrorCodes.Mismatch);
             }
 
-            Coerce(literal, subject);
+            Expect(literal, subject);
             patterns.Literal(pattern, _program.Known.Literals.Of(literal), tested);
             return [];
         }

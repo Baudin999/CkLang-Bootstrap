@@ -16,4 +16,4 @@ fn f() -> u8 {
 fn main() -> Int = 0
 
 # expected:
-check Main.ck:6:4: error: this is Int, but u8 is expected here
+check Main.ck:6:4: error[E0702]: this is Int, which narrows into u8, and a narrowing is written

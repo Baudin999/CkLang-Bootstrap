@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "narrowing_written_of_a_known_value_past_its_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `n` is a `let` without `mut`, so the compiler knows 300, which u8 does not
+// hold: the written narrowing is refused at compile time, never left to raise.
+fn main() -> Int {
+   let n: Int = 300;
+   let b: u8 = n::<u8>;
+   b::<Int>
+}
+
+# trap
+E0764: 7, 16
+
+# expected:
+check the value 300 does not fit `u8`

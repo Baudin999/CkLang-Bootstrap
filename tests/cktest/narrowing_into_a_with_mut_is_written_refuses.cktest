@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "narrowing_into_a_with_mut_is_written_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `with mut` writes a value of its target's type, or one that widens into it.
+fn keep(n: Int) -> Int {
+   let mut b: u8 = 0;
+   b with mut n;
+   b::<Int>
+}
+
+fn main() -> Int = keep(7)
+
+# trap
+E0702: 6, 15
+
+# expected:
+check this is Int, which narrows into u8

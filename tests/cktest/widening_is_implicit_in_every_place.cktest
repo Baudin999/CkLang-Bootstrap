@@ -1,0 +1,47 @@
+# page: /project.ck
+mod Project
+
+const name: String = "widening_is_implicit_in_every_place";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Widening is lossless, so it is implicit wherever a value meets a written
+// type: a signed into a wider signed, an unsigned into a wider unsigned, an
+// unsigned into a strictly wider signed.
+record Wide { n: Int }
+
+data Held {
+  | Some { n: i64 }
+  | None
+}
+
+fn result(a: u8) -> Int = a
+
+fn signed(a: u32) -> i64 = a
+
+fn take(n: Int) -> Int = n
+
+fn apply(f: Fn(Int) -> Int, a: u8) -> Int = f(a)
+
+fn pick(c: Bool, a: u8, b: Int) -> Int = if c { a } else { b }
+
+fn short(a: u8) -> i16 = a
+
+fn main() -> Int {
+   let a: u8 = 2;
+   let w: u32 = 3;
+   let l: Int = a;
+   let mut m: i64 = 0;
+   m with mut a;
+   let r: Wide = Wide { n: a };
+   let h: Held = Held::Some { n: a };
+   let xs: List<Int, 2> = [a, l];
+   let s: Int = short(a);
+   ((result(a) + signed(w)) + (take(a) + m)) + (((r.n + xs[0]) + (apply(n => n, a) + pick(1 == 1, a, l))) + s)
+}
+
+# expected:
+check clean
+runs: 19

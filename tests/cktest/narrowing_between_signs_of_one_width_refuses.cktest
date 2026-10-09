@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "narrowing_between_signs_of_one_width_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Int does not hold every u64, so u64 into Int of the same width is a
+// narrowing, and is written.
+fn signed(n: u64) -> Int = n
+
+fn main() -> Int = signed(7)
+
+# trap
+E0702: 5, 28
+
+# expected:
+check this is u64, which narrows into Int

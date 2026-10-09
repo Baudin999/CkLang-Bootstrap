@@ -19,4 +19,4 @@ fn main() -> Int {
 
 # expected:
 // T is Int in this instantiation, so its field `a` holds an Int.
-check Main.ck:9:68: error: this is Bool, but Int is expected here
+check Main.ck:9:68: error[E0702]: this is Bool, but Int is expected here

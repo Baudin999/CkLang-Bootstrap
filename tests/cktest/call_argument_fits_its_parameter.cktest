@@ -19,4 +19,4 @@ E0702: 7, 11
 
 # expected:
 // An argument fits its parameter by the rules a `let` uses: a Bool converts into no integer.
-check this is Bool, which does not convert into Int
+check this is Bool, but Int is expected here

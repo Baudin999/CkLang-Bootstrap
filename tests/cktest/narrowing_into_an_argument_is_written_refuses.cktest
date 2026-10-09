@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "narrowing_into_an_argument_is_written_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An argument meets its parameter's type as a `let` meets its own.
+fn small(b: u8) -> Int = b
+
+fn keep(n: Int) -> Int = small(n)
+
+fn main() -> Int = keep(7)
+
+# trap
+E0702: 6, 32
+
+# expected:
+check this is Int, which narrows into u8
