@@ -7,7 +7,7 @@ item folds to one line with its outcome.
 
 ## A. Tensions between decisions
 
-1. ~~Mutation spelling~~ resolved: `mut x with 3`, `mut { … }` blocks, `mut for`; mutation is explicit, not feared
+1. ~~Mutation spelling~~ resolved: `mut x with 3`, old spelling forgotten everywhere, `mut { … }` blocks, `mut for`; mutation is explicit, not feared
    (mutation-spelling).
 2. **CLI verbs.** cli-frozen ("no new verbs unless the user says so") and cli-three-verbs stand beside ckc-memory
    (asked for) and ckc-flow-verb (asked for?).
@@ -43,9 +43,9 @@ item folds to one line with its outcome.
 
 Compiler and language:
 
-16. append-is-not-concat: a `with mut` append keeps the list's bound and raises when full, Concat adds the bounds;
+16. append-is-not-concat: a `mut … with` append keeps the list's bound and raises when full, Concat adds the bounds;
     conflicts with types-hard-values-soft?
-17. ckc-append-to-slot-refused: is `rows[0] with mut rows[0] ++ [v]` legal? Refused today.
+17. ckc-append-to-slot-refused: is `mut rows[0] with rows[0] ++ [v]` legal? Refused today.
 18. dead-branch-effects-cycles: calls in a known-dead branch no longer count toward effect rows and cycle refusal.
     Right?
 19. record-shadows-stdlib: refuse a record named like a stdlib type? It used to be allowed as shadowing.

@@ -1,6 +1,6 @@
 # braceless-arm-statement
 
-A braceless arm of a statement match may be one statement, as the owner wrote: | 0 => even with mut even ++ [n]
+A braceless arm of a statement match may be one statement: | 0 => mut even with even ++ [n]
 
 - Kind: decision
 - Phase: idea

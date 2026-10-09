@@ -1,6 +1,6 @@
 # proof-reference
 
-We could introduce proof references with the # symbol: even with mut even ++ [n] #test1 links the line to test fn test1
+Proof references with the # symbol: mut even with even ++ [n] #test1 links the line to the test fn test1 that proves it
 
 - Kind: decision
 - Phase: idea

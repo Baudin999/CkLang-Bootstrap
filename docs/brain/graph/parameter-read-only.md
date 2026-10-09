@@ -1,6 +1,6 @@
 # parameter-read-only
 
-A parameter is read-only: with mut through a parameter is refused
+A parameter is read-only: mut through a parameter is refused
 
 - Kind: decision
 - Phase: idea

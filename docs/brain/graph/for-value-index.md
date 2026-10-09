@@ -1,6 +1,6 @@
 # for-value-index
 
-We mutate a list in place by index: for (n, i) in l { l[i] with mut l[i] * l[i] }; no append
+We mutate a list in place by index: for (n, i) in l { mut l[i] with l[i] * l[i] }; no append
 
 - Kind: decision
 - Phase: idea
