@@ -1,6 +1,6 @@
 # multi-field-update
 
-Several fields at once: p with mut { p.address.street = "…", p.age = 41 }; try to get that in, it's perfect for CkLang
+Several fields of a let mut p at once: mut p { p.address.street = "Neverland"; p.age = 66 }; perfect for CkLang
 
 - Kind: decision
 - Phase: idea
