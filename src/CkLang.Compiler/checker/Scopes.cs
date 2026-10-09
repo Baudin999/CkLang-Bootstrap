@@ -29,35 +29,13 @@ public sealed class Scopes(NodeTable<Node, FnDecl> owners)
     /// <summary>What the tests around the scope read now tell of its subjects.</summary>
     public Narrowing Narrowing => _stack.TryPeek(out var scope) ? scope.Narrowing : Narrowing.None;
 
-    /// <summary>
-    /// Refuses a `with mut` of <paramref name="target"/>, whose root is <paramref name="root"/>, that would move a place
-    /// a construct around the scope read now holds. A `for` holds the list it iterates: a write of it whole, or of
-    /// anything holding it, as an append is, would leave the iteration's depth unknown, while a write of one element,
-    /// `xs[i] with mut v`, keeps it. A match arm whose names bind its subject's place holds each name the subject reads.
-    /// <paramref name="names"/> answers what each name refers to, and <paramref name="known"/> each index the compiler
-    /// knows: a slot at an index it does not know may be any slot.
-    /// </summary>
-    public void RequireWritable(Expression target, NameExpression root, NodeTable<NameExpression, Node> names, KnownValues known)
-    {
-        var iterated = _stack.Reverse().Select(scope => scope.Iterated).OfType<Expression>()
-            .FirstOrDefault(iterable => Places.Chain(iterable).Any(outer => Places.Same(names, target, outer, (slot, twin) =>
-                slot.Index.Accept(known) is not { } at || twin.Index.Accept(known) is not { } other || at == other)));
-        if (iterated is not null)
-        {
-            throw new DiagnosticException(target.File, target.Span,
-                $"`{iterated.File.Slice(iterated.Span)}` is the list a `for` iterates, so the loop cannot write `{target.File.Slice(target.Span)}` whole: an append or a replacement would leave the iteration's depth unknown",
-                "Write the new elements into another list, or overwrite one element by its index, as in `xs[i] with mut v;`.",
-                code: ErrorCodes.AppendToIterated);
-        }
+    /// <summary>Each list a `for` around the scope read now iterates, the outermost first.</summary>
+    public IEnumerable<Expression> Iterated =>
+        _stack.Reverse().Where(scope => scope.Iterated is not null).Select(scope => scope.Iterated!);
 
-        if (_stack.Any(scope => scope.Matched?.Any(read => Places.Same(names, read, root)) == true))
-        {
-            throw new DiagnosticException(root.File, root.Span,
-                $"`{root.Name.Text}` is read by the subject of the match around this arm, whose names bind the subject's place, so the arm cannot write it",
-                $"Bind what the arm needs with `let` first, or write `{root.Name.Text}` after the match.",
-                code: ErrorCodes.WriteToMatched);
-        }
-    }
+    /// <summary>Each name a match subject around the scope read now reads, while an arm binds its place.</summary>
+    public IEnumerable<NameExpression> Matched =>
+        _stack.Where(scope => scope.Matched is not null).SelectMany(scope => scope.Matched!);
 
     /// <summary>Opens a scope inside the one read now; one that is not <paramref name="live"/> holds no call site.</summary>
     public void Push(bool live = true) => _stack.Push(new(Caller, Live && live, Narrowing));

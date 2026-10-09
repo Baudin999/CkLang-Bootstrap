@@ -11,7 +11,8 @@ namespace CkLang.Compiler.Checker;
 /// settles in the program it hands on. A statement holds expressions, and an `if`, a `match` or a comprehension holds
 /// blocks of statements, so the pass owns all three. An expression is typed one of two ways: by itself, through its visitor
 /// method, or against the type its place expects, through <see cref="Expect"/> and <see cref="Coerce"/>. Its helpers
-/// answer what they are handed and never call back. It stops at the first error.
+/// answer what they are handed and never call back, except <see cref="Writes"/>, which is handed how
+/// to type the place it checks, so that it types that place between its refusals. It stops at the first error.
 /// </summary>
 public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVisitor<CkType>
 {
@@ -44,6 +45,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     private readonly OperatorResolver _operatorResolver;
     private readonly RecordLiterals _records;
     private readonly ForLoops _loops;
+    private readonly Writes _writes;
     private readonly Paths _paths;
     private readonly TraitCalls _traits;
     private readonly Effects _effects;
@@ -74,6 +76,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var state = new CheckerState(program, _scopes);
         _records = new RecordLiterals(state, resolver);
         _loops = new ForLoops(state);
+        _writes = new Writes(state);
         _paths = new Paths(modules, effects);
         _traits = new TraitCalls(program.Roster, Given);
     }
@@ -229,31 +232,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
     public void VisitWithMut(WithMutStatement write)
     {
-        var root = Places.Root(write.Target);
-        var written = _scopes.Find(root);
-        if (_scopes.Captures(root))
-        {
-            throw new DiagnosticException(root.File, root.Span,
-                $"`{root.Name.Text}` lies outside this lambda, which reads the scope around it and never writes it",
-                "Write it outside the lambda, or bind a `let mut` in the lambda's body.");
-        }
-        if (written.Parameter is not null)
-        {
-            throw new DiagnosticException(root.File, root.Span,
-                $"`{root.Name.Text}` is a parameter, so `with mut` cannot write it; a parameter is read only",
-                "Build the new value in a `let mut` local of this function and return it.");
-        }
-
-        if (!written.Mutable)
-        {
-            var type = root.Accept(this);
-            throw new DiagnosticException(root.File, root.Span,
-                $"`{root.Name.Text}` is not declared `mut`, so `with mut` cannot write it",
-                $"Declare it as `let mut {root.Name.Text}: {type} = ...;`.");
-        }
-
-        var target = write.Target.Accept(this);
-        _scopes.RequireWritable(write.Target, root, _program.Names, _program.Known);
+        var target = _writes.Check(write.Target, place => place.Accept(this));
         if (!Append(write, target))
         {
             Expect(write.Value, target);
