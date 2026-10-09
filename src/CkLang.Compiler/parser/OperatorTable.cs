@@ -55,13 +55,13 @@ public sealed class OperatorTable(IReadOnlyDictionary<(bool Infix, string Glyph)
 
     private static int Precedence(OperatorDecl declaration)
     {
-        if (declaration.Precedence is not { } token || !IntegerLiterals.TryRead(token, out var value))
+        if (declaration.Precedence is not { } token)
         {
-            throw new DiagnosticException(declaration.File, (declaration.Precedence ?? declaration.GlyphTokens[0]).Span,
+            throw new DiagnosticException(declaration.File, declaration.GlyphTokens[0].Span,
                 $"the operator `{declaration.Glyph}` declares no precedence", "Declare one, as in `precedence: 9,`.");
         }
 
-        return value <= int.MaxValue
+        return IntegerLiterals.TryRead(token, out var value) && value <= int.MaxValue
             ? (int)value
             : throw new DiagnosticException(declaration.File, token.Span,
                 $"the precedence {token.Text} of the operator `{declaration.Glyph}` is above the most this compiler holds, {int.MaxValue}",

@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "integer_literal_past_int128_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A literal longer than an Int128 holds is refused as past its type, never an exception.
+fn main() -> Int = 1_000_000_000_000_000_000_000_000_000_000_000_000_000
+
+# trap
+E0764: 4, 20
+
+# expected:
+check does not fit `Int`

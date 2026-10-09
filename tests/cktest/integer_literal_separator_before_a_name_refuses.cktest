@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "integer_literal_separator_before_a_name_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `1_name` is one token, and its `_` stands before a letter, not between two digits.
+fn main() -> Int = 1_name
+
+# trap
+E0011: 4, 20
+
+# expected:
+check `1_name` has a `_` that does not stand between two digits

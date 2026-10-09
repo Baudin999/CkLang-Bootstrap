@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "operator_precedence_past_int128_refuses";
+const deps: List<String> = [];
+
+# page: /stdlib/Operators.ck
+// A precedence past what an Int128 holds is above the most this compiler holds, not a missing precedence.
+mod Operators
+
+operator prefix ! {
+   precedence: 1_000_000_000_000_000_000_000_000_000_000_000_000_000,
+   trait: Not<T>,
+} (a: T) -> T = trait.not(a)
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 0
+
+# expected:
+check is above the most this compiler holds

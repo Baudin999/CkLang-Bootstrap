@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "integer_literal_sizes_read_hex_and_binary";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A size is a number token like any other: hex and binary write a capacity, a string bound and a `while` bound.
+fn main() -> Int {
+   let xs: List<i64, 0x10> = [1, 2, 3];
+   let s: String<0b1000> = "hi";
+   let mut n: Int = 0;
+   while<0x10> n < 16 {
+      n with mut n + 1;
+   }
+   let mut total: Int = 0;
+   for x in xs {
+      total with mut total + (x)::<Int>;
+   }
+   n + total
+}
+
+# expected:
+check clean
+memory List<i64, 16>
+runs: 22

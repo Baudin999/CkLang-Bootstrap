@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "integer_literal_prefix_before_an_operator_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `0x` ends at the `+`, so it is a prefix with no digits, not `0x` plus one.
+fn main() -> Int = 0x+1
+
+# trap
+E0011: 4, 20
+
+# expected:
+check `0x` has no digits after its prefix
