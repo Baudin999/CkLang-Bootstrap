@@ -313,16 +313,16 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         var record = Lower(field.Target);
         if (_program.Through.Has(field))
         {
-            record = Payload(record, (RecordType)_names.Concrete(_program.Through.Of(field).Type));
+            record = Payload(_words.Place(record), (DataType)record.Stored, (RecordType)_names.Concrete(_program.Through.Of(field).Type));
         }
 
         var layout = ((RecordLayout)_layouts.Of(record.Stored)).Field(field.Name.Text);
         return new LoweredValue.Placed(_words.Place(record).Plus(layout.Offset), layout.Type);
     }
 
-    /// <summary>The payload of <paramref name="data"/>, a data value known to be <paramref name="variant"/>: that variant's record.</summary>
-    private LoweredValue.Placed Payload(LoweredValue data, RecordType variant) =>
-        new(_words.Place(data).Plus(((DataLayout)_layouts.Of(data.Stored)).PayloadOffset), variant);
+    /// <summary>The payload of the data value of <paramref name="type"/> at <paramref name="data"/>, which is <paramref name="variant"/>: its record.</summary>
+    private LoweredValue.Placed Payload(IrPlace data, DataType type, RecordType variant) =>
+        new(data.Plus(((DataLayout)_layouts.Of(type)).PayloadOffset), variant);
 
     public LoweredValue VisitIndex(IndexExpression index) =>
         Element(index, (at, length) => new IrCheckRead(at, length.Place, length.Kind));
@@ -476,14 +476,15 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         var record = Variant(variant);
         var tag = new IrScalar(layout.TagWidth, Signed: false);
         _builder.Emit(new IrStore(target.Plus(DataLayout.TagOffset), new IrOperand.Constant(layout.Tag(record)), tag));
+        var payload = Payload(target, type, record).Place;
         if (variant is RecordExpression literal)
         {
-            WriteRecord(target.Plus(layout.PayloadOffset), record, literal);
+            WriteRecord(payload, record, literal);
         }
         else if (variant is CallExpression { Arguments: [var value] })
         {
             var field = ((RecordLayout)_layouts.Of(record)).Fields[0];
-            WriteInto(target.Plus(layout.PayloadOffset + field.Offset), field.Type, value.Value);
+            WriteInto(payload.Plus(field.Offset), field.Type, value.Value);
         }
     }
 
@@ -751,7 +752,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
         var matched = subject;
         if (_program.Variants.Has(pattern))
         {
-            var payload = Payload(subject, Variant(pattern));
+            var payload = Payload(_words.Place(subject), (DataType)subject.Stored, Variant(pattern));
             matched = payload;
             var record = (RecordLayout)_layouts.Of(payload.Stored);
             foreach (var value in pattern.Values?.Parameters ?? [])
