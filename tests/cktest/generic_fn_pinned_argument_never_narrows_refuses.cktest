@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_pinned_argument_never_narrows_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn both<T>(a: T, b: T) -> T = a
+
+fn main() -> Int {
+   let n: i16 = 1;
+   let a: u8 = 2;
+   let x: u8 = both(a, n);
+   0
+}
+
+# expected:
+// The first argument pins T to u8, and the second is that type exactly: an i16
+// is refused, as in the other order.
+check Main.ck:8:24: error[E0702]: this is i16, but u8 is expected here

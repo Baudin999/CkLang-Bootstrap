@@ -98,7 +98,7 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     {
         if (Given(trait, name, receiver, receives) is var (given, declared))
         {
-            return new ResolvedCall(declared, null, arguments, 1) { Given = given };
+            return new ResolvedCall(declared, null, arguments, 1) { Given = given, Declared = (given, declared) };
         }
 
         var (impl, method) = found ?? roster.Method(trait, name.Text, [receives], receiver.File, name)
@@ -108,9 +108,19 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
         return Answered(impl, method, receiver, name.Span, arguments);
     }
 
-    /// <summary>The call of <paramref name="method"/> of <paramref name="impl"/>, which answers it, with the receiver first.</summary>
-    private ResolvedCall Answered(ImplDecl impl, FnDecl method, Expression receiver, TextSpan at, IReadOnlyList<Expression> arguments) =>
-        new(Checked(impl, method, receiver.File, at), new Provided(null, impl.File.Slice(impl.Trait.Span)), arguments, 1);
+    /// <summary>
+    /// The call of <paramref name="method"/> of <paramref name="impl"/>, which answers it, with the receiver first, and
+    /// the trait's declaration of the method.
+    /// </summary>
+    private ResolvedCall Answered(ImplDecl impl, FnDecl method, Expression receiver, TextSpan at, IReadOnlyList<Expression> arguments)
+    {
+        var answer = Checked(impl, method, receiver.File, at);
+        var trait = roster.Traits[impl.Trait.Name.Text];
+        return new(answer, new Provided(null, impl.File.Slice(impl.Trait.Span)), arguments, 1)
+        {
+            Declared = (trait, trait.Methods.First(declared => declared.Name.Text == method.Name.Text)),
+        };
+    }
 
     /// <summary>The one trait method a trait <paramref name="receives"/> has gives as <paramref name="name"/>, or null.</summary>
     private (TraitDecl Trait, FnDecl Method)? Given(string? trait, Token name, Expression receiver, CkType receives)

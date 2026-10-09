@@ -518,9 +518,9 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var parameters = method.Signature.Parameters.Parameters;
         RequireArity(call, method.Name.Text, parameters.Count, given.Arguments.Count);
         var applied = _resolver.Applying(trait, _program.Types.Of(given.Arguments[0]));
-        foreach (var (argument, parameter) in given.Arguments.Zip(parameters).Skip(given.Typed))
+        foreach (var (argument, index) in given.Arguments.Select((argument, index) => (argument, index)).Skip(given.Typed))
         {
-            Expect(argument, applied.ResolveParameter(parameter.Type!));
+            Expect(argument, applied.ResolveParameter(parameters[index].Type!), given.Pins(index));
         }
 
         _program.Calls.Defer(call, new Deferral(_scopes.Caller!, Given: given), _scopes);
@@ -569,22 +569,23 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// <summary>
     /// A value meets the type its place expects, the same at every place: a `let`, a result, a field, an argument, an
     /// element, a `with mut`. It is that type, or an integer that widens into it; a narrowing is written with `::<T>`.
-    /// An expected literal, as <see cref="ExpectedLiterals"/> lists them, takes the expected type when it fits.
+    /// An expected literal, as <see cref="ExpectedLiterals"/> lists them, takes the expected type when it fits. A value
+    /// that <paramref name="pins"/> a type parameter is exactly the type pinned: it never widens.
     /// </summary>
-    private void Expect(Expression expression, CkType expected)
+    private void Expect(Expression expression, CkType expected, bool pins = false)
     {
-        RequireExpected(expression, Fitted(expression, Narrowed(expected)) ?? expression.Accept(this), expected);
+        RequireExpected(expression, Fitted(expression, Narrowed(expected)) ?? expression.Accept(this), expected, pins);
     }
 
-    private void RequireExpected(Expression expression, CkType actual, CkType expected)
+    private void RequireExpected(Expression expression, CkType actual, CkType expected, bool pins = false)
     {
         expected = Narrowed(expected);
-        if (Meets(actual, expected))
+        if (pins ? actual == expected : Meets(actual, expected))
         {
             return;
         }
 
-        throw actual is IntegerType && expected is IntegerType
+        throw !pins && actual is IntegerType && expected is IntegerType
             ? new DiagnosticException(expression.File, expression.Span,
                 $"this is {actual}, which narrows into {expected}, and a narrowing is written",
                 $"Write `{expression.File.Slice(expression.Span)}::<{expected}>`, which checks the value at run time.",
@@ -879,8 +880,10 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// <summary>
     /// One value per parameter, each fitted to its parameter's type the way a `let` fits its value, except a receiver,
     /// whose type found the callee. A generic callee's type parameters are pinned first, each by the type of the value
-    /// its parameter takes, typed by itself and exactly the type its parameter is there; every other value is then
-    /// fitted at the pinned types. Answers the type each type parameter is pinned to.
+    /// its parameter takes, typed by itself and exactly the type its parameter is there: a value a bare type parameter
+    /// takes is exactly the type the first one pinned, never widened into it. Every other value is then fitted at the
+    /// pinned types. A trait method's value of the trait's type parameter, which its receiver pinned, is exactly that
+    /// type too. Answers the type each type parameter is pinned to.
     /// </summary>
     private IReadOnlyList<CkType> FitArguments(CallExpression call, ResolvedCall callee)
     {
@@ -891,9 +894,9 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var pinned = new CkType?[_resolver.TypeParameters(function).Count];
         if (pinned.Length == 0)
         {
-            foreach (var (argument, declared) in fitted)
+            foreach (var ((argument, declared), index) in fitted.Select((pair, index) => (pair, index + callee.Typed)))
             {
-                Expect(argument, declared);
+                Expect(argument, declared, callee.Pins(index));
             }
 
             return [];
@@ -915,7 +918,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
             var actual = argument.Accept(this);
             Substitution.Pin(declared, actual, pinned);
-            RequireExpected(argument, actual, Substitution.Of(declared, function, pinned));
+            RequireExpected(argument, actual, Substitution.Of(declared, function, pinned), pins: declared == reached);
             RequireAdmitted(argument, reached, pinned[reached.Index]!);
         }
 

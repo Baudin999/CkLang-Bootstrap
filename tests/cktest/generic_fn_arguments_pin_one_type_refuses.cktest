@@ -17,4 +17,4 @@ fn main() -> Int {
 # expected:
 // The first argument pins T to u8, and the second is that type exactly: an Int
 // is refused, never converted.
-check Main.ck:7:16: error[E0702]: this is Int, which narrows into u8, and a narrowing is written
+check Main.ck:7:16: error[E0702]: this is Int, but u8 is expected here
