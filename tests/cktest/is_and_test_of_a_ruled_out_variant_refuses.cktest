@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "is_and_test_of_a_ruled_out_variant_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Square { side: Int } | Dot }
+
+// The right of `s is Circle && …` is checked where s is a Circle, so `s is Square` there never holds.
+fn both(s: Shape) -> Int = if s is Circle && s is Square { 1 } else { 0 }
+
+fn main() -> Int = both(Shape::Dot)
+
+# expected:
+check this test is decided before it runs: a test around it rules out `Square`
+
+# trap
+E0721: 6, 51
