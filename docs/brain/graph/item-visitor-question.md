@@ -7,4 +7,3 @@ Item visitor: AST or checker home, one sort of items by kind; FnDecl name-meanin
 - Born: 2026-10-07
 
 ## Edges
-- blocks -> checker-scattered-concepts

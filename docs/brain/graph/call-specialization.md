@@ -2,7 +2,8 @@
 
 calls bind parameters to the caller's places; one specialization per binding, own region each
 
-- Kind: concept
+- Kind: decision
+- Phase: idea
 - Named-by: agent
 - Born: 2026-10-06
 

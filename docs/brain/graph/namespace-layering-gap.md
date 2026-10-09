@@ -8,4 +8,3 @@ cka cannot enforce namespace direction; lexer, parser, lowering reach root types
 
 ## Edges
 - concerns -> compiler-layout
-- blocks -> cka-contract-rewrite

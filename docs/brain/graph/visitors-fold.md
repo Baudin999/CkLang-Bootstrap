@@ -11,6 +11,5 @@ checker, lowering and parser each fold into one recursive visitor; no lambda bac
 - built -> commit:2eee079e
 - built -> commit:3f434eb2
 - closes -> lambda-glue-cycles
-- closes -> checker-cycle-wiring
 - closes -> data-records-literals-cycle
 - questions -> parts-passed-in

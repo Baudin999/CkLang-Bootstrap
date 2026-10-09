@@ -10,5 +10,4 @@ When we cannot prove the claim the code makes, it is ALWAYS a compilation error;
 ## Edges
 - refines -> integrity-check
 - refines -> unknown-value-refuses-fit
-- closes -> append-is-not-concat
 - part-of -> formal-proofs

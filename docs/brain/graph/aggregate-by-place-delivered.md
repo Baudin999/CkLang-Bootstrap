@@ -2,7 +2,8 @@
 
 Record, list and String parameters and results pass by place; a tail local is the destination
 
-- Kind: concept
+- Kind: decision
+- Phase: idea
 - Named-by: agent
 - Born: 2026-10-06
 

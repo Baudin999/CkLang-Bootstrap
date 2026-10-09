@@ -9,4 +9,3 @@ An AST property earns its place when it holds a rule several sites must agree on
 
 ## Edges
 - closes -> no-expression-bare
-- closes -> call-path-cast-wrapper

@@ -2,7 +2,8 @@
 
 every local and temporary at a static offset in one ck_image .bss symbol, regions placed by layout, no stack frames
 
-- Kind: concept
+- Kind: decision
+- Phase: idea
 - Named-by: agent
 - Born: 2026-10-06
 

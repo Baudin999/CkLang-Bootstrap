@@ -7,4 +7,3 @@ ILiteralVisitor exists only so IExpressionVisitor stays under max_interface_memb
 - Born: 2026-10-06
 
 ## Edges
-- concerns -> cka-contract-rewrite

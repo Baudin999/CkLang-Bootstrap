@@ -8,4 +8,3 @@ CkType holds only Accept; Scalars, SizedTypes, Iteration, Fitting, Aliased visit
 
 ## Edges
 - built -> commit:a94f93f0
-- refines -> checker-scattered-concepts

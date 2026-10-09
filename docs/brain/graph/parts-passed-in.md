@@ -8,4 +8,3 @@ Owners create the parts; the back-edge of mutual recursion is a function handed 
 
 ## Edges
 - built -> commit:632c8823
-- closes -> checker-naming-collisions

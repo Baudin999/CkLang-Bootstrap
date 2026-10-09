@@ -1,10 +1,10 @@
 # binding-key-in-lowering
 
-the specialization key is the lowered binding's places, since a symbolic key is unsound once a caller inlines twice
+A specialization is keyed by the lowered binding's places, because a symbolic key is unsound once a caller inlines twice
 
 - Kind: decision
+- Phase: concept
 - Named-by: agent
 - Born: 2026-10-06
 
 ## Edges
-- closes -> call-decision-redundant

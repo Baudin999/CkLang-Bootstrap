@@ -8,5 +8,4 @@ IItemVisitor in parser/ast; SourceFile.Kinds sorts items once; ProgramItems and 
 
 ## Edges
 - built -> commit:b5d61f8c
-- closes -> checker-scattered-concepts
 - implements -> type-facts-and-visitors
