@@ -1,8 +1,9 @@
 # flow-keyed-by-site
 
-flow plans and entered specializations keyed by CallSite, since one keep(n) can reach several functions
+Flow plans and entered specializations are keyed by call site, because one keep(n) can reach several functions
 
 - Kind: decision
+- Phase: concrete
 - Named-by: agent
 - Born: 2026-10-07
 

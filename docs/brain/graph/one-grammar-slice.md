@@ -10,9 +10,6 @@ one item table, fn header, expression parser, comma reader and glyph map; checke
 - built -> commit:833b6677
 - built -> commit:55fb8020
 - closes -> parser-unit-flag
-- closes -> fn-header-twice
 - closes -> stdlib-only-expressions
-- closes -> glyph-map-twice
 - closes -> separated-list-loop
 - raises -> record-shadows-stdlib
-- raises -> generic-path-in-expression

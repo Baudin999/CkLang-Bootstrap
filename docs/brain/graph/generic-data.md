@@ -1,8 +1,9 @@
 # generic-data
 
-Generic data monomorphized per instantiation in TypeResolver; Option<Int> its own type, laid out like plain data
+We monomorphize generic data per instantiation: Option<Int> is its own type, laid out like plain data
 
-- Kind: change
+- Kind: decision
+- Phase: idea
 - Named-by: agent
 - Born: 2026-10-07
 

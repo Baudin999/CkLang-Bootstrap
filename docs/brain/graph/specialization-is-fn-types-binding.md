@@ -9,4 +9,3 @@ A specialization is keyed on function, concrete types by equality, and binding k
 
 ## Edges
 - built -> commit:ad0e82a2
-- refines -> generic-instance-keyed-on-printed-name

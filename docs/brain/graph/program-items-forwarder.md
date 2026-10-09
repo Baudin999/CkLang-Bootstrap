@@ -7,5 +7,4 @@ ProgramItems private ctor plus RequireEach only forwards; one loop in Require su
 - Born: 2026-10-07
 
 ## Edges
-- questions -> item-visitor
 - closed-by -> commit:9f0f35ec

@@ -7,4 +7,3 @@ Row rule conflict: callee rows propagate (built) versus the parked cell's direct
 - Born: 2026-10-06
 
 ## Edges
-- questions -> effects-di-vertical

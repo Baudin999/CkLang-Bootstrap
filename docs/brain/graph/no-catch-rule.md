@@ -8,5 +8,4 @@ check-owners allows catch only in driver/, proven by a plant
 
 ## Edges
 - built -> commit:116d1ece
-- closes -> exceptions-as-control-flow
 - closes -> stdlib-last-unit-contract

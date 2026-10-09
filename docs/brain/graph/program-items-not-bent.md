@@ -7,4 +7,3 @@ ProgramItems visitor replaced a catch-all else that silently refused new kinds; 
 - Born: 2026-10-07
 
 ## Edges
-- questions -> item-visitor

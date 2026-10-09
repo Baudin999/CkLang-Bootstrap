@@ -1,8 +1,9 @@
 # generic-is-bare
 
-Every generic type can also be compared to the non generic version, that is a rule: s is String == s is String<24>
+We let every generic type compare to its non-generic version, a rule: s is String == s is String<24>
 
 - Kind: decision
+- Phase: idea
 - Named-by: user
 - Born: 2026-10-08
 - Session: d0aa84a3-94e9-408e-bb47-d0d2d65b561a

@@ -1,8 +1,9 @@
 # fn-type-parameter-only
 
-Fn(...) -> ... resolves only for a function parameter; let, field, list element and result refuse it
+A Fn(...) -> ... type stands only at a function parameter; a let, field, list element or result of Fn type is refused
 
 - Kind: decision
+- Phase: idea
 - Named-by: agent
 - Born: 2026-10-07
 
