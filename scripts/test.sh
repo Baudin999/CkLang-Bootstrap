@@ -12,6 +12,10 @@
 # tests/cktest, in the format tests/cktest/README.md defines. Every one of them
 # must pass. Any failure exits 1 and names what failed.
 #
+# The compiler tests run in one throwaway container of scripts/cktest.Dockerfile,
+# so the test programs' memory, linking and execution stay off the host. Without
+# docker or the image the gate refuses: the compiler tests never run on the host.
+#
 # The apps in tests/examples are not gated: none of them checks clean today.
 set -euo pipefail
 
@@ -31,6 +35,13 @@ STDLIB="$root/tests/stdlib"
 refuse_if_bad_cpus_online "test.sh" || exit $?
 compute_rotating_mask # sets cpu_list and takes the build lock
 run() { taskset -c "$cpu_list" "$@"; }
+
+# The image is tagged with its Dockerfile's hash: built once, and again only
+# when the Dockerfile changes.
+IMAGE="ckc-cktest:$(sha256sum "$here/cktest.Dockerfile" | cut -c1-12)"
+docker image inspect "$IMAGE" >/dev/null 2>&1 ||
+    run docker build -q -t "$IMAGE" -f "$here/cktest.Dockerfile" "$here" >/dev/null ||
+    { echo "test.sh: REFUSING, no docker or no image $IMAGE; the compiler tests never run on the host" >&2; exit 1; }
 
 CKTESTS="$root/tests/cktest"
 
@@ -62,8 +73,39 @@ done
 
 echo "== compiler tests"
 # `ckc test` reads every compiler test in memory and holds it to its
-# expectations in one process, against a stdlib it parses once.
-run "$CKC" test "$CKTESTS" --stdlib "$STDLIB" || fail "compiler tests: a compiler test does not hold"
+# expectations in one process, against a stdlib it parses once. It runs in one
+# container: no network, a read-only root and read-only mounts, its scratch in
+# a tmpfs that may execute the binaries it links. dockerd starts the container,
+# so taskset does not reach it; --cpuset-cpus keeps it on the gate's CPUs. The
+# container marks its start and ckc's exit on /proc/uptime, the clock it shares
+# with the host, so start, tests and teardown are timed apart.
+uptime_now() { cut -d' ' -f1 /proc/uptime; }
+cpus() { tr , '\n' <<<"$1" | awk -F- '{ for (c = $1; c <= ($2 == "" ? $1 : $2); c++) print c }' | sort -n | paste -sd,; }
+ms() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%d", (b - a) * 1000 }'; }
+started="$(uptime_now)"
+status=0
+out="$(docker run --rm --network none --read-only --cpuset-cpus "$cpu_list" \
+    --memory 2g --pids-limit 256 --user "$(id -u):$(id -g)" \
+    --tmpfs /tmp:rw,exec,size=256m --tmpfs /dev/shm:rw,exec,size=256m \
+    -e DOTNET_EnableDiagnostics=0 \
+    -v "$(dirname "$CKC"):/ckc:ro" -v "$root/tests:/tests:ro" "$IMAGE" \
+    sh -c 'echo "@@ $(cut -d" " -f1 /proc/uptime) $(grep Cpus_allowed_list /proc/self/status | cut -f2)"
+        dotnet /ckc/ckc.dll test /tests/cktest --stdlib /tests/stdlib 2>&1
+        status=$?
+        echo "@@ $(cut -d" " -f1 /proc/uptime)"
+        exit $status')" || status=$?
+ended="$(uptime_now)"
+grep -v '^@@ ' <<<"$out" || true
+read -r -a marks <<<"$(grep '^@@ ' <<<"$out" | cut -d' ' -f2- | paste -sd' ')"
+if [[ "${#marks[@]}" -ne 3 ]]; then
+    fail "compiler tests: the container did not run ckc test, status $status"
+else
+    echo "compiler tests: CPUs ${marks[1]}, container start $(ms "$started" "${marks[0]}") ms," \
+        "tests $(ms "${marks[0]}" "${marks[2]}") ms, teardown $(ms "${marks[2]}" "$ended") ms"
+    [[ "$(cpus "${marks[1]}")" == "$(cpus "$cpu_list")" ]] ||
+        fail "compiler tests: the container may run on CPUs ${marks[1]}, not $cpu_list"
+    [[ "$status" -eq 0 ]] || fail "compiler tests: a compiler test does not hold"
+fi
 
 echo
 if [[ "$failures" -gt 0 ]]; then
