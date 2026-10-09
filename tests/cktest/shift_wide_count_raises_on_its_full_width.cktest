@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "shift_wide_count_raises_on_its_full_width";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn hide(v: Int) -> Int {
+   let mut n: Int = 0;
+   while<1> n < 1 {
+      n with mut n + 1;
+   }
+   v * n
+}
+
+// A u64 count of 2^32 on an i32 raises: the count is checked on its full width, so its low bits, 0, are never the shift.
+fn main() -> Int {
+   let n: u64 = hide(4294967296)::<u64>;
+   (hide(1)::<i32> << n)::<Int>
+}
+
+# expected:
+check clean
+runs: 101

@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "known_shift_count_of_another_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn hide(v: Int) -> Int {
+   let mut n: Int = 0;
+   while<1> n < 1 {
+      n with mut n + 1;
+   }
+   v * n
+}
+
+// An i8 shifts by 0 to 7; the count is a known u64 of 8, so the compiler knows the shift raises.
+fn main() -> Int = ((1)::<i8> << (8)::<u64>)::<Int>
+
+# trap
+E0771: 12, 21
+
+# expected:
+typecheck: E0771

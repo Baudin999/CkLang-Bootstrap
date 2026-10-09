@@ -1,7 +1,7 @@
 // Floor.ckh — the Floor declarations this compiler delivers: the integer leaves,
 // `Bool`, `usize`, and the leaf functions the impls in Prelude.ck call. Each
 // declaration is copied verbatim from tests/stdlib_parked/Floor.ckh, the old
-// stdlib, which keeps the rest.
+// stdlib, which keeps the rest, but the shifts, whose amount is any integer type.
 
 mod Floor
 
@@ -59,12 +59,13 @@ fn ugt<T>(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 or Char or Bool
 fn uge<T>(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
 
 // ── Bitwise & shifts — sign-blind incl. bit; right-shift is the split. A shift
-// moves the bit pattern; an amount outside `0..size` raises
-// `IntegerBound::ShiftPastWidth` (V5, Bounds.ck). ──
+// moves the bit pattern of `T`; its amount `N` is any integer type, and an
+// amount outside `0..size` of `T` raises `IntegerBound::ShiftPastWidth` (V5,
+// Bounds.ck). ──
 fn band<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
 fn bor<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
 fn bxor<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
 fn bnot<T>(a: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
-fn ishl<T>(a: T, n: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
-fn sshr<T>(a: T, n: T) where T is i8 or i16 or i32 or i64 -> T
-fn ushr<T>(a: T, n: T) where T is u8 or byte or u16 or u32 or u64 or bit -> T
+fn ishl<T, N>(a: T, n: N) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit, N is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
+fn sshr<T, N>(a: T, n: N) where T is i8 or i16 or i32 or i64, N is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
+fn ushr<T, N>(a: T, n: N) where T is u8 or byte or u16 or u32 or u64 or bit, N is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T

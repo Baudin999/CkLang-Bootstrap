@@ -116,9 +116,10 @@ public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators
     }
 
     /// <summary>
-    /// The leaf, its one type argument, and its arguments with the <paramref name="operands"/> standing for the method's
-    /// parameters, when the body is `Floor::leaf&lt;T&gt;(…)` over the method's own parameters in order, with `true` or
-    /// `false` among them; else null.
+    /// The leaf, its first type argument, the type it works at, and its arguments with the <paramref name="operands"/>
+    /// standing for the method's parameters, when the body is `Floor::leaf&lt;T&gt;(…)`, or `Floor::ishl&lt;T, N&gt;(…)`
+    /// with the shift's count type, over the method's own parameters in order, with `true` or `false` among them; else
+    /// null.
     /// </summary>
     private static (Token Leaf, TypeRef Type, IReadOnlyList<Expression> Arguments)? FloorCall(FnDecl method, IReadOnlyList<Expression> operands)
     {
@@ -126,7 +127,7 @@ public sealed class OperatorResolver(TraitRoster roster, OperatorTable operators
             {
                 Callee: PathExpression
                 {
-                    Segments: [{ Name: var floor, Arguments: null }, { Name: var leaf, Arguments.Arguments: [{ Type: { } leafType }] }],
+                    Segments: [{ Name: var floor, Arguments: null }, { Name: var leaf, Arguments.Arguments: [{ Type: { } leafType }, ..] }],
                 },
             } call
             || !floor.Is(Syntax.FloorModule))

@@ -277,38 +277,237 @@ impl BitNot<bit> { fn bnot(a: bit) -> bit = Floor::bnot<bit>(a) }
 // ═══════════════════════════════════════════════════════════════════════════
 //  Shifts — `<<` `>>`. `Op<A, B, R>`: the value `A`, the count `B`, result `R`.
 //  Left shift is sign-blind (`ishl`); RIGHT shift is the signedness split
-//  (arithmetic `sshr` vs logical `ushr`). Impls keep value = count = result.
+//  (arithmetic `sshr` vs logical `ushr`). The count is any integer type, one
+//  impl per value and count; the result is the value's type.
 // ═══════════════════════════════════════════════════════════════════════════
 
 trait Shl<A, B, R> {
    fn shl(a: A, n: B) -> R
 }
 
-impl Shl<i8,  i8,  i8>  { fn shl(a: i8,  n: i8)  -> i8  = Floor::ishl<i8>(a, n) }
-impl Shl<i16, i16, i16> { fn shl(a: i16, n: i16) -> i16 = Floor::ishl<i16>(a, n) }
-impl Shl<i32, i32, i32> { fn shl(a: i32, n: i32) -> i32 = Floor::ishl<i32>(a, n) }
-impl Shl<i64, i64, i64> { fn shl(a: i64, n: i64) -> i64 = Floor::ishl<i64>(a, n) }
-impl Shl<u8,  u8,  u8>  { fn shl(a: u8,  n: u8)  -> u8  = Floor::ishl<u8>(a, n) }
-impl Shl<byte, byte, byte> { fn shl(a: byte, n: byte) -> byte = Floor::ishl<byte>(a, n) }
-impl Shl<u16, u16, u16> { fn shl(a: u16, n: u16) -> u16 = Floor::ishl<u16>(a, n) }
-impl Shl<u32, u32, u32> { fn shl(a: u32, n: u32) -> u32 = Floor::ishl<u32>(a, n) }
-impl Shl<u64, u64, u64> { fn shl(a: u64, n: u64) -> u64 = Floor::ishl<u64>(a, n) }
-impl Shl<bit, bit, bit> { fn shl(a: bit, n: bit) -> bit = Floor::ishl<bit>(a, n) }
+impl Shl<i8,   i8,   i8>  { fn shl(a: i8,   n: i8)   -> i8   = Floor::ishl<i8, i8>(a, n) }
+impl Shl<i8,   i16,  i8>  { fn shl(a: i8,   n: i16)  -> i8   = Floor::ishl<i8, i16>(a, n) }
+impl Shl<i8,   i32,  i8>  { fn shl(a: i8,   n: i32)  -> i8   = Floor::ishl<i8, i32>(a, n) }
+impl Shl<i8,   i64,  i8>  { fn shl(a: i8,   n: i64)  -> i8   = Floor::ishl<i8, i64>(a, n) }
+impl Shl<i8,   u8,   i8>  { fn shl(a: i8,   n: u8)   -> i8   = Floor::ishl<i8, u8>(a, n) }
+impl Shl<i8,   byte, i8>  { fn shl(a: i8,   n: byte) -> i8   = Floor::ishl<i8, byte>(a, n) }
+impl Shl<i8,   u16,  i8>  { fn shl(a: i8,   n: u16)  -> i8   = Floor::ishl<i8, u16>(a, n) }
+impl Shl<i8,   u32,  i8>  { fn shl(a: i8,   n: u32)  -> i8   = Floor::ishl<i8, u32>(a, n) }
+impl Shl<i8,   u64,  i8>  { fn shl(a: i8,   n: u64)  -> i8   = Floor::ishl<i8, u64>(a, n) }
+impl Shl<i8,   bit,  i8>  { fn shl(a: i8,   n: bit)  -> i8   = Floor::ishl<i8, bit>(a, n) }
+
+impl Shl<i16,  i8,   i16> { fn shl(a: i16,  n: i8)   -> i16  = Floor::ishl<i16, i8>(a, n) }
+impl Shl<i16,  i16,  i16> { fn shl(a: i16,  n: i16)  -> i16  = Floor::ishl<i16, i16>(a, n) }
+impl Shl<i16,  i32,  i16> { fn shl(a: i16,  n: i32)  -> i16  = Floor::ishl<i16, i32>(a, n) }
+impl Shl<i16,  i64,  i16> { fn shl(a: i16,  n: i64)  -> i16  = Floor::ishl<i16, i64>(a, n) }
+impl Shl<i16,  u8,   i16> { fn shl(a: i16,  n: u8)   -> i16  = Floor::ishl<i16, u8>(a, n) }
+impl Shl<i16,  byte, i16> { fn shl(a: i16,  n: byte) -> i16  = Floor::ishl<i16, byte>(a, n) }
+impl Shl<i16,  u16,  i16> { fn shl(a: i16,  n: u16)  -> i16  = Floor::ishl<i16, u16>(a, n) }
+impl Shl<i16,  u32,  i16> { fn shl(a: i16,  n: u32)  -> i16  = Floor::ishl<i16, u32>(a, n) }
+impl Shl<i16,  u64,  i16> { fn shl(a: i16,  n: u64)  -> i16  = Floor::ishl<i16, u64>(a, n) }
+impl Shl<i16,  bit,  i16> { fn shl(a: i16,  n: bit)  -> i16  = Floor::ishl<i16, bit>(a, n) }
+
+impl Shl<i32,  i8,   i32> { fn shl(a: i32,  n: i8)   -> i32  = Floor::ishl<i32, i8>(a, n) }
+impl Shl<i32,  i16,  i32> { fn shl(a: i32,  n: i16)  -> i32  = Floor::ishl<i32, i16>(a, n) }
+impl Shl<i32,  i32,  i32> { fn shl(a: i32,  n: i32)  -> i32  = Floor::ishl<i32, i32>(a, n) }
+impl Shl<i32,  i64,  i32> { fn shl(a: i32,  n: i64)  -> i32  = Floor::ishl<i32, i64>(a, n) }
+impl Shl<i32,  u8,   i32> { fn shl(a: i32,  n: u8)   -> i32  = Floor::ishl<i32, u8>(a, n) }
+impl Shl<i32,  byte, i32> { fn shl(a: i32,  n: byte) -> i32  = Floor::ishl<i32, byte>(a, n) }
+impl Shl<i32,  u16,  i32> { fn shl(a: i32,  n: u16)  -> i32  = Floor::ishl<i32, u16>(a, n) }
+impl Shl<i32,  u32,  i32> { fn shl(a: i32,  n: u32)  -> i32  = Floor::ishl<i32, u32>(a, n) }
+impl Shl<i32,  u64,  i32> { fn shl(a: i32,  n: u64)  -> i32  = Floor::ishl<i32, u64>(a, n) }
+impl Shl<i32,  bit,  i32> { fn shl(a: i32,  n: bit)  -> i32  = Floor::ishl<i32, bit>(a, n) }
+
+impl Shl<i64,  i8,   i64> { fn shl(a: i64,  n: i8)   -> i64  = Floor::ishl<i64, i8>(a, n) }
+impl Shl<i64,  i16,  i64> { fn shl(a: i64,  n: i16)  -> i64  = Floor::ishl<i64, i16>(a, n) }
+impl Shl<i64,  i32,  i64> { fn shl(a: i64,  n: i32)  -> i64  = Floor::ishl<i64, i32>(a, n) }
+impl Shl<i64,  i64,  i64> { fn shl(a: i64,  n: i64)  -> i64  = Floor::ishl<i64, i64>(a, n) }
+impl Shl<i64,  u8,   i64> { fn shl(a: i64,  n: u8)   -> i64  = Floor::ishl<i64, u8>(a, n) }
+impl Shl<i64,  byte, i64> { fn shl(a: i64,  n: byte) -> i64  = Floor::ishl<i64, byte>(a, n) }
+impl Shl<i64,  u16,  i64> { fn shl(a: i64,  n: u16)  -> i64  = Floor::ishl<i64, u16>(a, n) }
+impl Shl<i64,  u32,  i64> { fn shl(a: i64,  n: u32)  -> i64  = Floor::ishl<i64, u32>(a, n) }
+impl Shl<i64,  u64,  i64> { fn shl(a: i64,  n: u64)  -> i64  = Floor::ishl<i64, u64>(a, n) }
+impl Shl<i64,  bit,  i64> { fn shl(a: i64,  n: bit)  -> i64  = Floor::ishl<i64, bit>(a, n) }
+
+impl Shl<u8,   i8,   u8>  { fn shl(a: u8,   n: i8)   -> u8   = Floor::ishl<u8, i8>(a, n) }
+impl Shl<u8,   i16,  u8>  { fn shl(a: u8,   n: i16)  -> u8   = Floor::ishl<u8, i16>(a, n) }
+impl Shl<u8,   i32,  u8>  { fn shl(a: u8,   n: i32)  -> u8   = Floor::ishl<u8, i32>(a, n) }
+impl Shl<u8,   i64,  u8>  { fn shl(a: u8,   n: i64)  -> u8   = Floor::ishl<u8, i64>(a, n) }
+impl Shl<u8,   u8,   u8>  { fn shl(a: u8,   n: u8)   -> u8   = Floor::ishl<u8, u8>(a, n) }
+impl Shl<u8,   byte, u8>  { fn shl(a: u8,   n: byte) -> u8   = Floor::ishl<u8, byte>(a, n) }
+impl Shl<u8,   u16,  u8>  { fn shl(a: u8,   n: u16)  -> u8   = Floor::ishl<u8, u16>(a, n) }
+impl Shl<u8,   u32,  u8>  { fn shl(a: u8,   n: u32)  -> u8   = Floor::ishl<u8, u32>(a, n) }
+impl Shl<u8,   u64,  u8>  { fn shl(a: u8,   n: u64)  -> u8   = Floor::ishl<u8, u64>(a, n) }
+impl Shl<u8,   bit,  u8>  { fn shl(a: u8,   n: bit)  -> u8   = Floor::ishl<u8, bit>(a, n) }
+
+impl Shl<byte, i8,   byte> { fn shl(a: byte, n: i8)   -> byte = Floor::ishl<byte, i8>(a, n) }
+impl Shl<byte, i16,  byte> { fn shl(a: byte, n: i16)  -> byte = Floor::ishl<byte, i16>(a, n) }
+impl Shl<byte, i32,  byte> { fn shl(a: byte, n: i32)  -> byte = Floor::ishl<byte, i32>(a, n) }
+impl Shl<byte, i64,  byte> { fn shl(a: byte, n: i64)  -> byte = Floor::ishl<byte, i64>(a, n) }
+impl Shl<byte, u8,   byte> { fn shl(a: byte, n: u8)   -> byte = Floor::ishl<byte, u8>(a, n) }
+impl Shl<byte, byte, byte> { fn shl(a: byte, n: byte) -> byte = Floor::ishl<byte, byte>(a, n) }
+impl Shl<byte, u16,  byte> { fn shl(a: byte, n: u16)  -> byte = Floor::ishl<byte, u16>(a, n) }
+impl Shl<byte, u32,  byte> { fn shl(a: byte, n: u32)  -> byte = Floor::ishl<byte, u32>(a, n) }
+impl Shl<byte, u64,  byte> { fn shl(a: byte, n: u64)  -> byte = Floor::ishl<byte, u64>(a, n) }
+impl Shl<byte, bit,  byte> { fn shl(a: byte, n: bit)  -> byte = Floor::ishl<byte, bit>(a, n) }
+
+impl Shl<u16,  i8,   u16> { fn shl(a: u16,  n: i8)   -> u16  = Floor::ishl<u16, i8>(a, n) }
+impl Shl<u16,  i16,  u16> { fn shl(a: u16,  n: i16)  -> u16  = Floor::ishl<u16, i16>(a, n) }
+impl Shl<u16,  i32,  u16> { fn shl(a: u16,  n: i32)  -> u16  = Floor::ishl<u16, i32>(a, n) }
+impl Shl<u16,  i64,  u16> { fn shl(a: u16,  n: i64)  -> u16  = Floor::ishl<u16, i64>(a, n) }
+impl Shl<u16,  u8,   u16> { fn shl(a: u16,  n: u8)   -> u16  = Floor::ishl<u16, u8>(a, n) }
+impl Shl<u16,  byte, u16> { fn shl(a: u16,  n: byte) -> u16  = Floor::ishl<u16, byte>(a, n) }
+impl Shl<u16,  u16,  u16> { fn shl(a: u16,  n: u16)  -> u16  = Floor::ishl<u16, u16>(a, n) }
+impl Shl<u16,  u32,  u16> { fn shl(a: u16,  n: u32)  -> u16  = Floor::ishl<u16, u32>(a, n) }
+impl Shl<u16,  u64,  u16> { fn shl(a: u16,  n: u64)  -> u16  = Floor::ishl<u16, u64>(a, n) }
+impl Shl<u16,  bit,  u16> { fn shl(a: u16,  n: bit)  -> u16  = Floor::ishl<u16, bit>(a, n) }
+
+impl Shl<u32,  i8,   u32> { fn shl(a: u32,  n: i8)   -> u32  = Floor::ishl<u32, i8>(a, n) }
+impl Shl<u32,  i16,  u32> { fn shl(a: u32,  n: i16)  -> u32  = Floor::ishl<u32, i16>(a, n) }
+impl Shl<u32,  i32,  u32> { fn shl(a: u32,  n: i32)  -> u32  = Floor::ishl<u32, i32>(a, n) }
+impl Shl<u32,  i64,  u32> { fn shl(a: u32,  n: i64)  -> u32  = Floor::ishl<u32, i64>(a, n) }
+impl Shl<u32,  u8,   u32> { fn shl(a: u32,  n: u8)   -> u32  = Floor::ishl<u32, u8>(a, n) }
+impl Shl<u32,  byte, u32> { fn shl(a: u32,  n: byte) -> u32  = Floor::ishl<u32, byte>(a, n) }
+impl Shl<u32,  u16,  u32> { fn shl(a: u32,  n: u16)  -> u32  = Floor::ishl<u32, u16>(a, n) }
+impl Shl<u32,  u32,  u32> { fn shl(a: u32,  n: u32)  -> u32  = Floor::ishl<u32, u32>(a, n) }
+impl Shl<u32,  u64,  u32> { fn shl(a: u32,  n: u64)  -> u32  = Floor::ishl<u32, u64>(a, n) }
+impl Shl<u32,  bit,  u32> { fn shl(a: u32,  n: bit)  -> u32  = Floor::ishl<u32, bit>(a, n) }
+
+impl Shl<u64,  i8,   u64> { fn shl(a: u64,  n: i8)   -> u64  = Floor::ishl<u64, i8>(a, n) }
+impl Shl<u64,  i16,  u64> { fn shl(a: u64,  n: i16)  -> u64  = Floor::ishl<u64, i16>(a, n) }
+impl Shl<u64,  i32,  u64> { fn shl(a: u64,  n: i32)  -> u64  = Floor::ishl<u64, i32>(a, n) }
+impl Shl<u64,  i64,  u64> { fn shl(a: u64,  n: i64)  -> u64  = Floor::ishl<u64, i64>(a, n) }
+impl Shl<u64,  u8,   u64> { fn shl(a: u64,  n: u8)   -> u64  = Floor::ishl<u64, u8>(a, n) }
+impl Shl<u64,  byte, u64> { fn shl(a: u64,  n: byte) -> u64  = Floor::ishl<u64, byte>(a, n) }
+impl Shl<u64,  u16,  u64> { fn shl(a: u64,  n: u16)  -> u64  = Floor::ishl<u64, u16>(a, n) }
+impl Shl<u64,  u32,  u64> { fn shl(a: u64,  n: u32)  -> u64  = Floor::ishl<u64, u32>(a, n) }
+impl Shl<u64,  u64,  u64> { fn shl(a: u64,  n: u64)  -> u64  = Floor::ishl<u64, u64>(a, n) }
+impl Shl<u64,  bit,  u64> { fn shl(a: u64,  n: bit)  -> u64  = Floor::ishl<u64, bit>(a, n) }
+
+impl Shl<bit,  i8,   bit> { fn shl(a: bit,  n: i8)   -> bit  = Floor::ishl<bit, i8>(a, n) }
+impl Shl<bit,  i16,  bit> { fn shl(a: bit,  n: i16)  -> bit  = Floor::ishl<bit, i16>(a, n) }
+impl Shl<bit,  i32,  bit> { fn shl(a: bit,  n: i32)  -> bit  = Floor::ishl<bit, i32>(a, n) }
+impl Shl<bit,  i64,  bit> { fn shl(a: bit,  n: i64)  -> bit  = Floor::ishl<bit, i64>(a, n) }
+impl Shl<bit,  u8,   bit> { fn shl(a: bit,  n: u8)   -> bit  = Floor::ishl<bit, u8>(a, n) }
+impl Shl<bit,  byte, bit> { fn shl(a: bit,  n: byte) -> bit  = Floor::ishl<bit, byte>(a, n) }
+impl Shl<bit,  u16,  bit> { fn shl(a: bit,  n: u16)  -> bit  = Floor::ishl<bit, u16>(a, n) }
+impl Shl<bit,  u32,  bit> { fn shl(a: bit,  n: u32)  -> bit  = Floor::ishl<bit, u32>(a, n) }
+impl Shl<bit,  u64,  bit> { fn shl(a: bit,  n: u64)  -> bit  = Floor::ishl<bit, u64>(a, n) }
+impl Shl<bit,  bit,  bit> { fn shl(a: bit,  n: bit)  -> bit  = Floor::ishl<bit, bit>(a, n) }
 
 trait Shr<A, B, R> {
    fn shr(a: A, n: B) -> R
 }
 
-impl Shr<i8,  i8,  i8>  { fn shr(a: i8,  n: i8)  -> i8  = Floor::sshr<i8>(a, n) }   // signed → arithmetic
-impl Shr<i16, i16, i16> { fn shr(a: i16, n: i16) -> i16 = Floor::sshr<i16>(a, n) }
-impl Shr<i32, i32, i32> { fn shr(a: i32, n: i32) -> i32 = Floor::sshr<i32>(a, n) }
-impl Shr<i64, i64, i64> { fn shr(a: i64, n: i64) -> i64 = Floor::sshr<i64>(a, n) }
-impl Shr<u8,  u8,  u8>  { fn shr(a: u8,  n: u8)  -> u8  = Floor::ushr<u8>(a, n) }   // unsigned → logical
-impl Shr<byte, byte, byte> { fn shr(a: byte, n: byte) -> byte = Floor::ushr<byte>(a, n) }   // unsigned → logical
-impl Shr<u16, u16, u16> { fn shr(a: u16, n: u16) -> u16 = Floor::ushr<u16>(a, n) }
-impl Shr<u32, u32, u32> { fn shr(a: u32, n: u32) -> u32 = Floor::ushr<u32>(a, n) }
-impl Shr<u64, u64, u64> { fn shr(a: u64, n: u64) -> u64 = Floor::ushr<u64>(a, n) }
-impl Shr<bit, bit, bit> { fn shr(a: bit, n: bit) -> bit = Floor::ushr<bit>(a, n) }
+impl Shr<i8,   i8,   i8>  { fn shr(a: i8,   n: i8)   -> i8   = Floor::sshr<i8, i8>(a, n) }
+impl Shr<i8,   i16,  i8>  { fn shr(a: i8,   n: i16)  -> i8   = Floor::sshr<i8, i16>(a, n) }
+impl Shr<i8,   i32,  i8>  { fn shr(a: i8,   n: i32)  -> i8   = Floor::sshr<i8, i32>(a, n) }
+impl Shr<i8,   i64,  i8>  { fn shr(a: i8,   n: i64)  -> i8   = Floor::sshr<i8, i64>(a, n) }
+impl Shr<i8,   u8,   i8>  { fn shr(a: i8,   n: u8)   -> i8   = Floor::sshr<i8, u8>(a, n) }
+impl Shr<i8,   byte, i8>  { fn shr(a: i8,   n: byte) -> i8   = Floor::sshr<i8, byte>(a, n) }
+impl Shr<i8,   u16,  i8>  { fn shr(a: i8,   n: u16)  -> i8   = Floor::sshr<i8, u16>(a, n) }
+impl Shr<i8,   u32,  i8>  { fn shr(a: i8,   n: u32)  -> i8   = Floor::sshr<i8, u32>(a, n) }
+impl Shr<i8,   u64,  i8>  { fn shr(a: i8,   n: u64)  -> i8   = Floor::sshr<i8, u64>(a, n) }
+impl Shr<i8,   bit,  i8>  { fn shr(a: i8,   n: bit)  -> i8   = Floor::sshr<i8, bit>(a, n) }
+
+impl Shr<i16,  i8,   i16> { fn shr(a: i16,  n: i8)   -> i16  = Floor::sshr<i16, i8>(a, n) }
+impl Shr<i16,  i16,  i16> { fn shr(a: i16,  n: i16)  -> i16  = Floor::sshr<i16, i16>(a, n) }
+impl Shr<i16,  i32,  i16> { fn shr(a: i16,  n: i32)  -> i16  = Floor::sshr<i16, i32>(a, n) }
+impl Shr<i16,  i64,  i16> { fn shr(a: i16,  n: i64)  -> i16  = Floor::sshr<i16, i64>(a, n) }
+impl Shr<i16,  u8,   i16> { fn shr(a: i16,  n: u8)   -> i16  = Floor::sshr<i16, u8>(a, n) }
+impl Shr<i16,  byte, i16> { fn shr(a: i16,  n: byte) -> i16  = Floor::sshr<i16, byte>(a, n) }
+impl Shr<i16,  u16,  i16> { fn shr(a: i16,  n: u16)  -> i16  = Floor::sshr<i16, u16>(a, n) }
+impl Shr<i16,  u32,  i16> { fn shr(a: i16,  n: u32)  -> i16  = Floor::sshr<i16, u32>(a, n) }
+impl Shr<i16,  u64,  i16> { fn shr(a: i16,  n: u64)  -> i16  = Floor::sshr<i16, u64>(a, n) }
+impl Shr<i16,  bit,  i16> { fn shr(a: i16,  n: bit)  -> i16  = Floor::sshr<i16, bit>(a, n) }
+
+impl Shr<i32,  i8,   i32> { fn shr(a: i32,  n: i8)   -> i32  = Floor::sshr<i32, i8>(a, n) }
+impl Shr<i32,  i16,  i32> { fn shr(a: i32,  n: i16)  -> i32  = Floor::sshr<i32, i16>(a, n) }
+impl Shr<i32,  i32,  i32> { fn shr(a: i32,  n: i32)  -> i32  = Floor::sshr<i32, i32>(a, n) }
+impl Shr<i32,  i64,  i32> { fn shr(a: i32,  n: i64)  -> i32  = Floor::sshr<i32, i64>(a, n) }
+impl Shr<i32,  u8,   i32> { fn shr(a: i32,  n: u8)   -> i32  = Floor::sshr<i32, u8>(a, n) }
+impl Shr<i32,  byte, i32> { fn shr(a: i32,  n: byte) -> i32  = Floor::sshr<i32, byte>(a, n) }
+impl Shr<i32,  u16,  i32> { fn shr(a: i32,  n: u16)  -> i32  = Floor::sshr<i32, u16>(a, n) }
+impl Shr<i32,  u32,  i32> { fn shr(a: i32,  n: u32)  -> i32  = Floor::sshr<i32, u32>(a, n) }
+impl Shr<i32,  u64,  i32> { fn shr(a: i32,  n: u64)  -> i32  = Floor::sshr<i32, u64>(a, n) }
+impl Shr<i32,  bit,  i32> { fn shr(a: i32,  n: bit)  -> i32  = Floor::sshr<i32, bit>(a, n) }
+
+impl Shr<i64,  i8,   i64> { fn shr(a: i64,  n: i8)   -> i64  = Floor::sshr<i64, i8>(a, n) }
+impl Shr<i64,  i16,  i64> { fn shr(a: i64,  n: i16)  -> i64  = Floor::sshr<i64, i16>(a, n) }
+impl Shr<i64,  i32,  i64> { fn shr(a: i64,  n: i32)  -> i64  = Floor::sshr<i64, i32>(a, n) }
+impl Shr<i64,  i64,  i64> { fn shr(a: i64,  n: i64)  -> i64  = Floor::sshr<i64, i64>(a, n) }
+impl Shr<i64,  u8,   i64> { fn shr(a: i64,  n: u8)   -> i64  = Floor::sshr<i64, u8>(a, n) }
+impl Shr<i64,  byte, i64> { fn shr(a: i64,  n: byte) -> i64  = Floor::sshr<i64, byte>(a, n) }
+impl Shr<i64,  u16,  i64> { fn shr(a: i64,  n: u16)  -> i64  = Floor::sshr<i64, u16>(a, n) }
+impl Shr<i64,  u32,  i64> { fn shr(a: i64,  n: u32)  -> i64  = Floor::sshr<i64, u32>(a, n) }
+impl Shr<i64,  u64,  i64> { fn shr(a: i64,  n: u64)  -> i64  = Floor::sshr<i64, u64>(a, n) }
+impl Shr<i64,  bit,  i64> { fn shr(a: i64,  n: bit)  -> i64  = Floor::sshr<i64, bit>(a, n) }
+
+impl Shr<u8,   i8,   u8>  { fn shr(a: u8,   n: i8)   -> u8   = Floor::ushr<u8, i8>(a, n) }
+impl Shr<u8,   i16,  u8>  { fn shr(a: u8,   n: i16)  -> u8   = Floor::ushr<u8, i16>(a, n) }
+impl Shr<u8,   i32,  u8>  { fn shr(a: u8,   n: i32)  -> u8   = Floor::ushr<u8, i32>(a, n) }
+impl Shr<u8,   i64,  u8>  { fn shr(a: u8,   n: i64)  -> u8   = Floor::ushr<u8, i64>(a, n) }
+impl Shr<u8,   u8,   u8>  { fn shr(a: u8,   n: u8)   -> u8   = Floor::ushr<u8, u8>(a, n) }
+impl Shr<u8,   byte, u8>  { fn shr(a: u8,   n: byte) -> u8   = Floor::ushr<u8, byte>(a, n) }
+impl Shr<u8,   u16,  u8>  { fn shr(a: u8,   n: u16)  -> u8   = Floor::ushr<u8, u16>(a, n) }
+impl Shr<u8,   u32,  u8>  { fn shr(a: u8,   n: u32)  -> u8   = Floor::ushr<u8, u32>(a, n) }
+impl Shr<u8,   u64,  u8>  { fn shr(a: u8,   n: u64)  -> u8   = Floor::ushr<u8, u64>(a, n) }
+impl Shr<u8,   bit,  u8>  { fn shr(a: u8,   n: bit)  -> u8   = Floor::ushr<u8, bit>(a, n) }
+
+impl Shr<byte, i8,   byte> { fn shr(a: byte, n: i8)   -> byte = Floor::ushr<byte, i8>(a, n) }
+impl Shr<byte, i16,  byte> { fn shr(a: byte, n: i16)  -> byte = Floor::ushr<byte, i16>(a, n) }
+impl Shr<byte, i32,  byte> { fn shr(a: byte, n: i32)  -> byte = Floor::ushr<byte, i32>(a, n) }
+impl Shr<byte, i64,  byte> { fn shr(a: byte, n: i64)  -> byte = Floor::ushr<byte, i64>(a, n) }
+impl Shr<byte, u8,   byte> { fn shr(a: byte, n: u8)   -> byte = Floor::ushr<byte, u8>(a, n) }
+impl Shr<byte, byte, byte> { fn shr(a: byte, n: byte) -> byte = Floor::ushr<byte, byte>(a, n) }
+impl Shr<byte, u16,  byte> { fn shr(a: byte, n: u16)  -> byte = Floor::ushr<byte, u16>(a, n) }
+impl Shr<byte, u32,  byte> { fn shr(a: byte, n: u32)  -> byte = Floor::ushr<byte, u32>(a, n) }
+impl Shr<byte, u64,  byte> { fn shr(a: byte, n: u64)  -> byte = Floor::ushr<byte, u64>(a, n) }
+impl Shr<byte, bit,  byte> { fn shr(a: byte, n: bit)  -> byte = Floor::ushr<byte, bit>(a, n) }
+
+impl Shr<u16,  i8,   u16> { fn shr(a: u16,  n: i8)   -> u16  = Floor::ushr<u16, i8>(a, n) }
+impl Shr<u16,  i16,  u16> { fn shr(a: u16,  n: i16)  -> u16  = Floor::ushr<u16, i16>(a, n) }
+impl Shr<u16,  i32,  u16> { fn shr(a: u16,  n: i32)  -> u16  = Floor::ushr<u16, i32>(a, n) }
+impl Shr<u16,  i64,  u16> { fn shr(a: u16,  n: i64)  -> u16  = Floor::ushr<u16, i64>(a, n) }
+impl Shr<u16,  u8,   u16> { fn shr(a: u16,  n: u8)   -> u16  = Floor::ushr<u16, u8>(a, n) }
+impl Shr<u16,  byte, u16> { fn shr(a: u16,  n: byte) -> u16  = Floor::ushr<u16, byte>(a, n) }
+impl Shr<u16,  u16,  u16> { fn shr(a: u16,  n: u16)  -> u16  = Floor::ushr<u16, u16>(a, n) }
+impl Shr<u16,  u32,  u16> { fn shr(a: u16,  n: u32)  -> u16  = Floor::ushr<u16, u32>(a, n) }
+impl Shr<u16,  u64,  u16> { fn shr(a: u16,  n: u64)  -> u16  = Floor::ushr<u16, u64>(a, n) }
+impl Shr<u16,  bit,  u16> { fn shr(a: u16,  n: bit)  -> u16  = Floor::ushr<u16, bit>(a, n) }
+
+impl Shr<u32,  i8,   u32> { fn shr(a: u32,  n: i8)   -> u32  = Floor::ushr<u32, i8>(a, n) }
+impl Shr<u32,  i16,  u32> { fn shr(a: u32,  n: i16)  -> u32  = Floor::ushr<u32, i16>(a, n) }
+impl Shr<u32,  i32,  u32> { fn shr(a: u32,  n: i32)  -> u32  = Floor::ushr<u32, i32>(a, n) }
+impl Shr<u32,  i64,  u32> { fn shr(a: u32,  n: i64)  -> u32  = Floor::ushr<u32, i64>(a, n) }
+impl Shr<u32,  u8,   u32> { fn shr(a: u32,  n: u8)   -> u32  = Floor::ushr<u32, u8>(a, n) }
+impl Shr<u32,  byte, u32> { fn shr(a: u32,  n: byte) -> u32  = Floor::ushr<u32, byte>(a, n) }
+impl Shr<u32,  u16,  u32> { fn shr(a: u32,  n: u16)  -> u32  = Floor::ushr<u32, u16>(a, n) }
+impl Shr<u32,  u32,  u32> { fn shr(a: u32,  n: u32)  -> u32  = Floor::ushr<u32, u32>(a, n) }
+impl Shr<u32,  u64,  u32> { fn shr(a: u32,  n: u64)  -> u32  = Floor::ushr<u32, u64>(a, n) }
+impl Shr<u32,  bit,  u32> { fn shr(a: u32,  n: bit)  -> u32  = Floor::ushr<u32, bit>(a, n) }
+
+impl Shr<u64,  i8,   u64> { fn shr(a: u64,  n: i8)   -> u64  = Floor::ushr<u64, i8>(a, n) }
+impl Shr<u64,  i16,  u64> { fn shr(a: u64,  n: i16)  -> u64  = Floor::ushr<u64, i16>(a, n) }
+impl Shr<u64,  i32,  u64> { fn shr(a: u64,  n: i32)  -> u64  = Floor::ushr<u64, i32>(a, n) }
+impl Shr<u64,  i64,  u64> { fn shr(a: u64,  n: i64)  -> u64  = Floor::ushr<u64, i64>(a, n) }
+impl Shr<u64,  u8,   u64> { fn shr(a: u64,  n: u8)   -> u64  = Floor::ushr<u64, u8>(a, n) }
+impl Shr<u64,  byte, u64> { fn shr(a: u64,  n: byte) -> u64  = Floor::ushr<u64, byte>(a, n) }
+impl Shr<u64,  u16,  u64> { fn shr(a: u64,  n: u16)  -> u64  = Floor::ushr<u64, u16>(a, n) }
+impl Shr<u64,  u32,  u64> { fn shr(a: u64,  n: u32)  -> u64  = Floor::ushr<u64, u32>(a, n) }
+impl Shr<u64,  u64,  u64> { fn shr(a: u64,  n: u64)  -> u64  = Floor::ushr<u64, u64>(a, n) }
+impl Shr<u64,  bit,  u64> { fn shr(a: u64,  n: bit)  -> u64  = Floor::ushr<u64, bit>(a, n) }
+
+impl Shr<bit,  i8,   bit> { fn shr(a: bit,  n: i8)   -> bit  = Floor::ushr<bit, i8>(a, n) }
+impl Shr<bit,  i16,  bit> { fn shr(a: bit,  n: i16)  -> bit  = Floor::ushr<bit, i16>(a, n) }
+impl Shr<bit,  i32,  bit> { fn shr(a: bit,  n: i32)  -> bit  = Floor::ushr<bit, i32>(a, n) }
+impl Shr<bit,  i64,  bit> { fn shr(a: bit,  n: i64)  -> bit  = Floor::ushr<bit, i64>(a, n) }
+impl Shr<bit,  u8,   bit> { fn shr(a: bit,  n: u8)   -> bit  = Floor::ushr<bit, u8>(a, n) }
+impl Shr<bit,  byte, bit> { fn shr(a: bit,  n: byte) -> bit  = Floor::ushr<bit, byte>(a, n) }
+impl Shr<bit,  u16,  bit> { fn shr(a: bit,  n: u16)  -> bit  = Floor::ushr<bit, u16>(a, n) }
+impl Shr<bit,  u32,  bit> { fn shr(a: bit,  n: u32)  -> bit  = Floor::ushr<bit, u32>(a, n) }
+impl Shr<bit,  u64,  bit> { fn shr(a: bit,  n: u64)  -> bit  = Floor::ushr<bit, u64>(a, n) }
+impl Shr<bit,  bit,  bit> { fn shr(a: bit,  n: bit)  -> bit  = Floor::ushr<bit, bit>(a, n) }
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  Logical NOT — `!` over Bool. Total and eager (one instruction), so it is an

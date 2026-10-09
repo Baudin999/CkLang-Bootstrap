@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "shift_count_of_any_integer_type_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn hide(v: Int) -> Int {
+   let mut n: Int = 0;
+   while<1> n < 1 {
+      n with mut n + 1;
+   }
+   v * n
+}
+
+// The count of a shift is any integer type, and the result is the value's type. Each value and count is hidden
+// from the compiler through `hide`, but the last, which the compiler folds as the machine shifts.
+fn main() -> Int {
+   let a: Int = hide(3)::<i8> << hide(2)::<u8>;
+   let b: Int = hide(5)::<u8> << hide(1)::<i8>;
+   let c: Int = hide(-64)::<i32> >> hide(3);
+   let d: Int = hide(1) << hide(4)::<u32>;
+   let e: Int = hide(256)::<u16> >> hide(4);
+   let f: Int = hide(-128)::<i8> >> hide(2)::<u8>;
+   let g: Int = (1)::<i8> << (6)::<u64>;
+   (((a + b) + (c + d)) + (e + f)) + g
+}
+
+# expected:
+// 12 + 10 - 8 + 16 + 16 - 32 + 64 = 78.
+check clean
+runs: 78
