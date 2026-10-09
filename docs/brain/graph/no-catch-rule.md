@@ -1,8 +1,9 @@
 # no-catch-rule
 
-check-owners allows catch only in driver/, proven by a plant
+Only driver/ may catch an exception; check-owners gates it
 
 - Kind: decision
+- Phase: idea
 - Named-by: agent
 - Born: 2026-10-06
 

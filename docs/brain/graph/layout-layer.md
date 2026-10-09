@@ -1,8 +1,9 @@
 # layout-layer
 
-the ckc layout/ layer between checker and ir; the only owner of sizes, alignments, offsets, strides
+The layout/ layer, between checker and ir, is the only owner of sizes, alignments, offsets and strides
 
-- Kind: component
+- Kind: decision
+- Phase: idea
 - Named-by: agent
 - Born: 2026-10-06
 

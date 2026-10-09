@@ -1,8 +1,9 @@
 # one-contract-match
 
-ImplSignatures.Mismatch owns declaration-vs-contract for impls and providers
+One check, ImplSignatures.Mismatch, compares a declaration with its contract, for impls and providers alike
 
-- Kind: delivered
+- Kind: decision
+- Phase: idea
 - Named-by: agent
 - Born: 2026-10-06
 

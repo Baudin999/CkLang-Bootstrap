@@ -9,5 +9,4 @@ No compiler layer names a later layer, not even through the shared parent namesp
 
 ## Edges
 - built -> commit:27a613ac
-- closes -> namespace-layering-gap
 - part-of -> test-rewrite-gate

@@ -8,5 +8,4 @@ Fix the lambda mess with the real solution; only use interfaces if that is the r
 - Session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
 
 ## Edges
-- closes -> lambda-glue-cycles
 - questions -> parts-passed-in

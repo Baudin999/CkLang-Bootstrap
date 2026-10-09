@@ -3,6 +3,7 @@
 gate runs every tests/cktest/**/*.cktest; every file must pass; a failing test belongs in cktest_parked
 
 - Kind: decision
+- Phase: idea
 - Named-by: agent
 - Born: 2026-10-06
 

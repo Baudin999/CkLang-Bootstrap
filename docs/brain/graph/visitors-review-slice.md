@@ -10,4 +10,3 @@ CallScope stores ParameterRead data; checker Scoped bracket; IrBuilder.Load shar
 - built -> commit:d9c0321b
 - built -> commit:be3b64de
 - built -> commit:5f20b986
-- closes -> lowering-live-length-load-dup

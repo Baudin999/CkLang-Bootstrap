@@ -2,7 +2,8 @@
 
 Known immutable locals fold at every read; let mut stays unknown
 
-- Kind: delivered
+- Kind: decision
+- Phase: idea
 - Named-by: agent
 - Born: 2026-10-06
 

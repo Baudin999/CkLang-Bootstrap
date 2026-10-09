@@ -10,3 +10,5 @@ Stateful actors get no partitionBy key over instances, because it is too much ce
 
 ## Edges
 - questions -> stateful-instances-split
+- part-of -> bounded-actors
+- refines -> spawn-count-round-robin

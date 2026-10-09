@@ -1,8 +1,9 @@
 # literal-readers-in-lexer
 
-string escape decoding and number-token reading moved from checker to lexer so the checker reads no source text
+The lexer decodes string escapes and reads number tokens, because the checker reads no source text
 
 - Kind: decision
+- Phase: concrete
 - Named-by: agent
 - Born: 2026-10-06
 

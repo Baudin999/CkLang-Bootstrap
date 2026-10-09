@@ -1,8 +1,9 @@
 # lambda-closure-key
 
-A lambda binds as a Closure keyed by lambda, writing function and inlined copy; a wrapped callee gets one specialization per lambda
+We bind a lambda as a Closure keyed by lambda, writing function and inlined copy; a wrapped callee gets one specialization per lambda
 
 - Kind: decision
+- Phase: idea
 - Named-by: agent
 - Born: 2026-10-07
 

@@ -11,6 +11,4 @@ The counter example is the actor spec: 20 stateless CounterReceivers awaiting on
 ## Edges
 - part-of -> bounded-actors
 - built -> file:docs/brain/examples/actor_counter.cktest
-- refines -> more-actors
 - refines -> await-frames
-- refines -> no-reply-plumbing

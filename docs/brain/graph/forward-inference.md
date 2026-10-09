@@ -10,4 +10,3 @@ A let without a type takes its expression's type: let b = 21 is Int, let f = foo
 
 ## Edges
 - refines -> expression-types
-- refines -> literal-takes-slot-bound

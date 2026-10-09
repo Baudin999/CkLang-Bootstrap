@@ -3,6 +3,7 @@
 while, for and comprehensions lower through LoopLowering.Loop, the while<N> shape
 
 - Kind: decision
+- Phase: idea
 - Named-by: agent
 - Born: 2026-10-06
 

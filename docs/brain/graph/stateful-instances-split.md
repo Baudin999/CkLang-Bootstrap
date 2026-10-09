@@ -8,5 +8,4 @@ instances above 1 on an actor with let mut splits its state; no compiler check, 
 - Session: 2f6c5c7f-1ba9-43dc-86e5-91c020815b94
 
 ## Edges
-- refines -> more-actors
 - refines -> spawn-count-round-robin
