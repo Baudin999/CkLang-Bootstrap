@@ -51,13 +51,14 @@ Compiler and language:
     (memory-shows-every-slot); the one-span report is a slice for later.
 21. ~~unused-argument-still-runs~~ resolved: an argument passes as its expression, unread costs nothing
     (argument-is-its-expression).
-22. literal-as-const-open: should an immediate operand remove one word from call_inlines_a_leaf?
-23. leaf-ir-naming-gap: only iadd, slt and ult lower; the other Floor leaves need an IR naming decision.
-24. namespace-layering-gap: who owns the shared root types?
-25. checker-cycle-wiring: the ExpectedTypes/RecordLiterals cycle is wired with a null-then-assign lambda.
-26. lambda-glue-cycles: forward-referenced lambdas hide cycles from cka; acceptable?
-27. image-alignment: is the 64-byte actor-line alignment needed?
-28. layout-report-walk-blocked: probably dead with shotgun-dispatch folded.
+22. ~~literal-as-const-open~~ dead: constants are immediates since 37784c48.
+23. ~~leaf-ir-naming-gap~~ dead: every integer Floor leaf lowers as one IrLeaf since 64346a14.
+24. ~~namespace-layering-gap~~ dead: foundation owns shared types, the root holds no code (compiler-layer-order).
+25. ~~checker-cycle-wiring~~ dead: ExpectedTypes and the null-then-assign lambda are gone.
+26. ~~lambda-glue-cycles~~ dead: a back-edge handed in as a function is the chosen way (parts-passed-in); cka is
+    being reworked.
+27. image-alignment: parked with actors.
+28. ~~layout-report-walk-blocked~~ dead: a cka limit, cka is being reworked.
 
 Actors and the web, parked by the owner: far away, the core is clear. Also asserts-crash (actor or application?).
 
