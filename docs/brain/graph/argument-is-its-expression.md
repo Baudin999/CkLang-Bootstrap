@@ -11,3 +11,4 @@ An argument passes as its expression, mul a b, computed where the parameter is r
 ## Edges
 - part-of -> substitution-is-the-speed
 - refines -> call-substitution
+- serves -> great-not-optimized
