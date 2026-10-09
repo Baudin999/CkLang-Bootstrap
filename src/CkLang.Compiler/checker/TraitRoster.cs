@@ -381,7 +381,7 @@ public sealed class TraitRoster
             }
 
             var pairs = Parameters.Take(takes.Count).Zip(takes, (declared, type) => (General: declared!, Type: type));
-            return Generic ? Substitution.Covers([.. pairs]) : pairs.All(pair => pair.General == pair.Type);
+            return Substitution.Covers([.. pairs]);
         }
     }
 }
