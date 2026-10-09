@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "negative_literal_forms_only_where_an_operand_starts";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn hide(v: Int) -> Int {
+   let mut n: Int = 0;
+   while<1> n < 1 {
+      n with mut n + 1;
+   }
+   v * n
+}
+
+// A `-` before an integer signs it only where an operand starts. `a -5` is `a - 5`, `--3` is `-(-3)`, and `- 128`
+// with a space is the literal, which i8 holds; so is the -128 of `-128 * h`, the literal times h, where `-(128 * h)`
+// would not fit i8.
+fn main() -> Int {
+   let a: Int = hide(9);
+   let h: i8 = (hide(1))::<i8>;
+   let spaced: i8 = - 128;
+   let low: i8 = -128 * h;
+   let mut n: Int = 0;
+   if a -5 == 4 { n with mut n + 1; }
+   if --3 == 3 { n with mut n + 2; }
+   if -2 * 3 == -6 { n with mut n + 4; }
+   if spaced == -128 { n with mut n + 8; }
+   if low == -128 { n with mut n + 16; }
+   n
+}
+
+# expected:
+check clean
+runs: 31

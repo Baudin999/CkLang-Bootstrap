@@ -23,7 +23,6 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     /// <summary>Every primary expression: the token that opens it, and how it is read. A new primary is one row here.</summary>
     private static readonly IReadOnlyList<(Func<Token, bool> Opens, Func<ExpressionParser, string?, Expression> Read)> Primaries =
     [
-        (token => token.Kind == TokenKind.Integer || token.Is(Minus), (parser, _) => parser.ParseInteger()),
         (token => token.Kind == TokenKind.String, (parser, _) => parser.ParseString()),
         (token => token.Is(Not), (parser, _) => throw parser.NotOnAValue()),
         (token => token.Is(True) || token.Is(False), (parser, _) => parser.ParseBool()),
@@ -46,7 +45,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
 
     private Expression ParseBinary(int minimum, string? stop)
     {
-        var left = operators.TryPrefix(cursor.Current, out var prefix) && !NegativeLiteral()
+        var left = operators.TryPrefix(cursor.Current, out var prefix) && !StartsInteger()
             ? new PrefixExpression(File, cursor.Take(), ParseBinary(prefix + 1, stop))
             : ParsePostfix(stop);
         if (cursor.Current.Is(Is))
@@ -176,7 +175,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     /// </summary>
     private MatchPattern ParsePattern()
     {
-        if (cursor.Current.Kind == TokenKind.Integer || NegativeLiteral())
+        if (StartsInteger())
         {
             return new MatchPattern(File, ParseInteger(), null, null, null);
         }
@@ -229,6 +228,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
 
     private Expression ParsePrimary(string? stop) =>
         StartsLambda(stop) ? ParseLambda(stop)
+        : StartsInteger() ? ParseInteger()
         : Primaries.FirstOrDefault(primary => primary.Opens(cursor.Current)).Read?.Invoke(this, stop)
         ?? throw cursor.Unexpected(Expectations.Expression);
 
@@ -254,11 +254,15 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     /// <summary>The body after `=&gt;` of a lambda or a comprehension: a block, or one expression without braces.</summary>
     private Block ParseBody(string? stop) => cursor.Current.Is(OpenBrace) ? ParseBlock() : Block.Braceless(Parse(stop));
 
-    /// <summary>`5`, or `-5`, the literal minus five: a `-` before an integer signs it.</summary>
-    private IntegerExpression ParseInteger() =>
-        new(File, cursor.TakeIf(Minus), cursor.Current.Kind == TokenKind.Integer ? cursor.Take() : throw cursor.Unexpected(Expectations.Integer));
+    /// <summary>`5`, or `-5`, the literal minus five, read where <see cref="StartsInteger"/> holds.</summary>
+    private IntegerExpression ParseInteger() => new(File, cursor.TakeIf(Minus), cursor.Take());
 
-    private bool NegativeLiteral() => cursor.Current.Is(Minus) && cursor.Peek(1).Kind == TokenKind.Integer;
+    /// <summary>
+    /// Whether an integer literal starts here: an integer, or a `-` right before one, which signs it rather than
+    /// negating it. The one place that decides it, for an operand and a pattern alike.
+    /// </summary>
+    private bool StartsInteger() =>
+        cursor.Current.Kind == TokenKind.Integer || cursor.Current.Is(Minus) && cursor.Peek(1).Kind == TokenKind.Integer;
 
     private StringExpression ParseString() => new(File, cursor.Take());
 

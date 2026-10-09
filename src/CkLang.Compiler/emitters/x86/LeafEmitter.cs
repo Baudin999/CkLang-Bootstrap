@@ -65,7 +65,7 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
     private string Unary(IrLeaf leaf, string mnemonic)
     {
         var into = target.Into(leaf.Target);
-        target.Load(leaf.Left, into);
+        target.Load(leaf.Arguments[0], into);
         target.Writer.Op(mnemonic, into);
         return into;
     }
