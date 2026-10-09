@@ -11,8 +11,7 @@ namespace CkLang.Compiler.Checker;
 /// settles in the program it hands on. A statement holds expressions, and an `if`, a `match` or a comprehension holds
 /// blocks of statements, so the pass owns all three. An expression is typed one of two ways: by itself, through its visitor
 /// method, or against the type its place expects, through <see cref="Expect"/> and <see cref="Coerce"/>. Its helpers
-/// answer what they are handed and never call back, except <see cref="Writes"/>, which is handed how
-/// to type the place it checks, so that it types that place between its refusals. It stops at the first error.
+/// answer what they are handed and never call back. It stops at the first error.
 /// </summary>
 public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVisitor<CkType>
 {
@@ -232,7 +231,11 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
     public void VisitWithMut(WithMutStatement write)
     {
-        var target = _writes.Check(write.Target, place => place.Accept(this));
+        var root = Places.Root(write.Target);
+        _writes.RequireOwn(root);
+        _writes.RequireMutable(root, root.Accept(this));
+        var target = write.Target.Accept(this);
+        _writes.RequireUnheld(write.Target, root);
         if (!Append(write, target))
         {
             Expect(write.Value, target);

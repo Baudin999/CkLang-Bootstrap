@@ -8,18 +8,14 @@ namespace CkLang.Compiler.Checker;
 /// captures, which it reads and never writes, and not a parameter, which is read only. The write may not move a place
 /// a construct around it holds. A `for` holds the list it iterates: a write of it whole, or of anything holding it, as
 /// an append is, would leave the iteration's depth unknown, while a write of one element, `xs[i] with mut v`, keeps it.
-/// A match arm whose names bind its subject's place holds each name the subject reads.
+/// A match arm whose names bind its subject's place holds each name the subject reads. The checker types the root
+/// between the first two calls and the place between the last two, so the refusals fire in one order.
 /// </summary>
 public sealed class Writes(CheckerState state)
 {
-    /// <summary>
-    /// The type of <paramref name="place"/>, which <paramref name="type"/> gives, once the write of it is allowed. The
-    /// refusals fire in a fixed order, so a program gets the same first error: the root's declaration, then the place's
-    /// type, then what holds it.
-    /// </summary>
-    public CkType Check(Expression place, Func<Expression, CkType> type)
+    /// <summary>Refuses a write of <paramref name="root"/> where it is a name a lambda captures, or a parameter.</summary>
+    public void RequireOwn(NameExpression root)
     {
-        var root = Places.Root(place);
         var written = state.Scopes.Find(root);
         if (state.Scopes.Captures(root))
         {
@@ -33,19 +29,24 @@ public sealed class Writes(CheckerState state)
                 $"`{root.Name.Text}` is a parameter, so `with mut` cannot write it; a parameter is read only",
                 "Build the new value in a `let mut` local of this function and return it.");
         }
+    }
 
-        if (!written.Mutable)
+    /// <summary>Refuses a write of <paramref name="root"/>, of type <paramref name="declared"/>, unless it is a `let mut`.</summary>
+    public void RequireMutable(NameExpression root, CkType declared)
+    {
+        if (!state.Scopes.Find(root).Mutable)
         {
-            var declared = type(root);
             throw new DiagnosticException(root.File, root.Span,
                 $"`{root.Name.Text}` is not declared `mut`, so `with mut` cannot write it",
                 $"Declare it as `let mut {root.Name.Text}: {declared} = ...;`.");
         }
+    }
 
-        var target = type(place);
+    /// <summary>Refuses a write of <paramref name="place"/>, whose root is <paramref name="root"/>, that would move a held place.</summary>
+    public void RequireUnheld(Expression place, NameExpression root)
+    {
         RequireNotIterated(place);
         RequireNotMatched(root);
-        return target;
     }
 
     /// <summary>Refuses a write of the whole of a list being iterated, or of anything holding it.</summary>
