@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_of_another_element_type_at_a_place_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let xs: List<u8, 3> = [1, 2];
+   let ys: List<Int, 3> = xs;
+   0
+}
+
+# expected:
+// A place expects its type: only a written `::<T>` says a list does not convert
+// yet.
+check Main.ck:5:27: error[E0702]: this is List<u8, 3>, but List<Int, 3> is expected here

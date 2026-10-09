@@ -574,12 +574,13 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// </summary>
     private void Expect(Expression expression, CkType expected, bool pins = false)
     {
-        RequireExpected(expression, Fitted(expression, Narrowed(expected)) ?? expression.Accept(this), expected, pins);
+        var narrowed = Narrowed(expected);
+        RequireExpected(expression, Fitted(expression, narrowed) ?? expression.Accept(this), narrowed, pins);
     }
 
-    private void RequireExpected(Expression expression, CkType actual, CkType expected, bool pins = false)
+    /// <summary>A value of <paramref name="actual"/> meets <paramref name="expected"/>, narrowed by the type arms open now.</summary>
+    private static void RequireExpected(Expression expression, CkType actual, CkType expected, bool pins = false)
     {
-        expected = Narrowed(expected);
         if (pins ? actual == expected : Meets(actual, expected))
         {
             return;
@@ -588,9 +589,20 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         throw !pins && actual is IntegerType && expected is IntegerType
             ? new DiagnosticException(expression.File, expression.Span,
                 $"this is {actual}, which narrows into {expected}, and a narrowing is written",
-                $"Write `{expression.File.Slice(expression.Span)}::<{expected}>`, which checks the value at run time.",
+                $"Write `{Converted(expression)}::<{expected}>`, which checks the value at run time.",
                 code: ErrorCodes.Mismatch)
-            : Refused(expression, actual, expected, $"but {expected} is expected here", "Write a value of the expected type.");
+            : new DiagnosticException(expression.File, expression.Span, $"this is {actual}, but {expected} is expected here",
+                "Write a value of the expected type.", code: ErrorCodes.Mismatch);
+    }
+
+    /// <summary>
+    /// The text of <paramref name="expression"/> as the value a `::<T>` converts: in parentheses unless it is a name, a
+    /// call, a field or an index read, or in parentheses already.
+    /// </summary>
+    private static string Converted(Expression expression)
+    {
+        var text = expression.File.Slice(expression.Span);
+        return Places.Postfix(expression) || ExpectedLiterals.Unwrap(expression) != expression ? text : $"({text})";
     }
 
     /// <summary>Whether a value of <paramref name="actual"/> meets <paramref name="expected"/>: it is it, or widens into it.</summary>
@@ -615,15 +627,11 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             return;
         }
 
-        throw Refused(expression, actual, target, $"which does not convert into {target}",
-            "A conversion stays within one class: integers, truth, text, lists, or one record.");
-    }
-
-    /// <summary>The refusal of a value of <paramref name="actual"/> where <paramref name="target"/> is written.</summary>
-    private static DiagnosticException Refused(Expression expression, CkType actual, CkType target, string refusal, string help) =>
-        actual is ListType && target is ListType
+        throw actual is ListType && target is ListType
             ? new DiagnosticException(expression.File, expression.Span, $"this {actual} does not convert into {target} yet", OpenBoundedConversion)
-            : new DiagnosticException(expression.File, expression.Span, $"this is {actual}, {refusal}", help, code: ErrorCodes.Mismatch);
+            : new DiagnosticException(expression.File, expression.Span, $"this is {actual}, which does not convert into {target}",
+                "A conversion stays within one class: integers, truth, text, lists, or one record.", code: ErrorCodes.Mismatch);
+    }
 
     /// <summary>When the compiler knows the value, the target type must hold it.</summary>
     private void RequireHeld(Expression expression, IntegerType target)
@@ -918,7 +926,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
             var actual = argument.Accept(this);
             Substitution.Pin(declared, actual, pinned);
-            RequireExpected(argument, actual, Substitution.Of(declared, function, pinned), pins: declared == reached);
+            RequireExpected(argument, actual, Narrowed(Substitution.Of(declared, function, pinned)), pins: declared == reached);
             RequireAdmitted(argument, reached, pinned[reached.Index]!);
         }
 

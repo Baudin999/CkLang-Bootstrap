@@ -22,6 +22,12 @@ public static class Places
     }
 
     /// <summary>
+    /// Whether <paramref name="value"/> is a name, a field or an index read, or a call: each binds tighter than an
+    /// operator, so a `::<T>` after it needs no parentheses.
+    /// </summary>
+    public static bool Postfix(Expression value) => value is NameExpression or FieldExpression or IndexExpression or CallExpression;
+
+    /// <summary>
     /// The names <paramref name="place"/> reads to find its slot: its root and each index that is a name, which lowering
     /// reads in place rather than copies. Any other expression reads no name that stays bound to it.
     /// </summary>
