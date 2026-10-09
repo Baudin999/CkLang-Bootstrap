@@ -9,8 +9,7 @@ item folds to one line with its outcome.
 
 1. ~~Mutation spelling~~ resolved: `mut x with 3`, old spelling forgotten everywhere, `mut { … }` blocks, `mut for`; mutation is explicit, not feared
    (mutation-spelling).
-2. **CLI verbs.** cli-frozen ("no new verbs unless the user says so") and cli-three-verbs stand beside ckc-memory
-   (asked for) and ckc-flow-verb (asked for?).
+2. ~~CLI verbs~~ resolved: everyday tools and language tools, a verb comes or goes only on the owner's word (cli-frozen).
 3. **Recursion.** recursion-refused is in place (E0901 on every cycle); recursion-allowed plans rec<N> and tail rings.
    Nothing says when one ends and the other starts.
 4. **Async.** single-flow-of-data says no sharing and no async until actors land; the full actor and await design

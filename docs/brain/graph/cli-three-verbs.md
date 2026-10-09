@@ -1,6 +1,6 @@
 # cli-three-verbs
 
-The CLI has three verbs: ckc compiles a project, ckc check checks the application plus architecture, ckc run runs it
+Tooling has two parts: build, run, test, check for the everyday work cycle; flow, memory, heatmap, graph to make the language and runtime better
 
 - Kind: decision
 - Phase: idea

@@ -1,6 +1,6 @@
 # ckc-flow-verb
 
-ckc flow prints each call site's decision, and cktests pin it
+ckc flow prints each call site's decision, inline or wrap, and why; a tool to make the language better
 
 - Kind: decision
 - Phase: idea
@@ -9,4 +9,5 @@ ckc flow prints each call site's decision, and cktests pin it
 
 ## Edges
 - built -> commit:90ebdb8f
+- part-of -> cli-three-verbs
 - implements -> compiler-is-our-guide
