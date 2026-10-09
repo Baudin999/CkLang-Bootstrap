@@ -1,0 +1,44 @@
+# page: /project.ck
+mod Project
+
+const name: String = "operator_unsigned_comparisons_near_max_run";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Each unsigned comparison at u32, the widest unsigned type that lowers, on two values near its max that the checker
+// does not fold. Each answers true and false, written into a Bool and as the test of an `if`, whose jump to its else
+// block takes the negated condition. Each answer adds its own bit: the four Bools must make 5, and then the eight
+// branches answer 255.
+fn bit(holds: Bool, value: Int) -> Int {
+   if holds { value } else { 0 }
+}
+
+fn main() -> Int {
+   let mut a: u32 = (4294967290)::<u32>;
+   while<8> a < (4294967294)::<u32> {
+      a with mut a + (1)::<u32>;
+   }
+   let c: u32 = a + (1)::<u32>;
+   let lt: Bool = a < c;
+   let le: Bool = c <= a;
+   let gt: Bool = c > a;
+   let ge: Bool = a >= c;
+   let values: Int = ((bit(lt, 1) + bit(le, 2)) + bit(gt, 4)) + bit(ge, 8);
+   let lt_true: Int = if a < c { 16 } else { 0 };
+   let lt_false: Int = if c < a { 0 } else { 32 };
+   let le_true: Int = if a <= c { 64 } else { 0 };
+   let le_false: Int = if c <= a { 0 } else { 128 };
+   let gt_true: Int = if c > a { 1 } else { 0 };
+   let gt_false: Int = if a > c { 0 } else { 2 };
+   let ge_true: Int = if c >= a { 4 } else { 0 };
+   let ge_false: Int = if a >= c { 0 } else { 8 };
+   let branches: Int = ((((((lt_true + lt_false) + le_true) + le_false) + gt_true) + gt_false) + ge_true) + ge_false;
+   if values == 5 { branches } else { values }
+}
+
+# expected:
+// values 1 + 4, then branches 16 + 32 + 64 + 128 + 1 + 2 + 4 + 8
+check clean
+runs: 255

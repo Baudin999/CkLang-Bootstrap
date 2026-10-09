@@ -6,8 +6,8 @@ namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
 /// How a comparison leaf compares two words, and the condition code it leaves in the flags, which the caller reads with
-/// its own `set` or jump. A word holds every value of the type the leaf works at, sign- or zero-extended, so the signed
-/// conditions answer the unsigned comparisons too.
+/// its own `set` or jump. A signed leaf reads the signed conditions and an unsigned leaf the unsigned ones, so a
+/// comparison holds at every width up to the whole word.
 /// </summary>
 public static class Comparisons
 {
@@ -17,6 +17,10 @@ public static class Comparisons
     private const string LessOrEqual = "le";
     private const string Greater = "g";
     private const string GreaterOrEqual = "ge";
+    private const string Below = "b";
+    private const string BelowOrEqual = "be";
+    private const string Above = "a";
+    private const string AboveOrEqual = "ae";
 
     private static readonly IReadOnlyDictionary<FloorLeaf, string> Conditions =
         new Dictionary<FloorLeaf, string>
@@ -27,10 +31,10 @@ public static class Comparisons
             [FloorLeaves.SignedLessOrEqual] = LessOrEqual,
             [FloorLeaves.SignedGreater] = Greater,
             [FloorLeaves.SignedGreaterOrEqual] = GreaterOrEqual,
-            [FloorLeaves.UnsignedLess] = Less,
-            [FloorLeaves.UnsignedLessOrEqual] = LessOrEqual,
-            [FloorLeaves.UnsignedGreater] = Greater,
-            [FloorLeaves.UnsignedGreaterOrEqual] = GreaterOrEqual,
+            [FloorLeaves.UnsignedLess] = Below,
+            [FloorLeaves.UnsignedLessOrEqual] = BelowOrEqual,
+            [FloorLeaves.UnsignedGreater] = Above,
+            [FloorLeaves.UnsignedGreaterOrEqual] = AboveOrEqual,
         };
 
     /// <summary>The condition code that holds exactly when the other does not.</summary>
@@ -39,6 +43,8 @@ public static class Comparisons
         [Equal] = NotEqual, [NotEqual] = Equal,
         [Less] = GreaterOrEqual, [GreaterOrEqual] = Less,
         [LessOrEqual] = Greater, [Greater] = LessOrEqual,
+        [Below] = AboveOrEqual, [AboveOrEqual] = Below,
+        [BelowOrEqual] = Above, [Above] = BelowOrEqual,
     };
 
     /// <summary>The condition code <paramref name="leaf"/> holds on once its words are compared.</summary>
