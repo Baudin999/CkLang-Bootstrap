@@ -93,14 +93,24 @@ public sealed record CheckedProgram(
     /// <see cref="Known"/> knows. In a specialisation <paramref name="typeOf"/> answers each expression's concrete type.
     /// The other branch is dead, as a dead arm is. An `if` and a comprehension's filter both choose by it.
     /// </summary>
-    public bool Picks(Choice choice, out Block? taken, Func<Expression, CkType>? typeOf = null)
+    public bool Picks(Choice choice, out Block? taken, Func<Expression, CkType>? typeOf = null) =>
+        Picks(choice, out taken, out _, typeOf);
+
+    /// <summary>
+    /// <see cref="Picks(Choice, out Block?, Func{Expression, CkType}?)"/>, with the `is` test that decided it in
+    /// <paramref name="decided"/>, null when a known number did. A decided test's subject still does its work, as a
+    /// known match's subject does: flow counts its reads, and lowering lowers it.
+    /// </summary>
+    public bool Picks(Choice choice, out Block? taken, out IsExpression? decided, Func<Expression, CkType>? typeOf = null)
     {
-        if (Test(choice) is { } test && Decides(test, typeOf?.Invoke(test.Subject)) is { } holds)
+        decided = Test(choice);
+        if (decided is not null && Decides(decided, typeOf?.Invoke(decided.Subject)) is { } holds)
         {
             taken = holds ? choice.Then : choice.Otherwise;
             return true;
         }
 
+        decided = null;
         return Known.Picks(choice, out taken);
     }
 
@@ -131,9 +141,10 @@ public sealed record CheckedProgram(
 
     /// <summary>
     /// The type test the condition of <paramref name="choice"/> is inside its parentheses, as `s is P` in
-    /// `if (s is P) { … }`, which narrows each branch; else null.
+    /// `if (s is P) { … }`, which decides the choice when the compiler knows whether it holds; else null.
+    /// <see cref="Facts"/> narrows the branches.
     /// </summary>
-    public static IsExpression? Test(Choice choice) => ExpectedLiterals.Unwrap(choice.Condition) as IsExpression;
+    private static IsExpression? Test(Choice choice) => ExpectedLiterals.Unwrap(choice.Condition) as IsExpression;
 
     /// <summary>
     /// The type tests <paramref name="condition"/> proves where it <paramref name="holds"/>, or where it fails, each

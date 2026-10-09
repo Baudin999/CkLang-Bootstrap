@@ -353,7 +353,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
             throw application.Infix
                 ? new DiagnosticException(test.File, test.Span,
                     $"`{test.File.Slice(test.Span)}` is a type test, and joining it with `{application.Operator.Text}` is a later vertical",
-                    "Test alone, as in `if s is P { … }`, and nest an `if` for the rest.")
+                    "Test alone, as in `if s is P { … }`, or join the test with `&&` or `||`, as in `s is P && n > 0`.")
                 : new DiagnosticException(test.File, test.Span,
                     $"`{test.File.Slice(test.Span)}` is a type test, which `{application.Operator.Text}` does not negate",
                     "Negate a type test with the type operator `not`, as in `s is not P`.");
@@ -367,7 +367,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// <summary>
     /// `a &amp;&amp; b` or `a || b` as the `if` Operators.ck writes for it: every operand is exactly a Bool, and the
     /// operand a branch reads is checked in that branch, so a branch a known condition rules out makes no call site,
-    /// and so `s.r` in `s is Circle &amp;&amp; s.r &gt; 2` reads a Circle.
+    /// and so `s.r` in `s is Circle &amp;&amp; s.r &gt; 2` reads the field `r` of a Circle.
     /// </summary>
     private CkType WrittenOut(OperatorExpression application, Choice choice)
     {
