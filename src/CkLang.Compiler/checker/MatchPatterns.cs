@@ -107,7 +107,8 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
 
     /// <summary>
     /// The case the `is` test <paramref name="pattern"/> names, which the subject's type has: a variant of its data type,
-    /// noted in the variants table, or a member or the traits of its guard, noted in the narrower table.
+    /// noted in the variants table, or a member or the traits of its guard, noted in the narrower table. A case a test
+    /// around rules out decides the test before it runs, with or without `not`, so it is refused.
     /// </summary>
     public void Test(MatchPattern pattern)
     {
@@ -117,11 +118,12 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
         }
         else if (Single(pattern) && _guard is not null)
         {
-            Member(pattern, _guard);
+            Open(pattern, Member(pattern, _guard));
         }
         else
         {
-            variants.Note(pattern, Variant(pattern));
+            var variant = variants.Note(pattern, Variant(pattern));
+            Open(pattern, variant.Declaration.Name.Text);
         }
     }
 
@@ -296,17 +298,22 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
     private void Cover(MatchPattern pattern, object name)
     {
         Reach(pattern);
-        if (ruledOut.Contains(name))
-        {
-            throw new DiagnosticException(pattern.File, pattern.Span,
-                $"this arm is never reached: a test around this match rules out `{name}`", RemoveHelp, code: ErrorCodes.UnreachableArm);
-        }
-
+        Open(pattern, name);
         if ((_tested ? _covered.Contains(name) : !_covered.Add(name)) && _covered.TryGetValue(name, out var earlier))
         {
             throw new DiagnosticException(pattern.File, pattern.Span,
                 $"this arm is never reached: an arm before it already matches `{earlier}`",
                 RemoveHelp, code: ErrorCodes.UnreachableArm);
+        }
+    }
+
+    /// <summary>Refuses the case <paramref name="name"/> <paramref name="pattern"/> names where a test around rules it out.</summary>
+    private void Open(MatchPattern pattern, object name)
+    {
+        if (ruledOut.Contains(name))
+        {
+            throw new DiagnosticException(pattern.File, pattern.Span,
+                $"{Never}: a test around {(match is null ? "it" : "this match")} rules out `{name}`", NeverHelp, code: ErrorCodes.UnreachableArm);
         }
     }
 

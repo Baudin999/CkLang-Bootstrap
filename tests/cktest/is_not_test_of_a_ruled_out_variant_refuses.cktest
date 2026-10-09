@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "is_not_test_of_a_ruled_out_variant_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Square { side: Int } | Dot }
+
+// Inside `s is Circle`, s is no Dot, so `s is not Dot` is decided before it runs: it always holds.
+fn radius(s: Shape) -> Int = if s is Circle { if s is not Dot { s.r } else { 0 } } else { 0 }
+
+fn main() -> Int = radius(Shape::Dot)
+
+# expected:
+check this test is decided before it runs: a test around it rules out `Dot`
+
+# trap
+E0721: 6, 59

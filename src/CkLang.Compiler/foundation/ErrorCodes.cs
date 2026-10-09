@@ -98,4 +98,7 @@ public static class ErrorCodes
 
     /// <summary>tests/cktest/data_field_of_a_let_mut_refuses.cktest: a field read of a data value no test narrows, a `let mut` or no name.</summary>
     public const string NotNarrowable = "E0775";
+
+    /// <summary>tests/cktest/data_field_after_every_variant_refuses.cktest: a field read of a data value whose every variant the tests around rule out.</summary>
+    public const string NoVariantLeft = "E0776";
 }

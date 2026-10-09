@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_field_after_every_variant_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Square { side: Int } | Dot }
+
+// The tests before the last else rule out Circle, Square and Dot, so no variant is left there to read `r` through.
+fn radius(s: Shape) -> Int = if s is Circle { 1 } else if s is Square { 2 } else if s is Dot { 3 } else { s.r }
+
+fn main() -> Int = radius(Shape::Dot)
+
+# expected:
+check no variant of Shape is left here, since the tests around rule out every one, so `s.r` is never read
+
+# trap
+E0776: 6, 107

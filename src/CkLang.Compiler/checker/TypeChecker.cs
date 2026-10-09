@@ -434,7 +434,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
                 code: ErrorCodes.Mismatch);
         }
 
-        new MatchPatterns(null, subject, data, _program.Variants, _program.Narrower, Written, ImmutableHashSet<object>.Empty, _program.Roster.Traits)
+        new MatchPatterns(null, subject, data, _program.Variants, _program.Narrower, Written, RuledOut(Narrows(test.Subject, subject)), _program.Roster.Traits)
             .Test(test.Pattern);
         return _program.Types.Note(test, _program.Bool);
     }
@@ -576,8 +576,15 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
                 code: ErrorCodes.NotNarrowable);
         }
 
-        var ruledOut = _scopes.RuledOut(narrowing.Subject);
+        var ruledOut = RuledOut(narrowing);
         var left = narrowing.Cases.Where(variant => !ruledOut.Contains(variant)).Cast<string>().ToList();
+        if (left is [])
+        {
+            throw new DiagnosticException(field.File, field.Span,
+                $"no variant of {type} is left here, since the tests around rule out every one, so `{target}.{name}` is never read",
+                "Remove the read, or the test that rules out the variant it reads.", code: ErrorCodes.NoVariantLeft);
+        }
+
         if (left is not [var only])
         {
             var holder = left.FirstOrDefault(variant => data.Variant(variant)!.Field(name) is not null) ?? left[0];
@@ -1220,7 +1227,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var subject = match.Subject.Accept(this);
         var narrowed = Narrows(match.Subject, subject);
         var patterns = new MatchPatterns(match, subject, _program.Records.DataOf(subject), _program.Variants, _program.Narrower, Written,
-            narrowed is { } narrows ? _scopes.RuledOut(narrows.Subject) : ImmutableHashSet<object>.Empty, _program.Roster.Traits);
+            RuledOut(narrowed), _program.Roster.Traits);
         var binds = match.Arms.Select(arm => Pattern(arm, subject, patterns)).ToList();
         patterns.Complete();
         var picked = _program.Picks(match, out var taken);
@@ -1400,6 +1407,10 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var narrowed = (object?)guard ?? (data is null ? null : Binding.Of(ExpectedLiterals.Unwrap(subject), _program.Names.Of).Fixed);
         return narrowed is null ? null : (narrowed, MatchPatterns.Cases(data, guard) ?? []);
     }
+
+    /// <summary>The cases the tests around rule out of what <paramref name="narrowed"/> narrows, none where it is null.</summary>
+    private IReadOnlySet<object> RuledOut((object Subject, IEnumerable<object> Cases)? narrowed) =>
+        narrowed is { } narrowing ? _scopes.RuledOut(narrowing.Subject) : ImmutableHashSet<object>.Empty;
 
     /// <summary>The branch of <paramref name="choice"/> that never runs, or null; a call in it is no call site.</summary>
     private Block? Dead(Choice choice) =>
