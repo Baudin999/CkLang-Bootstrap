@@ -32,11 +32,9 @@ item folds to one line with its outcome.
 
 ## C. Whys the judge refused (now phase idea)
 
-15. ckc-run-report, cli-frozen, convert-between-domains, died-envelope, delete-unneeded, conclusive-tests,
-    effect-before-arrow, for-index-is-int, mailbox-memcopy, one-completeness-for-variants-and-members,
-    receiver-exact-by-design, unused-mut-refused ("because the compiler checks which variables are marked mut but
-    never changed"), variant-binding-pattern ("because we have no shadowing"). The owner's why, or a judge too
-    strict on rulings?
+15. Whys written in: effect-before-arrow, variant-binding-pattern, unused-mut-refused, mailbox-memcopy, died-envelope,
+    receiver-exact-by-design, one-completeness-for-variants-and-members, convert-between-domains, cli-frozen;
+    for-index-is-int forgotten. Open: conclusive-tests, ckc-run-report, delete-unneeded.
 
 ## D. Open questions, taken out of the graph
 

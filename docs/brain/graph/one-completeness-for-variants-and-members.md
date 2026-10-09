@@ -1,9 +1,9 @@
 # one-completeness-for-variants-and-members
 
-MatchPatterns covers guard members with the same cases as variants, so completeness and unreachability are written once
+Guard members and variants share one completeness and unreachability check, because two copies would drift
 
 - Kind: decision
-- Phase: idea
+- Phase: concept
 - Named-by: agent
 - Born: 2026-10-08
 
