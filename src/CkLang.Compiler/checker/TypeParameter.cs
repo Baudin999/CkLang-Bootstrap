@@ -66,14 +66,17 @@ public sealed record TypeParameter(Item Owner, int Index, int Arity, string Name
         string? trait, string method) =>
         [.. given.Where(declared => trait is null || declared.Name.Text == trait)
             .SelectMany(declared => declared.Methods.Where(candidate => candidate.Name.Text == method)
-                .Select(candidate => TakesFirst(declared, candidate) ? (declared, candidate) : throw new DiagnosticException(receiver.File, receiver.Span,
+                .Select(candidate => Bare(declared, candidate, 0) ? (declared, candidate) : throw new DiagnosticException(receiver.File, receiver.Span,
                     $"`{receiver.File.Slice(receiver.Span)}` is a `{parameter}`, which is {parameter.Guard.Written}, and `{declared.Name.Text}::{method}` takes no `{declared.Generics!.Parameters[0].Name.Text}` first, so `{receiver.File.Slice(receiver.Span)}` cannot reach its impl",
                     $"Declare `{method}` with the trait's type parameter first, as in `fn {method}(value: {declared.Generics!.Parameters[0].Name.Text}, …)`.")))];
 
-    /// <summary>Whether the first parameter of <paramref name="method"/> is the one type parameter of <paramref name="trait"/>.</summary>
-    private static bool TakesFirst(TraitDecl trait, FnDecl method) =>
-        method.Signature.Parameters.Parameters.FirstOrDefault()?.Type is { Arguments: null, Function: null } first
-        && first.Name.Text == trait.Generics!.Parameters[0].Name.Text;
+    /// <summary>
+    /// Whether the parameter of <paramref name="method"/> at <paramref name="index"/> is declared the one type parameter
+    /// of <paramref name="trait"/>, bare.
+    /// </summary>
+    public static bool Bare(TraitDecl trait, FnDecl method, int index) =>
+        method.Signature.Parameters.Parameters.ElementAtOrDefault(index)?.Type is { Arguments: null, Function: null } type
+        && type.Name.Text == trait.Generics!.Parameters[0].Name.Text;
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitParameter(this);
 

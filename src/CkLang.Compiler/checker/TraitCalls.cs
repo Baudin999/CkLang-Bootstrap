@@ -98,7 +98,7 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     {
         if (Given(trait, name, receiver, receives) is var (given, declared))
         {
-            return new ResolvedCall(declared, null, arguments, 1) { Given = given, Declared = (given, declared) };
+            return new ResolvedCall(declared, null, arguments, 1) { Given = given };
         }
 
         var (impl, method) = found ?? roster.Method(trait, name.Text, [receives], receiver.File, name)

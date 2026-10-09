@@ -24,7 +24,5 @@ public sealed record ResolvedCall(FnDecl Function, Provided? Through, IReadOnlyL
     /// pinned: its value is exactly that type, never widened into it.
     /// </summary>
     public bool Pins(int index) =>
-        Declared is var (trait, method)
-        && method.Signature.Parameters.Parameters[index].Type is { Arguments: null, Function: null } type
-        && type.Name.Text == trait.Generics!.Parameters[0].Name.Text;
+        (Given is { } given ? (given, Function) : Declared) is var (trait, method) && TypeParameter.Bare(trait, method, index);
 }
