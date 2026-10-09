@@ -10,3 +10,4 @@ A slot in a register keeps its image offset, still shown by ckc memory, because 
 ## Edges
 - built -> commit:82e66576
 - refines -> application-image
+- part-of -> memory-shows-every-slot

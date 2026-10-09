@@ -47,7 +47,8 @@ Compiler and language:
 17. ~~slot append~~ resolved: legal, nested-append-spelling; a refusal in code is a bug.
 18. ~~dead-branch calls~~ resolved: no effects, no cycles, still type-checked (dead-branch-no-calls).
 19. ~~record-shadows-stdlib~~ resolved: refused, no shadowing, period (no-shadowing).
-20. temporaries-in-region: do temporaries get region slots after the named locals, reported as one span?
+20. ~~temporaries-in-region~~ resolved: temporaries take real homes, so ckc memory shows a line per slot
+    (memory-shows-every-slot); the one-span report is a slice for later.
 21. unused-argument-still-runs: does an argument whose parameter is never read still take a slot, so it can raise,
     unless it is an integer literal?
 22. literal-as-const-open: should an immediate operand remove one word from call_inlines_a_leaf?
