@@ -30,8 +30,13 @@ public sealed class IrBuilder(IntegerType word, string symbol)
         return new IrSlot(_slots.Count - 1, symbol);
     }
 
-    /// <summary>The stdlib's `Int`, the type a word slot stores, and so the values a word holds.</summary>
-    public IntegerType WordType { get; } = word;
+    /// <summary>
+    /// The stdlib's `Int`, the type a word slot stores, and so the values a word holds: those of
+    /// <see cref="IntegerType.LoweringWord"/>, the word the checker fits every lowered value to.
+    /// </summary>
+    public IntegerType WordType { get; } = word.HoldsAll(IntegerType.LoweringWord) && IntegerType.LoweringWord.HoldsAll(word)
+        ? word
+        : throw new InvalidOperationException($"compiler bug: lowering's word `{word}` is not the signed 64-bit word the checker fits values to");
 
     /// <summary>A word: a temporary Int that holds any scalar, extended to 64 bits.</summary>
     public IrSlot NewWord() => NewSlot(WordType, null);
