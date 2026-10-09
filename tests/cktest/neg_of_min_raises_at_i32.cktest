@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "neg_of_min_raises_at_i32";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn hide(v: Int) -> Int {
+   let mut n: Int = 0;
+   while<1> n < 1 {
+      n with mut n + 1;
+   }
+   v * n
+}
+
+fn main() -> Int {
+   let a: i32 = (hide(-2147483648))::<i32>;
+   (-a)::<Int>
+}
+
+# expected:
+// The negation of i32's MIN, -2147483648, is past i32, so it raises when the value is hidden from the compiler.
+check clean
+runs: 101

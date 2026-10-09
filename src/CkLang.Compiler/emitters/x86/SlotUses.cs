@@ -66,8 +66,10 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
     public void VisitLeaf(IrLeaf leaf)
     {
         Word(leaf.Target);
-        Operand(leaf.Left);
-        Operand(leaf.Right);
+        foreach (var argument in leaf.Arguments)
+        {
+            Operand(argument);
+        }
     }
 
     public void VisitNarrow(IrNarrow narrow) => Operand(narrow.Value);

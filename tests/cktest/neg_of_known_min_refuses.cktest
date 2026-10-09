@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "neg_of_known_min_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let m: i8 = -128;
+   (-m)::<Int>
+}
+
+# trap
+E0764: 5, 5
+
+# expected:
+// `m` is known, so its negation, 128, is known not to fit `i8`: refused, never left to raise.
+check the value 128 does not fit `i8`

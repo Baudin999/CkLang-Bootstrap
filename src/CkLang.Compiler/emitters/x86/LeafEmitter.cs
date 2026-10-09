@@ -24,6 +24,7 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
             [FloorLeaves.Add] = (emitter, leaf) => emitter.Apply(leaf, X86Names.Add, overflows: true),
             [FloorLeaves.Subtract] = (emitter, leaf) => emitter.Apply(leaf, Sub, overflows: true),
             [FloorLeaves.Multiply] = (emitter, leaf) => emitter.Apply(leaf, Imul, overflows: true),
+            [FloorLeaves.Negate] = (emitter, leaf) => emitter.Negate(leaf),
             [FloorLeaves.SignedDivide] = (emitter, leaf) => emitter.SignedDivide(leaf, remainder: false),
             [FloorLeaves.UnsignedDivide] = (emitter, leaf) => emitter.UnsignedDivide(leaf, remainder: false),
             [FloorLeaves.SignedRemainder] = (emitter, leaf) => emitter.SignedDivide(leaf, remainder: true),
@@ -31,6 +32,7 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
             [FloorLeaves.And] = (emitter, leaf) => emitter.Apply(leaf, And, overflows: false),
             [FloorLeaves.Or] = (emitter, leaf) => emitter.Apply(leaf, Or, overflows: false),
             [FloorLeaves.Xor] = (emitter, leaf) => emitter.Apply(leaf, Xor, overflows: false),
+            [FloorLeaves.BitNot] = (emitter, leaf) => emitter.Flip(leaf),
             [FloorLeaves.ShiftLeft] = (emitter, leaf) => emitter.Shift(leaf, Shl),
             [FloorLeaves.SignedShiftRight] = (emitter, leaf) => emitter.Shift(leaf, Sar),
             [FloorLeaves.UnsignedShiftRight] = (emitter, leaf) => emitter.Shift(leaf, Shr),
@@ -54,6 +56,38 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
         if (overflows && !leaf.Fits)
         {
             target.Writer.Op(Jo, Raise(IrRaiseKind.IntegerOverflow));
+        }
+
+        return into;
+    }
+
+    /// <summary>The word, loaded into the register the target computes in, then <paramref name="mnemonic"/> on it alone.</summary>
+    private string Unary(IrLeaf leaf, string mnemonic)
+    {
+        var into = target.Into(leaf.Target);
+        target.Load(leaf.Left, into);
+        target.Writer.Op(mnemonic, into);
+        return into;
+    }
+
+    /// <summary>Only the word's MIN has no negation in the word; a narrower type's MIN is narrowed back by the lowering.</summary>
+    private string Negate(IrLeaf leaf)
+    {
+        var into = Unary(leaf, Neg);
+        target.Writer.Op(Jo, Raise(IrRaiseKind.IntegerOverflow));
+        return into;
+    }
+
+    /// <summary>
+    /// `not` flips all 64 bits. A narrower signed value stays sign-extended; a narrower unsigned one keeps its own bits
+    /// and is zero-extended back.
+    /// </summary>
+    private string Flip(IrLeaf leaf)
+    {
+        var into = Unary(leaf, Not);
+        if (!leaf.At.Signed)
+        {
+            Extend(leaf.At, into);
         }
 
         return into;
@@ -137,13 +171,22 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
         var into = target.Into(leaf.Target);
         target.Load(leaf.Left, into);
         target.Writer.Op(mnemonic, Cl, into);
-        if (mnemonic == Shl && leaf.At.Bits < WordBits)
+        if (mnemonic == Shl)
         {
-            var spare = AsmWriter.Immediate(WordBits - leaf.At.Bits);
-            target.Writer.Op(Shl, spare, into);
-            target.Writer.Op(leaf.At.Signed ? Sar : Shr, spare, into);
+            Extend(leaf.At, into);
         }
 
         return into;
+    }
+
+    /// <summary>The low bits of <paramref name="into"/> that <paramref name="at"/> keeps, extended back to the word by its sign.</summary>
+    private void Extend(IntegerType at, string into)
+    {
+        if (at.Bits < WordBits)
+        {
+            var spare = AsmWriter.Immediate(WordBits - at.Bits);
+            target.Writer.Op(Shl, spare, into);
+            target.Writer.Op(at.Signed ? Sar : Shr, spare, into);
+        }
     }
 }

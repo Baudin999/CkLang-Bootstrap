@@ -7,11 +7,12 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// `-` is declared prefix in Operators.ck through `Neg`, so `-a` parses; the stdlib delivers no impl of `Neg` yet.
+// `-` is declared prefix in Operators.ck through `Neg`, and the stdlib implements `Neg` for the signed types alone:
+// a negated unsigned value has no type to answer in.
 fn main() -> Int {
-   let a: Int = 3;
-   -a
+   let a: u8 = 3;
+   (-a)::<Int>
 }
 
 # expected:
-check Main.ck:6:4: error: `-` goes through `Neg`, and no impl of `Neg` takes Int
+check Main.ck:7:5: error: `-` goes through `Neg`, and no impl of `Neg` takes u8

@@ -1,0 +1,45 @@
+# page: /project.ck
+mod Project
+
+const name: String = "negative_literal_takes_its_place_type";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: i8, marks: List<i16, 2> }
+
+fn hide(v: Int) -> Int {
+   let mut n: Int = 0;
+   while<1> n < 1 {
+      n with mut n + 1;
+   }
+   v * n
+}
+
+// `-128` is the literal minus 128, one value whose fit is checked once against its place, so i8's MIN is writable: a
+// result, a `let`, an argument, a field, a list element, an operand and Int's MIN.
+fn low() -> i8 = -128
+
+fn wide(v: i16) -> Int = v
+
+fn main() -> Int {
+   let a: i8 = -128;
+   let p: Point = Point { x: -1, marks: [-300, -2] };
+   let m: Int = -9223372036854775808;
+   let h: i8 = (hide(5))::<i8>;
+   let mut n: Int = 0;
+   if a == low() { n with mut n + 1; }
+   if wide(-300) == -300 { n with mut n + 2; }
+   if p.x == -1 { n with mut n + 4; }
+   if p.marks[0] == -300 { n with mut n + 8; }
+   if m + 9223372036854775807 == -1 { n with mut n + 16; }
+   if h + -1 == 4 { n with mut n + 32; }
+   if h - -1 == 6 { n with mut n + 64; }
+   if -h == -5 { n with mut n + 128; }
+   n
+}
+
+# expected:
+check clean
+runs: 255

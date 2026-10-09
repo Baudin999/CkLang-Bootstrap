@@ -301,14 +301,14 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// </summary>
     private CkType Number(IntegerExpression literal, IntegerType type)
     {
-        if (!IntegerLiterals.TryRead(literal.Literal, out var value))
+        if (!IntegerLiterals.TryRead(literal.Literal, out var digits))
         {
             throw new DiagnosticException(literal.File, literal.Span,
-                $"`{literal.Literal.Text}` does not fit `{type}`, which holds {type.Min} to {type.Max}",
+                $"`{literal.File.Slice(literal.Span)}` does not fit `{type}`, which holds {type.Min} to {type.Max}",
                 "Write a value the target type holds.", code: ErrorCodes.KnownValueDoesNotFit);
         }
 
-        _program.Known.Literals.Note(literal, KnownValues.Fit(value, type, literal));
+        _program.Known.Literals.Note(literal, KnownValues.Fit(literal.Sign is null ? digits : -digits, type, literal));
         return _program.Types.Note(literal, type);
     }
 

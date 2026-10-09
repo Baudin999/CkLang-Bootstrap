@@ -28,10 +28,13 @@ type    usize      = u64
 // answer past the type raises `IntegerBound::Overflow` (V5, Bounds.ck): the
 // lowering tests the operands before the one instruction. `imul_mod` is the
 // product modulo 2^size, a different operation with its own name, never
-// refused: the one instruction alone (FNV-1a multiplies in that ring). ──
+// refused: the one instruction alone (FNV-1a multiplies in that ring). `ineg`
+// is signed alone: the negation of MIN raises `Overflow`, and an unsigned type
+// holds no negation. ──
 fn iadd<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 -> T
 fn isub<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 -> T
 fn imul<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 -> T
+fn ineg<T>(a: T) where T is i8 or i16 or i32 or i64 -> T
 
 // ── Integer divide & remainder — signed/unsigned split. A zero divisor raises
 // `IntegerBound::DivideByZero` (V5, Bounds.ck); the signed `MIN / -1` raises
@@ -61,6 +64,7 @@ fn uge<T>(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 or Char or Bool
 fn band<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
 fn bor<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
 fn bxor<T>(a: T, b: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
+fn bnot<T>(a: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
 fn ishl<T>(a: T, n: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
 fn sshr<T>(a: T, n: T) where T is i8 or i16 or i32 or i64 -> T
 fn ushr<T>(a: T, n: T) where T is u8 or byte or u16 or u32 or u64 or bit -> T

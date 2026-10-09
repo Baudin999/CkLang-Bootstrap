@@ -84,13 +84,20 @@ impl Rem<u32, u32, u32> { fn rem(a: u32, b: u32) -> u32 = Floor::urem<u32>(a, b)
 impl Rem<u64, u64, u64> { fn rem(a: u64, b: u64) -> u64 = Floor::urem<u64>(a, b) }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Unary negate — `-a`. Integer `ineg` is sign-blind (unsigned wraps, two's
-//  complement — total, no guard); floats use `fneg`. Unary ops are `<T>`.
+//  Unary negate — `-a`, over the signed integer types alone. The negation of
+//  MIN is past the type, so it raises `Overflow`, and is refused when the value
+//  is known. An unsigned type has no `Neg`: it holds no negation. Floats use
+//  `fneg`. Unary ops are `<T>`.
 // ═══════════════════════════════════════════════════════════════════════════
 
 trait Neg<T> {
    fn neg(a: T) -> T
 }
+
+impl Neg<i8>  { fn neg(a: i8)  -> i8  = Floor::ineg<i8>(a) }
+impl Neg<i16> { fn neg(a: i16) -> i16 = Floor::ineg<i16>(a) }
+impl Neg<i32> { fn neg(a: i32) -> i32 = Floor::ineg<i32>(a) }
+impl Neg<i64> { fn neg(a: i64) -> i64 = Floor::ineg<i64>(a) }
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  Equality — `==` / `!=`. `Equals<T>` is HOMOGENEOUS (the strict-in boundary,
@@ -255,6 +262,17 @@ impl BitXor<bit, bit, bit> { fn bxor(a: bit, b: bit) -> bit = Floor::bxor<bit>(a
 trait BitNot<T> {
    fn bnot(a: T) -> T
 }
+
+impl BitNot<i8>  { fn bnot(a: i8)  -> i8  = Floor::bnot<i8>(a) }
+impl BitNot<i16> { fn bnot(a: i16) -> i16 = Floor::bnot<i16>(a) }
+impl BitNot<i32> { fn bnot(a: i32) -> i32 = Floor::bnot<i32>(a) }
+impl BitNot<i64> { fn bnot(a: i64) -> i64 = Floor::bnot<i64>(a) }
+impl BitNot<u8>  { fn bnot(a: u8)  -> u8  = Floor::bnot<u8>(a) }
+impl BitNot<byte> { fn bnot(a: byte) -> byte = Floor::bnot<byte>(a) }
+impl BitNot<u16> { fn bnot(a: u16) -> u16 = Floor::bnot<u16>(a) }
+impl BitNot<u32> { fn bnot(a: u32) -> u32 = Floor::bnot<u32>(a) }
+impl BitNot<u64> { fn bnot(a: u64) -> u64 = Floor::bnot<u64>(a) }
+impl BitNot<bit> { fn bnot(a: bit) -> bit = Floor::bnot<bit>(a) }
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  Shifts — `<<` `>>`. `Op<A, B, R>`: the value `A`, the count `B`, result `R`.

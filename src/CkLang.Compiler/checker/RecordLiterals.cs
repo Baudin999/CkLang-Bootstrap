@@ -13,7 +13,7 @@ namespace CkLang.Compiler.Checker;
 /// `Option&lt;Int&gt;::Some(5)`, or `Some(5)` where its data type is expected. `Option::Some(5)` takes T from the type
 /// of its argument, typed by itself, and `ManyOption::Some { a: x, b: y, c: 3 }` each type parameter from the field
 /// it types bare. A variant takes the type of its data type, and the checker notes which variant it
-/// builds. Each answers the record or variant built, whose fields <see cref="Writes"/> lists for the checker to fit.
+/// builds. Each answers the record or variant built, whose fields <see cref="Writes(Expression, CheckedRecord)"/> lists for the checker to fit.
 /// </summary>
 public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
 {

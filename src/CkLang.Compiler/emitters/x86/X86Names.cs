@@ -61,6 +61,7 @@ public static class X86Names
     public const string Div = "div";
     public const string Cqo = "cqo";
     public const string Neg = "neg";
+    public const string Not = "not";
     public const string Shl = "shl";
     public const string Sar = "sar";
     public const string Shr = "shr";

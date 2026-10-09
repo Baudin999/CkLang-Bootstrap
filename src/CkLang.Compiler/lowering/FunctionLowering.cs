@@ -351,7 +351,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
     private IrSlot Holds(IrCompare test)
     {
         var holds = _builder.NewWord();
-        _builder.Emit(new IrLeaf(test.Leaf, _builder.WordType, holds, test.Left, test.Right));
+        _builder.Emit(new IrLeaf(test.Leaf, _builder.WordType, holds, [test.Left, test.Right]));
         return holds;
     }
 
@@ -789,7 +789,7 @@ public sealed class FunctionLowering : IStatementVisitor, IExpressionVisitor<Low
 
         _builder.Start(start);
         enter(counter);
-        _builder.Emit(new IrLeaf(FloorLeaves.Add, _builder.WordType, counter.Slot, counter, new IrOperand.Constant(1))
+        _builder.Emit(new IrLeaf(FloorLeaves.Add, _builder.WordType, counter.Slot, [counter, new IrOperand.Constant(1)])
         {
             Fits = entered.Leaf == FloorLeaves.SignedLess && entered.Left == counter,
         });

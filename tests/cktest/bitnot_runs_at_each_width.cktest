@@ -1,0 +1,182 @@
+# page: /project.ck
+mod Project
+
+const name: String = "bitnot_runs_at_each_width";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// At each width, `~` of 0, MAX and MIN, each hidden from the compiler through `z`, which `hide` makes, and each known
+// through a `let`. Signed, `~0` is -1, `~MAX` is MIN and `~MIN` is MAX; unsigned, `~0` is MAX, and MIN is 0.
+fn hide(v: Int) -> Int {
+   let mut n: Int = 0;
+   while<1> n < 1 {
+      n with mut n + 1;
+   }
+   v * n
+}
+
+fn eights(z: Int) -> Int {
+   let a: i8 = (z)::<i8>;
+   let b: i8 = (z + 127)::<i8>;
+   let c: i8 = (z + -128)::<i8>;
+   let ka: i8 = 0;
+   let kb: i8 = 127;
+   let kc: i8 = -128;
+   let mut n: Int = 0;
+   if ~a == -1 { n with mut n + 1; }
+   if ~b == -128 { n with mut n + 1; }
+   if ~c == 127 { n with mut n + 1; }
+   if ~ka == -1 { n with mut n + 1; }
+   if ~kb == -128 { n with mut n + 1; }
+   if ~kc == 127 { n with mut n + 1; }
+   n
+}
+
+fn sixteens(z: Int) -> Int {
+   let a: i16 = (z)::<i16>;
+   let b: i16 = (z + 32767)::<i16>;
+   let c: i16 = (z + -32768)::<i16>;
+   let ka: i16 = 0;
+   let kb: i16 = 32767;
+   let kc: i16 = -32768;
+   let mut n: Int = 0;
+   if ~a == -1 { n with mut n + 1; }
+   if ~b == -32768 { n with mut n + 1; }
+   if ~c == 32767 { n with mut n + 1; }
+   if ~ka == -1 { n with mut n + 1; }
+   if ~kb == -32768 { n with mut n + 1; }
+   if ~kc == 32767 { n with mut n + 1; }
+   n
+}
+
+fn thirtytwos(z: Int) -> Int {
+   let a: i32 = (z)::<i32>;
+   let b: i32 = (z + 2147483647)::<i32>;
+   let c: i32 = (z + -2147483648)::<i32>;
+   let ka: i32 = 0;
+   let kb: i32 = 2147483647;
+   let kc: i32 = -2147483648;
+   let mut n: Int = 0;
+   if ~a == -1 { n with mut n + 1; }
+   if ~b == -2147483648 { n with mut n + 1; }
+   if ~c == 2147483647 { n with mut n + 1; }
+   if ~ka == -1 { n with mut n + 1; }
+   if ~kb == -2147483648 { n with mut n + 1; }
+   if ~kc == 2147483647 { n with mut n + 1; }
+   n
+}
+
+fn sixtyfours(z: Int) -> Int {
+   let a: i64 = (z)::<i64>;
+   let b: i64 = (z + 9223372036854775807)::<i64>;
+   let c: i64 = (z + -9223372036854775808)::<i64>;
+   let ka: i64 = 0;
+   let kb: i64 = 9223372036854775807;
+   let kc: i64 = -9223372036854775808;
+   let mut n: Int = 0;
+   if ~a == -1 { n with mut n + 1; }
+   if ~b == -9223372036854775808 { n with mut n + 1; }
+   if ~c == 9223372036854775807 { n with mut n + 1; }
+   if ~ka == -1 { n with mut n + 1; }
+   if ~kb == -9223372036854775808 { n with mut n + 1; }
+   if ~kc == 9223372036854775807 { n with mut n + 1; }
+   n
+}
+
+fn bytes(z: Int) -> Int {
+   let a: u8 = (z)::<u8>;
+   let b: u8 = (z + 255)::<u8>;
+   let c: u8 = (z + 0)::<u8>;
+   let ka: u8 = 0;
+   let kb: u8 = 255;
+   let kc: u8 = 0;
+   let mut n: Int = 0;
+   if ~a == 255 { n with mut n + 1; }
+   if ~b == 0 { n with mut n + 1; }
+   if ~c == 255 { n with mut n + 1; }
+   if ~ka == 255 { n with mut n + 1; }
+   if ~kb == 0 { n with mut n + 1; }
+   if ~kc == 255 { n with mut n + 1; }
+   n
+}
+
+fn raw(z: Int) -> Int {
+   let a: byte = (z)::<byte>;
+   let b: byte = (z + 255)::<byte>;
+   let c: byte = (z + 0)::<byte>;
+   let ka: byte = 0;
+   let kb: byte = 255;
+   let kc: byte = 0;
+   let mut n: Int = 0;
+   if ~a == 255 { n with mut n + 1; }
+   if ~b == 0 { n with mut n + 1; }
+   if ~c == 255 { n with mut n + 1; }
+   if ~ka == 255 { n with mut n + 1; }
+   if ~kb == 0 { n with mut n + 1; }
+   if ~kc == 255 { n with mut n + 1; }
+   n
+}
+
+fn shorts(z: Int) -> Int {
+   let a: u16 = (z)::<u16>;
+   let b: u16 = (z + 65535)::<u16>;
+   let c: u16 = (z + 0)::<u16>;
+   let ka: u16 = 0;
+   let kb: u16 = 65535;
+   let kc: u16 = 0;
+   let mut n: Int = 0;
+   if ~a == 65535 { n with mut n + 1; }
+   if ~b == 0 { n with mut n + 1; }
+   if ~c == 65535 { n with mut n + 1; }
+   if ~ka == 65535 { n with mut n + 1; }
+   if ~kb == 0 { n with mut n + 1; }
+   if ~kc == 65535 { n with mut n + 1; }
+   n
+}
+
+fn words(z: Int) -> Int {
+   let a: u32 = (z)::<u32>;
+   let b: u32 = (z + 4294967295)::<u32>;
+   let c: u32 = (z + 0)::<u32>;
+   let ka: u32 = 0;
+   let kb: u32 = 4294967295;
+   let kc: u32 = 0;
+   let mut n: Int = 0;
+   if ~a == 4294967295 { n with mut n + 1; }
+   if ~b == 0 { n with mut n + 1; }
+   if ~c == 4294967295 { n with mut n + 1; }
+   if ~ka == 4294967295 { n with mut n + 1; }
+   if ~kb == 0 { n with mut n + 1; }
+   if ~kc == 4294967295 { n with mut n + 1; }
+   n
+}
+
+fn bits(z: Int) -> Int {
+   let a: bit = (z)::<bit>;
+   let b: bit = (z + 1)::<bit>;
+   let c: bit = (z + 0)::<bit>;
+   let ka: bit = 0;
+   let kb: bit = 1;
+   let kc: bit = 0;
+   let mut n: Int = 0;
+   if ~a == 1 { n with mut n + 1; }
+   if ~b == 0 { n with mut n + 1; }
+   if ~c == 1 { n with mut n + 1; }
+   if ~ka == 1 { n with mut n + 1; }
+   if ~kb == 0 { n with mut n + 1; }
+   if ~kc == 1 { n with mut n + 1; }
+   n
+}
+
+fn main() -> Int {
+   let z: Int = hide(0);
+   ((eights(z) + sixteens(z)) + (thirtytwos(z) + sixtyfours(z))) + (((bytes(z) + raw(z)) + (shorts(z) + words(z))) + bits(z))
+}
+
+# expected:
+// `~` flips every bit of its type through Prelude's `BitNot`, the one-argument leaf `bnot`, total at every width; the
+// known values fold and agree with the run time. Nine widths of six checks each.
+check clean
+runs: 54

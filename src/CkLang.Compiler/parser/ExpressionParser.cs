@@ -8,7 +8,8 @@ namespace CkLang.Compiler.Parser;
 /// <summary>
 /// The one reader of expressions, and of the blocks of statements an `if`, a comprehension, a loop and a function body
 /// hold, one recursive descent. Expressions read by precedence climbing over the operator table, whose prefix operators
-/// take an operand that binds tighter than they do, so `!!a` is `!(!a)` and `-a * b` is `(-a) * b`. Postfix tails,
+/// take an operand that binds tighter than they do, so `!!a` is `!(!a)` and `-a * b` is `(-a) * b`. A `-` before an
+/// integer is no operator but the literal's sign, so `-128` is one literal. Postfix tails,
 /// `.field`, `[index]`, `(arguments)` and the coercion `::&lt;T&gt;`, bind tighter than any infix operator, and so does
 /// a type test, `s is P`. `a::b` is always a path. A `for` clause heads a `for` loop and a comprehension alike. A
 /// lambda, `n =&gt; n &gt; 2`, is a primary expression, except in a comprehension's head, which `=&gt;` ends. A match arm's body without braces, one expression
@@ -22,7 +23,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     /// <summary>Every primary expression: the token that opens it, and how it is read. A new primary is one row here.</summary>
     private static readonly IReadOnlyList<(Func<Token, bool> Opens, Func<ExpressionParser, string?, Expression> Read)> Primaries =
     [
-        (token => token.Kind == TokenKind.Integer, (parser, _) => parser.ParseInteger()),
+        (token => token.Kind == TokenKind.Integer || token.Is(Minus), (parser, _) => parser.ParseInteger()),
         (token => token.Kind == TokenKind.String, (parser, _) => parser.ParseString()),
         (token => token.Is(Not), (parser, _) => throw parser.NotOnAValue()),
         (token => token.Is(True) || token.Is(False), (parser, _) => parser.ParseBool()),
@@ -45,7 +46,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
 
     private Expression ParseBinary(int minimum, string? stop)
     {
-        var left = operators.TryPrefix(cursor.Current, out var prefix)
+        var left = operators.TryPrefix(cursor.Current, out var prefix) && !NegativeLiteral()
             ? new PrefixExpression(File, cursor.Take(), ParseBinary(prefix + 1, stop))
             : ParsePostfix(stop);
         if (cursor.Current.Is(Is))
@@ -175,7 +176,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     /// </summary>
     private MatchPattern ParsePattern()
     {
-        if (cursor.Current.Kind == TokenKind.Integer)
+        if (cursor.Current.Kind == TokenKind.Integer || NegativeLiteral())
         {
             return new MatchPattern(File, ParseInteger(), null, null, null);
         }
@@ -253,7 +254,11 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     /// <summary>The body after `=&gt;` of a lambda or a comprehension: a block, or one expression without braces.</summary>
     private Block ParseBody(string? stop) => cursor.Current.Is(OpenBrace) ? ParseBlock() : Block.Braceless(Parse(stop));
 
-    private IntegerExpression ParseInteger() => new(File, cursor.Take());
+    /// <summary>`5`, or `-5`, the literal minus five: a `-` before an integer signs it.</summary>
+    private IntegerExpression ParseInteger() =>
+        new(File, cursor.TakeIf(Minus), cursor.Current.Kind == TokenKind.Integer ? cursor.Take() : throw cursor.Unexpected(Expectations.Integer));
+
+    private bool NegativeLiteral() => cursor.Current.Is(Minus) && cursor.Peek(1).Kind == TokenKind.Integer;
 
     private StringExpression ParseString() => new(File, cursor.Take());
 

@@ -95,6 +95,9 @@ public static class Syntax
     public const string Bar = "|";
     public const string EqualsSign = "=";
 
+    /// <summary>The sign of a negative integer literal, `-128`, the glyph Operators.ck also declares as prefix and infix minus.</summary>
+    public const string Minus = "-";
+
     public const string LineComment = "//";
     public const char Quote = '"';
     public const char Escape = '\\';

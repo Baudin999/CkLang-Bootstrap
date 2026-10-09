@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "neg_runs_at_each_signed_width";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `hide` answers its argument through a `let mut` a loop writes, so the compiler does not know it.
+fn hide(v: Int) -> Int {
+   let mut n: Int = 0;
+   while<1> n < 1 {
+      n with mut n + 1;
+   }
+   v * n
+}
+
+fn main() -> Int {
+   let a: i8 = (hide(5))::<i8>;
+   let b: i16 = (hide(-32767))::<i16>;
+   let c: i32 = (hide(2147483647))::<i32>;
+   let d: i64 = (hide(-9223372036854775807))::<i64>;
+   let e: Int = hide(-7);
+   let k: i16 = -32767;
+   let mut n: Int = 0;
+   if -a == -5 { n with mut n + 1; }
+   if -b == 32767 { n with mut n + 2; }
+   if -c == -2147483647 { n with mut n + 4; }
+   if -d == 9223372036854775807 { n with mut n + 8; }
+   if -e == 7 { n with mut n + 16; }
+   if -(-a) == a { n with mut n + 32; }
+   if -a * 2 == -10 { n with mut n + 64; }
+   if -k == -b { n with mut n + 128; }
+   n
+}
+
+# expected:
+// `-` negates a signed value through Prelude's `Neg`, the one-argument leaf `ineg`. Each hidden value lowers to `neg`;
+// `-k` folds, and agrees with the run time. `-a * 2` is `(-a) * 2`.
+check clean
+runs: 255

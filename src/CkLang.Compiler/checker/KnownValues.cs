@@ -16,6 +16,8 @@ namespace CkLang.Compiler.Checker;
 public class KnownValues(NodeTable<OperatorExpression, ResolvedOperator> operators, NodeTable<IntegerExpression, Int128> literals,
     NodeTable<NameExpression, Node> names) : IExpressionVisitor<Int128?>
 {
+    private const string OperandSeparator = " and ";
+
     /// <summary>The value of every integer literal the checker read.</summary>
     public NodeTable<IntegerExpression, Int128> Literals => literals;
 
@@ -42,13 +44,29 @@ public class KnownValues(NodeTable<OperatorExpression, ResolvedOperator> operato
     /// nothing raises on them, on a zero divisor or a shift amount outside the width, so the raise is refused at
     /// <paramref name="at"/>.
     /// </summary>
-    protected Int128? Fold(OperatorExpression application, Expression at) =>
-        operators.Of(application) is { Leaf.Fold: { } fold, Integer: { } type, Arguments: [var first, var second] }
-        && first.Accept(this) is { } left && second.Accept(this) is { } right
-            ? fold(type, left, right) ?? throw new DiagnosticException(at.File, at.Span,
-                $"`{application.File.Slice(application.Span)}` raises whenever it runs: `{operators.Of(application).Leaf}` refuses the operands {left.ToString(CultureInfo.InvariantCulture)} and {right.ToString(CultureInfo.InvariantCulture)}, which are known at compile time",
-                "Write a divisor other than zero, or a shift amount from 0 to below the width.", code: ErrorCodes.KnownRaise)
-            : null;
+    protected Int128? Fold(OperatorExpression application, Expression at)
+    {
+        if (operators.Of(application) is not { Leaf: { Fold: { } fold } leaf, Integer: { } type, Arguments: var arguments }
+            || arguments.Count != leaf.Arity)
+        {
+            return null;
+        }
+
+        var values = new List<Int128>();
+        foreach (var argument in arguments)
+        {
+            if (argument.Accept(this) is not { } value)
+            {
+                return null;
+            }
+
+            values.Add(value);
+        }
+
+        return fold(type, values) ?? throw new DiagnosticException(at.File, at.Span,
+            $"`{application.File.Slice(application.Span)}` raises whenever it runs: `{leaf}` refuses the operands {string.Join(OperandSeparator, values.Select(value => value.ToString(CultureInfo.InvariantCulture)))}, which are known at compile time",
+            "Write a divisor other than zero, or a shift amount from 0 to below the width.", code: ErrorCodes.KnownRaise);
+    }
 
     public Int128? VisitParen(ParenExpression paren) => paren.Inner.Accept(this);
 
