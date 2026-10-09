@@ -13,10 +13,15 @@ namespace CkLang.Compiler.Lowering;
 /// </summary>
 public static class ProgramLowering
 {
-    /// <summary>An impl's methods take the symbols of a module of their own, numbered by the impl, as in `ck_Main_impl0_twice`.</summary>
-    private const string ImplSymbol = "_impl";
+    /// <summary>
+    /// Separates a symbol's parts. No identifier holds a `.`, so `ck_Main.impl0_twice` and `ck_Main.impl0.twice` stay apart.
+    /// </summary>
+    private const string Part = ".";
 
-    public static string Symbol(string module, string function) => $"ck_{module}_{function}";
+    /// <summary>An impl's methods take the symbols of a module of their own, numbered by the impl, as in `ck_Main.impl0.twice`.</summary>
+    private const string ImplSymbol = Part + "impl";
+
+    public static string Symbol(string module, string function) => $"ck_{module}{Part}{function}";
 
     public static Specializations Specialize(IEnumerable<SourceFile> files, FnDecl entry, CheckedProgram program,
         IReadOnlyDictionary<CallSite, CallDecision> flow, Layouts layouts)

@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "impl_method_and_fn_named_like_its_symbol_are_apart";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Double<T> {
+   fn twice(a: T) -> T
+}
+
+impl Double<Int> {
+   fn twice(a: Int) -> Int {
+      let b: Int = a + a;
+      b
+   }
+}
+
+fn impl0_twice(a: Int) -> Int {
+   let b: Int = a * 3;
+   b
+}
+
+fn main() -> Int {
+   let x: Int = 7;
+   let a: Int = x.twice() + x.twice();
+   let b: Int = impl0_twice(x) + impl0_twice(x);
+   a + b
+}
+
+# expected:
+// The impl method `twice` of Main's first impl and the function `impl0_twice` are two symbols.
+check clean
+flow main 21:17 x.twice -> Double<Int>::twice  wrapped as fn twice: called from 2 sites
+flow main 22:17 impl0_twice  wrapped as fn impl0_twice: called from 2 sites
+runs: 70
