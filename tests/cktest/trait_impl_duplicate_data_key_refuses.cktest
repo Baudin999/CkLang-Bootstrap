@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_impl_duplicate_data_key_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Describe<T> { fn describe(x: T) -> Int }
+
+impl Describe<Option<Int>> { fn describe(o: Option<Int>) -> Int = 1 }
+impl Describe<Option<i64>> { fn describe(o: Option<i64>) -> Int = 2 }
+
+fn main() -> Int = 0
+
+# expected:
+// A concrete key is found by its types' own equality: `Option<i64>` is
+// `Option<Int>`, so the second impl is a second answer at that key.
+check Main.ck:6:6: error[E0709]: `Describe<Option<i64>>` is already implemented; one impl answers each trait at each type
