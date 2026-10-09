@@ -17,11 +17,10 @@ public static class ImplSignatures
     {
         var parameters = trait.Generics?.Parameters ?? [];
         var arguments = impl.Trait.Arguments?.Arguments ?? [];
-        var written = impl.File.Slice(impl.Trait.Span);
         if (arguments.Count != parameters.Count)
         {
             throw new DiagnosticException(impl.File, impl.Trait.Span,
-                $"`{written}` gives {arguments.Count} type arguments, but `{trait.Name.Text}` takes {parameters.Count}",
+                $"`{Written(impl)}` gives {arguments.Count} type arguments, but `{trait.Name.Text}` takes {parameters.Count}",
                 "Give one type argument per parameter of the trait.");
         }
 
@@ -39,19 +38,22 @@ public static class ImplSignatures
             {
                 throw new DiagnosticException(impl.File, impl.Trait.Span,
                     found.Count == 0
-                        ? $"`{written}` is missing the method `{declared.Name.Text}`, which `{trait.Name.Text}` declares"
-                        : $"`{written}` writes the method `{declared.Name.Text}` {found.Count} times",
+                        ? $"`{Written(impl)}` is missing the method `{declared.Name.Text}`, which `{trait.Name.Text}` declares"
+                        : $"`{Written(impl)}` writes the method `{declared.Name.Text}` {found.Count} times",
                     "An impl writes each method its trait declares exactly once.");
             }
 
             if (Mismatch(declared, found[0], bound, within(found[0])) is var (actual, wanted))
             {
                 throw new DiagnosticException(found[0].File, found[0].Name.Span,
-                    $"`{written}::{declared.Name.Text}` is `{actual}`, but its trait declares it as `{wanted}`",
+                    $"`{Written(impl)}::{declared.Name.Text}` is `{actual}`, but its trait declares it as `{wanted}`",
                     "An impl's method takes and answers its trait's types, with the impl's type arguments in place of the trait's parameters.");
             }
         }
     }
+
+    /// <summary>How a message names <paramref name="impl"/>: its trait and type arguments as written.</summary>
+    private static string Written(ImplDecl impl) => impl.File.Slice(impl.Trait.Span);
 
     /// <summary>
     /// Null when <paramref name="answer"/> takes and answers the types of <paramref name="declared"/>, with each name
