@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "effect_row_entry_qualified_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Meter::Meter -> Int = 0
+
+# page: /Meter.ck
+mod Meter
+
+effect Meter {
+  fn reading(base: Int) -> Int
+}
+
+# expected:
+// A row names each effect by its bare name. A qualified one is not delivered yet: the checker refuses it, and the
+// resolver refuses the whole entry, each of its names.
+check Main.ck:3:18: error: a row names each effect by its bare name, and `Meter::Meter` is not one
+hir --symbols Main.ck:3:18 Meter -> refusal error at Main.ck:3:18: a row names each effect by its bare name, and `Meter::Meter` is not one
+hir --symbols Main.ck:3:25 Meter -> refusal error at Main.ck:3:18: a row names each effect by its bare name, and `Meter::Meter` is not one

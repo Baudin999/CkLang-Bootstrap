@@ -226,7 +226,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         var function = _state.Read(fn.Declares);
         Declare(signature.Generics, fn.Name, scope);
         var body = Signature(signature, scope, signature.Generics?.Parameters ?? owned ?? [], fn.Name.Text, function);
-        Row(signature.Row, fn.Name, function);
+        Row(signature.Row, fn.Name);
         if (fn.Body is { } block)
         {
             _bodies.Body(block, body, function);
@@ -285,30 +285,25 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         }
     }
 
-    /// <summary>Each effect a row names by its bare name, which the project declares.</summary>
-    private void Row(HirEffectRow? row, Token name, OwnerSymbol function)
+    /// <summary>Each effect a row names by its bare name, which the project declares; a path is refused.</summary>
+    private void Row(HirEffectRow? row, Token name)
     {
         foreach (var entry in row?.Effects ?? [])
         {
-            if (entry is HirName named)
+            if (entry.Segments is [{ Arguments: null } bare])
             {
-                _state.Write(named.Symbol, (Symbol?)_state.Declarations.Effect(named.Name.Text) ?? _state.Refusals.Refuse(named.Span, named.Name,
-                    $"`{name.Text}` names `{named.Name.Text}` in its row, which is no effect", EffectHelp, ErrorCodes.UnknownEffect));
+                _state.Write(bare.Symbol, (Symbol?)_state.Declarations.Effect(bare.Name.Text) ?? _state.Refusals.Refuse(bare.Span, bare.Name,
+                    $"`{name.Text}` names `{bare.Name.Text}` in its row, which is no effect", EffectHelp, ErrorCodes.UnknownEffect));
+                continue;
             }
-            else if (entry is HirPath path)
+
+            var refused = _state.Refusals.Refuse(entry.Span,
+                $"a row names each effect by its bare name, and `{entry.Span.File.Slice(entry.Span.Span)}` is not one",
+                "A qualified effect is not delivered yet; write `effect Log`.");
+            foreach (var segment in entry.Segments)
             {
-                var refused = _state.Refusals.Refuse(path.Span,
-                    $"a row names each effect by its bare name, and `{path.Span.File.Slice(path.Span.Span)}` is not one",
-                    "A qualified effect is not delivered yet; write `effect Log`.");
-                foreach (var segment in path.Segments)
-                {
-                    _state.Write(segment.Symbol, refused);
-                    _types.Arguments(segment.Arguments, _file);
-                }
-            }
-            else
-            {
-                _bodies.Expression(entry, _file, function);
+                _state.Write(segment.Symbol, refused);
+                _types.Arguments(segment.Arguments, _file);
             }
         }
     }

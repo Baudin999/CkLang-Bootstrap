@@ -235,7 +235,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     /// <summary>A function's or an operator's signature: generics, parameters, `where`, effect row and result.</summary>
     private string Signature(HirSignature signature) => Mark(signature,
         $"{Generics(signature.Generics)}{Mark(signature.Parameters, $"({Parameters(signature.Parameters)})")}{Where(signature.Where)}"
-        + (signature.Row is { } row ? Space + Mark(row, $"effect {string.Join(Separator, row.Effects.Select(Expression))}") : string.Empty)
+        + (signature.Row is { } row ? Space + Mark(row, $"effect {string.Join(Separator, row.Effects.Select(effect => Mark(effect, Path(effect.Segments))))}") : string.Empty)
         + $" -> {Type(signature.Returns)}");
 
     /// <summary>The fields of a record or a variant, after a space; nothing for a variant without any.</summary>

@@ -1,0 +1,14 @@
+# page: /project.ck
+mod Project
+
+const name: String = "effect_row_entry_is_no_record_literal";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Meter { base: 1 } -> Int = 0
+
+# expected:
+// A row entry is an effect's name or a path, never a record literal: the `{` after `Meter` ends the row.
+check Main.ck:3:24: error: expected `->`, found `{`

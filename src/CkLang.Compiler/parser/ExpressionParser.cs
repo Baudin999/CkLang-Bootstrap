@@ -280,20 +280,21 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         return new BoolExpression(File, word, word.Is(True));
     }
 
-    /// <summary>
-    /// A path, or a name when it is one bare segment, or a record literal when `{ field:` follows either. An effect row
-    /// reads its entries here too, so a row never holds a type.
-    /// </summary>
+    /// <summary>A path, or a name when it is one bare segment, or a record literal when `{ field:` follows either.</summary>
     public Expression ParseNamed(string? stop = null)
     {
         var segments = ParseSegments(Expectations.PathName);
-        if (StartsRecordLiteral())
-        {
-            return ParseRecord(segments, stop);
-        }
-
-        return PathSegment.Bare(segments) is { } bare ? new NameExpression(File, bare) : new PathExpression(File, segments);
+        return StartsRecordLiteral() ? ParseRecord(segments, stop) : Named(segments);
     }
+
+    /// <summary>
+    /// A path, or a name when it is one bare segment, and never a record literal: an effect row reads its entries here,
+    /// so a row never holds a type.
+    /// </summary>
+    public Expression ParsePath() => Named(ParseSegments(Expectations.PathName));
+
+    private Expression Named(List<PathSegment> segments) =>
+        PathSegment.Bare(segments) is { } bare ? new NameExpression(File, bare) : new PathExpression(File, segments);
 
     /// <summary>
     /// The names of a path, `a::b`, each with its type arguments; the first is read as <paramref name="first"/>. A path
