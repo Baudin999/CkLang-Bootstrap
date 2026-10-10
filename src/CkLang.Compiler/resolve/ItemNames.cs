@@ -79,10 +79,11 @@ public sealed class ItemNames : IHirItemVisitor<bool>
 
     public bool VisitConst(HirConst constant)
     {
-        _state.Write(constant.Binding.Symbol, new ConstSymbol(constant));
+        var symbol = new ConstSymbol(constant);
+        _state.Write<Symbol>(constant.Binding.Symbol, symbol);
         _state.Write(constant.Binding.Owner, null);
         _types.Value(constant.Binding.Type, _file);
-        _bodies.Expression(constant.Binding.Value, _file);
+        _bodies.Expression(constant.Binding.Value, _file, symbol);
         return true;
     }
 
@@ -162,7 +163,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
 
     public bool VisitLeaf(HirLeaf leaf)
     {
-        Attributes(leaf.Attributes, _file);
+        Attributes(leaf.Attributes, _file, _state.Read(leaf.Declares));
         return true;
     }
 
@@ -189,6 +190,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     public bool VisitOperator(HirOperatorDecl declaration)
     {
         var scope = _file.Inner();
+        var function = _state.Read(declaration.Declares);
         var glyph = string.Concat(declaration.Glyph.Select(token => token.Text));
         var witness = declaration.Attributes.OfType<HirTypeAttribute>().FirstOrDefault(attribute => attribute.Name.Is(Syntax.Trait));
         foreach (var attribute in declaration.Attributes)
@@ -202,11 +204,10 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             }
             else
             {
-                Attributes([attribute], scope);
+                Attributes([attribute], scope, function);
             }
         }
 
-        var function = _state.Read(declaration.Declares);
         var body = Signature(declaration.Signature, scope, own: [], owner: glyph, function);
         if (witness is not null)
         {
@@ -230,7 +231,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         var function = _state.Read(fn.Declares);
         Declare(signature.Generics, fn.Name, scope);
         var body = Signature(signature, scope, signature.Generics?.Parameters ?? owned ?? [], fn.Name.Text, function);
-        Row(signature.Row, fn.Name);
+        Row(signature.Row, fn.Name, function);
         if (fn.Body is { } block)
         {
             _bodies.Body(block, body, function);
@@ -245,7 +246,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     /// parameter of a name is refused: it declares
     /// its own symbol, which no name reaches. Its `where` guards the type parameters of <paramref name="own"/>.
     /// </summary>
-    private Scope Signature(HirSignature signature, Scope scope, IReadOnlyList<HirTypeParameter> own, string owner, Symbol function)
+    private Scope Signature(HirSignature signature, Scope scope, IReadOnlyList<HirTypeParameter> own, string owner, OwnerSymbol function)
     {
         Guards(signature.Where, scope, own, owner);
         var body = scope.Inner();
@@ -290,14 +291,14 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     }
 
     /// <summary>Each effect a row names by its bare name, which the project declares.</summary>
-    private void Row(HirEffectRow? row, Token function)
+    private void Row(HirEffectRow? row, Token name, OwnerSymbol function)
     {
         foreach (var entry in row?.Effects ?? [])
         {
             if (entry is HirName named)
             {
                 _state.Write(named.Symbol, (Symbol?)_state.Declarations.Effect(named.Name.Text) ?? _state.Refusals.Refuse(named.Span, named.Name,
-                    $"`{function.Text}` names `{named.Name.Text}` in its row, which is no effect", EffectHelp, ErrorCodes.UnknownEffect));
+                    $"`{name.Text}` names `{named.Name.Text}` in its row, which is no effect", EffectHelp, ErrorCodes.UnknownEffect));
             }
             else if (entry is HirPath path)
             {
@@ -312,7 +313,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             }
             else
             {
-                _bodies.Expression(entry, _file);
+                _bodies.Expression(entry, _file, function);
             }
         }
     }
@@ -370,13 +371,14 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         }
     }
 
-    private void Attributes(IEnumerable<HirAttribute> attributes, Scope scope)
+    /// <summary>The value or the type of each of <paramref name="attributes"/>, which <paramref name="owner"/> writes.</summary>
+    private void Attributes(IEnumerable<HirAttribute> attributes, Scope scope, OwnerSymbol owner)
     {
         foreach (var attribute in attributes)
         {
             if (attribute is HirValueAttribute value)
             {
-                _bodies.Expression(value.Value, scope);
+                _bodies.Expression(value.Value, scope, owner);
             }
             else if (attribute is HirTypeAttribute type)
             {

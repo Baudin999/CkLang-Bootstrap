@@ -19,7 +19,7 @@ public sealed class HirOperatorDecl(HirSpan span, Token fixity, IReadOnlyList<To
     public HirBlock Body { get; } = body;
 
     /// <summary>The operator it declares. The resolver writes it.</summary>
-    public Slot<Symbol> Declares { get; } = new(HirPass.Resolve);
+    public Slot<OperatorSymbol> Declares { get; } = new(HirPass.Resolve);
 
     protected override IEnumerable<HirNode?> Parts() => [.. Attributes, Signature, Body];
 

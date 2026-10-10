@@ -6,7 +6,7 @@ namespace CkLang.Compiler.Hir.Symbols;
 /// An operation an effect declares, which a path through the effect calls; the config picks the function that answers
 /// it. Its effect's symbol makes it once.
 /// </summary>
-public sealed class OperationSymbol(EffectSymbol owner, HirFn operation) : Symbol
+public sealed class OperationSymbol(EffectSymbol owner, HirFn operation) : OwnerSymbol
 {
     public EffectSymbol Owner { get; } = owner;
 

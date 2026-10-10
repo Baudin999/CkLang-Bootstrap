@@ -179,8 +179,8 @@ public sealed class Declarations : IHirItemVisitor<bool>
     }
 
     /// <summary>Writes <paramref name="symbol"/> into the slot of the node that declares it, and answers it.</summary>
-    private T Declare<T>(Slot<Symbol> slot, T symbol)
-        where T : Symbol
+    private T Declare<TSlot, T>(Slot<TSlot> slot, T symbol)
+        where T : TSlot
     {
         slot.Write(_phase, symbol);
         return symbol;

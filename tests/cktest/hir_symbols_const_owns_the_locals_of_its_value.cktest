@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_symbols_const_owns_the_locals_of_its_value";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Square }
+
+const picked: Int = match Shape::Circle { r: 3 } { | Circle { r } => r | _ => 0 };
+
+fn main() -> Int = 0
+
+# expected:
+// A constant's value may hold a match, whose bindings are locals of no function: the constant owns them, as a function
+// owns the locals of its body.
+check clean
+hir --symbols Main.ck:5:63 r in const picked Main.ck:5:7
+hir --symbols Main.ck:5:74 _ in const picked Main.ck:5:7

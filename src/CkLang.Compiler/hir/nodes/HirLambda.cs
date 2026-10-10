@@ -10,10 +10,10 @@ public sealed class HirLambda(HirSpan span, IReadOnlyList<HirLambdaParameter> pa
     public HirBlock Body { get; } = body;
 
     /// <summary>
-    /// The function it is written in, null where no function holds it, as in a constant's value. Lowering names its
-    /// instance by it. The resolver writes it, null included.
+    /// The declaration it is written in: a function, a method or an operator, or a constant whose value holds it.
+    /// Lowering names its instance by it. The resolver writes it.
     /// </summary>
-    public Slot<Symbol?> Owner { get; } = new(HirPass.Resolve);
+    public Slot<OwnerSymbol> Owner { get; } = new(HirPass.Resolve);
 
     /// <summary>
     /// Each local its body reads that is declared outside it, in its function, once and in the order first read: what it

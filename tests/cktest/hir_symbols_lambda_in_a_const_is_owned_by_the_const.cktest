@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_symbols_lambda_in_a_const_is_owned_by_the_const";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn apply(f: Fn(Int) -> Int, n: Int) -> Int = f(n)
+
+const seven: Int = apply(x => x + 1, 6);
+
+fn main() -> Int = 0
+
+# trap
+E0903: 5, 20
+
+# expected:
+// A lambda is passed straight into a call, and a constant calls nothing yet, so the checker refuses the call. The
+// resolver resolves the constant's value all the same: the constant owns the lambda and its parameter.
+check a constant cannot call `apply`; only a function body calls yet
+hir --symbols Main.ck:5:26 lambda in const seven Main.ck:5:7 captures nothing
+hir --symbols Main.ck:5:26 x in const seven Main.ck:5:7

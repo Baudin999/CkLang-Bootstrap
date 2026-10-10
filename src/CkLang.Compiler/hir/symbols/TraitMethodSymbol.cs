@@ -6,7 +6,7 @@ namespace CkLang.Compiler.Hir.Symbols;
 /// A method a trait declares, as `add` of the trait an operator's `trait.add(a, b)` calls, or `twice` of
 /// `Double::twice(x)`. Its trait's symbol makes it once.
 /// </summary>
-public sealed class TraitMethodSymbol(TraitSymbol owner, HirFn method) : Symbol
+public sealed class TraitMethodSymbol(TraitSymbol owner, HirFn method) : OwnerSymbol
 {
     public TraitSymbol Owner { get; } = owner;
 

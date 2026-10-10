@@ -11,7 +11,7 @@ public sealed class HirLeaf(HirSpan span, Token name, IReadOnlyList<HirAttribute
     public IReadOnlyList<HirAttribute> Attributes { get; } = attributes;
 
     /// <summary>The leaf it declares. The resolver writes it.</summary>
-    public Slot<Symbol> Declares { get; } = new(HirPass.Resolve);
+    public Slot<LeafSymbol> Declares { get; } = new(HirPass.Resolve);
 
     protected override IEnumerable<HirNode?> Parts() => [.. Attributes];
 

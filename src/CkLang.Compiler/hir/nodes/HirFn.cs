@@ -14,7 +14,7 @@ public sealed class HirFn(HirSpan span, Token name, HirSignature signature, HirB
     public HirBlock? Body { get; } = body;
 
     /// <summary>What it declares: a function of its module, an operation of its effect, a method of its trait, or a method of its impl. The resolver writes it.</summary>
-    public Slot<Symbol> Declares { get; } = new(HirPass.Resolve);
+    public Slot<OwnerSymbol> Declares { get; } = new(HirPass.Resolve);
 
     protected override IEnumerable<HirNode?> Parts() => [Signature, Body];
 

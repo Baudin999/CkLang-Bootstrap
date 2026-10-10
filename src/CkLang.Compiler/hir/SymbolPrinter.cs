@@ -43,7 +43,7 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
         ];
 
     private static string Lambda(SourceText file, HirLambda lambda) =>
-        $"{At(file, lambda.Span.Span.Start)} lambda in {(lambda.Owner.Value is { } owner ? Print(owner) : "no function")} captures "
+        $"{At(file, lambda.Span.Span.Start)} lambda in {Print(lambda.Owner.Value)} captures "
         + (lambda.Captures.Value.Count == 0 ? "nothing" : string.Join(Or, lambda.Captures.Value.Select(Print)));
 
     /// <summary>`refusal error[E0301] at Main.ck:4:9: …`, a name the resolver refused.</summary>

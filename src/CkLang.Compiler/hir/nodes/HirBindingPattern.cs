@@ -14,16 +14,16 @@ public sealed class HirBindingPattern(HirSpan span, Token name, HirType type) : 
     public Slot<Symbol> Symbol { get; } = new(HirPass.Resolve);
 
     /// <summary>
-    /// The function whose body holds the pattern; null where no function does, as in a constant's value. Lowering names
-    /// a local by it. The resolver writes it, null included.
+    /// The declaration whose code holds it: a function, a method or an operator, or a constant whose value holds it.
+    /// Lowering names a local by it. The resolver writes it.
     /// </summary>
-    public Slot<Symbol?> Owner { get; } = new(HirPass.Resolve);
+    public Slot<OwnerSymbol> Owner { get; } = new(HirPass.Resolve);
 
     protected override IEnumerable<HirNode?> Parts() => [Type];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
 
-    public override IEnumerable<(Token Name, Symbol Owner)> Owned() => Owner.Value is { } owner ? [(Name, owner)] : [];
+    public override IEnumerable<(Token Name, OwnerSymbol Owner)> Owned() => [(Name, Owner.Value)];
 
     protected override IEnumerable<IHirSlot> Slots() => [Symbol, Owner];
 
