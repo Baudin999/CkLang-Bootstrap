@@ -23,7 +23,10 @@ public static class Verbs
     public const string FlowVerb = "flow";
     public const string HirVerb = "hir";
     public const string TestVerb = "test";
+    public const string AgreeVerb = "agree";
 
+    /// <summary>The status of `agree` when the resolver and the checker disagree on a name.</summary>
+    public const int DisagreeStatus = 3;
 
     private const string CrtFile = "ck_start.s";
 
@@ -43,6 +46,7 @@ public static class Verbs
             }),
             [RoundTripVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => RoundTrips(path, options.Stdlib))).Max(),
             [TestVerb] = Tests.Run,
+            [AgreeVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => Agree(path, options.Stdlib, Console.Out))).Max(),
         };
 
     /// <summary>The crt, which ships beside ckc.</summary>
@@ -108,6 +112,23 @@ public static class Verbs
         }
 
         return 0;
+    }
+
+    /// <summary>
+    /// Holds the resolver and the checker to agree on every name of the project in <paramref name="directory"/>, as
+    /// <see cref="Agreement"/> says; prints each disagreement, and answers <see cref="DisagreeStatus"/> when there is one.
+    /// </summary>
+    private static int Agree(string directory, string stdlib, TextWriter output)
+    {
+        var loaded = Stdlib.Load(stdlib);
+        var disagreements = Agreement.Of(Project.Load(directory, loaded), loaded);
+        foreach (var line in disagreements)
+        {
+            output.WriteLine($"agree: {line}");
+        }
+
+        output.WriteLine(disagreements.Count == 0 ? $"agree: {directory}: the resolver and the checker agree" : $"agree: {directory}: they disagree");
+        return disagreements.Count == 0 ? 0 : DisagreeStatus;
     }
 
     /// <summary>

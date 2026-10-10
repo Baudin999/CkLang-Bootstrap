@@ -75,7 +75,8 @@ done
 echo "== hir"
 # Every compile builds its own HIR of the stdlib's units and its project, each
 # compiler test's below included. The programs of tests/corpus and
-# tests/examples are built here. The builder reports nothing, so a refusal is
+# tests/examples are built here, and the resolver and the checker must agree on
+# every name of each that builds, as every compiler test holds them to. The builder reports nothing, so a refusal is
 # the parser's, and a program that does not parse yet has no HIR; any other
 # exit is a defect of the builder.
 for dir in "$root"/tests/corpus/*/ "$root"/tests/examples/*/; do
@@ -83,7 +84,8 @@ for dir in "$root"/tests/corpus/*/ "$root"/tests/examples/*/; do
     status=0
     refusal="$(run "$CKC" hir "$dir" --stdlib "$STDLIB" 2>&1 >/dev/null)" || status=$?
     case "$status" in
-        0) echo "hir: $(basename "$dir") builds" ;;
+        0) echo "hir: $(basename "$dir") builds"
+            run "$CKC" agree "$dir" --stdlib "$STDLIB" || fail "agree: the resolver and the checker disagree on $(basename "$dir")" ;;
         1) echo "hir: $(basename "$dir") does not parse yet, so it has no HIR: ${refusal%%$'\n'*}" ;;
         *) fail "hir: $(basename "$dir") crashed the builder, status $status: ${refusal%%$'\n'*}" ;;
     esac

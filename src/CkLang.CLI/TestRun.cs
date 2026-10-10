@@ -69,7 +69,8 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
 
     /// <summary>
     /// What every test holds whatever its lines say, once its project parses: every node of its HIR, the stdlib's units
-    /// included, lies in the node that holds it, as <see cref="SpanRule"/> says.
+    /// included, lies in the node that holds it, as <see cref="SpanRule"/> says, and the resolver and the checker agree
+    /// on every name, as <see cref="Agreement"/> says.
     /// </summary>
     private IEnumerable<string> Invariants()
     {
@@ -84,7 +85,15 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         }
 
         var broken = SpanRule.Violations(project!.Hir).ToList();
-        return broken.Count == 0 ? [] : [string.Join('\n', ["the HIR breaks its span rule:", .. broken.Take(VerbLines)])];
+        var disagreements = new List<string>();
+        Capture(new StringWriter(), () =>
+        {
+            disagreements.AddRange(Agreement.Of(project, _stdlib.Value));
+            return 0;
+        });
+        return [
+            .. broken.Count == 0 ? [] : new[] { string.Join('\n', ["the HIR breaks its span rule:", .. broken.Take(VerbLines)]) },
+            .. disagreements.Count == 0 ? [] : new[] { string.Join('\n', ["the resolver and the checker disagree:", .. disagreements.Take(VerbLines)]) }];
     }
 
     /// <summary>Only a program that checks clean has a whole tree to print back, so only its `.ck` pages round-trip.</summary>

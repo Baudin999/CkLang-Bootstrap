@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_field_binding_through_a_path_names_a_field";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape {
+  | Circle { r: Int }
+  | Rect { w: Int, h: Int }
+}
+
+// Through its data type a pattern's variant is settled by the scope, so the resolver refuses a field it binds that the
+// variant lacks, as the checker does; named bare, the variant is open, and the subject's type settles its fields.
+fn area(s: Shape) -> Int =
+   match s {
+   | Shape::Circle { r } => r
+   | Shape::Rect { w, d } => w * d
+   }
+
+fn main() -> Int = area(Shape::Circle { r: 1 })
+
+# expected:
+check Main.ck:13:23: error: Shape::Rect has no field `d`
+hir --symbols refusal error at Main.ck:13:23: `Shape::Rect` has no field `d`
+hir --symbols Main.ck:13:6 Shape -> data Shape Main.ck:3:6

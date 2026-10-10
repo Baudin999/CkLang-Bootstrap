@@ -22,6 +22,8 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
           ckc hir <dir>            the HIR of a project, the one small language the checker reads,
                                    one line per module header and per item
           ckc roundtrip <file>...  parse each file and check the tree prints back to its exact bytes
+          ckc agree <dir>...       hold the resolver and the checker to agree on every name of each project;
+                                   exits 3 when they disagree
 
           --stdlib <dir>           the stdlib, required: its Floor.ckh, Types.ck, Prelude.ck and Operators.ck
                                    declare the primitive types and the operators; the compiler holds none
