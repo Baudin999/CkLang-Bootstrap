@@ -77,7 +77,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     void IItemVisitor.VisitFn(FnDecl fn) => _items.Add(Fn(fn));
 
     void IItemVisitor.VisitConst(ConstDecl constant) =>
-        _items.Add(new HirConst(Spans.Of(constant), Binding(constant, constant.Name, constant.Type, constant.Value)));
+        _items.Add(new HirConst(Spans.Of(constant), constant.Name, HirTypes.Type(constant.Type), Expression(constant.Value)));
 
     void IItemVisitor.VisitRecord(RecordDecl record) => _items.Add(Record(record));
 
@@ -223,11 +223,9 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         return false;
     }
 
-    public void VisitLet(LetStatement let) => Add(new HirLet(Spans.Of(let), let.Mut, Binding(let, let.Name, let.Type, let.Value)));
-
-    /// <summary>`name: Type = value` of a `let` or a `const` <paramref name="written"/>, spanning from its name to its value.</summary>
-    private HirBinding Binding(Node written, Token name, TypeRef type, Expression value) =>
-        new HirBinding(Spans.Written(written.File, TextSpan.Cover(name.Span, value.Span)), name, HirTypes.Type(type), Expression(value));
+    /// <summary>A `let`, whose binding `name: Type = value` spans from its name to its value.</summary>
+    public void VisitLet(LetStatement let) => Add(new HirLet(Spans.Of(let), let.Mut, new HirBinding(
+        Spans.Written(let.File, TextSpan.Cover(let.Name.Span, let.Value.Span)), let.Name, HirTypes.Type(let.Type), Expression(let.Value))));
 
     /// <summary>A write, or an append when it is written `xs with mut xs ++ [a, b]` with the `++` of the stdlib's `Concat`.</summary>
     public void VisitWithMut(WithMutStatement write)

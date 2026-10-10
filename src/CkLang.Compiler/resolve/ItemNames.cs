@@ -79,11 +79,9 @@ public sealed class ItemNames : IHirItemVisitor<bool>
 
     public bool VisitConst(HirConst constant)
     {
-        var symbol = new ConstSymbol(constant);
-        _state.Write<Symbol>(constant.Binding.Symbol, symbol);
-        _state.Write(constant.Binding.Owner, null);
-        _types.Value(constant.Binding.Type, _file);
-        _bodies.Expression(constant.Binding.Value, _file, symbol);
+        var symbol = _state.Write(constant.Declares, new ConstSymbol(constant));
+        _types.Value(constant.Type, _file);
+        _bodies.Expression(constant.Value, _file, symbol);
         return true;
     }
 

@@ -60,7 +60,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitFn(HirFn fn) => $"fn {fn.Name.Text}{Signature(fn.Signature)}" + (fn.Body is { } body ? Space + Block(body) : string.Empty);
 
-    public string VisitConst(HirConst constant) => $"const {Binding(constant.Binding)};";
+    public string VisitConst(HirConst constant) => $"const {constant.Name.Text}: {Type(constant.Type)} = {Expression(constant.Value)};";
 
     /// <summary>A record: its name, marked as a variant's head is, and its fields.</summary>
     public string VisitRecordDecl(HirRecordDecl record) =>

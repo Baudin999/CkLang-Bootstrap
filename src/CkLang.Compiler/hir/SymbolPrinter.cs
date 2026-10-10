@@ -67,7 +67,7 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
 
     public string VisitLocal(LocalSymbol symbol) => Declared("local", symbol, symbol.Let.Binding.Name.Text);
 
-    public string VisitConst(ConstSymbol symbol) => Declared("const", symbol, symbol.Const.Binding.Name.Text);
+    public string VisitConst(ConstSymbol symbol) => Declared("const", symbol, symbol.Const.Name.Text);
 
     public string VisitLoopVariable(LoopVariableSymbol symbol) => Declared("loop variable", symbol, symbol.Variable.Name.Text);
 

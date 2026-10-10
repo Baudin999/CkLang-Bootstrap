@@ -32,7 +32,7 @@ public sealed class SymbolNames : ISymbolVisitor<Declared?>
 
     public Declared? VisitLocal(LocalSymbol symbol) => new(symbol.Let.Binding, symbol.Let.Binding.Name);
 
-    public Declared? VisitConst(ConstSymbol symbol) => new(symbol.Const.Binding, symbol.Const.Binding.Name);
+    public Declared? VisitConst(ConstSymbol symbol) => new(symbol.Const, symbol.Const.Name);
 
     public Declared? VisitLoopVariable(LoopVariableSymbol symbol) => new(symbol.Variable, symbol.Variable.Name);
 
