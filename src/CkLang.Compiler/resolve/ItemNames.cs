@@ -290,7 +290,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     {
         foreach (var entry in row?.Effects ?? [])
         {
-            if (entry.Segments is [{ Arguments: null } bare])
+            if (entry.Segments is [var bare])
             {
                 _state.Write(bare.Symbol, (Symbol?)_state.Declarations.Effect(bare.Name.Text) ?? _state.Refusals.Refuse(bare.Span, bare.Name,
                     $"`{name.Text}` names `{bare.Name.Text}` in its row, which is no effect", EffectHelp, ErrorCodes.UnknownEffect));
@@ -303,7 +303,6 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             foreach (var segment in entry.Segments)
             {
                 _state.Write(segment.Symbol, refused);
-                _types.Arguments(segment.Arguments, _file);
             }
         }
     }

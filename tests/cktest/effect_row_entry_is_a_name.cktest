@@ -22,6 +22,6 @@ effect Meter {
 }
 
 # expected:
-// A row entry is an effect's name, never a type: `Meter<i8>` is refused, not
-// read as `Meter`.
-check Main.ck:3:23: error: expected `->`, found `<`
+// A row entry is an effect's name, never a type: `Meter<i8>` is refused at its
+// `<`, not read as `Meter`.
+check Main.ck:3:23: error: a row names an effect, never a type, so `Meter` takes no type arguments

@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "effect_row_entry_path_takes_no_type_arguments_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Meter<i8>::Meter -> Int = 0
+
+# page: /Meter.ck
+mod Meter
+
+effect Meter {
+  fn reading(base: Int) -> Int
+}
+
+# expected:
+// A row reads names alone, so a name of a qualified entry takes no type arguments
+// either: the parser refuses the `<` before `::`, where an expression's path would
+// read them.
+check Main.ck:3:23: error: a row names an effect, never a type, so `Meter` takes no type arguments
+check --verbose Name the effect alone, as in `effect Meter`.

@@ -116,10 +116,10 @@ public sealed class DeclarationParser
             _cursor.Expect(CloseBrace));
 
     /// <summary>
-    /// `Clock` or `console::Terminal`: a name or a path, nothing else, so `effect List&lt;i8&gt;` and
-    /// `effect Log { a: 1 }` are refused.
+    /// `Clock` or `console::Terminal`: a name or a path of names, nothing else, so `effect List&lt;i8&gt;`,
+    /// `effect Foo&lt;i8&gt;::Bar` and `effect Log { a: 1 }` are refused.
     /// </summary>
-    private RowEntry ParseRowEntry() => new(File, _expressions.ParsePath(), _cursor.TakeIf(Comma));
+    private RowEntry ParseRowEntry() => new(File, _expressions.ParseEffectName(), _cursor.TakeIf(Comma));
 
     /// <summary>A machine leaf, `newtype i8 { size: 8, … }`, or `newtype List&lt;T, size: Size&gt; composes …`.</summary>
     private Item ParseNewtype()

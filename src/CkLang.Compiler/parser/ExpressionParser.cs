@@ -288,10 +288,30 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     }
 
     /// <summary>
-    /// A path, or a name when it is one bare segment, and never a record literal: an effect row reads its entries here,
-    /// so a row never holds a type.
+    /// An effect a row names, `Log` or `console::Terminal`: names alone, a name when it is one, and never a type, so a
+    /// `&lt;` after any of them is refused there. Nothing else may follow a row entry, so the `&lt;` is no comparison.
     /// </summary>
-    public Expression ParsePath() => Named(ParseSegments(Expectations.PathName));
+    public Expression ParseEffectName()
+    {
+        List<PathSegment> segments = [new(File, null, EffectSegment(), null)];
+        while (cursor.Current.Is(PathSeparator))
+        {
+            segments.Add(new(File, cursor.Take(), EffectSegment(), null));
+        }
+
+        return Named(segments);
+    }
+
+    /// <summary>One name of an effect a row names, which takes no type arguments.</summary>
+    private Token EffectSegment()
+    {
+        var name = cursor.ExpectName(Expectations.PathName);
+        return cursor.Current.Is(Less)
+            ? throw new DiagnosticException(File, cursor.Current.Span,
+                $"a row names an effect, never a type, so `{name.Text}` takes no type arguments",
+                $"Name the effect alone, as in `effect {name.Text}`.")
+            : name;
+    }
 
     private Expression Named(List<PathSegment> segments) =>
         PathSegment.Bare(segments) is { } bare ? new NameExpression(File, bare) : new PathExpression(File, segments);
