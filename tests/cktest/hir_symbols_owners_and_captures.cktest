@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_symbols_owners_and_captures";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Each local is owned by the function whose body declares it, a lambda's parameter by the function the lambda is
+// written in. A lambda captures each local of that function its body reads from outside it, once, and no function.
+fn count(keep: Fn(Int) -> Bool, xs: List<Int, 8>) -> Int {
+   let mut n: Int = 0;
+   for x in xs {
+      if keep(x) {
+         n with mut n + 1;
+      }
+   }
+   n
+}
+
+fn above(v: Int, low: Int) -> Bool = v > low
+
+fn main() -> Int {
+   let low: Int = 2;
+   let high: Int = 6;
+   let xs: List<Int, 8> = [1, 5, 3, 7, 2];
+   count(v => (above(v, low) && v < high) && above(v, low), xs)
+}
+
+# expected:
+check clean
+hir --symbols Main.ck:5:10 keep in function count Main.ck:5:4
+hir --symbols Main.ck:6:12 n in function count Main.ck:5:4
+hir --symbols Main.ck:7:8 x in function count Main.ck:5:4
+hir --symbols Main.ck:18:8 low in function main Main.ck:17:4
+hir --symbols Main.ck:21:10 lambda in function main Main.ck:17:4 captures local low Main.ck:18:8 | local high Main.ck:19:8
+hir --symbols Main.ck:21:10 v in function main Main.ck:17:4

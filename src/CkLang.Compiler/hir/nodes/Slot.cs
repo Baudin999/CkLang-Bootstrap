@@ -30,6 +30,11 @@ public sealed class Slot<T> : IHirSlot
         ? _value!
         : throw new InvalidOperationException($"a slot of the {_pass.Name} pass is read before that pass sealed it");
 
+    /// <summary>What <paramref name="phase"/> wrote here, read back by the pass that wrote it while its phase runs.</summary>
+    public T Written(HirPhase phase) => phase == _phase && !phase.Sealed
+        ? _value!
+        : throw new InvalidOperationException($"a slot of the {_pass.Name} pass is read back by a phase that did not write it");
+
     public void Write(HirPhase phase, T value)
     {
         if (phase.Pass != _pass || phase.Sealed || _phase is not null)

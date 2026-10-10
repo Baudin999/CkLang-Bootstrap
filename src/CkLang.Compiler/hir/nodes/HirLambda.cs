@@ -1,3 +1,5 @@
+using CkLang.Compiler.Hir.Symbols;
+
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`(a, b: Int) =&gt; { … }`: its parameters, each of which may leave out its type, and its body, which answers a value.</summary>
@@ -7,7 +9,21 @@ public sealed class HirLambda(HirSpan span, IReadOnlyList<HirParameter> paramete
 
     public HirBlock Body { get; } = body;
 
+    /// <summary>
+    /// The function it is written in, null where no function holds it, as in a constant's value. Lowering names its
+    /// instance by it. The resolver writes it.
+    /// </summary>
+    public Slot<Symbol?> Owner { get; } = new(HirPass.Resolve, empty: null);
+
+    /// <summary>
+    /// Each local its body reads that is declared outside it, in its function, once and in the order first read: what it
+    /// captures, which it reads and never writes. The resolver writes it.
+    /// </summary>
+    public Slot<IReadOnlyList<Symbol>> Captures { get; } = new(HirPass.Resolve);
+
     protected override IEnumerable<HirNode?> Parts() => [.. Parameters, Body];
+
+    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Owner, Captures];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitLambda(this);
 }

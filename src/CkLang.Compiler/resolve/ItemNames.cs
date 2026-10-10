@@ -204,7 +204,8 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             }
         }
 
-        var body = Signature(declaration.Signature, scope, own: [], owner: glyph);
+        var function = _state.Read(declaration.Declares);
+        var body = Signature(declaration.Signature, scope, own: [], owner: glyph, function);
         if (witness is not null)
         {
             var symbol = new WitnessSymbol(declaration, witness);
@@ -212,7 +213,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             body.Bind(Syntax.Trait, symbol);
         }
 
-        _bodies.Body(declaration.Body, body);
+        _bodies.Body(declaration.Body, body, function);
         return true;
     }
 
@@ -224,12 +225,13 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     {
         var scope = outer.Inner();
         var signature = fn.Signature;
+        var function = _state.Read(fn.Declares);
         Declare(signature.Generics, fn.Name, scope);
-        var body = Signature(signature, scope, signature.Generics?.Parameters ?? owned ?? [], fn.Name.Text);
+        var body = Signature(signature, scope, signature.Generics?.Parameters ?? owned ?? [], fn.Name.Text, function);
         Row(signature.Row, fn.Name);
         if (fn.Body is { } block)
         {
-            _bodies.Body(block, body);
+            _bodies.Body(block, body, function);
         }
 
         return true;
@@ -237,10 +239,11 @@ public sealed class ItemNames : IHirItemVisitor<bool>
 
     /// <summary>
     /// A signature's `where`, parameters and result, inside <paramref name="scope"/>, which holds its type parameters;
-    /// answers the scope of its body, which holds its parameters. A second parameter of a name is refused: it declares
+    /// answers the scope of its body, which holds its parameters, each owned by <paramref name="function"/>. A second
+    /// parameter of a name is refused: it declares
     /// its own symbol, which no name reaches. Its `where` guards the type parameters of <paramref name="own"/>.
     /// </summary>
-    private Scope Signature(HirSignature signature, Scope scope, IReadOnlyList<HirParameter> own, string owner)
+    private Scope Signature(HirSignature signature, Scope scope, IReadOnlyList<HirParameter> own, string owner, Symbol function)
     {
         Guards(signature.Where, scope, own, owner);
         var body = scope.Inner();
@@ -248,6 +251,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         foreach (var parameter in signature.Parameters.Parameters)
         {
             var symbol = _state.Write(parameter.Symbol, new ParameterSymbol(parameter));
+            _state.Write(parameter.Owner, function);
             if (declared.Add(parameter.Name.Text))
             {
                 body.Bind(parameter.Name.Text, symbol);

@@ -22,6 +22,9 @@ public abstract class HirNode(HirSpan span)
     /// <summary>Each name it bears, with the symbol the resolver wrote for it; read once the resolver's phase is sealed.</summary>
     public virtual IEnumerable<(Token Name, Symbol Symbol)> Names() => [];
 
+    /// <summary>Each local it declares, with the function that owns it; read once the resolver's phase is sealed.</summary>
+    public virtual IEnumerable<(Token Name, Symbol Owner)> Owned() => [];
+
     /// <summary>The slots a pass writes on it, each of them.</summary>
     protected virtual IEnumerable<IHirSlot> Slots() => [];
 

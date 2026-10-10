@@ -8,8 +8,11 @@ namespace CkLang.Compiler.Hir;
 /// <summary>
 /// The lines `ckc hir --symbols` prints: one per name the project's files and config bear, in source order, as
 /// `Main.ck:4:9 total -> local total Main.ck:3:9`: where the name is written, the name, and what it refers to, with
-/// where that is declared; the lines of a file are in the order its names are written. A declaration refers to what it declares. An open symbol lists what it may be, and a refused
-/// name prints its refusal.
+/// where that is declared; the lines of a file are in the order its names are written. A declaration refers to what it
+/// declares. An open symbol lists what it may be, and a refused name prints its refusal. After the line of a local's
+/// declaration, a line names the function that owns it, as `Main.ck:3:9 total in function main Main.ck:2:4`, and each
+/// lambda prints its owner and what it captures, as `Main.ck:5:13 lambda in function main Main.ck:2:4 captures local
+/// total Main.ck:3:9`.
 /// </summary>
 public sealed class SymbolPrinter : ISymbolVisitor<string>
 {
@@ -23,8 +26,19 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
 
     public static IEnumerable<string> Lines(HirProgram program) =>
         program.Files.Cast<HirNode>().Concat(program.Config is { } config ? [config] : [])
-            .SelectMany(root => Walk(root).OrderBy(named => named.Name.Span.Start).Select(named =>
-                $"{At(root.Span.File, named.Name.Span.Start)} {named.Name.Text} -> {Print(named.Symbol)}"));
+            .SelectMany(root => Nodes(root).SelectMany(node => Of(root.Span.File, node)).OrderBy(line => line.Offset).Select(line => line.Text));
+
+    /// <summary>The lines of <paramref name="node"/>: each name it bears, then the owner of each local it declares, or the owner and the captures of a lambda.</summary>
+    private static IEnumerable<(int Offset, string Text)> Of(SourceText file, HirNode node) =>
+        [
+            .. node.Names().Select(named => (named.Name.Span.Start, $"{At(file, named.Name.Span.Start)} {named.Name.Text} -> {Print(named.Symbol)}")),
+            .. node.Owned().Select(owned => (owned.Name.Span.Start, $"{At(file, owned.Name.Span.Start)} {owned.Name.Text} in {Print(owned.Owner)}")),
+            .. node is HirLambda lambda ? [(lambda.Span.Span.Start, Lambda(file, lambda))] : Array.Empty<(int, string)>(),
+        ];
+
+    private static string Lambda(SourceText file, HirLambda lambda) =>
+        $"{At(file, lambda.Span.Span.Start)} lambda in {(lambda.Owner.Value is { } owner ? Print(owner) : "no function")} captures "
+        + (lambda.Captures.Value.Count == 0 ? "nothing" : string.Join(Or, lambda.Captures.Value.Select(Print)));
 
     /// <summary>`refusal error[E0301] at Main.ck:4:9: …`, a name the resolver refused.</summary>
     public static string Refusal(Diagnostic refusal) =>
@@ -94,8 +108,8 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
     private static string Open(string kind, IEnumerable<Symbol> candidates) =>
         candidates.Any() ? $"open {string.Join(Or, candidates.Select(Print))}" : $"open {kind}, of nothing declared";
 
-    /// <summary>Each name <paramref name="node"/> or a node under it bears, with its symbol.</summary>
-    private static IEnumerable<(Token Name, Symbol Symbol)> Walk(HirNode node) => node.Names().Concat(node.Children.SelectMany(Walk));
+    /// <summary><paramref name="node"/> and every node under it.</summary>
+    private static IEnumerable<HirNode> Nodes(HirNode node) => node.Children.SelectMany(Nodes).Prepend(node);
 
     private static string Declared(string kind, Symbol symbol, string name)
     {

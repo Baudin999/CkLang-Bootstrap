@@ -31,4 +31,10 @@ public sealed class Scope
     public Symbol? Value(string name) => _values.GetValueOrDefault(name) ?? _outer?.Value(name);
 
     public TypeParameterSymbol? Type(string name) => _types.GetValueOrDefault(name) ?? _outer?.Type(name);
+
+    /// <summary>The scope that binds the value <paramref name="name"/> refers to here: this one or one it is opened in; null when none does.</summary>
+    public Scope? Binder(string name) => _values.ContainsKey(name) ? this : _outer?.Binder(name);
+
+    /// <summary>Whether this scope is <paramref name="outer"/> or opened inside it, however deep.</summary>
+    public bool Within(Scope outer) => this == outer || (_outer?.Within(outer) ?? false);
 }

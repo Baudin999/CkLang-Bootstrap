@@ -22,6 +22,15 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     private readonly PathNames _paths;
     private Scope _scope = Scope.Root();
 
+    /// <summary>The function whose body is read, which owns each local it declares; null outside any function.</summary>
+    private Symbol? _owner;
+
+    /// <summary>The scope of that function's parameters, inside which each of its locals is bound; null outside any function.</summary>
+    private Scope? _function;
+
+    /// <summary>Each lambda read now, the outermost first: the scope of its parameters, and what it captures so far.</summary>
+    private readonly List<(Scope Fence, List<Symbol> Captured)> _lambdas = [];
+
     public BodyNames(ResolverState state, TypeNames types, HirSide side)
     {
         _state = state;
@@ -31,10 +40,15 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
 
     private Declarations Declarations => _state.Declarations;
 
-    /// <summary>A body whose statements share <paramref name="scope"/>, which holds its parameters.</summary>
-    public void Body(HirBlock body, Scope scope) => Within(scope, () => Statements(body));
+    /// <summary>The body of <paramref name="function"/>, whose statements share <paramref name="scope"/>, which holds its parameters.</summary>
+    public void Body(HirBlock body, Scope scope, Symbol function)
+    {
+        (_owner, _function) = (function, scope);
+        Within(scope, () => Statements(body));
+        (_owner, _function) = (null, null);
+    }
 
-    /// <summary>An expression read where <paramref name="scope"/> stands, as a constant's value.</summary>
+    /// <summary>An expression read where <paramref name="scope"/> stands, outside any function, as a constant's value.</summary>
     public void Expression(HirExpression expression, Scope scope) => Within(scope, () => expression.Accept(this));
 
     public bool VisitLet(HirLet let)
@@ -42,6 +56,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         var binding = let.Binding;
         _types.Value(binding.Type, _scope);
         binding.Value.Accept(this);
+        _state.Write(binding.Owner, _owner);
         _scope.Bind(binding.Name.Text, _state.Write(binding.Symbol, new LocalSymbol(let)));
         return true;
     }
@@ -71,6 +86,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         _scope = _scope.Inner();
         foreach (var variable in new[] { over.Value, over.Index }.OfType<HirLoopVariable>())
         {
+            _state.Write(variable.Owner, _owner);
             _scope.Bind(variable.Name.Text, _state.Write(variable.Symbol, new LoopVariableSymbol(variable)));
         }
 
@@ -136,11 +152,18 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         return null;
     }
 
-    /// <summary>A lambda: its parameters, each declared once, open a scope inside the one it is written in, and its body one more.</summary>
+    /// <summary>
+    /// A lambda: its parameters, each declared once, open a scope inside the one it is written in, and its body one
+    /// more. It is owned by the function it is written in, as its parameters are, and captures each local of that
+    /// function its body reads from outside it.
+    /// </summary>
     public Symbol? VisitLambda(HirLambda lambda)
     {
         var outer = _scope;
         _scope = outer.Inner();
+        _state.Write(lambda.Owner, _owner);
+        var frame = (Fence: _scope, Captured: new List<Symbol>());
+        _lambdas.Add(frame);
         var declared = new HashSet<string>(StringComparer.Ordinal);
         foreach (var parameter in lambda.Parameters)
         {
@@ -150,6 +173,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
             }
 
             var symbol = _state.Write(parameter.Symbol, new ParameterSymbol(parameter));
+            _state.Write(parameter.Owner, _owner);
             if (declared.Add(parameter.Name.Text))
             {
                 _scope.Bind(parameter.Name.Text, symbol);
@@ -161,6 +185,8 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         }
 
         Block(lambda.Body);
+        _lambdas.RemoveAt(_lambdas.Count - 1);
+        _state.Write(lambda.Captures, frame.Captured);
         _scope = outer;
         return null;
     }
@@ -208,9 +234,33 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     {
         var text = name.Name.Text;
         var scoped = _scope.Value(text);
+        if (scoped is not null)
+        {
+            Capture(text, scoped);
+        }
+
         var variants = Declarations.Variants(text);
         return _state.Write(name.Symbol, variants.Count > 0 ? new OpenVariantSymbol(variants, scoped)
             : scoped ?? _state.Refusals.Refuse(name.Span, name.Name, $"`{text}` is not bound here", "Bind it with `let` before this use."));
+    }
+
+    /// <summary>
+    /// Notes <paramref name="local"/>, which <paramref name="name"/> refers to here, captured by each lambda read now
+    /// that it is declared outside of, when the function read now declares it: a function of the module, bound outside
+    /// every function, is no capture.
+    /// </summary>
+    private void Capture(string name, Symbol local)
+    {
+        var binder = _scope.Binder(name)!;
+        if (_function is null || !binder.Within(_function))
+        {
+            return;
+        }
+
+        foreach (var lambda in _lambdas.Where(lambda => !binder.Within(lambda.Fence) && !lambda.Captured.Contains(local)))
+        {
+            lambda.Captured.Add(local);
+        }
     }
 
     public Symbol? VisitApply(HirApply apply)
@@ -324,6 +374,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
             }
 
             var symbol = _state.Write(value.Symbol, new BindingSymbol(value, value.Name));
+            _state.Write(value.Owner, _owner);
             if (bound.Add(value.Name.Text))
             {
                 _scope.Bind(value.Name.Text, symbol);
@@ -367,6 +418,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
             _types.Value(pattern.Type, _scope);
         }
 
+        _state.Write(pattern.Owner, _owner);
         _scope.Bind(pattern.Name.Text, _state.Write(pattern.Symbol, new BindingSymbol(pattern, pattern.Name)));
         return true;
     }
@@ -376,6 +428,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     {
         if (pattern.Name.Is(Syntax.Discard))
         {
+            _state.Write(pattern.Owner, _owner);
             _scope.Bind(pattern.Name.Text, _state.Write(pattern.Symbol, new BindingSymbol(pattern, pattern.Name)));
         }
         else

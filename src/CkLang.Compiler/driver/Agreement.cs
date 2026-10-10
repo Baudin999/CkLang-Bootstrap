@@ -4,6 +4,7 @@ using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Lexer;
+using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Driver;
 
@@ -14,7 +15,8 @@ namespace CkLang.Compiler.Driver;
 /// <list type="bullet">
 /// <item>every name the checker bound, before it accepted the project or refused it, the resolver binds to the same
 /// declaration, or leaves open with that declaration among what it may be;</item>
-/// <item>the checker accepts the project only where the resolver refuses no name;</item>
+/// <item>the checker accepts the project only where the resolver refuses no name, and each local and lambda the
+/// checker owns by a function the resolver owns by that same function;</item>
 /// <item>a name the checker refuses, the resolver refuses with the same code and span, or leaves open at that very name
 /// for types to settle.</item>
 /// </list>
@@ -50,10 +52,11 @@ public static class Agreement
     public static IReadOnlyList<string> Of(Project project, Stdlib stdlib)
     {
         var bound = new BoundNames();
+        CheckedProgram? program = null;
         Diagnostic? refusal = null;
         try
         {
-            TypeChecker.Check(project.Files, stdlib.Units, stdlib.TypesUnit, stdlib.OperatorTable,
+            program = TypeChecker.Check(project.Files, stdlib.Units, stdlib.TypesUnit, stdlib.OperatorTable,
                 new Configuration(Project.ConfigName, project.Config), bound);
         }
         catch (DiagnosticException refused)
@@ -64,9 +67,9 @@ public static class Agreement
         var named = Names(project.Hir);
         return [
             .. Bindings(bound, named),
-            .. refusal is null
-                ? project.Refusals.Select(resolved => $"the checker accepts, and the resolver refuses: {Render(resolved)}")
-                : Refused(refusal, project.Refusals, named.Values)];
+            .. program is not null
+                ? [.. project.Refusals.Select(resolved => $"the checker accepts, and the resolver refuses: {Render(resolved)}"), .. Owners(project, program, named)]
+                : Refused(refusal!, project.Refusals, named.Values)];
     }
 
     /// <summary>
@@ -98,6 +101,47 @@ public static class Agreement
             .Select(binding => $"{Where(binding.Use, named)} {binding.Use.Text}: the checker binds it to the module `{binding.Module}`, and the resolver to {Resolved(binding.Use, named)}");
         return declarations.Concat(modules);
     }
+
+    /// <summary>
+    /// Each local and lambda of a project file the checker noted with the function that owns it, which lowering names it
+    /// by, that the resolver owns by another function or by none.
+    /// </summary>
+    private static IEnumerable<string> Owners(Project project, CheckedProgram program, IReadOnlyDictionary<Token, Named> named)
+    {
+        var lambdas = project.Hir.Roots.SelectMany(Nodes).OfType<HirLambda>()
+            .ToDictionary(lambda => (lambda.Span.File.Path, lambda.Span.Span.Start), lambda => lambda.Owner.Value);
+        var owners = new Dictionary<Token, Symbol>(ReferenceEqualityComparer.Instance);
+        foreach (var (name, owner) in project.Hir.Roots.SelectMany(Nodes).SelectMany(node => node.Owned()))
+        {
+            owners.TryAdd(name, owner);
+        }
+
+        foreach (var local in project.Files.SelectMany(Nodes).Where(program.Owners.Has))
+        {
+            var function = program.Owners.Of(local).Name;
+            var (name, owner) = local is LambdaExpression lambda
+                ? (lambda.Arrow, lambdas.GetValueOrDefault((lambda.File.Path, lambda.Span.Start)))
+                : (DeclaredName(local), owners.GetValueOrDefault(DeclaredName(local)));
+            if (owner is null || SymbolNames.Of(owner)?.Name != function)
+            {
+                yield return $"{Where(name, named)} {name.Text}: the checker owns it by the function `{function.Text}` at {Where(function, named)}, "
+                    + $"and the resolver by {(owner is null ? "none" : SymbolPrinter.Print(owner))}";
+            }
+        }
+    }
+
+    /// <summary>The name a local's declaration writes: a parameter's, a `let`'s or a loop variable's.</summary>
+    private static Token DeclaredName(Node local) => local switch
+    {
+        Parameter parameter => parameter.Name,
+        LetStatement let => let.Name,
+        LoopVariable variable => variable.Name,
+        { } other => throw new InvalidOperationException($"the checker owns `{other}` by a function, which declares no local the agreement knows"),
+    };
+
+    private static IEnumerable<HirNode> Nodes(HirNode node) => node.Children.SelectMany(Nodes).Prepend(node);
+
+    private static IEnumerable<Node> Nodes(Node node) => node.Parts().OfType<Node>().SelectMany(Nodes).Prepend(node);
 
     /// <summary>
     /// Whether <paramref name="symbol"/> is the declaration that writes <paramref name="name"/>, or open with it among
