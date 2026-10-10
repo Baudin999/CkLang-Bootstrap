@@ -23,10 +23,10 @@ public static class Verbs
     public const string FlowVerb = "flow";
     public const string HirVerb = "hir";
     public const string TestVerb = "test";
-    public const string AgreeVerb = "agree";
+    public const string InvariantsVerb = "invariants";
 
-    /// <summary>The status of `agree` when the resolver and the checker disagree on a name.</summary>
-    public const int DisagreeStatus = 3;
+    /// <summary>The status of `invariants` when a project breaks one.</summary>
+    public const int BrokenStatus = 3;
 
     private const string CrtFile = "ck_start.s";
 
@@ -46,7 +46,7 @@ public static class Verbs
             }),
             [RoundTripVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => RoundTrips(path, options.Stdlib))).Max(),
             [TestVerb] = Tests.Run,
-            [AgreeVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => Agree(path, options.Stdlib, Console.Out))).Max(),
+            [InvariantsVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => Hold(path, options.Stdlib, Console.Out))).Max(),
         };
 
     /// <summary>The crt, which ships beside ckc.</summary>
@@ -115,20 +115,23 @@ public static class Verbs
     }
 
     /// <summary>
-    /// Holds the resolver and the checker to agree on every name of the project in <paramref name="directory"/>, as
-    /// <see cref="Agreement"/> says; prints each disagreement, and answers <see cref="DisagreeStatus"/> when there is one.
+    /// Holds the project in <paramref name="directory"/> to the one set <see cref="Invariants"/> holds every compiler test
+    /// to; prints every violation, and answers <see cref="BrokenStatus"/> when there is one.
     /// </summary>
-    private static int Agree(string directory, string stdlib, TextWriter output)
+    private static int Hold(string directory, string stdlib, TextWriter output)
     {
         var loaded = Stdlib.Load(stdlib);
-        var disagreements = Agreement.Of(Project.Load(directory, loaded), loaded);
-        foreach (var line in disagreements)
+        var broken = Invariants.Broken(Project.Load(directory, loaded), loaded);
+        foreach (var (invariant, violations) in broken)
         {
-            output.WriteLine($"agree: {line}");
+            foreach (var violation in violations)
+            {
+                output.WriteLine($"invariants: {invariant}: {violation}");
+            }
         }
 
-        output.WriteLine(disagreements.Count == 0 ? $"agree: {directory}: the resolver and the checker agree" : $"agree: {directory}: they disagree");
-        return disagreements.Count == 0 ? 0 : DisagreeStatus;
+        output.WriteLine(broken.Count == 0 ? $"invariants: {directory} holds them all" : $"invariants: {directory} breaks {broken.Count}");
+        return broken.Count == 0 ? 0 : BrokenStatus;
     }
 
     /// <summary>

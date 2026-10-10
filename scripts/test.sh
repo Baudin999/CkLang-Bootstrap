@@ -8,8 +8,8 @@
 # holds each concept to its one owner (scripts/check-owners.sh),
 # checks the parse round trip of every stdlib unit and of every page of a
 # compiler test that checks clean, builds the HIR of every program in
-# tests/corpus and tests/examples that parses, and holds every compiler test to its
-# expectations. A compiler test is a `.cktest` file anywhere under
+# tests/corpus and tests/examples that parses and holds it to the invariants,
+# and holds every compiler test to its expectations. A compiler test is a `.cktest` file anywhere under
 # tests/cktest, in the format tests/cktest/README.md defines. Every one of them
 # must pass. Any failure exits 1 and names what failed.
 #
@@ -75,21 +75,25 @@ done
 echo "== hir"
 # Every compile builds its own HIR of the stdlib's units and its project, each
 # compiler test's below included. The programs of tests/corpus and
-# tests/examples are built here, and the resolver and the checker must agree on
-# every name of each that builds, as every compiler test holds them to. The builder reports nothing, so a refusal is
-# the parser's, and a program that does not parse yet has no HIR; any other
-# exit is a defect of the builder.
+# tests/examples are built here, and each that builds is held to the invariants
+# every compiler test holds (`ckc invariants`). A refusal is the parser's, or the
+# builder's of a leaf attribute that is no literal, and a program refused has no
+# HIR; any other exit is a defect of the builder. The leg counts what it held.
+held=0
+refused=0
 for dir in "$root"/tests/corpus/*/ "$root"/tests/examples/*/; do
     [[ -d "$dir" ]] || continue
     status=0
     refusal="$(run "$CKC" hir "$dir" --stdlib "$STDLIB" 2>&1 >/dev/null)" || status=$?
     case "$status" in
-        0) echo "hir: $(basename "$dir") builds"
-            run "$CKC" agree "$dir" --stdlib "$STDLIB" || fail "agree: the resolver and the checker disagree on $(basename "$dir")" ;;
-        1) echo "hir: $(basename "$dir") does not parse yet, so it has no HIR: ${refusal%%$'\n'*}" ;;
+        0) held=$((held + 1))
+            run "$CKC" invariants "$dir" --stdlib "$STDLIB" || fail "invariants: $(basename "$dir") breaks an invariant" ;;
+        1) refused=$((refused + 1))
+            echo "hir: $(basename "$dir") is refused, so it has no HIR: ${refusal%%$'\n'*}" ;;
         *) fail "hir: $(basename "$dir") crashed the builder, status $status: ${refusal%%$'\n'*}" ;;
     esac
 done
+echo "hir: $held program(s) built and held to the invariants, $refused refused"
 
 echo "== compiler tests"
 # `ckc test` reads every compiler test in memory and holds it to its

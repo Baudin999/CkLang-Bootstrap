@@ -1,6 +1,4 @@
 using CkLang.Compiler.Driver;
-using CkLang.Compiler.Hir;
-using CkLang.Compiler.Hir.Symbols;
 
 namespace CkLang.CLI;
 
@@ -21,6 +19,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private const string Defect = "Unhandled exception. ";
     private const string PageExtension = ".ck";
     private const string CodeEnd = ":";
+    private const string InvariantEnd = ":";
     private const string AtStart = ": ";
     private const string ColumnStart = ", ";
     private const string ReportSeparator = ", ";
@@ -61,7 +60,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             failures.AddRange(RoundTrips());
         }
 
-        failures.AddRange(Invariants());
+        failures.AddRange(Broken());
         failures.AddRange(test.Traps.Where(line => line.Length > 0).Select(Trap).OfType<string>());
         failures.AddRange(test.Expected.Where(line => line.Length > 0 && !line.StartsWith(Comment, StringComparison.Ordinal))
             .Select(Expectation).OfType<string>());
@@ -69,13 +68,10 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     }
 
     /// <summary>
-    /// What every test holds whatever its lines say, once its project parses: every node of its HIR, the stdlib's units
-    /// included, lies in the node that holds it, as <see cref="SpanRule"/> says, every slot of a node is one it lists,
-    /// as <see cref="SlotRule"/> says, every name points at the one symbol its declaration holds, as
-    /// <see cref="IdentityRule"/> says, every local and lambda is owned by the very symbol its enclosing declaration holds,
-    /// as <see cref="OwnerRule"/> says, and the resolver and the checker agree on every name, as <see cref="Agreement"/> says.
+    /// What every test holds whatever its lines say, once its project parses: the one set <see cref="Invariants"/>
+    /// holds. A failure the checker reports is the `check` verb's to show; a defect is one more failure.
     /// </summary>
-    private IEnumerable<string> Invariants()
+    private IEnumerable<string> Broken()
     {
         Project? project = null;
         if (Capture(new StringWriter(), () =>
@@ -87,22 +83,17 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             return [];
         }
 
-        var broken = SpanRule.Violations(project!.Hir).ToList();
-        var escaped = SlotRule.Violations(project.Hir).ToList();
-        var split = IdentityRule.Violations(project.Hir).ToList();
-        var misowned = OwnerRule.Violations(project.Hir).ToList();
-        var disagreements = new List<string>();
-        Capture(new StringWriter(), () =>
+        IReadOnlyList<(string Invariant, IReadOnlyList<string> Violations)> broken = [];
+        var output = new StringWriter();
+        Capture(output, () =>
         {
-            disagreements.AddRange(Agreement.Of(project, _stdlib.Value));
+            broken = Invariants.Broken(project!, _stdlib.Value);
             return 0;
         });
+        var defect = output.ToString();
         return [
-            .. broken.Count == 0 ? [] : new[] { string.Join('\n', ["the HIR breaks its span rule:", .. broken.Take(VerbLines)]) },
-            .. escaped.Count == 0 ? [] : new[] { string.Join('\n', ["the HIR breaks its slot rule:", .. escaped.Take(VerbLines)]) },
-            .. split.Count == 0 ? [] : new[] { string.Join('\n', ["the HIR breaks its identity rule:", .. split.Take(VerbLines)]) },
-            .. misowned.Count == 0 ? [] : new[] { string.Join('\n', ["the HIR breaks its owner rule:", .. misowned.Take(VerbLines)]) },
-            .. disagreements.Count == 0 ? [] : new[] { string.Join('\n', ["the resolver and the checker disagree:", .. disagreements.Take(VerbLines)]) }];
+            .. broken.Select(rule => string.Join('\n', [rule.Invariant + InvariantEnd, .. rule.Violations.Take(VerbLines)])),
+            .. defect.StartsWith(Defect, StringComparison.Ordinal) ? [With("holding the invariants hits a defect:", defect, VerbLines)] : Array.Empty<string>()];
     }
 
     /// <summary>Only a program that checks clean has a whole tree to print back, so only its `.ck` pages round-trip.</summary>
