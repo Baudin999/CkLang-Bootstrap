@@ -1,0 +1,45 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_symbols_of_every_declaration";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main provides Log
+
+// Each declaration's name refers to the symbol it declares, and every use points at that one symbol: a module, a
+// function, a data type and its variants, a record and its fields, a trait and its methods, an impl's method, an effect
+// and its operation.
+data Shape { | Circle { r: Int } | Dot }
+
+record Point { x: Int }
+
+trait Area<T> { fn area(t: T) -> Int }
+
+impl Area<Point> { fn area(t: Point) -> Int = t.x }
+
+effect Log { fn note(n: Int) -> Int }
+
+fn note(n: Int) -> Int = n
+
+fn main() effect Log -> Int = Log::note(Area::area(Point { x: 2 }))
+
+# expected:
+check clean
+hir --symbols Main.ck:1:5 Main -> module Main
+hir --symbols Main.ck:6:6 Shape -> data Shape Main.ck:6:6
+hir --symbols Main.ck:6:16 Circle -> variant Shape::Circle Main.ck:6:16
+hir --symbols Main.ck:6:25 r -> field Circle.r Main.ck:6:25
+hir --symbols Main.ck:8:8 Point -> record Point Main.ck:8:8
+hir --symbols Main.ck:8:16 x -> field Point.x Main.ck:8:16
+hir --symbols Main.ck:10:7 Area -> trait Area Main.ck:10:7
+hir --symbols Main.ck:10:20 area -> method Area::area Main.ck:10:20
+hir --symbols Main.ck:12:23 area -> impl method Area<Point>::area Main.ck:12:23
+hir --symbols Main.ck:12:49 x -> open field Point.x Main.ck:8:16
+hir --symbols Main.ck:14:8 Log -> effect Log Main.ck:14:8
+hir --symbols Main.ck:14:17 note -> operation Log::note Main.ck:14:17
+hir --symbols Main.ck:16:4 note -> function note Main.ck:16:4
+hir --symbols Main.ck:18:36 note -> operation Log::note Main.ck:14:17
+hir --symbols Main.ck:18:47 area -> method Area::area Main.ck:10:20
+hir --symbols Main.ck:18:52 Point -> record Point Main.ck:8:8
+hir --symbols Main.ck:18:60 x -> field Point.x Main.ck:8:16

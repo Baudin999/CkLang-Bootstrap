@@ -204,7 +204,9 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         var body = Signature(declaration.Signature, scope, own: [], owner: glyph);
         if (witness is not null)
         {
-            body.Bind(Syntax.Trait, new WitnessSymbol(declaration, witness));
+            var symbol = new WitnessSymbol(declaration, witness);
+            _state.Write<Symbol?>(witness.Declares, symbol);
+            body.Bind(Syntax.Trait, symbol);
         }
 
         _bodies.Body(declaration.Body, body);
@@ -232,8 +234,8 @@ public sealed class ItemNames : IHirItemVisitor<bool>
 
     /// <summary>
     /// A signature's `where`, parameters and result, inside <paramref name="scope"/>, which holds its type parameters;
-    /// answers the scope of its body, which holds its parameters, each declared once. Its `where` guards the type
-    /// parameters of <paramref name="own"/>.
+    /// answers the scope of its body, which holds its parameters. A second parameter of a name is refused: it declares
+    /// its own symbol, which no name reaches. Its `where` guards the type parameters of <paramref name="own"/>.
     /// </summary>
     private Scope Signature(HirSignature signature, Scope scope, IReadOnlyList<HirParameter> own, string owner)
     {
@@ -242,13 +244,14 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         var declared = new HashSet<string>(StringComparer.Ordinal);
         foreach (var parameter in signature.Parameters.Parameters)
         {
+            var symbol = _state.Write(parameter.Symbol, new ParameterSymbol(parameter));
             if (declared.Add(parameter.Name.Text))
             {
-                body.Bind(parameter.Name.Text, _state.Write(parameter.Symbol, new ParameterSymbol(parameter)));
+                body.Bind(parameter.Name.Text, symbol);
             }
             else
             {
-                _state.Write(parameter.Symbol, _state.Refusals.Parameter(parameter, $"`{owner}`"));
+                _state.Refusals.Parameter(parameter, $"`{owner}`");
             }
 
             if (parameter.Type is { } type)
@@ -317,7 +320,8 @@ public sealed class ItemNames : IHirItemVisitor<bool>
 
     /// <summary>
     /// Declares each type parameter of <paramref name="generics"/> in <paramref name="scope"/>, and resolves the type of
-    /// each value parameter among them, as `Size` of `size: Size`; one declared twice is refused.
+    /// each value parameter among them, as `Size` of `size: Size`. One declared twice is refused: it declares its own
+    /// symbol, which no name reaches.
     /// </summary>
     private void Declare(HirParameterList? generics, Token? owner, Scope scope)
     {
@@ -329,17 +333,20 @@ public sealed class ItemNames : IHirItemVisitor<bool>
                 _types.Value(type, scope);
             }
 
-            _state.Write(parameter.Symbol, scope.Bind(symbol) ? symbol : _state.Refusals.Refuse(parameter.Span, parameter.Name,
-                $"`{owner?.Text}` declares the type parameter `{parameter.Name.Text}` twice", "Give each type parameter its own name."));
+            _state.Write(parameter.Symbol, symbol);
+            if (!scope.Bind(symbol))
+            {
+                _state.Refusals.Refuse(parameter.Span, parameter.Name, $"`{owner?.Text}` declares the type parameter `{parameter.Name.Text}` twice",
+                    "Give each type parameter its own name.");
+            }
         }
     }
 
-    /// <summary>The fields of a record or a variant, each a field of it, whose types <paramref name="scope"/> reads.</summary>
+    /// <summary>The types of the fields of a record or a variant, which <paramref name="scope"/> reads; each field's symbol is its declaration's.</summary>
     private void Fields(HirRecordDecl record, Scope scope)
     {
         foreach (var field in record.Fields?.Parameters ?? [])
         {
-            _state.Write(field.Symbol, new FieldSymbol(record, field.Name.Text, field));
             if (field.Type is { } type)
             {
                 _types.Value(type, scope);

@@ -2,10 +2,15 @@ using CkLang.Compiler.Hir.Nodes;
 
 namespace CkLang.Compiler.Hir.Symbols;
 
-/// <summary>A method a trait declares, as `add` of the trait an operator's `trait.add(a, b)` calls.</summary>
-public sealed class TraitMethodSymbol(HirTrait trait, HirFn method) : Symbol
+/// <summary>
+/// A method a trait declares, as `add` of the trait an operator's `trait.add(a, b)` calls, or `twice` of
+/// `Double::twice(x)`. Its trait's symbol makes it once.
+/// </summary>
+public sealed class TraitMethodSymbol(TraitSymbol owner, HirFn method) : Symbol
 {
-    public HirTrait Trait { get; } = trait;
+    public TraitSymbol Owner { get; } = owner;
+
+    public HirTrait Trait => Owner.Trait;
 
     public HirFn Method { get; } = method;
 

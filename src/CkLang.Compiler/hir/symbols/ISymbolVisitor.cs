@@ -7,6 +7,7 @@ public interface ISymbolVisitor<out T>
     T VisitFunction(FunctionSymbol symbol);
     T VisitOperation(OperationSymbol symbol);
     T VisitTraitMethod(TraitMethodSymbol symbol);
+    T VisitImplMethod(ImplMethodSymbol symbol);
     T VisitParameter(ParameterSymbol symbol);
     T VisitLocal(LocalSymbol symbol);
     T VisitConst(ConstSymbol symbol);

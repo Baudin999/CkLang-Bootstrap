@@ -26,6 +26,8 @@ public sealed class SymbolNames : ISymbolVisitor<Declared?>
 
     public Declared? VisitTraitMethod(TraitMethodSymbol symbol) => new(symbol.Method, symbol.Method.Name);
 
+    public Declared? VisitImplMethod(ImplMethodSymbol symbol) => new(symbol.Method, symbol.Method.Name);
+
     public Declared? VisitParameter(ParameterSymbol symbol) => new(symbol.Parameter, symbol.Parameter.Name);
 
     public Declared? VisitLocal(LocalSymbol symbol) => new(symbol.Let.Binding, symbol.Let.Binding.Name);

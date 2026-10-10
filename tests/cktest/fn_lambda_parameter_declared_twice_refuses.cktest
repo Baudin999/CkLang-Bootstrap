@@ -18,5 +18,6 @@ E0305: 6, 29
 # expected:
 check this lambda declares the parameter `a` twice
 hir --symbols Main.ck:6:26 a -> parameter a Main.ck:6:26
-hir --symbols Main.ck:6:29 a -> refusal error[E0305] at Main.ck:6:29: this lambda declares the parameter `a` twice
+hir --symbols Main.ck:6:29 a -> parameter a Main.ck:6:29
+hir --symbols refusal error[E0305] at Main.ck:6:29: this lambda declares the parameter `a` twice
 hir --symbols Main.ck:6:35 a -> parameter a Main.ck:6:26

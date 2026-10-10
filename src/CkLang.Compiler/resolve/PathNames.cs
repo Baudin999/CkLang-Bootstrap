@@ -77,8 +77,8 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
         var segments = path.Segments;
         Write(segments[0], trait, scope);
         Symbol member = segments is [_, { Arguments: null } named]
-            ? trait.Trait.Methods.FirstOrDefault(method => method.Name.Text == named.Name.Text) is { } declared
-                ? new TraitMethodSymbol(trait.Trait, declared)
+            ? trait.Methods.FirstOrDefault(method => method.Method.Name.Text == named.Name.Text) is { } declared
+                ? declared
                 : state.Refusals.Refuse(named.Span, named.Name, $"the trait `{trait.Trait.Head.Name.Text}` declares no method `{named.Name.Text}`",
                     "Call a method the trait declares.")
             : state.Refusals.Refuse(path.Span, $"`{Text(path.Span)}` names no method",
@@ -114,8 +114,8 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
 
         var text = member.Name.Text;
         Write(member, effect is not null
-            ? effect.Effect.Operations.FirstOrDefault(operation => operation.Name.Text == text) is { } operation
-                ? new OperationSymbol(effect.Effect, operation)
+            ? effect.Operations.FirstOrDefault(operation => operation.Operation.Name.Text == text) is { } operation
+                ? operation
                 : state.Refusals.Refuse(member.Span, member.Name, $"the effect `{owner.Name.Text}` declares no operation `{text}`",
                     "Call an operation the effect declares.")
             : module is not null
@@ -145,8 +145,8 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
         var data = Owner(owner, member, scope, undeclared);
         Write(owner, data, scope);
         return Write(member, data is DataSymbol union
-            ? union.Data.Variants.FirstOrDefault(variant => variant.Head.Name.Text == member.Name.Text) is { } variant
-                ? Declarations.Of<VariantSymbol>(variant)
+            ? union.Variants.FirstOrDefault(variant => variant.Variant.Head.Name.Text == member.Name.Text) is { } variant
+                ? variant
                 : state.Refusals.Refuse(member.Span, member.Name, $"the data type `{union.Data.Head.Name.Text}` has no variant `{member.Name.Text}`",
                     "Name a variant the data type declares.", ErrorCodes.UnknownType)
             : data, scope);

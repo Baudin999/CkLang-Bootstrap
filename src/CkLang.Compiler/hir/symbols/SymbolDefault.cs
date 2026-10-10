@@ -14,6 +14,8 @@ public abstract class SymbolDefault<T> : ISymbolVisitor<T>
 
     public virtual T VisitTraitMethod(TraitMethodSymbol symbol) => Otherwise(symbol);
 
+    public virtual T VisitImplMethod(ImplMethodSymbol symbol) => Otherwise(symbol);
+
     public virtual T VisitParameter(ParameterSymbol symbol) => Otherwise(symbol);
 
     public virtual T VisitLocal(LocalSymbol symbol) => Otherwise(symbol);

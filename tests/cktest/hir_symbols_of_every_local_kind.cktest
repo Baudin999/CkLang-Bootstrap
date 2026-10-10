@@ -37,7 +37,7 @@ hir --symbols Main.ck:10:20 Point -> record Point Main.ck:16:8
 hir --symbols Main.ck:10:28 x -> field Point.x Main.ck:16:16
 hir --symbols Main.ck:11:8 keep -> function keep Main.ck:18:4
 hir --symbols Main.ck:11:18 m -> parameter m Main.ck:11:13
-hir --symbols Main.ck:11:27 x -> open field
+hir --symbols Main.ck:11:27 x -> open field Point.x Main.ck:16:16
 hir --symbols Main.ck:11:52 Shape -> data Shape Main.ck:14:6
 hir --symbols Main.ck:11:59 Circle -> variant Shape::Circle Main.ck:14:16
 hir --symbols Main.ck:11:68 r -> field Circle.r Main.ck:14:25

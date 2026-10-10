@@ -2,10 +2,15 @@ using CkLang.Compiler.Hir.Nodes;
 
 namespace CkLang.Compiler.Hir.Symbols;
 
-/// <summary>An operation an effect declares, which a path through the effect calls; the config picks the function that answers it.</summary>
-public sealed class OperationSymbol(HirEffect effect, HirFn operation) : Symbol
+/// <summary>
+/// An operation an effect declares, which a path through the effect calls; the config picks the function that answers
+/// it. Its effect's symbol makes it once.
+/// </summary>
+public sealed class OperationSymbol(EffectSymbol owner, HirFn operation) : Symbol
 {
-    public HirEffect Effect { get; } = effect;
+    public EffectSymbol Owner { get; } = owner;
+
+    public HirEffect Effect => Owner.Effect;
 
     public HirFn Operation { get; } = operation;
 

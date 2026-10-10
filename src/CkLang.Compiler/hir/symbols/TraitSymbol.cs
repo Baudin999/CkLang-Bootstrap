@@ -2,10 +2,18 @@ using CkLang.Compiler.Hir.Nodes;
 
 namespace CkLang.Compiler.Hir.Symbols;
 
-/// <summary>A trait.</summary>
-public sealed class TraitSymbol(HirTrait trait) : Symbol
+/// <summary>A trait, with each method it declares.</summary>
+public sealed class TraitSymbol : Symbol
 {
-    public HirTrait Trait { get; } = trait;
+    public TraitSymbol(HirTrait trait)
+    {
+        Trait = trait;
+        Methods = [.. trait.Methods.Select(method => new TraitMethodSymbol(this, method))];
+    }
+
+    public HirTrait Trait { get; }
+
+    public IReadOnlyList<TraitMethodSymbol> Methods { get; }
 
     public override T Accept<T>(ISymbolVisitor<T> visitor) => visitor.VisitTrait(this);
 }

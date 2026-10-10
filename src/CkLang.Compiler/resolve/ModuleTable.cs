@@ -13,18 +13,26 @@ public sealed class ModuleTable
         new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The modules of <paramref name="files"/>. Where <paramref name="refusals"/> is given, a function a module
-    /// declares twice is refused at its second name; the first one stays.
+    /// The modules of <paramref name="files"/>, each written into the `mod` line of each of its files with
+    /// <paramref name="phase"/>, and each of its functions into the function. Where <paramref name="refusals"/> is
+    /// given, a function a module declares twice is refused at its second name; the first one stays in the table.
     /// </summary>
-    public ModuleTable(IReadOnlyList<HirFile> files, Refusals? refusals)
+    public ModuleTable(IReadOnlyList<HirFile> files, HirPhase phase, Refusals? refusals)
     {
         foreach (var named in files.GroupBy(file => file.Module.Name.Text, StringComparer.Ordinal))
         {
             var module = new ModuleSymbol(named.Key, [.. named]);
             var functions = new Dictionary<string, FunctionSymbol>(StringComparer.Ordinal);
+            foreach (var file in named)
+            {
+                file.Module.Declares.Write(phase, module);
+            }
+
             foreach (var fn in named.SelectMany(file => file.Items).OfType<HirFn>())
             {
-                if (!functions.TryAdd(fn.Name.Text, new FunctionSymbol(fn)))
+                var symbol = new FunctionSymbol(fn);
+                fn.Declares.Write(phase, symbol);
+                if (!functions.TryAdd(fn.Name.Text, symbol))
                 {
                     refusals?.Refuse(fn.Span, fn.Name, $"the function `{fn.Name.Text}` is declared twice in `{named.Key}`",
                         "Give each function of a module its own name.");

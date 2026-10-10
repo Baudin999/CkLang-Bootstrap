@@ -16,4 +16,4 @@ fn main() -> Int = 1
 E0305: 4, 31
 
 # expected:
-hir --symbols Main.ck:4:31 t -> refusal error[E0305] at Main.ck:4:31: `both` declares the parameter `t` twice
+hir --symbols refusal error[E0305] at Main.ck:4:31: `both` declares the parameter `t` twice

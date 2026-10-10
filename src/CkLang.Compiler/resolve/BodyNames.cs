@@ -14,9 +14,6 @@ namespace CkLang.Compiler.Resolve;
 /// </summary>
 public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisitor<Symbol?>, IHirLoopHeadVisitor<bool>, IHirPatternVisitor<bool>
 {
-    /// <summary>The one field of a variant written `Some&lt;T&gt;`, which its type parameter declares.</summary>
-    private const string ValueField = "value";
-
     /// <summary>What a refusal of a lambda's parameter names the lambda.</summary>
     private const string LambdaOwner = "this lambda";
 
@@ -148,13 +145,14 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
                 _types.Value(type, _scope);
             }
 
+            var symbol = _state.Write(parameter.Symbol, new ParameterSymbol(parameter));
             if (declared.Add(parameter.Name.Text))
             {
-                _scope.Bind(parameter.Name.Text, _state.Write(parameter.Symbol, new ParameterSymbol(parameter)));
+                _scope.Bind(parameter.Name.Text, symbol);
             }
             else
             {
-                _state.Write(parameter.Symbol, _state.Refusals.Parameter(parameter, LambdaOwner));
+                _state.Refusals.Parameter(parameter, LambdaOwner);
             }
         }
 
@@ -250,7 +248,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         else if (call.Callee is HirField method)
         {
             var target = method.Target.Accept(this);
-            _state.Write(method.Symbol, target is WitnessSymbol witness ? Method(witness, method) : new OpenMethodSymbol());
+            _state.Write(method.Symbol, target is WitnessSymbol witness ? Method(witness, method) : new OpenMethodSymbol(Declarations.Methods(method.Name.Text)));
         }
         else
         {
@@ -268,7 +266,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     public Symbol? VisitField(HirField field)
     {
         field.Target.Accept(this);
-        _state.Write(field.Symbol, new OpenFieldSymbol());
+        _state.Write(field.Symbol, new OpenFieldSymbol(Declarations.Fields(field.Name.Text)));
         return null;
     }
 
@@ -294,8 +292,8 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     /// <summary>
     /// `Some(v)`, `Circle { r }` or `Shape::Circle { r }`: the variant, and each name it binds. A variant named bare is
     /// open, and so is a type with its arguments, `List&lt;i64, 3&gt;`, a member of the subject's guard. Through its data
-    /// type the variant is settled, and each name in braces binds a field it declares. Each name is bound once: in braces a
-    /// second is a field named twice.
+    /// type the variant is settled, and each name in braces binds a field it declares. A second name of one is refused,
+    /// in braces as a field named twice, and declares its own binding, which no name reaches.
     /// </summary>
     public bool VisitVariant(HirVariantPattern pattern)
     {
@@ -309,20 +307,25 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
                 _types.Value(type, _scope);
             }
 
-            if (braced && variant is VariantSymbol declared && Field(declared.Variant, value.Name.Text) is null)
+            if (braced && variant is VariantSymbol declared && Field(declared.Fields, value.Name.Text) is null)
             {
                 _state.Refusals.Refuse(value.Span, value.Name, $"`{declared.Data.Head.Name.Text}::{declared.Variant.Head.Name.Text}` has no field `{value.Name.Text}`",
                     "Bind the fields the variant declares.");
             }
 
+            var symbol = _state.Write(value.Symbol, new BindingSymbol(value, value.Name));
             if (bound.Add(value.Name.Text))
             {
-                _scope.Bind(value.Name.Text, _state.Write(value.Symbol, new BindingSymbol(value, value.Name)));
+                _scope.Bind(value.Name.Text, symbol);
+            }
+            else if (braced)
+            {
+                _state.Refusals.Field(value.Span, value.Name);
             }
             else
             {
-                _state.Write(value.Symbol, braced ? _state.Refusals.Field(value.Span, value.Name) : _state.Refusals.Refuse(value.Span, value.Name,
-                    $"this pattern binds `{value.Name.Text}` twice", "Give each value it binds its own name.", ErrorCodes.DuplicateBinding));
+                _state.Refusals.Refuse(value.Span, value.Name, $"this pattern binds `{value.Name.Text}` twice", "Give each value it binds its own name.",
+                    ErrorCodes.DuplicateBinding);
             }
         }
 
@@ -339,11 +342,8 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         return symbol;
     }
 
-    /// <summary>The field <paramref name="name"/> of <paramref name="record"/>: one it declares, or `value` of a variant written `Some&lt;T&gt;`; else null.</summary>
-    public static FieldSymbol? Field(HirRecordDecl record, string name) =>
-        record.Fields?.Parameters.FirstOrDefault(declared => declared.Name.Text == name) is { } field ? new FieldSymbol(record, name, field)
-        : record is { Fields: null, Head.Generics.Parameters: [var only] } && name == ValueField ? new FieldSymbol(record, name, only)
-        : null;
+    /// <summary>The field <paramref name="name"/> among <paramref name="fields"/>, a record's or a variant's, or null.</summary>
+    private static FieldSymbol? Field(IReadOnlyList<FieldSymbol> fields, string name) => fields.FirstOrDefault(field => field.Name == name);
 
     /// <summary>`n: Shape` binds the whole value; `sq: Square` the variant its type names, which the subject's type settles.</summary>
     public bool VisitBinding(HirBindingPattern pattern)
@@ -392,11 +392,11 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     {
         if (witness.Attribute.Type is not HirNamedType written || Declarations.Trait(written.Name.Text) is not { } trait)
         {
-            return new OpenMethodSymbol();
+            return new OpenMethodSymbol(Declarations.Methods(method.Name.Text));
         }
 
-        return trait.Trait.Methods.FirstOrDefault(declared => declared.Name.Text == method.Name.Text) is { } found
-            ? new TraitMethodSymbol(trait.Trait, found)
+        return trait.Methods.FirstOrDefault(declared => declared.Method.Name.Text == method.Name.Text) is { } found
+            ? found
             : _state.Refusals.Refuse(method.Span, method.Name, $"the trait `{trait.Trait.Head.Name.Text}` declares no method `{method.Name.Text}`",
                 "Call a method the trait declares.");
     }
@@ -444,11 +444,14 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     /// <summary>The field a literal writes of what it builds: a field of a record or a variant, open for a variant named bare, refused with what it builds.</summary>
     private sealed class FieldOf(ResolverState state, HirFieldValue field) : SymbolDefault<Symbol>
     {
-        public override Symbol VisitRecord(RecordSymbol symbol) => Of(symbol.Record);
+        public override Symbol VisitRecord(RecordSymbol symbol) => Of(symbol.Fields, symbol.Record);
 
-        public override Symbol VisitVariant(VariantSymbol symbol) => Of(symbol.Variant);
+        public override Symbol VisitVariant(VariantSymbol symbol) => Of(symbol.Fields, symbol.Variant);
 
-        public override Symbol VisitOpenVariant(OpenVariantSymbol symbol) => new OpenFieldSymbol();
+        /// <summary>A field of each variant the literal may build, or of the record of its name the scope sees.</summary>
+        public override Symbol VisitOpenVariant(OpenVariantSymbol symbol) => new OpenFieldSymbol([.. symbol.Candidates
+            .SelectMany(variant => variant.Fields).Concat(symbol.Scoped is RecordSymbol record ? record.Fields : [])
+            .Where(candidate => candidate.Name == field.Name.Text)]);
 
         public override Symbol VisitUnresolved(UnresolvedSymbol symbol) => symbol;
 
@@ -459,7 +462,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         /// The field of <paramref name="record"/> the literal writes: one of its fields, or `value` of a variant
         /// written `Some&lt;T&gt;`, which its type parameter declares.
         /// </summary>
-        private Symbol Of(HirRecordDecl record) => (Symbol?)Field(record, field.Name.Text) ?? state.Refusals.Refuse(field.Span, field.Name,
+        private Symbol Of(IReadOnlyList<FieldSymbol> fields, HirRecordDecl record) => (Symbol?)Field(fields, field.Name.Text) ?? state.Refusals.Refuse(field.Span, field.Name,
             $"`{record.Head.Name.Text}` has no field `{field.Name.Text}`", "Name only the fields the record declares.");
     }
 }

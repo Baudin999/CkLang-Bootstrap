@@ -17,7 +17,7 @@ public static class NameResolver
     {
         var phase = program.Begin(HirPass.Resolve);
         var refusals = new Refusals();
-        var declarations = Declarations.Of(program, refusals);
+        var declarations = Declarations.Of(program, phase, refusals);
         var state = new ResolverState(phase, declarations, refusals);
         foreach (var file in program.Stdlib.Concat(program.Files))
         {

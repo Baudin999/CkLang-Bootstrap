@@ -1,3 +1,4 @@
+using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir.Nodes;
@@ -17,7 +18,14 @@ public sealed class HirOperatorDecl(HirSpan span, Token fixity, IReadOnlyList<To
 
     public HirBlock Body { get; } = body;
 
+    /// <summary>The operator it declares. The resolver writes it.</summary>
+    public Slot<Symbol> Declares { get; } = new(HirPass.Resolve);
+
     protected override IEnumerable<HirNode?> Parts() => [.. Attributes, Signature, Body];
+
+    public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Glyph[0], Declares.Value)];
+
+    protected override IEnumerable<IHirSlot> Slots() => [Declares];
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitOperator(this);
 }

@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// A function declares each parameter once; the second of a name is refused, and every read names the first.
+// A function declares each parameter once. The second of a name is refused, and every read names the first.
 fn add(a: Int, a: Int) -> Int = a
 
 fn main() -> Int = add(1, 2)
@@ -18,5 +18,6 @@ E0305: 4, 16
 # expected:
 check `add` declares the parameter `a` twice
 hir --symbols Main.ck:4:8 a -> parameter a Main.ck:4:8
-hir --symbols Main.ck:4:16 a -> refusal error[E0305] at Main.ck:4:16: `add` declares the parameter `a` twice
+hir --symbols Main.ck:4:16 a -> parameter a Main.ck:4:16
+hir --symbols refusal error[E0305] at Main.ck:4:16: `add` declares the parameter `a` twice
 hir --symbols Main.ck:4:33 a -> parameter a Main.ck:4:8

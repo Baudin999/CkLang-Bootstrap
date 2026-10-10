@@ -40,6 +40,9 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
 
     public string VisitTraitMethod(TraitMethodSymbol symbol) => Declared("method", symbol, $"{symbol.Trait.Head.Name.Text}::{symbol.Method.Name.Text}");
 
+    public string VisitImplMethod(ImplMethodSymbol symbol) =>
+        Declared("impl method", symbol, $"{symbol.Impl.Span.File.Slice(symbol.Impl.Trait.Span.Span)}::{symbol.Method.Name.Text}");
+
     public string VisitParameter(ParameterSymbol symbol) => Declared("parameter", symbol, symbol.Parameter.Name.Text);
 
     public string VisitLocal(LocalSymbol symbol) => Declared("local", symbol, symbol.Let.Binding.Name.Text);
@@ -81,11 +84,15 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
     public string VisitOpenCase(OpenCaseSymbol symbol) =>
         symbol.Candidates.Count == 0 ? "open case, of nothing declared" : $"open case {string.Join(Or, symbol.Candidates.Select(Print))}";
 
-    public string VisitOpenField(OpenFieldSymbol symbol) => "open field";
+    public string VisitOpenField(OpenFieldSymbol symbol) => Open("field", symbol.Candidates);
 
-    public string VisitOpenMethod(OpenMethodSymbol symbol) => "open method";
+    public string VisitOpenMethod(OpenMethodSymbol symbol) => Open("method", symbol.Candidates);
 
     public string VisitUnresolved(UnresolvedSymbol symbol) => Refusal(symbol.Diagnostic);
+
+    /// <summary>`open field Point.x … | field Circle.x …`, or `open field, of nothing declared` when nothing declared bears its name.</summary>
+    private static string Open(string kind, IEnumerable<Symbol> candidates) =>
+        candidates.Any() ? $"open {string.Join(Or, candidates.Select(Print))}" : $"open {kind}, of nothing declared";
 
     /// <summary>Each name <paramref name="node"/> or a node under it bears, with its symbol.</summary>
     private static IEnumerable<(Token Name, Symbol Symbol)> Walk(HirNode node) => node.Names().Concat(node.Children.SelectMany(Walk));
