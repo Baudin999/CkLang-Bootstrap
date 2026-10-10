@@ -1,3 +1,5 @@
+using CkLang.Compiler.Lexer;
+
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>
@@ -15,6 +17,9 @@ public abstract class HirNode(HirSpan span)
 
     /// <summary>The nodes it holds in source order, null where an optional one is absent. Each node lists all of them.</summary>
     protected abstract IEnumerable<HirNode?> Parts();
+
+    /// <summary>Each name it bears, with the symbol the resolver wrote for it; read once the resolver's phase is sealed.</summary>
+    public virtual IEnumerable<(Token Name, Symbol Symbol)> Names() => [];
 
     /// <summary>The slots a pass writes on it, each of them.</summary>
     protected virtual IEnumerable<IHirSlot> Slots() => [];

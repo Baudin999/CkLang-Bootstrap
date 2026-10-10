@@ -16,7 +16,14 @@ public sealed class HirApply(HirSpan span, Token @operator, HirExpression first,
     /// <summary>Whether the operator stands between two operands, rather than before one.</summary>
     public bool Infix => Second is not null;
 
+    /// <summary>The declaration of the operator it applies. The resolver writes it.</summary>
+    public Slot<OperatorSymbol> Declaration { get; } = new(HirPass.Resolve);
+
     protected override IEnumerable<HirNode?> Parts() => [First, Second];
+
+    public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Operator, Declaration.Value)];
+
+    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Declaration];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitApply(this);
 }

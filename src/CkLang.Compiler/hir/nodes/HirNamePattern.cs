@@ -10,7 +10,14 @@ public sealed class HirNamePattern(HirSpan span, Token name, IReadOnlyList<HirJo
     /// <summary>Each name after the first, with its joiner.</summary>
     public IReadOnlyList<HirJoinedName> Joined { get; } = joined;
 
+    /// <summary>The case it names, open, or the binding `_` declares. The resolver writes it.</summary>
+    public Slot<Symbol> Symbol { get; } = new(HirPass.Resolve);
+
     protected override IEnumerable<HirNode?> Parts() => [.. Joined];
+
+    public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
+
+    protected override IEnumerable<IHirSlot> Slots() => [Symbol];
 
     public override T Accept<T>(IHirPatternVisitor<T> visitor) => visitor.VisitName(this);
 }

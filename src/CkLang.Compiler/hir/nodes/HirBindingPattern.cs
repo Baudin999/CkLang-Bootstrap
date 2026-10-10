@@ -9,7 +9,14 @@ public sealed class HirBindingPattern(HirSpan span, Token name, HirType type) : 
 
     public HirType Type { get; } = type;
 
+    /// <summary>The binding it declares. The resolver writes it.</summary>
+    public Slot<Symbol> Symbol { get; } = new(HirPass.Resolve);
+
     protected override IEnumerable<HirNode?> Parts() => [Type];
+
+    public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
+
+    protected override IEnumerable<IHirSlot> Slots() => [Symbol];
 
     public override T Accept<T>(IHirPatternVisitor<T> visitor) => visitor.VisitBinding(this);
 }

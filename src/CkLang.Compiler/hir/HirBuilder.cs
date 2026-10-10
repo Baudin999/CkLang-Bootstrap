@@ -20,7 +20,7 @@ namespace CkLang.Compiler.Hir;
 /// <item>`a &amp;&amp; b` and `a || b` are the `if` Operators.ck writes for them;</item>
 /// <item>a function's `= value`, a lambda's or an arm's body without braces, and `else if` are blocks.</item>
 /// </list>
-/// Every name stays as written: no pass has resolved one yet. Every node's span covers its children's, and a node the
+/// Every name stays as written, for the resolver to resolve. Every node's span covers its children's, and a node the
 /// source does not write as it stands, a desugared loop or `if`, a yield, or a branch of an operator's `if`, has a
 /// synthetic span inside what it was made from. Each visit is exhaustive over the AST's visitors, so a new construct is
 /// a compile error here until it has its HIR.

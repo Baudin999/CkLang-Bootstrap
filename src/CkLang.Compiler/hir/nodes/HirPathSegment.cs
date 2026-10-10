@@ -10,5 +10,12 @@ public sealed class HirPathSegment(HirSpan span, Token name, IReadOnlyList<HirTy
     /// <summary>Its type arguments, or null when it writes none.</summary>
     public IReadOnlyList<HirTypeArgument>? Arguments { get; } = arguments;
 
+    /// <summary>What this name of the path refers to. The resolver writes it.</summary>
+    public Slot<Symbol> Symbol { get; } = new(HirPass.Resolve);
+
     protected override IEnumerable<HirNode?> Parts() => [.. Arguments ?? []];
+
+    public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
+
+    protected override IEnumerable<IHirSlot> Slots() => [Symbol];
 }

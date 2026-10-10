@@ -11,5 +11,12 @@ public sealed class HirBinding(HirSpan span, Token name, HirType type, HirExpres
 
     public HirExpression Value { get; } = value;
 
+    /// <summary>The local or the constant it declares. The resolver writes it.</summary>
+    public Slot<Symbol> Symbol { get; } = new(HirPass.Resolve);
+
     protected override IEnumerable<HirNode?> Parts() => [Type, Value];
+
+    public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
+
+    protected override IEnumerable<IHirSlot> Slots() => [Symbol];
 }
