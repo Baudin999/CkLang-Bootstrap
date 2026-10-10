@@ -36,6 +36,24 @@ public static class Invariants
     public static IReadOnlyList<Held> Hold(Project project, Stdlib stdlib) =>
         [.. Rules.Select(rule => Of(rule.Invariant, () => rule.Violations(project, stdlib)))];
 
+    /// <summary>
+    /// Rethrows what holding the invariants threw: nothing when no invariant threw, the one throw as it was thrown, and
+    /// every throw at once in one <see cref="AggregateException"/> that holds each in full when more than one did.
+    /// </summary>
+    public static void Rethrow(IReadOnlyList<Held> held)
+    {
+        var thrown = held.Select(rule => rule.Thrown).OfType<ExceptionDispatchInfo>().ToList();
+        if (thrown is [var one])
+        {
+            one.Throw();
+        }
+
+        if (thrown.Count > 1)
+        {
+            throw new AggregateException(thrown.Select(rule => rule.SourceException));
+        }
+    }
+
     private static Held Of(string invariant, Func<IEnumerable<string>> violations)
     {
         var found = new List<string>();

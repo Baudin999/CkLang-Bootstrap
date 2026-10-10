@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.ExceptionServices;
 using CkLang.Compiler.Driver;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir;
@@ -118,7 +117,8 @@ public static class Verbs
     /// <summary>
     /// Holds the project in <paramref name="directory"/> to the one set <see cref="Invariants"/> holds every compiler test
     /// to; prints every violation, and answers <see cref="BrokenStatus"/> when there is one. Every invariant's violations
-    /// print before any invariant's throw is rethrown, so a throw hides none of them.
+    /// print before what the invariants threw is rethrown, every throw at once, so a throw hides no violation and no other
+    /// throw.
     /// </summary>
     private static int Hold(string directory, string stdlib, TextWriter output)
     {
@@ -132,7 +132,7 @@ public static class Verbs
             }
         }
 
-        held.Select(rule => rule.Thrown).OfType<ExceptionDispatchInfo>().FirstOrDefault()?.Throw();
+        Invariants.Rethrow(held);
         var broken = held.Count(rule => rule.Violations.Count > 0);
         output.WriteLine(broken == 0 ? $"invariants: {directory} holds them all" : $"invariants: {directory} breaks {broken}");
         return broken == 0 ? 0 : BrokenStatus;

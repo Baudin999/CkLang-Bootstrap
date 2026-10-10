@@ -1,4 +1,3 @@
-using System.Runtime.ExceptionServices;
 using CkLang.Compiler.Driver;
 
 namespace CkLang.CLI;
@@ -73,8 +72,9 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
 
     /// <summary>
     /// What every test holds whatever its lines say, once its project parses: the one set <see cref="Invariants"/>
-    /// holds, each on its own, so one invariant's throw hides no other's violations. A failure the checker reports is
-    /// the `check` verb's to show; a defect is one more failure.
+    /// holds, each on its own, so one invariant's throw hides no other's violations. What they threw is rethrown as the
+    /// `invariants` verb rethrows it: a failure the checker reports is the `check` verb's to show, and a defect among the
+    /// throws is one more failure.
     /// </summary>
     private IEnumerable<string> Broken()
     {
@@ -89,24 +89,18 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         }
 
         var held = Invariants.Hold(project!, _stdlib.Value);
+        var thrown = new StringWriter();
+        Capture(thrown, () =>
+        {
+            Invariants.Rethrow(held);
+            return 0;
+        });
         return [
             .. held.Where(rule => rule.Violations.Count > 0)
                 .Select(rule => string.Join('\n', [rule.Invariant + InvariantEnd, .. rule.Violations.Take(VerbLines)])),
-            .. held.Select(rule => rule.Thrown).OfType<ExceptionDispatchInfo>().Select(Rethrown)
-                .Where(defect => defect.StartsWith(Defect, StringComparison.Ordinal))
-                .Select(defect => With("holding the invariants hits a defect:", defect, VerbLines))];
-    }
-
-    /// <summary>What <paramref name="thrown"/> prints as a verb's throw would: a reported failure, or a defect.</summary>
-    private static string Rethrown(ExceptionDispatchInfo thrown)
-    {
-        var output = new StringWriter();
-        Capture(output, () =>
-        {
-            thrown.Throw();
-            return 0;
-        });
-        return output.ToString();
+            .. thrown.ToString().StartsWith(Defect, StringComparison.Ordinal)
+                ? [With("holding the invariants hits a defect:", thrown.ToString(), VerbLines)]
+                : Array.Empty<string>()];
     }
 
     /// <summary>Only a program that checks clean has a whole tree to print back, so only its `.ck` pages round-trip.</summary>
