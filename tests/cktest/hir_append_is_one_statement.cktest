@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_append_is_one_statement";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `xs with mut xs ++ [..]` is an append of each element, not a write of a `++`. A plain write stays a write.
+fn main() -> Int {
+    let mut xs: List<Int, 4> = [1];
+    xs with mut xs ++ [2, (3)];
+    xs[0] with mut 5;
+    xs[2]
+}
+
+# expected:
+check clean
+hir append xs [2, 3]; xs[0] with mut 5;

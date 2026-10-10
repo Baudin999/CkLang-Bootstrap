@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_valueless_tail_if_is_a_statement";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An `if` or a `match` at the end of a block that answers no value is a statement, and so is the `if` of an
+// `else if` there. A tail `if` of a block that answers a value stays its tail.
+fn main() -> Int {
+    let xs: List<Int, 4> = [1, 2, 3];
+    let mut big: Int = 0;
+    for n in xs {
+        if n > 2 { big with mut big + 1; } else if n > 1 { big with mut big + 2; }
+    }
+    if big > 3 { 1 } else { 0 }
+}
+
+# expected:
+check clean
+hir loop for n in xs { if (n > 2) { big with mut (big + 1); } else { if (n > 1) { big with mut (big + 2); }; }; }; if (big > 3) { 1 } else { 0 } }

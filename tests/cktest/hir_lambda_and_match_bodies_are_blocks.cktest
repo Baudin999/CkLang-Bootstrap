@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_lambda_and_match_bodies_are_blocks";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A lambda's bare parameter and braceless body, a match arm's braceless body and a function's `= value` are each the
+// one form: parameters in parentheses, and a block.
+data Shape { | Circle { r: Int } | Square { side: Int } }
+
+fn keep(f: Fn(Int) -> Bool, n: Int) -> Bool = f(n)
+
+fn size(s: Shape) -> Int = match s { | Circle { r } => r | Square { side } => { side * 2 } }
+
+fn main() -> Int = if keep(n => n > 2, size(Square { side: 2 })) { 1 } else { 0 }
+
+# expected:
+check clean
+hir fn keep(f: Fn(Int) -> Bool, n: Int) -> Bool { f(n) }
+hir fn size(s: Shape) -> Int { match s { | Circle { r } => { r } | Square { side } => { (side * 2) } } }
+hir keep((n) => { (n > 2) }, size(Square { side: 2 }))

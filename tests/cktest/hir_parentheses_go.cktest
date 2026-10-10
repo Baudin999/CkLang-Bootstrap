@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_parentheses_go";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Parentheses go: the operators show their grouping, and a record literal keeps its fields in order.
+record Point { x: Int, y: Int }
+
+fn main() -> Int {
+    let p: Point = Point { x: ((1)), y: (2 + 3) * 4 };
+    p.x
+}
+
+# expected:
+check clean
+hir let p: Point = Point { x: 1, y: ((2 + 3) * 4) };

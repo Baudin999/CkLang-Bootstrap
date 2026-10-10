@@ -7,7 +7,8 @@
 # holds src/CkLang.Compiler to its layer order (scripts/check-layers.sh),
 # holds each concept to its one owner (scripts/check-owners.sh),
 # checks the parse round trip of every stdlib unit and of every page of a
-# compiler test that checks clean, and holds every compiler test to its
+# compiler test that checks clean, builds the HIR of every program in
+# tests/corpus and tests/examples that parses, and holds every compiler test to its
 # expectations. A compiler test is a `.cktest` file anywhere under
 # tests/cktest, in the format tests/cktest/README.md defines. Every one of them
 # must pass. Any failure exits 1 and names what failed.
@@ -69,6 +70,23 @@ echo "== round trip"
 # Every stdlib unit prints back to its exact bytes through the one parser.
 for file in "$STDLIB"/*; do
     run "$CKC" roundtrip "$file" --stdlib "$STDLIB" || fail "stdlib: $(basename "$file") does not round-trip"
+done
+
+echo "== hir"
+# Every load builds the HIR of what it parsed: the stdlib's units on every run,
+# and each compiler test's project below. The programs of tests/corpus and
+# tests/examples are built here. The builder reports nothing, so a refusal is
+# the parser's, and a program that does not parse yet has no HIR; any other
+# exit is a defect of the builder.
+for dir in "$root"/tests/corpus/*/ "$root"/tests/examples/*/; do
+    [[ -d "$dir" ]] || continue
+    status=0
+    refusal="$(run "$CKC" hir "$dir" --stdlib "$STDLIB" 2>&1 >/dev/null)" || status=$?
+    case "$status" in
+        0) echo "hir: $(basename "$dir") builds" ;;
+        1) echo "hir: $(basename "$dir") does not parse yet, so it has no HIR: ${refusal%%$'\n'*}" ;;
+        *) fail "hir: $(basename "$dir") crashed the builder, status $status: ${refusal%%$'\n'*}" ;;
+    esac
 done
 
 echo "== compiler tests"

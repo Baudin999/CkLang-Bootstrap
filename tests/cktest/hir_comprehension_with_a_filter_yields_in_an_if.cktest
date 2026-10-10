@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_comprehension_with_a_filter_yields_in_an_if";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A filter is an `if` statement around the body's statements and the yield of its value.
+fn main() -> Int {
+    let xs: List<Int, 4> = [1, 2, 3];
+    let kept: List<Int, 4> = [for n in xs if n > 1 => { let m: Int = n + 1; m }];
+    kept[0]
+}
+
+# expected:
+check clean
+hir let kept: List<Int, 4> = collect loop for n in xs { if (n > 1) { let m: Int = (n + 1); yield m; }; };

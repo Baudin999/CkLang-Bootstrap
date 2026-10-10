@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_logical_operators_are_their_if";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `&&` and `||` are the `if` Operators.ck writes for them, whose branches read the operands.
+fn both(a: Bool, b: Bool) -> Bool = a && b
+
+fn either(a: Bool, b: Bool) -> Bool = a || !b
+
+fn main() -> Int = if both(true, either(false, true)) { 1 } else { 0 }
+
+# expected:
+check clean
+hir fn both(a: Bool, b: Bool) -> Bool { (if a { b } else { false }) }
+hir fn either(a: Bool, b: Bool) -> Bool { (if a { true } else { (!b) }) }

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using CkLang.Compiler.Driver;
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Parser;
 
 namespace CkLang.CLI;
@@ -20,6 +21,7 @@ public static class Verbs
     public const string RoundTripVerb = "roundtrip";
     public const string MemoryVerb = "memory";
     public const string FlowVerb = "flow";
+    public const string HirVerb = "hir";
     public const string TestVerb = "test";
 
     private const string CrtFile = "ck_start.s";
@@ -33,6 +35,7 @@ public static class Verbs
             [MemoryVerb] = options => Failures.Guard(options,
                 () => Memory(Disk(options.Paths[0], options.Stdlib), options.Paths.Skip(1).ToList(), Console.Out)),
             [FlowVerb] = options => Failures.Guard(options, () => Flow(Disk(options.Paths[0], options.Stdlib), Console.Out)),
+            [HirVerb] = options => Failures.Guard(options, () => Hir(() => Project.Load(options.Paths[0], Stdlib.Load(options.Stdlib)), Console.Out)),
             [RoundTripVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => RoundTrips(path, options.Stdlib))).Max(),
             [TestVerb] = Tests.Run,
         };
@@ -47,7 +50,7 @@ public static class Verbs
     }
 
     /// <summary>The project in <paramref name="project"/>, parsed against <paramref name="stdlib"/> and checked.</summary>
-    public static CheckedProject Checked(SourceTree project, Stdlib stdlib) => CheckedProject.Load(Project.Load(project, stdlib), stdlib);
+    private static CheckedProject Checked(SourceTree project, Stdlib stdlib) => CheckedProject.Load(Project.Load(project, stdlib), stdlib);
 
     public static int Check(Func<CheckedProject> load, TextWriter output)
     {
@@ -81,6 +84,17 @@ public static class Verbs
     public static int Flow(Func<CheckedProject> load, TextWriter output)
     {
         foreach (var line in load().Calls())
+        {
+            output.WriteLine(line);
+        }
+
+        return 0;
+    }
+
+    /// <summary>Prints the HIR of the project's files, one line per module header and per item; it needs a parse alone.</summary>
+    public static int Hir(Func<Project> load, TextWriter output)
+    {
+        foreach (var line in HirPrinter.Lines(load().Hir))
         {
             output.WriteLine(line);
         }

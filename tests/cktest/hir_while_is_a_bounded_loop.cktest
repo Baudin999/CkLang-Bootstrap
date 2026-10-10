@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_while_is_a_bounded_loop";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A `while<N>` is the one loop too, its head the bound and the condition.
+fn main() -> Int {
+    let mut n: Int = 0;
+    while<8> n < 5 {
+        n with mut n + 1;
+    }
+    n
+}
+
+# expected:
+check clean
+hir loop while<8> (n < 5) { n with mut (n + 1); };
