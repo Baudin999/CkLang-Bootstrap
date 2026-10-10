@@ -53,6 +53,7 @@ Every cktest and `ckc invariants` hold a project to one set, `driver/Invariants.
 - Identity rule, `617a3ea0` and `511d3ea7`: every name points at the one symbol its declaration holds.
 - Owner rule, `619ecfc5`: every local and lambda is owned by the symbol its enclosing declaration holds.
 - `4cf2bcdd` the one set, shared by `ckc test` and `ckc invariants`.
+- `1281cada` each invariant is held on its own, so a throw in one hides no other's violations.
 
 ### The agreement leg
 
@@ -66,6 +67,8 @@ Every cktest and `ckc invariants` hold a project to one set, `driver/Invariants.
 - `40652f75` `ckc hir` and the `hir` expectation. `351edb51` `--spans`. `234b6f79` `--symbols`.
 - `f999e525` and `9012d397` E0305: a parameter list declares each name once, in the stdlib too.
 - `da3d98b9` a `check --verbose` expectation pins a refusal's help.
+- `faa2a87f` a row reads names alone: the parser refuses a `<` after a row entry's name, and `HirEffectName`
+  holds no type arguments.
 
 ## The owner's rulings
 
@@ -86,7 +89,7 @@ In this order. Each step keeps the gate green.
 2. Port the bodies under that leg, comparing types plus refusals, code and span.
 3. Close open symbols in a `Settled` slot of the check pass. The resolver's symbol slots are sealed.
 4. Move lowering, flow and layout onto the HIR slots, keeping IR and asm byte-identical. Today they read
-   `CheckedProgram`'s 17 NodeTables keyed by AST.
+   `CheckedProgram`'s 14 NodeTables keyed by AST.
 5. Delete the AST checker, BoundNames, Agreement, NodeTable and the parser-side desugaring: `&&` and `||` through
    `OperatorDecl.Apply`, and the comprehension's tokenless `true`.
 
@@ -104,8 +107,5 @@ Both block step 2. Each carries the brain's recommendation.
 - tests/corpus is empty, and both examples fail to parse: `actor`, and `test` inside a block. The hir leg holds 0
   programs to the invariants and says so.
 - Constants are not bound in module scope. This is the old queue item.
-- `resolve/ItemNames.cs` `Row` guards a bare row entry with `{ Arguments: null }`. No source reaches a bare entry
-  with type arguments: the parser reads `<…>` on a segment only before `::`, `::<` or `(`, and none may follow a
-  row entry. Removing the guard keeps the gate green, so no cktest can pin it today.
 - Leftovers from earlier sessions remain: the `worktree-agent-*` worktrees, `worktree-console-stdlib`,
   `merge-stage`, `wip_v2`, and the stash `slice7-wip`.
