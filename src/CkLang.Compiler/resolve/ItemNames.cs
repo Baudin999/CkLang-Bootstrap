@@ -247,25 +247,16 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     {
         Guards(signature.Where, scope, own, owner);
         var body = scope.Inner();
-        var declared = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var parameter in signature.Parameters.Parameters)
+        _state.BindOnce(signature.Parameters.Parameters, body, parameter =>
         {
-            var symbol = _state.Write(parameter.Symbol, new ParameterSymbol(parameter));
-            _state.Write(parameter.Owner, function);
-            if (declared.Add(parameter.Name.Text))
-            {
-                body.Bind(parameter.Name.Text, symbol);
-            }
-            else
-            {
-                _state.Refusals.Parameter(parameter, $"`{owner}`");
-            }
-
             if (parameter.Type is { } type)
             {
                 _types.Value(type, scope);
             }
-        }
+
+            _state.Write(parameter.Owner, function);
+            return _state.Write(parameter.Symbol, new ParameterSymbol(parameter));
+        }, parameter => _state.Refusals.Parameter(parameter, $"`{owner}`"));
 
         _types.Value(signature.Returns, scope);
         return body;

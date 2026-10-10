@@ -164,25 +164,16 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         _state.Write(lambda.Owner, _owner);
         var frame = (Fence: _scope, Captured: new List<Symbol>());
         _lambdas.Add(frame);
-        var declared = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var parameter in lambda.Parameters)
+        _state.BindOnce(lambda.Parameters, _scope, parameter =>
         {
             if (parameter.Type is { } type)
             {
                 _types.Value(type, _scope);
             }
 
-            var symbol = _state.Write(parameter.Symbol, new ParameterSymbol(parameter));
             _state.Write(parameter.Owner, _owner);
-            if (declared.Add(parameter.Name.Text))
-            {
-                _scope.Bind(parameter.Name.Text, symbol);
-            }
-            else
-            {
-                _state.Refusals.Parameter(parameter, LambdaOwner);
-            }
-        }
+            return _state.Write(parameter.Symbol, new ParameterSymbol(parameter));
+        }, parameter => _state.Refusals.Parameter(parameter, LambdaOwner));
 
         Block(lambda.Body);
         _lambdas.RemoveAt(_lambdas.Count - 1);
@@ -354,8 +345,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     {
         var variant = pattern.Path is [var bare] ? Bare(bare) : _paths.Pattern(pattern.Path, pattern.Span, _scope);
         var braced = pattern.Values is { } values && values.Open.Is(Syntax.OpenBrace);
-        var bound = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var value in pattern.Values?.Parameters ?? [])
+        _state.BindOnce(pattern.Values?.Parameters ?? [], _scope, value =>
         {
             if (value.Type is { } type)
             {
@@ -373,23 +363,12 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
                     "Bind the fields the variant declares.");
             }
 
-            var symbol = _state.Write(value.Symbol, new BindingSymbol(value, value.Name));
             _state.Write(value.Owner, _owner);
-            if (bound.Add(value.Name.Text))
-            {
-                _scope.Bind(value.Name.Text, symbol);
-            }
-            else if (braced)
-            {
-                _state.Refusals.Field(value.Span, value.Name);
-            }
-            else
-            {
-                _state.Refusals.Refuse(value.Span, value.Name, $"this pattern binds `{value.Name.Text}` twice", "Give each value it binds its own name.",
-                    ErrorCodes.DuplicateBinding);
-            }
-        }
-
+            return _state.Write(value.Symbol, new BindingSymbol(value, value.Name));
+        }, value => braced
+            ? _state.Refusals.Field(value.Span, value.Name)
+            : _state.Refusals.Refuse(value.Span, value.Name, $"this pattern binds `{value.Name.Text}` twice", "Give each value it binds its own name.",
+                ErrorCodes.DuplicateBinding));
         return true;
     }
 
