@@ -60,7 +60,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitFn(HirFn fn) => $"fn {fn.Name.Text}{Signature(fn.Signature)}" + (fn.Body is { } body ? Space + Block(body) : string.Empty);
 
-    public string VisitConst(HirConst constant) => $"const {constant.Name.Text}: {Type(constant.Type)} = {Expression(constant.Value)};";
+    public string VisitConst(HirConst constant) => $"const {Binding(constant.Binding)};";
 
     public string VisitRecordDecl(HirRecordDecl record) => $"record {Record(record)}";
 
@@ -87,7 +87,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitType(HirTypeAttribute attribute) => $"{attribute.Name.Text}: {Type(attribute.Type)}";
 
-    public string VisitLet(HirLet let) => $"let {(let.Mut is null ? string.Empty : "mut ")}{let.Name.Text}: {Type(let.Type)} = {Expression(let.Value)}";
+    public string VisitLet(HirLet let) => $"let {(let.Mut is null ? string.Empty : "mut ")}{Binding(let.Binding)}";
 
     public string VisitWrite(HirWrite write) => $"{Expression(write.Target)} with mut {Expression(write.Value)}";
 
@@ -198,6 +198,8 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     private string Type(HirType type) => Mark(type, type.Accept(this));
 
     private string Pattern(HirPattern pattern) => Mark(pattern, pattern.Accept(this));
+
+    private string Binding(HirBinding binding) => Mark(binding, $"{binding.Name.Text}: {Type(binding.Type)} = {Expression(binding.Value)}");
 
     private string Variable(HirLoopVariable variable) => Mark(variable, variable.Name.Text);
 
