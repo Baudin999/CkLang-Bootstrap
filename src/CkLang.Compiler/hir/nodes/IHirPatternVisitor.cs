@@ -9,5 +9,7 @@ public interface IHirPatternVisitor<out T>
 
     T VisitBinding(HirBindingPattern pattern);
 
-    T VisitName(HirNamePattern pattern);
+    T VisitDiscard(HirDiscardPattern pattern);
+
+    T VisitCase(HirCasePattern pattern);
 }

@@ -333,10 +333,13 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         }
 
         var bare = pattern.Bare!;
-        return bare.Type is { } type
-            ? new HirBindingPattern(span, bare.Name, HirTypes.Type(type))
-            : new HirNamePattern(span, bare.Name, [.. pattern.Joined.Select(joined =>
-                new HirJoinedName(Spans.Of(joined), joiner: joined.Joiner, name: joined.Name))]);
+        if (bare.Type is { } type)
+        {
+            return new HirBindingPattern(span, bare.Name, HirTypes.Type(type));
+        }
+
+        List<HirJoinedName> joined = [.. pattern.Joined.Select(name => new HirJoinedName(Spans.Of(name), joiner: name.Joiner, name: name.Name))];
+        return bare.Discarded ? new HirDiscardPattern(span, bare.Name, joined) : new HirCasePattern(span, bare.Name, joined);
     }
 
     public HirExpression VisitName(NameExpression name) => new HirName(Spans.Of(name), name.Name);

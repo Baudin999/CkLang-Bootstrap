@@ -163,7 +163,12 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitBinding(HirBindingPattern pattern) => $"{pattern.Name.Text}: {Type(pattern.Type)}";
 
-    public string VisitName(HirNamePattern pattern) =>
+    public string VisitDiscard(HirDiscardPattern pattern) => Bare(pattern);
+
+    public string VisitCase(HirCasePattern pattern) => Bare(pattern);
+
+    /// <summary>`_` or a case named bare, with each name joined after it.</summary>
+    private string Bare(HirBarePattern pattern) =>
         pattern.Name.Text + string.Concat(pattern.Joined.Select(joined => Space + Mark(joined, $"{joined.Joiner.Text} {joined.Name.Text}")));
 
     public string VisitNamed(HirNamedType type) => type.Name.Text + Arguments(type.Arguments);

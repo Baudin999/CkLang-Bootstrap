@@ -410,20 +410,23 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         return true;
     }
 
-    /// <summary>`_`, which binds the value no code reads, or a case named bare, a variant, a member or traits, which the subject's type settles.</summary>
-    public bool VisitName(HirNamePattern pattern)
+    /// <summary>`_`, which binds the value no code reads, and each case joined after it.</summary>
+    public bool VisitDiscard(HirDiscardPattern pattern)
     {
-        if (pattern.Name.Is(Syntax.Discard))
-        {
-            _state.Write(pattern.Owner, _owner);
-            _scope.Bind(pattern.Name.Text, _state.Write(pattern.Symbol, new BindingSymbol(pattern, pattern.Name)));
-        }
-        else
-        {
-            _state.Write(pattern.Owner, null);
-            _state.Write(pattern.Symbol, Case(pattern.Name));
-        }
+        _state.Write(pattern.Owner, _owner);
+        _scope.Bind(pattern.Name.Text, _state.Write(pattern.Symbol, new BindingSymbol(pattern, pattern.Name)));
+        return Joined(pattern);
+    }
 
+    /// <summary>A case named bare, a variant, a member or traits, which the subject's type settles, and each case joined after it.</summary>
+    public bool VisitCase(HirCasePattern pattern)
+    {
+        _state.Write(pattern.Symbol, Case(pattern.Name));
+        return Joined(pattern);
+    }
+
+    private bool Joined(HirBarePattern pattern)
+    {
         foreach (var joined in pattern.Joined)
         {
             _state.Write(joined.Symbol, Case(joined.Name));
