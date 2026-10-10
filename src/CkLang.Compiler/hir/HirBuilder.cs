@@ -136,17 +136,17 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
             fn.Body is { } body ? Body(body) : null);
     }
 
-    private static HirTypeParameter TypeParameter(HirSpan span, Token name, HirType? type) => new(span, name, type);
+    private static HirTypeParameter TypeParameter(Parameter parameter) => new(Spans.Of(parameter), parameter.Name, HirTypes.Written(parameter));
 
-    private static HirVariantParameter VariantParameter(HirSpan span, Token name, HirType? type) => new(span, name, type);
+    private static HirVariantParameter VariantParameter(Parameter parameter) => new(Spans.Of(parameter), parameter.Name, HirTypes.Written(parameter));
 
-    private static HirFieldDecl FieldDecl(HirSpan span, Token name, HirType? type) => new(span, name, type);
+    private static HirFieldDecl FieldDecl(Parameter field) => new(Spans.Of(field), field.Name, HirTypes.Required(field));
 
-    private static HirValueParameter ValueParameter(HirSpan span, Token name, HirType? type) => new(span, name, type);
+    private static HirValueParameter ValueParameter(Parameter parameter) => new(Spans.Of(parameter), parameter.Name, HirTypes.Required(parameter));
 
-    private static HirLambdaParameter LambdaParameter(HirSpan span, Token name, HirType? type) => new(span, name, type);
+    private static HirLambdaParameter LambdaParameter(Parameter parameter) => new(Spans.Of(parameter), parameter.Name, HirTypes.Written(parameter));
 
-    private static HirPatternValue PatternValue(HirSpan span, Token name, HirType? type) => new(span, name, type);
+    private static HirPatternValue PatternValue(Parameter value) => new(Spans.Of(value), value.Name, HirTypes.Written(value));
 
     private static HirRecordDecl Record(RecordDecl record) =>
         new(Spans.Of(record), HirTypes.Head(record, record.Name, record.Generics, VariantParameter),
@@ -294,7 +294,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         [.. record.Fields.Select(field => new HirFieldValue(Spans.Of(field), field.Name, Expression(field.Value)))]);
 
     public HirExpression VisitLambda(LambdaExpression lambda) =>
-        new HirLambda(Spans.Of(lambda), [.. lambda.Parameters.Select(parameter => HirTypes.Parameter(parameter, LambdaParameter))], Block(lambda.Body, valueless: false));
+        new HirLambda(Spans.Of(lambda), [.. lambda.Parameters.Select(LambdaParameter)], Block(lambda.Body, valueless: false));
 
     public HirExpression VisitIf(IfExpression conditional) => If(conditional, valueless: false);
 

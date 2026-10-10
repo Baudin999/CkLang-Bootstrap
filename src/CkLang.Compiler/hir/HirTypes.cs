@@ -19,19 +19,23 @@ public static class HirTypes
 
     public static HirPathSegment Segment(PathSegment segment) => new(Spans.Of(segment), segment.Name, Arguments(segment.Arguments));
 
-    /// <summary><paramref name="parameter"/> as the kind <paramref name="kind"/> makes, from its span, its name and its type.</summary>
-    public static TParameter Parameter<TParameter>(Parameter parameter, Func<HirSpan, Token, HirType?, TParameter> kind) =>
-        kind(Spans.Of(parameter), parameter.Name, parameter.Type is { } type ? Type(type) : null);
+    /// <summary>The type <paramref name="parameter"/> writes, which the parser requires where it reads it.</summary>
+    public static HirType Required(Parameter parameter) => Type(parameter.Type
+        ?? throw new InvalidOperationException($"the parameter `{parameter.Name.Text}` reached the HIR without the type the parser requires of it"));
 
-    public static HirParameterList<TParameter> List<TParameter>(ParameterList list, Func<HirSpan, Token, HirType?, TParameter> kind)
+    /// <summary>The type <paramref name="parameter"/> writes, or null where it leaves it out.</summary>
+    public static HirType? Written(Parameter parameter) => parameter.Type is { } type ? Type(type) : null;
+
+    /// <summary>Each parameter of <paramref name="list"/> as the kind <paramref name="kind"/> makes of it.</summary>
+    public static HirParameterList<TParameter> List<TParameter>(ParameterList list, Func<Parameter, TParameter> kind)
         where TParameter : HirParameter =>
-        new(Spans.Of(list), list.Open, [.. list.Parameters.Select(parameter => Parameter(parameter, kind))]);
+        new(Spans.Of(list), list.Open, [.. list.Parameters.Select(kind)]);
 
-    public static HirParameterList<TParameter>? Optional<TParameter>(ParameterList? list, Func<HirSpan, Token, HirType?, TParameter> kind)
+    public static HirParameterList<TParameter>? Optional<TParameter>(ParameterList? list, Func<Parameter, TParameter> kind)
         where TParameter : HirParameter => list is null ? null : List(list, kind);
 
     /// <summary>The type <paramref name="declaration"/> declares, its <paramref name="name"/> and its generics, which span from the name.</summary>
-    public static HirTypeHead<TParameter> Head<TParameter>(Node declaration, Token name, ParameterList? generics, Func<HirSpan, Token, HirType?, TParameter> kind)
+    public static HirTypeHead<TParameter> Head<TParameter>(Node declaration, Token name, ParameterList? generics, Func<Parameter, TParameter> kind)
         where TParameter : HirParameter =>
         new(Spans.Written(declaration.File, TextSpan.Cover(name.Span, generics?.Span ?? name.Span)), name, Optional(generics, kind));
 

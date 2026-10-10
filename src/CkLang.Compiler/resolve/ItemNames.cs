@@ -251,11 +251,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         var body = scope.Inner();
         _state.BindOnce(signature.Parameters.Parameters, body, parameter =>
         {
-            if (parameter.Type is { } type)
-            {
-                _types.Value(type, scope);
-            }
-
+            _types.Value(parameter.Type, scope);
             _state.Write(parameter.Owner, function);
             return _state.Write(parameter.Symbol, new ParameterSymbol(parameter));
         }, parameter => _state.Refusals.Parameter(parameter, $"`{owner}`"));
@@ -345,10 +341,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     {
         foreach (var field in record.Fields?.Parameters ?? [])
         {
-            if (field.Type is { } type)
-            {
-                _types.Value(type, scope);
-            }
+            _types.Value(field.Type, scope);
         }
     }
 
