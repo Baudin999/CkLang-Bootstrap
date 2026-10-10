@@ -1,6 +1,7 @@
 using CkLang.Compiler.Foundation;
-using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Resolve;
@@ -30,10 +31,10 @@ public sealed class Declarations : IHirItemVisitor<bool>
         _refusals = refusals;
         Stdlib = new ModuleTable(program.Stdlib, refusals: null);
         Project = new ModuleTable(program.Files, refusals);
-        foreach (var (files, stdlib) in new[] { (program.Stdlib, true), (program.Files, false) })
+        foreach (var file in program.Stdlib.Concat(program.Files))
         {
-            _stdlib = stdlib;
-            foreach (var item in files.SelectMany(file => file.Items))
+            _stdlib = file.Side == HirSide.Stdlib;
+            foreach (var item in file.Items)
             {
                 item.Accept(this);
             }
@@ -47,6 +48,9 @@ public sealed class Declarations : IHirItemVisitor<bool>
 
     /// <summary>The modules of the project, which a project file's paths name.</summary>
     public ModuleTable Project { get; }
+
+    /// <summary>The modules a file of <paramref name="side"/> names by its paths: the stdlib's or the project's.</summary>
+    public ModuleTable Modules(HirSide side) => side == HirSide.Stdlib ? Stdlib : Project;
 
     public static Declarations Of(HirProgram program, Refusals refusals) => new(program, refusals);
 

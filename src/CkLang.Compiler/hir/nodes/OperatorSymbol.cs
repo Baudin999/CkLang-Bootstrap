@@ -1,9 +1,0 @@
-namespace CkLang.Compiler.Hir.Nodes;
-
-/// <summary>An operator Operators.ck declares, which an application of its glyph applies.</summary>
-public sealed class OperatorSymbol(HirOperatorDecl @operator) : Symbol
-{
-    public HirOperatorDecl Operator { get; } = @operator;
-
-    public override T Accept<T>(ISymbolVisitor<T> visitor) => visitor.VisitOperator(this);
-}

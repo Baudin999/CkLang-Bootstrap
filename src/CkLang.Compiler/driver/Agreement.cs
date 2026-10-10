@@ -1,7 +1,8 @@
 using CkLang.Compiler.Checker;
 using CkLang.Compiler.Foundation;
-using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
+using CkLang.Compiler.Hir;
 using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser.Ast;
 

@@ -33,9 +33,9 @@ the next header. Text before the first header is ignored.
 Blank lines and lines starting with `//` are comments. Any other line fails
 the test.
 
-Whatever its lines say, a test whose project parses also holds two invariants: every node of its HIR lies in the
-node that holds it, and the resolver and the checker agree on every name, as `src/CkLang.Compiler/driver/Agreement.cs`
-says.
+Whatever its lines say, a test whose project parses also holds three invariants: every node of its HIR lies in the
+node that holds it, every slot a node holds is one it lists to the phase that seals it, and the resolver and the
+checker agree on every name, as `src/CkLang.Compiler/driver/Agreement.cs` says.
 
 ```
 # page: /project.ck

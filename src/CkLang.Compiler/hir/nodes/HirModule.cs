@@ -1,3 +1,4 @@
+using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir.Nodes;

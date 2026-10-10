@@ -1,4 +1,5 @@
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
 
 namespace CkLang.Compiler.Resolve;
 

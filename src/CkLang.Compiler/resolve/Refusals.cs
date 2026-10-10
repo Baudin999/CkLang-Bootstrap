@@ -1,5 +1,6 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Resolve;

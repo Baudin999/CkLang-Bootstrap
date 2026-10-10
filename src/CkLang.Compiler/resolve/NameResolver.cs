@@ -19,14 +19,9 @@ public static class NameResolver
         var refusals = new Refusals();
         var declarations = Declarations.Of(program, refusals);
         var state = new ResolverState(phase, declarations, refusals);
-        foreach (var file in program.Stdlib)
+        foreach (var file in program.Stdlib.Concat(program.Files))
         {
-            ItemNames.File(state, file, declarations.Stdlib);
-        }
-
-        foreach (var file in program.Files)
-        {
-            ItemNames.File(state, file, declarations.Project);
+            ItemNames.File(state, file);
         }
 
         if (program.Config is { } config)

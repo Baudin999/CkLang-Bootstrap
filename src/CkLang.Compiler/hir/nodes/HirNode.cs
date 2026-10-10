@@ -1,3 +1,4 @@
+using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir.Nodes;
@@ -23,6 +24,9 @@ public abstract class HirNode(HirSpan span)
 
     /// <summary>The slots a pass writes on it, each of them.</summary>
     protected virtual IEnumerable<IHirSlot> Slots() => [];
+
+    /// <summary>The slots it lists to the phases that seal them, which <see cref="SlotRule"/> holds to every slot it holds.</summary>
+    internal IEnumerable<IHirSlot> Listed => Slots();
 
     /// <summary>Ends <paramref name="phase"/> for each of its slots.</summary>
     internal void SealSlots(HirPhase phase)

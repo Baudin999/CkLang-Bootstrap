@@ -1,5 +1,6 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
 
 namespace CkLang.Compiler.Resolve;
 
@@ -10,8 +11,11 @@ namespace CkLang.Compiler.Resolve;
 /// function. A path in a stdlib unit names a stdlib module, and a project file a project module or effect. A name of a
 /// path after one that is refused holds the same refusal.
 /// </summary>
-public sealed class PathNames(ResolverState state, TypeNames types, ModuleTable modules)
+public sealed class PathNames(ResolverState state, TypeNames types, HirSide side)
 {
+    /// <summary>The modules the paths of a file of this side name.</summary>
+    private readonly ModuleTable _modules = state.Declarations.Modules(side);
+
     private const string VariantHelp = "A variant is named by its data type and its own name, as in `Color::Red`.";
 
     private Declarations Declarations => state.Declarations;
@@ -84,8 +88,8 @@ public sealed class PathNames(ResolverState state, TypeNames types, ModuleTable 
     {
         var segments = path.Segments;
         var owner = segments[0];
-        var effect = modules == Declarations.Project ? Declarations.Effect(owner.Name.Text) : null;
-        var module = modules.Module(owner.Name.Text);
+        var effect = side == HirSide.Project ? Declarations.Effect(owner.Name.Text) : null;
+        var module = _modules.Module(owner.Name.Text);
         Symbol named = (Symbol?)effect ?? (Symbol?)module ?? state.Refusals.Refuse(owner.Span, owner.Name,
             $"cannot find module or effect `{owner.Name.Text}`",
             "Name a module of this project, or an effect one of its modules declares. A folder is not a namespace.");
@@ -109,7 +113,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, ModuleTable 
                 : state.Refusals.Refuse(member.Span, member.Name, $"the effect `{owner.Name.Text}` declares no operation `{text}`",
                     "Call an operation the effect declares.")
             : module is not null
-                ? (Symbol?)modules.Function(module.Name, text) ?? state.Refusals.Refuse(member.Span, member.Name,
+                ? (Symbol?)_modules.Function(module.Name, text) ?? state.Refusals.Refuse(member.Span, member.Name,
                     $"the module `{module.Name}` declares no function `{text}`", "Call a function the module declares.")
                 : named, scope);
     }

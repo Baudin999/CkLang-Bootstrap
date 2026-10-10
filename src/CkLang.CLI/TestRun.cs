@@ -69,8 +69,8 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
 
     /// <summary>
     /// What every test holds whatever its lines say, once its project parses: every node of its HIR, the stdlib's units
-    /// included, lies in the node that holds it, as <see cref="SpanRule"/> says, and the resolver and the checker agree
-    /// on every name, as <see cref="Agreement"/> says.
+    /// included, lies in the node that holds it, as <see cref="SpanRule"/> says, every slot of a node is one it lists,
+    /// as <see cref="SlotRule"/> says, and the resolver and the checker agree on every name, as <see cref="Agreement"/> says.
     /// </summary>
     private IEnumerable<string> Invariants()
     {
@@ -85,6 +85,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         }
 
         var broken = SpanRule.Violations(project!.Hir).ToList();
+        var escaped = SlotRule.Violations(project.Hir).ToList();
         var disagreements = new List<string>();
         Capture(new StringWriter(), () =>
         {
@@ -93,6 +94,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         });
         return [
             .. broken.Count == 0 ? [] : new[] { string.Join('\n', ["the HIR breaks its span rule:", .. broken.Take(VerbLines)]) },
+            .. escaped.Count == 0 ? [] : new[] { string.Join('\n', ["the HIR breaks its slot rule:", .. escaped.Take(VerbLines)]) },
             .. disagreements.Count == 0 ? [] : new[] { string.Join('\n', ["the resolver and the checker disagree:", .. disagreements.Take(VerbLines)]) }];
     }
 

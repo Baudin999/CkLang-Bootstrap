@@ -1,5 +1,6 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
 
 namespace CkLang.Compiler.Resolve;
 
@@ -57,7 +58,7 @@ public sealed class TypeNames(ResolverState state)
     }
 
     /// <summary>Whether <paramref name="type"/> declares type parameters.</summary>
-    private static bool Generic(Symbol type) => SymbolHeads.Of(type)?.Generics is not null;
+    private static bool Generic(Symbol type) => SymbolNames.Of(type)?.Head?.Generics is not null;
 
     private UnresolvedSymbol Unknown(HirNamedType named) => _state.Refusals.Refuse(named.Span,
         $"the type `{named.Span.File.Slice(named.Span.Span)}` is not known here", UnknownHelp, ErrorCodes.UnknownType);

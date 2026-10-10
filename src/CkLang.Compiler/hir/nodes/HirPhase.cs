@@ -2,11 +2,21 @@ namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>
 /// One run of a <see cref="HirPass"/> over one <see cref="HirProgram"/>: the token its slots are written with. Each
-/// slot of the pass is written at most once while the phase runs, and read only once the program has sealed it.
+/// slot of the pass is written at most once while the phase runs, and read only once the program has sealed it. Only
+/// <see cref="HirProgram.Begin"/> mints one, for its own program, which alone seals it.
 /// </summary>
-public sealed class HirPhase(HirPass pass)
+public sealed class HirPhase
 {
-    public HirPass Pass { get; } = pass;
+    internal HirPhase(HirProgram program, HirPass pass)
+    {
+        Program = program;
+        Pass = pass;
+    }
+
+    /// <summary>The program the phase runs over.</summary>
+    internal HirProgram Program { get; }
+
+    public HirPass Pass { get; }
 
     public bool Sealed { get; private set; }
 

@@ -1,5 +1,6 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir;
@@ -93,7 +94,7 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
 
     private static string Declared(string kind, Symbol symbol, string name)
     {
-        var (node, token) = SymbolNames.Of(symbol)!.Value;
+        var (node, token, _) = SymbolNames.Of(symbol)!.Value;
         return $"{kind} {name} {At(node.Span.File, token.Span.Start)}";
     }
 

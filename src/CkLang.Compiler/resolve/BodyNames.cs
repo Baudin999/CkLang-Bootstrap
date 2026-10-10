@@ -1,5 +1,6 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Resolve;
@@ -21,11 +22,11 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     private readonly PathNames _paths;
     private Scope _scope = Scope.Root();
 
-    public BodyNames(ResolverState state, TypeNames types, ModuleTable modules)
+    public BodyNames(ResolverState state, TypeNames types, HirSide side)
     {
         _state = state;
         _types = types;
-        _paths = new PathNames(state, types, modules);
+        _paths = new PathNames(state, types, side);
     }
 
     private Declarations Declarations => _state.Declarations;

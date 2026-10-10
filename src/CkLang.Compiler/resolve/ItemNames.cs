@@ -1,5 +1,6 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Resolve;
@@ -19,17 +20,18 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     private readonly BodyNames _bodies;
     private readonly Scope _file;
 
-    private ItemNames(ResolverState state, ModuleTable modules, Scope file)
+    private ItemNames(ResolverState state, HirSide side, Scope file)
     {
         _state = state;
         _types = new TypeNames(state);
-        _bodies = new BodyNames(state, _types, modules);
+        _bodies = new BodyNames(state, _types, side);
         _file = file;
     }
 
-    /// <summary>Resolves every name of <paramref name="file"/>, whose paths name the modules of <paramref name="modules"/>.</summary>
-    public static void File(ResolverState state, HirFile file, ModuleTable modules)
+    /// <summary>Resolves every name of <paramref name="file"/>, whose paths name the modules of its own side.</summary>
+    public static void File(ResolverState state, HirFile file)
     {
+        var modules = state.Declarations.Modules(file.Side);
         var module = file.Module;
         if (module.Effect is { } effect)
         {
@@ -43,7 +45,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             scope.Bind(function.Function.Name.Text, function);
         }
 
-        var items = new ItemNames(state, modules, scope);
+        var items = new ItemNames(state, file.Side, scope);
         foreach (var item in file.Items)
         {
             item.Accept(items);

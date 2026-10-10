@@ -32,8 +32,8 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     private readonly OperatorTable _operators;
 
-    /// <summary>The build, whose one slot, an expression's parentheses, is sealed once every file is built.</summary>
-    private readonly HirPhase _phase = new(HirPass.Build);
+    /// <summary>The build, whose one slot, an expression's parentheses, the program seals once every file is built.</summary>
+    private readonly HirPhase _phase;
 
     /// <summary>The items of the file built now, in source order.</summary>
     private readonly List<HirItem> _items = [];
@@ -41,24 +41,25 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     /// <summary>The statements of each block open now, the innermost on top, each in source order.</summary>
     private readonly Stack<List<HirStatement>> _blocks = new();
 
-    private HirBuilder(OperatorTable operators) => _operators = operators;
+    private HirBuilder(OperatorTable operators, HirPhase phase)
+    {
+        _operators = operators;
+        _phase = phase;
+    }
 
     /// <summary>
     /// The HIR of one compile: the <paramref name="stdlib"/> units and a project's <paramref name="files"/>, whose
     /// operators <paramref name="operators"/> declares, with the project's config file.
     /// </summary>
     public static HirProgram Build(IEnumerable<SourceFile> stdlib, IEnumerable<SourceFile> files, OperatorTable operators, ConfigFile? config)
-    {
-        var builder = new HirBuilder(operators);
-        var program = new HirProgram(
-            stdlib: [.. stdlib.Select(builder.File)],
-            files: [.. files.Select(builder.File)],
-            config is null ? null : Config(config));
-        program.Seal(builder._phase);
-        return program;
-    }
+        => HirProgram.Build(phase =>
+        {
+            var builder = new HirBuilder(operators, phase);
+            return ([.. stdlib.Select(unit => builder.File(unit, HirSide.Stdlib))], [.. files.Select(file => builder.File(file, HirSide.Project))],
+                config is null ? null : Config(config));
+        });
 
-    private HirFile File(SourceFile file)
+    private HirFile File(SourceFile file, HirSide side)
     {
         _items.Clear();
         foreach (var item in file.Items)
@@ -67,7 +68,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         }
 
         var module = file.Module;
-        return new HirFile(Spans.Of(file), new HirModule(Spans.Of(module), module.Name, module.Effect), [.. _items]);
+        return new HirFile(Spans.Of(file), side, new HirModule(Spans.Of(module), module.Name, module.Effect), [.. _items]);
     }
 
     private static HirConfig Config(ConfigFile config) => new(Spans.Of(config), [.. config.Bindings.Select(binding =>
