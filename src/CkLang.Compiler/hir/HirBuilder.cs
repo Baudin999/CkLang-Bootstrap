@@ -96,7 +96,18 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     void IItemVisitor.VisitImpl(ImplDecl impl) => _items.Add(new HirImpl(
         Spans.Of(impl), HirTypes.Optional(impl.Generics, TypeParameter), HirTypes.Type(impl.Trait), HirTypes.Where(impl.Where), [.. impl.Methods.Select(Fn)]));
 
-    void IItemVisitor.VisitLeaf(LeafDecl leaf) => _items.Add(new HirLeaf(Spans.Of(leaf), leaf.Name, Attributes(leaf.Attributes)));
+    void IItemVisitor.VisitLeaf(LeafDecl leaf) => _items.Add(new HirLeaf(Spans.Of(leaf), leaf.Name, [.. leaf.Attributes.Attributes.Select(attribute =>
+        new HirLeafAttribute(Spans.Of(attribute), attribute.Name, Literal(leaf, attribute)))]));
+
+    /// <summary>The one token of a leaf's attribute, a literal: an integer, `true` or `false`; any other value is refused.</summary>
+    private static Token Literal(LeafDecl leaf, NamedValue attribute) => attribute.Value switch
+    {
+        IntegerExpression { Sign: null } integer => integer.Literal,
+        BoolExpression { Word: { } word } => word,
+        _ => throw new DiagnosticException(leaf.File, ((Node?)attribute.Value ?? attribute.Type!).Span,
+            $"the leaf `{leaf.Name.Text}` sets `{attribute.Name.Text}` to other than a literal",
+            "A leaf's attribute is an integer, `true` or `false`, as in `size: 8, signed: true`."),
+    };
 
     void IItemVisitor.VisitAlias(AliasDecl alias) => _items.Add(new HirAlias(Spans.Of(alias), alias.Name, HirTypes.Type(alias.Target)));
 

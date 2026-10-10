@@ -159,11 +159,8 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         return true;
     }
 
-    public bool VisitLeaf(HirLeaf leaf)
-    {
-        Attributes(leaf.Attributes, _file, _state.Read(leaf.Declares));
-        return true;
-    }
+    /// <summary>A leaf, whose attributes are literals and name nothing.</summary>
+    public bool VisitLeaf(HirLeaf leaf) => true;
 
     public bool VisitAlias(HirAlias alias)
     {
@@ -202,7 +199,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             }
             else
             {
-                Attributes([attribute], scope, function);
+                Attribute(attribute, scope, function);
             }
         }
 
@@ -369,19 +366,16 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         }
     }
 
-    /// <summary>The value or the type of each of <paramref name="attributes"/>, which <paramref name="owner"/> writes.</summary>
-    private void Attributes(IEnumerable<HirAttribute> attributes, Scope scope, OwnerSymbol owner)
+    /// <summary>The value or the type of an operator's <paramref name="attribute"/>, which <paramref name="owner"/> writes.</summary>
+    private void Attribute(HirAttribute attribute, Scope scope, OperatorSymbol owner)
     {
-        foreach (var attribute in attributes)
+        if (attribute is HirValueAttribute value)
         {
-            if (attribute is HirValueAttribute value)
-            {
-                _bodies.Expression(value.Value, scope, owner);
-            }
-            else if (attribute is HirTypeAttribute type)
-            {
-                _types.Value(type.Type, scope);
-            }
+            _bodies.Expression(value.Value, scope, owner);
+        }
+        else if (attribute is HirTypeAttribute type)
+        {
+            _types.Value(type.Type, scope);
         }
     }
 }

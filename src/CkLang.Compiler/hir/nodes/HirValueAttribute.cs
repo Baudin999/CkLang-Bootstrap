@@ -2,7 +2,7 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir.Nodes;
 
-/// <summary>`size: 8`, an attribute whose value is an expression.</summary>
+/// <summary>`precedence: 9`, an attribute of an operator whose value is an expression.</summary>
 public sealed class HirValueAttribute(HirSpan span, Token name, HirExpression value) : HirAttribute(span, name)
 {
     public HirExpression Value { get; } = value;
