@@ -1,0 +1,441 @@
+using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Lexer;
+
+namespace CkLang.Compiler.Resolve;
+
+/// <summary>
+/// Resolves every name of a body as the checker scopes it today. A body's statements share the scope of its
+/// parameters. Every other block opens a scope, and so does a lambda, a loop's variables and a match arm's pattern. A
+/// `let` binds its name after its value, so `let x: Int = x + 1;` reads the `x` before it. A constant is in no scope
+/// yet. A bare name that a variant also bears is open: only the type expected where it is written settles it. A field
+/// or a method on a value, a trait call's method and every case a pattern names bare are open too.
+/// </summary>
+public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisitor<Symbol?>, IHirLoopHeadVisitor<bool>, IHirPatternVisitor<bool>
+{
+    /// <summary>The one field of a variant written `Some&lt;T&gt;`, which its type parameter declares.</summary>
+    private const string ValueField = "value";
+
+    private readonly ResolverState _state;
+    private readonly TypeNames _types;
+    private readonly PathNames _paths;
+    private Scope _scope = Scope.Root();
+
+    public BodyNames(ResolverState state, TypeNames types, ModuleTable modules)
+    {
+        _state = state;
+        _types = types;
+        _paths = new PathNames(state, types, modules);
+    }
+
+    private Declarations Declarations => _state.Declarations;
+
+    /// <summary>A body whose statements share <paramref name="scope"/>, which holds its parameters.</summary>
+    public void Body(HirBlock body, Scope scope) => Within(scope, () => Statements(body));
+
+    /// <summary>An expression read where <paramref name="scope"/> stands, as a constant's value.</summary>
+    public void Expression(HirExpression expression, Scope scope) => Within(scope, () => expression.Accept(this));
+
+    public bool VisitLet(HirLet let)
+    {
+        var binding = let.Binding;
+        _types.Value(binding.Type, _scope);
+        binding.Value.Accept(this);
+        _scope.Bind(binding.Name.Text, _state.Write(binding.Symbol, new LocalSymbol(let)));
+        return true;
+    }
+
+    public bool VisitWrite(HirWrite write)
+    {
+        write.Target.Accept(this);
+        write.Value.Accept(this);
+        return true;
+    }
+
+    public bool VisitAppend(HirAppend append)
+    {
+        append.Target.Accept(this);
+        append.Extended.Accept(this);
+        append.Added.Accept(this);
+        return true;
+    }
+
+    /// <summary>A loop: its head, then its body inside the scope the head opens for its variables.</summary>
+    public bool VisitLoop(HirLoop loop) => Within(_scope, () => loop.Head.Accept(this) && Block(loop.Body));
+
+    /// <summary>`for n, i in xs`: the list is read outside the scope its variables open, and the body inside.</summary>
+    public bool VisitOver(HirOver over)
+    {
+        over.Iterable.Accept(this);
+        _scope = _scope.Inner();
+        foreach (var variable in new[] { over.Value, over.Index }.OfType<HirLoopVariable>())
+        {
+            _scope.Bind(variable.Name.Text, _state.Write(variable.Symbol, new LoopVariableSymbol(variable)));
+        }
+
+        return true;
+    }
+
+    public bool VisitWhile(HirWhile loop)
+    {
+        loop.Condition.Accept(this);
+        return true;
+    }
+
+    public bool VisitYield(HirYield yield)
+    {
+        yield.Value?.Accept(this);
+        return true;
+    }
+
+    public bool VisitIfStatement(HirIfStatement statement)
+    {
+        statement.If.Accept(this);
+        return true;
+    }
+
+    public bool VisitMatchStatement(HirMatchStatement statement)
+    {
+        statement.Match.Accept(this);
+        return true;
+    }
+
+    public Symbol? VisitInteger(HirInteger integer) => null;
+
+    public Symbol? VisitString(HirString literal) => null;
+
+    public Symbol? VisitBool(HirBool literal) => null;
+
+    public Symbol? VisitList(HirList list)
+    {
+        foreach (var element in list.Elements)
+        {
+            element.Accept(this);
+        }
+
+        return null;
+    }
+
+    /// <summary>A record literal: its record or variant, and each field it writes of it.</summary>
+    public Symbol? VisitRecord(HirRecord record)
+    {
+        var built = _paths.Record(record, _scope);
+        foreach (var field in record.Fields)
+        {
+            _state.Write(field.Symbol, built.Accept(new FieldOf(_state, field)));
+            field.Value.Accept(this);
+        }
+
+        return null;
+    }
+
+    /// <summary>A lambda: its parameters open a scope inside the one it is written in, and its body one more.</summary>
+    public Symbol? VisitLambda(HirLambda lambda)
+    {
+        var outer = _scope;
+        _scope = outer.Inner();
+        foreach (var parameter in lambda.Parameters)
+        {
+            if (parameter.Type is { } type)
+            {
+                _types.Value(type, _scope);
+            }
+
+            _scope.Bind(parameter.Name.Text, _state.Write(parameter.Symbol, new ParameterSymbol(parameter)));
+        }
+
+        Block(lambda.Body);
+        _scope = outer;
+        return null;
+    }
+
+    /// <summary>An `if`, and for an operator's `if` the operator it stands for.</summary>
+    public Symbol? VisitIf(HirIf conditional)
+    {
+        if (conditional.Operator)
+        {
+            _state.Write(conditional.Declaration, Declarations.Operator([conditional.Word], infix: true));
+        }
+
+        conditional.Condition.Accept(this);
+        Block(conditional.Then);
+        if (conditional.Otherwise is { } otherwise)
+        {
+            Block(otherwise);
+        }
+
+        return null;
+    }
+
+    /// <summary>A match: its subject, then each arm, whose pattern binds in a scope of its own around its `where` and body.</summary>
+    public Symbol? VisitMatch(HirMatch match)
+    {
+        match.Subject.Accept(this);
+        foreach (var arm in match.Arms)
+        {
+            Within(_scope.Inner(), () =>
+            {
+                arm.Pattern.Accept(this);
+                Tests(arm.Where);
+                return Block(arm.Body);
+            });
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A name read as a value or called: what the scope binds it to, or, where a variant bears it, open, since only the
+    /// type expected there settles which; a name neither binds is refused.
+    /// </summary>
+    public Symbol? VisitName(HirName name)
+    {
+        var text = name.Name.Text;
+        var scoped = _scope.Value(text);
+        var variants = Declarations.Variants(text);
+        return _state.Write(name.Symbol, variants.Count > 0 ? new OpenVariantSymbol(variants, scoped)
+            : scoped ?? _state.Refusals.Refuse(name.Span, name.Name, $"`{text}` is not bound here", "Bind it with `let` before this use."));
+    }
+
+    public Symbol? VisitApply(HirApply apply)
+    {
+        _state.Write(apply.Declaration, Declarations.Operator([apply.Operator], apply.Infix));
+        apply.First.Accept(this);
+        apply.Second?.Accept(this);
+        return null;
+    }
+
+    /// <summary>A type test, whose pattern binds nothing outside it.</summary>
+    public Symbol? VisitTypeTest(HirTypeTest test)
+    {
+        test.Subject.Accept(this);
+        Within(_scope.Inner(), () => test.Pattern.Accept(this));
+        return null;
+    }
+
+    public Symbol? VisitCoercion(HirCoercion coercion)
+    {
+        coercion.Value.Accept(this);
+        _types.Value(coercion.Target, _scope);
+        return null;
+    }
+
+    public Symbol? VisitPath(HirPath path)
+    {
+        _paths.Value(path, _scope);
+        return null;
+    }
+
+    /// <summary>A call: through a name, a path, or a method on a value, which is open; `trait.add(a, b)` calls the operator's trait's method.</summary>
+    public Symbol? VisitCall(HirCall call)
+    {
+        if (call.Callee is HirPath path)
+        {
+            _paths.Callee(path, call.Span, _scope);
+        }
+        else if (call.Callee is HirField method)
+        {
+            var target = method.Target.Accept(this);
+            _state.Write(method.Symbol, target is WitnessSymbol witness ? Method(witness, method) : new OpenMethodSymbol());
+        }
+        else
+        {
+            call.Callee.Accept(this);
+        }
+
+        foreach (var argument in call.Arguments)
+        {
+            argument.Accept(this);
+        }
+
+        return null;
+    }
+
+    public Symbol? VisitField(HirField field)
+    {
+        field.Target.Accept(this);
+        _state.Write(field.Symbol, new OpenFieldSymbol());
+        return null;
+    }
+
+    public Symbol? VisitIndex(HirIndex index)
+    {
+        index.Target.Accept(this);
+        index.Index.Accept(this);
+        return null;
+    }
+
+    public Symbol? VisitCollect(HirCollect collect)
+    {
+        collect.Loop.Accept(this);
+        return null;
+    }
+
+    public bool VisitLiteral(HirLiteralPattern pattern)
+    {
+        pattern.Literal.Accept(this);
+        return true;
+    }
+
+    /// <summary>
+    /// `Some(v)`, `Circle { r }` or `Shape::Circle { r }`: the variant, and each name it binds. A variant named bare is
+    /// open, and so is a type with its arguments, `List&lt;i64, 3&gt;`, a member of the subject's guard. Through its data
+    /// type the variant is settled, and each name in braces binds a field it declares.
+    /// </summary>
+    public bool VisitVariant(HirVariantPattern pattern)
+    {
+        var variant = pattern.Path is [var bare] ? Bare(bare) : _paths.Pattern(pattern.Path, pattern.Span, _scope);
+        var braced = pattern.Values is { } values && values.Open.Is(Syntax.OpenBrace);
+        foreach (var value in pattern.Values?.Parameters ?? [])
+        {
+            if (value.Type is { } type)
+            {
+                _types.Value(type, _scope);
+            }
+
+            if (braced && variant is VariantSymbol declared && Field(declared.Variant, value.Name.Text) is null)
+            {
+                _state.Refusals.Refuse(value.Span, value.Name, $"`{declared.Data.Head.Name.Text}::{declared.Variant.Head.Name.Text}` has no field `{value.Name.Text}`",
+                    "Bind the fields the variant declares.");
+            }
+
+            _scope.Bind(value.Name.Text, _state.Write(value.Symbol, new BindingSymbol(value, value.Name)));
+        }
+
+        return true;
+    }
+
+    /// <summary>The case a pattern names by one name, a variant or, with type arguments, a type, which the subject's type settles.</summary>
+    private Symbol Bare(HirPathSegment bare)
+    {
+        var symbol = _state.Write(bare.Symbol, new OpenCaseSymbol([
+            .. bare.Arguments is null ? Declarations.Variants(bare.Name.Text) : [],
+            .. _types.Of(bare.Name.Text, generic: bare.Arguments is not null, _scope) is { } type ? [type] : Array.Empty<Symbol>()]));
+        _types.Arguments(bare.Arguments, _scope);
+        return symbol;
+    }
+
+    /// <summary>The field <paramref name="name"/> of <paramref name="record"/>: one it declares, or `value` of a variant written `Some&lt;T&gt;`; else null.</summary>
+    public static FieldSymbol? Field(HirRecordDecl record, string name) =>
+        record.Fields?.Parameters.FirstOrDefault(declared => declared.Name.Text == name) is { } field ? new FieldSymbol(record, name, field)
+        : record is { Fields: null, Head.Generics.Parameters: [var only] } && name == ValueField ? new FieldSymbol(record, name, only)
+        : null;
+
+    /// <summary>`n: Shape` binds the whole value; `sq: Square` the variant its type names, which the subject's type settles.</summary>
+    public bool VisitBinding(HirBindingPattern pattern)
+    {
+        if (pattern.Type is HirNamedType { Arguments: null } named && Declarations.Variants(named.Name.Text) is { Count: > 0 } variants)
+        {
+            _state.Write(named.Symbol, new OpenCaseSymbol([.. variants, .. _types.Of(named, _scope) is { } type ? [type] : Array.Empty<Symbol>()]));
+        }
+        else
+        {
+            _types.Value(pattern.Type, _scope);
+        }
+
+        _scope.Bind(pattern.Name.Text, _state.Write(pattern.Symbol, new BindingSymbol(pattern, pattern.Name)));
+        return true;
+    }
+
+    /// <summary>`_`, which binds the value no code reads, or a case named bare, a variant, a member or traits, which the subject's type settles.</summary>
+    public bool VisitName(HirNamePattern pattern)
+    {
+        if (pattern.Name.Is(Syntax.Discard))
+        {
+            _scope.Bind(pattern.Name.Text, _state.Write(pattern.Symbol, new BindingSymbol(pattern, pattern.Name)));
+        }
+        else
+        {
+            _state.Write(pattern.Symbol, Case(pattern.Name));
+        }
+
+        foreach (var joined in pattern.Joined)
+        {
+            _state.Write(joined.Symbol, Case(joined.Name));
+        }
+
+        return true;
+    }
+
+    /// <summary>Every variant, type and trait a bare case's name may be.</summary>
+    private OpenCaseSymbol Case(Token name) => new([
+        .. Declarations.Variants(name.Text),
+        .. _types.Of(name.Text, generic: false, _scope) is { } type ? [type] : Array.Empty<Symbol>(),
+        .. Declarations.Trait(name.Text) is { } trait ? [trait] : Array.Empty<Symbol>()]);
+
+    /// <summary>The method of the operator's trait that <paramref name="method"/> names.</summary>
+    private Symbol Method(WitnessSymbol witness, HirField method)
+    {
+        if (witness.Attribute.Type is not HirNamedType written || Declarations.Trait(written.Name.Text) is not { } trait)
+        {
+            return new OpenMethodSymbol();
+        }
+
+        return trait.Trait.Methods.FirstOrDefault(declared => declared.Name.Text == method.Name.Text) is { } found
+            ? new TraitMethodSymbol(trait.Trait, found)
+            : _state.Refusals.Refuse(method.Span, method.Name, $"the trait `{trait.Trait.Head.Name.Text}` declares no method `{method.Name.Text}`",
+                "Call a method the trait declares.");
+    }
+
+    /// <summary>The guards of an arm's `where`, each of a type parameter in scope.</summary>
+    private void Tests(HirWhere? where)
+    {
+        foreach (var guard in where?.Guards ?? [])
+        {
+            _state.Write(guard.Symbol, (Symbol?)_scope.Type(guard.Name.Text) ?? _state.Refusals.Refuse(guard.Span, guard.Name,
+                $"`{guard.Name.Text}` is no type parameter here, so an arm cannot test it",
+                "Test a type parameter of the function or of its impl, as in `| Some(t) where T is Area =>`.", ErrorCodes.UnknownType));
+            _types.Guard(guard.First, _scope);
+            foreach (var joined in guard.Joined)
+            {
+                _types.Guard(joined.Type, _scope);
+            }
+        }
+    }
+
+    /// <summary>A block in a scope of its own.</summary>
+    private bool Block(HirBlock block) => Within(_scope.Inner(), () => Statements(block));
+
+    private bool Statements(HirBlock block)
+    {
+        foreach (var statement in block.Statements)
+        {
+            statement.Accept(this);
+        }
+
+        block.Tail?.Accept(this);
+        return true;
+    }
+
+    /// <summary>Runs <paramref name="resolve"/> in <paramref name="scope"/>, then returns to the scope read before.</summary>
+    private bool Within<T>(Scope scope, Func<T> resolve)
+    {
+        var outer = _scope;
+        _scope = scope;
+        resolve();
+        _scope = outer;
+        return true;
+    }
+
+    /// <summary>The field a literal writes of what it builds: a field of a record or a variant, open for a variant named bare, refused with what it builds.</summary>
+    private sealed class FieldOf(ResolverState state, HirFieldValue field) : SymbolDefault<Symbol>
+    {
+        public override Symbol VisitRecord(RecordSymbol symbol) => Of(symbol.Record);
+
+        public override Symbol VisitVariant(VariantSymbol symbol) => Of(symbol.Variant);
+
+        public override Symbol VisitOpenVariant(OpenVariantSymbol symbol) => new OpenFieldSymbol();
+
+        public override Symbol VisitUnresolved(UnresolvedSymbol symbol) => symbol;
+
+        protected override Symbol Otherwise(Symbol symbol) =>
+            throw new InvalidOperationException("a record literal builds no record or variant");
+
+        /// <summary>
+        /// The field of <paramref name="record"/> the literal writes: one of its fields, or `value` of a variant
+        /// written `Some&lt;T&gt;`, which its type parameter declares.
+        /// </summary>
+        private Symbol Of(HirRecordDecl record) => (Symbol?)Field(record, field.Name.Text) ?? state.Refusals.Refuse(field.Span, field.Name,
+            $"`{record.Head.Name.Text}` has no field `{field.Name.Text}`", "Name only the fields the record declares.");
+    }
+}

@@ -1,0 +1,33 @@
+using CkLang.Compiler.Hir.Nodes;
+
+namespace CkLang.Compiler.Resolve;
+
+/// <summary>
+/// One scope of names, inside the scope it is opened in, which a lookup reaches when this one does not bind the name:
+/// the innermost binding of a name is the one it refers to. A value is a function of the module, a parameter, a `let`,
+/// a loop variable, a pattern's binding or an operator's witness; a type is a type parameter. A later binding of a name
+/// in one scope replaces the earlier one there, as a second `let` of a name does.
+/// </summary>
+public sealed class Scope
+{
+    private readonly Scope? _outer;
+    private readonly Dictionary<string, Symbol> _values = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, TypeParameterSymbol> _types = new(StringComparer.Ordinal);
+
+    private Scope(Scope? outer) => _outer = outer;
+
+    /// <summary>A new outermost scope, which binds nothing yet.</summary>
+    public static Scope Root() => new(null);
+
+    /// <summary>A scope opened inside this one.</summary>
+    public Scope Inner() => new(this);
+
+    public void Bind(string name, Symbol value) => _values[name] = value;
+
+    /// <summary>Binds the type parameter <paramref name="parameter"/>, answering false when this scope binds its name already.</summary>
+    public bool Bind(TypeParameterSymbol parameter) => _types.TryAdd(parameter.Name.Text, parameter);
+
+    public Symbol? Value(string name) => _values.GetValueOrDefault(name) ?? _outer?.Value(name);
+
+    public TypeParameterSymbol? Type(string name) => _types.GetValueOrDefault(name) ?? _outer?.Type(name);
+}

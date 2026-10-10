@@ -4,6 +4,7 @@ using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser;
 using CkLang.Compiler.Parser.Ast;
+using CkLang.Compiler.Resolve;
 
 namespace CkLang.Compiler.Driver;
 
@@ -35,6 +36,7 @@ public sealed class Project
         Entry = entry;
         Config = config;
         Hir = hir;
+        Refusals = NameResolver.Resolve(hir);
     }
 
     public static string ConfigName => ConfigPrefix + Environment + SourceExtension;
@@ -47,8 +49,17 @@ public sealed class Project
 
     public ConfigFile? Config { get; }
 
-    /// <summary>The HIR of this compile: the stdlib's units, <see cref="Files"/> and <see cref="Config"/>, built for it alone.</summary>
+    /// <summary>
+    /// The HIR of this compile: the stdlib's units, <see cref="Files"/> and <see cref="Config"/>, built for it alone, with
+    /// every name resolved.
+    /// </summary>
     public HirProgram Hir { get; }
+
+    /// <summary>
+    /// What the resolver refused in <see cref="Hir"/>: names that name nothing, or that a table holds twice. The checker
+    /// still reads the AST and refuses each by itself, so no compile stops here yet.
+    /// </summary>
+    public IReadOnlyList<Diagnostic> Refusals { get; }
 
     public static bool IsConfig(string path) => System.IO.Path.GetFileName(path).StartsWith(ConfigPrefix, StringComparison.Ordinal);
 
