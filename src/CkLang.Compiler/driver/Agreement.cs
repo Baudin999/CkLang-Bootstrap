@@ -53,7 +53,11 @@ public static class Agreement
     /// <summary>What the checker says of an impl of a name that is no trait.</summary>
     private const string ImplOfNoTrait = "is no trait";
 
-    public static IReadOnlyList<string> Of(Project project, Stdlib stdlib)
+    /// <summary>
+    /// Each disagreement as it is found, so a throw partway keeps the disagreements found before it, as
+    /// <see cref="Invariants.Held"/> says of every invariant.
+    /// </summary>
+    public static IEnumerable<string> Of(Project project, Stdlib stdlib)
     {
         var bound = new BoundNames();
         CheckedProgram? program = null;
@@ -69,12 +73,18 @@ public static class Agreement
         }
 
         var named = Names(project.Hir);
-        return [
-            .. Bindings(bound, named),
-            .. Captures(project.Hir, bound, named),
-            .. program is not null
-                ? [.. project.Refusals.Select(resolved => $"the checker accepts, and the resolver refuses: {Render(resolved)}"), .. Owners(project, program, named)]
-                : Refused(refusal!, project.Refusals, named.Values)];
+        foreach (var disagreement in Bindings(bound, named).Concat(Captures(project.Hir, bound, named)))
+        {
+            yield return disagreement;
+        }
+
+        var verdict = program is not null
+            ? project.Refusals.Select(resolved => $"the checker accepts, and the resolver refuses: {Render(resolved)}").Concat(Owners(project, program, named))
+            : Refused(refusal!, project.Refusals, named.Values);
+        foreach (var disagreement in verdict)
+        {
+            yield return disagreement;
+        }
     }
 
     /// <summary>
