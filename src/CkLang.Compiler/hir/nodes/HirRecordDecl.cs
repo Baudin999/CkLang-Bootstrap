@@ -3,21 +3,21 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir.Nodes;
 
-/// <summary>`record Name { field: Type }`, or a variant of a data type, `| Circle { r: Int }` or `| Some&lt;T&gt;`.</summary>
-public sealed class HirRecordDecl(HirSpan span, HirTypeHead<HirVariantParameter> head, HirParameterList<HirFieldDecl>? fields) : HirItem(span)
+/// <summary>`record Name { field: Type }`: a record a program declares, which takes no type parameters and declares one field or more.</summary>
+public sealed class HirRecordDecl(HirSpan span, Token name, HirParameterList<HirFieldDecl> fields) : HirItem(span), IHirRecord
 {
-    /// <summary>Its name, and the type parameters of its data type a variant lists; a record lists none.</summary>
-    public HirTypeHead<HirVariantParameter> Head { get; } = head;
+    public Token Name { get; } = name;
 
-    /// <summary>Its fields, or null for a variant without any.</summary>
-    public HirParameterList<HirFieldDecl>? Fields { get; } = fields;
+    public HirParameterList<HirFieldDecl> Fields { get; } = fields;
 
-    /// <summary>What it declares: a record, or a variant of its data type, each with its fields. The resolver writes it.</summary>
+    HirParameterList<HirFieldDecl>? IHirRecord.Fields => Fields;
+
+    /// <summary>The record it declares, with its fields. The resolver writes it.</summary>
     public Slot<Symbol> Declares { get; } = new(HirPass.Resolve);
 
-    protected override IEnumerable<HirNode?> Parts() => [Head, Fields];
+    protected override IEnumerable<HirNode?> Parts() => [Fields];
 
-    public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Head.Name, Declares.Value)];
+    public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Declares.Value)];
 
     protected override IEnumerable<IHirSlot> Slots() => [Declares];
 

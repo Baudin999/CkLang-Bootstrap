@@ -516,7 +516,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         /// The field of <paramref name="record"/> the literal writes: one of its fields, or `value` of a variant
         /// written `Some&lt;T&gt;`, which its type parameter declares.
         /// </summary>
-        private Symbol Of(IReadOnlyList<FieldSymbol> fields, HirRecordDecl record) => (Symbol?)Field(fields, field.Name.Text) ?? state.Refusals.Refuse(field.Span, field.Name,
-            $"`{record.Head.Name.Text}` has no field `{field.Name.Text}`", "Name only the fields the record declares.");
+        private Symbol Of(IReadOnlyList<FieldSymbol> fields, IHirRecord record) => (Symbol?)Field(fields, field.Name.Text) ?? state.Refusals.Refuse(field.Span, field.Name,
+            $"`{record.Name.Text}` has no field `{field.Name.Text}`", "Name only the fields the record declares.");
     }
 }

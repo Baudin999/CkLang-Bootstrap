@@ -62,10 +62,12 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitConst(HirConst constant) => $"const {Binding(constant.Binding)};";
 
-    public string VisitRecordDecl(HirRecordDecl record) => $"record {Record(record)}";
+    /// <summary>A record: its name, marked as a variant's head is, and its fields.</summary>
+    public string VisitRecordDecl(HirRecordDecl record) =>
+        $"record {Mark(Spans.Written(record.Span.File, record.Name.Span), null, record.Name.Text)}{Fields(record.Fields)}";
 
     public string VisitData(HirData data) =>
-        $"data {Head(data.Head)} {{ {string.Join(Space, data.Variants.Select(variant => Mark(variant, $"| {Record(variant)}")))} }}";
+        $"data {Head(data.Head)} {{ {string.Join(Space, data.Variants.Select(variant => Mark(variant, $"| {Head(variant.Head)}{Fields(variant.Fields)}")))} }}";
 
     public string VisitEffect(HirEffect effect) => $"effect {effect.Name.Text} {Methods(effect.Operations)}";
 
@@ -183,18 +185,21 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     /// <paramref name="text"/>, the print of <paramref name="node"/>, after its mark when spans show: where it starts and
     /// ends, and whether it is synthetic or grouped.
     /// </summary>
-    private string Mark(HirNode node, string text, string? flag = null)
+    private string Mark(HirNode node, string text, string? flag = null) =>
+        Mark(node.Span, node is HirExpression expression ? expression.Parens.Value : null, text, flag);
+
+    /// <summary><paramref name="text"/> after the mark of <paramref name="written"/>, or of <paramref name="parens"/> around it, when spans show.</summary>
+    private string Mark(HirSpan written, HirSpan? parens, string text, string? flag = null)
     {
         if (!spans)
         {
             return text;
         }
 
-        var parens = node is HirExpression expression ? expression.Parens.Value : null;
-        var span = parens ?? node.Span;
+        var span = parens ?? written;
         var (startLine, startColumn) = span.File.Position(span.Span.Start);
         var (endLine, endColumn) = span.File.Position(span.Span.End);
-        var flags = (node.Span.Synthetic ? Synthetic : string.Empty) + (parens is null ? string.Empty : Grouped) + flag;
+        var flags = (written.Synthetic ? Synthetic : string.Empty) + (parens is null ? string.Empty : Grouped) + flag;
         return $"@{startLine}:{startColumn}-{endLine}:{endColumn}{flags} {text}";
     }
 
@@ -231,9 +236,8 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
         + (signature.Row is { } row ? Space + Mark(row, $"effect {string.Join(Separator, row.Effects.Select(Expression))}") : string.Empty)
         + $" -> {Type(signature.Returns)}");
 
-    /// <summary>A record's or a variant's head and its fields.</summary>
-    private string Record(HirRecordDecl record) =>
-        Head(record.Head) + (record.Fields is { } fields ? Space + Mark(fields, $"{{ {Parameters(fields)} }}") : string.Empty);
+    /// <summary>The fields of a record or a variant, after a space; nothing for a variant without any.</summary>
+    private string Fields(HirParameterList<HirFieldDecl>? fields) => fields is null ? string.Empty : Space + Mark(fields, $"{{ {Parameters(fields)} }}");
 
     private string Head<TParameter>(HirTypeHead<TParameter> head)
         where TParameter : HirParameter => Mark(head, head.Name.Text + Generics(head.Generics));

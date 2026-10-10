@@ -97,7 +97,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
     public bool VisitRecordDecl(HirRecordDecl record)
     {
         var symbol = Declare(record.Declares, new RecordSymbol(record));
-        Fields(record, symbol.Fields);
+        Fields(symbol.Fields);
         return Type(symbol);
     }
 
@@ -108,7 +108,11 @@ public sealed class Declarations : IHirItemVisitor<bool>
         {
             Declare(variant.Variant.Declares, variant);
             Add(_variants, variant.Variant.Head.Name.Text, variant);
-            Fields(variant.Variant, variant.Fields);
+            Fields(variant.Fields);
+            foreach (var listed in variant.Variant.Head.Generics?.Parameters ?? [])
+            {
+                listed.Declares.Write(_phase, variant.Fields.FirstOrDefault(field => field.Declaration == listed));
+            }
         }
 
         return Type(symbol);
@@ -183,10 +187,10 @@ public sealed class Declarations : IHirItemVisitor<bool>
     }
 
     /// <summary>
-    /// Each of <paramref name="fields"/>, the fields of <paramref name="record"/>, written into the field or the listed
-    /// type parameter that declares it, and found by its name; a listed type parameter that declares none holds null.
+    /// Each of <paramref name="fields"/>, the fields of a record or a variant, written into the field that declares it,
+    /// and found by its name. A variant's listed type parameter holds the field `value` it declares, or null.
     /// </summary>
-    private void Fields(HirRecordDecl record, IReadOnlyList<FieldSymbol> fields)
+    private void Fields(IReadOnlyList<FieldSymbol> fields)
     {
         foreach (var field in fields)
         {
@@ -196,11 +200,6 @@ public sealed class Declarations : IHirItemVisitor<bool>
             }
 
             Add(_fields, field.Name, field);
-        }
-
-        foreach (var listed in record.Head.Generics?.Parameters ?? [])
-        {
-            listed.Declares.Write(_phase, fields.FirstOrDefault(field => field.Declaration == listed));
         }
     }
 
@@ -233,7 +232,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
     {
         var data = program.Stdlib.Concat(program.Files).SelectMany(file => file.Items).OfType<HirData>().ToList();
         IEnumerable<(HirItem Item, Token Name)> declared = [
-            .. program.Files.SelectMany(file => file.Items).OfType<HirRecordDecl>().Select(record => ((HirItem)record, record.Head.Name)),
+            .. program.Files.SelectMany(file => file.Items).OfType<HirRecordDecl>().Select(record => ((HirItem)record, record.Name)),
             .. data.Where(union => union.Head.Generics is null).Select(union => ((HirItem)union, union.Head.Name)),
             .. data.Where(union => union.Head.Generics is not null).Select(union => ((HirItem)union, union.Head.Name))];
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -258,12 +257,12 @@ public sealed class Declarations : IHirItemVisitor<bool>
         }
 
         foreach (var record in program.Stdlib.Concat(program.Files).SelectMany(file => file.Items)
-                     .SelectMany(item => item is HirData union ? union.Variants : item is HirRecordDecl record ? [record] : []))
+                     .SelectMany<HirItem, IHirRecord>(item => item is HirData union ? union.Variants : item is HirRecordDecl record ? [record] : []))
         {
             var fields = record.Fields?.Parameters ?? [];
             foreach (var field in fields.Where((field, index) => fields.Take(index).Any(earlier => earlier.Name.Text == field.Name.Text)))
             {
-                Twice(field.Span, field.Name, $"`{record.Head.Name.Text}` declares the field `{field.Name.Text}` twice", "field");
+                Twice(field.Span, field.Name, $"`{record.Name.Text}` declares the field `{field.Name.Text}` twice", "field");
             }
         }
     }

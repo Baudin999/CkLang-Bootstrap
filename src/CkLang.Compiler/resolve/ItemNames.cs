@@ -337,7 +337,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     }
 
     /// <summary>The types of the fields of a record or a variant, which <paramref name="scope"/> reads; each field's symbol is its declaration's.</summary>
-    private void Fields(HirRecordDecl record, Scope scope)
+    private void Fields(IHirRecord record, Scope scope)
     {
         foreach (var field in record.Fields?.Parameters ?? [])
         {

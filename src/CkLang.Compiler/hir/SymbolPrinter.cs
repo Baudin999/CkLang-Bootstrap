@@ -75,13 +75,13 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
 
     public string VisitWitness(WitnessSymbol symbol) => Declared("witness", symbol, symbol.Attribute.Name.Text);
 
-    public string VisitRecord(RecordSymbol symbol) => Declared("record", symbol, symbol.Record.Head.Name.Text);
+    public string VisitRecord(RecordSymbol symbol) => Declared("record", symbol, symbol.Record.Name.Text);
 
     public string VisitData(DataSymbol symbol) => Declared("data", symbol, symbol.Data.Head.Name.Text);
 
     public string VisitVariant(VariantSymbol symbol) => Declared("variant", symbol, $"{symbol.Data.Head.Name.Text}::{symbol.Variant.Head.Name.Text}");
 
-    public string VisitField(FieldSymbol symbol) => Declared("field", symbol, $"{symbol.Record.Head.Name.Text}.{symbol.Name}");
+    public string VisitField(FieldSymbol symbol) => Declared("field", symbol, $"{symbol.Record.Name.Text}.{symbol.Name}");
 
     public string VisitAlias(AliasSymbol symbol) => Declared("alias", symbol, symbol.Alias.Name.Text);
 

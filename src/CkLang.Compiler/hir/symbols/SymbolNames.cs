@@ -40,7 +40,7 @@ public sealed class SymbolNames : ISymbolVisitor<Declared?>
 
     public Declared? VisitWitness(WitnessSymbol symbol) => new(symbol.Attribute, symbol.Attribute.Name);
 
-    public Declared? VisitRecord(RecordSymbol symbol) => new(symbol.Record.Head, symbol.Record.Head.Name);
+    public Declared? VisitRecord(RecordSymbol symbol) => new(symbol.Record, symbol.Record.Name);
 
     public Declared? VisitData(DataSymbol symbol) => new(symbol.Data.Head, symbol.Data.Head.Name, symbol.Data.Head);
 

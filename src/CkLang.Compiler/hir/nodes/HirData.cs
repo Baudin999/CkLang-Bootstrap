@@ -4,11 +4,11 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`data Shape { | Circle { r: Int } | Square }`, a union over records.</summary>
-public sealed class HirData(HirSpan span, HirTypeHead<HirTypeParameter> head, IReadOnlyList<HirRecordDecl> variants) : HirItem(span)
+public sealed class HirData(HirSpan span, HirTypeHead<HirTypeParameter> head, IReadOnlyList<HirVariant> variants) : HirItem(span)
 {
     public HirTypeHead<HirTypeParameter> Head { get; } = head;
 
-    public IReadOnlyList<HirRecordDecl> Variants { get; } = variants;
+    public IReadOnlyList<HirVariant> Variants { get; } = variants;
 
     /// <summary>The data type it declares, with its variants. The resolver writes it.</summary>
     public Slot<Symbol> Declares { get; } = new(HirPass.Resolve);

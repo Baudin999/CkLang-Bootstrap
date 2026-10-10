@@ -82,7 +82,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     void IItemVisitor.VisitRecord(RecordDecl record) => _items.Add(Record(record));
 
     void IItemVisitor.VisitData(DataDecl data) =>
-        _items.Add(new HirData(Spans.Of(data), HirTypes.Head(data, data.Name, data.Generics, TypeParameter), [.. data.Variants.Select(Record)]));
+        _items.Add(new HirData(Spans.Of(data), HirTypes.Head(data, data.Name, data.Generics, TypeParameter), [.. data.Variants.Select(Variant)]));
 
     void IItemVisitor.VisitEffect(EffectDecl effect) =>
         _items.Add(new HirEffect(Spans.Of(effect), effect.Name, [.. effect.Operations.Select(Fn)]));
@@ -148,9 +148,12 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     private static HirPatternValue PatternValue(Parameter value) => new(Spans.Of(value), value.Name, HirTypes.Written(value));
 
-    private static HirRecordDecl Record(RecordDecl record) =>
-        new(Spans.Of(record), HirTypes.Head(record, record.Name, record.Generics, VariantParameter),
-            HirTypes.Optional(record.FieldList, FieldDecl));
+    /// <summary>A record, whose fields the parser requires, one or more.</summary>
+    private static HirRecordDecl Record(RecordDecl record) => new(Spans.Of(record), record.Name, HirTypes.List(record.FieldList
+        ?? throw new InvalidOperationException($"the record `{record.Name.Text}` reached the HIR without the fields the parser requires of it"), FieldDecl));
+
+    private static HirVariant Variant(RecordDecl variant) =>
+        new(Spans.Of(variant), HirTypes.Head(variant, variant.Name, variant.Generics, VariantParameter), HirTypes.Optional(variant.FieldList, FieldDecl));
 
     private List<HirAttribute> Attributes(AttributeBlock attributes) => [.. attributes.Attributes.Select(Attribute)];
 
