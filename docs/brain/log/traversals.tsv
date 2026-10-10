@@ -397,7 +397,9 @@ project:heap-is-the-exception	part-of	plex-memory	1.977159968434246	2026-10-09
 project:heap-is-the-exception	refines	no-heap	1.977159968434246	2026-10-09
 project:high-performance-check	part-of	ai-from-day-one	1.977159968434246	2026-10-09
 project:high-performance-check	refines	layout-heart	1.977159968434246	2026-10-09
+project:hir-closed-sum-types	part-of	ckc-hir-layer	1	2026-10-10
 project:hir-core-forms	part-of	ckc-hir-layer	1	2026-10-10
+project:hir-program-per-compile	part-of	ckc-hir-layer	1	2026-10-10
 project:hir-resolver-pass	part-of	ckc-four-representations	1	2026-10-10
 project:hir-write-once-slots	part-of	ckc-four-representations	1	2026-10-10
 project:hp-rewrites-source	because	node-roundtrip	1.977159968434246	2026-10-09
