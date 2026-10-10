@@ -117,15 +117,19 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         return null;
     }
 
-    /// <summary>A record literal: its record or variant, and each field it writes of it, once.</summary>
+    /// <summary>A record literal: its record or variant, and each field it writes of it; a field written twice is refused, and names its field still.</summary>
     public Symbol? VisitRecord(HirRecord record)
     {
         var built = _paths.Record(record, _scope);
         var written = new HashSet<string>(StringComparer.Ordinal);
         foreach (var field in record.Fields)
         {
-            var symbol = built.Accept(new FieldOf(_state, field));
-            _state.Write(field.Symbol, symbol is UnresolvedSymbol || written.Add(field.Name.Text) ? symbol : _state.Refusals.Field(field.Span, field.Name));
+            var symbol = _state.Write(field.Symbol, built.Accept(new FieldOf(_state, field)));
+            if (symbol is not UnresolvedSymbol && !written.Add(field.Name.Text))
+            {
+                _state.Refusals.Field(field.Span, field.Name);
+            }
+
             field.Value.Accept(this);
         }
 
@@ -292,7 +296,8 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     /// <summary>
     /// `Some(v)`, `Circle { r }` or `Shape::Circle { r }`: the variant, and each name it binds. A variant named bare is
     /// open, and so is a type with its arguments, `List&lt;i64, 3&gt;`, a member of the subject's guard. Through its data
-    /// type the variant is settled, and each name in braces binds a field it declares. A second name of one is refused,
+    /// type the variant is settled, and each name in braces binds a field it declares; named bare, a field no variant of
+    /// its name declares is refused, since the subject's type can settle none. A second name of one is refused,
     /// in braces as a field named twice, and declares its own binding, which no name reaches.
     /// </summary>
     public bool VisitVariant(HirVariantPattern pattern)
@@ -310,6 +315,11 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
             if (braced && variant is VariantSymbol declared && Field(declared.Fields, value.Name.Text) is null)
             {
                 _state.Refusals.Refuse(value.Span, value.Name, $"`{declared.Data.Head.Name.Text}::{declared.Variant.Head.Name.Text}` has no field `{value.Name.Text}`",
+                    "Bind the fields the variant declares.");
+            }
+            else if (braced && variant is OpenCaseSymbol open && Field([.. open.Candidates.OfType<VariantSymbol>().SelectMany(candidate => candidate.Fields)], value.Name.Text) is null)
+            {
+                _state.Refusals.Refuse(value.Span, value.Name, $"no variant named `{pattern.Path[0].Name.Text}` has a field `{value.Name.Text}`",
                     "Bind the fields the variant declares.");
             }
 

@@ -8,7 +8,7 @@ namespace CkLang.Compiler.Checker;
 /// `Effect::operation` to the function of the module that provides the effect, chosen at compile time. An effect's name
 /// is looked up before a module's, so `Quad::four` in a project whose `mod Quad` declares `effect Quad` is the operation.
 /// </summary>
-public sealed class Paths(IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> modules, Effects effects)
+public sealed class Paths(IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> modules, Effects effects, BoundNames bound)
 {
     public ResolvedCall Resolve(PathExpression path, IReadOnlyList<Expression> arguments)
     {
@@ -27,9 +27,13 @@ public sealed class Paths(IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> mod
 
         if (!effects.Declares(owner.Text))
         {
-            return new ResolvedCall(Function(owner.Text, member), null, arguments, 0);
+            bound.Module(owner, owner.Text);
+            var function = Function(owner.Text, member);
+            bound.Note(member.Name, function.Name);
+            return new ResolvedCall(function, null, arguments, 0);
         }
 
+        effects.Bind(owner);
         effects.RequireOperation(owner.Text, member);
         var provider = effects.Provider(owner.Text, path);
         return new ResolvedCall(Function(provider, member), new Provided(owner.Text, provider), arguments, 0);

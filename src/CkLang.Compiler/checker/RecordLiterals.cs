@@ -34,6 +34,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
             ?? throw new DiagnosticException(literal.File, name.Span,
                 $"no record named `{name.Text}` is declared", "Declare it with `record`, or check the name.",
                 code: ErrorCodes.UnknownType);
+        state.Bound.Note(name, declared.Declaration.Name);
         return (declared, declared.Type);
     }
 
@@ -105,6 +106,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
             state.Program.Names.Note(named, variant.Declaration);
         }
 
+        state.Bound.Note(name, variant.Declaration.Name);
         return Variant(literal, (data, variant)).Built;
     }
 
@@ -158,6 +160,12 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
         var variant = data.Variant(member.Name.Text) ?? throw new DiagnosticException(at.File, member.Name.Span,
             $"the data type `{data.Type}` has no variant `{member.Name.Text}`", "Name a variant the data type declares.",
             code: ErrorCodes.UnknownType);
+        if (owner.Arguments is null)
+        {
+            state.Bound.Note(owner.Name, data.Declaration.Name);
+        }
+
+        state.Bound.Note(member.Name, variant.Declaration.Name);
         return (data, variant);
     }
 
@@ -226,12 +234,14 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
         new(call.File, call.Span, $"a variant written `<T>` holds one value, and this call passes {call.Arguments.Count}",
             $"Pass its one value, as in `{call.File.Slice(call.Callee.Span)}(5)`.", code: ErrorCodes.Arity);
 
-    private static IEnumerable<(Expression Value, CkType Type)> Fields(Expression literal, CheckedRecord declared)
+    private IEnumerable<(Expression Value, CkType Type)> Fields(Expression literal, CheckedRecord declared)
     {
         var written = new HashSet<string>(StringComparer.Ordinal);
         foreach (var init in (literal as RecordExpression)?.Fields ?? [])
         {
-            yield return (init.Value, VariantFields.Field(declared, init, init.Name, written).Type);
+            var field = VariantFields.Field(declared, init, init.Name, written);
+            state.Bound.Note(init.Name, declared.FieldName(field.Name));
+            yield return (init.Value, field.Type);
         }
 
         var missing = declared.Fields.FirstOrDefault(field => !written.Contains(field.Name));

@@ -57,6 +57,11 @@ public sealed class RecordDeclarations(IReadOnlyList<RecordDecl> records, IReadO
         return names;
     }
 
+    /// <summary>The name each record and data type without type parameters is declared by, for the agreement leg alone.</summary>
+    public IReadOnlyDictionary<string, Token> DeclaredNames() =>
+        _records.Select(record => record.Declaration.Name).Concat(_data.Select(union => union.Declaration.Name))
+            .GroupBy(name => name.Text, StringComparer.Ordinal).ToDictionary(named => named.Key, named => named.First(), StringComparer.Ordinal);
+
     /// <summary>Each variant of every data type of <paramref name="data"/> lists only type parameters its data type declares.</summary>
     public static void RequireParameters(IEnumerable<DataDecl> data)
     {

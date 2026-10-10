@@ -20,7 +20,7 @@ public static class IdentityRule
             declared.TryAdd(name, symbol);
         }
 
-        return named.SelectMany(entry => entry.Symbol.Accept(Referred.Instance)
+        return named.SelectMany(entry => Referred.Of(entry.Symbol)
             .Where(referred => SymbolNames.Of(referred) is { } declaration && declared.TryGetValue(declaration.Name, out var held) && held != referred)
             .Select(referred => $"{Where(entry.Node, entry.Name)} {entry.Name.Text} refers to a {SymbolPrinter.Print(referred)} other than the one its declaration holds"));
     }
@@ -32,24 +32,5 @@ public static class IdentityRule
     {
         var (line, column) = node.Span.File.Position(name.Span.Start);
         return $"{Path.GetFileName(node.Span.File.Path)}:{line}:{column}";
-    }
-
-    /// <summary>Each declaration a symbol refers to: itself when settled, every candidate when open, none when refused.</summary>
-    private sealed class Referred : SymbolDefault<IEnumerable<Symbol>>
-    {
-        public static readonly Referred Instance = new();
-
-        public override IEnumerable<Symbol> VisitOpenVariant(OpenVariantSymbol symbol) =>
-            symbol.Scoped is { } scoped ? [.. symbol.Candidates, scoped] : symbol.Candidates;
-
-        public override IEnumerable<Symbol> VisitOpenCase(OpenCaseSymbol symbol) => symbol.Candidates;
-
-        public override IEnumerable<Symbol> VisitOpenField(OpenFieldSymbol symbol) => symbol.Candidates;
-
-        public override IEnumerable<Symbol> VisitOpenMethod(OpenMethodSymbol symbol) => symbol.Candidates;
-
-        public override IEnumerable<Symbol> VisitUnresolved(UnresolvedSymbol symbol) => [];
-
-        protected override IEnumerable<Symbol> Otherwise(Symbol symbol) => [symbol];
     }
 }

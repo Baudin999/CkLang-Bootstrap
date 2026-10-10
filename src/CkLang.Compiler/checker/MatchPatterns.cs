@@ -95,6 +95,7 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
 
         if (type is { Arguments: null, Function: null } && data?.Variant(type.Name.Text) is { } variant)
         {
+            resolver.Bound.Note(type.Name, variant.Declaration.Name);
             return [(binding, Named(pattern, variant).Type)];
         }
 
@@ -231,14 +232,17 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
     {
         if (_choice is { } choice)
         {
-            return choice.Traits.FirstOrDefault(trait => trait.Name.Text == name.Text) ?? throw new DiagnosticException(pattern.File,
+            var given = choice.Traits.FirstOrDefault(trait => trait.Name.Text == name.Text) ?? throw new DiagnosticException(pattern.File,
                 name.Span, $"`{name.Text}` is no trait of the guard of `{subject}`, which is {choice.Written}",
                 $"Name a trait of the guard, as in `| {choice.Traits[0].Name.Text} =>`.", code: ErrorCodes.Mismatch);
+            resolver.Bound.Note(name, given.Name);
+            return given;
         }
 
         var trait = traits.GetValueOrDefault(name.Text) ?? throw new DiagnosticException(pattern.File, name.Span,
             $"`{name.Text}` is no trait, and a test of `{subject}`, an unguarded type parameter, names traits",
             "Name a trait the program or the stdlib declares.", code: ErrorCodes.UnknownType);
+        resolver.Bound.Note(name, trait.Name);
         return trait.Generics?.Parameters.Count == 1 ? trait : throw new DiagnosticException(pattern.File, name.Span,
             $"`{name.Text}` takes {Plural.Of(trait.Generics?.Parameters.Count ?? 0, "type parameter")}, and a test names a trait of one alone so far: not delivered yet",
             "Test a trait of one type parameter, as `Area` in `trait Area<T>`.");
@@ -273,6 +277,7 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
 
         var variant = data.Variant(name.Text) ?? throw Unknown(pattern, name, data, match is null);
         RequireThrough(pattern);
+        resolver.Bound.Note(name, variant.Declaration.Name);
         return variant;
     }
 
@@ -337,6 +342,11 @@ public sealed class MatchPatterns(MatchExpression? match, CkType subject, Checke
             throw new DiagnosticException(pattern.File, path[0].Span,
                 $"this pattern names its variant through `{pattern.File.Slice(path[0].Span)}`, but the match is on `{subject}`",
                 $"Name a variant of `{subject}` by its path through that type, or bare.", code: ErrorCodes.Mismatch);
+        }
+
+        if (path[0].Arguments is null)
+        {
+            resolver.Bound.Note(path[0].Name, data!.Declaration.Name);
         }
     }
 

@@ -31,6 +31,7 @@ public sealed class ForLoops(CheckerState state)
 
     private void Bind(LoopVariable variable, CkType variableType)
     {
+        state.Bound.Declare(variable.Name);
         state.Scopes.Bind(variable.Name, variable);
         state.Program.Stored.Note(variable, variableType);
     }

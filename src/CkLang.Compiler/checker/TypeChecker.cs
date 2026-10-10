@@ -52,6 +52,9 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
     private readonly IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> _modules;
 
+    /// <summary>Every name the checker binds, for the agreement leg alone.</summary>
+    private readonly BoundNames _bound;
+
     /// <summary>
     /// The resolver of a type written in the function being read, made once per function: a generic function's body
     /// names its type parameters, and is checked once, with each standing for every type a call may pin it to.
@@ -64,6 +67,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     private TypeChecker(CheckedProgram program, List<CheckedLocal> locals, TypeResolver resolver,
         OperatorTable operators, IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> modules, Effects effects)
     {
+        _bound = resolver.Bound;
         _program = program;
         _locals = locals;
         _resolver = resolver;
@@ -73,11 +77,11 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         _modules = modules;
         _scopes = new Scopes(program.Owners);
         _operatorResolver = new OperatorResolver(program.Roster, operators, resolver);
-        var state = new CheckerState(program, _scopes);
+        var state = new CheckerState(program, _scopes, _bound);
         _records = new RecordLiterals(state, resolver);
         _loops = new ForLoops(state);
         _writes = new Writes(state);
-        _paths = new Paths(modules, effects);
+        _paths = new Paths(modules, effects, _bound);
         _traits = new TraitCalls(program.Roster, Given);
     }
 
@@ -89,15 +93,22 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// provider by <paramref name="configuration"/>.
     /// </summary>
     public static CheckedProgram Check(IReadOnlyList<SourceFile> files, IReadOnlyList<SourceFile> stdlib, SourceFile types,
-        OperatorTable operators, Configuration configuration)
+        OperatorTable operators, Configuration configuration) => Check(files, stdlib, types, operators, configuration, new BoundNames());
+
+    /// <summary>
+    /// <see cref="Check(IReadOnlyList{SourceFile}, IReadOnlyList{SourceFile}, SourceFile, OperatorTable, Configuration)"/>,
+    /// noting each name it binds in <paramref name="bound"/>, as far as it reads: the agreement leg holds the resolver to it.
+    /// </summary>
+    public static CheckedProgram Check(IReadOnlyList<SourceFile> files, IReadOnlyList<SourceFile> stdlib, SourceFile types,
+        OperatorTable operators, Configuration configuration, BoundNames bound)
     {
         new ProgramItems().Require(files);
-        var effects = new Effects(files, configuration);
+        var effects = new Effects(files, configuration, bound);
         List<DataDecl> data = [.. stdlib.Concat(files).SelectMany(file => file.Kinds.Data)];
         var declared = new RecordDeclarations([.. files.SelectMany(file => file.Kinds.Records)], data);
         var stdlibTypes = StdlibTypes.Of(stdlib);
         RecordDeclarations.RequireParameters(data);
-        var resolver = new TypeResolver(declared.Names(stdlibTypes), declared.Generic(), stdlibTypes);
+        var resolver = new TypeResolver(declared.Names(stdlibTypes), declared.DeclaredNames(), declared.Generic(), stdlibTypes, bound);
         var roster = TraitRoster.Of(stdlib, files, stdlibTypes, operators, resolver);
         var records = declared.Resolve(resolver);
         var integer = resolver.Required(IntName, types) as IntegerType
@@ -134,6 +145,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         _scopes.Push();
         foreach (var fn in _modules[file.Module.Name.Text])
         {
+            _bound.Declare(fn.Name);
             _scopes.Bind(fn.Name, fn);
         }
 
@@ -203,6 +215,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         _written = _resolver.Within(fn, _program.Roster.Traits);
         foreach (var parameter in fn.Signature.Parameters.Parameters)
         {
+            _bound.Declare(parameter.Name);
             _scopes.Bind(parameter.Name, parameter);
         }
 
@@ -226,6 +239,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var type = Written.ResolveStored(let.Type);
         Expect(let.Value, type);
         _program.Stored.Note(let, type);
+        _bound.Declare(let.Name);
         _scopes.Bind(let.Name, let);
         var caller = _scopes.Caller!;
         if (_resolver.TypeParameters(caller).Count == 0)
@@ -294,6 +308,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
         var declaration = named.Declaration!;
         _program.Names.Note(name, declaration);
+        _bound.Note(name.Name, declaration);
         return _program.Types.Note(name, Narrowed(_program.Stored.Of(declaration)));
     }
 
@@ -553,6 +568,11 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var type = field.Target.Accept(this);
         var record = _program.Records.RecordOf(type) ?? Through(field, type);
         var found = record?.Field(field.Name.Text);
+        if (found is not null)
+        {
+            _bound.Note(field.Name, record!.FieldName(found.Name));
+        }
+
         return found is not null ? _program.Types.Note(field, found.Type)
             : throw TypeParameter.Lacks(field.Target, type, $"no field `{field.Name.Text}`") ?? new DiagnosticException(field.File,
                 field.Name.Span, $"{record?.Type ?? type} has no field `{field.Name.Text}`", "Read a field the record declares.");
@@ -900,14 +920,24 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var path = call.Callee as PathExpression;
         if (path is not null && _traits.Reaches(path))
         {
-            return TraitCalls.Receiver(path, call, arguments) is { } receiver
+            var resolved = TraitCalls.Receiver(path, call, arguments) is { } receiver
                 ? _traits.Resolve(path, receiver, receiver.Accept(this), arguments)
                 : _traits.Resolve(path, arguments);
+            var trait = _program.Roster.Traits[path.Segments[0].Name.Text];
+            _bound.Note(path.Segments[0].Name, trait.Name);
+            _bound.Note(path.Segments[1].Name, trait.Methods.First(declared => declared.Name.Text == path.Segments[1].Name.Text).Name);
+            return resolved;
         }
 
         if (call.Callee is FieldExpression method)
         {
-            return _traits.Resolve(method, receives!, arguments);
+            var resolved = _traits.Resolve(method, receives!, arguments);
+            if ((resolved?.Declared?.Method ?? (resolved?.Given is not null ? resolved.Function : null)) is { } declared)
+            {
+                _bound.Note(method.Name, declared.Name);
+            }
+
+            return resolved;
         }
 
         if (path is not null && path.Segments.All(segment => segment.Arguments is null))
@@ -926,6 +956,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var function = Scopes.Required(named).Function
             ?? throw new DiagnosticException(callee.File, callee.Span, $"`{callee.Name.Text}` is not a function",
                 "Call a function this module declares.");
+        _bound.Note(callee.Name, function.Name);
         return new ResolvedCall(function, null, arguments, 0);
     }
 
@@ -1042,6 +1073,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     {
         RequireArity(call, callee.Name.Text, fn.Parameters.Count, call.Arguments.Count);
         _program.Names.Note(callee, parameter);
+        _bound.Note(callee.Name, parameter.Name);
         foreach (var (argument, type) in call.Arguments.Zip(fn.Parameters))
         {
             Expect(argument.Value, type);
@@ -1096,6 +1128,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         }
 
         _program.Names.Note(name, function);
+        _bound.Note(name.Name, function.Name);
     }
 
     /// <summary>
@@ -1118,6 +1151,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// <summary>Binds <paramref name="parameter"/> to <paramref name="type"/>, whose written type is already checked.</summary>
     private void Declare(Parameter parameter, CkType type)
     {
+        _bound.Declare(parameter.Name);
         _program.Stored.Note(parameter, type);
         _scopes.Bind(parameter.Name, parameter);
     }

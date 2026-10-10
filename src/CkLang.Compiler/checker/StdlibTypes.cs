@@ -17,6 +17,7 @@ public sealed class StdlibTypes
     private const string FloatAttribute = "float";
 
     private readonly Dictionary<string, CkType> _leaves = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Token> _leafNames = new(StringComparer.Ordinal);
     private readonly HashSet<string> _unloaded = new(StringComparer.Ordinal);
     private readonly Dictionary<string, AliasDecl> _aliases = new(StringComparer.Ordinal);
     private readonly Dictionary<string, NewtypeDecl> _newtypes = new(StringComparer.Ordinal);
@@ -25,6 +26,7 @@ public sealed class StdlibTypes
     {
         foreach (var leaf in units.SelectMany(unit => unit.Kinds.Leaves))
         {
+            _leafNames[leaf.Name.Text] = leaf.Name;
             if (Load(leaf) is { } type)
             {
                 _leaves[leaf.Name.Text] = type;
@@ -52,6 +54,9 @@ public sealed class StdlibTypes
     public bool Declares(string name) => _leaves.ContainsKey(name) || _aliases.ContainsKey(name) || _newtypes.ContainsKey(name);
 
     public CkType? Leaf(string name) => _leaves.GetValueOrDefault(name);
+
+    /// <summary>The name a leaf of this name is declared by, for the agreement leg alone; null when no leaf bears it.</summary>
+    public Token? LeafName(string name) => _leafNames.GetValueOrDefault(name);
 
     /// <summary>Whether <paramref name="type"/> is a loaded Floor leaf, named as itself or by an alias.</summary>
     public bool IsLeaf(CkType type) => _leaves.ContainsValue(type);

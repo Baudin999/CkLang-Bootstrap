@@ -64,10 +64,13 @@ public sealed class ItemNames : IHirItemVisitor<bool>
                 ? state.Refusals.Refuse(binding.Span, binding.Provider, $"`{binding.Provider.Text}` does not provide `{binding.Effect.Text}`; no module does",
                     $"Bind a module declared `provides {binding.Effect.Text}`.")
                 : null;
-            state.Write(binding.EffectSymbol, refused is null && !bound.Add(binding.Effect.Text)
-                ? state.Refusals.Refuse(binding.Span, binding.Effect, $"{Path.GetFileName(config.Span.File.Path)} binds `{binding.Effect.Text}` twice",
-                    "Choose one provider per effect.")
-                : (Symbol?)effect ?? refused!);
+            if (refused is null && !bound.Add(binding.Effect.Text))
+            {
+                state.Refusals.Refuse(binding.Span, binding.Effect, $"{Path.GetFileName(config.Span.File.Path)} binds `{binding.Effect.Text}` twice",
+                    "Choose one provider per effect.");
+            }
+
+            state.Write(binding.EffectSymbol, (Symbol?)effect ?? refused!);
             state.Write(binding.ProviderSymbol, (Symbol?)provider ?? refused!);
         }
     }
@@ -270,18 +273,21 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     /// </summary>
     private void Guards(HirWhere? where, Scope scope, IReadOnlyList<HirParameter> own, string? owner)
     {
-        var guarded = new HashSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var guard in where?.Guards ?? [])
         {
             var name = guard.Name;
-            _state.Write(guard.Symbol, !(own.Any(parameter => parameter.Name.Text == name.Text) && scope.Type(name.Text) is { } parameter)
-                ? _state.Refusals.Refuse(guard.Span, name, owner is null
+            var guarded = _state.Write(guard.Symbol, own.Any(parameter => parameter.Name.Text == name.Text) && scope.Type(name.Text) is { } parameter
+                ? parameter
+                : _state.Refusals.Refuse(guard.Span, name, owner is null
                     ? $"`{name.Text}` is no type parameter here, so it takes no guard"
                     : $"`{name.Text}` is no type parameter of `{owner}`, so it takes no guard",
-                    $"Guard a type parameter it declares, as in `where T is i32 or i64`.", ErrorCodes.UnknownType)
-                : guarded.Add(name.Text) ? parameter
-                : _state.Refusals.Refuse(guard.Span, name, $"{(owner is null ? "the impl" : $"`{owner}`")} guards `{name.Text}` twice",
-                    $"Join every type `{name.Text}` may take in one guard with `or`."));
+                    $"Guard a type parameter it declares, as in `where T is i32 or i64`.", ErrorCodes.UnknownType));
+            if (guarded is TypeParameterSymbol && !seen.Add(name.Text))
+            {
+                _state.Refusals.Refuse(guard.Span, name, $"{(owner is null ? "the impl" : $"`{owner}`")} guards `{name.Text}` twice",
+                    $"Join every type `{name.Text}` may take in one guard with `or`.");
+            }
             _types.Guard(guard.First, scope);
             foreach (var joined in guard.Joined)
             {

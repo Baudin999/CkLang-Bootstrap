@@ -31,4 +31,5 @@ effect Meter {
 // A config file binds each effect once.
 check config.dev.ck:3:3: error: config.dev.ck binds `Meter` twice
 hir --symbols config.dev.ck:2:3 Meter -> effect Meter Meter.ck:3:8
-hir --symbols config.dev.ck:3:3 Meter -> refusal error at config.dev.ck:3:3: config.dev.ck binds `Meter` twice
+hir --symbols config.dev.ck:3:3 Meter -> effect Meter Meter.ck:3:8
+hir --symbols refusal error at config.dev.ck:3:3: config.dev.ck binds `Meter` twice

@@ -26,6 +26,11 @@ public static class EffectRows
                 "Name an effect a module of this project declares.", code: ErrorCodes.UnknownEffect);
         }
 
+        foreach (var named in row)
+        {
+            effects.Bind(named);
+        }
+
         var incurred = new HashSet<string>(StringComparer.Ordinal);
         foreach (var site in sites)
         {

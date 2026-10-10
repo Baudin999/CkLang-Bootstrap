@@ -21,10 +21,13 @@ public sealed class Effects
     private readonly Dictionary<string, List<ModuleDecl>> _providers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ConfigBinding> _chosen = new(StringComparer.Ordinal);
     private readonly string _configName;
+    private readonly BoundNames _bound;
 
-    public Effects(IReadOnlyList<SourceFile> files, Configuration configuration)
+    /// <summary>The effects of <paramref name="files"/> and their providers, chosen by <paramref name="configuration"/>; it notes each name it binds in <paramref name="bound"/>.</summary>
+    public Effects(IReadOnlyList<SourceFile> files, Configuration configuration, BoundNames bound)
     {
         _configName = configuration.Name;
+        _bound = bound;
         foreach (var effect in files.SelectMany(file => file.Kinds.Effects))
         {
             Declare(effect);
@@ -43,6 +46,9 @@ public sealed class Effects
 
     public bool Declares(string effect) => _declared.ContainsKey(effect);
 
+    /// <summary>Notes <paramref name="use"/>, the name of an effect this roster declares, bound to its declaration, for the agreement leg alone.</summary>
+    public void Bind(Token use) => _bound.Note(use, _declared[use.Text].Name);
+
     /// <summary>Whether <paramref name="effect"/> is the declaration this roster holds under its name.</summary>
     public bool Holds(EffectDecl effect) => _declared.GetValueOrDefault(effect.Name.Text) == effect;
 
@@ -60,11 +66,10 @@ public sealed class Effects
 
     public void RequireOperation(string effect, PathSegment member)
     {
-        if (_declared[effect].Operations.All(operation => operation.Name.Text != member.Name.Text))
-        {
-            throw new DiagnosticException(member.File, member.Name.Span,
+        var operation = _declared[effect].Operations.FirstOrDefault(operation => operation.Name.Text == member.Name.Text)
+            ?? throw new DiagnosticException(member.File, member.Name.Span,
                 $"the effect `{effect}` declares no operation `{member.Name.Text}`", "Call an operation the effect declares.");
-        }
+        _bound.Note(member.Name, operation.Name);
     }
 
     /// <summary>The module that answers <paramref name="effect"/>: the config file's choice, else its one provider.</summary>
@@ -121,6 +126,7 @@ public sealed class Effects
                 "Name an effect a module of this project declares.", code: ErrorCodes.UnknownEffect);
         }
 
+        Bind(effect);
         var providers = _providers.TryGetValue(effect.Text, out var known) ? known : _providers[effect.Text] = [];
         if (providers.All(provider => provider.Name.Text != module.Name.Text))
         {
@@ -140,10 +146,13 @@ public sealed class Effects
                 $"Bind a module declared `provides {effect}`.");
         }
 
+        _bound.Module(binding.Provider, binding.Provider.Text);
         if (!_chosen.TryAdd(effect, binding))
         {
             throw new DiagnosticException(binding.File, binding.Effect.Span, $"{_configName} binds `{effect}` twice",
                 "Choose one provider per effect.");
         }
+
+        Bind(binding.Effect);
     }
 }

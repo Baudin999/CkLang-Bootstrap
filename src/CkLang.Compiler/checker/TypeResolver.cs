@@ -19,9 +19,13 @@ public sealed class TypeResolver
     private const string TypeArgumentWord = "type argument";
 
     private readonly IReadOnlyDictionary<string, CkType> _declared;
+    private readonly IReadOnlyDictionary<string, Token> _declaredNames;
     private readonly IReadOnlyDictionary<string, DataDecl> _generic;
     private readonly StdlibTypes _stdlib;
     private readonly IReadOnlyDictionary<string, CkType> _bound;
+
+    /// <summary>The name each type parameter of <see cref="_bound"/> is declared by, for <see cref="Bound"/>.</summary>
+    private readonly IReadOnlyDictionary<string, Token> _parameters;
     private readonly HashSet<string> _expanding;
     private readonly List<CheckedData> _instances;
     private readonly Dictionary<DataType, CheckedData?> _instanced;
@@ -29,22 +33,31 @@ public sealed class TypeResolver
     private readonly Dictionary<FnDecl, IReadOnlyList<Parameter>> _implemented;
     private readonly Dictionary<FnDecl, TypeResolver> _within = new(ReferenceEqualityComparer.Instance);
 
-    public TypeResolver(IReadOnlyDictionary<string, CkType> declared, IReadOnlyDictionary<string, DataDecl> generic,
-        StdlibTypes stdlib)
-        : this(declared, generic, stdlib, new Dictionary<string, CkType>(StringComparer.Ordinal),
-            new HashSet<string>(StringComparer.Ordinal), [], [], new(StringComparer.Ordinal), new(ReferenceEqualityComparer.Instance))
+    /// <summary>
+    /// The resolver of the program's records and data types, <paramref name="declared"/>, each written by the name
+    /// <paramref name="declaredNames"/> holds, its generic data types and the stdlib's types; it notes each name it
+    /// binds in <paramref name="bound"/>.
+    /// </summary>
+    public TypeResolver(IReadOnlyDictionary<string, CkType> declared, IReadOnlyDictionary<string, Token> declaredNames,
+        IReadOnlyDictionary<string, DataDecl> generic, StdlibTypes stdlib, BoundNames bound)
+        : this(declared, declaredNames, generic, stdlib, new Dictionary<string, CkType>(StringComparer.Ordinal), new Dictionary<string, Token>(StringComparer.Ordinal),
+            new HashSet<string>(StringComparer.Ordinal), [], [], new(StringComparer.Ordinal), new(ReferenceEqualityComparer.Instance), bound)
     {
     }
 
-    private TypeResolver(IReadOnlyDictionary<string, CkType> declared, IReadOnlyDictionary<string, DataDecl> generic,
-        StdlibTypes stdlib, IReadOnlyDictionary<string, CkType> bound, HashSet<string> expanding, List<CheckedData> instances,
+    private TypeResolver(IReadOnlyDictionary<string, CkType> declared, IReadOnlyDictionary<string, Token> declaredNames,
+        IReadOnlyDictionary<string, DataDecl> generic, StdlibTypes stdlib, IReadOnlyDictionary<string, CkType> bound,
+        IReadOnlyDictionary<string, Token> parameters, HashSet<string> expanding, List<CheckedData> instances,
         Dictionary<DataType, CheckedData?> instanced, Dictionary<string, DataType> making,
-        Dictionary<FnDecl, IReadOnlyList<Parameter>> implemented)
+        Dictionary<FnDecl, IReadOnlyList<Parameter>> implemented, BoundNames names)
     {
         _declared = declared;
+        _declaredNames = declaredNames;
         _generic = generic;
         _stdlib = stdlib;
         _bound = bound;
+        _parameters = parameters;
+        Bound = names;
         _expanding = expanding;
         _instances = instances;
         _instanced = instanced;
@@ -58,6 +71,9 @@ public sealed class TypeResolver
     /// </summary>
     public IReadOnlyList<CheckedData> Instances => _instances;
 
+    /// <summary>Every name the checker bound, for the agreement leg alone.</summary>
+    public BoundNames Bound { get; }
+
     public CkType Resolve(TypeRef type)
     {
         if (type.Function is not null)
@@ -69,13 +85,21 @@ public sealed class TypeResolver
 
         var name = type.Name.Text;
         var arguments = type.Arguments?.Arguments ?? [];
-        if (arguments.Count == 0 && (_bound.GetValueOrDefault(name) ?? NamedOrAlias(name)) is { } named)
+        if (arguments.Count == 0 && _bound.GetValueOrDefault(name) is { } parameter)
         {
+            Bound.Note(type.Name, _parameters[name]);
+            return parameter;
+        }
+
+        if (arguments.Count == 0 && NamedOrAlias(name) is { } named)
+        {
+            Bound.Note(type.Name, _declaredNames.GetValueOrDefault(name) ?? _stdlib.LeafName(name) ?? _stdlib.Alias(name)!.Name);
             return named;
         }
 
         if (_generic.TryGetValue(name, out var data))
         {
+            Bound.Note(type.Name, data.Name);
             var instance = Arguments(type, data, arguments);
             return _making.TryGetValue(name, out var making) && !making.Arguments.SequenceEqual(instance)
                 ? throw new DiagnosticException(type.File, type.Span,
@@ -84,12 +108,13 @@ public sealed class TypeResolver
                 : Instance(data, instance);
         }
 
-        if (name == ListType.StringName && _stdlib.Newtype(name) is not null)
+        if (name is ListType.StringName or ListType.ListName && _stdlib.Newtype(name) is { } newtype)
         {
-            return ResolveString(type, arguments);
+            Bound.Note(type.Name, newtype.Name);
+            return name == ListType.StringName ? ResolveString(type, arguments) : ResolveList(type, arguments);
         }
 
-        return name == ListType.ListName && _stdlib.Newtype(name) is not null ? ResolveList(type, arguments) : throw Unknown(type);
+        throw Unknown(type);
     }
 
     /// <summary>
@@ -147,7 +172,7 @@ public sealed class TypeResolver
         CheckedData made;
         try
         {
-            made = _instanced[type] = RecordDeclarations.Resolve(data, type, Bound(bound));
+            made = _instanced[type] = RecordDeclarations.Resolve(data, type, Binding(bound, data.Generics.Parameters));
         }
         finally
         {
@@ -175,9 +200,12 @@ public sealed class TypeResolver
     /// This resolver for the fields of <paramref name="variant"/>: they name the type parameters it lists, which its
     /// declaration checked are its data type's.
     /// </summary>
-    public TypeResolver For(RecordDecl variant) =>
-        Bound((variant.Generics?.Parameters ?? []).ToDictionary(parameter => parameter.Name.Text,
-            parameter => _bound[parameter.Name.Text], StringComparer.Ordinal));
+    public TypeResolver For(RecordDecl variant)
+    {
+        var listed = variant.Generics?.Parameters ?? [];
+        return Binding(listed.ToDictionary(parameter => parameter.Name.Text, parameter => _bound[parameter.Name.Text], StringComparer.Ordinal),
+            listed.ToDictionary(parameter => parameter.Name.Text, parameter => _parameters[parameter.Name.Text], StringComparer.Ordinal));
+    }
 
     /// <summary>
     /// This resolver for the signature and body of <paramref name="fn"/>, in which each of its type parameters names
@@ -249,16 +277,19 @@ public sealed class TypeResolver
             }
         }
 
-        return Bound(bound);
+        return Binding(bound, generics);
     }
 
     /// <summary>This resolver inside type arms, where each type parameter <paramref name="narrowing"/> narrows names its member.</summary>
     public TypeResolver Narrowed(Substitution narrowing) =>
-        Bound(_bound.ToDictionary(pair => pair.Key, pair => pair.Value.Accept(narrowing), StringComparer.Ordinal));
+        Binding(_bound.ToDictionary(pair => pair.Key, pair => pair.Value.Accept(narrowing), StringComparer.Ordinal), _parameters);
 
     /// <summary>This resolver for a method of <paramref name="trait"/>, whose one type parameter names <paramref name="at"/>.</summary>
-    public TypeResolver Applying(TraitDecl trait, CkType at) =>
-        Bound(new Dictionary<string, CkType>(StringComparer.Ordinal) { [trait.Generics!.Parameters[0].Name.Text] = at });
+    public TypeResolver Applying(TraitDecl trait, CkType at)
+    {
+        var parameter = trait.Generics!.Parameters[0];
+        return Binding(new Dictionary<string, CkType>(StringComparer.Ordinal) { [parameter.Name.Text] = at }, [parameter]);
+    }
 
     /// <summary>
     /// The type parameter <paramref name="guard"/>, the guard of a match arm's `where`, tests, and the narrower guard that decides
@@ -266,7 +297,7 @@ public sealed class TypeResolver
     /// </summary>
     public (TypeParameter Parameter, TypeGuard Narrower) Test(Guard guard, IReadOnlyDictionary<string, TraitDecl> declared) =>
         _bound.GetValueOrDefault(guard.Name.Text) is TypeParameter parameter
-            ? (parameter, Gives(guard, declared))
+            ? (parameter, Gives(Guarded(guard, _parameters[guard.Name.Text]), declared))
             : throw new DiagnosticException(guard.File, guard.Name.Span, $"`{guard.Name.Text}` is no type parameter here, so an arm cannot test it",
                 "Test a type parameter of the function or of its impl, as in `| Some(t) where T is Area =>`.", code: ErrorCodes.UnknownType);
 
@@ -280,11 +311,10 @@ public sealed class TypeResolver
         foreach (var guard in fn.Signature.Where?.Guards ?? [])
         {
             var name = guard.Name;
-            if (generics.All(parameter => parameter.Name.Text != name.Text))
-            {
-                throw new DiagnosticException(guard.File, name.Span, $"`{name.Text}` is no type parameter of `{fn.Name.Text}`, so it takes no guard",
+            var guarded = generics.FirstOrDefault(parameter => parameter.Name.Text == name.Text)
+                ?? throw new DiagnosticException(guard.File, name.Span, $"`{name.Text}` is no type parameter of `{fn.Name.Text}`, so it takes no guard",
                     $"Guard a type parameter `{fn.Name.Text}` declares, as in `where T is i32 or i64`.", code: ErrorCodes.UnknownType);
-            }
+            Guarded(guard, guarded.Name);
 
             if (!guards.TryAdd(name.Text, Gives(guard, declared)))
             {
@@ -294,6 +324,13 @@ public sealed class TypeResolver
         }
 
         return guards;
+    }
+
+    /// <summary>Notes the name of <paramref name="guard"/> bound to <paramref name="parameter"/>, the type parameter it guards, and answers the guard.</summary>
+    private Guard Guarded(Guard guard, Token parameter)
+    {
+        Bound.Note(guard.Name, parameter);
+        return guard;
     }
 
     /// <summary>
@@ -331,6 +368,7 @@ public sealed class TypeResolver
 
             if (trait)
             {
+                Bound.Note(written.Name, declared[written.Name.Text].Name);
                 traits.Add(Trait(guard, written, declared[written.Name.Text], traits));
             }
             else
@@ -354,9 +392,19 @@ public sealed class TypeResolver
             return null;
         }
 
-        return _generic.TryGetValue(name, out var data) ? new InstancesGuard(name, DataType.Applied(name, data.Generics!.Parameters.Select(_ => "i64")))
-            : name == ListType.ListName && _stdlib.Newtype(name) is not null ? InstancesGuard.Lists
-            : null;
+        if (_generic.TryGetValue(name, out var data))
+        {
+            Bound.Note(written.Name, data.Name);
+            return new InstancesGuard(name, DataType.Applied(name, data.Generics!.Parameters.Select(_ => "i64")));
+        }
+
+        if (name == ListType.ListName && _stdlib.Newtype(name) is { } list)
+        {
+            Bound.Note(written.Name, list.Name);
+            return InstancesGuard.Lists;
+        }
+
+        return null;
     }
 
     /// <summary>The floor type <paramref name="written"/> in <paramref name="guard"/>, a Floor leaf the guard lists once.</summary>
@@ -436,8 +484,12 @@ public sealed class TypeResolver
         }
     }
 
-    private TypeResolver Bound(IReadOnlyDictionary<string, CkType> bound) =>
-        new(_declared, _generic, _stdlib, bound, _expanding, _instances, _instanced, _making, _implemented);
+    /// <summary>This resolver with <paramref name="bound"/> its type parameters, each declared by one of <paramref name="declared"/>.</summary>
+    private TypeResolver Binding(IReadOnlyDictionary<string, CkType> bound, IReadOnlyList<Parameter> declared) =>
+        Binding(bound, declared.ToDictionary(parameter => parameter.Name.Text, parameter => parameter.Name, StringComparer.Ordinal));
+
+    private TypeResolver Binding(IReadOnlyDictionary<string, CkType> bound, IReadOnlyDictionary<string, Token> parameters) =>
+        new(_declared, _declaredNames, _generic, _stdlib, bound, parameters, _expanding, _instances, _instanced, _making, _implemented, Bound);
 
     /// <summary>The type arguments of a generic data type: one stored type per type parameter.</summary>
     private List<CkType> Arguments(TypeRef type, DataDecl data, IReadOnlyList<TypeArgument> arguments)

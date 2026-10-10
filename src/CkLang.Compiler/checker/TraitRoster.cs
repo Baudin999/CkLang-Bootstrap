@@ -150,6 +150,7 @@ public sealed class TraitRoster
         var name = impl.Trait.Name.Text;
         var trait = _traits.GetValueOrDefault(name) ?? throw new DiagnosticException(impl.File, impl.Trait.Name.Span,
             $"`{name}` is no trait", "Implement a trait the program or the stdlib declares.");
+        _resolver.Bound.Note(impl.Trait.Name, trait.Name);
         _resolver.Implements(impl);
         ImplSignatures.Require(impl, trait, Within);
         var key = Key(impl.Trait.Arguments, _resolver.Within(impl));
@@ -197,21 +198,21 @@ public sealed class TraitRoster
         var declared = _traits.GetValueOrDefault(trait.Text) ?? throw new DiagnosticException(declaration.File, trait.Span,
             $"the operator `{declaration.Glyph}` names the trait `{trait.Text}`, which no stdlib unit declares",
             "Declare the trait in Prelude.ck, or name a declared one.");
-        if (!declared.Methods.Any(declaredMethod => declaredMethod.Name.Text == method.Text))
-        {
-            throw new DiagnosticException(declaration.File, method.Span,
+        _resolver.Bound.Note(trait, declared.Name);
+        var named = declared.Methods.FirstOrDefault(declaredMethod => declaredMethod.Name.Text == method.Text)
+            ?? throw new DiagnosticException(declaration.File, method.Span,
                 $"the trait `{trait.Text}` declares no method `{method.Text}`", "Call a method the trait declares.");
-        }
+        _resolver.Bound.Note(method, named.Name);
     }
 
     private void RequireComposed(NewtypeDecl? newtype)
     {
         var composed = newtype?.Composes.Traits.Select(trait => trait.Type!.Name) ?? [];
-        foreach (var trait in composed.Where(trait => !_traits.ContainsKey(trait.Text)))
+        foreach (var trait in composed)
         {
-            throw new DiagnosticException(newtype!.File, trait.Span,
+            _resolver.Bound.Note(trait, (_traits.GetValueOrDefault(trait.Text) ?? throw new DiagnosticException(newtype!.File, trait.Span,
                 $"`{newtype.Name.Text}` composes `{trait.Text}`, which no stdlib unit declares", "Compose a declared trait.",
-                code: ErrorCodes.UnknownComposedTrait);
+                code: ErrorCodes.UnknownComposedTrait)).Name);
         }
     }
 

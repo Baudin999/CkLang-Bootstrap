@@ -18,4 +18,5 @@ fn main() -> Int {
 # expected:
 check the field `x` is named twice
 hir --symbols Main.ck:7:27 x -> field Point.x Main.ck:4:16
-hir --symbols Main.ck:7:33 x -> refusal error at Main.ck:7:33: the field `x` is named twice
+hir --symbols Main.ck:7:33 x -> field Point.x Main.ck:4:16
+hir --symbols refusal error at Main.ck:7:33: the field `x` is named twice
