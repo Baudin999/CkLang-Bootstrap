@@ -2,7 +2,7 @@
 #
 # This file IS the architecture documentation. `cka` (ck-architecture) parses
 # every C# source file of the solution and enforces these thresholds as hard
-# errors: it exits non-zero on any violation, and scripts/test-rewrite.sh fails
+# errors: it exits non-zero on any violation, and scripts/test.sh fails
 # on that exit. The gate refuses to run without this file, so cka never falls
 # back to its built-in default.
 #
@@ -20,8 +20,8 @@
 #   It also cannot see a fully qualified name or a child namespace reaching a
 #   type of its parent namespace, which C# resolves with no `using`.
 #   scripts/check-layers.sh enforces that direction instead, as a leg of
-#   scripts/test-rewrite.sh: foundation, lexer, parser, hir, resolve, checker, layout, ir,
-#   lowering, emitters, driver, each naming only the layers before it.
+#   scripts/test.sh: foundation, lexer, parser, hir, resolve, checker, flow,
+#   layout, ir, lowering, emitters, driver, each naming only the layers before it.
 
 [thresholds]
 # Wildcard match arm: the number of catch-all `_ =>` arms a single file may
