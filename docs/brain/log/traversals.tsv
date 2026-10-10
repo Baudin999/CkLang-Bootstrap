@@ -170,6 +170,7 @@ project:ckc-flow-filter-not-folded	questions	ckc-known-branch-four-ways	1.984714
 project:ckc-flow-verb	built	commit:90ebdb8f	1	2026-10-06
 project:ckc-flow-verb	implements	compiler-is-our-guide	1.977159968434246	2026-10-09
 project:ckc-four-representations	part-of	compiler-layer-order	1	2026-10-10
+project:ckc-hir-layer	part-of	ckc-four-representations	1	2026-10-10
 project:ckc-known-branches-misplaced	questions	ckc-one-dead-branch-rule	1.9847147529344311	2026-10-09
 project:ckc-memory	part-of	cli-three-verbs	1.977159968434246	2026-10-09
 project:ckc-memory	refines	plex-is-offset	1.977159968434246	2026-10-09
@@ -396,6 +397,9 @@ project:heap-is-the-exception	part-of	plex-memory	1.977159968434246	2026-10-09
 project:heap-is-the-exception	refines	no-heap	1.977159968434246	2026-10-09
 project:high-performance-check	part-of	ai-from-day-one	1.977159968434246	2026-10-09
 project:high-performance-check	refines	layout-heart	1.977159968434246	2026-10-09
+project:hir-core-forms	part-of	ckc-hir-layer	1	2026-10-10
+project:hir-resolver-pass	part-of	ckc-four-representations	1	2026-10-10
+project:hir-write-once-slots	part-of	ckc-four-representations	1	2026-10-10
 project:hp-rewrites-source	because	node-roundtrip	1.977159968434246	2026-10-09
 project:hp-rewrites-source	part-of	high-performance-check	1.977159968434246	2026-10-09
 project:hp-rewrites-source	refines	node-roundtrip	1	2026-10-09
