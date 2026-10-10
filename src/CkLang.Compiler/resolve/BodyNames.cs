@@ -365,10 +365,18 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
 
             _state.Write(value.Owner, _owner);
             return _state.Write(value.Symbol, new BindingSymbol(value, value.Name));
-        }, value => braced
-            ? _state.Refusals.Field(value.Span, value.Name)
-            : _state.Refusals.Refuse(value.Span, value.Name, $"this pattern binds `{value.Name.Text}` twice", "Give each value it binds its own name.",
-                ErrorCodes.DuplicateBinding));
+        }, value =>
+        {
+            if (braced)
+            {
+                _state.Refusals.Field(value.Span, value.Name);
+            }
+            else
+            {
+                _state.Refusals.Refuse(value.Span, value.Name, $"this pattern binds `{value.Name.Text}` twice", "Give each value it binds its own name.",
+                    ErrorCodes.DuplicateBinding);
+            }
+        });
         return true;
     }
 

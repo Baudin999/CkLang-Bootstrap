@@ -111,7 +111,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
                     "A variant uses the type parameters its data type declares, as in `data Option<T> { | Some<T> | None }`.", ErrorCodes.UnknownType));
                 if (named is TypeParameterSymbol known)
                 {
-                    listed.Bind(known);
+                    listed.Bind(known.Name.Text, known);
                 }
             }
 
@@ -328,21 +328,16 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     /// </summary>
     private void Declare(HirParameterList<HirTypeParameter>? generics, Token? owner, Scope scope)
     {
-        foreach (var parameter in generics?.Parameters ?? [])
+        _state.BindOnce(generics?.Parameters ?? [], scope, parameter =>
         {
-            var symbol = new TypeParameterSymbol(parameter, parameter.Name);
             if (parameter.Type is { } type)
             {
                 _types.Value(type, scope);
             }
 
-            _state.Write(parameter.Symbol, symbol);
-            if (!scope.Bind(symbol))
-            {
-                _state.Refusals.Refuse(parameter.Span, parameter.Name, $"`{owner?.Text}` declares the type parameter `{parameter.Name.Text}` twice",
-                    "Give each type parameter its own name.");
-            }
-        }
+            return _state.Write(parameter.Symbol, new TypeParameterSymbol(parameter, parameter.Name));
+        }, parameter => _state.Refusals.Refuse(parameter.Span, parameter.Name, $"`{owner?.Text}` declares the type parameter `{parameter.Name.Text}` twice",
+            "Give each type parameter its own name."));
     }
 
     /// <summary>The types of the fields of a record or a variant, which <paramref name="scope"/> reads; each field's symbol is its declaration's.</summary>
@@ -377,7 +372,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         {
             if (argument is HirNamedType { Arguments: null } named && _types.Of(named, scope) is null)
             {
-                scope.Bind(new TypeParameterSymbol(named, named.Name));
+                scope.Bind(named.Name.Text, new TypeParameterSymbol(named, named.Name));
             }
         }
     }

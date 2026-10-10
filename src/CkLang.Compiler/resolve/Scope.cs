@@ -23,10 +23,18 @@ public sealed class Scope
     /// <summary>A scope opened inside this one.</summary>
     public Scope Inner() => new(this);
 
-    public void Bind(string name, Symbol value) => _values[name] = value;
-
-    /// <summary>Binds the type parameter <paramref name="parameter"/>, answering false when this scope binds its name already.</summary>
-    public bool Bind(TypeParameterSymbol parameter) => _types.TryAdd(parameter.Name.Text, parameter);
+    /// <summary>Binds <paramref name="name"/> to <paramref name="symbol"/>: a type parameter as a type, any other symbol as a value.</summary>
+    public void Bind(string name, Symbol symbol)
+    {
+        if (symbol is TypeParameterSymbol parameter)
+        {
+            _types[name] = parameter;
+        }
+        else
+        {
+            _values[name] = symbol;
+        }
+    }
 
     public Symbol? Value(string name) => _values.GetValueOrDefault(name) ?? _outer?.Value(name);
 

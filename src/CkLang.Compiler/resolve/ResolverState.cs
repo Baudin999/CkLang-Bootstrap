@@ -15,10 +15,10 @@ public sealed class ResolverState(HirPhase phase, Declarations declarations, Ref
 
     /// <summary>
     /// Declares each of <paramref name="parameters"/> by <paramref name="declare"/>, which answers its symbol, and binds it
-    /// in <paramref name="scope"/> by its name, the first of a name alone. <paramref name="refuse"/> refuses each later
-    /// one, which declares its own symbol, which no name reaches.
+    /// in <paramref name="scope"/> by its name, the first of a name alone: a type parameter as a type, any other as a
+    /// value. <paramref name="refuse"/> refuses each later one, which declares its own symbol, which no name reaches.
     /// </summary>
-    public void BindOnce<TParameter>(IEnumerable<TParameter> parameters, Scope scope, Func<TParameter, Symbol> declare, Func<TParameter, UnresolvedSymbol> refuse)
+    public void BindOnce<TParameter>(IEnumerable<TParameter> parameters, Scope scope, Func<TParameter, Symbol> declare, Action<TParameter> refuse)
         where TParameter : HirParameter
     {
         var declared = new HashSet<string>(StringComparer.Ordinal);
