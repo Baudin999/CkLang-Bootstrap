@@ -13,3 +13,4 @@ Every cktest holds resolver and checker to agree on names, because the AST check
 - built -> commit:5de00928
 - built -> commit:dd4969ec
 - built -> commit:fbbae60d
+- built -> commit:67b4a033
