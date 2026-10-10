@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "fn_impl_method_parameter_declared_twice_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An impl's method declares each parameter once, as a function does.
+trait Pair<T> { fn both(t: T, u: T) -> T }
+
+impl Pair<Int> { fn both(t: Int, t: Int) -> Int = t }
+
+fn main() -> Int = 1
+
+# trap
+E0305: 6, 34
+
+# expected:
+hir --symbols refusal error[E0305] at Main.ck:6:34: `both` declares the parameter `t` twice

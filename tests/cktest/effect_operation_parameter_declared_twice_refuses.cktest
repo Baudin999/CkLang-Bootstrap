@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "effect_operation_parameter_declared_twice_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 1
+
+# page: /Meter.ck
+mod Meter
+
+// An effect's operation declares each parameter once, as a function does, though it has no body to read them.
+effect Meter {
+  fn reading(base: Int, base: Int) -> Int
+}
+
+# trap
+E0305: 5, 25
+
+# expected:
+hir --symbols refusal error[E0305] at Meter.ck:5:25: `reading` declares the parameter `base` twice

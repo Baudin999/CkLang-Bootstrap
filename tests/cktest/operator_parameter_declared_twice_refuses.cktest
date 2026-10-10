@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "operator_parameter_declared_twice_refuses";
+const deps: List<String> = [];
+
+# page: /stdlib/Operators.ck
+// An operator declares each parameter once, as a function does.
+mod Operators
+
+operator infix + {
+   precedence: 9,
+   trait: Add<A, B, R>,
+} (a: A, a: B) -> R = trait.add(a, a)
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 0
+
+# trap
+E0305: 7, 10
+
+# expected:
+// The checker reads every stdlib unit's operators for this as the resolver does, so both refuse it.
+hir --symbols refusal error[E0305] at Operators.ck:7:10: `+` declares the parameter `a` twice

@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_positional_pattern_binds_twice_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+    let o: Option<Int> = Some(1);
+    match o { | Some(a, a) => a | None => 0 }
+}
+
+# expected:
+// A positional pattern binds each value once: the resolver refuses a second name of one, which declares its own
+// binding that no name reaches. The checker meets the count first: `Some<T>` holds one value.
+check a variant written `<T>` holds one value, and this pattern binds 2
+hir --symbols Main.ck:5:22 a -> binding a Main.ck:5:22
+hir --symbols Main.ck:5:25 a -> binding a Main.ck:5:25
+hir --symbols Main.ck:5:31 a -> binding a Main.ck:5:22
+hir --symbols refusal error[E0305] at Main.ck:5:25: this pattern binds `a` twice

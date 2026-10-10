@@ -120,10 +120,15 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var names = new NodeTable<NameExpression, Node>();
         var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new(), new(), new(), new(), roster,
             new CallGraph(names), new KnownValues(reached, new(), names), new(), new(), new(), new(), new(), integer, truth);
-        FunctionDeclarations.RequireOnce(files.SelectMany(file => file.Kinds.Fns)
-            .Concat(files.SelectMany(file => file.Kinds.Effects).SelectMany(effect => effect.Operations))
-            .Concat(files.SelectMany(file => file.Kinds.Traits).SelectMany(trait => trait.Methods))
-            .Concat(files.SelectMany(file => file.Kinds.Impls).SelectMany(impl => impl.Methods)));
+        var units = stdlib.Concat(files).ToList();
+        FunctionDeclarations.RequireOnce(units.SelectMany(file => file.Kinds.Fns)
+            .Concat(units.SelectMany(file => file.Kinds.Effects).SelectMany(effect => effect.Operations))
+            .Concat(units.SelectMany(file => file.Kinds.Traits).SelectMany(trait => trait.Methods))
+            .Concat(units.SelectMany(file => file.Kinds.Impls).SelectMany(impl => impl.Methods)));
+        foreach (var declaration in stdlib.SelectMany(file => file.Kinds.Operators))
+        {
+            FunctionDeclarations.RequireOnce($"`{declaration.Glyph}`", declaration.Parameters.Parameters);
+        }
         FunctionDeclarations.Signatures(files.SelectMany(file => file.Kinds.Fns)
             .Concat(files.SelectMany(file => file.Kinds.Effects).SelectMany(effect => effect.Operations))
             .Concat(files.SelectMany(file => file.Kinds.Impls).SelectMany(impl => impl.Methods)), program, resolver, roster);
