@@ -14,7 +14,8 @@ namespace CkLang.Compiler.Driver;
 /// they agree when:
 /// <list type="bullet">
 /// <item>every name the checker bound, before it accepted the project or refused it, the resolver binds to the same
-/// declaration, or leaves open with that declaration among what it may be;</item>
+/// declaration, or leaves open with that declaration among what it may be; a name the checker settles by the scope
+/// alone, with no type read, the resolver settles, and never leaves open;</item>
 /// <item>the checker accepts the project only where the resolver refuses no name, and each local and lambda the
 /// checker owns by a function the resolver owns by that same function;</item>
 /// <item>each lambda whose body the checker read whole captures in the resolver exactly the locals the checker saw it
@@ -97,8 +98,9 @@ public static class Agreement
     private static IEnumerable<string> Bindings(BoundNames bound, IReadOnlyDictionary<Token, Named> named)
     {
         var declarations = bound.Declarations.Distinct()
-            .Where(binding => named.GetValueOrDefault(binding.Use)?.Symbol is not { } symbol || !Declares(symbol, binding.Declaration))
-            .Select(binding => $"{Where(binding.Use, named)} {binding.Use.Text}: the checker binds it to the `{binding.Declaration.Text}` at {Where(binding.Declaration, named)}, "
+            .Where(binding => named.GetValueOrDefault(binding.Use)?.Symbol is not { } symbol || !Declares(symbol, binding.Declaration)
+                || (bound.Settled.Contains(binding.Use) && SymbolNames.Of(symbol)?.Name != binding.Declaration))
+            .Select(binding => $"{Where(binding.Use, named)} {binding.Use.Text}: the checker {(bound.Settled.Contains(binding.Use) ? "settles it by the scope alone" : "binds it")} to the `{binding.Declaration.Text}` at {Where(binding.Declaration, named)}, "
                 + $"and the resolver to {Resolved(binding.Use, named)}");
         var modules = bound.Modules.Distinct()
             .Where(binding => named.GetValueOrDefault(binding.Use)?.Symbol is not ModuleSymbol module || module.Name != binding.Module)

@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_symbols_trait_calls_in_operator_bodies";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = -(2 * 3) + 7
+
+# expected:
+// An operator's body calls a method on `trait`, the witness its `trait:` attribute declares. The scope settles that
+// method to the one the attribute's trait declares, before any type is read, so it is never open.
+check clean
+hir --symbols Operators.ck:56:17 trait -> witness trait Operators.ck:55:4
+hir --symbols Operators.ck:56:23 neg -> method Neg::neg Prelude.ck:94:7
+hir --symbols Operators.ck:75:29 mul -> method Mul::mul Prelude.ck:40:7
+hir --symbols Operators.ck:95:23 trait -> witness trait Operators.ck:94:4
+hir --symbols Operators.ck:95:29 add -> method Add::add Prelude.ck:12:7

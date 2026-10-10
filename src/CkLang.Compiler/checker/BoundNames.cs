@@ -18,12 +18,16 @@ public sealed class BoundNames
     private readonly List<(LambdaExpression Lambda, Token Declaration)> _captures = [];
     private readonly List<LambdaExpression> _read = [];
     private readonly List<Token> _capturedWrites = [];
+    private readonly HashSet<Token> _settled = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Each name bound to a declaration, in the order the checker bound it.</summary>
     public IReadOnlyList<(Token Use, Token Declaration)> Declarations => _declarations;
 
     /// <summary>Each name bound to a module, by the module's name.</summary>
     public IReadOnlyList<(Token Use, string Module)> Modules => _modules;
+
+    /// <summary>Each name of <see cref="Declarations"/> the scope settles alone, with no type read, which the resolver may not leave open.</summary>
+    public IReadOnlySet<Token> Settled => _settled;
 
     /// <summary>Each local a lambda reads from outside its fence, by the name its declaration writes, in the order read.</summary>
     public IReadOnlyList<(LambdaExpression Lambda, Token Declaration)> Captures => _captures;
@@ -35,6 +39,13 @@ public sealed class BoundNames
     public IReadOnlyList<Token> CapturedWrites => _capturedWrites;
 
     public void Note(Token use, Token declaration) => _declarations.Add((use, declaration));
+
+    /// <summary>Notes <paramref name="use"/> bound to <paramref name="declaration"/> by the scope alone, as `add` of `trait.add(a, b)`.</summary>
+    public void Settle(Token use, Token declaration)
+    {
+        Note(use, declaration);
+        _settled.Add(use);
+    }
 
     /// <summary>Notes <paramref name="use"/> bound to <paramref name="declaration"/>, a function, a parameter, a `let`, a loop variable or a variant.</summary>
     public void Note(Token use, Node declaration) => Note(use, Name(declaration));
@@ -60,7 +71,7 @@ public sealed class BoundNames
     };
 
     /// <summary>Notes <paramref name="declared"/>, a name a declaration writes, bound to itself.</summary>
-    public void Declare(Token declared) => Note(declared, declared);
+    public void Declare(Token declared) => Settle(declared, declared);
 
     public void Module(Token use, string module) => _modules.Add((use, module));
 }

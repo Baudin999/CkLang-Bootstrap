@@ -29,7 +29,7 @@ public sealed class Paths(IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> mod
         {
             bound.Module(owner, owner.Text);
             var function = Function(owner.Text, member);
-            bound.Note(member.Name, function.Name);
+            bound.Settle(member.Name, function.Name);
             return new ResolvedCall(function, null, arguments, 0);
         }
 

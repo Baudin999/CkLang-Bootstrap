@@ -924,8 +924,8 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
                 ? _traits.Resolve(path, receiver, receiver.Accept(this), arguments)
                 : _traits.Resolve(path, arguments);
             var trait = _program.Roster.Traits[path.Segments[0].Name.Text];
-            _bound.Note(path.Segments[0].Name, trait.Name);
-            _bound.Note(path.Segments[1].Name, trait.Methods.First(declared => declared.Name.Text == path.Segments[1].Name.Text).Name);
+            _bound.Settle(path.Segments[0].Name, trait.Name);
+            _bound.Settle(path.Segments[1].Name, trait.Methods.First(declared => declared.Name.Text == path.Segments[1].Name.Text).Name);
             return resolved;
         }
 

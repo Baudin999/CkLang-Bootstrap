@@ -47,7 +47,7 @@ public sealed class Effects
     public bool Declares(string effect) => _declared.ContainsKey(effect);
 
     /// <summary>Notes <paramref name="use"/>, the name of an effect this roster declares, bound to its declaration, for the agreement leg alone.</summary>
-    public void Bind(Token use) => _bound.Note(use, _declared[use.Text].Name);
+    public void Bind(Token use) => _bound.Settle(use, _declared[use.Text].Name);
 
     /// <summary>Whether <paramref name="effect"/> is the declaration this roster holds under its name.</summary>
     public bool Holds(EffectDecl effect) => _declared.GetValueOrDefault(effect.Name.Text) == effect;
@@ -69,7 +69,7 @@ public sealed class Effects
         var operation = _declared[effect].Operations.FirstOrDefault(operation => operation.Name.Text == member.Name.Text)
             ?? throw new DiagnosticException(member.File, member.Name.Span,
                 $"the effect `{effect}` declares no operation `{member.Name.Text}`", "Call an operation the effect declares.");
-        _bound.Note(member.Name, operation.Name);
+        _bound.Settle(member.Name, operation.Name);
     }
 
     /// <summary>The module that answers <paramref name="effect"/>: the config file's choice, else its one provider.</summary>

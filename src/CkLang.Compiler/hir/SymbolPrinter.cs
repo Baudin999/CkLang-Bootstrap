@@ -12,7 +12,8 @@ namespace CkLang.Compiler.Hir;
 /// declares. An open symbol lists what it may be, and a refused name prints its refusal. After the line of a local's
 /// declaration, a line names the function that owns it, as `Main.ck:3:9 total in function main Main.ck:2:4`, and each
 /// lambda prints its owner and what it captures, as `Main.ck:5:13 lambda in function main Main.ck:2:4 captures local
-/// total Main.ck:3:9`.
+/// total Main.ck:3:9`. After the project's lines, each call of a stdlib operator's body on its witness, `trait.add(a,
+/// b)`, prints the witness and the method it calls, unit by unit.
 /// </summary>
 public sealed class SymbolPrinter : ISymbolVisitor<string>
 {
@@ -25,8 +26,13 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
     }
 
     public static IEnumerable<string> Lines(HirProgram program) =>
-        program.Files.Cast<HirNode>().Concat(program.Config is { } config ? [config] : [])
-            .SelectMany(root => Nodes(root).SelectMany(node => Of(root.Span.File, node)).OrderBy(line => line.Offset).Select(line => line.Text));
+        program.Files.Cast<HirNode>().Concat(program.Config is { } config ? [config] : []).Select(root => (root, Nodes(root)))
+            .Concat(program.Stdlib.Select(unit => ((HirNode)unit, Nodes(unit).OfType<HirCall>().SelectMany(Witnessed))))
+            .SelectMany(file => file.Item2.SelectMany(node => Of(file.Item1.Span.File, node)).OrderBy(line => line.Offset).Select(line => line.Text));
+
+    /// <summary>The witness and the method of <paramref name="call"/> when it calls a method on an operator's witness, as `trait.add(a, b)`.</summary>
+    private static IEnumerable<HirNode> Witnessed(HirCall call) =>
+        call.Callee is HirField { Target: HirName { Symbol.Value: WitnessSymbol } witness } method ? [witness, method] : [];
 
     /// <summary>The lines of <paramref name="node"/>: each name it bears, then the owner of each local it declares, or the owner and the captures of a lambda.</summary>
     private static IEnumerable<(int Offset, string Text)> Of(SourceText file, HirNode node) =>
