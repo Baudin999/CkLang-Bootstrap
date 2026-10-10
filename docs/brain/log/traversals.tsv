@@ -169,6 +169,7 @@ project:ckc-comprehend-double-filter-test	questions	ckc-choice-named	1.984714752
 project:ckc-flow-filter-not-folded	questions	ckc-known-branch-four-ways	1.9847147529344311	2026-10-09
 project:ckc-flow-verb	built	commit:90ebdb8f	1	2026-10-06
 project:ckc-flow-verb	implements	compiler-is-our-guide	1.977159968434246	2026-10-09
+project:ckc-four-representations	part-of	compiler-layer-order	1	2026-10-10
 project:ckc-known-branches-misplaced	questions	ckc-one-dead-branch-rule	1.9847147529344311	2026-10-09
 project:ckc-memory	part-of	cli-three-verbs	1.977159968434246	2026-10-09
 project:ckc-memory	refines	plex-is-offset	1.977159968434246	2026-10-09
@@ -819,6 +820,7 @@ project:type-facts-and-visitors	built	commit:a94f93f0	1	2026-10-07
 project:type-facts-and-visitors	closes	checker-scattered-concepts	2	2026-10-07
 project:type-facts-and-visitors	refines	match-exhaustive	1	2026-10-07
 project:type-facts-and-visitors	refines	no-unreachable-arm	1.9847147529344311	2026-10-09
+project:type-flows-down	refines	expression-types	1	2026-10-10
 project:type-parameter-names-in-nametable	built	commit:ad0e82a2	1	2026-10-08
 project:type-parameter-names-in-nametable	refines	substitution-is-the-speed	1	2026-10-08
 project:type-parameter-pinned-by-argument	built	commit:ad0e82a2	1	2026-10-08
