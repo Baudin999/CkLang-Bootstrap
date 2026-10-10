@@ -16,10 +16,8 @@ namespace CkLang.Compiler.Driver;
 /// <item>every name the checker bound, before it accepted the project or refused it, the resolver binds to the same
 /// declaration, or leaves open with that declaration among what it may be; a name the checker settles by the scope
 /// alone, with no type read, the resolver settles, and never leaves open;</item>
-/// <item>the checker accepts the project only where the resolver refuses no name;</item>
-/// <item>each local and lambda of every unit, the stdlib's and the project's, the resolver owns by the declaration it is
-/// written in, a function, a method, an operator, a constant or a leaf, and where the checker owns it by a function,
-/// by that same function;</item>
+/// <item>the checker accepts the project only where the resolver refuses no name, and each local and lambda the
+/// checker owns by a function the resolver owns by that same function;</item>
 /// <item>each lambda whose body the checker read whole captures in the resolver exactly the locals the checker saw it
 /// read from outside its fence, in the order first read, and a name a `with mut` writes from inside a lambda that the
 /// checker refuses as captured is among what the innermost lambda around it captures;</item>
@@ -74,9 +72,8 @@ public static class Agreement
         return [
             .. Bindings(bound, named),
             .. Captures(project.Hir, bound, named),
-            .. Owners(project, stdlib, program, named),
             .. program is not null
-                ? project.Refusals.Select(resolved => $"the checker accepts, and the resolver refuses: {Render(resolved)}")
+                ? [.. project.Refusals.Select(resolved => $"the checker accepts, and the resolver refuses: {Render(resolved)}"), .. Owners(project, program, named)]
                 : Refused(refusal!, project.Refusals, named.Values)];
     }
 
@@ -112,12 +109,11 @@ public static class Agreement
     }
 
     /// <summary>
-    /// Each local and lambda of a unit, the stdlib's or the project's, that the resolver owns by other than the
-    /// declaration the AST writes it in, which lowering names it by, or by none; and each the checker owns by another
-    /// function than that declaration. The checker reads the bodies of the project's functions alone, so the AST is the
-    /// oracle of the stdlib's functions and operators and of every constant.
+    /// Each local and lambda of a project file the checker noted with the function that owns it, which lowering names it
+    /// by, that the resolver owns by another declaration or by none. That the resolver owns each by the very symbol its
+    /// declaration holds, the stdlib's included, is <see cref="OwnerRule"/>'s.
     /// </summary>
-    private static IEnumerable<string> Owners(Project project, Stdlib stdlib, CheckedProgram? program, IReadOnlyDictionary<Token, Named> named)
+    private static IEnumerable<string> Owners(Project project, CheckedProgram program, IReadOnlyDictionary<Token, Named> named)
     {
         var lambdas = project.Hir.Roots.SelectMany(Nodes).OfType<HirLambda>()
             .ToDictionary(lambda => (lambda.Span.File.Path, lambda.Span.Span.Start), lambda => lambda.Owner.Value);
@@ -127,47 +123,18 @@ public static class Agreement
             owners.TryAdd(name, owner);
         }
 
-        foreach (var (local, declaration) in stdlib.Units.Concat(project.Files).SelectMany(unit => Locals(unit, null)))
+        foreach (var local in project.Files.SelectMany(Nodes).Where(program.Owners.Has))
         {
+            var function = program.Owners.Of(local).Name;
             var (name, owner) = local is LambdaExpression lambda
                 ? (lambda.Arrow, lambdas.GetValueOrDefault((lambda.File.Path, lambda.Span.Start)))
                 : (DeclaredName(local), owners.GetValueOrDefault(DeclaredName(local)));
-            if (owner is null || SymbolNames.Of(owner)?.Name != declaration)
+            if (owner is null || SymbolNames.Of(owner)?.Name != function)
             {
-                yield return $"{Where(name, named)} {name.Text}: it is written in `{declaration.Text}` at {Where(declaration, named)}, "
-                    + $"and the resolver owns it by {(owner is null ? "none" : SymbolPrinter.Print(owner))}";
-            }
-
-            if (program?.Owners.Has(local) == true && program.Owners.Of(local).Name is var function && function != declaration)
-            {
-                yield return $"{Where(name, named)} {name.Text}: it is written in `{declaration.Text}` at {Where(declaration, named)}, "
-                    + $"and the checker owns it by the function `{function.Text}` at {Where(function, named)}";
+                yield return $"{Where(name, named)} {name.Text}: the checker owns it by the function `{function.Text}` at {Where(function, named)}, "
+                    + $"and the resolver by {(owner is null ? "none" : SymbolPrinter.Print(owner))}";
             }
         }
-    }
-
-    /// <summary>
-    /// Each local and lambda under <paramref name="node"/>, with the name of the declaration it is written in: a
-    /// function's, an operation's or a method's, an operator's glyph, a constant's or a leaf's, which
-    /// <paramref name="owner"/> holds once one is entered. A local is a value parameter, a lambda's parameter, a `let`,
-    /// a loop variable, a value a variant pattern binds, or the binding of a pattern, `_` or `n: T`.
-    /// </summary>
-    private static IEnumerable<(Node Local, Token Owner)> Locals(Node node, Token? owner)
-    {
-        (Token? Owner, IEnumerable<Node> Locals) entered = node switch
-        {
-            FnDecl fn => (fn.Name, fn.Signature.Parameters.Parameters),
-            OperatorDecl declaration => (declaration.GlyphTokens[0], declaration.Parameters.Parameters),
-            ConstDecl constant => (constant.Name, []),
-            LeafDecl leaf => (leaf.Name, []),
-            LetStatement or LoopVariable => (owner, [node]),
-            LambdaExpression lambda => (owner, [lambda, .. lambda.Parameters]),
-            MatchPattern pattern => (owner, [.. pattern.Values?.Parameters ?? [], .. pattern.Binding is { } binding ? [binding] : Array.Empty<Node>()]),
-            _ => (owner, []),
-        };
-
-        return entered.Locals.Select(local => (local, entered.Owner ?? throw new InvalidOperationException($"`{local}` declares a local outside any declaration")))
-            .Concat(node.Parts().OfType<Node>().SelectMany(part => Locals(part, entered.Owner)));
     }
 
     /// <summary>
@@ -218,6 +185,8 @@ public static class Agreement
     };
 
     private static IEnumerable<HirNode> Nodes(HirNode node) => node.Children.SelectMany(Nodes).Prepend(node);
+
+    private static IEnumerable<Node> Nodes(Node node) => node.Parts().OfType<Node>().SelectMany(Nodes).Prepend(node);
 
     /// <summary>
     /// Whether <paramref name="symbol"/> is the declaration that writes <paramref name="name"/>, or open with it among
