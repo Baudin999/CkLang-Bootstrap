@@ -10,7 +10,7 @@ namespace CkLang.Compiler.Hir;
 /// Builds the HIR of parsed files in one visit over the AST, removing every piece of syntactic sugar, so the checker
 /// reads one small language:
 /// <list type="bullet">
-/// <item>parentheses go, and the expression inside is <see cref="HirExpression.Grouped"/>, spanning the outermost pair;</item>
+/// <item>parentheses go, and the expression inside holds the outermost pair in its <see cref="HirExpression.Parens"/>;</item>
 /// <item>`for` and `while` are each a <see cref="HirLoop"/>, and a comprehension is a <see cref="HirCollect"/> whose
 /// loop runs its filter as an `if` statement around a <see cref="HirYield"/> of its body's value, and without a filter
 /// no `if` at all;</item>
@@ -32,6 +32,9 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     private readonly OperatorTable _operators;
 
+    /// <summary>The build, whose one slot, an expression's parentheses, is sealed once every file is built.</summary>
+    private readonly HirPhase _phase = new(HirPass.Build);
+
     /// <summary>The items of the file built now, in source order.</summary>
     private readonly List<HirItem> _items = [];
 
@@ -47,10 +50,12 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     public static HirProgram Build(IEnumerable<SourceFile> stdlib, IEnumerable<SourceFile> files, OperatorTable operators, ConfigFile? config)
     {
         var builder = new HirBuilder(operators);
-        return new HirProgram(
+        var program = new HirProgram(
             stdlib: [.. stdlib.Select(builder.File)],
             files: [.. files.Select(builder.File)],
             config is null ? null : Config(config));
+        program.Seal(builder._phase);
+        return program;
     }
 
     private HirFile File(SourceFile file)
@@ -237,7 +242,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     private HirExpression Expression(Expression expression) => expression.Accept(this);
 
-    /// <summary>The parentheses go: the expression inside the innermost pair is built, and spans the outermost pair.</summary>
+    /// <summary>The parentheses go: the expression inside the innermost pair is built, and holds the outermost pair.</summary>
     public HirExpression VisitParen(ParenExpression paren)
     {
         var inner = paren.Inner;
@@ -247,7 +252,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         }
 
         var built = Expression(inner);
-        built.Group(Spans.Of(paren));
+        built.Parens.Write(_phase, Spans.Of(paren));
         return built;
     }
 

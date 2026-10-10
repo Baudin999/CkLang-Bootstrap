@@ -11,8 +11,9 @@ namespace CkLang.Compiler.Hir;
 /// `yield`, and an append `append xs [a, b]`.
 /// <para>
 /// With spans, each file adds a first line, `file &lt;path&gt;`, and every node is printed after its mark,
-/// `@line:column-line:column`, the end exclusive, followed by `+synthetic`, `+grouped` for an expression written in
-/// parentheses, and `+braceless` for a block written without braces. The fields the plain print leaves out show too:
+/// `@line:column-line:column`, the end exclusive, where it was written: its own span, or for an expression written in
+/// parentheses the outermost pair, which `+grouped` marks. `+synthetic` marks a node no source writes as it stands,
+/// though the parentheses around it are written, and `+braceless` a block written without braces. The fields the plain print leaves out show too:
 /// the glyph of an operator's `if`, as `(&amp;&amp; if a { b } else { false })`, and the list an append extends, as
 /// `append xs [a] extends xs`.
 /// </para>
@@ -184,10 +185,11 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
             return text;
         }
 
-        var span = node.Span;
+        var parens = node is HirExpression expression ? expression.Parens.Value : null;
+        var span = parens ?? node.Span;
         var (startLine, startColumn) = span.File.Position(span.Span.Start);
         var (endLine, endColumn) = span.File.Position(span.Span.End);
-        var flags = (span.Synthetic ? Synthetic : string.Empty) + (node is HirExpression { Grouped: true } ? Grouped : string.Empty) + flag;
+        var flags = (node.Span.Synthetic ? Synthetic : string.Empty) + (parens is null ? string.Empty : Grouped) + flag;
         return $"@{startLine}:{startColumn}-{endLine}:{endColumn}{flags} {text}";
     }
 

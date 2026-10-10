@@ -3,15 +3,28 @@ namespace CkLang.Compiler.Hir.Nodes;
 /// <summary>
 /// The shared body of every HIR node: the one small language the checker reads, built from the AST by
 /// <see cref="Hir.HirBuilder"/> with every piece of syntactic sugar removed. A node takes what the source wrote through
-/// its constructor and is immutable once built. Its span covers the span of every node it holds.
+/// its constructor and never changes it. What a pass settles for it later lies in its slots, each written once by its
+/// own pass. Its span covers the span of every node it holds.
 /// </summary>
 public abstract class HirNode(HirSpan span)
 {
-    public virtual HirSpan Span { get; } = span;
+    public HirSpan Span { get; } = span;
 
     /// <summary>Every node it holds, in source order: one walk reaches the whole tree, whatever kind each node is.</summary>
     public IEnumerable<HirNode> Children => Parts().Where(part => part is not null).Select(part => part!);
 
     /// <summary>The nodes it holds in source order, null where an optional one is absent. Each node lists all of them.</summary>
     protected abstract IEnumerable<HirNode?> Parts();
+
+    /// <summary>The slots a pass writes on it, each of them.</summary>
+    protected virtual IEnumerable<IHirSlot> Slots() => [];
+
+    /// <summary>Ends <paramref name="phase"/> for each of its slots.</summary>
+    internal void SealSlots(HirPhase phase)
+    {
+        foreach (var slot in Slots())
+        {
+            slot.Close(phase);
+        }
+    }
 }
