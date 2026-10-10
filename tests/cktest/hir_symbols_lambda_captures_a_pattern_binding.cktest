@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_symbols_lambda_captures_a_pattern_binding";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A lambda written in a match arm captures the names its pattern binds, a local of its function like any other.
+fn count(keep: Fn(Int) -> Bool, xs: List<Int, 4>) -> Int {
+    let mut n: Int = 0;
+    for x in xs {
+        if keep(x) {
+            n with mut n + 1;
+        }
+    }
+    n
+}
+
+fn main() -> Int {
+    let xs: List<Int, 4> = [1, 2, 3, 4];
+    let o: Option<Int> = Some(2);
+    match o { | Some(v) => count(n => n > v, xs) | None => 0 }
+}
+
+# expected:
+check clean
+hir --symbols Main.ck:17:34 lambda in function main Main.ck:14:4 captures binding v Main.ck:17:22
+hir --symbols Main.ck:17:43 v -> binding v Main.ck:17:22

@@ -17,6 +17,9 @@ namespace CkLang.Compiler.Driver;
 /// declaration, or leaves open with that declaration among what it may be;</item>
 /// <item>the checker accepts the project only where the resolver refuses no name, and each local and lambda the
 /// checker owns by a function the resolver owns by that same function;</item>
+/// <item>each lambda whose body the checker read whole captures in the resolver exactly the locals the checker saw it
+/// read from outside its fence, in the order first read, and a name a `with mut` writes from inside a lambda that the
+/// checker refuses as captured is among what the innermost lambda around it captures;</item>
 /// <item>a name the checker refuses, the resolver refuses with the same code and span, or leaves open at that very name
 /// for types to settle.</item>
 /// </list>
@@ -67,6 +70,7 @@ public static class Agreement
         var named = Names(project.Hir);
         return [
             .. Bindings(bound, named),
+            .. Captures(project.Hir, bound, named),
             .. program is not null
                 ? [.. project.Refusals.Select(resolved => $"the checker accepts, and the resolver refuses: {Render(resolved)}"), .. Owners(project, program, named)]
                 : Refused(refusal!, project.Refusals, named.Values)];
@@ -129,6 +133,44 @@ public static class Agreement
             }
         }
     }
+
+    /// <summary>
+    /// Each lambda the checker read whole that captures in the resolver other than the locals the checker saw it read
+    /// from outside its fence, and each write the checker refuses as captured that the resolver's innermost lambda
+    /// around it does not capture.
+    /// </summary>
+    private static IEnumerable<string> Captures(HirProgram hir, BoundNames bound, IReadOnlyDictionary<Token, Named> named)
+    {
+        var lambdas = hir.Roots.SelectMany(Nodes).OfType<HirLambda>().ToDictionary(lambda => (lambda.Span.File.Path, lambda.Span.Span.Start));
+        foreach (var lambda in bound.ReadWhole.Distinct())
+        {
+            var checker = bound.Captures.Where(capture => capture.Lambda == lambda).Select(capture => capture.Declaration).Distinct().ToList();
+            var resolved = lambdas.GetValueOrDefault((lambda.File.Path, lambda.Span.Start));
+            var resolver = resolved?.Captures.Value.Select(symbol => SymbolNames.Of(symbol)?.Name).ToList() ?? [];
+            if (resolved is null || !checker.SequenceEqual(resolver))
+            {
+                var (line, column) = lambda.File.Position(lambda.Span.Start);
+                yield return $"{Path.GetFileName(lambda.File.Path)}:{line}:{column} lambda: the checker captures {Listed(checker, named)}, and the resolver "
+                    + (resolved is null ? "has no lambda here" : $"captures {Listed(resolver, named)}");
+            }
+        }
+
+        foreach (var root in bound.CapturedWrites)
+        {
+            var around = lambdas.Values.Where(lambda => lambda.Span.File.Path == named.GetValueOrDefault(root)?.Node.Span.File.Path
+                    && lambda.Span.Span.Start <= root.Span.Start && root.Span.End <= lambda.Span.Span.End)
+                .MinBy(lambda => lambda.Span.Span.Length);
+            if (around is null || named.GetValueOrDefault(root)?.Symbol is not { } symbol || !around.Captures.Value.Contains(symbol))
+            {
+                yield return $"{Where(root, named)} {root.Text}: the checker refuses its write as captured by the lambda around it, "
+                    + $"and the resolver's lambda around it does not capture {Resolved(root, named)}";
+            }
+        }
+    }
+
+    private static string Listed(IEnumerable<Token?> declarations, IReadOnlyDictionary<Token, Named> named) =>
+        declarations.Any() ? string.Join(", ", declarations.Select(declaration => declaration is null ? "a symbol of no declaration" : $"`{declaration.Text}` at {Where(declaration, named)}"))
+            : "nothing";
 
     /// <summary>The name a local's declaration writes: a parameter's, a `let`'s or a loop variable's.</summary>
     private static Token DeclaredName(Node local) => local switch

@@ -19,6 +19,7 @@ public sealed class Writes(CheckerState state)
         var written = state.Scopes.Find(root);
         if (state.Scopes.Captures(root))
         {
+            state.Bound.CapturedWrite(root.Name);
             throw new DiagnosticException(root.File, root.Span,
                 $"`{root.Name.Text}` lies outside this lambda, which reads the scope around it and never writes it",
                 "Write it outside the lambda, or bind a `let mut` in the lambda's body.");

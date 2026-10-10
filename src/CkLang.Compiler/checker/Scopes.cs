@@ -9,9 +9,10 @@ namespace CkLang.Compiler.Checker;
 /// module, the outermost scope. Only the checker resolves a name; it records each name's declaration, and every later
 /// phase reads that record. A lambda's scope is fenced: it reads the scopes around it, which it captures. Each local
 /// declaration and each lambda is noted in <paramref name="owners"/> with the function it is written in, which
-/// lowering names it by.
+/// lowering names it by. Each name a lambda reads from outside its fence is noted in <paramref name="bound"/>, for the
+/// agreement leg alone.
 /// </summary>
-public sealed class Scopes(NodeTable<Node, FnDecl> owners)
+public sealed class Scopes(NodeTable<Node, FnDecl> owners, BoundNames bound)
 {
     private readonly Stack<Scope> _stack = new();
 
@@ -54,13 +55,20 @@ public sealed class Scopes(NodeTable<Node, FnDecl> owners)
     public void Fence(LambdaExpression lambda)
     {
         owners.Note(lambda, Caller!);
-        _stack.Push(new(Caller, Live, Narrowing, Fenced: true));
+        _stack.Push(new(Caller, Live, Narrowing, Fenced: lambda));
     }
 
     /// <summary>Opens the scope of a `for`'s variables, which iterates <paramref name="iterable"/>.</summary>
     public void Iterate(Expression iterable) => _stack.Push(new(Caller, Live, Narrowing, Iterated: iterable));
 
-    public void Pop() => _stack.Pop();
+    /// <summary>Closes the innermost scope; a lambda's fence closes once its body is read whole.</summary>
+    public void Pop()
+    {
+        if (_stack.Pop().Fenced is { } lambda)
+        {
+            bound.Whole(lambda);
+        }
+    }
 
     /// <summary>Whether <paramref name="name"/> is declared outside the innermost lambda, which captures it.</summary>
     public bool Captures(NameExpression name)
@@ -72,7 +80,7 @@ public sealed class Scopes(NodeTable<Node, FnDecl> owners)
                 return false;
             }
 
-            if (scope.Fenced)
+            if (scope.Fenced is not null)
             {
                 return true;
             }
@@ -126,22 +134,36 @@ public sealed class Scopes(NodeTable<Node, FnDecl> owners)
     /// <summary>What <paramref name="expression"/> names in the scopes open now.</summary>
     public Binding Bound(Expression expression) => Binding.Of(expression, Lookup);
 
-    /// <summary>The declaration a name refers to, or null when it refers to none.</summary>
+    /// <summary>
+    /// The declaration a name refers to, or null when it refers to none. A local of the function read now that the name
+    /// reaches past a lambda's fence is noted captured by that lambda, and by each fence further out it crosses.
+    /// </summary>
     private Node? Lookup(NameExpression name)
     {
+        var crossed = new List<LambdaExpression>();
         foreach (var scope in _stack)
         {
             if (scope.Names.TryGetValue(name.Name.Text, out var declaration))
             {
+                if (declaration is not FnDecl)
+                {
+                    crossed.ForEach(lambda => bound.Capture(lambda, declaration));
+                }
+
                 return declaration;
+            }
+
+            if (scope.Fenced is { } lambda)
+            {
+                crossed.Add(lambda);
             }
         }
 
         return null;
     }
 
-    /// <summary>One scope: the names it declares, and what holds where it is read.</summary>
-    private sealed record Scope(FnDecl? Caller, bool Live, Narrowing Narrowing, bool Fenced = false,
+    /// <summary>One scope: the names it declares, and what holds where it is read; a lambda's parameters are fenced by it.</summary>
+    private sealed record Scope(FnDecl? Caller, bool Live, Narrowing Narrowing, LambdaExpression? Fenced = null,
         Expression? Iterated = null, IReadOnlyList<NameExpression>? Matched = null)
     {
         public Dictionary<string, Node> Names { get; } = new(StringComparer.Ordinal);

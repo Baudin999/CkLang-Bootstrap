@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_symbols_nested_lambdas_capture_past_their_fence";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A lambda captures each local of its function it reads from outside its own fence. The inner lambda reads `low` and
+// `high` of `main` and `a`, the outer lambda's parameter; the outer lambda captures `low` and `high`, which its inner
+// lambda reads past both fences, and not `a`, which lies inside its own.
+fn keep(f: Fn(Int) -> Bool, n: Int) -> Bool = f(n)
+
+fn main() -> Int {
+    let low: Int = 1;
+    let high: Int = 9;
+    if keep(a => keep(b => (b > low) && (a < high), a), 5) { 1 } else { 0 }
+}
+
+# expected:
+check clean
+hir --symbols Main.ck:11:13 lambda in function main Main.ck:8:4 captures local low Main.ck:9:9 | local high Main.ck:10:9
+hir --symbols Main.ck:11:23 lambda in function main Main.ck:8:4 captures local low Main.ck:9:9 | parameter a Main.ck:11:13 | local high Main.ck:10:9
+hir --symbols Main.ck:11:23 b in function main Main.ck:8:4

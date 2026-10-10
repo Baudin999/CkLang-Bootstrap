@@ -75,7 +75,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         _operators = operators;
         _effects = effects;
         _modules = modules;
-        _scopes = new Scopes(program.Owners);
+        _scopes = new Scopes(program.Owners, _bound);
         _operatorResolver = new OperatorResolver(program.Roster, operators, resolver);
         var state = new CheckerState(program, _scopes, _bound);
         _records = new RecordLiterals(state, resolver);
