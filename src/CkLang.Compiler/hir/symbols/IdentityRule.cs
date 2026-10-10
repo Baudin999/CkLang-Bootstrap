@@ -5,12 +5,13 @@ namespace CkLang.Compiler.Hir.Symbols;
 
 /// <summary>
 /// The rule every resolved HIR keeps: a declaration's symbol is one object, which the node that declares it holds and
-/// every name that refers to it points at, settled or among an open symbol's candidates. The gate holds every HIR it
-/// builds to it, the stdlib's units included.
+/// every name that refers to it points at, settled or among an open symbol's candidates. A symbol no node holds at the
+/// name it declares, as an implicit field would be without one, breaks it too. The gate holds every HIR it builds to
+/// it, the stdlib's units included.
 /// </summary>
 public static class IdentityRule
 {
-    /// <summary>One line per name of <paramref name="program"/> whose symbol is not the one its declaration holds.</summary>
+    /// <summary>One line per name of <paramref name="program"/> whose symbol is not the one its declaration holds, or that no declaration holds.</summary>
     public static IEnumerable<string> Violations(HirProgram program)
     {
         var named = program.Roots.SelectMany(Walk).ToList();
@@ -21,8 +22,10 @@ public static class IdentityRule
         }
 
         return named.SelectMany(entry => Referred.Of(entry.Symbol)
-            .Where(referred => SymbolNames.Of(referred) is { } declaration && declared.TryGetValue(declaration.Name, out var held) && held != referred)
-            .Select(referred => $"{Where(entry.Node, entry.Name)} {entry.Name.Text} refers to a {SymbolPrinter.Print(referred)} other than the one its declaration holds"));
+            .Select(referred => (Referred: referred, Held: declared.GetValueOrDefault(SymbolNames.Of(referred)!.Value.Name)))
+            .Where(pair => pair.Held != pair.Referred)
+            .Select(pair => $"{Where(entry.Node, entry.Name)} {entry.Name.Text} refers to a {SymbolPrinter.Print(pair.Referred)} "
+                + (pair.Held is null ? "that no node holds at the name it declares" : "other than the one its declaration holds")));
     }
 
     private static IEnumerable<(HirNode Node, Token Name, Symbol Symbol)> Walk(HirNode node) =>

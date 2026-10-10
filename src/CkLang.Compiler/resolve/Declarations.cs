@@ -97,7 +97,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
     public bool VisitRecordDecl(HirRecordDecl record)
     {
         var symbol = Declare(record.Declares, new RecordSymbol(record));
-        Fields(symbol.Fields);
+        Fields(record, symbol.Fields);
         return Type(symbol);
     }
 
@@ -108,7 +108,7 @@ public sealed class Declarations : IHirItemVisitor<bool>
         {
             Declare(variant.Variant.Declares, variant);
             Add(_variants, variant.Variant.Head.Name.Text, variant);
-            Fields(variant.Fields);
+            Fields(variant.Variant, variant.Fields);
         }
 
         return Type(symbol);
@@ -182,8 +182,11 @@ public sealed class Declarations : IHirItemVisitor<bool>
         return symbol;
     }
 
-    /// <summary>Each of <paramref name="fields"/>, written into the parameter that declares it, and found by its name.</summary>
-    private void Fields(IReadOnlyList<FieldSymbol> fields)
+    /// <summary>
+    /// Each of <paramref name="fields"/>, the fields of <paramref name="record"/>, written into the field or the listed
+    /// type parameter that declares it, and found by its name; a listed type parameter that declares none holds null.
+    /// </summary>
+    private void Fields(HirRecordDecl record, IReadOnlyList<FieldSymbol> fields)
     {
         foreach (var field in fields)
         {
@@ -193,6 +196,11 @@ public sealed class Declarations : IHirItemVisitor<bool>
             }
 
             Add(_fields, field.Name, field);
+        }
+
+        foreach (var listed in record.Head.Generics?.Parameters ?? [])
+        {
+            listed.Declares.Write(_phase, fields.FirstOrDefault(field => field.Declaration == listed));
         }
     }
 

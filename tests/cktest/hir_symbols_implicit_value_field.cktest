@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_symbols_implicit_value_field";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A variant written `Full<T>` names the type parameter `T` of its data type, and declares its one field, `value`, at
+// that name: the node of `T` holds the field's symbol, and every name of the field points at it. A variant that writes
+// its fields declares no `value`.
+data Box<T, U> { | Full<T> | Pair<T, U> { first: T, second: U } | Empty }
+
+fn get(b: Box<Int, Int>) -> Int = if b is Full { b.value } else { 0 }
+
+fn main() -> Int = get(Box<Int, Int>::Full { value: 7 })
+
+# expected:
+check clean
+hir --symbols Main.ck:6:25 T -> type parameter T Main.ck:6:10
+hir --symbols Main.ck:6:25 T -> field Full.value Main.ck:6:25
+hir --symbols Main.ck:6:35 T -> type parameter T Main.ck:6:10
+hir --symbols Main.ck:8:52 value -> open field Some.value Types.ck:50:25 | field Full.value Main.ck:6:25
+hir --symbols Main.ck:10:46 value -> field Full.value Main.ck:6:25

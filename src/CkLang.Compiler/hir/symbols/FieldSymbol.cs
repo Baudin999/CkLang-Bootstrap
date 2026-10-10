@@ -22,9 +22,8 @@ public sealed class FieldSymbol : Symbol
 
     public string Name { get; }
 
-    /// <summary>The field's parameter, or the type parameter of a variant written `Some&lt;T&gt;`.</summary>
+    /// <summary>The field it declares, or the type parameter a variant written `Some&lt;T&gt;` lists, which declares `value`; either holds this symbol.</summary>
     public HirParameter Declaration { get; }
-
 
     /// <summary>The fields of <paramref name="record"/>: each it declares, or `value` of a variant written `Some&lt;T&gt;`.</summary>
     public static IReadOnlyList<FieldSymbol> Of(HirRecordDecl record) =>
