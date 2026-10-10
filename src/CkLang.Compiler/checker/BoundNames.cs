@@ -19,6 +19,7 @@ public sealed class BoundNames
     private readonly List<LambdaExpression> _read = [];
     private readonly List<Token> _capturedWrites = [];
     private readonly HashSet<Token> _settled = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<string> _variants = new(StringComparer.Ordinal);
 
     /// <summary>Each name bound to a declaration, in the order the checker bound it.</summary>
     public IReadOnlyList<(Token Use, Token Declaration)> Declarations => _declarations;
@@ -49,6 +50,28 @@ public sealed class BoundNames
 
     /// <summary>Notes <paramref name="use"/> bound to <paramref name="declaration"/>, a function, a parameter, a `let`, a loop variable or a variant.</summary>
     public void Note(Token use, Node declaration) => Note(use, Name(declaration));
+
+    /// <summary>Notes the name of each variant of <paramref name="data"/>, every data type the checker reads.</summary>
+    public void Variants(IEnumerable<DataDecl> data) => _variants.UnionWith(data.SelectMany(union => union.Variants).Select(variant => variant.Name.Text));
+
+    /// <summary>
+    /// Notes <paramref name="use"/>, a bare name, bound by the scope to <paramref name="declaration"/>, a local or a
+    /// function: settled by the scope alone when no variant bears its name; else only the type expected settles it.
+    /// </summary>
+    public void Scoped(Token use, Token declaration)
+    {
+        if (_variants.Contains(use.Text))
+        {
+            Note(use, declaration);
+        }
+        else
+        {
+            Settle(use, declaration);
+        }
+    }
+
+    /// <summary><see cref="Scoped(Token, Token)"/> of a local's or a function's declaration.</summary>
+    public void Scoped(Token use, Node declaration) => Scoped(use, Name(declaration));
 
     /// <summary>Notes <paramref name="declaration"/>, a local, read by <paramref name="lambda"/> from outside its fence.</summary>
     public void Capture(LambdaExpression lambda, Node declaration) => _captures.Add((lambda, Name(declaration)));

@@ -108,6 +108,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var declared = new RecordDeclarations([.. files.SelectMany(file => file.Kinds.Records)], data);
         var stdlibTypes = StdlibTypes.Of(stdlib);
         RecordDeclarations.RequireParameters(data);
+        bound.Variants(data);
         var resolver = new TypeResolver(declared.Names(stdlibTypes), declared.DeclaredNames(), declared.Generic(), stdlibTypes, bound);
         var roster = TraitRoster.Of(stdlib, files, stdlibTypes, operators, resolver);
         var records = declared.Resolve(resolver);
@@ -313,7 +314,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
         var declaration = named.Declaration!;
         _program.Names.Note(name, declaration);
-        _bound.Note(name.Name, declaration);
+        _bound.Scoped(name.Name, declaration);
         return _program.Types.Note(name, Narrowed(_program.Stored.Of(declaration)));
     }
 
@@ -961,7 +962,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var function = Scopes.Required(named).Function
             ?? throw new DiagnosticException(callee.File, callee.Span, $"`{callee.Name.Text}` is not a function",
                 "Call a function this module declares.");
-        _bound.Note(callee.Name, function.Name);
+        _bound.Scoped(callee.Name, function.Name);
         return new ResolvedCall(function, null, arguments, 0);
     }
 
@@ -1078,7 +1079,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     {
         RequireArity(call, callee.Name.Text, fn.Parameters.Count, call.Arguments.Count);
         _program.Names.Note(callee, parameter);
-        _bound.Note(callee.Name, parameter.Name);
+        _bound.Scoped(callee.Name, parameter.Name);
         foreach (var (argument, type) in call.Arguments.Zip(fn.Parameters))
         {
             Expect(argument.Value, type);
@@ -1133,7 +1134,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         }
 
         _program.Names.Note(name, function);
-        _bound.Note(name.Name, function.Name);
+        _bound.Scoped(name.Name, function.Name);
     }
 
     /// <summary>
