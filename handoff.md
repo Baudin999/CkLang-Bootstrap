@@ -1,143 +1,111 @@
-# Handoff: the rewrite of ckc, 2026-10-09
+# Handoff: the rewrite of ckc, 2026-10-10
 
-Range: `f05a60da..856d75c2`, about 59 code commits. The cktests went from 305 to 448.
-Everything is on `visitors`, and `rewrite` points at the same commit.
+Range: `6a29b066..480cdb80`, 52 commits. The cktests went from 448 to 504.
+Work continues on branch `rewrite`. `visitors` is merged into it and deleted.
 
 ## What was done
 
 ### How we worked
 
-- Five read-only reviewers read the architecture first: checker, front end, flow with layout and lowering,
-  IR with backend, and a gap analysis toward actors.
-- Then one worker built one slice at a time.
-- After each slice a fresh read-only checking agent read it. Its findings were fixed before the next slice.
-- cka was ignored on the owner's word. Its 30 violations predate the session and the count is unchanged.
-- Gate green means: build, layers, owners and every cktest pass.
+- One worker built one slice at a time.
+- After each slice a fresh read-only checking agent reviewed it. Its findings were fixed before the next slice.
+- cka was ignored on the owner's word.
+- Gate green means: build, layers, owners, round trip, the hir leg and every cktest pass.
 
-### Eight correctness bugs from the review
+### The HIR layer
 
-Each was reproduced by a cktest before the fix.
+A layer between parser and checker, in `hir/`. Its own AST visitor builds it for every load, the stdlib's units and
+the project in one program. Nodes live in `hir/nodes`, symbols in `hir/symbols`.
 
-- `ea293c74` checker: an arm that binds names cannot write a name its subject reads. A match binding aliased its
-  subject; now refused with E0773.
-- `3547b4c4` flow: a parameter of a leaf caller is no name to substitute. Nested leaf substitution dropped an
-  argument's raise.
-- `a356a20d` lowering: a body's tail is its destination only for a let of that body. A lambda tail naming an outer
-  record wrote nothing.
-- `78e54f99` lowering: a decided `is` test's subject does its work in value position too.
-- `4e35709d` checker: Reach repeats its rounds until none adds a site. CallGraph.Reach depended on order.
-- `b5f0405b` lowering: a `.` separates a symbol's module from its function. Two symbols collided.
-- `b3e01e5d` lowering: a match loads its key at its first test. A whole-record or whole-list binding crashed the
-  emitter.
-- `4a56878d` x86: an unsigned comparison reads the unsigned conditions. They used signed condition codes.
+- `68180dae` the layer and its visitor. `37676dc4` every compile builds its own HIR.
+- `351edb51` closed sum types built by constructors, nested spans, a spans print.
+- `78900118` every node lists its children.
+- `af0d5089` a let and a const share one binding. `294c3022` an operator's `if` builds nothing else of Operators.ck.
+- `15e5da06` a parameter is one of six kinds, each holding the slots its role needs.
+- `89a73310` a bare pattern is a discard or a case. `2b5e6b6b` a record and a variant are two nodes.
+- `2242dc45` a const holds its own name, type, value and symbol slot.
+- `fb3bf24c` a leaf's attribute is a literal. `144e8bdf` an effect row holds `HirEffectName` entries.
 
-### Test infrastructure
+### Slot<T>
 
-- `517398d8` `ckc test` runs every cktest in memory, in one process. One cktest parser, one source loader.
-  The run went from 139 s to 2 s.
-- `e52dfed7` the compiler tests run in one throwaway Alpine container pinned to the E-cores. Without Docker the
-  leg refuses.
-- `eac99c97` a test compiles once for every verb.
+- `9416dfc2` a pass writes what it settles into write-once slots on HIR nodes, with no side tables.
+- `6efcea99` a phase is minted and sealed by its program, and every slot is one its node lists to that phase.
 
-### Primitives from the ground up
+### The resolver pass
 
-Decided with the owner. Graph nodes: `project:type-flows-down`, `project:never-lose-precision`,
-`project:shift-amount-any-integer`.
+`resolve/`, its own layer after `hir/`. It resolves every name of the HIR before the checker runs.
 
-- A literal takes its type from its place: `2bd4e049`. An operator over literals alone does too: `9845c736`.
-  So does a literal at a pinned generic place: `cd7d9736`.
-- Widening is implicit and every narrowing is written `::<T>`: `3bce63e1`. A pinned argument is exactly its type,
-  never widened: `5ed3f9e7`. That holds through branches: `1e938c43`.
-- Unary minus, bit-not and negative literals: `1d684f5e`. One decision starts an integer literal: `75575662`.
-- `&&` and `||` short-circuit as the `if` that Operators.ck writes: `49366962`. The parser builds that `if` once,
-  on the node: `20faed02`. In a condition they jump on their operands and build no Bool: `cc9d62da`.
-- `&&` and `||` narrow through a type test: `168a873b`.
-- A field of the one variant a test leaves is readable, as in `if s is Circle && s.r > 2`: `b068e928`.
-- A test of a ruled-out case is refused with E0721. A read with no variant left is refused with E0776: `5ce7ae58`.
-- A shift amount may be any integer type: `79ba064e`. This is 200 impl rows in Prelude.ck.
-- Integer literals read hex, binary and `_` separators: `d505f79d`. A malformed number is one refused token,
-  E0008 or E0011.
-- A known value past the 64-bit word is refused with E0777 instead of crashing: `1295459d`. A call fold refuses it
-  only at the result it lowers: `856d75c2`.
-- `ckc check` only checks and no longer lowers: `7057ba35`.
+- `263edc30` a closed `Symbol` hierarchy, and a resolver slot on every node that bears a name.
+- `0c2e27e5` the pass. `617a3ea0` each declaration holds its one symbol, and every name points at it.
+- `f8c72a25` a trait call's path settles to its method. `8257eb2a` an open symbol, for a name only types can settle,
+  lists one candidate at least.
+- `003f6ef2` each local and lambda holds its owner, and each lambda what it captures.
+- `c433b618` the closed `OwnerSymbol` hierarchy: a function, a method, an operator, a constant or a leaf.
+- `730ca7a3` one bind-once mechanism binds every parameter list. `f9eeb7d2` an operator's witness is bound outside
+  its parameters' scope.
 
-### Coherence and the roster
+### The invariants
 
-- `d98411fa` two generic impls at one key clash, E0709. A type parameter is one type across a key.
-- `448ec38b` a generic method's type parameter is one type across its operands.
-- `031154fc` every type kind answers what it holds, through the Substitution visitor.
-- `e37ee574` the trait roster finds an impl by its key. The shift rows had made the duplicate check quadratic.
-  The leg is back to about 3 s.
+Every cktest and `ckc invariants` hold a project to one set, `driver/Invariants.cs`.
 
-### Structure from the reviews
+- Span rule, `78900118`: every node lies in the node that holds it.
+- Slot rule, `6efcea99`: every slot is one its node lists.
+- Identity rule, `617a3ea0` and `511d3ea7`: every name points at the one symbol its declaration holds.
+- Owner rule, `619ecfc5`: every local and lambda is owned by the symbol its enclosing declaration holds.
+- `4cf2bcdd` the one set, shared by `ckc test` and `ckc invariants`.
 
-- `57580d60` and `a299b74c`: `Writes` owns every refusal of a `with mut`.
-- `8ea991de` each piece of the recent slices lives once.
-- `84925cd8` one check says a parameter is the trait's type parameter, bare.
-- `02a5c5a4` one rule for where a payload sits.
-- `9b05edc2` an impl has one written name.
-- Smaller follow-ups: `79f5289c`, `fe0abe28`, `5923c5cc`, `8651a8b1`, `7378824d`, `6780fdbe`.
+### The agreement leg
 
-## What is not so good
+`driver/Agreement.cs` holds the resolver to the AST checker on every name, the stdlib's included.
 
-- The structural root cause from the review is untouched. The checker hands later phases the AST plus side tables
-  such as `Variants`, `Lengths` and `Through`. Each consumer dispatches on them again. There is no typed checked
-  tree, and each new feature reaches for one more table.
-- Specialisation is computed in several places: CallGraph pinnings, NameTable and Substitution in lowering, and
-  flow per site. There is no single instance concept.
-- There is no IR verifier and no golden assembly or IR output. The gate sees run results by exit code, flow lines
-  and memory lines. It never sees the emitted code.
-- Every raise exits 101, whatever its kind.
-- Prelude.ck holds 200 shift impl rows. They are correct and fast enough now. The table wants guarded generic
-  impls, and a test pins "never a guarded impl".
-- The stdlib's impls are checked again for every compilation. That is about 1 s of the 3 s leg.
-- cka has 30 violations the owner chose to ignore. Several fixes grew existing violations instead of adding new
-  ones.
-- `Loop` changed its signature three times in a row, A to B and back to A. It is settled and closed.
-- The Floor leaf guards, `T is …` and `N is …`, are not enforced at a leaf call. Only the type-argument count is.
-- A cktest that crashes or hangs now stops the whole `ckc test` run, because it runs in process.
-- Leftovers from earlier sessions remain: 18 `worktree-agent-*` worktrees, `worktree-console-stdlib`,
-  `merge-stage`, `wip_v2`, and the stash `slice7-wip` from 2026-10-08.
+- `421a47aa` the leg. `5de00928` every name the checker binds. `dd4969ec` every lambda's captures.
+- `fbbae60d` no open symbol where the checker settles a name by the scope alone. `67b4a033` every owner.
 
-## What still needs to be done
+### Tooling and refusals
 
-### The queue
+- `40652f75` `ckc hir` and the `hir` expectation. `351edb51` `--spans`. `234b6f79` `--symbols`.
+- `f999e525` and `9012d397` E0305: a parameter list declares each name once, in the stdlib too.
+- `da3d98b9` a `check --verbose` expectation pins a refusal's help.
 
-In order. Each slice is followed by a checking agent and its fix round.
+## The owner's rulings
 
-1. Refuse a known raise when one operand is known, such as `a / 0` or `a << 64`. Drop the run-time checks that a
-   known operand already proves safe.
-2. Make a `const` readable in a function body. Today it is unbound there.
-3. One exit code per raise kind.
-4. u64 lowering: overflow by carry with `jc`, `mul`, and values above i64 MAX. Then lift E0777 for u64.
-5. The full bit-shifting suite:
-   - `<<` raises when bits are lost, plus a named wrapping shift.
-   - A logical right shift on signed values.
-   - Rotate left and rotate right.
-   - Popcount, leading zero count and trailing zero count.
+- "Checking is done OVER the HIR, the HIR is NOT a repurpose of the checker."
+- The HIR is created through its own visitor.
+- The resolver is a separate pass over the HIR.
+- Passes write into write-once slots on HIR nodes, with no side tables.
+- "Do it correctly or don't do it. Do not fear the rewrite, fear rot if we do not rewrite."
+- cka is ignored for now.
+- After every worker, a fresh read-only checking agent reviews, and its findings are fixed before the next slice.
 
-### After the queue
+## Next: the checker port
 
-- Char and float literals.
-- `Unit`, expression statements and IO. A program cannot print yet.
-- The structural work before actors: a typed checker output instead of side tables, one instance concept,
-  an IR verifier and golden assembly.
+In this order. Each step keeps the gate green.
 
-### Open questions for the owner
+1. Build a check pass over the HIR beside the old AST checker. It fills type slots for declarations first, under a
+   type-agreement leg that maps HIR to AST by span.
+2. Port the bodies under that leg, comparing types plus refusals, code and span.
+3. Close open symbols in a `Settled` slot of the check pass. The resolver's symbol slots are sealed.
+4. Move lowering, flow and layout onto the HIR slots, keeping IR and asm byte-identical. Today they read
+   `CheckedProgram`'s 17 NodeTables keyed by AST.
+5. Delete the AST checker, BoundNames, Agreement, NodeTable and the parser-side desugaring: `&&` and `||` through
+   `OperatorDecl.Apply`, and the comprehension's tokenless `true`.
 
-Each carries the brain's recommendation.
+## Open questions for the owner
 
-- Is the stdlib self-contained, so a stdlib impl may not name a program type? Recommended yes. It unlocks checking
-  the stdlib once per process.
-- Is a value past the compiler's word, E0777, refused in dead code and in functions never reached? Today yes.
-  Recommended only where lowered, because it is a compiler limit and not a raise.
-- A dot-call `a.both(b)` chooses its impl by the receiver alone. Two impls that differ only after the receiver are
-  ambiguous, and the program writes the path. Recommended keep, since it follows type-flows-down.
-- A test of the last case left, `else if s is Dot` with only Dot left, is accepted. Recommended keep.
-- Guarded generic impls such as `impl<N> Shl<i8, N, i8> where N is …` instead of 200 rows. Recommended: raise it
-  when a second table of that shape appears.
-- Narrowing through `!(a && b)`, by desugaring `&&` to a real `if`. This changes error codes.
+Both block step 2. Each carries the brain's recommendation.
 
-### Decided this session
+1. Does the checker report one refusal or all? Recommended all, in source order, with an unresolved symbol as a
+   silent error type. Cktests keep pinning the first.
+2. Can stdlib code see project types, traits and variants? Today it can, in both checker and resolver.
+   Recommended no.
 
-- `byte` stays a newtype that marks text.
+## Known gaps
+
+- tests/corpus is empty, and both examples fail to parse: `actor`, and `test` inside a block. The hir leg holds 0
+  programs to the invariants and says so.
+- Constants are not bound in module scope. This is the old queue item.
+- `resolve/ItemNames.cs` `Row` guards a bare row entry with `{ Arguments: null }`. No source reaches a bare entry
+  with type arguments: the parser reads `<…>` on a segment only before `::`, `::<` or `(`, and none may follow a
+  row entry. Removing the guard keeps the gate green, so no cktest can pin it today.
+- Leftovers from earlier sessions remain: the `worktree-agent-*` worktrees, `worktree-console-stdlib`,
+  `merge-stage`, `wip_v2`, and the stash `slice7-wip`.
