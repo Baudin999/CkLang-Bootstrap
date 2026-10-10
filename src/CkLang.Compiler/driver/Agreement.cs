@@ -28,7 +28,8 @@ public static class Agreement
         "no data type named", "has no variant", "names no variant", "is no trait and no type", "is no type parameter", "declares no type parameter",
         "is not known here", "which is no effect", "is not a data type, so it has no variant", "is declared twice", "declares the variant",
         "declares the field", "is already declared", "declares the type parameter", "is already a type the stdlib declares",
-        "which no stdlib unit declares", "declares no method", "has no field",
+        "which no stdlib unit declares", "declares no method", "has no field", "is named twice", "` guards `", " binds `",
+        "declares the parameter",
     ];
 
     /// <summary>What the checker says of an impl of a name that is no trait.</summary>

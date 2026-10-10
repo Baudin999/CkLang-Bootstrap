@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "effect_config_binds_an_effect_twice_refuses";
+const deps: List<String> = [];
+
+# page: /config.dev.ck
+config {
+  Meter <- Gauge
+  Meter <- Gauge
+}
+
+# page: /Main.ck
+mod Main
+
+fn main() effect Meter -> Int = Meter::reading(20)
+
+# page: /Gauge.ck
+mod Gauge provides Meter
+
+fn reading(base: Int) -> Int = base + 2
+
+# page: /Meter.ck
+mod Meter
+
+effect Meter {
+  fn reading(base: Int) -> Int
+}
+
+# expected:
+// A config file binds each effect once.
+check config.dev.ck:3:3: error: config.dev.ck binds `Meter` twice
+hir --symbols config.dev.ck:2:3 Meter -> effect Meter Meter.ck:3:8
+hir --symbols config.dev.ck:3:3 Meter -> refusal error at config.dev.ck:3:3: config.dev.ck binds `Meter` twice

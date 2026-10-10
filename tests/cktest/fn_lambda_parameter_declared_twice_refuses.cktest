@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "fn_lambda_parameter_declared_twice_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A lambda declares each parameter once, as a function does.
+fn fold(step: Fn(Int, Int) -> Int, x: Int) -> Int = step(x, x)
+
+fn main() -> Int = fold((a, a) => a, 2)
+
+# trap
+E0305: 6, 29
+
+# expected:
+check this lambda declares the parameter `a` twice
+hir --symbols Main.ck:6:26 a -> parameter a Main.ck:6:26
+hir --symbols Main.ck:6:29 a -> refusal error[E0305] at Main.ck:6:29: this lambda declares the parameter `a` twice
+hir --symbols Main.ck:6:35 a -> parameter a Main.ck:6:26

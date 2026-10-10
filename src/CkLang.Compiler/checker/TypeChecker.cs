@@ -23,6 +23,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
 
     private const string Argument = "argument";
     private const string LambdaParameter = "parameter";
+    private const string LambdaOwner = "this lambda";
 
     private const string BranchWithoutValue = "this branch ends without a value, and the `if` answers one";
     private const string ArmWithoutValue = "this arm ends without a value, and the `match` answers one";
@@ -108,6 +109,10 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
         var names = new NodeTable<NameExpression, Node>();
         var program = new CheckedProgram(records, locals, new(), new(), new(), reached, names, new(), new(), new(), new(), roster,
             new CallGraph(names), new KnownValues(reached, new(), names), new(), new(), new(), new(), new(), integer, truth);
+        FunctionDeclarations.RequireOnce(files.SelectMany(file => file.Kinds.Fns)
+            .Concat(files.SelectMany(file => file.Kinds.Effects).SelectMany(effect => effect.Operations))
+            .Concat(files.SelectMany(file => file.Kinds.Traits).SelectMany(trait => trait.Methods))
+            .Concat(files.SelectMany(file => file.Kinds.Impls).SelectMany(impl => impl.Methods)));
         FunctionDeclarations.Signatures(files.SelectMany(file => file.Kinds.Fns)
             .Concat(files.SelectMany(file => file.Kinds.Effects).SelectMany(effect => effect.Operations))
             .Concat(files.SelectMany(file => file.Kinds.Impls).SelectMany(impl => impl.Methods)), program, resolver, roster);
@@ -1053,6 +1058,7 @@ public sealed class TypeChecker : IItemVisitor, IStatementVisitor, IExpressionVi
     /// </summary>
     private void Lambda(LambdaExpression lambda, FnType fn)
     {
+        FunctionDeclarations.RequireOnce(LambdaOwner, lambda.Parameters);
         if (lambda.Parameters.Count != fn.Parameters.Count)
         {
             throw new DiagnosticException(lambda.File, lambda.Span,

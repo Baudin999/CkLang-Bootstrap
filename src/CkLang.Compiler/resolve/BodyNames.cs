@@ -17,6 +17,9 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     /// <summary>The one field of a variant written `Some&lt;T&gt;`, which its type parameter declares.</summary>
     private const string ValueField = "value";
 
+    /// <summary>What a refusal of a lambda's parameter names the lambda.</summary>
+    private const string LambdaOwner = "this lambda";
+
     private readonly ResolverState _state;
     private readonly TypeNames _types;
     private readonly PathNames _paths;
@@ -117,24 +120,27 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         return null;
     }
 
-    /// <summary>A record literal: its record or variant, and each field it writes of it.</summary>
+    /// <summary>A record literal: its record or variant, and each field it writes of it, once.</summary>
     public Symbol? VisitRecord(HirRecord record)
     {
         var built = _paths.Record(record, _scope);
+        var written = new HashSet<string>(StringComparer.Ordinal);
         foreach (var field in record.Fields)
         {
-            _state.Write(field.Symbol, built.Accept(new FieldOf(_state, field)));
+            var symbol = built.Accept(new FieldOf(_state, field));
+            _state.Write(field.Symbol, symbol is UnresolvedSymbol || written.Add(field.Name.Text) ? symbol : _state.Refusals.Field(field.Span, field.Name));
             field.Value.Accept(this);
         }
 
         return null;
     }
 
-    /// <summary>A lambda: its parameters open a scope inside the one it is written in, and its body one more.</summary>
+    /// <summary>A lambda: its parameters, each declared once, open a scope inside the one it is written in, and its body one more.</summary>
     public Symbol? VisitLambda(HirLambda lambda)
     {
         var outer = _scope;
         _scope = outer.Inner();
+        var declared = new HashSet<string>(StringComparer.Ordinal);
         foreach (var parameter in lambda.Parameters)
         {
             if (parameter.Type is { } type)
@@ -142,7 +148,14 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
                 _types.Value(type, _scope);
             }
 
-            _scope.Bind(parameter.Name.Text, _state.Write(parameter.Symbol, new ParameterSymbol(parameter)));
+            if (declared.Add(parameter.Name.Text))
+            {
+                _scope.Bind(parameter.Name.Text, _state.Write(parameter.Symbol, new ParameterSymbol(parameter)));
+            }
+            else
+            {
+                _state.Write(parameter.Symbol, _state.Refusals.Parameter(parameter, LambdaOwner));
+            }
         }
 
         Block(lambda.Body);
@@ -281,12 +294,14 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     /// <summary>
     /// `Some(v)`, `Circle { r }` or `Shape::Circle { r }`: the variant, and each name it binds. A variant named bare is
     /// open, and so is a type with its arguments, `List&lt;i64, 3&gt;`, a member of the subject's guard. Through its data
-    /// type the variant is settled, and each name in braces binds a field it declares.
+    /// type the variant is settled, and each name in braces binds a field it declares. Each name is bound once: in braces a
+    /// second is a field named twice.
     /// </summary>
     public bool VisitVariant(HirVariantPattern pattern)
     {
         var variant = pattern.Path is [var bare] ? Bare(bare) : _paths.Pattern(pattern.Path, pattern.Span, _scope);
         var braced = pattern.Values is { } values && values.Open.Is(Syntax.OpenBrace);
+        var bound = new HashSet<string>(StringComparer.Ordinal);
         foreach (var value in pattern.Values?.Parameters ?? [])
         {
             if (value.Type is { } type)
@@ -300,7 +315,15 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
                     "Bind the fields the variant declares.");
             }
 
-            _scope.Bind(value.Name.Text, _state.Write(value.Symbol, new BindingSymbol(value, value.Name)));
+            if (bound.Add(value.Name.Text))
+            {
+                _scope.Bind(value.Name.Text, _state.Write(value.Symbol, new BindingSymbol(value, value.Name)));
+            }
+            else
+            {
+                _state.Write(value.Symbol, braced ? _state.Refusals.Field(value.Span, value.Name) : _state.Refusals.Refuse(value.Span, value.Name,
+                    $"this pattern binds `{value.Name.Text}` twice", "Give each value it binds its own name.", ErrorCodes.DuplicateBinding));
+            }
         }
 
         return true;

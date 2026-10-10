@@ -52,9 +52,10 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         }
     }
 
-    /// <summary>The effect and the module each binding of the config file names, from the project's.</summary>
+    /// <summary>The effect and the module each binding of the config file names, from the project's; it binds each effect once.</summary>
     public static void Config(ResolverState state, HirConfig config, ModuleTable project)
     {
+        var bound = new HashSet<string>(StringComparer.Ordinal);
         foreach (var binding in config.Bindings)
         {
             var effect = state.Declarations.Effect(binding.Effect.Text);
@@ -63,7 +64,10 @@ public sealed class ItemNames : IHirItemVisitor<bool>
                 ? state.Refusals.Refuse(binding.Span, binding.Provider, $"`{binding.Provider.Text}` does not provide `{binding.Effect.Text}`; no module does",
                     $"Bind a module declared `provides {binding.Effect.Text}`.")
                 : null;
-            state.Write(binding.EffectSymbol, (Symbol?)effect ?? refused!);
+            state.Write(binding.EffectSymbol, refused is null && !bound.Add(binding.Effect.Text)
+                ? state.Refusals.Refuse(binding.Span, binding.Effect, $"{Path.GetFileName(config.Span.File.Path)} binds `{binding.Effect.Text}` twice",
+                    "Choose one provider per effect.")
+                : (Symbol?)effect ?? refused!);
             state.Write(binding.ProviderSymbol, (Symbol?)provider ?? refused!);
         }
     }
@@ -228,15 +232,25 @@ public sealed class ItemNames : IHirItemVisitor<bool>
 
     /// <summary>
     /// A signature's `where`, parameters and result, inside <paramref name="scope"/>, which holds its type parameters;
-    /// answers the scope of its body, which holds its parameters. Its `where` guards the type parameters of <paramref name="own"/>.
+    /// answers the scope of its body, which holds its parameters, each declared once. Its `where` guards the type
+    /// parameters of <paramref name="own"/>.
     /// </summary>
     private Scope Signature(HirSignature signature, Scope scope, IReadOnlyList<HirParameter> own, string owner)
     {
         Guards(signature.Where, scope, own, owner);
         var body = scope.Inner();
+        var declared = new HashSet<string>(StringComparer.Ordinal);
         foreach (var parameter in signature.Parameters.Parameters)
         {
-            body.Bind(parameter.Name.Text, _state.Write(parameter.Symbol, new ParameterSymbol(parameter)));
+            if (declared.Add(parameter.Name.Text))
+            {
+                body.Bind(parameter.Name.Text, _state.Write(parameter.Symbol, new ParameterSymbol(parameter)));
+            }
+            else
+            {
+                _state.Write(parameter.Symbol, _state.Refusals.Parameter(parameter, $"`{owner}`"));
+            }
+
             if (parameter.Type is { } type)
             {
                 _types.Value(type, scope);
@@ -249,19 +263,22 @@ public sealed class ItemNames : IHirItemVisitor<bool>
 
     /// <summary>
     /// The guards of a `where`: each names one of <paramref name="own"/>, the type parameters of
-    /// <paramref name="owner"/>, and each type it lists is a type or a trait.
+    /// <paramref name="owner"/>, and guards it once, and each type it lists is a type or a trait.
     /// </summary>
     private void Guards(HirWhere? where, Scope scope, IReadOnlyList<HirParameter> own, string? owner)
     {
+        var guarded = new HashSet<string>(StringComparer.Ordinal);
         foreach (var guard in where?.Guards ?? [])
         {
             var name = guard.Name;
-            _state.Write(guard.Symbol, own.Any(parameter => parameter.Name.Text == name.Text) && scope.Type(name.Text) is { } parameter
-                ? parameter
-                : _state.Refusals.Refuse(guard.Span, name, owner is null
+            _state.Write(guard.Symbol, !(own.Any(parameter => parameter.Name.Text == name.Text) && scope.Type(name.Text) is { } parameter)
+                ? _state.Refusals.Refuse(guard.Span, name, owner is null
                     ? $"`{name.Text}` is no type parameter here, so it takes no guard"
                     : $"`{name.Text}` is no type parameter of `{owner}`, so it takes no guard",
-                    $"Guard a type parameter it declares, as in `where T is i32 or i64`.", ErrorCodes.UnknownType));
+                    $"Guard a type parameter it declares, as in `where T is i32 or i64`.", ErrorCodes.UnknownType)
+                : guarded.Add(name.Text) ? parameter
+                : _state.Refusals.Refuse(guard.Span, name, $"{(owner is null ? "the impl" : $"`{owner}`")} guards `{name.Text}` twice",
+                    $"Join every type `{name.Text}` may take in one guard with `or`."));
             _types.Guard(guard.First, scope);
             foreach (var joined in guard.Joined)
             {

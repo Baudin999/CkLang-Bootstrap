@@ -44,6 +44,29 @@ public static class FunctionDeclarations
         }
     }
 
+    /// <summary>Each of <paramref name="functions"/> declares each of its parameters once.</summary>
+    public static void RequireOnce(IEnumerable<FnDecl> functions)
+    {
+        foreach (var fn in functions)
+        {
+            RequireOnce($"`{fn.Name.Text}`", fn.Signature.Parameters.Parameters);
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="owner"/>, a function or a lambda, declares each of <paramref name="parameters"/> once; the second
+    /// of a name is refused.
+    /// </summary>
+    public static void RequireOnce(string owner, IReadOnlyList<Parameter> parameters)
+    {
+        var twice = parameters.Where((parameter, index) => parameters.Take(index).Any(earlier => earlier.Name.Text == parameter.Name.Text)).FirstOrDefault();
+        if (twice is not null)
+        {
+            throw new DiagnosticException(twice.File, twice.Name.Span, $"{owner} declares the parameter `{twice.Name.Text}` twice",
+                "Give each parameter its own name.", code: ErrorCodes.DuplicateBinding);
+        }
+    }
+
     /// <summary>The functions of every module, by the module's name, across all its files, each named once.</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<FnDecl>> Modules(IReadOnlyList<SourceFile> files) =>
         files.GroupBy(file => file.Module.Name.Text, StringComparer.Ordinal)

@@ -14,3 +14,5 @@ fn main() -> Int = keep(1)
 # expected:
 // One guard per type parameter: its members are joined by `or`.
 check Main.ck:3:34: error: `keep` guards `T` twice
+hir --symbols Main.ck:3:24 T -> type parameter T Main.ck:3:9
+hir --symbols Main.ck:3:34 T -> refusal error at Main.ck:3:34: `keep` guards `T` twice

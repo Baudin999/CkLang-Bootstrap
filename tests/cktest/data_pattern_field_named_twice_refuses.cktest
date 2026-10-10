@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_pattern_field_named_twice_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A pattern binds each field once; in braces the second of a name is a field named twice.
+data Shape { | Circle { r: Int } | Dot }
+
+fn radius(s: Shape) -> Int = match s {
+   | Circle { r, r } => r
+   | Dot => 0
+}
+
+fn main() -> Int = radius(Shape::Circle { r: 3 })
+
+# expected:
+check the field `r` is named twice
+hir --symbols Main.ck:7:15 r -> binding r Main.ck:7:15
+hir --symbols Main.ck:7:18 r -> refusal error at Main.ck:7:18: the field `r` is named twice
+hir --symbols Main.ck:7:25 r -> binding r Main.ck:7:15
