@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_symbols_open_unknown_and_ambiguous";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `Red` names a variant and a local alike, so it stays open: only the type expected where it is written settles it.
+// A name nothing binds is refused, and so is a type declared twice; the checker refuses the first it meets.
+data Color { | Red | Blue }
+
+record Twice { a: Int }
+
+data Twice { | One }
+
+fn main() -> Int {
+    let Red: Int = 3;
+    let c: Color = Red;
+    missing
+}
+
+# trap
+E0304: 9, 6
+
+# expected:
+hir --symbols Main.ck:13:20 Red -> open variant Color::Red Main.ck:5:16, else local Red Main.ck:12:9
+hir --symbols Main.ck:14:5 missing -> refusal error at Main.ck:14:5: `missing` is not bound here
+hir --symbols refusal error[E0304] at Main.ck:9:6: the type `Twice` is declared twice

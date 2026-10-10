@@ -24,6 +24,7 @@ public static class Verbs
     public const string HirVerb = "hir";
     public const string TestVerb = "test";
 
+
     private const string CrtFile = "ck_start.s";
 
     public static IReadOnlyDictionary<string, Func<Options, int>> ByName { get; } =
@@ -35,7 +36,11 @@ public static class Verbs
             [MemoryVerb] = options => Failures.Guard(options,
                 () => Memory(Disk(options.Paths[0], options.Stdlib), options.Paths.Skip(1).ToList(), Console.Out)),
             [FlowVerb] = options => Failures.Guard(options, () => Flow(Disk(options.Paths[0], options.Stdlib), Console.Out)),
-            [HirVerb] = options => Failures.Guard(options, () => Hir(() => Project.Load(options.Paths[0], Stdlib.Load(options.Stdlib)), options.Spans, Console.Out)),
+            [HirVerb] = options => Failures.Guard(options, () =>
+            {
+                Func<Project> load = () => Project.Load(options.Paths[0], Stdlib.Load(options.Stdlib));
+                return options.Symbols ? Symbols(load, Console.Out) : Hir(load, options.Spans, Console.Out);
+            }),
             [RoundTripVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => RoundTrips(path, options.Stdlib))).Max(),
             [TestVerb] = Tests.Run,
         };
@@ -100,6 +105,26 @@ public static class Verbs
         foreach (var line in HirPrinter.Lines(load().Hir, spans))
         {
             output.WriteLine(line);
+        }
+
+        return 0;
+    }
+
+    /// <summary>
+    /// Prints what every name of the project's files resolved to, one line per name in source order, then every name the
+    /// resolver refused, the stdlib's included; it needs a parse alone.
+    /// </summary>
+    public static int Symbols(Func<Project> load, TextWriter output)
+    {
+        var project = load();
+        foreach (var line in SymbolPrinter.Lines(project.Hir))
+        {
+            output.WriteLine(line);
+        }
+
+        foreach (var refusal in project.Refusals)
+        {
+            output.WriteLine(SymbolPrinter.Refusal(refusal));
         }
 
         return 0;

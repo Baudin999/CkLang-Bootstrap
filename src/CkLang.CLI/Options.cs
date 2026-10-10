@@ -1,10 +1,10 @@
 namespace CkLang.CLI;
 
 /// <summary>The parsed command line: a verb, its paths, and the flags every verb shares.</summary>
-public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verbose, string? Output, string Stdlib, bool Spans)
+public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verbose, string? Output, string Stdlib, bool Spans, bool Symbols)
 {
     public const string Usage = """
-        usage: ckc <verb> <path>... --stdlib <dir> [--verbose] [-o <out>] [--spans]
+        usage: ckc <verb> <path>... --stdlib <dir> [--verbose] [-o <out>] [--spans | --symbols]
 
           ckc check <dir>          lex, parse and type-check a project; prints `ckc: <dir> is clean`
           ckc build <dir>          compile and link a native binary, written to -o or the project's name
@@ -28,11 +28,14 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
           --verbose                explain errors with the source line and help, instead of one line each
           --spans                  with `hir`: mark every node with its span, synthetic and grouped, and
                                    print the fields the plain HIR leaves out
+          --symbols                with `hir`: one line per name, with what the resolver resolved it to,
+                                   then every name it refused
         """;
 
     private const string NoVerb = "no verb given";
     private const string VerboseFlag = "--verbose";
     private const string SpansFlag = "--spans";
+    private const string SymbolsFlag = "--symbols";
     private const string StdlibFlag = "--stdlib";
     private const string OutputFlag = "-o";
     private const char FlagStart = '-';
@@ -48,6 +51,7 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
         var paths = new List<string>();
         var verbose = false;
         var spans = false;
+        var symbols = false;
         string? output = null;
         string? stdlib = null;
         for (var i = 1; i < args.Count; i++)
@@ -60,6 +64,10 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
             else if (args[i] == SpansFlag)
             {
                 spans = true;
+            }
+            else if (args[i] == SymbolsFlag)
+            {
+                symbols = true;
             }
             else if (args[i] == StdlibFlag && hasValue)
             {
@@ -79,10 +87,11 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
             }
         }
 
-        return Validate(args[0], paths, verbose, output, stdlib, spans);
+        return Validate(args[0], paths, verbose, output, stdlib, spans, symbols);
     }
 
-    private static (Options? Options, string Error) Validate(string verb, List<string> paths, bool verbose, string? output, string? stdlib, bool spans)
+    private static (Options? Options, string Error) Validate(string verb, List<string> paths, bool verbose, string? output, string? stdlib, bool spans,
+        bool symbols)
     {
         if (stdlib is null)
         {
@@ -94,11 +103,18 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
             return (null, $"{StdlibFlag} {stdlib} is not a directory");
         }
 
-        if (spans && verb != Verbs.HirVerb)
+        if ((spans || symbols) && verb != Verbs.HirVerb)
         {
-            return (null, $"{SpansFlag} marks the nodes `{Verbs.HirVerb}` prints, so `{verb}` takes no {SpansFlag}");
+            var flag = spans ? SpansFlag : SymbolsFlag;
+            return (null, $"{flag} shows more of what `{Verbs.HirVerb}` prints, so `{verb}` takes no {flag}");
         }
 
-        return paths.Count == 0 ? (null, $"`{verb}` needs at least one path") : (new Options(verb, paths, verbose, output, stdlib, spans), string.Empty);
+        if (spans && symbols)
+        {
+            return (null, $"`{Verbs.HirVerb}` prints the spans or the symbols, so it takes {SpansFlag} or {SymbolsFlag}, not both");
+        }
+
+        return paths.Count == 0 ? (null, $"`{verb}` needs at least one path")
+            : (new Options(verb, paths, verbose, output, stdlib, spans, symbols), string.Empty);
     }
 }

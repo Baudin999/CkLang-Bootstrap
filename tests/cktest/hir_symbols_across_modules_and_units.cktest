@@ -1,0 +1,45 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_symbols_across_modules_and_units";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A module's function is reached by its path, an effect's operation by the effect's, and the types of the stdlib's
+// units are seen without an import, as `Int`, `Option` and its variant `None`, and `Bool`.
+fn main() effect Meter -> Int {
+    let o: Option<Int> = Option<Int>::None;
+    let b: Bool = true;
+    Util::double(Meter::reading(20))
+}
+
+# page: /Util.ck
+mod Util
+
+fn double(x: Int) -> Int = x + x
+
+# page: /Gauge.ck
+mod Gauge provides Meter
+
+fn reading(base: Int) -> Int = base + 2
+
+# page: /Meter.ck
+mod Meter
+
+effect Meter {
+  fn reading(base: Int) -> Int
+}
+
+# expected:
+check clean
+hir --symbols Gauge.ck:1:20 Meter -> effect Meter Meter.ck:3:8
+hir --symbols Main.ck:5:18 Meter -> effect Meter Meter.ck:3:8
+hir --symbols Main.ck:6:26 Option -> data Option Types.ck:50:6
+hir --symbols Main.ck:6:39 None -> variant Option::None Types.ck:50:30
+hir --symbols Main.ck:8:5 Util -> module Util
+hir --symbols Main.ck:8:11 double -> function double Util.ck:3:4
+hir --symbols Main.ck:8:18 Meter -> effect Meter Meter.ck:3:8
+hir --symbols Main.ck:8:25 reading -> operation Meter::reading Meter.ck:4:6
+hir --symbols project.ck:3:7 name -> const name project.ck:3:7

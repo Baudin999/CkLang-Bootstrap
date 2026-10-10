@@ -25,6 +25,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private const string ReportSeparator = ", ";
     private const string VerbEnd = " ";
     private const string HirSpansVerb = Verbs.HirVerb + " --spans";
+    private const string HirSymbolsVerb = Verbs.HirVerb + " --symbols";
     private const int TrapLines = 6;
     private const int VerbLines = 6;
     private const int RunLines = 7;
@@ -41,6 +42,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             [Verbs.FlowVerb] = ((run, output) => Verbs.Flow(run.Load, output), false),
             [Verbs.HirVerb] = ((run, output) => Verbs.Hir(run.Parsed, spans: false, output), true),
             [HirSpansVerb] = ((run, output) => Verbs.Hir(run.Parsed, spans: true, output), true),
+            [HirSymbolsVerb] = ((run, output) => Verbs.Symbols(run.Parsed, output), true),
         };
 
     private readonly Lazy<Stdlib> _stdlib = new(() => test.Over(stdlib));

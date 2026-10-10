@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_symbols_shadowing";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The innermost binding of a name is the one it refers to. A `let` binds after its value, so `x + 1` reads the
+// parameter; a block's `let` hides the outer one inside the block alone, and a lambda's parameter hides a local.
+fn twice(x: Int) -> Int {
+    let x: Int = x + 1;
+    let y: Int = if x > 2 { let x: Int = 5; x } else { x };
+    if keep(y => y > 1, y) { y } else { x }
+}
+
+fn keep(f: Fn(Int) -> Bool, n: Int) -> Bool = f(n)
+
+fn main() -> Int = twice(1)
+
+# expected:
+check clean
+hir --symbols Main.ck:6:9 x -> local x Main.ck:6:9
+hir --symbols Main.ck:6:18 x -> parameter x Main.ck:5:10
+hir --symbols Main.ck:7:21 x -> local x Main.ck:6:9
+hir --symbols Main.ck:7:45 x -> local x Main.ck:7:33
+hir --symbols Main.ck:7:56 x -> local x Main.ck:6:9
+hir --symbols Main.ck:8:18 y -> parameter y Main.ck:8:13
+hir --symbols Main.ck:8:25 y -> local y Main.ck:7:9
+hir --symbols Main.ck:8:41 x -> local x Main.ck:6:9

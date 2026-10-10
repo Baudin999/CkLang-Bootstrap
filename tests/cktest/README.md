@@ -26,6 +26,7 @@ the next header. Text before the first header is ignored.
 | `flow <text>` | `ckc flow` output contains `<text>`: how each call lowers, substituted, inlined or wrapped, and why |
 | `hir <line>` | a line of `ckc hir` output is exactly `<line>`: the HIR of the project's files, one line per module header and per item, so a line pins a whole item |
 | `hir --spans <line>` | a line of `ckc hir --spans` output is exactly `<line>`: the same HIR with every node marked by its span, `+synthetic`, `+grouped` and `+braceless` |
+| `hir --symbols <line>` | a line of `ckc hir --symbols` output is exactly `<line>`: a name, as `Main.ck:4:9 total -> local total Main.ck:3:9`, with what the resolver resolved it to, or `refusal …`, a name it refused |
 | `runs: <n>` | `ckc run` reports `exit <n>`; a raise is `runs: 101` |
 | `typecheck: <code>` | `ckc run` reports a failed build that names `<code>` |
 
