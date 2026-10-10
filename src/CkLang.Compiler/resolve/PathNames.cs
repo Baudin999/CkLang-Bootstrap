@@ -7,7 +7,7 @@ namespace CkLang.Compiler.Resolve;
 /// <summary>
 /// Resolves a path, each of its names, the way the place it stands in reads it: a value or a pattern names a variant
 /// through its data type, `Color::Red`; a record literal names a record, or a variant through its data type; a call
-/// names a variant through its data type first, then a trait's method, then an effect's operation or a module's
+/// names a variant through its data type first, then a trait's method, which the trait declares, then an effect's operation or a module's
 /// function. A path in a stdlib unit names a stdlib module, and a project file a project module or effect. A name of a
 /// path after one that is refused holds the same refusal.
 /// </summary>
@@ -48,8 +48,8 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
     }
 
     /// <summary>
-    /// What a call's path names: a variant through its data type, a trait's method, which the receiver's type settles,
-    /// or an effect's operation or a module's function.
+    /// What a call's path names: a variant through its data type, a method a trait declares, whose impl the receiver's
+    /// type chooses, or an effect's operation or a module's function.
     /// </summary>
     public void Callee(HirPath path, HirSpan call, Scope scope)
     {
@@ -68,13 +68,19 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
         }
     }
 
-    /// <summary>`Trait::method` or `Trait&lt;T&gt;::method`: the trait, and its method, open.</summary>
+    /// <summary>
+    /// `Trait::method` or `Trait&lt;T&gt;::method`: the trait, and the method it declares of that name. Only the impl that
+    /// answers the call depends on types; the method is settled here. A method the trait does not declare is refused.
+    /// </summary>
     private void Method(HirPath path, TraitSymbol trait, Scope scope)
     {
         var segments = path.Segments;
         Write(segments[0], trait, scope);
-        Symbol member = segments is [_, { Arguments: null }]
-            ? new OpenTraitMethodSymbol(trait)
+        Symbol member = segments is [_, { Arguments: null } named]
+            ? trait.Trait.Methods.FirstOrDefault(method => method.Name.Text == named.Name.Text) is { } declared
+                ? new TraitMethodSymbol(trait.Trait, declared)
+                : state.Refusals.Refuse(named.Span, named.Name, $"the trait `{trait.Trait.Head.Name.Text}` declares no method `{named.Name.Text}`",
+                    "Call a method the trait declares.")
             : state.Refusals.Refuse(path.Span, $"`{Text(path.Span)}` names no method",
                 "A trait method's path is `Trait<T>::method`, or `Trait::method` with the type taken from the first argument.");
         foreach (var segment in segments.Skip(1))

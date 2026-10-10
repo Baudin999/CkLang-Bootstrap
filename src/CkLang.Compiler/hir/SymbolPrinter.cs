@@ -85,8 +85,6 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
 
     public string VisitOpenMethod(OpenMethodSymbol symbol) => "open method";
 
-    public string VisitOpenTraitMethod(OpenTraitMethodSymbol symbol) => $"open method of {Print(symbol.Trait)}";
-
     public string VisitUnresolved(UnresolvedSymbol symbol) => Refusal(symbol.Diagnostic);
 
     /// <summary>Each name <paramref name="node"/> or a node under it bears, with its symbol.</summary>

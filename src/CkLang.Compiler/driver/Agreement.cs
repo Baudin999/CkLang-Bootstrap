@@ -80,7 +80,7 @@ public static class Agreement
         foreach (var (use, declaration) in Bound(project, program))
         {
             var symbol = resolved.GetValueOrDefault(use);
-            if (symbol is null || !Declares(symbol, use, declaration))
+            if (symbol is null || !Declares(symbol, declaration))
             {
                 yield return $"{use.Text} at {Where(project, use)}: the checker binds it to the `{declaration.Text}` at {Where(project, declaration)}, "
                     + $"and the resolver to {(symbol is null ? "nothing" : SymbolPrinter.Print(symbol))}";
@@ -90,12 +90,13 @@ public static class Agreement
 
     /// <summary>
     /// Whether <paramref name="symbol"/>, of the name <paramref name="use"/>, is the declaration of <paramref name="name"/>, or
-    /// open with it among what it may be: a trait call's method may be any impl's method of its name.
+    /// open with it among what it may be: a trait call's method is the trait's, and the checker binds the call to the
+    /// method of the impl that answers it.
     /// </summary>
-    private static bool Declares(Symbol symbol, Token use, Token name) => symbol switch
+    private static bool Declares(Symbol symbol, Token name) => symbol switch
     {
         OpenVariantSymbol open => open.Candidates.Append(open.Scoped).Any(candidate => candidate is not null && SymbolNames.Of(candidate)?.Name == name),
-        OpenTraitMethodSymbol => use.Text == name.Text,
+        TraitMethodSymbol method => method.Method.Name == name || method.Method.Name.Text == name.Text,
         _ => SymbolNames.Of(symbol)?.Name == name,
     };
 
@@ -113,7 +114,7 @@ public static class Agreement
     private static IEnumerable<HirNode> Nodes(HirNode node) => node.Children.SelectMany(Nodes).Prepend(node);
 
     private static bool Open(Symbol symbol) =>
-        symbol is OpenVariantSymbol or OpenCaseSymbol or OpenFieldSymbol or OpenMethodSymbol or OpenTraitMethodSymbol;
+        symbol is OpenVariantSymbol or OpenCaseSymbol or OpenFieldSymbol or OpenMethodSymbol;
 
     /// <summary>
     /// Every name of a project file the checker bound, with the name its declaration writes: a name it read or passed,

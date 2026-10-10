@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // A type parameter is settled by the scope in its signature, its guard and its body, and a trait where it is named.
-// A method on a value and the method of a trait call are open: the receiver's type settles them.
+// A method on a value is open, as its receiver's type settles it; a trait call's path names the trait's own method.
 trait Double<T> { fn twice(t: T) -> T }
 
 impl Double<Int> { fn twice(t: Int) -> Int = t + t }
@@ -25,5 +25,5 @@ hir --symbols Main.ck:9:24 T -> type parameter T Main.ck:9:9
 hir --symbols Main.ck:9:29 Double -> trait Double Main.ck:5:7
 hir --symbols Main.ck:9:39 T -> type parameter T Main.ck:9:9
 hir --symbols Main.ck:9:45 twice -> open method
-hir --symbols Main.ck:11:28 twice -> open method of trait Double Main.ck:5:7
+hir --symbols Main.ck:11:28 twice -> method Double::twice Main.ck:5:22
 hir --symbols Main.ck:11:34 keep -> function keep Main.ck:9:4

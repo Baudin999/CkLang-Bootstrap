@@ -28,6 +28,5 @@ public interface ISymbolVisitor<out T>
     T VisitOpenCase(OpenCaseSymbol symbol);
     T VisitOpenField(OpenFieldSymbol symbol);
     T VisitOpenMethod(OpenMethodSymbol symbol);
-    T VisitOpenTraitMethod(OpenTraitMethodSymbol symbol);
     T VisitUnresolved(UnresolvedSymbol symbol);
 }

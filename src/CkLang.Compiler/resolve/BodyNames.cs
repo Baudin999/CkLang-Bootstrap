@@ -10,7 +10,7 @@ namespace CkLang.Compiler.Resolve;
 /// parameters. Every other block opens a scope, and so does a lambda, a loop's variables and a match arm's pattern. A
 /// `let` binds its name after its value, so `let x: Int = x + 1;` reads the `x` before it. A constant is in no scope
 /// yet. A bare name that a variant also bears is open: only the type expected where it is written settles it. A field
-/// or a method on a value, a trait call's method and every case a pattern names bare are open too.
+/// or a method on a value and every case a pattern names bare are open too.
 /// </summary>
 public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisitor<Symbol?>, IHirLoopHeadVisitor<bool>, IHirPatternVisitor<bool>
 {

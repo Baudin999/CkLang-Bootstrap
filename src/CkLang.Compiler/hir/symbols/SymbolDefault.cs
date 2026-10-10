@@ -56,8 +56,6 @@ public abstract class SymbolDefault<T> : ISymbolVisitor<T>
 
     public virtual T VisitOpenMethod(OpenMethodSymbol symbol) => Otherwise(symbol);
 
-    public virtual T VisitOpenTraitMethod(OpenTraitMethodSymbol symbol) => Otherwise(symbol);
-
     public virtual T VisitUnresolved(UnresolvedSymbol symbol) => Otherwise(symbol);
 
     /// <summary>What every kind the visitor does not handle answers.</summary>

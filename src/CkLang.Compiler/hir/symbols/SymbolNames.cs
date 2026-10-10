@@ -68,8 +68,6 @@ public sealed class SymbolNames : ISymbolVisitor<Declared?>
 
     public Declared? VisitOpenMethod(OpenMethodSymbol symbol) => null;
 
-    public Declared? VisitOpenTraitMethod(OpenTraitMethodSymbol symbol) => null;
-
     public Declared? VisitUnresolved(UnresolvedSymbol symbol) => null;
 }
 
