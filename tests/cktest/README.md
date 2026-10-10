@@ -22,6 +22,7 @@ the next header. Text before the first header is ignored.
 |---|---|
 | `check clean` | `ckc check` prints `is clean`; every `.ck` page must also round-trip |
 | `check <text>` | `ckc check` output contains `<text>` |
+| `check --verbose <text>` | `ckc check --verbose` output contains `<text>`: a refusal's source line, caret and help |
 | `memory <text>` | `ckc memory` output contains `<text>` |
 | `flow <text>` | `ckc flow` output contains `<text>`: how each call lowers, substituted, inlined or wrapped, and why |
 | `hir <line>` | a line of `ckc hir` output is exactly `<line>`: the HIR of the project's files, one line per module header and per item, so a line pins a whole item |

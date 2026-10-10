@@ -64,7 +64,7 @@ public static class EffectRows
         {
             throw new DiagnosticException(at.File, at.Span,
                 $"{uses} the effect `{effect}`, which the row of `{fn.Name.Text}` does not name",
-                $"Name it in the row: `fn {fn.Name.Text}(…) -> … effect {effect}`.", code: ErrorCodes.MissingEffect);
+                $"Name it in the row, before the result: `fn {fn.Name.Text}(…) effect {effect} -> …`.", code: ErrorCodes.MissingEffect);
         }
     }
 

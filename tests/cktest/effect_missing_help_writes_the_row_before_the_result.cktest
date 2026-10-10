@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "effect_missing_help_writes_the_row_before_the_result";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = Meter::reading(1)
+
+# page: /Gauge.ck
+mod Gauge provides Meter
+
+fn reading(base: Int) -> Int = base + 2
+
+# page: /Meter.ck
+mod Meter
+
+effect Meter {
+  fn reading(base: Int) -> Int
+}
+
+# expected:
+// The help shows the row where the parser reads it, between the parameters and `->`.
+check --verbose Name it in the row, before the result: `fn main(…) effect Meter -> …`.
+
+# trap
+E0413: 3, 20

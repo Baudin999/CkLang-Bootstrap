@@ -24,6 +24,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private const string ColumnStart = ", ";
     private const string ReportSeparator = ", ";
     private const string VerbEnd = " ";
+    private const string CheckVerboseVerb = Verbs.CheckVerb + " --verbose";
     private const string HirSpansVerb = Verbs.HirVerb + " --spans";
     private const string HirSymbolsVerb = Verbs.HirVerb + " --symbols";
     private const int TrapLines = 6;
@@ -31,18 +32,20 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private const int RunLines = 7;
 
     /// <summary>
-    /// The verbs an expected line may name, each printing what it prints for `ckc`, and whether a line holds when it is
-    /// a whole line of that output, as a `hir` line pins a whole item, or when the output contains it anywhere.
+    /// The verbs an expected line may name, each printing what it prints for `ckc`; whether a line holds when it is a
+    /// whole line of that output, as a `hir` line pins a whole item, or when the output contains it anywhere; and whether
+    /// a refusal prints verbose, with its source line and help, as `ckc --verbose` prints it.
     /// </summary>
-    private static readonly IReadOnlyDictionary<string, (Func<TestRun, TextWriter, int> Print, bool Whole)> Printers =
-        new Dictionary<string, (Func<TestRun, TextWriter, int>, bool)>(StringComparer.Ordinal)
+    private static readonly IReadOnlyDictionary<string, (Func<TestRun, TextWriter, int> Print, bool Whole, bool Verbose)> Printers =
+        new Dictionary<string, (Func<TestRun, TextWriter, int>, bool, bool)>(StringComparer.Ordinal)
         {
-            [Verbs.CheckVerb] = ((run, output) => Verbs.Check(run.Load, output), false),
-            [Verbs.MemoryVerb] = ((run, output) => Verbs.Memory(run.Load, [], output), false),
-            [Verbs.FlowVerb] = ((run, output) => Verbs.Flow(run.Load, output), false),
-            [Verbs.HirVerb] = ((run, output) => Verbs.Hir(run.Parsed, spans: false, output), true),
-            [HirSpansVerb] = ((run, output) => Verbs.Hir(run.Parsed, spans: true, output), true),
-            [HirSymbolsVerb] = ((run, output) => Verbs.Symbols(run.Parsed, output), true),
+            [Verbs.CheckVerb] = ((run, output) => Verbs.Check(run.Load, output), false, false),
+            [CheckVerboseVerb] = ((run, output) => Verbs.Check(run.Load, output), false, true),
+            [Verbs.MemoryVerb] = ((run, output) => Verbs.Memory(run.Load, [], output), false, false),
+            [Verbs.FlowVerb] = ((run, output) => Verbs.Flow(run.Load, output), false, false),
+            [Verbs.HirVerb] = ((run, output) => Verbs.Hir(run.Parsed, spans: false, output), true, false),
+            [HirSpansVerb] = ((run, output) => Verbs.Hir(run.Parsed, spans: true, output), true, false),
+            [HirSymbolsVerb] = ((run, output) => Verbs.Symbols(run.Parsed, output), true, false),
         };
 
     private readonly Lazy<Stdlib> _stdlib = new(() => test.Over(stdlib));
@@ -180,7 +183,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         return _run.Value;
     }
 
-    /// <summary>What `check`, `memory`, `flow`, `hir` or `hir --spans` prints for the test, run once.</summary>
+    /// <summary>What a verb of <see cref="Printers"/> prints for the test, run once.</summary>
     private string Output(string verb)
     {
         if (_outputs.TryGetValue(verb, out var cached))
@@ -189,7 +192,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         }
 
         var output = new StringWriter();
-        Capture(output, () => Printers[verb].Print(this, output));
+        Capture(output, () => Printers[verb].Print(this, output), Printers[verb].Verbose);
         return _outputs[verb] = output.ToString();
     }
 
@@ -199,12 +202,12 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     /// <summary>The test's project, checked once for every verb; a refusal is cached and reported by each verb alike.</summary>
     private CheckedProject Load() => (_checked ??= new(() => CheckedProject.Load(Parsed(), _stdlib.Value))).Value;
 
-    /// <summary>Runs a verb into <paramref name="output"/>: a reported failure prints there, and so does a defect.</summary>
-    private static int Capture(StringWriter output, Func<int> verb)
+    /// <summary>Runs a verb into <paramref name="output"/>: a reported failure prints there, verbose when asked, and so does a defect.</summary>
+    private static int Capture(StringWriter output, Func<int> verb, bool verbose = false)
     {
         try
         {
-            return Failures.Guard(verbose: false, output, verb);
+            return Failures.Guard(verbose, output, verb);
         }
         catch (Exception defect)
         {
