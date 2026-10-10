@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_prints_every_kind_of_expression";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Generics, a `where` clause with floor types and with traits joined by `and`, an effect row, a coercion, a type
+// test negated and on joined traits, a path through a data type and through an instance, every kind of pattern, and an
+// integer's sign each print as written.
+fn pick<T, U>(a: T, b: U) where T is i8 or i16, U is Area and Sides effect Quad, Log -> T = a
+
+fn narrow(x: Int) -> u8 = x::<u8>
+
+fn round(s: Shape) -> Bool = s is not Circle
+
+fn traits<T>(t: T) where T is Area or Sides -> Bool = t is Area and Sides
+
+fn paths() -> Int {
+    let s: Shape = Shape::Square;
+    let o: Option<Int> = Option<Int>::None;
+    -3
+}
+
+fn cases(s: Shape, o: Option<Int>) -> Int {
+    let a: Int = match s { | Circle { r } => r | Shape::Square => 0 };
+    let b: Int = match o { | Some(v) => v | n: Option<Int> => -1 };
+    match a { | 0 => 1 | _ => 2 }
+}
+
+fn main() -> Int = 0
+
+# expected:
+hir fn pick<T, U>(a: T, b: U) where T is i8 or i16, U is Area and Sides effect Quad, Log -> T { a }
+hir fn narrow(x: Int) -> u8 { x::<u8> }
+hir fn round(s: Shape) -> Bool { (s is not Circle) }
+hir fn traits<T>(t: T) where T is Area or Sides -> Bool { (t is Area and Sides) }
+hir fn paths() -> Int { let s: Shape = Shape::Square; let o: Option<Int> = Option<Int>::None; -3 }
+hir fn cases(s: Shape, o: Option<Int>) -> Int { let a: Int = match s { | Circle { r } => { r } | Shape::Square => { 0 } }; let b: Int = match o { | Some(v) => { v } | n: Option<Int> => { -1 } }; match a { | 0 => { 1 } | _ => { 2 } } }

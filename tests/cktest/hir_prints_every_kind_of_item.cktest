@@ -1,0 +1,46 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_prints_every_kind_of_item";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main provides Quad
+
+// Every kind of item prints as the core language writes it. Only a stdlib unit may declare an alias, a newtype, a
+// leaf or an operator, but each parses anywhere, so the HIR of a program holds them.
+data Shape<T> { | Circle { r: T } | Square }
+
+trait Area<T> composes Sized<T, 4> { fn area(shape: T) -> Int }
+
+impl<T> Area<Option<T>> where T is i8 { fn area(shape: Option<T>) -> Int = 1 }
+
+type Count = u16
+
+newtype Meters<size: Size> composes Equals, Ord
+
+newtype tiny { size: 8, signed: true, float: false }
+
+operator infix + { precedence: 9, trait: Add<A, B, R> } (a: A, b: B) -> R = trait.add(a, b)
+
+effect Quad { fn four() -> List<byte, 4> }
+
+const limit: i8 = -5;
+
+fn main() -> Int = 0
+
+# page: /config.dev.ck
+config { Quad <- Main }
+
+# expected:
+hir mod Main provides Quad
+hir data Shape<T> { | Circle { r: T } | Square }
+hir trait Area<T> composes Sized<T, 4> { fn area(shape: T) -> Int }
+hir impl<T> Area<Option<T>> where T is i8 { fn area(shape: Option<T>) -> Int { 1 } }
+hir type Count = u16
+hir newtype Meters<size: Size> composes Equals, Ord
+hir newtype tiny { size: 8, signed: true, float: false }
+hir operator infix + { precedence: 9, trait: Add<A, B, R> } (a: A, b: B) -> R { trait.add(a, b) }
+hir effect Quad { fn four() -> List<byte, 4> }
+hir const limit: i8 = -5;
+hir config { Quad <- Main }
