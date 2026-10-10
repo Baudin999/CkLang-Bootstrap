@@ -10,8 +10,8 @@ public sealed class HirLambda(HirSpan span, IReadOnlyList<HirLambdaParameter> pa
     public HirBlock Body { get; } = body;
 
     /// <summary>
-    /// The declaration it is written in: a function, a method or an operator, or a constant whose value holds it.
-    /// Lowering names its instance by it. The resolver writes it.
+    /// The declaration it is written in: a function, an operation, a trait's or an impl's method, an operator, or a
+    /// constant whose value holds it. Lowering names its instance by it. The resolver writes it.
     /// </summary>
     public Slot<OwnerSymbol> Owner { get; } = new(HirPass.Resolve);
 

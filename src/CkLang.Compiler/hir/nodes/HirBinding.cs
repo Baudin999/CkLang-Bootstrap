@@ -16,8 +16,8 @@ public sealed class HirBinding(HirSpan span, Token name, HirType type, HirExpres
     public Slot<Symbol> Symbol { get; } = new(HirPass.Resolve);
 
     /// <summary>
-    /// The declaration whose code holds the `let`: a function, an operation, a trait's or an impl's method, an operator,
-    /// or a constant whose value holds it. Lowering names a local by it. The resolver writes it.
+    /// The declaration whose code holds the `let`: a function, an operation, a trait's or an impl's method, an
+    /// operator, or a constant whose value holds it. Lowering names a local by it. The resolver writes it.
     /// </summary>
     public Slot<OwnerSymbol> Owner { get; } = new(HirPass.Resolve);
 

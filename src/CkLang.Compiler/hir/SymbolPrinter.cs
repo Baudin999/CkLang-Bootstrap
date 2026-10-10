@@ -10,7 +10,7 @@ namespace CkLang.Compiler.Hir;
 /// `Main.ck:4:9 total -> local total Main.ck:3:9`: where the name is written, the name, and what it refers to, with
 /// where that is declared; the lines of a file are in the order its names are written. A declaration refers to what it
 /// declares. An open symbol lists what it may be, and a refused name prints its refusal. After the line of a local's
-/// declaration, a line names the function that owns it, as `Main.ck:3:9 total in function main Main.ck:2:4`, and each
+/// declaration, a line names the declaration that owns it, as `Main.ck:3:9 total in function main Main.ck:2:4`, and each
 /// lambda prints its owner and what it captures, as `Main.ck:5:13 lambda in function main Main.ck:2:4 captures local
 /// total Main.ck:3:9`. After the project's lines, each call of a stdlib operator's body on its witness, `trait.add(a,
 /// b)`, prints the witness and the method it calls, unit by unit.

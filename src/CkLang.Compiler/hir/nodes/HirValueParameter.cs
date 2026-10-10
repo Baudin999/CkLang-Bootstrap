@@ -12,7 +12,10 @@ public sealed class HirValueParameter(HirSpan span, Token name, HirType type) : 
     /// <summary>The parameter it declares. The resolver writes it.</summary>
     public Slot<Symbol> Symbol { get; } = new(HirPass.Resolve);
 
-    /// <summary>The function, operation, method or operator whose signature declares it. Lowering names a local by it. The resolver writes it.</summary>
+    /// <summary>
+    /// The declaration whose signature declares it: a function, an operation, a trait's or an impl's method, or an
+    /// operator. Lowering names a local by it. The resolver writes it.
+    /// </summary>
     public Slot<OwnerSymbol> Owner { get; } = new(HirPass.Resolve);
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];

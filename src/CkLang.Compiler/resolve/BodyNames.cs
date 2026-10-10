@@ -163,8 +163,9 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
 
     /// <summary>
     /// A lambda: its parameters, each declared once, open a scope inside the one it is written in, and its body one
-    /// more. It is owned by the function it is written in, as its parameters are, and captures each local of that
-    /// function its body reads from outside it.
+    /// more. It is owned by the declaration it is written in, a function, an operation, a method, an operator or a
+    /// constant whose value holds it, as its parameters are, and captures each local of that declaration its body reads
+    /// from outside it.
     /// </summary>
     public Symbol? VisitLambda(HirLambda lambda)
     {

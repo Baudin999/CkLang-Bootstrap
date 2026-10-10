@@ -194,9 +194,8 @@ public static class Agreement
     /// </summary>
     private static bool Declares(Symbol symbol, Token name) => Referred.Of(symbol).Any(referred => SymbolNames.Of(referred)?.Name == name);
 
-    /// <summary>Whether <paramref name="symbol"/> is open with something it may be: an open symbol of nothing is no name types settle.</summary>
-    private static bool Open(Symbol symbol) =>
-        symbol is OpenVariantSymbol or OpenCaseSymbol or OpenFieldSymbol or OpenMethodSymbol && Referred.Of(symbol).Any();
+    /// <summary>Whether <paramref name="symbol"/> is open, a name only types settle.</summary>
+    private static bool Open(Symbol symbol) => symbol is OpenVariantSymbol or OpenCaseSymbol or OpenFieldSymbol or OpenMethodSymbol;
 
     /// <summary>Every name of the HIR, the stdlib's and the project's, by its token, with the node that bears it and what the resolver wrote for it.</summary>
     private static Dictionary<Token, Named> Names(HirProgram program)
