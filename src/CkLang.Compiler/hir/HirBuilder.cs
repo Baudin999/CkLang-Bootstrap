@@ -343,24 +343,38 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
             application.Operator,
             Part(application, choice.Condition),
             then: Branch(application, choice.Then),
-            otherwise: Branch(application, choice.Otherwise!));
+            otherwise: Branch(application, choice.Otherwise));
     }
 
-    /// <summary>A branch of an operator's `if`: a block of the one part it reads, synthetic, spanning that part.</summary>
-    private HirBlock Branch(OperatorExpression application, Block branch)
+    /// <summary>
+    /// A branch of an operator's `if`: a block of the one part it reads, synthetic, spanning that part. The parser
+    /// builds each branch braceless around one part, so a branch with a statement or without a part is a defect.
+    /// </summary>
+    private HirBlock Branch(OperatorExpression application, Block? branch)
     {
-        var value = Part(application, branch.Tail!);
+        var value = branch is { Statements.Count: 0, Tail: { } tail }
+            ? Part(application, tail)
+            : throw new InvalidOperationException($"a branch of the `if` of `{application.Operator.Text}` holds other than one part");
         return new HirBlock(value.Span with { Synthetic = true }, [], value, close: null);
     }
 
     /// <summary>
-    /// A part of the `if` an operator's declaration writes: an operand where it reads a parameter, or a `true` or
-    /// `false` of Operators.ck, built again at the application, synthetic, so every span of the `if` lies in it.
+    /// A part of the `if` an operator's declaration writes: an operand where it reads a parameter, built from the
+    /// program, or a `true` or `false` of Operators.ck, built again at the application, synthetic. Nothing else of
+    /// Operators.ck is built, so no span of Operators.ck lies in a program's HIR: any other part is a defect.
     /// </summary>
-    private HirExpression Part(OperatorExpression application, Expression part) =>
-        part is BoolExpression { Word: { } word } && !application.Operands.Contains(part)
+    private HirExpression Part(OperatorExpression application, Expression part)
+    {
+        if (application.Operands.Contains(part))
+        {
+            return Expression(part);
+        }
+
+        return part is BoolExpression { Word: { } word }
             ? new HirBool(Spans.Synthetic(application.File, application.Span), word)
-            : Expression(part);
+            : throw new InvalidOperationException(
+                $"the `if` of `{application.Operator.Text}` reads `{part}` of Operators.ck, which is neither an operand nor `true` or `false`");
+    }
 
     public HirExpression VisitIs(IsExpression test) =>
         new HirTypeTest(Spans.Of(test), Expression(test.Subject), test.Negated, Pattern(test.Pattern));
