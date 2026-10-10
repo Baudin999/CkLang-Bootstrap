@@ -10,3 +10,4 @@ Name resolution runs as layer resolve between hir and checker, because names are
 ## Edges
 - built -> commit:0c2e27e5
 - part-of -> ckc-four-representations
+- built -> commit:f8c72a25

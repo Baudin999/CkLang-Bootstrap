@@ -10,3 +10,4 @@ Every cktest holds resolver and checker to agree on names, because the AST check
 ## Edges
 - built -> commit:421a47aa
 - part-of -> ckc-hir-layer
+- built -> commit:5de00928

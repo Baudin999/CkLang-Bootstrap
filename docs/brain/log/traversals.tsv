@@ -401,6 +401,8 @@ project:hir-closed-sum-types	part-of	ckc-hir-layer	1	2026-10-10
 project:hir-core-forms	part-of	ckc-hir-layer	1	2026-10-10
 project:hir-program-per-compile	part-of	ckc-hir-layer	1	2026-10-10
 project:hir-resolver-pass	part-of	ckc-four-representations	1	2026-10-10
+project:hir-slot-phases	part-of	ckc-hir-layer	1	2026-10-10
+project:hir-symbol-hierarchy	part-of	ckc-hir-layer	1	2026-10-10
 project:hir-write-once-slots	part-of	ckc-four-representations	1	2026-10-10
 project:hp-rewrites-source	because	node-roundtrip	1.977159968434246	2026-10-09
 project:hp-rewrites-source	part-of	high-performance-check	1.977159968434246	2026-10-09
@@ -702,6 +704,7 @@ project:reply-to-sender	part-of	bounded-actors	1.9847147529344311	2026-10-09
 project:reply-to-sender	refines	await-frames	1.9847147529344311	2026-10-09
 project:request-record	refines	path-props	1.9847147529344311	2026-10-09
 project:resolved-operator-integer	follows	stdlib-primitives	1	2026-10-09
+project:resolver-checker-agreement	part-of	ckc-hir-layer	1	2026-10-10
 project:restart-keeps-ring	refines	crash-is-pipeline-flush	1.9847147529344311	2026-10-09
 project:reviewer-checks-beauty	refines	no-old-horror	1.9847147529344311	2026-10-09
 project:reviewer-checks-beauty	refines	routine-in-claude-md	1.9847147529344311	2026-10-09
