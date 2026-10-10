@@ -16,11 +16,10 @@ public sealed class HirBinding(HirSpan span, Token name, HirType type, HirExpres
     public Slot<Symbol> Symbol { get; } = new(HirPass.Resolve);
 
     /// <summary>
-    /// The function whose signature or body declares it, a lambda's parameter that of the function the lambda is
-    /// written in; null where no function does, as in a constant's value. Lowering names a local by it. The resolver
-    /// writes it.
+    /// The function whose body declares it, a `let`; null for a constant, and where no function holds the `let`, as in
+    /// a constant's value. Lowering names a local by it. The resolver writes it, null included.
     /// </summary>
-    public Slot<Symbol?> Owner { get; } = new(HirPass.Resolve, empty: null);
+    public Slot<Symbol?> Owner { get; } = new(HirPass.Resolve);
 
     protected override IEnumerable<HirNode?> Parts() => [Type, Value];
 

@@ -19,16 +19,21 @@ public static class HirTypes
 
     public static HirPathSegment Segment(PathSegment segment) => new(Spans.Of(segment), segment.Name, Arguments(segment.Arguments));
 
-    public static HirParameter Parameter(Parameter parameter) =>
-        new(Spans.Of(parameter), parameter.Name, parameter.Type is { } type ? Type(type) : null);
+    /// <summary><paramref name="parameter"/> as the kind <paramref name="kind"/> makes, from its span, its name and its type.</summary>
+    public static TParameter Parameter<TParameter>(Parameter parameter, Func<HirSpan, Token, HirType?, TParameter> kind) =>
+        kind(Spans.Of(parameter), parameter.Name, parameter.Type is { } type ? Type(type) : null);
 
-    public static HirParameterList List(ParameterList list) => new(Spans.Of(list), list.Open, [.. list.Parameters.Select(Parameter)]);
+    public static HirParameterList<TParameter> List<TParameter>(ParameterList list, Func<HirSpan, Token, HirType?, TParameter> kind)
+        where TParameter : HirParameter =>
+        new(Spans.Of(list), list.Open, [.. list.Parameters.Select(parameter => Parameter(parameter, kind))]);
 
-    public static HirParameterList? Optional(ParameterList? list) => list is null ? null : List(list);
+    public static HirParameterList<TParameter>? Optional<TParameter>(ParameterList? list, Func<HirSpan, Token, HirType?, TParameter> kind)
+        where TParameter : HirParameter => list is null ? null : List(list, kind);
 
     /// <summary>The type <paramref name="declaration"/> declares, its <paramref name="name"/> and its generics, which span from the name.</summary>
-    public static HirTypeHead Head(Node declaration, Token name, ParameterList? generics) =>
-        new(Spans.Written(declaration.File, TextSpan.Cover(name.Span, generics?.Span ?? name.Span)), name, Optional(generics));
+    public static HirTypeHead<TParameter> Head<TParameter>(Node declaration, Token name, ParameterList? generics, Func<HirSpan, Token, HirType?, TParameter> kind)
+        where TParameter : HirParameter =>
+        new(Spans.Written(declaration.File, TextSpan.Cover(name.Span, generics?.Span ?? name.Span)), name, Optional(generics, kind));
 
     public static HirWhere? Where(WhereClause? where) => where is null ? null : new(Spans.Of(where), where.Keyword, [.. where.Guards.Select(Guard)]);
 

@@ -187,9 +187,9 @@ public sealed class Declarations : IHirItemVisitor<bool>
     {
         foreach (var field in fields)
         {
-            if (field.Declared)
+            if (field.Declaration is HirFieldDecl declared)
             {
-                Declare(field.Declaration.Symbol, field);
+                Declare(declared.Symbol, field);
             }
 
             Add(_fields, field.Name, field);
@@ -224,14 +224,13 @@ public sealed class Declarations : IHirItemVisitor<bool>
     private void RequireOnce(HirProgram program)
     {
         var data = program.Stdlib.Concat(program.Files).SelectMany(file => file.Items).OfType<HirData>().ToList();
-        IEnumerable<(HirItem Item, HirTypeHead Head)> declared = [
-            .. program.Files.SelectMany(file => file.Items).OfType<HirRecordDecl>().Select(record => ((HirItem)record, record.Head)),
-            .. data.Where(union => union.Head.Generics is null).Select(union => ((HirItem)union, union.Head)),
-            .. data.Where(union => union.Head.Generics is not null).Select(union => ((HirItem)union, union.Head))];
+        IEnumerable<(HirItem Item, Token Name)> declared = [
+            .. program.Files.SelectMany(file => file.Items).OfType<HirRecordDecl>().Select(record => ((HirItem)record, record.Head.Name)),
+            .. data.Where(union => union.Head.Generics is null).Select(union => ((HirItem)union, union.Head.Name)),
+            .. data.Where(union => union.Head.Generics is not null).Select(union => ((HirItem)union, union.Head.Name))];
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (item, head) in declared)
+        foreach (var (item, name) in declared)
         {
-            var name = head.Name;
             if (_stdlibTypes.Contains(name.Text))
             {
                 _refusals.Refuse(item.Span, name, $"`{name.Text}` is already a type the stdlib declares", "Give the type its own name.");

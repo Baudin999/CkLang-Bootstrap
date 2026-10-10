@@ -4,8 +4,8 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir.Symbols;
 
 /// <summary>
-/// The node that declares a symbol settled by the scope, the name it writes there, and the head of a record, a data
-/// type, a newtype or a trait, with its type parameters; null for an open or a refused symbol, which no one declaration
+/// The node that declares a symbol settled by the scope, the name it writes there, and the head of a data type, a
+/// newtype or a trait, with its type parameters; null for an open or a refused symbol, which no one declaration
 /// settles.
 /// </summary>
 public sealed class SymbolNames : ISymbolVisitor<Declared?>
@@ -40,7 +40,7 @@ public sealed class SymbolNames : ISymbolVisitor<Declared?>
 
     public Declared? VisitWitness(WitnessSymbol symbol) => new(symbol.Attribute, symbol.Attribute.Name);
 
-    public Declared? VisitRecord(RecordSymbol symbol) => new(symbol.Record.Head, symbol.Record.Head.Name, symbol.Record.Head);
+    public Declared? VisitRecord(RecordSymbol symbol) => new(symbol.Record.Head, symbol.Record.Head.Name);
 
     public Declared? VisitData(DataSymbol symbol) => new(symbol.Data.Head, symbol.Data.Head.Name, symbol.Data.Head);
 
@@ -75,6 +75,6 @@ public sealed class SymbolNames : ISymbolVisitor<Declared?>
 
 /// <summary>
 /// The node that declares a symbol, the token of the name it declares, and the head it writes with its type parameters
-/// when it is a record, a data type, a newtype or a trait; null for any other.
+/// when it is a data type, a newtype or a trait; null for any other, a record included, which declares none.
 /// </summary>
-public readonly record struct Declared(HirNode Node, Token Name, HirTypeHead? Head = null);
+public readonly record struct Declared(HirNode Node, Token Name, HirTypeHead<HirTypeParameter>? Head = null);

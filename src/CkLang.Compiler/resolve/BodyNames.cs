@@ -433,6 +433,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         }
         else
         {
+            _state.Write(pattern.Owner, null);
             _state.Write(pattern.Symbol, Case(pattern.Name));
         }
 

@@ -80,16 +80,16 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     public bool VisitConst(HirConst constant)
     {
         _state.Write(constant.Binding.Symbol, new ConstSymbol(constant));
+        _state.Write(constant.Binding.Owner, null);
         _types.Value(constant.Binding.Type, _file);
         _bodies.Expression(constant.Binding.Value, _file);
         return true;
     }
 
+    /// <summary>A record, which declares no type parameters, and its fields' types.</summary>
     public bool VisitRecordDecl(HirRecordDecl record)
     {
-        var scope = _file.Inner();
-        Declare(record.Head.Generics, record.Head.Name, scope);
-        Fields(record, scope);
+        Fields(record, _file);
         return true;
     }
 
@@ -221,7 +221,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     /// A function, an operation or a method, inside <paramref name="outer"/>: its own type parameters, or the impl's it
     /// takes, <paramref name="owned"/>, are those its `where` may guard.
     /// </summary>
-    private bool Function(HirFn fn, Scope outer, IReadOnlyList<HirParameter>? owned)
+    private bool Function(HirFn fn, Scope outer, IReadOnlyList<HirTypeParameter>? owned)
     {
         var scope = outer.Inner();
         var signature = fn.Signature;
@@ -243,7 +243,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     /// parameter of a name is refused: it declares
     /// its own symbol, which no name reaches. Its `where` guards the type parameters of <paramref name="own"/>.
     /// </summary>
-    private Scope Signature(HirSignature signature, Scope scope, IReadOnlyList<HirParameter> own, string owner, Symbol function)
+    private Scope Signature(HirSignature signature, Scope scope, IReadOnlyList<HirTypeParameter> own, string owner, Symbol function)
     {
         Guards(signature.Where, scope, own, owner);
         var body = scope.Inner();
@@ -275,7 +275,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     /// The guards of a `where`: each names one of <paramref name="own"/>, the type parameters of
     /// <paramref name="owner"/>, and guards it once, and each type it lists is a type or a trait.
     /// </summary>
-    private void Guards(HirWhere? where, Scope scope, IReadOnlyList<HirParameter> own, string? owner)
+    private void Guards(HirWhere? where, Scope scope, IReadOnlyList<HirTypeParameter> own, string? owner)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var guard in where?.Guards ?? [])
@@ -333,7 +333,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     /// each value parameter among them, as `Size` of `size: Size`. One declared twice is refused: it declares its own
     /// symbol, which no name reaches.
     /// </summary>
-    private void Declare(HirParameterList? generics, Token? owner, Scope scope)
+    private void Declare(HirParameterList<HirTypeParameter>? generics, Token? owner, Scope scope)
     {
         foreach (var parameter in generics?.Parameters ?? [])
         {

@@ -82,26 +82,26 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     void IItemVisitor.VisitRecord(RecordDecl record) => _items.Add(Record(record));
 
     void IItemVisitor.VisitData(DataDecl data) =>
-        _items.Add(new HirData(Spans.Of(data), HirTypes.Head(data, data.Name, data.Generics), [.. data.Variants.Select(Record)]));
+        _items.Add(new HirData(Spans.Of(data), HirTypes.Head(data, data.Name, data.Generics, TypeParameter), [.. data.Variants.Select(Record)]));
 
     void IItemVisitor.VisitEffect(EffectDecl effect) =>
         _items.Add(new HirEffect(Spans.Of(effect), effect.Name, [.. effect.Operations.Select(Fn)]));
 
     void IItemVisitor.VisitTrait(TraitDecl trait) => _items.Add(new HirTrait(
         Spans.Of(trait),
-        HirTypes.Head(trait, trait.Name, trait.Generics),
+        HirTypes.Head(trait, trait.Name, trait.Generics, TypeParameter),
         trait.Composes is { } composes ? HirTypes.Composes(composes) : null,
         [.. trait.Methods.Select(Fn)]));
 
     void IItemVisitor.VisitImpl(ImplDecl impl) => _items.Add(new HirImpl(
-        Spans.Of(impl), HirTypes.Optional(impl.Generics), HirTypes.Type(impl.Trait), HirTypes.Where(impl.Where), [.. impl.Methods.Select(Fn)]));
+        Spans.Of(impl), HirTypes.Optional(impl.Generics, TypeParameter), HirTypes.Type(impl.Trait), HirTypes.Where(impl.Where), [.. impl.Methods.Select(Fn)]));
 
     void IItemVisitor.VisitLeaf(LeafDecl leaf) => _items.Add(new HirLeaf(Spans.Of(leaf), leaf.Name, Attributes(leaf.Attributes)));
 
     void IItemVisitor.VisitAlias(AliasDecl alias) => _items.Add(new HirAlias(Spans.Of(alias), alias.Name, HirTypes.Type(alias.Target)));
 
     void IItemVisitor.VisitNewtype(NewtypeDecl newtype) => _items.Add(new HirNewtype(
-        Spans.Of(newtype), HirTypes.Head(newtype, newtype.Name, newtype.Generics), HirTypes.Composes(newtype.Composes)));
+        Spans.Of(newtype), HirTypes.Head(newtype, newtype.Name, newtype.Generics, TypeParameter), HirTypes.Composes(newtype.Composes)));
 
     /// <summary>An operator declaration, whose signature writes its parameters and its result alone.</summary>
     void IItemVisitor.VisitOperator(OperatorDecl declaration) => _items.Add(new HirOperatorDecl(
@@ -112,7 +112,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         new HirSignature(
             Spans.Written(declaration.File, TextSpan.Cover(declaration.Parameters.Span, declaration.Returns.Span)),
             generics: null,
-            parameters: HirTypes.List(declaration.Parameters),
+            parameters: HirTypes.List(declaration.Parameters, ValueParameter),
             where: null,
             row: null,
             returns: HirTypes.Type(declaration.Returns)),
@@ -128,16 +128,29 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
             signature.Name,
             new HirSignature(
                 Spans.Written(fn.File, TextSpan.Cover(first, signature.Returns.Span)),
-                generics: HirTypes.Optional(signature.Generics),
-                parameters: HirTypes.List(signature.Parameters),
+                generics: HirTypes.Optional(signature.Generics, TypeParameter),
+                parameters: HirTypes.List(signature.Parameters, ValueParameter),
                 where: HirTypes.Where(signature.Where),
                 row: signature.Row is { } row ? new HirEffectRow(Spans.Of(row), [.. row.Effects.Select(entry => Expression(entry.Effect))]) : null,
                 returns: HirTypes.Type(signature.Returns)),
             fn.Body is { } body ? Body(body) : null);
     }
 
+    private static HirTypeParameter TypeParameter(HirSpan span, Token name, HirType? type) => new(span, name, type);
+
+    private static HirVariantParameter VariantParameter(HirSpan span, Token name, HirType? type) => new(span, name, type);
+
+    private static HirFieldDecl FieldDecl(HirSpan span, Token name, HirType? type) => new(span, name, type);
+
+    private static HirValueParameter ValueParameter(HirSpan span, Token name, HirType? type) => new(span, name, type);
+
+    private static HirLambdaParameter LambdaParameter(HirSpan span, Token name, HirType? type) => new(span, name, type);
+
+    private static HirPatternValue PatternValue(HirSpan span, Token name, HirType? type) => new(span, name, type);
+
     private static HirRecordDecl Record(RecordDecl record) =>
-        new(Spans.Of(record), HirTypes.Head(record, record.Name, record.Generics), HirTypes.Optional(record.FieldList));
+        new(Spans.Of(record), HirTypes.Head(record, record.Name, record.Generics, VariantParameter),
+            HirTypes.Optional(record.FieldList, FieldDecl));
 
     private List<HirAttribute> Attributes(AttributeBlock attributes) => [.. attributes.Attributes.Select(Attribute)];
 
@@ -281,7 +294,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         [.. record.Fields.Select(field => new HirFieldValue(Spans.Of(field), field.Name, Expression(field.Value)))]);
 
     public HirExpression VisitLambda(LambdaExpression lambda) =>
-        new HirLambda(Spans.Of(lambda), [.. lambda.Parameters.Select(HirTypes.Parameter)], Block(lambda.Body, valueless: false));
+        new HirLambda(Spans.Of(lambda), [.. lambda.Parameters.Select(parameter => HirTypes.Parameter(parameter, LambdaParameter))], Block(lambda.Body, valueless: false));
 
     public HirExpression VisitIf(IfExpression conditional) => If(conditional, valueless: false);
 
@@ -316,7 +329,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
         if (pattern.Path is { } path)
         {
-            return new HirVariantPattern(span, [.. path.Select(HirTypes.Segment)], HirTypes.Optional(pattern.Values));
+            return new HirVariantPattern(span, [.. path.Select(HirTypes.Segment)], HirTypes.Optional(pattern.Values, PatternValue));
         }
 
         var bare = pattern.Bare!;

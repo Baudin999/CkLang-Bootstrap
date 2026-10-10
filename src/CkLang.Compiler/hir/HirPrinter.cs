@@ -230,11 +230,14 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     private string Record(HirRecordDecl record) =>
         Head(record.Head) + (record.Fields is { } fields ? Space + Mark(fields, $"{{ {Parameters(fields)} }}") : string.Empty);
 
-    private string Head(HirTypeHead head) => Mark(head, head.Name.Text + Generics(head.Generics));
+    private string Head<TParameter>(HirTypeHead<TParameter> head)
+        where TParameter : HirParameter => Mark(head, head.Name.Text + Generics(head.Generics));
 
-    private string Generics(HirParameterList? generics) => generics is null ? string.Empty : Mark(generics, $"<{Parameters(generics)}>");
+    private string Generics<TParameter>(HirParameterList<TParameter>? generics)
+        where TParameter : HirParameter => generics is null ? string.Empty : Mark(generics, $"<{Parameters(generics)}>");
 
-    private string Parameters(HirParameterList list) => string.Join(Separator, list.Parameters.Select(Parameter));
+    private string Parameters<TParameter>(HirParameterList<TParameter> list)
+        where TParameter : HirParameter => string.Join(Separator, list.Parameters.Select(Parameter));
 
     private string Parameter(HirParameter parameter) =>
         Mark(parameter, parameter.Name.Text + (parameter.Type is { } type ? $": {Type(type)}" : string.Empty));

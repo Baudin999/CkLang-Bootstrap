@@ -25,8 +25,6 @@ public sealed class FieldSymbol : Symbol
     /// <summary>The field's parameter, or the type parameter of a variant written `Some&lt;T&gt;`.</summary>
     public HirParameter Declaration { get; }
 
-    /// <summary>Whether a parameter of its own declares it, as `r` of `Circle { r: Int }`; `value` of a variant written `Some&lt;T&gt;` has none.</summary>
-    public bool Declared => Record.Fields is not null;
 
     /// <summary>The fields of <paramref name="record"/>: each it declares, or `value` of a variant written `Some&lt;T&gt;`.</summary>
     public static IReadOnlyList<FieldSymbol> Of(HirRecordDecl record) =>
