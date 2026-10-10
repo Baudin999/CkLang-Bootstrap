@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_valueless_tail_match_is_a_statement";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A `match` at the end of a block that answers no value is a statement, as an `if` is there: here a loop body, and a
+// braceless arm of that statement is a block of its one write.
+fn main() -> Int {
+    let xs: List<Int, 4> = [1, 2, 3, 4];
+    let mut even: Int = 0;
+    for n in xs {
+        match n % 2 { | 0 => even with mut even + n | _ => { } }
+    }
+    even
+}
+
+# expected:
+check clean
+runs: 6
+hir fn main() -> Int { let xs: List<Int, 4> = [1, 2, 3, 4]; let mut even: Int = 0; loop for n in xs { match (n % 2) { | 0 => { even with mut (even + n); } | _ => { } }; }; even }

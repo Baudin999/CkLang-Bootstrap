@@ -7,8 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// An `if` or a `match` at the end of a block that answers no value is a statement, and so is the `if` of an
-// `else if` there. A tail `if` of a block that answers a value stays its tail.
+// An `if` at the end of a block that answers no value is a statement, and so is the `if` of an `else if` there. A
+// tail `if` of a block that answers a value stays its tail. hir_valueless_tail_match_is_a_statement pins the `match`.
 fn main() -> Int {
     let xs: List<Int, 4> = [1, 2, 3];
     let mut big: Int = 0;
