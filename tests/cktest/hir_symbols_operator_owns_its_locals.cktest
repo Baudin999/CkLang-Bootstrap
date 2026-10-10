@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_symbols_operator_owns_its_locals";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+operator infix + {
+   precedence: 9,
+   trait: Add<A, B, R>,
+} (a: A, b: B) -> R {
+   let sum: R = trait.add(a, b);
+   sum
+}
+
+fn main() -> Int = 0
+
+# expected:
+// An operator owns its parameters and the locals of its body, as a function does; its witness `trait` is no local. A
+// program declares no operator yet, so the checker refuses it; the resolver resolves its names all the same, and the
+// agreement holds every operator's owners, the stdlib's included, to the declaration the AST writes them in.
+check `operator` is not delivered in programs yet; only a stdlib unit declares it
+hir --symbols Main.ck:6:4 a in operator infix + Main.ck:3:16
+hir --symbols Main.ck:6:10 b in operator infix + Main.ck:3:16
+hir --symbols Main.ck:7:8 sum in operator infix + Main.ck:3:16
