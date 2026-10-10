@@ -182,7 +182,9 @@ public sealed class ItemNames : IHirItemVisitor<bool>
 
     /// <summary>
     /// An operator: the application its `trait:` attribute writes declares each type parameter its signature reads, as
-    /// `A` of `Add&lt;A, B, R&gt;`, and its body reads its parameters and `trait`, the impl of that trait.
+    /// `A` of `Add&lt;A, B, R&gt;`, and its body reads its parameters and `trait`, the impl of that trait. The witness is
+    /// bound with those type parameters, outside the scope of the operator's parameters: it names the impl each
+    /// application settles, never a value, so like a module's function no lambda captures it.
     /// </summary>
     public bool VisitOperator(HirOperatorDecl declaration)
     {
@@ -210,7 +212,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         {
             var symbol = new WitnessSymbol(declaration, witness);
             _state.Write<Symbol?>(witness.Declares, symbol);
-            body.Bind(Syntax.Trait, symbol);
+            scope.Bind(Syntax.Trait, symbol);
         }
 
         _bodies.Body(declaration.Body, body, function);

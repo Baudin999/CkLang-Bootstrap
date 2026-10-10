@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_symbols_lambda_never_captures_the_witness";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn twice(f: Fn(Int) -> Int, n: Int) -> Int = f(f(n))
+
+operator infix + {
+   precedence: 9,
+   trait: Add<A, B, R>,
+} (a: A, b: B) -> R = twice(x => trait.add(x, b), a)
+
+fn main() -> Int = 0
+
+# expected:
+// `trait` names the impl each application of the operator settles, never a value, so a lambda in the operator's body
+// reads it as it reads a module's function: no capture. It captures the operator's parameter `b`. A program declares no
+// operator yet, so the checker refuses it; the resolver resolves its names all the same.
+check `operator` is not delivered in programs yet; only a stdlib unit declares it
+hir --symbols Main.ck:8:29 lambda in operator infix + Main.ck:5:16 captures parameter b Main.ck:8:10
+hir --symbols Main.ck:8:34 trait -> witness trait Main.ck:7:4
+hir --symbols Main.ck:8:40 add -> method Add::add Prelude.ck:12:7
