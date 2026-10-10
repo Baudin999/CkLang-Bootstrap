@@ -8,8 +8,8 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Driver;
 
 /// <summary>
-/// A project directory: `project.ck` and every other `.ck` file beside it, parsed, and its HIR, built from the parse
-/// before anything is checked. The entry is `fn main` in
+/// A project directory: `project.ck` and every other `.ck` file beside it, parsed, and the HIR of this compile, built
+/// from the parse of the stdlib's units and of these files before anything is checked. The entry is `fn main` in
 /// `mod Main`. A `config.&lt;env&gt;.ck` file is no module: it chooses the providers of one environment, and the build
 /// reads the one of <see cref="Environment"/>.
 /// </summary>
@@ -47,7 +47,7 @@ public sealed class Project
 
     public ConfigFile? Config { get; }
 
-    /// <summary>The HIR of <see cref="Files"/> and <see cref="Config"/>.</summary>
+    /// <summary>The HIR of this compile: the stdlib's units, <see cref="Files"/> and <see cref="Config"/>, built for it alone.</summary>
     public HirProgram Hir { get; }
 
     public static bool IsConfig(string path) => System.IO.Path.GetFileName(path).StartsWith(ConfigPrefix, StringComparison.Ordinal);
@@ -77,6 +77,6 @@ public sealed class Project
                 $"{directory} has no `fn {EntryFunction}` in `mod {EntryModule}`, so it has no entry");
         var read = tree.Read(ConfigName);
         var config = read is null ? null : stdlib.ParseConfig(read);
-        return new Project(directory, files, entry, config, HirBuilder.Build(files, stdlib.OperatorTable, config));
+        return new Project(directory, files, entry, config, HirBuilder.Build(stdlib.Units, files, stdlib.OperatorTable, config));
     }
 }

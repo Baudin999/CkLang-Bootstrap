@@ -73,8 +73,8 @@ for file in "$STDLIB"/*; do
 done
 
 echo "== hir"
-# Every load builds the HIR of what it parsed: the stdlib's units on every run,
-# and each compiler test's project below. The programs of tests/corpus and
+# Every compile builds its own HIR of the stdlib's units and its project, each
+# compiler test's below included. The programs of tests/corpus and
 # tests/examples are built here. The builder reports nothing, so a refusal is
 # the parser's, and a program that does not parse yet has no HIR; any other
 # exit is a defect of the builder.

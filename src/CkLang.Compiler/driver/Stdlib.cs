@@ -1,6 +1,4 @@
 using CkLang.Compiler.Foundation;
-using CkLang.Compiler.Hir;
-using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser;
 using CkLang.Compiler.Parser.Ast;
@@ -12,6 +10,7 @@ namespace CkLang.Compiler.Driver;
 /// leaves and the Floor functions, Types.ck for the aliases and the names of String and List, Prelude.ck for the
 /// operator traits and their impls, and Operators.ck for the operators. Operators.ck is read first, with the
 /// structural glyphs alone: the operators it declares decide how every other unit and every program lexes and parses.
+/// One Stdlib serves many compiles, so it holds the parse alone: each compile builds the HIR of these units itself.
 /// </summary>
 public sealed class Stdlib
 {
@@ -30,7 +29,6 @@ public sealed class Stdlib
         var floor = Read(tree, Floor, Rules, OperatorTable);
         TypesUnit = Read(tree, Types, Rules, OperatorTable);
         Units = [floor, TypesUnit, Read(tree, Prelude, Rules, OperatorTable), operators];
-        Hir = HirBuilder.Build(Units, OperatorTable);
     }
 
     /// <summary>The source tree the units were read from.</summary>
@@ -38,9 +36,6 @@ public sealed class Stdlib
 
     /// <summary>The units in the order Floor.ckh, Types.ck, Prelude.ck, Operators.ck.</summary>
     public IReadOnlyList<SourceFile> Units { get; }
-
-    /// <summary>The HIR of <see cref="Units"/>, in their order.</summary>
-    public HirProgram Hir { get; }
 
     /// <summary>Types.ck, which declares the types every program needs, such as `Int`.</summary>
     public SourceFile TypesUnit { get; }

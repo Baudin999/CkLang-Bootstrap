@@ -41,11 +41,19 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     private HirBuilder(OperatorTable operators) => _operators = operators;
 
-    /// <summary>The HIR of <paramref name="files"/>, whose operators <paramref name="operators"/> declares, with a project's config file.</summary>
-    public static HirProgram Build(IEnumerable<SourceFile> files, OperatorTable operators, ConfigFile? config = null)
+    /// <summary>
+    /// The HIR of one compile: the <paramref name="stdlib"/> units and a project's <paramref name="files"/>, whose
+    /// operators <paramref name="operators"/> declares, with the project's config file.
+    /// </summary>
+    public static HirProgram Build(IEnumerable<SourceFile> stdlib, IEnumerable<SourceFile> files, OperatorTable operators, ConfigFile? config)
     {
         var builder = new HirBuilder(operators);
-        return new HirProgram { Files = [.. files.Select(builder.File)], Config = config is null ? null : Config(config) };
+        return new HirProgram
+        {
+            Stdlib = [.. stdlib.Select(builder.File)],
+            Files = [.. files.Select(builder.File)],
+            Config = config is null ? null : Config(config),
+        };
     }
 
     private HirFile File(SourceFile file)
