@@ -9,5 +9,7 @@ public sealed class HirAlias(HirSpan span, Token name, HirType target) : HirItem
 
     public HirType Target { get; } = target;
 
+    protected override IEnumerable<HirNode?> Parts() => [Target];
+
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitAlias(this);
 }

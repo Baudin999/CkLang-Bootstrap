@@ -16,5 +16,7 @@ public sealed class HirApply(HirSpan span, Token @operator, HirExpression first,
     /// <summary>Whether the operator stands between two operands, rather than before one.</summary>
     public bool Infix => Second is not null;
 
+    protected override IEnumerable<HirNode?> Parts() => [First, Second];
+
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitApply(this);
 }

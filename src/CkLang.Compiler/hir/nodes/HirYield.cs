@@ -6,5 +6,7 @@ public sealed class HirYield(HirSpan span, HirExpression? value) : HirStatement(
     /// <summary>The element, or null when the comprehension's body ends without one.</summary>
     public HirExpression? Value { get; } = value;
 
+    protected override IEnumerable<HirNode?> Parts() => [Value];
+
     public override T Accept<T>(IHirStatementVisitor<T> visitor) => visitor.VisitYield(this);
 }

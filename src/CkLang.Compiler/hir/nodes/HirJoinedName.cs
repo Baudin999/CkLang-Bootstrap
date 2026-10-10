@@ -8,4 +8,6 @@ public sealed class HirJoinedName(HirSpan span, Token joiner, Token name) : HirN
     public Token Joiner { get; } = joiner;
 
     public Token Name { get; } = name;
+
+    protected override IEnumerable<HirNode?> Parts() => [];
 }

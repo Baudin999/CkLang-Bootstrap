@@ -13,4 +13,6 @@ public sealed class HirSignature(HirSpan span, HirParameterList? generics, HirPa
     public HirEffectRow? Row { get; } = row;
 
     public HirType Returns { get; } = returns;
+
+    protected override IEnumerable<HirNode?> Parts() => [Generics, Parameters, Where, Row, Returns];
 }

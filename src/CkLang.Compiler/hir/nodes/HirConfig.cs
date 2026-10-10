@@ -4,4 +4,6 @@ namespace CkLang.Compiler.Hir.Nodes;
 public sealed class HirConfig(HirSpan span, IReadOnlyList<HirConfigBinding> bindings) : HirNode(span)
 {
     public IReadOnlyList<HirConfigBinding> Bindings { get; } = bindings;
+
+    protected override IEnumerable<HirNode?> Parts() => [.. Bindings];
 }

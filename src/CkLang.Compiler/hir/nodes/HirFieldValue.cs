@@ -8,4 +8,6 @@ public sealed class HirFieldValue(HirSpan span, Token name, HirExpression value)
     public Token Name { get; } = name;
 
     public HirExpression Value { get; } = value;
+
+    protected override IEnumerable<HirNode?> Parts() => [Value];
 }

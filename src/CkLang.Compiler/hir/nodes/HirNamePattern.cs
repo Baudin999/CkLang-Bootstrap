@@ -10,5 +10,7 @@ public sealed class HirNamePattern(HirSpan span, Token name, IReadOnlyList<HirJo
     /// <summary>Each name after the first, with its joiner.</summary>
     public IReadOnlyList<HirJoinedName> Joined { get; } = joined;
 
+    protected override IEnumerable<HirNode?> Parts() => [.. Joined];
+
     public override T Accept<T>(IHirPatternVisitor<T> visitor) => visitor.VisitName(this);
 }

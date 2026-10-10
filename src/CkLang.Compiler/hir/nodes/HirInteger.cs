@@ -10,5 +10,7 @@ public sealed class HirInteger(HirSpan span, Token? sign, Token literal) : HirEx
 
     public Token Literal { get; } = literal;
 
+    protected override IEnumerable<HirNode?> Parts() => [];
+
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitInteger(this);
 }

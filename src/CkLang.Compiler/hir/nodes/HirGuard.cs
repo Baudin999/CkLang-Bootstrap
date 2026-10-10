@@ -11,4 +11,6 @@ public sealed class HirGuard(HirSpan span, Token name, HirType first, IReadOnlyL
 
     /// <summary>Each type after the first, with the word before it.</summary>
     public IReadOnlyList<HirJoinedType> Joined { get; } = joined;
+
+    protected override IEnumerable<HirNode?> Parts() => [First, .. Joined];
 }

@@ -15,4 +15,7 @@ public sealed class HirProgram(IReadOnlyList<HirFile> stdlib, IReadOnlyList<HirF
 
     /// <summary>The project's config file, or null when it has none.</summary>
     public HirConfig? Config { get; } = config;
+
+    /// <summary>The root of every tree it holds: each stdlib unit, each project file, then the config file.</summary>
+    public IEnumerable<HirNode> Roots => Config is { } environment ? [.. Stdlib, .. Files, environment] : [.. Stdlib, .. Files];
 }

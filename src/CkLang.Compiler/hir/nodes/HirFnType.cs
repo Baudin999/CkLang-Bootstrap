@@ -7,5 +7,7 @@ public sealed class HirFnType(HirSpan span, IReadOnlyList<HirType> parameters, H
 
     public HirType Result { get; } = result;
 
+    protected override IEnumerable<HirNode?> Parts() => [.. Parameters, Result];
+
     public override T Accept<T>(IHirTypeVisitor<T> visitor) => visitor.VisitFunction(this);
 }

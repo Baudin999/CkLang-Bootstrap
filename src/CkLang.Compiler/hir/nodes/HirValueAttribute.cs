@@ -7,5 +7,7 @@ public sealed class HirValueAttribute(HirSpan span, Token name, HirExpression va
 {
     public HirExpression Value { get; } = value;
 
+    protected override IEnumerable<HirNode?> Parts() => [Value];
+
     public override T Accept<T>(IHirAttributeVisitor<T> visitor) => visitor.VisitValue(this);
 }

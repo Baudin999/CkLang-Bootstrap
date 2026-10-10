@@ -1,4 +1,5 @@
 using CkLang.Compiler.Driver;
+using CkLang.Compiler.Hir;
 
 namespace CkLang.CLI;
 
@@ -57,10 +58,31 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             failures.AddRange(RoundTrips());
         }
 
+        failures.AddRange(Invariants());
         failures.AddRange(test.Traps.Where(line => line.Length > 0).Select(Trap).OfType<string>());
         failures.AddRange(test.Expected.Where(line => line.Length > 0 && !line.StartsWith(Comment, StringComparison.Ordinal))
             .Select(Expectation).OfType<string>());
         return failures;
+    }
+
+    /// <summary>
+    /// What every test holds whatever its lines say, once its project parses: every node of its HIR, the stdlib's units
+    /// included, lies in the node that holds it, as <see cref="SpanRule"/> says.
+    /// </summary>
+    private IEnumerable<string> Invariants()
+    {
+        Project? project = null;
+        if (Capture(new StringWriter(), () =>
+            {
+                project = Parsed();
+                return 0;
+            }) != 0)
+        {
+            return [];
+        }
+
+        var broken = SpanRule.Violations(project!.Hir).ToList();
+        return broken.Count == 0 ? [] : [string.Join('\n', ["the HIR breaks its span rule:", .. broken.Take(VerbLines)])];
     }
 
     /// <summary>Only a program that checks clean has a whole tree to print back, so only its `.ck` pages round-trip.</summary>

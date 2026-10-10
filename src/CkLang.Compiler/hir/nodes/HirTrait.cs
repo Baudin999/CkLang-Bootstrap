@@ -9,5 +9,7 @@ public sealed class HirTrait(HirSpan span, HirTypeHead head, HirComposes? compos
 
     public IReadOnlyList<HirFn> Methods { get; } = methods;
 
+    protected override IEnumerable<HirNode?> Parts() => [Head, Composes, .. Methods];
+
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitTrait(this);
 }

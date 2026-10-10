@@ -10,5 +10,7 @@ public sealed class HirWhile(HirSpan span, Token bound, HirExpression condition)
 
     public HirExpression Condition { get; } = condition;
 
+    protected override IEnumerable<HirNode?> Parts() => [Condition];
+
     public override T Accept<T>(IHirLoopHeadVisitor<T> visitor) => visitor.VisitWhile(this);
 }

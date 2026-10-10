@@ -7,5 +7,7 @@ public sealed class HirTypeAttribute(HirSpan span, Token name, HirType type) : H
 {
     public HirType Type { get; } = type;
 
+    protected override IEnumerable<HirNode?> Parts() => [Type];
+
     public override T Accept<T>(IHirAttributeVisitor<T> visitor) => visitor.VisitType(this);
 }

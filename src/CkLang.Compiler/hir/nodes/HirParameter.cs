@@ -8,4 +8,6 @@ public sealed class HirParameter(HirSpan span, Token name, HirType? type) : HirN
     public Token Name { get; } = name;
 
     public HirType? Type { get; } = type;
+
+    protected override IEnumerable<HirNode?> Parts() => [Type];
 }

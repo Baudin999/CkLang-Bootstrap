@@ -9,4 +9,6 @@ public sealed class HirPathSegment(HirSpan span, Token name, IReadOnlyList<HirTy
 
     /// <summary>Its type arguments, or null when it writes none.</summary>
     public IReadOnlyList<HirTypeArgument>? Arguments { get; } = arguments;
+
+    protected override IEnumerable<HirNode?> Parts() => [.. Arguments ?? []];
 }

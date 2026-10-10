@@ -5,5 +5,7 @@ public sealed class HirPath(HirSpan span, IReadOnlyList<HirPathSegment> segments
 {
     public IReadOnlyList<HirPathSegment> Segments { get; } = segments;
 
+    protected override IEnumerable<HirNode?> Parts() => [.. Segments];
+
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitPath(this);
 }

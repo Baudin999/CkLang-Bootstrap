@@ -14,5 +14,7 @@ public sealed class HirLet(HirSpan span, Token? mut, Token name, HirType type, H
 
     public HirExpression Value { get; } = value;
 
+    protected override IEnumerable<HirNode?> Parts() => [Type, Value];
+
     public override T Accept<T>(IHirStatementVisitor<T> visitor) => visitor.VisitLet(this);
 }

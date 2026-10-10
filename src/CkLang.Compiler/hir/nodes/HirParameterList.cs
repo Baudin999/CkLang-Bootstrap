@@ -9,4 +9,6 @@ public sealed class HirParameterList(HirSpan span, Token open, IReadOnlyList<Hir
     public Token Open { get; } = open;
 
     public IReadOnlyList<HirParameter> Parameters { get; } = parameters;
+
+    protected override IEnumerable<HirNode?> Parts() => [.. Parameters];
 }

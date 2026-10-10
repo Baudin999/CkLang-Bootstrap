@@ -9,5 +9,7 @@ public sealed class HirEffect(HirSpan span, Token name, IReadOnlyList<HirFn> ope
 
     public IReadOnlyList<HirFn> Operations { get; } = operations;
 
+    protected override IEnumerable<HirNode?> Parts() => [.. Operations];
+
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitEffect(this);
 }

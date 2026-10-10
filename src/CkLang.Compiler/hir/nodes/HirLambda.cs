@@ -7,5 +7,7 @@ public sealed class HirLambda(HirSpan span, IReadOnlyList<HirParameter> paramete
 
     public HirBlock Body { get; } = body;
 
+    protected override IEnumerable<HirNode?> Parts() => [.. Parameters, Body];
+
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitLambda(this);
 }

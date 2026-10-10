@@ -10,5 +10,7 @@ public sealed class HirNamedType(HirSpan span, Token name, IReadOnlyList<HirType
     /// <summary>Its arguments, or null when it writes none.</summary>
     public IReadOnlyList<HirTypeArgument>? Arguments { get; } = arguments;
 
+    protected override IEnumerable<HirNode?> Parts() => [.. Arguments ?? []];
+
     public override T Accept<T>(IHirTypeVisitor<T> visitor) => visitor.VisitNamed(this);
 }

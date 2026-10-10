@@ -10,5 +10,7 @@ public sealed class HirAppend(HirSpan span, HirExpression target, HirExpression 
 
     public HirList Added { get; } = added;
 
+    protected override IEnumerable<HirNode?> Parts() => [Target, Extended, Added];
+
     public override T Accept<T>(IHirStatementVisitor<T> visitor) => visitor.VisitAppend(this);
 }

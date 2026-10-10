@@ -17,5 +17,7 @@ public sealed class HirOperatorDecl(HirSpan span, Token fixity, IReadOnlyList<To
 
     public HirBlock Body { get; } = body;
 
+    protected override IEnumerable<HirNode?> Parts() => [.. Attributes, Signature, Body];
+
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitOperator(this);
 }

@@ -7,5 +7,7 @@ public sealed class HirWrite(HirSpan span, HirExpression target, HirExpression v
 
     public HirExpression Value { get; } = value;
 
+    protected override IEnumerable<HirNode?> Parts() => [Target, Value];
+
     public override T Accept<T>(IHirStatementVisitor<T> visitor) => visitor.VisitWrite(this);
 }

@@ -7,5 +7,7 @@ public sealed class HirLoop(HirSpan span, HirLoopHead head, HirBlock body) : Hir
 
     public HirBlock Body { get; } = body;
 
+    protected override IEnumerable<HirNode?> Parts() => [Head, Body];
+
     public override T Accept<T>(IHirStatementVisitor<T> visitor) => visitor.VisitLoop(this);
 }

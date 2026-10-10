@@ -7,5 +7,7 @@ public sealed class HirNewtype(HirSpan span, HirTypeHead head, HirComposes compo
 
     public HirComposes Composes { get; } = composes;
 
+    protected override IEnumerable<HirNode?> Parts() => [Head, Composes];
+
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitNewtype(this);
 }

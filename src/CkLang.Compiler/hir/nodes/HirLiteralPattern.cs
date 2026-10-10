@@ -5,5 +5,7 @@ public sealed class HirLiteralPattern(HirSpan span, HirInteger literal) : HirPat
 {
     public HirInteger Literal { get; } = literal;
 
+    protected override IEnumerable<HirNode?> Parts() => [Literal];
+
     public override T Accept<T>(IHirPatternVisitor<T> visitor) => visitor.VisitLiteral(this);
 }

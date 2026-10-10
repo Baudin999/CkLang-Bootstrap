@@ -8,4 +8,6 @@ public sealed class HirMatchArm(HirSpan span, HirPattern pattern, HirWhere? @whe
     public HirWhere? Where { get; } = @where;
 
     public HirBlock Body { get; } = body;
+
+    protected override IEnumerable<HirNode?> Parts() => [Pattern, Where, Body];
 }

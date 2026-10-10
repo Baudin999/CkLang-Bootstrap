@@ -11,4 +11,6 @@ public sealed class HirBlock(HirSpan span, IReadOnlyList<HirStatement> statement
 
     /// <summary>The closing `}`, which a refusal of a missing value points at, or null for a block written without braces.</summary>
     public Token? Close { get; } = close;
+
+    protected override IEnumerable<HirNode?> Parts() => [.. Statements, Tail];
 }

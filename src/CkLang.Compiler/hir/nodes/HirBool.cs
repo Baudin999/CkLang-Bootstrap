@@ -9,5 +9,7 @@ public sealed class HirBool(HirSpan span, Token word) : HirExpression(span)
 
     public bool Value => Word.Is(Syntax.True);
 
+    protected override IEnumerable<HirNode?> Parts() => [];
+
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitBool(this);
 }

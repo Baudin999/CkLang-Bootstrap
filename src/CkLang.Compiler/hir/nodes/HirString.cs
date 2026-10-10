@@ -7,5 +7,7 @@ public sealed class HirString(HirSpan span, Token literal) : HirExpression(span)
 {
     public Token Literal { get; } = literal;
 
+    protected override IEnumerable<HirNode?> Parts() => [];
+
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitString(this);
 }

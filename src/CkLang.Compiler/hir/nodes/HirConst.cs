@@ -11,5 +11,7 @@ public sealed class HirConst(HirSpan span, Token name, HirType type, HirExpressi
 
     public HirExpression Value { get; } = value;
 
+    protected override IEnumerable<HirNode?> Parts() => [Type, Value];
+
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitConst(this);
 }

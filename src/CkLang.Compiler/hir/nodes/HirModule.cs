@@ -9,4 +9,6 @@ public sealed class HirModule(HirSpan span, Token name, Token? effect) : HirNode
 
     /// <summary>The effect the module provides, or null.</summary>
     public Token? Effect { get; } = effect;
+
+    protected override IEnumerable<HirNode?> Parts() => [];
 }

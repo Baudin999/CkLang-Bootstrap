@@ -12,5 +12,7 @@ public sealed class HirFn(HirSpan span, Token name, HirSignature signature, HirB
     /// <summary>Its body; `= value` is a block of its tail alone.</summary>
     public HirBlock? Body { get; } = body;
 
+    protected override IEnumerable<HirNode?> Parts() => [Signature, Body];
+
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitFn(this);
 }

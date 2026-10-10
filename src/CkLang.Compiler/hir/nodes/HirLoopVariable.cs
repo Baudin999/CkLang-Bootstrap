@@ -6,4 +6,6 @@ namespace CkLang.Compiler.Hir.Nodes;
 public sealed class HirLoopVariable(HirSpan span, Token name) : HirNode(span)
 {
     public Token Name { get; } = name;
+
+    protected override IEnumerable<HirNode?> Parts() => [];
 }

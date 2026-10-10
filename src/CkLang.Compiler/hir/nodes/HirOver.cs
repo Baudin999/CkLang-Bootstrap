@@ -10,5 +10,7 @@ public sealed class HirOver(HirSpan span, HirLoopVariable value, HirLoopVariable
 
     public HirExpression Iterable { get; } = iterable;
 
+    protected override IEnumerable<HirNode?> Parts() => [Value, Index, Iterable];
+
     public override T Accept<T>(IHirLoopHeadVisitor<T> visitor) => visitor.VisitOver(this);
 }

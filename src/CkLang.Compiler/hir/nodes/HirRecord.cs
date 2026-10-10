@@ -8,5 +8,7 @@ public sealed class HirRecord(HirSpan span, IReadOnlyList<HirPathSegment> name, 
 
     public IReadOnlyList<HirFieldValue> Fields { get; } = fields;
 
+    protected override IEnumerable<HirNode?> Parts() => [.. Name, .. Fields];
+
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitRecord(this);
 }

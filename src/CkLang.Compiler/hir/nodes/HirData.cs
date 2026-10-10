@@ -7,5 +7,7 @@ public sealed class HirData(HirSpan span, HirTypeHead head, IReadOnlyList<HirRec
 
     public IReadOnlyList<HirRecordDecl> Variants { get; } = variants;
 
+    protected override IEnumerable<HirNode?> Parts() => [Head, .. Variants];
+
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitData(this);
 }

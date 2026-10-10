@@ -8,5 +8,7 @@ public sealed class HirRecordDecl(HirSpan span, HirTypeHead head, HirParameterLi
     /// <summary>Its fields, or null for a variant without any.</summary>
     public HirParameterList? Fields { get; } = fields;
 
+    protected override IEnumerable<HirNode?> Parts() => [Head, Fields];
+
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitRecordDecl(this);
 }

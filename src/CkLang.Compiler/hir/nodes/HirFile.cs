@@ -6,4 +6,6 @@ public sealed class HirFile(HirSpan span, HirModule module, IReadOnlyList<HirIte
     public HirModule Module { get; } = module;
 
     public IReadOnlyList<HirItem> Items { get; } = items;
+
+    protected override IEnumerable<HirNode?> Parts() => [Module, .. Items];
 }

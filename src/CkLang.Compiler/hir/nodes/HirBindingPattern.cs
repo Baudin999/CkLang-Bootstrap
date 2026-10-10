@@ -9,5 +9,7 @@ public sealed class HirBindingPattern(HirSpan span, Token name, HirType type) : 
 
     public HirType Type { get; } = type;
 
+    protected override IEnumerable<HirNode?> Parts() => [Type];
+
     public override T Accept<T>(IHirPatternVisitor<T> visitor) => visitor.VisitBinding(this);
 }

@@ -9,5 +9,7 @@ public sealed class HirLeaf(HirSpan span, Token name, IReadOnlyList<HirAttribute
 
     public IReadOnlyList<HirAttribute> Attributes { get; } = attributes;
 
+    protected override IEnumerable<HirNode?> Parts() => [.. Attributes];
+
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitLeaf(this);
 }

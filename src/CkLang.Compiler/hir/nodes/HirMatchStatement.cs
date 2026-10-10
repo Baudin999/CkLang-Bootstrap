@@ -5,5 +5,7 @@ public sealed class HirMatchStatement(HirMatch match) : HirStatement(match.Span)
 {
     public HirMatch Match { get; } = match;
 
+    protected override IEnumerable<HirNode?> Parts() => [Match];
+
     public override T Accept<T>(IHirStatementVisitor<T> visitor) => visitor.VisitMatchStatement(this);
 }

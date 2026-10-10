@@ -7,5 +7,7 @@ public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<Hi
 
     public IReadOnlyList<HirExpression> Arguments { get; } = arguments;
 
+    protected override IEnumerable<HirNode?> Parts() => [Callee, .. Arguments];
+
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitCall(this);
 }

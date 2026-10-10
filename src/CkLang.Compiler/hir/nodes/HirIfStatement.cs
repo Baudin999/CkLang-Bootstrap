@@ -5,5 +5,7 @@ public sealed class HirIfStatement(HirIf @if) : HirStatement(@if.Span)
 {
     public HirIf If { get; } = @if;
 
+    protected override IEnumerable<HirNode?> Parts() => [If];
+
     public override T Accept<T>(IHirStatementVisitor<T> visitor) => visitor.VisitIfStatement(this);
 }

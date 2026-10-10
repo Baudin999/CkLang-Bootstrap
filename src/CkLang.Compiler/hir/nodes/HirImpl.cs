@@ -12,5 +12,7 @@ public sealed class HirImpl(HirSpan span, HirParameterList? generics, HirType tr
 
     public IReadOnlyList<HirFn> Methods { get; } = methods;
 
+    protected override IEnumerable<HirNode?> Parts() => [Generics, Trait, Where, .. Methods];
+
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitImpl(this);
 }

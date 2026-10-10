@@ -9,4 +9,6 @@ public sealed class HirWhere(HirSpan span, Token keyword, IReadOnlyList<HirGuard
     public Token Keyword { get; } = keyword;
 
     public IReadOnlyList<HirGuard> Guards { get; } = guards;
+
+    protected override IEnumerable<HirNode?> Parts() => [.. Guards];
 }

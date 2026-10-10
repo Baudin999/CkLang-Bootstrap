@@ -8,4 +8,6 @@ public sealed class HirConfigBinding(HirSpan span, Token effect, Token provider)
     public Token Effect { get; } = effect;
 
     public Token Provider { get; } = provider;
+
+    protected override IEnumerable<HirNode?> Parts() => [];
 }

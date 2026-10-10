@@ -18,5 +18,7 @@ public sealed class HirIf(HirSpan span, Token word, HirExpression condition, Hir
     /// <summary>Whether it stands for a written operator, as `a &amp;&amp; b` does, rather than a written `if`.</summary>
     public bool Operator => !Word.Is(Syntax.If);
 
+    protected override IEnumerable<HirNode?> Parts() => [Condition, Then, Otherwise];
+
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitIf(this);
 }

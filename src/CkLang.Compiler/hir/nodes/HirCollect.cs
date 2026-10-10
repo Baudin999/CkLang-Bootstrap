@@ -5,5 +5,7 @@ public sealed class HirCollect(HirSpan span, HirLoop loop) : HirExpression(span)
 {
     public HirLoop Loop { get; } = loop;
 
+    protected override IEnumerable<HirNode?> Parts() => [Loop];
+
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitCollect(this);
 }

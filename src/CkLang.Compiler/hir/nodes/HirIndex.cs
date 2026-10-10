@@ -7,5 +7,7 @@ public sealed class HirIndex(HirSpan span, HirExpression target, HirExpression i
 
     public HirExpression Index { get; } = index;
 
+    protected override IEnumerable<HirNode?> Parts() => [Target, Index];
+
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitIndex(this);
 }

@@ -9,5 +9,7 @@ public sealed class HirField(HirSpan span, HirExpression target, Token name) : H
 
     public Token Name { get; } = name;
 
+    protected override IEnumerable<HirNode?> Parts() => [Target];
+
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitField(this);
 }

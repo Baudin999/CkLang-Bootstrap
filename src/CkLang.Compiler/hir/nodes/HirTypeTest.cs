@@ -11,5 +11,7 @@ public sealed class HirTypeTest(HirSpan span, HirExpression subject, bool negate
     /// <summary>The case tested, read as a match arm reads its pattern.</summary>
     public HirPattern Pattern { get; } = pattern;
 
+    protected override IEnumerable<HirNode?> Parts() => [Subject, Pattern];
+
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitTypeTest(this);
 }

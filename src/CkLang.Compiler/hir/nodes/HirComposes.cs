@@ -4,4 +4,6 @@ namespace CkLang.Compiler.Hir.Nodes;
 public sealed class HirComposes(HirSpan span, IReadOnlyList<HirType> traits) : HirNode(span)
 {
     public IReadOnlyList<HirType> Traits { get; } = traits;
+
+    protected override IEnumerable<HirNode?> Parts() => [.. Traits];
 }

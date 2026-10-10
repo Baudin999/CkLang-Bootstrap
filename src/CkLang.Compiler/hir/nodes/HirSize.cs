@@ -7,5 +7,7 @@ public sealed class HirSize(HirSpan span, Token literal) : HirTypeArgument(span)
 {
     public Token Literal { get; } = literal;
 
+    protected override IEnumerable<HirNode?> Parts() => [];
+
     public override T Accept<T>(IHirTypeArgumentVisitor<T> visitor) => visitor.VisitSize(this);
 }
