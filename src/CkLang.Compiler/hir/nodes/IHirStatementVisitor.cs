@@ -1,0 +1,19 @@
+namespace CkLang.Compiler.Hir.Nodes;
+
+/// <summary>One method per statement node, so a new node is a compile error in every pass until it handles it.</summary>
+public interface IHirStatementVisitor<out T>
+{
+    T VisitLet(HirLet let);
+
+    T VisitWrite(HirWrite write);
+
+    T VisitAppend(HirAppend append);
+
+    T VisitLoop(HirLoop loop);
+
+    T VisitYield(HirYield yield);
+
+    T VisitIfStatement(HirIfStatement statement);
+
+    T VisitMatchStatement(HirMatchStatement statement);
+}

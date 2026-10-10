@@ -1,4 +1,6 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
+using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser;
 using CkLang.Compiler.Parser.Ast;
@@ -6,7 +8,8 @@ using CkLang.Compiler.Parser.Ast;
 namespace CkLang.Compiler.Driver;
 
 /// <summary>
-/// A project directory: `project.ck` and every other `.ck` file beside it, parsed. The entry is `fn main` in
+/// A project directory: `project.ck` and every other `.ck` file beside it, parsed, and its HIR, built from the parse
+/// before anything is checked. The entry is `fn main` in
 /// `mod Main`. A `config.&lt;env&gt;.ck` file is no module: it chooses the providers of one environment, and the build
 /// reads the one of <see cref="Environment"/>.
 /// </summary>
@@ -25,12 +28,13 @@ public sealed class Project
 
     private const string ConfigPrefix = "config.";
 
-    private Project(string directory, IReadOnlyList<SourceFile> files, FnDecl entry, ConfigFile? config)
+    private Project(string directory, IReadOnlyList<SourceFile> files, FnDecl entry, ConfigFile? config, HirProgram hir)
     {
         Directory = directory;
         Files = files;
         Entry = entry;
         Config = config;
+        Hir = hir;
     }
 
     public static string ConfigName => ConfigPrefix + Environment + SourceExtension;
@@ -42,6 +46,9 @@ public sealed class Project
     public FnDecl Entry { get; }
 
     public ConfigFile? Config { get; }
+
+    /// <summary>The HIR of <see cref="Files"/> and <see cref="Config"/>.</summary>
+    public HirProgram Hir { get; }
 
     public static bool IsConfig(string path) => System.IO.Path.GetFileName(path).StartsWith(ConfigPrefix, StringComparison.Ordinal);
 
@@ -68,7 +75,8 @@ public sealed class Project
             .FirstOrDefault(fn => fn.Name.Text == EntryFunction)
             ?? throw new CompilerException(
                 $"{directory} has no `fn {EntryFunction}` in `mod {EntryModule}`, so it has no entry");
-        var config = tree.Read(ConfigName);
-        return new Project(directory, files, entry, config is null ? null : stdlib.ParseConfig(config));
+        var read = tree.Read(ConfigName);
+        var config = read is null ? null : stdlib.ParseConfig(read);
+        return new Project(directory, files, entry, config, HirBuilder.Build(files, stdlib.OperatorTable, config));
     }
 }

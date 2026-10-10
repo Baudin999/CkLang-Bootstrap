@@ -1,4 +1,6 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir;
+using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser;
 using CkLang.Compiler.Parser.Ast;
@@ -28,6 +30,7 @@ public sealed class Stdlib
         var floor = Read(tree, Floor, Rules, OperatorTable);
         TypesUnit = Read(tree, Types, Rules, OperatorTable);
         Units = [floor, TypesUnit, Read(tree, Prelude, Rules, OperatorTable), operators];
+        Hir = HirBuilder.Build(Units, OperatorTable);
     }
 
     /// <summary>The source tree the units were read from.</summary>
@@ -35,6 +38,9 @@ public sealed class Stdlib
 
     /// <summary>The units in the order Floor.ckh, Types.ck, Prelude.ck, Operators.ck.</summary>
     public IReadOnlyList<SourceFile> Units { get; }
+
+    /// <summary>The HIR of <see cref="Units"/>, in their order.</summary>
+    public HirProgram Hir { get; }
 
     /// <summary>Types.ck, which declares the types every program needs, such as `Int`.</summary>
     public SourceFile TypesUnit { get; }

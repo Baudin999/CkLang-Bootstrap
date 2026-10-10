@@ -8,7 +8,7 @@
 # Dependencies point one way. A layer may name any layer before it, never one
 # after it:
 #
-#   foundation <- lexer <- parser <- checker <- flow <- layout <- ir <- lowering <- emitters <- driver
+#   foundation <- lexer <- parser <- hir <- checker <- flow <- layout <- ir <- lowering <- emitters <- driver
 #
 # Each folder is one layer and holds only its own namespace, so the compiler
 # root holds no code and no layer sees another through the parent namespace.
@@ -30,6 +30,7 @@ LAYERS=(
     foundation:Foundation
     lexer:Lexer
     parser:Parser
+    hir:Hir
     checker:Checker
     flow:Flow
     layout:Layout

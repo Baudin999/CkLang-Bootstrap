@@ -20,7 +20,7 @@
 #   It also cannot see a fully qualified name or a child namespace reaching a
 #   type of its parent namespace, which C# resolves with no `using`.
 #   scripts/check-layers.sh enforces that direction instead, as a leg of
-#   scripts/test-rewrite.sh: foundation, lexer, parser, checker, layout, ir,
+#   scripts/test-rewrite.sh: foundation, lexer, parser, hir, checker, layout, ir,
 #   lowering, emitters, driver, each naming only the layers before it.
 
 [thresholds]
