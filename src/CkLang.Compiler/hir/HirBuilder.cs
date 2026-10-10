@@ -147,14 +147,9 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
             fn.Body is { } body ? Body(body) : null);
     }
 
-    /// <summary>An effect a row names, which the parser reads as a name or a path of names alone.</summary>
-    private static HirEffectName EffectName(RowEntry entry) => new(Spans.Of(entry.Effect), entry.Effect switch
-    {
-        NameExpression name => [new HirEffectSegment(Spans.Of(name), name.Name)],
-        PathExpression path => [.. path.Segments.Select(segment => new HirEffectSegment(Spans.Of(segment), segment.Arguments is null ? segment.Name
-            : throw new InvalidOperationException($"the row entry `{segment.Name.Text}` reached the HIR with the type arguments the parser refuses")))],
-        _ => throw new InvalidOperationException($"a row entry reached the HIR as `{entry.Effect}`, not the name or the path the parser reads"),
-    });
+    /// <summary>An effect a row names, a name or a path of names alone.</summary>
+    private static HirEffectName EffectName(RowEntry entry) =>
+        new(Spans.Of(entry), [.. entry.Segments.Select(segment => new HirEffectSegment(Spans.Of(segment), segment.Name))]);
 
     private static HirTypeParameter TypeParameter(Parameter parameter) => new(Spans.Of(parameter), parameter.Name, HirTypes.Written(parameter));
 

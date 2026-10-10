@@ -288,22 +288,22 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     }
 
     /// <summary>
-    /// An effect a row names, `Log` or `console::Terminal`: names alone, a name when it is one, and never a type, so a
-    /// `&lt;` after any of them is refused there. Nothing else may follow a row entry, so the `&lt;` is no comparison.
+    /// The names of an effect a row names, `Log` or `console::Terminal`: names alone and never a type, so a `&lt;` after
+    /// any of them is refused there. Nothing else may follow a row entry, so the `&lt;` is no comparison.
     /// </summary>
-    public Expression ParseEffectName()
+    public IReadOnlyList<EffectSegment> ParseEffectName()
     {
-        List<PathSegment> segments = [new(File, null, EffectSegment(), null)];
+        List<EffectSegment> segments = [new(File, null, EffectSegmentName())];
         while (cursor.Current.Is(PathSeparator))
         {
-            segments.Add(new(File, cursor.Take(), EffectSegment(), null));
+            segments.Add(new(File, cursor.Take(), EffectSegmentName()));
         }
 
-        return Named(segments);
+        return segments;
     }
 
     /// <summary>One name of an effect a row names, which takes no type arguments.</summary>
-    private Token EffectSegment()
+    private Token EffectSegmentName()
     {
         var name = cursor.ExpectName(Expectations.PathName);
         return cursor.Current.Is(Less)
