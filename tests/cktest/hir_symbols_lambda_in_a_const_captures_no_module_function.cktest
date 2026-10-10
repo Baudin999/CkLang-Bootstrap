@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_symbols_lambda_in_a_const_captures_no_module_function";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn twice(n: Int) -> Int = n + n
+
+fn apply(f: Fn(Int) -> Int, n: Int) -> Int = f(n)
+
+const eight: Int = apply(x => twice(x), 4);
+
+fn main() -> Int = 0
+
+# trap
+E0903: 7, 31
+
+# expected:
+// A constant calls nothing yet, so the checker refuses the call of `twice`. The resolver resolves the constant's value
+// all the same: the lambda reads `twice`, a function of the module, bound outside the constant's own scope, so it
+// captures nothing.
+check a constant cannot call `twice`; only a function body calls yet
+hir --symbols Main.ck:7:31 twice -> function twice Main.ck:3:4
+hir --symbols Main.ck:7:26 lambda in const eight Main.ck:7:7 captures nothing
