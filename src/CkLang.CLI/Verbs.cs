@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using CkLang.Compiler.Driver;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir;
@@ -116,22 +117,25 @@ public static class Verbs
 
     /// <summary>
     /// Holds the project in <paramref name="directory"/> to the one set <see cref="Invariants"/> holds every compiler test
-    /// to; prints every violation, and answers <see cref="BrokenStatus"/> when there is one.
+    /// to; prints every violation, and answers <see cref="BrokenStatus"/> when there is one. Every invariant's violations
+    /// print before any invariant's throw is rethrown, so a throw hides none of them.
     /// </summary>
     private static int Hold(string directory, string stdlib, TextWriter output)
     {
         var loaded = Stdlib.Load(stdlib);
-        var broken = Invariants.Broken(Project.Load(directory, loaded), loaded);
-        foreach (var (invariant, violations) in broken)
+        var held = Invariants.Hold(Project.Load(directory, loaded), loaded);
+        foreach (var rule in held)
         {
-            foreach (var violation in violations)
+            foreach (var violation in rule.Violations)
             {
-                output.WriteLine($"invariants: {invariant}: {violation}");
+                output.WriteLine($"invariants: {rule.Invariant}: {violation}");
             }
         }
 
-        output.WriteLine(broken.Count == 0 ? $"invariants: {directory} holds them all" : $"invariants: {directory} breaks {broken.Count}");
-        return broken.Count == 0 ? 0 : BrokenStatus;
+        held.Select(rule => rule.Thrown).OfType<ExceptionDispatchInfo>().FirstOrDefault()?.Throw();
+        var broken = held.Count(rule => rule.Violations.Count > 0);
+        output.WriteLine(broken == 0 ? $"invariants: {directory} holds them all" : $"invariants: {directory} breaks {broken}");
+        return broken == 0 ? 0 : BrokenStatus;
     }
 
     /// <summary>

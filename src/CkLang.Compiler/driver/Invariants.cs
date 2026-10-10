@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Symbols;
 
@@ -13,19 +14,43 @@ namespace CkLang.Compiler.Driver;
 /// </summary>
 public static class Invariants
 {
-    /// <summary>Each invariant the project breaks, in the order above, with every violation of it; none means it holds them all.</summary>
-    public static IReadOnlyList<(string Invariant, IReadOnlyList<string> Violations)> Broken(Project project, Stdlib stdlib) =>
+    /// <summary>
+    /// What holding one invariant found: every violation of it, and what it threw, if it threw. A throw ends that
+    /// invariant alone, so it keeps the violations it found before and hides no other invariant's.
+    /// </summary>
+    public sealed record Held(string Invariant, IReadOnlyList<string> Violations, ExceptionDispatchInfo? Thrown);
+
+    private static readonly (string Invariant, Func<Project, Stdlib, IEnumerable<string>> Violations)[] Rules =
     [
-        .. Of("the HIR breaks its span rule", SpanRule.Violations(project.Hir)),
-        .. Of("the HIR breaks its slot rule", SlotRule.Violations(project.Hir)),
-        .. Of("the HIR breaks its identity rule", IdentityRule.Violations(project.Hir)),
-        .. Of("the HIR breaks its owner rule", OwnerRule.Violations(project.Hir)),
-        .. Of("the resolver and the checker disagree", Agreement.Of(project, stdlib)),
+        ("the HIR breaks its span rule", (project, _) => SpanRule.Violations(project.Hir)),
+        ("the HIR breaks its slot rule", (project, _) => SlotRule.Violations(project.Hir)),
+        ("the HIR breaks its identity rule", (project, _) => IdentityRule.Violations(project.Hir)),
+        ("the HIR breaks its owner rule", (project, _) => OwnerRule.Violations(project.Hir)),
+        ("the resolver and the checker disagree", Agreement.Of),
     ];
 
-    private static IEnumerable<(string, IReadOnlyList<string>)> Of(string invariant, IEnumerable<string> violations)
+    /// <summary>
+    /// Each invariant in the order above, each held on its own: its violations, none when it holds, and what it threw.
+    /// Whether a throw is a reported failure or a defect is the caller's to say.
+    /// </summary>
+    public static IReadOnlyList<Held> Hold(Project project, Stdlib stdlib) =>
+        [.. Rules.Select(rule => Of(rule.Invariant, () => rule.Violations(project, stdlib)))];
+
+    private static Held Of(string invariant, Func<IEnumerable<string>> violations)
     {
-        IReadOnlyList<string> all = [.. violations];
-        return all.Count == 0 ? [] : [(invariant, all)];
+        var found = new List<string>();
+        try
+        {
+            foreach (var violation in violations())
+            {
+                found.Add(violation);
+            }
+
+            return new(invariant, found, null);
+        }
+        catch (Exception thrown)
+        {
+            return new(invariant, found, ExceptionDispatchInfo.Capture(thrown));
+        }
     }
 }
