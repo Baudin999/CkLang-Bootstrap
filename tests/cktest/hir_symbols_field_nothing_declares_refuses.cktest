@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_symbols_field_nothing_declares_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int }
+
+fn main() -> Int {
+    let p: Point = Point { x: 1 };
+    p.nothing
+}
+
+# expected:
+// An open field lists every field it may be. Where no record or variant declares one of its name, the resolver
+// refuses it, as the checker does once it knows the receiver.
+check Point has no field `nothing`
+hir --symbols Main.ck:7:7 nothing -> refusal error at Main.ck:7:7: no record or variant declares a field `nothing`

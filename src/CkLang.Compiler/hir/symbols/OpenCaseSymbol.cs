@@ -4,7 +4,8 @@ namespace CkLang.Compiler.Hir.Symbols;
 public sealed class OpenCaseSymbol(IReadOnlyList<Symbol> candidates) : Symbol
 {
     /// <summary>Every variant, type and trait of that name.</summary>
-    public IReadOnlyList<Symbol> Candidates { get; } = candidates;
+    public IReadOnlyList<Symbol> Candidates { get; } = candidates.Count > 0 ? candidates
+        : throw new InvalidOperationException("an open case lists what it may be, one at least; a name nothing declared bears is refused");
 
     public override T Accept<T>(ISymbolVisitor<T> visitor) => visitor.VisitOpenCase(this);
 }

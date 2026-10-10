@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_symbols_method_nothing_declares_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+    let n: Int = 1;
+    n.nothing()
+}
+
+# expected:
+// A method called on a value is open among every method of its name a trait declares. Where no trait declares one,
+// the resolver refuses it.
+check Int has no method `nothing`
+hir --symbols Main.ck:5:7 nothing -> refusal error at Main.ck:5:7: no trait declares a method `nothing`

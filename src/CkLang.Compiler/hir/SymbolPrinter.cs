@@ -101,18 +101,13 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
     public string VisitOpenVariant(OpenVariantSymbol symbol) =>
         $"open {string.Join(Or, symbol.Candidates.Select(Print))}" + (symbol.Scoped is { } scoped ? $", else {Print(scoped)}" : string.Empty);
 
-    public string VisitOpenCase(OpenCaseSymbol symbol) =>
-        symbol.Candidates.Count == 0 ? "open case, of nothing declared" : $"open case {string.Join(Or, symbol.Candidates.Select(Print))}";
+    public string VisitOpenCase(OpenCaseSymbol symbol) => $"open case {string.Join(Or, symbol.Candidates.Select(Print))}";
 
-    public string VisitOpenField(OpenFieldSymbol symbol) => Open("field", symbol.Candidates);
+    public string VisitOpenField(OpenFieldSymbol symbol) => $"open {string.Join(Or, symbol.Candidates.Select(Print))}";
 
-    public string VisitOpenMethod(OpenMethodSymbol symbol) => Open("method", symbol.Candidates);
+    public string VisitOpenMethod(OpenMethodSymbol symbol) => $"open {string.Join(Or, symbol.Candidates.Select(Print))}";
 
     public string VisitUnresolved(UnresolvedSymbol symbol) => Refusal(symbol.Diagnostic);
-
-    /// <summary>`open field Point.x … | field Circle.x …`, or `open field, of nothing declared` when nothing declared bears its name.</summary>
-    private static string Open(string kind, IEnumerable<Symbol> candidates) =>
-        candidates.Any() ? $"open {string.Join(Or, candidates.Select(Print))}" : $"open {kind}, of nothing declared";
 
     /// <summary><paramref name="node"/> and every node under it.</summary>
     private static IEnumerable<HirNode> Nodes(HirNode node) => node.Children.SelectMany(Nodes).Prepend(node);

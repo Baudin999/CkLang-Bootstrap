@@ -7,7 +7,8 @@ namespace CkLang.Compiler.Hir.Symbols;
 /// </summary>
 public sealed class OpenFieldSymbol(IReadOnlyList<FieldSymbol> candidates) : Symbol
 {
-    public IReadOnlyList<FieldSymbol> Candidates { get; } = candidates;
+    public IReadOnlyList<FieldSymbol> Candidates { get; } = candidates.Count > 0 ? candidates
+        : throw new InvalidOperationException("an open field lists what it may be, one at least; a name nothing declared bears is refused");
 
     public override T Accept<T>(ISymbolVisitor<T> visitor) => visitor.VisitOpenField(this);
 }

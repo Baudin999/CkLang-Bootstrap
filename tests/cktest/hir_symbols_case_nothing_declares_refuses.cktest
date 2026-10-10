@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_symbols_case_nothing_declares_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Square }
+
+fn area(s: Shape) -> Int = match s { | Circle { r } => r | Nothing => 0 }
+
+fn main() -> Int = area(Shape::Square)
+
+# trap
+E0301: 5, 60
+
+# expected:
+// A case named bare is open among every variant, type and trait of its name. Where nothing declared bears it, the
+// resolver refuses it with the code the checker gives once it knows the subject.
+check the data type `Shape` has no variant `Nothing`
+hir --symbols Main.ck:5:60 Nothing -> refusal error[E0301] at Main.ck:5:60: no variant, type or trait is named `Nothing`

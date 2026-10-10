@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "hir_symbols_literal_field_no_variant_declares_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Square }
+
+fn main() -> Int {
+    let s: Shape = Circle { q: 1 };
+    0
+}
+
+# expected:
+// A field a literal of a bare variant writes is open among the fields of every variant of that name. Where none of
+// them declares it, the resolver refuses it.
+check Shape::Circle has no field `q`
+hir --symbols Main.ck:6:29 q -> refusal error at Main.ck:6:29: no variant named `Circle` has a field `q`

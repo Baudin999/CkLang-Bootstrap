@@ -302,7 +302,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         else if (call.Callee is HirField method)
         {
             var target = method.Target.Accept(this);
-            _state.Write(method.Symbol, target is WitnessSymbol witness ? Method(witness, method) : new OpenMethodSymbol(Declarations.Methods(method.Name.Text)));
+            _state.Write(method.Symbol, target is WitnessSymbol witness ? Method(witness, method) : Methods(method));
         }
         else
         {
@@ -320,8 +320,18 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     public Symbol? VisitField(HirField field)
     {
         field.Target.Accept(this);
-        _state.Write(field.Symbol, new OpenFieldSymbol(Declarations.Fields(field.Name.Text)));
+        var fields = Declarations.Fields(field.Name.Text);
+        _state.Write(field.Symbol, fields.Count > 0 ? new OpenFieldSymbol(fields) : _state.Refusals.Refuse(field.Span, field.Name,
+            $"no record or variant declares a field `{field.Name.Text}`", "Read a field the record declares."));
         return null;
+    }
+
+    /// <summary>Every method of the name <paramref name="method"/> calls on a value, open; refused when no trait declares one.</summary>
+    private Symbol Methods(HirField method)
+    {
+        var methods = Declarations.Methods(method.Name.Text);
+        return methods.Count > 0 ? new OpenMethodSymbol(methods) : _state.Refusals.Refuse(method.Span, method.Name,
+            $"no trait declares a method `{method.Name.Text}`", "Call a method an impl gives the value's type, or read a field without `()`.");
     }
 
     public Symbol? VisitIndex(HirIndex index)
@@ -392,7 +402,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     /// <summary>The case a pattern names by one name, a variant or, with type arguments, a type, which the subject's type settles.</summary>
     private Symbol Bare(HirPathSegment bare)
     {
-        var symbol = _state.Write(bare.Symbol, new OpenCaseSymbol([
+        var symbol = _state.Write(bare.Symbol, Cases(bare.Span, bare.Name, [
             .. bare.Arguments is null ? Declarations.Variants(bare.Name.Text) : [],
             .. _types.Of(bare.Name.Text, generic: bare.Arguments is not null, _scope) is { } type ? [type] : Array.Empty<Symbol>()]));
         _types.Arguments(bare.Arguments, _scope);
@@ -430,7 +440,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     /// <summary>A case named bare, a variant, a member or traits, which the subject's type settles, and each case joined after it.</summary>
     public bool VisitCase(HirCasePattern pattern)
     {
-        _state.Write(pattern.Symbol, Case(pattern.Name));
+        _state.Write(pattern.Symbol, Case(pattern.Span, pattern.Name));
         return Joined(pattern);
     }
 
@@ -438,24 +448,29 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     {
         foreach (var joined in pattern.Joined)
         {
-            _state.Write(joined.Symbol, Case(joined.Name));
+            _state.Write(joined.Symbol, Case(joined.Span, joined.Name));
         }
 
         return true;
     }
 
     /// <summary>Every variant, type and trait a bare case's name may be.</summary>
-    private OpenCaseSymbol Case(Token name) => new([
+    private Symbol Case(HirSpan at, Token name) => Cases(at, name, [
         .. Declarations.Variants(name.Text),
         .. _types.Of(name.Text, generic: false, _scope) is { } type ? [type] : Array.Empty<Symbol>(),
         .. Declarations.Trait(name.Text) is { } trait ? [trait] : Array.Empty<Symbol>()]);
+
+    /// <summary>The case <paramref name="name"/> names, open among <paramref name="candidates"/>; refused when nothing declared bears its name.</summary>
+    private Symbol Cases(HirSpan at, Token name, IReadOnlyList<Symbol> candidates) => candidates.Count > 0 ? new OpenCaseSymbol(candidates)
+        : _state.Refusals.Refuse(at, name, $"no variant, type or trait is named `{name.Text}`", "Name a variant of the subject's data type, or a type or a trait its guard names.",
+            ErrorCodes.UnknownType);
 
     /// <summary>The method of the operator's trait that <paramref name="method"/> names.</summary>
     private Symbol Method(WitnessSymbol witness, HirField method)
     {
         if (witness.Attribute.Type is not HirNamedType written || Declarations.Trait(written.Name.Text) is not { } trait)
         {
-            return new OpenMethodSymbol(Declarations.Methods(method.Name.Text));
+            return Methods(method);
         }
 
         return trait.Methods.FirstOrDefault(declared => declared.Method.Name.Text == method.Name.Text) is { } found
@@ -511,10 +526,17 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
 
         public override Symbol VisitVariant(VariantSymbol symbol) => Of(symbol.Fields, symbol.Variant);
 
-        /// <summary>A field of each variant the literal may build, or of the record of its name the scope sees.</summary>
-        public override Symbol VisitOpenVariant(OpenVariantSymbol symbol) => new OpenFieldSymbol([.. symbol.Candidates
-            .SelectMany(variant => variant.Fields).Concat(symbol.Scoped is RecordSymbol record ? record.Fields : [])
-            .Where(candidate => candidate.Name == field.Name.Text)]);
+        /// <summary>
+        /// A field of each variant the literal may build, or of the record of its name the scope sees; refused when none
+        /// of them declares it.
+        /// </summary>
+        public override Symbol VisitOpenVariant(OpenVariantSymbol symbol)
+        {
+            List<FieldSymbol> fields = [.. symbol.Candidates.SelectMany(variant => variant.Fields).Concat(symbol.Scoped is RecordSymbol record ? record.Fields : [])
+                .Where(candidate => candidate.Name == field.Name.Text)];
+            return fields.Count > 0 ? new OpenFieldSymbol(fields) : state.Refusals.Refuse(field.Span, field.Name,
+                $"no variant named `{symbol.Candidates[0].Variant.Name.Text}` has a field `{field.Name.Text}`", "Name only the fields the record declares.");
+        }
 
         public override Symbol VisitUnresolved(UnresolvedSymbol symbol) => symbol;
 
