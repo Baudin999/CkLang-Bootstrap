@@ -23,18 +23,23 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private const string ColumnStart = ", ";
     private const string ReportSeparator = ", ";
     private const string VerbEnd = " ";
+    private const string HirSpansVerb = Verbs.HirVerb + " --spans";
     private const int TrapLines = 6;
     private const int VerbLines = 6;
     private const int RunLines = 7;
 
-    /// <summary>The verbs an expected line may name, each printing what it prints for `ckc`.</summary>
-    private static readonly IReadOnlyDictionary<string, Func<TestRun, TextWriter, int>> Printers =
-        new Dictionary<string, Func<TestRun, TextWriter, int>>(StringComparer.Ordinal)
+    /// <summary>
+    /// The verbs an expected line may name, each printing what it prints for `ckc`, and whether a line holds when it is
+    /// a whole line of that output, as a `hir` line pins a whole item, or when the output contains it anywhere.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, (Func<TestRun, TextWriter, int> Print, bool Whole)> Printers =
+        new Dictionary<string, (Func<TestRun, TextWriter, int>, bool)>(StringComparer.Ordinal)
         {
-            [Verbs.CheckVerb] = (run, output) => Verbs.Check(run.Load, output),
-            [Verbs.MemoryVerb] = (run, output) => Verbs.Memory(run.Load, [], output),
-            [Verbs.FlowVerb] = (run, output) => Verbs.Flow(run.Load, output),
-            [Verbs.HirVerb] = (run, output) => Verbs.Hir(run.Parsed, output),
+            [Verbs.CheckVerb] = ((run, output) => Verbs.Check(run.Load, output), false),
+            [Verbs.MemoryVerb] = ((run, output) => Verbs.Memory(run.Load, [], output), false),
+            [Verbs.FlowVerb] = ((run, output) => Verbs.Flow(run.Load, output), false),
+            [Verbs.HirVerb] = ((run, output) => Verbs.Hir(run.Parsed, spans: false, output), true),
+            [HirSpansVerb] = ((run, output) => Verbs.Hir(run.Parsed, spans: true, output), true),
         };
 
     private readonly Lazy<Stdlib> _stdlib = new(() => test.Over(stdlib));
@@ -94,16 +99,18 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             return Answers(line) ? null : With($"`run` does not answer `{line}`:", Ran().Output, RunLines);
         }
 
-        var verb = Before(line, VerbEnd);
-        if (!line.Contains(VerbEnd, StringComparison.Ordinal) || !Printers.ContainsKey(verb))
+        var verb = Printers.Keys.Where(key => line.StartsWith(key + VerbEnd, StringComparison.Ordinal)).MaxBy(key => key.Length);
+        if (verb is null)
         {
             return $"`{line}` is not an expectation the gate knows";
         }
 
-        var want = After(line, VerbEnd);
+        var want = line[(verb.Length + VerbEnd.Length)..];
         want = want == Clean ? IsClean : want;
         var output = Output(verb);
-        return output.Contains(want, StringComparison.Ordinal) ? null : With($"`{verb}` output does not contain `{want}`:", output, VerbLines);
+        return Printers[verb].Whole
+            ? output.ReplaceLineEndings("\n").Split('\n').Contains(want, StringComparer.Ordinal) ? null : With($"`{verb}` output has no line `{want}`:", output, VerbLines)
+            : output.Contains(want, StringComparison.Ordinal) ? null : With($"`{verb}` output does not contain `{want}`:", output, VerbLines);
     }
 
     /// <summary>`runs: n` holds when the run reports `exit n`; `typecheck: code` when the build fails naming the code.</summary>
@@ -140,7 +147,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         return _run.Value;
     }
 
-    /// <summary>What `check`, `memory`, `flow` or `hir` prints for the test, run once.</summary>
+    /// <summary>What `check`, `memory`, `flow`, `hir` or `hir --spans` prints for the test, run once.</summary>
     private string Output(string verb)
     {
         if (_outputs.TryGetValue(verb, out var cached))
@@ -149,7 +156,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         }
 
         var output = new StringWriter();
-        Capture(output, () => Printers[verb](this, output));
+        Capture(output, () => Printers[verb].Print(this, output));
         return _outputs[verb] = output.ToString();
     }
 

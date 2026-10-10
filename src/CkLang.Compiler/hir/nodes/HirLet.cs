@@ -3,16 +3,16 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`let mut? name: Type = value;`</summary>
-public sealed class HirLet : HirStatement
+public sealed class HirLet(HirSpan span, Token? mut, Token name, HirType type, HirExpression value) : HirStatement(span)
 {
     /// <summary>The `mut`, or null.</summary>
-    public Token? Mut { get; init; }
+    public Token? Mut { get; } = mut;
 
-    public required Token Name { get; init; }
+    public Token Name { get; } = name;
 
-    public required HirType Type { get; init; }
+    public HirType Type { get; } = type;
 
-    public required HirExpression Value { get; init; }
+    public HirExpression Value { get; } = value;
 
     public override T Accept<T>(IHirStatementVisitor<T> visitor) => visitor.VisitLet(this);
 }

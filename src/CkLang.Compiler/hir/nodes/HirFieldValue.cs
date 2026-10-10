@@ -3,9 +3,9 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`name: value` in a record literal.</summary>
-public sealed class HirFieldValue : HirNode
+public sealed class HirFieldValue(HirSpan span, Token name, HirExpression value) : HirNode(span)
 {
-    public required Token Name { get; init; }
+    public Token Name { get; } = name;
 
-    public required HirExpression Value { get; init; }
+    public HirExpression Value { get; } = value;
 }

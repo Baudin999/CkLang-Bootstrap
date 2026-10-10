@@ -3,15 +3,13 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`const name: Type = value;`</summary>
-public sealed class HirConst : HirItem
+public sealed class HirConst(HirSpan span, Token name, HirType type, HirExpression value) : HirItem(span)
 {
-    public required Token Keyword { get; init; }
+    public Token Name { get; } = name;
 
-    public required Token Name { get; init; }
+    public HirType Type { get; } = type;
 
-    public required HirType Type { get; init; }
-
-    public required HirExpression Value { get; init; }
+    public HirExpression Value { get; } = value;
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitConst(this);
 }

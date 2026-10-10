@@ -3,10 +3,10 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`mod Name`, or `mod Fixed provides Quad`.</summary>
-public sealed class HirModule : HirNode
+public sealed class HirModule(HirSpan span, Token name, Token? effect) : HirNode(span)
 {
-    public required Token Name { get; init; }
+    public Token Name { get; } = name;
 
     /// <summary>The effect the module provides, or null.</summary>
-    public Token? Effect { get; init; }
+    public Token? Effect { get; } = effect;
 }

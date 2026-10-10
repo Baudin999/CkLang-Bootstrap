@@ -1,56 +1,47 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Lexer;
 using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Hir;
 
 /// <summary>
-/// The HIR of what a declaration writes around its values: types, parameters, guards and the traits a type composes.
-/// None of it holds an expression, so none of it has sugar to remove; each part keeps the tokens a message names.
+/// The HIR of what a declaration writes around its values: types, parameters, guards, the head of a declared type and
+/// the traits a type composes. None of it holds an expression, so none of it has sugar to remove; each part keeps the
+/// tokens a message names.
 /// </summary>
 public static class HirTypes
 {
-    public static HirType Type(TypeRef type) => new()
-    {
-        Span = Spans.Of(type),
-        Name = type.Name,
-        Arguments = Arguments(type.Arguments),
-        Function = type.Function is { } function
-            ? new HirFnType { Span = Spans.Of(function), Parameters = [.. function.Parameters.Select(Argument)], Result = Type(function.Result) }
-            : null,
-    };
+    /// <summary>A named type, or `Fn(…) -&gt; R`, whose parameters the parser reads as types alone.</summary>
+    public static HirType Type(TypeRef type) => type.Function is { } function
+        ? new HirFnType(Spans.Of(type), [.. function.Parameters.Select(parameter => Type(parameter.Type!))], Type(function.Result))
+        : new HirNamedType(Spans.Of(type), type.Name, Arguments(type.Arguments));
 
-    public static HirPathSegment Segment(PathSegment segment) =>
-        new() { Span = Spans.Of(segment), Name = segment.Name, Arguments = Arguments(segment.Arguments) };
+    public static HirPathSegment Segment(PathSegment segment) => new(Spans.Of(segment), segment.Name, Arguments(segment.Arguments));
 
     public static HirParameter Parameter(Parameter parameter) =>
-        new() { Span = Spans.Of(parameter), Name = parameter.Name, Type = parameter.Type is { } type ? Type(type) : null };
+        new(Spans.Of(parameter), parameter.Name, parameter.Type is { } type ? Type(type) : null);
 
-    public static HirParameterList List(ParameterList list) =>
-        new() { Span = Spans.Of(list), Open = list.Open, Parameters = [.. list.Parameters.Select(Parameter)] };
+    public static HirParameterList List(ParameterList list) => new(Spans.Of(list), list.Open, [.. list.Parameters.Select(Parameter)]);
 
     public static HirParameterList? Optional(ParameterList? list) => list is null ? null : List(list);
 
-    public static HirWhere? Where(WhereClause? where) => where is null ? null : new()
-    {
-        Span = Spans.Of(where),
-        Keyword = where.Keyword,
-        Guards = [.. where.Guards.Select(guard => new HirGuard
-        {
-            Span = Spans.Of(guard),
-            Name = guard.Name,
-            Types = [.. guard.Types.Select(type => (type.Joiner, Type(type.Type)))],
-        })],
-    };
+    /// <summary>The type <paramref name="declaration"/> declares, its <paramref name="name"/> and its generics, which span from the name.</summary>
+    public static HirTypeHead Head(Node declaration, Token name, ParameterList? generics) =>
+        new(Spans.Written(declaration.File, TextSpan.Cover(name.Span, generics?.Span ?? name.Span)), name, Optional(generics));
 
-    public static HirComposes? Composes(ComposesClause? composes) => composes is null ? null : new()
-    {
-        Span = Spans.Of(composes),
-        Keyword = composes.Keyword,
-        Traits = [.. composes.Traits.Select(Argument)],
-    };
+    public static HirWhere? Where(WhereClause? where) => where is null ? null : new(Spans.Of(where), where.Keyword, [.. where.Guards.Select(Guard)]);
+
+    /// <summary>The traits a trait or a newtype composes, each a type.</summary>
+    public static HirComposes Composes(ComposesClause composes) => new(Spans.Of(composes), [.. composes.Traits.Select(trait => Type(trait.Type!))]);
+
+    /// <summary>A guard: its first type, then each later one with the `or` or `and` the parser reads before it.</summary>
+    private static HirGuard Guard(Guard guard) => new(Spans.Of(guard), guard.Name, Type(guard.Types[0].Type),
+        [.. guard.Types.Skip(1).Select(joined => new HirJoinedType(
+            Spans.Written(guard.File, TextSpan.Cover(joined.Joiner!.Span, joined.Type.Span)), joined.Joiner, Type(joined.Type)))]);
 
     private static HirTypeArgument Argument(TypeArgument argument) =>
-        new() { Span = Spans.Of(argument), Type = argument.Type is { } type ? Type(type) : null, Size = argument.Size };
+        argument.Type is { } type ? Type(type) : new HirSize(Spans.Of(argument), argument.Size!);
 
     private static List<HirTypeArgument>? Arguments(TypeArguments? arguments) =>
         arguments is null ? null : [.. arguments.Arguments.Select(Argument)];

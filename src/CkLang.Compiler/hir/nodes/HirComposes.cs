@@ -1,11 +1,7 @@
-using CkLang.Compiler.Lexer;
-
 namespace CkLang.Compiler.Hir.Nodes;
 
-/// <summary>`composes Sized&lt;String, size&gt;, Equals`.</summary>
-public sealed class HirComposes : HirNode
+/// <summary>`composes Sized&lt;String, size&gt;, Equals`: the traits a trait or a newtype composes.</summary>
+public sealed class HirComposes(HirSpan span, IReadOnlyList<HirType> traits) : HirNode(span)
 {
-    public required Token Keyword { get; init; }
-
-    public required IReadOnlyList<HirTypeArgument> Traits { get; init; }
+    public IReadOnlyList<HirType> Traits { get; } = traits;
 }

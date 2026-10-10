@@ -1,11 +1,11 @@
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`value::&lt;T&gt;`, a coercion.</summary>
-public sealed class HirCoercion : HirExpression
+public sealed class HirCoercion(HirSpan span, HirExpression value, HirType target) : HirExpression(span)
 {
-    public required HirExpression Value { get; init; }
+    public HirExpression Value { get; } = value;
 
-    public required HirType Target { get; init; }
+    public HirType Target { get; } = target;
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitCoercion(this);
 }

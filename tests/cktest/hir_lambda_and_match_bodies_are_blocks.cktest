@@ -21,4 +21,4 @@ fn main() -> Int = if keep(n => n > 2, size(Square { side: 2 })) { 1 } else { 0 
 check clean
 hir fn keep(f: Fn(Int) -> Bool, n: Int) -> Bool { f(n) }
 hir fn size(s: Shape) -> Int { match s { | Circle { r } => { r } | Square { side } => { (side * 2) } } }
-hir keep((n) => { (n > 2) }, size(Square { side: 2 }))
+hir fn main() -> Int { if keep((n) => { (n > 2) }, size(Square { side: 2 })) { 1 } else { 0 } }

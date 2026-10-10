@@ -2,12 +2,10 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir.Nodes;
 
-/// <summary>`name: value` of a machine leaf or an operator; after `trait` the value is a type.</summary>
-public sealed class HirAttribute : HirNode
+/// <summary>`name: …` of a machine leaf or an operator: a value, or after `trait` a type.</summary>
+public abstract class HirAttribute(HirSpan span, Token name) : HirNode(span)
 {
-    public required Token Name { get; init; }
+    public Token Name { get; } = name;
 
-    public HirExpression? Value { get; init; }
-
-    public HirType? Type { get; init; }
+    public abstract T Accept<T>(IHirAttributeVisitor<T> visitor);
 }

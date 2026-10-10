@@ -24,7 +24,8 @@ the next header. Text before the first header is ignored.
 | `check <text>` | `ckc check` output contains `<text>` |
 | `memory <text>` | `ckc memory` output contains `<text>` |
 | `flow <text>` | `ckc flow` output contains `<text>`: how each call lowers, substituted, inlined or wrapped, and why |
-| `hir <text>` | `ckc hir` output contains `<text>`: the HIR of the project's files, one line per module header and per item |
+| `hir <line>` | a line of `ckc hir` output is exactly `<line>`: the HIR of the project's files, one line per module header and per item, so a line pins a whole item |
+| `hir --spans <line>` | a line of `ckc hir --spans` output is exactly `<line>`: the same HIR with every node marked by its span, `+synthetic`, `+grouped` and `+braceless` |
 | `runs: <n>` | `ckc run` reports `exit <n>`; a raise is `runs: 101` |
 | `typecheck: <code>` | `ckc run` reports a failed build that names `<code>` |
 

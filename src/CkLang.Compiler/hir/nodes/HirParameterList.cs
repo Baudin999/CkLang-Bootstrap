@@ -3,9 +3,10 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`(a: A)`, `&lt;T, size: Size&gt;` or `{ name: T }`: parameters, with the token that opens them.</summary>
-public sealed class HirParameterList : HirNode
+public sealed class HirParameterList(HirSpan span, Token open, IReadOnlyList<HirParameter> parameters) : HirNode(span)
 {
-    public required Token Open { get; init; }
+    /// <summary>The token that opens the list, which a refusal points at and which tells `(v)` from `{ a, b }` in a pattern.</summary>
+    public Token Open { get; } = open;
 
-    public required IReadOnlyList<HirParameter> Parameters { get; init; }
+    public IReadOnlyList<HirParameter> Parameters { get; } = parameters;
 }

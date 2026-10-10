@@ -1,17 +1,11 @@
-using CkLang.Compiler.Lexer;
-
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`data Shape { | Circle { r: Int } | Square }`, a union over records.</summary>
-public sealed class HirData : HirItem
+public sealed class HirData(HirSpan span, HirTypeHead head, IReadOnlyList<HirRecordDecl> variants) : HirItem(span)
 {
-    public required Token Keyword { get; init; }
+    public HirTypeHead Head { get; } = head;
 
-    public required Token Name { get; init; }
-
-    public HirParameterList? Generics { get; init; }
-
-    public required IReadOnlyList<HirRecordDecl> Variants { get; init; }
+    public IReadOnlyList<HirRecordDecl> Variants { get; } = variants;
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitData(this);
 }

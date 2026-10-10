@@ -17,4 +17,4 @@ fn main() -> Int {
 
 # expected:
 check clean
-hir append xs [2, 3]; xs[0] with mut 5;
+hir fn main() -> Int { let mut xs: List<Int, 4> = [1]; append xs [2, 3]; xs[0] with mut 5; xs[2] }

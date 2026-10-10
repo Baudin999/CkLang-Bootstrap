@@ -2,15 +2,19 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir.Nodes;
 
-/// <summary>An application of an operator Operators.ck declares with a trait: its glyph, its fixity and its operands in source order.</summary>
-public sealed class HirApply : HirExpression
+/// <summary>An application of an operator Operators.ck declares with a trait: its glyph and its operands in source order, one before a prefix operator's operand, two around an infix one.</summary>
+public sealed class HirApply(HirSpan span, Token @operator, HirExpression first, HirExpression? second) : HirExpression(span)
 {
-    public required Token Operator { get; init; }
+    public Token Operator { get; } = @operator;
+
+    /// <summary>The first operand, the only one of a prefix operator.</summary>
+    public HirExpression First { get; } = first;
+
+    /// <summary>The right operand of an infix operator, or null for a prefix one.</summary>
+    public HirExpression? Second { get; } = second;
 
     /// <summary>Whether the operator stands between two operands, rather than before one.</summary>
-    public required bool Infix { get; init; }
-
-    public required IReadOnlyList<HirExpression> Operands { get; init; }
+    public bool Infix => Second is not null;
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitApply(this);
 }

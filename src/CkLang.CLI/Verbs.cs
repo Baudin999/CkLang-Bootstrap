@@ -35,7 +35,7 @@ public static class Verbs
             [MemoryVerb] = options => Failures.Guard(options,
                 () => Memory(Disk(options.Paths[0], options.Stdlib), options.Paths.Skip(1).ToList(), Console.Out)),
             [FlowVerb] = options => Failures.Guard(options, () => Flow(Disk(options.Paths[0], options.Stdlib), Console.Out)),
-            [HirVerb] = options => Failures.Guard(options, () => Hir(() => Project.Load(options.Paths[0], Stdlib.Load(options.Stdlib)), Console.Out)),
+            [HirVerb] = options => Failures.Guard(options, () => Hir(() => Project.Load(options.Paths[0], Stdlib.Load(options.Stdlib)), options.Spans, Console.Out)),
             [RoundTripVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => RoundTrips(path, options.Stdlib))).Max(),
             [TestVerb] = Tests.Run,
         };
@@ -91,10 +91,13 @@ public static class Verbs
         return 0;
     }
 
-    /// <summary>Prints the HIR of the project's files, one line per module header and per item; it needs a parse alone.</summary>
-    public static int Hir(Func<Project> load, TextWriter output)
+    /// <summary>
+    /// Prints the HIR of the project's files, one line per module header and per item, each node marked with its span
+    /// when <paramref name="spans"/>; it needs a parse alone.
+    /// </summary>
+    public static int Hir(Func<Project> load, bool spans, TextWriter output)
     {
-        foreach (var line in HirPrinter.Lines(load().Hir))
+        foreach (var line in HirPrinter.Lines(load().Hir, spans))
         {
             output.WriteLine(line);
         }

@@ -3,10 +3,10 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>One name of a path and the type arguments it carries.</summary>
-public sealed class HirPathSegment : HirNode
+public sealed class HirPathSegment(HirSpan span, Token name, IReadOnlyList<HirTypeArgument>? arguments) : HirNode(span)
 {
-    public required Token Name { get; init; }
+    public Token Name { get; } = name;
 
     /// <summary>Its type arguments, or null when it writes none.</summary>
-    public IReadOnlyList<HirTypeArgument>? Arguments { get; init; }
+    public IReadOnlyList<HirTypeArgument>? Arguments { get; } = arguments;
 }

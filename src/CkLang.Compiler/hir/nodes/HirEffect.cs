@@ -3,13 +3,11 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`effect Quad { fn four() -&gt; List&lt;byte, 4&gt; }`.</summary>
-public sealed class HirEffect : HirItem
+public sealed class HirEffect(HirSpan span, Token name, IReadOnlyList<HirFn> operations) : HirItem(span)
 {
-    public required Token Keyword { get; init; }
+    public Token Name { get; } = name;
 
-    public required Token Name { get; init; }
-
-    public required IReadOnlyList<HirFn> Operations { get; init; }
+    public IReadOnlyList<HirFn> Operations { get; } = operations;
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitEffect(this);
 }

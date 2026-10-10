@@ -3,13 +3,11 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`type Int = i64`.</summary>
-public sealed class HirAlias : HirItem
+public sealed class HirAlias(HirSpan span, Token name, HirType target) : HirItem(span)
 {
-    public required Token Keyword { get; init; }
+    public Token Name { get; } = name;
 
-    public required Token Name { get; init; }
-
-    public required HirType Target { get; init; }
+    public HirType Target { get; } = target;
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitAlias(this);
 }

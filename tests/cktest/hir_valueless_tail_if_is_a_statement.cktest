@@ -20,4 +20,4 @@ fn main() -> Int {
 
 # expected:
 check clean
-hir loop for n in xs { if (n > 2) { big with mut (big + 1); } else { if (n > 1) { big with mut (big + 2); }; }; }; if (big > 3) { 1 } else { 0 } }
+hir fn main() -> Int { let xs: List<Int, 4> = [1, 2, 3]; let mut big: Int = 0; loop for n in xs { if (n > 2) { big with mut (big + 1); } else { if (n > 1) { big with mut (big + 2); }; }; }; if (big > 3) { 1 } else { 0 } }

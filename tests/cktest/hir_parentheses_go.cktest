@@ -17,4 +17,4 @@ fn main() -> Int {
 
 # expected:
 check clean
-hir let p: Point = Point { x: 1, y: ((2 + 3) * 4) };
+hir fn main() -> Int { let p: Point = Point { x: 1, y: ((2 + 3) * 4) }; p.x }

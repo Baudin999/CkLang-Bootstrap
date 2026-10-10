@@ -1,11 +1,11 @@
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`callee(a, b)`: a call through a name, a path, or a field, as `t.area()`.</summary>
-public sealed class HirCall : HirExpression
+public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<HirExpression> arguments) : HirExpression(span)
 {
-    public required HirExpression Callee { get; init; }
+    public HirExpression Callee { get; } = callee;
 
-    public required IReadOnlyList<HirExpression> Arguments { get; init; }
+    public IReadOnlyList<HirExpression> Arguments { get; } = arguments;
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitCall(this);
 }

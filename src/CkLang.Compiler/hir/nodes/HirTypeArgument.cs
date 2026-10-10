@@ -1,11 +1,7 @@
-using CkLang.Compiler.Lexer;
-
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>One argument inside `&lt;…&gt;`: a type, or an integer size.</summary>
-public sealed class HirTypeArgument : HirNode
+public abstract class HirTypeArgument(HirSpan span) : HirNode(span)
 {
-    public HirType? Type { get; init; }
-
-    public Token? Size { get; init; }
+    public abstract T Accept<T>(IHirTypeArgumentVisitor<T> visitor);
 }

@@ -2,10 +2,13 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir.Nodes;
 
-/// <summary>`T is Area and Sides`: the types or traits that guard one type parameter, each but the first after its joiner.</summary>
-public sealed class HirGuard : HirNode
+/// <summary>`T is Area and Sides`: the types or traits that guard one type parameter, each after the first with its joiner.</summary>
+public sealed class HirGuard(HirSpan span, Token name, HirType first, IReadOnlyList<HirJoinedType> joined) : HirNode(span)
 {
-    public required Token Name { get; init; }
+    public Token Name { get; } = name;
 
-    public required IReadOnlyList<(Token? Joiner, HirType Type)> Types { get; init; }
+    public HirType First { get; } = first;
+
+    /// <summary>Each type after the first, with the word before it.</summary>
+    public IReadOnlyList<HirJoinedType> Joined { get; } = joined;
 }

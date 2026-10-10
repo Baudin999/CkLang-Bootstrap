@@ -3,9 +3,9 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`File &lt;- FileSystem`: the module that answers an effect.</summary>
-public sealed class HirConfigBinding : HirNode
+public sealed class HirConfigBinding(HirSpan span, Token effect, Token provider) : HirNode(span)
 {
-    public required Token Effect { get; init; }
+    public Token Effect { get; } = effect;
 
-    public required Token Provider { get; init; }
+    public Token Provider { get; } = provider;
 }

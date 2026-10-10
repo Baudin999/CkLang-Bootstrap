@@ -3,9 +3,9 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>A name after the first in a pattern on traits, with the word that joins it, as `and Sides`.</summary>
-public sealed class HirJoinedName : HirNode
+public sealed class HirJoinedName(HirSpan span, Token joiner, Token name) : HirNode(span)
 {
-    public required Token Joiner { get; init; }
+    public Token Joiner { get; } = joiner;
 
-    public required Token Name { get; init; }
+    public Token Name { get; } = name;
 }

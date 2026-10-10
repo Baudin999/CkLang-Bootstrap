@@ -1,15 +1,15 @@
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`s is P` or `s is not P`, a type test that answers a Bool.</summary>
-public sealed class HirTypeTest : HirExpression
+public sealed class HirTypeTest(HirSpan span, HirExpression subject, bool negated, HirPattern pattern) : HirExpression(span)
 {
-    public required HirExpression Subject { get; init; }
+    public HirExpression Subject { get; } = subject;
 
     /// <summary>Whether `not` negates the test.</summary>
-    public required bool Negated { get; init; }
+    public bool Negated { get; } = negated;
 
     /// <summary>The case tested, read as a match arm reads its pattern.</summary>
-    public required HirPattern Pattern { get; init; }
+    public HirPattern Pattern { get; } = pattern;
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitTypeTest(this);
 }

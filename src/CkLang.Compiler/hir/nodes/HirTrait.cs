@@ -1,19 +1,13 @@
-using CkLang.Compiler.Lexer;
-
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`trait Add&lt;A, B, R&gt; { fn add(a: A, b: B) -&gt; R }`.</summary>
-public sealed class HirTrait : HirItem
+public sealed class HirTrait(HirSpan span, HirTypeHead head, HirComposes? composes, IReadOnlyList<HirFn> methods) : HirItem(span)
 {
-    public required Token Keyword { get; init; }
+    public HirTypeHead Head { get; } = head;
 
-    public required Token Name { get; init; }
+    public HirComposes? Composes { get; } = composes;
 
-    public HirParameterList? Generics { get; init; }
-
-    public HirComposes? Composes { get; init; }
-
-    public required IReadOnlyList<HirFn> Methods { get; init; }
+    public IReadOnlyList<HirFn> Methods { get; } = methods;
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitTrait(this);
 }

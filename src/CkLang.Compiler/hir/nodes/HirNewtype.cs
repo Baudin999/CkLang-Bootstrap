@@ -1,17 +1,11 @@
-using CkLang.Compiler.Lexer;
-
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`newtype List&lt;T, size: Size&gt; composes Collection&lt;T, size&gt;`.</summary>
-public sealed class HirNewtype : HirItem
+public sealed class HirNewtype(HirSpan span, HirTypeHead head, HirComposes composes) : HirItem(span)
 {
-    public required Token Keyword { get; init; }
+    public HirTypeHead Head { get; } = head;
 
-    public required Token Name { get; init; }
-
-    public HirParameterList? Generics { get; init; }
-
-    public required HirComposes Composes { get; init; }
+    public HirComposes Composes { get; } = composes;
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitNewtype(this);
 }

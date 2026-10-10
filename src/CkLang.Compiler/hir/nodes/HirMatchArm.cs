@@ -1,11 +1,11 @@
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`| pattern where T is P =&gt; body`, one arm of a match.</summary>
-public sealed class HirMatchArm : HirNode
+public sealed class HirMatchArm(HirSpan span, HirPattern pattern, HirWhere? @where, HirBlock body) : HirNode(span)
 {
-    public required HirPattern Pattern { get; init; }
+    public HirPattern Pattern { get; } = pattern;
 
-    public HirWhere? Where { get; init; }
+    public HirWhere? Where { get; } = @where;
 
-    public required HirBlock Body { get; init; }
+    public HirBlock Body { get; } = body;
 }

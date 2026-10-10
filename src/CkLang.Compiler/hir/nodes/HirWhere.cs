@@ -3,9 +3,10 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`where T is i8 or i16, U is Foo`.</summary>
-public sealed class HirWhere : HirNode
+public sealed class HirWhere(HirSpan span, Token keyword, IReadOnlyList<HirGuard> guards) : HirNode(span)
 {
-    public required Token Keyword { get; init; }
+    /// <summary>The `where`, which a refusal points at.</summary>
+    public Token Keyword { get; } = keyword;
 
-    public required IReadOnlyList<HirGuard> Guards { get; init; }
+    public IReadOnlyList<HirGuard> Guards { get; } = guards;
 }

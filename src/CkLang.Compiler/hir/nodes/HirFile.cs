@@ -1,9 +1,9 @@
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>One file: its module header and its items in source order.</summary>
-public sealed class HirFile : HirNode
+public sealed class HirFile(HirSpan span, HirModule module, IReadOnlyList<HirItem> items) : HirNode(span)
 {
-    public required HirModule Module { get; init; }
+    public HirModule Module { get; } = module;
 
-    public required IReadOnlyList<HirItem> Items { get; init; }
+    public IReadOnlyList<HirItem> Items { get; } = items;
 }

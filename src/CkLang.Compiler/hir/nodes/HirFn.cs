@@ -2,25 +2,15 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir.Nodes;
 
-/// <summary>A function: its header, and its body, or none for a Floor leaf or a method a trait declares.</summary>
-public sealed class HirFn : HirItem
+/// <summary>A function: its name, its signature, and its body, or none for a Floor leaf or a method a trait declares.</summary>
+public sealed class HirFn(HirSpan span, Token name, HirSignature signature, HirBlock? body) : HirItem(span)
 {
-    public required Token Keyword { get; init; }
+    public Token Name { get; } = name;
 
-    public required Token Name { get; init; }
-
-    public HirParameterList? Generics { get; init; }
-
-    public required HirParameterList Parameters { get; init; }
-
-    public HirWhere? Where { get; init; }
-
-    public HirEffectRow? Row { get; init; }
-
-    public required HirType Returns { get; init; }
+    public HirSignature Signature { get; } = signature;
 
     /// <summary>Its body; `= value` is a block of its tail alone.</summary>
-    public HirBlock? Body { get; init; }
+    public HirBlock? Body { get; } = body;
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitFn(this);
 }

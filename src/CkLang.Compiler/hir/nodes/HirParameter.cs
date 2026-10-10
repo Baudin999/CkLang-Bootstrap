@@ -3,9 +3,9 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>One parameter, field or binding: its name, and its type when written.</summary>
-public sealed class HirParameter : HirNode
+public sealed class HirParameter(HirSpan span, Token name, HirType? type) : HirNode(span)
 {
-    public required Token Name { get; init; }
+    public Token Name { get; } = name;
 
-    public HirType? Type { get; init; }
+    public HirType? Type { get; } = type;
 }

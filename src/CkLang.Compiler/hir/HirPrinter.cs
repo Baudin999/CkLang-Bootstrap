@@ -7,53 +7,68 @@ namespace CkLang.Compiler.Hir;
 /// The lines `ckc hir` prints: one per module header and one per item, each in a source-like spelling of the core
 /// language. Every statement ends with `;`, so an `if` statement reads apart from a tail `if`. An operator, applied
 /// through its trait or written out as an `if`, is wrapped in parentheses, which shows how the operands group now that
-/// the written ones are gone. A loop is `loop for …` or `loop while&lt;N&gt; …`, a comprehension `collect loop …` with its `yield`, and an
-/// append `append xs [a, b]`.
+/// the written ones are gone. A loop is `loop for …` or `loop while&lt;N&gt; …`, a comprehension `collect loop …` with its
+/// `yield`, and an append `append xs [a, b]`.
+/// <para>
+/// With spans, each file adds a first line, `file &lt;path&gt;`, and every node is printed after its mark,
+/// `@line:column-line:column`, the end exclusive, followed by `+synthetic`, `+grouped` for an expression written in
+/// parentheses, and `+braceless` for a block written without braces. The fields the plain print leaves out show too:
+/// the glyph of an operator's `if`, as `(&amp;&amp; if a { b } else { false })`, and the list an append extends, as
+/// `append xs [a] extends xs`.
+/// </para>
 /// </summary>
-public sealed class HirPrinter : IHirExpressionVisitor<string>, IHirStatementVisitor<string>, IHirItemVisitor<string>,
-    IHirLoopHeadVisitor<string>
+public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHirStatementVisitor<string>, IHirItemVisitor<string>,
+    IHirLoopHeadVisitor<string>, IHirPatternVisitor<string>, IHirAttributeVisitor<string>, IHirTypeVisitor<string>,
+    IHirTypeArgumentVisitor<string>
 {
     private const string Separator = ", ";
     private const string Space = " ";
     private const string EmptyBlock = "{ }";
+    private const string Synthetic = "+synthetic";
+    private const string Grouped = "+grouped";
+    private const string Braceless = "+braceless";
 
-    private static readonly HirPrinter Printer = new();
+    private static readonly HirPrinter Plain = new(spans: false);
+    private static readonly HirPrinter WithSpans = new(spans: true);
 
-    public static IEnumerable<string> Lines(HirProgram program)
+    /// <summary>The lines of the project's files and its config, each node marked with its span when <paramref name="withSpans"/>.</summary>
+    public static IEnumerable<string> Lines(HirProgram program, bool withSpans)
     {
+        var printer = withSpans ? WithSpans : Plain;
         foreach (var file in program.Files)
         {
+            if (withSpans)
+            {
+                yield return printer.Mark(file, $"file {file.Span.File.Path}");
+            }
+
             var module = file.Module;
-            yield return $"mod {module.Name.Text}" + (module.Effect is { } effect ? $" provides {effect.Text}" : string.Empty);
+            yield return printer.Mark(module, $"mod {module.Name.Text}" + (module.Effect is { } effect ? $" provides {effect.Text}" : string.Empty));
             foreach (var item in file.Items)
             {
-                yield return item.Accept(Printer);
+                yield return printer.Mark(item, item.Accept(printer));
             }
         }
 
         if (program.Config is { } config)
         {
-            yield return $"config {{ {string.Join(Separator, config.Bindings.Select(binding => $"{binding.Effect.Text} <- {binding.Provider.Text}"))} }}";
+            yield return printer.Mark(config, $"config {{ {string.Join(Separator, config.Bindings.Select(binding =>
+                printer.Mark(binding, $"{binding.Effect.Text} <- {binding.Provider.Text}")))} }}");
         }
     }
 
-    public string VisitFn(HirFn fn) =>
-        $"fn {fn.Name.Text}{Generics(fn.Generics)}({Parameters(fn.Parameters)}){Where(fn.Where)}"
-        + (fn.Row is { } row ? $" effect {string.Join(Separator, row.Effects.Select(Expression))}" : string.Empty)
-        + $" -> {Type(fn.Returns)}" + (fn.Body is { } body ? Space + Block(body) : string.Empty);
+    public string VisitFn(HirFn fn) => $"fn {fn.Name.Text}{Signature(fn.Signature)}" + (fn.Body is { } body ? Space + Block(body) : string.Empty);
 
     public string VisitConst(HirConst constant) => $"const {constant.Name.Text}: {Type(constant.Type)} = {Expression(constant.Value)};";
 
-    public string VisitRecordDecl(HirRecordDecl record) =>
-        $"{record.Keyword.Text} {record.Name.Text}{Generics(record.Generics)}" + (record.Fields is { } fields ? $" {{ {Parameters(fields)} }}" : string.Empty);
+    public string VisitRecordDecl(HirRecordDecl record) => $"record {Record(record)}";
 
     public string VisitData(HirData data) =>
-        $"data {data.Name.Text}{Generics(data.Generics)} {{ {string.Join(Space, data.Variants.Select(VisitRecordDecl))} }}";
+        $"data {Head(data.Head)} {{ {string.Join(Space, data.Variants.Select(variant => Mark(variant, $"| {Record(variant)}")))} }}";
 
     public string VisitEffect(HirEffect effect) => $"effect {effect.Name.Text} {Methods(effect.Operations)}";
 
-    public string VisitTrait(HirTrait trait) =>
-        $"trait {trait.Name.Text}{Generics(trait.Generics)}{Composes(trait.Composes)} {Methods(trait.Methods)}";
+    public string VisitTrait(HirTrait trait) => $"trait {Head(trait.Head)}{Composes(trait.Composes)} {Methods(trait.Methods)}";
 
     public string VisitImpl(HirImpl impl) => $"impl{Generics(impl.Generics)} {Type(impl.Trait)}{Where(impl.Where)} {Methods(impl.Methods)}";
 
@@ -61,29 +76,36 @@ public sealed class HirPrinter : IHirExpressionVisitor<string>, IHirStatementVis
 
     public string VisitAlias(HirAlias alias) => $"type {alias.Name.Text} = {Type(alias.Target)}";
 
-    public string VisitNewtype(HirNewtype newtype) => $"newtype {newtype.Name.Text}{Generics(newtype.Generics)}{Composes(newtype.Composes)}";
+    public string VisitNewtype(HirNewtype newtype) => $"newtype {Head(newtype.Head)}{Composes(newtype.Composes)}";
 
     public string VisitOperator(HirOperatorDecl declaration) =>
         $"operator {declaration.Fixity.Text} {string.Concat(declaration.Glyph.Select(token => token.Text))} {Attributes(declaration.Attributes)}"
-        + $" ({Parameters(declaration.Parameters)}) -> {Type(declaration.Returns)} {Block(declaration.Body)}";
+        + $" {Signature(declaration.Signature)} {Block(declaration.Body)}";
+
+    public string VisitValue(HirValueAttribute attribute) => $"{attribute.Name.Text}: {Expression(attribute.Value)}";
+
+    public string VisitType(HirTypeAttribute attribute) => $"{attribute.Name.Text}: {Type(attribute.Type)}";
 
     public string VisitLet(HirLet let) => $"let {(let.Mut is null ? string.Empty : "mut ")}{let.Name.Text}: {Type(let.Type)} = {Expression(let.Value)}";
 
     public string VisitWrite(HirWrite write) => $"{Expression(write.Target)} with mut {Expression(write.Value)}";
 
-    public string VisitAppend(HirAppend append) => $"append {Expression(append.Target)} {VisitList(append.Added)}";
+    public string VisitAppend(HirAppend append) =>
+        $"append {Expression(append.Target)} {Expression(append.Added)}" + (spans ? $" extends {Expression(append.Extended)}" : string.Empty);
 
-    public string VisitLoop(HirLoop loop) => $"loop {loop.Head.Accept(this)} {Block(loop.Body)}";
+    public string VisitLoop(HirLoop loop) => $"loop {Mark(loop.Head, loop.Head.Accept(this))} {Block(loop.Body)}";
 
     public string VisitOver(HirOver over) =>
-        $"for {over.Value.Name.Text}{(over.Index is { } index ? Separator + index.Name.Text : string.Empty)} in {Expression(over.Iterable)}";
+        $"for {Variable(over.Value)}{(over.Index is { } index ? Separator + Variable(index) : string.Empty)} in {Expression(over.Iterable)}";
 
     public string VisitWhile(HirWhile loop) => $"while<{loop.Bound.Text}> {Expression(loop.Condition)}";
 
     public string VisitYield(HirYield yield) => yield.Value is { } value ? $"yield {Expression(value)}" : "yield";
 
+    /// <summary>The statement's `if`, which shares its span, so its mark is the statement's.</summary>
     public string VisitIfStatement(HirIfStatement statement) => VisitIf(statement.If);
 
+    /// <summary>The statement's `match`, which shares its span, so its mark is the statement's.</summary>
     public string VisitMatchStatement(HirMatchStatement statement) => VisitMatch(statement.Match);
 
     public string VisitInteger(HirInteger integer) => (integer.Sign?.Text ?? string.Empty) + integer.Literal.Text;
@@ -95,26 +117,27 @@ public sealed class HirPrinter : IHirExpressionVisitor<string>, IHirStatementVis
     public string VisitList(HirList list) => $"[{string.Join(Separator, list.Elements.Select(Expression))}]";
 
     public string VisitRecord(HirRecord record) =>
-        $"{Path(record.Name)} {{ {string.Join(Separator, record.Fields.Select(field => $"{field.Name.Text}: {Expression(field.Value)}"))} }}";
+        $"{Path(record.Name)} {{ {string.Join(Separator, record.Fields.Select(field => Mark(field, $"{field.Name.Text}: {Expression(field.Value)}")))} }}";
 
     public string VisitLambda(HirLambda lambda) => $"({string.Join(Separator, lambda.Parameters.Select(Parameter))}) => {Block(lambda.Body)}";
 
-    /// <summary>An `if`; a written operator's `if`, as `a &amp;&amp; b` is, in parentheses as an applied operator is.</summary>
+    /// <summary>An `if`; a written operator's `if`, as `a &amp;&amp; b` is, in parentheses as an applied operator is, with its glyph when spans show.</summary>
     public string VisitIf(HirIf conditional)
     {
         var text = $"if {Expression(conditional.Condition)} {Block(conditional.Then)}"
             + (conditional.Otherwise is { } otherwise ? $" else {Block(otherwise)}" : string.Empty);
-        return conditional.Operator is null ? text : $"({text})";
+        return !conditional.Operator ? text : spans ? $"({conditional.Word.Text} {text})" : $"({text})";
     }
 
     public string VisitMatch(HirMatch match) =>
-        $"match {Expression(match.Subject)} {{ {string.Join(Space, match.Arms.Select(arm => $"| {Pattern(arm.Pattern)}{Where(arm.Where)} => {Block(arm.Body)}"))} }}";
+        $"match {Expression(match.Subject)} {{ {string.Join(Space, match.Arms.Select(arm =>
+            Mark(arm, $"| {Pattern(arm.Pattern)}{Where(arm.Where)} => {Block(arm.Body)}")))} }}";
 
     public string VisitName(HirName name) => name.Name.Text;
 
-    public string VisitApply(HirApply apply) => apply.Infix
-        ? $"({string.Join($" {apply.Operator.Text} ", apply.Operands.Select(Expression))})"
-        : $"({apply.Operator.Text}{Expression(apply.Operands[0])})";
+    public string VisitApply(HirApply apply) => apply.Second is { } second
+        ? $"({Expression(apply.First)} {apply.Operator.Text} {Expression(second)})"
+        : $"({apply.Operator.Text}{Expression(apply.First)})";
 
     public string VisitTypeTest(HirTypeTest test) => $"({Expression(test.Subject)} is {(test.Negated ? "not " : string.Empty)}{Pattern(test.Pattern)})";
 
@@ -128,63 +151,100 @@ public sealed class HirPrinter : IHirExpressionVisitor<string>, IHirStatementVis
 
     public string VisitIndex(HirIndex index) => $"{Expression(index.Target)}[{Expression(index.Index)}]";
 
-    public string VisitCollect(HirCollect collect) => $"collect {VisitLoop(collect.Loop)}";
+    public string VisitCollect(HirCollect collect) => $"collect {Mark(collect.Loop, VisitLoop(collect.Loop))}";
 
-    private string Expression(HirExpression expression) => expression.Accept(this);
+    public string VisitLiteral(HirLiteralPattern pattern) => Expression(pattern.Literal);
+
+    /// <summary>A variant by its path, with the values it binds, `Some(v)`, or the fields, `Circle { r }`.</summary>
+    public string VisitVariant(HirVariantPattern pattern) => Path(pattern.Path) + (pattern.Values is { } values
+        ? values.Open.Is(Syntax.OpenParen) ? Mark(values, $"({Parameters(values)})") : Space + Mark(values, $"{{ {Parameters(values)} }}")
+        : string.Empty);
+
+    public string VisitBinding(HirBindingPattern pattern) => $"{pattern.Name.Text}: {Type(pattern.Type)}";
+
+    public string VisitName(HirNamePattern pattern) =>
+        pattern.Name.Text + string.Concat(pattern.Joined.Select(joined => Space + Mark(joined, $"{joined.Joiner.Text} {joined.Name.Text}")));
+
+    public string VisitNamed(HirNamedType type) => type.Name.Text + Arguments(type.Arguments);
+
+    public string VisitFunction(HirFnType type) => $"{Syntax.FnType}({string.Join(Separator, type.Parameters.Select(Type))}) {Syntax.Arrow} {Type(type.Result)}";
+
+    public string VisitType(HirType type) => Type(type);
+
+    public string VisitSize(HirSize size) => Mark(size, size.Literal.Text);
+
+    /// <summary>
+    /// <paramref name="text"/>, the print of <paramref name="node"/>, after its mark when spans show: where it starts and
+    /// ends, and whether it is synthetic or grouped.
+    /// </summary>
+    private string Mark(HirNode node, string text, string? flag = null)
+    {
+        if (!spans)
+        {
+            return text;
+        }
+
+        var span = node.Span;
+        var (startLine, startColumn) = span.File.Position(span.Span.Start);
+        var (endLine, endColumn) = span.File.Position(span.Span.End);
+        var flags = (span.Synthetic ? Synthetic : string.Empty) + (node is HirExpression { Grouped: true } ? Grouped : string.Empty) + flag;
+        return $"@{startLine}:{startColumn}-{endLine}:{endColumn}{flags} {text}";
+    }
+
+    private string Expression(HirExpression expression) => Mark(expression, expression.Accept(this));
+
+    private string Type(HirType type) => Mark(type, type.Accept(this));
+
+    private string Pattern(HirPattern pattern) => Mark(pattern, pattern.Accept(this));
+
+    private string Variable(HirLoopVariable variable) => Mark(variable, variable.Name.Text);
 
     private string Block(HirBlock block)
     {
-        IEnumerable<string> parts = [.. block.Statements.Select(statement => statement.Accept(this) + ";"),
+        IEnumerable<string> parts = [.. block.Statements.Select(statement => Mark(statement, statement.Accept(this)) + ";"),
             .. block.Tail is { } tail ? [Expression(tail)] : Array.Empty<string>()];
         var text = string.Join(Space, parts);
-        return text.Length == 0 ? EmptyBlock : $"{{ {text} }}";
+        return Mark(block, text.Length == 0 ? EmptyBlock : $"{{ {text} }}", block.Close is null ? Braceless : null);
     }
 
     private string Methods(IEnumerable<HirFn> methods)
     {
-        var text = string.Join(Space, methods.Select(VisitFn));
+        var text = string.Join(Space, methods.Select(method => Mark(method, VisitFn(method))));
         return text.Length == 0 ? EmptyBlock : $"{{ {text} }}";
     }
 
     private string Attributes(IEnumerable<HirAttribute> attributes) =>
-        $"{{ {string.Join(Separator, attributes.Select(attribute => $"{attribute.Name.Text}: " + (attribute.Value is { } value ? Expression(value) : Type(attribute.Type!))))} }}";
+        $"{{ {string.Join(Separator, attributes.Select(attribute => Mark(attribute, attribute.Accept(this))))} }}";
 
-    /// <summary>
-    /// What a pattern names: its integer, or its path and the values it binds, `Some(v)` or `Circle { r }`, or its bare
-    /// name or binding, with each name joined after it.
-    /// </summary>
-    private string Pattern(HirPattern pattern)
-    {
-        var values = pattern.Values is { } list
-            ? list.Open.Is(Syntax.OpenParen) ? $"({Parameters(list)})" : $" {{ {Parameters(list)} }}"
-            : string.Empty;
-        return (pattern.Literal is { } literal ? VisitInteger(literal) : string.Empty)
-            + (pattern.Path is { } path ? Path(path) : string.Empty) + values
-            + (pattern.Bare is { } bare ? Parameter(bare) : string.Empty)
-            + string.Concat(pattern.Joined.Select(joined => $" {joined.Joiner.Text} {joined.Name.Text}"));
-    }
+    /// <summary>A function's or an operator's signature: generics, parameters, `where`, effect row and result.</summary>
+    private string Signature(HirSignature signature) => Mark(signature,
+        $"{Generics(signature.Generics)}{Mark(signature.Parameters, $"({Parameters(signature.Parameters)})")}{Where(signature.Where)}"
+        + (signature.Row is { } row ? Space + Mark(row, $"effect {string.Join(Separator, row.Effects.Select(Expression))}") : string.Empty)
+        + $" -> {Type(signature.Returns)}");
 
-    private static string Generics(HirParameterList? generics) => generics is null ? string.Empty : $"<{Parameters(generics)}>";
+    /// <summary>A record's or a variant's head and its fields.</summary>
+    private string Record(HirRecordDecl record) =>
+        Head(record.Head) + (record.Fields is { } fields ? Space + Mark(fields, $"{{ {Parameters(fields)} }}") : string.Empty);
 
-    private static string Parameters(HirParameterList list) => string.Join(Separator, list.Parameters.Select(Parameter));
+    private string Head(HirTypeHead head) => Mark(head, head.Name.Text + Generics(head.Generics));
 
-    private static string Parameter(HirParameter parameter) => parameter.Name.Text + (parameter.Type is { } type ? $": {Type(type)}" : string.Empty);
+    private string Generics(HirParameterList? generics) => generics is null ? string.Empty : Mark(generics, $"<{Parameters(generics)}>");
 
-    private static string Where(HirWhere? where) => where is null ? string.Empty : " where " + string.Join(Separator, where.Guards.Select(guard =>
-        $"{guard.Name.Text} is " + string.Join(Space, guard.Types.Select(type => (type.Joiner is { } joiner ? joiner.Text + Space : string.Empty) + Type(type.Type)))));
+    private string Parameters(HirParameterList list) => string.Join(Separator, list.Parameters.Select(Parameter));
 
-    private static string Composes(HirComposes? composes) =>
-        composes is null ? string.Empty : $" composes {string.Join(Separator, composes.Traits.Select(Argument))}";
+    private string Parameter(HirParameter parameter) =>
+        Mark(parameter, parameter.Name.Text + (parameter.Type is { } type ? $": {Type(type)}" : string.Empty));
 
-    private static string Type(HirType type) =>
-        type.Name.Text + Arguments(type.Arguments)
-        + (type.Function is { } function ? $"({string.Join(Separator, function.Parameters.Select(Argument))}) -> {Type(function.Result)}" : string.Empty);
+    private string Where(HirWhere? where) => where is null ? string.Empty : Space + Mark(where, "where " + string.Join(Separator, where.Guards.Select(guard =>
+        Mark(guard, $"{guard.Name.Text} is {Type(guard.First)}"
+            + string.Concat(guard.Joined.Select(joined => Space + Mark(joined, $"{joined.Joiner.Text} {Type(joined.Type)}")))))));
 
-    private static string Arguments(IReadOnlyList<HirTypeArgument>? arguments) =>
-        arguments is null ? string.Empty : $"<{string.Join(Separator, arguments.Select(Argument))}>";
+    private string Composes(HirComposes? composes) =>
+        composes is null ? string.Empty : Space + Mark(composes, $"composes {string.Join(Separator, composes.Traits.Select(Type))}");
 
-    private static string Argument(HirTypeArgument argument) => argument.Type is { } type ? Type(type) : argument.Size!.Text;
+    private string Arguments(IReadOnlyList<HirTypeArgument>? arguments) =>
+        arguments is null ? string.Empty : $"<{string.Join(Separator, arguments.Select(argument => argument.Accept(this)))}>";
 
-    private static string Path(IEnumerable<HirPathSegment> segments) =>
-        string.Join("::", segments.Select(segment => segment.Name.Text + Arguments(segment.Arguments)));
+    private string Path(IEnumerable<HirPathSegment> segments) =>
+        string.Join("::", segments.Select(segment => Mark(segment, segment.Name.Text + Arguments(segment.Arguments))));
 }

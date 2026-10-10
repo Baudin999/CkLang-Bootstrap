@@ -3,7 +3,7 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>A name a loop binds for each iteration, the element or its index. It is read only.</summary>
-public sealed class HirLoopVariable : HirNode
+public sealed class HirLoopVariable(HirSpan span, Token name) : HirNode(span)
 {
-    public required Token Name { get; init; }
+    public Token Name { get; } = name;
 }

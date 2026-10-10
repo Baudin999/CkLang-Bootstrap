@@ -1,9 +1,11 @@
 namespace CkLang.Compiler.Hir.Nodes;
 
-/// <summary>`(Int, Int) -&gt; Bool` after `Fn`.</summary>
-public sealed class HirFnType : HirNode
+/// <summary>`Fn(Int, Int) -&gt; Bool`, the type of a lambda.</summary>
+public sealed class HirFnType(HirSpan span, IReadOnlyList<HirType> parameters, HirType result) : HirType(span)
 {
-    public required IReadOnlyList<HirTypeArgument> Parameters { get; init; }
+    public IReadOnlyList<HirType> Parameters { get; } = parameters;
 
-    public required HirType Result { get; init; }
+    public HirType Result { get; } = result;
+
+    public override T Accept<T>(IHirTypeVisitor<T> visitor) => visitor.VisitFunction(this);
 }

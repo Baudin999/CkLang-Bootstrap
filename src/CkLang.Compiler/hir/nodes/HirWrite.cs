@@ -1,11 +1,11 @@
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`place with mut value;`, a write in place of a name, a field or a list slot.</summary>
-public sealed class HirWrite : HirStatement
+public sealed class HirWrite(HirSpan span, HirExpression target, HirExpression value) : HirStatement(span)
 {
-    public required HirExpression Target { get; init; }
+    public HirExpression Target { get; } = target;
 
-    public required HirExpression Value { get; init; }
+    public HirExpression Value { get; } = value;
 
     public override T Accept<T>(IHirStatementVisitor<T> visitor) => visitor.VisitWrite(this);
 }

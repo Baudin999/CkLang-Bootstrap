@@ -1,19 +1,16 @@
-using CkLang.Compiler.Lexer;
-
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`impl&lt;T&gt; Add&lt;…&gt; where … { fn add(…) … }`.</summary>
-public sealed class HirImpl : HirItem
+public sealed class HirImpl(HirSpan span, HirParameterList? generics, HirType trait, HirWhere? @where, IReadOnlyList<HirFn> methods) : HirItem(span)
 {
-    public required Token Keyword { get; init; }
+    public HirParameterList? Generics { get; } = generics;
 
-    public HirParameterList? Generics { get; init; }
+    public HirType Trait { get; } = trait;
 
-    public required HirType Trait { get; init; }
+    /// <summary>Its `where` clause, which the checker refuses, or null.</summary>
+    public HirWhere? Where { get; } = @where;
 
-    public HirWhere? Where { get; init; }
-
-    public required IReadOnlyList<HirFn> Methods { get; init; }
+    public IReadOnlyList<HirFn> Methods { get; } = methods;
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitImpl(this);
 }

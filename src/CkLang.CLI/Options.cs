@@ -1,10 +1,10 @@
 namespace CkLang.CLI;
 
 /// <summary>The parsed command line: a verb, its paths, and the flags every verb shares.</summary>
-public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verbose, string? Output, string Stdlib)
+public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verbose, string? Output, string Stdlib, bool Spans)
 {
     public const string Usage = """
-        usage: ckc <verb> <path>... --stdlib <dir> [--verbose] [-o <out>]
+        usage: ckc <verb> <path>... --stdlib <dir> [--verbose] [-o <out>] [--spans]
 
           ckc check <dir>          lex, parse and type-check a project; prints `ckc: <dir> is clean`
           ckc build <dir>          compile and link a native binary, written to -o or the project's name
@@ -26,10 +26,13 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
           --stdlib <dir>           the stdlib, required: its Floor.ckh, Types.ck, Prelude.ck and Operators.ck
                                    declare the primitive types and the operators; the compiler holds none
           --verbose                explain errors with the source line and help, instead of one line each
+          --spans                  with `hir`: mark every node with its span, synthetic and grouped, and
+                                   print the fields the plain HIR leaves out
         """;
 
     private const string NoVerb = "no verb given";
     private const string VerboseFlag = "--verbose";
+    private const string SpansFlag = "--spans";
     private const string StdlibFlag = "--stdlib";
     private const string OutputFlag = "-o";
     private const char FlagStart = '-';
@@ -44,6 +47,7 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
 
         var paths = new List<string>();
         var verbose = false;
+        var spans = false;
         string? output = null;
         string? stdlib = null;
         for (var i = 1; i < args.Count; i++)
@@ -52,6 +56,10 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
             if (args[i] == VerboseFlag)
             {
                 verbose = true;
+            }
+            else if (args[i] == SpansFlag)
+            {
+                spans = true;
             }
             else if (args[i] == StdlibFlag && hasValue)
             {
@@ -71,10 +79,10 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
             }
         }
 
-        return Validate(args[0], paths, verbose, output, stdlib);
+        return Validate(args[0], paths, verbose, output, stdlib, spans);
     }
 
-    private static (Options? Options, string Error) Validate(string verb, List<string> paths, bool verbose, string? output, string? stdlib)
+    private static (Options? Options, string Error) Validate(string verb, List<string> paths, bool verbose, string? output, string? stdlib, bool spans)
     {
         if (stdlib is null)
         {
@@ -86,6 +94,11 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
             return (null, $"{StdlibFlag} {stdlib} is not a directory");
         }
 
-        return paths.Count == 0 ? (null, $"`{verb}` needs at least one path") : (new Options(verb, paths, verbose, output, stdlib), string.Empty);
+        if (spans && verb != Verbs.HirVerb)
+        {
+            return (null, $"{SpansFlag} marks the nodes `{Verbs.HirVerb}` prints, so `{verb}` takes no {SpansFlag}");
+        }
+
+        return paths.Count == 0 ? (null, $"`{verb}` needs at least one path") : (new Options(verb, paths, verbose, output, stdlib, spans), string.Empty);
     }
 }
