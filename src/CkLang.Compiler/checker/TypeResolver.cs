@@ -227,7 +227,7 @@ public sealed class TypeResolver
                 ? impl.TypeParameters.Written(_phase) ?? throw new ReportedRefusal()
                 : [];
             var made = generics.Skip(taken.Count).ToList();
-            var guards = Guards(fn, made);
+            var guards = Guards(fn);
             fn.Generics.Write(_phase, [.. taken, .. made.Select((parameter, index) => new TypeParameter(fn, taken.Count + index, generics.Count,
                 parameter.Name.Text, guards.GetValueOrDefault(parameter, TypeGuard.None)))]);
         }
@@ -289,15 +289,13 @@ public sealed class TypeResolver
                 "Test a type parameter of the function or of its impl, as in `| Some(t) where T is Area =>`.", ErrorCodes.UnknownType);
 
     /// <summary>What each guard of <paramref name="fn"/>'s `where` gives, by the type parameter it guards, which the resolver bound it to.</summary>
-    private Dictionary<HirTypeParameter, TypeGuard> Guards(HirFn fn, IReadOnlyList<HirTypeParameter> generics)
+    private Dictionary<HirTypeParameter, TypeGuard> Guards(HirFn fn)
     {
         var guards = new Dictionary<HirTypeParameter, TypeGuard>();
         foreach (var guard in fn.Signature.Where?.Guards ?? [])
         {
-            var guarded = Refuse.Resolved(guard.Symbol.Value) is TypeParameterSymbol { Declaration: HirTypeParameter declared } && generics.Contains(declared)
-                ? declared
-                : throw Refuse.At(guard.Span, guard.Name, $"`{guard.Name.Text}` is no type parameter of `{fn.Name.Text}`, so it takes no guard",
-                    $"Guard a type parameter `{fn.Name.Text}` declares, as in `where T is i32 or i64`.", ErrorCodes.UnknownType);
+            // The resolver bound each guard to a type parameter its function declares, or refused it.
+            var guarded = (HirTypeParameter)((TypeParameterSymbol)Refuse.Resolved(guard.Symbol.Value)).Declaration;
             if (!guards.TryAdd(guarded, Gives(guard)))
             {
                 // The resolver refused a type parameter guarded twice.

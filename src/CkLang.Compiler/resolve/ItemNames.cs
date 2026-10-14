@@ -75,7 +75,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         }
     }
 
-    public bool VisitFn(HirFn fn) => Function(fn, _file, owned: null);
+    public bool VisitFn(HirFn fn) => Function(fn, _file, taken: []);
 
     public bool VisitConst(HirConst constant)
     {
@@ -124,7 +124,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     {
         foreach (var operation in effect.Operations)
         {
-            Function(operation, _file, owned: null);
+            Function(operation, _file, taken: []);
         }
 
         return true;
@@ -137,7 +137,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         Composes(trait.Composes, trait.Head.Name, scope);
         foreach (var method in trait.Methods)
         {
-            Function(method, scope, owned: null);
+            Function(method, scope, taken: []);
         }
 
         return true;
@@ -150,10 +150,10 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         Declare(impl.Generics, impl.Trait is HirNamedType named ? named.Name : null, scope);
         _types.Trait(impl.Trait, scope, trait => _state.Refusals.Refuse(trait.Span, trait.Name, $"`{trait.Name.Text}` is no trait",
             "Implement a trait the program or the stdlib declares."));
-        Guards(impl.Where, scope, generics, owner: null);
+        Guards(impl.Where, scope, generics, owner: null, taken: []);
         foreach (var method in impl.Methods)
         {
-            Function(method, scope, owned: generics);
+            Function(method, scope, taken: generics);
         }
 
         return true;
@@ -203,7 +203,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             }
         }
 
-        var body = Signature(declaration.Signature, scope, own: [], owner: glyph, function);
+        var body = Signature(declaration.Signature, scope, own: [], taken: [], owner: glyph, function);
         if (witness is not null)
         {
             var symbol = new WitnessSymbol(declaration, witness);
@@ -216,16 +216,16 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     }
 
     /// <summary>
-    /// A function, an operation or a method, inside <paramref name="outer"/>: its own type parameters, or the impl's it
-    /// takes, <paramref name="owned"/>, are those its `where` may guard.
+    /// A function, an operation or a method, inside <paramref name="outer"/>: its own type parameters are those its
+    /// `where` may guard, and never the impl's it takes, <paramref name="taken"/>.
     /// </summary>
-    private bool Function(HirFn fn, Scope outer, IReadOnlyList<HirTypeParameter>? owned)
+    private bool Function(HirFn fn, Scope outer, IReadOnlyList<HirTypeParameter> taken)
     {
         var scope = outer.Inner();
         var signature = fn.Signature;
         var function = _state.Read(fn.Declares);
         Declare(signature.Generics, fn.Name, scope);
-        var body = Signature(signature, scope, signature.Generics?.Parameters ?? owned ?? [], fn.Name.Text, function);
+        var body = Signature(signature, scope, signature.Generics?.Parameters ?? [], taken, fn.Name.Text, function);
         Row(signature.Row, fn.Name);
         if (fn.Body is { } block)
         {
@@ -239,11 +239,13 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     /// A signature's `where`, parameters and result, inside <paramref name="scope"/>, which holds its type parameters;
     /// answers the scope of its body, which holds its parameters, each owned by <paramref name="function"/>. A second
     /// parameter of a name is refused: it declares
-    /// its own symbol, which no name reaches. Its `where` guards the type parameters of <paramref name="own"/>.
+    /// its own symbol, which no name reaches. Its `where` guards the type parameters of <paramref name="own"/>, and none
+    /// of its impl's, <paramref name="taken"/>.
     /// </summary>
-    private Scope Signature(HirSignature signature, Scope scope, IReadOnlyList<HirTypeParameter> own, string owner, OwnerSymbol function)
+    private Scope Signature(HirSignature signature, Scope scope, IReadOnlyList<HirTypeParameter> own, IReadOnlyList<HirTypeParameter> taken,
+        string owner, OwnerSymbol function)
     {
-        Guards(signature.Where, scope, own, owner);
+        Guards(signature.Where, scope, own, owner, taken);
         var body = scope.Inner();
         _state.BindOnce(signature.Parameters.Parameters, body, parameter =>
         {
@@ -258,9 +260,10 @@ public sealed class ItemNames : IHirItemVisitor<bool>
 
     /// <summary>
     /// The guards of a `where`: each names one of <paramref name="own"/>, the type parameters of
-    /// <paramref name="owner"/>, and guards it once, and each type it lists is a type or a trait.
+    /// <paramref name="owner"/>, and guards it once, and each type it lists is a type or a trait. A method's `where`
+    /// guards none of <paramref name="taken"/>, the type parameters of its impl.
     /// </summary>
-    private void Guards(HirWhere? where, Scope scope, IReadOnlyList<HirTypeParameter> own, string? owner)
+    private void Guards(HirWhere? where, Scope scope, IReadOnlyList<HirTypeParameter> own, string? owner, IReadOnlyList<HirTypeParameter> taken)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var guard in where?.Guards ?? [])
@@ -268,6 +271,10 @@ public sealed class ItemNames : IHirItemVisitor<bool>
             var name = guard.Name;
             var guarded = _state.Write(guard.Symbol, own.Any(parameter => parameter.Name.Text == name.Text) && scope.Type(name.Text) is { } parameter
                 ? parameter
+                : taken.Any(parameter => parameter.Name.Text == name.Text) ? _state.Refusals.Refuse(guard.Span, name,
+                    $"`{name.Text}` is a type parameter of the impl, so the `where` of `{owner}` cannot guard it",
+                    $"Guard a type parameter `{owner}` declares, or test `{name.Text}` on an arm, as in `| Some(t) where {name.Text} is Area => …`.",
+                    ErrorCodes.UnknownType)
                 : _state.Refusals.Refuse(guard.Span, name, owner is null
                     ? $"`{name.Text}` is no type parameter here, so it takes no guard"
                     : $"`{name.Text}` is no type parameter of `{owner}`, so it takes no guard",
