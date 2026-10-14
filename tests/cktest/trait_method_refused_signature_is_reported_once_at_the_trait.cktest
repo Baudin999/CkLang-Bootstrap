@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_method_refused_signature_is_reported_once_at_the_trait";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The trait's method answers an unknown type. That is reported once, at the
+// trait, and never again as a mismatch at the impl.
+trait Shows<T> {
+   fn show(x: T) -> Bogus
+}
+
+record A { a: Int }
+
+impl Shows<A> {
+   fn show(x: A) -> Int = 1
+}
+
+fn main() -> Int = 0
+
+# trap
+E0301: 6, 21
+

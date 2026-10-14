@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_method_generics_see_their_owners_type_parameters";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A stdlib trait's method and its impls' methods declare their own `U` and
+// still see the trait's `T` and the generic impl's `T`.
+fn main() -> Int = 0
+
+# page: /stdlib/Boxes.ck
+mod Boxes
+
+trait Box<T> {
+   fn map<U>(x: T, u: U) -> U
+}
+
+impl Box<i64> {
+   fn map<U>(x: i64, u: U) -> U = u
+}
+
+impl<T> Box<Option<T>> {
+   fn map<U>(x: Option<T>, u: U) -> U = u
+}
+
+# expected:
+check clean

@@ -12,9 +12,12 @@ namespace CkLang.Compiler.Hir.Types;
 /// </summary>
 public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkType?>> types) : ICkTypeVisitor<CkType>
 {
-    /// <summary><paramref name="type"/>, written in <paramref name="function"/>, at the type arguments of one call to it.</summary>
-    public static CkType Of(CkType type, HirNode function, IReadOnlyList<CkType?> arguments) =>
-        arguments.Count == 0 ? type : type.Accept(new Substitution(new Dictionary<HirNode, IReadOnlyList<CkType?>> { [function] = arguments }));
+    /// <summary>
+    /// <paramref name="type"/>, written in <paramref name="function"/>, at the type arguments of one call to it, one per
+    /// place, which each owner of the type parameters it takes reads.
+    /// </summary>
+    public static CkType Of(CkType type, HirFn function, IReadOnlyList<CkType?> arguments) =>
+        arguments.Count == 0 ? type : type.Accept(new Substitution(function.TypeOwners.ToDictionary(owner => owner, _ => arguments)));
 
     private readonly IReadOnlyDictionary<HirNode, IReadOnlyList<CkType?>> _types = types;
 
@@ -163,22 +166,25 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     /// <summary>
     /// Whether each general type of <paramref name="pairs"/>, written in one function or impl, becomes its type once the
     /// type parameters they reach are pinned across all of them: `Pair&lt;T, T&gt;` covers `Pair&lt;i64, i64&gt;`, not
-    /// `Pair&lt;i64, i32&gt;`.
+    /// `Pair&lt;i64, i32&gt;`. A method of an impl reaches the impl's type parameters and its own, each at its place.
     /// </summary>
     public static bool Covers(IReadOnlyList<(CkType General, CkType Type)> pairs)
     {
-        if (pairs.SelectMany(pair => Reaching(pair.General)).FirstOrDefault() is not { } parameter)
+        var reached = pairs.SelectMany(pair => Reaching(pair.General)).ToList();
+        if (reached.Count == 0)
         {
             return pairs.All(pair => pair.General == pair.Type);
         }
 
-        var pinned = new CkType?[parameter.Arity];
+        var pinned = new CkType?[reached.Max(parameter => parameter.Arity)];
         foreach (var (general, type) in pairs)
         {
             Pin(general, type, pinned);
         }
 
-        return pairs.All(pair => Of(pair.General, parameter.Owner, pinned) == pair.Type);
+        var substitution = new Substitution(reached.Select(parameter => parameter.Owner).Distinct()
+            .ToDictionary(owner => owner, IReadOnlyList<CkType?> (_) => pinned));
+        return pairs.All(pair => pair.General.Accept(substitution) == pair.Type);
     }
 
     /// <summary>

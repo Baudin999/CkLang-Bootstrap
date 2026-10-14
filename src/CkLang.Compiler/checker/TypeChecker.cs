@@ -110,7 +110,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>A function's body answers its result, and its row names exactly the effects the body uses.</summary>
     public void Fn(HirFn fn)
     {
-        var returns = Usable(_program.Read(fn.Signature.Result));
+        var returns = Refuse.Usable(_program.Read(fn.Signature.Result));
         var body = fn.Body!;
         var tail = body.Tail ?? throw Refuse.At(body.Span,
             $"`{fn.Name.Text}` returns {returns}, but its body ends without a value",
@@ -187,7 +187,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var root = Places.Root(place);
         _writes.RequireOwn(root);
         _writes.RequireMutable(root, Narrowed(_program.StoredOf(Named.Local(Named.Of(root, Phase)) ?? throw new ReportedRefusal())));
-        var target = Usable(place.Accept(this));
+        var target = Refuse.Usable(place.Accept(this));
         _writes.RequireUnheld(place, root);
         return target;
     }
@@ -259,7 +259,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         var local = Named.Local(symbol) ?? throw Refuse.At(name.Span, $"`{name.Name.Text}` is not bound here", "Bind it with `let` before this use.");
-        return Typed(name, Narrowed(Usable(_program.StoredOf(local))));
+        return Typed(name, Narrowed(Refuse.Usable(_program.StoredOf(local))));
     }
 
     /// <summary>An integer literal that no place gives a type is an Int.</summary>
@@ -353,7 +353,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private List<CkType> Operands(HirApply application, IntegerType? placed = null)
     {
         var operands = ExpectedLiterals.Operands(application);
-        var typed = operands.Select(operand => ExpectedLiterals.LiteralsAlone(operand) ? null : Usable(operand.Accept(this))).ToList();
+        var typed = operands.Select(operand => ExpectedLiterals.LiteralsAlone(operand) ? null : Refuse.Usable(operand.Accept(this))).ToList();
         var other = typed.OfType<IntegerType>().FirstOrDefault() ?? placed;
         return [.. operands.Zip(typed, (operand, type) =>
             type ?? (other is null ? null : Fitted(operand, other)) ?? operand.Accept(this))];
@@ -371,7 +371,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 "Test a value, as in `t is i32`; the left of `is` is a value.");
         }
 
-        var subject = Usable(test.Subject.Accept(this));
+        var subject = Refuse.Usable(test.Subject.Accept(this));
         var data = _program.Records.DataOf(subject);
         if (data is null && TypeParameter.Testing(subject) is null)
         {
@@ -444,7 +444,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         var method = call.Callee as HirField;
-        var receives = method is null ? null : Usable(method.Target.Accept(this));
+        var receives = method is null ? null : Refuse.Usable(method.Target.Accept(this));
         if (Resolve(call, receives) is not { } resolved)
         {
             RequireArity(call, method!.Name.Text, 1, 1 + call.Arguments.Count);
@@ -459,7 +459,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         var types = FitArguments(call, resolved);
         _program.Calls.Add(call, resolved with { Types = types }, _scopes);
-        return Typed(call, Substitution.Of(Usable(_program.Read(resolved.Function.Signature.Result)), resolved.Function, types));
+        return Typed(call, Substitution.Of(Refuse.Usable(_program.Read(resolved.Function.Signature.Result)), resolved.Function, types));
     }
 
     /// <summary>
@@ -488,11 +488,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         types[0] = _program.TypeOf(given.Arguments[0]);
         foreach (var (argument, index) in given.Arguments.Select((argument, index) => (argument, index)).Skip(given.Typed))
         {
-            Expect(argument, Substitution.Of(Usable(_program.Read(parameters[index].Stored)), method, types), given.Pins(index));
+            Expect(argument, Substitution.Of(Refuse.Usable(_program.Read(parameters[index].Stored)), method, types), given.Pins(index));
         }
 
         _program.Calls.Defer(call, null, given, _scopes);
-        return Typed(call, Substitution.Of(Usable(_program.Read(method.Signature.Result)), method, types));
+        return Typed(call, Substitution.Of(Refuse.Usable(_program.Read(method.Signature.Result)), method, types));
     }
 
     /// <summary>An `if` whose value is used, each branch's value typed by itself; a written operator's `if` is over Bools alone.</summary>
@@ -518,7 +518,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     public CkType VisitRecord(HirRecord record) => Built(record, _records.Check(record, Inferred(record)));
 
     /// <summary>The type arguments a variant's path leaves out, each the type of the value that gives it, typed by itself.</summary>
-    private List<CkType> Inferred(HirExpression literal) => [.. RecordLiterals.Inferring(literal).Select(value => Usable(value.Accept(this)))];
+    private List<CkType> Inferred(HirExpression literal) => [.. RecordLiterals.Inferring(literal).Select(value => Refuse.Usable(value.Accept(this)))];
 
     /// <summary>
     /// A field of a record, or of the one variant a data value can still be where it is read, as `s.r` in
@@ -526,7 +526,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     public CkType VisitField(HirField field)
     {
-        var type = Usable(field.Target.Accept(this));
+        var type = Refuse.Usable(field.Target.Accept(this));
         var record = _program.Records.RecordOf(type) ?? Through(field, type);
         var found = record?.Field(field.Name.Text);
         return found is not null ? Typed(field, found.Type)
@@ -581,7 +581,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     public CkType VisitIndex(HirIndex index)
     {
-        var target = Usable(index.Target.Accept(this));
+        var target = Refuse.Usable(index.Target.Accept(this));
         var list = target as ListType
             ?? throw TypeParameters.Lacks(index.Target, target, "no `[index]`") ?? Refuse.At(index.Target,
                 "only a List is read by `[index]` so far", "Index a value of type List<T, N>.");
@@ -596,9 +596,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         return Typed(index, list.Element);
     }
 
-    /// <summary><paramref name="type"/>, or the stop of what reads it when it is the type of what was refused, reported once already.</summary>
-    private static CkType Usable(CkType type) => type.Refused() ? throw new ReportedRefusal() : type;
-
     /// <summary>
     /// A value meets the type its place expects, the same at every place: a `let`, a result, a field, an argument, an
     /// element, a `with mut`. It is that type, or an integer that widens into it; a narrowing is written with `::<T>`.
@@ -607,8 +604,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     private void Expect(HirExpression expression, CkType expected, bool pins = false)
     {
-        var narrowed = Narrowed(Usable(expected));
-        RequireExpected(expression, Fitted(expression, narrowed, pins) ?? Usable(expression.Accept(this)), narrowed, pins);
+        var narrowed = Narrowed(Refuse.Usable(expected));
+        RequireExpected(expression, Fitted(expression, narrowed, pins) ?? Refuse.Usable(expression.Accept(this)), narrowed, pins);
     }
 
     /// <summary>A value of <paramref name="actual"/> meets <paramref name="expected"/>, narrowed by the type arms open now.</summary>
@@ -648,7 +645,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     private void Coerce(HirExpression expression, CkType target)
     {
-        var actual = Fitted(expression, target) ?? Usable(expression.Accept(this));
+        var actual = Fitted(expression, target) ?? Refuse.Usable(expression.Accept(this));
         if (actual == target)
         {
             return;
@@ -702,7 +699,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     private CkType Branch(HirExpression branch, CkType expected, bool pins)
     {
-        var type = Fitted(branch, expected, pins) ?? Usable(branch.Accept(this));
+        var type = Fitted(branch, expected, pins) ?? Refuse.Usable(branch.Accept(this));
         return Meets(type, Narrowed(expected), pins) ? expected : type;
     }
 
@@ -843,7 +840,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         if (path is not null && TraitCalls.Reaches(path) is { } trait)
         {
             return TraitCalls.Receiver(path, call) is { } receiver
-                ? _traits.Resolve(path, trait, receiver, Usable(receiver.Accept(this)), arguments)
+                ? _traits.Resolve(path, trait, receiver, Refuse.Usable(receiver.Accept(this)), arguments)
                 : _traits.Resolve(path, trait, arguments);
         }
 
@@ -889,7 +886,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var function = callee.Function;
         var parameters = function.Signature.Parameters.Parameters;
         RequireArity(call, function.Name.Text, parameters.Count, callee.Arguments.Count);
-        IReadOnlyList<CkType> declared = [.. parameters.Select(parameter => Usable(_program.Read(parameter.Stored)))];
+        IReadOnlyList<CkType> declared = [.. parameters.Select(parameter => Refuse.Usable(_program.Read(parameter.Stored)))];
         var fitted = callee.Arguments.Zip(declared).Skip(callee.Typed);
         var pinned = new CkType?[(_program.Read(function.Generics) ?? throw new ReportedRefusal()).Count];
         if (pinned.Length == 0)
@@ -952,7 +949,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     private void Pin(HirExpression argument, CkType declared, TypeParameter reached, HirFn function, CkType?[] pinned)
     {
-        var actual = Usable(argument.Accept(this));
+        var actual = Refuse.Usable(argument.Accept(this));
         Substitution.Pin(declared, actual, pinned);
         RequireExpected(argument, actual, Narrowed(Substitution.Of(declared, function, pinned)), pins: declared == reached);
         if (TypeParameters.Refuses(reached, argument, pinned[reached.Index]!, _program.Roster, Given) is { } refusal)
@@ -1023,8 +1020,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     private void Pass(HirName name, HirFn function, FnType fn)
     {
-        var signature = new FnType([.. function.Signature.Parameters.Parameters.Select(parameter => Usable(_program.Read(parameter.Stored)))],
-            Usable(_program.Read(function.Signature.Result)));
+        var signature = new FnType([.. function.Signature.Parameters.Parameters.Select(parameter => Refuse.Usable(_program.Read(parameter.Stored)))],
+            Refuse.Usable(_program.Read(function.Signature.Result)));
         if (signature != fn)
         {
             throw Refuse.At(name.Span, $"`{name.Name.Text}` is `{signature}`, but it is passed as `{fn}`",
@@ -1052,7 +1049,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>Opens the scope of a `for`, its iterable typed first, and answers the most iterations it takes, null when only each instance of a bare `List` knows it.</summary>
-    private Int128? Enter(HirOver over) => _loops.Enter(over, Usable(over.Iterable.Accept(this)));
+    private Int128? Enter(HirOver over) => _loops.Enter(over, Refuse.Usable(over.Iterable.Accept(this)));
 
     /// <summary>
     /// A comprehension into <paramref name="list"/>: its loop's body yields each element it writes, fitted to the
@@ -1142,7 +1139,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private CkType Valued(HirBlock block, bool live, Func<HirExpression, CkType> value, string missing = BranchWithoutValue, HirIf? choice = null)
     {
         Open(block, live, choice);
-        var type = Usable(value(Tail(block, missing)));
+        var type = Refuse.Usable(value(Tail(block, missing)));
         _scopes.Pop();
         return type;
     }
@@ -1180,7 +1177,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     private void Arms(HirMatch match, Action<HirBlock, bool> body)
     {
-        var subject = Usable(match.Subject.Accept(this));
+        var subject = Refuse.Usable(match.Subject.Accept(this));
         var narrowed = Narrows(match.Subject, subject);
         var patterns = new MatchPatterns(match, subject, _program.Records.DataOf(subject), _state, Written, RuledOut(narrowed), _allTraits);
         var binds = match.Arms.Select(arm => Pattern(arm, subject, patterns)).ToList();
@@ -1369,7 +1366,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>The condition of an `if` or a `while` is a Bool; nothing else converts into one.</summary>
     private void RequireTruth(HirExpression condition)
     {
-        var type = Usable(condition.Accept(this));
+        var type = Refuse.Usable(condition.Accept(this));
         if (type != _program.Bool)
         {
             throw Refuse.At(condition, $"this condition is {type}, but a condition is a Bool", "Write a comparison, as in `n > 0`.",

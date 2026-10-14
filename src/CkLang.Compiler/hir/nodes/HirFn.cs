@@ -18,12 +18,15 @@ public sealed class HirFn(HirSpan span, Token name, HirSignature signature, HirB
     public Slot<OwnerSymbol> Declares { get; } = new(HirPass.Resolve);
 
     /// <summary>
-    /// The type parameters it takes, each owned by it: its own, or its impl's, which every method of a generic impl takes
-    /// as its own. The checker writes it once, so its signature and its body name the same type parameters; a tree it
-    /// refused, or does not read, holds null: a method a trait declares and a Floor leaf, whose types are read where each
-    /// is applied.
+    /// The type parameters it takes: first its impl's, owned by the impl, or its trait's, owned by it, then its own, owned
+    /// by it, each at its place in this list. The checker writes it once, so its signature and its body name the same
+    /// type parameters; a tree it refused, or does not read, holds null: a Floor leaf, whose types are read where it is
+    /// applied.
     /// </summary>
     public Slot<IReadOnlyList<TypeParameter>?> Generics { get; } = Slot<IReadOnlyList<TypeParameter>?>.Abandonable(HirPass.Check, null);
+
+    /// <summary>What owns the type parameters it takes: itself, and the impl of a method of an impl, whose type parameters it takes first.</summary>
+    public IReadOnlyList<HirNode> TypeOwners => Declares.Value is ImplMethodSymbol { Impl: var impl } ? [this, impl] : [this];
 
     protected override IEnumerable<HirNode?> Parts() => [Signature, Body];
 

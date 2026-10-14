@@ -131,15 +131,6 @@ public sealed class TypeResolver
             ? bound
             : throw Refuse.At(listed.Span, listed.Name, $"the type `{listed.Name.Text}` is not known here", UnknownHelp, ErrorCodes.UnknownType);
 
-    /// <summary>
-    /// The type, or null when it names a float leaf, which this compiler does not load. Any other type that does not
-    /// resolve is an error, reported where it is written.
-    /// </summary>
-    public CkType? ResolveIfLoaded(HirType type) =>
-        type is HirNamedType { Arguments: null } named && named.Symbol.Value is LeafSymbol leaf && _stdlib.Unloaded(leaf.Leaf.Name.Text)
-            ? null
-            : Resolve(type);
-
     /// <summary>A type a `let` or a record field stores, which must carry every list's capacity.</summary>
     public CkType ResolveStored(HirType type) => Stored(Resolve(type), type.Span);
 
@@ -215,10 +206,10 @@ public sealed class TypeResolver
         : generic(type.Declared) is { } data && type.Arguments.Count > 0 ? _instanced.GetValueOrDefault(Instance(data, type.Arguments)) : null;
 
     /// <summary>
-    /// This resolver for the signature and body of <paramref name="fn"/>, in which each of its type parameters names
-    /// itself, with what its guard gives: the floor types it lists, or the traits it names. The type parameters are made
-    /// once per function and written into it, so its signature and its body name the same ones. A function without
-    /// generics reads its types with this resolver.
+    /// This resolver for the signature and body of <paramref name="fn"/>, in which each type parameter it takes names
+    /// itself: its impl's, which the impl's head wrote, then those it makes, its trait's and its own, each with what its
+    /// guard gives: the floor types it lists, or the traits it names. They are written into it once, so its signature and
+    /// its body name the same ones. A function without generics reads its types with this resolver.
     /// </summary>
     public TypeResolver Within(HirFn fn)
     {
@@ -231,45 +222,51 @@ public sealed class TypeResolver
 
         if (!fn.Generics.Holds(_phase))
         {
-            RequireTypeParameters(fn.Name.Text, generics, $"fn {fn.Name.Text}<T>(value: T)");
-            var guards = Guards(fn, generics);
-            fn.Generics.Write(_phase, [.. generics.Select((parameter, index) =>
-                new TypeParameter(fn, index, generics.Count, parameter.Name.Text, guards.GetValueOrDefault(parameter, TypeGuard.None)))]);
+            RequireTypeParameters(fn.Name.Text, fn.Signature.Generics?.Parameters ?? [], $"fn {fn.Name.Text}<T>(value: T)");
+            IReadOnlyList<TypeParameter> taken = fn.Declares.Value is ImplMethodSymbol { Impl: var impl }
+                ? impl.Head.Written(_phase)?.TypeParameters ?? throw new ReportedRefusal()
+                : [];
+            var made = generics.Skip(taken.Count).ToList();
+            var guards = Guards(fn, made);
+            fn.Generics.Write(_phase, [.. taken, .. made.Select((parameter, index) => new TypeParameter(fn, taken.Count + index, generics.Count,
+                parameter.Name.Text, guards.GetValueOrDefault(parameter, TypeGuard.None)))]);
         }
 
-        var made = fn.Generics.Written(_phase) ?? throw new ReportedRefusal();
-        return made.Count == 0 ? this : Binding(generics.Zip(made).ToDictionary(pair => (HirNode)pair.First, pair => (CkType)pair.Second));
+        var written = fn.Generics.Written(_phase) ?? throw new ReportedRefusal();
+        return written.Count == 0 ? this : Binding(generics.Zip(written).ToDictionary(pair => (HirNode)pair.First, pair => (CkType)pair.Second));
     }
 
     /// <summary>
-    /// This resolver for the key of <paramref name="impl"/>, `Describe&lt;Option&lt;T&gt;&gt;` of `impl&lt;T&gt;`, in which
-    /// each of the impl's type parameters names itself, unguarded, whether or not the impl writes a method.
+    /// The type parameters of <paramref name="impl"/>, each owned by it and unguarded, and this resolver for its head,
+    /// `Describe&lt;Option&lt;T&gt;&gt;` of `impl&lt;T&gt;`, in which each of them names itself.
     /// </summary>
-    public TypeResolver Within(HirImpl impl)
+    public (IReadOnlyList<TypeParameter> Made, TypeResolver Within) Head(HirImpl impl)
     {
-        if (impl.Generics is not { Parameters: var generics })
-        {
-            return this;
-        }
-
-        var written = Refuse.Text(impl.Trait.Span);
-        RequireTypeParameters(written, generics, $"impl<T> {((HirNamedType)impl.Trait).Name.Text}<Option<T>>");
-        return Binding(generics.Select((parameter, index) => (parameter, index)).ToDictionary(pair => (HirNode)pair.parameter,
-            pair => (CkType)new TypeParameter(impl, pair.index, generics.Count, pair.parameter.Name.Text, TypeGuard.None)));
+        var generics = impl.Generics?.Parameters ?? [];
+        RequireTypeParameters(Refuse.Text(impl.Trait.Span), generics, $"impl<T> {((HirNamedType)impl.Trait).Name.Text}<Option<T>>");
+        IReadOnlyList<TypeParameter> made = [.. generics.Select((parameter, index) => new TypeParameter(impl, index, generics.Count, parameter.Name.Text, TypeGuard.None))];
+        return (made, made.Count == 0 ? this : Binding(generics.Zip(made).ToDictionary(pair => (HirNode)pair.First, pair => (CkType)pair.Second)));
     }
 
     /// <summary>
-    /// The type parameters <paramref name="fn"/> takes: its own, as `T` of `fn id&lt;T&gt;`, its impl's, as `T` of
-    /// `impl&lt;T&gt;`, or its trait's, as `T` of `trait Double&lt;T&gt;`, whose value parameters, as `size: Size`, name no type.
+    /// The type parameters <paramref name="fn"/> takes, in the order of its <see cref="HirFn.Generics"/>: first its
+    /// impl's, as `T` of `impl&lt;T&gt;`, or its trait's, as `T` of `trait Double&lt;T&gt;`, whose value parameters, as
+    /// `size: Size`, name no type, then its own, as `U` of `fn map&lt;U&gt;`.
     /// </summary>
-    public static IReadOnlyList<HirTypeParameter> TypeParameters(HirFn fn) =>
-        fn.Signature.Generics?.Parameters
-        ?? (fn.Declares.Value is ImplMethodSymbol { Impl.Generics.Parameters: var generics } ? generics
-            : fn.Declares.Value is TraitMethodSymbol { Trait.Head.Generics.Parameters: var declared } ? [.. declared.Where(parameter => parameter.Type is null)]
-            : []);
+    public static IReadOnlyList<HirTypeParameter> TypeParameters(HirFn fn) => [.. Taken(fn), .. fn.Signature.Generics?.Parameters ?? []];
 
-    /// <summary>The type parameters of <paramref name="fn"/> a call pins: none of a trait's method, which each impl's type arguments pin.</summary>
-    public static IReadOnlyList<HirTypeParameter> PinnedByCall(HirFn fn) => fn.Declares.Value is TraitMethodSymbol ? [] : TypeParameters(fn);
+    /// <summary>The type parameters <paramref name="fn"/> takes from its impl or its trait.</summary>
+    private static IReadOnlyList<HirTypeParameter> Taken(HirFn fn) =>
+        fn.Declares.Value is ImplMethodSymbol { Impl.Generics.Parameters: var generics } ? generics
+        : fn.Declares.Value is TraitMethodSymbol { Trait.Head.Generics.Parameters: var declared } ? [.. declared.Where(parameter => parameter.Type is null)]
+        : [];
+
+    /// <summary>
+    /// The type parameters of <paramref name="fn"/> a call pins, each with its place: all but a trait's method's trait's,
+    /// which each impl's type arguments pin.
+    /// </summary>
+    public static IEnumerable<(HirTypeParameter Parameter, int Index)> PinnedByCall(HirFn fn) =>
+        TypeParameters(fn).Select((parameter, index) => (parameter, index)).Skip(fn.Declares.Value is TraitMethodSymbol ? Taken(fn).Count : 0);
 
     /// <summary>This resolver inside type arms, where each type parameter <paramref name="narrowing"/> narrows names its member.</summary>
     public TypeResolver Narrowed(Substitution narrowing) =>

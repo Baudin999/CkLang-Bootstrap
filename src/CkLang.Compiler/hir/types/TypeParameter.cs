@@ -4,8 +4,9 @@ namespace CkLang.Compiler.Hir.Types;
 
 /// <summary>
 /// `T` in `fn id&lt;T&gt;(t: T) -&gt; T`: a type parameter of a generic function, or of an impl, `impl&lt;T&gt;`, whose every
-/// method takes it as its own, known by its <see cref="Owner"/>, the <see cref="HirFn"/> or <see cref="HirImpl"/> that
-/// declares it, and its place in the owner's generics. The body is checked once, with T standing for every type a call
+/// method takes it first, ahead of its own, known by its <see cref="Owner"/>, the <see cref="HirFn"/> or
+/// <see cref="HirImpl"/> that declares it, and <see cref="Index"/>, its place among the type parameters of each function
+/// that takes it, of the <see cref="Arity"/> its owner's list holds. The body is checked once, with T standing for every type a call
 /// may give it. T gets nothing for free: an unguarded T is held, passed and returned and nothing else, except inside a
 /// test that proves a trait of it, `if t is Area` or an arm's `where T is Area`, which each specialisation decides. Its
 /// <see cref="Guard"/> gives T what it names, in one of the forms <see cref="TypeGuard"/> lists. Each call pins T to the

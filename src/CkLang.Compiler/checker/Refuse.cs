@@ -1,6 +1,7 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Symbols;
+using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Checker;
@@ -36,4 +37,7 @@ public static class Refuse
     /// reported once already.
     /// </summary>
     public static Symbol Resolved(Symbol symbol) => symbol is UnresolvedSymbol ? throw new ReportedRefusal() : symbol;
+
+    /// <summary><paramref name="type"/>, or the stop of what reads it when it is the type of what was refused, reported once already.</summary>
+    public static CkType Usable(CkType type) => type.Refused() ? throw new ReportedRefusal() : type;
 }

@@ -48,13 +48,12 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     /// </summary>
     public IEnumerable<HirTrait> Over(string generic) => _over.GetValueOrDefault(generic) ?? [];
 
-    /// <summary>The resolver of <paramref name="method"/>'s types, which binds the type parameters of a generic impl as its own.</summary>
-    private TypeResolver Within(HirFn method) => resolver.Within(method);
-
     /// <summary>
     /// The one impl method named <paramref name="method"/>, of <paramref name="trait"/> or of any trait when it is
     /// null, whose leading parameters take <paramref name="takes"/>, or null when none does. Several are ambiguous,
-    /// refused at <paramref name="name"/> of the node at <paramref name="at"/>.
+    /// refused at <paramref name="name"/> of the node at <paramref name="at"/>. When none does but a method of that name
+    /// and trait whose signature was refused is left out, the call stops: it may have meant that one, whose refusal is
+    /// reported already.
     /// </summary>
     public (HirImpl Impl, HirFn Method)? Method(HirTrait? trait, string method, IReadOnlyList<CkType> takes, HirSpan at, Token name)
     {
@@ -75,7 +74,7 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
 
         if (found is null)
         {
-            return first;
+            return first is null && _byMethod.GetValueOrDefault(method)?.Leaves(trait) == true ? throw new ReportedRefusal() : first;
         }
 
         var impls = found.Select(candidate => Written(candidate.Impl)).Order(StringComparer.Ordinal).ToList();
@@ -83,23 +82,22 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
             $"Name the impl by its type to choose, as in `{impls[0]}::{method}(…)`.", ErrorCodes.AmbiguousMethod);
     }
 
-    /// <summary>What a key compares: each type <paramref name="within"/> resolves, a float leaf by its name, and a size by its digits.</summary>
-    private static List<object?> Key(IReadOnlyList<HirTypeArgument>? arguments, TypeResolver within) =>
-        [.. arguments?.Select(argument => argument is HirType type
-            ? (object?)within.ResolveIfLoaded(type) ?? ((HirNamedType)type).Name.Text
-            : ((HirSize)argument).Literal.Text) ?? []];
+    /// <summary>What a key compares: each type <paramref name="within"/> resolves, and a size by its digits.</summary>
+    public static IReadOnlyList<object> Key(IReadOnlyList<HirTypeArgument>? arguments, TypeResolver within) =>
+        [.. arguments?.Select(argument => argument is HirType type ? within.Resolve(type) : (object)((HirSize)argument).Literal.Text) ?? []];
 
     /// <summary>
-    /// Adds <paramref name="impl"/>, which matches its trait and holds a key no other impl holds; a method of it answers
-    /// its trait's method of its name at every receiver its key covers.
+    /// Adds <paramref name="impl"/>, which matches its trait and holds a key no other impl holds, the type arguments its
+    /// head wrote; a method of it answers its trait's method of its name at every receiver its key covers. A method whose
+    /// signature was refused answers none.
     /// </summary>
     public void Add(HirImpl impl)
     {
         var trait = TraitOf(impl);
         var name = trait.Head.Name.Text;
         var written = Written(impl);
-        ImplSignatures.Require(impl, trait, Within, phase);
-        var key = Key(((HirNamedType)impl.Trait).Arguments, resolver.Within(impl));
+        ImplSignatures.Require(impl, trait, phase);
+        var key = impl.Head.Read(phase)!.Arguments;
         if (key.FirstOrDefault(type => type is TypeParameter) is TypeParameter blanket)
         {
             throw Refuse.At(impl.Trait.Span,
@@ -128,13 +126,21 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
 
         foreach (var method in impl.Methods)
         {
-            var answer = Answer.Of(impl, trait, method, [.. method.Signature.Parameters.Parameters.Select(parameter => parameter.Stored.Read(phase))]);
-            (_byMethod.TryGetValue(method.Name.Text, out var answers) ? answers : _byMethod[method.Name.Text] = new Answers()).Add(answer);
+            IReadOnlyList<CkType> parameters = [.. method.Signature.Parameters.Parameters.Select(parameter => parameter.Stored.Read(phase))];
+            var answers = _byMethod.TryGetValue(method.Name.Text, out var named) ? named : _byMethod[method.Name.Text] = new Answers();
+            if (parameters.Any(type => type.Refused()) || method.Signature.Result.Read(phase).Refused())
+            {
+                answers.Leave(trait);
+            }
+            else
+            {
+                answers.Add(Answer.Of(impl, trait, method, parameters));
+            }
         }
     }
 
     /// <summary>An impl held under its trait, with its key, and whether the key holds a type parameter, which only <see cref="Impls.Covers"/> matches.</summary>
-    private sealed record Keyed(HirImpl Impl, IReadOnlyList<object?> Key, bool Generic);
+    private sealed record Keyed(HirImpl Impl, IReadOnlyList<object> Key, bool Generic);
 
     /// <summary>
     /// The impls of one trait in declaration order, a concrete key found by its types' own equality and a generic one by
@@ -144,7 +150,7 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     {
         private readonly List<Keyed> _all = [];
         private readonly List<Keyed> _generic = [];
-        private readonly Dictionary<IReadOnlyList<object?>, Keyed> _concrete = new(KeyEquality.Instance);
+        private readonly Dictionary<IReadOnlyList<object>, Keyed> _concrete = new(KeyEquality.Instance);
 
         public void Add(Keyed held)
         {
@@ -160,19 +166,19 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
         }
 
         /// <summary>Whether <paramref name="key"/> holds a type parameter, so it equals no concrete key.</summary>
-        public static bool Generic(IReadOnlyList<object?> key) => key.Any(part => part is CkType type && Substitution.Holds(type));
+        public static bool Generic(IReadOnlyList<object> key) => key.Any(part => part is CkType type && Substitution.Holds(type));
 
         /// <summary>
         /// The impl held at <paramref name="key"/>. A concrete impl equal to it and a generic one covering it never both
         /// exist, since the later of them would clash with the earlier.
         /// </summary>
-        public HirImpl? Held(IReadOnlyList<object?> key) => Holding(key)?.Impl;
+        public HirImpl? Held(IReadOnlyList<object> key) => Holding(key)?.Impl;
 
         /// <summary>
         /// The earliest impl a new <paramref name="key"/> clashes with, and the key at both. A concrete key is at itself
         /// alone, so it is held or covered by a generic key; a generic key is compared with every key.
         /// </summary>
-        public (Keyed Earlier, IReadOnlyList<object?> At)? Clash(IReadOnlyList<object?> key, bool generic)
+        public (Keyed Earlier, IReadOnlyList<object> At)? Clash(IReadOnlyList<object> key, bool generic)
         {
             if (!generic)
             {
@@ -194,14 +200,14 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
         /// Whether the key <paramref name="general"/> covers <paramref name="key"/>: one type for each type parameter it
         /// reaches makes it the key, as `Option&lt;T&gt;` covers `Option&lt;i64&gt;`, and anything else is equal.
         /// </summary>
-        public static bool Covers(IReadOnlyList<object?> general, IReadOnlyList<object?> key) =>
+        public static bool Covers(IReadOnlyList<object> general, IReadOnlyList<object> key) =>
             Paired(general, key) is { } pairs && Substitution.Covers(pairs);
 
         /// <summary>
         /// The key <paramref name="key"/> and <paramref name="other"/> are both at, each impl's type parameters its own,
         /// or null when there is none: `Pair&lt;T, i64&gt;` and `Pair&lt;i64, U&gt;` are both at `Pair&lt;i64, i64&gt;`.
         /// </summary>
-        public static IReadOnlyList<object?>? Overlap(IReadOnlyList<object?> key, IReadOnlyList<object?> other)
+        public static IReadOnlyList<object>? Overlap(IReadOnlyList<object> key, IReadOnlyList<object> other)
         {
             if (Paired(key, other) is not { } pairs || Substitution.Unified(pairs) is not { } types)
             {
@@ -212,11 +218,11 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
             return [.. key.Select(part => part is CkType ? types[next++] : part)];
         }
 
-        private Keyed? Holding(IReadOnlyList<object?> key) =>
+        private Keyed? Holding(IReadOnlyList<object> key) =>
             (Generic(key) ? null : _concrete.GetValueOrDefault(key)) ?? _generic.FirstOrDefault(held => Covers(held.Key, key));
 
         /// <summary>The types of <paramref name="first"/> and <paramref name="second"/> paired by place, or null when another part differs.</summary>
-        private static List<(CkType, CkType)>? Paired(IReadOnlyList<object?> first, IReadOnlyList<object?> second)
+        private static List<(CkType, CkType)>? Paired(IReadOnlyList<object> first, IReadOnlyList<object> second)
         {
             if (first.Count != second.Count)
             {
@@ -241,29 +247,37 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     }
 
     /// <summary>Two keys are equal when each part is equal by its own equality, a type by its types' equality.</summary>
-    private sealed class KeyEquality : IEqualityComparer<IReadOnlyList<object?>>
+    private sealed class KeyEquality : IEqualityComparer<IReadOnlyList<object>>
     {
         public static readonly KeyEquality Instance = new();
 
-        public bool Equals(IReadOnlyList<object?>? x, IReadOnlyList<object?>? y) => x is not null && y is not null && x.SequenceEqual(y);
+        public bool Equals(IReadOnlyList<object>? x, IReadOnlyList<object>? y) => x is not null && y is not null && x.SequenceEqual(y);
 
-        public int GetHashCode(IReadOnlyList<object?> key) => key.Aggregate(key.Count, (hash, part) => HashCode.Combine(hash, part));
+        public int GetHashCode(IReadOnlyList<object> key) => key.Aggregate(key.Count, (hash, part) => HashCode.Combine(hash, part));
     }
 
     /// <summary>
     /// The impl methods of one name: those whose first parameter is a concrete type by that type, and the rest, a
-    /// method of a generic impl, one without a first parameter, or one whose first parameter's type was refused, apart.
+    /// method of a generic impl or one without a first parameter, apart; and the trait of each method of the name whose
+    /// signature was refused, which answers no call.
     /// </summary>
     private sealed class Answers
     {
         private readonly List<Answer> _all = [];
         private readonly List<Answer> _open = [];
         private readonly Dictionary<CkType, List<Answer>> _byFirst = [];
+        private readonly List<HirTrait> _left = [];
+
+        /// <summary>Leaves out a method of <paramref name="trait"/> whose signature was refused.</summary>
+        public void Leave(HirTrait trait) => _left.Add(trait);
+
+        /// <summary>Whether a method of <paramref name="trait"/>, or of any trait when it is null, was left out.</summary>
+        public bool Leaves(HirTrait? trait) => _left.Any(left => trait is null || left == trait);
 
         public void Add(Answer answer)
         {
             _all.Add(answer);
-            if (!answer.Generic && answer.Parameters is [var first, ..] && !first.Refused())
+            if (!answer.Generic && answer.Parameters is [var first, ..])
             {
                 (_byFirst.TryGetValue(first, out var answers) ? answers : _byFirst[first] = []).Add(answer);
             }
@@ -289,11 +303,9 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
 
         /// <summary>
         /// Whether the leading parameters take <paramref name="takes"/>, a method of a generic impl at any instance it
-        /// covers, each type parameter one type across them all. A parameter whose type was refused takes any value, so a
-        /// call to its method stops on the refusal reported already.
+        /// covers, each type parameter one type across them all.
         /// </summary>
         public bool Takes(IReadOnlyList<CkType> takes) =>
-            Parameters.Count >= takes.Count
-            && Substitution.Covers([.. Parameters.Take(takes.Count).Zip(takes).Where(pair => !pair.First.Refused())]);
+            Parameters.Count >= takes.Count && Substitution.Covers([.. Parameters.Take(takes.Count).Zip(takes)]);
     }
 }

@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_method_option_of_t_matches_its_impl";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The trait's method answers `Option<T>`, which the impl at A answers as
+// `Option<A>`.
+trait Wrap<T> {
+   fn wrap(x: T) -> Option<T>
+}
+
+record A { a: Int }
+
+impl Wrap<A> {
+   fn wrap(x: A) -> Option<A> = Option::Some(x)
+}
+
+fn main() -> Int {
+   let a: A = A { a: 2 };
+   match a.wrap() {
+      | Some(v) => v.a
+      | None => 0
+   }
+}
+
+# expected:
+check clean
+runs: 2

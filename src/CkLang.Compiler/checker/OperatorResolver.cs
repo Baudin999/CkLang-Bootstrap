@@ -113,7 +113,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
         }
 
         RequireTypeArguments(application, Named(impl, implMethod), declared, given.Count);
-        var result = implMethod.Signature.Result.Read(phase) is var answered && !answered.Refused() ? answered : throw new ReportedRefusal();
+        var result = Refuse.Usable(implMethod.Signature.Result.Read(phase));
         var first = operands[0];
         return new ResolvedOperator(FloorLeaves.Named(leaf.Name.Text), resolver.Resolve((HirType)given[0]), result == first ? first : result, arguments);
     }

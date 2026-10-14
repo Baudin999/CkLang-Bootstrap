@@ -35,21 +35,30 @@ public sealed class NameTable
 
     /// <summary>
     /// <paramref name="lower"/> run with <paramref name="function"/> open one deeper, at <paramref name="types"/>, one
-    /// concrete type per type parameter of a generic function.
+    /// concrete type per type parameter of a generic function, its impl's first, which the impl's type parameters read too.
     /// </summary>
     public T Open<T>(HirFn function, IReadOnlyList<CkType> types, Func<T> lower)
     {
         var depth = _depths[function] = Depth(function) + 1;
         var opening = _openings[function] = _openings.GetValueOrDefault(function) + 1;
         ByDepth(_instances, function)[depth] = opening;
-        var outer = _types.GetValueOrDefault(function);
-        _types[function] = types;
+        var owners = function.TypeOwners;
+        var outer = owners.Select(owner => _types.GetValueOrDefault(owner)).ToList();
+        foreach (var owner in owners)
+        {
+            _types[owner] = types;
+        }
+
         var generic = types.Count > 0 ? 1 : 0;
         _generic += generic;
         var value = lower();
         _generic -= generic;
         _depths[function] = depth - 1;
-        _types[function] = outer ?? [];
+        foreach (var (owner, held) in owners.Zip(outer))
+        {
+            _types[owner] = held ?? [];
+        }
+
         return value;
     }
 
