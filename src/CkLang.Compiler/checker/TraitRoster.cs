@@ -52,8 +52,8 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     /// The one impl method named <paramref name="method"/>, of <paramref name="trait"/> or of any trait when it is
     /// null, whose leading parameters take <paramref name="takes"/>, or null when none does. Several are ambiguous,
     /// refused at <paramref name="name"/> of the node at <paramref name="at"/>. When none does but a method of that name
-    /// and trait whose signature was refused is left out at an impl whose key could take <paramref name="takes"/>, the
-    /// call stops: it may have meant that one, whose refusal is reported already.
+    /// and trait that would take <paramref name="takes"/> is left out, its signature or its impl refused, the call
+    /// stops: it may have meant that one, whose refusal is reported already.
     /// </summary>
     public (HirImpl Impl, HirFn Method)? Method(HirTrait? trait, string method, IReadOnlyList<CkType> takes, HirSpan at, Token name)
     {
@@ -85,32 +85,23 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     /// <summary>
     /// Adds <paramref name="impl"/>, which matches its trait and holds a key no other impl holds, the type arguments its
     /// head wrote; a method of it answers its trait's method of its name at every receiver its key covers. A method whose
-    /// signature was refused answers none.
+    /// signature was refused answers none, and an impl refused answers no method of its trait: each is left out, so a
+    /// call it could have answered stops.
     /// </summary>
     public void Add(HirImpl impl)
     {
         var trait = TraitOf(impl);
-        var name = trait.Head.Name.Text;
-        var written = Written(impl);
-        ImplSignatures.Require(impl, trait, phase);
         var key = impl.Arguments.Read(phase)!;
-        if (key.FirstOrDefault(type => type is TypeParameter) is TypeParameter blanket)
-        {
-            throw Refuse.At(impl.Trait.Span,
-                $"`{written}` is at the bare type parameter `{blanket}`, which would give `{name}` to every type: a blanket impl is not delivered",
-                $"Implement `{name}` at named types, or at every instance of a generic type, as in `impl<{blanket}> {name}<Option<{blanket}>>`.");
-        }
-
-        var generic = Impls.Generic(key);
         var impls = _byTrait.TryGetValue(trait, out var held) ? held : _byTrait[trait] = new Impls();
-        if (impls.Clash(key, generic) is ({ } earlier, var at))
+        var generic = Impls.Generic(key);
+        if ((ImplSignatures.Refusal(impl, trait, phase) ?? Clash(impl, trait, key, impls, generic)) is { } refused)
         {
-            var already = impl.Generics is not null && earlier.Impl.Generics is null
-                ? $"`{written}` covers `{Written(earlier.Impl)}`, which is already implemented"
-                : Impls.Covers(earlier.Key, key) || Impls.Covers(key, earlier.Key) ? $"`{written}` is already implemented"
-                : $"`{written}` overlaps `{Written(earlier.Impl)}` at `{name}<{string.Join(Separator, at)}>`";
-            throw Refuse.At(impl.Trait.Span, $"{already}; one impl answers each trait at each type",
-                "Remove this impl, or implement the trait at another type.", ErrorCodes.DuplicateImpl);
+            foreach (var declared in trait.Methods)
+            {
+                Leave(impl, trait, declared);
+            }
+
+            throw refused;
         }
 
         impls.Add(new Keyed(impl, key, generic));
@@ -123,17 +114,51 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
         foreach (var method in impl.Methods)
         {
             IReadOnlyList<CkType> parameters = [.. method.Signature.Parameters.Parameters.Select(parameter => parameter.Stored.Read(phase))];
-            var answers = _byMethod.TryGetValue(method.Name.Text, out var named) ? named : _byMethod[method.Name.Text] = new Answers();
             if (parameters.Any(type => type.Refused()) || method.Signature.Result.Read(phase).Refused())
             {
-                answers.Leave(trait, key);
+                Leave(impl, trait, trait.Methods.First(declared => declared.Name.Text == method.Name.Text));
             }
             else
             {
-                answers.Add(Answer.Of(impl, trait, method, parameters));
+                Named(method.Name.Text).Add(Answer.Of(impl, trait, method, parameters));
             }
         }
     }
+
+    /// <summary>
+    /// Why <paramref name="impl"/> may not hold <paramref name="key"/> among <paramref name="impls"/>, the impls of
+    /// <paramref name="trait"/>: a bare type parameter, which would cover every type, or a key another impl holds or
+    /// overlaps. Null when it may.
+    /// </summary>
+    private static DiagnosticException? Clash(HirImpl impl, HirTrait trait, IReadOnlyList<object> key, Impls impls, bool generic)
+    {
+        var name = trait.Head.Name.Text;
+        var written = Written(impl);
+        if (key.FirstOrDefault(type => type is TypeParameter) is TypeParameter blanket)
+        {
+            return Refuse.At(impl.Trait.Span,
+                $"`{written}` is at the bare type parameter `{blanket}`, which would give `{name}` to every type: a blanket impl is not delivered",
+                $"Implement `{name}` at named types, or at every instance of a generic type, as in `impl<{blanket}> {name}<Option<{blanket}>>`.");
+        }
+
+        if (impls.Clash(key, generic) is not ({ } earlier, var at))
+        {
+            return null;
+        }
+
+        var already = impl.Generics is not null && earlier.Impl.Generics is null
+            ? $"`{written}` covers `{Written(earlier.Impl)}`, which is already implemented"
+            : Impls.Covers(earlier.Key, key) || Impls.Covers(key, earlier.Key) ? $"`{written}` is already implemented"
+            : $"`{written}` overlaps `{Written(earlier.Impl)}` at `{name}<{string.Join(Separator, at)}>`";
+        return Refuse.At(impl.Trait.Span, $"{already}; one impl answers each trait at each type",
+            "Remove this impl, or implement the trait at another type.", ErrorCodes.DuplicateImpl);
+    }
+
+    /// <summary>Leaves out the method of <paramref name="impl"/> that answers <paramref name="declared"/>, at the types its trait declares it takes there.</summary>
+    private void Leave(HirImpl impl, HirTrait trait, HirFn declared) =>
+        Named(declared.Name.Text).Leave(trait, ImplSignatures.Takes(declared, impl, trait, phase));
+
+    private Answers Named(string method) => _byMethod.TryGetValue(method, out var named) ? named : _byMethod[method] = new Answers();
 
     /// <summary>An impl held under its trait, with its key, and whether the key holds a type parameter, which only <see cref="Impls.Covers"/> matches.</summary>
     private sealed record Keyed(HirImpl Impl, IReadOnlyList<object> Key, bool Generic);
@@ -254,25 +279,25 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
 
     /// <summary>
     /// The impl methods of one name: those whose first parameter is a concrete type by that type, and the rest, a
-    /// method of a generic impl or one without a first parameter, apart; and the trait and the impl's key of each method
-    /// of the name whose signature was refused, which answers no call.
+    /// method of a generic impl or one without a first parameter, apart; and the trait and the parameter types of each
+    /// method of the name left out, which answers no call.
     /// </summary>
     private sealed class Answers
     {
         private readonly List<Answer> _all = [];
         private readonly List<Answer> _open = [];
         private readonly Dictionary<CkType, List<Answer>> _byFirst = [];
-        private readonly List<(HirTrait Trait, IReadOnlyList<object> Key)> _left = [];
+        private readonly List<(HirTrait Trait, IReadOnlyList<CkType> Parameters)> _left = [];
 
-        /// <summary>Leaves out a method of <paramref name="trait"/> whose signature was refused, of the impl at <paramref name="key"/>.</summary>
-        public void Leave(HirTrait trait, IReadOnlyList<object> key) => _left.Add((trait, key));
+        /// <summary>Leaves out a method of <paramref name="trait"/> that would take <paramref name="parameters"/>.</summary>
+        public void Leave(HirTrait trait, IReadOnlyList<CkType> parameters) => _left.Add((trait, parameters));
 
         /// <summary>
-        /// Whether a method of <paramref name="trait"/>, or of any trait when it is null, was left out of an impl whose
-        /// key could take <paramref name="takes"/>: its types, in order, cover them.
+        /// Whether a method of <paramref name="trait"/>, or of any trait when it is null, was left out whose leading
+        /// parameters would take <paramref name="takes"/>, as <see cref="Answer.Takes"/> holds an answer.
         /// </summary>
         public bool Leaves(HirTrait? trait, IReadOnlyList<CkType> takes) =>
-            _left.Any(left => (trait is null || left.Trait == trait) && Substitution.Covers([.. left.Key.OfType<CkType>().Zip(takes)]));
+            _left.Any(left => (trait is null || left.Trait == trait) && Answer.Taking(left.Parameters, takes));
 
         public void Add(Answer answer)
         {
@@ -305,7 +330,10 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
         /// Whether the leading parameters take <paramref name="takes"/>, a method of a generic impl at any instance it
         /// covers, each type parameter one type across them all.
         /// </summary>
-        public bool Takes(IReadOnlyList<CkType> takes) =>
-            Parameters.Count >= takes.Count && Substitution.Covers([.. Parameters.Take(takes.Count).Zip(takes)]);
+        public bool Takes(IReadOnlyList<CkType> takes) => Taking(Parameters, takes);
+
+        /// <summary>Whether the leading <paramref name="parameters"/> take <paramref name="takes"/>, each type parameter one type across them all.</summary>
+        public static bool Taking(IReadOnlyList<CkType> parameters, IReadOnlyList<CkType> takes) =>
+            parameters.Count >= takes.Count && Substitution.Covers([.. parameters.Take(takes.Count).Zip(takes)]);
     }
 }

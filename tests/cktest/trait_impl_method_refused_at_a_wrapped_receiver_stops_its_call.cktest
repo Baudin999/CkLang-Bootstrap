@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_impl_method_refused_at_a_wrapped_receiver_stops_its_call";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The impl at A writes a parameter of an unknown type, so its `wrap` answers no
+// call. The trait declares `wrap` to take an `Option<T>`, so the impl at A
+// would take an `Option<A>`: `o.wrap()` stops on the refusal reported already,
+// and only a call on a C, which no impl covers, is refused as a method C lacks.
+trait Wrap<T> {
+   fn wrap(x: Option<T>) -> Int
+}
+
+record A { a: Int }
+record C { c: Int }
+
+impl Wrap<A> {
+   fn wrap(x: Bogus) -> Int = 1
+}
+
+fn wrapped(c: Option<C>) -> Int = c.wrap()
+
+fn main() -> Int {
+   let o: Option<A> = Some(A { a: 1 });
+   o.wrap()
+}
+
+# refusals
+E0301: 15, 15
+error: 18, 37
