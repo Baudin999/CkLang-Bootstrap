@@ -9,7 +9,7 @@ public sealed class HirIfStatement(HirIf @if, bool ends) : HirStatement(@if.Span
 {
     public HirIf If { get; } = @if;
 
-    /// <summary>Whether the source writes it as the tail of its block, or a comprehension's filter, rather than as a statement.</summary>
+    /// <summary>Whether the source writes it as the tail of its block rather than as a statement.</summary>
     public bool Ends { get; } = ends;
 
     protected override IEnumerable<HirNode?> Parts() => [If];

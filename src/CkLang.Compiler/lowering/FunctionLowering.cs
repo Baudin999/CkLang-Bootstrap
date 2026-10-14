@@ -813,9 +813,9 @@ public sealed class FunctionLowering : IHirStatementVisitor<bool>, IHirExpressio
                 WriteInto(Grow(target, type), type.Element, value);
             }
 
-            if (loop.Body.Statements is [HirIfStatement { Ends: true } filter])
+            if (comprehension.Filter is { } filter)
             {
-                Branch(filter.If, Yield);
+                Branch(filter, Yield);
             }
             else
             {

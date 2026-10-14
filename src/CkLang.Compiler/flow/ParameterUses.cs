@@ -86,7 +86,7 @@ public sealed class ParameterUses(HirValueParameter parameter, CheckedProgram pr
         var loop = collect.Loop;
         var reads = ((HirOver)loop.Head).Iterable.Accept(this);
         _branches++;
-        reads += loop.Body.Statements is [HirIfStatement { Ends: true } filter] ? Reads(filter.If) : Reads(loop.Body);
+        reads += collect.Filter is { } filter ? Reads(filter) : Reads(loop.Body);
         _branches--;
         return reads;
     }

@@ -4,8 +4,8 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>`left op right` for an infix operator.</summary>
-public sealed class BinaryExpression(SourceText file, Expression left, Token op, Expression right, Choice? written)
-    : OperatorExpression(file, op, written)
+public sealed class BinaryExpression(SourceText file, Expression left, Token op, Expression right)
+    : OperatorExpression(file, op)
 {
     public Expression Left { get; } = left;
 

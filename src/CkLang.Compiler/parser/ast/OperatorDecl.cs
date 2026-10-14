@@ -43,57 +43,10 @@ public sealed class OperatorDecl(
     public Token? Precedence => Attributes.Find(Syntax.Precedence)?.Word;
 
     /// <summary>The trait the `trait:` attribute names, or null.</summary>
-    public Token? Trait => TraitOf(Attributes);
-
-    /// <summary>
-    /// The `if` a body without a trait is written out as, as `if a { b } else { false }`, when its condition and its two
-    /// branches each are a parameter or `true` or `false` and it reads each parameter once; else null.
-    /// </summary>
-    public Choice? Choice { get; } = WrittenIf(attributes, parameters, body);
-
-    /// <summary>
-    /// The `if` an application over <paramref name="operands"/> stands for: <see cref="Choice"/> with each operand read
-    /// where the body reads its parameter, so an operand runs only when the branch that reads it runs. Null when the body
-    /// is not such an `if`.
-    /// </summary>
-    public Choice? Apply(IReadOnlyList<Expression> operands)
-    {
-        if (Choice is not { } body)
-        {
-            return null;
-        }
-
-        var names = Names(Parameters);
-        return new Choice(Read(body.Condition, names, operands), Block.Braceless(Read(body.Then.Tail!, names, operands)),
-            Block.Braceless(Read(body.Otherwise!.Tail!, names, operands)));
-    }
-
-    /// <summary><paramref name="part"/> of the written body, with the operand in place of a parameter it reads.</summary>
-    private static Expression Read(Expression part, List<string> names, IReadOnlyList<Expression> operands) =>
-        part is NameExpression name ? operands[names.IndexOf(name.Name.Text)] : part;
+    public Token? Trait => Attributes.Find(Syntax.Trait)?.Type?.Name;
 
     public override void Accept(IItemVisitor visitor) => visitor.VisitOperator(this);
 
     public override IEnumerable<object?> Parts() =>
         [Keyword, Fixity, .. GlyphTokens, Attributes, Parameters, Arrow, Returns, Body];
-
-    private static Choice? WrittenIf(AttributeBlock attributes, ParameterList parameters, FnBody body)
-    {
-        if (TraitOf(attributes) is not null
-            || body is not { Statements.Count: 0, Tail: IfExpression { Choice: var choice } }
-            || choice is not { Then: { Statements.Count: 0, Tail: { } then }, Otherwise: { Statements.Count: 0, Tail: { } otherwise } })
-        {
-            return null;
-        }
-
-        Expression[] parts = [choice.Condition, then, otherwise];
-        var read = parts.OfType<NameExpression>().Select(name => name.Name.Text);
-        return parts.All(part => part is BoolExpression or NameExpression) && read.Order().SequenceEqual(Names(parameters).Order())
-            ? choice
-            : null;
-    }
-
-    private static Token? TraitOf(AttributeBlock attributes) => attributes.Find(Syntax.Trait)?.Type?.Name;
-
-    private static List<string> Names(ParameterList parameters) => [.. parameters.Parameters.Select(parameter => parameter.Name.Text)];
 }

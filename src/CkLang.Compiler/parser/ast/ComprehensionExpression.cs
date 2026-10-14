@@ -12,7 +12,7 @@ public sealed class ComprehensionExpression(
     Token open,
     ForClause clause,
     Token? ifWord,
-    Expression filter,
+    Expression? filter,
     Token yields,
     Block body,
     Token close) : Expression(file)
@@ -23,18 +23,16 @@ public sealed class ComprehensionExpression(
 
     public Token? IfWord { get; } = ifWord;
 
+    /// <summary>The condition after `if`, or null when the comprehension has no filter.</summary>
+    public Expression? Filter { get; } = filter;
+
     public Token Yields { get; } = yields;
 
-    /// <summary>
-    /// The filter's choice, whose then branch is the body. Without an `if` its condition is a
-    /// synthetic <see cref="BoolExpression"/>, which the parts leave out.
-    /// </summary>
-    public Choice Choice { get; } = new(filter, body, null);
+    public Block Body { get; } = body;
 
     public Token Close { get; } = close;
 
-    public override IEnumerable<object?> Parts() =>
-        [Open, Clause, IfWord, IfWord is null ? null : Choice.Condition, Yields, Choice.Then, Close];
+    public override IEnumerable<object?> Parts() => [Open, Clause, IfWord, Filter, Yields, Body, Close];
 
     public override T Accept<T>(IExpressionVisitor<T> visitor) => visitor.VisitComprehension(this);
 }

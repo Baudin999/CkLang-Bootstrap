@@ -1,8 +1,7 @@
 namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
-/// One method per expression node, so a new node is a compile error in every pass until it handles it. The literals
-/// include `true` and `false`, and the true that stands for the missing filter of a comprehension.
+/// One method per expression node, so a new node is a compile error in every pass until it handles it.
 /// </summary>
 public interface IExpressionVisitor<out T>
 {

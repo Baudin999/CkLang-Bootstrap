@@ -4,8 +4,8 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>`op operand` for a prefix operator, as in `!done`.</summary>
-public sealed class PrefixExpression(SourceText file, Token op, Expression operand, Choice? written)
-    : OperatorExpression(file, op, written)
+public sealed class PrefixExpression(SourceText file, Token op, Expression operand)
+    : OperatorExpression(file, op)
 {
     public Expression Operand { get; } = operand;
 

@@ -64,7 +64,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
                     "Group the chain with parentheses, as in `(a + b) + c`.", code: ErrorCodes.SamePrecedenceChain);
             }
 
-            left = new BinaryExpression(File, left, op, right, operators.Declaration(infix: true, op).Apply([left, right]));
+            left = new BinaryExpression(File, left, op, right);
         }
 
         return left;
@@ -75,7 +75,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     {
         var op = cursor.Take();
         var operand = ParseBinary(precedence + 1, stop);
-        return new PrefixExpression(File, op, operand, operators.Declaration(infix: false, op).Apply([operand]));
+        return new PrefixExpression(File, op, operand);
     }
 
     /// <summary>
@@ -274,11 +274,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
 
     private StringExpression ParseString() => new(File, cursor.Take());
 
-    private BoolExpression ParseBool()
-    {
-        var word = cursor.Take();
-        return new BoolExpression(File, word, word.Is(True));
-    }
+    private BoolExpression ParseBool() => new(File, cursor.Take());
 
     /// <summary>A path, or a name when it is one bare segment, or a record literal when `{ field:` follows either.</summary>
     public Expression ParseNamed(string? stop = null)
@@ -383,7 +379,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
 
     /// <summary>
     /// A list literal, or a comprehension when `for` follows the `[`: `[for n in l if cond => value]`, whose filter
-    /// is optional and true when absent, and so are the braces around its body.
+    /// is optional, and so are the braces around its body.
     /// </summary>
     private Expression ParseList()
     {
@@ -395,7 +391,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
 
         var head = ParseFor(Yields);
         var ifWord = cursor.Current.Is(If) ? cursor.Take() : null;
-        var filter = ifWord is null ? new BoolExpression(File, null, true) : Parse(Yields);
+        var filter = ifWord is null ? null : Parse(Yields);
         return new ComprehensionExpression(File, open, head, ifWord, filter, cursor.Expect(Yields),
             ParseBody(null), cursor.Expect(CloseBracket));
     }
