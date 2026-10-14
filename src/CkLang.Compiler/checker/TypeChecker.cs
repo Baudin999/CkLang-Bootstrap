@@ -477,22 +477,14 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// `t.area()`, a method the guard of the receiver's type parameter gives: checked once, against the signature of the
-    /// trait's method with the trait's type parameter replaced by the receiver's type. Each specialisation reaches its impl's method later.
+    /// trait's method, its arguments fitted as any generic call's are: the receiver pins the trait's type parameter, and
+    /// the other arguments pin the method's own. Each specialisation reaches its impl's method later, at those types.
     /// </summary>
     private CkType Dispatched(HirCall call, ResolvedCall given)
     {
-        var method = given.Function;
-        var parameters = method.Signature.Parameters.Parameters;
-        RequireArity(call, method.Name.Text, parameters.Count, given.Arguments.Count);
-        var types = new CkType?[(_program.Read(method.Generics) ?? throw new ReportedRefusal()).Count];
-        types[0] = _program.TypeOf(given.Arguments[0]);
-        foreach (var (argument, index) in given.Arguments.Select((argument, index) => (argument, index)).Skip(given.Typed))
-        {
-            Expect(argument, Substitution.Of(Refuse.Usable(_program.Read(parameters[index].Stored)), method, types), given.Pins(index));
-        }
-
-        _program.Calls.Defer(call, null, given, _scopes);
-        return Typed(call, Substitution.Of(Refuse.Usable(_program.Read(method.Signature.Result)), method, types));
+        var types = FitArguments(call, given);
+        _program.Calls.Defer(call, null, given with { Types = types }, _scopes);
+        return Typed(call, Substitution.Of(Refuse.Usable(_program.Read(given.Function.Signature.Result)), given.Function, types));
     }
 
     /// <summary>An `if` whose value is used, each branch's value typed by itself; a written operator's `if` is over Bools alone.</summary>

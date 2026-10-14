@@ -173,9 +173,10 @@ public sealed class CallGraph(HirPhase phase)
                 if (!_resolved.ContainsKey((call, receives)))
                 {
                     var resolved = traits.Specialised(given, receives);
+                    IReadOnlyList<CkType> own = [.. given.Types.TakeLast(Own(given.Function)).Select(type => Substitution.Of(type, caller, pinned))];
                     Add(_resolved[(call, receives)] = new CallSite(caller, call, resolved.Function, resolved.Through, resolved.Arguments, under)
                     {
-                        Types = Pins(resolved.Function, receives, program),
+                        Types = Pins(resolved.Function, receives, own, program),
                     });
                 }
             }
@@ -183,13 +184,25 @@ public sealed class CallGraph(HirPhase phase)
     }
 
     /// <summary>
-    /// The type each type parameter of <paramref name="method"/>, an impl's method, is pinned to by its receiver of
-    /// <paramref name="receives"/>: a method of a generic impl takes its impl's type parameters from it, as
-    /// `Option&lt;T&gt;` from `Option&lt;Rect&gt;`; a method of a concrete impl takes none.
+    /// The type each type parameter of <paramref name="method"/>, an impl's method, is pinned to: its impl's by its
+    /// receiver of <paramref name="receives"/>, as a method of a generic impl takes `T` of `Option&lt;T&gt;` from
+    /// `Option&lt;Rect&gt;` and one of a concrete impl takes none, and its own, last, as <paramref name="own"/> pins the
+    /// trait method's own at the call.
     /// </summary>
-    private static IReadOnlyList<CkType> Pins(HirFn method, CkType receives, CheckedProgram program) =>
-        [.. Substitution.Pinned(program.Read(method.Generics)!.Count, program.Read(method.Signature.Parameters.Parameters[0].Stored), receives).Select(type => type
+    private static IReadOnlyList<CkType> Pins(HirFn method, CkType receives, IReadOnlyList<CkType> own, CheckedProgram program)
+    {
+        var pinned = Substitution.Pinned(program.Read(method.Generics)!.Count, program.Read(method.Signature.Parameters.Parameters[0].Stored), receives);
+        for (var index = 0; index < own.Count; index++)
+        {
+            pinned[pinned.Length - own.Count + index] = own[index];
+        }
+
+        return [.. pinned.Select(type => type
             ?? throw new InvalidOperationException($"the receiver {receives} pins no type of `{method.Name.Text}`, though its impl's key reaches each"))];
+    }
+
+    /// <summary>How many type parameters <paramref name="method"/> declares of its own, which its call pins by its arguments, last of all it takes.</summary>
+    private static int Own(HirFn method) => method.Signature.Generics?.Parameters.Count ?? 0;
 
     /// <summary>
     /// Whether a call under the tests <paramref name="under"/> runs in the specialisation of <paramref name="caller"/> at
