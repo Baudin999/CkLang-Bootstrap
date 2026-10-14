@@ -52,8 +52,8 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     /// The one impl method named <paramref name="method"/>, of <paramref name="trait"/> or of any trait when it is
     /// null, whose leading parameters take <paramref name="takes"/>, or null when none does. Several are ambiguous,
     /// refused at <paramref name="name"/> of the node at <paramref name="at"/>. When none does but a method of that name
-    /// and trait whose signature was refused is left out, the call stops: it may have meant that one, whose refusal is
-    /// reported already.
+    /// and trait whose signature was refused is left out at an impl whose key could take <paramref name="takes"/>, the
+    /// call stops: it may have meant that one, whose refusal is reported already.
     /// </summary>
     public (HirImpl Impl, HirFn Method)? Method(HirTrait? trait, string method, IReadOnlyList<CkType> takes, HirSpan at, Token name)
     {
@@ -74,7 +74,7 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
 
         if (found is null)
         {
-            return first is null && _byMethod.GetValueOrDefault(method)?.Leaves(trait) == true ? throw new ReportedRefusal() : first;
+            return first is null && _byMethod.GetValueOrDefault(method)?.Leaves(trait, takes) == true ? throw new ReportedRefusal() : first;
         }
 
         var impls = found.Select(candidate => Written(candidate.Impl)).Order(StringComparer.Ordinal).ToList();
@@ -126,7 +126,7 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
             var answers = _byMethod.TryGetValue(method.Name.Text, out var named) ? named : _byMethod[method.Name.Text] = new Answers();
             if (parameters.Any(type => type.Refused()) || method.Signature.Result.Read(phase).Refused())
             {
-                answers.Leave(trait);
+                answers.Leave(trait, key);
             }
             else
             {
@@ -254,21 +254,25 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
 
     /// <summary>
     /// The impl methods of one name: those whose first parameter is a concrete type by that type, and the rest, a
-    /// method of a generic impl or one without a first parameter, apart; and the trait of each method of the name whose
-    /// signature was refused, which answers no call.
+    /// method of a generic impl or one without a first parameter, apart; and the trait and the impl's key of each method
+    /// of the name whose signature was refused, which answers no call.
     /// </summary>
     private sealed class Answers
     {
         private readonly List<Answer> _all = [];
         private readonly List<Answer> _open = [];
         private readonly Dictionary<CkType, List<Answer>> _byFirst = [];
-        private readonly List<HirTrait> _left = [];
+        private readonly List<(HirTrait Trait, IReadOnlyList<object> Key)> _left = [];
 
-        /// <summary>Leaves out a method of <paramref name="trait"/> whose signature was refused.</summary>
-        public void Leave(HirTrait trait) => _left.Add(trait);
+        /// <summary>Leaves out a method of <paramref name="trait"/> whose signature was refused, of the impl at <paramref name="key"/>.</summary>
+        public void Leave(HirTrait trait, IReadOnlyList<object> key) => _left.Add((trait, key));
 
-        /// <summary>Whether a method of <paramref name="trait"/>, or of any trait when it is null, was left out.</summary>
-        public bool Leaves(HirTrait? trait) => _left.Any(left => trait is null || left == trait);
+        /// <summary>
+        /// Whether a method of <paramref name="trait"/>, or of any trait when it is null, was left out of an impl whose
+        /// key could take <paramref name="takes"/>: its types, in order, cover them.
+        /// </summary>
+        public bool Leaves(HirTrait? trait, IReadOnlyList<CkType> takes) =>
+            _left.Any(left => (trait is null || left.Trait == trait) && Substitution.Covers([.. left.Key.OfType<CkType>().Zip(takes)]));
 
         public void Add(Answer answer)
         {
