@@ -364,19 +364,19 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         var span = Spans.Of(application);
         var operands = application.Operands;
         var declaration = _operators.Declaration(application);
-        if (WrittenIf(declaration) is not { } written)
+        if (WrittenIf(declaration) is not (var condition, var then, var otherwise))
         {
             return new HirApply(span, application.Operator, Expression(operands[0]), application.Infix ? Expression(operands[1]) : null);
         }
 
-        return new HirIf(span with { Synthetic = true }, application.Operator, Part(application, declaration, written.Condition),
-            then: Branch(application, declaration, written.Then), otherwise: Branch(application, declaration, written.Otherwise!));
+        return new HirIf(span with { Synthetic = true }, application.Operator, Part(application, declaration, condition),
+            then: Branch(application, declaration, then), otherwise: Branch(application, declaration, otherwise), infix: declaration.Infix);
     }
 
     /// <summary>A branch of an operator's `if`: a block of the one part it reads, synthetic, spanning that part.</summary>
-    private HirBlock Branch(OperatorExpression application, OperatorDecl declaration, Block branch)
+    private HirBlock Branch(OperatorExpression application, OperatorDecl declaration, Expression branch)
     {
-        var value = Part(application, declaration, branch.Tail!);
+        var value = Part(application, declaration, branch);
         return new HirBlock(value.Span with { Synthetic = true }, [], value, close: null);
     }
 
@@ -389,12 +389,12 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         : new HirBool(Spans.Synthetic(application.File, application.Span), ((BoolExpression)part).Word);
 
     /// <summary>
-    /// The `if` the body of <paramref name="declaration"/> is written out as, as `if a { b } else { false }`, when it
-    /// has no trait, and its condition and its two branches each are a parameter or `true` or `false` and it reads
-    /// each parameter once; else null. Nothing else of Operators.ck is built, so no span of Operators.ck lies in a
-    /// program's HIR.
+    /// The condition and the two branch values of the `if` the body of <paramref name="declaration"/> is written out
+    /// as, as `if a { b } else { false }`, when it has no trait, and its condition and its two branches each are a
+    /// parameter or `true` or `false` and it reads each parameter once; else null. Nothing else of Operators.ck is
+    /// built, so no span of Operators.ck lies in a program's HIR.
     /// </summary>
-    private static IfExpression? WrittenIf(OperatorDecl declaration)
+    private static (Expression Condition, Expression Then, Expression Otherwise)? WrittenIf(OperatorDecl declaration)
     {
         if (declaration.Trait is not null
             || declaration.Body is not { Statements.Count: 0, Tail: IfExpression written }
@@ -405,7 +405,9 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
         Expression[] parts = [written.Condition, then, otherwise];
         var read = parts.OfType<NameExpression>().Select(name => name.Name.Text);
-        return parts.All(part => part is BoolExpression or NameExpression) && read.Order().SequenceEqual(Names(declaration).Order()) ? written : null;
+        return parts.All(part => part is BoolExpression or NameExpression) && read.Order().SequenceEqual(Names(declaration).Order())
+            ? (written.Condition, then, otherwise)
+            : null;
     }
 
     private static List<string> Names(OperatorDecl declaration) => [.. declaration.Parameters.Parameters.Select(parameter => parameter.Name.Text)];
@@ -436,15 +438,14 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         var body = comprehension.Body;
         var loop = Spans.Synthetic(comprehension.File, TextSpan.Cover(comprehension.Clause.Span, body.Span));
         var head = Over(comprehension.Clause);
-        if (comprehension is not { IfWord: { } ifWord, Filter: { } condition })
+        if (comprehension.Filter is not { } filter)
         {
-            return new HirCollect(Spans.Of(comprehension), new HirLoop(loop, head, Yielding(body)), filter: null);
+            return new HirCollect(Spans.Of(comprehension), new HirLoop(loop, head, Yielding(body)));
         }
 
-        var span = Spans.Synthetic(body.File, TextSpan.Cover(ifWord.Span, body.Span));
-        var filter = new HirIf(span, ifWord, Expression(condition), then: Yielding(body), otherwise: null);
-        var filtered = new HirBlock(span, [new HirIfStatement(filter, ends: false)], tail: null, close: null);
-        return new HirCollect(Spans.Of(comprehension), new HirLoop(loop, head, filtered), filter);
+        var span = Spans.Synthetic(body.File, TextSpan.Cover(filter.IfWord.Span, body.Span));
+        return new HirCollect(Spans.Of(comprehension), loop, head,
+            new HirIf(span, filter.IfWord, Expression(filter.Condition), then: Yielding(body), otherwise: null));
     }
 
     /// <summary>A comprehension's body, its statements and then the yield of its value, which answers none itself.</summary>

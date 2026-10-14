@@ -195,9 +195,9 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     /// <summary>An `if`, and for an operator's `if` the operator it stands for.</summary>
     public Symbol? VisitIf(HirIf conditional)
     {
-        if (conditional.Operator)
+        if (conditional.Infix is { } infix)
         {
-            _state.Write(conditional.Declaration, Declarations.Operator([conditional.Word], infix: true));
+            _state.Write(conditional.Declaration, Declarations.Operator([conditional.Word], infix));
         }
 
         conditional.Condition.Accept(this);

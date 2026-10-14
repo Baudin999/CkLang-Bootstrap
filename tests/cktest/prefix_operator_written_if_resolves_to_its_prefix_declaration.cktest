@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "prefix_operator_written_if_resolves_to_its_prefix_declaration";
+const deps: List<String> = [];
+
+# page: /stdlib/Operators.ck
+// A prefix operator without a trait whose body is a written `if`: its application builds that `if`, which stands for
+// the prefix declaration, not an infix one of its glyph.
+mod Operators
+
+operator prefix ! {
+   precedence: 11,
+} (a: Bool) -> Bool = if a { false } else { true }
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = if !false { 3 } else { 4 }
+
+# expected:
+check clean
+hir --symbols Main.ck:3:23 ! -> operator prefix ! Operators.ck:5:17
+runs: 3

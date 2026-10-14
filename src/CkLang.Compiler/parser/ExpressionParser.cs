@@ -390,9 +390,8 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         }
 
         var head = ParseFor(Yields);
-        var ifWord = cursor.Current.Is(If) ? cursor.Take() : null;
-        var filter = ifWord is null ? null : Parse(Yields);
-        return new ComprehensionExpression(File, open, head, ifWord, filter, cursor.Expect(Yields),
+        var filter = cursor.Current.Is(If) ? new ComprehensionFilter(File, cursor.Take(), Parse(Yields)) : null;
+        return new ComprehensionExpression(File, open, head, filter, cursor.Expect(Yields),
             ParseBody(null), cursor.Expect(CloseBracket));
     }
 
