@@ -20,7 +20,7 @@ impl Shows<5> {
 fn main() -> Int = 0
 
 # refusals
-error: 9, 12
+E0778: 9, 12
 
 # expected:
 check `Shows` takes a type here, not a size

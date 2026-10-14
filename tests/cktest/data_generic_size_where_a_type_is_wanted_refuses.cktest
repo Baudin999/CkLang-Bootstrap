@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "data_generic_size_where_a_type_is_wanted_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `Option` takes a type for `T`, and the annotation gives it the size `8`:
+// refused at the size, by the one rule an impl's trait arguments answer to.
+fn main() -> Int {
+   let o: Option<8> = None;
+   0
+}
+
+# refusals
+E0778: 6, 18
+
+# expected:
+check `Option` takes a type here, not a size

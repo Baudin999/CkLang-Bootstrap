@@ -21,5 +21,5 @@ impl Shows<5> {
 fn main() -> Int = 0
 
 # refusals
-error: 10, 12
+E0778: 10, 12
 E0301: 11, 15

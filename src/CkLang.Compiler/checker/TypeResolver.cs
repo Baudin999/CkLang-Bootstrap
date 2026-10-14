@@ -455,26 +455,35 @@ public sealed class TypeResolver
     {
         var parameters = data.Head.Generics!.Parameters;
         RequireTypeParameters(data.Head.Name.Text, parameters, "data Option<T>");
+        return [.. Applied(data.Head.Name.Text, parameters, arguments, type).Select(argument => ResolveStored((HirType)argument))];
+    }
+
+    /// <summary>
+    /// <paramref name="arguments"/>, written at <paramref name="written"/> for <paramref name="owner"/>, a generic data
+    /// type or a trait: one per parameter of <paramref name="parameters"/>, each of its kind.
+    /// </summary>
+    public static IReadOnlyList<HirTypeArgument> Applied(string owner, IReadOnlyList<HirTypeParameter> parameters, IReadOnlyList<HirTypeArgument> arguments, HirSpan written)
+    {
         if (arguments.Count != parameters.Count)
         {
-            throw Refuse.At(type,
-                $"`{data.Head.Name.Text}` takes {Plural.Of(parameters.Count, TypeArgumentWord)}, found {arguments.Count}",
-                $"Write one type per type parameter, as in `{DataType.Applied(data.Head.Name.Text, parameters.Select(parameter => parameter.Name.Text))}`.",
+            throw Refuse.At(written,
+                $"`{owner}` takes {Plural.Of(parameters.Count, TypeArgumentWord)}, found {arguments.Count}",
+                $"Write one type argument per parameter, as in `{DataType.Applied(owner, parameters.Select(parameter => parameter.Name.Text))}`.",
                 ErrorCodes.TypeArity);
         }
 
-        return [.. parameters.Zip(arguments).Select(pair => ResolveStored((HirType)OfKind(data.Head.Name.Text, pair.First, pair.Second)))];
+        return [.. parameters.Zip(arguments).Select(pair => OfKind(owner, pair.First, pair.Second))];
     }
 
     /// <summary>
     /// <paramref name="argument"/>, which <paramref name="owner"/> takes for <paramref name="parameter"/>, of its kind: a
     /// type for a type parameter, and a size for a size, as `size: Size`.
     /// </summary>
-    public static HirTypeArgument OfKind(string owner, HirTypeParameter parameter, HirTypeArgument argument) =>
+    private static HirTypeArgument OfKind(string owner, HirTypeParameter parameter, HirTypeArgument argument) =>
         parameter.Type is null && argument is HirSize
-            ? throw Refuse.At(argument.Span, $"`{owner}` takes a type here, not a size", $"Write a type, as in `{owner}<Int>`.")
+            ? throw Refuse.At(argument.Span, $"`{owner}` takes a type here, not a size", $"Write a type, as in `{owner}<Int>`.", ErrorCodes.TypeArgumentKind)
         : parameter.Type is not null && argument is HirType
-            ? throw Refuse.At(argument.Span, $"`{owner}` takes a size here, not a type", "Write a size, as in `8`.")
+            ? throw Refuse.At(argument.Span, $"`{owner}` takes a size here, not a type", "Write a size, as in `8`.", ErrorCodes.TypeArgumentKind)
         : argument;
 
     /// <summary>A type the stdlib must declare by name, an alias or a leaf, such as `Int`, the type an integer literal takes.</summary>

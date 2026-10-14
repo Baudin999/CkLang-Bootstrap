@@ -21,16 +21,8 @@ public static class ImplSignatures
     public static void Head(HirImpl impl, TypeResolver resolver, HirPhase phase)
     {
         var trait = TraitRoster.TraitOf(impl);
-        var name = trait.Head.Name.Text;
-        var parameters = trait.Head.Generics?.Parameters ?? [];
-        var arguments = ((HirNamedType)impl.Trait).Arguments ?? [];
-        if (arguments.Count != parameters.Count)
-        {
-            throw Refuse.At(impl.Trait.Span, $"`{TraitRoster.Written(impl)}` gives {arguments.Count} type arguments, but `{name}` takes {parameters.Count}",
-                "Give one type argument per parameter of the trait.");
-        }
-
-        impl.Arguments.Write(phase, Key([.. parameters.Zip(arguments).Select(pair => TypeResolver.OfKind(name, pair.First, pair.Second))], resolver.Within(impl)));
+        var arguments = TypeResolver.Applied(trait.Head.Name.Text, trait.Head.Generics?.Parameters ?? [], ((HirNamedType)impl.Trait).Arguments ?? [], impl.Trait.Span);
+        impl.Arguments.Write(phase, Key(arguments, resolver.Within(impl)));
     }
 
     /// <summary>What a key compares: each type <paramref name="within"/> resolves, and a size by its digits.</summary>

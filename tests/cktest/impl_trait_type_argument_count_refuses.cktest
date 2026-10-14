@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "impl_trait_type_argument_count_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `Shows` takes one type argument, and the impl gives it two: refused at the
+// trait, by the one rule a generic data type's type arguments answer to.
+trait Shows<T> {
+   fn show(x: T) -> Int
+}
+
+record A { a: Int }
+
+impl Shows<A, A> {
+   fn show(x: A) -> Int = x.a
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0708: 11, 6
+
+# expected:
+check `Shows` takes 1 type argument, found 2

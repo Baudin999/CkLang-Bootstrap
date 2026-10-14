@@ -54,8 +54,11 @@ public static class ErrorCodes
     /// <summary>tests/cktest_parked/types/arity_mismatch.cktest: a call that passes another number of arguments than its callee declares.</summary>
     public const string Arity = "E0701";
 
-    /// <summary>tests/cktest/data_generic_type_arity_refuses.cktest: a generic data type written with another number of type arguments than it declares.</summary>
+    /// <summary>tests/cktest/data_generic_type_arity_refuses.cktest: a generic data type or an impl's trait written with another number of type arguments than it declares.</summary>
     public const string TypeArity = "E0708";
+
+    /// <summary>tests/cktest/impl_trait_argument_size_where_a_type_is_wanted_refuses.cktest: a size given for a type parameter, or a type for a size.</summary>
+    public const string TypeArgumentKind = "E0778";
 
     /// <summary>tests/cktest/data_generic_none_needs_its_type_refuses.cktest: a generic data type's variant whose type arguments nothing gives.</summary>
     public const string CannotInfer = "E0706";
