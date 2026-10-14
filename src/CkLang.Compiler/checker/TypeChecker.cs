@@ -478,12 +478,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>
     /// `t.area()`, a method the guard of the receiver's type parameter gives: checked once, against the signature of the
     /// trait's method, its arguments fitted as any generic call's are: the receiver pins the trait's type parameter, and
-    /// the other arguments pin the method's own. Each specialisation reaches its impl's method later, at those types.
+    /// the other arguments pin the method's own. Each specialisation reaches its impl's method later.
     /// </summary>
     private CkType Dispatched(HirCall call, ResolvedCall given)
     {
         var types = FitArguments(call, given);
-        _program.Calls.Defer(call, null, given with { Types = types }, _scopes);
+        _program.Calls.Defer(call, null, given, _scopes);
         return Typed(call, Substitution.Of(Refuse.Usable(_program.Read(given.Function.Signature.Result)), given.Function, types));
     }
 
