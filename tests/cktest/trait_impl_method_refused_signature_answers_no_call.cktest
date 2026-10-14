@@ -30,6 +30,6 @@ fn main() -> Int {
    b.show()
 }
 
-# trap
+# refusals
 E0301: 14, 15
 

@@ -5,8 +5,8 @@ namespace CkLang.CLI;
 
 /// <summary>
 /// A compiler test read into memory, in the format tests/cktest/README.md defines: each `# page: /path` section is a
-/// file of the project, a page under `/stdlib/` replaces that stdlib unit, and the `# trap` and `# expected:` sections
-/// hold one line each. A section runs to the next header, and a page loses its trailing blank lines. This is the one
+/// file of the project, a page under `/stdlib/` replaces that stdlib unit, and the `# trap`, `# refusals` and
+/// `# expected:` sections hold one line each. A section runs to the next header, and a page loses its trailing blank lines. This is the one
 /// reader of the format.
 /// </summary>
 public sealed class CkTest
@@ -14,16 +14,19 @@ public sealed class CkTest
     private const string Extension = ".cktest";
     private const string PageHeader = "# page: /";
     private const string TrapHeader = "# trap";
+    private const string RefusalsHeader = "# refusals";
     private const string ExpectedHeader = "# expected:";
     private const string StdlibFolder = "stdlib/";
     private const char Separator = '/';
     private const char NewLine = '\n';
 
-    private CkTest(string name, IReadOnlyDictionary<string, string> pages, IReadOnlyList<string> traps, IReadOnlyList<string> expected)
+    private CkTest(string name, IReadOnlyDictionary<string, string> pages, IReadOnlyList<string> traps, IReadOnlyList<string>? refusals,
+        IReadOnlyList<string> expected)
     {
         Name = name;
         Pages = pages;
         Traps = traps;
+        Refusals = refusals;
         Expected = expected;
     }
 
@@ -35,6 +38,9 @@ public sealed class CkTest
 
     /// <summary>The lines of the `# trap` sections.</summary>
     public IReadOnlyList<string> Traps { get; }
+
+    /// <summary>The lines of the `# refusals` sections, or null when the test has none.</summary>
+    public IReadOnlyList<string>? Refusals { get; }
 
     /// <summary>The lines of the `# expected:` sections.</summary>
     public IReadOnlyList<string> Expected { get; }
@@ -75,17 +81,21 @@ public sealed class CkTest
     {
         var pages = new Dictionary<string, string>(StringComparer.Ordinal);
         var traps = new List<string>();
+        List<string>? refusals = null;
         var expected = new List<string>();
         string? page = null;
         var body = new List<string>();
         List<string>? section = null;
         foreach (var line in File.ReadLines(file))
         {
-            if (line.StartsWith(PageHeader, StringComparison.Ordinal) || line == TrapHeader || line == ExpectedHeader)
+            if (line.StartsWith(PageHeader, StringComparison.Ordinal) || line == TrapHeader || line == RefusalsHeader || line == ExpectedHeader)
             {
                 Flush(pages, page, body);
                 page = line.StartsWith(PageHeader, StringComparison.Ordinal) ? line[PageHeader.Length..] : null;
-                section = page is not null ? body : line == TrapHeader ? traps : expected;
+                section = page is not null ? body
+                    : line == TrapHeader ? traps
+                    : line == RefusalsHeader ? refusals ??= []
+                    : expected;
             }
             else
             {
@@ -94,7 +104,7 @@ public sealed class CkTest
         }
 
         Flush(pages, page, body);
-        return new CkTest(name, pages, traps, expected);
+        return new CkTest(name, pages, traps, refusals, expected);
     }
 
     /// <summary>Ends a page: its lines joined, the trailing blank lines folded into its last line break.</summary>

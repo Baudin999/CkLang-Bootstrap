@@ -21,6 +21,6 @@ impl Shows<A> {
 
 fn main() -> Int = 0
 
-# trap
+# refusals
 E0301: 6, 21
 

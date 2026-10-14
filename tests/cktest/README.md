@@ -16,6 +16,9 @@ the next header. Text before the first header is ignored.
   replaces that unit of `tests/stdlib` for this test alone.
 - `# trap` holds one line per refusal, `<code>: <line>, <column>`. `ckc check`
   must report `error[<code>]` at that line and column.
+- `# refusals` holds one line per refusal, `<code>: <line>, <column>`, with `error` as the code of a refusal that has
+  none. `ckc check` must report exactly these refusals, in this order, and no other, so a spurious refusal fails the
+  test. A refusal pin uses it rather than `# trap`.
 - `# expected:` holds one expectation per line:
 
 | Line | Holds when |

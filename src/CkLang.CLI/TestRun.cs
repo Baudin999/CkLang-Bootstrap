@@ -3,7 +3,7 @@ using CkLang.Compiler.Driver;
 namespace CkLang.CLI;
 
 /// <summary>
-/// One compiler test held to its trap and expected lines, as tests/cktest/README.md defines them. Each verb a line names
+/// One compiler test held to its trap, refusals and expected lines, as tests/cktest/README.md defines them. Each verb a line names
 /// runs at most once, and a line reads the verb's output the way it reads `ckc`'s: what the verb prints and what it
 /// reports, together. A defect the verb hits is output too, so one test cannot stop the others.
 /// </summary>
@@ -23,6 +23,12 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private const string AtStart = ": ";
     private const string ColumnStart = ", ";
     private const string ReportSeparator = ", ";
+    private const string ErrorMark = ": error";
+    private const string Uncoded = "error";
+    private const string RefusalSeparator = "; ";
+    private const char CodeOpen = '[';
+    private const string CodeClose = "]";
+    private const char PlaceSeparator = ':';
     private const string VerbEnd = " ";
     private const string CheckVerboseVerb = Verbs.CheckVerb + " --verbose";
     private const string HirSpansVerb = Verbs.HirVerb + " --spans";
@@ -65,6 +71,11 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
 
         failures.AddRange(Broken());
         failures.AddRange(test.Traps.Where(line => line.Length > 0).Select(Trap).OfType<string>());
+        if (Exact() is { } inexact)
+        {
+            failures.Add(inexact);
+        }
+
         failures.AddRange(test.Expected.Where(line => line.Length > 0 && !line.StartsWith(Comment, StringComparison.Ordinal))
             .Select(Expectation).OfType<string>());
         return failures;
@@ -130,6 +141,39 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         var want = $":{Before(at, ColumnStart)}:{After(at, ColumnStart)}: error[{code}]";
         var output = Output(Verbs.CheckVerb);
         return output.Contains(want, StringComparison.Ordinal) ? null : With($"`check` does not trap `{line}`:", output, TrapLines);
+    }
+
+    /// <summary>
+    /// The `# refusals` lines hold when `check` reports exactly those refusals, each as `code: line, column`, `error` for
+    /// one without a code, in the order it reports them, and no other.
+    /// </summary>
+    private string? Exact()
+    {
+        if (test.Refusals is not { } lines)
+        {
+            return null;
+        }
+
+        IReadOnlyList<string> want = [.. lines.Where(line => line.Length > 0)];
+        var output = Output(Verbs.CheckVerb);
+        IReadOnlyList<string> reported = [.. output.ReplaceLineEndings("\n").Split('\n').Select(Refusal).OfType<string>()];
+        return reported.SequenceEqual(want, StringComparer.Ordinal) ? null : With(
+            $"`check` reports `{string.Join(RefusalSeparator, reported)}`, not exactly `{string.Join(RefusalSeparator, want)}`:", output, TrapLines);
+    }
+
+    /// <summary>A refusal `check` prints, `path:line:column: error[code]: …`, as `code: line, column`; null for any other line.</summary>
+    private static string? Refusal(string line)
+    {
+        var error = line.IndexOf(ErrorMark, StringComparison.Ordinal);
+        var place = error < 0 ? [] : line[..error].Split(PlaceSeparator);
+        if (place.Length < 3)
+        {
+            return null;
+        }
+
+        var head = line[(error + ErrorMark.Length)..];
+        var code = head.StartsWith(CodeOpen) ? Before(head[1..], CodeClose) : Uncoded;
+        return $"{code}{AtStart}{place[^2]}{ColumnStart}{place[^1]}";
     }
 
     private string? Expectation(string line)
