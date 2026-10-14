@@ -134,6 +134,11 @@ own '\.Comma\s+is\s+not\s+null|\.Comma\s*!=\s*null|\bComma\s*\)\s*(is\s+not\s+nu
 own '\b(I?ReadOnly)?Dictionary\s*<\s*string\s*,\s*\(?\s*OperatorDecl\b|\b(TryAdd|Add)\s*\(\s*\w+\.Glyph\b|\[\s*\w+\.Glyph\s*\]' \
     'parser/OperatorTable.cs' "mapping an operator glyph to its declaration, which OperatorTable alone does"
 
+# The checker once abandoned a tree it had checked, filling what it skipped with
+# ErrorType in a program that compiles. Only the pass's refusal path abandons.
+own '\.Abandon\s*\(' 'checker/Checking.cs hir/nodes/' \
+    "abandoning a tree, which only the check pass does for a step that refused, or a tree it does not read"
+
 # A parser lookahead once read ahead by parsing and caught the error to back
 # out, and a type resolver caught every error to answer null, so a broken stdlib
 # type surfaced as a misleading message. A lookahead peeks, and an error stops

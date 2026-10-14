@@ -37,11 +37,11 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
 
     /// <summary>
     /// The type of the value the local <paramref name="local"/> declares holds: a parameter's, a `let`'s binding's, a
-    /// loop variable's, or a pattern's or one of its values'. A value parameter of a declaration the checker refused holds
-    /// none, and answers <see cref="ErrorType"/>.
+    /// loop variable's, or a pattern's or one of its values'. A local in a tree the checker refused holds
+    /// <see cref="ErrorType"/>.
     /// </summary>
     public CkType StoredOf(HirNode local) =>
-        local is HirValueParameter parameter ? Read(parameter.Stored) ?? ErrorType.Instance
+        local is HirValueParameter parameter ? Read(parameter.Stored)
         : local is HirLambdaParameter lambda ? Read(lambda.Stored)
         : local is HirBinding binding ? Read(binding.Stored)
         : local is HirLoopVariable variable ? Read(variable.Stored)
@@ -216,10 +216,5 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
         Built(subject) ?? (Named.Held(Named.Of(subject, Phase)) is { } held ? Variant(held) : null);
 
     /// <summary>The variant <paramref name="expression"/> builds, a bare name, a path, a record literal or a call; else null.</summary>
-    public CheckedRecord? Built(HirExpression expression) =>
-        expression is HirName name ? Read(name.Builds)
-        : expression is HirPath path ? Read(path.Builds)
-        : expression is HirRecord record ? Read(record.Builds)
-        : expression is HirCall call ? Read(call.Builds)
-        : null;
+    public CheckedRecord? Built(HirExpression expression) => expression is IHirBuilds builds ? Read(builds.Builds) : null;
 }

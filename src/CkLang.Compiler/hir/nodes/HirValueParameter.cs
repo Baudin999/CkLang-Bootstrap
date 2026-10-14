@@ -20,10 +20,11 @@ public sealed class HirValueParameter(HirSpan span, Token name, HirType type) : 
     public Slot<OwnerSymbol> Owner { get; } = new(HirPass.Resolve);
 
     /// <summary>
-    /// The type of the value it takes, or null for a parameter of a method a trait declares, of a Floor leaf or of an
-    /// operator, whose types are read where each is applied. The checker writes it.
+    /// The type of the value it takes. The checker writes it; a tree it refused, or does not read, holds
+    /// <see cref="ErrorType"/>: a parameter of a method a trait declares, of a Floor leaf or of an operator, whose types
+    /// are read where each is applied.
     /// </summary>
-    public Slot<CkType?> Stored { get; } = new(HirPass.Check, empty: null);
+    public Slot<CkType> Stored { get; } = Slot<CkType>.Abandonable(HirPass.Check, ErrorType.Instance);
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
 

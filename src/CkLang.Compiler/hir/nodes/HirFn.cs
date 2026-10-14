@@ -19,10 +19,11 @@ public sealed class HirFn(HirSpan span, Token name, HirSignature signature, HirB
 
     /// <summary>
     /// The type parameters it takes, each owned by it: its own, or its impl's, which every method of a generic impl takes
-    /// as its own; null for a method a trait declares and a Floor leaf, whose types are read where each is applied. The
-    /// checker writes it once, so its signature and its body name the same type parameters.
+    /// as its own. The checker writes it once, so its signature and its body name the same type parameters; a tree it
+    /// refused, or does not read, holds null: a method a trait declares and a Floor leaf, whose types are read where each
+    /// is applied.
     /// </summary>
-    public Slot<IReadOnlyList<TypeParameter>?> Generics { get; } = new(HirPass.Check, empty: null);
+    public Slot<IReadOnlyList<TypeParameter>?> Generics { get; } = Slot<IReadOnlyList<TypeParameter>?>.Abandonable(HirPass.Check, null);
 
     protected override IEnumerable<HirNode?> Parts() => [Signature, Body];
 

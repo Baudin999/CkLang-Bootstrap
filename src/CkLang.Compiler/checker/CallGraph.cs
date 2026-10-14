@@ -188,7 +188,7 @@ public sealed class CallGraph(HirPhase phase)
     /// `Option&lt;T&gt;` from `Option&lt;Rect&gt;`; a method of a concrete impl takes none.
     /// </summary>
     private static IReadOnlyList<CkType> Pins(HirFn method, CkType receives, CheckedProgram program) =>
-        [.. Substitution.Pinned(program.Read(method.Generics)!.Count, program.Read(method.Signature.Parameters.Parameters[0].Stored)!, receives).Select(type => type
+        [.. Substitution.Pinned(program.Read(method.Generics)!.Count, program.Read(method.Signature.Parameters.Parameters[0].Stored), receives).Select(type => type
             ?? throw new InvalidOperationException($"the receiver {receives} pins no type of `{method.Name.Text}`, though its impl's key reaches each"))];
 
     /// <summary>

@@ -36,7 +36,7 @@ public abstract class HirNode(HirSpan span)
     /// value it holds when its pass refused the tree, or does not read it. A slot without one throws, so only a slot made
     /// for it is abandoned.
     /// </summary>
-    public void Abandon(HirPhase phase)
+    internal void Abandon(HirPhase phase)
     {
         foreach (var slot in Slots())
         {

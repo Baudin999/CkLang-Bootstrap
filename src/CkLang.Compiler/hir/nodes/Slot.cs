@@ -53,13 +53,11 @@ public sealed class Slot<T> : IHirSlot
 
     /// <summary>
     /// What the pass wrote, read by a reader that holds <paramref name="phase"/>, the phase of its pass: read back while
-    /// the phase runs, and read once it is sealed. While the phase runs, a slot the pass may leave empty and has not
-    /// written holds its empty value.
+    /// the phase runs, and read once it is sealed. While the phase runs, a slot it has not written throws, even one it
+    /// may leave empty: its empty value is only settled when the phase seals, so no reader sees a value a later write
+    /// changes.
     /// </summary>
-    public T Read(HirPhase phase) =>
-        phase.Sealed && phase == _phase ? Value
-        : _optional && _phase is null && phase.Pass == _pass && !phase.Sealed ? _empty!
-        : Written(phase);
+    public T Read(HirPhase phase) => phase.Sealed && phase == _phase ? Value : Written(phase);
 
     /// <summary>Whether <paramref name="phase"/>, still running, wrote it, so its pass reads back what it settled once.</summary>
     public bool Holds(HirPhase phase) => phase == _phase && !phase.Sealed;

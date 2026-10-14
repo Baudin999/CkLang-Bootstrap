@@ -17,10 +17,10 @@ public sealed class HirSignature(HirSpan span, HirParameterList<HirTypeParameter
     public HirType Returns { get; } = returns;
 
     /// <summary>
-    /// The type it answers, or null for a method a trait declares, a Floor leaf or an operator, whose types are read
-    /// where each is applied. The checker writes it.
+    /// The type it answers. The checker writes it; a tree it refused, or does not read, holds <see cref="ErrorType"/>:
+    /// a method a trait declares, a Floor leaf and an operator, whose types are read where each is applied.
     /// </summary>
-    public Slot<CkType?> Result { get; } = new(HirPass.Check, empty: null);
+    public Slot<CkType> Result { get; } = Slot<CkType>.Abandonable(HirPass.Check, ErrorType.Instance);
 
     protected override IEnumerable<HirNode?> Parts() => [Generics, Parameters, Where, Row, Returns];
 

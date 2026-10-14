@@ -79,11 +79,24 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     private T Write<T>(Slot<T> slot, T value) => _state.Write(slot, value);
 
-    /// <summary>Writes <paramref name="type"/> as the type of <paramref name="expression"/> and answers it.</summary>
+    /// <summary>
+    /// Writes <paramref name="type"/> as the type of <paramref name="expression"/>, once it is checked, and answers it.
+    /// An expression that may build a variant and built none builds null: every reader after its check reads the same.
+    /// </summary>
     private CkType Typed(HirExpression expression, CkType type)
     {
         Write(expression.Type, type);
+        BuildsNone(expression);
         return type;
+    }
+
+    /// <summary>Writes that <paramref name="expression"/>, checked, builds no variant when it may build one and its check wrote none.</summary>
+    private void BuildsNone(HirExpression expression)
+    {
+        if (expression is IHirBuilds { Builds: var builds } && !builds.Holds(Phase))
+        {
+            Write(builds, null);
+        }
     }
 
     /// <summary>A constant's value is of its type, and calls nothing.</summary>
@@ -97,7 +110,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>A function's body answers its result, and its row names exactly the effects the body uses.</summary>
     public void Fn(HirFn fn)
     {
-        var returns = _program.Read(fn.Signature.Result) ?? throw new ReportedRefusal();
+        var returns = Usable(_program.Read(fn.Signature.Result));
         var body = fn.Body!;
         var tail = body.Tail ?? throw Refuse.At(body.Span,
             $"`{fn.Name.Text}` returns {returns}, but its body ends without a value",
@@ -369,7 +382,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         new MatchPatterns(null, subject, data, _state, Written, RuledOut(Narrows(test.Subject, subject)), _allTraits).Test(test.Pattern);
-        test.Pattern.Abandon(Phase);
         return Typed(test, _program.Bool);
     }
 
@@ -419,20 +431,20 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         if (RecordLiterals.Builds(call) is { } variant)
         {
+            var built = _records.Check(call, variant, Inferred(call));
             Callee(call);
-            return Built(call, _records.Check(call, variant, Inferred(call)));
+            return Built(call, built);
         }
 
+        Callee(call);
         if (call.Callee is HirName callee && Named.Parameter(Named.Of(callee, Phase)) is { } parameter
             && _program.Read(parameter.Stored) is FnType fn)
         {
-            Callee(call);
             return Apply(call, callee, parameter, fn);
         }
 
         var method = call.Callee as HirField;
         var receives = method is null ? null : Usable(method.Target.Accept(this));
-        Callee(call);
         if (Resolve(call, receives) is not { } resolved)
         {
             RequireArity(call, method!.Name.Text, 1, 1 + call.Arguments.Count);
@@ -447,15 +459,19 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         var types = FitArguments(call, resolved);
         _program.Calls.Add(call, resolved with { Types = types }, _scopes);
-        return Typed(call, Substitution.Of(_program.Read(resolved.Function.Signature.Result) ?? throw new ReportedRefusal(), resolved.Function, types));
+        return Typed(call, Substitution.Of(Usable(_program.Read(resolved.Function.Signature.Result)), resolved.Function, types));
     }
 
-    /// <summary>Writes that the callee of <paramref name="call"/>, a name, a path or a method, names what the call reaches and is no value.</summary>
+    /// <summary>
+    /// Writes that the callee of <paramref name="call"/>, a name, a path or a method, names what the call reaches and is
+    /// no value: after the variant a call builds is written, or before any other call reads its callee.
+    /// </summary>
     private void Callee(HirCall call)
     {
         if (call.Callee is HirName or HirPath or HirField)
         {
             Write(call.Callee.Type, null);
+            BuildsNone(call.Callee);
         }
     }
 
@@ -872,7 +888,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var function = callee.Function;
         var parameters = function.Signature.Parameters.Parameters;
         RequireArity(call, function.Name.Text, parameters.Count, callee.Arguments.Count);
-        IReadOnlyList<CkType> declared = [.. parameters.Select(parameter => _program.Read(parameter.Stored) ?? throw new ReportedRefusal())];
+        IReadOnlyList<CkType> declared = [.. parameters.Select(parameter => Usable(_program.Read(parameter.Stored)))];
         var fitted = callee.Arguments.Zip(declared).Skip(callee.Typed);
         var pinned = new CkType?[(_program.Read(function.Generics) ?? throw new ReportedRefusal()).Count];
         if (pinned.Length == 0)
@@ -1006,8 +1022,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     private void Pass(HirName name, HirFn function, FnType fn)
     {
-        var signature = new FnType([.. function.Signature.Parameters.Parameters.Select(parameter => _program.Read(parameter.Stored) ?? throw new ReportedRefusal())],
-            _program.Read(function.Signature.Result) ?? throw new ReportedRefusal());
+        var signature = new FnType([.. function.Signature.Parameters.Parameters.Select(parameter => Usable(_program.Read(parameter.Stored)))],
+            Usable(_program.Read(function.Signature.Result)));
         if (signature != fn)
         {
             throw Refuse.At(name.Span, $"`{name.Name.Text}` is `{signature}`, but it is passed as `{fn}`",
@@ -1251,8 +1267,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             }
 
             Expect(literal.Literal, subject);
-            patterns.Literal(literal, _program.Read(literal.Literal.Value)!.Value, tested);
-            return [];
         }
 
         return patterns.Binds(arm.Pattern, tested);

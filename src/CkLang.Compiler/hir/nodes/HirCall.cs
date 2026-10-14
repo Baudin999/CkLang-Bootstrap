@@ -3,13 +3,13 @@ using CkLang.Compiler.Hir.Checked;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`callee(a, b)`: a call through a name, a path, or a field, as `t.area()`.</summary>
-public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<HirExpression> arguments) : HirExpression(span)
+public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<HirExpression> arguments) : HirExpression(span), IHirBuilds
 {
     public HirExpression Callee { get; } = callee;
 
     public IReadOnlyList<HirExpression> Arguments { get; } = arguments;
 
-    /// <summary>The variant it builds, or null. The checker writes it.</summary>
+    /// <inheritdoc/>
     public Slot<CheckedRecord?> Builds { get; } = new(HirPass.Check, empty: null);
 
     /// <summary>The list `xs.len()` reads the live length of, `xs`, or null. The checker writes it.</summary>

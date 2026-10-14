@@ -134,14 +134,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
     }
 
     /// <summary>Writes the variant <paramref name="built"/>, a bare name, a path, a record literal or a call, builds.</summary>
-    private void Write(HirExpression built, CheckedRecord variant)
-    {
-        var slot = built is HirName name ? name.Builds
-            : built is HirPath path ? path.Builds
-            : built is HirRecord record ? record.Builds
-            : ((HirCall)built).Builds;
-        state.Write(slot, variant);
-    }
+    private void Write(HirExpression built, CheckedRecord variant) => state.Write(((IHirBuilds)built).Builds, variant);
 
     /// <summary>
     /// The variant `Data::Variant` or `Data&lt;T&gt;::Variant` names, which the resolver settled. A generic data type

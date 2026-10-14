@@ -12,7 +12,7 @@ namespace CkLang.Compiler.Checker;
 /// is read. A step that refuses ends there; the boundary reports the refusal and abandons the tree the step reads, whose
 /// later steps never run, and goes on with the next step, so the pass reports every refusal. A step whose refusal leaves
 /// nothing to read after it ends the pass. The stdlib's bodies are read by their shape alone, a Floor leaf call or an
-/// operator's `if`, so the pass abandons them unread.
+/// operator's `if`, and a trait's methods where each is applied, so the pass abandons them unread.
 /// </summary>
 public sealed class Checking
 {
@@ -160,13 +160,14 @@ public sealed class Checking
     }
 
     /// <summary>
-    /// Ends the pass: the stdlib's bodies, read by their shape alone, and every tree when a fatal step refused, are
-    /// abandoned, and the program seals every slot of the pass. Answers what the pass settled, or null when a fatal step
-    /// refused.
+    /// Ends the pass: the stdlib's bodies, read by their shape alone, the program's traits, whose methods are read where
+    /// each is applied, and every tree when a fatal step refused, are abandoned, and the program seals every slot of the
+    /// pass. Answers what the pass settled, or null when a fatal step refused.
     /// </summary>
     public CheckedProgram? End()
     {
-        foreach (var root in _stopped ? _hir.Roots : _hir.Stdlib)
+        IEnumerable<HirNode> unread = _stopped ? _hir.Roots : [.. _hir.Stdlib, .. _hir.Files.SelectMany(file => file.Items).OfType<HirTrait>()];
+        foreach (var root in unread)
         {
             root.Abandon(_phase);
         }

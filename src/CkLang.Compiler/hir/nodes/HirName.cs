@@ -5,14 +5,14 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>A name used as a value, or as a callee. The builder leaves it as written, and the resolver writes what it refers to.</summary>
-public sealed class HirName(HirSpan span, Token name) : HirExpression(span)
+public sealed class HirName(HirSpan span, Token name) : HirExpression(span), IHirBuilds
 {
     public Token Name { get; } = name;
 
     /// <summary>What the name refers to. The resolver writes it.</summary>
     public Slot<Symbol> Symbol { get; } = new(HirPass.Resolve);
 
-    /// <summary>The variant it builds, or null. The checker writes it.</summary>
+    /// <inheritdoc/>
     public Slot<CheckedRecord?> Builds { get; } = new(HirPass.Check, empty: null);
 
     protected override IEnumerable<HirNode?> Parts() => [];

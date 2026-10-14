@@ -1,0 +1,16 @@
+# page: /project.ck
+mod Project
+
+const name: String = "is_test_binding_values_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An `is` test names a case alone: no value it binds reaches its branches yet, so `match` binds a variant's values.
+fn score(o: Option<Int>) -> Int = if o is Some(v) { v } else { 0 }
+
+fn main() -> Int = score(Option::<Int>::None)
+
+# expected:
+check Main.ck:4:47: error: a test that binds a variant's values, as in `o is Some(v)`, is a later vertical

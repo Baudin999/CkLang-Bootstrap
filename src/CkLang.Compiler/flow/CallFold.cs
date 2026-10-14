@@ -66,6 +66,6 @@ public sealed class CallFold(CheckedProgram program, HirCall at) : KnownValues(p
             _bound.Remove(parameter);
         }
 
-        return value is { } known ? FitStep(known, Substitution.Of(program.Read(callee.Signature.Result)!, callee, site.Types), at.Span) : null;
+        return value is { } known ? FitStep(known, Substitution.Of(program.Read(callee.Signature.Result), callee, site.Types), at.Span) : null;
     }
 }

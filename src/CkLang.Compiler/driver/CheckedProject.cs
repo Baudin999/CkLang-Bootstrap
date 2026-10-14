@@ -18,7 +18,8 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
 {
     /// <summary>
     /// Type-checks and lays out a project parsed against <paramref name="stdlib"/>. Every refusal the resolver and the
-    /// checker report is thrown at once, in source order: one alone as itself, several together.
+    /// checker report is thrown at once, in source order: one alone as itself, several together. A step that stops on a
+    /// refusal reported already, while none is, is a defect of the checker, and throws.
     /// </summary>
     public static CheckedProject Load(Project project, Stdlib stdlib)
     {
@@ -36,8 +37,13 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
                 refusals.Add(refused.Diagnostic);
                 checking.Refused(step);
             }
-            catch (ReportedRefusal)
+            catch (ReportedRefusal stopped)
             {
+                if (refusals.Count == 0 && project.Refusals.Count == 0)
+                {
+                    throw new InvalidOperationException("a step stopped on a refusal reported already, and none is reported", stopped);
+                }
+
                 checking.Refused(step);
             }
         }

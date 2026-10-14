@@ -66,18 +66,39 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
     private HirPattern? _whole;
 
     /// <summary>
-    /// The names <paramref name="pattern"/>, which is no integer, binds, each with its type and the type it writes, if
-    /// any: a binding with its type, `_`, or the values of the variant it names, which it must name.
+    /// The names <paramref name="pattern"/> binds, each with its type and the type it writes, if any: none for an
+    /// integer, whose value the checker wrote first, a binding with its type, `_`, or the values of the variant it
+    /// names, which it must name.
     /// </summary>
     public IReadOnlyList<(HirNode Binding, CkType Type, HirType? Written)> Binds(HirPattern pattern, bool tested)
     {
         _tested = tested;
         _anyTested |= tested;
-        return Binds(pattern);
+        var binds = Binds(pattern);
+        Settle(pattern);
+        return binds;
+    }
+
+    /// <summary>
+    /// Writes null into each case slot of <paramref name="pattern"/>, read, that its reading did not write: a pattern
+    /// that names no variant, or no narrower guard, says so before any reader reads it.
+    /// </summary>
+    private void Settle(HirPattern pattern)
+    {
+        if (!pattern.Variant.Holds(state.Phase))
+        {
+            state.Write(pattern.Variant, null);
+        }
+
+        if (!pattern.Narrower.Holds(state.Phase))
+        {
+            state.Write(pattern.Narrower, null);
+        }
     }
 
     private IReadOnlyList<(HirNode Binding, CkType Type, HirType? Written)> Binds(HirPattern pattern) =>
-        _choice is not null || _open ? Proves(pattern)
+        pattern is HirLiteralPattern literal ? Literal(literal)
+        : _choice is not null || _open ? Proves(pattern)
         : Single(pattern) && _guard is not null ? Tested(pattern, _guard)
         : pattern is HirBindingPattern binding ? Typed(binding)
         : pattern is HirDiscardPattern discard ? Whole(discard)
@@ -130,6 +151,8 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
             var variant = state.Write(pattern.Variant, Variant(pattern));
             Open(pattern, variant!.Name);
         }
+
+        Settle(pattern);
     }
 
     /// <summary>
@@ -352,16 +375,17 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
         }
     }
 
-    /// <summary>An integer, which no arm before it named, and which an arm with a `where`, <paramref name="tested"/>, does not cover.</summary>
-    public void Literal(HirPattern pattern, Int128 value, bool tested)
+    /// <summary>
+    /// An integer, its value written already, which no arm before it named, and which an arm with a `where` does not
+    /// cover. It binds nothing.
+    /// </summary>
+    private IReadOnlyList<(HirNode Binding, CkType Type, HirType? Written)> Literal(HirLiteralPattern pattern)
     {
-        _anyTested |= tested;
         Reach(pattern);
-        if (tested ? _values.Contains(value) : !_values.Add(value))
-        {
-            throw Refuse.At(pattern.Span, $"this arm is never reached: an arm before it already matches {value}",
-                RemoveHelp, ErrorCodes.UnreachableArm);
-        }
+        var value = state.Read(pattern.Literal.Value)!.Value;
+        return (_tested ? _values.Contains(value) : !_values.Add(value))
+            ? throw Refuse.At(pattern.Span, $"this arm is never reached: an arm before it already matches {value}", RemoveHelp, ErrorCodes.UnreachableArm)
+            : [];
     }
 
     /// <summary>A binding of the whole value, which leaves a case to match, and the one name it binds.</summary>
