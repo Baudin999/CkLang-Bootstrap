@@ -14,7 +14,7 @@ namespace CkLang.Compiler.Checker;
 /// body with the operands in place of the parameters: `a &amp;&amp; b` is `if a { b } else { false }`. Which operator an
 /// application applies, and which trait and method an operator names, the resolver settled.
 /// </summary>
-public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver)
+public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, HirPhase phase)
 {
     private const string OperandSeparator = " and ";
 
@@ -91,8 +91,8 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver)
     /// Bool, does not.
     /// </summary>
     public bool Keeps(HirApply application, CkType type) =>
-        Impl(application, [.. ExpectedLiterals.Operands(application).Select(_ => type)]) is { Method.Signature.Returns: var returns }
-        && resolver.Resolve(returns) == type;
+        Impl(application, [.. ExpectedLiterals.Operands(application).Select(_ => type)]) is { Method.Signature.Result: var result }
+        && result.Read(phase) == type;
 
     /// <summary>
     /// The impl of <paramref name="application"/>'s trait whose method takes <paramref name="operands"/>, and that
@@ -113,7 +113,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver)
         }
 
         RequireTypeArguments(application, Named(impl, implMethod), declared, given.Count);
-        var result = resolver.Resolve(implMethod.Signature.Returns);
+        var result = implMethod.Signature.Result.Read(phase) is var answered && !answered.Refused() ? answered : throw new ReportedRefusal();
         var first = operands[0];
         return new ResolvedOperator(FloorLeaves.Named(leaf.Name.Text), resolver.Resolve((HirType)given[0]), result == first ? first : result, arguments);
     }

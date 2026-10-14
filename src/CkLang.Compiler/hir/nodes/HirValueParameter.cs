@@ -21,8 +21,7 @@ public sealed class HirValueParameter(HirSpan span, Token name, HirType type) : 
 
     /// <summary>
     /// The type of the value it takes. The checker writes it; a tree it refused, or does not read, holds
-    /// <see cref="ErrorType"/>: a parameter of a method a trait declares, of a Floor leaf or of an operator, whose types
-    /// are read where each is applied.
+    /// <see cref="ErrorType"/>: a parameter of a Floor leaf or of an operator, whose types are read where each is applied.
     /// </summary>
     public Slot<CkType> Stored { get; } = Slot<CkType>.Abandonable(HirPass.Check, ErrorType.Instance);
 

@@ -7,12 +7,12 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// The check pass over one compile's HIR, its phase begun and sealed by its program, as a sequence of steps the boundary
-/// runs one at a time: the items a program may declare, the stdlib's types, every impl, record and data type, the stdlib's
-/// `Int` and `Bool`, each function's signature, each provider's answers, each body, and the call graph once every body
-/// is read. A step that refuses ends there; the boundary reports the refusal and abandons the tree the step reads, whose
-/// later steps never run, and goes on with the next step, so the pass reports every refusal. A step whose refusal leaves
-/// nothing to read after it ends the pass. The stdlib's bodies are read by their shape alone, a Floor leaf call or an
-/// operator's `if`, and a trait's methods where each is applied, so the pass abandons them unread.
+/// runs one at a time: the items a program may declare, the stdlib's types, the signature of each method of every trait
+/// and impl, every impl, record and data type, the stdlib's `Int` and `Bool`, each function's signature, each provider's
+/// answers, each body, and the call graph once every body is read. A step that refuses ends there; the boundary reports
+/// the refusal and abandons the tree the step reads, whose later steps never run, and goes on with the next step, so the
+/// pass reports every refusal. A step whose refusal leaves nothing to read after it ends the pass. The stdlib's bodies
+/// are read by their shape alone, a Floor leaf call or an operator's `if`, so the pass abandons them unread.
 /// </summary>
 public sealed class Checking
 {
@@ -67,8 +67,14 @@ public sealed class Checking
         }
 
         var resolver = new TypeResolver(stdlib!, _phase);
-        var roster = new TraitRoster(resolver, files.Select(file => file.Span.File).ToHashSet());
+        var roster = new TraitRoster(resolver, _phase, files.Select(file => file.Span.File).ToHashSet());
         var items = units.SelectMany(unit => unit.Items).ToList();
+        var methods = items.Where(Read).SelectMany(item => item is HirTrait trait ? trait.Methods : item is HirImpl impl ? impl.Methods : []);
+        foreach (var method in methods)
+        {
+            yield return new Step(method, () => FunctionDeclarations.Signature(method, resolver, _phase));
+        }
+
         foreach (var impl in items.OfType<HirImpl>().Where(Read))
         {
             yield return new Step(impl, () => roster.Add(impl));
@@ -101,7 +107,7 @@ public sealed class Checking
         var traits = items.OfType<HirTrait>().ToList();
         var checker = new TypeChecker(_program!, resolver, effects, traits);
         var functions = files.SelectMany(file => file.Items).SelectMany(item =>
-            item is HirFn fn ? [fn] : item is HirEffect effect ? effect.Operations : item is HirImpl impl && Read(impl) ? impl.Methods : []);
+            item is HirFn fn ? [fn] : item is HirEffect effect ? effect.Operations : []);
         foreach (var fn in functions.Where(Read))
         {
             yield return new Step(fn, () => FunctionDeclarations.Signature(fn, resolver, _phase));
@@ -109,7 +115,7 @@ public sealed class Checking
 
         foreach (var (provider, effect, operation) in effects.Answers())
         {
-            yield return new Step(null, () => effects.RequireAnswer(provider, effect, operation, resolver));
+            yield return new Step(null, () => effects.RequireAnswer(provider, effect, operation, _phase));
         }
 
         foreach (var item in files.SelectMany(file => file.Items).Where(Read))
@@ -160,14 +166,13 @@ public sealed class Checking
     }
 
     /// <summary>
-    /// Ends the pass: the stdlib's bodies, read by their shape alone, the program's traits, whose methods are read where
-    /// each is applied, and every tree when a fatal step refused, are abandoned, and the program seals every slot of the
-    /// pass. Answers what the pass settled, or null when a fatal step refused.
+    /// Ends the pass: the stdlib's bodies, read by their shape alone, and every tree when a fatal step refused, are
+    /// abandoned, and the program seals every slot of the pass. Answers what the pass settled, or null when a fatal step
+    /// refused.
     /// </summary>
     public CheckedProgram? End()
     {
-        IEnumerable<HirNode> unread = _stopped ? _hir.Roots : [.. _hir.Stdlib, .. _hir.Files.SelectMany(file => file.Items).OfType<HirTrait>()];
-        foreach (var root in unread)
+        foreach (var root in _stopped ? _hir.Roots : _hir.Stdlib)
         {
             root.Abandon(_phase);
         }

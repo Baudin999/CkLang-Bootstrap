@@ -18,7 +18,7 @@ public sealed class HirSignature(HirSpan span, HirParameterList<HirTypeParameter
 
     /// <summary>
     /// The type it answers. The checker writes it; a tree it refused, or does not read, holds <see cref="ErrorType"/>:
-    /// a method a trait declares, a Floor leaf and an operator, whose types are read where each is applied.
+    /// a Floor leaf and an operator, whose types are read where each is applied.
     /// </summary>
     public Slot<CkType> Result { get; } = Slot<CkType>.Abandonable(HirPass.Check, ErrorType.Instance);
 

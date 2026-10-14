@@ -34,7 +34,7 @@ public static class FunctionDeclarations
     private static void RequirePinned(HirFn fn, IEnumerable<CkType> types)
     {
         var pinned = types.Select(type => Substitution.Reached(type)?.Index).ToHashSet();
-        var loose = TypeResolver.TypeParameters(fn).Where((_, index) => !pinned.Contains(index)).FirstOrDefault();
+        var loose = TypeResolver.PinnedByCall(fn).Where((_, index) => !pinned.Contains(index)).FirstOrDefault();
         if (loose is not null)
         {
             throw Refuse.At(loose.Span, loose.Name,

@@ -8,4 +8,7 @@ namespace CkLang.Compiler.Hir.Types;
 public abstract record CkType
 {
     public abstract T Accept<T>(ICkTypeVisitor<T> visitor);
+
+    /// <summary>Whether this is <see cref="ErrorType"/>, the type of what was refused, whose refusal is reported already.</summary>
+    public bool Refused() => this is ErrorType;
 }

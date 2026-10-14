@@ -98,7 +98,7 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     private ResolvedCall OnValue(HirTrait? trait, HirSpan at, Token name, HirExpression receiver, CkType receives, IReadOnlyList<HirExpression> arguments,
         (HirImpl Impl, HirFn Method)? found = null)
     {
-        if (receives is ErrorType)
+        if (receives.Refused())
         {
             throw new ReportedRefusal();
         }

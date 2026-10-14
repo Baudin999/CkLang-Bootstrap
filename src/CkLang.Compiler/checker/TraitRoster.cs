@@ -14,7 +14,7 @@ namespace CkLang.Compiler.Checker;
 /// parameter, which would cover every type, is refused. Which trait an impl names, and which trait and method an
 /// operator names, the resolver settled.
 /// </summary>
-public sealed class TraitRoster(TypeResolver resolver, IReadOnlySet<SourceText> program) : ITraitImpls
+public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnlySet<SourceText> program) : ITraitImpls
 {
     private const string Separator = ", ";
 
@@ -98,7 +98,7 @@ public sealed class TraitRoster(TypeResolver resolver, IReadOnlySet<SourceText> 
         var trait = TraitOf(impl);
         var name = trait.Head.Name.Text;
         var written = Written(impl);
-        ImplSignatures.Require(impl, trait, Within);
+        ImplSignatures.Require(impl, trait, Within, phase);
         var key = Key(((HirNamedType)impl.Trait).Arguments, resolver.Within(impl));
         if (key.FirstOrDefault(type => type is TypeParameter) is TypeParameter blanket)
         {
@@ -128,8 +128,7 @@ public sealed class TraitRoster(TypeResolver resolver, IReadOnlySet<SourceText> 
 
         foreach (var method in impl.Methods)
         {
-            var within = Within(method);
-            var answer = Answer.Of(impl, trait, method, [.. method.Signature.Parameters.Parameters.Select(parameter => within.ResolveIfLoaded(parameter.Type))]);
+            var answer = Answer.Of(impl, trait, method, [.. method.Signature.Parameters.Parameters.Select(parameter => parameter.Stored.Read(phase))]);
             (_byMethod.TryGetValue(method.Name.Text, out var answers) ? answers : _byMethod[method.Name.Text] = new Answers()).Add(answer);
         }
     }
@@ -253,7 +252,7 @@ public sealed class TraitRoster(TypeResolver resolver, IReadOnlySet<SourceText> 
 
     /// <summary>
     /// The impl methods of one name: those whose first parameter is a concrete type by that type, and the rest, a
-    /// method of a generic impl or one without a first parameter, apart.
+    /// method of a generic impl, one without a first parameter, or one whose first parameter's type was refused, apart.
     /// </summary>
     private sealed class Answers
     {
@@ -264,7 +263,7 @@ public sealed class TraitRoster(TypeResolver resolver, IReadOnlySet<SourceText> 
         public void Add(Answer answer)
         {
             _all.Add(answer);
-            if (!answer.Generic && answer.Parameters is [{ } first, ..])
+            if (!answer.Generic && answer.Parameters is [var first, ..] && !first.Refused())
             {
                 (_byFirst.TryGetValue(first, out var answers) ? answers : _byFirst[first] = []).Add(answer);
             }
@@ -280,27 +279,21 @@ public sealed class TraitRoster(TypeResolver resolver, IReadOnlySet<SourceText> 
     }
 
     /// <summary>
-    /// A method of an impl of <paramref name="Trait"/>, with the type of each of its parameters, resolved once, null for
-    /// a float leaf, and whether any holds a type parameter, so that it takes every instance it covers.
+    /// A method of an impl of <paramref name="Trait"/>, with the type of each of its parameters, as its signature's step
+    /// wrote it, and whether any holds a type parameter, so that it takes every instance it covers.
     /// </summary>
-    private sealed record Answer(HirImpl Impl, HirTrait Trait, HirFn Method, IReadOnlyList<CkType?> Parameters, bool Generic)
+    private sealed record Answer(HirImpl Impl, HirTrait Trait, HirFn Method, IReadOnlyList<CkType> Parameters, bool Generic)
     {
-        public static Answer Of(HirImpl impl, HirTrait trait, HirFn method, IReadOnlyList<CkType?> parameters) =>
-            new(impl, trait, method, parameters, parameters.Any(type => type is not null && Substitution.Holds(type)));
+        public static Answer Of(HirImpl impl, HirTrait trait, HirFn method, IReadOnlyList<CkType> parameters) =>
+            new(impl, trait, method, parameters, parameters.Any(Substitution.Holds));
 
         /// <summary>
         /// Whether the leading parameters take <paramref name="takes"/>, a method of a generic impl at any instance it
-        /// covers, each type parameter one type across them all.
+        /// covers, each type parameter one type across them all. A parameter whose type was refused takes any value, so a
+        /// call to its method stops on the refusal reported already.
         /// </summary>
-        public bool Takes(IReadOnlyList<CkType> takes)
-        {
-            if (Parameters.Count < takes.Count || Parameters.Take(takes.Count).Any(declared => declared is null))
-            {
-                return false;
-            }
-
-            var pairs = Parameters.Take(takes.Count).Zip(takes, (declared, type) => (General: declared!, Type: type));
-            return Substitution.Covers([.. pairs]);
-        }
+        public bool Takes(IReadOnlyList<CkType> takes) =>
+            Parameters.Count >= takes.Count
+            && Substitution.Covers([.. Parameters.Take(takes.Count).Zip(takes).Where(pair => !pair.First.Refused())]);
     }
 }

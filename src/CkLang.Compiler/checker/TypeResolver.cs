@@ -258,17 +258,22 @@ public sealed class TypeResolver
             pair => (CkType)new TypeParameter(impl, pair.index, generics.Count, pair.parameter.Name.Text, TypeGuard.None)));
     }
 
-    /// <summary>The type parameters <paramref name="fn"/> takes: its own, as `T` of `fn id&lt;T&gt;`, or its impl's, as `T` of `impl&lt;T&gt;`.</summary>
+    /// <summary>
+    /// The type parameters <paramref name="fn"/> takes: its own, as `T` of `fn id&lt;T&gt;`, its impl's, as `T` of
+    /// `impl&lt;T&gt;`, or its trait's, as `T` of `trait Double&lt;T&gt;`, whose value parameters, as `size: Size`, name no type.
+    /// </summary>
     public static IReadOnlyList<HirTypeParameter> TypeParameters(HirFn fn) =>
-        fn.Signature.Generics?.Parameters ?? (fn.Declares.Value is ImplMethodSymbol { Impl.Generics.Parameters: var generics } ? generics : []);
+        fn.Signature.Generics?.Parameters
+        ?? (fn.Declares.Value is ImplMethodSymbol { Impl.Generics.Parameters: var generics } ? generics
+            : fn.Declares.Value is TraitMethodSymbol { Trait.Head.Generics.Parameters: var declared } ? [.. declared.Where(parameter => parameter.Type is null)]
+            : []);
+
+    /// <summary>The type parameters of <paramref name="fn"/> a call pins: none of a trait's method, which each impl's type arguments pin.</summary>
+    public static IReadOnlyList<HirTypeParameter> PinnedByCall(HirFn fn) => fn.Declares.Value is TraitMethodSymbol ? [] : TypeParameters(fn);
 
     /// <summary>This resolver inside type arms, where each type parameter <paramref name="narrowing"/> narrows names its member.</summary>
     public TypeResolver Narrowed(Substitution narrowing) =>
         Binding(_bound.ToDictionary(pair => pair.Key, pair => pair.Value.Accept(narrowing)));
-
-    /// <summary>This resolver for a method of <paramref name="trait"/>, whose one type parameter names <paramref name="at"/>.</summary>
-    public TypeResolver Applying(HirTrait trait, CkType at) =>
-        Binding(new Dictionary<HirNode, CkType> { [trait.Head.Generics!.Parameters[0]] = at });
 
     /// <summary>
     /// The type parameter <paramref name="guard"/>, the guard of a match arm's `where`, tests, and the narrower guard that decides

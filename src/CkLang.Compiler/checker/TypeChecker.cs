@@ -63,7 +63,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _state = new CheckerState(program, _scopes);
         _resolver = resolver;
         _written = resolver;
-        _operators = new OperatorResolver(program.Roster, resolver);
+        _operators = new OperatorResolver(program.Roster, resolver, program.Phase);
         _records = new RecordLiterals(_state, resolver);
         _loops = new ForLoops(_state);
         _writes = new Writes(_state);
@@ -452,9 +452,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return Typed(call, _program.Int);
         }
 
-        if (resolved.Given is { } trait)
+        if (resolved.Given is not null)
         {
-            return Dispatched(call, resolved, trait);
+            return Dispatched(call, resolved);
         }
 
         var types = FitArguments(call, resolved);
@@ -476,22 +476,23 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// `t.area()`, a method the guard of the receiver's type parameter gives: checked once, against the trait's method
-    /// with the trait's type parameter naming the receiver's type. Each specialisation reaches its impl's method later.
+    /// `t.area()`, a method the guard of the receiver's type parameter gives: checked once, against the signature of the
+    /// trait's method with the trait's type parameter replaced by the receiver's type. Each specialisation reaches its impl's method later.
     /// </summary>
-    private CkType Dispatched(HirCall call, ResolvedCall given, HirTrait trait)
+    private CkType Dispatched(HirCall call, ResolvedCall given)
     {
         var method = given.Function;
         var parameters = method.Signature.Parameters.Parameters;
         RequireArity(call, method.Name.Text, parameters.Count, given.Arguments.Count);
-        var applied = _resolver.Applying(trait, _program.TypeOf(given.Arguments[0]));
+        var types = new CkType?[(_program.Read(method.Generics) ?? throw new ReportedRefusal()).Count];
+        types[0] = _program.TypeOf(given.Arguments[0]);
         foreach (var (argument, index) in given.Arguments.Select((argument, index) => (argument, index)).Skip(given.Typed))
         {
-            Expect(argument, applied.ResolveParameter(parameters[index].Type), given.Pins(index));
+            Expect(argument, Substitution.Of(Usable(_program.Read(parameters[index].Stored)), method, types), given.Pins(index));
         }
 
         _program.Calls.Defer(call, null, given, _scopes);
-        return Typed(call, applied.ResolveStored(method.Signature.Returns));
+        return Typed(call, Substitution.Of(Usable(_program.Read(method.Signature.Result)), method, types));
     }
 
     /// <summary>An `if` whose value is used, each branch's value typed by itself; a written operator's `if` is over Bools alone.</summary>
@@ -596,7 +597,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary><paramref name="type"/>, or the stop of what reads it when it is the type of what was refused, reported once already.</summary>
-    private static CkType Usable(CkType type) => type is ErrorType ? throw new ReportedRefusal() : type;
+    private static CkType Usable(CkType type) => type.Refused() ? throw new ReportedRefusal() : type;
 
     /// <summary>
     /// A value meets the type its place expects, the same at every place: a `let`, a result, a field, an argument, an

@@ -15,9 +15,6 @@ public sealed class Effects
     private const string Separator = "`, `";
     private const string NoProviders = "no module does";
 
-    /// <summary>An operation has no type parameters, so its provider answers it with its own types.</summary>
-    private static readonly Dictionary<HirNode, HirType?> Unbound = [];
-
     private readonly IReadOnlyList<HirFile> _files;
     private readonly Dictionary<string, List<HirModule>> _providers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HirConfigBinding> _chosen = new(StringComparer.Ordinal);
@@ -103,16 +100,16 @@ public sealed class Effects
 
     /// <summary>
     /// <paramref name="provider"/> answers <paramref name="operation"/> of <paramref name="effect"/> with a function of
-    /// its name and exact types, which <paramref name="resolver"/> reads.
+    /// its name and exact types, an operation having no type parameters, as the steps of <paramref name="phase"/> wrote both signatures.
     /// </summary>
-    public void RequireAnswer(HirModule provider, HirEffect effect, HirFn operation, TypeResolver resolver)
+    public void RequireAnswer(HirModule provider, HirEffect effect, HirFn operation, HirPhase phase)
     {
         var name = operation.Name.Text;
         var answer = Functions(provider.Name.Text).FirstOrDefault(fn => fn.Name.Text == name)
             ?? throw Refuse.At(provider.Span, provider.Effect!,
                 $"`{provider.Name.Text}` provides `{effect.Name.Text}` but declares no function `{name}`, its operation",
                 $"Write `fn {name}` with the operation's parameter and result types.");
-        if (ImplSignatures.Mismatch(operation, answer, Unbound, resolver) is var (found, wanted))
+        if (ImplSignatures.Mismatch(operation, answer, [], phase) is var (found, wanted))
         {
             throw Refuse.At(answer.Span, answer.Name,
                 $"`{provider.Name.Text}::{name}` is `{found}`, but the operation `{effect.Name.Text}::{name}` is `{wanted}`",
