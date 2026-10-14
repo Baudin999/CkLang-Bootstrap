@@ -1,5 +1,6 @@
 using CkLang.Compiler.Foundation;
-using CkLang.Compiler.Parser.Ast;
+using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Types;
 
 namespace CkLang.Compiler.Checker;
 
@@ -12,28 +13,21 @@ namespace CkLang.Compiler.Checker;
 public sealed class ForLoops(CheckerState state)
 {
     /// <summary>
-    /// Opens the scope of <paramref name="clause"/>'s variables, which the caller pops, and answers the most iterations it takes,
+    /// Opens the scope of <paramref name="over"/>'s variables, which the caller pops, and answers the most iterations it takes,
     /// null when only each instance of a bare `List` knows it; <paramref name="iterable"/> is the type of what it iterates.
-    /// Only a range notes its bound, the one lowering reads; a list's is its capacity.
+    /// Only a range writes its bound, the one lowering reads; a list's is its capacity.
     /// </summary>
-    public Int128? Enter(ForClause clause, CkType iterable)
+    public Int128? Enter(HirOver over, CkType iterable)
     {
-        var (element, bound) = iterable.Accept(new Iteration(clause, state.Program.Known));
-        state.Scopes.Iterate(clause.Iterable);
-        Bind(clause.Value, element);
-        if (clause.Index is { } index)
+        var (element, bound) = iterable.Accept(new Iteration(over, state.Program.Known));
+        state.Scopes.Iterate(over.Iterable);
+        state.Write(over.Value.Stored, element);
+        if (over.Index is { } index)
         {
-            Bind(index, state.Program.Int);
+            state.Write(index.Stored, state.Program.Int);
         }
 
-        return bound is { } most && iterable is IntegerType ? state.Program.Bounds.Note(clause, most) : bound;
-    }
-
-    private void Bind(LoopVariable variable, CkType variableType)
-    {
-        state.Bound.Declare(variable.Name);
-        state.Scopes.Bind(variable.Name, variable);
-        state.Program.Stored.Note(variable, variableType);
+        return bound is { } most && iterable is IntegerType ? state.Write(over.Most, most) : bound;
     }
 
     /// <summary>
@@ -41,10 +35,10 @@ public sealed class ForLoops(CheckerState state)
     /// capacity, a value of a type parameter guarded by the bare `List` each element, up to a capacity only its instance
     /// knows, and a positive integer known at compile time each number below it. Any other value is refused.
     /// </summary>
-    private sealed class Iteration(ForClause clause, KnownValues known) : ICkTypeVisitor<(CkType Element, Int128? Bound)>
+    private sealed class Iteration(HirOver over, KnownValues known) : ICkTypeVisitor<(CkType Element, Int128? Bound)>
     {
         public (CkType Element, Int128? Bound) VisitInteger(IntegerType integer) =>
-            clause.Iterable.Accept(known) is { } count && count > 0 ? (integer, KnownValues.Fit(count, integer, clause.Iterable)) : throw Refused(integer);
+            over.Iterable.Accept(known) is { } count && count > 0 ? (integer, KnownValues.Fit(count, integer, Refuse.Written(over.Iterable))) : throw Refused(integer);
 
         public (CkType Element, Int128? Bound) VisitBool(BoolType truth) => throw Refused(truth);
 
@@ -60,7 +54,9 @@ public sealed class ForLoops(CheckerState state)
         public (CkType Element, Int128? Bound) VisitParameter(TypeParameter parameter) =>
             ListType.ElementOf(parameter) is { } element ? (element, null) : throw Refused(parameter);
 
-        private DiagnosticException Refused(CkType other) => new(clause.Iterable.File, clause.Iterable.Span,
+        public (CkType Element, Int128? Bound) VisitError(ErrorType error) => throw new ReportedRefusal();
+
+        private DiagnosticException Refused(CkType other) => Refuse.At(over.Iterable,
             $"this is {other}, and a `for` iterates a sized list or a positive integer known at compile time",
             "Iterate a `List<T, N>`, or a number such as `for i in 12`, which runs i from 0 to 11.");
     }

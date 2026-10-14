@@ -1,68 +1,58 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir.Checked;
+using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
+using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Lexer;
-using CkLang.Compiler.Parser;
-using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// Turns a written type into a checked one: a declared record or data type, a scalar or an alias the stdlib declares, or
-/// `List&lt;T, N&gt;` when the stdlib declares it, and `String&lt;N&gt;`, its name for `List&lt;byte, N&gt;`. An alias is transparent: `Int` is the `i64`
-/// leaf, printed as `Int`. A generic data type at type arguments, `Option&lt;Int&gt;`, is a data type of its own, made
-/// once per instantiation the first time it is named; inside it a type parameter names its argument. An instance at a
-/// type parameter, `Option&lt;T&gt;` in a generic function, is made the same way, and each specialisation names its
-/// concrete instance through <see cref="Instanced"/>, so it is never laid out itself. `Fn(Int) -&gt;
-/// Bool`, the type of a lambda, is a function parameter's type alone.
+/// Turns a written type into a checked one, by the symbol the resolver wrote for its name: a declared record or data
+/// type, a scalar or an alias the stdlib declares, or `List&lt;T, N&gt;` when the stdlib declares it, and
+/// `String&lt;N&gt;`, its name for `List&lt;byte, N&gt;`. An alias is transparent: `Int` is the `i64` leaf, printed as
+/// `Int`. A generic data type at type arguments, `Option&lt;Int&gt;`, is a data type of its own, made once per
+/// instantiation the first time it is named; inside it a type parameter names its argument. An instance at a type
+/// parameter, `Option&lt;T&gt;` in a generic function, is made the same way, and each specialisation names its concrete
+/// instance through <see cref="Instanced"/>, so it is never laid out itself. `Fn(Int) -&gt; Bool`, the type of a
+/// lambda, is a function parameter's type alone. A type parameter names what the resolver of the place it is read
+/// binds its declaration to.
 /// </summary>
 public sealed class TypeResolver
 {
     private const string TypeArgumentWord = "type argument";
 
-    private readonly IReadOnlyDictionary<string, CkType> _declared;
-    private readonly IReadOnlyDictionary<string, Token> _declaredNames;
-    private readonly IReadOnlyDictionary<string, DataDecl> _generic;
-    private readonly StdlibTypes _stdlib;
-    private readonly IReadOnlyDictionary<string, CkType> _bound;
+    private const string UnknownHelp =
+        "This compiler knows the integer leaves and Bool of Floor.ckh, the aliases of the stdlib, String<N>, List<T, N> and the records and data types you declare so far.";
 
-    /// <summary>The name each type parameter of <see cref="_bound"/> is declared by, for <see cref="Bound"/>.</summary>
-    private readonly IReadOnlyDictionary<string, Token> _parameters;
+    private readonly StdlibTypes _stdlib;
+    private readonly HirPhase _phase;
+
+    /// <summary>What each type parameter declaration in scope here names: a type parameter, or the type argument it takes.</summary>
+    private readonly IReadOnlyDictionary<HirNode, CkType> _bound;
+
     private readonly HashSet<string> _expanding;
     private readonly List<CheckedData> _instances;
     private readonly Dictionary<DataType, CheckedData?> _instanced;
     private readonly Dictionary<string, DataType> _making;
-    private readonly Dictionary<FnDecl, IReadOnlyList<Parameter>> _implemented;
-    private readonly Dictionary<FnDecl, TypeResolver> _within = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>
-    /// The resolver of the program's records and data types, <paramref name="declared"/>, each written by the name
-    /// <paramref name="declaredNames"/> holds, its generic data types and the stdlib's types; it notes each name it
-    /// binds in <paramref name="bound"/>.
-    /// </summary>
-    public TypeResolver(IReadOnlyDictionary<string, CkType> declared, IReadOnlyDictionary<string, Token> declaredNames,
-        IReadOnlyDictionary<string, DataDecl> generic, StdlibTypes stdlib, BoundNames bound)
-        : this(declared, declaredNames, generic, stdlib, new Dictionary<string, CkType>(StringComparer.Ordinal), new Dictionary<string, Token>(StringComparer.Ordinal),
-            new HashSet<string>(StringComparer.Ordinal), [], [], new(StringComparer.Ordinal), new(ReferenceEqualityComparer.Instance), bound)
+    /// <summary>The resolver of the program's types against the stdlib's, which writes each function's type parameters with <paramref name="phase"/>.</summary>
+    public TypeResolver(StdlibTypes stdlib, HirPhase phase)
+        : this(stdlib, phase, new Dictionary<HirNode, CkType>(), new HashSet<string>(StringComparer.Ordinal),
+            [], [], new(StringComparer.Ordinal))
     {
     }
 
-    private TypeResolver(IReadOnlyDictionary<string, CkType> declared, IReadOnlyDictionary<string, Token> declaredNames,
-        IReadOnlyDictionary<string, DataDecl> generic, StdlibTypes stdlib, IReadOnlyDictionary<string, CkType> bound,
-        IReadOnlyDictionary<string, Token> parameters, HashSet<string> expanding, List<CheckedData> instances,
-        Dictionary<DataType, CheckedData?> instanced, Dictionary<string, DataType> making,
-        Dictionary<FnDecl, IReadOnlyList<Parameter>> implemented, BoundNames names)
+    private TypeResolver(StdlibTypes stdlib, HirPhase phase, IReadOnlyDictionary<HirNode, CkType> bound, HashSet<string> expanding,
+        List<CheckedData> instances, Dictionary<DataType, CheckedData?> instanced, Dictionary<string, DataType> making)
     {
-        _declared = declared;
-        _declaredNames = declaredNames;
-        _generic = generic;
         _stdlib = stdlib;
+        _phase = phase;
         _bound = bound;
-        _parameters = parameters;
-        Bound = names;
         _expanding = expanding;
         _instances = instances;
         _instanced = instanced;
         _making = making;
-        _implemented = implemented;
     }
 
     /// <summary>
@@ -71,112 +61,140 @@ public sealed class TypeResolver
     /// </summary>
     public IReadOnlyList<CheckedData> Instances => _instances;
 
-    /// <summary>Every name the checker bound, for the agreement leg alone.</summary>
-    public BoundNames Bound { get; }
+    public StdlibTypes Stdlib => _stdlib;
 
-    public CkType Resolve(TypeRef type)
+    public CkType Resolve(HirType type) => type is HirNamedType named
+        ? Named(named)
+        : throw Refuse.At(type.Span, $"`{Refuse.Text(type.Span)}` is the type of a lambda, which is passed straight into a call and never stored",
+            "Only a function's parameter has a type `Fn(…) -> …`; pass the lambda to it, as in `count(n => n > 2, xs)`.");
+
+    /// <summary>The type <paramref name="named"/> names by the symbol the resolver wrote for it, of its arity.</summary>
+    private CkType Named(HirNamedType named) => Named(named.Symbol.Value, named.Arguments, named.Span);
+
+    /// <summary>
+    /// The type <paramref name="segment"/>, the first name of a variant's path, names with its type arguments, as
+    /// `Option&lt;Int&gt;` of `Option&lt;Int&gt;::None`.
+    /// </summary>
+    public CkType Resolve(HirPathSegment segment) => Named(segment.Symbol.Value, segment.Arguments, segment.Span);
+
+    /// <summary>The type <paramref name="settled"/> names, written with <paramref name="arguments"/> at <paramref name="at"/>.</summary>
+    private CkType Named(Symbol settled, IReadOnlyList<HirTypeArgument>? arguments, HirSpan at)
     {
-        if (type.Function is not null)
+        var symbol = Refuse.Resolved(settled);
+        var bare = arguments is null;
+        if (symbol is TypeParameterSymbol parameter && bare && _bound.TryGetValue(parameter.Declaration, out var bound))
         {
-            throw new DiagnosticException(type.File, type.Span,
-                $"`{type.File.Slice(type.Span)}` is the type of a lambda, which is passed straight into a call and never stored",
-                "Only a function's parameter has a type `Fn(…) -> …`; pass the lambda to it, as in `count(n => n > 2, xs)`.");
+            return bound;
         }
 
-        var name = type.Name.Text;
-        var arguments = type.Arguments?.Arguments ?? [];
-        if (arguments.Count == 0 && _bound.GetValueOrDefault(name) is { } parameter)
+        if (bare && Bare(symbol) is { } type)
         {
-            Bound.Note(type.Name, _parameters[name]);
-            return parameter;
+            return type;
         }
 
-        if (arguments.Count == 0 && NamedOrAlias(name) is { } named)
+        if (symbol is DataSymbol { Data: { Head.Generics: not null } data })
         {
-            Bound.Note(type.Name, _declaredNames.GetValueOrDefault(name) ?? _stdlib.LeafName(name) ?? _stdlib.Alias(name)!.Name);
-            return named;
-        }
-
-        if (_generic.TryGetValue(name, out var data))
-        {
-            Bound.Note(type.Name, data.Name);
-            var instance = Arguments(type, data, arguments);
-            return _making.TryGetValue(name, out var making) && !making.Arguments.SequenceEqual(instance)
-                ? throw new DiagnosticException(type.File, type.Span,
-                    $"`{type.File.Slice(type.Span)}` names `{name}` inside `{making}` at other type arguments, so each instance holds a new one and they never end",
+            var instance = Arguments(at, data, arguments ?? []);
+            return _making.TryGetValue(data.Head.Name.Text, out var making) && !making.Arguments.SequenceEqual(instance)
+                ? throw Refuse.At(at,
+                    $"`{Refuse.Text(at)}` names `{data.Head.Name.Text}` inside `{making}` at other type arguments, so each instance holds a new one and they never end",
                     "A data type cannot contain itself, at any type arguments, directly or through another type or a list.")
                 : Instance(data, instance);
         }
 
-        if (name is ListType.StringName or ListType.ListName && _stdlib.Newtype(name) is { } newtype)
+        if (symbol is NewtypeSymbol { Newtype.Head.Name.Text: var name } && name is ListType.StringName or ListType.ListName
+            && _stdlib.Newtype(name) is not null)
         {
-            Bound.Note(type.Name, newtype.Name);
-            return name == ListType.StringName ? ResolveString(type, arguments) : ResolveList(type, arguments);
+            return name == ListType.StringName ? ResolveString(at, arguments ?? []) : ResolveList(at, arguments ?? []);
         }
 
-        throw Unknown(type);
+        throw Unknown(at);
     }
+
+    /// <summary>
+    /// The type a name written without type arguments names: a declared record or a data type without type parameters, a
+    /// loaded Floor leaf, or an alias expanded; else null.
+    /// </summary>
+    private CkType? Bare(Symbol symbol) =>
+        symbol is RecordSymbol record ? new RecordType(record.Record.Name.Text)
+        : symbol is DataSymbol { Data: { Head.Generics: null } data } ? new DataType(data.Head.Name.Text)
+        : symbol is LeafSymbol leaf ? _stdlib.Leaf(leaf.Leaf.Name.Text)
+        : symbol is AliasSymbol alias ? Expand(alias.Alias)
+        : null;
+
+    /// <summary>
+    /// The type <paramref name="listed"/>, a type parameter a variant lists, names here: the type argument of its data
+    /// type's instance.
+    /// </summary>
+    public CkType Parameter(HirVariantParameter listed) =>
+        Refuse.Resolved(listed.Symbol.Value) is TypeParameterSymbol parameter && _bound.TryGetValue(parameter.Declaration, out var bound)
+            ? bound
+            : throw Refuse.At(listed.Span, listed.Name, $"the type `{listed.Name.Text}` is not known here", UnknownHelp, ErrorCodes.UnknownType);
 
     /// <summary>
     /// The type, or null when it names a float leaf, which this compiler does not load. Any other type that does not
     /// resolve is an error, reported where it is written.
     /// </summary>
-    public CkType? ResolveIfLoaded(TypeRef type) => _stdlib.Unloaded(type.Name.Text) ? null : Resolve(type);
+    public CkType? ResolveIfLoaded(HirType type) =>
+        type is HirNamedType { Arguments: null } named && named.Symbol.Value is LeafSymbol leaf && _stdlib.Unloaded(leaf.Leaf.Name.Text)
+            ? null
+            : Resolve(type);
 
     /// <summary>A type a `let` or a record field stores, which must carry every list's capacity.</summary>
-    public CkType ResolveStored(TypeRef type)
+    public CkType ResolveStored(HirType type) => Stored(Resolve(type), type.Span);
+
+    /// <summary><paramref name="resolved"/>, written at <paramref name="at"/>, which a place stores, so it must carry every list's capacity.</summary>
+    private static CkType Stored(CkType resolved, HirSpan at) => !SizedTypes.Includes(resolved)
+        ? throw Refuse.At(at, $"`{resolved}` has no capacity, so it cannot be stored", "Write the most elements it may hold, as in `List<Int, 8>`.")
+        : resolved;
+
+    /// <summary>
+    /// The type a case of a match names, `i32`, `Shape` or `List&lt;i64, 8&gt;`, written with <paramref name="arguments"/>
+    /// at <paramref name="at"/>: the type among what <paramref name="settled"/> may be, where the resolver left it open
+    /// beside the variants and traits of its name. One a place <paramref name="stored"/> must carry every capacity.
+    /// </summary>
+    public CkType Case(Symbol settled, IReadOnlyList<HirTypeArgument>? arguments, HirSpan at, bool stored)
     {
-        var resolved = Resolve(type);
-        return !SizedTypes.Includes(resolved)
-            ? throw new DiagnosticException(type.File, type.Span,
-                $"`{resolved}` has no capacity, so it cannot be stored",
-                "Write the most elements it may hold, as in `List<Int, 8>`.")
-            : resolved;
+        var symbol = Refuse.Resolved(settled);
+        var type = symbol is OpenCaseSymbol open ? open.Candidates.FirstOrDefault(candidate => candidate is not VariantSymbol and not TraitSymbol) : symbol;
+        var resolved = type is null ? throw Unknown(at) : Named(type, arguments, at);
+        return stored ? Stored(resolved, at) : resolved;
     }
 
     /// <summary>
     /// The type of a function's parameter: one a `let` may store, or `Fn(Int) -&gt; Bool`, whose parameter and result
     /// types each are.
     /// </summary>
-    public CkType ResolveParameter(TypeRef type) =>
-        type.Function is { } function
-            ? new FnType([.. function.Parameters.Select(parameter => ResolveStored(parameter.Type!))], ResolveStored(function.Result))
+    public CkType ResolveParameter(HirType type) =>
+        type is HirFnType function
+            ? new FnType([.. function.Parameters.Select(ResolveStored)], ResolveStored(function.Result))
             : ResolveStored(type);
-
-    /// <summary>
-    /// Whether a type of this name is declared, a record or data type of the program, a type of the stdlib, or a type
-    /// parameter this resolver binds.
-    /// </summary>
-    public bool Declares(string name) =>
-        _bound.ContainsKey(name) || _declared.ContainsKey(name) || _generic.ContainsKey(name) || _stdlib.Declares(name);
-
-    /// <summary>The generic data type of this name, as `Option`, or null.</summary>
-    public DataDecl? Generic(string name) => _generic.GetValueOrDefault(name);
 
     /// <summary>
     /// <paramref name="data"/> at <paramref name="arguments"/>, one per type parameter, as `Option&lt;Int&gt;` or
     /// `Option&lt;T&gt;`: a data type whose variants are made once, the first time it is named, so it is recorded before
     /// they are. A data type met again while its variants are made holds itself, which layout refuses.
     /// </summary>
-    public DataType Instance(DataDecl data, IReadOnlyList<CkType> arguments)
+    public DataType Instance(HirData data, IReadOnlyList<CkType> arguments)
     {
-        var type = new DataType(data.Name.Text, arguments);
+        var name = data.Head.Name.Text;
+        var type = new DataType(name, arguments);
         if (!_instanced.TryAdd(type, null))
         {
             return type;
         }
 
-        var bound = data.Generics!.Parameters.Zip(arguments)
-            .ToDictionary(pair => pair.First.Name.Text, pair => pair.Second, StringComparer.Ordinal);
-        _making[data.Name.Text] = type;
+        var bound = data.Head.Generics!.Parameters.Zip(arguments)
+            .ToDictionary(pair => (HirNode)pair.First, pair => pair.Second);
+        _making[name] = type;
         CheckedData made;
         try
         {
-            made = _instanced[type] = RecordDeclarations.Resolve(data, type, Binding(bound, data.Generics.Parameters));
+            made = _instanced[type] = RecordDeclarations.Resolve(data, type, Binding(bound));
         }
         finally
         {
-            _making.Remove(data.Name.Text);
+            _making.Remove(name);
         }
 
         if (!arguments.Any(Substitution.Holds))
@@ -189,187 +207,135 @@ public sealed class TypeResolver
 
     /// <summary>
     /// The instance <paramref name="type"/> names, made by <see cref="Instance"/> when no type named it before, as a
-    /// specialisation names `Option&lt;i64&gt;` for `Option&lt;T&gt;`; null when it is no instance of a generic data type.
+    /// specialisation names `Option&lt;i64&gt;` for `Option&lt;T&gt;`; null when it is no instance of a generic data type
+    /// <paramref name="generic"/> answers by its name.
     /// </summary>
-    public CheckedData? Instanced(DataType type) =>
+    public CheckedData? Instanced(DataType type, Func<string, HirData?> generic) =>
         _instanced.TryGetValue(type, out var made) ? made
-        : _generic.TryGetValue(type.Declared, out var data) && type.Arguments.Count > 0
-            ? _instanced.GetValueOrDefault(Instance(data, type.Arguments)) : null;
-
-    /// <summary>
-    /// This resolver for the fields of <paramref name="variant"/>: they name the type parameters it lists, which its
-    /// declaration checked are its data type's.
-    /// </summary>
-    public TypeResolver For(RecordDecl variant)
-    {
-        var listed = variant.Generics?.Parameters ?? [];
-        return Binding(listed.ToDictionary(parameter => parameter.Name.Text, parameter => _bound[parameter.Name.Text], StringComparer.Ordinal),
-            listed.ToDictionary(parameter => parameter.Name.Text, parameter => _parameters[parameter.Name.Text], StringComparer.Ordinal));
-    }
+        : generic(type.Declared) is { } data && type.Arguments.Count > 0 ? _instanced.GetValueOrDefault(Instance(data, type.Arguments)) : null;
 
     /// <summary>
     /// This resolver for the signature and body of <paramref name="fn"/>, in which each of its type parameters names
-    /// itself, with what its guard gives: the floor types it lists, or the traits of <paramref name="declared"/>, the
-    /// roster's, it names. The roster keys its impls with this resolver, so a guard resolves only once the roster
-    /// exists. It is made once per function, so its signature and its body name the same type parameters. A function
-    /// without generics reads its types with this resolver.
+    /// itself, with what its guard gives: the floor types it lists, or the traits it names. The type parameters are made
+    /// once per function and written into it, so its signature and its body name the same ones. A function without
+    /// generics reads its types with this resolver.
     /// </summary>
-    public TypeResolver Within(FnDecl fn, IReadOnlyDictionary<string, TraitDecl> declared)
+    public TypeResolver Within(HirFn fn)
     {
-        if (_within.TryGetValue(fn, out var within))
+        var generics = TypeParameters(fn);
+        if (generics.Where((parameter, index) => generics.Take(index).Any(earlier => earlier.Name.Text == parameter.Name.Text)).Any())
         {
-            return within;
+            // The resolver refused a type parameter declared twice, whose own symbol no name reaches.
+            throw new ReportedRefusal();
         }
 
-        var generics = TypeParameters(fn);
-        RequireTypeParameters(fn.Name.Text, generics, $"fn {fn.Name.Text}<T>(value: T)");
-        var guards = Guards(fn, generics, declared);
-        return _within[fn] = generics.Count == 0 ? this : Binding(fn, generics, guards);
+        if (!fn.Generics.Holds(_phase))
+        {
+            RequireTypeParameters(fn.Name.Text, generics, $"fn {fn.Name.Text}<T>(value: T)");
+            var guards = Guards(fn, generics);
+            fn.Generics.Write(_phase, [.. generics.Select((parameter, index) =>
+                new TypeParameter(fn, index, generics.Count, parameter.Name.Text, guards.GetValueOrDefault(parameter, TypeGuard.None)))]);
+        }
+
+        var made = fn.Generics.Written(_phase) ?? throw new ReportedRefusal();
+        return made.Count == 0 ? this : Binding(generics.Zip(made).ToDictionary(pair => (HirNode)pair.First, pair => (CkType)pair.Second));
     }
 
     /// <summary>
     /// This resolver for the key of <paramref name="impl"/>, `Describe&lt;Option&lt;T&gt;&gt;` of `impl&lt;T&gt;`, in which
     /// each of the impl's type parameters names itself, unguarded, whether or not the impl writes a method.
     /// </summary>
-    public TypeResolver Within(ImplDecl impl)
+    public TypeResolver Within(HirImpl impl)
     {
         if (impl.Generics is not { Parameters: var generics })
         {
             return this;
         }
 
-        var trait = impl.Trait.Name.Text;
-        RequireTypeParameters(impl.Written, generics, $"impl<T> {trait}<Option<T>>");
-        return Binding(impl, generics, []);
-    }
-
-    /// <summary>Records that each method of <paramref name="impl"/> takes the impl's type parameters as its own.</summary>
-    public void Implements(ImplDecl impl)
-    {
-        if (impl.Generics is not { Parameters: var generics })
-        {
-            return;
-        }
-
-        foreach (var method in impl.Methods)
-        {
-            _implemented[method] = generics;
-        }
+        var written = Refuse.Text(impl.Trait.Span);
+        RequireTypeParameters(written, generics, $"impl<T> {((HirNamedType)impl.Trait).Name.Text}<Option<T>>");
+        return Binding(generics.Select((parameter, index) => (parameter, index)).ToDictionary(pair => (HirNode)pair.parameter,
+            pair => (CkType)new TypeParameter(impl, pair.index, generics.Count, pair.parameter.Name.Text, TypeGuard.None)));
     }
 
     /// <summary>The type parameters <paramref name="fn"/> takes: its own, as `T` of `fn id&lt;T&gt;`, or its impl's, as `T` of `impl&lt;T&gt;`.</summary>
-    public IReadOnlyList<Parameter> TypeParameters(FnDecl fn) => fn.Signature.Generics?.Parameters ?? _implemented.GetValueOrDefault(fn) ?? [];
-
-    /// <summary>
-    /// This resolver with each of <paramref name="generics"/>, which <paramref name="owner"/> declares, naming a type
-    /// parameter of its own, with what <paramref name="guards"/> gives it.
-    /// </summary>
-    private TypeResolver Binding(Item owner, IReadOnlyList<Parameter> generics, Dictionary<string, TypeGuard> guards)
-    {
-        var bound = new Dictionary<string, CkType>(StringComparer.Ordinal);
-        foreach (var (parameter, index) in generics.Select((parameter, index) => (parameter, index)))
-        {
-            var made = new TypeParameter(owner, index, generics.Count, parameter.Name.Text, guards.GetValueOrDefault(parameter.Name.Text, TypeGuard.None));
-            if (!bound.TryAdd(parameter.Name.Text, made))
-            {
-                throw new DiagnosticException(parameter.File, parameter.Name.Span,
-                    $"`{made.OwnerName}` declares the type parameter `{parameter.Name.Text}` twice", "Give each type parameter its own name.");
-            }
-        }
-
-        return Binding(bound, generics);
-    }
+    public static IReadOnlyList<HirTypeParameter> TypeParameters(HirFn fn) =>
+        fn.Signature.Generics?.Parameters ?? (fn.Declares.Value is ImplMethodSymbol { Impl.Generics.Parameters: var generics } ? generics : []);
 
     /// <summary>This resolver inside type arms, where each type parameter <paramref name="narrowing"/> narrows names its member.</summary>
     public TypeResolver Narrowed(Substitution narrowing) =>
-        Binding(_bound.ToDictionary(pair => pair.Key, pair => pair.Value.Accept(narrowing), StringComparer.Ordinal), _parameters);
+        Binding(_bound.ToDictionary(pair => pair.Key, pair => pair.Value.Accept(narrowing)));
 
     /// <summary>This resolver for a method of <paramref name="trait"/>, whose one type parameter names <paramref name="at"/>.</summary>
-    public TypeResolver Applying(TraitDecl trait, CkType at)
-    {
-        var parameter = trait.Generics!.Parameters[0];
-        return Binding(new Dictionary<string, CkType>(StringComparer.Ordinal) { [parameter.Name.Text] = at }, [parameter]);
-    }
+    public TypeResolver Applying(HirTrait trait, CkType at) =>
+        Binding(new Dictionary<HirNode, CkType> { [trait.Head.Generics!.Parameters[0]] = at });
 
     /// <summary>
     /// The type parameter <paramref name="guard"/>, the guard of a match arm's `where`, tests, and the narrower guard that decides
     /// it, read as a function's guard is: the type parameter is one this resolver binds, guarded or not.
     /// </summary>
-    public (TypeParameter Parameter, TypeGuard Narrower) Test(Guard guard, IReadOnlyDictionary<string, TraitDecl> declared) =>
-        _bound.GetValueOrDefault(guard.Name.Text) is TypeParameter parameter
-            ? (parameter, Gives(Guarded(guard, _parameters[guard.Name.Text]), declared))
-            : throw new DiagnosticException(guard.File, guard.Name.Span, $"`{guard.Name.Text}` is no type parameter here, so an arm cannot test it",
-                "Test a type parameter of the function or of its impl, as in `| Some(t) where T is Area =>`.", code: ErrorCodes.UnknownType);
+    public (TypeParameter Parameter, TypeGuard Narrower) Test(HirGuard guard) =>
+        Refuse.Resolved(guard.Symbol.Value) is TypeParameterSymbol symbol && _bound.GetValueOrDefault(symbol.Declaration) is TypeParameter parameter
+            ? (parameter, Gives(guard))
+            : throw Refuse.At(guard.Span, guard.Name, $"`{guard.Name.Text}` is no type parameter here, so an arm cannot test it",
+                "Test a type parameter of the function or of its impl, as in `| Some(t) where T is Area =>`.", ErrorCodes.UnknownType);
 
-    /// <summary>
-    /// What each guard of <paramref name="fn"/>'s `where` gives, by its type parameter. A guard names a type parameter
-    /// of the function, and guards each at most once.
-    /// </summary>
-    private Dictionary<string, TypeGuard> Guards(FnDecl fn, IReadOnlyList<Parameter> generics, IReadOnlyDictionary<string, TraitDecl> declared)
+    /// <summary>What each guard of <paramref name="fn"/>'s `where` gives, by the type parameter it guards, which the resolver bound it to.</summary>
+    private Dictionary<HirTypeParameter, TypeGuard> Guards(HirFn fn, IReadOnlyList<HirTypeParameter> generics)
     {
-        var guards = new Dictionary<string, TypeGuard>(StringComparer.Ordinal);
+        var guards = new Dictionary<HirTypeParameter, TypeGuard>();
         foreach (var guard in fn.Signature.Where?.Guards ?? [])
         {
-            var name = guard.Name;
-            var guarded = generics.FirstOrDefault(parameter => parameter.Name.Text == name.Text)
-                ?? throw new DiagnosticException(guard.File, name.Span, $"`{name.Text}` is no type parameter of `{fn.Name.Text}`, so it takes no guard",
-                    $"Guard a type parameter `{fn.Name.Text}` declares, as in `where T is i32 or i64`.", code: ErrorCodes.UnknownType);
-            Guarded(guard, guarded.Name);
-
-            if (!guards.TryAdd(name.Text, Gives(guard, declared)))
+            var guarded = Refuse.Resolved(guard.Symbol.Value) is TypeParameterSymbol { Declaration: HirTypeParameter declared } && generics.Contains(declared)
+                ? declared
+                : throw Refuse.At(guard.Span, guard.Name, $"`{guard.Name.Text}` is no type parameter of `{fn.Name.Text}`, so it takes no guard",
+                    $"Guard a type parameter `{fn.Name.Text}` declares, as in `where T is i32 or i64`.", ErrorCodes.UnknownType);
+            if (!guards.TryAdd(guarded, Gives(guard)))
             {
-                throw new DiagnosticException(guard.File, name.Span, $"`{fn.Name.Text}` guards `{name.Text}` twice",
-                    $"Join every type `{name.Text}` may take in one guard with `or`.");
+                // The resolver refused a type parameter guarded twice.
+                throw new ReportedRefusal();
             }
         }
 
         return guards;
     }
 
-    /// <summary>Notes the name of <paramref name="guard"/> bound to <paramref name="parameter"/>, the type parameter it guards, and answers the guard.</summary>
-    private Guard Guarded(Guard guard, Token parameter)
-    {
-        Bound.Note(guard.Name, parameter);
-        return guard;
-    }
-
     /// <summary>
-    /// What <paramref name="guard"/> gives: the floor types it joins with `or`, or the traits of <paramref name="declared"/>
-    /// it joins with `and` or with `or`, one word throughout, each once, or a bare generic, `List` or `Option`, alone. Its first entry
-    /// decides floor types or traits, and a guard of both is a later slice.
+    /// What <paramref name="guard"/> gives: the floor types it joins with `or`, or the traits it joins with `and` or with
+    /// `or`, one word throughout, each once, or a bare generic, `List` or `Option`, alone. Its first entry decides floor
+    /// types or traits, and a guard of both is a later slice.
     /// </summary>
-    private TypeGuard Gives(Guard guard, IReadOnlyDictionary<string, TraitDecl> declared)
+    private TypeGuard Gives(HirGuard guard)
     {
-        if (guard.Types.Select(entry => (Written: entry.Type, Bare: BareGeneric(entry.Type))).FirstOrDefault(entry => entry.Bare is not null)
+        List<(Token? Joiner, HirType Type)> types = [(null, guard.First), .. guard.Joined.Select(joined => ((Token?)joined.Joiner, joined.Type))];
+        if (types.Select(entry => (Written: entry.Type, Bare: BareGeneric(entry.Type))).FirstOrDefault(entry => entry.Bare is not null)
             is ({ } generic, { } bare))
         {
-            return guard.Types.Count == 1 ? bare : throw new DiagnosticException(generic.File, generic.Span,
+            return types.Count == 1 ? bare : throw Refuse.At(generic.Span,
                 $"the guard of `{guard.Name.Text}` joins the bare `{bare.Generic}` with more, and a bare generic guard stands alone so far",
                 $"Guard `{guard.Name.Text}` with `{bare.Generic}` alone, as in `where {guard.Name.Text} is {bare.Generic}`.");
         }
 
-        var trait = declared.ContainsKey(guard.Types[0].Type.Name.Text);
-        var word = !trait ? Syntax.Or : guard.Types.Count > 1 ? guard.Types[1].Joiner!.Text : Syntax.And;
+        var trait = TraitOf(types[0].Type) is not null;
+        var word = !trait ? Syntax.Or : types.Count > 1 ? types[1].Joiner!.Text : Syntax.And;
         var members = new List<CkType>();
-        var traits = new List<TraitDecl>();
-        foreach (var (joiner, written) in guard.Types)
+        var traits = new List<HirTrait>();
+        foreach (var (joiner, written) in types)
         {
-            RequireKind(guard, written, declared, trait);
+            var named = TraitOf(written);
+            RequireKind(guard, written, named, trait);
             if (joiner is not null && joiner.Text != word)
             {
                 throw trait
-                    ? new DiagnosticException(guard.File, joiner.Span,
-                        $"this guard joins its traits with `{word}`, and `and` and `or` in one guard are not delivered yet",
+                    ? Refuse.At(guard.Span, joiner, $"this guard joins its traits with `{word}`, and `and` and `or` in one guard are not delivered yet",
                         $"Join every trait of the guard with one word, as in `where T is Area {word} Sides`.")
-                    : new DiagnosticException(guard.File, joiner.Span,
-                        $"`and` joins traits in a guard, and `{written.Name.Text}` is no trait: a type is never two floor types at once",
+                    : Refuse.At(guard.Span, joiner, $"`and` joins traits in a guard, and `{Refuse.Text(written.Span)}` is no trait: a type is never two floor types at once",
                         "Join the floor types a type parameter may take with `or`, as in `where T is i32 or i64`.");
             }
 
             if (trait)
             {
-                Bound.Note(written.Name, declared[written.Name.Text].Name);
-                traits.Add(Trait(guard, written, declared[written.Name.Text], traits));
+                traits.Add(Trait(guard, (HirNamedType)written, named!, traits));
             }
             else
             {
@@ -380,45 +346,43 @@ public sealed class TypeResolver
         return !trait ? new UnionGuard(members) : word == Syntax.Or ? new EitherGuard(traits) : new GivingGuard(traits);
     }
 
+    /// <summary>The trait <paramref name="written"/> names, or null when it names none.</summary>
+    private static HirTrait? TraitOf(HirType written) =>
+        written is HirNamedType named && Refuse.Resolved(named.Symbol.Value) is TraitSymbol trait ? trait.Trait : null;
+
     /// <summary>
     /// The guard of every instance of the generic <paramref name="written"/> names bare, `List` or a generic data type
     /// as `Option`, or null when it names none.
     /// </summary>
-    private InstancesGuard? BareGeneric(TypeRef written)
+    private InstancesGuard? BareGeneric(HirType written)
     {
-        var name = written.Name.Text;
-        if (written.Arguments is not null || written.Function is not null || _bound.ContainsKey(name))
+        if (written is not HirNamedType { Arguments: null } named)
         {
             return null;
         }
 
-        if (_generic.TryGetValue(name, out var data))
+        var symbol = Refuse.Resolved(named.Symbol.Value);
+        if (symbol is DataSymbol { Data: { Head.Generics: { } generics } data })
         {
-            Bound.Note(written.Name, data.Name);
-            return new InstancesGuard(name, DataType.Applied(name, data.Generics!.Parameters.Select(_ => "i64")));
+            return new InstancesGuard(data.Head.Name.Text, DataType.Applied(data.Head.Name.Text, generics.Parameters.Select(_ => "i64")));
         }
 
-        if (name == ListType.ListName && _stdlib.Newtype(name) is { } list)
-        {
-            Bound.Note(written.Name, list.Name);
-            return InstancesGuard.Lists;
-        }
-
-        return null;
+        return symbol is NewtypeSymbol { Newtype.Head.Name.Text: ListType.ListName } && _stdlib.Newtype(ListType.ListName) is not null
+            ? InstancesGuard.Lists
+            : null;
     }
 
     /// <summary>The floor type <paramref name="written"/> in <paramref name="guard"/>, a Floor leaf the guard lists once.</summary>
-    private CkType Member(Guard guard, TypeRef written, List<CkType> members)
+    private CkType Member(HirGuard guard, HirType written, List<CkType> members)
     {
         var member = Resolve(written);
         if (!_stdlib.IsLeaf(member))
         {
-            throw new DiagnosticException(written.File, written.Span,
-                $"`{member}` is no floor type, and a guard lists floor types so far",
+            throw Refuse.At(written.Span, $"`{member}` is no floor type, and a guard lists floor types so far",
                 "Guard with floor types joined by `or`, as in `where T is i32 or i64`; other guards are the next vertical.");
         }
 
-        return !members.Contains(member) ? member : throw new DiagnosticException(written.File, written.Span,
+        return !members.Contains(member) ? member : throw Refuse.At(written.Span,
             $"the guard of `{guard.Name.Text}` lists `{member}` twice", "List each type once; an alias is the type it names.");
     }
 
@@ -427,45 +391,38 @@ public sealed class TypeResolver
     /// asks for the one application `Area&lt;T&gt;`. A trait of several is guarded by its application, as in
     /// `T is Add&lt;T, T, T&gt;`, which is not delivered yet.
     /// </summary>
-    private static TraitDecl Trait(Guard guard, TypeRef written, TraitDecl trait, List<TraitDecl> traits)
+    private static HirTrait Trait(HirGuard guard, HirNamedType written, HirTrait trait, List<HirTrait> traits)
     {
-        if (written.Arguments is { } arguments)
+        var arity = trait.Head.Generics?.Parameters.Count ?? 0;
+        if (written.Arguments is not null)
         {
-            throw new DiagnosticException(written.File, arguments.Span,
-                $"a guard of the application `{written.File.Slice(written.Span)}` is not delivered yet: a guard names a trait of one type parameter bare so far",
-                $"Guard with a trait of one type parameter, as in `where {guard.Name.Text} is {(trait.Generics?.Parameters.Count == 1 ? trait.Name.Text : "Area")}`.");
+            var arguments = new HirSpan(written.Span.File, new TextSpan(written.Name.Span.End, written.Span.Span.End - written.Name.Span.End), false);
+            throw Refuse.At(arguments,
+                $"a guard of the application `{Refuse.Text(written.Span)}` is not delivered yet: a guard names a trait of one type parameter bare so far",
+                $"Guard with a trait of one type parameter, as in `where {guard.Name.Text} is {(arity == 1 ? trait.Head.Name.Text : "Area")}`.");
         }
 
-        var arity = trait.Generics?.Parameters.Count ?? 0;
         if (arity != 1)
         {
-            throw new DiagnosticException(written.File, written.Span,
-                $"`{trait.Name.Text}` takes {Plural.Of(arity, "type parameter")}, and a guard names a trait of one alone so far: not delivered yet",
+            throw Refuse.At(written.Span,
+                $"`{trait.Head.Name.Text}` takes {Plural.Of(arity, "type parameter")}, and a guard names a trait of one alone so far: not delivered yet",
                 "Guard with a trait of one type parameter, as `Area` in `trait Area<T>`.");
         }
 
-        return !traits.Contains(trait) ? trait : throw new DiagnosticException(written.File, written.Span,
-            $"the guard of `{guard.Name.Text}` names `{trait.Name.Text}` twice", "Name each trait once.");
+        return !traits.Contains(trait) ? trait : throw Refuse.At(written.Span,
+            $"the guard of `{guard.Name.Text}` names `{trait.Head.Name.Text}` twice", "Name each trait once.");
     }
 
     /// <summary>
-    /// <paramref name="written"/> names a trait when <paramref name="trait"/> is true, else a type: a name that is
-    /// neither is unknown, and a guard of both is a later slice.
+    /// <paramref name="written"/> names a trait, <paramref name="named"/>, when <paramref name="trait"/> is true, else a
+    /// type: a guard of both is a later slice.
     /// </summary>
-    private void RequireKind(Guard guard, TypeRef written, IReadOnlyDictionary<string, TraitDecl> declared, bool trait)
+    private static void RequireKind(HirGuard guard, HirType written, HirTrait? named, bool trait)
     {
-        var name = written.Name.Text;
-        var named = declared.ContainsKey(name);
-        if (!named && !Declares(name))
+        if ((named is not null) != trait)
         {
-            throw new DiagnosticException(written.File, written.Span, $"`{name}` is no trait and no type",
-                "Guard with a trait the program or the stdlib declares, or with floor types.", code: ErrorCodes.UnknownType);
-        }
-
-        if (named != trait)
-        {
-            throw new DiagnosticException(written.File, written.Span,
-                $"the guard of `{guard.Name.Text}` mixes floor types and traits, and `{name}` is {(named ? "a trait" : "no trait")}: not delivered yet",
+            throw Refuse.At(written.Span,
+                $"the guard of `{guard.Name.Text}` mixes floor types and traits, and `{Refuse.Text(written.Span)}` is {(named is not null ? "a trait" : "no trait")}: not delivered yet",
                 "Guard with floor types joined by `or`, as in `where T is i32 or i64`, or with traits joined by `and`, as in `where T is Area and Sides`.");
         }
     }
@@ -474,64 +431,52 @@ public sealed class TypeResolver
     /// Each of <paramref name="generics"/>, which <paramref name="owner"/> declares, is a type parameter: a value
     /// parameter, as `n: Int`, is not delivered yet, and <paramref name="example"/> shows the form that is.
     /// </summary>
-    private static void RequireTypeParameters(string owner, IReadOnlyList<Parameter> generics, string example)
+    private static void RequireTypeParameters(string owner, IReadOnlyList<HirTypeParameter> generics, string example)
     {
         if (generics.FirstOrDefault(parameter => parameter.Type is not null) is { } value)
         {
-            throw new DiagnosticException(value.File, value.Span,
-                $"`{owner}` declares the value parameter `{value.Name.Text}`, which is not delivered yet",
+            throw Refuse.At(value.Span, $"`{owner}` declares the value parameter `{value.Name.Text}`, which is not delivered yet",
                 $"Declare type parameters alone, as in `{example}`.");
         }
     }
 
-    /// <summary>This resolver with <paramref name="bound"/> its type parameters, each declared by one of <paramref name="declared"/>.</summary>
-    private TypeResolver Binding(IReadOnlyDictionary<string, CkType> bound, IReadOnlyList<Parameter> declared) =>
-        Binding(bound, declared.ToDictionary(parameter => parameter.Name.Text, parameter => parameter.Name, StringComparer.Ordinal));
-
-    private TypeResolver Binding(IReadOnlyDictionary<string, CkType> bound, IReadOnlyDictionary<string, Token> parameters) =>
-        new(_declared, _declaredNames, _generic, _stdlib, bound, parameters, _expanding, _instances, _instanced, _making, _implemented, Bound);
+    /// <summary>This resolver with <paramref name="bound"/> naming the type each type parameter declaration in it takes.</summary>
+    private TypeResolver Binding(IReadOnlyDictionary<HirNode, CkType> bound) =>
+        new(_stdlib, _phase, bound, _expanding, _instances, _instanced, _making);
 
     /// <summary>The type arguments of a generic data type: one stored type per type parameter.</summary>
-    private List<CkType> Arguments(TypeRef type, DataDecl data, IReadOnlyList<TypeArgument> arguments)
+    private List<CkType> Arguments(HirSpan type, HirData data, IReadOnlyList<HirTypeArgument> arguments)
     {
-        var parameters = data.Generics!.Parameters;
-        RequireTypeParameters(data.Name.Text, parameters, "data Option<T>");
-
+        var parameters = data.Head.Generics!.Parameters;
+        RequireTypeParameters(data.Head.Name.Text, parameters, "data Option<T>");
         if (arguments.Count != parameters.Count)
         {
-            throw new DiagnosticException(type.File, type.Span,
-                $"`{data.Name.Text}` takes {Plural.Of(parameters.Count, TypeArgumentWord)}, found {arguments.Count}",
-                $"Write one type per type parameter, as in `{DataType.Applied(data.Name.Text, parameters.Select(parameter => parameter.Name.Text))}`.",
-                code: ErrorCodes.TypeArity);
+            throw Refuse.At(type,
+                $"`{data.Head.Name.Text}` takes {Plural.Of(parameters.Count, TypeArgumentWord)}, found {arguments.Count}",
+                $"Write one type per type parameter, as in `{DataType.Applied(data.Head.Name.Text, parameters.Select(parameter => parameter.Name.Text))}`.",
+                ErrorCodes.TypeArity);
         }
 
-        return [.. arguments.Select(argument => argument.Type is { } written ? ResolveStored(written)
-            : throw new DiagnosticException(argument.File, argument.Span, $"`{data.Name.Text}` takes a type here, not a size",
-                "Write a type, as in `Option<Int>`."))];
+        return [.. arguments.Select(argument => argument is HirType written ? ResolveStored(written)
+            : throw Refuse.At(argument.Span, $"`{data.Head.Name.Text}` takes a type here, not a size", "Write a type, as in `Option<Int>`."))];
     }
 
-    /// <summary>A type the stdlib must declare by name, such as `Int`, the type an integer literal takes.</summary>
-    public CkType Required(string name, SourceFile where) =>
-        NamedOrAlias(name) ?? throw new DiagnosticException(where.File, where.Module.Name.Span,
-            $"no stdlib unit declares the type `{name}`", $"Declare `{name}` in Floor.ckh or Types.ck.",
-            code: ErrorCodes.UnknownType);
+    /// <summary>A type the stdlib must declare by name, an alias or a leaf, such as `Int`, the type an integer literal takes.</summary>
+    public CkType Required(string name, HirFile types) =>
+        (_stdlib.Alias(name) is { } alias ? Expand(alias) : _stdlib.Leaf(name)) ?? throw Refuse.At(types.Module.Span, types.Module.Name,
+            $"no stdlib unit declares the type `{name}`", $"Declare `{name}` in Floor.ckh or Types.ck.", ErrorCodes.UnknownType);
 
-    /// <summary>A declared record or data type or a Floor leaf by its name, else the alias of that name expanded, else null.</summary>
-    private CkType? NamedOrAlias(string name) =>
-        _declared.GetValueOrDefault(name) ?? _stdlib.Leaf(name) ?? (_stdlib.Alias(name) is { } alias ? Expand(alias) : null);
-
-    private CkType Expand(AliasDecl alias)
+    /// <summary>The type <paramref name="alias"/> names, under its name.</summary>
+    private CkType Expand(HirAlias alias)
     {
         if (!_expanding.Add(alias.Name.Text))
         {
-            throw new DiagnosticException(alias.File, alias.Name.Span, $"the alias `{alias.Name.Text}` names itself",
-                "An alias names another type.");
+            throw Refuse.At(alias.Span, alias.Name, $"the alias `{alias.Name.Text}` names itself", "An alias names another type.");
         }
 
         try
         {
-            var target = Resolve(alias.Target);
-            return target.Accept(new Aliased(alias.Name.Text));
+            return Resolve(alias.Target).Accept(new Aliased(alias.Name.Text));
         }
         finally
         {
@@ -539,35 +484,33 @@ public sealed class TypeResolver
         }
     }
 
-    private CkType ResolveString(TypeRef type, IReadOnlyList<TypeArgument> arguments) => arguments switch
+    private CkType ResolveString(HirSpan type, IReadOnlyList<HirTypeArgument> arguments) => arguments switch
     {
-        [{ Size: { } size }] => new ListType(Text(type), Capacity(type, size), ListType.StringName),
+        [HirSize size] => new ListType(Text(type), Capacity(type, size), ListType.StringName),
         [..] => throw Unknown(type),
     };
 
     /// <summary>The leaf a string holds, which Floor.ckh must declare.</summary>
-    private CkType Text(TypeRef type) =>
-        _stdlib.Leaf(ListType.TextElement) ?? throw new DiagnosticException(type.File, type.Span,
+    private CkType Text(HirSpan type) =>
+        _stdlib.Leaf(ListType.TextElement) ?? throw Refuse.At(type,
             $"`{ListType.StringName}` holds `{ListType.TextElement}`, which no stdlib unit declares",
-            $"Declare the leaf `{ListType.TextElement}` in Floor.ckh.", code: ErrorCodes.UnknownType);
+            $"Declare the leaf `{ListType.TextElement}` in Floor.ckh.", ErrorCodes.UnknownType);
 
-    private CkType ResolveList(TypeRef type, IReadOnlyList<TypeArgument> arguments) => arguments switch
+    private CkType ResolveList(HirSpan type, IReadOnlyList<HirTypeArgument> arguments) => arguments switch
     {
-        [{ Type: { } element }] => new ListType(Resolve(element), null),
-        [{ Type: { } element }, { Size: { } size }] => new ListType(Resolve(element), Capacity(type, size)),
+        [HirType element] => new ListType(Resolve(element), null),
+        [HirType element, HirSize size] => new ListType(Resolve(element), Capacity(type, size)),
         [..] => throw Unknown(type),
     };
 
-    private static int Capacity(TypeRef type, Token size) =>
-        IntegerLiterals.TryReadSize(size, out var capacity)
+    private static int Capacity(HirSpan type, HirSize size) =>
+        IntegerLiterals.TryReadSize(size.Literal, out var capacity)
             ? capacity
-            : throw new DiagnosticException(type.File, size.Span, $"the capacity `{size.Text}` is not a positive size",
+            : throw Refuse.At(type, size.Literal, $"the capacity `{size.Literal.Text}` is not a positive size",
                 "Write how many elements it may hold, a number from 1 up.");
 
-    private static DiagnosticException Unknown(TypeRef type) =>
-        new DiagnosticException(type.File, type.Span, $"the type `{type.File.Slice(type.Span)}` is not known here",
-            "This compiler knows the integer leaves and Bool of Floor.ckh, the aliases of the stdlib, String<N>, List<T, N> and the records and data types you declare so far.",
-            code: ErrorCodes.UnknownType);
+    private static DiagnosticException Unknown(HirSpan type) =>
+        Refuse.At(type, $"the type `{Refuse.Text(type)}` is not known here", UnknownHelp, ErrorCodes.UnknownType);
 
     /// <summary>
     /// An alias's target under the alias's name: an integer or a list prints the name it was written as, and a type of
@@ -588,5 +531,7 @@ public sealed class TypeResolver
         public CkType VisitFn(FnType fn) => fn;
 
         public CkType VisitParameter(TypeParameter parameter) => parameter;
+
+        public CkType VisitError(ErrorType error) => error;
     }
 }

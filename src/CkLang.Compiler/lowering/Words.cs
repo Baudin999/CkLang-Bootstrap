@@ -1,7 +1,8 @@
 using CkLang.Compiler.Checker;
 using CkLang.Compiler.Ir;
 using CkLang.Compiler.Layout;
-using CkLang.Compiler.Parser.Ast;
+using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Types;
 
 namespace CkLang.Compiler.Lowering;
 
@@ -54,7 +55,7 @@ public sealed class Words(IrBuilder builder, Layouts layouts, KnownValues known)
     /// Converts a value of <paramref name="from"/> into <paramref name="to"/>. Only an integer narrowing does work at
     /// run time: a value the compiler knows was already checked, and any other raises when the target does not hold it.
     /// </summary>
-    public LoweredValue Convert(Expression source, LoweredValue value, CkType from, CkType to)
+    public LoweredValue Convert(HirExpression source, LoweredValue value, CkType from, CkType to)
     {
         if (from is not IntegerType wide || to is not IntegerType narrow || source.Accept(known) is not null)
         {

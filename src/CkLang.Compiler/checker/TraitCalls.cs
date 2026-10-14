@@ -1,6 +1,9 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir.Checked;
+using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
+using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Lexer;
-using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Checker;
 
@@ -13,64 +16,63 @@ namespace CkLang.Compiler.Checker;
 /// same way at its concrete receiver. A method of a generic impl answers every receiver its impl covers, and the call
 /// pins the impl's type parameters from the receiver, as a call to a generic function pins its own.
 /// </summary>
-public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnlyList<TraitDecl>> given)
+public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnlyList<HirTrait>> given)
 {
     /// <summary>The method every list has, which answers its live length as an Int.</summary>
     private const string LengthName = "len";
 
-    /// <summary>Whether <paramref name="path"/> starts at a trait.</summary>
-    public bool Reaches(PathExpression path) => roster.Declares(path.Segments[0].Name.Text);
+    /// <summary>The trait <paramref name="path"/> starts at, or null when it starts at no trait.</summary>
+    public static HirTrait? Reaches(HirPath path) => (path.Segments[0].Symbol.Value as TraitSymbol)?.Trait;
 
     /// <summary>
     /// The receiver whose type finds the impl of `Trait::method(x)`, or null when the path names the impl by its type,
     /// as in `Trait&lt;T&gt;::method`.
     /// </summary>
-    public static Expression? Receiver(PathExpression path, CallExpression call, IReadOnlyList<Expression> arguments)
+    public static HirExpression? Receiver(HirPath path, HirCall call)
     {
         var (owner, member) = Method(path);
-        return owner.Arguments is not null ? null : arguments.FirstOrDefault() ?? throw new DiagnosticException(call.File, call.Span,
-            $"`{call.File.Slice(path.Span)}` takes the impl from its first argument, and has none",
+        return owner.Arguments is not null ? null : call.Arguments.FirstOrDefault() ?? throw Refuse.At(call,
+            $"`{Refuse.Text(path)}` takes the impl from its first argument, and has none",
             $"Name the impl by its type, as in `{owner.Name.Text}<T>::{member.Name.Text}()`.");
     }
 
     /// <summary>`Trait&lt;T&gt;::method(a)`: the method of the impl the path names by its type.</summary>
-    public ResolvedCall Resolve(PathExpression path, IReadOnlyList<Expression> arguments)
+    public ResolvedCall Resolve(HirPath path, HirTrait trait, IReadOnlyList<HirExpression> arguments)
     {
         var (owner, member) = Method(path);
-        var impl = (owner.Arguments is { } types ? roster.Impl(owner.Name.Text, types) : null) ?? throw new DiagnosticException(path.File, owner.Span,
-            $"`{path.File.Slice(owner.Span)}` has no impl", "Call the trait at a type it is implemented for.");
-        var method = impl.Methods.FirstOrDefault(candidate => candidate.Name.Text == member.Name.Text)
-            ?? throw new DiagnosticException(member.File, member.Name.Span,
-                $"the trait `{owner.Name.Text}` declares no method `{member.Name.Text}`", "Call a method the trait declares.");
-        return new ResolvedCall(Checked(impl, method, member.File, member.Name.Span), null, arguments, 0);
+        var impl = (owner.Arguments is { } types ? roster.Impl(trait, types) : null) ?? throw Refuse.At(owner.Span,
+            $"`{Refuse.Text(owner.Span)}` has no impl", "Call the trait at a type it is implemented for.");
+        var method = impl.Methods.FirstOrDefault(candidate => candidate.Name.Text == member.Name.Text) ?? throw new ReportedRefusal();
+        return new ResolvedCall(Checked(impl, method, member.Span, member.Name), null, arguments, 0);
     }
 
-    /// <summary>`Trait::method(x, a)`: the method an impl of the trait gives <paramref name="receives"/>, the type of `x`.</summary>
-    public ResolvedCall Resolve(PathExpression path, Expression receiver, CkType receives, IReadOnlyList<Expression> arguments) =>
-        OnValue(path.Segments[0].Name.Text, Method(path).Member.Name, receiver, receives, arguments);
+    /// <summary>`Trait::method(x, a)`: the method an impl of <paramref name="trait"/> gives <paramref name="receives"/>, the type of `x`.</summary>
+    public ResolvedCall Resolve(HirPath path, HirTrait trait, HirExpression receiver, CkType receives, IReadOnlyList<HirExpression> arguments)
+    {
+        var member = Method(path).Member;
+        return OnValue(trait, member.Span, member.Name, receiver, receives, arguments);
+    }
 
     /// <summary>
     /// `x.m(a)`: the method `m` an impl gives <paramref name="receives"/>, the type of `x`, called with `x` first. Null
     /// when `x.len()` reads the live length every list has, a String too: no impl gives a list a method of that name,
     /// and a type parameter guarded by the bare `List` has a length, as every instance has.
     /// </summary>
-    public ResolvedCall? Resolve(FieldExpression method, CkType receives, IReadOnlyList<Expression> arguments)
+    public ResolvedCall? Resolve(HirField method, CkType receives, IReadOnlyList<HirExpression> arguments)
     {
         if (method.Name.Text != LengthName || ListType.ElementOf(receives) is null)
         {
-            return OnValue(null, method.Name, method.Target, receives, [method.Target, .. arguments]);
+            return OnValue(null, method.Span, method.Name, method.Target, receives, [method.Target, .. arguments]);
         }
 
-        return roster.Method(null, LengthName, [receives], method.File, method.Name) is { } found
-            ? OnValue(null, method.Name, method.Target, receives, [method.Target, .. arguments], found)
+        return roster.Method(null, LengthName, [receives], method.Span, method.Name) is { } found
+            ? OnValue(null, method.Span, method.Name, method.Target, receives, [method.Target, .. arguments], found)
             : null;
     }
 
-    /// <summary>The trait and the method a trait call's path names, `Trait::method` or `Trait&lt;T&gt;::method`.</summary>
-    private static (PathSegment Owner, PathSegment Member) Method(PathExpression path) =>
-        path.Segments is [var owner, { Arguments: null } member] ? (owner, member) : throw new DiagnosticException(path.File,
-            path.Span, $"`{path.File.Slice(path.Span)}` names no method",
-            "A trait method's path is `Trait<T>::method`, or `Trait::method` with the type taken from the first argument.");
+    /// <summary>The trait and the method a trait call's path names, `Trait::method` or `Trait&lt;T&gt;::method`, which the resolver checked.</summary>
+    private static (HirPathSegment Owner, HirPathSegment Member) Method(HirPath path) =>
+        path.Segments is [var owner, { Arguments: null } member] ? (owner, member) : throw new ReportedRefusal();
 
     /// <summary>
     /// The specialisation of <paramref name="given"/>, a method a guard gave a type parameter, where the receiver is the
@@ -79,67 +81,76 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     /// </summary>
     public ResolvedCall Specialised(ResolvedCall given, CkType receives)
     {
-        var trait = given.Given!.Name.Text;
+        var trait = given.Given!;
         var receiver = given.Arguments[0];
-        var (impl, method) = roster.Method(trait, given.Function.Name.Text, [receives], receiver.File, given.Function.Name)
+        var (impl, method) = roster.Method(trait, given.Function.Name.Text, [receives], receiver.Span, given.Function.Name)
             ?? throw new InvalidOperationException(
-                $"`{trait}<{receives}>` has no impl, though the call that pinned the receiver was admitted only at a type with one");
-        return Answered(impl, method, receiver, receiver.Span, given.Arguments);
+                $"`{trait.Head.Name.Text}<{receives}>` has no impl, though the call that pinned the receiver was admitted only at a type with one");
+        return Answered(impl, method, Refuse.Written(receiver), null, given.Arguments);
     }
 
     /// <summary>
     /// The method <paramref name="name"/> of <paramref name="trait"/>, or of any trait when it is null, at
     /// <paramref name="receives"/>: an impl's method at a concrete type, and the trait's own method when a guard gives
     /// it to a type parameter, which each specialisation resolves to its impl's. <paramref name="found"/> is the impl
-    /// method the roster answered already, when it was asked.
+    /// method the roster answered already, when it was asked. <paramref name="at"/> is the node that holds the name.
     /// </summary>
-    private ResolvedCall OnValue(string? trait, Token name, Expression receiver, CkType receives, IReadOnlyList<Expression> arguments,
-        (ImplDecl Impl, FnDecl Method)? found = null)
+    private ResolvedCall OnValue(HirTrait? trait, HirSpan at, Token name, HirExpression receiver, CkType receives, IReadOnlyList<HirExpression> arguments,
+        (HirImpl Impl, HirFn Method)? found = null)
     {
-        if (Given(trait, name, receiver, receives) is var (given, declared))
+        if (receives is ErrorType)
         {
-            return new ResolvedCall(declared, null, arguments, 1) { Given = given };
+            throw new ReportedRefusal();
         }
 
-        var (impl, method) = found ?? roster.Method(trait, name.Text, [receives], receiver.File, name)
-            ?? throw TypeParameter.Lacks(receiver, receives, $"no method `{name.Text}`")
-                ?? new DiagnosticException(receiver.File, name.Span, $"{receives} has no method `{name.Text}`",
+        if (Given(trait, at, name, receiver, receives) is var (giving, declared))
+        {
+            return new ResolvedCall(declared, null, arguments, 1) { Given = giving };
+        }
+
+        var (impl, method) = found ?? roster.Method(trait, name.Text, [receives], at, name)
+            ?? throw TypeParameters.Lacks(receiver, receives, $"no method `{name.Text}`")
+                ?? Refuse.At(at, name, $"{receives} has no method `{name.Text}`",
                     $"Call a method an impl gives {receives}, or read a field without `()`.");
-        return Answered(impl, method, receiver, name.Span, arguments);
+        return Answered(impl, method, at, name, arguments);
     }
 
     /// <summary>
     /// The call of <paramref name="method"/> of <paramref name="impl"/>, which answers it, with the receiver first, and
-    /// the trait's declaration of the method.
+    /// the trait's declaration of the method; a stdlib impl's is refused at <paramref name="name"/>, or at
+    /// <paramref name="at"/> when it is null.
     /// </summary>
-    private ResolvedCall Answered(ImplDecl impl, FnDecl method, Expression receiver, TextSpan at, IReadOnlyList<Expression> arguments)
+    private ResolvedCall Answered(HirImpl impl, HirFn method, HirSpan at, Token? name, IReadOnlyList<HirExpression> arguments)
     {
-        var answer = Checked(impl, method, receiver.File, at);
-        var trait = roster.Traits[impl.Trait.Name.Text];
-        return new(answer, new Provided(null, impl.Written), arguments, 1)
+        var answer = Checked(impl, method, at, name);
+        var trait = TraitRoster.TraitOf(impl);
+        return new(answer, new Provided(null, TraitRoster.Written(impl)), arguments, 1)
         {
             Declared = (trait, trait.Methods.First(declared => declared.Name.Text == method.Name.Text)),
         };
     }
 
     /// <summary>The one trait method a trait <paramref name="receives"/> has gives as <paramref name="name"/>, or null.</summary>
-    private (TraitDecl Trait, FnDecl Method)? Given(string? trait, Token name, Expression receiver, CkType receives)
+    private (HirTrait Trait, HirFn Method)? Given(HirTrait? trait, HirSpan at, Token name, HirExpression receiver, CkType receives)
     {
-        var gives = receives is TypeParameter parameter ? TypeParameter.Gives(receiver, parameter, given(parameter), trait, name.Text) : [];
+        var gives = receives is TypeParameter parameter ? TypeParameters.Gives(receiver, parameter, given(parameter), trait, name.Text) : [];
         if (gives.Count <= 1)
         {
             return gives.Count == 0 ? null : gives[0];
         }
 
-        var traits = gives.Select(candidate => candidate.Trait.Name.Text).ToList();
-        throw new DiagnosticException(receiver.File, name.Span,
+        var traits = gives.Select(candidate => candidate.Trait.Head.Name.Text).ToList();
+        throw Refuse.At(at, name,
             $"method `{name.Text}` is ambiguous: `{receives}` is {string.Join(" and ", traits)}, and each declares it",
-            $"Name the trait to choose, as in `{traits[0]}::{name.Text}(…)`.", code: ErrorCodes.AmbiguousMethod);
+            $"Name the trait to choose, as in `{traits[0]}::{name.Text}(…)`.", ErrorCodes.AmbiguousMethod);
     }
 
     /// <summary>A stdlib impl's body is one Floor leaf, which its operator reaches; a call reaches a program's impls only.</summary>
-    private FnDecl Checked(ImplDecl impl, FnDecl method, SourceText file, TextSpan at) =>
-        roster.InProgram(impl) ? method : throw new DiagnosticException(file, at,
-            $"`{impl.Written}::{method.Name.Text}` is the stdlib's, which an operator reaches, not a call",
-            "Write the operator, as in `a + b`.");
+    private HirFn Checked(HirImpl impl, HirFn method, HirSpan at, Token? name) =>
+        roster.InProgram(impl) ? method : throw (name is null ? Refuse.At(at, Message(impl, method), StdlibHelp) : Refuse.At(at, name, Message(impl, method), StdlibHelp));
+
+    private const string StdlibHelp = "Write the operator, as in `a + b`.";
+
+    private static string Message(HirImpl impl, HirFn method) =>
+        $"`{TraitRoster.Written(impl)}::{method.Name.Text}` is the stdlib's, which an operator reaches, not a call";
 }

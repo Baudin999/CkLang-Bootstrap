@@ -23,7 +23,7 @@ public sealed class Stdlib
     {
         Tree = tree;
         var operators = Read(tree, Operators, LexerRules.Structural, OperatorTable.None);
-        var declarations = operators.Kinds.Operators;
+        var declarations = operators.Items.OfType<OperatorDecl>().ToList();
         Rules = LexerRules.WithOperators(declarations.Select(declaration => declaration.Glyph));
         OperatorTable = OperatorTable.Of(declarations);
         var floor = Read(tree, Floor, Rules, OperatorTable);

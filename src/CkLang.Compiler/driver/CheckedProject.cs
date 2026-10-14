@@ -1,28 +1,84 @@
 using CkLang.Compiler.Checker;
 using CkLang.Compiler.Flow;
+using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir.Checked;
+using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Ir;
 using CkLang.Compiler.Layout;
 using CkLang.Compiler.Lowering;
-using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Driver;
 
 /// <summary>
-/// A project that type-checked, with what the checker found, how each call lowers, and the layout of every type it
-/// stores.
+/// A project that type-checked over its HIR, with what the checker settled, how each call lowers, and the layout of
+/// every type it stores.
 /// </summary>
 public sealed record CheckedProject(Project Project, CheckedProgram Program, IReadOnlyDictionary<CallSite, CallDecision> Flow,
-    Layouts Layouts)
+    Layouts Layouts, HirFn Entry)
 {
-    /// <summary>Type-checks and lays out a project parsed against <paramref name="stdlib"/>.</summary>
+    /// <summary>
+    /// Type-checks and lays out a project parsed against <paramref name="stdlib"/>. Every refusal the resolver and the
+    /// checker report is thrown at once, in source order: one alone as itself, several together.
+    /// </summary>
     public static CheckedProject Load(Project project, Stdlib stdlib)
     {
-        var program = TypeChecker.Check(project.Files, stdlib.Units, stdlib.TypesUnit, stdlib.OperatorTable,
-            new Configuration(Project.ConfigName, project.Config));
-        return new CheckedProject(project, program, CallFlow.Plan(program), Layouts.Of(program));
+        var hir = project.Hir;
+        var refusals = new List<Diagnostic>();
+        var checking = Checking.Begin(hir, hir.Stdlib.First(unit => unit.Span.File == stdlib.TypesUnit.File), Project.ConfigName);
+        foreach (var step in checking.Steps())
+        {
+            try
+            {
+                step.Run();
+            }
+            catch (DiagnosticException refused)
+            {
+                refusals.Add(refused.Diagnostic);
+                checking.Refused(step);
+            }
+            catch (ReportedRefusal)
+            {
+                checking.Refused(step);
+            }
+        }
+
+        var program = checking.End();
+        Refuse(hir, [.. project.Refusals.Where(resolved => !refusals.Any(checkedOne => Same(checkedOne, resolved))), .. refusals]);
+        var entry = hir.Files.Where(file => file.Module.Name.Text == Project.EntryModule).SelectMany(file => file.Items).OfType<HirFn>()
+            .First(fn => fn.Name.Text == Project.EntryFunction);
+        return new CheckedProject(project, program!, CallFlow.Plan(program!), Layouts.Of(program!), entry);
     }
 
-    private readonly Lazy<Specializations> _lowered = new(() => ProgramLowering.Specialize(Project.Files, Project.Entry, Program, Flow, Layouts));
+    /// <summary>
+    /// Whether <paramref name="checkedOne"/>, the checker's, refuses what <paramref name="resolved"/>, the resolver's,
+    /// refuses: a name at the very place, which the checker refuses by the types the resolver did not know, and so says
+    /// more of.
+    /// </summary>
+    private static bool Same(Diagnostic checkedOne, Diagnostic resolved) =>
+        checkedOne.Source == resolved.Source && checkedOne.Span.Start == resolved.Span.Start;
+
+    /// <summary>Throws <paramref name="refusals"/>, in the order of the files of <paramref name="hir"/> and then of their text; nothing when there is none.</summary>
+    private static void Refuse(HirProgram hir, List<Diagnostic> refusals)
+    {
+        var files = hir.Roots.Select(root => root.Span.File).ToList();
+        var ordered = refusals.Distinct().Select((refusal, index) => (refusal, index))
+            .OrderBy(entry => files.IndexOf(entry.refusal.Source) is var at && at >= 0 ? at : files.Count)
+            .ThenBy(entry => entry.refusal.Span.Start)
+            .ThenBy(entry => entry.index)
+            .Select(entry => new DiagnosticException(entry.refusal))
+            .ToList();
+        if (ordered is [var one])
+        {
+            throw one;
+        }
+
+        if (ordered.Count > 0)
+        {
+            throw new AggregateException(ordered);
+        }
+    }
+
+    private readonly Lazy<Specializations> _lowered = new(() => ProgramLowering.Specialize(Project.Hir.Files, Entry, Program, Flow, Layouts));
 
     /// <summary>
     /// The entry lowered, and every specialization the wrapped calls it reaches enter, once per load and only when a

@@ -1,116 +1,68 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
+using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Lexer;
-using CkLang.Compiler.Parser;
-using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// The traits, impls and Floor leaves of the stdlib and the program, one roster for both. It checks on load that every
-/// operator names a trait that declares its method, that String and List compose only declared traits, that each impl
-/// matches its trait, and that no two impls hold one key: the trait at the same types, where an alias is the type it
-/// names. A generic impl, `impl&lt;T&gt; Describe&lt;Option&lt;T&gt;&gt;`, holds the key of every instance it covers, so a
-/// concrete impl at one of them is a second impl of that key; one at a bare type parameter, which would cover every
-/// type, is refused.
+/// The impls of the stdlib and the program, one roster for both, by the trait each implements. It checks, as each
+/// impl is added, that the impl matches its trait, and that no two impls hold one key: the trait at the same types,
+/// where an alias is the type it names. A generic impl, `impl&lt;T&gt; Describe&lt;Option&lt;T&gt;&gt;`, holds the key
+/// of every instance it covers, so a concrete impl at one of them is a second impl of that key; one at a bare type
+/// parameter, which would cover every type, is refused. Which trait an impl names, and which trait and method an
+/// operator names, the resolver settled.
 /// </summary>
-public sealed class TraitRoster
+public sealed class TraitRoster(TypeResolver resolver, IReadOnlySet<SourceText> program) : ITraitImpls
 {
     private const string Separator = ", ";
 
-    private readonly Dictionary<string, TraitDecl> _traits = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, FnDecl> _leaves = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, List<TraitDecl>> _over = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Impls> _byTrait = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<HirTrait>> _over = new(StringComparer.Ordinal);
+    private readonly Dictionary<HirTrait, Impls> _byTrait = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, Answers> _byMethod = new(StringComparer.Ordinal);
-    private readonly HashSet<ImplDecl> _program = [];
-    private readonly TypeResolver _resolver;
 
-    private TraitRoster(IReadOnlyList<SourceFile> stdlib, IReadOnlyList<SourceFile> program, TypeResolver resolver)
-    {
-        _resolver = resolver;
-        IReadOnlyList<SourceFile> units = [.. stdlib, .. program];
-        foreach (var trait in units.SelectMany(unit => unit.Kinds.Traits))
-        {
-            Declare(trait);
-        }
+    /// <summary>Whether a program file declares <paramref name="impl"/>, so the checker read its methods' bodies.</summary>
+    public bool InProgram(HirImpl impl) => program.Contains(impl.Span.File);
 
-        foreach (var leaf in stdlib.Where(unit => unit.Module.Name.Text == Syntax.FloorModule).SelectMany(unit => unit.Kinds.Fns))
-        {
-            _leaves[leaf.Name.Text] = leaf;
-        }
+    /// <summary>The trait <paramref name="impl"/> implements, which the resolver settled.</summary>
+    public static HirTrait TraitOf(HirImpl impl) =>
+        impl.Trait is HirNamedType named && Refuse.Resolved(named.Symbol.Value) is TraitSymbol trait
+            ? trait.Trait
+            : throw new InvalidOperationException($"the impl `{Refuse.Text(impl.Trait.Span)}` names no trait, which the resolver refuses");
 
-        _program.UnionWith(program.SelectMany(unit => unit.Kinds.Impls));
-        foreach (var impl in units.SelectMany(unit => unit.Kinds.Impls))
-        {
-            Add(impl);
-        }
-    }
+    /// <summary>How a message names <paramref name="impl"/>: the trait at its types, as written.</summary>
+    public static string Written(HirImpl impl) => Refuse.Text(impl.Trait.Span);
 
-    /// <summary>
-    /// The roster of the <paramref name="stdlib"/> and <paramref name="program"/> units, whose operators
-    /// <paramref name="operators"/> maps by glyph and fixity.
-    /// </summary>
-    public static TraitRoster Of(IReadOnlyList<SourceFile> stdlib, IReadOnlyList<SourceFile> program, StdlibTypes types,
-        OperatorTable operators, TypeResolver resolver)
-    {
-        var roster = new TraitRoster(stdlib, program, resolver);
-        foreach (var declaration in operators.Declarations)
-        {
-            roster.RequireMethod(declaration);
-        }
-
-        foreach (var name in new[] { ListType.StringName, ListType.ListName })
-        {
-            roster.RequireComposed(types.Newtype(name));
-        }
-
-        return roster;
-    }
-
-    /// <summary>The Floor leaf of this name as Floor.ckh declares it, or null.</summary>
-    public FnDecl? Leaf(string name) => _leaves.GetValueOrDefault(name);
-
-    public bool Declares(string trait) => _traits.ContainsKey(trait);
-
-    /// <summary>Every trait, by its name.</summary>
-    public IReadOnlyDictionary<string, TraitDecl> Traits => _traits;
-
-    /// <summary>Whether <paramref name="trait"/> is the declaration this roster holds under its name.</summary>
-    public bool Holds(TraitDecl trait) => _traits.GetValueOrDefault(trait.Name.Text) == trait;
-
-    /// <summary>Whether a program unit declares <paramref name="impl"/>, so the checker read its methods' bodies.</summary>
-    public bool InProgram(ImplDecl impl) => _program.Contains(impl);
-
-    /// <summary>The impl of <paramref name="trait"/> at <paramref name="arguments"/>, or null.</summary>
-    public ImplDecl? Impl(string trait, TypeArguments arguments) => _byTrait.GetValueOrDefault(trait)?.Held(Key(arguments, _resolver));
+    /// <summary>The impl of <paramref name="trait"/> at the types <paramref name="arguments"/> write, or null.</summary>
+    public HirImpl? Impl(HirTrait trait, IReadOnlyList<HirTypeArgument> arguments) => _byTrait.GetValueOrDefault(trait)?.Held(Key(arguments, resolver));
 
     /// <summary>The impl of <paramref name="trait"/>, a trait of one type parameter, at <paramref name="at"/>, or null.</summary>
-    public ImplDecl? Impl(string trait, CkType at) => _byTrait.GetValueOrDefault(trait)?.Held([at]);
+    public HirImpl? Impl(HirTrait trait, CkType at) => _byTrait.GetValueOrDefault(trait)?.Held([at]);
+
+    public bool Implements(HirTrait trait, CkType at) => Impl(trait, at) is not null;
 
     /// <summary>
     /// Each trait of one type parameter an impl gives every instance of the generic data type <paramref name="generic"/>
     /// names, as `impl&lt;T&gt; Describe&lt;Option&lt;T&gt;&gt;` gives `Describe` to every `Option&lt;…&gt;`.
     /// </summary>
-    public IEnumerable<TraitDecl> Over(string generic) => _over.GetValueOrDefault(generic) ?? [];
-
-    /// <summary>The type parameters <paramref name="fn"/> takes, its own or, for a method, its impl's.</summary>
-    public IReadOnlyList<Parameter> TypeParameters(FnDecl fn) => _resolver.TypeParameters(fn);
+    public IEnumerable<HirTrait> Over(string generic) => _over.GetValueOrDefault(generic) ?? [];
 
     /// <summary>The resolver of <paramref name="method"/>'s types, which binds the type parameters of a generic impl as its own.</summary>
-    private TypeResolver Within(FnDecl method) => TypeParameters(method).Count > 0 ? _resolver.Within(method, _traits) : _resolver;
+    private TypeResolver Within(HirFn method) => resolver.Within(method);
 
     /// <summary>
     /// The one impl method named <paramref name="method"/>, of <paramref name="trait"/> or of any trait when it is
     /// null, whose leading parameters take <paramref name="takes"/>, or null when none does. Several are ambiguous,
-    /// refused at <paramref name="at"/>.
+    /// refused at <paramref name="name"/> of the node at <paramref name="at"/>.
     /// </summary>
-    public (ImplDecl Impl, FnDecl Method)? Method(string? trait, string method, IReadOnlyList<CkType> takes, SourceText file, Token at)
+    public (HirImpl Impl, HirFn Method)? Method(HirTrait? trait, string method, IReadOnlyList<CkType> takes, HirSpan at, Token name)
     {
-        (ImplDecl Impl, FnDecl Method)? first = null;
-        List<(ImplDecl Impl, FnDecl Method)>? found = null;
+        (HirImpl Impl, HirFn Method)? first = null;
+        List<(HirImpl Impl, HirFn Method)>? found = null;
         foreach (var answer in _byMethod.GetValueOrDefault(method)?.Taking(takes) ?? [])
         {
-            if ((trait is null || answer.Impl.Trait.Name.Text == trait) && answer.Takes(takes))
+            if ((trait is null || answer.Trait == trait) && answer.Takes(takes))
             {
                 if (first is { } earlier)
                 {
@@ -126,51 +78,45 @@ public sealed class TraitRoster
             return first;
         }
 
-        var impls = found.Select(candidate => candidate.Impl.Written).Order(StringComparer.Ordinal).ToList();
-        throw new DiagnosticException(file, at.Span,
-            $"method `{method}` is ambiguous: declared by {string.Join(Separator, impls)}",
-            $"Name the impl by its type to choose, as in `{impls[0]}::{method}(…)`.", code: ErrorCodes.AmbiguousMethod);
+        var impls = found.Select(candidate => Written(candidate.Impl)).Order(StringComparer.Ordinal).ToList();
+        throw Refuse.At(at, name, $"method `{method}` is ambiguous: declared by {string.Join(Separator, impls)}",
+            $"Name the impl by its type to choose, as in `{impls[0]}::{method}(…)`.", ErrorCodes.AmbiguousMethod);
     }
 
-    /// <summary>What a key compares: each type <paramref name="resolver"/> resolves, a float leaf by its name, and a size by its digits.</summary>
-    private static List<object?> Key(TypeArguments? arguments, TypeResolver resolver) =>
-        [.. arguments?.Arguments.Select(argument => argument.Type is { } type ? (object?)resolver.ResolveIfLoaded(type) ?? type.Name.Text : argument.Size?.Text) ?? []];
+    /// <summary>What a key compares: each type <paramref name="within"/> resolves, a float leaf by its name, and a size by its digits.</summary>
+    private static List<object?> Key(IReadOnlyList<HirTypeArgument>? arguments, TypeResolver within) =>
+        [.. arguments?.Select(argument => argument is HirType type
+            ? (object?)within.ResolveIfLoaded(type) ?? ((HirNamedType)type).Name.Text
+            : ((HirSize)argument).Literal.Text) ?? []];
 
-    private void Declare(TraitDecl trait)
+    /// <summary>
+    /// Adds <paramref name="impl"/>, which matches its trait and holds a key no other impl holds; a method of it answers
+    /// its trait's method of its name at every receiver its key covers.
+    /// </summary>
+    public void Add(HirImpl impl)
     {
-        if (!_traits.TryAdd(trait.Name.Text, trait))
-        {
-            throw new DiagnosticException(trait.File, trait.Name.Span, $"the trait `{trait.Name.Text}` is already declared",
-                "Give the trait its own name.");
-        }
-    }
-
-    private void Add(ImplDecl impl)
-    {
-        var name = impl.Trait.Name.Text;
-        var trait = _traits.GetValueOrDefault(name) ?? throw new DiagnosticException(impl.File, impl.Trait.Name.Span,
-            $"`{name}` is no trait", "Implement a trait the program or the stdlib declares.");
-        _resolver.Bound.Settle(impl.Trait.Name, trait.Name);
-        _resolver.Implements(impl);
+        var trait = TraitOf(impl);
+        var name = trait.Head.Name.Text;
+        var written = Written(impl);
         ImplSignatures.Require(impl, trait, Within);
-        var key = Key(impl.Trait.Arguments, _resolver.Within(impl));
+        var key = Key(((HirNamedType)impl.Trait).Arguments, resolver.Within(impl));
         if (key.FirstOrDefault(type => type is TypeParameter) is TypeParameter blanket)
         {
-            throw new DiagnosticException(impl.File, impl.Trait.Span,
-                $"`{impl.Written}` is at the bare type parameter `{blanket}`, which would give `{name}` to every type: a blanket impl is not delivered",
+            throw Refuse.At(impl.Trait.Span,
+                $"`{written}` is at the bare type parameter `{blanket}`, which would give `{name}` to every type: a blanket impl is not delivered",
                 $"Implement `{name}` at named types, or at every instance of a generic type, as in `impl<{blanket}> {name}<Option<{blanket}>>`.");
         }
 
         var generic = Impls.Generic(key);
-        var impls = _byTrait.TryGetValue(name, out var held) ? held : _byTrait[name] = new Impls();
+        var impls = _byTrait.TryGetValue(trait, out var held) ? held : _byTrait[trait] = new Impls();
         if (impls.Clash(key, generic) is ({ } earlier, var at))
         {
             var already = impl.Generics is not null && earlier.Impl.Generics is null
-                ? $"`{impl.Written}` covers `{earlier.Impl.Written}`, which is already implemented"
-                : Impls.Covers(earlier.Key, key) || Impls.Covers(key, earlier.Key) ? $"`{impl.Written}` is already implemented"
-                : $"`{impl.Written}` overlaps `{earlier.Impl.Written}` at `{name}<{string.Join(Separator, at)}>`";
-            throw new DiagnosticException(impl.File, impl.Trait.Span, $"{already}; one impl answers each trait at each type",
-                "Remove this impl, or implement the trait at another type.", code: ErrorCodes.DuplicateImpl);
+                ? $"`{written}` covers `{Written(earlier.Impl)}`, which is already implemented"
+                : Impls.Covers(earlier.Key, key) || Impls.Covers(key, earlier.Key) ? $"`{written}` is already implemented"
+                : $"`{written}` overlaps `{Written(earlier.Impl)}` at `{name}<{string.Join(Separator, at)}>`";
+            throw Refuse.At(impl.Trait.Span, $"{already}; one impl answers each trait at each type",
+                "Remove this impl, or implement the trait at another type.", ErrorCodes.DuplicateImpl);
         }
 
         impls.Add(new Keyed(impl, key, generic));
@@ -182,42 +128,14 @@ public sealed class TraitRoster
 
         foreach (var method in impl.Methods)
         {
-            var resolver = Within(method);
-            var answer = Answer.Of(impl, method, [.. method.Signature.Parameters.Parameters.Select(parameter => parameter.Type is { } written ? resolver.ResolveIfLoaded(written) : null)]);
+            var within = Within(method);
+            var answer = Answer.Of(impl, trait, method, [.. method.Signature.Parameters.Parameters.Select(parameter => within.ResolveIfLoaded(parameter.Type))]);
             (_byMethod.TryGetValue(method.Name.Text, out var answers) ? answers : _byMethod[method.Name.Text] = new Answers()).Add(answer);
         }
     }
 
-    private void RequireMethod(OperatorDecl declaration)
-    {
-        if (declaration.Trait is not { } trait || declaration.Method is not { } method)
-        {
-            return;
-        }
-
-        var declared = _traits.GetValueOrDefault(trait.Text) ?? throw new DiagnosticException(declaration.File, trait.Span,
-            $"the operator `{declaration.Glyph}` names the trait `{trait.Text}`, which no stdlib unit declares",
-            "Declare the trait in Prelude.ck, or name a declared one.");
-        _resolver.Bound.Settle(trait, declared.Name);
-        var named = declared.Methods.FirstOrDefault(declaredMethod => declaredMethod.Name.Text == method.Text)
-            ?? throw new DiagnosticException(declaration.File, method.Span,
-                $"the trait `{trait.Text}` declares no method `{method.Text}`", "Call a method the trait declares.");
-        _resolver.Bound.Settle(method, named.Name);
-    }
-
-    private void RequireComposed(NewtypeDecl? newtype)
-    {
-        var composed = newtype?.Composes.Traits.Select(trait => trait.Type!.Name) ?? [];
-        foreach (var trait in composed)
-        {
-            _resolver.Bound.Settle(trait, (_traits.GetValueOrDefault(trait.Text) ?? throw new DiagnosticException(newtype!.File, trait.Span,
-                $"`{newtype.Name.Text}` composes `{trait.Text}`, which no stdlib unit declares", "Compose a declared trait.",
-                code: ErrorCodes.UnknownComposedTrait)).Name);
-        }
-    }
-
     /// <summary>An impl held under its trait, with its key, and whether the key holds a type parameter, which only <see cref="Impls.Covers"/> matches.</summary>
-    private sealed record Keyed(ImplDecl Impl, IReadOnlyList<object?> Key, bool Generic);
+    private sealed record Keyed(HirImpl Impl, IReadOnlyList<object?> Key, bool Generic);
 
     /// <summary>
     /// The impls of one trait in declaration order, a concrete key found by its types' own equality and a generic one by
@@ -249,7 +167,7 @@ public sealed class TraitRoster
         /// The impl held at <paramref name="key"/>. A concrete impl equal to it and a generic one covering it never both
         /// exist, since the later of them would clash with the earlier.
         /// </summary>
-        public ImplDecl? Held(IReadOnlyList<object?> key) => Holding(key)?.Impl;
+        public HirImpl? Held(IReadOnlyList<object?> key) => Holding(key)?.Impl;
 
         /// <summary>
         /// The earliest impl a new <paramref name="key"/> clashes with, and the key at both. A concrete key is at itself
@@ -362,13 +280,13 @@ public sealed class TraitRoster
     }
 
     /// <summary>
-    /// A method of an impl, with the type of each of its parameters, resolved once, null for a float leaf, and whether
-    /// any holds a type parameter, so that it takes every instance it covers.
+    /// A method of an impl of <paramref name="Trait"/>, with the type of each of its parameters, resolved once, null for
+    /// a float leaf, and whether any holds a type parameter, so that it takes every instance it covers.
     /// </summary>
-    private sealed record Answer(ImplDecl Impl, FnDecl Method, IReadOnlyList<CkType?> Parameters, bool Generic)
+    private sealed record Answer(HirImpl Impl, HirTrait Trait, HirFn Method, IReadOnlyList<CkType?> Parameters, bool Generic)
     {
-        public static Answer Of(ImplDecl impl, FnDecl method, IReadOnlyList<CkType?> parameters) =>
-            new(impl, method, parameters, parameters.Any(type => type is not null && Substitution.Holds(type)));
+        public static Answer Of(HirImpl impl, HirTrait trait, HirFn method, IReadOnlyList<CkType?> parameters) =>
+            new(impl, trait, method, parameters, parameters.Any(type => type is not null && Substitution.Holds(type)));
 
         /// <summary>
         /// Whether the leading parameters take <paramref name="takes"/>, a method of a generic impl at any instance it

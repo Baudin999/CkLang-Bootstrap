@@ -1,3 +1,5 @@
+using CkLang.Compiler.Hir.Types;
+
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`&lt;T&gt;(a: T, b: T) where T is i8 effect Panic -&gt; T`: the type of a function or an operator as written, its generics, its `where` clause and its effect row each when written. An operator writes its parameters and its result alone.</summary>
@@ -14,5 +16,13 @@ public sealed class HirSignature(HirSpan span, HirParameterList<HirTypeParameter
 
     public HirType Returns { get; } = returns;
 
+    /// <summary>
+    /// The type it answers, or null for a method a trait declares, a Floor leaf or an operator, whose types are read
+    /// where each is applied. The checker writes it.
+    /// </summary>
+    public Slot<CkType?> Result { get; } = new(HirPass.Check, empty: null);
+
     protected override IEnumerable<HirNode?> Parts() => [Generics, Parameters, Where, Row, Returns];
+
+    protected override IEnumerable<IHirSlot> Slots() => [Result];
 }

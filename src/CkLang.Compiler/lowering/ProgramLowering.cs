@@ -1,8 +1,10 @@
 using CkLang.Compiler.Checker;
 using CkLang.Compiler.Flow;
+using CkLang.Compiler.Hir.Checked;
+using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Ir;
 using CkLang.Compiler.Layout;
-using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Lowering;
 
@@ -23,12 +25,12 @@ public static class ProgramLowering
 
     public static string Symbol(string module, string function) => $"ck_{module}{Part}{function}";
 
-    public static Specializations Specialize(IEnumerable<SourceFile> files, FnDecl entry, CheckedProgram program,
+    public static Specializations Specialize(IEnumerable<HirFile> files, HirFn entry, CheckedProgram program,
         IReadOnlyDictionary<CallSite, CallDecision> flow, Layouts layouts)
     {
         var modules = files
-            .SelectMany(file => file.Kinds.Fns.Select(fn => (fn, Module: file.Module.Name.Text)))
-            .Concat(files.SelectMany(file => file.Kinds.Impls.Select(impl => (impl, Module: file.Module.Name.Text)))
+            .SelectMany(file => file.Items.OfType<HirFn>().Select(fn => (fn, Module: file.Module.Name.Text)))
+            .Concat(files.SelectMany(file => file.Items.OfType<HirImpl>().Select(impl => (impl, Module: file.Module.Name.Text)))
                 .SelectMany((pair, index) => pair.impl.Methods.Select(fn => (fn, Module: $"{pair.Module}{ImplSymbol}{index}"))))
             .ToDictionary(pair => pair.fn, pair => pair.Module);
         var specializations = new Specializations(modules, program, flow, layouts);

@@ -1,8 +1,10 @@
 using CkLang.Compiler.Checker;
 using CkLang.Compiler.Flow;
+using CkLang.Compiler.Hir.Checked;
+using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Ir;
 using CkLang.Compiler.Layout;
-using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Lowering;
 
@@ -13,7 +15,7 @@ namespace CkLang.Compiler.Lowering;
 /// serves every lowering, since a specialization lowers while the call that enters it does, inside the functions
 /// open there, and a lambda passed to it reads their names.
 /// </summary>
-public sealed class Specializations(IReadOnlyDictionary<FnDecl, string> modules, CheckedProgram program,
+public sealed class Specializations(IReadOnlyDictionary<HirFn, string> modules, CheckedProgram program,
     IReadOnlyDictionary<CallSite, CallDecision> flow, Layouts layouts)
 {
     private const string Numbered = ".";
@@ -21,7 +23,7 @@ public sealed class Specializations(IReadOnlyDictionary<FnDecl, string> modules,
     private readonly List<SpecializationKey> _order = [];
     private readonly Dictionary<SpecializationKey, IrFunction> _lowered = [];
     private readonly Dictionary<CallSite, List<string>> _entered = new(ReferenceEqualityComparer.Instance);
-    private readonly NameTable _names = new(program.Owners);
+    private readonly NameTable _names = new();
 
     public IReadOnlyList<IrFunction> Functions => [.. _order.Select(key => _lowered[key])];
 
@@ -48,7 +50,7 @@ public sealed class Specializations(IReadOnlyDictionary<FnDecl, string> modules,
     /// The specialization of <paramref name="function"/> that <paramref name="binding"/> enters, or the entry, which has
     /// no binding.
     /// </summary>
-    public IrFunction Of(FnDecl function, CallBinding? binding)
+    public IrFunction Of(HirFn function, CallBinding? binding)
     {
         var key = new SpecializationKey(function, binding?.Types ?? [], binding?.Key(layouts) ?? string.Empty);
         if (_lowered.TryGetValue(key, out var lowered))

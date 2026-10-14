@@ -28,14 +28,5 @@ public sealed class MatchPattern(SourceText file, IntegerExpression? literal, IR
     /// <summary>Each name after the bare one, with the type word, `and` or `or`, before it, as `and Sides` in `Area and Sides`.</summary>
     public IReadOnlyList<JoinedName> Joined { get; } = joined ?? [];
 
-    /// <summary>The name of the variant this pattern names, if it names one: the last name of its path, or its bare name.</summary>
-    public Token? Name => Path?[^1].Name ?? Bare?.Name;
-
-    /// <summary>The name it binds the matched value to: `n` of `n: Shape`, `sq` of `sq: Square`, or `_`; null for a variant.</summary>
-    public Parameter? Binding => Bare is { Type: not null } or { Discarded: true } ? Bare : null;
-
-    /// <summary>Whether its values are written `(v)`, the one value of a variant written `Some&lt;T&gt;`.</summary>
-    public bool Shorthand => Values?.Open.Is(Syntax.OpenParen) == true;
-
     public override IEnumerable<object?> Parts() => [Literal, .. Path ?? [], Values, Bare, .. Joined];
 }

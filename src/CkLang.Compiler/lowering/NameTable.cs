@@ -1,6 +1,7 @@
-using CkLang.Compiler.Checker;
+using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
+using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Lexer;
-using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Lowering;
 
@@ -12,35 +13,31 @@ namespace CkLang.Compiler.Lowering;
 /// is open, as the inner `add` of `add(add(a, b), c)` does when the outer one reads its `x`. Without recursion nothing
 /// else opens a function twice, so a declaration and its function's depth name one instance, and a name past the first
 /// depth carries it, as `add_x#2`. Each opening is numbered per function, which tells a lambda's instances apart.
-/// A generic function opens at the types its call pins, so a type parameter, `T`, names the type of its instance.
+/// A generic function opens at the types its call pins, so a type parameter, `T`, names the type of its instance. The
+/// function a declaration is written in is the owner the resolver wrote for it.
 /// </summary>
 public sealed class NameTable
 {
     private const string Joiner = "_";
     private const string Deeper = "#";
 
-    private readonly Dictionary<FnDecl, int> _depths = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<FnDecl, int> _openings = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<FnDecl, Dictionary<int, int>> _instances = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<Node, Dictionary<int, NameMeaning>> _meanings = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<Item, IReadOnlyList<CkType?>> _types = new(ReferenceEqualityComparer.Instance);
-    private readonly NodeTable<Node, FnDecl> _owners;
+    private readonly Dictionary<HirFn, int> _depths = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<HirFn, int> _openings = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<HirFn, Dictionary<int, int>> _instances = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<HirNode, Dictionary<int, NameMeaning>> _meanings = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<HirNode, IReadOnlyList<CkType?>> _types = new(ReferenceEqualityComparer.Instance);
     private readonly Substitution _concrete;
 
     /// <summary>How many generic functions are open now; with none, every type is concrete as written.</summary>
     private int _generic;
 
-    public NameTable(NodeTable<Node, FnDecl> owners)
-    {
-        _owners = owners;
-        _concrete = new Substitution(_types);
-    }
+    public NameTable() => _concrete = new Substitution(_types);
 
     /// <summary>
     /// <paramref name="lower"/> run with <paramref name="function"/> open one deeper, at <paramref name="types"/>, one
     /// concrete type per type parameter of a generic function.
     /// </summary>
-    public T Open<T>(FnDecl function, IReadOnlyList<CkType> types, Func<T> lower)
+    public T Open<T>(HirFn function, IReadOnlyList<CkType> types, Func<T> lower)
     {
         var depth = _depths[function] = Depth(function) + 1;
         var opening = _openings[function] = _openings.GetValueOrDefault(function) + 1;
@@ -60,9 +57,9 @@ public sealed class NameTable
     public CkType Concrete(CkType type) => _generic == 0 ? type : type.Accept(_concrete);
 
     /// <summary>`function_name`, the name of <paramref name="declaration"/>, with its function's depth past the first.</summary>
-    public string Name(Node declaration, Token name)
+    public string Name(HirNode declaration, Token name)
     {
-        var function = _owners.Of(declaration);
+        var function = Owner(declaration);
         var depth = Depth(function);
         return depth > 1 ? $"{function.Name.Text}{Joiner}{name.Text}{Deeper}{depth}" : $"{function.Name.Text}{Joiner}{name.Text}";
     }
@@ -71,32 +68,49 @@ public sealed class NameTable
     /// Which instance of its function <paramref name="lambda"/> is written in now: the depth, and the opening at that
     /// depth, which differ for each time the function's body lowers.
     /// </summary>
-    public string Instance(LambdaExpression lambda)
+    public string Instance(HirLambda lambda)
     {
-        var function = _owners.Of(lambda);
+        var function = Owner(lambda);
         var depth = Depth(function);
         return $"{depth}{Deeper}{_instances[function][depth]}";
     }
 
     /// <summary><paramref name="declaration"/> means the slot or place <paramref name="value"/>.</summary>
-    public LoweredValue.Placed Bind(Node declaration, LoweredValue.Placed value)
+    public LoweredValue.Placed Bind(HirNode declaration, LoweredValue.Placed value)
     {
         Set(declaration, new NameMeaning(value, null, null));
         return value;
     }
 
     /// <summary><paramref name="parameter"/> of a substituted leaf reads <paramref name="argument"/>, lowered at each read.</summary>
-    public void Substitute(Parameter parameter, Expression argument) => Set(parameter, new NameMeaning(null, argument, null));
+    public void Substitute(HirValueParameter parameter, HirExpression argument) => Set(parameter, new NameMeaning(null, argument, null));
 
     /// <summary><paramref name="parameter"/>, of type `Fn`, binds <paramref name="passed"/>.</summary>
-    public void Pass(Parameter parameter, FnBinding passed) => Set(parameter, new NameMeaning(null, null, passed));
+    public void Pass(HirValueParameter parameter, FnBinding passed) => Set(parameter, new NameMeaning(null, null, passed));
 
     /// <summary>What <paramref name="declaration"/> means in the instance of its function open now.</summary>
-    public NameMeaning Of(Node declaration) => _meanings[declaration][Depth(_owners.Of(declaration))];
+    public NameMeaning Of(HirNode declaration) => _meanings[declaration][Depth(Owner(declaration))];
 
-    private void Set(Node declaration, NameMeaning meaning) => ByDepth(_meanings, declaration)[Depth(_owners.Of(declaration))] = meaning;
+    private void Set(HirNode declaration, NameMeaning meaning) => ByDepth(_meanings, declaration)[Depth(Owner(declaration))] = meaning;
 
-    private int Depth(FnDecl function) => _depths.GetValueOrDefault(function);
+    private int Depth(HirFn function) => _depths.GetValueOrDefault(function);
+
+    /// <summary>The function <paramref name="declaration"/>, a local or a lambda, is written in, which the resolver wrote as its owner.</summary>
+    private static HirFn Owner(HirNode declaration)
+    {
+        var owner = declaration is HirValueParameter parameter ? parameter.Owner.Value
+            : declaration is HirLambdaParameter lambdaParameter ? lambdaParameter.Owner.Value
+            : declaration is HirBinding binding ? binding.Owner.Value
+            : declaration is HirLoopVariable variable ? variable.Owner.Value
+            : declaration is HirPatternValue value ? value.Owner.Value
+            : declaration is HirBindingPattern typed ? typed.Owner.Value
+            : declaration is HirDiscardPattern discard ? discard.Owner.Value
+            : declaration is HirLambda lambda ? lambda.Owner.Value
+            : throw new InvalidOperationException($"`{declaration}` is no local and no lambda, so no function owns it");
+        return owner is FunctionSymbol function ? function.Function
+            : owner is ImplMethodSymbol method ? method.Method
+            : throw new InvalidOperationException($"`{declaration}` is owned by `{owner}`, which lowers no body");
+    }
 
     private static Dictionary<int, T> ByDepth<TKey, T>(Dictionary<TKey, Dictionary<int, T>> table, TKey key)
         where TKey : notnull =>

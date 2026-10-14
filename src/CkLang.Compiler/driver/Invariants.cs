@@ -8,9 +8,8 @@ namespace CkLang.Compiler.Driver;
 /// What every parsed project holds, the stdlib's units included: every node of its HIR lies in the node that holds it,
 /// as <see cref="SpanRule"/> says, every slot of a node is one it lists, as <see cref="SlotRule"/> says, every name
 /// points at the one symbol its declaration holds, as <see cref="IdentityRule"/> says, every local and lambda is owned
-/// by the very symbol its enclosing declaration holds, as <see cref="OwnerRule"/> says, and the resolver and the checker
-/// agree on every name, as <see cref="Agreement"/> says. Every compiler test and `ckc invariants` hold a project to this
-/// one set.
+/// by the very symbol its enclosing declaration holds, as <see cref="OwnerRule"/> says. Every compiler test and
+/// `ckc invariants` hold a project to this one set.
 /// </summary>
 public static class Invariants
 {
@@ -26,7 +25,6 @@ public static class Invariants
         ("the HIR breaks its slot rule", (project, _) => SlotRule.Violations(project.Hir)),
         ("the HIR breaks its identity rule", (project, _) => IdentityRule.Violations(project.Hir)),
         ("the HIR breaks its owner rule", (project, _) => OwnerRule.Violations(project.Hir)),
-        ("the resolver and the checker disagree", Agreement.Of),
     ];
 
     /// <summary>

@@ -1,0 +1,177 @@
+using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir.Checked;
+using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Types;
+
+namespace CkLang.Compiler.Checker;
+
+/// <summary>
+/// The check pass over one compile's HIR, its phase begun and sealed by its program, as a sequence of steps the boundary
+/// runs one at a time: the items a program may declare, the stdlib's types, every impl, record and data type, the stdlib's
+/// `Int` and `Bool`, each function's signature, each provider's answers, each body, and the call graph once every body
+/// is read. A step that refuses ends there; the boundary reports the refusal and abandons the tree the step reads, whose
+/// later steps never run, and goes on with the next step, so the pass reports every refusal. A step whose refusal leaves
+/// nothing to read after it ends the pass. The stdlib's bodies are read by their shape alone, a Floor leaf call or an
+/// operator's `if`, so the pass abandons them unread.
+/// </summary>
+public sealed class Checking
+{
+    private const string IntName = "Int";
+
+    private readonly HirProgram _hir;
+    private readonly HirPhase _phase;
+    private readonly HirFile _types;
+    private readonly string _configName;
+    private readonly HashSet<HirNode> _abandoned = new(ReferenceEqualityComparer.Instance);
+    private CheckedProgram? _program;
+    private bool _stopped;
+
+    private Checking(HirProgram hir, HirFile types, string configName)
+    {
+        _hir = hir;
+        _types = types;
+        _configName = configName;
+        _phase = hir.Begin(HirPass.Check);
+    }
+
+    /// <summary>
+    /// The check pass over <paramref name="hir"/>, whose stdlib's unit <paramref name="types"/> declares the types every
+    /// program needs, and whose effects <paramref name="configName"/> chooses the providers of.
+    /// </summary>
+    public static Checking Begin(HirProgram hir, HirFile types, string configName) => new(hir, types, configName);
+
+    /// <summary>One step of the pass: what it runs, and the tree it reads, which its refusal abandons; a fatal step's refusal ends the pass.</summary>
+    public sealed record Step(HirNode? Tree, Action Run, bool Fatal = false);
+
+    /// <summary>Each step, made as the steps before it ran, so a step reads what they settled.</summary>
+    public IEnumerable<Step> Steps()
+    {
+        var files = _hir.Files;
+        var units = _hir.Stdlib.Concat(files).ToList();
+        foreach (var item in files.SelectMany(file => file.Items))
+        {
+            yield return new Step(item, () => ProgramItems.Require(item));
+        }
+
+        var effects = new Effects(files, _configName);
+        foreach (var binding in _hir.Config?.Bindings ?? [])
+        {
+            yield return new Step(null, () => effects.Choose(binding));
+        }
+
+        StdlibTypes? stdlib = null;
+        yield return new Step(null, () => stdlib = StdlibTypes.Of(_hir.Stdlib), Fatal: true);
+        if (_stopped)
+        {
+            yield break;
+        }
+
+        var resolver = new TypeResolver(stdlib!, _phase);
+        var roster = new TraitRoster(resolver, files.Select(file => file.Span.File).ToHashSet());
+        var items = units.SelectMany(unit => unit.Items).ToList();
+        foreach (var impl in items.OfType<HirImpl>().Where(Read))
+        {
+            yield return new Step(impl, () => roster.Add(impl));
+        }
+
+        var records = new List<CheckedRecord>();
+        foreach (var record in files.SelectMany(file => file.Items).OfType<HirRecordDecl>().Where(Read))
+        {
+            yield return new Step(record, () => records.Add(RecordDeclarations.Resolve(record, resolver)));
+        }
+
+        var data = new List<CheckedData>();
+        foreach (var union in items.OfType<HirData>().Where(union => union.Head.Generics is null && Read(union)))
+        {
+            yield return new Step(union, () => data.Add(RecordDeclarations.Resolve(union, new DataType(union.Head.Name.Text), resolver)));
+        }
+
+        var set = new RecordSet(records, data, [.. items.OfType<HirData>().Where(union => union.Head.Generics is not null)], resolver);
+        yield return new Step(null, () =>
+        {
+            var integer = resolver.Required(IntName, _types) as IntegerType ?? throw Refuse.At(_types.Module.Span, _types.Module.Name,
+                $"the stdlib's `{IntName}` is not an integer type", $"Declare `{IntName}` as an alias of an integer leaf.", ErrorCodes.UnknownType);
+            _program = new CheckedProgram(_hir, _phase, set, roster, integer, resolver.Required(BoolType.BoolName, _types));
+        }, Fatal: true);
+        if (_stopped)
+        {
+            yield break;
+        }
+
+        var traits = items.OfType<HirTrait>().ToList();
+        var checker = new TypeChecker(_program!, resolver, effects, traits);
+        var functions = files.SelectMany(file => file.Items).SelectMany(item =>
+            item is HirFn fn ? [fn] : item is HirEffect effect ? effect.Operations : item is HirImpl impl && Read(impl) ? impl.Methods : []);
+        foreach (var fn in functions.Where(Read))
+        {
+            yield return new Step(fn, () => FunctionDeclarations.Signature(fn, resolver, _phase));
+        }
+
+        foreach (var (provider, effect, operation) in effects.Answers())
+        {
+            yield return new Step(null, () => effects.RequireAnswer(provider, effect, operation, resolver));
+        }
+
+        foreach (var item in files.SelectMany(file => file.Items).Where(Read))
+        {
+            if (item is HirConst constant)
+            {
+                yield return new Step(constant, () => checker.Const(constant));
+            }
+            else if (item is HirFn fn)
+            {
+                yield return new Step(fn, () => checker.Fn(fn));
+            }
+            else if (item is HirImpl impl)
+            {
+                foreach (var method in impl.Methods.Where(Read))
+                {
+                    yield return new Step(method, () => checker.Fn(method));
+                }
+            }
+        }
+
+        yield return new Step(null, () => _program!.Calls.Reach(checker.Traits, _program));
+    }
+
+    /// <summary>Whether no step abandoned <paramref name="tree"/>, so a later step may read it.</summary>
+    private bool Read(HirNode tree) => !_abandoned.Contains(tree);
+
+    /// <summary>
+    /// Abandons what <paramref name="step"/> read, which it refused: every slot of the pass in its tree that it left
+    /// unwritten takes the value a refused tree holds, and no later step reads the tree. A fatal step ends the pass.
+    /// </summary>
+    public void Refused(Step step)
+    {
+        if (step.Fatal)
+        {
+            _stopped = true;
+        }
+
+        if (step.Tree is { } tree)
+        {
+            _abandoned.Add(tree);
+            tree.Abandon(_phase);
+            if (tree is HirFn fn)
+            {
+                _program?.Calls.Forget(fn);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Ends the pass: the stdlib's bodies, read by their shape alone, and every tree when a fatal step refused, are
+    /// abandoned, and the program seals every slot of the pass. Answers what the pass settled, or null when a fatal step
+    /// refused.
+    /// </summary>
+    public CheckedProgram? End()
+    {
+        foreach (var root in _stopped ? _hir.Roots : _hir.Stdlib)
+        {
+            root.Abandon(_phase);
+        }
+
+        _hir.Seal(_phase);
+        return _stopped ? null : _program;
+    }
+}

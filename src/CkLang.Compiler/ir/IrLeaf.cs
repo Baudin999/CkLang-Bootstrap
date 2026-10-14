@@ -1,4 +1,6 @@
 using CkLang.Compiler.Checker;
+using CkLang.Compiler.Hir.Checked;
+using CkLang.Compiler.Hir.Types;
 
 namespace CkLang.Compiler.Ir;
 

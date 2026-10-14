@@ -1,4 +1,5 @@
 using CkLang.Compiler.Hir.Symbols;
+using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir.Nodes;
@@ -18,9 +19,15 @@ public sealed class HirValueParameter(HirSpan span, Token name, HirType type) : 
     /// </summary>
     public Slot<OwnerSymbol> Owner { get; } = new(HirPass.Resolve);
 
+    /// <summary>
+    /// The type of the value it takes, or null for a parameter of a method a trait declares, of a Floor leaf or of an
+    /// operator, whose types are read where each is applied. The checker writes it.
+    /// </summary>
+    public Slot<CkType?> Stored { get; } = new(HirPass.Check, empty: null);
+
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
 
     public override IEnumerable<(Token Name, OwnerSymbol Owner)> Owned() => [(Name, Owner.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Symbol, Owner];
+    protected override IEnumerable<IHirSlot> Slots() => [Symbol, Owner, Stored];
 }

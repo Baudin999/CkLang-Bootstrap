@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "check_reports_every_refusal";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn first() -> Int = true
+
+fn second() -> Bool = 1
+
+fn main() -> Int = 0
+
+# trap
+E0702: 3, 21
+E0702: 5, 23
+
+# expected:
+// The checker goes on past a refusal: each function's body is checked, so
+// both refusals print, in source order.
+check Main.ck:3:21: error[E0702]: this is Bool, but Int is expected here
+check Main.ck:5:23: error[E0702]: this is Int, but Bool is expected here

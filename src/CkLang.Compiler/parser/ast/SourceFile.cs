@@ -11,8 +11,6 @@ public sealed class SourceFile(SourceText file, ModuleDecl module, IReadOnlyList
 
     public IReadOnlyList<Item> Items { get; } = items;
 
-    public ItemKinds Kinds { get; } = new(items);
-
     public Token EndOfFile { get; } = endOfFile;
 
     public override IEnumerable<object?> Parts() => [Module, .. Items, EndOfFile];

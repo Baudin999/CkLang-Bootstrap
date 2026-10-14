@@ -1,7 +1,10 @@
 using System.Globalization;
 using CkLang.Compiler.Checker;
+using CkLang.Compiler.Hir.Checked;
+using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
+using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Lexer;
-using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Flow;
 
@@ -18,13 +21,13 @@ public static class CallFlow
 {
     private const string LeafReason = "leaf";
     private const string SingleSiteReason = "single call site";
-    private static readonly IReadOnlySet<Parameter> NoSlots = new HashSet<Parameter>();
+    private static readonly IReadOnlySet<HirValueParameter> NoSlots = new HashSet<HirValueParameter>();
 
     public static IReadOnlyDictionary<CallSite, CallDecision> Plan(CheckedProgram program) =>
         program.Calls.Sites.ToDictionary<CallSite, CallSite, CallDecision>(site => site, site => Decide(site, program), ReferenceEqualityComparer.Instance);
 
     /// <summary>The expression of a function whose body is that one expression and no statement; else null.</summary>
-    public static Expression? Leaf(FnDecl function) =>
+    public static HirExpression? Leaf(HirFn function) =>
         function.Body is { Statements.Count: 0, Tail: { } value } ? value : null;
 
     /// <summary>How <paramref name="site"/> lowers, and what each of its callee's parameters of type `Fn` takes.</summary>
@@ -41,23 +44,22 @@ public static class CallFlow
     /// </summary>
     private static string Lambdas(CallSite site, CheckedProgram program) =>
         string.Concat(site.Callee.Signature.Parameters.Parameters.Zip(site.Arguments)
-            .Where(pair => program.Stored.Of(pair.First) is FnType)
+            .Where(pair => program.StoredOf(pair.First) is FnType)
             .Select(pair => $", {pair.First.Name.Text} takes {Taken(pair.Second, program)}"));
 
-    private static string Taken(Expression argument, CheckedProgram program)
+    private static string Taken(HirExpression argument, CheckedProgram program)
     {
-        var bare = ExpectedLiterals.Unwrap(argument);
-        if (Binding.Of(bare, program.Names.Of).Function is { } function)
+        if (Named.Function(Named.Of(argument, program.Phase)) is { } function)
         {
             return $"{Syntax.Fn} {function.Name.Text}";
         }
 
-        if (bare is not LambdaExpression lambda)
+        if (argument is not HirLambda lambda)
         {
-            return argument.File.Slice(argument.Span);
+            return Refuse.Text(argument);
         }
 
-        var (line, column) = lambda.File.Position(lambda.Span.Start);
+        var (line, column) = lambda.Span.File.Position(lambda.Span.Span.Start);
         return $"the lambda at {line}:{column}";
     }
 
@@ -81,7 +83,7 @@ public static class CallFlow
     /// it still runs, and may still raise, whichever branch the condition takes. A name counts as a name only when it
     /// holds a value: a parameter of a caller that is itself a leaf may stand for its own argument expression.
     /// </summary>
-    private static CallDecision Substitute(CallSite site, Expression leaf, CheckedProgram program)
+    private static CallDecision Substitute(CallSite site, HirExpression leaf, CheckedProgram program)
     {
         if (new CallFold(program, site.Call).Value is { } value)
         {
@@ -92,7 +94,7 @@ public static class CallFlow
         var held = Held(site.Caller, program);
         var slots = site.Callee.Signature.Parameters.Parameters
             .Zip(site.Arguments, (parameter, argument) => (parameter, Value: argument))
-            .Where(pair => program.Stored.Of(pair.parameter) is not FnType
+            .Where(pair => program.StoredOf(pair.parameter) is not FnType
                 && TakesSlot(new ParameterUses(pair.parameter, program), leaf, pair.Value, held))
             .Select(pair => pair.parameter)
             .ToHashSet();
@@ -100,33 +102,28 @@ public static class CallFlow
         return new CallDecision(site, $"{LeafReason}{reason}", CallKind.Substitute, null, slots);
     }
 
-    private static bool TakesSlot(ParameterUses uses, Expression leaf, Expression argument, Func<Expression, bool> held)
+    private static bool TakesSlot(ParameterUses uses, HirExpression leaf, HirExpression argument, Func<HirExpression, bool> held)
     {
         var reads = leaf.Accept(uses);
-        var bare = ExpectedLiterals.Unwrap(argument);
-        return uses.InBranch ? !held(bare)
-            : reads == 0 ? bare is not IntegerExpression
+        return uses.InBranch ? !held(argument)
+            : reads == 0 ? argument is not HirInteger
             : reads > 1 && !Cheap(argument, held);
     }
 
     /// <summary>A literal, a name, or a field or element read of cheap parts: read again at each use, it costs nothing.</summary>
-    private static bool Cheap(Expression argument, Func<Expression, bool> held)
-    {
-        var bare = ExpectedLiterals.Unwrap(argument);
-        return held(bare) || CheapRead(bare, held);
-    }
+    private static bool Cheap(HirExpression argument, Func<HirExpression, bool> held) => held(argument) || CheapRead(argument, held);
 
-    private static bool CheapRead(Expression read, Func<Expression, bool> held) =>
-        read is FieldExpression field ? Cheap(field.Target, held)
-            : read is IndexExpression index && Cheap(index.Target, held) && Cheap(index.Index, held);
+    private static bool CheapRead(HirExpression read, Func<HirExpression, bool> held) =>
+        read is HirField field ? Cheap(field.Target, held)
+            : read is HirIndex index && Cheap(index.Target, held) && Cheap(index.Index, held);
 
     /// <summary>
     /// Whether a bare argument in <paramref name="caller"/> holds its value: a literal, or a name that holds its value.
     /// A parameter of a leaf caller may be substituted, and then each read of it lowers its argument again.
     /// </summary>
-    private static Func<Expression, bool> Held(FnDecl caller, CheckedProgram program) => bare =>
-        bare is IntegerExpression
-        || bare is NameExpression name
-            && !(Leaf(caller) is not null && program.Names.Of(name) is Parameter parameter
+    private static Func<HirExpression, bool> Held(HirFn caller, CheckedProgram program) => bare =>
+        bare is HirInteger
+        || bare is HirName name
+            && !(Leaf(caller) is not null && Named.Of(name, program.Phase) is ParameterSymbol { Parameter: HirValueParameter parameter }
                 && caller.Signature.Parameters.Parameters.Contains(parameter));
 }

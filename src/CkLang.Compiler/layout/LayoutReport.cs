@@ -1,5 +1,7 @@
-using System.Globalization;
 using CkLang.Compiler.Checker;
+using CkLang.Compiler.Hir.Checked;
+using CkLang.Compiler.Hir.Types;
+using System.Globalization;
 
 namespace CkLang.Compiler.Layout;
 
@@ -41,7 +43,7 @@ public sealed class LayoutReport(Layouts layouts)
             .Select(union => Line(union.Type.Name, union.Type));
         var locals = program.Locals
             .Where(local => subject is null || local.Name.Text == subject || local.QualifiedName == subject)
-            .Select(local => Local(local.QualifiedName, program.Stored.Of(local.Declaration)));
+            .Select(local => Local(local.QualifiedName, program.StoredOf(local.Declaration.Binding)));
         var regions = image.Regions
             .Where(placed => subject is null || placed.Region.Function == subject)
             .Select(placed => Line($"{FunctionLabel}{placed.Region.Function}", placed.Region, RegionParts(placed.Region)));

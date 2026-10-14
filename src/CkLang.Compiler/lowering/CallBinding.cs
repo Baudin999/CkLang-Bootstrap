@@ -1,4 +1,4 @@
-using CkLang.Compiler.Checker;
+using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Layout;
 
 namespace CkLang.Compiler.Lowering;

@@ -1,5 +1,7 @@
 using CkLang.Compiler.Checker;
-using CkLang.Compiler.Parser.Ast;
+using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
+using CkLang.Compiler.Hir.Types;
 
 namespace CkLang.Compiler.Flow;
 
@@ -10,29 +12,31 @@ namespace CkLang.Compiler.Flow;
 /// A value that does not fit is refused at the call <paramref name="at"/>. Only the result lowers, as a constant, so
 /// only the result must also fit the word.
 /// </summary>
-public sealed class CallFold(CheckedProgram program, CallExpression at) : KnownValues(program.Operators, program.Known.Literals, program.Names)
+public sealed class CallFold(CheckedProgram program, HirCall at) : KnownValues(program.Phase)
 {
-    private readonly Dictionary<Node, Int128> _bound = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<HirValueParameter, Int128> _bound = new(ReferenceEqualityComparer.Instance);
 
-    public Int128? Value => at.Accept(this) is { } value ? Fit(value, program.Types.Of(at), at) : null;
+    public Int128? Value => at.Accept(this) is { } value ? Fit(value, program.TypeOf(at), at.Span) : null;
 
-    public override Int128? VisitName(NameExpression name) =>
-        _bound.TryGetValue(program.Names.Of(name), out var value) ? value : base.VisitName(name);
+    public override Int128? VisitName(HirName name) =>
+        Named.Of(name, Phase) is ParameterSymbol { Parameter: HirValueParameter parameter } && _bound.TryGetValue(parameter, out var value)
+            ? value
+            : base.VisitName(name);
 
-    public override Int128? VisitOperator(OperatorExpression application) =>
-        Fold(application, at) is { } value ? FitStep(value, program.Types.Of(application), at) : null;
+    public override Int128? VisitApply(HirApply application) =>
+        Fold(application, at) is { } value ? FitStep(value, program.TypeOf(application), at.Span) : null;
 
-    public override Int128? VisitCoercion(CoercionExpression coercion) =>
-        base.VisitCoercion(coercion) is { } value ? FitStep(value, program.Types.Of(coercion), at) : null;
+    public override Int128? VisitCoercion(HirCoercion coercion) =>
+        base.VisitCoercion(coercion) is { } value ? FitStep(value, program.TypeOf(coercion), at.Span) : null;
 
     /// <summary>
     /// A call is known when its callee is a leaf and every argument is known; one that builds a variant, reads a list's
     /// length, applies a lambda or calls a method a guard gives, whose impl only a specialisation knows, never is. The call graph has no
     /// cycle.
     /// </summary>
-    public override Int128? VisitCall(CallExpression call)
+    public override Int128? VisitCall(HirCall call)
     {
-        if (program.Variants.Has(call) || program.Lengths.Has(call) || program.Calls.Deferred(call) is not null)
+        if (program.Read(call.Builds) is not null || program.Read(call.Length) is not null || program.Calls.Deferred(call) is not null)
         {
             return null;
         }
@@ -53,7 +57,7 @@ public sealed class CallFold(CheckedProgram program, CallExpression at) : KnownV
         var parameters = callee.Signature.Parameters.Parameters;
         foreach (var (parameter, argument) in parameters.Zip(arguments))
         {
-            _bound[parameter] = FitStep(argument!.Value, Substitution.Of(program.Stored.Of(parameter), callee, site.Types), at);
+            _bound[parameter] = FitStep(argument!.Value, Substitution.Of(program.StoredOf(parameter), callee, site.Types), at.Span);
         }
 
         var value = tail.Accept(this);
@@ -62,6 +66,6 @@ public sealed class CallFold(CheckedProgram program, CallExpression at) : KnownV
             _bound.Remove(parameter);
         }
 
-        return value is { } known ? FitStep(known, Substitution.Of(program.Results.Of(callee), callee, site.Types), at) : null;
+        return value is { } known ? FitStep(known, Substitution.Of(program.Read(callee.Signature.Result)!, callee, site.Types), at.Span) : null;
     }
 }

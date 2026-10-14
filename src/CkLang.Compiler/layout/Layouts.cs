@@ -1,5 +1,7 @@
 using CkLang.Compiler.Checker;
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir.Checked;
+using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Layout;
@@ -34,7 +36,7 @@ public sealed class Layouts : ICkTypeVisitor<TypeLayout>
 
         foreach (var local in program.Locals)
         {
-            layouts.Of(program.Stored.Of(local.Declaration));
+            layouts.Of(program.StoredOf(local.Declaration.Binding));
         }
 
         return layouts;
@@ -90,6 +92,9 @@ public sealed class Layouts : ICkTypeVisitor<TypeLayout>
     public TypeLayout VisitParameter(TypeParameter parameter) =>
         throw new InvalidOperationException($"`{parameter}` is a type parameter of `{parameter.OwnerName}`, which lowering specialises before any layout");
 
+    /// <summary>A refused program is never laid out.</summary>
+    public TypeLayout VisitError(ErrorType error) => throw new InvalidOperationException("a refused program reached the layout");
+
     /// <summary>Only a record or a data type can hold itself: a list holds no type of its own name.</summary>
     private DiagnosticException HoldsItself(CkType type)
     {
@@ -104,11 +109,11 @@ public sealed class Layouts : ICkTypeVisitor<TypeLayout>
         if (_records.DataOf(type) is { } data)
         {
             var union = data.Declaration;
-            return (union.File, union.Name);
+            return (union.Span.File, union.Head.Name);
         }
 
         var record = (_records.RecordOf(type)
             ?? throw new InvalidOperationException($"`{type}` holds itself, and only a record or a data type can")).Declaration;
-        return (record.File, record.Name);
+        return (record.Span.File, record.Name);
     }
 }

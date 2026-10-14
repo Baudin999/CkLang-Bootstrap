@@ -1,5 +1,5 @@
-using CkLang.Compiler.Checker;
-using CkLang.Compiler.Parser.Ast;
+using CkLang.Compiler.Hir.Checked;
+using CkLang.Compiler.Hir.Nodes;
 
 namespace CkLang.Compiler.Flow;
 
@@ -7,7 +7,7 @@ namespace CkLang.Compiler.Flow;
 /// How one call site lowers and why. A substituted call lowers to the constant it <see cref="Folds"/> to when it is
 /// known; otherwise the argument of each parameter in <see cref="Slots"/> lowers once, into a slot.
 /// </summary>
-public sealed record CallDecision(CallSite Site, string Reason, CallKind Kind, Int128? Folds, IReadOnlySet<Parameter> Slots)
+public sealed record CallDecision(CallSite Site, string Reason, CallKind Kind, Int128? Folds, IReadOnlySet<HirValueParameter> Slots)
 {
     private const string Separator = ", ";
 
@@ -20,11 +20,12 @@ public sealed record CallDecision(CallSite Site, string Reason, CallKind Kind, I
     /// </summary>
     public string Line(IReadOnlyList<string> entered)
     {
-        var (line, column) = Site.Call.File.Position(Site.Call.Span.Start);
+        var call = Site.Call.Span;
+        var (line, column) = call.File.Position(call.Span.Start);
         var decision = Kind == CallKind.Wrap ? $"wrapped as fn {string.Join(Separator, entered)}: {Reason}"
             : Kind == CallKind.Inline ? $"inlined: {Reason}"
             : $"substituted: {Reason}";
-        var written = Site.Call.File.Slice(Site.Call.Callee.Span);
+        var written = call.File.Slice(Site.Call.Callee.Span.Span);
         var callee = Site.Through is { } through ? $"{written} -> {through.Provider}::{Site.Callee.Name.Text}"
             : Site.Applied is not null ? $"{written} -> {Site.Callee.Name.Text}"
             : written;

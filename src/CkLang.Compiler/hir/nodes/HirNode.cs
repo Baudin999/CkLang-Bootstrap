@@ -31,6 +31,24 @@ public abstract class HirNode(HirSpan span)
     /// <summary>The slots it lists to the phases that seal them, which <see cref="SlotRule"/> holds to every slot it holds.</summary>
     internal IEnumerable<IHirSlot> Listed => Slots();
 
+    /// <summary>
+    /// Abandons this tree in <paramref name="phase"/>: every slot of that pass in it that is still unwritten takes the
+    /// value it holds when its pass refused the tree, or does not read it. A slot without one throws, so only a slot made
+    /// for it is abandoned.
+    /// </summary>
+    public void Abandon(HirPhase phase)
+    {
+        foreach (var slot in Slots())
+        {
+            slot.Abandon(phase);
+        }
+
+        foreach (var child in Children)
+        {
+            child.Abandon(phase);
+        }
+    }
+
     /// <summary>Ends <paramref name="phase"/> for each of its slots.</summary>
     internal void SealSlots(HirPhase phase)
     {

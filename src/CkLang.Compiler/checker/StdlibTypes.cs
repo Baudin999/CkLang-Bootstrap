@@ -1,6 +1,7 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Lexer;
-using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.Compiler.Checker;
 
@@ -17,16 +18,15 @@ public sealed class StdlibTypes
     private const string FloatAttribute = "float";
 
     private readonly Dictionary<string, CkType> _leaves = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Token> _leafNames = new(StringComparer.Ordinal);
     private readonly HashSet<string> _unloaded = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, AliasDecl> _aliases = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, NewtypeDecl> _newtypes = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HirNewtype> _newtypes = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HirAlias> _aliases = new(StringComparer.Ordinal);
 
-    private StdlibTypes(IReadOnlyList<SourceFile> units)
+    private StdlibTypes(IReadOnlyList<HirFile> units)
     {
-        foreach (var leaf in units.SelectMany(unit => unit.Kinds.Leaves))
+        var items = units.SelectMany(unit => unit.Items).ToList();
+        foreach (var leaf in items.OfType<HirLeaf>())
         {
-            _leafNames[leaf.Name.Text] = leaf.Name;
             if (Load(leaf) is { } type)
             {
                 _leaves[leaf.Name.Text] = type;
@@ -37,26 +37,20 @@ public sealed class StdlibTypes
             }
         }
 
-        foreach (var alias in units.SelectMany(unit => unit.Kinds.Aliases))
+        foreach (var alias in items.OfType<HirAlias>())
         {
             _aliases[alias.Name.Text] = alias;
         }
 
-        foreach (var newtype in units.SelectMany(unit => unit.Kinds.Newtypes))
+        foreach (var newtype in items.OfType<HirNewtype>())
         {
-            _newtypes[newtype.Name.Text] = newtype;
+            _newtypes[newtype.Head.Name.Text] = newtype;
         }
     }
 
-    public static StdlibTypes Of(IReadOnlyList<SourceFile> units) => new(units);
-
-    /// <summary>Whether the stdlib declares a type of this name: a loaded leaf, an alias or a newtype.</summary>
-    public bool Declares(string name) => _leaves.ContainsKey(name) || _aliases.ContainsKey(name) || _newtypes.ContainsKey(name);
+    public static StdlibTypes Of(IReadOnlyList<HirFile> units) => new(units);
 
     public CkType? Leaf(string name) => _leaves.GetValueOrDefault(name);
-
-    /// <summary>The name a leaf of this name is declared by, for the agreement leg alone; null when no leaf bears it.</summary>
-    public Token? LeafName(string name) => _leafNames.GetValueOrDefault(name);
 
     /// <summary>Whether <paramref name="type"/> is a loaded Floor leaf, named as itself or by an alias.</summary>
     public bool IsLeaf(CkType type) => _leaves.ContainsValue(type);
@@ -64,13 +58,13 @@ public sealed class StdlibTypes
     /// <summary>Whether this names a float leaf, which the stdlib declares and this compiler does not load.</summary>
     public bool Unloaded(string name) => _unloaded.Contains(name);
 
-    public AliasDecl? Alias(string name) => _aliases.GetValueOrDefault(name);
+    public HirAlias? Alias(string name) => _aliases.GetValueOrDefault(name);
 
     /// <summary>A non-leaf newtype the stdlib declares; for String and List, only its name and traits are read.</summary>
-    public NewtypeDecl? Newtype(string name) => _newtypes.GetValueOrDefault(name);
+    public HirNewtype? Newtype(string name) => _newtypes.GetValueOrDefault(name);
 
     /// <summary>An integer leaf, `Bool`, or null for a float leaf.</summary>
-    private static CkType? Load(LeafDecl leaf)
+    private static CkType? Load(HirLeaf leaf)
     {
         if (Holds(leaf, FloatAttribute))
         {
@@ -78,18 +72,18 @@ public sealed class StdlibTypes
         }
 
         var size = Attribute(leaf, SizeAttribute);
-        var width = size.Word is { } bits && IntegerLiterals.TryReadSize(bits, out var parsed)
+        var width = IntegerLiterals.TryReadSize(size.Literal, out var parsed)
             ? parsed
-            : throw new DiagnosticException(leaf.File, size.Span, $"the leaf `{leaf.Name.Text}` has no positive size",
+            : throw new DiagnosticException(leaf.Span.File, size.Literal.Span, $"the leaf `{leaf.Name.Text}` has no positive size",
                 "Declare its width in bits, as in `size: 8`.");
         var integer = IntegerType.Of(leaf.Name.Text, width, Holds(leaf, SignedAttribute));
         return leaf.Name.Text == BoolType.BoolName ? new BoolType(integer) : integer;
     }
 
     /// <summary>Whether the leaf sets the attribute to `true`.</summary>
-    private static bool Holds(LeafDecl leaf, string name) => BoolExpression.Literal(Attribute(leaf, name).Value) is { Value: true };
+    private static bool Holds(HirLeaf leaf, string name) => Attribute(leaf, name).Literal.Is(Syntax.True);
 
-    private static NamedValue Attribute(LeafDecl leaf, string name) =>
-        leaf.Attributes.Find(name) ?? throw new DiagnosticException(leaf.File, leaf.Name.Span,
+    private static HirLeafAttribute Attribute(HirLeaf leaf, string name) =>
+        leaf.Attributes.FirstOrDefault(attribute => attribute.Name.Text == name) ?? throw new DiagnosticException(leaf.Span.File, leaf.Name.Span,
             $"the leaf `{leaf.Name.Text}` does not declare `{name}`", "A Floor leaf declares `size`, `signed` and `float`.");
 }

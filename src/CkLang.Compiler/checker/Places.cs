@@ -1,21 +1,18 @@
-using CkLang.Compiler.Foundation;
-using CkLang.Compiler.Parser.Ast;
+using CkLang.Compiler.Hir.Nodes;
 
 namespace CkLang.Compiler.Checker;
 
 /// <summary>A place `with mut` writes: a name, a field of a place, or a slot of a place. Its root is a name.</summary>
 public static class Places
 {
-    public static NameExpression Root(Expression place) =>
-        Chain(place).Last() as NameExpression
-        ?? throw new DiagnosticException(place.File, place.Span, "`with mut` writes into a place",
-            "Write a name, a field or a list slot, as in `xs[i] with mut value;`.");
+    public static HirName Root(HirExpression place) =>
+        Chain(place).Last() as HirName
+        ?? throw Refuse.At(place, "`with mut` writes into a place", "Write a name, a field or a list slot, as in `xs[i] with mut value;`.");
 
     /// <summary><paramref name="place"/>, then each place that holds it, out to the expression holding all of them.</summary>
-    public static IEnumerable<Expression> Chain(Expression place)
+    public static IEnumerable<HirExpression> Chain(HirExpression place)
     {
-        for (Expression? at = place; at is not null;
-             at = at is FieldExpression field ? field.Target : (at as IndexExpression)?.Target)
+        for (HirExpression? at = place; at is not null; at = at is HirField field ? field.Target : (at as HirIndex)?.Target)
         {
             yield return at;
         }
@@ -25,41 +22,38 @@ public static class Places
     /// Whether <paramref name="value"/> is a name, a field or an index read, or a call: each binds tighter than an
     /// operator, so a `::<T>` after it needs no parentheses.
     /// </summary>
-    public static bool Postfix(Expression value) => value is NameExpression or FieldExpression or IndexExpression or CallExpression;
+    public static bool Postfix(HirExpression value) => value is HirName or HirField or HirIndex or HirCall;
 
     /// <summary>
     /// The names <paramref name="place"/> reads to find its slot: its root and each index that is a name, which lowering
     /// reads in place rather than copies. Any other expression reads no name that stays bound to it.
     /// </summary>
-    public static IEnumerable<NameExpression> Reads(Expression place) =>
-        Chain(place).Select(at => at is IndexExpression slot ? slot.Index : at).OfType<NameExpression>();
+    public static IEnumerable<HirName> Reads(HirExpression place) =>
+        Chain(place).Select(at => at is HirIndex slot ? slot.Index : at).OfType<HirName>();
 
     /// <summary>
     /// Whether two places the checker typed are one: the same declaration, and the same fields and slots of it. Two
     /// slots are one when <paramref name="slots"/> answers so; without it a slot is never the same place as another.
+    /// <paramref name="phase"/> reads what each name refers to.
     /// </summary>
-    public static bool Same(NodeTable<NameExpression, Node> names, Expression one, Expression other,
-        Func<IndexExpression, IndexExpression, bool>? slots = null)
+    public static bool Same(HirPhase phase, HirExpression one, HirExpression other, Func<HirIndex, HirIndex, bool>? slots = null)
     {
-        if (one is NameExpression name && other is NameExpression same)
+        if (one is HirName name && other is HirName same)
         {
-            return names.Of(name) == names.Of(same);
+            return Named.Of(name, phase) == Named.Of(same, phase);
         }
 
-        return Holders(one, other, slots) is ({ } outer, { } peer) && Same(names, outer, peer, slots);
+        return Holders(one, other, slots) is ({ } outer, { } peer) && Same(phase, outer, peer, slots);
     }
 
     /// <summary>The places holding two fields of one name, or two slots <paramref name="slots"/> answers are one; else null.</summary>
-    private static (Expression, Expression)? Holders(Expression one, Expression other,
-        Func<IndexExpression, IndexExpression, bool>? slots)
+    private static (HirExpression, HirExpression)? Holders(HirExpression one, HirExpression other, Func<HirIndex, HirIndex, bool>? slots)
     {
-        if (one is FieldExpression field && other is FieldExpression twin)
+        if (one is HirField field && other is HirField twin)
         {
             return field.Name.Text == twin.Name.Text ? (field.Target, twin.Target) : null;
         }
 
-        return one is IndexExpression slot && other is IndexExpression peer && slots?.Invoke(slot, peer) == true
-            ? (slot.Target, peer.Target)
-            : null;
+        return one is HirIndex slot && other is HirIndex peer && slots?.Invoke(slot, peer) == true ? (slot.Target, peer.Target) : null;
     }
 }

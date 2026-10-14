@@ -1,13 +1,20 @@
+using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir.Checked;
+using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Types;
+
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// Every checked record and data type, in source order. <see cref="All"/> holds the records, then the variants of the
 /// data types, each a record of its own; a record is found by its type or its name, and a variant only through its
 /// data type. The instantiations of the generic data types at concrete types follow the declared data types; the
-/// checker makes more as it reads, and a specialisation names more, so each list is read when asked for.
-/// <paramref name="instances"/> makes each instance and finds it, one at a type parameter among them.
+/// checker makes more as it reads, and a specialisation names more, so each list is read when asked for. The resolver
+/// it holds makes each instance and finds it, one at a type parameter among them. A declaration the checker refused
+/// is absent, and a type of it stops what reads it, the refusal reported once.
 /// </summary>
-public sealed class RecordSet(IReadOnlyList<CheckedRecord> records, IReadOnlyList<CheckedData> data, TypeResolver instances)
+public sealed class RecordSet(IReadOnlyList<CheckedRecord> records, IReadOnlyList<CheckedData> data, IReadOnlyList<HirData> generic,
+    TypeResolver instances)
 {
     public IReadOnlyList<CheckedRecord> All => [.. records, .. Data.SelectMany(union => union.Variants)];
 
@@ -25,16 +32,19 @@ public sealed class RecordSet(IReadOnlyList<CheckedRecord> records, IReadOnlyLis
 
     public CheckedData? NamedData(string name) => Data.FirstOrDefault(union => union.Type == new DataType(name));
 
+    /// <summary>The generic data type of this name, as `Option`, or null.</summary>
+    public HirData? Generic(string name) => generic.FirstOrDefault(union => union.Head.Name.Text == name);
+
     /// <summary>The record <paramref name="type"/> is, a variant among them, or null when it is a type of another kind.</summary>
     public CheckedRecord? RecordOf(CkType type) => type is RecordType record ? Find(record) : null;
 
     public CheckedRecord Find(RecordType type) =>
         (type.Union is { } union ? Find(union).Variant(type.Variant!) : records.FirstOrDefault(record => record.Type == type))
-        ?? throw new InvalidOperationException($"the checker let through the undeclared record `{type}`");
+        ?? throw new ReportedRefusal();
 
     /// <summary>The data type <paramref name="type"/> is, or null when it is a type of another kind.</summary>
-    public CheckedData? DataOf(CkType type) => type is DataType data ? Find(data) : null;
+    public CheckedData? DataOf(CkType type) => type is DataType union ? Find(union) : null;
 
     public CheckedData Find(DataType type) =>
-        instances.Instanced(type) ?? data.FirstOrDefault(union => union.Type == type) ?? throw new InvalidOperationException($"the checker let through the undeclared data type `{type}`");
+        instances.Instanced(type, Generic) ?? data.FirstOrDefault(union => union.Type == type) ?? throw new ReportedRefusal();
 }

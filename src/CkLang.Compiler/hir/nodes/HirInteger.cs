@@ -10,7 +10,15 @@ public sealed class HirInteger(HirSpan span, Token? sign, Token literal) : HirEx
 
     public Token Literal { get; } = literal;
 
+    /// <summary>Its value, read once from its digits and sign. The checker writes it.</summary>
+    public Slot<Int128?> Value { get; } = Slot<Int128?>.Abandonable(HirPass.Check, null);
+
+    /// <summary>Its value, once the checker sealed it.</summary>
+    public Int128 Known => Value.Value ?? throw new InvalidOperationException($"the literal `{Literal.Text}` lies in a tree the checker did not read");
+
     protected override IEnumerable<HirNode?> Parts() => [];
+
+    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Value];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitInteger(this);
 }

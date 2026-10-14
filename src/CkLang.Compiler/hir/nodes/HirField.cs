@@ -1,3 +1,4 @@
+using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Lexer;
 
@@ -13,11 +14,14 @@ public sealed class HirField(HirSpan span, HirExpression target, Token name) : H
     /// <summary>The field or method its name refers to, open where the value's type settles it. The resolver writes it.</summary>
     public Slot<Symbol> Symbol { get; } = new(HirPass.Resolve);
 
+    /// <summary>The one variant a data value is read through, which the tests around leave it, or null. The checker writes it.</summary>
+    public Slot<CheckedRecord?> Through { get; } = new(HirPass.Check, empty: null);
+
     protected override IEnumerable<HirNode?> Parts() => [Target];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Symbol];
+    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Symbol, Through];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitField(this);
 }

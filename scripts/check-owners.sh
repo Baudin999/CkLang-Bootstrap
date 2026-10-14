@@ -14,8 +14,8 @@
 #     width arithmetic
 #   reading CkLang source text: tokens,         lexer/, and the parser in the
 #     characters, number tokens                 top level of parser/
-#   the CkType subclasses                       checker/
-#   a bounded value, one that carries a         checker/ListType.cs, alone
+#   the CkType subclasses                       hir/types/
+#   a bounded value, one that carries a         hir/types/ListType.cs, alone
 #     capacity
 #   each concept registered with `own` below    the owner named there
 #
@@ -57,7 +57,7 @@ CKTYPE_SUBCLASS='\b(?:record|class)\s+(\w+)[^{;]*?:\s*CkType\b'
 # A member that carries a capacity.
 CAPACITY_MEMBER='\b(int|uint|long|ulong|nint|Int128)\??\s+(Capacity|Bound|Size|Length|MaxLength|Measure)\b'
 
-BOUNDED_OWNER=checker/ListType.cs
+BOUNDED_OWNER=hir/types/ListType.cs
 
 # `own <signal> <owners> <concept>`: the Perl regex <signal> may match only in a
 # file whose path under src/CkLang.Compiler starts with one of <owners>, a
@@ -82,7 +82,7 @@ own '\b(IntegerLiterals|StringLiterals)\b' 'lexer/ checker/ parser/OperatorTable
     "reading a literal's value, which the checker records"
 
 # An integer range copied from C# drifts from the stdlib's Int.
-own '\b(long|Int64|ulong|UInt64)\s*\.\s*(MinValue|MaxValue)\b' 'checker/IntegerType.cs' \
+own '\b(long|Int64|ulong|UInt64)\s*\.\s*(MinValue|MaxValue)\b' 'hir/types/IntegerType.cs' \
     "an integer type's range, which the stdlib declares and IntegerType answers"
 
 # A Floor leaf's name, fold and IR hang off its one entry in checker/FloorLeaves.cs.
@@ -95,10 +95,10 @@ own '\b(LengthOffset|LengthWidth)\b' 'layout/ lowering/ListLength.cs' \
     "a list's live length, which lowering takes from ListLength alone"
 
 # A `let`'s type was once kept beside it in two records and found again by a
-# linear scan for the node. What the checker settles for a node is one
-# NodeTable entry, looked up by the node.
-own '\bReferenceEquals\s*\(' 'checker/NodeTable.cs' \
-    "finding what the checker settled for a node, which a NodeTable in CheckedProgram answers"
+# linear scan for the node. What a pass settles for a node lies in a slot of the
+# node itself, written once.
+own '\bReferenceEquals\s*\(' 'hir/nodes/Slot.cs' \
+    "finding what a pass settled for a node, which a slot of the node holds"
 
 # "Is this one scalar" was spelled out at each place that asked it.
 own '\b(IntegerType|BoolType)\s+or\s+\(?\s*(IntegerType|BoolType)\b' 'layout/Layouts.cs' \
@@ -208,7 +208,7 @@ while IFS= read -r file; do
     done
 
     while IFS= read -r name; do
-        [[ "$layer" == checker ]] || fail "$rel: the type \`$name\` derives from CkType outside checker/"
+        [[ "$rel" == hir/types/* ]] || fail "$rel: the type \`$name\` derives from CkType outside hir/types/"
         if matches "$file" "$CAPACITY_MEMBER"; then
             bounded+=("$rel")
         fi

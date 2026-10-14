@@ -1,5 +1,6 @@
-using CkLang.Compiler.Foundation;
-using CkLang.Compiler.Parser.Ast;
+using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
+using CkLang.Compiler.Hir.Types;
 
 namespace CkLang.Compiler.Checker;
 
@@ -13,22 +14,22 @@ public static class ImplSignatures
 {
     private const string TypeSeparator = ", ";
 
-    public static void Require(ImplDecl impl, TraitDecl trait, Func<FnDecl, TypeResolver> within)
+    public static void Require(HirImpl impl, HirTrait trait, Func<HirFn, TypeResolver> within)
     {
-        var parameters = trait.Generics?.Parameters ?? [];
-        var arguments = impl.Trait.Arguments?.Arguments ?? [];
+        var written = TraitRoster.Written(impl);
+        var parameters = trait.Head.Generics?.Parameters ?? [];
+        var arguments = ((HirNamedType)impl.Trait).Arguments ?? [];
         if (arguments.Count != parameters.Count)
         {
-            throw new DiagnosticException(impl.File, impl.Trait.Span,
-                $"`{impl.Written}` gives {arguments.Count} type arguments, but `{trait.Name.Text}` takes {parameters.Count}",
+            throw Refuse.At(impl.Trait.Span, $"`{written}` gives {arguments.Count} type arguments, but `{trait.Head.Name.Text}` takes {parameters.Count}",
                 "Give one type argument per parameter of the trait.");
         }
 
-        var bound = parameters.Zip(arguments).ToDictionary(pair => pair.First.Name.Text, pair => pair.Second.Type, StringComparer.Ordinal);
+        var bound = parameters.Zip(arguments).ToDictionary(pair => (HirNode)pair.First, pair => pair.Second as HirType);
         foreach (var extra in impl.Methods.Where(method => trait.Methods.All(declared => declared.Name.Text != method.Name.Text)))
         {
-            throw new DiagnosticException(extra.File, extra.Name.Span,
-                $"the trait `{trait.Name.Text}` declares no method `{extra.Name.Text}`", "An impl writes exactly the methods its trait declares.");
+            throw Refuse.At(extra.Span, extra.Name, $"the trait `{trait.Head.Name.Text}` declares no method `{extra.Name.Text}`",
+                "An impl writes exactly the methods its trait declares.");
         }
 
         foreach (var declared in trait.Methods)
@@ -36,27 +37,28 @@ public static class ImplSignatures
             var found = impl.Methods.Where(method => method.Name.Text == declared.Name.Text).ToList();
             if (found.Count != 1)
             {
-                throw new DiagnosticException(impl.File, impl.Trait.Span,
+                throw Refuse.At(impl.Trait.Span,
                     found.Count == 0
-                        ? $"`{impl.Written}` is missing the method `{declared.Name.Text}`, which `{trait.Name.Text}` declares"
-                        : $"`{impl.Written}` writes the method `{declared.Name.Text}` {found.Count} times",
+                        ? $"`{written}` is missing the method `{declared.Name.Text}`, which `{trait.Head.Name.Text}` declares"
+                        : $"`{written}` writes the method `{declared.Name.Text}` {found.Count} times",
                     "An impl writes each method its trait declares exactly once.");
             }
 
             if (Mismatch(declared, found[0], bound, within(found[0])) is var (actual, wanted))
             {
-                throw new DiagnosticException(found[0].File, found[0].Name.Span,
-                    $"`{impl.Written}::{declared.Name.Text}` is `{actual}`, but its trait declares it as `{wanted}`",
+                throw Refuse.At(found[0].Span, found[0].Name,
+                    $"`{written}::{declared.Name.Text}` is `{actual}`, but its trait declares it as `{wanted}`",
                     "An impl's method takes and answers its trait's types, with the impl's type arguments in place of the trait's parameters.");
             }
         }
     }
 
     /// <summary>
-    /// Null when <paramref name="answer"/> takes and answers the types of <paramref name="declared"/>, with each name
-    /// <paramref name="bound"/> holds in place of that parameter; else both signatures as text, the answer's first.
+    /// Null when <paramref name="answer"/> takes and answers the types of <paramref name="declared"/>, with each type
+    /// <paramref name="bound"/> holds in place of the type parameter it is bound to, a size by null; else both
+    /// signatures as text, the answer's first.
     /// </summary>
-    public static (string Actual, string Wanted)? Mismatch(FnDecl declared, FnDecl answer, IReadOnlyDictionary<string, TypeRef?> bound,
+    public static (string Actual, string Wanted)? Mismatch(HirFn declared, HirFn answer, IReadOnlyDictionary<HirNode, HirType?> bound,
         TypeResolver resolver)
     {
         var actual = Signature(answer, resolver.ResolveIfLoaded);
@@ -65,14 +67,15 @@ public static class ImplSignatures
     }
 
     /// <summary>The parameter types and then the result type of <paramref name="method"/>, each through <paramref name="resolve"/>.</summary>
-    private static IReadOnlyList<CkType?> Signature(FnDecl method, Func<TypeRef, CkType?> resolve) =>
-        [.. method.Signature.Parameters.Parameters.Select(parameter => resolve(parameter.Type!)), resolve(method.Signature.Returns)];
+    private static IReadOnlyList<CkType?> Signature(HirFn method, Func<HirType, CkType?> resolve) =>
+        [.. method.Signature.Parameters.Parameters.Select(parameter => resolve(parameter.Type)), resolve(method.Signature.Returns)];
 
     private static string Text(IReadOnlyList<CkType?> signature) =>
         $"({string.Join(TypeSeparator, signature.SkipLast(1))}) -> {signature[^1]}";
 
-    private static CkType? Substituted(TypeRef type, IReadOnlyDictionary<string, TypeRef?> bound, TypeResolver resolver) =>
-        type.Arguments is null && bound.TryGetValue(type.Name.Text, out var argument)
+    private static CkType? Substituted(HirType type, IReadOnlyDictionary<HirNode, HirType?> bound, TypeResolver resolver) =>
+        type is HirNamedType { Arguments: null } named && Refuse.Resolved(named.Symbol.Value) is TypeParameterSymbol parameter
+            && bound.TryGetValue(parameter.Declaration, out var argument)
             ? argument is null ? null : resolver.ResolveIfLoaded(argument)
             : resolver.ResolveIfLoaded(type);
 }

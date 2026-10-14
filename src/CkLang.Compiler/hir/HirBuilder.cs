@@ -225,13 +225,13 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     {
         if (tail is IfExpression conditional)
         {
-            Add(new HirIfStatement(If(conditional, valueless: true)));
+            Add(new HirIfStatement(If(conditional, valueless: true), ends: true));
             return true;
         }
 
         if (tail is MatchExpression match)
         {
-            Add(new HirMatchStatement(Match(match, valueless: true)));
+            Add(new HirMatchStatement(Match(match, valueless: true), ends: true));
             return true;
         }
 
@@ -261,9 +261,9 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     public void VisitFor(ForStatement loop) => Add(new HirLoop(Spans.Of(loop), Over(loop.Clause), Block(loop.Body, valueless: true)));
 
-    public void VisitIf(IfStatement statement) => Add(new HirIfStatement(If(statement.If, valueless: true)));
+    public void VisitIf(IfStatement statement) => Add(new HirIfStatement(If(statement.If, valueless: true), ends: false));
 
-    public void VisitMatch(MatchStatement statement) => Add(new HirMatchStatement(Match(statement.Match, valueless: true)));
+    public void VisitMatch(MatchStatement statement) => Add(new HirMatchStatement(Match(statement.Match, valueless: true), ends: false));
 
     private HirOver Over(ForClause clause) => new(
         Spans.Of(clause),
@@ -447,7 +447,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     {
         var span = Spans.Synthetic(choice.Then.File, TextSpan.Cover(ifWord.Span, choice.Then.Span));
         var filter = new HirIf(span, ifWord, Expression(choice.Condition), then: Yielding(choice.Then), otherwise: null);
-        return new HirBlock(span, [new HirIfStatement(filter)], tail: null, close: null);
+        return new HirBlock(span, [new HirIfStatement(filter, ends: true)], tail: null, close: null);
     }
 
     /// <summary>A comprehension's body, its statements and then the yield of its value, which answers none itself.</summary>

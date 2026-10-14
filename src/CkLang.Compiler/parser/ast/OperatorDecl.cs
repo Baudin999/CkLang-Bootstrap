@@ -45,12 +45,6 @@ public sealed class OperatorDecl(
     /// <summary>The trait the `trait:` attribute names, or null.</summary>
     public Token? Trait => TraitOf(Attributes);
 
-    /// <summary>The method of the body `trait.method(…)`, or null when the body is written out.</summary>
-    public Token? Method =>
-        Body.Tail is CallExpression { Callee: FieldExpression { Target: NameExpression witness } method } && witness.Name.Is(Syntax.Trait)
-            ? method.Name
-            : null;
-
     /// <summary>
     /// The `if` a body without a trait is written out as, as `if a { b } else { false }`, when its condition and its two
     /// branches each are a parameter or `true` or `false` and it reads each parameter once; else null.

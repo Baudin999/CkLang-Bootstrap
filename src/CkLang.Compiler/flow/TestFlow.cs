@@ -1,5 +1,7 @@
 using CkLang.Compiler.Checker;
-using CkLang.Compiler.Parser.Ast;
+using CkLang.Compiler.Hir.Checked;
+using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Types;
 
 namespace CkLang.Compiler.Flow;
 
@@ -17,12 +19,12 @@ public static class TestFlow
         program.Calls.Tests.SelectMany(entry => program.Calls.Specialisations(entry.Caller, program)
             .Select(pinned => Line(entry.Caller, entry.Test, pinned, program)));
 
-    private static string Line(FnDecl caller, TypeTest test, IReadOnlyList<CkType> pinned, CheckedProgram program)
+    private static string Line(HirFn caller, TypeTest test, IReadOnlyList<CkType> pinned, CheckedProgram program)
     {
-        var where = test.Test;
+        var where = test.Test.Span;
         var (line, column) = where.File.Position(where.Span.Start);
-        var holds = program.Admits(where, Substitution.Of(test.Parameter, caller, pinned)) ? "holds" : "fails";
-        var at = string.Join(Separator, program.Roster.TypeParameters(caller).Zip(pinned).Select(pair => $"{pair.First.Name.Text} = {pair.Second}"));
-        return $"{caller.Name.Text} {line}:{column} {where.File.Slice(where.Span)}  {holds} at {at}";
+        var holds = program.Admits(test.Test, Substitution.Of(test.Parameter, caller, pinned)) ? "holds" : "fails";
+        var at = string.Join(Separator, TypeResolver.TypeParameters(caller).Zip(pinned).Select(pair => $"{pair.First.Name.Text} = {pair.Second}"));
+        return $"{caller.Name.Text} {line}:{column} {Refuse.Text(where)}  {holds} at {at}";
     }
 }

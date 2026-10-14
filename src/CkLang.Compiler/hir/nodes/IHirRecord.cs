@@ -7,6 +7,9 @@ public interface IHirRecord
 {
     public Token Name { get; }
 
+    /// <summary>Where it is declared.</summary>
+    public HirSpan Span { get; }
+
     /// <summary>Its fields, or null for a variant that writes none.</summary>
     public HirParameterList<HirFieldDecl>? Fields { get; }
 }

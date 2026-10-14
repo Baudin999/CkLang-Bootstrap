@@ -1,4 +1,4 @@
-using CkLang.Compiler.Parser.Ast;
+using CkLang.Compiler.Hir.Nodes;
 
 namespace CkLang.Compiler.Lowering;
 
@@ -6,13 +6,14 @@ namespace CkLang.Compiler.Lowering;
 /// A function passed by its name to a parameter of type `Fn`, as `isEven` in `count(isEven, xs)`: a call to the
 /// parameter calls it. It reads no scope, so the function alone keys it.
 /// </summary>
-public sealed record PassedFunction(FnDecl Function) : FnBinding(KeyOf(Function))
+public sealed record PassedFunction(HirFn Function) : FnBinding(KeyOf(Function))
 {
     private const string Prefix = "fn ";
 
-    private static string KeyOf(FnDecl function)
+    private static string KeyOf(HirFn function)
     {
-        var (line, column) = function.File.Position(function.Name.Span.Start);
-        return $"{Prefix}{function.File.Path}:{line}:{column}";
+        var file = function.Span.File;
+        var (line, column) = file.Position(function.Name.Span.Start);
+        return $"{Prefix}{file.Path}:{line}:{column}";
     }
 }

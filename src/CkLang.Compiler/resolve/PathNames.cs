@@ -147,7 +147,7 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
         return Write(member, data is DataSymbol union
             ? union.Variants.FirstOrDefault(variant => variant.Variant.Head.Name.Text == member.Name.Text) is { } variant
                 ? variant
-                : state.Refusals.Refuse(member.Span, member.Name, $"the data type `{union.Data.Head.Name.Text}` has no variant `{member.Name.Text}`",
+                : state.Refusals.Refuse(member.Span, member.Name, $"the data type `{Text(owner.Span)}` has no variant `{member.Name.Text}`",
                     "Name a variant the data type declares.", ErrorCodes.UnknownType)
             : data, scope);
     }

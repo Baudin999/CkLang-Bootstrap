@@ -256,13 +256,15 @@ public sealed class Declarations : IHirItemVisitor<bool>
             }
         }
 
-        foreach (var record in program.Stdlib.Concat(program.Files).SelectMany(file => file.Items)
-                     .SelectMany<HirItem, IHirRecord>(item => item is HirData union ? union.Variants : item is HirRecordDecl record ? [record] : []))
+        foreach (var (record, named) in program.Stdlib.Concat(program.Files).SelectMany(file => file.Items)
+                     .SelectMany<HirItem, (IHirRecord Record, string Named)>(item => item is HirData union
+                         ? union.Variants.Select(variant => ((IHirRecord)variant, $"{union.Head.Name.Text}::{variant.Name.Text}"))
+                         : item is HirRecordDecl record ? [(record, record.Name.Text)] : []))
         {
             var fields = record.Fields?.Parameters ?? [];
             foreach (var field in fields.Where((field, index) => fields.Take(index).Any(earlier => earlier.Name.Text == field.Name.Text)))
             {
-                Twice(field.Span, field.Name, $"`{record.Name.Text}` declares the field `{field.Name.Text}` twice", "field");
+                Twice(field.Span, field.Name, $"`{named}` declares the field `{field.Name.Text}` twice", "field");
             }
         }
     }

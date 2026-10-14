@@ -1,3 +1,4 @@
+using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Lexer;
 
@@ -20,11 +21,14 @@ public sealed class HirApply(HirSpan span, Token @operator, HirExpression first,
     /// <summary>The declaration of the operator it applies. The resolver writes it.</summary>
     public Slot<OperatorSymbol> Declaration { get; } = new(HirPass.Resolve);
 
+    /// <summary>The Floor leaf it reaches through its trait's impl, and its arguments. The checker writes it.</summary>
+    public Slot<ResolvedOperator?> Resolved { get; } = Slot<ResolvedOperator?>.Abandonable(HirPass.Check, null);
+
     protected override IEnumerable<HirNode?> Parts() => [First, Second];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Operator, Declaration.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Declaration];
+    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Declaration, Resolved];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitApply(this);
 }

@@ -11,7 +11,7 @@ public sealed class HirCasePattern(HirSpan span, Token name, IReadOnlyList<HirJo
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Symbol];
+    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Symbol];
 
     public override T Accept<T>(IHirPatternVisitor<T> visitor) => visitor.VisitCase(this);
 }

@@ -29,12 +29,9 @@ public sealed class Project
 
     private const string ConfigPrefix = "config.";
 
-    private Project(string directory, IReadOnlyList<SourceFile> files, FnDecl entry, ConfigFile? config, HirProgram hir)
+    private Project(string directory, HirProgram hir)
     {
         Directory = directory;
-        Files = files;
-        Entry = entry;
-        Config = config;
         Hir = hir;
         Refusals = NameResolver.Resolve(hir);
     }
@@ -43,21 +40,15 @@ public sealed class Project
 
     public string Directory { get; }
 
-    public IReadOnlyList<SourceFile> Files { get; }
-
-    public FnDecl Entry { get; }
-
-    public ConfigFile? Config { get; }
-
     /// <summary>
-    /// The HIR of this compile: the stdlib's units, <see cref="Files"/> and <see cref="Config"/>, built for it alone, with
+    /// The HIR of this compile: the stdlib's units, the project's files and its config file, built for it alone, with
     /// every name resolved.
     /// </summary>
     public HirProgram Hir { get; }
 
     /// <summary>
-    /// What the resolver refused in <see cref="Hir"/>: names that name nothing, or that a table holds twice. The checker
-    /// still reads the AST and refuses each by itself, so no compile stops here yet.
+    /// What the resolver refused in <see cref="Hir"/>: names that name nothing, or that a table holds twice. The check
+    /// reports them with its own refusals.
     /// </summary>
     public IReadOnlyList<Diagnostic> Refusals { get; }
 
@@ -80,14 +71,14 @@ public sealed class Project
             .Where(file => file.Path.EndsWith(SourceExtension, StringComparison.Ordinal) && !IsConfig(file.Path))
             .Select(stdlib.Parse)
             .ToList();
-        var entry = files
-            .Where(file => file.Module.Name.Text == EntryModule)
-            .SelectMany(file => file.Kinds.Fns)
-            .FirstOrDefault(fn => fn.Name.Text == EntryFunction)
-            ?? throw new CompilerException(
-                $"{directory} has no `fn {EntryFunction}` in `mod {EntryModule}`, so it has no entry");
+        if (!files.Where(file => file.Module.Name.Text == EntryModule).SelectMany(file => file.Items.OfType<FnDecl>())
+            .Any(fn => fn.Name.Text == EntryFunction))
+        {
+            throw new CompilerException($"{directory} has no `fn {EntryFunction}` in `mod {EntryModule}`, so it has no entry");
+        }
+
         var read = tree.Read(ConfigName);
         var config = read is null ? null : stdlib.ParseConfig(read);
-        return new Project(directory, files, entry, config, HirBuilder.Build(stdlib.Units, files, stdlib.OperatorTable, config));
+        return new Project(directory, HirBuilder.Build(stdlib.Units, files, stdlib.OperatorTable, config));
     }
 }

@@ -24,8 +24,6 @@ public sealed class ImplDecl(
 
     public TypeRef Trait { get; } = trait;
 
-    /// <summary>The trait at its arguments as the impl writes it, `Add&lt;i64, i64, i64&gt;`, which names the impl in a message.</summary>
-    public string Written => File.Slice(Trait.Span);
 
     public WhereClause? Where { get; } = where;
 

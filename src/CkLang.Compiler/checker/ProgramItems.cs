@@ -1,66 +1,60 @@
 using CkLang.Compiler.Foundation;
-using CkLang.Compiler.Parser.Ast;
+using CkLang.Compiler.Hir.Nodes;
 
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// The items a program may declare so far: a function with a body, generic or not, a constant, a record,
 /// a data type, an effect whose operations take no generics, a trait that composes none, and an impl of a trait at
-/// named types or, with generics, at every instance of a generic type, and without a `where`. Every item parses in every file; the others only a stdlib unit declares yet, and a program that writes
-/// one is refused here.
+/// named types or, with generics, at every instance of a generic type, and without a `where`. Every item parses in every
+/// file; the others only a stdlib unit declares yet, and a program that writes one is refused here.
 /// </summary>
-public sealed class ProgramItems : IItemVisitor
+public sealed class ProgramItems : IHirItemVisitor<bool>
 {
     private const string DeliveredHelp = "This compiler checks `fn`, `const`, `record`, `data`, `effect`, `trait` and `impl` in a program so far.";
 
-    public void Require(IEnumerable<SourceFile> files)
-    {
-        foreach (var item in files.SelectMany(file => file.Items))
-        {
-            item.Accept(this);
-        }
-    }
+    public static readonly ProgramItems Instance = new();
 
-    void IItemVisitor.VisitFn(FnDecl fn) => RequireBody(fn);
-
-    void IItemVisitor.VisitTrait(TraitDecl trait) => RequireTrait(trait);
-
-    void IItemVisitor.VisitImpl(ImplDecl impl) => RequireImpl(impl);
-
-    void IItemVisitor.VisitConst(ConstDecl constant) => Delivered();
-
-    void IItemVisitor.VisitRecord(RecordDecl record) => Delivered();
-
-    void IItemVisitor.VisitData(DataDecl data) => Delivered();
-
-    void IItemVisitor.VisitEffect(EffectDecl effect) => effect.Operations.ToList().ForEach(RequireNoGenerics);
-
-    void IItemVisitor.VisitLeaf(LeafDecl leaf) => Undelivered(leaf);
-
-    void IItemVisitor.VisitAlias(AliasDecl alias) => Undelivered(alias);
-
-    void IItemVisitor.VisitNewtype(NewtypeDecl newtype) => Undelivered(newtype);
-
-    void IItemVisitor.VisitOperator(OperatorDecl declaration) => Undelivered(declaration);
-
-    /// <summary>A kind delivered in programs whole: nothing in it is refused here, and the checker reads it.</summary>
-    private static void Delivered()
+    private ProgramItems()
     {
     }
 
-    private static void Undelivered(Item item)
-    {
-        var keyword = item.Tokens().First();
-        throw new DiagnosticException(item.File, keyword.Span,
-            $"`{keyword.Text}` is not delivered in programs yet; only a stdlib unit declares it", DeliveredHelp);
-    }
+    /// <summary>Refuses <paramref name="item"/>, a program's, when it is not delivered in programs yet.</summary>
+    public static void Require(HirItem item) => item.Accept(Instance);
+
+    public bool VisitFn(HirFn fn) => RequireBody(fn);
+
+    public bool VisitTrait(HirTrait trait) => RequireTrait(trait);
+
+    public bool VisitImpl(HirImpl impl) => RequireImpl(impl);
+
+    public bool VisitConst(HirConst constant) => true;
+
+    public bool VisitRecordDecl(HirRecordDecl record) => true;
+
+    public bool VisitData(HirData data) => true;
+
+    public bool VisitEffect(HirEffect effect) => effect.Operations.All(RequireNoGenerics);
+
+    public bool VisitLeaf(HirLeaf leaf) => Undelivered(leaf, "newtype");
+
+    public bool VisitAlias(HirAlias alias) => Undelivered(alias, "type");
+
+    public bool VisitNewtype(HirNewtype newtype) => Undelivered(newtype, "newtype");
+
+    public bool VisitOperator(HirOperatorDecl declaration) => Undelivered(declaration, "operator");
+
+    /// <summary>A kind only a stdlib unit declares, refused at the keyword it starts with.</summary>
+    private static bool Undelivered(HirItem item, string keyword) =>
+        throw Refuse.At(new HirSpan(item.Span.File, new TextSpan(item.Span.Span.Start, keyword.Length), false),
+            $"`{keyword}` is not delivered in programs yet; only a stdlib unit declares it", DeliveredHelp);
 
     /// <summary>A trait composes none, and declares each method's signature alone: no generics and no body.</summary>
-    private static void RequireTrait(TraitDecl trait)
+    private static bool RequireTrait(HirTrait trait)
     {
         if (trait.Composes is { } composes)
         {
-            throw new DiagnosticException(trait.File, composes.Span, "a trait that composes another is not delivered in programs yet",
+            throw Refuse.At(composes.Span, "a trait that composes another is not delivered in programs yet",
                 "Declare the trait's methods in the trait itself.");
         }
 
@@ -69,17 +63,19 @@ public sealed class ProgramItems : IItemVisitor
             RequireNoGenerics(method);
             if (method.Body is { } body)
             {
-                throw new DiagnosticException(body.File, body.Span, $"the trait method `{method.Name.Text}` has a body",
+                throw Refuse.At(body.Span, $"the trait method `{method.Name.Text}` has a body",
                     "A trait declares each method's signature; its impls write the bodies.");
             }
         }
+
+        return true;
     }
 
-    private static void RequireImpl(ImplDecl impl)
+    private static bool RequireImpl(HirImpl impl)
     {
         if (impl.Where is { } where)
         {
-            throw new DiagnosticException(impl.File, where.Keyword.Span,
+            throw Refuse.At(where.Span, where.Keyword,
                 "an impl takes no `where`: one impl answers each trait at each type, and a type test on an arm specialises it",
                 "Remove the `where`, and test the type where it matters, as in `| Some(t) where T is Area => …`.");
         }
@@ -89,26 +85,24 @@ public sealed class ProgramItems : IItemVisitor
             RequireNoGenerics(method);
             RequireBody(method);
         }
+
+        return true;
     }
 
-    private static void RequireNoGenerics(FnDecl fn)
+    private static bool RequireNoGenerics(HirFn fn)
     {
         var signature = fn.Signature;
         if ((signature.Generics?.Open ?? signature.Where?.Keyword) is { } first)
         {
-            throw new DiagnosticException(fn.File, first.Span,
+            throw Refuse.At(fn.Span, first,
                 $"`{fn.Name.Text}` declares generics or a `where` clause, which are not delivered in programs yet",
                 "Write a function over named types, as in `fn add(a: Int, b: Int) -> Int = a + b`.");
         }
+
+        return true;
     }
 
-    private static void RequireBody(FnDecl fn)
-    {
-        if (fn.Body is null)
-        {
-            throw new DiagnosticException(fn.File, fn.Name.Span,
-                $"`{fn.Name.Text}` has no body; a function without one is a Floor leaf, which only Floor.ckh declares",
-                "Give it a body: a block, or `=` and an expression.");
-        }
-    }
+    private static bool RequireBody(HirFn fn) => fn.Body is not null ? true : throw Refuse.At(fn.Span, fn.Name,
+        $"`{fn.Name.Text}` has no body; a function without one is a Floor leaf, which only Floor.ckh declares",
+        "Give it a body: a block, or `=` and an expression.");
 }

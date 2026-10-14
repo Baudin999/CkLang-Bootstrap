@@ -1,7 +1,9 @@
 using CkLang.Compiler.Checker;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Ir;
-using CkLang.Compiler.Parser.Ast;
+using CkLang.Compiler.Hir.Checked;
+using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Types;
 
 namespace CkLang.Compiler.Lowering;
 
@@ -22,7 +24,7 @@ public static class LeafLowering
     /// The leaf over its words, written into <paramref name="into"/> when it is given and the leaf narrows nothing, so
     /// a word never holds a value its type does not; else into a new word. Answers the slot written.
     /// </summary>
-    public static IrSlot Lower(IrBuilder builder, OperatorExpression application, ResolvedOperator resolved,
+    public static IrSlot Lower(IrBuilder builder, HirApply application, ResolvedOperator resolved,
         IReadOnlyList<IrOperand> arguments, IrSlot? into)
     {
         var at = Lowerable(builder, application, resolved, arguments);
@@ -38,7 +40,7 @@ public static class LeafLowering
     }
 
     /// <summary>A comparison leaf over its words as the test of a branch, which writes no word.</summary>
-    public static IrCompare Compare(IrBuilder builder, OperatorExpression application, ResolvedOperator resolved,
+    public static IrCompare Compare(IrBuilder builder, HirApply application, ResolvedOperator resolved,
         IReadOnlyList<IrOperand> arguments)
     {
         Lowerable(builder, application, resolved, arguments);
@@ -46,15 +48,15 @@ public static class LeafLowering
     }
 
     /// <summary>The integer type the leaf lowers at, over as many words as it takes.</summary>
-    private static IntegerType Lowerable(IrBuilder builder, OperatorExpression application, ResolvedOperator resolved,
+    private static IntegerType Lowerable(IrBuilder builder, HirApply application, ResolvedOperator resolved,
         IReadOnlyList<IrOperand> arguments) =>
         resolved.Integer is { } at && builder.WordType.HoldsAll(at) && FloorLeaves.Lowers(resolved.Leaf)
         && arguments.Count == resolved.Leaf.Arity
             ? at
             : throw Unlowered(application, resolved);
 
-    private static DiagnosticException Unlowered(OperatorExpression application, ResolvedOperator resolved) =>
-        new(application.File, application.Operator.Span,
+    private static DiagnosticException Unlowered(HirApply application, ResolvedOperator resolved) =>
+        new(application.Span.File, application.Operator.Span,
             $"`{application.Operator.Text}` reaches `Floor::{resolved.Leaf}` at {resolved.At}, which does not lower to native code yet",
             LoweredLeaves);
 }

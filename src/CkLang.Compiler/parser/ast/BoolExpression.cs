@@ -15,8 +15,6 @@ public sealed class BoolExpression(SourceText file, Token? word, bool value) : E
 
     public bool Value { get; } = value;
 
-    /// <summary><paramref name="expression"/> when it is `true` or `false`, else null.</summary>
-    public static BoolExpression? Literal(Expression? expression) => expression as BoolExpression;
 
     public override IEnumerable<object?> Parts() => [Word];
 
