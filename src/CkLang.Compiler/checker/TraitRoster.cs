@@ -35,7 +35,7 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     public static string Written(HirImpl impl) => Refuse.Text(impl.Trait.Span);
 
     /// <summary>The impl of <paramref name="trait"/> at the types <paramref name="arguments"/> write, or null.</summary>
-    public HirImpl? Impl(HirTrait trait, IReadOnlyList<HirTypeArgument> arguments) => _byTrait.GetValueOrDefault(trait)?.Held(Key(arguments, resolver));
+    public HirImpl? Impl(HirTrait trait, IReadOnlyList<HirTypeArgument> arguments) => _byTrait.GetValueOrDefault(trait)?.Held(ImplSignatures.Key(arguments, resolver));
 
     /// <summary>The impl of <paramref name="trait"/>, a trait of one type parameter, at <paramref name="at"/>, or null.</summary>
     public HirImpl? Impl(HirTrait trait, CkType at) => _byTrait.GetValueOrDefault(trait)?.Held([at]);
@@ -82,10 +82,6 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
             $"Name the impl by its type to choose, as in `{impls[0]}::{method}(…)`.", ErrorCodes.AmbiguousMethod);
     }
 
-    /// <summary>What a key compares: each type <paramref name="within"/> resolves, and a size by its digits.</summary>
-    public static IReadOnlyList<object> Key(IReadOnlyList<HirTypeArgument>? arguments, TypeResolver within) =>
-        [.. arguments?.Select(argument => argument is HirType type ? within.Resolve(type) : (object)((HirSize)argument).Literal.Text) ?? []];
-
     /// <summary>
     /// Adds <paramref name="impl"/>, which matches its trait and holds a key no other impl holds, the type arguments its
     /// head wrote; a method of it answers its trait's method of its name at every receiver its key covers. A method whose
@@ -97,7 +93,7 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
         var name = trait.Head.Name.Text;
         var written = Written(impl);
         ImplSignatures.Require(impl, trait, phase);
-        var key = impl.Head.Read(phase)!.Arguments;
+        var key = impl.Arguments.Read(phase)!;
         if (key.FirstOrDefault(type => type is TypeParameter) is TypeParameter blanket)
         {
             throw Refuse.At(impl.Trait.Span,

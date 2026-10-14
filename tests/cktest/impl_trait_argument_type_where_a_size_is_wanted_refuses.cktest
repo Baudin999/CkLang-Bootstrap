@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "impl_trait_argument_type_where_a_size_is_wanted_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `Measured` takes a size for `size`, and the impl gives it the type `A`:
+// refused at the type.
+trait Measured<T, size: Size> {
+   fn measure(x: T) -> Int
+}
+
+record A { a: Int }
+
+impl Measured<A, A> {
+   fn measure(x: A) -> Int = x.a
+}
+
+fn main() -> Int = 0
+
+# refusals
+error: 11, 18

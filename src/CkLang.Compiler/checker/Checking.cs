@@ -7,9 +7,10 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// The check pass over one compile's HIR, its phase begun and sealed by its program, as a sequence of steps the boundary
-/// runs one at a time: the items a program may declare, the stdlib's types, the head of every impl, the signature of each
-/// method of every trait and impl and of each program function, every impl, record and data type, the stdlib's `Int` and
-/// `Bool`, each provider's answers, each body, and the call graph once every body is read. A step that refuses ends
+/// runs one at a time: the items a program may declare, the stdlib's types, the type parameters of every impl, then the
+/// type arguments it gives its trait, the signature of each method of every trait and impl and of each program
+/// function, every impl whose type arguments were read, every record and data type, the stdlib's `Int` and `Bool`, each
+/// provider's answers, each body, and the call graph once every body is read. A step that refuses ends
 /// there; the boundary reports the refusal and abandons the tree the step reads, whose later steps never run, and goes on
 /// with the next step, so the pass reports every refusal. A step whose refusal leaves nothing to read after it ends the pass. The stdlib's bodies
 /// are read by their shape alone, a Floor leaf call or an operator's `if`, so the pass abandons them unread.
@@ -71,7 +72,12 @@ public sealed class Checking
         var items = units.SelectMany(unit => unit.Items).ToList();
         foreach (var impl in items.OfType<HirImpl>().Where(Read))
         {
-            yield return new Step(impl, () => ImplSignatures.Head(impl, resolver, _phase));
+            yield return new Step(impl, () => resolver.Within(impl));
+        }
+
+        foreach (var impl in items.OfType<HirImpl>().Where(Read))
+        {
+            yield return new Step(impl.Trait, () => ImplSignatures.Head(impl, resolver, _phase));
         }
 
         var signed = units.SelectMany(unit => unit.Items.Where(Read).SelectMany(item => Signed(item, files.Contains(unit))));
@@ -80,7 +86,7 @@ public sealed class Checking
             yield return new Step(fn, () => FunctionDeclarations.Signature(fn, resolver, _phase));
         }
 
-        foreach (var impl in items.OfType<HirImpl>().Where(Read))
+        foreach (var impl in items.OfType<HirImpl>().Where(impl => Read(impl) && Read(impl.Trait)))
         {
             yield return new Step(impl, () => roster.Add(impl));
         }

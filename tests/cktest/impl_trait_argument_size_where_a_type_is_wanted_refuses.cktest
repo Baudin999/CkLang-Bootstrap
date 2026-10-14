@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "impl_trait_argument_size_where_a_type_is_wanted_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `Shows` takes a type for `T`, and the impl gives it the size `5`: refused at
+// the size, before any key is read.
+trait Shows<T> {
+   fn show(x: T) -> Int
+}
+
+impl Shows<5> {
+   fn show(x: Int) -> Int = x
+}
+
+fn main() -> Int = 0
+
+# refusals
+error: 9, 12

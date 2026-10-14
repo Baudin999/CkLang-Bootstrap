@@ -224,7 +224,7 @@ public sealed class TypeResolver
         {
             RequireTypeParameters(fn.Name.Text, fn.Signature.Generics?.Parameters ?? [], $"fn {fn.Name.Text}<T>(value: T)");
             IReadOnlyList<TypeParameter> taken = fn.Declares.Value is ImplMethodSymbol { Impl: var impl }
-                ? impl.Head.Written(_phase)?.TypeParameters ?? throw new ReportedRefusal()
+                ? impl.TypeParameters.Written(_phase) ?? throw new ReportedRefusal()
                 : [];
             var made = generics.Skip(taken.Count).ToList();
             var guards = Guards(fn, made);
@@ -237,15 +237,21 @@ public sealed class TypeResolver
     }
 
     /// <summary>
-    /// The type parameters of <paramref name="impl"/>, each owned by it and unguarded, and this resolver for its head,
-    /// `Describe&lt;Option&lt;T&gt;&gt;` of `impl&lt;T&gt;`, in which each of them names itself.
+    /// This resolver for the head of <paramref name="impl"/>, `Describe&lt;Option&lt;T&gt;&gt;` of `impl&lt;T&gt;`, in
+    /// which each type parameter it declares names itself, owned by it and unguarded. They are written into it once, so
+    /// its head and its methods name the same ones.
     /// </summary>
-    public (IReadOnlyList<TypeParameter> Made, TypeResolver Within) Head(HirImpl impl)
+    public TypeResolver Within(HirImpl impl)
     {
         var generics = impl.Generics?.Parameters ?? [];
-        RequireTypeParameters(Refuse.Text(impl.Trait.Span), generics, $"impl<T> {((HirNamedType)impl.Trait).Name.Text}<Option<T>>");
-        IReadOnlyList<TypeParameter> made = [.. generics.Select((parameter, index) => new TypeParameter(impl, index, generics.Count, parameter.Name.Text, TypeGuard.None))];
-        return (made, made.Count == 0 ? this : Binding(generics.Zip(made).ToDictionary(pair => (HirNode)pair.First, pair => (CkType)pair.Second)));
+        if (!impl.TypeParameters.Holds(_phase))
+        {
+            RequireTypeParameters(Refuse.Text(impl.Trait.Span), generics, $"impl<T> {((HirNamedType)impl.Trait).Name.Text}<Option<T>>");
+            impl.TypeParameters.Write(_phase, [.. generics.Select((parameter, index) => new TypeParameter(impl, index, generics.Count, parameter.Name.Text, TypeGuard.None))]);
+        }
+
+        var written = impl.TypeParameters.Written(_phase) ?? throw new ReportedRefusal();
+        return written.Count == 0 ? this : Binding(generics.Zip(written).ToDictionary(pair => (HirNode)pair.First, pair => (CkType)pair.Second));
     }
 
     /// <summary>

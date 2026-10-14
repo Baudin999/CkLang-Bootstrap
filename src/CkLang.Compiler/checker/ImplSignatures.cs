@@ -4,7 +4,7 @@ using CkLang.Compiler.Hir.Types;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// Holds an impl to its trait: one type argument per trait parameter, read once with the impl's type parameters, and
+/// Holds an impl to its trait: one type argument per trait parameter and of its kind, read once with the impl's type parameters, and
 /// exactly the trait's methods, each once, each taking and answering the trait's types with the impl's arguments in place
 /// of the trait's parameters, and its own type parameters in place of the trait method's own. Both signatures are the
 /// ones their steps wrote.
@@ -14,29 +14,46 @@ public static class ImplSignatures
     private const string TypeSeparator = ", ";
 
     /// <summary>
-    /// Writes the head of <paramref name="impl"/>: its type parameters, which its methods take first, and the type
-    /// arguments it gives its trait, one per parameter of the trait, read with them.
+    /// Writes the type arguments <paramref name="impl"/> gives its trait, one per parameter of the trait and of its kind,
+    /// a type for a type parameter and a size for a size, read with the impl's type parameters.
     /// </summary>
     public static void Head(HirImpl impl, TypeResolver resolver, HirPhase phase)
     {
         var trait = TraitRoster.TraitOf(impl);
+        var name = trait.Head.Name.Text;
         var parameters = trait.Head.Generics?.Parameters ?? [];
         var arguments = ((HirNamedType)impl.Trait).Arguments ?? [];
         if (arguments.Count != parameters.Count)
         {
-            throw Refuse.At(impl.Trait.Span, $"`{TraitRoster.Written(impl)}` gives {arguments.Count} type arguments, but `{trait.Head.Name.Text}` takes {parameters.Count}",
+            throw Refuse.At(impl.Trait.Span, $"`{TraitRoster.Written(impl)}` gives {arguments.Count} type arguments, but `{name}` takes {parameters.Count}",
                 "Give one type argument per parameter of the trait.");
         }
 
-        var (made, within) = resolver.Head(impl);
-        impl.Head.Write(phase, new ImplHead(made, TraitRoster.Key(arguments, within)));
+        foreach (var (parameter, argument) in parameters.Zip(arguments))
+        {
+            if (parameter.Type is null && argument is HirSize)
+            {
+                throw Refuse.At(argument.Span, $"`{name}` takes a type for `{parameter.Name.Text}`, not a size", $"Write a type, as in `{name}<Int>`.");
+            }
+
+            if (parameter.Type is not null && argument is HirType)
+            {
+                throw Refuse.At(argument.Span, $"`{name}` takes a size for `{parameter.Name.Text}`, not a type", "Write a size, as in `8`.");
+            }
+        }
+
+        impl.Arguments.Write(phase, Key(arguments, resolver.Within(impl)));
     }
+
+    /// <summary>What a key compares: each type <paramref name="within"/> resolves, and a size by its digits.</summary>
+    public static IReadOnlyList<object> Key(IReadOnlyList<HirTypeArgument>? arguments, TypeResolver within) =>
+        [.. arguments?.Select(argument => argument is HirType type ? within.Resolve(type) : (object)((HirSize)argument).Literal.Text) ?? []];
 
     public static void Require(HirImpl impl, HirTrait trait, HirPhase phase)
     {
         var written = TraitRoster.Written(impl);
         var parameters = trait.Head.Generics?.Parameters ?? [];
-        IReadOnlyList<CkType> bound = [.. parameters.Zip(impl.Head.Read(phase)!.Arguments).Where(pair => pair.First.Type is null).Select(pair => (CkType)pair.Second)];
+        IReadOnlyList<CkType> bound = [.. parameters.Zip(impl.Arguments.Read(phase)!).Where(pair => pair.First.Type is null).Select(pair => (CkType)pair.Second)];
         foreach (var extra in impl.Methods.Where(method => trait.Methods.All(declared => declared.Name.Text != method.Name.Text)))
         {
             throw Refuse.At(extra.Span, extra.Name, $"the trait `{trait.Head.Name.Text}` declares no method `{extra.Name.Text}`",

@@ -14,12 +14,21 @@ public sealed class HirImpl(HirSpan span, HirParameterList<HirTypeParameter>? ge
 
     public IReadOnlyList<HirFn> Methods { get; } = methods;
 
-    /// <summary>Its type parameters and the type arguments it gives its trait, read with them. The checker writes it once; a tree it refused holds null.</summary>
-    public Slot<ImplHead?> Head { get; } = Slot<ImplHead?>.Abandonable(HirPass.Check, null);
+    /// <summary>
+    /// Its type parameters, each owned by it, which every method of it takes first, ahead of its own. The checker writes
+    /// it once, so its head and its methods name the same type parameters; a tree it refused holds null.
+    /// </summary>
+    public Slot<IReadOnlyList<TypeParameter>?> TypeParameters { get; } = Slot<IReadOnlyList<TypeParameter>?>.Abandonable(HirPass.Check, null);
+
+    /// <summary>
+    /// The type arguments it gives its trait, read with its type parameters, each a type or a size by its digits. The
+    /// checker writes it once; a head it refused leaves it null, and its methods are read all the same.
+    /// </summary>
+    public Slot<IReadOnlyList<object>?> Arguments { get; } = new(HirPass.Check, null);
 
     protected override IEnumerable<HirNode?> Parts() => [Generics, Trait, Where, .. Methods];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Head];
+    protected override IEnumerable<IHirSlot> Slots() => [TypeParameters, Arguments];
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitImpl(this);
 }

@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "impl_refused_trait_argument_still_reads_its_methods";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The impl's trait argument is refused, which leaves the impl out of the
+// roster alone: its method's signature is still read, and its unknown
+// parameter type is reported too.
+trait Shows<T> {
+   fn show(x: T) -> Int
+}
+
+impl Shows<5> {
+   fn show(x: Bogus) -> Int = 1
+}
+
+fn main() -> Int = 0
+
+# refusals
+error: 10, 12
+E0301: 11, 15
