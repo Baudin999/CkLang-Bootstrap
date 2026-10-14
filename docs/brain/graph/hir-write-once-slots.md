@@ -1,9 +1,9 @@
 # hir-write-once-slots
 
-Passes write results into write-once slots on HIR nodes, sealed before lowering, no side tables keyed by node
+Passes write results into write-once slots on HIR nodes, sealed before lowering, because side tables keyed by node drifted from the nodes
 
 - Kind: decision
-- Phase: idea
+- Phase: concrete
 - Named-by: user
 - Born: 2026-10-10
 
