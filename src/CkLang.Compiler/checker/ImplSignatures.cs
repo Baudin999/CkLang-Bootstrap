@@ -29,20 +29,7 @@ public static class ImplSignatures
                 "Give one type argument per parameter of the trait.");
         }
 
-        foreach (var (parameter, argument) in parameters.Zip(arguments))
-        {
-            if (parameter.Type is null && argument is HirSize)
-            {
-                throw Refuse.At(argument.Span, $"`{name}` takes a type for `{parameter.Name.Text}`, not a size", $"Write a type, as in `{name}<Int>`.");
-            }
-
-            if (parameter.Type is not null && argument is HirType)
-            {
-                throw Refuse.At(argument.Span, $"`{name}` takes a size for `{parameter.Name.Text}`, not a type", "Write a size, as in `8`.");
-            }
-        }
-
-        impl.Arguments.Write(phase, Key(arguments, resolver.Within(impl)));
+        impl.Arguments.Write(phase, Key([.. parameters.Zip(arguments).Select(pair => TypeResolver.OfKind(name, pair.First, pair.Second))], resolver.Within(impl)));
     }
 
     /// <summary>What a key compares: each type <paramref name="within"/> resolves, and a size by its digits.</summary>

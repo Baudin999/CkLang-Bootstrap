@@ -463,9 +463,19 @@ public sealed class TypeResolver
                 ErrorCodes.TypeArity);
         }
 
-        return [.. arguments.Select(argument => argument is HirType written ? ResolveStored(written)
-            : throw Refuse.At(argument.Span, $"`{data.Head.Name.Text}` takes a type here, not a size", "Write a type, as in `Option<Int>`."))];
+        return [.. parameters.Zip(arguments).Select(pair => ResolveStored((HirType)OfKind(data.Head.Name.Text, pair.First, pair.Second)))];
     }
+
+    /// <summary>
+    /// <paramref name="argument"/>, which <paramref name="owner"/> takes for <paramref name="parameter"/>, of its kind: a
+    /// type for a type parameter, and a size for a size, as `size: Size`.
+    /// </summary>
+    public static HirTypeArgument OfKind(string owner, HirTypeParameter parameter, HirTypeArgument argument) =>
+        parameter.Type is null && argument is HirSize
+            ? throw Refuse.At(argument.Span, $"`{owner}` takes a type here, not a size", $"Write a type, as in `{owner}<Int>`.")
+        : parameter.Type is not null && argument is HirType
+            ? throw Refuse.At(argument.Span, $"`{owner}` takes a size here, not a type", "Write a size, as in `8`.")
+        : argument;
 
     /// <summary>A type the stdlib must declare by name, an alias or a leaf, such as `Int`, the type an integer literal takes.</summary>
     public CkType Required(string name, HirFile types) =>
