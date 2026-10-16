@@ -3,10 +3,10 @@ using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToLir;
 
-/// <summary>What an assignment into <paramref name="target"/> lowers to, a slot that holds a word stored as <paramref name="word"/> says.</summary>
-public sealed class RvalueLowering(IrSlot target, IrScalar word) : IMirRvalueVisitor<IrInstruction>
+/// <summary>What an assignment into the slot <paramref name="target"/> lowers to.</summary>
+public sealed class RvalueLowering(IrSlot target) : IMirRvalueVisitor<IrInstruction>
 {
-    public IrInstruction VisitUse(MirUse use) => new IrStore(IrPlace.Of(target), Lower(use.Operand), word);
+    public IrInstruction VisitUse(MirUse use) => new IrStore(target, Lower(use.Operand));
 
     public IrInstruction VisitLeaf(MirLeaf leaf) => new IrLeaf(leaf.Operation, leaf.At, target, [.. leaf.Arguments.Select(Lower)]);
 

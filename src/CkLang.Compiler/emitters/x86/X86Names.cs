@@ -4,23 +4,13 @@ namespace CkLang.Compiler.Emitters.X86;
 public static class X86Names
 {
     public const string Rax = "%rax";
-    public const string Eax = "%eax";
-    public const string Ax = "%ax";
     public const string Al = "%al";
     public const string Rcx = "%rcx";
-    public const string Ecx = "%ecx";
-    public const string Cx = "%cx";
     public const string Cl = "%cl";
     public const string Rdx = "%rdx";
-    public const string Rsi = "%rsi";
-    public const string Rdi = "%rdi";
     public const string Rbx = "%rbx";
-    public const string Ebx = "%ebx";
-    public const string Bx = "%bx";
     public const string Bl = "%bl";
     public const string Rbp = "%rbp";
-    public const string Ebp = "%ebp";
-    public const string Bp = "%bp";
     public const string Bpl = "%bpl";
     public const string R8 = "%r8";
     public const string R9 = "%r9";
@@ -34,23 +24,13 @@ public static class X86Names
     public const string Edi = "%edi";
     public const string Esi = "%esi";
 
-    /// <summary>The suffixes that name the low 32, 16 and 8 bits of %r8 to %r15.</summary>
-    public const string LongSuffix = "d";
-    public const string WordSuffix = "w";
+    /// <summary>The suffix that names the low 8 bits of %r8 to %r15.</summary>
     public const string ByteSuffix = "b";
 
     public const string Mov = "mov";
     public const string Movq = "movq";
-    public const string Movl = "movl";
-    public const string Movw = "movw";
-    public const string Movb = "movb";
     public const string Movabs = "movabs";
-    public const string Movslq = "movslq";
-    public const string Movswq = "movswq";
-    public const string Movzwq = "movzwq";
-    public const string Movsbq = "movsbq";
     public const string Movzbq = "movzbq";
-    public const string Lea = "lea";
     public const string Add = "add";
     public const string And = "and";
     public const string Or = "or";
@@ -75,14 +55,11 @@ public static class X86Names
     public const string Jo = "jo";
     public const string Jl = "jl";
     public const string Jg = "jg";
-    public const string Jb = "jb";
-    public const string Ja = "ja";
     public const string Jae = "jae";
     public const string Sub = "sub";
     public const string Call = "call";
     public const string Ret = "ret";
     public const string Hlt = "hlt";
-    public const string RepMovsb = "rep movsb";
 
     public const string Text = ".text";
     public const string Globl = ".globl";
@@ -94,14 +71,9 @@ public static class X86Names
     /// <summary>The crt's one syscall trampoline.</summary>
     public const string SyscallSymbol = "ck_syscall";
 
-    public const int QuadBytes = 8;
-    public const int LongBytes = 4;
-    public const int WordBytes = 2;
-    public const int ByteBytes = 1;
-
     /// <summary>`and` with this rounds %rsp down to the 16 bytes a call expects.</summary>
     public const int StackAlignmentMask = -StackAlignment;
 
-    /// <summary>The bytes %rsp is aligned to before every `call`.</summary>
+    /// <summary>The bytes %rsp is aligned to before the call into the crt.</summary>
     public const int StackAlignment = 16;
 }

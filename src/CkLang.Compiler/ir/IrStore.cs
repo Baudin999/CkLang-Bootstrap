@@ -1,10 +1,7 @@
 namespace CkLang.Compiler.Ir;
 
-/// <summary>
-/// Writes the low bytes of a word into the scalar at a place: a slot's word, or a constant such as a literal's length
-/// or one of its bytes.
-/// </summary>
-public sealed record IrStore(IrPlace Target, IrOperand Source, IrScalar Kind) : IrInstruction
+/// <summary>Writes a word into a slot: another slot's word, or a constant.</summary>
+public sealed record IrStore(IrSlot Target, IrOperand Source) : IrInstruction
 {
     public override void Accept(IIrInstructionVisitor visitor) => visitor.VisitStore(this);
 }

@@ -53,7 +53,7 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
         var into = target.Into(leaf.Target, leaf.Right);
         target.Load(leaf.Left, into);
         target.Writer.Op(mnemonic, target.Operand(leaf.Right, Rcx), into);
-        if (overflows && !leaf.Fits)
+        if (overflows)
         {
             target.Writer.Op(Jo, Raise(RaiseKind.IntegerOverflow));
         }
@@ -96,7 +96,7 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
     private string Compare(IrLeaf leaf)
     {
         var into = target.Into(leaf.Target);
-        var low = Registers.Named(into, ByteBytes);
+        var low = Registers.LowByte(into);
         Comparisons.Compare(target, leaf.Left, leaf.Right);
         target.Writer.Op(Set + Comparisons.Condition(leaf.Operation), low);
         target.Writer.Op(Movzbq, low, into);

@@ -14,10 +14,9 @@ public static class LirBuilder
     private static IrFunction Lower(MirFunction function)
     {
         var frame = new IrFrame(function.FrameBytes, [.. function.Locals.Select(local => local.Slot.Offset)]);
-        var statements = new StatementLowering(function.Locals);
         return new IrFunction(function.Symbol, frame, [.. function.Blocks.Select((block, index) => new IrBlock(
             TerminatorLowering.Instance.Label(new MirBlockId(index)),
-            [.. block.Statements.Select(statement => statement.Accept(statements))],
+            [.. block.Statements.Select(statement => statement.Accept(StatementLowering.Instance))],
             block.Terminator.Accept(TerminatorLowering.Instance)))]);
     }
 }

@@ -5,9 +5,8 @@ namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
 /// The register law of one function: which slot lives in a register, the one answer <see cref="EmitTarget.Slot"/>
-/// reads. A slot lives in a register when <see cref="SlotUses"/> finds it named only as a whole scalar of one width: a
-/// word, a Bool or a narrow integer. Every other slot lives at its home in the frame, which stays reserved for every
-/// slot as its spill home. The slots named most take the registers first, and the rest stay in memory. %rax, %rcx,
+/// reads. The slots <see cref="SlotUses"/> finds named most take the registers first, and the rest live at their home
+/// in the frame, which stays reserved for every slot as its spill home. %rax, %rcx,
 /// %rdx, %rsi and %rdi are the emitter's scratch, so the registers are the other ten. No function calls another yet,
 /// so no register is kept for a callee and none is saved for a caller.
 /// </summary>

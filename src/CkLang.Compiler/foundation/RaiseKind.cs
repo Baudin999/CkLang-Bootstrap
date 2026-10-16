@@ -14,10 +14,4 @@ public enum RaiseKind
 
     /// <summary>A shift by an amount below zero or at least the width of its type.</summary>
     ShiftPastWidth,
-
-    /// <summary>`xs[i]` read an element at or past the live length.</summary>
-    ReadPastLength,
-
-    /// <summary>`xs[i] with mut v` wrote past the live length, or appended to a full list.</summary>
-    WritePastLength,
 }

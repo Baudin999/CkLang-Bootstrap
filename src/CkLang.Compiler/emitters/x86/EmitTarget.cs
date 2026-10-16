@@ -6,17 +6,11 @@ namespace CkLang.Compiler.Emitters.X86;
 /// <summary>
 /// Where one function's code goes: the writer of its assembly, and the operands of its slots, words and places. A slot
 /// is the register <paramref name="allocation"/> gives it, or else its home in the frame, addressed from %rsp, which
-/// the function's prologue set to the frame's base. A narrow scalar in a register is written whole and read through its narrow part, so a read extends exactly
-/// what a store to memory would have kept. A constant word is an immediate when it fits the 32 bits an instruction
-/// sign-extends, and otherwise goes through a register. A place with a scaled index is summed into %rdx, with %rcx for
-/// each product, so an operand may cost those two; its last index, when it lives in a register at a stride an address
-/// scales by, stays in the operand.
+/// the function's prologue set to the frame's base. A constant word is an immediate when it fits the 32 bits an
+/// instruction sign-extends, and otherwise goes through a register.
 /// </summary>
 public sealed class EmitTarget(AsmWriter writer, Allocation allocation)
 {
-    /// <summary>The strides an address scales its index by itself, with no multiply.</summary>
-    private static readonly IReadOnlySet<int> AddressScales = new HashSet<int> { 1, 2, 4, 8 };
-
     public AsmWriter Writer => writer;
 
     public string Slot(IrSlot slot) => allocation.Register(slot) ?? Frame(allocation.Home(slot));
@@ -92,66 +86,6 @@ public sealed class EmitTarget(AsmWriter writer, Allocation allocation)
     {
         Load(new IrOperand.Constant(value), register);
         return register;
-    }
-
-    /// <summary>
-    /// The operand of a scalar <paramref name="bytes"/> wide at a place. A slot itself is its slot's operand, named by
-    /// its part that wide when it lives in a register. Any other place lies in memory, its address arithmetic written
-    /// first when it has a run-time index. A last index that lives in a register and scales in the address is read
-    /// there, so only the indices before it are summed into %rdx.
-    /// </summary>
-    public string Place(IrPlace place, int bytes)
-    {
-        if (place.IsSlot)
-        {
-            return Register(place.Slot) is { } register ? Registers.Named(register, bytes) : Slot(place.Slot);
-        }
-
-        var home = Frame(allocation.Home(place.Slot) + place.Offset);
-        if (place.Scales.Count == 0)
-        {
-            return home;
-        }
-
-        var last = place.Scales[^1];
-        if (AddressScales.Contains(last.Stride) && allocation.Register(last.Index) is { } index)
-        {
-            IntoRdx(home, place.Scales.SkipLast(1));
-            return AsmWriter.Indexed(Rdx, index, last.Stride);
-        }
-
-        IntoRdx(home, place.Scales);
-        return AsmWriter.Memory(0, Rdx);
-    }
-
-    /// <summary>Writes the address of a place into %rdx.</summary>
-    public void IntoRdx(IrPlace place) => IntoRdx(Frame(allocation.Home(place.Slot) + place.Offset), place.Scales);
-
-    /// <summary>
-    /// Writes <paramref name="home"/>'s address plus each scaled index into %rdx. An index of stride 1 adds itself, of
-    /// stride 2, 4 or 8 scales in the address, and of any other stride is multiplied.
-    /// </summary>
-    private void IntoRdx(string home, IEnumerable<IrScale> scales)
-    {
-        writer.Op(Lea, home, Rdx);
-        foreach (var scale in scales)
-        {
-            if (scale.Stride == 1)
-            {
-                writer.Op(Add, Slot(scale.Index), Rdx);
-                continue;
-            }
-
-            writer.Op(Mov, Slot(scale.Index), Rcx);
-            if (AddressScales.Contains(scale.Stride))
-            {
-                writer.Op(Lea, AsmWriter.Indexed(Rdx, Rcx, scale.Stride), Rdx);
-                continue;
-            }
-
-            writer.Op(Imul, AsmWriter.Immediate(scale.Stride), Rcx, Rcx);
-            writer.Op(Add, Rcx, Rdx);
-        }
     }
 
     private static string Frame(int offset) => AsmWriter.Memory(offset, Rsp);

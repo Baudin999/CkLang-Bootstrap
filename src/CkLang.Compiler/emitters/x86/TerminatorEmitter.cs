@@ -34,11 +34,7 @@ public sealed class TerminatorEmitter(EmitTarget target, Threads threads, Func<I
 
     public void VisitReturn(IrReturn ret)
     {
-        if (ret.Value is { } value)
-        {
-            target.Load(value, Rax);
-        }
-
+        target.Load(ret.Value, Rax);
         target.Writer.Op(X86Names.Add, AsmWriter.Immediate(reserved), Rsp);
         target.Writer.Op(Ret);
     }

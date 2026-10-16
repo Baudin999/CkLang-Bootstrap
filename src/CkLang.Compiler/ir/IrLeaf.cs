@@ -12,9 +12,6 @@ namespace CkLang.Compiler.Ir;
 /// </summary>
 public sealed record IrLeaf(FloorOperation Operation, IntegerFormat At, IrSlot Target, IReadOnlyList<IrOperand> Arguments) : IrInstruction
 {
-    /// <summary>Whether the lowering proved the result fits the word, so a sum past it is never checked for.</summary>
-    public bool Fits { get; init; }
-
     public IrOperand Left => Arguments[0];
 
     /// <summary>The second word of a leaf over two values.</summary>
