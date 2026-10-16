@@ -150,8 +150,8 @@ fi
 echo "== not ported"
 # The one allow-list of the back end's rebuild: tests/not-ported.txt names, one per line and sorted, every compiler
 # test and every program of tests/corpus and tests/examples that the HIR -> MIR -> LIR -> x86 path cannot compile
-# yet. A test not on the list must pass, a test on the list must still fail, and the list never grows past the copy
-# at git HEAD. When it is empty, the file and this leg are deleted.
+# yet. A test not on the list must pass, a test on the list must still fail, and every name on the list is on the lists
+# at 964f716b, HEAD and HEAD~. When it is empty, the file and this leg are deleted.
 for dir in "$root"/tests/corpus/*/ "$root"/tests/examples/*/; do
     [[ -d "$dir" ]] || continue
     name="$(basename "$(dirname "$dir")")/$(basename "$dir")"
@@ -176,14 +176,18 @@ if [[ -f "$NOT_PORTED" ]]; then
     while IFS= read -r name; do
         fail "not ported: $name is on the list but names no test"
     done < <(comm -23 <(sort -u "$NOT_PORTED") <(sort -u "$ratchet_passed" "$ratchet_failed"))
-    listed="$(wc -l <"$NOT_PORTED")"
-    if before="$(git -C "$root" show HEAD:tests/not-ported.txt 2>/dev/null | wc -l)" &&
-        git -C "$root" cat-file -e HEAD:tests/not-ported.txt 2>/dev/null; then
-        [[ "$listed" -le "$before" ]] || fail "not ported: the list holds $listed names, more than the $before at HEAD"
-        echo "not ported: $listed name(s) listed, $before at HEAD"
-    else
-        echo "not ported: $listed name(s) listed, no list at HEAD"
-    fi
+    # The list only shrinks, compared as a set: a name not on an earlier list is a test the list was grown to hide.
+    # The base is the list 964f716b started; HEAD holds the working list, and HEAD~ the last commit.
+    for rev in 964f716b HEAD HEAD~; do
+        if earlier="$(git -C "$root" show "$rev:tests/not-ported.txt" 2>/dev/null)"; then
+            while IFS= read -r name; do
+                fail "not ported: $name is on the list but not on the list at $rev"
+            done < <(comm -23 <(sort -u "$NOT_PORTED") <(sort -u <<<"$earlier"))
+        elif [[ "$rev" == 964f716b ]]; then
+            fail "not ported: no list at 964f716b, the base the list only shrinks from"
+        fi
+    done
+    echo "not ported: $(wc -l <"$NOT_PORTED") name(s) listed, $(git -C "$root" show HEAD:tests/not-ported.txt 2>/dev/null | wc -l) at HEAD"
 fi
 
 echo
