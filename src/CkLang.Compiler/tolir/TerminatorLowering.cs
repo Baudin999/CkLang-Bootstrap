@@ -1,4 +1,4 @@
-using CkLang.Compiler.Checker;
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Ir;
 using CkLang.Compiler.Mir;
 
@@ -20,7 +20,7 @@ public sealed class TerminatorLowering : IMirTerminatorVisitor<IrTerminator>
     public IrTerminator VisitGoto(MirGoto jump) => new IrJump(Label(jump.Target));
 
     public IrTerminator VisitBranch(MirBranch branch) =>
-        new IrBranch(new IrCompare(FloorLeaves.NotEqual, Lower(branch.Condition), new IrOperand.Constant(0)), Label(branch.Then), Label(branch.Else));
+        new IrBranch(new IrCompare(FloorOperation.NotEqual, Lower(branch.Condition), new IrOperand.Constant(0)), Label(branch.Then), Label(branch.Else));
 
     public IrTerminator VisitReturn(MirReturn ret) => new IrReturn(Lower(ret.Value));
 

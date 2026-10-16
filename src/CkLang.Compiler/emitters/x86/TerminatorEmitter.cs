@@ -24,11 +24,11 @@ public sealed class TerminatorEmitter(EmitTarget target, Threads threads, Func<I
         Comparisons.Compare(target, test.Left, test.Right);
         if (Next(branch.WhenTrue))
         {
-            target.Writer.Op(Jump + Comparisons.Negation(test.Leaf), Destination(branch.WhenFalse));
+            target.Writer.Op(Jump + Comparisons.Negation(test.Operation), Destination(branch.WhenFalse));
             return;
         }
 
-        target.Writer.Op(Jump + Comparisons.Condition(test.Leaf), Destination(branch.WhenTrue));
+        target.Writer.Op(Jump + Comparisons.Condition(test.Operation), Destination(branch.WhenTrue));
         GoTo(branch.WhenFalse);
     }
 

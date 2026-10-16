@@ -1,8 +1,6 @@
-using CkLang.Compiler.Checker;
-using CkLang.Compiler.Hir.Checked;
-using CkLang.Compiler.Hir.Types;
+using CkLang.Compiler.Foundation;
 
 namespace CkLang.Compiler.Ir;
 
-/// <summary>Whether a comparison leaf of Floor holds of two words: the test a branch takes.</summary>
-public sealed record IrCompare(FloorLeaf Leaf, IrOperand Left, IrOperand Right);
+/// <summary>Whether a comparison of Floor holds of two words: the test a branch takes.</summary>
+public sealed record IrCompare(FloorOperation Operation, IrOperand Left, IrOperand Right);

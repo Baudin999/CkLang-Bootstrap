@@ -104,7 +104,4 @@ public static class X86Names
 
     /// <summary>The bytes %rsp is aligned to before every `call`.</summary>
     public const int StackAlignment = 16;
-
-    /// <summary>The bytes a `call` pushes: the return address.</summary>
-    public const int ReturnAddressBytes = QuadBytes;
 }

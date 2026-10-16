@@ -1,4 +1,4 @@
-using CkLang.Compiler.Hir.Checked;
+using CkLang.Compiler.Foundation;
 
 namespace CkLang.Compiler.Ir;
 

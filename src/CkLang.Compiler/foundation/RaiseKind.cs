@@ -1,4 +1,4 @@
-namespace CkLang.Compiler.Hir.Checked;
+namespace CkLang.Compiler.Foundation;
 
 /// <summary>The run-time errors a program raises, which every back end stage names alike.</summary>
 public enum RaiseKind

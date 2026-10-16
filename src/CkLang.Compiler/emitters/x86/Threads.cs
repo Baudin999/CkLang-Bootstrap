@@ -1,4 +1,4 @@
-using CkLang.Compiler.Hir.Checked;
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Ir;
 
 namespace CkLang.Compiler.Emitters.X86;

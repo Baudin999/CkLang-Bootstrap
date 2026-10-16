@@ -1,9 +1,9 @@
-using CkLang.Compiler.Hir.Types;
+using CkLang.Compiler.Foundation;
 
 namespace CkLang.Compiler.Mir;
 
-/// <summary>Raises <c>RaiseKind.IntegerOverflow</c> unless the value is one <see cref="Type"/> holds.</summary>
-public sealed record MirCheckFits(MirOperand Value, IntegerType Type) : MirStatement
+/// <summary>Raises <see cref="RaiseKind.IntegerOverflow"/> unless the value lies from <see cref="Min"/> to <see cref="Max"/>.</summary>
+public sealed record MirCheckFits(MirOperand Value, long Min, long Max) : MirStatement
 {
     public override T Accept<T>(IMirStatementVisitor<T> visitor) => visitor.VisitCheckFits(this);
 }

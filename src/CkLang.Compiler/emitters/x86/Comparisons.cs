@@ -1,6 +1,4 @@
-using CkLang.Compiler.Checker;
-using CkLang.Compiler.Hir.Checked;
-using CkLang.Compiler.Hir.Types;
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Ir;
 using static CkLang.Compiler.Emitters.X86.X86Names;
 
@@ -24,19 +22,19 @@ public static class Comparisons
     private const string Above = "a";
     private const string AboveOrEqual = "ae";
 
-    private static readonly IReadOnlyDictionary<FloorLeaf, string> Conditions =
-        new Dictionary<FloorLeaf, string>
+    private static readonly IReadOnlyDictionary<FloorOperation, string> Conditions =
+        new Dictionary<FloorOperation, string>
         {
-            [FloorLeaves.Equal] = Equal,
-            [FloorLeaves.NotEqual] = NotEqual,
-            [FloorLeaves.SignedLess] = Less,
-            [FloorLeaves.SignedLessOrEqual] = LessOrEqual,
-            [FloorLeaves.SignedGreater] = Greater,
-            [FloorLeaves.SignedGreaterOrEqual] = GreaterOrEqual,
-            [FloorLeaves.UnsignedLess] = Below,
-            [FloorLeaves.UnsignedLessOrEqual] = BelowOrEqual,
-            [FloorLeaves.UnsignedGreater] = Above,
-            [FloorLeaves.UnsignedGreaterOrEqual] = AboveOrEqual,
+            [FloorOperation.Equal] = Equal,
+            [FloorOperation.NotEqual] = NotEqual,
+            [FloorOperation.SignedLess] = Less,
+            [FloorOperation.SignedLessOrEqual] = LessOrEqual,
+            [FloorOperation.SignedGreater] = Greater,
+            [FloorOperation.SignedGreaterOrEqual] = GreaterOrEqual,
+            [FloorOperation.UnsignedLess] = Below,
+            [FloorOperation.UnsignedLessOrEqual] = BelowOrEqual,
+            [FloorOperation.UnsignedGreater] = Above,
+            [FloorOperation.UnsignedGreaterOrEqual] = AboveOrEqual,
         };
 
     /// <summary>The condition code that holds exactly when the other does not.</summary>
@@ -49,11 +47,11 @@ public static class Comparisons
         [BelowOrEqual] = Above, [Above] = BelowOrEqual,
     };
 
-    /// <summary>The condition code <paramref name="leaf"/> holds on once its words are compared.</summary>
-    public static string Condition(FloorLeaf leaf) => Conditions[leaf];
+    /// <summary>The condition code <paramref name="operation"/> holds on once its words are compared.</summary>
+    public static string Condition(FloorOperation operation) => Conditions[operation];
 
-    /// <summary>The condition code <paramref name="leaf"/> fails on once its words are compared.</summary>
-    public static string Negation(FloorLeaf leaf) => Negations[Conditions[leaf]];
+    /// <summary>The condition code <paramref name="operation"/> fails on once its words are compared.</summary>
+    public static string Negation(FloorOperation operation) => Negations[Conditions[operation]];
 
     /// <summary>
     /// Compares <paramref name="left"/> with <paramref name="right"/> into the flags. A slot in memory compares with a

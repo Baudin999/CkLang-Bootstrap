@@ -20,8 +20,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private const string LoweredLeaves = "This compiler lowers the integer leaves of Floor.ckh at Bool and at every integer type a word holds, which is every one but u64, so far.";
 
     /// <summary>The leaves whose result may leave a narrower type than the word, so a check that it fits follows them.</summary>
-    private static readonly IReadOnlySet<FloorLeaf> Bounded =
-        new HashSet<FloorLeaf> { FloorLeaves.Add, FloorLeaves.Subtract, FloorLeaves.Multiply, FloorLeaves.SignedDivide, FloorLeaves.Negate };
+    private static readonly IReadOnlySet<FloorOperation> Bounded = new HashSet<FloorOperation>
+    {
+        FloorOperation.Add, FloorOperation.Subtract, FloorOperation.Multiply, FloorOperation.SignedDivide, FloorOperation.Negate,
+    };
 
     private readonly MirFunctionBuilder _builder = new();
     private readonly Dictionary<HirNode, MirLocal> _locals = new(ReferenceEqualityComparer.Instance);
@@ -47,7 +49,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         translation.Statements(body.Statements);
         var result = translation.Converted(body.Tail!, program.Read(fn.Signature.Result));
         translation._builder.Seal(new MirReturn(result));
-        return translation._builder.Finish(symbol);
+        return translation._builder.Finish(symbol, layouts);
     }
 
     public bool VisitLet(HirLet let)
@@ -165,7 +167,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private MirLocal Counter(HirSpan at)
     {
         var counter = NewLocal(at, null, _program.Int);
-        Assign(counter, MirConstant.Of(0));
+        Assign(counter, Constant(0));
         return counter;
     }
 
@@ -173,13 +175,13 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private MirOperand Below(HirSpan at, MirLocal counter, Int128 most)
     {
         var below = NewLocal(at, null, _program.Bool);
-        _builder.Emit(new MirAssign(below, Leaf(FloorLeaves.SignedLess, new MirRead(counter), MirConstant.Of(most))));
+        _builder.Emit(new MirAssign(below, Leaf(FloorOperation.SignedLess, new MirRead(counter), Constant(most))));
         return new MirRead(below);
     }
 
     /// <summary>The counter counts one more iteration.</summary>
     private void Count(MirLocal counter) =>
-        _builder.Emit(new MirAssign(counter, Leaf(FloorLeaves.Add, new MirRead(counter), MirConstant.Of(1))));
+        _builder.Emit(new MirAssign(counter, Leaf(FloorOperation.Add, new MirRead(counter), Constant(1))));
 
     /// <summary>A comprehension's yield lowers with the comprehension, which does not lower yet.</summary>
     public bool VisitYield(HirYield yield) => throw NotYet(yield.Span);
@@ -193,9 +195,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public bool VisitMatchStatement(HirMatchStatement statement) => throw NotYet(statement.Span);
 
-    public MirOperand VisitInteger(HirInteger integer) => MirConstant.Of(integer.Known);
+    public MirOperand VisitInteger(HirInteger integer) => Constant(integer.Known);
 
-    public MirOperand VisitBool(HirBool literal) => MirConstant.Of(BoolType.Truth(literal.Value));
+    public MirOperand VisitBool(HirBool literal) => Constant(BoolType.Truth(literal.Value));
 
     /// <summary>A name reads the local it refers to; one that builds a variant does not lower yet.</summary>
     public MirOperand VisitName(HirName name) =>
@@ -208,18 +210,18 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     public MirOperand VisitApply(HirApply apply)
     {
         var resolved = _program.Read(apply.Resolved)!;
-        var at = resolved.Integer is { } integer && IntegerType.LoweringWord.HoldsAll(integer) && FloorLeaves.Lowers(resolved.Leaf)
-            && resolved.Arguments.Count == resolved.Leaf.Arity
-                ? integer
+        var (operation, at) = resolved.Integer is { } integer && IntegerType.LoweringWord.HoldsAll(integer)
+            && resolved.Leaf.Operation is { } lowered && resolved.Arguments.Count == resolved.Leaf.Arity
+                ? (lowered, integer)
                 : throw Refuse.At(apply.Span, apply.Operator,
                     $"`{apply.Operator.Text}` reaches `Floor::{resolved.Leaf}` at {resolved.At}, which does not lower to native code yet",
                     LoweredLeaves);
         var arguments = resolved.Arguments.Select(Translate).ToList();
         var result = NewLocal(apply.Span, null, _program.TypeOf(apply));
-        _builder.Emit(new MirAssign(result, new MirLeaf(resolved.Leaf, at, arguments)));
-        if (Bounded.Contains(resolved.Leaf) && !at.HoldsAll(IntegerType.LoweringWord))
+        _builder.Emit(new MirAssign(result, new MirLeaf(operation, at.Format, arguments)));
+        if (Bounded.Contains(operation) && !at.HoldsAll(IntegerType.LoweringWord))
         {
-            _builder.Emit(new MirCheckFits(new MirRead(result), at));
+            CheckFits(new MirRead(result), at);
         }
 
         return new MirRead(result);
@@ -275,7 +277,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         if (_program.TypeOf(expression) is IntegerType wide && type is IntegerType narrow && !narrow.HoldsAll(wide)
             && expression.Accept(_program.Known) is null)
         {
-            _builder.Emit(new MirCheckFits(value, narrow));
+            CheckFits(value, narrow);
         }
 
         return value;
@@ -335,8 +337,24 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     private void Assign(MirLocal target, MirOperand value) => _builder.Emit(new MirAssign(target, new MirUse(value)));
 
-    /// <summary>A leaf of the loop's own counter, at Int, which a word holds.</summary>
-    private MirLeaf Leaf(FloorLeaf leaf, MirOperand left, MirOperand right) => new(leaf, _program.Int, [left, right]);
+    /// <summary>Raises unless <paramref name="value"/> is one <paramref name="type"/> holds, its bounds taken inside the word.</summary>
+    private void CheckFits(MirOperand value, IntegerType type)
+    {
+        var word = IntegerType.LoweringWord;
+        _builder.Emit(new MirCheckFits(value, (long)Int128.Max(type.Min, word.Min), (long)Int128.Min(type.Max, word.Max)));
+    }
+
+    /// <summary>
+    /// The constant of <paramref name="value"/>. The checker refuses a known value past the word, so one here is a
+    /// compiler bug.
+    /// </summary>
+    private static MirConstant Constant(Int128 value) =>
+        IntegerType.LoweringWord.Holds(value)
+            ? new((long)value)
+            : throw new InvalidOperationException($"compiler bug: the checker let through the value {value}, past the signed 64-bit word");
+
+    /// <summary>An operation on the loop's own counter, at Int, which a word holds.</summary>
+    private MirLeaf Leaf(FloorOperation operation, MirOperand left, MirOperand right) => new(operation, _program.Int.Format, [left, right]);
 
     /// <summary>The local <paramref name="name"/> refers to, which a `let` before it declared.</summary>
     private MirLocal Local(HirName name) =>
@@ -345,7 +363,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>A local of <paramref name="type"/>, which must be one scalar: no other value lowers to MIR yet.</summary>
     private MirLocal NewLocal(HirSpan at, string? name, CkType type) =>
         _layouts.IsScalar(type)
-            ? _builder.NewLocal(name, type)
+            ? _builder.NewLocal(name)
             : throw Refuse.At(at, $"a value of type `{type}` does not lower to MIR yet", Rebuilt);
 
     private static DiagnosticException NotYet(HirExpression expression) =>

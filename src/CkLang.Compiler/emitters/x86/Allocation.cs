@@ -43,5 +43,5 @@ public sealed class Allocation
     /// </summary>
     public int Home(IrSlot slot) => Register(slot) is { } register
         ? throw new InvalidOperationException($"{_function.Symbol}#{slot.Index} lives in {register}, so it has no address")
-        : _function.Frame.Slots[slot.Index].Offset;
+        : _function.Frame.Homes[slot.Index];
 }

@@ -1,3 +1,5 @@
+using CkLang.Compiler.Foundation;
+
 namespace CkLang.Compiler.Hir.Types;
 
 /// <summary>
@@ -19,6 +21,9 @@ public sealed record IntegerType(string Name, string Leaf, int Bits, Int128 Min,
     public static IntegerType LoweringWord { get; } = Of("word", 64, signed: true);
 
     public bool Signed => Min < 0;
+
+    /// <summary>The bits and the sign of this type, all the back end reads of it.</summary>
+    public IntegerFormat Format => new(Bits, Signed);
 
     public bool Holds(Int128 value) => value >= Min && value <= Max;
 

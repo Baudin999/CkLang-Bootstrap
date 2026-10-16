@@ -1,4 +1,4 @@
-using CkLang.Compiler.Hir.Checked;
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Ir;
 using static CkLang.Compiler.Emitters.X86.X86Names;
 
@@ -7,7 +7,8 @@ namespace CkLang.Compiler.Emitters.X86;
 /// <summary>
 /// Writes a program as x86-64 assembly text for GNU `as`. The crt's `_start` calls `ck_entry` and passes its %rax to
 /// exit_group, so `ck_entry` calls the program entry and returns its value. Every function keeps its values in its own
-/// frame on the stack.
+/// frame on the stack. No CkLang function needs the stack aligned past a word, so a frame is exactly its bytes; only the
+/// call into the crt aligns it.
 /// </summary>
 public static class X86Emitter
 {
@@ -15,9 +16,6 @@ public static class X86Emitter
     public const int UntrappedRaiseStatus = 101;
 
     private const int ExitGroup = 231;
-
-    /// <summary>`call` pushes 8 bytes; this restores 16-byte alignment around the call into the program.</summary>
-    private const int CallAlignment = 8;
 
     public static string RaiseSymbol(RaiseKind kind) => $".Lck_raise_{kind}";
 
@@ -28,9 +26,7 @@ public static class X86Emitter
         writer.Op(Globl, EntrySymbol);
         writer.Function(EntrySymbol, () =>
         {
-            writer.Op(Sub, AsmWriter.Immediate(CallAlignment), Rsp);
             writer.Op(Call, program.EntrySymbol);
-            writer.Op(X86Names.Add, AsmWriter.Immediate(CallAlignment), Rsp);
             writer.Op(Ret);
         });
         foreach (var function in program.Functions)

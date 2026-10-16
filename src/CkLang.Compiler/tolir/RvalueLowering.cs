@@ -8,7 +8,7 @@ public sealed class RvalueLowering(IrSlot target, IrScalar word) : IMirRvalueVis
 {
     public IrInstruction VisitUse(MirUse use) => new IrStore(IrPlace.Of(target), Lower(use.Operand), word);
 
-    public IrInstruction VisitLeaf(MirLeaf leaf) => new IrLeaf(leaf.Leaf, leaf.At, target, [.. leaf.Arguments.Select(Lower)]);
+    public IrInstruction VisitLeaf(MirLeaf leaf) => new IrLeaf(leaf.Operation, leaf.At, target, [.. leaf.Arguments.Select(Lower)]);
 
     private static IrOperand Lower(MirOperand operand) => operand.Accept(OperandLowering.Instance);
 }

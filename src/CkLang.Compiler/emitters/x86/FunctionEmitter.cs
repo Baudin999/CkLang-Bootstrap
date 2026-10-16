@@ -4,8 +4,8 @@ using static CkLang.Compiler.Emitters.X86.X86Names;
 namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
-/// Emits one IR function. Its prologue reserves its frame below the return address its call pushed, and %rsp is the
-/// frame's base from then on: its slots lie in the registers the allocation gives them, or in the frame, at the offsets
+/// Emits one IR function. Its prologue reserves its frame's bytes below the return address its call pushed, exactly
+/// those and no padding, and %rsp is the frame's base from then on: its slots lie in the registers the allocation gives them, or in the frame, at the offsets
 /// the layout layer gave them. A return gives the frame back.
 /// </summary>
 public sealed class FunctionEmitter
@@ -22,7 +22,7 @@ public sealed class FunctionEmitter
         _labels = new FunctionLabels(function.Symbol);
         _target = new EmitTarget(writer, Allocation.Of(function));
         _instructions = new InstructionEmitter(_target, _labels.Fresh);
-        _reserved = function.Frame.Reserved(ReturnAddressBytes, StackAlignment);
+        _reserved = function.Frame.Bytes;
     }
 
     /// <summary>Writes each block a jump lands on, in order; each ends by falling through to the next one written.</summary>

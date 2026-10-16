@@ -11,7 +11,15 @@
 #   foundation <- lexer <- parser <- hir <- resolve <- checker <- layout <- mir <- tomir <- ir <- tolir <- emitters <- driver
 #
 # The back end runs in that order: tomir builds the MIR from the HIR, tolir lowers the MIR to the LIR of ir/, and the
-# emitters write the LIR as assembly.
+# emitters write the LIR as assembly. Each back-end stage reads only its own input, so it names fewer layers than
+# those before it. A fact a later stage needs travels in the nodes of the stage before it, and a vocabulary two
+# stages share lives in foundation:
+#
+#   mir       foundation
+#   tomir     foundation, hir, checker, layout, mir
+#   ir        foundation
+#   tolir     foundation, mir, ir
+#   emitters  foundation, ir
 #
 # Each folder is one layer and holds only its own namespace, so the compiler
 # root holds no code and no layer sees another through the parent namespace.
@@ -45,10 +53,33 @@ LAYERS=(
     driver:Driver
 )
 
+# folder:the earlier namespace segments it may name, for a layer that names fewer than every earlier one.
+ALLOWED=(
+    mir:"Foundation"
+    tomir:"Foundation Hir Checker Layout Mir"
+    ir:"Foundation"
+    tolir:"Foundation Mir Ir"
+    emitters:"Foundation Ir"
+)
+
+# The earlier namespace segments <folder> may name: those ALLOWED lists, or every one when it lists none.
+allowed() {
+    local entry
+    for entry in "${ALLOWED[@]}"; do
+        [[ "${entry%%:*}" == "$1" ]] && { echo "${entry#*:}"; return; }
+    done
+    echo "*"
+}
+
 failures=0
 fail() {
     echo "FAIL  layers: $*" >&2
     failures=$((failures + 1))
+}
+
+# The lines of <file> that name the layer whose namespace segment is <name>.
+names() {
+    grep -nE -e "CkLang\.Compiler\.$2([^A-Za-z0-9_]|\$)" -e "(^|[^A-Za-z0-9_.])$2\." "$1" || true
 }
 
 sources() {
@@ -73,6 +104,14 @@ for i in "${!LAYERS[@]}"; do
     own="${LAYERS[$i]#*:}"
     known+=("$folder")
     [[ -d "$compiler/$folder" ]] || { fail "no folder $folder/ for layer $own"; continue; }
+    may="$(allowed "$folder")"
+    unread=()
+    if [[ "$may" != "*" ]]; then
+        for earlier in "${LAYERS[@]:0:$i}"; do
+            name="${earlier#*:}"
+            [[ " $may " == *" $name "* ]] || unread+=("$name")
+        done
+    fi
     while IFS= read -r file; do
         rel="${file#"$compiler"/}"
         while IFS= read -r ns; do
@@ -83,8 +122,12 @@ for i in "${!LAYERS[@]}"; do
             name="${later#*:}"
             while IFS= read -r hit; do
                 fail "$rel:${hit%%:*}: $own names the later layer $name"
-            done < <(grep -nE -e "CkLang\.Compiler\.$name([^A-Za-z0-9_]|\$)" \
-                -e "(^|[^A-Za-z0-9_.])$name\." "$file" || true)
+            done < <(names "$file" "$name")
+        done
+        for name in "${unread[@]}"; do
+            while IFS= read -r hit; do
+                fail "$rel:${hit%%:*}: $own names $name, which is not its input"
+            done < <(names "$file" "$name")
         done
     done < <(sources "$compiler/$folder")
 done
@@ -98,4 +141,4 @@ if [[ "$failures" -gt 0 ]]; then
     echo "check-layers: $failures failure(s)" >&2
     exit 1
 fi
-echo "check-layers: every layer names only earlier layers"
+echo "check-layers: every layer names only earlier layers, and each back-end stage only its input"

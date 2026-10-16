@@ -101,14 +101,6 @@ public static class LayoutRules
         return new FrameLayout(AlignUp(end, alignment), alignment, placed);
     }
 
-    /// <summary>
-    /// The bytes a function reserves for <paramref name="frame"/> below the <paramref name="pushed"/> bytes its call
-    /// pushed, the fewest that hold the frame and leave the stack at <paramref name="stackAlignment"/>, as it was before
-    /// the call.
-    /// </summary>
-    public static int Reserved(FrameLayout frame, int pushed, int stackAlignment) =>
-        AlignUp(frame.Size + pushed, stackAlignment) - pushed;
-
     /// <summary>The offset of a slot placed at the next <paramref name="layout"/>-aligned offset from <paramref name="end"/>, which moves past it.</summary>
     private static int Place(ref int end, TypeLayout layout)
     {

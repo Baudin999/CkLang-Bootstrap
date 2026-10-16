@@ -1,13 +1,11 @@
-using CkLang.Compiler.Checker;
-using CkLang.Compiler.Hir.Checked;
-using CkLang.Compiler.Hir.Types;
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Ir;
 using static CkLang.Compiler.Emitters.X86.X86Names;
 
 namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
-/// Emits each Floor leaf as x86, keyed by the checker's <see cref="FloorLeaves"/> entry. Each row answers the register
+/// Emits each Floor leaf as x86, keyed by its <see cref="FloorOperation"/>. Each row answers the register
 /// its result is in. A leaf whose target lives in a register computes there, unless a division needs %rax or the right
 /// operand lives there too; any other leaf computes in %rax. The right operand goes through %rcx, or is an immediate.
 /// A leaf that raises may clobber its target first: a raise never returns. A word holds every value of the type the
@@ -20,29 +18,29 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
     private const string DivideStem = "divide";
     private const string DividedStem = "divided";
 
-    private static readonly IReadOnlyDictionary<FloorLeaf, Func<LeafEmitter, IrLeaf, string>> Emitters =
-        new Dictionary<FloorLeaf, Func<LeafEmitter, IrLeaf, string>>
+    private static readonly IReadOnlyDictionary<FloorOperation, Func<LeafEmitter, IrLeaf, string>> Emitters =
+        new Dictionary<FloorOperation, Func<LeafEmitter, IrLeaf, string>>
         {
-            [FloorLeaves.Add] = (emitter, leaf) => emitter.Apply(leaf, X86Names.Add, overflows: true),
-            [FloorLeaves.Subtract] = (emitter, leaf) => emitter.Apply(leaf, Sub, overflows: true),
-            [FloorLeaves.Multiply] = (emitter, leaf) => emitter.Apply(leaf, Imul, overflows: true),
-            [FloorLeaves.Negate] = (emitter, leaf) => emitter.Negate(leaf),
-            [FloorLeaves.SignedDivide] = (emitter, leaf) => emitter.SignedDivide(leaf, remainder: false),
-            [FloorLeaves.UnsignedDivide] = (emitter, leaf) => emitter.UnsignedDivide(leaf, remainder: false),
-            [FloorLeaves.SignedRemainder] = (emitter, leaf) => emitter.SignedDivide(leaf, remainder: true),
-            [FloorLeaves.UnsignedRemainder] = (emitter, leaf) => emitter.UnsignedDivide(leaf, remainder: true),
-            [FloorLeaves.And] = (emitter, leaf) => emitter.Apply(leaf, And, overflows: false),
-            [FloorLeaves.Or] = (emitter, leaf) => emitter.Apply(leaf, Or, overflows: false),
-            [FloorLeaves.Xor] = (emitter, leaf) => emitter.Apply(leaf, Xor, overflows: false),
-            [FloorLeaves.BitNot] = (emitter, leaf) => emitter.Flip(leaf),
-            [FloorLeaves.ShiftLeft] = (emitter, leaf) => emitter.Shift(leaf, Shl),
-            [FloorLeaves.SignedShiftRight] = (emitter, leaf) => emitter.Shift(leaf, Sar),
-            [FloorLeaves.UnsignedShiftRight] = (emitter, leaf) => emitter.Shift(leaf, Shr),
+            [FloorOperation.Add] = (emitter, leaf) => emitter.Apply(leaf, X86Names.Add, overflows: true),
+            [FloorOperation.Subtract] = (emitter, leaf) => emitter.Apply(leaf, Sub, overflows: true),
+            [FloorOperation.Multiply] = (emitter, leaf) => emitter.Apply(leaf, Imul, overflows: true),
+            [FloorOperation.Negate] = (emitter, leaf) => emitter.Negate(leaf),
+            [FloorOperation.SignedDivide] = (emitter, leaf) => emitter.SignedDivide(leaf, remainder: false),
+            [FloorOperation.UnsignedDivide] = (emitter, leaf) => emitter.UnsignedDivide(leaf, remainder: false),
+            [FloorOperation.SignedRemainder] = (emitter, leaf) => emitter.SignedDivide(leaf, remainder: true),
+            [FloorOperation.UnsignedRemainder] = (emitter, leaf) => emitter.UnsignedDivide(leaf, remainder: true),
+            [FloorOperation.And] = (emitter, leaf) => emitter.Apply(leaf, And, overflows: false),
+            [FloorOperation.Or] = (emitter, leaf) => emitter.Apply(leaf, Or, overflows: false),
+            [FloorOperation.Xor] = (emitter, leaf) => emitter.Apply(leaf, Xor, overflows: false),
+            [FloorOperation.BitNot] = (emitter, leaf) => emitter.Flip(leaf),
+            [FloorOperation.ShiftLeft] = (emitter, leaf) => emitter.Shift(leaf, Shl),
+            [FloorOperation.SignedShiftRight] = (emitter, leaf) => emitter.Shift(leaf, Sar),
+            [FloorOperation.UnsignedShiftRight] = (emitter, leaf) => emitter.Shift(leaf, Shr),
         };
 
     /// <summary>A comparison writes its condition as 1 or 0; any other leaf goes by its row.</summary>
     public void Emit(IrLeaf leaf) =>
-        target.Settle(FloorLeaves.Compares(leaf.Leaf) ? Compare(leaf) : Emitters[leaf.Leaf](this, leaf), leaf.Target);
+        target.Settle(FloorOperations.Compares(leaf.Operation) ? Compare(leaf) : Emitters[leaf.Operation](this, leaf), leaf.Target);
 
     private static string Raise(RaiseKind kind) => X86Emitter.RaiseSymbol(kind);
 
@@ -100,7 +98,7 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
         var into = target.Into(leaf.Target);
         var low = Registers.Named(into, ByteBytes);
         Comparisons.Compare(target, leaf.Left, leaf.Right);
-        target.Writer.Op(Set + Comparisons.Condition(leaf.Leaf), low);
+        target.Writer.Op(Set + Comparisons.Condition(leaf.Operation), low);
         target.Writer.Op(Movzbq, low, into);
         return into;
     }
@@ -182,7 +180,7 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
     }
 
     /// <summary>The low bits of <paramref name="into"/> that <paramref name="at"/> keeps, extended back to the word by its sign.</summary>
-    private void Extend(IntegerType at, string into)
+    private void Extend(IntegerFormat at, string into)
     {
         if (at.Bits < WordBits)
         {
