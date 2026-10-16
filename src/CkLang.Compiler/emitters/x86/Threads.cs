@@ -1,3 +1,4 @@
+using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Ir;
 
 namespace CkLang.Compiler.Emitters.X86;
@@ -10,7 +11,7 @@ namespace CkLang.Compiler.Emitters.X86;
 public sealed class Threads : IIrTerminatorVisitor
 {
     private readonly Dictionary<IrLabel, IrLabel> _passes = [];
-    private readonly Dictionary<IrLabel, IrRaiseKind> _raises = [];
+    private readonly Dictionary<IrLabel, RaiseKind> _raises = [];
     private readonly IrLabel _entry;
     private IrLabel _block;
 
@@ -37,7 +38,7 @@ public sealed class Threads : IIrTerminatorVisitor
     }
 
     /// <summary>The raise a jump to <paramref name="block"/> lands on, or null when it lands on code.</summary>
-    public IrRaiseKind? Raises(IrLabel block) => _raises.TryGetValue(Lands(block), out var kind) ? kind : null;
+    public RaiseKind? Raises(IrLabel block) => _raises.TryGetValue(Lands(block), out var kind) ? kind : null;
 
     /// <summary>Whether <paramref name="block"/> is written: the entry is, and so is every block a jump lands on.</summary>
     public bool Written(IrLabel block) => block == _entry || (Lands(block) == block && Raises(block) is null);
@@ -51,10 +52,6 @@ public sealed class Threads : IIrTerminatorVisitor
     }
 
     public void VisitReturn(IrReturn ret)
-    {
-    }
-
-    public void VisitCall(IrCall call)
     {
     }
 }

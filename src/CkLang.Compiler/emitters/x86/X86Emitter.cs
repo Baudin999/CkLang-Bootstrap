@@ -1,13 +1,13 @@
+using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Ir;
-using CkLang.Compiler.Layout;
 using static CkLang.Compiler.Emitters.X86.X86Names;
 
 namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
 /// Writes a program as x86-64 assembly text for GNU `as`. The crt's `_start` calls `ck_entry` and passes its %rax to
-/// exit_group, so `ck_entry` calls the program entry and returns its value. The image is one `.bss` symbol: the
-/// loader reserves it whole and zeroed before the first instruction runs.
+/// exit_group, so `ck_entry` calls the program entry and returns its value. Every function keeps its values in its own
+/// frame on the stack.
 /// </summary>
 public static class X86Emitter
 {
@@ -19,7 +19,7 @@ public static class X86Emitter
     /// <summary>`call` pushes 8 bytes; this restores 16-byte alignment around the call into the program.</summary>
     private const int CallAlignment = 8;
 
-    public static string RaiseSymbol(IrRaiseKind kind) => $".Lck_raise_{kind}";
+    public static string RaiseSymbol(RaiseKind kind) => $".Lck_raise_{kind}";
 
     public static string Emit(IrProgram program)
     {
@@ -33,28 +33,24 @@ public static class X86Emitter
             writer.Op(X86Names.Add, AsmWriter.Immediate(CallAlignment), Rsp);
             writer.Op(Ret);
         });
-        var regions = program.Functions.Zip(program.Image.Regions)
-            .ToDictionary(pair => pair.First.Symbol, pair => pair.Second, StringComparer.Ordinal);
-        var allocation = Allocation.Of(program, regions);
         foreach (var function in program.Functions)
         {
-            new FunctionEmitter(writer, function, allocation).Emit();
+            new FunctionEmitter(writer, function).Emit();
         }
 
         EmitRaises(writer);
-        EmitImage(writer, program.Image);
         writer.Op(NonExecutableStack);
         return writer.ToString();
     }
 
     /// <summary>
     /// One stub per raise kind. Nothing traps a raise yet, so each ends the process with the untrapped status through
-    /// the crt's `ck_syscall`, the one place a syscall is made. A function keeps no frame, so the stub aligns the stack
-    /// for that call itself.
+    /// the crt's `ck_syscall`, the one place a syscall is made. A raise may leave a frame at any depth, so the stub aligns
+    /// the stack for that call itself.
     /// </summary>
     private static void EmitRaises(AsmWriter writer)
     {
-        foreach (var kind in Enum.GetValues<IrRaiseKind>())
+        foreach (var kind in Enum.GetValues<RaiseKind>())
         {
             writer.Label(RaiseSymbol(kind));
             writer.Op(And, AsmWriter.Immediate(StackAlignmentMask), Rsp);
@@ -63,13 +59,5 @@ public static class X86Emitter
             writer.Op(Call, SyscallSymbol);
             writer.Op(Hlt);
         }
-    }
-
-    private static void EmitImage(AsmWriter writer, ImageLayout image)
-    {
-        writer.Op(Bss);
-        writer.Op(Balign, AsmWriter.Number(image.Alignment));
-        writer.Label(ImageSymbol);
-        writer.Op(Zero, AsmWriter.Number(image.Size));
     }
 }

@@ -27,7 +27,7 @@ compiler="${1:-$(cd "$here/.." && pwd)/src/CkLang.Compiler}"
 
 # Every layout record the layout layer builds. Built anywhere else, it is a
 # second source of sizes and offsets.
-LAYOUT_TYPES='TypeLayout|BoundedLayout|RecordLayout|FieldLayout|RegionLayout|ImageLayout|PlacedRegion|PlacedSlot'
+LAYOUT_TYPES='TypeLayout|BoundedLayout|RecordLayout|FieldLayout|FrameLayout|PlacedSlot'
 LAYOUT_SIGNALS=(
     '\bLayoutRules\b'
     '\bAlignUp\b'

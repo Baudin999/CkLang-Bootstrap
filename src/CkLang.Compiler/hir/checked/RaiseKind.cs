@@ -1,7 +1,7 @@
-namespace CkLang.Compiler.Ir;
+namespace CkLang.Compiler.Hir.Checked;
 
-/// <summary>The run-time errors this slice raises.</summary>
-public enum IrRaiseKind
+/// <summary>The run-time errors a program raises, which every back end stage names alike.</summary>
+public enum RaiseKind
 {
     /// <summary>A `while&lt;N&gt;` loop was about to begin iteration N+1.</summary>
     IterationBoundExceeded,

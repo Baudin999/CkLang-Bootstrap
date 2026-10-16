@@ -1,3 +1,4 @@
+using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Ir;
 using static CkLang.Compiler.Emitters.X86.X86Names;
 
@@ -60,7 +61,7 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
 
     public void VisitNarrow(IrNarrow narrow)
     {
-        var raise = X86Emitter.RaiseSymbol(IrRaiseKind.IntegerOverflow);
+        var raise = X86Emitter.RaiseSymbol(RaiseKind.IntegerOverflow);
         var value = target.InRegister(narrow.Value, Rax);
         target.Writer.Op(Cmp, target.Operand(narrow.Min, Rcx), value);
         target.Writer.Op(Jl, raise);
@@ -72,13 +73,13 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
     {
         Registers.Load(target.Writer, check.LengthKind, target.Place(check.Length, check.LengthKind.Bytes), Rcx);
         target.Writer.Op(Cmp, Rcx, target.InRegister(check.Index, Rax));
-        target.Writer.Op(Jae, X86Emitter.RaiseSymbol(IrRaiseKind.ReadPastLength));
+        target.Writer.Op(Jae, X86Emitter.RaiseSymbol(RaiseKind.ReadPastLength));
     }
 
     /// <summary>Below the length the slot is writable; at it, on a list below capacity, the length grows by one.</summary>
     public void VisitReserveWrite(IrReserveWrite reserve)
     {
-        var raise = X86Emitter.RaiseSymbol(IrRaiseKind.WritePastLength);
+        var raise = X86Emitter.RaiseSymbol(RaiseKind.WritePastLength);
         var writable = newLabel(WritableStem);
         var length = target.Place(reserve.Length, reserve.LengthKind.Bytes);
         Registers.Load(target.Writer, reserve.LengthKind, length, Rcx);

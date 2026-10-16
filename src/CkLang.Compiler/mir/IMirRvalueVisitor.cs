@@ -1,0 +1,9 @@
+namespace CkLang.Compiler.Mir;
+
+/// <summary>One method per rvalue, so a new rvalue is a compile error in every reader until it handles it.</summary>
+public interface IMirRvalueVisitor<out T>
+{
+    T VisitUse(MirUse use);
+
+    T VisitLeaf(MirLeaf leaf);
+}

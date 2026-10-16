@@ -10,6 +10,4 @@ public interface IIrTerminatorVisitor
     void VisitReturn(IrReturn ret);
 
     void VisitRaise(IrRaise raise);
-
-    void VisitCall(IrCall call);
 }

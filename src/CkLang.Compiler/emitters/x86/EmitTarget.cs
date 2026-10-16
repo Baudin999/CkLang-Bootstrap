@@ -5,8 +5,8 @@ namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
 /// Where one function's code goes: the writer of its assembly, and the operands of its slots, words and places. A slot
-/// is the register <paramref name="allocation"/> gives it, or else the image base plus its home, addressed through
-/// %rip. A narrow scalar in a register is written whole and read through its narrow part, so a read extends exactly
+/// is the register <paramref name="allocation"/> gives it, or else its home in the frame, addressed from %rsp, which
+/// the function's prologue set to the frame's base. A narrow scalar in a register is written whole and read through its narrow part, so a read extends exactly
 /// what a store to memory would have kept. A constant word is an immediate when it fits the 32 bits an instruction
 /// sign-extends, and otherwise goes through a register. A place with a scaled index is summed into %rdx, with %rcx for
 /// each product, so an operand may cost those two; its last index, when it lives in a register at a stride an address
@@ -19,12 +19,12 @@ public sealed class EmitTarget(AsmWriter writer, Allocation allocation)
 
     public AsmWriter Writer => writer;
 
-    public string Slot(IrSlot slot) => allocation.Register(slot) ?? Image(allocation.Home(slot));
+    public string Slot(IrSlot slot) => allocation.Register(slot) ?? Frame(allocation.Home(slot));
 
-    /// <summary>The register a slot lives in; null for a slot at its home in the image.</summary>
+    /// <summary>The register a slot lives in; null for a slot at its home in the frame.</summary>
     public string? Register(IrSlot slot) => allocation.Register(slot);
 
-    /// <summary>The register a word lives in; null for a word at its home in the image or a constant.</summary>
+    /// <summary>The register a word lives in; null for a word at its home in the frame or a constant.</summary>
     public string? Register(IrOperand word) => word is IrOperand.InSlot read ? Register(read.Slot) : null;
 
     /// <summary>The register a word lives in, or else <paramref name="scratch"/>, once the word is written into it.</summary>
@@ -107,33 +107,33 @@ public sealed class EmitTarget(AsmWriter writer, Allocation allocation)
             return Register(place.Slot) is { } register ? Registers.Named(register, bytes) : Slot(place.Slot);
         }
 
-        var image = Image(allocation.Home(place.Slot) + place.Offset);
+        var home = Frame(allocation.Home(place.Slot) + place.Offset);
         if (place.Scales.Count == 0)
         {
-            return image;
+            return home;
         }
 
         var last = place.Scales[^1];
         if (AddressScales.Contains(last.Stride) && allocation.Register(last.Index) is { } index)
         {
-            IntoRdx(image, place.Scales.SkipLast(1));
+            IntoRdx(home, place.Scales.SkipLast(1));
             return AsmWriter.Indexed(Rdx, index, last.Stride);
         }
 
-        IntoRdx(image, place.Scales);
+        IntoRdx(home, place.Scales);
         return AsmWriter.Memory(0, Rdx);
     }
 
     /// <summary>Writes the address of a place into %rdx.</summary>
-    public void IntoRdx(IrPlace place) => IntoRdx(Image(allocation.Home(place.Slot) + place.Offset), place.Scales);
+    public void IntoRdx(IrPlace place) => IntoRdx(Frame(allocation.Home(place.Slot) + place.Offset), place.Scales);
 
     /// <summary>
-    /// Writes <paramref name="image"/>'s address plus each scaled index into %rdx. An index of stride 1 adds itself, of
+    /// Writes <paramref name="home"/>'s address plus each scaled index into %rdx. An index of stride 1 adds itself, of
     /// stride 2, 4 or 8 scales in the address, and of any other stride is multiplied.
     /// </summary>
-    private void IntoRdx(string image, IEnumerable<IrScale> scales)
+    private void IntoRdx(string home, IEnumerable<IrScale> scales)
     {
-        writer.Op(Lea, image, Rdx);
+        writer.Op(Lea, home, Rdx);
         foreach (var scale in scales)
         {
             if (scale.Stride == 1)
@@ -154,5 +154,5 @@ public sealed class EmitTarget(AsmWriter writer, Allocation allocation)
         }
     }
 
-    private static string Image(int offset) => $"{ImageSymbol}+{AsmWriter.Number(offset)}({Rip})";
+    private static string Frame(int offset) => AsmWriter.Memory(offset, Rsp);
 }

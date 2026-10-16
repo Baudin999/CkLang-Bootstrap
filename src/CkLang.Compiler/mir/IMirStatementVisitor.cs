@@ -1,0 +1,9 @@
+namespace CkLang.Compiler.Mir;
+
+/// <summary>One method per statement, so a new statement is a compile error in every reader until it handles it.</summary>
+public interface IMirStatementVisitor<out T>
+{
+    T VisitAssign(MirAssign assign);
+
+    T VisitCheckFits(MirCheckFits check);
+}

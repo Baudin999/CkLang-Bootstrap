@@ -21,7 +21,7 @@
 #   type of its parent namespace, which C# resolves with no `using`.
 #   scripts/check-layers.sh enforces that direction instead, as a leg of
 #   scripts/test.sh: foundation, lexer, parser, hir, resolve, checker, layout,
-#   ir, emitters, driver, each naming only the layers before it.
+#   mir, tomir, ir, tolir, emitters, driver, each naming only the layers before it.
 
 [thresholds]
 # Wildcard match arm: the number of catch-all `_ =>` arms a single file may

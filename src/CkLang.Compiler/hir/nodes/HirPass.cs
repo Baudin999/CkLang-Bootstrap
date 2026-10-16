@@ -15,7 +15,7 @@ public sealed class HirPass
     /// <summary>The resolver, whose slots are sealed before the checker reads the HIR.</summary>
     public static HirPass Resolve { get; } = new("resolve");
 
-    /// <summary>The checker, whose slots are sealed before flow, layout and lowering read the HIR.</summary>
+    /// <summary>The checker, whose slots are sealed before layout and the MIR builder read the HIR.</summary>
     public static HirPass Check { get; } = new("check");
 
     public string Name { get; }

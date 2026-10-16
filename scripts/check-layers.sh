@@ -8,7 +8,10 @@
 # Dependencies point one way. A layer may name any layer before it, never one
 # after it:
 #
-#   foundation <- lexer <- parser <- hir <- resolve <- checker <- layout <- ir <- emitters <- driver
+#   foundation <- lexer <- parser <- hir <- resolve <- checker <- layout <- mir <- tomir <- ir <- tolir <- emitters <- driver
+#
+# The back end runs in that order: tomir builds the MIR from the HIR, tolir lowers the MIR to the LIR of ir/, and the
+# emitters write the LIR as assembly.
 #
 # Each folder is one layer and holds only its own namespace, so the compiler
 # root holds no code and no layer sees another through the parent namespace.
@@ -34,7 +37,10 @@ LAYERS=(
     resolve:Resolve
     checker:Checker
     layout:Layout
+    mir:Mir
+    tomir:ToMir
     ir:Ir
+    tolir:ToLir
     emitters:Emitters
     driver:Driver
 )

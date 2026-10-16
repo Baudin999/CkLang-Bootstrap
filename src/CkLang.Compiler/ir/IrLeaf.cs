@@ -9,7 +9,7 @@ namespace CkLang.Compiler.Ir;
 /// holds, two words for a leaf over two values, as `iadd` is, and one for a leaf over one, as `ineg` is. A comparison
 /// answers 1 or 0. The leaf's own raises are part of it: a zero divisor, a signed quotient past the word, and a shift
 /// amount outside the width; a sum, difference, product or negation past the word raises
-/// <see cref="IrRaiseKind.IntegerOverflow"/>. A leaf reads its words before it writes its target, so the target may be
+/// <see cref="RaiseKind.IntegerOverflow"/>. A leaf reads its words before it writes its target, so the target may be
 /// one of them, or the slot of the local its value goes to.
 /// </summary>
 public sealed record IrLeaf(FloorLeaf Leaf, IntegerType At, IrSlot Target, IReadOnlyList<IrOperand> Arguments) : IrInstruction

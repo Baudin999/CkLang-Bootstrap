@@ -42,12 +42,9 @@ public sealed class Layouts : ICkTypeVisitor<TypeLayout>
         return layouts;
     }
 
-    /// <summary>The region of one function, from the slots lowering made for it.</summary>
-    public RegionLayout Region(string function, IReadOnlyList<RegionSlot> slots) =>
-        LayoutRules.Region(function, [.. slots.Select(slot => (slot, Of(slot.Type)))]);
-
-    /// <summary>The image: every function's region, placed one after another.</summary>
-    public static ImageLayout Image(IReadOnlyList<RegionLayout> regions) => LayoutRules.Image(regions);
+    /// <summary>The frame of one function, its slots each a name, or null for a temporary, and the type it stores.</summary>
+    public FrameLayout Frame(IReadOnlyList<(string? Name, CkType Type)> slots) =>
+        LayoutRules.Frame([.. slots.Select(slot => (slot.Name, slot.Type, Of(slot.Type)))]);
 
     /// <summary>The layout of a type. A type met again while its own layout is being computed holds itself.</summary>
     public TypeLayout Of(CkType type)
