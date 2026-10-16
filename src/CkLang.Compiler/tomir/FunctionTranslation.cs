@@ -29,9 +29,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private readonly Dictionary<HirNode, MirLocal> _locals = new(ReferenceEqualityComparer.Instance);
     private readonly CheckedProgram _program;
     private readonly Layouts _layouts;
-    private readonly Func<HirFn, string> _callee;
+    private readonly Func<HirFn, MirFunctionId> _callee;
 
-    private FunctionTranslation(CheckedProgram program, Layouts layouts, Func<HirFn, string> callee)
+    private FunctionTranslation(CheckedProgram program, Layouts layouts, Func<HirFn, MirFunctionId> callee)
     {
         _program = program;
         _layouts = layouts;
@@ -39,10 +39,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     }
 
     /// <summary>
-    /// <paramref name="fn"/> as the MIR function <paramref name="symbol"/>, which returns its body's value. A call names
-    /// its callee by the symbol <paramref name="callee"/> answers for it.
+    /// <paramref name="fn"/> as the MIR function <paramref name="name"/>, which returns its body's value. A call names
+    /// its callee by the function <paramref name="callee"/> answers for it.
     /// </summary>
-    public static MirFunction Translate(string symbol, HirFn fn, CheckedProgram program, Layouts layouts, Func<HirFn, string> callee)
+    public static MirFunction Translate(MirFunctionName name, HirFn fn, CheckedProgram program, Layouts layouts, Func<HirFn, MirFunctionId> callee)
     {
         var translation = new FunctionTranslation(program, layouts, callee);
         var parameters = translation.Parameters(fn.Signature.Parameters.Parameters);
@@ -50,7 +50,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         translation.Statements(body.Statements);
         var result = translation.Converted(body.Tail!, program.Read(fn.Signature.Result));
         translation._builder.Seal(new MirReturn(result));
-        return translation._builder.Finish(symbol, parameters, layouts);
+        return translation._builder.Finish(name, parameters, layouts);
     }
 
     /// <summary>A local for each parameter, in order, which the call writes before the body runs.</summary>

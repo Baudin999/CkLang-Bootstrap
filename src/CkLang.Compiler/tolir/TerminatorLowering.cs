@@ -4,16 +4,13 @@ using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToLir;
 
-/// <summary>A terminator as its LIR terminator. Block i is the label `block{i}`, and a Bool condition is tested against 0.</summary>
-public sealed class TerminatorLowering : IMirTerminatorVisitor<IrTerminator>
+/// <summary>
+/// A terminator as its LIR terminator. Block i is the label `block{i}`, a Bool condition is tested against 0, and a call
+/// names its callee by the symbol of its function, function i taking <c>symbols[i]</c>.
+/// </summary>
+public sealed class TerminatorLowering(IReadOnlyList<string> symbols) : IMirTerminatorVisitor<IrTerminator>
 {
     private const string BlockStem = "block";
-
-    public static TerminatorLowering Instance { get; } = new();
-
-    private TerminatorLowering()
-    {
-    }
 
     public IrLabel Label(MirBlockId id) => new($"{BlockStem}{id.Index}");
 
@@ -27,7 +24,7 @@ public sealed class TerminatorLowering : IMirTerminatorVisitor<IrTerminator>
     public IrTerminator VisitRaise(MirRaise raise) => new IrRaise(raise.Kind);
 
     public IrTerminator VisitCall(MirCall call) =>
-        new IrCall(call.Callee, [.. call.Arguments.Select(Lower)], OperandLowering.Slot(call.Destination), Label(call.Return));
+        new IrCall(symbols[call.Callee.Index], [.. call.Arguments.Select(Lower)], OperandLowering.Slot(call.Destination), Label(call.Return));
 
     private IrOperand Lower(MirOperand operand) => operand.Accept(OperandLowering.Instance);
 }
