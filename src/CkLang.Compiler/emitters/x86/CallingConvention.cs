@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using static CkLang.Compiler.Emitters.X86.X86Names;
 
 namespace CkLang.Compiler.Emitters.X86;
@@ -10,14 +11,15 @@ namespace CkLang.Compiler.Emitters.X86;
 /// </summary>
 public static class CallingConvention
 {
-    private static readonly IReadOnlyList<string> Arguments = [Rdi, Rsi, Rdx, Rcx, R8, R9];
+    /// <summary>The argument registers in order, one for each of <see cref="CallingLimits.MostParameters"/>.</summary>
+    private static readonly IReadOnlyList<string> Arguments = new[] { Rdi, Rsi, Rdx, Rcx, R8, R9 }[..CallingLimits.MostParameters];
 
     /// <summary>The register the callee returns its word in.</summary>
     public const string Result = Rax;
 
     /// <summary>The register each of <paramref name="count"/> arguments arrives in, by its place among them.</summary>
     public static IReadOnlyList<string> Of(int count) =>
-        count <= Arguments.Count
+        count <= CallingLimits.MostParameters
             ? [.. Arguments.Take(count)]
-            : throw new InvalidOperationException($"compiler bug: a call of {count} arguments reached the emitter, which passes {Arguments.Count}");
+            : throw new InvalidOperationException($"compiler bug: a call of {count} arguments reached the emitter, which passes {CallingLimits.MostParameters}");
 }

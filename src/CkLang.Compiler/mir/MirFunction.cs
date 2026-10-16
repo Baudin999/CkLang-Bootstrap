@@ -6,8 +6,4 @@ namespace CkLang.Compiler.Mir;
 /// entry.
 /// </summary>
 public sealed record MirFunction(MirFunctionName Name, IReadOnlyList<MirLocalDeclaration> Locals, IReadOnlyList<MirLocal> Parameters, int FrameBytes,
-    IReadOnlyList<MirBlock> Blocks)
-{
-    /// <summary>The most parameters a function takes: the calling convention passes each in a register of its own.</summary>
-    public const int MostParameters = 6;
-}
+    IReadOnlyList<MirBlock> Blocks);

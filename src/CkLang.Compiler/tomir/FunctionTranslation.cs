@@ -19,12 +19,6 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private const string Rebuilt = "The back end is rebuilt as HIR to MIR to LIR, one slice at a time; tests/not-ported.txt lists what does not compile yet.";
     private const string LoweredLeaves = "This compiler lowers the integer leaves of Floor.ckh at Bool and at every integer type a word holds, which is every one but u64, so far.";
 
-    /// <summary>The leaves whose result may leave a narrower type than the word, so a check that it fits follows them.</summary>
-    private static readonly IReadOnlySet<FloorOperation> Bounded = new HashSet<FloorOperation>
-    {
-        FloorOperation.Add, FloorOperation.Subtract, FloorOperation.Multiply, FloorOperation.SignedDivide, FloorOperation.Negate,
-    };
-
     private readonly MirFunctionBuilder _builder = new();
     private readonly Dictionary<HirNode, MirLocal> _locals = new(ReferenceEqualityComparer.Instance);
     private readonly CheckedProgram _program;
@@ -56,10 +50,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>A local for each parameter, in order, which the call writes before the body runs.</summary>
     private IReadOnlyList<MirLocal> Parameters(IReadOnlyList<HirValueParameter> parameters)
     {
-        if (parameters.Count > MirFunction.MostParameters)
+        if (parameters.Count > CallingLimits.MostParameters)
         {
-            var past = parameters[MirFunction.MostParameters];
-            throw Refuse.At(past.Span, $"a function of more than {MirFunction.MostParameters} parameters does not lower to MIR yet", Rebuilt,
+            var past = parameters[CallingLimits.MostParameters];
+            throw Refuse.At(past.Span, $"a function of more than {CallingLimits.MostParameters} parameters does not lower to MIR yet", Rebuilt,
                 ErrorCodes.NotLowered);
         }
 
@@ -238,7 +232,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         var arguments = resolved.Arguments.Select(Translate).ToList();
         var result = NewLocal(apply.Span, null, _program.TypeOf(apply));
         _builder.Emit(new MirAssign(result, new MirLeaf(operation, at.Format, arguments)));
-        if (Bounded.Contains(operation) && !at.HoldsAll(IntegerType.LoweringWord))
+        if (FloorOperations.Overflows(operation) && !at.HoldsAll(IntegerType.LoweringWord))
         {
             CheckFits(new MirRead(result), at);
         }
