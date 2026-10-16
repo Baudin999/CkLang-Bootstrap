@@ -59,7 +59,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         if (parameters.Count > MirFunction.MostParameters)
         {
             var past = parameters[MirFunction.MostParameters];
-            throw Refuse.At(past.Span, $"a function of more than {MirFunction.MostParameters} parameters does not lower to MIR yet", Rebuilt);
+            throw Refuse.At(past.Span, $"a function of more than {MirFunction.MostParameters} parameters does not lower to MIR yet", Rebuilt,
+                ErrorCodes.NotLowered);
         }
 
         return [.. parameters.Select(parameter =>
@@ -233,7 +234,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
                 ? (lowered, integer)
                 : throw Refuse.At(apply.Span, apply.Operator,
                     $"`{apply.Operator.Text}` reaches `Floor::{resolved.Leaf}` at {resolved.At}, which does not lower to native code yet",
-                    LoweredLeaves);
+                    LoweredLeaves, ErrorCodes.NotLowered);
         var arguments = resolved.Arguments.Select(Translate).ToList();
         var result = NewLocal(apply.Span, null, _program.TypeOf(apply));
         _builder.Emit(new MirAssign(result, new MirLeaf(operation, at.Format, arguments)));
@@ -403,10 +404,11 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private MirLocal NewLocal(HirSpan at, string? name, CkType type) =>
         _layouts.IsScalar(type)
             ? _builder.NewLocal(name)
-            : throw Refuse.At(at, $"a value of type `{type}` does not lower to MIR yet", Rebuilt);
+            : throw Refuse.At(at, $"a value of type `{type}` does not lower to MIR yet", Rebuilt, ErrorCodes.NotLowered);
 
     private static DiagnosticException NotYet(HirExpression expression) =>
-        Refuse.At(expression, $"`{Refuse.Text(expression)}` does not lower to MIR yet", Rebuilt);
+        Refuse.At(expression, $"`{Refuse.Text(expression)}` does not lower to MIR yet", Rebuilt, ErrorCodes.NotLowered);
 
-    private static DiagnosticException NotYet(HirSpan at) => Refuse.At(at, $"`{Refuse.Text(at)}` does not lower to MIR yet", Rebuilt);
+    private static DiagnosticException NotYet(HirSpan at) =>
+        Refuse.At(at, $"`{Refuse.Text(at)}` does not lower to MIR yet", Rebuilt, ErrorCodes.NotLowered);
 }
