@@ -8,6 +8,8 @@ public static class X86Names
     public const string Rcx = "%rcx";
     public const string Cl = "%cl";
     public const string Rdx = "%rdx";
+    public const string Rsi = "%rsi";
+    public const string Rdi = "%rdi";
     public const string Rbx = "%rbx";
     public const string Bl = "%bl";
     public const string Rbp = "%rbp";
@@ -24,7 +26,7 @@ public static class X86Names
     public const string Edi = "%edi";
     public const string Esi = "%esi";
 
-    /// <summary>The suffix that names the low 8 bits of %r8 to %r15.</summary>
+    /// <summary>The suffix that names the low 8 bits of %r10 to %r15.</summary>
     public const string ByteSuffix = "b";
 
     public const string Mov = "mov";
@@ -58,6 +60,8 @@ public static class X86Names
     public const string Jae = "jae";
     public const string Sub = "sub";
     public const string Call = "call";
+    public const string Push = "push";
+    public const string Pop = "pop";
     public const string Ret = "ret";
     public const string Hlt = "hlt";
 

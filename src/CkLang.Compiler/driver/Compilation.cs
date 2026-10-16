@@ -8,7 +8,7 @@ namespace CkLang.Compiler.Driver;
 public static class Compilation
 {
     public static string EmitAssembly(CheckedProject project) =>
-        X86Emitter.Emit(LirBuilder.Lower(MirBuilder.Build(project.Program, project.Layouts, project.Entry, Project.EntryModule)));
+        X86Emitter.Emit(LirBuilder.Lower(MirBuilder.Build(project.Program, project.Layouts, project.Entry)));
 
     public static void Build(CheckedProject project, Toolchain toolchain, string output) =>
         toolchain.Link(EmitAssembly(project), output);

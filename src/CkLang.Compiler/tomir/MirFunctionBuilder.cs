@@ -41,13 +41,12 @@ public sealed class MirFunctionBuilder
     /// <summary>Opens <paramref name="block"/>, a block made and not yet built.</summary>
     public void Start(MirBlockId block) => _current = block;
 
-    /// <summary>The function, its locals placed in the frame <paramref name="layouts"/> lays out.</summary>
-    public MirFunction Finish(string symbol, Layouts layouts)
+    /// <summary>The function, its parameters arriving in <paramref name="parameters"/>, its locals placed in the frame <paramref name="layouts"/> lays out.</summary>
+    public MirFunction Finish(string symbol, IReadOnlyList<MirLocal> parameters, Layouts layouts)
     {
         CkType word = IntegerType.LoweringWord;
         var frame = layouts.Frame([.. _locals.Select(name => (name, word))]);
-        return new(symbol, [.. frame.Slots.Select(slot => new MirLocalDeclaration(slot.Name, new MirSlot(slot.Offset, layouts.Of(slot.Type).Size)))],
-            frame.Size,
+        return new(symbol, [.. frame.Slots.Select(slot => new MirLocalDeclaration(slot.Name, slot.Offset))], parameters, frame.Size,
             [.. _blocks.Select((block, index) => block ?? throw new InvalidOperationException($"block {index} of {symbol} was never sealed"))]);
     }
 }

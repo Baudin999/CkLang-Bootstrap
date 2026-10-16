@@ -6,17 +6,30 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.ToMir;
 
 /// <summary>
-/// Builds the MIR of a checked program from its HIR alone: the entry function. No call lowers to MIR yet, so the entry
-/// is the whole program.
+/// Builds the MIR of a checked program from its HIR alone: the entry function, and every function a call in a function
+/// it builds reaches, each once.
 /// </summary>
 public static class MirBuilder
 {
-    /// <summary>Separates a symbol's parts. No identifier holds a `.`.</summary>
-    private const string Part = ".";
-
-    public static MirProgram Build(CheckedProgram program, Layouts layouts, HirFn entry, string entryModule)
+    public static MirProgram Build(CheckedProgram program, Layouts layouts, HirFn entry)
     {
-        var symbol = $"ck_{entryModule}{Part}{entry.Name.Text}";
-        return new MirProgram([FunctionTranslation.Translate(symbol, entry, program, layouts)], symbol);
+        var symbols = new FunctionSymbols(program.Hir);
+        var built = new HashSet<HirFn>(ReferenceEqualityComparer.Instance) { entry };
+        var pending = new Queue<HirFn>([entry]);
+        var functions = new List<MirFunction>();
+        while (pending.TryDequeue(out var function))
+        {
+            functions.Add(FunctionTranslation.Translate(symbols.Of(function), function, program, layouts, callee =>
+            {
+                if (built.Add(callee))
+                {
+                    pending.Enqueue(callee);
+                }
+
+                return symbols.Of(callee);
+            }));
+        }
+
+        return new MirProgram(functions, symbols.Of(entry));
     }
 }

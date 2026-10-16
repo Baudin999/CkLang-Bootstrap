@@ -2,7 +2,7 @@ using CkLang.Compiler.Ir;
 
 namespace CkLang.Compiler.Emitters.X86;
 
-/// <summary>How often one function's IR names each of its slots, every one a word.</summary>
+/// <summary>How often one function's IR names each of its slots, every one a word, a parameter's once more for its arrival.</summary>
 public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
 {
     private readonly Dictionary<IrSlot, int> _counts = [];
@@ -10,6 +10,11 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
     public static SlotUses Of(IrFunction function)
     {
         var uses = new SlotUses();
+        foreach (var parameter in function.Parameters)
+        {
+            uses.Word(parameter);
+        }
+
         foreach (var block in function.Blocks)
         {
             foreach (var instruction in block.Instructions)
@@ -42,6 +47,15 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
     }
 
     public void VisitNarrow(IrNarrow narrow) => Operand(narrow.Value);
+
+    public void VisitCall(IrCall call)
+    {
+        Word(call.Target);
+        foreach (var argument in call.Arguments)
+        {
+            Operand(argument);
+        }
+    }
 
     public void VisitJump(IrJump jump)
     {

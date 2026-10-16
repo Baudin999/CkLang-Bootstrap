@@ -4,12 +4,12 @@ using static CkLang.Compiler.Emitters.X86.X86Names;
 namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
-/// Emits how each block ends. A return is its value in %rax, the <paramref name="reserved"/> bytes of the frame given
-/// back, and `ret`. A block that goes on to the block written after
+/// Emits how each block ends. A return leaves the function as its <paramref name="frame"/> says, and a call passes its
+/// arguments as the <see cref="CallingConvention"/> says. A block that goes on to the block written after
 /// it falls through to it with no jump, and a jump goes where <paramref name="threads"/> says it lands. One emitter ends
 /// one block, the block written before <paramref name="next"/>.
 /// </summary>
-public sealed class TerminatorEmitter(EmitTarget target, Threads threads, Func<IrLabel, string> label, IrLabel? next, int reserved)
+public sealed class TerminatorEmitter(EmitTarget target, Threads threads, Func<IrLabel, string> label, IrLabel? next, FunctionFrame frame)
     : IIrTerminatorVisitor
 {
     public void VisitJump(IrJump jump) => GoTo(jump.Target);
@@ -32,14 +32,22 @@ public sealed class TerminatorEmitter(EmitTarget target, Threads threads, Func<I
         GoTo(branch.WhenFalse);
     }
 
-    public void VisitReturn(IrReturn ret)
-    {
-        target.Load(ret.Value, Rax);
-        target.Writer.Op(X86Names.Add, AsmWriter.Immediate(reserved), Rsp);
-        target.Writer.Op(Ret);
-    }
+    public void VisitReturn(IrReturn ret) => frame.Return(ret.Value);
 
     public void VisitRaise(IrRaise raise) => target.Writer.Op(Jmp, X86Emitter.RaiseSymbol(raise.Kind));
+
+    /// <summary>Each argument into its register, the call, the word it returns into the target, and on to the return block.</summary>
+    public void VisitCall(IrCall call)
+    {
+        foreach (var (argument, register) in call.Arguments.Zip(CallingConvention.Of(call.Arguments.Count)))
+        {
+            target.Load(argument, register);
+        }
+
+        target.Writer.Op(Call, call.Symbol);
+        target.Settle(CallingConvention.Result, call.Target);
+        GoTo(call.Return);
+    }
 
     /// <summary>A jump to <paramref name="block"/>, unless it lands on the block written next.</summary>
     private void GoTo(IrLabel block)

@@ -87,14 +87,14 @@ public static class LayoutRules
     /// Places a function's slots in its frame, one after another in the order given, each at its own alignment. The
     /// frame's alignment is its most-aligned slot's, and its size is rounded up to it.
     /// </summary>
-    public static FrameLayout Frame(IReadOnlyList<(string? Name, CkType Type, TypeLayout Layout)> slots)
+    public static FrameLayout Frame(IReadOnlyList<(string? Name, TypeLayout Layout)> slots)
     {
         var end = 0;
         var alignment = NarrowestWidth;
         var placed = new List<PlacedSlot>();
-        foreach (var (name, type, layout) in slots)
+        foreach (var (name, layout) in slots)
         {
-            placed.Add(new PlacedSlot(name, type, Place(ref end, layout)));
+            placed.Add(new PlacedSlot(name, Place(ref end, layout)));
             alignment = Math.Max(alignment, layout.Alignment);
         }
 

@@ -6,13 +6,13 @@ namespace CkLang.Compiler.Emitters.X86;
 /// <summary>
 /// The register law of one function: which slot lives in a register, the one answer <see cref="EmitTarget.Slot"/>
 /// reads. The slots <see cref="SlotUses"/> finds named most take the registers first, and the rest live at their home
-/// in the frame, which stays reserved for every slot as its spill home. %rax, %rcx,
-/// %rdx, %rsi and %rdi are the emitter's scratch, so the registers are the other ten. No function calls another yet,
-/// so no register is kept for a callee and none is saved for a caller.
+/// in the frame, which stays reserved for every slot as its spill home. %rax and the argument registers of the
+/// <see cref="CallingConvention"/> are the emitter's scratch, so the registers are the other eight. The function saves
+/// each register it gives a slot, <see cref="Saved"/>, for its caller.
 /// </summary>
 public sealed class Allocation
 {
-    private static readonly IReadOnlyList<string> Free = [Rbx, Rbp, R8, R9, R10, R11, R12, R13, R14, R15];
+    private static readonly IReadOnlyList<string> Free = [Rbx, Rbp, R10, R11, R12, R13, R14, R15];
 
     private readonly IrFunction _function;
     private readonly Dictionary<IrSlot, string> _registers = [];
@@ -32,6 +32,9 @@ public sealed class Allocation
 
         return allocation;
     }
+
+    /// <summary>Each register a slot lives in, which the function saves on entry and restores before it returns.</summary>
+    public IReadOnlyList<string> Saved => [.. Free.Where(_registers.ContainsValue)];
 
     /// <summary>The register <paramref name="slot"/> lives in, or null when it lives at its home in the frame.</summary>
     public string? Register(IrSlot slot) => _registers.GetValueOrDefault(slot);

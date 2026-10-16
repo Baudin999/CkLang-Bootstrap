@@ -54,4 +54,8 @@ public sealed class Threads : IIrTerminatorVisitor
     public void VisitReturn(IrReturn ret)
     {
     }
+
+    public void VisitCall(IrCall call)
+    {
+    }
 }

@@ -11,8 +11,8 @@ namespace CkLang.Compiler.ToMir;
 /// <summary>
 /// Translates one checked function from its HIR to MIR in one pass over its statements and expressions. Every `let`
 /// takes a local of its own type, and every value an expression computes a temporary of the expression's type. A
-/// condition the checker knows takes its branch here, and the other branch translates to nothing. Anything this slice
-/// does not translate yet is refused at the node.
+/// condition the checker knows takes its branch here, and the other branch translates to nothing. Each parameter
+/// arrives in a local of its own. Anything this slice does not translate yet is refused at the node.
 /// </summary>
 public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpressionVisitor<MirOperand>
 {
@@ -29,27 +29,45 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private readonly Dictionary<HirNode, MirLocal> _locals = new(ReferenceEqualityComparer.Instance);
     private readonly CheckedProgram _program;
     private readonly Layouts _layouts;
+    private readonly Func<HirFn, string> _callee;
 
-    private FunctionTranslation(CheckedProgram program, Layouts layouts)
+    private FunctionTranslation(CheckedProgram program, Layouts layouts, Func<HirFn, string> callee)
     {
         _program = program;
         _layouts = layouts;
+        _callee = callee;
     }
 
-    /// <summary><paramref name="fn"/> as the MIR function <paramref name="symbol"/>, which returns its body's value.</summary>
-    public static MirFunction Translate(string symbol, HirFn fn, CheckedProgram program, Layouts layouts)
+    /// <summary>
+    /// <paramref name="fn"/> as the MIR function <paramref name="symbol"/>, which returns its body's value. A call names
+    /// its callee by the symbol <paramref name="callee"/> answers for it.
+    /// </summary>
+    public static MirFunction Translate(string symbol, HirFn fn, CheckedProgram program, Layouts layouts, Func<HirFn, string> callee)
     {
-        var translation = new FunctionTranslation(program, layouts);
-        if (fn.Signature.Parameters.Parameters is [var first, ..])
-        {
-            throw Refuse.At(first.Span, $"the parameter `{first.Name.Text}` does not lower to MIR yet", Rebuilt);
-        }
-
+        var translation = new FunctionTranslation(program, layouts, callee);
+        var parameters = translation.Parameters(fn.Signature.Parameters.Parameters);
         var body = fn.Body!;
         translation.Statements(body.Statements);
         var result = translation.Converted(body.Tail!, program.Read(fn.Signature.Result));
         translation._builder.Seal(new MirReturn(result));
-        return translation._builder.Finish(symbol, layouts);
+        return translation._builder.Finish(symbol, parameters, layouts);
+    }
+
+    /// <summary>A local for each parameter, in order, which the call writes before the body runs.</summary>
+    private IReadOnlyList<MirLocal> Parameters(IReadOnlyList<HirValueParameter> parameters)
+    {
+        if (parameters.Count > MirFunction.MostParameters)
+        {
+            var past = parameters[MirFunction.MostParameters];
+            throw Refuse.At(past.Span, $"a function of more than {MirFunction.MostParameters} parameters does not lower to MIR yet", Rebuilt);
+        }
+
+        return [.. parameters.Select(parameter =>
+        {
+            var local = NewLocal(parameter.Span, parameter.Name.Text, _program.StoredOf(parameter));
+            _locals[parameter] = local;
+            return local;
+        })];
     }
 
     public bool VisitLet(HirLet let)
@@ -257,7 +275,28 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public MirOperand VisitPath(HirPath path) => throw NotYet(path);
 
-    public MirOperand VisitCall(HirCall call) => throw NotYet(call);
+    /// <summary>
+    /// A call the checker read to a function that takes no type parameters: each argument converted to its parameter's
+    /// type, in the callee's order, and the result into a temporary of the call's type, after which the block the call
+    /// returns to goes on. A call through a parameter of type `Fn`, or one that builds, reads a length or defers, does
+    /// not lower yet.
+    /// </summary>
+    public MirOperand VisitCall(HirCall call)
+    {
+        if (_program.Read(call.Site) is not { Applied: null, Types: [], Callee: { Body: not null } callee } site
+            || _program.Read(callee.Generics) is not [])
+        {
+            throw NotYet(call);
+        }
+
+        var parameters = callee.Signature.Parameters.Parameters;
+        var arguments = site.Arguments.Select((argument, index) => Converted(argument, _program.StoredOf(parameters[index]))).ToList();
+        var result = NewLocal(call.Span, null, _program.TypeOf(call));
+        var returned = _builder.NewBlock();
+        _builder.Seal(new MirCall(_callee(callee), arguments, result, returned));
+        _builder.Start(returned);
+        return new MirRead(result);
+    }
 
     public MirOperand VisitField(HirField field) => throw NotYet(field);
 

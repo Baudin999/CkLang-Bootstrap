@@ -26,5 +26,8 @@ public sealed class TerminatorLowering : IMirTerminatorVisitor<IrTerminator>
 
     public IrTerminator VisitRaise(MirRaise raise) => new IrRaise(raise.Kind);
 
+    public IrTerminator VisitCall(MirCall call) =>
+        new IrCall(call.Callee, [.. call.Arguments.Select(Lower)], OperandLowering.Slot(call.Destination), Label(call.Return));
+
     private IrOperand Lower(MirOperand operand) => operand.Accept(OperandLowering.Instance);
 }
