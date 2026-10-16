@@ -31,6 +31,14 @@
 #   Driver.Project                           through the shared parent
 # `global using` is refused outright: one line in any layer would hand every
 # file a later layer.
+# A file with no namespace is refused too: its types would lie in the global
+# namespace, which every layer sees without naming it.
+#
+# A layer can still use a type of a layer it does not name through a member of
+# a type it may name, as tomir reads the Lexer's Token through
+# HirApply.Operator. That reach is closed transitively, not by this script: mir
+# and ir name only foundation, so no MIR or LIR node holds a type of an earlier
+# stage, and a stage that reads only its input meets no such member.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -114,10 +122,12 @@ for i in "${!LAYERS[@]}"; do
     fi
     while IFS= read -r file; do
         rel="${file#"$compiler"/}"
+        namespaces="$(grep -oE '^[[:space:]]*namespace[[:space:]]+[A-Za-z0-9_.]+' "$file" | awk '{print $2}' || true)"
+        [[ -n "$namespaces" ]] || fail "$rel declares no namespace, so its types lie in the global namespace every layer sees"
         while IFS= read -r ns; do
-            [[ "$ns" == "CkLang.Compiler.$own" || "$ns" == "CkLang.Compiler.$own."* ]] ||
+            [[ -z "$ns" || "$ns" == "CkLang.Compiler.$own" || "$ns" == "CkLang.Compiler.$own."* ]] ||
                 fail "$rel declares namespace $ns, outside its layer CkLang.Compiler.$own"
-        done < <(grep -oE '^[[:space:]]*namespace[[:space:]]+[A-Za-z0-9_.]+' "$file" | awk '{print $2}')
+        done <<<"$namespaces"
         for later in "${LAYERS[@]:$((i + 1))}"; do
             name="${later#*:}"
             while IFS= read -r hit; do
