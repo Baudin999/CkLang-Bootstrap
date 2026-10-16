@@ -1,20 +1,14 @@
 using CkLang.Compiler.Checker;
-using CkLang.Compiler.Flow;
 using CkLang.Compiler.Foundation;
-using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
-using CkLang.Compiler.Ir;
 using CkLang.Compiler.Layout;
-using CkLang.Compiler.Lowering;
 
 namespace CkLang.Compiler.Driver;
 
 /// <summary>
-/// A project that type-checked over its HIR, with what the checker settled, how each call lowers, and the layout of
-/// every type it stores.
+/// A project that type-checked over its HIR, with what the checker settled and the layout of every type it stores.
 /// </summary>
-public sealed record CheckedProject(Project Project, CheckedProgram Program, IReadOnlyDictionary<CallSite, CallDecision> Flow,
-    Layouts Layouts, HirFn Entry)
+public sealed record CheckedProject(Project Project, CheckedProgram Program, Layouts Layouts, HirFn Entry)
 {
     /// <summary>
     /// Type-checks and lays out a project parsed against <paramref name="stdlib"/>. Every refusal the resolver and the
@@ -52,7 +46,7 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
         Refuse(hir, [.. project.Refusals.Where(resolved => !refusals.Any(checkedOne => Same(checkedOne, resolved))), .. refusals]);
         var entry = hir.Files.Where(file => file.Module.Name.Text == Project.EntryModule).SelectMany(file => file.Items).OfType<HirFn>()
             .First(fn => fn.Name.Text == Project.EntryFunction);
-        return new CheckedProject(project, program!, CallFlow.Plan(program!), Layouts.Of(program!), entry);
+        return new CheckedProject(project, program!, Layouts.Of(program!), entry);
     }
 
     /// <summary>
@@ -84,32 +78,9 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, IRe
         }
     }
 
-    private readonly Lazy<Specializations> _lowered = new(() => ProgramLowering.Specialize(Project.Hir.Files, Entry, Program, Flow, Layouts));
-
     /// <summary>
-    /// The entry lowered, and every specialization the wrapped calls it reaches enter, once per load and only when a
-    /// verb past `check` first asks. A lowering refusal is kept, so every later verb sees the same one.
+    /// The layout lines `ckc memory` prints: every record, data type and local, or the record, data type or local named
+    /// <paramref name="subject"/>.
     /// </summary>
-    public Specializations Lowered => _lowered.Value;
-
-    /// <summary>The program as IR, its functions' regions placed in the image.</summary>
-    public IrProgram Lower() => ProgramLowering.Lower(Lowered, Project.EntryModule, Project.EntryFunction);
-
-    /// <summary>
-    /// The layout lines `ckc memory` prints: every record, local, function region and the image, or the record, local
-    /// or function named <paramref name="subject"/>.
-    /// </summary>
-    public IReadOnlyList<string> Memory(string? subject) => [.. new LayoutReport(Layouts).Lines(Program, Lower().Image, subject)];
-
-    /// <summary>
-    /// The lines `ckc flow` prints: one per call site, how it lowers and why. Flow decides that a call wraps; a wrapped
-    /// call names the specializations lowering made it enter, which only exist once its binding's places do. After the
-    /// calls, one line per arm's `where` per specialisation says whether its test holds there. It lowers even a
-    /// program without a call, so `flow` refuses what lowering refuses.
-    /// </summary>
-    public IReadOnlyList<string> Calls()
-    {
-        var lowered = Lowered;
-        return [.. Program.Calls.Sites.Select(site => Flow[site].Line(lowered.Entered(site))), .. TestFlow.Lines(Program)];
-    }
+    public IReadOnlyList<string> Memory(string? subject) => [.. new LayoutReport(Layouts).Lines(Program, subject)];
 }

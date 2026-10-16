@@ -16,12 +16,12 @@
 #   CkLang.CLI sees CkLang.Compiler and nothing else; the compiler sees nothing.
 # - Per namespace: only `module-cycle`, and only over `using` directives. It
 #   has no rule for the DIRECTION between namespaces of one project, so
-#   "lexer sees nothing, parser sees lexer, lowering sees ir" is not enforced.
+#   "lexer sees nothing, parser sees lexer, emitters see ir" is not enforced.
 #   It also cannot see a fully qualified name or a child namespace reaching a
 #   type of its parent namespace, which C# resolves with no `using`.
 #   scripts/check-layers.sh enforces that direction instead, as a leg of
-#   scripts/test.sh: foundation, lexer, parser, hir, resolve, checker, flow,
-#   layout, ir, lowering, emitters, driver, each naming only the layers before it.
+#   scripts/test.sh: foundation, lexer, parser, hir, resolve, checker, layout,
+#   ir, emitters, driver, each naming only the layers before it.
 
 [thresholds]
 # Wildcard match arm: the number of catch-all `_ =>` arms a single file may

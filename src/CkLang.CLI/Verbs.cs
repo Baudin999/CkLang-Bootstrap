@@ -20,7 +20,6 @@ public static class Verbs
     public const string RunVerb = "run";
     public const string RoundTripVerb = "roundtrip";
     public const string MemoryVerb = "memory";
-    public const string FlowVerb = "flow";
     public const string HirVerb = "hir";
     public const string TestVerb = "test";
     public const string InvariantsVerb = "invariants";
@@ -38,7 +37,6 @@ public static class Verbs
             [RunVerb] = Run,
             [MemoryVerb] = options => Failures.Guard(options,
                 () => Memory(Disk(options.Paths[0], options.Stdlib), options.Paths.Skip(1).ToList(), Console.Out)),
-            [FlowVerb] = options => Failures.Guard(options, () => Flow(Disk(options.Paths[0], options.Stdlib), Console.Out)),
             [HirVerb] = options => Failures.Guard(options, () =>
             {
                 Func<Project> load = () => Project.Load(options.Paths[0], Stdlib.Load(options.Stdlib));
@@ -84,17 +82,6 @@ public static class Verbs
             {
                 output.WriteLine(line);
             }
-        }
-
-        return 0;
-    }
-
-    /// <summary>Prints how every call lowers, substituted, inlined or wrapped, and why, one line per call site.</summary>
-    public static int Flow(Func<CheckedProject> load, TextWriter output)
-    {
-        foreach (var line in load().Calls())
-        {
-            output.WriteLine(line);
         }
 
         return 0;

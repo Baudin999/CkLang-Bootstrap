@@ -91,8 +91,8 @@ own '\bnew\s+FloorLeaf\b|\bFloorLeaf\??\s+\w+\s*(\([^)]*\))?\s*(=|=>)\s*new\s*\(
 
 # A list's length place, width and capacity were built separately by every
 # reader and writer of a length.
-own '\b(LengthOffset|LengthWidth)\b' 'layout/ lowering/ListLength.cs' \
-    "a list's live length, which lowering takes from ListLength alone"
+own '\b(LengthOffset|LengthWidth)\b' 'layout/' \
+    "a list's live length, which the layout layer alone places"
 
 # A `let`'s type was once kept beside it in two records and found again by a
 # linear scan for the node. What a pass settles for a node lies in a slot of the
@@ -113,10 +113,6 @@ own '\bnew\s+FnSignature\b' 'parser/DeclarationParser.cs' \
     "reading a function's header, which DeclarationParser.ParseFn does for every function"
 own '\bnew\s+\w+Expression\s*\(|\b\w+Expression\??\s+\w+\s*\([^)]*\)\s*=>\s*new\s*\(' 'parser/ExpressionParser.cs' \
     "building an expression node, which ExpressionParser alone does"
-
-# Whether a call inlines or wraps is decided once, over the whole call graph, with its reason. Lowering
-# follows the decision and never makes its own.
-own '\bnew\s+CallDecision\b' 'flow/' "deciding how a call lowers, inline or wrap, which flow/ alone does"
 
 # `a::b` was once one node that the checker split into a path or a coercion by
 # name resolution, and a second reader of `::` sat in TypeParser. The lexer

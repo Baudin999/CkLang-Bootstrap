@@ -15,10 +15,8 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
           ckc test <dir|file>...   hold every compiler test given, or under each directory, to its
                                    expectations in one process; one line per test, then a summary.
                                    Exits 1 when any test fails
-          ckc memory <dir> [name]  the layout of every record, local, function region and the image,
-                                   or of the records, locals and functions named
-          ckc flow <dir>           how every call lowers, substituted, inlined or wrapped, and why,
-                                   one line per call site
+          ckc memory <dir> [name]  the layout of every record, data type and local,
+                                   or of the records, data types and locals named
           ckc hir <dir>            the HIR of a project, the one small language the checker reads,
                                    one line per module header and per item
           ckc roundtrip <file>...  parse each file and check the tree prints back to its exact bytes

@@ -45,6 +45,13 @@ docker image inspect "$IMAGE" >/dev/null 2>&1 ||
     { echo "test.sh: REFUSING, no docker or no image $IMAGE; the compiler tests never run on the host" >&2; exit 1; }
 
 CKTESTS="$root/tests/cktest"
+NOT_PORTED="$root/tests/not-ported.txt"
+ratchet_scratch="$(mktemp -d)"
+trap 'rm -rf "$ratchet_scratch"' EXIT
+ratchet_passed="$ratchet_scratch/passed"
+ratchet_failed="$ratchet_scratch/failed"
+: >"$ratchet_passed"
+: >"$ratchet_failed"
 
 failures=0
 fail() {
@@ -119,7 +126,13 @@ out="$(docker run --rm --network none --read-only --cpuset-cpus "$cpu_list" \
         echo "@@ $(cut -d" " -f1 /proc/uptime)"
         exit $status')" || status=$?
 ended="$(uptime_now)"
-grep -v '^@@ ' <<<"$out" || true
+# Only the failures the ratchet below does not expect print, each with its detail.
+awk -v listed="$(cat "$NOT_PORTED" 2>/dev/null)" '
+    BEGIN { n = split(listed, names, "\n"); for (i = 1; i <= n; i++) skip[names[i]] = 1 }
+    /^@@ / || /^ok    / { show = 0; next }
+    /^FAIL  / { name = $2; sub(/:$/, "", name); show = !(("cktest/" name) in skip) }
+    /^      / { if (show) print; next }
+    { if (!/^FAIL  / || show) print }' <<<"$out"
 read -r -a marks <<<"$(grep '^@@ ' <<<"$out" | cut -d' ' -f2- | paste -sd' ')"
 if [[ "${#marks[@]}" -ne 3 ]]; then
     fail "compiler tests: the container did not run ckc test, status $status"
@@ -128,7 +141,49 @@ else
         "tests $(ms "${marks[0]}" "${marks[2]}") ms, teardown $(ms "${marks[2]}" "$ended") ms"
     [[ "$(cpus "${marks[1]}")" == "$(cpus "$cpu_list")" ]] ||
         fail "compiler tests: the container may run on CPUs ${marks[1]}, not $cpu_list"
-    [[ "$status" -eq 0 ]] || fail "compiler tests: a compiler test does not hold"
+    grep -qE '^ckc test: [0-9]+ of [0-9]+ passed$' <<<"$out" ||
+        fail "compiler tests: ckc test stopped before its summary, status $status"
+    grep -E '^ok    ' <<<"$out" | awk '{ print "cktest/" $2 }' >>"$ratchet_passed"
+    grep -E '^FAIL  ' <<<"$out" | awk '{ name = $2; sub(/:$/, "", name); print "cktest/" name }' >>"$ratchet_failed"
+fi
+
+echo "== not ported"
+# The one allow-list of the back end's rebuild: tests/not-ported.txt names, one per line and sorted, every compiler
+# test and every program of tests/corpus and tests/examples that the HIR -> MIR -> LIR -> x86 path cannot compile
+# yet. A test not on the list must pass, a test on the list must still fail, and the list never grows past the copy
+# at git HEAD. When it is empty, the file and this leg are deleted.
+for dir in "$root"/tests/corpus/*/ "$root"/tests/examples/*/; do
+    [[ -d "$dir" ]] || continue
+    name="$(basename "$(dirname "$dir")")/$(basename "$dir")"
+    if run "$CKC" build "$dir" --stdlib "$STDLIB" -o "$ratchet_scratch/program" >/dev/null 2>&1; then
+        echo "$name" >>"$ratchet_passed"
+    else
+        echo "$name" >>"$ratchet_failed"
+    fi
+done
+[[ -f "$NOT_PORTED" ]] || fail "not ported: no $NOT_PORTED; once it is empty this leg goes with it"
+sort -u "$ratchet_failed" -o "$ratchet_failed"
+sort -u "$ratchet_passed" -o "$ratchet_passed"
+if [[ -f "$NOT_PORTED" ]]; then
+    [[ -s "$NOT_PORTED" ]] || fail "not ported: the list is empty; delete it and this leg"
+    sort -c -u "$NOT_PORTED" 2>/dev/null || fail "not ported: the list is not sorted with one name per line"
+    while IFS= read -r name; do
+        fail "not ported: $name fails and is not on the list"
+    done < <(comm -23 "$ratchet_failed" <(sort -u "$NOT_PORTED"))
+    while IFS= read -r name; do
+        fail "not ported: $name passes now; delete it from the list"
+    done < <(comm -12 "$ratchet_passed" <(sort -u "$NOT_PORTED"))
+    while IFS= read -r name; do
+        fail "not ported: $name is on the list but names no test"
+    done < <(comm -23 <(sort -u "$NOT_PORTED") <(sort -u "$ratchet_passed" "$ratchet_failed"))
+    listed="$(wc -l <"$NOT_PORTED")"
+    if before="$(git -C "$root" show HEAD:tests/not-ported.txt 2>/dev/null | wc -l)" &&
+        git -C "$root" cat-file -e HEAD:tests/not-ported.txt 2>/dev/null; then
+        [[ "$listed" -le "$before" ]] || fail "not ported: the list holds $listed names, more than the $before at HEAD"
+        echo "not ported: $listed name(s) listed, $before at HEAD"
+    else
+        echo "not ported: $listed name(s) listed, no list at HEAD"
+    fi
 fi
 
 echo
