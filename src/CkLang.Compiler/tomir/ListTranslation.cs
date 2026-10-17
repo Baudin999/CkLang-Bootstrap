@@ -33,13 +33,16 @@ public sealed class ListTranslation(IStoredTranslation stored)
         }
     }
 
-    /// <summary>`xs[i]`: the scalar element at i, once i is checked to lie below the live length, into a temporary.</summary>
-    public MirOperand Read(HirIndex index)
+    /// <summary>`xs[i]`: the scalar element at i, into a temporary.</summary>
+    public MirOperand Read(HirIndex index) => stored.Load(index.Span, State.Program.TypeOf(index), Place(index));
+
+    /// <summary>Where the element `xs[i]` names lies, once i is checked to lie below the live length.</summary>
+    public MirLocation Place(HirIndex index)
     {
         var list = List(index.Target);
         var at = State.Body.Translate(index.Index);
         State.Builder.Emit(new MirCheckRead(at, Length(list)));
-        return stored.Load(index.Span, list.Type.Element, Element(list, at));
+        return Element(list, at);
     }
 
     /// <summary>

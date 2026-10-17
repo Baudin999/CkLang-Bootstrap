@@ -17,20 +17,26 @@ public sealed class DataTranslation(IStoredTranslation stored)
     private FunctionState State => stored.State;
 
     /// <summary>
-    /// A variant written at <paramref name="at"/>: its tag, then its fields, `V { a: x }`, in the payload; a variant of
-    /// no fields is its tag alone. A variant a call fills, as `Some(v)`, or a data value from any other value does not
-    /// lower yet.
+    /// A variant written at <paramref name="at"/>: its tag, then its fields, `V { a: x }`, in the payload, or the one
+    /// value of a variant written `Some&lt;T&gt;` that a call fills, `Some(v)`, in its one field; a variant of no fields
+    /// is its tag alone. A data value from any other value does not lower yet.
     /// </summary>
     public void Fill(HirExpression value, DataType type, MirLocation at)
     {
-        if (State.Program.Built(value) is not { } variant || value is HirCall)
+        if (State.Program.Built(value) is not { } variant)
         {
             throw NotLowered.At(value);
         }
         State.Builder.Emit(new MirPut(Tag(type, at), FunctionState.Constant(Layout(type).Tag(variant.Type))));
-        if (variant.Fields.Count > 0)
+        var payload = Variant(at, variant.Type);
+        if (value is HirCall { Arguments: [var only] } && variant.HoldsOneValue)
         {
-            State.Body.Store(value, variant.Type, Variant(at, variant.Type));
+            var (field, fieldType) = stored.Field(payload, variant.Type, variant.Fields[0].Name);
+            State.Body.Store(only, fieldType, field);
+        }
+        else if (variant.Fields.Count > 0)
+        {
+            State.Body.Store(value, variant.Type, payload);
         }
     }
 
@@ -46,15 +52,25 @@ public sealed class DataTranslation(IStoredTranslation stored)
             State.Evaluate(test.Subject);
             return FunctionState.Constant(BoolType.Truth(holds));
         }
-        if (program.Read(test.Pattern.Variant) is not { Type.Union: { } type } variant)
+        if (program.Read(test.Pattern.Variant) is not { Type.Union: not null } variant)
         {
             throw NotLowered.At(test);
         }
-        var place = Tag(type, stored.Place(test.Subject));
-        var tag = State.Temporary(test.Span, program.Int, new MirLoad(place));
-        var compared = new MirLeaf(test.Negated ? FloorOperation.NotEqual : FloorOperation.Equal, place.Scalar,
-            [tag, FunctionState.Constant(Layout(type).Tag(variant.Type))]);
-        return State.Temporary(test.Span, program.Bool, compared);
+        return Is(test.Span, stored.Place(test.Subject), variant.Type, test.Negated);
+    }
+
+    /// <summary>
+    /// Whether the tag of the data value at <paramref name="data"/> names <paramref name="variant"/>, or names another
+    /// when <paramref name="negated"/>, a Bool in a temporary: an `is` test, and a match arm that names a variant.
+    /// </summary>
+    public MirOperand Is(HirSpan span, MirLocation data, RecordType variant, bool negated)
+    {
+        var type = variant.Union!;
+        var place = Tag(type, data);
+        var tag = State.Temporary(span, State.Program.Int, new MirLoad(place));
+        var compared = new MirLeaf(negated ? FloorOperation.NotEqual : FloorOperation.Equal, place.Scalar,
+            [tag, FunctionState.Constant(Layout(type).Tag(variant))]);
+        return State.Temporary(span, State.Program.Bool, compared);
     }
 
     /// <summary>Where the fields of <paramref name="variant"/> lie in the data value at <paramref name="data"/>: its payload.</summary>

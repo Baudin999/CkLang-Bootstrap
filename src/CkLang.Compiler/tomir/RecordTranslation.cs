@@ -59,8 +59,14 @@ public sealed class RecordTranslation(IStoredTranslation stored)
         var (record, at) = State.Program.Read(read.Through) is { } variant
             ? (variant.Type, stored.Variant(target, variant.Type))
             : ((RecordType)State.Program.TypeOf(read.Target), target);
-        var field = Layout(record).Field(read.Name.Text);
-        return (at.Inner(field.Offset), field.Type);
+        return Field(at, record, read.Name.Text);
+    }
+
+    /// <summary>Where the field <paramref name="name"/> of the record of <paramref name="type"/> at <paramref name="record"/> lies, and its type.</summary>
+    public (MirLocation At, CkType Type) Field(MirLocation record, RecordType type, string name)
+    {
+        var field = Layout(type).Field(name);
+        return (record.Inner(field.Offset), field.Type);
     }
 
     private RecordLayout Layout(RecordType type) => (RecordLayout)State.Layouts.Of(type);

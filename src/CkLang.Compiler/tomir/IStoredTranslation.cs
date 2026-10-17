@@ -10,7 +10,6 @@ public interface IStoredTranslation
     /// <summary>Where the translation of the function stands.</summary>
     FunctionState State { get; }
 
-
     /// <summary>The value of <paramref name="type"/> at <paramref name="from"/> copied to <paramref name="to"/>.</summary>
     void Copy(MirLocation from, MirLocation to, CkType type, HirSpan at);
 
@@ -25,4 +24,7 @@ public interface IStoredTranslation
 
     /// <summary>Where the fields of <paramref name="variant"/> lie in the data value at <paramref name="data"/>.</summary>
     MirLocation Variant(MirLocation data, RecordType variant);
+
+    /// <summary>Where the field <paramref name="name"/> of the record of <paramref name="type"/> at <paramref name="record"/> lies, and its type.</summary>
+    (MirLocation At, CkType Type) Field(MirLocation record, RecordType type, string name);
 }

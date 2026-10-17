@@ -31,7 +31,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         _stored = new StoredTranslation(_state);
         _loops = new LoopTranslation(_state, _stored.Lists);
         _branches = new BranchTranslation(_state);
-        _matches = new MatchTranslation(_state);
+        _matches = new MatchTranslation(_stored);
         _calls = new CallTranslation(_state, callee, _stored);
     }
 
@@ -103,17 +103,18 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return true;
     }
 
-    /// <summary>`name with mut value;` writes the local the name refers to, and `xs[i] with mut value;` an element; a field does not lower yet.</summary>
+    /// <summary>`name with mut value;` writes the local the name refers to; a write into a place stored in bytes is the stored translation's.</summary>
     public bool VisitWrite(HirWrite write)
     {
-        if (write.Target is HirIndex element)
+        if (write.Target is HirName name)
         {
-            _stored.Lists.Write(element, write.Value);
-            return true;
+            _state.Assign(_state.Local(name), _state.Converted(write.Value, Program.TypeOf(write.Target)));
+        }
+        else
+        {
+            _stored.Write(write);
         }
 
-        var local = write.Target is HirName name ? _state.Local(name) : throw NotLowered.At(write.Target);
-        _state.Assign(local, _state.Converted(write.Value, Program.TypeOf(write.Target)));
         return true;
     }
 
@@ -232,12 +233,13 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// A call, an `if` or a `match` whose value is stored in bytes writes it at <paramref name="at"/>, the call through the
-    /// pointer it passes and each branch or arm its own tail; any other value is filled in by its type.
+    /// pointer it passes and each branch or arm its own tail; any other value, a call that builds a variant among them,
+    /// is filled in by its type.
     /// </summary>
     public void Store(HirExpression value, CkType type, MirLocation at)
     {
         var stored = !_state.Layouts.IsScalar(type);
-        if (stored && value is HirCall call)
+        if (stored && value is HirCall call && Program.Built(call) is null)
         {
             _calls.Into(call, at);
         }

@@ -34,6 +34,12 @@ public sealed class FunctionState(CheckedProgram program, Layouts layouts, IBody
     public MirLocation BindStored(HirNode binding, string name, CkType type) => Remember(binding, MirLocation.Stored(Builder.NewLocal(name, type)));
 
     /// <summary>
+    /// The value stored in bytes at <paramref name="at"/>, which <paramref name="binding"/> names from here on where it
+    /// lies: a pattern's binding of its subject or of a part of it.
+    /// </summary>
+    public MirLocation BindAt(HirNode binding, MirLocation at) => Remember(binding, at);
+
+    /// <summary>
     /// A word local that holds the address of the value stored in bytes that <paramref name="binding"/> names from here
     /// on, a parameter passed by pointer.
     /// </summary>
