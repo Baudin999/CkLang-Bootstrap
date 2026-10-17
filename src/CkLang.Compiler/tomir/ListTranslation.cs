@@ -17,10 +17,10 @@ namespace CkLang.Compiler.ToMir;
 public sealed class ListTranslation(IStoredTranslation stored)
 {
     /// <summary>
-    /// The slot each element a `mut for` walks lies at, the list it walks, and whether the body may change that list's
-    /// shape, by the loop variable that names it where it lies.
+    /// The slot each element a `mut for` walks lies at in the list it walks, by the loop variable that names it where it
+    /// lies, for a loop whose body may change that list's shape.
     /// </summary>
-    private readonly Dictionary<HirNode, (StoredList List, MirOperand At, HirExpression Walked, bool Reshaped)> _walked = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<HirNode, (StoredList List, MirOperand At)> _walked = new(ReferenceEqualityComparer.Instance);
 
     private Frame Frame => stored.Frame;
     private FunctionState State => stored.Frame.State;
@@ -85,10 +85,10 @@ public sealed class ListTranslation(IStoredTranslation stored)
         var length = LiveLength(append.Span, list);
         Check(length, Math.Max(list.Layout.Capacity - added.Count + 1, 0), RaiseKind.WriteOutsideBounds);
         var first = Element(list, length, append.Span);
-        var roots = stored.Roots(append.Target);
+        var root = State.Written(append);
         foreach (var (element, index) in added.Select((element, index) => (element, index)))
         {
-            stored.Written(element, list.Type.Element, first.Inner(index * list.Layout.Stride), roots);
+            stored.Written(element, list.Type.Element, first.Inner(index * list.Layout.Stride), root);
         }
 
         Frame.Builder.Emit(new MirExtend(length, added.Count, Length(list)));
@@ -140,7 +140,11 @@ public sealed class ListTranslation(IStoredTranslation stored)
             var reshaped = State.Reshapes(head);
             return index =>
             {
-                _walked[variable] = (list, index, head.Iterable, reshaped);
+                if (reshaped)
+                {
+                    _walked[variable] = (list, index);
+                }
+
                 Frame.BindAt(variable, Element(list, index, iterable));
             };
         }
@@ -160,18 +164,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
     /// cover, or null for any other name. A slot of a list the body keeps the shape of lies below the live length read
     /// at the start, so it is null there too.
     /// </summary>
-    public (StoredList List, MirOperand At)? Walked(HirName name) =>
-        _walked.TryGetValue(State.Binding(name), out var slot) && slot.Reshaped ? (slot.List, slot.At) : null;
-
-    /// <summary>
-    /// The local <paramref name="name"/> refers to, then, when it names an element a `mut for` walks, the locals of the
-    /// list it walks, out to the outermost: each local a write of the name writes.
-    /// </summary>
-    public IEnumerable<HirNode> Chain(HirName name)
-    {
-        var binding = State.Binding(name);
-        return _walked.TryGetValue(binding, out var slot) && State.Root(slot.Walked) is { } list ? [binding, .. Chain(list)] : [binding];
-    }
+    public (StoredList List, MirOperand At)? Walked(HirName name) => _walked.TryGetValue(State.Binding(name), out var slot) ? slot : null;
 
     private StoredList Stored(MirLocation at, ListType type) => new(at, type, (BoundedLayout)Frame.Layouts.Of(type));
 

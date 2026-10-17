@@ -117,9 +117,10 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             "End the body with an expression of the return type, without a `;`.");
         _scopes.Enter(fn);
         _written = _resolver.Within(fn);
+        _writes.Enter();
         CheckStatements(body.Statements);
         Expect(tail, returns);
-        _writes.RequireChanged(body);
+        _writes.RequireChanged();
         _written = _resolver;
         _scopes.Pop();
         EffectRows.Require(fn, _program.Calls.From(fn), _program.Calls.Passed(fn));
@@ -135,6 +136,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     public bool VisitLet(HirLet let)
     {
+        _writes.Declared(let);
         var binding = let.Binding;
         var type = Written.ResolveStored(binding.Type);
         Expect(binding.Value, type);
@@ -229,7 +231,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         _writes.RequireRegion(write);
         var place = write.Target;
-        var root = WrittenName(place);
+        var root = Write(write.Root, WrittenName(place));
         Writable(root);
         _writes.Changed(root, place);
         _writes.RequireLimited(root);

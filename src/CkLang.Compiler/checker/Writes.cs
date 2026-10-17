@@ -20,6 +20,9 @@ public sealed class Writes(CheckerState state)
     /// <summary>The declaration of each name a write wrote, so a `let mut` no write targets is refused.</summary>
     private readonly HashSet<HirNode> _changed = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>Each `let mut` of the function whose body is read, in source order.</summary>
+    private readonly List<HirLet> _declared = [];
+
     /// <summary>Each `mut for` some write in its body writes through its element or its list, so its `mut` changes something.</summary>
     private readonly HashSet<HirOver> _walksChanged = new(ReferenceEqualityComparer.Instance);
 
@@ -71,20 +74,28 @@ public sealed class Writes(CheckerState state)
         }
     }
 
-    /// <summary>Refuses the first `let mut` in <paramref name="body"/>, read whole already, that no write changes.</summary>
-    public void RequireChanged(HirNode body)
+    /// <summary>Opens the body of a function, whose `let mut`s are noted as the checker reads them.</summary>
+    public void Enter() => _declared.Clear();
+
+    /// <summary>Notes <paramref name="let"/>, read in source order, when it is a `let mut`, which a write must change.</summary>
+    public void Declared(HirLet let)
     {
-        if (Lets(body).FirstOrDefault(let => let.Mut is not null && !_changed.Contains(let.Binding)) is { Mut: { } mut } unchanged)
+        if (let.Mut is not null)
+        {
+            _declared.Add(let);
+        }
+    }
+
+    /// <summary>Refuses the first `let mut` of the function's body, read whole already, that no write changes.</summary>
+    public void RequireChanged()
+    {
+        if (_declared.FirstOrDefault(let => !_changed.Contains(let.Binding)) is { Mut: { } mut } unchanged)
         {
             var name = unchanged.Binding.Name.Text;
             throw Refuse.At(unchanged.Span, mut, $"`{name}` is marked mut but never changed",
                 $"Drop the `mut`, as in `let {name}: … = …;`, or write `{name}` where it should change.", ErrorCodes.MutNeverChanged);
         }
     }
-
-    /// <summary>Each `let` in <paramref name="node"/>, in source order.</summary>
-    private static IEnumerable<HirLet> Lets(HirNode node) =>
-        node is HirLet let ? [let, .. Lets(let.Binding)] : node.Children.SelectMany(Lets);
 
     /// <summary>Refuses a write of <paramref name="root"/> where it is a name the lambda around captures, or a parameter.</summary>
     public void RequireOwn(HirName root)

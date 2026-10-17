@@ -43,9 +43,17 @@ public sealed class RecordTranslation(IStoredTranslation stored)
     public void Update(HirUpdate update, MirLocation at)
     {
         var type = (RecordType)State.TypeOf(update.Target);
-        var roots = stored.Roots(update.Target);
+        var root = State.Written(update);
         var values = update.Fields.Select(field => field.Value).ToList();
-        var writes = update.Fields.Select((field, index) => Held(field.Value, Field(at, type, field.Name.Text), values.Skip(index + 1).ToList(), roots)).ToList();
+        var held = new bool[values.Count];
+        var reads = false;
+        for (var index = values.Count - 1; index >= 0; index--)
+        {
+            reads |= Aliases.Reads(State, values[index], root);
+            held[index] = reads;
+        }
+
+        var writes = update.Fields.Select((field, index) => Held(field.Value, Field(at, type, field.Name.Text), values.Skip(index + 1).ToList(), held[index])).ToList();
         foreach (var write in writes)
         {
             write();
@@ -53,17 +61,17 @@ public sealed class RecordTranslation(IStoredTranslation stored)
     }
 
     /// <summary>
-    /// The write of <paramref name="value"/> into the field at <paramref name="field"/> of the record the locals
-    /// <paramref name="roots"/> hold. When neither it nor any of <paramref name="later"/>, the values after it, reads
-    /// one of them, no value can see the field change, so it is written now and nothing is left to write. Else it is held
-    /// where no write reaches it: a scalar in its operand, kept from <paramref name="later"/> should they write, and a
-    /// value stored in bytes in a copy.
+    /// The write of <paramref name="value"/> into the field at <paramref name="field"/> of a record. Unless it is
+    /// <paramref name="held"/>, when it or one of <paramref name="later"/>, the values after it, reads the local the
+    /// record lies in, no value can see the field change, so it is written now and nothing is left to write. Else it is
+    /// held where no write reaches it: a scalar in its operand, kept from <paramref name="later"/> should they write, and
+    /// a value stored in bytes in a copy.
     /// </summary>
-    private Action Held(HirExpression value, (MirLocation At, CkType Type) field, IReadOnlyList<HirExpression> later, IReadOnlySet<HirNode> roots)
+    private Action Held(HirExpression value, (MirLocation At, CkType Type) field, IReadOnlyList<HirExpression> later, bool held)
     {
-        if (!stored.Reads(value, roots) && !later.Any(each => stored.Reads(each, roots)))
+        if (!held)
         {
-            stored.Written(value, field.Type, field.At, roots);
+            Frame.Body.Store(value, field.Type, field.At);
             return () => { };
         }
 

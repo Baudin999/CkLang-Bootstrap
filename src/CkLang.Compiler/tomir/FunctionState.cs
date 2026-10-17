@@ -88,12 +88,17 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The binding the local <paramref name="name"/> refers to, which the checker resolved.</summary>
     public HirNode Binding(HirName name) => Named.Local(Named.Of(name, program.Phase))!;
 
-    /// <summary>The name <paramref name="place"/>, a name, a field or a slot, is rooted in, or null for any other value.</summary>
-    public HirName? Root(HirExpression place) => Places.Chain(place).Last() as HirName;
+    /// <summary>
+    /// The local a write of <paramref name="name"/> writes, which the checker resolved: its binding, or, for the element a
+    /// `mut for` walks, the local the list it walks is rooted in. Null for a name of no local.
+    /// </summary>
+    public HirNode? Written(HirName name) =>
+        Named.Local(Named.Of(name, program.Phase)) is var local && local is HirLoopVariable variable && program.Read(variable.Walks) is { } list
+            ? Binding(list)
+            : local;
 
-    /// <summary>Each name anywhere inside <paramref name="value"/> that refers to a local.</summary>
-    public IEnumerable<HirName> Locals(HirNode value) =>
-        value is HirName name && Named.Local(Named.Of(name, program.Phase)) is not null ? [name] : value.Children.SelectMany(Locals);
+    /// <summary>The local <paramref name="write"/> writes, which the checker resolved.</summary>
+    public HirNode Written(HirWriting write) => Binding(program.Read(write.Root));
 
     /// <summary>
     /// The record or variant <paramref name="declared"/>, which the checker named in the function, as it is here: a
