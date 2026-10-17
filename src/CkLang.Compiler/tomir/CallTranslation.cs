@@ -26,7 +26,7 @@ public sealed class CallTranslation(FunctionState state, Func<FunctionInstance, 
     /// The call: <paramref name="first"/>, then each argument converted to its parameter's type, or a value stored in
     /// bytes passed as its address, in the callee's order, and the word it returns into <paramref name="destination"/>
     /// when it returns one, after which the block the call returns to goes on. A call through a parameter of type `Fn`,
-    /// or one that builds or reads a length, does not lower yet.
+    /// or one that builds, does not lower yet.
     /// </summary>
     private void Call(HirCall call, IReadOnlyList<MirOperand> first, MirLocal? destination)
     {

@@ -56,6 +56,9 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>Whether <paramref name="block"/> runs in this instance, by the checker's one rule; a block that does not is dead here.</summary>
     public bool Runs(HirBlock block) => program.Runs(block, instance.Concrete);
 
+    /// <summary>The list whose live length <paramref name="call"/>, a `xs.len()`, reads, or null for any other call.</summary>
+    public HirExpression? Length(HirCall call) => program.Read(call.Length);
+
     /// <summary>The site the checker resolved for <paramref name="call"/> in this instance, or null where it read none.</summary>
     public CallSite? Site(HirCall call) => program.Calls.Site(call, instance.Types);
 

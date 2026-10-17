@@ -196,7 +196,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public MirOperand VisitPath(HirPath path) => throw NotLowered.At(path);
 
-    public MirOperand VisitCall(HirCall call) => _calls.Translate(call);
+    /// <summary>A call into a temporary of its type; `xs.len()` reads the live length of xs.</summary>
+    public MirOperand VisitCall(HirCall call) =>
+        _state.Length(call) is { } list ? _stored.Lists.LiveLength(call.Span, _stored.Lists.List(list)) : _calls.Translate(call);
 
     public MirOperand VisitField(HirField field) => _stored.Records.Read(field);
 
