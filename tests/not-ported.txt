@@ -1,4 +1,3 @@
-cktest/a_constant_stores_into_each_element_width
 cktest/a_leaf_argument_read_by_a_logical_right_operand_still_runs
 cktest/a_logical_operator_in_a_condition_builds_no_bool
 cktest/call_argument_calls_the_same_callee

@@ -101,8 +101,25 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
             return true;
         }
 
-        Into(_frame.Bind(binding, binding.Span, binding.Name.Text, type), binding.Value, type);
+        Let(_frame.Bind(binding, binding.Span, binding.Name.Text, type), binding.Value, type);
         return true;
+    }
+
+    /// <summary>
+    /// A `let`'s value written into its own local, which nothing reads yet. A leaf whose left operand is a leaf of the
+    /// let's type writes that operand into the local first and reads it back as its left, so the left spine of a chain
+    /// takes no temporary: `wide = l0 + l1; wide = wide - c`.
+    /// </summary>
+    private void Let(MirLocal local, HirExpression value, CkType type)
+    {
+        if (value is HirApply apply && Leaf(apply).Arguments is [HirApply left, ..] && _state.TypeOf(apply).Equals(type) && _state.TypeOf(left).Equals(type))
+        {
+            Let(local, left, type);
+            Applied(apply, new MirRead(local)).Into(local, _frame);
+            return;
+        }
+
+        Into(local, value, type);
     }
 
     /// <summary>`name with mut value;` writes the local the name refers to; a write into an element is the list translation's.</summary>
@@ -162,10 +179,14 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// The leaf the checker resolved, over its arguments in order, still to write the local its value takes. A sum,
     /// difference, product, signed quotient or negation at a type narrower than the word is checked to fit it.
     /// </summary>
-    public Translated VisitApply(HirApply apply)
+    public Translated VisitApply(HirApply apply) => Applied(apply, null);
+
+    /// <summary>The leaf of <paramref name="apply"/>, its left operand <paramref name="left"/> when the caller already holds it.</summary>
+    private Translated Applied(HirApply apply, MirOperand? left)
     {
         var (operation, at, arguments) = Leaf(apply);
-        var leaf = new Translated.Assigned(new MirLeaf(operation, at.Format, InOrder(arguments, (index, _) => Translate(arguments[index]))), []);
+        var operands = InOrder(arguments, (index, written) => index == 0 && left is not null ? left : Argument(arguments[index], written));
+        var leaf = new Translated.Assigned(new MirLeaf(operation, at.Format, operands), []);
         return FloorOperations.Overflows(operation) && !at.HoldsAll(IntegerType.LoweringWord) ? leaf.Fitting(at, _frame) : leaf;
     }
 
@@ -243,6 +264,16 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return written ? _frame.Kept(operand) : operand;
     }
 
+    /// <summary>
+    /// The operand of <paramref name="expression"/> as a leaf reads it: a load of a scalar read in place where the leaf
+    /// runs, unless an operand after it may write, which the load must not see.
+    /// </summary>
+    private MirOperand Argument(HirExpression expression, bool written)
+    {
+        var value = expression.Accept(this);
+        return written ? Operand(value, expression) : value.Argument(_frame, Temporary(expression));
+    }
+
     /// <summary>The operand that holds the value of <paramref name="expression"/>: a constant or a local, or a temporary of its type it is written into.</summary>
     public MirOperand Translate(HirExpression expression) => Operand(expression.Accept(this), expression);
 
@@ -253,8 +284,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     public MirOperand Converted(HirExpression expression, CkType type) => Operand(Fitted(expression.Accept(this), expression, type), expression);
 
     /// <summary><paramref name="value"/>, the translation of <paramref name="expression"/>, in an operand: a temporary of the expression's type when its last step writes one.</summary>
-    private MirOperand Operand(Translated value, HirExpression expression) =>
-        value.Operand(_frame, () => _frame.NewLocal(expression.Span, null, _state.TypeOf(expression)));
+    private MirOperand Operand(Translated value, HirExpression expression) => value.Operand(_frame, Temporary(expression));
+
+    /// <summary>How a temporary of the type of <paramref name="expression"/> is made, should its value need one.</summary>
+    private Func<MirLocal> Temporary(HirExpression expression) => () => _frame.NewLocal(expression.Span, null, _state.TypeOf(expression));
 
     /// <summary>
     /// <paramref name="value"/> as a value of <paramref name="type"/> written into <paramref name="target"/>, checked to

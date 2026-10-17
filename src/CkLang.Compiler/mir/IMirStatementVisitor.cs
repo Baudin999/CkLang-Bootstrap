@@ -9,6 +9,8 @@ public interface IMirStatementVisitor<out T>
 
     T VisitPut(MirPut put);
 
+    T VisitCopy(MirCopy copy);
+
     T VisitCheckRead(MirCheckRead check);
 
     T VisitCheckWrite(MirCheckWrite check);

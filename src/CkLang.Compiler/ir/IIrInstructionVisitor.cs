@@ -13,6 +13,8 @@ public interface IIrInstructionVisitor
 
     void VisitPut(IrPut put);
 
+    void VisitCopy(IrCopy copy);
+
     void VisitCheckRead(IrCheckRead check);
 
     void VisitCheckWrite(IrCheckWrite check);

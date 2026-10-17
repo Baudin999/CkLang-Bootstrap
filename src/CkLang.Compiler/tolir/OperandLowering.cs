@@ -3,7 +3,10 @@ using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToLir;
 
-/// <summary>An operand as the word an instruction reads: a local is the slot of its number, and a constant stays one.</summary>
+/// <summary>
+/// An operand as the word an instruction reads: a local is the slot of its number, a constant stays one, and a scalar
+/// loaded in place reads its place.
+/// </summary>
 public sealed class OperandLowering : IMirOperandVisitor<IrOperand>
 {
     private static OperandLowering Instance { get; } = new();
@@ -26,4 +29,6 @@ public sealed class OperandLowering : IMirOperandVisitor<IrOperand>
     public IrOperand VisitRead(MirRead read) => new IrOperand.InSlot(Slot(read.Local));
 
     public IrOperand VisitConstant(MirConstant constant) => new IrOperand.Constant(constant.Value);
+
+    public IrOperand VisitLoaded(MirLoaded loaded) => new IrOperand.InPlace(Place(loaded.Place));
 }

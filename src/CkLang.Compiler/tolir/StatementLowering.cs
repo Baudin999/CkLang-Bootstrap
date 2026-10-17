@@ -19,6 +19,8 @@ public sealed class StatementLowering : IMirStatementVisitor<IrInstruction>
 
     public IrInstruction VisitPut(MirPut put) => new IrPut(OperandLowering.Place(put.Target), OperandLowering.Word(put.Value));
 
+    public IrInstruction VisitCopy(MirCopy copy) => new IrCopy(OperandLowering.Location(copy.From), OperandLowering.Location(copy.To), copy.Size);
+
     public IrInstruction VisitCheckRead(MirCheckRead check) => new IrCheckRead(OperandLowering.Word(check.Index), OperandLowering.Place(check.Length));
 
     public IrInstruction VisitCheckWrite(MirCheckWrite check) =>

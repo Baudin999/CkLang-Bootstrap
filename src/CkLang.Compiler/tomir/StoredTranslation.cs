@@ -70,7 +70,7 @@ public sealed class StoredTranslation : IStoredTranslation
     {
         if (type is RecordType record)
         {
-            Records.Copy(from, to, record, at);
+            Records.Copy(from, to, record);
         }
         else if (type is ListType list)
         {

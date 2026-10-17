@@ -6,4 +6,6 @@ public interface IMirOperandVisitor<out T>
     T VisitRead(MirRead read);
 
     T VisitConstant(MirConstant constant);
+
+    T VisitLoaded(MirLoaded loaded);
 }

@@ -18,6 +18,12 @@ public abstract record Translated
     /// <summary>The value in an operand: the operand that holds it, or the temporary <paramref name="temporary"/> makes, written.</summary>
     public abstract MirOperand Operand(Frame frame, Func<MirLocal> temporary);
 
+    /// <summary>
+    /// The value as a leaf's operand, which the leaf reads where it runs: a load of a scalar read in place, and any
+    /// other value as <see cref="Operand"/> holds it.
+    /// </summary>
+    public virtual MirOperand Argument(Frame frame, Func<MirLocal> temporary) => Operand(frame, temporary);
+
     /// <summary>The value written into <paramref name="target"/>.</summary>
     public abstract void Into(MirLocal target, Frame frame);
 
@@ -76,6 +82,9 @@ public abstract record Translated
     /// <summary>A value an assignment computes: a leaf over operands already held, or a load from a place already reached.</summary>
     public sealed record Assigned(MirRvalue Value, IReadOnlyList<IntegerType> Fits) : Written(Fits)
     {
+        public override MirOperand Argument(Frame frame, Func<MirLocal> temporary) =>
+            Value is MirLoad load && Fits.Count == 0 ? new MirLoaded(load.Source) : Operand(frame, temporary);
+
         protected override void Write(MirLocal target, Frame frame) => frame.Assign(target, Value);
     }
 

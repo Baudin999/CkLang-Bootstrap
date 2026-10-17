@@ -72,6 +72,27 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
         target.Writer.Op(Mov, Registers.Named(source, bits), target.Place(put.Target));
     }
 
+    /// <summary>
+    /// The source's address in %rcx and the destination's in %rdx, then the bytes through %rax: 8 at a time, and a tail
+    /// of 4, 2 and 1 as the size needs.
+    /// </summary>
+    public void VisitCopy(IrCopy copy)
+    {
+        target.Writer.Op(Lea, target.Memory(copy.From), Rcx);
+        target.Writer.Op(Lea, target.Memory(copy.To), Rdx);
+        var offset = 0;
+        foreach (var bits in Registers.Widths)
+        {
+            var bytes = bits / Registers.ByteBits;
+            for (; copy.Size - offset >= bytes; offset += bytes)
+            {
+                var scratch = Registers.Named(Rax, bits);
+                target.Writer.Op(Mov, AsmWriter.Memory(offset, Rcx), scratch);
+                target.Writer.Op(Mov, scratch, AsmWriter.Memory(offset, Rdx));
+            }
+        }
+    }
+
     public void VisitCheckRead(IrCheckRead check)
     {
         CompareLength(check.Index, check.Length, target.Place(check.Length));

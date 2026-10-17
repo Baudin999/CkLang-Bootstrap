@@ -15,7 +15,7 @@ public static class Registers
     public const int ByteBits = 8;
 
     /// <summary>The widths a register's names go by, widest first.</summary>
-    private static readonly IReadOnlyList<int> Widths = [QuadBits, LongBits, WordBits, ByteBits];
+    public static readonly IReadOnlyList<int> Widths = [QuadBits, LongBits, WordBits, ByteBits];
 
     /// <summary>The name of each width of the scratch %rax and %rcx and of each register a slot may live in.</summary>
     private static readonly IReadOnlyDictionary<(string Quad, int Bits), string> Names =

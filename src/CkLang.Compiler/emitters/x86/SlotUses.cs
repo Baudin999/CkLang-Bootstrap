@@ -63,6 +63,12 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
         Operand(put.Value);
     }
 
+    public void VisitCopy(IrCopy copy)
+    {
+        Location(copy.From);
+        Location(copy.To);
+    }
+
     public void VisitCheckRead(IrCheckRead check)
     {
         Operand(check.Index);
@@ -121,13 +127,7 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
     {
     }
 
-    private void Operand(IrOperand operand)
-    {
-        if (operand is IrOperand.InSlot read)
-        {
-            Word(read.Slot);
-        }
-    }
+    private void Operand(IrOperand operand) => operand.Match<Action>(slot => () => Word(slot), _ => () => { }, place => () => Place(place))();
 
     private void Place(IrPlace place) => Location(place.At);
 

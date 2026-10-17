@@ -67,7 +67,7 @@ public static class Comparisons
         }
 
         var word = target.InRegister(left, Rax);
-        if (right.Match(_ => false, value => value == 0))
+        if (right.Match(_ => false, value => value == 0, _ => false))
         {
             target.Writer.Op(Test, word, word);
             return;

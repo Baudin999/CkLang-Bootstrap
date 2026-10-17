@@ -72,13 +72,19 @@ public sealed class EmitTarget(AsmWriter writer, Allocation allocation)
 
     /// <summary>
     /// The register a write to <paramref name="slot"/> computes in: the slot's own, unless the slot lives in memory or
-    /// <paramref name="read"/>, a word read after the write starts, lives there too. Then it is %rax.
+    /// <paramref name="read"/>, a word read after the write starts, lives there too or is at a place addressed through
+    /// it. Then it is %rax.
     /// </summary>
     public string Into(IrSlot slot, IrOperand? read = null)
     {
         var register = Register(slot);
-        return register is null || (read is { } word && Register(word) == register) ? Rax : register;
+        return register is null || (read is { } word && Reads(word).Contains(register)) ? Rax : register;
     }
+
+    /// <summary>The registers reading <paramref name="word"/> reads: the one its slot lives in, or those its place is addressed through.</summary>
+    private IEnumerable<string?> Reads(IrOperand word) =>
+        word.Match<IEnumerable<string?>>(slot => [Register(slot)], _ => [],
+            place => [place.At.Indirect ? Register(place.At.Slot) : null, place.At.Index is { } index ? Register(index) : null]);
 
     /// <summary>Writes <paramref name="result"/>, a register, into <paramref name="slot"/>, unless it is the slot's own.</summary>
     public void Settle(string result, IrSlot slot)
@@ -91,16 +97,21 @@ public sealed class EmitTarget(AsmWriter writer, Allocation allocation)
     }
 
     /// <summary>A constant word's immediate when it fits 32 bits; null for a slot's word or a wider constant.</summary>
-    public static string? Immediate(IrOperand word) => word.Match<string?>(_ => null, ImmediateOf);
+    public static string? Immediate(IrOperand word) => word.Match<string?>(_ => null, ImmediateOf, _ => null);
 
     /// <summary>
-    /// The operand of a word an instruction reads: its slot, or its immediate. A constant wider than 32 bits is
-    /// written into <paramref name="scratch"/> first.
+    /// The operand of a word an instruction reads: its slot, its immediate, or the memory of a place's scalar of 64
+    /// bits. A constant wider than 32 bits, or a narrower scalar, which must be extended, is written into
+    /// <paramref name="scratch"/> first.
     /// </summary>
     public string Operand(IrOperand word, string scratch) =>
-        word.Match(Slot, value => ImmediateOf(value) ?? Loaded(value, scratch));
+        word.Match(Slot, value => ImmediateOf(value) ?? Loaded(word, scratch),
+            place => place.Scalar.Bits == Registers.QuadBits ? Place(place) : Loaded(word, scratch));
 
-    /// <summary>Writes a word into all 64 bits of <paramref name="register"/>; a word already there costs nothing.</summary>
+    /// <summary>
+    /// Writes a word into all 64 bits of <paramref name="register"/>; a word already there costs nothing. A place's scalar
+    /// is extended as its format says.
+    /// </summary>
     public void Load(IrOperand word, string register)
     {
         if (Register(word) == register)
@@ -108,20 +119,20 @@ public sealed class EmitTarget(AsmWriter writer, Allocation allocation)
             return;
         }
 
-        var (mnemonic, source) = word.Match(
-            slot => (Mov, Slot(slot)),
-            value => (ImmediateOf(value) is null ? Movabs : Mov, AsmWriter.Immediate(value)));
-        writer.Op(mnemonic, source, register);
+        word.Match<Action>(
+            slot => () => writer.Op(Mov, Slot(slot), register),
+            value => () => writer.Op(ImmediateOf(value) is null ? Movabs : Mov, AsmWriter.Immediate(value), register),
+            place => () => Registers.Load(writer, place.Scalar, Place(place), register))();
     }
 
     /// <summary>The immediate of <paramref name="value"/> when it fits 32 bits, else null.</summary>
     private static string? ImmediateOf(long value) =>
         value is >= int.MinValue and <= int.MaxValue ? AsmWriter.Immediate(value) : null;
 
-    /// <summary><paramref name="register"/>, once a constant is written into it.</summary>
-    private string Loaded(long value, string register)
+    /// <summary><paramref name="register"/>, once <paramref name="word"/> is written into it.</summary>
+    private string Loaded(IrOperand word, string register)
     {
-        Load(new IrOperand.Constant(value), register);
+        Load(word, register);
         return register;
     }
 

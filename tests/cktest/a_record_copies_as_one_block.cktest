@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_record_copies_as_one_block";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Tag { label: String<6>, n: i16 }
+
+fn main() -> Int {
+   let a: Tag = Tag { label: "abc", n: (39)::<i16> };
+   let b: Tag = a;
+   let mut c: List<Tag, 2> = [a];
+   c[1] with mut b;
+   c[1].label.len() + (c[1].n)::<Int>
+}
+
+# expected:
+// A record has a fixed layout, so a copy moves its bytes as they lie, its string among them, 8 at a time through a
+// register and a tail of 2: no field and no element of the string takes a temporary. The sum takes the one temporary
+// the result is returned from.
+check clean
+memory Tag       size 10  align 2   label.len u8 @0, label.bytes @1 (6), n i16 @8
+memory fn main   size 56  align 8   main_a Tag @0 (10), main_b Tag @10 (10), main_c List<Tag, 2> @20 (22), temporaries @48 (8)
+runs: 42
