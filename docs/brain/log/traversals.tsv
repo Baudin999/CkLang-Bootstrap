@@ -172,6 +172,7 @@ project:ckc-flow-verb	implements	compiler-is-our-guide	1.977159968434246	2026-10
 project:ckc-four-representations	part-of	compiler-layer-order	1	2026-10-10
 project:ckc-hir-layer	part-of	ckc-four-representations	1	2026-10-10
 project:ckc-known-branches-misplaced	questions	ckc-one-dead-branch-rule	1.9847147529344311	2026-10-09
+project:ckc-loop-copies-record-elements	part-of	ckc-four-representations	1	2026-10-17
 project:ckc-memory	part-of	cli-three-verbs	1.977159968434246	2026-10-09
 project:ckc-memory	refines	plex-is-offset	1.977159968434246	2026-10-09
 project:ckc-memory-verb	built	commit:95d86fdd	1	2026-10-06
@@ -531,6 +532,7 @@ project:multi-field-update	part-of	mutation-spelling	1	2026-10-17
 project:mut-first-syntax	questions	append-spelling	1.9847147529344311	2026-10-09
 project:mut-for-region	part-of	imperative-regions	2.8661213263734524	2026-10-17
 project:mut-for-region	refines	multi-field-update	1	2026-10-17
+project:mut-for-replaces-walked-list	refines	mut-for-region	1	2026-10-17
 project:mut-root-block	part-of	mut-first-syntax	1.9847147529344311	2026-10-09
 project:mut-with-survives	part-of	imperative-regions	1.9847147529344311	2026-10-09
 project:mutation-is-safe	part-of	imperative-regions	1.9847147529344311	2026-10-09
@@ -865,7 +867,7 @@ project:unproven-claim-refused	part-of	formal-proofs	1	2026-10-07
 project:unproven-claim-refused	refines	integrity-check	1	2026-10-07
 project:unproven-claim-refused	refines	unknown-value-refuses-fit	1	2026-10-07
 project:unused-argument-still-runs	questions	call-substitution	1	2026-10-06
-project:unused-mut-refused	part-of	imperative-regions	1.9847147529344311	2026-10-09
+project:unused-mut-refused	part-of	imperative-regions	2.8661213263734524	2026-10-17
 project:value-parameter-marked	refines	value-parameters	1	2026-10-07
 project:value-parameters	refines	losing-information	1.9847147529344311	2026-10-09
 project:value-parameters	refines	size-is-type	1.9847147529344311	2026-10-09
@@ -910,4 +912,5 @@ project:web-actor-verbs	refines	receive-ring-per-message	1	2026-10-07
 project:web-response-cached	refines	web-actor-verbs	1	2026-10-07
 project:web-verbs-are-receives	refines	receive-ring-per-message	1	2026-10-07
 project:web-verbs-are-receives	refines	web-actor-verbs	1	2026-10-07
+project:with-is-in-place	refines	mutation-spelling	1	2026-10-17
 project:worst-case-tracing	part-of	high-performance-check	1	2026-10-06
