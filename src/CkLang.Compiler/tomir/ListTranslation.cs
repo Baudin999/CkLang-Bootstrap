@@ -23,7 +23,7 @@ public sealed class ListTranslation(FunctionState state)
             throw NotLowered.At(binding.Value);
         }
 
-        var list = Stored(state.BindList(binding, binding.Span, binding.Name.Text, type), type);
+        var list = Stored(state.BindStored(binding, binding.Span, binding.Name.Text, type, [type.Element]), type);
         state.Builder.Emit(new MirPut(Length(list), FunctionState.Constant(literal.Elements.Count)));
         foreach (var (element, index) in literal.Elements.Select((element, index) => (element, index)))
         {

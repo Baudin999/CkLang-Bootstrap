@@ -122,7 +122,6 @@ cktest/match_pattern_takes_a_path
 cktest/match_variant_binding_reads_its_record
 cktest/match_where_arm_rules_out_the_arms_it_covers
 cktest/module_call_crosses_files
-cktest/narrowing_written_runs
 cktest/negative_literal_takes_its_place_type
 cktest/negative_match_pattern_runs
 cktest/operation_answers_a_list

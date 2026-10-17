@@ -23,16 +23,18 @@ public sealed class FunctionState(CheckedProgram program, Layouts layouts, IBody
     public MirFunctionBuilder Builder { get; } = new();
 
     /// <summary>A word local of <paramref name="type"/>, which must be one scalar: no other value lowers to a word.</summary>
-    public MirLocal NewLocal(HirSpan at, string? name, CkType type) => Scalar(at, type, type, IntegerType.LoweringWord, name);
+    public MirLocal NewLocal(HirSpan at, string? name, CkType type) => Stored(at, name, type, IntegerType.LoweringWord, [type]);
 
     /// <summary>A word local of <paramref name="type"/> that <paramref name="binding"/> names from here on.</summary>
     public MirLocal Bind(HirNode binding, HirSpan at, string name, CkType type) => Remember(binding, NewLocal(at, name, type));
 
     /// <summary>
-    /// A local stored as the list <paramref name="type"/> that <paramref name="binding"/> names from here on. Only a list
-    /// of scalars lowers yet.
+    /// A local stored in the bytes of the layout of <paramref name="type"/>, a list or a record, that
+    /// <paramref name="binding"/> names from here on. Only one whose <paramref name="held"/> values are each one scalar
+    /// lowers yet.
     /// </summary>
-    public MirLocal BindList(HirNode binding, HirSpan at, string name, ListType type) => Remember(binding, Scalar(at, type.Element, type, type, name));
+    public MirLocal BindStored(HirNode binding, HirSpan at, string name, CkType type, IEnumerable<CkType> held) =>
+        Remember(binding, Stored(at, name, type, type, held));
 
     /// <summary>A temporary of <paramref name="type"/> that holds <paramref name="value"/>, and its read.</summary>
     public MirOperand Temporary(HirSpan at, CkType type, MirRvalue value)
@@ -59,11 +61,11 @@ public sealed class FunctionState(CheckedProgram program, Layouts layouts, IBody
     }
 
     /// <summary>
-    /// A local of <paramref name="stored"/> for a value of <paramref name="type"/>, once <paramref name="scalar"/> is one
-    /// scalar: no other value lowers yet.
+    /// A local of <paramref name="stored"/> for a value of <paramref name="type"/>, once each of <paramref name="held"/> is
+    /// one scalar: no other value lowers yet.
     /// </summary>
-    private MirLocal Scalar(HirSpan at, CkType scalar, CkType type, CkType stored, string? name) =>
-        layouts.IsScalar(scalar) ? Builder.NewLocal(name, stored) : throw NotLowered.At(at, $"a value of type `{type}`");
+    private MirLocal Stored(HirSpan at, string? name, CkType type, CkType stored, IEnumerable<CkType> held) =>
+        held.All(layouts.IsScalar) ? Builder.NewLocal(name, stored) : throw NotLowered.At(at, $"a value of type `{type}`");
 
     private MirLocal Remember(HirNode binding, MirLocal local)
     {

@@ -11,7 +11,7 @@ namespace CkLang.Compiler.ToMir;
 /// <summary>
 /// Translates one checked function from its HIR to MIR in one pass over its statements and expressions. Every `let`
 /// takes a local of its own type, and every value an expression computes a temporary of the expression's type. Each
-/// parameter arrives in a local of its own. Loops, branches, calls and lists translate in classes of their
+/// parameter arrives in a local of its own. Loops, branches, calls, lists and records translate in classes of their
 /// own. Anything this slice does not translate yet is refused at the node.
 /// </summary>
 public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpressionVisitor<MirOperand>, IBodyTranslation
@@ -23,11 +23,13 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private readonly BranchTranslation _branches;
     private readonly CallTranslation _calls;
     private readonly ListTranslation _lists;
+    private readonly RecordTranslation _records;
 
     private FunctionTranslation(CheckedProgram program, Layouts layouts, Func<HirFn, MirFunctionId> callee)
     {
         _state = new FunctionState(program, layouts, this);
         _lists = new ListTranslation(_state);
+        _records = new RecordTranslation(_state);
         _loops = new LoopTranslation(_state, _lists);
         _branches = new BranchTranslation(_state);
         _calls = new CallTranslation(_state, callee);
@@ -68,6 +70,12 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         if (type is ListType list)
         {
             _lists.Let(binding, list);
+            return true;
+        }
+
+        if (type is RecordType record)
+        {
+            _records.Let(binding, record);
             return true;
         }
 
@@ -113,7 +121,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public MirOperand VisitBool(HirBool literal) => FunctionState.Constant(BoolType.Truth(literal.Value));
 
-    /// <summary>A name reads the word local it refers to; one that builds a variant or names a list does not lower yet.</summary>
+    /// <summary>A name reads the word local it refers to; one that builds a variant or names a list or a record does not lower yet.</summary>
     public MirOperand VisitName(HirName name) =>
         Program.Read(name.Builds) is not null || !_state.Layouts.IsScalar(Program.TypeOf(name))
             ? throw NotLowered.At(name) : new MirRead(_state.Local(name));
@@ -173,7 +181,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public MirOperand VisitCall(HirCall call) => _calls.Translate(call);
 
-    public MirOperand VisitField(HirField field) => throw NotLowered.At(field);
+    public MirOperand VisitField(HirField field) => _records.Read(field);
 
     public MirOperand VisitIndex(HirIndex index) => _lists.Read(index);
 
