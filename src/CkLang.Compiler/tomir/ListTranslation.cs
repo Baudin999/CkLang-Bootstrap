@@ -60,7 +60,10 @@ public sealed class ListTranslation(IStoredTranslation stored)
         return Element(list, at, index.Span);
     }
 
-    /// <summary>`xs[i] with mut value;`: the value written as element i. A write into a field does not lower yet.</summary>
+    /// <summary>
+    /// `xs[i] with mut value;`: the value written as element i, then each list on the path grown to cover its slot,
+    /// outermost first, since a write inside `rows[2]` writes slot 2 of `rows`. A write into a field does not lower yet.
+    /// </summary>
     public void Write(HirWrite write)
     {
         if (write.Target is not HirIndex target)
@@ -68,8 +71,14 @@ public sealed class ListTranslation(IStoredTranslation stored)
             throw NotLowered.At(write.Target);
         }
 
-        var (list, at) = Slot(target, [write.Value]);
+        var path = new List<(StoredList List, MirOperand At)>();
+        Slot(target, [write.Value], path);
+        var (list, at) = path[^1];
         Written(list, at, write.Value, target.Span);
+        foreach (var (each, index) in path)
+        {
+            Frame.Builder.Emit(new MirGrow(index, Length(each)));
+        }
     }
 
     /// <summary>`xs with mut xs ++ [a, b];`: each element written at the live length, read again for each, so each appends.</summary>
@@ -81,32 +90,37 @@ public sealed class ListTranslation(IStoredTranslation stored)
             var at = LiveLength(element.Span, list);
             Frame.Builder.Emit(new MirCheckBound(at, list.Layout.Capacity, RaiseKind.WriteOutsideBounds));
             Written(list, at, element, element.Span);
+            Frame.Builder.Emit(new MirGrow(at, Length(list)));
         }
     }
 
     /// <summary>
-    /// The list the slot <paramref name="slot"/> of a write lies in, and its index checked to lie inside the capacity.
-    /// The path runs in source order, outermost first, and each index on it is kept from <paramref name="later"/>, the
-    /// expressions that run after the path, should they write.
+    /// The slot <paramref name="slot"/> of a write, added to <paramref name="path"/> after the slots outside it: the list
+    /// it lies in, and its index checked to lie inside the capacity. The path runs in source order, outermost first, and
+    /// each index on it is kept from <paramref name="later"/>, the expressions that run after it, should they write.
     /// </summary>
-    private (StoredList List, MirOperand At) Slot(HirIndex slot, IReadOnlyList<HirExpression> later)
+    private void Slot(HirIndex slot, IReadOnlyList<HirExpression> later, List<(StoredList List, MirOperand At)> path)
     {
-        var list = Stored(Path(slot.Target, [slot.Index, .. later]), (ListType)State.TypeOf(slot.Target));
+        var list = Stored(Path(slot.Target, [slot.Index, .. later], path), (ListType)State.TypeOf(slot.Target));
         var at = Frame.Body.Before(later, _ => Frame.Body.Translate(slot.Index));
         Frame.Builder.Emit(new MirCheckBound(at, list.Layout.Capacity, RaiseKind.WriteOutsideBounds));
-        return (list, at);
+        path.Add((list, at));
     }
 
-    /// <summary>Where <paramref name="place"/>, on the path of a write, lies: a slot as <see cref="Slot"/> finds it, a field of where its target lies, and a root where it is stored.</summary>
-    private MirLocation Path(HirExpression place, IReadOnlyList<HirExpression> later)
+    /// <summary>
+    /// Where <paramref name="place"/>, on the path of a write, lies: a slot as <see cref="Slot"/> finds it, a field of
+    /// where its target lies, and a root where it is stored.
+    /// </summary>
+    private MirLocation Path(HirExpression place, IReadOnlyList<HirExpression> later, List<(StoredList List, MirOperand At)> path)
     {
         if (place is HirIndex slot)
         {
-            var (list, at) = Slot(slot, later);
+            Slot(slot, later, path);
+            var (list, at) = path[^1];
             return Element(list, at, slot.Span);
         }
 
-        return place is HirField field ? stored.Records.Place(field, Path(field.Target, later)) : stored.Place(place);
+        return place is HirField field ? stored.Records.Place(field, Path(field.Target, later, path)) : stored.Place(place);
     }
 
     /// <summary>
@@ -123,8 +137,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
     /// <summary>
     /// <paramref name="value"/> written as element <paramref name="at"/> of <paramref name="list"/>, checked already to
     /// lie inside the capacity: the value converted to the element's type, or located when it is stored in bytes, then
-    /// written or copied in, and the live length grown to cover the element. The length grows only once the value is
-    /// held, so the value reads the list as it was.
+    /// written or copied in. The caller grows the live length after, so the value reads the list as it was.
     /// </summary>
     private void Written(StoredList list, MirOperand at, HirExpression value, HirSpan span)
     {
@@ -138,8 +151,6 @@ public sealed class ListTranslation(IStoredTranslation stored)
         {
             stored.Copy(stored.Located(value, type), element, type);
         }
-
-        Frame.Builder.Emit(new MirGrow(at, Length(list)));
     }
 
     /// <summary>The list <paramref name="place"/> names, an index's or a loop's.</summary>

@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_slot_write_through_a_field_grows_the_outer_list";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Row { xs: List<Int, 4> }
+
+fn main() -> Int {
+   let mut rs: List<Row, 4> = [Row { xs: [1] }];
+   rs[2].xs[0] with mut 5;
+   let copy: List<Row, 4> = rs;
+   (copy.len() * 10) + copy[2].xs[0]
+}
+
+# expected:
+// Writing inside the field of `rs[2]` writes slot 2 of `rs`, so the write grows `rs` to 3, and a copy of `rs` holds
+// the slot: 3 * 10 + 5.
+check clean
+runs: 35
