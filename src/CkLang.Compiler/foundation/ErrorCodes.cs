@@ -120,6 +120,9 @@ public static class ErrorCodes
     /// <summary>tests/cktest/region_of_one_name_writes_another_refuses.cktest: a write inside a region `mut p { … }` of a name other than p.</summary>
     public const string WriteOutsideLimit = "E0781";
 
+    /// <summary>tests/cktest/write_of_a_plain_for_variable_refuses.cktest: a write of a `for`'s variable that no `mut for` names where it lies.</summary>
+    public const string WriteToLoopVariable = "E0785";
+
     /// <summary>tests/cktest/update_of_a_value_that_is_no_record_refuses.cktest: a write's field list, `mut x with { a: v }`, of a place that holds no record.</summary>
     public const string UpdateOfNoRecord = "E0782";
 

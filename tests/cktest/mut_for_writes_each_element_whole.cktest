@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_for_writes_each_element_whole";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Person { age: Int, height: Int }
+
+// In a `mut for` the loop variable names the element where it lies, so writing it whole writes that slot:
+// `n = n * 2` doubles each element of `xs`, 2 + 4 + 6, and `p = Person { … }` replaces each record element, whose
+// value reads `p` as it was: the ages become 2, 3 and the heights 10, 20. 12 * 5 + 5 + 30.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1, 2, 3];
+   mut for n in xs {
+      n = n * 2;
+   }
+   let mut people: List<Person, 4> = [Person { age: 10, height: 1 }, Person { age: 20, height: 2 }];
+   mut for p in people {
+      p = Person { age: p.height + 1, height: p.age };
+   }
+   (((xs[0] + xs[1]) + xs[2]) * 5) + ((people[0].age + people[1].age) + (people[0].height + people[1].height))
+}
+
+# expected:
+check clean
+runs: 95

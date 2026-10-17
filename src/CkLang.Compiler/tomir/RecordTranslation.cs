@@ -43,9 +43,9 @@ public sealed class RecordTranslation(IStoredTranslation stored)
     public void Update(HirUpdate update, MirLocation at)
     {
         var type = (RecordType)State.TypeOf(update.Target);
-        var root = State.Root(update.Target);
+        var roots = stored.Roots(update.Target);
         var values = update.Fields.Select(field => field.Value).ToList();
-        var writes = update.Fields.Select((field, index) => Held(field.Value, Field(at, type, field.Name.Text), values.Skip(index + 1).ToList(), root)).ToList();
+        var writes = update.Fields.Select((field, index) => Held(field.Value, Field(at, type, field.Name.Text), values.Skip(index + 1).ToList(), roots)).ToList();
         foreach (var write in writes)
         {
             write();
@@ -53,17 +53,17 @@ public sealed class RecordTranslation(IStoredTranslation stored)
     }
 
     /// <summary>
-    /// The write of <paramref name="value"/> into the field at <paramref name="field"/> of the record the local
-    /// <paramref name="root"/> names. When neither it nor any of <paramref name="later"/>, the values after it, reads
-    /// root, no value can see the field change, so it is written now and nothing is left to write. Else it is held
+    /// The write of <paramref name="value"/> into the field at <paramref name="field"/> of the record the locals
+    /// <paramref name="roots"/> hold. When neither it nor any of <paramref name="later"/>, the values after it, reads
+    /// one of them, no value can see the field change, so it is written now and nothing is left to write. Else it is held
     /// where no write reaches it: a scalar in its operand, kept from <paramref name="later"/> should they write, and a
     /// value stored in bytes in a copy.
     /// </summary>
-    private Action Held(HirExpression value, (MirLocation At, CkType Type) field, IReadOnlyList<HirExpression> later, HirName root)
+    private Action Held(HirExpression value, (MirLocation At, CkType Type) field, IReadOnlyList<HirExpression> later, IReadOnlySet<HirNode> roots)
     {
-        if (!State.Reads(value, root) && !later.Any(each => State.Reads(each, root)))
+        if (!stored.Reads(value, roots) && !later.Any(each => stored.Reads(each, roots)))
         {
-            stored.Written(value, field.Type, field.At, root);
+            stored.Written(value, field.Type, field.At, roots);
             return () => { };
         }
 

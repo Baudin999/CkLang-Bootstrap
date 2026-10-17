@@ -108,7 +108,13 @@ public sealed class StoredTranslation : IStoredTranslation
 
     /// <summary>`mut place with value;` for a place stored in bytes or inside them: the value written where the place lies.</summary>
     public void Write(HirWrite write) =>
-        Write(write.Target, [write.Value], at => Written(write.Value, State.TypeOf(write.Target), at, State.Root(write.Target)));
+        Write(write.Target, [write.Value], at => Written(write.Value, State.TypeOf(write.Target), at, Roots(write.Target)));
+
+    /// <summary>The locals a write of <paramref name="place"/> writes, which a value must not read to fill it in place.</summary>
+    public IReadOnlySet<HirNode> Roots(HirExpression place) => new HashSet<HirNode>(Lists.Chain(State.Root(place)!), ReferenceEqualityComparer.Instance);
+
+    /// <summary>Whether <paramref name="value"/> reads any of <paramref name="roots"/>, by a name of one or of an element a `mut for` walks out of one.</summary>
+    public bool Reads(HirExpression value, IReadOnlySet<HirNode> roots) => State.Locals(value).Any(name => Lists.Chain(name).Any(roots.Contains));
 
     /// <summary>
     /// A write of <paramref name="place"/>, a name stored in bytes, a field or a slot, by <paramref name="write"/> where it
@@ -127,13 +133,13 @@ public sealed class StoredTranslation : IStoredTranslation
 
     /// <summary>
     /// <paramref name="value"/> written as the value of <paramref name="type"/> at <paramref name="at"/>, which lies in
-    /// the local <paramref name="root"/> names: filled in place, as a `let` fills its local, unless it is stored in bytes,
-    /// is no place and reads <paramref name="root"/>. Such a value goes into a temporary of its own first, so it reads
-    /// the local as it was before the write.
+    /// the locals <paramref name="roots"/>: filled in place, as a `let` fills its local, unless it is stored in bytes, is
+    /// no place and reads one of them. Such a value goes into a temporary of its own first, so it reads the locals as
+    /// they were before the write.
     /// </summary>
-    public void Written(HirExpression value, CkType type, MirLocation at, HirName root)
+    public void Written(HirExpression value, CkType type, MirLocation at, IReadOnlySet<HirNode> roots)
     {
-        if (!Frame.Layouts.IsScalar(type) && !IsPlace(value) && State.Reads(value, root))
+        if (!Frame.Layouts.IsScalar(type) && !IsPlace(value) && Reads(value, roots))
         {
             Copy(Copied(value, type), at, type);
         }

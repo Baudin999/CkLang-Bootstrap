@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "write_of_a_plain_for_variable_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A plain `for` binds a copy of each element, so a write of its variable is refused; only a `mut for` writes it.
+fn main() -> Int {
+   let xs: List<Int, 4> = [1, 2, 3];
+   let mut total: Int = 0;
+   for n in xs {
+      mut n with n * 2;
+      mut total with total + n;
+   }
+   total + xs[0]
+}
+
+# refusals
+E0785: 8, 11
+
+# expected:
+check `n` is a variable of a `for`, which reads it and never writes it

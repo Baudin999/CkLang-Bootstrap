@@ -34,6 +34,19 @@ public sealed class Writes(CheckerState state)
         }
     }
 
+    /// <summary>
+    /// Refuses a write of <paramref name="root"/> where it is a `for`'s variable: a plain `for` binds a copy of each
+    /// element, and an index or a count is the loop's own. A `mut for`'s element is written as the list it walks.
+    /// </summary>
+    public void RequireNotLoopVariable(HirName root)
+    {
+        if (Named.LoopVariable(Named.Of(root, state.Phase)) is not null)
+        {
+            throw Refuse.At(root, $"`{root.Name.Text}` is a variable of a `for`, which reads it and never writes it",
+                "Write `mut for` to write each element where it lies, or bind a `let mut` copy in the body.", ErrorCodes.WriteToLoopVariable);
+        }
+    }
+
     /// <summary>Refuses a write of <paramref name="root"/>, of type <paramref name="declared"/>, unless it is a `let mut`.</summary>
     public void RequireMutable(HirName root, CkType declared)
     {

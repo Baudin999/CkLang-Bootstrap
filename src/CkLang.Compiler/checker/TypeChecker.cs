@@ -237,13 +237,13 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// The name a write of <paramref name="place"/> writes: its root, or, when the root is the element a `mut for` walks
-    /// and the place a path of it, the name the list it walks is rooted in, since the element is written where it lies.
+    /// The name a write of <paramref name="place"/> writes: its root, or, when the root is the element a `mut for` walks,
+    /// the name the list it walks is rooted in, since the element is written where it lies, whole or by a path.
     /// </summary>
     private HirName WrittenName(HirExpression place)
     {
         var root = Places.Root(place);
-        return place != root && Named.LoopVariable(Named.Of(root, Phase)) is { } element && _scopes.Walking(element) is { } over
+        return Named.LoopVariable(Named.Of(root, Phase)) is { } element && _scopes.Walking(element) is { } over
             ? WrittenName(over.Iterable)
             : root;
     }
@@ -252,6 +252,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private void Writable(HirName root)
     {
         _writes.RequireOwn(root);
+        _writes.RequireNotLoopVariable(root);
         _writes.RequireMutable(root, Narrowed(_program.StoredOf(Named.Local(Named.Of(root, Phase)) ?? throw new ReportedRefusal())));
     }
 

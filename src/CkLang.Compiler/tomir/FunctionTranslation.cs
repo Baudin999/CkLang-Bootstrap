@@ -124,12 +124,12 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// `mut name with value;` writes the word local the name refers to; a write of a place stored in bytes or inside
-    /// them is the stored translation's.
+    /// them, or of a scalar element a `mut for` names where it lies, is the stored translation's.
     /// </summary>
     public bool VisitWrite(HirWrite write)
     {
         var type = _state.TypeOf(write.Target);
-        if (write.Target is HirName name && _frame.Layouts.IsScalar(type))
+        if (write.Target is HirName name && _frame.Layouts.IsScalar(type) && _frame.Placed(name) is null)
         {
             Into(_frame.Local(name), write.Value, type);
         }
@@ -189,9 +189,19 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     public Translated VisitBool(HirBool literal) => new Translated.Held(Frame.Constant(BoolType.Truth(literal.Value)));
 
     /// <summary>A name reads the word local it refers to; one that builds a variant or names a list or a record does not lower yet.</summary>
-    public Translated VisitName(HirName name) =>
-        _state.Built(name) is not null || !_frame.Layouts.IsScalar(_state.TypeOf(name))
-            ? throw NotLowered.At(name) : new Translated.Held(new MirRead(_frame.Local(name)));
+    /// <summary>A scalar name: the word local it refers to, or the load of the element a `mut for` names where it lies.</summary>
+    public Translated VisitName(HirName name)
+    {
+        var type = _state.TypeOf(name);
+        if (_state.Built(name) is not null || !_frame.Layouts.IsScalar(type))
+        {
+            throw NotLowered.At(name);
+        }
+
+        return _frame.Placed(name) is { } at
+            ? new Translated.Assigned(_stored.Loaded(name.Span, type, at))
+            : new Translated.Held(new MirRead(_frame.Local(name)));
+    }
 
     /// <summary>
     /// The leaf the checker resolved, over its arguments in order, still to write the local its value takes. A sum,

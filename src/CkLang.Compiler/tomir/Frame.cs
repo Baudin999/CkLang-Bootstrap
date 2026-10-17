@@ -58,6 +58,9 @@ public sealed class Frame(FunctionState state, Layouts layouts, IBodyTranslation
     public MirLocal Local(HirName name) =>
         _locals.TryGetValue(state.Binding(name), out var local) ? local : throw NotLowered.At(name);
 
+    /// <summary>Where the value <paramref name="name"/> names lies when its binding names it where it lies, or null for a word.</summary>
+    public MirLocation? Placed(HirName name) => _stored.TryGetValue(state.Binding(name), out var at) ? at : null;
+
     /// <summary>Where the value stored in bytes that <paramref name="place"/> names lies, which a binding before it declared.</summary>
     public MirLocation Stored(HirExpression place) =>
         place is HirName name && _stored.TryGetValue(state.Binding(name), out var at) ? at : throw NotLowered.At(place);

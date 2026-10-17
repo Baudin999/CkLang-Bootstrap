@@ -16,8 +16,8 @@ namespace CkLang.Compiler.ToMir;
 /// </summary>
 public sealed class ListTranslation(IStoredTranslation stored)
 {
-    /// <summary>The slot each element a `mut for` walks lies at, by the loop variable that names it where it lies.</summary>
-    private readonly Dictionary<HirNode, (StoredList List, MirOperand At)> _walked = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The slot each element a `mut for` walks lies at, and the list it walks, by the loop variable that names it where it lies.</summary>
+    private readonly Dictionary<HirNode, (StoredList List, MirOperand At, HirExpression Walked)> _walked = new(ReferenceEqualityComparer.Instance);
 
     private Frame Frame => stored.Frame;
     private FunctionState State => stored.Frame.State;
@@ -82,10 +82,10 @@ public sealed class ListTranslation(IStoredTranslation stored)
         var length = LiveLength(append.Span, list);
         Check(length, Math.Max(list.Layout.Capacity - added.Count + 1, 0), RaiseKind.WriteOutsideBounds);
         var first = Element(list, length, append.Span);
-        var root = State.Root(append.Target);
+        var roots = stored.Roots(append.Target);
         foreach (var (element, index) in added.Select((element, index) => (element, index)))
         {
-            stored.Written(element, list.Type.Element, first.Inner(index * list.Layout.Stride), root);
+            stored.Written(element, list.Type.Element, first.Inner(index * list.Layout.Stride), roots);
         }
 
         Frame.Builder.Emit(new MirExtend(length, added.Count, Length(list)));
@@ -125,25 +125,26 @@ public sealed class ListTranslation(IStoredTranslation stored)
 
     /// <summary>
     /// The loop variable of <paramref name="head"/>, and how each iteration binds it to the element at an index, which
-    /// the loop keeps below the live length: a scalar read into its word, and a record copied into its bytes. A `mut for`
-    /// names a record where it lies, as a match binding names its subject's place, so a write of it writes the element.
+    /// the loop keeps below the live length. A `mut for` names the element where it lies, as a match binding names its
+    /// subject's place, so a write of it writes the slot. A plain `for` reads a scalar into its word and copies a record
+    /// into its bytes.
     /// </summary>
     public Action<MirOperand> Each(HirOver head, StoredList list)
     {
         var (variable, iterable, type) = (head.Value, head.Iterable.Span, list.Type.Element);
-        if (Frame.Layouts.IsScalar(type))
-        {
-            var word = Frame.Bind(variable, variable.Span, variable.Name.Text, type);
-            return index => Frame.Assign(word, stored.Loaded(variable.Span, type, Element(list, index, iterable)));
-        }
-
         if (head.Mut is not null)
         {
             return index =>
             {
-                _walked[variable] = (list, index);
+                _walked[variable] = (list, index, head.Iterable);
                 Frame.BindAt(variable, Element(list, index, iterable));
             };
+        }
+
+        if (Frame.Layouts.IsScalar(type))
+        {
+            var word = Frame.Bind(variable, variable.Span, variable.Name.Text, type);
+            return index => Frame.Assign(word, stored.Loaded(variable.Span, type, Element(list, index, iterable)));
         }
 
         var local = Frame.BindAt(variable, Frame.StoredLocal(variable.Name.Text, type));
@@ -152,7 +153,17 @@ public sealed class ListTranslation(IStoredTranslation stored)
 
     /// <summary>The slot of the element <paramref name="name"/> names where a `mut for` walks it, or null for any other name.</summary>
     public (StoredList List, MirOperand At)? Walked(HirName name) =>
-        _walked.TryGetValue(State.Binding(name), out var slot) ? slot : null;
+        _walked.TryGetValue(State.Binding(name), out var slot) ? (slot.List, slot.At) : null;
+
+    /// <summary>
+    /// The local <paramref name="name"/> refers to, then, when it names an element a `mut for` walks, the locals of the
+    /// list it walks, out to the outermost: each local a write of the name writes.
+    /// </summary>
+    public IEnumerable<HirNode> Chain(HirName name)
+    {
+        var binding = State.Binding(name);
+        return _walked.TryGetValue(binding, out var slot) && State.Root(slot.Walked) is { } list ? [binding, .. Chain(list)] : [binding];
+    }
 
     private StoredList Stored(MirLocation at, ListType type) => new(at, type, (BoundedLayout)Frame.Layouts.Of(type));
 

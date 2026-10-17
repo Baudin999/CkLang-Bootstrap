@@ -731,7 +731,8 @@ const while_stmt: Production<320> =
 // `mut for p in people { … }` makes the body an imperative region, which may
 // also replace or append to the list it walks; a plain `for` may only write
 // its slots, E0772. In a `mut for` the loop variable names the element where
-// it lies, so `p.age = 3` writes the element; a plain `for` binds a copy.
+// it lies, so `n = n * 2` or `p.age = 3` writes the element; a plain `for`
+// binds a copy, and a write of its variable is E0785.
 // Either walks the count it read at the start. There is no
 // `mut if`.
 const for_stmt: Production<320> =
