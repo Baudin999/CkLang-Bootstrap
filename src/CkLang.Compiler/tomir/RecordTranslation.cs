@@ -75,7 +75,7 @@ public sealed class RecordTranslation(IStoredTranslation stored)
             return () => { };
         }
 
-        if (!Frame.Layouts.IsScalar(field.Type))
+        if (!field.Type.Scalar)
         {
             var copy = stored.Copied(value, field.Type);
             return () => stored.Copy(copy, field.At, field.Type);

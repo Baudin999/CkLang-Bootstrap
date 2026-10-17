@@ -69,7 +69,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     /// <summary>The local <paramref name="local"/>, of <paramref name="type"/>, as a capture: a scalar's value, read where it lies, or the address where any other lies.</summary>
     private MirOperand Captured(HirNode local, CkType type) =>
         frame.Placed(local) is not { } at ? Read(frame.Local(local))
-        : frame.Layouts.IsScalar(type) ? frame.Temporary(local.Span, type, stored.Loaded(local.Span, type, at))
+        : type.Scalar ? frame.Temporary(local.Span, type, stored.Loaded(local.Span, type, at))
         : frame.Address(at);
 
     private static MirOperand Read(MirLocal local) => new MirRead(local);
@@ -80,6 +80,6 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     /// </summary>
     private MirOperand Argument(HirExpression argument, CkType type, bool written) =>
         type is FnType ? throw NotLowered.At(argument)
-        : frame.Layouts.IsScalar(type) ? frame.Body.Converted(argument, type)
+        : type.Scalar ? frame.Body.Converted(argument, type)
         : frame.Address(written ? stored.Copied(argument, type) : stored.Located(argument, type));
 }

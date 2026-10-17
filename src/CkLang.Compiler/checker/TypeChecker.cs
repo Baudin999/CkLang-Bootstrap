@@ -771,7 +771,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         {
             throw Refuse.At(expression.Span,
                 $"a parameter of type `{fn}` takes one lambda or one function, chosen where it is written, and this chooses at run time",
-                "Pass one lambda that chooses inside, as in `n => if c { isEven(n) } else { isOdd(n) }`.");
+                "Pass one lambda that chooses inside, as in `n => if c { isEven(n) } else { isOdd(n) }`.", ErrorCodes.FnChosenAtRunTime);
         }
 
         return expression is HirIf { Operator: false } conditional ? Typed(conditional, Conditional(conditional, branch => Branch(branch, expected, pins)))

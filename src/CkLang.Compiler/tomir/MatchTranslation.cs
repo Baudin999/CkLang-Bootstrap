@@ -40,7 +40,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
     private MatchSubject Subject(HirExpression subject)
     {
         var type = State.TypeOf(subject);
-        return Frame.Layouts.IsScalar(type)
+        return type.Scalar
             ? new(type, Frame.Body.Translate(subject), null)
             : new(type, null, stored.Place(subject));
     }
@@ -137,7 +137,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
         /// </summary>
         private void Name(HirNode binding, string name, CkType type, MirLocation at)
         {
-            if (Frame.Layouts.IsScalar(type))
+            if (type.Scalar)
             {
                 Frame.Assign(Frame.Bind(binding, binding.Span, name, type), stored.Loaded(binding.Span, type, at));
             }

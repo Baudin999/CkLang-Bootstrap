@@ -100,9 +100,10 @@ own '\b(LengthOffset|LengthWidth)\b' 'layout/' \
 own '\bReferenceEquals\s*\(' 'hir/nodes/Slot.cs' \
     "finding what a pass settled for a node, which a slot of the node holds"
 
-# "Is this one scalar" was spelled out at each place that asked it.
-own '\b(IntegerType|BoolType)\s+or\s+\(?\s*(IntegerType|BoolType)\b' 'layout/Layouts.cs' \
-    "whether a type is one scalar, which Layouts.IsScalar answers"
+# "Is this one scalar" was spelled out at each place that asked it. The checker
+# asks it too, for the word a result stored in bytes takes, so the type answers.
+own '\b(IntegerType|BoolType)\s+or\s+\(?\s*(IntegerType|BoolType)\b' 'hir/types/CkType.cs' \
+    "whether a type is one scalar, which CkType.Scalar answers"
 
 # The stdlib once had a second item grammar beside the program's, picked by a
 # flag, with its own call and `if` parser. One table reads every item, and one

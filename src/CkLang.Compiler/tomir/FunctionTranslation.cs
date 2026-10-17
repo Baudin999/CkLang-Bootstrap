@@ -50,7 +50,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         var frame = translation._frame;
         var fn = instance.Function;
         var type = translation._state.Result;
-        var result = layouts.IsScalar(type) ? null : frame.Pointed(null);
+        var result = type.Scalar ? null : frame.Pointed(null);
         var parameters = translation.Parameters(result);
         var body = instance.Lambda?.Body ?? fn.Body!;
         translation.Statements(body.Statements);
@@ -76,18 +76,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     {
         var declared = _state.Declared;
         var passed = declared.OfType<HirValueParameter>().Where(parameter => _state.StoredOf(parameter) is FnType).ToList();
-        var words = declared.Except(passed).ToList();
-        var most = CallingLimits.MostParameters - (result is null ? 0 : 1);
-        if (words.Count > most)
-        {
-            throw NotLowered.At(words[most].Span, $"a function of more than {most} parameters");
-        }
-
         IEnumerable<MirLocal> pointer = result is null ? [] : [result.Local];
-        IReadOnlyList<MirLocal> all = [.. pointer, .. words.Select(Parameter), .. Captures(passed)];
-        return all.Count > CallingLimits.MostParameters
-            ? throw NotLowered.At(_state.Declaration.Span, $"a function of more than {most} parameters, its captures counted")
-            : all;
+        return [.. pointer, .. declared.Except(passed).Select(Parameter), .. Captures(passed)];
     }
 
     /// <summary>
@@ -107,7 +97,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     {
         var binding = let.Binding;
         var type = _state.StoredOf(binding);
-        if (!_frame.Layouts.IsScalar(type))
+        if (!type.Scalar)
         {
             _stored.Let(binding, type);
             return true;
@@ -141,7 +131,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     public bool VisitWrite(HirWrite write)
     {
         var type = _state.TypeOf(write.Target);
-        if (write.Target is HirName name && _frame.Layouts.IsScalar(type) && _frame.Placed(name) is null)
+        if (write.Target is HirName name && type.Scalar && _frame.Placed(name) is null)
         {
             Into(_frame.Local(name), write.Value, type);
         }
@@ -209,7 +199,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     public Translated VisitName(HirName name)
     {
         var type = _state.TypeOf(name);
-        if (_state.Built(name) is not null || !_frame.Layouts.IsScalar(type))
+        if (_state.Built(name) is not null || !type.Scalar)
         {
             throw NotLowered.At(name);
         }
@@ -387,7 +377,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
             return;
         }
         var type = _state.TypeOf(expression);
-        if (!_frame.Layouts.IsScalar(type))
+        if (!type.Scalar)
         {
             _stored.Located(expression, type);
         }
@@ -430,7 +420,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// </summary>
     public void Store(HirExpression value, CkType type, MirLocation at)
     {
-        var stored = !_frame.Layouts.IsScalar(type);
+        var stored = !type.Scalar;
         if (stored && value is HirCall call && _state.Built(call) is null)
         {
             _calls.Into(call, at);

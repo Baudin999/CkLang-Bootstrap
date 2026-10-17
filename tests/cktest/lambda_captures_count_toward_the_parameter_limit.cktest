@@ -10,7 +10,7 @@ mod Main
 fn apply(f: Fn(Int) -> Int, a: Int, b: Int, c: Int, d: Int) -> Int = f((a + b) + (c + d))
 
 // Each capture of the lambda arrives in `apply` as a parameter of its own, after a, b, c and d: three captures make
-// seven, past the six registers of the calling convention.
+// seven, past the six registers of the calling convention, so the lambda is refused.
 fn main() -> Int {
    let x: Int = 1;
    let y: Int = 2;
@@ -18,6 +18,5 @@ fn main() -> Int {
    apply(n => ((n + x) + y) + z, 1, 2, 3, 4)
 }
 
-# expected:
-check clean
-typecheck: E0779
+# refusals
+E0790: 11, 10

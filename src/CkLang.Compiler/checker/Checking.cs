@@ -10,7 +10,7 @@ namespace CkLang.Compiler.Checker;
 /// runs one at a time: the items a program may declare, the stdlib's types, the type parameters of every impl, then the
 /// type arguments it gives its trait, the signature of each method of every trait and impl and of each program
 /// function, every impl whose type arguments were read, every record and data type, the stdlib's `Int` and `Bool`, each
-/// provider's answers, each body, and the call graph once every body is read. A step that refuses ends
+/// provider's answers, each body, the call graph once every body is read, and the words each instance's call takes. A step that refuses ends
 /// there; the boundary reports the refusal and abandons the tree the step reads, whose later steps never run, and goes on
 /// with the next step, so the pass reports every refusal. A step whose refusal leaves nothing to read after it ends the pass. The stdlib's bodies
 /// are read by their shape alone, a Floor leaf call or an operator's `if`, so the pass abandons them unread.
@@ -141,7 +141,18 @@ public sealed class Checking
             }
         }
 
-        yield return new Step(null, () => _program!.Calls.Reach(checker.Traits, _program));
+        yield return new Step(null, () => _program!.Calls.Reach(checker.Traits, _program), Fatal: true);
+        if (_stopped)
+        {
+            yield break;
+        }
+
+        var functions = files.SelectMany(file => file.Items).Where(Read)
+            .SelectMany(item => item is HirFn fn ? [fn] : item is HirImpl impl ? impl.Methods.Where(Read) : Array.Empty<HirFn>());
+        foreach (var instance in _program!.Calls.Instances(functions, _program).Where(instance => Read(instance.Function)))
+        {
+            yield return new Step(null, () => ParameterLimits.Require(instance, _program));
+        }
     }
 
     /// <summary>

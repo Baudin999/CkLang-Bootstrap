@@ -14,9 +14,6 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The instance it reads the checked program in.</summary>
     public FunctionInstance Instance => instance;
 
-    /// <summary>What this instance is the body of: its lambda, or its function.</summary>
-    public HirNode Declaration => instance.Lambda ?? (HirNode)instance.Function;
-
     /// <summary>The stdlib's Int, which a loop's counter and a list's live length are.</summary>
     public IntegerType Int => program.Int;
 

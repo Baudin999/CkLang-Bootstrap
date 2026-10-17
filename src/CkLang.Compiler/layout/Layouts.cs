@@ -68,12 +68,9 @@ public sealed class Layouts : ICkTypeVisitor<TypeLayout>
         return layout;
     }
 
-    /// <summary>Whether a value of <paramref name="type"/> is one scalar, which a word holds.</summary>
-    public bool IsScalar(CkType type) => Of(type) is ScalarLayout;
-
     /// <summary>How a scalar of <paramref name="type"/> is stored: the bits of the bytes it takes, and whether a read extends its sign.</summary>
     public IntegerFormat Stored(CkType type) =>
-        IsScalar(type) ? new(Of(type).Size * LayoutRules.BitsPerByte, type is IntegerType { Signed: true })
+        type.Scalar ? new(Of(type).Size * LayoutRules.BitsPerByte, type is IntegerType { Signed: true })
             : throw new InvalidOperationException($"`{type}` is no scalar, so no one place stores it");
 
     /// <summary>A scalar takes the bytes that hold the bits its Floor leaf declares, aligned to its own size.</summary>

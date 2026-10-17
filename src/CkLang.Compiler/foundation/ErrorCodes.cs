@@ -135,6 +135,15 @@ public static class ErrorCodes
     /// <summary>tests/cktest/lambda_writes_a_captured_local_refuses.cktest: a write inside a lambda of a local it captures, which it reads and never writes.</summary>
     public const string WriteToCaptured = "E0789";
 
+    /// <summary>
+    /// tests/cktest/function_of_seven_parameters_refuses.cktest: a function, or a lambda with its captures, that takes
+    /// more words than the calling convention has registers.
+    /// </summary>
+    public const string TooManyParameters = "E0790";
+
+    /// <summary>tests/cktest/fn_chosen_at_run_time_refuses.cktest: an `if` or a `match` passed to a parameter of type `Fn`, which takes one lambda or one function, chosen where it is written.</summary>
+    public const string FnChosenAtRunTime = "E0791";
+
     /// <summary>tests/cktest/write_of_a_let_without_mut_refuses.cktest: a write of a local not declared `let mut`.</summary>
     public const string WriteToImmutable = "E0788";
 

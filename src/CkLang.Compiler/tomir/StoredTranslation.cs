@@ -40,7 +40,7 @@ public sealed class StoredTranslation : IStoredTranslation
     /// </summary>
     public void Fill(HirExpression value, CkType type, MirLocation at)
     {
-        if (!Frame.Layouts.IsScalar(type) && IsPlace(value))
+        if (!type.Scalar && IsPlace(value))
         {
             Copy(Place(value), at, type);
         }
@@ -133,7 +133,7 @@ public sealed class StoredTranslation : IStoredTranslation
     /// </summary>
     public void Written(HirExpression value, CkType type, MirLocation at, HirNode root)
     {
-        if (!Frame.Layouts.IsScalar(type) && !IsPlace(value) && Aliases.Reads(State, value, root))
+        if (!type.Scalar && !IsPlace(value) && Aliases.Reads(State, value, root))
         {
             Copy(Copied(value, type), at, type);
         }
@@ -159,7 +159,7 @@ public sealed class StoredTranslation : IStoredTranslation
 
     /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/>; a value of a type no scalar is does not lower yet.</summary>
     public MirPlace Scalar(HirSpan span, CkType type, MirLocation at) =>
-        Frame.Layouts.IsScalar(type) ? at.Scalar(0, Frame.Layouts.Stored(type)) : throw NotLowered.At(span, $"a value of type `{type}`");
+        type.Scalar ? at.Scalar(0, Frame.Layouts.Stored(type)) : throw NotLowered.At(span, $"a value of type `{type}`");
 
     /// <summary>The load of the scalar of <paramref name="type"/> at <paramref name="at"/>.</summary>
     public MirLoad Loaded(HirSpan span, CkType type, MirLocation at) => new(Scalar(span, type, at));

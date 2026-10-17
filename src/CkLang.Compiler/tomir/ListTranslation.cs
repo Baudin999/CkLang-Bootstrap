@@ -187,7 +187,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
             };
         }
 
-        if (Frame.Layouts.IsScalar(type))
+        if (type.Scalar)
         {
             var word = Frame.Bind(variable, variable.Span, variable.Name.Text, type);
             return index => Frame.Assign(word, stored.Loaded(variable.Span, type, Element(list, index, iterable)));

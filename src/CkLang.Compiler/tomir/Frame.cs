@@ -26,7 +26,7 @@ public sealed class Frame(FunctionState state, Layouts layouts, IBodyTranslation
 
     /// <summary>A word local of <paramref name="type"/>, which must be one scalar: no other value lowers to a word.</summary>
     public MirLocal NewLocal(HirSpan at, string? name, CkType type) =>
-        layouts.IsScalar(type) ? Builder.NewLocal(name, type, IntegerType.LoweringWord) : throw NotLowered.At(at, $"a value of type `{type}`");
+        type.Scalar ? Builder.NewLocal(name, type, IntegerType.LoweringWord) : throw NotLowered.At(at, $"a value of type `{type}`");
 
     /// <summary>A word local of <paramref name="type"/> that <paramref name="binding"/> names from here on.</summary>
     public MirLocal Bind(HirNode binding, HirSpan at, string name, CkType type) => Remember(binding, NewLocal(at, name, type));
@@ -73,7 +73,7 @@ public sealed class Frame(FunctionState state, Layouts layouts, IBodyTranslation
     /// a scalar in a word, and any other value as the address of the caller's.
     /// </summary>
     public MirLocal Arrives(HirNode binding, string? name, CkType type) =>
-        layouts.IsScalar(type) ? Remember(binding, NewLocal(binding.Span, name, type)) : BindAt(binding, Pointed(name)).Local;
+        type.Scalar ? Remember(binding, NewLocal(binding.Span, name, type)) : BindAt(binding, Pointed(name)).Local;
 
     /// <summary>
     /// The locals the captures of the instance passed for <paramref name="parameter"/>, of type `Fn`, arrive in, which
@@ -83,7 +83,7 @@ public sealed class Frame(FunctionState state, Layouts layouts, IBodyTranslation
 
     /// <summary>A local for each of <paramref name="captures"/>, which arrive for <paramref name="parameter"/>: a word, or an address.</summary>
     public IReadOnlyList<MirLocal> Hide(HirValueParameter parameter, IReadOnlyList<(HirNode Local, CkType Type)> captures) =>
-        _hidden[parameter] = [.. captures.Select(capture => layouts.IsScalar(capture.Type) ? NewLocal(parameter.Span, null, capture.Type) : Word())];
+        _hidden[parameter] = [.. captures.Select(capture => capture.Type.Scalar ? NewLocal(parameter.Span, null, capture.Type) : Word())];
 
     /// <summary>Where the value stored in bytes that <paramref name="place"/> names lies, which a binding before it declared.</summary>
     public MirLocation Stored(HirExpression place) =>
