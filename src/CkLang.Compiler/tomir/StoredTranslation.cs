@@ -109,7 +109,7 @@ public sealed class StoredTranslation : IStoredTranslation
     }
 
     /// <summary>Whether <paramref name="value"/> names a value where it lies: a field, an element, or a name that builds no variant.</summary>
-    private bool IsPlace(HirExpression value) => value is HirField or HirIndex || (value is HirName && State.Program.Built(value) is null);
+    private bool IsPlace(HirExpression value) => value is HirField or HirIndex || (value is HirName && State.Built(value) is null);
 
     /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/>; a value of a type no scalar is does not lower yet.</summary>
     public MirPlace Scalar(HirSpan span, CkType type, MirLocation at) =>

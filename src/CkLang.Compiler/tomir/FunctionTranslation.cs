@@ -48,7 +48,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         var translation = new FunctionTranslation(program, instance, layouts, callee);
         var state = translation._state;
         var fn = instance.Function;
-        var type = instance.Result(program);
+        var type = state.Result;
         var result = layouts.IsScalar(type) ? null : state.Pointed(null);
         var parameters = translation.Parameters(fn.Signature.Parameters.Parameters, result);
         var body = fn.Body!;
@@ -151,7 +151,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>A name reads the word local it refers to; one that builds a variant or names a list or a record does not lower yet.</summary>
     public MirOperand VisitName(HirName name) =>
-        Program.Read(name.Builds) is not null || !_state.Layouts.IsScalar(_state.TypeOf(name))
+        _state.Built(name) is not null || !_state.Layouts.IsScalar(_state.TypeOf(name))
             ? throw NotLowered.At(name) : new MirRead(_state.Local(name));
 
     /// <summary>
@@ -160,7 +160,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// </summary>
     public MirOperand VisitApply(HirApply apply)
     {
-        var resolved = Program.Read(apply.Resolved)!;
+        var resolved = _state.Operator(apply);
         var (operation, at) = resolved.Integer is { } integer && IntegerType.LoweringWord.HoldsAll(integer)
             && resolved.Leaf.Operation is { } lowered && resolved.Arguments.Count == resolved.Leaf.Arity
                 ? (lowered, integer)
@@ -273,7 +273,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     public void Store(HirExpression value, CkType type, MirLocation at)
     {
         var stored = !_state.Layouts.IsScalar(type);
-        if (stored && value is HirCall call && Program.Built(call) is null)
+        if (stored && value is HirCall call && _state.Built(call) is null)
         {
             _calls.Into(call, at);
         }

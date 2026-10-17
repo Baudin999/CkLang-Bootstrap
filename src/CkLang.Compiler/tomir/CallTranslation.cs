@@ -30,14 +30,12 @@ public sealed class CallTranslation(FunctionState state, Func<FunctionInstance, 
     /// </summary>
     private void Call(HirCall call, IReadOnlyList<MirOperand> first, MirLocal? destination)
     {
-        var program = state.Program;
         if (state.Site(call) is not { Applied: null, Callee.Body: not null } site)
         {
             throw NotLowered.At(call);
         }
         var instance = state.Callee(site);
-        var parameters = site.Callee.Signature.Parameters.Parameters;
-        var arguments = site.Arguments.Select((argument, index) => Argument(argument, instance.StoredOf(program, parameters[index]))).ToList();
+        var arguments = site.Arguments.Zip(state.Parameters(instance), Argument).ToList();
         var returned = state.Builder.NewBlock();
         state.Builder.Seal(new MirCall(callee(instance), [.. first, .. arguments], destination, returned));
         state.Builder.Start(returned);

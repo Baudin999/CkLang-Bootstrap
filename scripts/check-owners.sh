@@ -127,9 +127,19 @@ own '\.Comma\s+is\s+not\s+null|\.Comma\s*!=\s*null|\bComma\s*\)\s*(is\s+not\s+nu
 
 # Lowering reads the types the checker wrote in a function's terms, where a type
 # parameter stands for each type a call pins it to. MIR holds no type parameter,
-# so tomir reads every such type through the one instance that replaces them.
-own '\b[Pp]rogram\s*\.\s*(TypeOf|StoredOf)\s*\(|\bSignature\s*\.\s*Result\b' 'checker/ layout/ tomir/FunctionInstance.cs' \
-    "reading the type the checker wrote for a value, which tomir reads only through FunctionInstance"
+# so tomir reads every such type, and every record or variant the checker named,
+# through FunctionState, which replaces them by the instance's types. The signal
+# catches a read through any alias of the program: TypeOf, StoredOf or Built not
+# called on the state, a slot read of a type, a variant, a record built or an
+# operator's leaf, and a function's result.
+own '(?<![Ss]tate\.)\b(TypeOf|StoredOf|Built)\s*\(|\bRead\s*\(\s*[\w.!?]*\.(Type|Stored|Variant|Through|Builds|Resolved|Result)\s*\)|\.\s*(Type|Stored|Variant|Through|Builds|Resolved)\s*\.\s*Read\s*\(|\bSignature\s*\.\s*Result\b' \
+    'checker/ layout/ tomir/FunctionState.cs' \
+    "reading the type the checker wrote for a value, which tomir reads only through FunctionState"
+
+# A translation class that replaced a type parameter itself could miss one, and
+# `Option<T>` would reach the layout layer. Only FunctionState substitutes.
+own '\bConcrete\s*\(' 'tomir/FunctionState.cs tomir/FunctionInstance.cs' \
+    "replacing a type parameter by the instance's type, which FunctionState alone does in tomir"
 
 # The checker kept its own glyph-to-declaration map beside the parser's, and
 # only one of them refused a glyph declared twice.

@@ -24,7 +24,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
     public void Match(HirMatch match, Action<HirBlock> each)
     {
         var subject = Subject(match.Subject);
-        if (State.Program.Picks(match, out var taken, State.Concrete))
+        if (State.Picks(match, out var taken))
         {
             Arm(taken!, subject, each);
             return;
@@ -59,7 +59,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
     /// </summary>
     private MirOperand Test(HirPattern pattern, MatchSubject subject)
     {
-        if (State.Concrete(State.Program.Read(pattern.Variant)) is { } variant)
+        if (State.Variant(pattern) is { } variant)
         {
             return stored.Data.Is(pattern.Span, subject.At!, variant.Type, negated: false);
         }
@@ -96,7 +96,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
             {
                 State.Assign(State.Bind(pattern, pattern.Span, pattern.Name.Text, subject.Type), value);
             }
-            else if (State.Concrete(State.Program.Read(pattern.Variant)) is { } variant)
+            else if (State.Variant(pattern) is { } variant)
             {
                 Name(pattern, pattern.Name.Text, variant.Type, stored.Data.Variant(subject.At!, variant.Type));
             }
@@ -111,7 +111,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
         /// <summary>A variant's values or fields; a path that names a type, as `Option&lt;i64&gt;` under `where T is Option`, binds nothing.</summary>
         public bool VisitVariant(HirVariantPattern pattern)
         {
-            if (State.Concrete(State.Program.Read(pattern.Variant)) is not { } variant)
+            if (State.Variant(pattern) is not { } variant)
             {
                 return true;
             }
