@@ -85,13 +85,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         var destination = Stored(to, type);
         var length = LiveLength(at, source);
         Frame.Builder.Emit(new MirPut(Length(destination), length));
-        var counter = _counting.Counter(at);
-        _counting.Below(at, counter, () => length, () =>
-        {
-            var index = new MirRead(counter);
-            stored.Copy(Element(source, index, at), Element(destination, index, at), type.Element, at);
-            _counting.Count(counter);
-        });
+        _counting.Run(at, () => length, index => stored.Copy(Element(source, index, at), Element(destination, index, at), type.Element, at));
     }
 
     /// <summary>
@@ -124,20 +118,20 @@ public sealed class ListTranslation(IStoredTranslation stored)
     public MirOperand LiveLength(HirSpan at, StoredList list) => Frame.Temporary(at, State.Int, new MirLoad(Length(list)));
 
     /// <summary>
-    /// The loop variable <paramref name="variable"/>, and how each iteration binds it to the element at a counter, which
+    /// The loop variable <paramref name="variable"/>, and how each iteration binds it to the element at an index, which
     /// the loop keeps below the live length: a scalar read into its word, and a record copied into its bytes.
     /// </summary>
-    public Action<MirLocal> Each(HirLoopVariable variable, StoredList list, HirSpan iterable)
+    public Action<MirOperand> Each(HirLoopVariable variable, StoredList list, HirSpan iterable)
     {
         var type = list.Type.Element;
         if (Frame.Layouts.IsScalar(type))
         {
             var word = Frame.Bind(variable, variable.Span, variable.Name.Text, type);
-            return counter => Frame.Assign(word, stored.Load(variable.Span, type, Element(list, new MirRead(counter), iterable)));
+            return index => Frame.Assign(word, stored.Load(variable.Span, type, Element(list, index, iterable)));
         }
 
         var local = Frame.BindAt(variable, Frame.StoredLocal(variable.Name.Text, type));
-        return counter => stored.Copy(Element(list, new MirRead(counter), iterable), local, type, variable.Span);
+        return index => stored.Copy(Element(list, index, iterable), local, type, variable.Span);
     }
 
     private StoredList Stored(MirLocation at, ListType type) => new(at, type, (BoundedLayout)Frame.Layouts.Of(type));

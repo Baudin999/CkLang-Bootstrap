@@ -6,7 +6,7 @@ namespace CkLang.Compiler.ToMir;
 
 /// <summary>
 /// A counter that runs a loop: an Int that starts at 0, is compared below a bound before each iteration, and counts one
-/// more each time. A `while`, a `for` and the copy of a list each count with it.
+/// more each time. A `for` and the copy of a list run as one counted loop, and a `while` guards its own.
 /// </summary>
 public sealed class Counting(Frame frame)
 {
@@ -23,11 +23,12 @@ public sealed class Counting(Frame frame)
     }
 
     /// <summary>
-    /// The loop: <paramref name="body"/> runs while <paramref name="counter"/> lies below <paramref name="most"/>, which
-    /// is read before each iteration. The body counts the counter itself, and the builder goes on after the loop.
+    /// A counted loop: while a counter from 0 lies below <paramref name="most"/>, read before each iteration,
+    /// <paramref name="each"/> runs at the counter, then the counter counts. The builder goes on after the loop.
     /// </summary>
-    public void Below(HirSpan at, MirLocal counter, Func<MirOperand> most, Action body)
+    public void Run(HirSpan at, Func<MirOperand> most, Action<MirOperand> each)
     {
+        var counter = Counter(at);
         var top = Builder.NewBlock();
         var start = Builder.NewBlock();
         var exit = Builder.NewBlock();
@@ -37,7 +38,8 @@ public sealed class Counting(Frame frame)
         Builder.Seal(new MirBranch(Below(at, counter, most()), start, exit));
 
         Builder.Start(start);
-        body();
+        each(new MirRead(counter));
+        Count(counter);
         Builder.Seal(new MirGoto(top));
 
         Builder.Start(exit);

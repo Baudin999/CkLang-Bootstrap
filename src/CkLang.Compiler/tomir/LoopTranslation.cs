@@ -59,36 +59,32 @@ public sealed class LoopTranslation(Frame frame, ListTranslation lists)
     /// <summary>
     /// `for i in N` or `for n in xs`: a counter runs from 0 below N, or below the live length read before each iteration.
     /// Each iteration first binds the loop's variable to the counter, or to the element at it, and writes the counter into
-    /// its index when one is written.
+    /// its index when one is written, then runs the body.
     /// </summary>
     private void Over(HirOver head, HirBlock body)
     {
-        var list = State.Most(head) is null ? lists.List(head.Iterable) : null;
-        var counter = _counting.Counter(head.Span);
+        var most = State.Most(head);
+        var list = most is null ? lists.List(head.Iterable) : null;
         var each = list is null ? Counted(head.Value) : lists.Each(head.Value, list, head.Iterable.Span);
-        MirLocal? index = head.Index is { } written ? Variable(written) : null;
+        MirLocal? written = head.Index is { } variable ? Variable(variable) : null;
 
-        _counting.Below(head.Span, counter, () => list is null ? Most(head) : lists.LiveLength(head.Span, list), () =>
+        _counting.Run(head.Span, () => most is { } n ? Frame.Constant(n) : lists.LiveLength(head.Span, list!), index =>
         {
-            each(counter);
-            if (index is { } local)
+            each(index);
+            if (written is { } local)
             {
-                frame.Assign(local, new MirRead(counter));
+                frame.Assign(local, index);
             }
 
-            _counting.Count(counter);
             frame.Body.Statements(body.Statements);
         });
     }
 
-    /// <summary>The N of `for i in N`, which the checker knows.</summary>
-    private MirConstant Most(HirOver head) => Frame.Constant(State.Most(head)!.Value);
-
     /// <summary>The variable of `for i in N`, which each iteration binds to the counter.</summary>
-    private Action<MirLocal> Counted(HirLoopVariable variable)
+    private Action<MirOperand> Counted(HirLoopVariable variable)
     {
         var value = Variable(variable);
-        return counter => frame.Assign(value, new MirRead(counter));
+        return index => frame.Assign(value, index);
     }
 
     private MirLocal Variable(HirLoopVariable variable) =>
