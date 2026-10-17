@@ -18,7 +18,7 @@ public sealed class RecordTranslation(IStoredTranslation stored)
     /// `R { a: x }` written at <paramref name="at"/>: each field written at its offset, in the order the literal names
     /// them. A record from any other value does not lower yet.
     /// </summary>
-    public void Fill(HirExpression value, RecordType type, Aggregate at)
+    public void Fill(HirExpression value, RecordType type, MirLocation at)
     {
         if (value is not HirRecord literal)
         {
@@ -34,7 +34,7 @@ public sealed class RecordTranslation(IStoredTranslation stored)
     }
 
     /// <summary>The record of <paramref name="type"/> at <paramref name="from"/> copied to <paramref name="to"/>, field by field.</summary>
-    public void Copy(Aggregate from, Aggregate to, RecordType type, HirSpan at)
+    public void Copy(MirLocation from, MirLocation to, RecordType type, HirSpan at)
     {
         foreach (var field in Layout(type).Fields)
         {
@@ -50,10 +50,10 @@ public sealed class RecordTranslation(IStoredTranslation stored)
     }
 
     /// <summary>Where the list or record field <paramref name="field"/> names lies.</summary>
-    public Aggregate Place(HirField field) => Field(field).At;
+    public MirLocation Place(HirField field) => Field(field).At;
 
     /// <summary>Where a field lies and its type. A field read through a variant, of a data value, does not lower yet.</summary>
-    private (Aggregate At, CkType Type) Field(HirField read)
+    private (MirLocation At, CkType Type) Field(HirField read)
     {
         if (State.Program.Read(read.Through) is not null)
         {

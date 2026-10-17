@@ -95,6 +95,14 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
         target.Writer.Label(writable);
     }
 
+    /// <summary>The address is computed in the register the target lives in, or in %rax.</summary>
+    public void VisitAddress(IrAddress address)
+    {
+        var into = target.Into(address.Target);
+        target.Writer.Op(Lea, target.Memory(address.Of), into);
+        target.Settle(into, address.Target);
+    }
+
     /// <summary>The live length at <paramref name="length"/>, loaded into %rcx, compared with <paramref name="index"/>.</summary>
     private void CompareLength(IrOperand index, IrPlace length, string place)
     {

@@ -30,7 +30,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         _stored = new StoredTranslation(_state);
         _loops = new LoopTranslation(_state, _stored.Lists);
         _branches = new BranchTranslation(_state);
-        _calls = new CallTranslation(_state, callee);
+        _calls = new CallTranslation(_state, callee, _stored);
     }
 
     private CheckedProgram Program => _state.Program;
@@ -50,7 +50,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return translation._state.Builder.Finish(name, parameters, layouts);
     }
 
-    /// <summary>A local for each parameter, in order, which the call writes before the body runs.</summary>
+    /// <summary>A local for each parameter, in order, which the call writes before the body runs: a word, or an address.</summary>
     private IReadOnlyList<MirLocal> Parameters(IReadOnlyList<HirValueParameter> parameters)
     {
         if (parameters.Count > CallingLimits.MostParameters)
@@ -58,7 +58,16 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
             throw NotLowered.At(parameters[CallingLimits.MostParameters].Span, $"a function of more than {CallingLimits.MostParameters} parameters");
         }
 
-        return [.. parameters.Select(parameter => _state.Bind(parameter, parameter.Span, parameter.Name.Text, Program.StoredOf(parameter)))];
+        return [.. parameters.Select(Parameter)];
+    }
+
+    /// <summary>A scalar parameter arrives in a word local; any other arrives as the address of the caller's value.</summary>
+    private MirLocal Parameter(HirValueParameter parameter)
+    {
+        var type = Program.StoredOf(parameter);
+        return _state.Layouts.IsScalar(type)
+            ? _state.Bind(parameter, parameter.Span, parameter.Name.Text, type)
+            : _state.BindPointed(parameter, parameter.Name.Text).Local;
     }
 
     public bool VisitLet(HirLet let)

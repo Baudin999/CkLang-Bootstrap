@@ -11,4 +11,6 @@ public sealed class RvalueLowering(IrSlot target) : IMirRvalueVisitor<IrInstruct
     public IrInstruction VisitLeaf(MirLeaf leaf) => new IrLeaf(leaf.Operation, leaf.At, target, [.. leaf.Arguments.Select(OperandLowering.Word)]);
 
     public IrInstruction VisitLoad(MirLoad load) => new IrLoad(target, OperandLowering.Place(load.Source));
+
+    public IrInstruction VisitAddress(MirAddress address) => new IrAddress(target, OperandLowering.Location(address.Of));
 }

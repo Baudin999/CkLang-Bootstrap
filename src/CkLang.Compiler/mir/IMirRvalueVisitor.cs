@@ -8,4 +8,5 @@ public interface IMirRvalueVisitor<out T>
     T VisitLeaf(MirLeaf leaf);
 
     T VisitLoad(MirLoad load);
+    T VisitAddress(MirAddress address);
 }

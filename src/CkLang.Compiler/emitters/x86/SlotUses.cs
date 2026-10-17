@@ -3,8 +3,8 @@ using CkLang.Compiler.Ir;
 namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
-/// How often one function's IR names each of its word slots, a parameter's once more for its arrival. A slot a place
-/// lies in, as a list does, is no word and is not counted.
+/// How often one function's IR names each of its word slots, a parameter's once more for its arrival. A slot a value
+/// is stored in, as a list is, is no word and is not counted.
 /// </summary>
 public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
 {
@@ -75,6 +75,12 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
         Place(reserve.Length);
     }
 
+    public void VisitAddress(IrAddress address)
+    {
+        Word(address.Target);
+        Location(address.Of);
+    }
+
     public void VisitCall(IrCall call)
     {
         Word(call.Target);
@@ -108,10 +114,19 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
         }
     }
 
-    /// <summary>A place names its index as a word; the slot it lies in is no word, so it never takes a register.</summary>
-    private void Place(IrPlace place)
+    private void Place(IrPlace place) => Location(place.At);
+
+    /// <summary>
+    /// A location names its index as a word, and the slot of an indirect one, which holds an address. The slot a direct
+    /// location lies in is no word, so it never takes a register.
+    /// </summary>
+    private void Location(IrLocation at)
     {
-        if (place.Index is { } index)
+        if (at.Indirect)
+        {
+            Word(at.Slot);
+        }
+        if (at.Index is { } index)
         {
             Word(index);
         }

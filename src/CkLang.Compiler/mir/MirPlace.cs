@@ -3,9 +3,7 @@ using CkLang.Compiler.Foundation;
 namespace CkLang.Compiler.Mir;
 
 /// <summary>
-/// A scalar stored inside a local that is no word, as an element of a list is: <see cref="Offset"/> bytes from the start
-/// of <see cref="Local"/>, plus <see cref="Stride"/> bytes for each count of the word <see cref="Index"/> holds when one is
-/// given. <see cref="Scalar"/> says how many bits the scalar takes and whether a read extends its sign. Every offset and
-/// stride is an answer of the layout layer.
+/// A scalar stored in bytes rather than in a word, as an element of a list is: where it lies, and how many bits it
+/// takes and whether a read extends its sign.
 /// </summary>
-public sealed record MirPlace(MirLocal Local, int Offset, MirLocal? Index, int Stride, IntegerFormat Scalar);
+public sealed record MirPlace(MirLocation At, IntegerFormat Scalar);

@@ -52,6 +52,7 @@ public static class X86Names
     public const string Movzwq = "movzwq";
     public const string Movsbq = "movsbq";
     public const string Movzbq = "movzbq";
+    public const string Lea = "lea";
     public const string Add = "add";
     public const string And = "and";
     public const string Or = "or";

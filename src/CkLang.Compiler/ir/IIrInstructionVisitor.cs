@@ -16,4 +16,5 @@ public interface IIrInstructionVisitor
     void VisitCheckRead(IrCheckRead check);
 
     void VisitReserveWrite(IrReserveWrite reserve);
+    void VisitAddress(IrAddress address);
 }

@@ -18,7 +18,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
     /// `[a, b]` written at <paramref name="at"/>: its length the count of the literal's elements and each element written
     /// as a T at its offset. A list from any other value does not lower yet.
     /// </summary>
-    public void Fill(HirExpression value, ListType type, Aggregate at)
+    public void Fill(HirExpression value, ListType type, MirLocation at)
     {
         if (value is not HirList literal)
         {
@@ -74,11 +74,11 @@ public sealed class ListTranslation(IStoredTranslation stored)
             return counter => State.Assign(word, stored.Load(variable.Span, type, Element(list, new MirRead(counter))));
         }
 
-        var local = new Aggregate(State.BindStored(variable, variable.Name.Text, type));
+        var local = State.BindStored(variable, variable.Name.Text, type);
         return counter => stored.Copy(Element(list, new MirRead(counter)), local, type, variable.Span);
     }
 
-    private StoredList Stored(Aggregate at, ListType type) => new(at, type, (BoundedLayout)State.Layouts.Of(type));
+    private StoredList Stored(MirLocation at, ListType type) => new(at, type, (BoundedLayout)State.Layouts.Of(type));
 
     private static MirPlace Length(StoredList list)
     {
@@ -87,5 +87,5 @@ public sealed class ListTranslation(IStoredTranslation stored)
     }
 
     /// <summary>Where element <paramref name="at"/> lies.</summary>
-    private static Aggregate Element(StoredList list, MirOperand at) => at.Accept(new ElementPlace(list.At, list.Layout));
+    private static MirLocation Element(StoredList list, MirOperand at) => at.Accept(new ElementPlace(list.At, list.Layout));
 }

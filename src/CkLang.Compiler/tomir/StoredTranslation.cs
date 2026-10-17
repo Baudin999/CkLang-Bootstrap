@@ -26,13 +26,13 @@ public sealed class StoredTranslation : IStoredTranslation
 
     /// <summary>`let name: T = value;` for a list or a record T: the local <paramref name="binding"/> names, the value written into it.</summary>
     public void Let(HirBinding binding, CkType type) =>
-        Store(binding.Value, type, new Aggregate(State.BindStored(binding, binding.Name.Text, type)));
+        Store(binding.Value, type, State.BindStored(binding, binding.Name.Text, type));
 
     /// <summary>
     /// <paramref name="value"/>, a value of <paramref name="type"/>, written at <paramref name="at"/>: a list or a record
     /// by its translation, and a scalar converted to its type. A value of any other type does not lower yet.
     /// </summary>
-    public void Store(HirExpression value, CkType type, Aggregate at)
+    public void Store(HirExpression value, CkType type, MirLocation at)
     {
         if (type is ListType list)
         {
@@ -52,7 +52,7 @@ public sealed class StoredTranslation : IStoredTranslation
     /// The value of <paramref name="type"/> at <paramref name="from"/> copied to <paramref name="to"/>, a record field by
     /// field. A copy of a list, whose live length decides what it holds, does not lower yet.
     /// </summary>
-    public void Copy(Aggregate from, Aggregate to, CkType type, HirSpan at)
+    public void Copy(MirLocation from, MirLocation to, CkType type, HirSpan at)
     {
         if (type is RecordType record)
         {
@@ -69,13 +69,28 @@ public sealed class StoredTranslation : IStoredTranslation
     }
 
     /// <summary>Where the list or record <paramref name="place"/> names lies: a local's, or a field of a record's.</summary>
-    public Aggregate Place(HirExpression place) =>
-        place is HirField field ? Records.Place(field) : new Aggregate(State.Place(place));
+    public MirLocation Place(HirExpression place) =>
+        place is HirField field ? Records.Place(field) : State.Stored(place);
+
+    /// <summary>
+    /// Where the value of <paramref name="value"/>, a value of <paramref name="type"/>, lies: where a place lies, or a
+    /// temporary of <paramref name="type"/> that any other value is written into.
+    /// </summary>
+    public MirLocation Located(HirExpression value, CkType type)
+    {
+        if (value is HirField || (value is HirName && State.Program.Built(value) is null))
+        {
+            return Place(value);
+        }
+        var at = MirLocation.Stored(State.Builder.NewLocal(null, type));
+        Store(value, type, at);
+        return at;
+    }
 
     /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/>; a value of a type no scalar is does not lower yet.</summary>
-    public MirPlace Scalar(HirSpan span, CkType type, Aggregate at) =>
+    public MirPlace Scalar(HirSpan span, CkType type, MirLocation at) =>
         State.Layouts.IsScalar(type) ? at.Scalar(0, State.Layouts.Stored(type)) : throw NotLowered.At(span, $"a value of type `{type}`");
 
     /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/>, read into a temporary.</summary>
-    public MirOperand Load(HirSpan span, CkType type, Aggregate at) => State.Temporary(span, type, new MirLoad(Scalar(span, type, at)));
+    public MirOperand Load(HirSpan span, CkType type, MirLocation at) => State.Temporary(span, type, new MirLoad(Scalar(span, type, at)));
 }

@@ -17,9 +17,11 @@ public sealed class OperandLowering : IMirOperandVisitor<IrOperand>
     /// <summary>The word an instruction reads for <paramref name="operand"/>.</summary>
     public static IrOperand Word(MirOperand operand) => operand.Accept(Instance);
 
-    /// <summary>A place as the place inside the slot of its local, its index the slot of the index's local.</summary>
-    public static IrPlace Place(MirPlace place) =>
-        new(Slot(place.Local), place.Offset, place.Index is { } index ? Slot(index) : null, place.Stride, place.Scalar);
+    /// <summary>A location as the location in or through the slot of its local, its index the slot of the index's local.</summary>
+    public static IrLocation Location(MirLocation at) =>
+        new(Slot(at.Local), at.Indirect, at.Offset, at.Index is { } index ? Slot(index) : null, at.Stride);
+
+    public static IrPlace Place(MirPlace place) => new(Location(place.At), place.Scalar);
 
     public IrOperand VisitRead(MirRead read) => new IrOperand.InSlot(Slot(read.Local));
 

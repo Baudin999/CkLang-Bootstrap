@@ -13,6 +13,7 @@ namespace CkLang.Compiler.ToMir;
 public sealed class FunctionState(CheckedProgram program, Layouts layouts, IBodyTranslation body)
 {
     private readonly Dictionary<HirNode, MirLocal> _locals = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<HirNode, MirLocation> _stored = new(ReferenceEqualityComparer.Instance);
 
     public CheckedProgram Program => program;
 
@@ -30,7 +31,13 @@ public sealed class FunctionState(CheckedProgram program, Layouts layouts, IBody
     public MirLocal Bind(HirNode binding, HirSpan at, string name, CkType type) => Remember(binding, NewLocal(at, name, type));
 
     /// <summary>A local stored in the bytes of the layout of <paramref name="type"/> that <paramref name="binding"/> names from here on.</summary>
-    public MirLocal BindStored(HirNode binding, string name, CkType type) => Remember(binding, Builder.NewLocal(name, type));
+    public MirLocation BindStored(HirNode binding, string name, CkType type) => Remember(binding, MirLocation.Stored(Builder.NewLocal(name, type)));
+
+    /// <summary>
+    /// A word local that holds the address of the value stored in bytes that <paramref name="binding"/> names from here
+    /// on, a parameter passed by pointer.
+    /// </summary>
+    public MirLocation BindPointed(HirNode binding, string name) => Remember(binding, MirLocation.Pointed(Builder.NewLocal(name, IntegerType.LoweringWord)));
 
     /// <summary>A temporary of <paramref name="type"/> that holds <paramref name="value"/>, and its read.</summary>
     public MirOperand Temporary(HirSpan at, CkType type, MirRvalue value)
@@ -40,12 +47,24 @@ public sealed class FunctionState(CheckedProgram program, Layouts layouts, IBody
         return new MirRead(result);
     }
 
+    /// <summary>A word temporary that holds the address of the value at <paramref name="at"/>, and its read.</summary>
+    public MirOperand Address(MirLocation at)
+    {
+        var word = Builder.NewLocal(null, IntegerType.LoweringWord);
+        Assign(word, new MirAddress(at));
+        return new MirRead(word);
+    }
+
     /// <summary>The local <paramref name="name"/> refers to, which a binding before it declared.</summary>
     public MirLocal Local(HirName name) =>
         _locals.TryGetValue(Named.Local(Named.Of(name, program.Phase))!, out var local) ? local : throw NotLowered.At(name);
 
-    /// <summary>The local <paramref name="place"/> names, which a write or an index reaches in place; any other place does not lower yet.</summary>
+    /// <summary>The word local <paramref name="place"/> names, which a write reaches in place; any other place does not lower yet.</summary>
     public MirLocal Place(HirExpression place) => place is HirName name ? Local(name) : throw NotLowered.At(place);
+
+    /// <summary>Where the value stored in bytes that <paramref name="place"/> names lies, which a binding before it declared.</summary>
+    public MirLocation Stored(HirExpression place) =>
+        place is HirName name && _stored.TryGetValue(Named.Local(Named.Of(name, program.Phase))!, out var at) ? at : throw NotLowered.At(place);
 
     /// <summary>The work of <paramref name="expression"/>, whose value nothing reads: a name does none.</summary>
     public void Evaluate(HirExpression expression)
@@ -60,6 +79,12 @@ public sealed class FunctionState(CheckedProgram program, Layouts layouts, IBody
     {
         _locals[binding] = local;
         return local;
+    }
+
+    private MirLocation Remember(HirNode binding, MirLocation at)
+    {
+        _stored[binding] = at;
+        return at;
     }
 
     public void Assign(MirLocal target, MirOperand value) => Assign(target, new MirUse(value));

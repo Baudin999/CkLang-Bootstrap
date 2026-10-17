@@ -7,36 +7,44 @@ namespace CkLang.Compiler.Emitters.X86;
 /// Where one function's code goes: the writer of its assembly, and the operands of its slots, words and places. A slot
 /// is the register <paramref name="allocation"/> gives it, or else its home in the frame, addressed from %rsp, which
 /// the function's prologue set to the frame's base. A constant word is an immediate when it fits the 32 bits an
-/// instruction sign-extends, and otherwise goes through a register. A place's index is scaled in the address, from its
-/// register or through %rdx.
+/// instruction sign-extends, and otherwise goes through a register. A location's index is scaled in the address, from
+/// its register or through %rdx, and an indirect location's base comes from its register or through %rsi.
 /// </summary>
 public sealed class EmitTarget(AsmWriter writer, Allocation allocation)
 {
     /// <summary>The strides an address scales an index by.</summary>
     private static readonly IReadOnlySet<int> AddressScales = new HashSet<int> { 1, 2, 4, 8 };
 
+    /// <summary>The scratch an indirect location's address goes through when its slot lives in memory.</summary>
+    private const string BaseScratch = Rsi;
+
     public AsmWriter Writer => writer;
 
     public string Slot(IrSlot slot) => allocation.Register(slot) ?? Frame(allocation.Home(slot));
 
+    /// <summary>The memory operand of the scalar at <paramref name="place"/>.</summary>
+    public string Place(IrPlace place) => Memory(place.At);
+
     /// <summary>
-    /// The memory operand of <paramref name="place"/>: its slot's home plus its offset, and its index, read from its
-    /// register or through %rdx, scaled by its stride. Only a scalar's stride lies between elements, which an address scales by.
+    /// The memory operand of <paramref name="at"/>: its slot's home plus its offset, or for an indirect location the
+    /// address its slot holds, from the slot's register or through %rsi, plus its offset; then its index, read from its
+    /// register or through %rdx, scaled by its stride. Only a scalar's stride lies between elements, which an address
+    /// scales by.
     /// </summary>
-    public string Place(IrPlace place)
+    public string Memory(IrLocation at)
     {
-        var offset = allocation.Home(place.Slot) + place.Offset;
-        if (place.Index is not { } index)
+        var (offset, register) = at.Indirect
+            ? (at.Offset, InRegister(new IrOperand.InSlot(at.Slot), BaseScratch))
+            : (allocation.Home(at.Slot) + at.Offset, Rsp);
+        if (at.Index is not { } index)
         {
-            return Frame(offset);
+            return AsmWriter.Memory(offset, register);
         }
-
-        if (!AddressScales.Contains(place.Stride))
+        if (!AddressScales.Contains(at.Stride))
         {
-            throw new InvalidOperationException($"a stride of {place.Stride} bytes is no address scale, and only a list of scalars lowers");
+            throw new InvalidOperationException($"a stride of {at.Stride} bytes is no address scale, and only a list of scalars lowers");
         }
-
-        return AsmWriter.Indexed(offset, Rsp, InRegister(new IrOperand.InSlot(index), Rdx), place.Stride);
+        return AsmWriter.Indexed(offset, register, InRegister(new IrOperand.InSlot(index), Rdx), at.Stride);
     }
 
     /// <summary>The register a slot lives in; null for a slot at its home in the frame.</summary>
