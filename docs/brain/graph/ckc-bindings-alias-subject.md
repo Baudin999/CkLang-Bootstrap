@@ -10,3 +10,4 @@ Pattern bindings name stored values where they lie in the subject, because the c
 ## Edges
 - built -> commit:7d9fa1d5
 - part-of -> ckc-four-representations
+- built -> commit:55e2f189
