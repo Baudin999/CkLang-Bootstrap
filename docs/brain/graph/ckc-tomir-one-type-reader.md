@@ -11,3 +11,4 @@ tomir reads checker types only through FunctionInstance and Substitution.Of, bec
 - built -> commit:0dc205de
 - built -> commit:89c4e6c1
 - part-of -> ckc-four-representations
+- built -> commit:7f7aa4e2
