@@ -108,6 +108,15 @@ public sealed class StoredTranslation : IStoredTranslation
         {
             return Frame.Stored(value);
         }
+        return Copied(value, type);
+    }
+
+    /// <summary>
+    /// The value of <paramref name="value"/>, a value of <paramref name="type"/> stored in bytes, written into a temporary
+    /// of <paramref name="type"/>: what it is here, whatever a write later does to a place it names.
+    /// </summary>
+    public MirLocation Copied(HirExpression value, CkType type)
+    {
         var at = Frame.StoredLocal(null, type);
         Frame.Body.Store(value, type, at);
         return at;

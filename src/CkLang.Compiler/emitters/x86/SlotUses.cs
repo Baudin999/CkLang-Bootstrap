@@ -69,6 +69,12 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
         Place(check.Length);
     }
 
+    public void VisitCheckWrite(IrCheckWrite check)
+    {
+        Operand(check.Index);
+        Place(check.Length);
+    }
+
     public void VisitReserveWrite(IrReserveWrite reserve)
     {
         Operand(reserve.Index);

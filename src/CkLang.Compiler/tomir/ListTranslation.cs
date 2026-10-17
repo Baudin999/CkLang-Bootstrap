@@ -62,7 +62,8 @@ public sealed class ListTranslation(IStoredTranslation stored)
         }
 
         var list = List(target.Target);
-        Reserved(list, Frame.Body.Translate(target.Index), write.Value, target.Span);
+        var at = Frame.Body.Translate(target.Index);
+        Reserved(list, Frame.MayWrite([write.Value]) ? Frame.Kept(at) : at, write.Value, target.Span);
     }
 
     /// <summary>`xs with mut xs ++ [a, b];`: each element written at the live length, read again for each, so each appends.</summary>
@@ -89,25 +90,30 @@ public sealed class ListTranslation(IStoredTranslation stored)
     }
 
     /// <summary>
-    /// <paramref name="value"/> written as element <paramref name="at"/> of <paramref name="list"/>: the value converted
+    /// <paramref name="value"/> written as element <paramref name="at"/> of <paramref name="list"/>, in source order: the
+    /// element checked to be writable, which raises past the live length or past the capacity, then the value converted
     /// to the element's type, or located when it is stored in bytes, then the element made writable, which appends at the
-    /// live length and raises past it or past the capacity, then written or copied in.
+    /// live length, and the value written or copied in. The length grows only once the value is held, so the value reads
+    /// the list as it was.
     /// </summary>
     private void Reserved(StoredList list, MirOperand at, HirExpression value, HirSpan span)
     {
         var type = list.Type.Element;
-        var reserve = new MirReserveWrite(at, Length(list), list.Layout.Capacity);
+        var length = Length(list);
+        var capacity = list.Layout.Capacity;
+        Frame.Builder.Emit(new MirCheckWrite(at, length, capacity));
+        var element = Element(list, at, span);
         if (Frame.Layouts.IsScalar(type))
         {
             var written = Frame.Body.Converted(value, type);
-            Frame.Builder.Emit(reserve);
-            Frame.Builder.Emit(new MirPut(stored.Scalar(span, type, Element(list, at, span)), written));
+            Frame.Builder.Emit(new MirReserveWrite(at, length, capacity));
+            Frame.Builder.Emit(new MirPut(stored.Scalar(span, type, element), written));
         }
         else
         {
             var from = stored.Located(value, type);
-            Frame.Builder.Emit(reserve);
-            stored.Copy(from, Element(list, at, span), type, span);
+            Frame.Builder.Emit(new MirReserveWrite(at, length, capacity));
+            stored.Copy(from, element, type, span);
         }
     }
 

@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_write_at_an_index_checks_its_target_before_its_value";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1];
+   let mut c: Int = 1;
+   xs[2] with mut (if c == 1 { xs with mut xs ++ [5]; 7 } else { 0 });
+   xs[2]
+}
+
+# expected:
+// The target comes first in the source, so it is checked first: index 2 lies past the live length 1, and the write
+// raises before its value runs. Had the value run first, its append would have made index 2 the length, and the write
+// an append that answers 7.
+check clean
+runs: 101

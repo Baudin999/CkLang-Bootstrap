@@ -78,21 +78,38 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
         target.Writer.Op(Jae, X86Emitter.RaiseSymbol(RaiseKind.ReadPastLength));
     }
 
+    /// <summary>Below the length the element is writable; at it, on a list below its capacity, it is too. Nothing changes.</summary>
+    public void VisitCheckWrite(IrCheckWrite check)
+    {
+        var writable = newLabel(WritableStem);
+        CheckWritable(check.Index, check.Length, check.Capacity, writable);
+        target.Writer.Label(writable);
+    }
+
     /// <summary>Below the length the element is writable; at it, on a list below its capacity, the length grows by one.</summary>
     public void VisitReserveWrite(IrReserveWrite reserve)
     {
-        var raise = X86Emitter.RaiseSymbol(RaiseKind.WritePastLength);
         var writable = newLabel(WritableStem);
-        var length = target.Place(reserve.Length);
-        var bits = reserve.Length.Scalar.Bits;
-        CompareLength(reserve.Index, reserve.Length, length);
+        var length = CheckWritable(reserve.Index, reserve.Length, reserve.Capacity, writable);
+        target.Writer.Op(X86Names.Add, AsmWriter.Immediate(1), Rcx);
+        target.Writer.Op(Mov, Registers.Named(Rcx, reserve.Length.Scalar.Bits), length);
+        target.Writer.Label(writable);
+    }
+
+    /// <summary>
+    /// Jumps to <paramref name="writable"/> below the live length, raises past it or at a full list, and falls through at
+    /// the length with it in %rcx. Answers the length's memory operand.
+    /// </summary>
+    private string CheckWritable(IrOperand index, IrPlace length, int capacity, string writable)
+    {
+        var raise = X86Emitter.RaiseSymbol(RaiseKind.WritePastLength);
+        var place = target.Place(length);
+        CompareLength(index, length, place);
         target.Writer.Op(Jb, writable);
         target.Writer.Op(Ja, raise);
-        target.Writer.Op(Cmp, AsmWriter.Immediate(reserve.Capacity), Rcx);
+        target.Writer.Op(Cmp, AsmWriter.Immediate(capacity), Rcx);
         target.Writer.Op(Jae, raise);
-        target.Writer.Op(X86Names.Add, AsmWriter.Immediate(1), Rcx);
-        target.Writer.Op(Mov, Registers.Named(Rcx, bits), length);
-        target.Writer.Label(writable);
+        return place;
     }
 
     /// <summary>The address is computed in the register the target lives in, or in %rax.</summary>

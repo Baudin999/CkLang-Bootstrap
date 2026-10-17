@@ -21,6 +21,9 @@ public sealed class StatementLowering : IMirStatementVisitor<IrInstruction>
 
     public IrInstruction VisitCheckRead(MirCheckRead check) => new IrCheckRead(OperandLowering.Word(check.Index), OperandLowering.Place(check.Length));
 
+    public IrInstruction VisitCheckWrite(MirCheckWrite check) =>
+        new IrCheckWrite(OperandLowering.Word(check.Index), OperandLowering.Place(check.Length), check.Capacity);
+
     public IrInstruction VisitReserveWrite(MirReserveWrite reserve) =>
         new IrReserveWrite(OperandLowering.Word(reserve.Index), OperandLowering.Place(reserve.Length), reserve.Capacity);
 }

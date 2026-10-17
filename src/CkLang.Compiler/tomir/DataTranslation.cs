@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Layout;
@@ -41,23 +42,42 @@ public sealed class DataTranslation(IStoredTranslation stored)
     }
 
     /// <summary>
-    /// `s is V` or `s is not V`: whether the tag of the data value s names V, a Bool in a temporary. A test the checker
-    /// decides, or a test of a type parameter an instance decides, answers its constant once its subject does its work. A test of anything but a variant does not lower yet.
+    /// `s is V` or `s is not V` as the test a branch jumps on: whether the tag of the data value s names V. A test the
+    /// checker decides, or a test of a type parameter an instance decides, compares its constant once its subject does
+    /// its work.
     /// </summary>
-    public MirOperand Test(HirTypeTest test)
+    public MirCompare Test(HirTypeTest test) =>
+        Decided(test) is { } holds ? new(FloorOperation.NotEqual, Frame.Constant(BoolType.Truth(holds)), Frame.Constant(0)) : Compare(test);
+
+    /// <summary>`s is V` whose value is used: the Bool its comparison writes, or the constant of a decided test.</summary>
+    public Translated Value(HirTypeTest test)
     {
-        if (State.Decides(test) is { } holds)
+        if (Decided(test) is { } holds)
+        {
+            return new Translated.Held(Frame.Constant(BoolType.Truth(holds)));
+        }
+
+        var compare = Compare(test);
+        return new Translated.Assigned(new MirLeaf(compare.Operation, State.Int.Format, [compare.Left, compare.Right]), []);
+    }
+
+    /// <summary>Whether the checker or the instance decides <paramref name="test"/>, once its subject does its work; null where only the running program knows.</summary>
+    private bool? Decided(HirTypeTest test)
+    {
+        var holds = State.Decides(test);
+        if (holds is not null)
         {
             Frame.Body.Evaluate(test.Subject);
-            return Frame.Constant(BoolType.Truth(holds));
         }
-        if (State.Variant(test.Pattern) is not { Type.Union: not null } variant)
-        {
-            throw NotLowered.At(test);
-        }
-        var compare = Is(test.Span, stored.Place(test.Subject), variant.Type, test.Negated);
-        return Frame.Temporary(test.Span, State.Bool, new MirLeaf(compare.Operation, State.Int.Format, [compare.Left, compare.Right]));
+
+        return holds;
     }
+
+    /// <summary>Whether the tag of the subject of <paramref name="test"/> names its variant. A test of anything but a variant does not lower yet.</summary>
+    private MirCompare Compare(HirTypeTest test) =>
+        State.Variant(test.Pattern) is { Type.Union: not null } variant
+            ? Is(test.Span, stored.Place(test.Subject), variant.Type, test.Negated)
+            : throw NotLowered.At(test);
 
     /// <summary>
     /// Whether the tag of the data value at <paramref name="data"/> names <paramref name="variant"/>, or names another

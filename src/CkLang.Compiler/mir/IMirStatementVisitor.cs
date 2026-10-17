@@ -11,5 +11,7 @@ public interface IMirStatementVisitor<out T>
 
     T VisitCheckRead(MirCheckRead check);
 
+    T VisitCheckWrite(MirCheckWrite check);
+
     T VisitReserveWrite(MirReserveWrite reserve);
 }

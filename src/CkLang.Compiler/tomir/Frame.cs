@@ -53,10 +53,13 @@ public sealed class Frame(FunctionState state, Layouts layouts, IBodyTranslation
     /// <summary>A word temporary that holds the address of the value at <paramref name="at"/>, and its read.</summary>
     public MirOperand Address(MirLocation at)
     {
-        var word = Builder.NewLocal(null, IntegerType.LoweringWord, IntegerType.LoweringWord);
+        var word = Word();
         Assign(word, new MirAddress(at));
         return new MirRead(word);
     }
+
+    /// <summary>A temporary of the word itself, for a value no narrower type holds yet: an address, or a value before its fit check.</summary>
+    public MirLocal Word() => Builder.NewLocal(null, IntegerType.LoweringWord, IntegerType.LoweringWord);
 
     /// <summary>The local <paramref name="name"/> refers to, which a binding before it declared.</summary>
     public MirLocal Local(HirName name) =>
@@ -65,6 +68,28 @@ public sealed class Frame(FunctionState state, Layouts layouts, IBodyTranslation
     /// <summary>Where the value stored in bytes that <paramref name="place"/> names lies, which a binding before it declared.</summary>
     public MirLocation Stored(HirExpression place) =>
         place is HirName name && _stored.TryGetValue(state.Binding(name), out var at) ? at : throw NotLowered.At(place);
+
+    /// <summary>
+    /// <paramref name="operand"/>, read into a temporary of the word now when it reads a local a binding names, so a
+    /// write that runs later leaves it holding what it read here. A constant, or a temporary nothing writes again, holds
+    /// still already.
+    /// </summary>
+    public MirOperand Kept(MirOperand operand)
+    {
+        if (operand is not MirRead read || !_locals.ContainsValue(read.Local))
+        {
+            return operand;
+        }
+
+        var word = Word();
+        Assign(word, operand);
+        return new MirRead(word);
+    }
+
+    /// <summary>Whether any of <paramref name="expressions"/> holds a statement that writes, a `with mut` or an append, in a block of its own.</summary>
+    public static bool MayWrite(IEnumerable<HirExpression> expressions) => expressions.Any(Writes);
+
+    private static bool Writes(HirNode node) => node is HirWrite or HirAppend || node.Children.Any(Writes);
 
     private MirLocal Remember(HirNode binding, MirLocal local)
     {

@@ -39,15 +39,17 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
             throw NotLowered.At(call);
         }
         var instance = State.Callee(site);
-        return (callee(instance), [.. first, .. site.Arguments.Zip(State.Parameters(instance), Argument)]);
+        var parameters = State.Parameters(instance);
+        return (callee(instance), [.. first, .. frame.Body.InOrder(site.Arguments, (index, written) => Argument(site.Arguments[index], parameters[index], written))]);
     }
 
     /// <summary>
-    /// A scalar converted to its parameter's type, or the address of a value stored in bytes. A function passed as a
-    /// value, which is never stored, does not lower yet.
+    /// A scalar converted to its parameter's type, or the address of a value stored in bytes, a copy of it when an
+    /// argument after it may write, so the callee reads what the source passed. A function passed as a value, which is
+    /// never stored, does not lower yet.
     /// </summary>
-    private MirOperand Argument(HirExpression argument, CkType type) =>
+    private MirOperand Argument(HirExpression argument, CkType type, bool written) =>
         type is FnType ? throw NotLowered.At(argument)
         : frame.Layouts.IsScalar(type) ? frame.Body.Converted(argument, type)
-        : frame.Address(stored.Located(argument, type));
+        : frame.Address(written ? stored.Copied(argument, type) : stored.Located(argument, type));
 }

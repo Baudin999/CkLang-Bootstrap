@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "if_is_branches_on_the_tag_compare";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Square { side: Int } | Dot }
+
+fn radius(s: Shape) -> Int = if s is Circle { s.r } else { 0 }
+
+fn main() -> Int = radius(Shape::Circle { r: 42 }) + radius(Shape::Dot)
+
+# expected:
+// `s is Circle` as a condition is the compare of its tag, which the branch jumps on: the tag takes one temporary, and
+// no Bool is written to test again. The choice takes one more, which `s.r` writes.
+check clean
+memory fn radius  size 24  align 8   radius_s word @0, temporaries @8 (16)
+runs: 42

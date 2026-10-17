@@ -38,7 +38,10 @@ public abstract record Translated
         }
     }
 
-    /// <summary>A value whose last step writes a local, then checks what it wrote to fit each of <see cref="Fits"/>.</summary>
+    /// <summary>
+    /// A value whose last step writes a local. One checked to fit each of <see cref="Fits"/> is written into a temporary
+    /// of the word and checked there, so no local of a narrower type ever holds a value it forbids.
+    /// </summary>
     public abstract record Written(IReadOnlyList<IntegerType> Fits) : Translated
     {
         /// <summary>The last step, which writes <paramref name="target"/>.</summary>
@@ -46,18 +49,25 @@ public abstract record Translated
 
         public override MirOperand Operand(Frame frame, Func<MirLocal> temporary)
         {
-            var result = temporary();
-            Into(result, frame);
+            var result = Fits.Count == 0 ? temporary() : frame.Word();
+            Write(result, frame);
+            foreach (var type in Fits)
+            {
+                frame.CheckFits(new MirRead(result), type);
+            }
+
             return new MirRead(result);
         }
 
         public override void Into(MirLocal target, Frame frame)
         {
-            Write(target, frame);
-            foreach (var type in Fits)
+            if (Fits.Count == 0)
             {
-                frame.CheckFits(new MirRead(target), type);
+                Write(target, frame);
+                return;
             }
+
+            frame.Assign(target, Operand(frame, frame.Word));
         }
 
         public override Translated Fitting(IntegerType type, Frame frame) => this with { Fits = [.. Fits, type] };

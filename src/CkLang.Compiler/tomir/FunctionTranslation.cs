@@ -165,7 +165,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     public Translated VisitApply(HirApply apply)
     {
         var (operation, at, arguments) = Leaf(apply);
-        var leaf = new Translated.Assigned(new MirLeaf(operation, at.Format, [.. arguments.Select(Translate)]), []);
+        var leaf = new Translated.Assigned(new MirLeaf(operation, at.Format, InOrder(arguments, (index, _) => Translate(arguments[index]))), []);
         return FloorOperations.Overflows(operation) && !at.HoldsAll(IntegerType.LoweringWord) ? leaf.Fitting(at, _frame) : leaf;
     }
 
@@ -196,7 +196,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public Translated VisitMatch(HirMatch match) => Chosen(match);
 
-    public Translated VisitTypeTest(HirTypeTest test) => new Translated.Held(_stored.Data.Test(test));
+    public Translated VisitTypeTest(HirTypeTest test) => _stored.Data.Value(test);
 
     public Translated VisitPath(HirPath path) => throw NotLowered.At(path);
 
@@ -220,11 +220,27 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     {
         if (condition is HirApply apply && Leaf(apply) is var (operation, _, arguments) && FloorOperations.Compares(operation))
         {
-            var left = Translate(arguments[0]);
-            return new MirCompare(operation, left, Translate(arguments[1]));
+            var compared = InOrder(arguments, (index, _) => Translate(arguments[index]));
+            return new MirCompare(operation, compared[0], compared[1]);
         }
 
-        return new MirCompare(FloorOperation.NotEqual, Translate(condition), Frame.Constant(0));
+        return condition is HirTypeTest test
+            ? _stored.Data.Test(test)
+            : new MirCompare(FloorOperation.NotEqual, Translate(condition), Frame.Constant(0));
+    }
+
+    /// <summary>
+    /// The operands <paramref name="take"/> makes of <paramref name="expressions"/>, one after the other in source order,
+    /// each by its index and told whether an expression after it may write. A read of a local that a later expression
+    /// may write is read into a temporary of the word at once, so it holds what the local held where the source reads it.
+    /// </summary>
+    public IReadOnlyList<MirOperand> InOrder(IReadOnlyList<HirExpression> expressions, Func<int, bool, MirOperand> take) =>
+        [.. expressions.Select((_, index) => Taken(take, index, Frame.MayWrite(expressions.Skip(index + 1))))];
+
+    private MirOperand Taken(Func<int, bool, MirOperand> take, int index, bool written)
+    {
+        var operand = take(index, written);
+        return written ? _frame.Kept(operand) : operand;
     }
 
     /// <summary>The operand that holds the value of <paramref name="expression"/>: a constant or a local, or a temporary of its type it is written into.</summary>
@@ -243,8 +259,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>
     /// <paramref name="value"/> as a value of <paramref name="type"/> written into <paramref name="target"/>, checked to
     /// fit as <see cref="Converted"/> checks it. A value whose last step writes a local writes the target itself, each
-    /// branch or arm of a choice its tail, and any other value is copied in. The target is written last, so a value that
-    /// reads it reads what it held before.
+    /// branch or arm of a choice its tail, and any other value is copied in. A choice that narrows writes a temporary of
+    /// its own type, which is checked before the target takes it. The target is written last, so a value that reads it
+    /// reads what it held before.
     /// </summary>
     private void Into(MirLocal target, HirExpression value, CkType type)
     {
@@ -255,22 +272,35 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         }
 
         var chosen = _state.TypeOf(value);
+        var narrow = Narrowing(value, type);
+        var into = narrow is null ? target : _frame.NewLocal(value.Span, null, chosen);
         choose(block =>
         {
             Statements(block.Statements);
-            Into(target, block.Tail!, chosen);
+            Into(into, block.Tail!, chosen);
         });
-        Fitted(new Translated.Held(new MirRead(target)), value, type);
+        if (narrow is not null)
+        {
+            _frame.CheckFits(new MirRead(into), narrow);
+            _frame.Assign(target, new MirRead(into));
+        }
     }
 
     /// <summary>
-    /// <paramref name="value"/>, the translation of <paramref name="expression"/>, checked to fit <paramref name="type"/>.
-    /// Only an integer narrowing does work: a value the checker knows it already fitted, and any other is checked.
+    /// <paramref name="value"/>, the translation of <paramref name="expression"/>, checked to fit <paramref name="type"/>
+    /// when it narrows.
     /// </summary>
     private Translated Fitted(Translated value, HirExpression expression, CkType type) =>
+        Narrowing(expression, type) is { } narrow ? value.Fitting(narrow, _frame) : value;
+
+    /// <summary>
+    /// The integer type <paramref name="expression"/> is checked to fit as a value of <paramref name="type"/>, or null.
+    /// Only an integer narrowing does work: a value the checker knows it already fitted, and any other is checked.
+    /// </summary>
+    private IntegerType? Narrowing(HirExpression expression, CkType type) =>
         _state.TypeOf(expression) is IntegerType wide && type is IntegerType narrow && !narrow.HoldsAll(wide) && _state.Known(expression) is null
-            ? value.Fitting(narrow, _frame)
-            : value;
+            ? narrow
+            : null;
 
     /// <summary>The work of <paramref name="expression"/>, whose value nothing reads: a name does none.</summary>
     public void Evaluate(HirExpression expression)

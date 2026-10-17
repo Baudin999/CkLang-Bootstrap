@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_later_operand_that_writes_leaves_an_earlier_read_as_it_was";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn pair(a: Int, b: Int) -> Int = (a * 10) + b
+
+fn main() -> Int {
+   let mut x: Int = 3;
+   let mut c: Int = 1;
+   let sum: Int = x + (if c == 1 { x with mut 1; 2 } else { 0 });
+   let call: Int = pair(x, if c == 1 { x with mut 4; 0 } else { 0 });
+   let mut same: Int = 0;
+   if x == (if c == 1 { x with mut 9; 4 } else { 0 }) {
+      same with mut 1;
+   }
+   (sum + call) + (same * 27)
+}
+
+# expected:
+// Evaluation runs left to right, so a read of x holds what x held where the source reads it, though a later operand
+// writes x: the sum is 3 + 2, the call pair(1, 0) is 10, and the compare is 4 == 4. Reading x after the write would
+// answer 3, 40 and no match.
+check clean
+runs: 42

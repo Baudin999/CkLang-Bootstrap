@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_narrowed_leaf_is_checked_before_its_local_takes_it";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let mut a: i8 = (100)::<i8>;
+   let mut b: i8 = (100)::<i8>;
+   let c: i8 = a + b;
+   (c)::<Int>
+}
+
+# expected:
+// `a + b` at i8 is 200, which i8 forbids. The leaf writes a temporary of the word, which is checked, and only a value
+// that fits reaches c, so no local of i8 ever holds 200. The check raises.
+check clean
+memory fn main   size 32  align 8   main_a i8 @0, main_b i8 @8, main_c i8 @16, temporaries @24 (8)
+runs: 101
