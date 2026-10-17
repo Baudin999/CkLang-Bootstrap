@@ -1276,7 +1276,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         var (parameter, narrower) = Written.Test(guard);
         Write(where.Narrower, narrower);
-        _program.Calls.Test(Write(where.Test, new TypeTest(where, parameter, true))!, _scopes);
+        Write(where.Test, new TypeTest(where, parameter, true));
         return true;
     }
 

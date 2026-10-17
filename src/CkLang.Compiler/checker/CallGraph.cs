@@ -25,10 +25,6 @@ public sealed class CallGraph(HirPhase phase)
     private readonly Dictionary<HirFn, List<CallSite>> _to = new(ReferenceEqualityComparer.Instance);
     private readonly List<(HirCall Call, Deferral Deferral)> _deferrals = [];
     private readonly Dictionary<(HirCall Call, object Key), CallSite> _resolved = [];
-    private readonly List<(HirFn Caller, TypeTest Test)> _tests = [];
-
-    /// <summary>The test of every arm's `where` that runs, with the function it lies in, in the order the checker read them.</summary>
-    public IReadOnlyList<(HirFn Caller, TypeTest Test)> Tests => _tests;
 
     /// <summary>Every call, in the order the checker read it, an argument's call before its own.</summary>
     public IReadOnlyList<CallSite> Sites => _sites;
@@ -98,7 +94,7 @@ public sealed class CallGraph(HirPhase phase)
     }
 
     /// <summary>
-    /// Forgets every call and test in the body of <paramref name="caller"/>, which the checker refused: its body is never
+    /// Forgets every call in the body of <paramref name="caller"/>, which the checker refused: its body is never
     /// read again, so no site of it reaches the whole call graph.
     /// </summary>
     public void Forget(HirFn caller)
@@ -111,24 +107,7 @@ public sealed class CallGraph(HirPhase phase)
 
         _from.Remove(caller);
         _deferrals.RemoveAll(deferred => deferred.Deferral.Caller == caller);
-        _tests.RemoveAll(test => test.Caller == caller);
     }
-
-    /// <summary>The test of an arm's `where`, <paramref name="test"/>, where <paramref name="scopes"/> stand, when it runs.</summary>
-    public void Test(TypeTest test, Scopes scopes)
-    {
-        if (scopes.Live)
-        {
-            _tests.Add((scopes.Caller!, test));
-        }
-    }
-
-    /// <summary>
-    /// The concrete types each specialisation of <paramref name="function"/> pins its type parameters to, once
-    /// <see cref="Reach"/> added every site; one empty list for a function without generics.
-    /// </summary>
-    public IReadOnlyList<IReadOnlyList<CkType>> Specialisations(HirFn function, CheckedProgram program) =>
-        Pinnings(function, new(ReferenceEqualityComparer.Instance), program);
 
     /// <summary>Each function the body of <paramref name="caller"/> passes by its name, with the argument that names it.</summary>
     public IEnumerable<(HirExpression Argument, HirFn Function)> Passed(HirFn caller) =>

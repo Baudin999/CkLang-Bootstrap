@@ -108,12 +108,15 @@ public sealed class MatchTranslation(StoredTranslation stored)
             return true;
         }
 
-        /// <summary>A variant's values or fields; a path that names a type, as `Option&lt;i64&gt;` under `where T is Option`, binds nothing.</summary>
+        /// <summary>
+        /// A variant's values or fields; a path that names a type, as `Option&lt;i64&gt;` under `where T is Option`,
+        /// binds nothing.
+        /// </summary>
         public bool VisitVariant(HirVariantPattern pattern)
         {
             if (State.Variant(pattern) is not { } variant)
             {
-                return true;
+                return State.Program.Narrower(pattern) is not null ? true : throw NotLowered.At(pattern.Span);
             }
 
             var payload = stored.Data.Variant(subject.At!, variant.Type);
