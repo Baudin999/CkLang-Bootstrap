@@ -235,7 +235,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
                     LoweredLeaves, ErrorCodes.NotLowered);
     }
 
-    /// <summary>`value::&lt;T&gt;`: the value, checked to fit T when T is a narrower integer and the value is not known.</summary>
+    /// <summary>`value::&lt;T&gt;`: the value, checked to fit T when T is a narrower integer.</summary>
     public Translated VisitCoercion(HirCoercion coercion) => Fitted(coercion.Value.Accept(this), coercion.Value, _state.TypeOf(coercion));
 
     public Translated VisitIf(HirIf conditional) => Chosen(conditional);
@@ -362,12 +362,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// The integer type <paramref name="expression"/> is checked to fit as a value of <paramref name="type"/>, or null.
-    /// Only an integer narrowing does work: a value the checker knows it already fitted, and any other is checked.
+    /// Only an integer narrowing does work, and every one is checked: the proofs remove the check of a value they know fits.
     /// </summary>
     private IntegerType? Narrowing(HirExpression expression, CkType type) =>
-        _state.TypeOf(expression) is IntegerType wide && type is IntegerType narrow && !narrow.HoldsAll(wide) && _state.Known(expression) is null
-            ? narrow
-            : null;
+        _state.TypeOf(expression) is IntegerType wide && type is IntegerType narrow && !narrow.HoldsAll(wide) ? narrow : null;
 
     /// <summary>The work of <paramref name="expression"/>, whose value nothing reads: a name does none, and a call returns into no local.</summary>
     public void Evaluate(HirExpression expression)

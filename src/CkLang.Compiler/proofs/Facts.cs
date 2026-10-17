@@ -33,7 +33,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
     {
         var declaration = _function.Locals[local.Index];
         var holds = declaration.Holds;
-        return new(Interval.Of(holds), holds == IntegerFormat.Word ? [] : [ProofText.Typed(declaration.Name, holds)]);
+        return Known.Of(Interval.Of(holds), holds == IntegerFormat.Word ? [] : [new Reason.Typed(declaration.Name, holds)]);
     }
 
     /// <summary>
@@ -75,7 +75,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
 
     public Known VisitRead(MirRead read) => Of(read.Local);
 
-    public Known VisitConstant(MirConstant constant) => new(Interval.Exactly(constant.Value), []);
+    public Known VisitConstant(MirConstant constant) => Known.Of(Interval.Exactly(constant.Value), []);
 
     public Known VisitLoaded(MirLoaded loaded) => Place(loaded.Place);
 
@@ -85,23 +85,23 @@ public sealed class Facts : IMirOperandVisitor<Known>
     /// </summary>
     public static Known Place(MirPlace place)
     {
-        var width = new Known(Interval.Of(place.Scalar), place.Scalar == IntegerFormat.Word ? [] : [ProofText.Width(place.Scalar)]);
-        return place.Most is { } most ? new(width.Range.Meet(new(0, most)), [ProofText.Length(most)]) : width;
+        var width = Known.Of(Interval.Of(place.Scalar), place.Scalar == IntegerFormat.Word ? [] : [new Reason.Width(place.Scalar)]);
+        return place.Most is { } most ? width.Meet(Known.Of(new(0, most), [new Reason.Length(most)])) : width;
     }
 
     /// <summary>
-    /// The local <paramref name="operand"/> reads now holds a value inside <paramref name="bound"/>, which
-    /// <paramref name="facts"/> prove; false when that leaves it no value, so the point cannot be reached, and the local
-    /// is known by none. A constant or a load is left as it is.
+    /// The local <paramref name="operand"/> reads now holds a value inside <paramref name="bound"/>, for its reasons;
+    /// false when that leaves it no value, so the point cannot be reached, and the local is known by none. A constant or
+    /// a load is left as it is.
     /// </summary>
-    public bool Narrow(MirOperand operand, Interval bound, IEnumerable<string> facts)
+    public bool Narrow(MirOperand operand, Known bound)
     {
         if (operand is not MirRead read)
         {
             return true;
         }
 
-        var narrowed = Of(read.Local).Narrowed(bound, facts);
+        var narrowed = Of(read.Local).Meet(bound);
         _known[read.Local] = narrowed;
         return !narrowed.Range.Empty;
     }
@@ -113,26 +113,10 @@ public sealed class Facts : IMirOperandVisitor<Known>
     /// These facts, once a loop came back to them as <paramref name="before"/> and they still grow: each bound that moved
     /// goes to its type's own, so the walk over the loop ends.
     /// </summary>
-    public Facts Widened(Facts before) => Each(before, local => Widen(Of(local), before.Of(local), Declared(local).Range));
+    public Facts Widened(Facts before) => Each(before, local => Of(local).Widened(before.Of(local), Declared(local)));
 
-    /// <summary>A bound that moved goes to the type's own bound, and past that to the word's.</summary>
-    private static Known Widen(Known now, Known then, Interval declared)
-    {
-        var (lo, hi) = (now.Range.Lo, now.Range.Hi);
-        if (lo < then.Range.Lo)
-        {
-            lo = lo >= declared.Lo ? declared.Lo : Interval.Word.Lo;
-        }
-
-        if (hi > then.Range.Hi)
-        {
-            hi = hi <= declared.Hi ? declared.Hi : Interval.Word.Hi;
-        }
-
-        return now with { Range = new(lo, hi) };
-    }
-
-    public bool Same(Facts other) => _known.Keys.Union(other._known.Keys).All(local => Of(local).Same(other.Of(local)));
+    /// <summary>Whether every local holds the same values here as at <paramref name="other"/>, whatever reasons bound them.</summary>
+    public bool Same(Facts other) => _known.Keys.Union(other._known.Keys).All(local => Of(local).Range == other.Of(local).Range);
 
     /// <summary>New facts, of each local either these or <paramref name="other"/> name, as <paramref name="known"/> answers.</summary>
     private Facts Each(Facts other, Func<MirLocal, Known> known) =>

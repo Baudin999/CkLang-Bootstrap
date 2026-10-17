@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.Proofs;
@@ -7,16 +8,20 @@ public sealed class RvalueFacts(Facts facts) : IMirRvalueVisitor<Known>
 {
     public Known VisitUse(MirUse use) => facts.Of(use.Operand);
 
-    /// <summary>A leaf answers inside what its operands allow, bound by every fact that bounds them.</summary>
+    /// <summary>
+    /// A leaf answers inside what its operands allow. A comparison's 0 or 1 needs no reason; any other end is bound by
+    /// every reason that bounds an operand.
+    /// </summary>
     public Known VisitLeaf(MirLeaf leaf)
     {
         IReadOnlyList<Known> operands = [.. leaf.Arguments.Select(facts.Of)];
         var range = Interval.Leaf(leaf.Operation, leaf.At, [.. operands.Select(operand => operand.Range)]);
-        return new(range, range == Interval.Word ? [] : [.. operands.SelectMany(operand => operand.Reasons).Distinct(StringComparer.Ordinal)]);
+        IReadOnlyList<Reason> by = FloorOperations.Compares(leaf.Operation) ? [] : operands.Aggregate((IReadOnlyList<Reason>)[], (all, operand) => Known.Union(all, operand.By));
+        return Known.Of(range, by);
     }
 
     public Known VisitLoad(MirLoad load) => Facts.Place(load.Source);
 
     /// <summary>An address may be any word.</summary>
-    public Known VisitAddress(MirAddress address) => new(Interval.Word, []);
+    public Known VisitAddress(MirAddress address) => Known.Of(Interval.Word, []);
 }

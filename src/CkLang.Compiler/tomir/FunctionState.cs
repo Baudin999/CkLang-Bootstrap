@@ -85,9 +85,6 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>Whether <paramref name="pattern"/> narrows a type parameter rather than naming a variant.</summary>
     public bool Narrows(HirPattern pattern) => program.Narrower(pattern) is not null;
 
-    /// <summary>The value the checker knows <paramref name="expression"/> holds, or null.</summary>
-    public Int128? Known(HirExpression expression) => expression.Accept(program.Known);
-
     /// <summary>The bytes the checker decoded from the string literal <paramref name="text"/>.</summary>
     public byte[] Bytes(HirString text) => program.Read(text.Bytes)!;
 

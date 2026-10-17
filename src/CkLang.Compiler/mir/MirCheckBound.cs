@@ -9,5 +9,11 @@ namespace CkLang.Compiler.Mir;
 /// </summary>
 public sealed record MirCheckBound(MirOperand Index, int Capacity, RaiseKind Kind, MirSource Claim) : MirStatement
 {
+    /// <summary>
+    /// For the check of an append, the elements it adds and the list's capacity, which <see cref="Capacity"/> leaves room
+    /// for past the live length the index holds; null for the check of an index. What `ckc flow` claims of it.
+    /// </summary>
+    public (int Count, int Capacity)? Appends { get; init; }
+
     public override T Accept<T>(IMirStatementVisitor<T> visitor) => visitor.VisitCheckBound(this);
 }

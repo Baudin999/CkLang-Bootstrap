@@ -3,12 +3,12 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.Proofs;
 
 /// <summary>
-/// The proofs of one function. Facts flow forward over its blocks from the entry until they settle: a block starts with
-/// what holds on every edge into it, and the head of a loop, once it has come back to it a few times, widens what still
-/// grows there, so the walk ends. Then each check is
-/// held to the facts before it, a proven one is removed, and one that is not stays. A block no edge reaches is held to
-/// what holds everywhere, what each local's type holds. The function is first held to <see cref="Addressing"/>, and every
-/// write and argument to the types of the locals it reaches, the rules every fact rests on.
+/// The proofs of one function. Facts flow forward over its blocks from the entry until the values they hold settle: a
+/// block starts with what holds on every edge into it, and the head of a loop, once it has come back to it a few times,
+/// widens what still grows there, so the walk ends. Then each check is held to the facts before it, a proven one is
+/// removed, and one that is not stays. A block no edge reaches is held to what holds everywhere, what each local's type
+/// holds. The function is first held to <see cref="Addressing"/>, and every write and argument to the types of the
+/// locals it reaches, the rules every fact rests on.
 /// </summary>
 public static class FunctionProofs
 {
@@ -102,8 +102,13 @@ public static class FunctionProofs
                 statement.Accept(new StatementFacts(facts, function.Name.Name));
             }
 
-            foreach (var (target, handed) in block.Terminator.Accept(new TerminatorFacts(facts)))
+            foreach (var (target, taken) in block.Terminator.Accept(new TerminatorFacts(facts)))
             {
+                if (taken is not { } handed)
+                {
+                    continue;
+                }
+
                 var before = starts[target.Index];
                 var joined = before is null ? handed : before.Join(handed);
                 if (before is not null && heads.Contains(target.Index) && visits[target.Index] >= VisitsBeforeWidening)
@@ -111,9 +116,9 @@ public static class FunctionProofs
                     joined = joined.Widened(before);
                 }
 
+                starts[target.Index] = joined;
                 if (before is null || !joined.Same(before))
                 {
-                    starts[target.Index] = joined;
                     pending.Enqueue(target.Index);
                 }
             }
@@ -132,7 +137,7 @@ public static class FunctionProofs
         var state = new int[function.Blocks.Count];
         var walk = new Stack<(int Block, IEnumerator<MirBlockId> Next)>();
         state[0] = 1;
-        walk.Push((0, Successors(function.Blocks[0]).GetEnumerator()));
+        walk.Push((0, Successors(function, 0).GetEnumerator()));
         while (walk.TryPeek(out var top))
         {
             if (!top.Next.MoveNext())
@@ -150,13 +155,14 @@ public static class FunctionProofs
             else if (state[next] == 0)
             {
                 state[next] = 1;
-                walk.Push((next, Successors(function.Blocks[next]).GetEnumerator()));
+                walk.Push((next, Successors(function, next).GetEnumerator()));
             }
         }
 
         return heads;
     }
 
-    /// <summary>The blocks <paramref name="block"/> may go on to.</summary>
-    private static IEnumerable<MirBlockId> Successors(MirBlock block) => block.Terminator.Accept(new Successors());
+    /// <summary>The blocks block <paramref name="index"/> may go on to, whether or not the facts take each edge.</summary>
+    private static IEnumerable<MirBlockId> Successors(MirFunction function, int index) =>
+        function.Blocks[index].Terminator.Accept(new TerminatorFacts(Facts.Entry(function))).Select(edge => edge.Block);
 }

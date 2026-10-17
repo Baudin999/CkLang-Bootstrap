@@ -3,7 +3,8 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.Proofs;
 
 /// <summary>
-/// One claim a check makes in <see cref="Function"/>, of the source at <see cref="At"/>: <see cref="Claim"/>, and the
-/// fact that proves it, or null when it is not proven and its check runs.
+/// One claim <see cref="Check"/>, a <see cref="MirCheckBound"/> or a <see cref="MirCheckFits"/>, makes in
+/// <see cref="Function"/> of the source at <see cref="At"/>, and what is known of the value it checks that proves it, or
+/// null when it is not proven and the check runs. <see cref="ProofText"/> words it.
 /// </summary>
-public sealed record Proof(string Function, MirSource At, string Claim, string? Fact);
+public sealed record Proof(string Function, MirSource At, MirStatement Check, Known? Fact);

@@ -1,13 +1,13 @@
-using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.Proofs;
 
 /// <summary>
-/// Every word `ckc flow` prints, in one place. A line is one claim a check makes:
-/// `&lt;fn&gt; &lt;line:col&gt; &lt;claim&gt;  proven: &lt;fact&gt;` when the proofs removed its check, and
-/// `&lt;fn&gt; &lt;line:col&gt; &lt;claim&gt;  checked at run time` when it still runs. A compiler test pins one as
-/// `flow &lt;line&gt;`, as it pins a line of every verb.
+/// Every word `ckc flow` prints, in one place, worded at print time from what the proofs know. A line is one claim a
+/// check makes: `&lt;fn&gt; &lt;line:col&gt; &lt;claim&gt;  proven: &lt;fact&gt;` when the proofs removed its check, and
+/// `&lt;fn&gt; &lt;line:col&gt; &lt;claim&gt;  checked at run time` when it still runs. A fact cites only the reasons that
+/// bound the ends of the values it proves by. A compiler test pins one as `flow &lt;line&gt;`, as it pins a line of every
+/// verb.
 /// </summary>
 public static class ProofText
 {
@@ -16,44 +16,47 @@ public static class ProofText
     private const string FactSeparator = "; ";
     private const string Temporary = "a temporary";
 
-    /// <summary>What an index check claims of: the index.</summary>
-    public const string Index = "index";
-
-    /// <summary>What a fit check claims of: the value.</summary>
-    public const string Value = "value";
-
     public static string Line(Proof proof) =>
-        $"{proof.Function} {Place(proof.At)} {proof.Claim}  {(proof.Fact is { } fact ? Proven + fact : Checked)}";
+        $"{proof.Function} {Place(proof.At)} {Claim(proof.Check)}  {(proof.Fact is { } fact ? Proven + Fact(proof.Check, fact) : Checked)}";
 
-    /// <summary>`xs[i] inside 5`: the index the access at <paramref name="at"/> reads lies below the capacity.</summary>
-    public static string Inside(MirSource at, int capacity) => $"{at.Text} inside {capacity}";
+    /// <summary>
+    /// `xs[i] inside 5`: the index an access reads lies below the capacity; `append of 2 fits capacity 4 at len up to
+    /// 2`: the live length an append adds to leaves room for its elements; `a + b fits 0 to 255`: a value lies in the
+    /// bounds of its type.
+    /// </summary>
+    private static string Claim(MirStatement check) => check switch
+    {
+        MirCheckBound { Appends: { } append } =>
+            $"append of {append.Count} fits capacity {append.Capacity} at len up to {append.Capacity - append.Count}",
+        MirCheckBound bound => $"{bound.Claim.Text} inside {bound.Capacity}",
+        MirCheckFits fits => $"{fits.Claim.Text} fits {fits.Min} to {fits.Max}",
+        _ => throw new InvalidOperationException($"compiler bug: a proof of {check}, which is no check"),
+    };
 
-    /// <summary>`a + b fits 0 to 255`: the value of the expression at <paramref name="at"/> lies in the bounds of its type.</summary>
-    public static string Fits(MirSource at, long min, long max) => $"{at.Text} fits {min} to {max}";
+    /// <summary>The fact that proves the claim of <paramref name="check"/>: what is known of the value it checks, and the reasons that bound it.</summary>
+    private static string Fact(MirStatement check, Known known) => check switch
+    {
+        MirCheckBound { Index: MirConstant constant } => $"the index is the constant {constant.Value}",
+        MirCheckBound { Appends: not null } => Bounded("length", known),
+        MirCheckBound => Bounded("index", known),
+        MirCheckFits => Bounded("value", known),
+        _ => throw new InvalidOperationException($"compiler bug: a proof of {check}, which is no check"),
+    };
 
-    /// <summary>The fact that proves an index the constant <paramref name="value"/>.</summary>
-    public static string Constant(long value) => $"the index is the constant {value}";
+    private static string Bounded(string what, Known known) =>
+        $"the {what} {(known.Range.Lo == known.Range.Hi ? $"is {known.Range.Lo}" : $"lies in {known.Range.Lo} to {known.Range.Hi}")}"
+        + (known.By.Count == 0 ? string.Empty : " by " + string.Join(FactSeparator, known.By.Select(Words)));
 
-    /// <summary>The fact that proves a value of <paramref name="what"/> lies in <paramref name="range"/>, and the facts that bound it.</summary>
-    public static string Bounded(string what, Interval range, IReadOnlyList<string> reasons) =>
-        $"the {what} {(range.Lo == range.Hi ? $"is {range.Lo}" : $"lies in {range.Lo} to {range.Hi}")}"
-        + (reasons.Count == 0 ? string.Empty : " by " + string.Join(FactSeparator, reasons));
-
-    /// <summary>A local of an integer type narrower than the word holds only what its type holds.</summary>
-    public static string Typed(string? name, IntegerFormat holds) => $"{name ?? Temporary} holds {holds.Min} to {holds.Max} by its type";
-
-    /// <summary>A scalar read from bytes holds only what its bits hold.</summary>
-    public static string Width(IntegerFormat format) =>
-        $"a load of {format.Bits} {(format.Signed ? "signed" : "unsigned")} bits holds {format.Min} to {format.Max}";
-
-    /// <summary>A list's live length never passes its capacity.</summary>
-    public static string Length(int most) => $"a length is at most its capacity {most}";
-
-    /// <summary>The branch a test at <paramref name="said"/> took; null for a test the compiler made of its own.</summary>
-    public static string Tested(MirSource? said) => said is null ? "a test the compiler made" : $"the test {said.Text} at {Place(said)}";
-
-    /// <summary>A check that still runs at <paramref name="claim"/>: past it, its claim holds.</summary>
-    public static string Passed(MirSource claim) => $"the check of {claim.Text} at {Place(claim)}";
+    private static string Words(Reason reason) => reason switch
+    {
+        Reason.Typed typed => $"{typed.Name ?? Temporary} holds {typed.Holds.Min} to {typed.Holds.Max} by its type",
+        Reason.Width width => $"a load of {width.Format.Bits} {(width.Format.Signed ? "signed" : "unsigned")} bits holds {width.Format.Min} to {width.Format.Max}",
+        Reason.Length length => $"a length is at most its capacity {length.Most}",
+        Reason.Tested { Said: null } => "a test the compiler made",
+        Reason.Tested { Said: { } said } => $"the test {said.Text} at {Place(said)}",
+        Reason.Passed passed => $"the check of {passed.Claim.Text} at {Place(passed.Claim)}",
+        _ => throw new InvalidOperationException($"compiler bug: no words for the reason {reason}"),
+    };
 
     private static string Place(MirSource at) => $"{at.Line}:{at.Column}";
 }

@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "flow_words_an_append_by_its_count_and_capacity";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An append of 2 to a list of capacity 4 has room while the live length is at most 2. A length is only known to be
+// at most its capacity, so the check runs. [1] ++ [2, 3] holds 3.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1];
+   mut xs with xs ++ [2, 3];
+   xs.len()
+}
+
+# expected:
+check clean
+flow main 7:4 append of 2 fits capacity 4 at len up to 2  checked at run time
+runs: 3

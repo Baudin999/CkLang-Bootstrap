@@ -1,26 +1,60 @@
 namespace CkLang.Compiler.Proofs;
 
 /// <summary>
-/// What is known of the word a local holds at a point: the values it may hold, and the facts that bound them there, each
-/// once, in the order they first bound it. A fact is its own sentence, as <see cref="ProofText"/> words it.
+/// What is known of the word a local holds at a point: the values it may hold, and apart from them the reasons that
+/// bound each end, each once, in the order they first bound it. An end at the word's own needs no reason. Only
+/// <see cref="Range"/> decides a proof and the walk's fixed point; the reasons only name it.
 /// </summary>
-public sealed record Known(Interval Range, IReadOnlyList<string> Reasons)
+public sealed record Known
 {
-    /// <summary>What holds on either of two paths: every value either allows, bound by the facts of both.</summary>
-    public Known Join(Known other) => new(Range.Hull(other.Range), Union(Reasons, other.Reasons));
-
-    /// <summary>
-    /// The values that also lie in <paramref name="bound"/>, which <paramref name="facts"/> prove; unchanged when the bound
-    /// takes none away, so a fact that bounds nothing is not named.
-    /// </summary>
-    public Known Narrowed(Interval bound, IEnumerable<string> facts)
+    public Known(Interval range, IReadOnlyList<Reason> lowBy, IReadOnlyList<Reason> highBy)
     {
-        var range = Range.Meet(bound);
-        return range == Range ? this : new(range, Union(Reasons, [.. facts]));
+        Range = range;
+        LowBy = range.Lo <= Interval.Word.Lo ? [] : lowBy;
+        HighBy = range.Hi >= Interval.Word.Hi ? [] : highBy;
     }
 
-    public bool Same(Known other) => Range == other.Range && Reasons.SequenceEqual(other.Reasons, StringComparer.Ordinal);
+    public Interval Range { get; }
 
-    private static IReadOnlyList<string> Union(IReadOnlyList<string> first, IReadOnlyList<string> second) =>
-        [.. first.Concat(second).Distinct(StringComparer.Ordinal)];
+    public IReadOnlyList<Reason> LowBy { get; }
+
+    public IReadOnlyList<Reason> HighBy { get; }
+
+    /// <summary>The values of <paramref name="range"/>, both ends bound by <paramref name="by"/>.</summary>
+    public static Known Of(Interval range, IReadOnlyList<Reason> by) => new(range, by, by);
+
+    /// <summary>Every reason that bounds either end.</summary>
+    public IReadOnlyList<Reason> By => Union(LowBy, HighBy);
+
+    /// <summary>What holds on either of two paths: every value either allows, each end bound by the reasons of both.</summary>
+    public Known Join(Known other) =>
+        Range.Empty ? other : other.Range.Empty ? this : new(Range.Hull(other.Range), Union(LowBy, other.LowBy), Union(HighBy, other.HighBy));
+
+    /// <summary>
+    /// The values that also lie in <paramref name="bound"/>: each end it moves takes the bound's reasons, and an end it
+    /// leaves keeps its own, so a reason that bounds nothing is not named.
+    /// </summary>
+    public Known Meet(Known bound)
+    {
+        var (low, lowBy) = bound.Range.Lo > Range.Lo ? (bound.Range.Lo, bound.LowBy) : (Range.Lo, LowBy);
+        var (high, highBy) = bound.Range.Hi < Range.Hi ? (bound.Range.Hi, bound.HighBy) : (Range.Hi, HighBy);
+        return new(new(low, high), lowBy, highBy);
+    }
+
+    /// <summary>
+    /// These values once a loop came back to them as <paramref name="then"/> and they still grow: each end that moved
+    /// goes to <paramref name="declared"/>'s end and its reasons, and past that to the word's.
+    /// </summary>
+    public Known Widened(Known then, Known declared)
+    {
+        var (low, lowBy) = Range.Lo >= then.Range.Lo ? (Range.Lo, LowBy)
+            : Range.Lo >= declared.Range.Lo ? (declared.Range.Lo, declared.LowBy)
+            : (Interval.Word.Lo, []);
+        var (high, highBy) = Range.Hi <= then.Range.Hi ? (Range.Hi, HighBy)
+            : Range.Hi <= declared.Range.Hi ? (declared.Range.Hi, declared.HighBy)
+            : (Interval.Word.Hi, []);
+        return new(new(low, high), lowBy, highBy);
+    }
+
+    public static IReadOnlyList<Reason> Union(IReadOnlyList<Reason> first, IReadOnlyList<Reason> second) => [.. first.Concat(second).Distinct()];
 }
