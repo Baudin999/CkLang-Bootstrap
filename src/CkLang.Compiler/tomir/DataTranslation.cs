@@ -47,7 +47,7 @@ public sealed class DataTranslation(IStoredTranslation stored)
     /// its work.
     /// </summary>
     public MirCompare Test(HirTypeTest test) =>
-        Decided(test) is { } holds ? new(FloorOperation.NotEqual, Frame.Constant(BoolType.Truth(holds)), Frame.Constant(0)) : Compare(test);
+        Decided(test) is { } holds ? new(FloorOperation.NotEqual, Frame.Constant(BoolType.Truth(holds)), Frame.Constant(0), null) : Compare(test);
 
     /// <summary>`s is V` whose value is used: the Bool its comparison writes, or the constant of a decided test.</summary>
     public Translated Value(HirTypeTest test)

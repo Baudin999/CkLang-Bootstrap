@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "flow_keeps_the_check_of_an_index_written_after_its_test";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The tests bound j, then j is written before the access: the write kills what they proved, so `xs[j]` keeps its
+// check, which raises on j = 6.
+fn pick(xs: List<Int, 5>, i: Int) -> Int {
+   let mut j: Int = i;
+   if j >= 0 {
+      if j < xs.len() {
+         mut j with j + 5;
+         xs[j]
+      } else { 0 }
+   } else { 0 }
+}
+
+fn main() -> Int {
+   let xs: List<Int, 5> = [1, 2, 3];
+   pick(xs, 1)
+}
+
+# expected:
+check clean
+flow pick 10:10 xs[j] inside 5  checked at run time
+runs: 101

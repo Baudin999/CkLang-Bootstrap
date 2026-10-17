@@ -1,3 +1,5 @@
+using CkLang.Compiler.Foundation;
+
 namespace CkLang.Compiler.Hir.Types;
 
 /// <summary>
@@ -11,6 +13,9 @@ public abstract record CkType
 
     /// <summary>Whether a value of this type is one scalar, which a word holds: an integer or a Bool. Any other is stored in bytes.</summary>
     public bool Scalar => this is IntegerType or BoolType;
+
+    /// <summary>The format of the word a value of this type takes: its own for an integer type, and the word's for any other.</summary>
+    public IntegerFormat WordFormat => this is IntegerType integer ? integer.Format : IntegerFormat.Word;
 
     /// <summary>Whether this is <see cref="ErrorType"/>, the type of what was refused, whose refusal is reported already.</summary>
     public bool Refused() => this is ErrorType;

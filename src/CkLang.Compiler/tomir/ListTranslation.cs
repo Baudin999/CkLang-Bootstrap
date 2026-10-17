@@ -105,7 +105,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
     {
         var holder = Stored(list, (ListType)State.TypeOf(slot.Target));
         var at = Frame.Body.Before(write?.Later ?? [], _ => Frame.Body.Translate(slot.Index));
-        Check(at, holder.Layout.Capacity, write is null ? RaiseKind.ReadOutsideBounds : RaiseKind.WriteOutsideBounds);
+        Check(at, holder.Layout.Capacity, write is null ? RaiseKind.ReadOutsideBounds : RaiseKind.WriteOutsideBounds, slot.Span);
         write?.Slots.Add((holder, at));
         return Element(holder, at, slot.Span);
     }
@@ -122,7 +122,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         var list = List(append.Target);
         var added = append.Added.Elements;
         var length = LiveLength(append.Span, list);
-        Check(length, Math.Max(list.Layout.Capacity - added.Count + 1, 0), RaiseKind.WriteOutsideBounds);
+        Check(length, Math.Max(list.Layout.Capacity - added.Count + 1, 0), RaiseKind.WriteOutsideBounds, append.Span);
         var first = Element(list, length, append.Span);
         var root = State.Written(append);
         foreach (var (element, index) in added.Select((element, index) => (element, index)))
@@ -134,16 +134,11 @@ public sealed class ListTranslation(IStoredTranslation stored)
     }
 
     /// <summary>
-    /// Raises <paramref name="kind"/> unless the index <paramref name="at"/> lies below <paramref name="capacity"/>. A
-    /// constant the compiler sees lies inside needs no check; one outside keeps it, and raises.
+    /// Raises <paramref name="kind"/> unless the index <paramref name="at"/> lies below <paramref name="capacity"/>, a
+    /// check that claims it of the access at <paramref name="access"/>. Whether the check runs is the proofs' answer.
     /// </summary>
-    private void Check(MirOperand at, int capacity, RaiseKind kind)
-    {
-        if (at is not MirConstant { Value: var known } || known < 0 || known >= capacity)
-        {
-            Frame.Builder.Emit(new MirCheckBound(at, capacity, kind));
-        }
-    }
+    private void Check(MirOperand at, int capacity, RaiseKind kind, HirSpan access) =>
+        Frame.Builder.Emit(new MirCheckBound(at, capacity, kind, Frame.Source(access)));
 
     /// <summary>
     /// The copy of the list of <paramref name="type"/> at <paramref name="from"/> to <paramref name="to"/>: its live length
@@ -207,10 +202,11 @@ public sealed class ListTranslation(IStoredTranslation stored)
 
     private StoredList Stored(MirLocation at, ListType type) => new(at, type, (BoundedLayout)Frame.Layouts.Of(type));
 
+    /// <summary>The live length of <paramref name="list"/>, which never passes its capacity.</summary>
     private static MirPlace Length(StoredList list)
     {
         var (offset, format) = list.Layout.Length;
-        return list.At.Scalar(offset, format);
+        return list.At.Scalar(offset, format) with { Most = list.Layout.Capacity };
     }
 
     /// <summary>Where element <paramref name="at"/> lies; <paramref name="span"/> is the access a refusal names.</summary>

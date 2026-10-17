@@ -220,7 +220,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     {
         var (operation, at, arguments) = Leaf(apply);
         var leaf = new Translated.Assigned(new MirLeaf(operation, at.Format, Operands(arguments, left)));
-        return FloorOperations.Overflows(operation) && !at.HoldsAll(IntegerType.LoweringWord) ? leaf.Fitting(at, _frame) : leaf;
+        return FloorOperations.Overflows(operation) && !at.HoldsAll(IntegerType.LoweringWord) ? leaf.Fitting(at, apply.Span, _frame) : leaf;
     }
 
     /// <summary>The leaf the checker resolved for <paramref name="apply"/>, the integer type it lowers at, and its arguments in order.</summary>
@@ -275,12 +275,12 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         if (condition is HirApply apply && Leaf(apply) is var (operation, _, arguments) && FloorOperations.Compares(operation))
         {
             var compared = Operands(arguments, null);
-            return new MirCompare(operation, compared[0], compared[1]);
+            return new MirCompare(operation, compared[0], compared[1], Frame.Source(condition.Span));
         }
 
         return condition is HirTypeTest test
             ? _stored.Data.Test(test)
-            : new MirCompare(FloorOperation.NotEqual, Translate(condition), Frame.Constant(0));
+            : new MirCompare(FloorOperation.NotEqual, Translate(condition), Frame.Constant(0), Frame.Source(condition.Span));
     }
 
     /// <summary>
@@ -348,7 +348,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         choose(tail => Into(into, tail, chosen));
         if (narrow is not null)
         {
-            _frame.CheckFits(new MirRead(into), narrow);
+            _frame.CheckFits(new MirRead(into), narrow, value.Span);
             _frame.Assign(target, new MirRead(into));
         }
     }
@@ -358,7 +358,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// when it narrows.
     /// </summary>
     private Translated Fitted(Translated value, HirExpression expression, CkType type) =>
-        Narrowing(expression, type) is { } narrow ? value.Fitting(narrow, _frame) : value;
+        Narrowing(expression, type) is { } narrow ? value.Fitting(narrow, expression.Span, _frame) : value;
 
     /// <summary>
     /// The integer type <paramref name="expression"/> is checked to fit as a value of <paramref name="type"/>, or null.

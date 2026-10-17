@@ -76,7 +76,7 @@ public sealed class MirFunctionBuilder
     public (MirFunction Function, FrameLayout Frame) Finish(MirFunctionName name, IReadOnlyList<MirLocal> parameters, Layouts layouts)
     {
         var frame = layouts.Frame(_locals);
-        var function = new MirFunction(name, [.. frame.Slots.Select(slot => new MirLocalDeclaration(slot.Name, slot.Offset))], parameters,
+        var function = new MirFunction(name, [.. frame.Slots.Select((slot, index) => new MirLocalDeclaration(slot.Name, slot.Offset, _locals[index].Type.WordFormat))], parameters,
             frame.Size, [.. _blocks.Select((block, index) => block ?? throw new InvalidOperationException($"block {index} of {name} was never sealed"))]);
         return (function, frame);
     }

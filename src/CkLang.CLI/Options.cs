@@ -17,6 +17,10 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
                                    Exits 1 when any test fails
           ckc memory <dir> [name]  the layout of every record, data type and local,
                                    or of the records, data types and locals named
+          ckc flow <dir|file.cktest>
+                                   one line per claim a run-time check makes, in each function's source
+                                   order: `proven:` and the fact that proves it, so the check is removed,
+                                   or `checked at run time`
           ckc hir <dir>            the HIR of a project, the one small language the checker reads,
                                    one line per module header and per item
           ckc roundtrip <file>...  parse each file and check the tree prints back to its exact bytes

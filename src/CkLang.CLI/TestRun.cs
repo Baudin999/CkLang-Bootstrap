@@ -48,6 +48,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             [Verbs.CheckVerb] = ((run, output) => Verbs.Check(run.Load, output), false, false),
             [CheckVerboseVerb] = ((run, output) => Verbs.Check(run.Load, output), false, true),
             [Verbs.MemoryVerb] = ((run, output) => Verbs.Memory(run.Load, [], output), false, false),
+            [Verbs.FlowVerb] = ((run, output) => Verbs.Flow(run.Load, output), true, false),
             [Verbs.HirVerb] = ((run, output) => Verbs.Hir(run.Parsed, spans: false, output), true, false),
             [HirSpansVerb] = ((run, output) => Verbs.Hir(run.Parsed, spans: true, output), true, false),
             [HirSymbolsVerb] = ((run, output) => Verbs.Symbols(run.Parsed, output), true, false),

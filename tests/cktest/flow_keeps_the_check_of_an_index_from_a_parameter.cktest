@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "flow_keeps_the_check_of_an_index_from_a_parameter";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Nothing bounds a parameter, so its index into the list is checked at run time.
+fn pick(xs: List<Int, 5>, i: Int) -> Int = xs[i]
+
+fn main() -> Int {
+   let xs: List<Int, 5> = [1, 2, 3];
+   pick(xs, 1)
+}
+
+# expected:
+check clean
+flow pick 4:44 xs[i] inside 5  checked at run time
+runs: 2

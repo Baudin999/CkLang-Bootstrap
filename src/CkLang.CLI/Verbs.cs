@@ -23,6 +23,7 @@ public static class Verbs
     public const string HirVerb = "hir";
     public const string TestVerb = "test";
     public const string InvariantsVerb = "invariants";
+    public const string FlowVerb = "flow";
 
     /// <summary>The status of `invariants` when a project breaks one.</summary>
     public const int BrokenStatus = 3;
@@ -44,6 +45,7 @@ public static class Verbs
             }),
             [RoundTripVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => RoundTrips(path, options.Stdlib))).Max(),
             [TestVerb] = Tests.Run,
+            [FlowVerb] = options => Failures.Guard(options, () => Flow(Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib), Console.Out)),
             [InvariantsVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => Hold(path, options.Stdlib, Console.Out))).Max(),
         };
 
@@ -82,6 +84,17 @@ public static class Verbs
             {
                 output.WriteLine(line);
             }
+        }
+
+        return 0;
+    }
+
+    /// <summary>Prints one line per claim a check of the program makes, in each function's source order: proven, or checked at run time.</summary>
+    public static int Flow(Func<CheckedProject> load, TextWriter output)
+    {
+        foreach (var line in Compilation.Flow(load()))
+        {
+            output.WriteLine(line);
         }
 
         return 0;
@@ -190,11 +203,10 @@ public static class Verbs
     {
         var clock = Stopwatch.StartNew();
         var path = options.Paths[0];
-        var test = CkTest.Is(path) ? CkTest.Read(path, CkTest.NameOf(path)) : null;
+        var test = ReadTest(path);
         var setup = clock.Elapsed;
         using var toolchain = Toolchain.Open(CrtSource);
-        var (status, report) = Run(options.Verbose, Console.Error, test is null ? Disk(path, options.Stdlib) : InMemory(test, options.Stdlib),
-            toolchain, silent: false);
+        var (status, report) = Run(options.Verbose, Console.Error, Loader(path, test, options.Stdlib), toolchain, silent: false);
         Console.Error.WriteLine(test is null ? report : RunReport.Framed(report, setup));
         return status;
     });
@@ -211,6 +223,12 @@ public static class Verbs
         Console.WriteLine(failure ?? $"roundtrip: {path} is exact");
         return failure is null ? 0 : 1;
     }
+
+    /// <summary>The compiler test at <paramref name="path"/>, split into its pages in memory, or null for a project directory.</summary>
+    private static CkTest? ReadTest(string path) => CkTest.Is(path) ? CkTest.Read(path, CkTest.NameOf(path)) : null;
+
+    /// <summary>The project at <paramref name="path"/>: <paramref name="test"/>'s pages when it is a compiler test, else the directory.</summary>
+    private static Func<CheckedProject> Loader(string path, CkTest? test, string stdlib) => test is null ? Disk(path, stdlib) : InMemory(test, stdlib);
 
     /// <summary>The project in <paramref name="directory"/> against the stdlib in <paramref name="stdlib"/>, loaded when called.</summary>
     private static Func<CheckedProject> Disk(string directory, string stdlib) => () =>

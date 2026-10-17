@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "flow_proves_an_index_its_tests_bound";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `i >= 0` and `i < xs.len()` bound the index on the branch they guard, so `xs[i]` needs no check there.
+fn pick(xs: List<Int, 5>, i: Int) -> Int {
+   if i >= 0 {
+      if i < xs.len() { xs[i] } else { 0 }
+   } else { 0 }
+}
+
+fn main() -> Int {
+   let xs: List<Int, 5> = [1, 2, 3];
+   pick(xs, 1)
+}
+
+# expected:
+check clean
+flow pick 6:25 xs[i] inside 5  proven: the index lies in 0 to 4 by the test i >= 0 at 5:7; the test i < xs.len() at 6:10; a length is at most its capacity 5
+runs: 2

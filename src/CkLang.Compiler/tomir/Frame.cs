@@ -130,11 +130,21 @@ public sealed class Frame(FunctionState state, Layouts layouts, IBodyTranslation
 
     public void Assign(MirLocal target, MirOperand value) => Assign(target, new MirUse(value));
 
-    /// <summary>Raises unless <paramref name="value"/> is one <paramref name="type"/> holds, its bounds taken inside the word.</summary>
-    public void CheckFits(MirOperand value, IntegerType type)
+    /// <summary>
+    /// Raises unless <paramref name="value"/> is one <paramref name="type"/> holds, its bounds taken inside the word; the
+    /// check claims it of the expression at <paramref name="at"/>.
+    /// </summary>
+    public void CheckFits(MirOperand value, IntegerType type, HirSpan at)
     {
         var word = IntegerType.LoweringWord;
-        Builder.Emit(new MirCheckFits(value, (long)Int128.Max(type.Min, word.Min), (long)Int128.Min(type.Max, word.Max)));
+        Builder.Emit(new MirCheckFits(value, (long)Int128.Max(type.Min, word.Min), (long)Int128.Min(type.Max, word.Max), Source(at)));
+    }
+
+    /// <summary>Where <paramref name="at"/> starts, and its text on one line, its runs of white space each one space.</summary>
+    public static MirSource Source(HirSpan at)
+    {
+        var (line, column) = at.File.Position(at.Span.Start);
+        return new MirSource(line, column, string.Join(' ', at.File.Slice(at.Span).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
     }
 
     /// <summary>
@@ -152,7 +162,7 @@ public sealed class Frame(FunctionState state, Layouts layouts, IBodyTranslation
 
     /// <summary>Whether <paramref name="word"/> is <paramref name="constant"/>, or is not when <paramref name="negated"/>.</summary>
     public static MirCompare Compared(MirOperand word, Int128 constant, bool negated) =>
-        new(negated ? FloorOperation.NotEqual : FloorOperation.Equal, word, Constant(constant));
+        new(negated ? FloorOperation.NotEqual : FloorOperation.Equal, word, Constant(constant), null);
 
     /// <summary>
     /// The constant of <paramref name="value"/>. The checker refuses a known value past the word, so one here is a

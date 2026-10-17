@@ -8,15 +8,16 @@
 # Dependencies point one way. A layer may name any layer before it, never one
 # after it:
 #
-#   foundation <- lexer <- parser <- hir <- resolve <- checker <- layout <- mir <- tomir <- ir <- tolir <- emitters <- driver
+#   foundation <- lexer <- parser <- hir <- resolve <- checker <- layout <- mir <- tomir <- proofs <- ir <- tolir <- emitters <- driver
 #
-# The back end runs in that order: tomir builds the MIR from the HIR, tolir lowers the MIR to the LIR of ir/, and the
-# emitters write the LIR as assembly. Each back-end stage reads only its own input, so it names fewer layers than
+# The back end runs in that order: tomir builds the MIR from the HIR, proofs removes the checks it proves from the MIR,
+# tolir lowers the MIR to the LIR of ir/, and the emitters write the LIR as assembly. Each back-end stage reads only its own input, so it names fewer layers than
 # those before it. A fact a later stage needs travels in the nodes of the stage before it, and a vocabulary two
 # stages share lives in foundation:
 #
 #   mir       foundation
 #   tomir     foundation, hir, checker, layout, mir
+#   proofs    foundation, mir
 #   ir        foundation
 #   tolir     foundation, mir, ir
 #   emitters  foundation, ir
@@ -55,6 +56,7 @@ LAYERS=(
     layout:Layout
     mir:Mir
     tomir:ToMir
+    proofs:Proofs
     ir:Ir
     tolir:ToLir
     emitters:Emitters
@@ -65,6 +67,7 @@ LAYERS=(
 ALLOWED=(
     mir:"Foundation"
     tomir:"Foundation Hir Checker Layout Mir"
+    proofs:"Foundation Mir"
     ir:"Foundation"
     tolir:"Foundation Mir Ir"
     emitters:"Foundation Ir"

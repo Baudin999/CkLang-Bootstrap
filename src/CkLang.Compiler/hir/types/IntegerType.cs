@@ -9,16 +9,17 @@ namespace CkLang.Compiler.Hir.Types;
 /// </summary>
 public sealed record IntegerType(string Name, string Leaf, int Bits, Int128 Min, Int128 Max) : CkType
 {
-    public static IntegerType Of(string leaf, int bits, bool signed) =>
-        signed
-            ? new(leaf, leaf, bits, -(Int128.One << (bits - 1)), (Int128.One << (bits - 1)) - 1)
-            : new(leaf, leaf, bits, Int128.Zero, (Int128.One << bits) - 1);
+    public static IntegerType Of(string leaf, int bits, bool signed)
+    {
+        var format = new IntegerFormat(bits, signed);
+        return new(leaf, leaf, bits, format.Min, format.Max);
+    }
 
     /// <summary>
     /// The signed 64-bit word the back end carries every integer in, as a <c>MirConstant</c>. A known value past it
     /// is refused until u64 lowers, a limit of this compiler and no rule of the language.
     /// </summary>
-    public static IntegerType LoweringWord { get; } = Of("word", 64, signed: true);
+    public static IntegerType LoweringWord { get; } = Of("word", IntegerFormat.Word.Bits, IntegerFormat.Word.Signed);
 
     public bool Signed => Min < 0;
 
