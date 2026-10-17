@@ -1,11 +1,14 @@
-# ckc-word-slots
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-16
+---
+# We give every scalar MIR local one 8-byte frame word
 
-We give every scalar MIR local one 8-byte frame word, because the LIR reads words
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-16
+## Why
+The LIR reads words.
 
 ## Edges
 - built -> commit:3cd40d9e

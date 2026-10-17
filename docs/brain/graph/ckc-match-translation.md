@@ -1,11 +1,14 @@
-# ckc-match-translation
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-17
+---
+# MatchTranslation tests every arm but the last
 
-MatchTranslation tests every arm but the last, because the checker proves matches complete and refuses arms after a catch-all
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-17
+## Why
+The checker proves matches complete and refuses arms after a catch-all.
 
 ## Edges
 - built -> commit:a7b50601

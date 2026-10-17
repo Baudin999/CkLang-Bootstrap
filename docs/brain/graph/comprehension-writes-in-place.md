@@ -1,11 +1,11 @@
-# comprehension-writes-in-place
-
-a comprehension sets len 0 and appends each kept element into its destination
-
-- Kind: decision
-- Phase: idea
-- Named-by: agent
-- Born: 2026-10-06
+---
+kind: decision
+phase: idea
+subjects: []
+named-by: agent
+born: 2026-10-06
+---
+# a comprehension sets len 0 and appends each kept element into its destination
 
 ## Edges
 - refines -> list-comprehension-lambda

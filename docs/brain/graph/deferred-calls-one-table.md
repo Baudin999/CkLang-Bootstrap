@@ -1,11 +1,11 @@
-# deferred-calls-one-table
-
-Fn-parameter calls and guard-given calls are one Deferral, sites keyed by call and callee or receiver type, one predicate for flow and lowering
-
-- Kind: decision
-- Phase: idea
-- Named-by: agent
-- Born: 2026-10-08
+---
+kind: decision
+phase: idea
+subjects: []
+named-by: agent
+born: 2026-10-08
+---
+# Fn-parameter calls and guard-given calls are one Deferral, sites keyed by call and callee or receiver type, one predicate for flow and lowering
 
 ## Edges
 - built -> commit:fb7421f4

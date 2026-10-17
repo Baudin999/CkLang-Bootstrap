@@ -1,11 +1,14 @@
-# cktest-exact-refusals
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-14
+---
+# A cktest's refusals section lists every refusal check reports, in order
 
-A cktest's refusals section lists every refusal check reports, in order, because a pin must fail on a spurious extra refusal
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-14
+## Why
+A pin must fail on a spurious extra refusal.
 
 ## Edges
 - built -> commit:6e3c014b

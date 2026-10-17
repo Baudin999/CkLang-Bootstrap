@@ -1,11 +1,14 @@
-# hir-slot-phases
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-10
+---
+# A slot names its pass and is sealed by walking the program
 
-A slot names its pass and is sealed by walking the program, because an unwritten slot must fail the seal, so no pass skips nodes
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-10
+## Why
+An unwritten slot must fail the seal, so no pass skips nodes.
 
 ## Edges
 - built -> commit:9416dfc2

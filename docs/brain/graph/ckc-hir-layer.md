@@ -1,11 +1,14 @@
-# ckc-hir-layer
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-10
+---
+# An AST visitor builds the HIR in layer hir before the checker
 
-An AST visitor builds the HIR in layer hir before the checker, because checker, flow and lowering each re-asked the AST and drifted
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-10
+## Why
+Checker, flow and lowering each re-asked the AST and drifted.
 
 ## Edges
 - part-of -> ckc-four-representations

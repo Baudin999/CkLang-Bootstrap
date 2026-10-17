@@ -1,11 +1,14 @@
-# impl-type-parameters-one-identity
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-14
+---
+# An impl's type parameters live in one Head slot its methods take first
 
-An impl's type parameters live in one Head slot its methods take first, because one T needs one identity
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-14
+## Why
+One T needs one identity.
 
 ## Edges
 - built -> commit:eaa701fa

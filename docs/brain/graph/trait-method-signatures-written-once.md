@@ -1,11 +1,14 @@
-# trait-method-signatures-written-once
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-14
+---
+# Trait and impl methods get signatures written by the one Signature step
 
-Trait and impl methods get signatures written by the one Signature step, because impl matching, roster and dispatch resolved them separately
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-14
+## Why
+Impl matching, roster and dispatch resolved them separately.
 
 ## Edges
 - built -> commit:cca77958

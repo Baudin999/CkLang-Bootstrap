@@ -1,11 +1,11 @@
-# no-old-horror
-
-Really make sure that the old horror does not reappear
-
-- Kind: goal
-- Named-by: user
-- Born: 2026-10-06
-- Session: 9b64293f-2c3c-4f11-93d1-341034c75201
+---
+kind: goal
+subjects: []
+named-by: user
+born: 2026-10-06
+session: 9b64293f-2c3c-4f11-93d1-341034c75201
+---
+# Really make sure that the old horror does not reappear
 
 ## Edges
 - part-of -> finish-line

@@ -1,11 +1,14 @@
-# hir-resolver-layer
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-10
+---
+# Name resolution runs as layer resolve between hir and checker
 
-Name resolution runs as layer resolve between hir and checker, because names are settled once before types and never inside the checker
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-10
+## Why
+Names are settled once before types and never inside the checker.
 
 ## Edges
 - built -> commit:0c2e27e5

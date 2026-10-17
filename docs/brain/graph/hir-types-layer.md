@@ -1,11 +1,14 @@
-# hir-types-layer
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-14
+---
+# CkType, its guards and Substitution live in hir/types without AST
 
-CkType, its guards and Substitution live in hir/types without AST, because a HIR slot holds only types of hir or earlier
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-14
+## Why
+A HIR slot holds only types of hir or earlier.
 
 ## Edges
 - built -> commit:a1c67fa2

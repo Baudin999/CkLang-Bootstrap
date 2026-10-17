@@ -1,11 +1,14 @@
-# ckc-record-locals
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-17
+---
+# A record local lies in its layout's bytes and a field read loads a MirPlace at a constant offset
 
-A record local lies in its layout's bytes and a field read loads a MirPlace at a constant offset, because layout/ owns every offset
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-17
+## Why
+Layout/ owns every offset.
 
 ## Edges
 - built -> commit:ce95df14

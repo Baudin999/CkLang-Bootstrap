@@ -1,11 +1,11 @@
-# compiler-layer-order
-
-The compiler splits into layers foundation, lexer, parser, checker, ir, lowering, emitters, driver, each naming only the layers before it; the root holds no code
-
-- Kind: decision
-- Phase: idea
-- Named-by: agent
-- Born: 2026-10-06
+---
+kind: decision
+phase: idea
+subjects: []
+named-by: agent
+born: 2026-10-06
+---
+# The compiler splits into layers foundation, lexer, parser, checker, ir, lowering, emitters, driver, each naming only the layers before it; the root holds no code
 
 ## Edges
 - built -> commit:e7884fbf

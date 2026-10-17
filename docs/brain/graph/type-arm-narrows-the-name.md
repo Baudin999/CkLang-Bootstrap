@@ -1,11 +1,11 @@
-# type-arm-narrows-the-name
-
-A type arm narrows the subject's name in Scopes; Binding still answers what it refers to, only its type changes
-
-- Kind: decision
-- Phase: idea
-- Named-by: agent
-- Born: 2026-10-08
+---
+kind: decision
+phase: idea
+subjects: []
+named-by: agent
+born: 2026-10-08
+---
+# A type arm narrows the subject's name in Scopes; Binding still answers what it refers to, only its type changes
 
 ## Edges
 - built -> commit:19283889

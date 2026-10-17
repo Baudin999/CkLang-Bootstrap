@@ -1,11 +1,14 @@
-# empty-open-refused
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-10
+---
+# An open symbol always lists a candidate and a name with none is refused
 
-An open symbol always lists a candidate and a name with none is refused, because an empty open escaped the refusal leg
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-10
+## Why
+An empty open escaped the refusal leg.
 
 ## Edges
 - built -> commit:8257eb2a

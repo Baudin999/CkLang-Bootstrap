@@ -1,11 +1,14 @@
-# hir-program-per-compile
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-10
+---
+# Each compile builds one HirProgram of stdlib and project
 
-Each compile builds one HirProgram of stdlib and project, because a shared stdlib HIR would leak slots between tests
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-10
+## Why
+A shared stdlib HIR would leak slots between tests.
 
 ## Edges
 - part-of -> ckc-hir-layer

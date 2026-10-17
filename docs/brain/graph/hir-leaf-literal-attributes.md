@@ -1,11 +1,14 @@
-# hir-leaf-literal-attributes
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: claude
+born: 2026-10-10
+---
+# A leaf's attribute value is a literal and the HIR builder refuses anything else
 
-A leaf's attribute value is a literal and the HIR builder refuses anything else, because the checker reads leaf attributes as literals
-
-- Kind: decision
-- Phase: concrete
-- Named-by: claude
-- Born: 2026-10-10
+## Why
+The checker reads leaf attributes as literals.
 
 ## Edges
 - built -> commit:fb3bf24c

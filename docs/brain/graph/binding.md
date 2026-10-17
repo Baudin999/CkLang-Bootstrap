@@ -1,11 +1,11 @@
-# binding
-
-Binding: checker's one answer to what an expression names, looked up in open scopes while checking or in the names table after
-
-- Kind: decision
-- Phase: idea
-- Named-by: agent
-- Born: 2026-10-08
+---
+kind: decision
+phase: idea
+subjects: []
+named-by: agent
+born: 2026-10-08
+---
+# Binding: checker's one answer to what an expression names, looked up in open scopes while checking or in the names table after
 
 ## Edges
 - built -> commit:1f8f2c0f

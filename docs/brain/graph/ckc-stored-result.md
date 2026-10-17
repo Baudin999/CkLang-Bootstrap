@@ -1,11 +1,14 @@
-# ckc-stored-result
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-17
+---
+# A result stored in bytes takes the caller's destination address as hidden first parameter and returns no word
 
-A result stored in bytes takes the caller's destination address as hidden first parameter and returns no word, because results go into a caller slot
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-17
+## Why
+Results go into a caller slot.
 
 ## Edges
 - built -> commit:ef24a134

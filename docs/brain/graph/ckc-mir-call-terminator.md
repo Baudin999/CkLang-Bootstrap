@@ -1,11 +1,14 @@
-# ckc-mir-call-terminator
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-16
+---
+# A call is a MirCall terminator with destination and return block
 
-A call is a MirCall terminator with destination and return block, because a call bounds a block for inlining and liveness
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-16
+## Why
+A call bounds a block for inlining and liveness.
 
 ## Edges
 - built -> commit:0f263c65

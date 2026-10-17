@@ -1,11 +1,14 @@
-# ckc-stored-composition
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-17
+---
+# StoredTranslation alone decides list or record by type
 
-StoredTranslation alone decides list or record by type, because list and record translation hold each other's values and must not cycle
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-17
+## Why
+List and record translation hold each other's values and must not cycle.
 
 ## Edges
 - built -> commit:f101de8c

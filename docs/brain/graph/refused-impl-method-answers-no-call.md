@@ -1,11 +1,14 @@
-# refused-impl-method-answers-no-call
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-14
+---
+# The roster leaves out a method whose signature was refused
 
-The roster leaves out a method whose signature was refused, because it otherwise matched every receiver
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-14
+## Why
+It otherwise matched every receiver.
 
 ## Edges
 - built -> commit:eaa701fa

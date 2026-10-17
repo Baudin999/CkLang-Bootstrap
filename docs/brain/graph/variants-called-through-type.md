@@ -1,12 +1,15 @@
-# variants-called-through-type
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: user
+born: 2026-10-07
+session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
+---
+# Variants are called through their type, Option<Int>::None or ManyOption<Foo, Bar>::None
 
-Variants are called through their type, Option<Int>::None or ManyOption<Foo, Bar>::None, because both None types must not collide; n1 is not n2
-
-- Kind: decision
-- Phase: concrete
-- Named-by: user
-- Born: 2026-10-07
-- Session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
+## Why
+Both None types must not collide; n1 is not n2.
 
 ## Edges
 - part-of -> unions-over-records

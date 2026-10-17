@@ -1,12 +1,15 @@
-# ckc-calling-convention
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: user
+born: 2026-10-16
+session: 7748bca2-21bc-41ee-973b-22f955d6e25b
+---
+# Scalars pass in registers, aggregates by pointer, results into a caller slot, callee saves clobbers
 
-Scalars pass in registers, aggregates by pointer, results into a caller slot, callee saves clobbers, because frames stay exact and the call tree provable
-
-- Kind: decision
-- Phase: concrete
-- Named-by: user
-- Born: 2026-10-16
-- Session: 7748bca2-21bc-41ee-973b-22f955d6e25b
+## Why
+Frames stay exact and the call tree provable.
 
 ## Edges
 - part-of -> ckc-mir-frames

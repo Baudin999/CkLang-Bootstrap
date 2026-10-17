@@ -1,11 +1,11 @@
-# is-reads-case-like-an-arm
-
-An is test reads its case through MatchPatterns as an arm does, and lowers through the match's tag test
-
-- Kind: decision
-- Phase: idea
-- Named-by: agent
-- Born: 2026-10-08
+---
+kind: decision
+phase: idea
+subjects: []
+named-by: agent
+born: 2026-10-08
+---
+# An is test reads its case through MatchPatterns as an arm does, and lowers through the match's tag test
 
 ## Edges
 - built -> commit:d3636c0d

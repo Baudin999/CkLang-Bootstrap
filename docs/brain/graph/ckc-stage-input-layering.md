@@ -1,11 +1,14 @@
-# ckc-stage-input-layering
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-16
+---
+# Each back-end stage names only its input stage
 
-Each back-end stage names only its input stage, because a fact a later stage needs must travel in the stage before it
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-16
+## Why
+A fact a later stage needs must travel in the stage before it.
 
 ## Edges
 - built -> commit:ff63e4b7

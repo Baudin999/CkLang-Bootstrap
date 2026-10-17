@@ -1,11 +1,14 @@
-# impl-head-split
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-14
+---
+# Impl type parameters and trait arguments are separate steps
 
-Impl type parameters and trait arguments are separate steps, because a refused trait argument must leave the methods read
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-14
+## Why
+A refused trait argument must leave the methods read.
 
 ## Edges
 - built -> commit:533a176b

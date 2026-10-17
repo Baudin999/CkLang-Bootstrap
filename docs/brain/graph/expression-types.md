@@ -1,11 +1,11 @@
-# expression-types
-
-The checker records each expression's type and a literal takes its slot's; lowering never types again
-
-- Kind: decision
-- Phase: idea
-- Named-by: agent
-- Born: 2026-10-06
+---
+kind: decision
+phase: idea
+subjects: []
+named-by: agent
+born: 2026-10-06
+---
+# The checker records each expression's type and a literal takes its slot's; lowering never types again
 
 ## Edges
 - built -> commit:445093da

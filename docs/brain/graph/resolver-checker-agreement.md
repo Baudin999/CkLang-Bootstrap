@@ -1,11 +1,14 @@
-# resolver-checker-agreement
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-10
+---
+# Every cktest holds resolver and checker to agree on names
 
-Every cktest holds resolver and checker to agree on names, because the AST checker is the oracle until the checker reads the HIR
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-10
+## Why
+The AST checker is the oracle until the checker reads the HIR.
 
 ## Edges
 - built -> commit:421a47aa

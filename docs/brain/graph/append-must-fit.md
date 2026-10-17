@@ -1,12 +1,15 @@
-# append-must-fit
+---
+kind: decision
+phase: concept
+subjects: []
+named-by: user
+born: 2026-10-09
+session: e8581384-c805-489c-9cb3-e14fa5d98c22
+---
+# An in-place append not proven to fit is a compile error, never a run-time raise
 
-An in-place append not proven to fit is a compile error, never a run-time raise, because HFT, satellites, robotics and game engines cannot raise
-
-- Kind: decision
-- Phase: concept
-- Named-by: user
-- Born: 2026-10-09
-- Session: e8581384-c805-489c-9cb3-e14fa5d98c22
+## Why
+HFT, satellites, robotics and game engines cannot raise.
 
 ## Edges
 - part-of -> types-hard-values-soft

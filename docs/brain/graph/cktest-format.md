@@ -1,11 +1,11 @@
-# cktest-format
-
-A .cktest holds pages, trapped errors and expected lines in one file; a page under /stdlib/ replaces that stdlib unit
-
-- Kind: decision
-- Phase: idea
-- Named-by: agent
-- Born: 2026-10-06
+---
+kind: decision
+phase: idea
+subjects: []
+named-by: agent
+born: 2026-10-06
+---
+# A .cktest holds pages, trapped errors and expected lines in one file; a page under /stdlib/ replaces that stdlib unit
 
 ## Edges
 - built -> commit:8292a3b9

@@ -1,11 +1,14 @@
-# ckc-layers-namespace-required
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-16
+---
+# check-layers refuses a compiler file with no namespace
 
-check-layers refuses a compiler file with no namespace, because its types would be global to every layer
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-16
+## Why
+Its types would be global to every layer.
 
 ## Edges
 - built -> commit:cfbd7619

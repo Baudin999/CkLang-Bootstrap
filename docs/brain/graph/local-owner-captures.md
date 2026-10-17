@@ -1,11 +1,14 @@
-# local-owner-captures
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-10
+---
+# Locals and lambdas carry an Owner slot, lambdas a Captures slot
 
-Locals and lambdas carry an Owner slot, lambdas a Captures slot, because lowering names locals by owner and Scopes goes
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-10
+## Why
+Lowering names locals by owner and Scopes goes.
 
 ## Edges
 - built -> commit:003f6ef2

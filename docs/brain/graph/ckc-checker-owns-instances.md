@@ -1,11 +1,14 @@
-# ckc-checker-owns-instances
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-17
+---
+# The checker owns the instance set and which code runs in one
 
-The checker owns the instance set and which code runs in one, because a second rule let tomir lower calls the checker never resolved
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-17
+## Why
+A second rule let tomir lower calls the checker never resolved.
 
 ## Edges
 - built -> commit:5fa778d5

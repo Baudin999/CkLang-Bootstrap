@@ -1,11 +1,14 @@
-# word-register-allocation
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-08
+---
+# Allocation gives a slot a register when its function calls nothing and every use is whole-width
 
-Allocation gives a slot a register when its function calls nothing and every use is whole-width, because then no save convention is needed
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-08
+## Why
+Then no save convention is needed.
 
 ## Edges
 - built -> commit:82e66576

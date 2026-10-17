@@ -1,11 +1,14 @@
-# ckc-data-inline
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-17
+---
+# A data value is tag then payload; is loads the tag, a narrowed field reads the payload
 
-A data value is tag then payload; is loads the tag, a narrowed field reads the payload, because layout owns tag and payload offsets
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-17
+## Why
+Layout owns tag and payload offsets.
 
 ## Edges
 - built -> commit:061cd9ec

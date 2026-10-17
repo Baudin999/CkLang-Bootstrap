@@ -1,11 +1,11 @@
-# const-call-refused
-
-A const may not call a function: a const's call is E0903
-
-- Kind: decision
-- Phase: idea
-- Named-by: agent
-- Born: 2026-10-06
+---
+kind: decision
+phase: idea
+subjects: []
+named-by: agent
+born: 2026-10-06
+---
+# A const may not call a function: a const's call is E0903
 
 ## Edges
 - built -> commit:bce76e6d

@@ -1,11 +1,14 @@
-# check-steps-abandon
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-14
+---
+# The driver runs the check as steps and a refused step abandons its tree
 
-The driver runs the check as steps and a refused step abandons its tree, because every refusal is reported and only the driver catches
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-14
+## Why
+Every refusal is reported and only the driver catches.
 
 ## Edges
 - built -> commit:a1c67fa2

@@ -1,11 +1,14 @@
-# ckc-pointer-place
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-17
+---
+# An indirect place's base is a word local holding an address, one location concept through MIR, LIR and emitter
 
-An indirect place's base is a word local holding an address, one location concept through MIR, LIR and emitter, because aggregates pass by pointer
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-17
+## Why
+Aggregates pass by pointer.
 
 ## Edges
 - built -> commit:1a2c5369

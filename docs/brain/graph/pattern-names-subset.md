@@ -1,12 +1,15 @@
-# pattern-names-subset
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: claude
+born: 2026-10-07
+session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
+---
+# A record pattern binds only the fields it names
 
-A record pattern binds only the fields it names, because reading is no loss of information, unlike a literal that must write every field
-
-- Kind: decision
-- Phase: concrete
-- Named-by: claude
-- Born: 2026-10-07
-- Session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
+## Why
+Reading is no loss of information, unlike a literal that must write every field.
 
 ## Edges
 - built -> commit:0937d552

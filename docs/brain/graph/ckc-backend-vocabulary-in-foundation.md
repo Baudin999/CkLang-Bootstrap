@@ -1,11 +1,14 @@
-# ckc-backend-vocabulary-in-foundation
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-16
+---
+# RaiseKind, FloorOperation and IntegerFormat live in foundation
 
-RaiseKind, FloorOperation and IntegerFormat live in foundation, because MIR, LIR and the emitters all share them
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-16
+## Why
+MIR, LIR and the emitters all share them.
 
 ## Edges
 - built -> commit:ff63e4b7

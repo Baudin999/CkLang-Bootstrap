@@ -1,11 +1,14 @@
-# prefix-operators-from-the-table
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-08
+---
+# Prefix and infix operators share one table keyed by glyph and fixity and one VisitOperator
 
-Prefix and infix operators share one table keyed by glyph and fixity and one VisitOperator, because a second map or visitor would implement operators twice
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-08
+## Why
+A second map or visitor would implement operators twice.
 
 ## Edges
 - built -> commit:d899c84b

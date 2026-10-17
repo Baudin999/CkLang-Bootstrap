@@ -1,11 +1,14 @@
-# segment-args-lookahead
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-06
+---
+# Name<...> reads as type arguments only when :: or ( follows >, else as a comparison
 
-Name<...> reads as type arguments only when :: or ( follows >, else as a comparison, because comparisons never chain
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-06
+## Why
+Comparisons never chain.
 
 ## Edges
 - built -> commit:8ca1d38c

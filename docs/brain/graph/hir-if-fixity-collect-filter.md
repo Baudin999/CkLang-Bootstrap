@@ -1,11 +1,14 @@
-# hir-if-fixity-collect-filter
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-14
+---
+# HirIf carries its operator's fixity and HirCollect builds its own filtered body
 
-HirIf carries its operator's fixity and HirCollect builds its own filtered body, because the resolver guessed infix and filter and body could disagree
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-14
+## Why
+The resolver guessed infix and filter and body could disagree.
 
 ## Edges
 - built -> commit:942789b4

@@ -1,11 +1,14 @@
-# ckc-one-dead-branch-rule
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-07
+---
+# A known condition picks its branch by one rule shared by checker, flow and lowering, for if and filter
 
-A known condition picks its branch by one rule shared by checker, flow and lowering, for if and filter, because four copies drifted apart
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-07
+## Why
+Four copies drifted apart.
 
 ## Edges
 - built -> commit:71ab735e

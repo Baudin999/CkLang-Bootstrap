@@ -1,11 +1,14 @@
-# ckc-list-append-copy
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-17
+---
+# A list append reserves each element at the live length through the indexed write's one reserve
 
-A list append reserves each element at the live length through the indexed write's one reserve, because past capacity must raise once
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-17
+## Why
+Past capacity must raise once.
 
 ## Edges
 - built -> commit:44d20e10

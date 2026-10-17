@@ -1,11 +1,14 @@
-# flow-keyed-by-site
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-07
+---
+# Flow plans and entered specializations are keyed by call site
 
-Flow plans and entered specializations are keyed by call site, because one keep(n) can reach several functions
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-07
+## Why
+One keep(n) can reach several functions.
 
 ## Edges
 - built -> commit:6fb6cae4

@@ -1,11 +1,14 @@
-# ckc-instance-symbol-suffix
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-17
+---
+# Instance N of a generic declaration is spelled .N in first-reach order
 
-Instance N of a generic declaration is spelled .N in first-reach order, because it is unique, deterministic and leaves other symbols unchanged
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-17
+## Why
+It is unique, deterministic and leaves other symbols unchanged.
 
 ## Edges
 - built -> commit:0dc205de

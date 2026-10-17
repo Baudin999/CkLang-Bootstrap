@@ -1,11 +1,14 @@
-# seal-holds-its-promise
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-14
+---
+# Slot.Read throws on unwritten slots and Abandon is refusal-only
 
-Slot.Read throws on unwritten slots and Abandon is refusal-only, because a compiling program must hold no abandoned or order-dependent slot
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-14
+## Why
+A compiling program must hold no abandoned or order-dependent slot.
 
 ## Edges
 - built -> commit:b334c1ab

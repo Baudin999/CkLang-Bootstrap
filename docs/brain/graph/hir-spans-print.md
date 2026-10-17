@@ -1,11 +1,14 @@
-# hir-spans-print
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-10
+---
+# ckc hir --spans prints every span and hidden field and tests pin whole lines
 
-ckc hir --spans prints every span and hidden field and tests pin whole lines, because a substring let wrong spans pass
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-10
+## Why
+A substring let wrong spans pass.
 
 ## Edges
 - part-of -> ckc-hir-layer

@@ -1,12 +1,12 @@
-# typed-whole-binding
-
-A bare name atop an arm is always a variant; a whole-value binding needs a type, n: Shape; _ needs nothing; typos become unknown variants
-
-- Kind: decision
-- Phase: idea
-- Named-by: user
-- Born: 2026-10-07
-- Session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
+---
+kind: decision
+phase: idea
+subjects: []
+named-by: user
+born: 2026-10-07
+session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
+---
+# A bare name atop an arm is always a variant; a whole-value binding needs a type, n: Shape; _ needs nothing; typos become unknown variants
 
 ## Edges
 - refines -> binding-pattern

@@ -1,11 +1,14 @@
-# ckc-type-tests-per-instance
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-17
+---
+# Type tests on a type parameter are decided per instance by the dead-arm rule
 
-Type tests on a type parameter are decided per instance by the dead-arm rule, because a trait or union is never a runtime type
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-17
+## Why
+A trait or union is never a runtime type.
 
 ## Edges
 - built -> commit:d4736c53

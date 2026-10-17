@@ -1,12 +1,15 @@
-# convert-between-domains
+---
+kind: decision
+phase: concept
+subjects: []
+named-by: user
+born: 2026-10-07
+session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
+---
+# Convert is only for conversions between domains, like currencies
 
-Convert is only for conversions between domains, like currencies, because those need a rule; a coercion needs none and is never a Convert
-
-- Kind: decision
-- Phase: concept
-- Named-by: user
-- Born: 2026-10-07
-- Session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
+## Why
+Those need a rule; a coercion needs none and is never a Convert.
 
 ## Edges
 - part-of -> lossy-is-named

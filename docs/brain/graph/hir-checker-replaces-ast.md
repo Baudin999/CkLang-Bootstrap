@@ -1,11 +1,14 @@
-# hir-checker-replaces-ast
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-14
+---
+# The checker reads only the HIR; the AST checker, NodeTables and agreement leg are deleted
 
-The checker reads only the HIR; the AST checker, NodeTables and agreement leg are deleted, because the owner would rather break things than keep duplicates
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-14
+## Why
+The owner would rather break things than keep duplicates.
 
 ## Edges
 - built -> commit:a1c67fa2

@@ -1,11 +1,14 @@
-# resolver-declaring-slots
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-10
+---
+# Each declaration holds its one symbol in a Declares slot and every use points at it
 
-Each declaration holds its one symbol in a Declares slot and every use points at it, because identity needs no side table
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-10
+## Why
+Identity needs no side table.
 
 ## Edges
 - built -> commit:617a3ea0

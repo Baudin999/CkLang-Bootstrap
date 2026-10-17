@@ -1,11 +1,14 @@
-# ckc-bindings-alias-subject
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-17
+---
+# Pattern bindings name stored values where they lie in the subject
 
-Pattern bindings name stored values where they lie in the subject, because the checker forbids binding arms writing locals the subject reads
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-17
+## Why
+The checker forbids binding arms writing locals the subject reads.
 
 ## Edges
 - built -> commit:7d9fa1d5

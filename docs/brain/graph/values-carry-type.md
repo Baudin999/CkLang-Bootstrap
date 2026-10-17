@@ -1,12 +1,15 @@
-# values-carry-type
+---
+kind: decision
+phase: concept
+subjects: []
+named-by: user
+born: 2026-10-07
+session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
+---
+# Values always carry their type at compile time
 
-Values always carry their type at compile time, because matching needs it to work; at run time only a tag says which record
-
-- Kind: decision
-- Phase: concept
-- Named-by: user
-- Born: 2026-10-07
-- Session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
+## Why
+Matching needs it to work; at run time only a tag says which record.
 
 ## Edges
 - part-of -> match-arm-knows-union

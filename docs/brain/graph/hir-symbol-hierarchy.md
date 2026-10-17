@@ -1,11 +1,14 @@
-# hir-symbol-hierarchy
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-10
+---
+# A symbol points at its declaring HIR node or lists open candidates
 
-A symbol points at its declaring HIR node or lists open candidates, because only types settle variants, cases, fields and methods
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-10
+## Why
+Only types settle variants, cases, fields and methods.
 
 ## Edges
 - built -> commit:263edc30

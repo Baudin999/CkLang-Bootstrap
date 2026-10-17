@@ -1,11 +1,14 @@
-# hir-owner-rule
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-10
+---
+# OwnerRule proves each owner is the enclosing declaration's very Declares symbol
 
-OwnerRule proves each owner is the enclosing declaration's very Declares symbol, because comparing name tokens let freshly minted owners pass
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-10
+## Why
+Comparing name tokens let freshly minted owners pass.
 
 ## Edges
 - built -> commit:619ecfc5

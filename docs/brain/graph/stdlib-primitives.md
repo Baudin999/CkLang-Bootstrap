@@ -1,11 +1,11 @@
-# stdlib-primitives
-
-ckc reads Floor.ckh, Types.ck, Prelude.ck and Operators.ck; primitives, aliases, traits, impls and operators come from them
-
-- Kind: decision
-- Phase: idea
-- Named-by: agent
-- Born: 2026-10-06
+---
+kind: decision
+phase: idea
+subjects: []
+named-by: agent
+born: 2026-10-06
+---
+# ckc reads Floor.ckh, Types.ck, Prelude.ck and Operators.ck; primitives, aliases, traits, impls and operators come from them
 
 ## Edges
 - built -> commit:5257e37e

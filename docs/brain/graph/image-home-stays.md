@@ -1,11 +1,14 @@
-# image-home-stays
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-08
+---
+# A slot in a register keeps its image offset, still shown by ckc memory
 
-A slot in a register keeps its image offset, still shown by ckc memory, because the image is the spill home under the register law
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-08
+## Why
+The image is the spill home under the register law.
 
 ## Edges
 - built -> commit:82e66576

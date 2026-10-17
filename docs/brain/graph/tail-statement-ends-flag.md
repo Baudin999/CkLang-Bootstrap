@@ -1,11 +1,14 @@
-# tail-statement-ends-flag
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-14
+---
+# An if or a match written as a block's tail is marked `Ends`
 
-An if or a match written as a block's tail is marked `Ends`, because lowering's temporary lifetimes and the IR depend on it
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-14
+## Why
+Lowering's temporary lifetimes and the IR depend on it.
 
 ## Edges
 - built -> commit:a1c67fa2

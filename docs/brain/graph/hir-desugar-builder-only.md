@@ -1,11 +1,14 @@
-# hir-desugar-builder-only
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-14
+---
+# The HIR builder alone desugars and the AST holds only what the source writes
 
-The HIR builder alone desugars and the AST holds only what the source writes, because the parser built trees the HIR re-read by shape
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-14
+## Why
+The parser built trees the HIR re-read by shape.
 
 ## Edges
 - built -> commit:e6f9c0d3

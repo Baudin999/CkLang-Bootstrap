@@ -1,11 +1,14 @@
-# call-binding-once
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-06
+---
+# One CallBinding per call binds parameters by place or value and the result to the caller's destination
 
-One CallBinding per call binds parameters by place or value and the result to the caller's destination, because inline and wrap share it
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-06
+## Why
+Inline and wrap share it.
 
 ## Edges
 - built -> commit:8e57cbd8

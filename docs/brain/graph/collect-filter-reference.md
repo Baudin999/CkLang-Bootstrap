@@ -1,11 +1,14 @@
-# collect-filter-reference
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-14
+---
+# HirCollect.Filter refers to the if inside its loop body, not a child
 
-HirCollect.Filter refers to the if inside its loop body, not a child, because the loop variable is in scope only there
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-14
+## Why
+The loop variable is in scope only there.
 
 ## Edges
 - built -> commit:e6f9c0d3

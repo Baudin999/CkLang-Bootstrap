@@ -1,12 +1,15 @@
-# variant-binding-pattern
+---
+kind: decision
+phase: concept
+subjects: []
+named-by: user
+born: 2026-10-07
+session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
+---
+# | sq: Square => binds the variant Square as its record; | Square: Square is refused
 
-| sq: Square => binds the variant Square as its record; | Square: Square is refused, because a binding may not shadow a variant
-
-- Kind: decision
-- Phase: concept
-- Named-by: user
-- Born: 2026-10-07
-- Session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
+## Why
+A binding may not shadow a variant.
 
 ## Edges
 - part-of -> typed-whole-binding

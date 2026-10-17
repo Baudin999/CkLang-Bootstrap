@@ -1,12 +1,15 @@
-# register-law
+---
+kind: decision
+phase: concept
+subjects: []
+named-by: user
+born: 2026-10-08
+session: 3c14e1ad-4801-46a4-90bf-ba34ad616051
+---
+# The register law: numbers, floats too, live in registers and the image is their spill home
 
-The register law: numbers, floats too, live in registers and the image is their spill home, because then a loop touches no memory
-
-- Kind: decision
-- Phase: concept
-- Named-by: user
-- Born: 2026-10-08
-- Session: 3c14e1ad-4801-46a4-90bf-ba34ad616051
+## Why
+Then a loop touches no memory.
 
 ## Edges
 - refines -> application-image

@@ -1,11 +1,11 @@
-# layout-layer
-
-The layout/ layer, between checker and ir, is the only owner of sizes, alignments, offsets and strides
-
-- Kind: decision
-- Phase: idea
-- Named-by: agent
-- Born: 2026-10-06
+---
+kind: decision
+phase: idea
+subjects: []
+named-by: agent
+born: 2026-10-06
+---
+# The layout/ layer, between checker and ir, is the only owner of sizes, alignments, offsets and strides
 
 ## Edges
 - built -> commit:95d86fdd

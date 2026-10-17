@@ -1,11 +1,14 @@
-# ckc-not-ported-ratchet
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: user
+born: 2026-10-16
+---
+# We hold tests/not-ported.txt to a shrink-only gate leg
 
-We hold tests/not-ported.txt to a shrink-only gate leg, because it is the one allow-list while the back end is rebuilt
-
-- Kind: decision
-- Phase: concrete
-- Named-by: user
-- Born: 2026-10-16
+## Why
+It is the one allow-list while the back end is rebuilt.
 
 ## Edges
 - built -> commit:964f716b

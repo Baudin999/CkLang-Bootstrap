@@ -1,11 +1,14 @@
-# ckc-choice-value-path
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-17
+---
+# if and match share one value path storing each tail into the destination
 
-if and match share one value path storing each tail into the destination, because a match value is an if with more arms
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-17
+## Why
+A match value is an if with more arms.
 
 ## Edges
 - built -> commit:a7b50601

@@ -1,12 +1,15 @@
-# mutation-spelling
+---
+kind: decision
+phase: concept
+subjects: []
+named-by: user
+born: 2026-10-09
+session: e8581384-c805-489c-9cb3-e14fa5d98c22
+---
+# Mutation is spelled mut x with 3, never x with mut 3
 
-Mutation is spelled mut x with 3, never x with mut 3, because mutation is explicit, not feared: CkLang is not a pure functional language
-
-- Kind: decision
-- Phase: concept
-- Named-by: user
-- Born: 2026-10-09
-- Session: e8581384-c805-489c-9cb3-e14fa5d98c22
+## Why
+Mutation is explicit, not feared: CkLang is not a pure functional language.
 
 ## Edges
 - refines -> mutation-is-safe

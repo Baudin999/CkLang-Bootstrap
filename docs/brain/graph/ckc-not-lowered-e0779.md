@@ -1,11 +1,14 @@
-# ckc-not-lowered-e0779
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-16
+---
+# Every tomir refusal of a node not lowered yet carries E0779 NotLowered
 
-Every tomir refusal of a node not lowered yet carries E0779 NotLowered, because the Law gives every refusal an error code
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-16
+## Why
+The Law gives every refusal an error code.
 
 ## Edges
 - built -> commit:78496863

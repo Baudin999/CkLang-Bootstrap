@@ -1,11 +1,14 @@
-# left-method-at-declared-types
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-14
+---
+# A refused impl or method is left out at its trait's declared parameters
 
-A refused impl or method is left out at its trait's declared parameters, because zipping the impl key with receivers misfired on non-T receivers
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-14
+## Why
+Zipping the impl key with receivers misfired on non-T receivers.
 
 ## Edges
 - built -> commit:e50be434

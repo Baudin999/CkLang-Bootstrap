@@ -1,11 +1,14 @@
-# ckc-check-verbose-expectation
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-10
+---
+# A check --verbose cktest line pins a refusal's help
 
-A check --verbose cktest line pins a refusal's help, because the plain check output never shows the help
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-10
+## Why
+The plain check output never shows the help.
 
 ## Edges
 - built -> commit:da3d98b9

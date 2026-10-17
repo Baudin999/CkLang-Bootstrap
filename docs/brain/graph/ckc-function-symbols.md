@@ -1,11 +1,14 @@
-# ckc-function-symbols
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-16
+---
+# Functions are named ck_Module.fn and ck_Module.implK.method
 
-Functions are named ck_Module.fn and ck_Module.implK.method, because no identifier holds a dot so symbols never collide
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-16
+## Why
+No identifier holds a dot so symbols never collide.
 
 ## Edges
 - built -> commit:0f263c65

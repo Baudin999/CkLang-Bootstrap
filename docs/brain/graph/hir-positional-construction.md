@@ -1,11 +1,14 @@
-# hir-positional-construction
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-10
+---
+# We build HIR nodes with positional constructors
 
-We build HIR nodes with positional constructors, because cka then sees each node's parameters and a wrapper takes its span from what it wraps
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-10
+## Why
+Cka then sees each node's parameters and a wrapper takes its span from what it wraps.
 
 ## Edges
 - part-of -> ckc-hir-layer

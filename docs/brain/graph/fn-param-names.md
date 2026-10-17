@@ -1,12 +1,15 @@
-# fn-param-names
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: user
+born: 2026-10-07
+session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
+---
+# A parameter is named by function and parameter, double_n, quad_m
 
-A parameter is named by function and parameter, double_n, quad_m, because without recursion a function is never active twice at once
-
-- Kind: decision
-- Phase: concrete
-- Named-by: user
-- Born: 2026-10-07
-- Session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
+## Why
+Without recursion a function is never active twice at once.
 
 ## Edges
 - refines -> static-frames

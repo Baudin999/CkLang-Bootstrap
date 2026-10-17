@@ -1,12 +1,15 @@
-# reviewer-checks-beauty
+---
+kind: decision
+phase: concept
+subjects: []
+named-by: user
+born: 2026-10-07
+session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
+---
+# The reviewer also checks the code is beautiful: no duplication, well structured
 
-The reviewer also checks the code is beautiful: no duplication, well structured, because duplicated code is what killed our previous attempt
-
-- Kind: decision
-- Phase: concept
-- Named-by: user
-- Born: 2026-10-07
-- Session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
+## Why
+Duplicated code is what killed our previous attempt.
 
 ## Edges
 - refines -> routine-in-claude-md

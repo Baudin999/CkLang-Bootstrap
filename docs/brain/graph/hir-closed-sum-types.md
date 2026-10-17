@@ -1,11 +1,14 @@
-# hir-closed-sum-types
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-10
+---
+# Pattern, type argument, type and attribute are closed hierarchies with visitors
 
-Pattern, type argument, type and attribute are closed hierarchies with visitors, because optional fields could hold illegal states
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-10
+## Why
+Optional fields could hold illegal states.
 
 ## Edges
 - part-of -> ckc-hir-layer

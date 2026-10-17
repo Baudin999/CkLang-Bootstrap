@@ -1,11 +1,14 @@
-# ckc-raisekind-shared
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-16
+---
+# We keep RaiseKind in hir/checked beside FloorLeaf
 
-We keep RaiseKind in hir/checked beside FloorLeaf, because MIR and LIR both name run-time errors
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-16
+## Why
+MIR and LIR both name run-time errors.
 
 ## Edges
 - built -> commit:3cd40d9e

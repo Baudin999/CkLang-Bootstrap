@@ -1,11 +1,14 @@
-# one-completeness-for-variants-and-members
+---
+kind: decision
+phase: concept
+subjects: []
+named-by: agent
+born: 2026-10-08
+---
+# Guard members and variants share one completeness and unreachability check
 
-Guard members and variants share one completeness and unreachability check, because two copies would drift
-
-- Kind: decision
-- Phase: concept
-- Named-by: agent
-- Born: 2026-10-08
+## Why
+Two copies would drift.
 
 ## Edges
 - built -> commit:19283889

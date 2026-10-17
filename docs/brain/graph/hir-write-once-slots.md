@@ -1,11 +1,14 @@
-# hir-write-once-slots
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: user
+born: 2026-10-10
+---
+# Passes write results into write-once slots on HIR nodes, sealed before lowering
 
-Passes write results into write-once slots on HIR nodes, sealed before lowering, because side tables keyed by node drifted from the nodes
-
-- Kind: decision
-- Phase: concrete
-- Named-by: user
-- Born: 2026-10-10
+## Why
+Side tables keyed by node drifted from the nodes.
 
 ## Edges
 - part-of -> ckc-four-representations

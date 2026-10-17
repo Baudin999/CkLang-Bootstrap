@@ -1,11 +1,14 @@
-# own-generics-pinned-through-guard
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-14
+---
+# Guard calls fit their arguments like any call
 
-Guard calls fit their arguments like any call, because a trait method's own type parameters pin from arguments
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-14
+## Why
+A trait method's own type parameters pin from arguments.
 
 ## Edges
 - built -> commit:d8f7f0d2

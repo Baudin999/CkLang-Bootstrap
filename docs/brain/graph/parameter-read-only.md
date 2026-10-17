@@ -1,11 +1,11 @@
-# parameter-read-only
-
-A parameter is read-only: mut through a parameter is refused
-
-- Kind: decision
-- Phase: idea
-- Named-by: agent
-- Born: 2026-10-06
+---
+kind: decision
+phase: idea
+subjects: []
+named-by: agent
+born: 2026-10-06
+---
+# A parameter is read-only: mut through a parameter is refused
 
 ## Edges
 - built -> commit:3bf27c53

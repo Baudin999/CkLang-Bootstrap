@@ -1,11 +1,11 @@
-# hir-resolver-pass
-
-Name resolution is its own pass over the HIR; the builder leaves names unresolved
-
-- Kind: decision
-- Phase: idea
-- Named-by: user
-- Born: 2026-10-10
+---
+kind: decision
+phase: idea
+subjects: []
+named-by: user
+born: 2026-10-10
+---
+# Name resolution is its own pass over the HIR; the builder leaves names unresolved
 
 ## Edges
 - part-of -> ckc-four-representations

@@ -1,11 +1,14 @@
-# counter-fits-proof
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-08
+---
+# A loop counter's add carries no overflow check after a counter-below-bound test
 
-A loop counter's add carries no overflow check after a counter-below-bound test, because only the loop writes it; the bound check stays
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-08
+## Why
+Only the loop writes it; the bound check stays.
 
 ## Edges
 - built -> commit:19bf04ee

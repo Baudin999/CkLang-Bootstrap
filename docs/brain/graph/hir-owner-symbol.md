@@ -1,11 +1,14 @@
-# hir-owner-symbol
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-10
+---
+# Every local's owner is a required OwnerSymbol: function, method, operator, constant or leaf
 
-Every local's owner is a required OwnerSymbol: function, method, operator, constant or leaf, because a null owner let a forgotten write pass
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-10
+## Why
+A null owner let a forgotten write pass.
 
 ## Edges
 - built -> commit:c433b618

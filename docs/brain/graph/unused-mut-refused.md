@@ -1,12 +1,15 @@
-# unused-mut-refused
+---
+kind: decision
+phase: concept
+subjects: []
+named-by: user
+born: 2026-10-07
+session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
+---
+# The compiler refuses a variable marked mut but never changed
 
-The compiler refuses a variable marked mut but never changed, because then mut cannot spread unnoticed
-
-- Kind: decision
-- Phase: concept
-- Named-by: user
-- Born: 2026-10-07
-- Session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
+## Why
+Then mut cannot spread unnoticed.
 
 ## Edges
 - part-of -> imperative-regions

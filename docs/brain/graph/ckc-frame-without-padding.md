@@ -1,11 +1,14 @@
-# ckc-frame-without-padding
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-16
+---
+# A frame reserves exactly its bytes with no alignment padding
 
-A frame reserves exactly its bytes with no alignment padding, because the exact-frames Law forbids slack; only raise stubs realign
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-16
+## Why
+The exact-frames Law forbids slack; only raise stubs realign.
 
 ## Edges
 - built -> commit:ff63e4b7

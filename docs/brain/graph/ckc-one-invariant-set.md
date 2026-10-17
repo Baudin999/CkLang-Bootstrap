@@ -1,11 +1,14 @@
-# ckc-one-invariant-set
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-10
+---
+# Every cktest and ckc invariants hold a project to one set in driver/Invariants.cs
 
-Every cktest and ckc invariants hold a project to one set in driver/Invariants.cs, because two lists of invariants drift apart
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-10
+## Why
+Two lists of invariants drift apart.
 
 ## Edges
 - built -> commit:4cf2bcdd

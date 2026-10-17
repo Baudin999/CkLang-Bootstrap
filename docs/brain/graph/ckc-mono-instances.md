@@ -1,11 +1,14 @@
-# ckc-mono-instances
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-17
+---
+# MirFunctionId indexes an instance of declaration and concrete types by equality
 
-MirFunctionId indexes an instance of declaration and concrete types by equality, because MIR is monomorphic, one instance per function and types
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-17
+## Why
+MIR is monomorphic, one instance per function and types.
 
 ## Edges
 - built -> commit:0dc205de

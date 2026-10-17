@@ -1,11 +1,11 @@
-# guard-resolves-after-roster
-
-Trait guards resolve in TypeResolver.Within against the roster's traits, since the roster keys impls with the resolver and must exist first
-
-- Kind: decision
-- Phase: idea
-- Named-by: agent
-- Born: 2026-10-08
+---
+kind: decision
+phase: idea
+subjects: []
+named-by: agent
+born: 2026-10-08
+---
+# Trait guards resolve in TypeResolver.Within against the roster's traits, since the roster keys impls with the resolver and must exist first
 
 ## Edges
 - built -> commit:56e736df

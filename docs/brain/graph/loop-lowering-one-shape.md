@@ -1,11 +1,11 @@
-# loop-lowering-one-shape
-
-while, for and comprehensions lower through LoopLowering.Loop, the while<N> shape
-
-- Kind: decision
-- Phase: idea
-- Named-by: agent
-- Born: 2026-10-06
+---
+kind: decision
+phase: idea
+subjects: []
+named-by: agent
+born: 2026-10-06
+---
+# while, for and comprehensions lower through LoopLowering.Loop, the while<N> shape
 
 ## Edges
 - built -> commit:b830d073

@@ -1,11 +1,14 @@
-# hir-core-forms
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-10
+---
+# HIR desugars to one HirLoop, Collect with Yield, HirAppend, and/or as HirIf
 
-HIR desugars to one HirLoop, Collect with Yield, HirAppend, and/or as HirIf, because lowering already has these shapes
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-10
+## Why
+Lowering already has these shapes.
 
 ## Edges
 - part-of -> ckc-hir-layer

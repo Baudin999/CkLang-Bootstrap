@@ -1,11 +1,14 @@
-# ckc-not-ported-set-ratchet
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-16
+---
+# The not-ported list is compared as a set against 964f716b, HEAD and HEAD~
 
-The not-ported list is compared as a set against 964f716b, HEAD and HEAD~, because a count lets a fixed test hide a broken one
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-16
+## Why
+A count lets a fixed test hide a broken one.
 
 ## Edges
 - built -> commit:9b5cc38c

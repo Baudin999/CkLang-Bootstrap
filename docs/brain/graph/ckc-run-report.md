@@ -1,12 +1,15 @@
-# ckc-run-report
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: user
+born: 2026-10-06
+session: 9b64293f-2c3c-4f11-93d1-341034c75201
+---
+# ckc run always reports build time, run duration, exit code and errors
 
-ckc run always reports build time, run duration, exit code and errors, because a slowdown nobody sees on every run goes unnoticed
-
-- Kind: decision
-- Phase: concrete
-- Named-by: user
-- Born: 2026-10-06
-- Session: 9b64293f-2c3c-4f11-93d1-341034c75201
+## Why
+A slowdown nobody sees on every run goes unnoticed.
 
 ## Edges
 - part-of -> cli-three-verbs

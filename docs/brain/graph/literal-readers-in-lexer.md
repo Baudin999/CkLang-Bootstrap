@@ -1,11 +1,14 @@
-# literal-readers-in-lexer
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-06
+---
+# The lexer decodes string escapes and reads number tokens
 
-The lexer decodes string escapes and reads number tokens, because the checker reads no source text
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-06
+## Why
+The checker reads no source text.
 
 ## Edges
 - built -> commit:dabf423e

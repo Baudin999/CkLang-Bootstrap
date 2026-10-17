@@ -1,11 +1,14 @@
-# ckc-calling-limits
+---
+kind: decision
+phase: concrete
+subjects: []
+named-by: agent
+born: 2026-10-16
+---
+# CallingLimits.MostParameters in foundation is the one six-parameter fact
 
-CallingLimits.MostParameters in foundation is the one six-parameter fact, because tomir and the emitter must never disagree
-
-- Kind: decision
-- Phase: concrete
-- Named-by: agent
-- Born: 2026-10-16
+## Why
+Tomir and the emitter must never disagree.
 
 ## Edges
 - built -> commit:b38b2bdc
