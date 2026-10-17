@@ -425,6 +425,7 @@ project:if-taken-fact-twice	concerns	if-else-delivered	1.977159968434246	2026-10
 project:image-alignment	questions	application-image	1.977159968434246	2026-10-09
 project:image-home-stays	refines	application-image	1	2026-10-09
 project:imperative-regions	refines	mut-first-syntax	1.9847147529344311	2026-10-09
+project:imperative-regions	refines	mutation-spelling	1	2026-10-17
 project:inbox-overflow-crashes	part-of	bounded-actors	1.9847147529344311	2026-10-09
 project:inference-generations	refines	forward-inference	1.9847147529344311	2026-10-09
 project:inference-generations	refines	sub-10ms-compiles	1	2026-10-07
@@ -526,8 +527,10 @@ project:more-actors	part-of	bounded-actors	1.9847147529344311	2026-10-09
 project:more-actors	refines	bounded-actors	1.9847147529344311	2026-10-09
 project:more-actors	refines	spawn-count-round-robin	1	2026-10-07
 project:multi-field-update	part-of	mut-first-syntax	1.9847147529344311	2026-10-09
+project:multi-field-update	part-of	mutation-spelling	1	2026-10-17
 project:mut-first-syntax	questions	append-spelling	1.9847147529344311	2026-10-09
-project:mut-for-region	part-of	imperative-regions	1.9847147529344311	2026-10-09
+project:mut-for-region	part-of	imperative-regions	2.8661213263734524	2026-10-17
+project:mut-for-region	refines	multi-field-update	1	2026-10-17
 project:mut-root-block	part-of	mut-first-syntax	1.9847147529344311	2026-10-09
 project:mut-with-survives	part-of	imperative-regions	1.9847147529344311	2026-10-09
 project:mutation-is-safe	part-of	imperative-regions	1.9847147529344311	2026-10-09
