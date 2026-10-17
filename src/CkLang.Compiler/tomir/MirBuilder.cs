@@ -6,41 +6,51 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.ToMir;
 
 /// <summary>
-/// Builds the MIR of a checked program from its HIR alone: the entry function, and every function a call in a function
-/// it builds reaches, each once. A function instance is keyed by its declaration alone, as no function with type
-/// parameters lowers yet; it takes the next function id when a call first reaches it.
+/// Builds the MIR of a checked program from its HIR alone: the entry function, and every function instance a call in a
+/// function it builds reaches, each once. An instance takes the next function id when a call first reaches it, and an
+/// instance of a function with type parameters is named by the count of its declaration's instances before it.
 /// </summary>
 public sealed class MirBuilder
 {
-    private readonly Dictionary<HirFn, MirFunctionId> _ids = new(ReferenceEqualityComparer.Instance);
-    private readonly Queue<HirFn> _pending = new();
+    private readonly Dictionary<FunctionInstance, MirFunctionId> _ids = [];
+    private readonly Dictionary<HirFn, int> _instances = new(ReferenceEqualityComparer.Instance);
+    private readonly Queue<(FunctionInstance Instance, MirFunctionName Name)> _pending = new();
+    private readonly FunctionNames _names;
 
-    private MirBuilder()
+    private MirBuilder(FunctionNames names)
     {
+        _names = names;
     }
 
     public static MirProgram Build(CheckedProgram program, Layouts layouts, HirFn entry)
     {
-        var names = new FunctionNames(program.Hir);
-        var builder = new MirBuilder();
-        var start = builder.Of(entry);
+        var builder = new MirBuilder(new FunctionNames(program.Hir));
+        var start = builder.Of(new FunctionInstance(entry, []));
         var functions = new List<MirFunction>();
-        while (builder._pending.TryDequeue(out var function))
+        while (builder._pending.TryDequeue(out var pending))
         {
-            functions.Add(FunctionTranslation.Translate(names.Of(function), function, program, layouts, builder.Of));
+            functions.Add(FunctionTranslation.Translate(pending.Name, pending.Instance, program, layouts, builder.Of));
         }
 
         return new MirProgram(functions, start);
     }
 
-    /// <summary>The id of <paramref name="function"/>, the next one when this is the first time a call reaches it.</summary>
-    private MirFunctionId Of(HirFn function)
+    /// <summary>The id of <paramref name="instance"/>, the next one when this is the first time a call reaches it.</summary>
+    private MirFunctionId Of(FunctionInstance instance)
     {
-        if (!_ids.TryGetValue(function, out var id))
+        if (!_ids.TryGetValue(instance, out var id))
         {
             id = new MirFunctionId(_ids.Count);
-            _ids[function] = id;
-            _pending.Enqueue(function);
+            _ids[instance] = id;
+            var name = _names.Of(instance.Function);
+            if (instance.Types.Count > 0)
+            {
+                var count = _instances.GetValueOrDefault(instance.Function);
+                _instances[instance.Function] = count + 1;
+                name = name with { Instance = count };
+            }
+
+            _pending.Enqueue((instance, name));
         }
 
         return id;

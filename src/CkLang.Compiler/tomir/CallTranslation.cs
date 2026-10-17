@@ -4,16 +4,16 @@ using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToMir;
 
-/// <summary>A call as the terminator that runs its callee, which <paramref name="callee"/> names by its function id.</summary>
-public sealed class CallTranslation(FunctionState state, Func<HirFn, MirFunctionId> callee, StoredTranslation stored)
+/// <summary>
+/// A call as the terminator that runs its callee, the instance of the function it reaches at the concrete types the call
+/// pins its type parameters to here, which <paramref name="callee"/> names by its function id.
+/// </summary>
+public sealed class CallTranslation(FunctionState state, Func<FunctionInstance, MirFunctionId> callee, StoredTranslation stored)
 {
-    /// <summary>
-    /// A call the checker read to a function that takes no type parameters, whose result is a scalar: its result into a
-    /// temporary of the call's type.
-    /// </summary>
+    /// <summary>A call the checker read whose result is a scalar: its result into a temporary of the call's type.</summary>
     public MirOperand Translate(HirCall call)
     {
-        var result = state.NewLocal(call.Span, null, state.Program.TypeOf(call));
+        var result = state.NewLocal(call.Span, null, state.TypeOf(call));
         Call(call, [], result);
         return new MirRead(result);
     }
@@ -30,15 +30,15 @@ public sealed class CallTranslation(FunctionState state, Func<HirFn, MirFunction
     private void Call(HirCall call, IReadOnlyList<MirOperand> first, MirLocal? destination)
     {
         var program = state.Program;
-        if (program.Read(call.Site) is not { Applied: null, Types: [], Callee: { Body: not null } called } site
-            || program.Read(called.Generics) is not [])
+        if (program.Read(call.Site) is not { Applied: null, Callee: { Body: not null } called } site)
         {
             throw NotLowered.At(call);
         }
+        var instance = new FunctionInstance(called, [.. site.Types.Select(state.Concrete)]);
         var parameters = called.Signature.Parameters.Parameters;
-        var arguments = site.Arguments.Select((argument, index) => Argument(argument, program.StoredOf(parameters[index]))).ToList();
+        var arguments = site.Arguments.Select((argument, index) => Argument(argument, instance.StoredOf(program, parameters[index]))).ToList();
         var returned = state.Builder.NewBlock();
-        state.Builder.Seal(new MirCall(callee(called), [.. first, .. arguments], destination, returned));
+        state.Builder.Seal(new MirCall(callee(instance), [.. first, .. arguments], destination, returned));
         state.Builder.Start(returned);
     }
 

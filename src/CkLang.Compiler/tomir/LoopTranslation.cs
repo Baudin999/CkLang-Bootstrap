@@ -97,7 +97,7 @@ public sealed class LoopTranslation(FunctionState state, ListTranslation lists)
     }
 
     private MirLocal Variable(HirLoopVariable variable) =>
-        state.Bind(variable, variable.Span, variable.Name.Text, state.Program.StoredOf(variable));
+        state.Bind(variable, variable.Span, variable.Name.Text, state.StoredOf(variable));
 
     /// <summary>A loop's counter, an Int that starts at 0.</summary>
     private MirLocal Counter(HirSpan at)

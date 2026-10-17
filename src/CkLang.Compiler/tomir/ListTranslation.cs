@@ -34,7 +34,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
     }
 
     /// <summary>`xs[i]`: the scalar element at i, into a temporary.</summary>
-    public MirOperand Read(HirIndex index) => stored.Load(index.Span, State.Program.TypeOf(index), Place(index));
+    public MirOperand Read(HirIndex index) => stored.Load(index.Span, State.TypeOf(index), Place(index));
 
     /// <summary>Where the element `xs[i]` names lies, once i is checked to lie below the live length.</summary>
     public MirLocation Place(HirIndex index)
@@ -64,7 +64,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
     }
 
     /// <summary>The list <paramref name="place"/> names, an index's or a loop's.</summary>
-    public StoredList List(HirExpression place) => Stored(stored.Place(place), (ListType)State.Program.TypeOf(place));
+    public StoredList List(HirExpression place) => Stored(stored.Place(place), (ListType)State.TypeOf(place));
 
     /// <summary>The live length of a list, read into a temporary.</summary>
     public MirOperand LiveLength(HirSpan at, StoredList list) => State.Temporary(at, State.Program.Int, new MirLoad(Length(list)));

@@ -125,6 +125,12 @@ own '\b(PathSeparator|CoercionOpen)\b|\bnew\s+PathSegment\b' 'lexer/ parser/Expr
 own '\.Comma\s+is\s+not\s+null|\.Comma\s*!=\s*null|\bComma\s*\)\s*(is\s+not\s+null|!=\s*null)|\bwhile\s*\(.*\bComma\b' \
     'parser/TokenCursor.cs' "looping over a comma-separated list, which TokenCursor.Separated does"
 
+# Lowering reads the types the checker wrote in a function's terms, where a type
+# parameter stands for each type a call pins it to. MIR holds no type parameter,
+# so tomir reads every such type through the one instance that replaces them.
+own '\b[Pp]rogram\s*\.\s*(TypeOf|StoredOf)\s*\(|\bSignature\s*\.\s*Result\b' 'checker/ layout/ tomir/FunctionInstance.cs' \
+    "reading the type the checker wrote for a value, which tomir reads only through FunctionInstance"
+
 # The checker kept its own glyph-to-declaration map beside the parser's, and
 # only one of them refused a glyph declared twice.
 own '\b(I?ReadOnly)?Dictionary\s*<\s*string\s*,\s*\(?\s*OperatorDecl\b|\b(TryAdd|Add)\s*\(\s*\w+\.Glyph\b|\[\s*\w+\.Glyph\s*\]' \

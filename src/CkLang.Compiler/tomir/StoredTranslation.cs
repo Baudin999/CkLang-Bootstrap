@@ -82,7 +82,7 @@ public sealed class StoredTranslation : IStoredTranslation
     }
 
     /// <summary>Where the value stored in bytes that <paramref name="value"/> answers lies; see <see cref="Located"/>.</summary>
-    public MirLocation Place(HirExpression value) => Located(value, State.Program.TypeOf(value));
+    public MirLocation Place(HirExpression value) => Located(value, State.TypeOf(value));
 
     /// <summary>
     /// Where the value of <paramref name="value"/>, a value of <paramref name="type"/> stored in bytes, lies: a field of

@@ -25,9 +25,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private readonly CallTranslation _calls;
     private readonly StoredTranslation _stored;
 
-    private FunctionTranslation(CheckedProgram program, Layouts layouts, Func<HirFn, MirFunctionId> callee)
+    private FunctionTranslation(CheckedProgram program, FunctionInstance instance, Layouts layouts, Func<FunctionInstance, MirFunctionId> callee)
     {
-        _state = new FunctionState(program, layouts, this);
+        _state = new FunctionState(program, instance, layouts, this);
         _stored = new StoredTranslation(_state);
         _loops = new LoopTranslation(_state, _stored.Lists);
         _branches = new BranchTranslation(_state);
@@ -38,15 +38,17 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private CheckedProgram Program => _state.Program;
 
     /// <summary>
-    /// <paramref name="fn"/> as the MIR function <paramref name="name"/>, which returns its body's value, or writes it
-    /// through the pointer its caller passes first when the value is stored in bytes. A call names its callee by the
-    /// function <paramref name="callee"/> answers for it.
+    /// <paramref name="instance"/> as the MIR function <paramref name="name"/>, which returns its body's value, or writes
+    /// it through the pointer its caller passes first when the value is stored in bytes. A call names its callee by the
+    /// function <paramref name="callee"/> answers for the instance it reaches.
     /// </summary>
-    public static MirFunction Translate(MirFunctionName name, HirFn fn, CheckedProgram program, Layouts layouts, Func<HirFn, MirFunctionId> callee)
+    public static MirFunction Translate(MirFunctionName name, FunctionInstance instance, CheckedProgram program, Layouts layouts,
+        Func<FunctionInstance, MirFunctionId> callee)
     {
-        var translation = new FunctionTranslation(program, layouts, callee);
+        var translation = new FunctionTranslation(program, instance, layouts, callee);
         var state = translation._state;
-        var type = program.Read(fn.Signature.Result);
+        var fn = instance.Function;
+        var type = instance.Result(program);
         var result = layouts.IsScalar(type) ? null : state.Pointed(null);
         var parameters = translation.Parameters(fn.Signature.Parameters.Parameters, result);
         var body = fn.Body!;
@@ -82,7 +84,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>A scalar parameter arrives in a word local; any other arrives as the address of the caller's value.</summary>
     private MirLocal Parameter(HirValueParameter parameter)
     {
-        var type = Program.StoredOf(parameter);
+        var type = _state.StoredOf(parameter);
         return _state.Layouts.IsScalar(type)
             ? _state.Bind(parameter, parameter.Span, parameter.Name.Text, type)
             : _state.BindAt(parameter, _state.Pointed(parameter.Name.Text)).Local;
@@ -91,7 +93,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     public bool VisitLet(HirLet let)
     {
         var binding = let.Binding;
-        var type = Program.StoredOf(binding);
+        var type = _state.StoredOf(binding);
         if (!_state.Layouts.IsScalar(type))
         {
             _stored.Let(binding, type);
@@ -108,7 +110,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     {
         if (write.Target is HirName name)
         {
-            _state.Assign(_state.Local(name), Converted(write.Value, Program.TypeOf(write.Target)));
+            _state.Assign(_state.Local(name), Converted(write.Value, _state.TypeOf(write.Target)));
         }
         else
         {
@@ -149,7 +151,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>A name reads the word local it refers to; one that builds a variant or names a list or a record does not lower yet.</summary>
     public MirOperand VisitName(HirName name) =>
-        Program.Read(name.Builds) is not null || !_state.Layouts.IsScalar(Program.TypeOf(name))
+        Program.Read(name.Builds) is not null || !_state.Layouts.IsScalar(_state.TypeOf(name))
             ? throw NotLowered.At(name) : new MirRead(_state.Local(name));
 
     /// <summary>
@@ -166,7 +168,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
                     $"`{apply.Operator.Text}` reaches `Floor::{resolved.Leaf}` at {resolved.At}, which does not lower to native code yet",
                     LoweredLeaves, ErrorCodes.NotLowered);
         var arguments = resolved.Arguments.Select(Translate).ToList();
-        var result = _state.Temporary(apply.Span, Program.TypeOf(apply), new MirLeaf(operation, at.Format, arguments));
+        var result = _state.Temporary(apply.Span, _state.TypeOf(apply), new MirLeaf(operation, at.Format, arguments));
         if (FloorOperations.Overflows(operation) && !at.HoldsAll(IntegerType.LoweringWord))
         {
             CheckFits(result, at);
@@ -176,7 +178,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     }
 
     /// <summary>`value::&lt;T&gt;`: the value, checked to fit T when T is a narrower integer and the value is not known.</summary>
-    public MirOperand VisitCoercion(HirCoercion coercion) => Converted(coercion.Value, Program.TypeOf(coercion));
+    public MirOperand VisitCoercion(HirCoercion coercion) => Converted(coercion.Value, _state.TypeOf(coercion));
 
     public MirOperand VisitIf(HirIf conditional) => Chosen(conditional);
 
@@ -211,7 +213,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     public MirOperand Converted(HirExpression expression, CkType type)
     {
         var value = Translate(expression);
-        if (Program.TypeOf(expression) is IntegerType wide && type is IntegerType narrow && !narrow.HoldsAll(wide)
+        if (_state.TypeOf(expression) is IntegerType wide && type is IntegerType narrow && !narrow.HoldsAll(wide)
             && expression.Accept(Program.Known) is null)
         {
             CheckFits(value, narrow);
@@ -242,7 +244,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// </summary>
     private MirRead Chosen(HirExpression choice)
     {
-        var type = Program.TypeOf(choice);
+        var type = _state.TypeOf(choice);
         var result = _state.NewLocal(choice.Span, null, type);
         Choose(choice)!(block =>
         {

@@ -8,10 +8,10 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.ToMir;
 
 /// <summary>
-/// Where the translation of one function stands: the program it reads, the translation of its body, the function it
-/// builds, and the local each binding of the HIR took.
+/// Where the translation of one function instance stands: the program it reads, the instance, the translation of its
+/// body, the function it builds, and the local each binding of the HIR took.
 /// </summary>
-public sealed class FunctionState(CheckedProgram program, Layouts layouts, IBodyTranslation body)
+public sealed class FunctionState(CheckedProgram program, FunctionInstance instance, Layouts layouts, IBodyTranslation body)
 {
     private readonly Dictionary<HirNode, MirLocal> _locals = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<HirNode, MirLocation> _stored = new(ReferenceEqualityComparer.Instance);
@@ -19,6 +19,15 @@ public sealed class FunctionState(CheckedProgram program, Layouts layouts, IBody
     public CheckedProgram Program => program;
 
     public Layouts Layouts => layouts;
+
+    /// <summary>The concrete type of <paramref name="expression"/> in this instance.</summary>
+    public CkType TypeOf(HirExpression expression) => instance.TypeOf(program, expression);
+
+    /// <summary>The concrete type the local <paramref name="local"/> holds in this instance.</summary>
+    public CkType StoredOf(HirNode local) => instance.StoredOf(program, local);
+
+    /// <summary><paramref name="type"/>, written in the function, as the concrete type it is in this instance.</summary>
+    public CkType Concrete(CkType type) => instance.Concrete(type);
 
     public IBodyTranslation Body { get; } = body;
 

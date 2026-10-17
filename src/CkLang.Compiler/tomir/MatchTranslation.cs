@@ -32,7 +32,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
     /// <summary>The subject's value: a word, or where a value stored in bytes lies.</summary>
     private MatchSubject Subject(HirExpression subject)
     {
-        var type = State.Program.TypeOf(subject);
+        var type = State.TypeOf(subject);
         return State.Layouts.IsScalar(type)
             ? new(type, State.Body.Translate(subject), null)
             : new(type, null, stored.Place(subject));

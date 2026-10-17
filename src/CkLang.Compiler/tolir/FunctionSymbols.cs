@@ -4,8 +4,8 @@ namespace CkLang.Compiler.ToLir;
 
 /// <summary>
 /// The assembly symbol of a function: `ck_Module.name` for a function of a project module, `ck_Module.implK.name` for
-/// a method of the module's impl K, and the same under `ck.` for a unit of the stdlib. No identifier holds a `.`, so no
-/// two declarations share a symbol.
+/// a method of the module's impl K, and the same under `ck.` for a unit of the stdlib. Instance N of a function with
+/// type parameters ends in `.N`. No identifier holds a `.` or starts with a digit, so no two instances share a symbol.
 /// </summary>
 public static class FunctionSymbols
 {
@@ -17,6 +17,7 @@ public static class FunctionSymbols
     public static string Of(MirFunctionName name)
     {
         var module = $"{(name.InStdlib ? StdlibPrefix : ProjectPrefix)}{name.Module}";
-        return name.Impl is { } impl ? $"{module}{Part}{ImplPart}{impl}{Part}{name.Name}" : $"{module}{Part}{name.Name}";
+        var declared = name.Impl is { } impl ? $"{module}{Part}{ImplPart}{impl}{Part}{name.Name}" : $"{module}{Part}{name.Name}";
+        return name.Instance is { } instance ? $"{declared}{Part}{instance}" : declared;
     }
 }
