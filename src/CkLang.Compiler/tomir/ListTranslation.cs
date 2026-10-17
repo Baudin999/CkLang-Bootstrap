@@ -60,8 +60,8 @@ public sealed class ListTranslation(IStoredTranslation stored)
         }
 
         var list = List(target.Target);
-        var at = Frame.Body.Translate(target.Index);
-        Reserved(list, Frame.MayWrite([write.Value]) ? Frame.Kept(at) : at, write.Value, target.Span);
+        var at = Frame.Body.Before([write.Value], _ => Frame.Body.Translate(target.Index));
+        Reserved(list, at, write.Value, target.Span);
     }
 
     /// <summary>`xs with mut xs ++ [a, b];`: each element written at the live length, read again for each, so each appends.</summary>

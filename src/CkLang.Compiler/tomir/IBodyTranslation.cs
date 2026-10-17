@@ -16,6 +16,12 @@ public interface IBodyTranslation
     /// </summary>
     IReadOnlyList<MirOperand> InOrder(IReadOnlyList<HirExpression> expressions, Func<int, bool, MirOperand> take);
 
+    /// <summary>
+    /// The operand <paramref name="take"/> makes, told whether any of <paramref name="later"/> may write; it holds the
+    /// value it had where the source reads it.
+    /// </summary>
+    MirOperand Before(IEnumerable<HirExpression> later, Func<bool, MirOperand> take);
+
     /// <summary>The test a branch on the Bool <paramref name="condition"/> jumps on, once its work is emitted.</summary>
     MirCompare Test(HirExpression condition);
 

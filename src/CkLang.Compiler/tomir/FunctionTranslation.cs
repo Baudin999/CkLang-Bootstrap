@@ -185,8 +185,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private Translated Applied(HirApply apply, MirOperand? left)
     {
         var (operation, at, arguments) = Leaf(apply);
-        var operands = InOrder(arguments, (index, written) => index == 0 && left is not null ? left : Argument(arguments[index], written));
-        var leaf = new Translated.Assigned(new MirLeaf(operation, at.Format, operands));
+        var leaf = new Translated.Assigned(new MirLeaf(operation, at.Format, Operands(arguments, left)));
         return FloorOperations.Overflows(operation) && !at.HoldsAll(IntegerType.LoweringWord) ? leaf.Fitting(at, _frame) : leaf;
     }
 
@@ -241,7 +240,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     {
         if (condition is HirApply apply && Leaf(apply) is var (operation, _, arguments) && FloorOperations.Compares(operation))
         {
-            var compared = InOrder(arguments, (index, _) => Translate(arguments[index]));
+            var compared = Operands(arguments, null);
             return new MirCompare(operation, compared[0], compared[1]);
         }
 
@@ -252,11 +251,22 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// The operands <paramref name="take"/> makes of <paramref name="expressions"/>, one after the other in source order,
-    /// each by its index and told whether an expression after it may write. A read of a local that a later expression
-    /// may write is read into a temporary of the word at once, so it holds what the local held where the source reads it.
+    /// each by its index and as <see cref="Before"/> keeps it from the expressions after it.
     /// </summary>
     public IReadOnlyList<MirOperand> InOrder(IReadOnlyList<HirExpression> expressions, Func<int, bool, MirOperand> take) =>
-        [.. expressions.Select((_, index) => Frame.MayWrite(expressions.Skip(index + 1)) ? _frame.Kept(take(index, true)) : take(index, false))];
+        [.. expressions.Select((_, index) => Before(expressions.Skip(index + 1), written => take(index, written)))];
+
+    /// <summary>
+    /// The operand <paramref name="take"/> makes, told whether any of <paramref name="later"/>, the expressions that run
+    /// after it, may write. Then a read of a local is read into a temporary of the word at once, so it holds what the
+    /// local held where the source reads it.
+    /// </summary>
+    public MirOperand Before(IEnumerable<HirExpression> later, Func<bool, MirOperand> take) =>
+        Frame.MayWrite(later) ? _frame.Kept(take(true)) : take(false);
+
+    /// <summary>The operands of a leaf's or a compare's <paramref name="arguments"/> in source order, the first <paramref name="left"/> when the caller already holds it.</summary>
+    private IReadOnlyList<MirOperand> Operands(IReadOnlyList<HirExpression> arguments, MirOperand? left) =>
+        InOrder(arguments, (index, written) => index == 0 && left is not null ? left : Argument(arguments[index], written));
 
     /// <summary>
     /// The operand of <paramref name="expression"/> as a leaf reads it: a load of a scalar read in place where the leaf
