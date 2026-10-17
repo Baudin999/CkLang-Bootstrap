@@ -37,17 +37,22 @@ public sealed class RecordTranslation(IStoredTranslation stored)
     /// <summary>`r.a`: the load of the scalar field a of a record.</summary>
     public MirLoad Read(HirField read)
     {
-        var (at, type) = Field(read);
+        var (at, type) = Field(read, stored.Place(read.Target));
         return stored.Loaded(read.Span, type, at);
     }
 
     /// <summary>Where the list or record field <paramref name="field"/> names lies.</summary>
-    public MirLocation Place(HirField field) => Field(field).At;
+    public MirLocation Place(HirField field) => Place(field, stored.Place(field.Target));
 
-    /// <summary>Where a field lies and its type: in the record, or in the payload of the variant a data value is read through.</summary>
-    private (MirLocation At, CkType Type) Field(HirField read)
+    /// <summary>Where the list or record field <paramref name="field"/> names lies, its target already found at <paramref name="target"/>.</summary>
+    public MirLocation Place(HirField field, MirLocation target) => Field(field, target).At;
+
+    /// <summary>
+    /// Where a field of the value at <paramref name="target"/> lies and its type: in the record, or in the payload of the
+    /// variant a data value is read through.
+    /// </summary>
+    private (MirLocation At, CkType Type) Field(HirField read, MirLocation target)
     {
-        var target = stored.Place(read.Target);
         var (record, at) = State.Through(read) is { } variant
             ? (variant.Type, stored.Data.Variant(target, variant.Type))
             : ((RecordType)State.TypeOf(read.Target), target);

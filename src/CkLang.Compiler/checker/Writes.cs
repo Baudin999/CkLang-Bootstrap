@@ -8,8 +8,8 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// Checks the place a `with mut` writes. Its root must be a `let mut` of the scope read now: not a name a lambda
 /// captures, which it reads and never writes, and not a parameter, which is read only. The write may not move a place
-/// a construct around it holds. A `for` holds the list it iterates, and a write of one slot, `xs[i] with mut v`, holds
-/// xs while v runs: a write of the held list whole, or of anything holding it, as an append is, would change its shape
+/// a construct around it holds. A `for` holds the list it iterates, a write of one slot, `xs[i] with mut v`, holds
+/// xs while v runs, and an append holds xs while its elements run: a write of the held list whole, or of anything holding it, as an append is, would change its shape
 /// while it is used, while a write of one element keeps it.
 /// A match arm whose names bind its subject's place holds each name the subject reads. The checker types the root
 /// between the first two calls and the place between the last two, so the refusals fire in one order.

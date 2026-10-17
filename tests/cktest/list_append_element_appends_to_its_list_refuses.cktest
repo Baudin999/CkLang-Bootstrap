@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_append_element_appends_to_its_list_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An append holds its list while its elements run. An element that appends to the same list would change the shape
+// of the list it is appended to, so it is refused at its target.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1];
+   let mut c: Int = 1;
+   xs with mut xs ++ [(if c == 1 { xs with mut xs ++ [5]; 7 } else { 0 })];
+   xs.len()
+}
+
+# refusals
+E0780: 8, 36

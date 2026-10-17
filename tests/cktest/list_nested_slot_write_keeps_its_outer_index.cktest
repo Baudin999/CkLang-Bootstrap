@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_nested_slot_write_keeps_its_outer_index";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let mut rows: List<List<Int, 4>, 2> = [[1], [2]];
+   let mut i: Int = 0;
+   let mut c: Int = 1;
+   rows[i][0] with mut (if c == 1 { i with mut 1; 7 } else { 0 });
+   (rows[0][0] * 10) + rows[1][0]
+}
+
+# expected:
+// The path of a write runs before its value, so `rows[i][0]` names slot 0 of `rows[0]` though the value then sets `i`
+// to 1: 7 * 10 + 2.
+check clean
+runs: 72

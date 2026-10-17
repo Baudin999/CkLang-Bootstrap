@@ -159,7 +159,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// `xs with mut xs ++ [a, b];` appends a and b to xs in place: the one spelling of an append. Each element is of the
-    /// list's element type, and an append past the capacity raises at run time. `++` is the operator whose trait is the
+    /// list's element type, and an append past the capacity raises at run time. The append holds the list while its
+    /// elements run, so an element cannot change the list's shape. `++` is the operator whose trait is the
     /// stdlib's `Concat`; no impl of it is delivered, so this statement is the one place it is read.
     /// </summary>
     public bool VisitAppend(HirAppend append)
@@ -178,11 +179,13 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 "Write the append as `xs with mut xs ++ [v];`.");
         }
 
+        _scopes.Hold(append.Target);
         foreach (var element in append.Added.Elements)
         {
             Expect(element, list.Element);
         }
 
+        _scopes.Pop();
         Typed(append.Added, list);
         return true;
     }
