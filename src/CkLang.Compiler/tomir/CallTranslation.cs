@@ -1,3 +1,4 @@
+using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Mir;
@@ -25,12 +26,12 @@ public sealed class CallTranslation(FunctionState state, Func<FunctionInstance, 
     /// The call: <paramref name="first"/>, then each argument converted to its parameter's type, or a value stored in
     /// bytes passed as its address, in the callee's order, and the word it returns into <paramref name="destination"/>
     /// when it returns one, after which the block the call returns to goes on. A call through a parameter of type `Fn`,
-    /// or one that builds, reads a length or defers, does not lower yet.
+    /// or one that builds or reads a length, does not lower yet.
     /// </summary>
     private void Call(HirCall call, IReadOnlyList<MirOperand> first, MirLocal? destination)
     {
         var program = state.Program;
-        if (program.Read(call.Site) is not { Applied: null, Callee: { Body: not null } called } site)
+        if (Site(call) is not { Applied: null, Callee: { Body: not null } called } site)
         {
             throw NotLowered.At(call);
         }
@@ -40,6 +41,18 @@ public sealed class CallTranslation(FunctionState state, Func<FunctionInstance, 
         var returned = state.Builder.NewBlock();
         state.Builder.Seal(new MirCall(callee(instance), [.. first, .. arguments], destination, returned));
         state.Builder.Start(returned);
+    }
+
+    /// <summary>
+    /// The site the checker read for <paramref name="call"/>, or null: a method a guard gives a type parameter,
+    /// `t.area()`, is the site of the impl at the receiver's concrete type in this instance.
+    /// </summary>
+    private CallSite? Site(HirCall call)
+    {
+        var program = state.Program;
+        return program.Calls.Deferred(call) is { Given: { } given }
+            ? program.Calls.Site(call, state.TypeOf(given.Arguments[0]))
+            : program.Read(call.Site);
     }
 
     /// <summary>

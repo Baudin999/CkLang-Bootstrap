@@ -90,7 +90,6 @@ cktest/trait_guard_or_catch_all_covers_the_rest
 cktest/trait_guard_or_first_arm_wins
 cktest/trait_guard_or_if_is_narrows
 cktest/trait_guard_or_if_is_passes_t_on_runs
-cktest/trait_guard_passes_t_on_runs
 cktest/trait_guard_reaches_a_generic_impl_declared_above
 cktest/trait_if_is_tests_an_unguarded_t
 cktest/trait_impl
