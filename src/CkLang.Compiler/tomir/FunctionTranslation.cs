@@ -11,7 +11,7 @@ namespace CkLang.Compiler.ToMir;
 /// <summary>
 /// Translates one checked function from its HIR to MIR in one pass over its statements and expressions. Every `let`
 /// takes a local of its own type, and every value an expression computes a temporary of the expression's type. Each
-/// parameter arrives in a local of its own. Loops, branches, calls, lists and records translate in classes of their
+/// parameter arrives in a local of its own. Loops, branches, calls, and lists and records stored in their bytes translate in classes of their
 /// own. Anything this slice does not translate yet is refused at the node.
 /// </summary>
 public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpressionVisitor<MirOperand>, IBodyTranslation
@@ -22,15 +22,13 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private readonly LoopTranslation _loops;
     private readonly BranchTranslation _branches;
     private readonly CallTranslation _calls;
-    private readonly ListTranslation _lists;
-    private readonly RecordTranslation _records;
+    private readonly StoredTranslation _stored;
 
     private FunctionTranslation(CheckedProgram program, Layouts layouts, Func<HirFn, MirFunctionId> callee)
     {
         _state = new FunctionState(program, layouts, this);
-        _lists = new ListTranslation(_state);
-        _records = new RecordTranslation(_state);
-        _loops = new LoopTranslation(_state, _lists);
+        _stored = new StoredTranslation(_state);
+        _loops = new LoopTranslation(_state, _stored.Lists);
         _branches = new BranchTranslation(_state);
         _calls = new CallTranslation(_state, callee);
     }
@@ -67,15 +65,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     {
         var binding = let.Binding;
         var type = Program.StoredOf(binding);
-        if (type is ListType list)
+        if (!_state.Layouts.IsScalar(type))
         {
-            _lists.Let(binding, list);
-            return true;
-        }
-
-        if (type is RecordType record)
-        {
-            _records.Let(binding, record);
+            _stored.Let(binding, type);
             return true;
         }
 
@@ -89,7 +81,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     {
         if (write.Target is HirIndex element)
         {
-            _lists.Write(element, write.Value);
+            _stored.Lists.Write(element, write.Value);
             return true;
         }
 
@@ -181,9 +173,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public MirOperand VisitCall(HirCall call) => _calls.Translate(call);
 
-    public MirOperand VisitField(HirField field) => _records.Read(field);
+    public MirOperand VisitField(HirField field) => _stored.Records.Read(field);
 
-    public MirOperand VisitIndex(HirIndex index) => _lists.Read(index);
+    public MirOperand VisitIndex(HirIndex index) => _stored.Lists.Read(index);
 
     public MirOperand VisitCollect(HirCollect collect) => throw NotLowered.At(collect);
 

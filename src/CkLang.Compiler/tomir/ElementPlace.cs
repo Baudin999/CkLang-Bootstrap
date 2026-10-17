@@ -1,18 +1,21 @@
-using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Layout;
 using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToMir;
 
 /// <summary>
-/// The place of the element of the list in <paramref name="local"/> at an index: a word another local holds, or a
+/// Where the element of the list at <paramref name="list"/> at an index lies: at a word another local holds, or at a
 /// constant, which is a constant offset. A constant past the capacity, which the check before the access raises on,
-/// never reaches its element, so its place is the first element's.
+/// never reaches its element, so its place is the first element's. A list reached at a word index already, an element of
+/// a list, is only ever copied whole, so its own elements are reached at constants.
 /// </summary>
-public sealed class ElementPlace(MirLocal local, BoundedLayout layout, IntegerFormat format) : IMirOperandVisitor<MirPlace>
+public sealed class ElementPlace(Aggregate list, BoundedLayout layout) : IMirOperandVisitor<Aggregate>
 {
-    public MirPlace VisitRead(MirRead read) => new(local, layout.ElementOffset(0), read.Local, layout.Stride, format);
+    public Aggregate VisitRead(MirRead read) =>
+        list.Index is null
+            ? list.Inner(layout.ElementOffset(0)) with { Index = read.Local, Stride = layout.Stride }
+            : throw new InvalidOperationException("compiler bug: an element of a list reached at a word index was indexed at a word again");
 
-    public MirPlace VisitConstant(MirConstant constant) =>
-        new(local, layout.ElementOffset(constant.Value >= 0 && constant.Value < layout.Capacity ? (int)constant.Value : 0), null, 0, format);
+    public Aggregate VisitConstant(MirConstant constant) =>
+        list.Inner(layout.ElementOffset(constant.Value >= 0 && constant.Value < layout.Capacity ? (int)constant.Value : 0));
 }

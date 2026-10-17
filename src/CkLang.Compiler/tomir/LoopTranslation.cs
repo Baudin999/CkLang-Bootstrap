@@ -54,14 +54,14 @@ public sealed class LoopTranslation(FunctionState state, ListTranslation lists)
 
     /// <summary>
     /// `for i in N` or `for n in xs`: a counter runs from 0 below N, or below the live length read before each iteration.
-    /// Each iteration first writes the counter, or the element at it, into the loop's variable, and the counter into its
-    /// index when one is written.
+    /// Each iteration first binds the loop's variable to the counter, or to the element at it, and writes the counter into
+    /// its index when one is written.
     /// </summary>
     private void Over(HirOver head, HirBlock body)
     {
-        var (most, element) = Iteration(head);
+        var list = state.Program.Read(head.Most) is null ? lists.List(head.Iterable) : null;
         var counter = Counter(head.Span);
-        var value = Variable(head.Value);
+        var each = list is null ? Counted(head.Value) : lists.Each(head.Value, list);
         MirLocal? index = head.Index is { } written ? Variable(written) : null;
 
         var top = Builder.NewBlock();
@@ -70,10 +70,10 @@ public sealed class LoopTranslation(FunctionState state, ListTranslation lists)
         Builder.Seal(new MirGoto(top));
 
         Builder.Start(top);
-        Builder.Seal(new MirBranch(Below(head.Span, counter, most()), start, exit));
+        Builder.Seal(new MirBranch(Below(head.Span, counter, list is null ? Most(head) : lists.LiveLength(head.Span, list)), start, exit));
 
         Builder.Start(start);
-        state.Assign(value, element(counter));
+        each(counter);
         if (index is { } local)
         {
             state.Assign(local, new MirRead(counter));
@@ -86,19 +86,14 @@ public sealed class LoopTranslation(FunctionState state, ListTranslation lists)
         Builder.Start(exit);
     }
 
-    /// <summary>
-    /// What a `for` counts below, read before each iteration, and the element it binds at a counter: over N, N and the
-    /// counter itself; over a list, its live length and the element at the counter.
-    /// </summary>
-    private (Func<MirOperand> Most, Func<MirLocal, MirOperand> Element) Iteration(HirOver head)
-    {
-        if (state.Program.Read(head.Most) is { } most)
-        {
-            return (() => FunctionState.Constant(most), counter => new MirRead(counter));
-        }
+    /// <summary>The N of `for i in N`, which the checker knows.</summary>
+    private MirConstant Most(HirOver head) => FunctionState.Constant(state.Program.Read(head.Most)!.Value);
 
-        var list = lists.List(head.Iterable);
-        return (() => lists.LiveLength(head.Span, list), counter => lists.ElementAt(head.Span, list, counter));
+    /// <summary>The variable of `for i in N`, which each iteration binds to the counter.</summary>
+    private Action<MirLocal> Counted(HirLoopVariable variable)
+    {
+        var value = Variable(variable);
+        return counter => state.Assign(value, new MirRead(counter));
     }
 
     private MirLocal Variable(HirLoopVariable variable) =>

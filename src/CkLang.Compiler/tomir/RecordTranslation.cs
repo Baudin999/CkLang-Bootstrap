@@ -6,48 +6,65 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.ToMir;
 
 /// <summary>
-/// A record stored inline in its local's bytes, as the layout layer lays it out: each field at its offset, in source
-/// order. A record literal writes into the local its `let` binds, and a field read loads one field. Every offset and
-/// width is the layout layer's answer.
+/// A record stored inline, as the layout layer lays it out: each field at its offset, in source order. A record literal
+/// writes each field where the record lies, a copy copies each field, and a field read loads one field. Every offset is
+/// the layout layer's answer.
 /// </summary>
-public sealed class RecordTranslation(FunctionState state)
+public sealed class RecordTranslation(IStoredTranslation stored)
 {
+    private FunctionState State => stored.State;
+
     /// <summary>
-    /// `let name: R = R { a: x };`: the local <paramref name="binding"/> names, each field converted to its type and
-    /// written at its offset in the order the literal names them. A record from any other value does not lower yet.
+    /// `R { a: x }` written at <paramref name="at"/>: each field written at its offset, in the order the literal names
+    /// them. A record from any other value does not lower yet.
     /// </summary>
-    public void Let(HirBinding binding, RecordType type)
+    public void Fill(HirExpression value, RecordType type, Aggregate at)
     {
-        if (binding.Value is not HirRecord literal)
+        if (value is not HirRecord literal)
         {
-            throw NotLowered.At(binding.Value);
+            throw NotLowered.At(value);
         }
 
         var layout = Layout(type);
-        var local = state.BindStored(binding, binding.Span, binding.Name.Text, type, layout.Fields.Select(field => field.Type));
-        foreach (var value in literal.Fields)
+        foreach (var field in literal.Fields)
         {
-            var field = layout.Field(value.Name.Text);
-            state.Builder.Emit(new MirPut(Place(local, field), state.Converted(value.Value, field.Type)));
+            var laid = layout.Field(field.Name.Text);
+            stored.Store(field.Value, laid.Type, at.Inner(laid.Offset));
         }
     }
 
-    /// <summary>
-    /// `r.a`: the field a of the record a local holds, into a temporary. A field read through a variant, of a data value,
-    /// does not lower yet.
-    /// </summary>
+    /// <summary>The record of <paramref name="type"/> at <paramref name="from"/> copied to <paramref name="to"/>, field by field.</summary>
+    public void Copy(Aggregate from, Aggregate to, RecordType type, HirSpan at)
+    {
+        foreach (var field in Layout(type).Fields)
+        {
+            stored.Copy(from.Inner(field.Offset), to.Inner(field.Offset), field.Type, at);
+        }
+    }
+
+    /// <summary>`r.a`: the scalar field a of a record, into a temporary.</summary>
     public MirOperand Read(HirField read)
     {
-        if (state.Program.Read(read.Through) is not null)
+        var (at, type) = Field(read);
+        return State.Layouts.IsScalar(type)
+            ? State.Temporary(read.Span, type, new MirLoad(at.Scalar(0, State.Layouts.Stored(type))))
+            : throw NotLowered.At(read);
+    }
+
+    /// <summary>Where the list or record field <paramref name="field"/> names lies.</summary>
+    public Aggregate Place(HirField field) => Field(field).At;
+
+    /// <summary>Where a field lies and its type. A field read through a variant, of a data value, does not lower yet.</summary>
+    private (Aggregate At, CkType Type) Field(HirField read)
+    {
+        if (State.Program.Read(read.Through) is not null)
         {
             throw NotLowered.At(read);
         }
 
-        var field = Layout((RecordType)state.Program.TypeOf(read.Target)).Field(read.Name.Text);
-        return state.Temporary(read.Span, field.Type, new MirLoad(Place(state.Place(read.Target), field)));
+        var field = Layout((RecordType)State.Program.TypeOf(read.Target)).Field(read.Name.Text);
+        return (stored.Place(read.Target).Inner(field.Offset), field.Type);
     }
 
-    private RecordLayout Layout(RecordType type) => (RecordLayout)state.Layouts.Of(type);
-
-    private MirPlace Place(MirLocal local, FieldLayout field) => new(local, field.Offset, null, 0, state.Layouts.Stored(field.Type));
+    private RecordLayout Layout(RecordType type) => (RecordLayout)State.Layouts.Of(type);
 }
