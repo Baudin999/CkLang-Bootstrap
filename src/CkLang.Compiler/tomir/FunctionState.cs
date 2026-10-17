@@ -33,6 +33,15 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The record or variant <paramref name="declared"/>, which the checker named in the function, as it is in this instance.</summary>
     public CheckedRecord? Concrete(CheckedRecord? declared) => instance.Concrete(program, declared);
 
+    /// <summary>Whether <paramref name="block"/> runs in this instance, by the checker's one rule; a block that does not is dead here.</summary>
+    public bool Runs(HirBlock block) => program.Runs(block, instance.Concrete);
+
+    /// <summary>The site the checker resolved for <paramref name="call"/> in this instance, or null where it read none.</summary>
+    public CallSite? Site(HirCall call) => program.Calls.Site(call, instance.Types);
+
+    /// <summary>The instance <paramref name="site"/> reaches from this instance, at the types the checker pins its callee to here.</summary>
+    public FunctionInstance Callee(CallSite site) => new(site.Callee, program.Calls.Pinned(site, instance.Types));
+
     public IBodyTranslation Body { get; } = body;
 
     public MirFunctionBuilder Builder { get; } = new();

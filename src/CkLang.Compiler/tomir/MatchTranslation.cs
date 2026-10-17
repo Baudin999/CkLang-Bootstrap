@@ -17,25 +17,22 @@ public sealed class MatchTranslation(StoredTranslation stored)
 
     /// <summary>
     /// Runs the arm of <paramref name="match"/> its subject takes, handing its body to <paramref name="each"/>. A subject
-    /// of a type parameter is known in an instance, where it is its concrete type, and so is each arm's `where`. An arm
-    /// with a `where` that only a test at run time could decide does not lower yet.
+    /// of a type parameter is known in an instance, where it is its concrete type. Otherwise only the arms that run in
+    /// this instance are tested, each `where` decided there: an arm whose test fails is dead, and so is one after it
+    /// that it covers where the test holds.
     /// </summary>
     public void Match(HirMatch match, Action<HirBlock> each)
     {
         var subject = Subject(match.Subject);
-        if (State.Program.Picks(match, out var taken, subject.Type, State.Concrete))
+        if (State.Program.Picks(match, out var taken, State.Concrete))
         {
             Arm(taken!, subject, each);
             return;
         }
 
-        if (match.Arms.FirstOrDefault(arm => arm.Where is not null) is { Where: { } where })
-        {
-            throw NotLowered.At(where.Span);
-        }
-
-        State.Builder.Chain(match.Arms.SkipLast(1), arm => Test(arm.Pattern, subject), arm => Arm(arm, subject, each),
-            () => Arm(match.Arms[^1], subject, each));
+        var arms = match.Arms.Where(arm => State.Runs(arm.Body)).ToList();
+        State.Builder.Chain(arms.SkipLast(1), arm => Test(arm.Pattern, subject), arm => Arm(arm, subject, each),
+            () => Arm(arms[^1], subject, each));
     }
 
     /// <summary>The subject's value: a word, or where a value stored in bytes lies.</summary>

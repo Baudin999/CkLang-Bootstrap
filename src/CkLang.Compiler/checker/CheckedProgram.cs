@@ -67,23 +67,28 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
 
     /// <summary>
     /// The one dead-arm rule. Whether the subject of <paramref name="match"/> is known, with the first arm whose pattern
-    /// <see cref="Holds"/> in <paramref name="taken"/>. Every other arm is dead: the checker counts no call site in it,
-    /// flow counts no read, and lowering emits nothing for it, not even a test. The match is exhaustive, so a known
+    /// <see cref="Holds"/> and that <see cref="Runs"/> in <paramref name="taken"/>. Every other arm is dead: the checker
+    /// counts no call site in it, flow counts no read, and lowering emits nothing for it, not even a test. A subject of
+    /// a type parameter is known only in an instance, where <paramref name="concrete"/> makes each type parameter its
+    /// concrete type, and its first arm that runs there is the one it takes. The match is exhaustive, so a known
     /// subject always takes an arm.
     /// </summary>
-    public bool Picks(HirMatch match, out HirMatchArm? taken, CkType? member = null, Func<CkType, CkType>? concrete = null)
+    public bool Picks(HirMatch match, out HirMatchArm? taken, Func<CkType, CkType>? concrete = null)
     {
         taken = null;
+        var tested = TypeParameter.Testing(TypeOf(match.Subject)) is not null;
 
         // Whether a pattern holds is unknown for every pattern or for none: it is the subject that is unknown.
-        if (Holds(match.Arms[0].Pattern, match.Subject, member) is null)
+        if (tested ? concrete is null : Holds(match.Arms[0].Pattern, match.Subject, null) is null)
         {
             return false;
         }
 
-        foreach (var arm in match.Arms.Where(arm => Holds(arm.Pattern, match.Subject, member) == true))
+        foreach (var arm in match.Arms.Where(arm => tested || Holds(arm.Pattern, match.Subject, null) == true))
         {
-            if (Lives(arm, concrete) is not { } lives)
+            // Outside an instance an arm with a `where` may run or not.
+            bool? runs = concrete is not null ? Runs(arm.Body, concrete) : arm.Where is null ? true : null;
+            if (runs is not { } lives)
             {
                 return false;
             }
@@ -99,19 +104,15 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
     }
 
     /// <summary>
-    /// Whether <paramref name="arm"/> may run: always without a `where`, and with one where its test holds of the type
-    /// <paramref name="concrete"/> makes of the type parameter it tests; null where only a specialisation decides it.
-    /// An arm whose test fails is dead, as an arm a known subject never takes.
+    /// The one rule that decides which code runs in an instance: code under the tests <paramref name="under"/> runs
+    /// where each holds as it says of the concrete type <paramref name="concrete"/> makes of the type parameter it tests.
+    /// A call there is a site of the instance, and code anywhere else is dead in it.
     /// </summary>
-    public bool? Lives(HirMatchArm arm, Func<CkType, CkType>? concrete)
-    {
-        if (arm.Where is not { } where)
-        {
-            return true;
-        }
+    public bool Runs(IReadOnlyList<TypeTest> under, Func<CkType, CkType> concrete) =>
+        under.All(test => Admits(test.Test, concrete(test.Parameter)) == test.Holds);
 
-        return concrete?.Invoke(Read(where.Test)!.Parameter) is { } tested and not TypeParameter ? Admits(where, tested) : null;
-    }
+    /// <summary>Whether <paramref name="block"/> <see cref="Runs(IReadOnlyList{TypeTest}, Func{CkType, CkType})"/> under the tests around it.</summary>
+    public bool Runs(HirBlock block, Func<CkType, CkType> concrete) => Runs(Read(block.Under), concrete);
 
     /// <summary>The narrower guard <paramref name="test"/>, a pattern or an arm's `where`, names, or null when it names none.</summary>
     public TypeGuard? Narrower(HirNode test) => test is HirWhere where ? Read(where.Narrower) : test is HirPattern pattern ? Read(pattern.Narrower) : null;
@@ -126,22 +127,21 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
     /// <summary>
     /// The one dead-branch rule. Whether the condition of <paramref name="choice"/> is known, with the branch it takes,
     /// null for none, in <paramref name="taken"/>: an `is` test that <see cref="Decides"/>, or a number
-    /// <see cref="Known"/> knows. In a specialisation <paramref name="typeOf"/> answers each expression's concrete type.
-    /// The other branch is dead, as a dead arm is. An `if`, a written operator's `if` and a comprehension's filter all
-    /// choose by it.
+    /// <see cref="Known"/> knows. The other branch is dead, as a dead arm is. An `if`, a written operator's `if` and a
+    /// comprehension's filter all choose by it. In an instance a branch that does not <see cref="Runs(HirBlock, Func{CkType, CkType})"/>
+    /// is dead too.
     /// </summary>
-    public bool Picks(HirIf choice, out HirBlock? taken, Func<HirExpression, CkType>? typeOf = null) =>
-        Picks(choice, out taken, out _, typeOf);
+    public bool Picks(HirIf choice, out HirBlock? taken) => Picks(choice, out taken, out _);
 
     /// <summary>
-    /// <see cref="Picks(HirIf, out HirBlock?, Func{HirExpression, CkType}?)"/>, with the `is` test that decided it in
-    /// <paramref name="decided"/>, null when a known number did. A decided test's subject still does its work, as a
-    /// known match's subject does: flow counts its reads, and lowering lowers it.
+    /// <see cref="Picks(HirIf, out HirBlock?)"/>, with the `is` test that decided it in <paramref name="decided"/>, null
+    /// when a known number did. A decided test's subject still does its work, as a known match's subject does: flow
+    /// counts its reads, and lowering lowers it.
     /// </summary>
-    public bool Picks(HirIf choice, out HirBlock? taken, out HirTypeTest? decided, Func<HirExpression, CkType>? typeOf = null)
+    public bool Picks(HirIf choice, out HirBlock? taken, out HirTypeTest? decided)
     {
         decided = choice.Condition as HirTypeTest;
-        if (decided is not null && Decides(decided, typeOf?.Invoke(decided.Subject)) is { } holds)
+        if (decided is not null && Decides(decided, null) is { } holds)
         {
             taken = holds ? choice.Then : choice.Otherwise;
             return true;

@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "trait_if_is_and_lowers_its_then_only_where_t_has_the_trait";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Area<T> { fn area(shape: T) -> Int }
+
+record Rect { width: Int, height: Int }
+
+impl Area<Rect> { fn area(r: Rect) -> Int = r.width * r.height }
+
+fn area_if<T>(t: T, n: Int) -> Int {
+  let zero: Int = 0;
+  if t is Area && n > 0 { t.area() } else { zero }
+}
+
+fn main() -> Int = area_if(Rect { width: 3, height: 4 }, 1) + area_if(5, 1)
+
+# expected:
+// `t is Area && n > 0` proves T has Area in its then, so the then runs only in
+// the instance where T is Rect. At T = Int it is dead and lowers to nothing,
+// though the condition is no lone `is` test. 12 + 0 = 12.
+check clean
+runs: 12

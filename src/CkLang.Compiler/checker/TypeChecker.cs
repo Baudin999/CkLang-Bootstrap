@@ -1288,7 +1288,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>
     /// Opens the scope of a block, which the caller pops, and checks its statements. A call in a block that is not
     /// <paramref name="live"/> is no call site. A branch of a <paramref name="choice"/> is narrowed by every type test
-    /// its condition proves there, as `s is P &amp;&amp; t is Q` proves both in its then.
+    /// its condition proves there, as `s is P &amp;&amp; t is Q` proves both in its then. The block holds each test of a
+    /// type parameter around it, which decides the instances it runs in.
     /// </summary>
     private void Open(HirBlock block, bool live = true, HirIf? choice = null)
     {
@@ -1301,6 +1302,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             }
         }
 
+        Write(block.Under, _scopes.Narrowing.Under);
         CheckStatements(block.Statements);
     }
 

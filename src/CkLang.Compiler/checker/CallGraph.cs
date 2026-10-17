@@ -41,10 +41,22 @@ public sealed class CallGraph(HirPhase phase)
         ?? throw new InvalidOperationException($"`{Refuse.Text(call)}` is no call site the checker read");
 
     /// <summary>
+    /// The site <paramref name="call"/> is in the instance of its caller at <paramref name="pinned"/>, or null where the
+    /// checker read none: a method a guard gives a type parameter, `t.area()`, is the site of the impl at the receiver's
+    /// concrete type there.
+    /// </summary>
+    public CallSite? Site(HirCall call, IReadOnlyList<CkType> pinned) =>
+        Deferred(call) is { Given: not null } deferral ? Site(call, Receiver(deferral, pinned)) : call.Site.Read(phase);
+
+    /// <summary>The concrete types the callee of <paramref name="site"/> is pinned to in the instance of its caller at <paramref name="pinned"/>.</summary>
+    public IReadOnlyList<CkType> Pinned(CallSite site, IReadOnlyList<CkType> pinned) =>
+        [.. site.Types.Select(type => Substitution.Of(type, site.Caller, pinned))];
+
+    /// <summary>
     /// The site of <paramref name="call"/>, a deferred call, at <paramref name="key"/>: the function passed to the
     /// parameter of type `Fn` it applies, or the concrete type of the receiver of the method a guard gives.
     /// </summary>
-    public CallSite Site(HirCall call, object key) => call.Reached.Read(phase)?.GetValueOrDefault(key) ?? throw new InvalidOperationException(
+    private CallSite Site(HirCall call, object key) => call.Reached.Read(phase)?.GetValueOrDefault(key) ?? throw new InvalidOperationException(
         $"`{Deferred(call)!.Caller.Name.Text}` reaches the call `{Refuse.Text(call)}` at `{(Deferred(call)!.Applied is null ? key : ((HirFn)key).Name.Text)}`, "
         + "which Reach resolved no site for: Pinnings listed fewer specialisations than lowering walks");
 
@@ -169,10 +181,10 @@ public sealed class CallGraph(HirPhase phase)
 
             foreach (var pinned in Pinnings(caller, pinnings, program).Where(pinned => Runs(under, caller, pinned, program)))
             {
-                var receives = Substitution.Of(program.TypeOf(given!.Arguments[0]), caller, pinned);
+                var receives = Receiver(deferral, pinned);
                 if (!_resolved.ContainsKey((call, receives)))
                 {
-                    var resolved = traits.Specialised(given, receives);
+                    var resolved = traits.Specialised(given!, receives);
                     Add(_resolved[(call, receives)] = new CallSite(caller, call, resolved.Function, resolved.Through, resolved.Arguments, under)
                     {
                         Types = Pins(resolved.Function, receives, program),
@@ -196,7 +208,11 @@ public sealed class CallGraph(HirPhase phase)
     /// <paramref name="pinned"/>: each test holds as it says of the concrete type its type parameter is there.
     /// </summary>
     private static bool Runs(IReadOnlyList<TypeTest> under, HirFn caller, IReadOnlyList<CkType> pinned, CheckedProgram program) =>
-        under.All(test => program.Admits(test.Test, Substitution.Of(test.Parameter, caller, pinned)) == test.Holds);
+        program.Runs(under, type => Substitution.Of(type, caller, pinned));
+
+    /// <summary>The concrete type the receiver of <paramref name="deferral"/>, a method a guard gives, is in the instance of its caller at <paramref name="pinned"/>.</summary>
+    private CkType Receiver(Deferral deferral, IReadOnlyList<CkType> pinned) =>
+        Substitution.Of(deferral.Given!.Arguments[0].Type.Read(phase)!, deferral.Caller, pinned);
 
     /// <summary>
     /// The concrete types each specialisation of <paramref name="function"/> pins its type parameters to, each list
@@ -221,7 +237,7 @@ public sealed class CallGraph(HirPhase phase)
         {
             foreach (var outer in Pinnings(site.Caller, known, program).Where(outer => Runs(site.Under, site.Caller, outer, program)))
             {
-                IReadOnlyList<CkType> types = [.. site.Types.Select(type => Substitution.Of(type, site.Caller, outer))];
+                var types = Pinned(site, outer);
                 if (!pinnings.Any(held => held.SequenceEqual(types)))
                 {
                     pinnings.Add(types);

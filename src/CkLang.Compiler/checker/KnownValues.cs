@@ -88,7 +88,7 @@ public class KnownValues(HirPhase phase) : IHirExpressionVisitor<Int128?>
 
     /// <summary>
     /// Whether the condition of <paramref name="choice"/> is a number this knows, with the branch it takes, null for
-    /// none, in <paramref name="taken"/>. <see cref="CheckedProgram.Picks(HirIf, out HirBlock?, Func{HirExpression, CkType}?)"/>
+    /// none, in <paramref name="taken"/>. <see cref="CheckedProgram.Picks(HirIf, out HirBlock?)"/>
     /// folds a choice by it when no `is` test decides it.
     /// </summary>
     public bool Picks(HirIf choice, out HirBlock? taken)
@@ -98,7 +98,7 @@ public class KnownValues(HirPhase phase) : IHirExpressionVisitor<Int128?>
         return value is not null;
     }
 
-    /// <summary>The value of a match is not known yet; <see cref="CheckedProgram.Picks(HirMatch, out HirMatchArm?, CkType?, Func{CkType, CkType}?)"/> knows the arm it takes.</summary>
+    /// <summary>The value of a match is not known yet; <see cref="CheckedProgram.Picks(HirMatch, out HirMatchArm?, Func{CkType, CkType}?)"/> knows the arm it takes.</summary>
     public Int128? VisitMatch(HirMatch match) => null;
 
     public Int128? VisitRecord(HirRecord record) => null;

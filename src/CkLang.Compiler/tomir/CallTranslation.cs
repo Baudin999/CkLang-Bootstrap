@@ -31,28 +31,16 @@ public sealed class CallTranslation(FunctionState state, Func<FunctionInstance, 
     private void Call(HirCall call, IReadOnlyList<MirOperand> first, MirLocal? destination)
     {
         var program = state.Program;
-        if (Site(call) is not { Applied: null, Callee: { Body: not null } called } site)
+        if (state.Site(call) is not { Applied: null, Callee.Body: not null } site)
         {
             throw NotLowered.At(call);
         }
-        var instance = new FunctionInstance(called, [.. site.Types.Select(state.Concrete)]);
-        var parameters = called.Signature.Parameters.Parameters;
+        var instance = state.Callee(site);
+        var parameters = site.Callee.Signature.Parameters.Parameters;
         var arguments = site.Arguments.Select((argument, index) => Argument(argument, instance.StoredOf(program, parameters[index]))).ToList();
         var returned = state.Builder.NewBlock();
         state.Builder.Seal(new MirCall(callee(instance), [.. first, .. arguments], destination, returned));
         state.Builder.Start(returned);
-    }
-
-    /// <summary>
-    /// The site the checker read for <paramref name="call"/>, or null: a method a guard gives a type parameter,
-    /// `t.area()`, is the site of the impl at the receiver's concrete type in this instance.
-    /// </summary>
-    private CallSite? Site(HirCall call)
-    {
-        var program = state.Program;
-        return program.Calls.Deferred(call) is { Given: { } given }
-            ? program.Calls.Site(call, state.TypeOf(given.Arguments[0]))
-            : program.Read(call.Site);
     }
 
     /// <summary>

@@ -7,25 +7,22 @@ public sealed class BranchTranslation(FunctionState state)
 {
     /// <summary>
     /// Runs the branch of <paramref name="choice"/> its condition takes, handing it to <paramref name="each"/>. A
-    /// condition the checker knows takes its branch here, as an `is` test of a type parameter does in an instance, and
-    /// the other branch translates to nothing; a decided `is`
-    /// test's subject still does its work. Any other condition is a chain of one test, whose last arm is the `else` or
-    /// nothing.
+    /// condition the checker knows takes its branch here, and the other branch translates to nothing; a decided `is`
+    /// test's subject still does its work. A branch that does not run in this instance, as the then of
+    /// `if t is Area &amp;&amp; n &gt; 0` where T has no Area, is dead too: the condition does its work, and the other
+    /// branch runs. Any other condition is a chain of one test, whose last arm is the `else` or nothing.
     /// </summary>
     public void Branch(HirIf choice, Action<HirBlock> each)
     {
-        if (state.Program.Picks(choice, out var taken, out var decided, state.TypeOf))
+        if (state.Program.Picks(choice, out var taken, out var decided))
         {
-            if (decided is not null)
-            {
-                state.Body.Evaluate(decided.Subject);
-            }
+            Take(decided?.Subject, taken, each);
+            return;
+        }
 
-            if (taken is not null)
-            {
-                each(taken);
-            }
-
+        if (!state.Runs(choice.Then) || (choice.Otherwise is { } other && !state.Runs(other)))
+        {
+            Take(choice.Condition, state.Runs(choice.Then) ? choice.Then : choice.Otherwise, each);
             return;
         }
 
@@ -37,5 +34,19 @@ public sealed class BranchTranslation(FunctionState state)
                     each(block);
                 }
             });
+    }
+
+    /// <summary>The work of <paramref name="work"/>, when present, then <paramref name="taken"/>, the one branch that runs, when present.</summary>
+    private void Take(HirExpression? work, HirBlock? taken, Action<HirBlock> each)
+    {
+        if (work is not null)
+        {
+            state.Body.Evaluate(work);
+        }
+
+        if (taken is not null)
+        {
+            each(taken);
+        }
     }
 }
