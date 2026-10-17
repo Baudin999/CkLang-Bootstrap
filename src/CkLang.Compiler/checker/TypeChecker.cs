@@ -221,19 +221,31 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// The type of the place <paramref name="write"/> writes, once a write spelled `target = value` lies in a region and
-    /// the root is a `let mut` of this scope that no construct around holds: the root's refusals fire before the place
-    /// is typed, and the held place's after.
+    /// the name it writes is a `let mut` of this scope that no construct around holds: the name's refusals fire before
+    /// the place is typed, and the held place's after.
     /// </summary>
     private CkType Place(HirWriting write)
     {
         _writes.RequireRegion(write);
         var place = write.Target;
-        var root = Places.Root(place);
+        var root = WrittenName(place);
         Writable(root);
         _writes.RequireLimited(root);
         var target = Refuse.Usable(place.Accept(this));
         _writes.RequireUnheld(place, root);
         return target;
+    }
+
+    /// <summary>
+    /// The name a write of <paramref name="place"/> writes: its root, or, when the root is the element a `mut for` walks
+    /// and the place a path of it, the name the list it walks is rooted in, since the element is written where it lies.
+    /// </summary>
+    private HirName WrittenName(HirExpression place)
+    {
+        var root = Places.Root(place);
+        return place != root && Named.LoopVariable(Named.Of(root, Phase)) is { } element && _scopes.Walking(element) is { } over
+            ? WrittenName(over.Iterable)
+            : root;
     }
 
     /// <summary>Refuses <paramref name="root"/> unless it is a `let mut` of this scope, which a write may write.</summary>
@@ -255,7 +267,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             limit.Accept(this);
         }
 
-        _scopes.Region(region.Limit);
+        _scopes.Region(region);
         Valueless(region.Body);
         _scopes.Pop();
         return true;

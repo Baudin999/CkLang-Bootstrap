@@ -14,10 +14,7 @@ public static class SpanRule
 
     /// <summary>Each node anywhere under <paramref name="parent"/> that does not lie in the node that holds it.</summary>
     private static IEnumerable<string> Within(HirNode parent) =>
-        parent.Children.SelectMany(child => Inside(parent.Span, child.Span) ? Within(child) : [Line(parent, child), .. Within(child)]);
-
-    private static bool Inside(HirSpan parent, HirSpan child) =>
-        parent.File == child.File && parent.Span.Start <= child.Span.Start && child.Span.End <= parent.Span.End;
+        parent.Children.SelectMany(child => parent.Span.Holds(child.Span) ? Within(child) : [Line(parent, child), .. Within(child)]);
 
     private static string Line(HirNode parent, HirNode child) =>
         $"{Where(child.Span)}: the {child.GetType().Name} lies outside the {parent.GetType().Name} at {Where(parent.Span)} that holds it";

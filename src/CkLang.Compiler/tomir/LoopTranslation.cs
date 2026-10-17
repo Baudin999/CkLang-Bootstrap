@@ -66,7 +66,7 @@ public sealed class LoopTranslation(Frame frame, ListTranslation lists)
     {
         var most = State.Most(head);
         var list = most is null ? lists.List(head.Iterable) : null;
-        var each = list is null ? Counted(head.Value) : lists.Each(head.Value, list, head.Iterable.Span);
+        var each = list is null ? Counted(head.Value) : lists.Each(head, list);
         MirLocal? written = head.Index is { } variable ? Variable(variable) : null;
 
         var count = most is { } n ? Frame.Constant(n) : lists.LiveLength(head.Span, list!);

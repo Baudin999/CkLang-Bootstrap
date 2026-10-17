@@ -81,9 +81,9 @@ public sealed class StoredTranslation : IStoredTranslation
 
     /// <summary>
     /// Where <paramref name="value"/>, a value of <paramref name="type"/>, lies: a field where its target lies, a slot
-    /// of the list where its target lies, a local where it is stored, and any other value in a temporary of
-    /// <paramref name="type"/> it is written into. A read passes no <paramref name="write"/>; a write passes the path
-    /// that collects each slot on the way.
+    /// of the list where its target lies, a local or an element a `mut for` walks where it is stored, and any other
+    /// value in a temporary of <paramref name="type"/> it is written into. A read passes no <paramref name="write"/>; a
+    /// write passes the path that collects each slot on the way, the walked element's among them.
     /// </summary>
     private MirLocation Resolved(HirExpression value, CkType type, WritePath? write)
     {
@@ -97,6 +97,10 @@ public sealed class StoredTranslation : IStoredTranslation
         }
         if (IsPlace(value))
         {
+            if (write is not null && value is HirName name && Lists.Walked(name) is { } slot)
+            {
+                write.Slots.Add(slot);
+            }
             return Frame.Stored(value);
         }
         return Copied(value, type);

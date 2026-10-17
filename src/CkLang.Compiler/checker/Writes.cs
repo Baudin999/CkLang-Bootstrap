@@ -55,12 +55,16 @@ public sealed class Writes(CheckerState state)
         }
     }
 
-    /// <summary>Refuses a write of <paramref name="root"/> inside a region `mut p { … }` unless it writes p or a path of p.</summary>
+    /// <summary>
+    /// Refuses a write of <paramref name="root"/> inside a region `mut p { … }` unless it writes p or a path of p, or a
+    /// local declared inside the region, which the limit leaves free.
+    /// </summary>
     public void RequireLimited(HirName root)
     {
-        if (state.Scopes.Limits.FirstOrDefault(limit => !Places.Same(state.Phase, limit, root)) is { } region)
+        var declared = Named.Local(Named.Of(root, state.Phase))!.Span;
+        if (state.Scopes.Limited.FirstOrDefault(region => !region.Body.Span.Holds(declared) && !Places.Same(state.Phase, region.Limit!, root))?.Limit is { } limit)
         {
-            throw Refuse.At(root, $"this region `mut {region.Name.Text} {{ … }}` writes only `{region.Name.Text}` and its paths, so it cannot write `{root.Name.Text}`",
+            throw Refuse.At(root, $"this region `mut {limit.Name.Text} {{ … }}` writes only `{limit.Name.Text}` and its paths, so it cannot write `{root.Name.Text}`",
                 $"Write `{root.Name.Text}` outside the region, or in a `mut {{ … }}` block, which may write any `let mut` in scope.",
                 ErrorCodes.WriteOutsideLimit);
         }

@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_for_writes_each_element_in_place";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Person { age: Int, height: Int }
+
+// In a `mut for` the loop variable names the element where it lies, so `p.age = …` and `mut p.height with …` write
+// each element of `people` in place: the ages become 11, 21, 31 and the heights 1, 2, 3. 63 + 6.
+fn main() -> Int {
+   let mut people: List<Person, 4> = [Person { age: 10, height: 0 }, Person { age: 20, height: 0 }, Person { age: 30, height: 0 }];
+   let mut n: Int = 0;
+   mut for p in people {
+      p.age = p.age + 1;
+      n = n + 1;
+      mut p.height with n;
+   }
+   ((people[0].age + people[1].age) + people[2].age) + ((people[0].height + people[1].height) + people[2].height)
+}
+
+# expected:
+check clean
+runs: 69

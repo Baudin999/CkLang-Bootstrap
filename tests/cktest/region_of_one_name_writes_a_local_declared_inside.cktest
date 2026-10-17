@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "region_of_one_name_writes_a_local_declared_inside";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Person { age: Int, xs: List<Int, 4> }
+
+// The limit of `mut p { … }` binds only names declared outside the region, so the counter `i` declared inside it is
+// written freely. The loop writes four slots of p.xs, each 1: 4 * 10 + 4.
+fn main() -> Int {
+   let mut p: Person = Person { age: 3, xs: [] };
+   mut p {
+      let mut i: Int = 0;
+      while<4> i < 4 {
+         p.xs[i] = 1;
+         i = i + 1;
+      }
+   }
+   (p.xs.len() * 10) + (((p.xs[0] + p.xs[1]) + p.xs[2]) + p.xs[3])
+}
+
+# expected:
+check clean
+runs: 44

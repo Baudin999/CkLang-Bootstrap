@@ -16,6 +16,9 @@ namespace CkLang.Compiler.ToMir;
 /// </summary>
 public sealed class ListTranslation(IStoredTranslation stored)
 {
+    /// <summary>The slot each element a `mut for` walks lies at, by the loop variable that names it where it lies.</summary>
+    private readonly Dictionary<HirNode, (StoredList List, MirOperand At)> _walked = new(ReferenceEqualityComparer.Instance);
+
     private Frame Frame => stored.Frame;
     private FunctionState State => stored.Frame.State;
 
@@ -121,21 +124,35 @@ public sealed class ListTranslation(IStoredTranslation stored)
     public MirLoad Live(StoredList list) => new(Length(list));
 
     /// <summary>
-    /// The loop variable <paramref name="variable"/>, and how each iteration binds it to the element at an index, which
-    /// the loop keeps below the live length: a scalar read into its word, and a record copied into its bytes.
+    /// The loop variable of <paramref name="head"/>, and how each iteration binds it to the element at an index, which
+    /// the loop keeps below the live length: a scalar read into its word, and a record copied into its bytes. A `mut for`
+    /// names a record where it lies, as a match binding names its subject's place, so a write of it writes the element.
     /// </summary>
-    public Action<MirOperand> Each(HirLoopVariable variable, StoredList list, HirSpan iterable)
+    public Action<MirOperand> Each(HirOver head, StoredList list)
     {
-        var type = list.Type.Element;
+        var (variable, iterable, type) = (head.Value, head.Iterable.Span, list.Type.Element);
         if (Frame.Layouts.IsScalar(type))
         {
             var word = Frame.Bind(variable, variable.Span, variable.Name.Text, type);
             return index => Frame.Assign(word, stored.Loaded(variable.Span, type, Element(list, index, iterable)));
         }
 
+        if (head.Mut is not null)
+        {
+            return index =>
+            {
+                _walked[variable] = (list, index);
+                Frame.BindAt(variable, Element(list, index, iterable));
+            };
+        }
+
         var local = Frame.BindAt(variable, Frame.StoredLocal(variable.Name.Text, type));
         return index => stored.Copy(Element(list, index, iterable), local, type);
     }
+
+    /// <summary>The slot of the element <paramref name="name"/> names where a `mut for` walks it, or null for any other name.</summary>
+    public (StoredList List, MirOperand At)? Walked(HirName name) =>
+        _walked.TryGetValue(State.Binding(name), out var slot) ? slot : null;
 
     private StoredList Stored(MirLocation at, ListType type) => new(at, type, (BoundedLayout)Frame.Layouts.Of(type));
 

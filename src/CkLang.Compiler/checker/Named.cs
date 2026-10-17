@@ -31,6 +31,9 @@ public static class Named
     /// <summary>The `let` <paramref name="symbol"/> declares, with `mut` or without, or null.</summary>
     public static HirLet? Let(Symbol? symbol) => (symbol as LocalSymbol)?.Let;
 
+    /// <summary>The loop variable <paramref name="symbol"/> declares, of a `for`, or null.</summary>
+    public static HirLoopVariable? LoopVariable(Symbol? symbol) => (symbol as LoopVariableSymbol)?.Variable;
+
     /// <summary>Whether <paramref name="symbol"/> is a `let mut`, which `mut … with` writes.</summary>
     public static bool Mutable(Symbol? symbol) => Let(symbol) is { Mut: not null };
 

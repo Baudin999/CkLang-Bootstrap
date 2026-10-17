@@ -706,8 +706,8 @@ const write_stmt: Production<44> =
   `'mut' <target: expr> 'with' ( <fields: field_update> | <update: expr> )`;
 // An IMPERATIVE REGION: `mut { x = 12; y = x + y; }`. Its statements run top
 // to bottom, each seeing the writes before it, and `if`, `for` and `match` are
-// allowed inside it. `mut p { p.age = 66; }` writes only `p` and its paths;
-// a write of any other name in it is E0781.
+// allowed inside it. `mut p { p.age = 66; }` writes only `p` and its paths
+// and the locals declared inside it; a write of any other name in it is E0781.
 const region_stmt: Production<320> =
   `'mut' <limit: ident>? <body: block>`;
 // `target = value` means exactly `mut target with value`, and `p = { a: x }`
@@ -730,7 +730,9 @@ const while_stmt: Production<320> =
   `'while' '<' <bound: int_lit> '>' <cond: expr> <body: block>`;
 // `mut for p in people { … }` makes the body an imperative region, which may
 // also replace or append to the list it walks; a plain `for` may only write
-// its slots, E0772. Either walks the count it read at the start. There is no
+// its slots, E0772. In a `mut for` the loop variable names the element where
+// it lies, so `p.age = 3` writes the element; a plain `for` binds a copy.
+// Either walks the count it read at the start. There is no
 // `mut if`.
 const for_stmt: Production<320> =
   `'mut'? 'for' <binder: pattern> 'in' <seq: expr> <body: block>`;

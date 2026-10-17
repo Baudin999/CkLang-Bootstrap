@@ -40,8 +40,11 @@ public sealed class Scopes
     /// <summary>Whether the scope read now lies in an imperative region, out to the innermost lambda, where `target = value` writes.</summary>
     public bool InRegion => Regions.Any();
 
-    /// <summary>The name each region `mut p { … }` around the scope read now limits its writes to, out to the innermost lambda.</summary>
-    public IEnumerable<HirName> Limits => Regions.Select(region => region.Limit).OfType<HirName>();
+    /// <summary>Each region `mut p { … }` around the scope read now that limits its writes to a name, out to the innermost lambda.</summary>
+    public IEnumerable<HirRegion> Limited => Regions.Select(region => region.Region).OfType<HirRegion>().Where(region => region.Limit is not null);
+
+    /// <summary>The `mut for` around the scope read now whose element <paramref name="variable"/> names, or null.</summary>
+    public HirOver? Walking(HirLoopVariable variable) => Regions.Select(region => region.Over).FirstOrDefault(over => over?.Value == variable);
 
     /// <summary>Each imperative region around the scope read now, out to the innermost lambda, whose body lies in none.</summary>
     private IEnumerable<RegionScope> Regions => _stack.TakeWhile(scope => scope.Fenced is null).Select(scope => scope.Region).OfType<RegionScope>();
@@ -71,16 +74,13 @@ public sealed class Scopes
     /// </summary>
     public void Iterate(HirOver over) => _stack.Push(over.Mut is null
         ? new(Caller, Live, Narrowing, Held: new(over.Iterable, Iterated: true))
-        : new(Caller, Live, Narrowing, Region: new(null)));
+        : new(Caller, Live, Narrowing, Region: new(null, over)));
 
     /// <summary>Opens the scope of the value a write of one slot of <paramref name="list"/> writes.</summary>
     public void Hold(HirExpression list) => _stack.Push(new(Caller, Live, Narrowing, Held: new(list, Iterated: false)));
 
-    /// <summary>
-    /// Opens the scope of an imperative region, `mut { … }`, or `mut <paramref name="limit"/> { … }`, whose writes write
-    /// only that name and its paths.
-    /// </summary>
-    public void Region(HirName? limit) => _stack.Push(new(Caller, Live, Narrowing, Region: new(limit)));
+    /// <summary>Opens the scope of the imperative region <paramref name="region"/>, `mut { … }` or `mut p { … }`.</summary>
+    public void Region(HirRegion region) => _stack.Push(new(Caller, Live, Narrowing, Region: new(region, null)));
 
     /// <summary>Closes the innermost scope.</summary>
     public void Pop() => _stack.Pop();
@@ -110,8 +110,8 @@ public sealed class Scopes
     private sealed record Scope(HirFn? Caller, bool Live, Narrowing Narrowing, HirLambda? Fenced = null,
         HeldList? Held = null, IReadOnlyList<HirName>? Matched = null, RegionScope? Region = null);
 
-    /// <summary>An imperative region, whose writes write only <paramref name="Limit"/> and its paths when it is not null.</summary>
-    private sealed record RegionScope(HirName? Limit);
+    /// <summary>An imperative region: a <paramref name="Region"/>, `mut { … }` or `mut p { … }`, or the body of the `mut for` <paramref name="Over"/>.</summary>
+    private sealed record RegionScope(HirRegion? Region, HirOver? Over);
 
     /// <summary>
     /// A list whose shape may not change while a construct uses it: one a `for` iterates when <paramref name="Iterated"/>,
