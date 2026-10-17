@@ -15,9 +15,9 @@ fn main() -> Int {
 }
 
 # expected:
-// ch.3 — capacity is not length: an append at `len` on a full `List<Int, 2>`
-// raises `IndexBound::WritePastLength`; untrapped, the program exits 101.
-// Mirrors capability cell `list_append_past_the_capacity_in_a_loop_raises`
-// (runs: 101).
+// ch.3 — capacity is not length: slot 2 of a `List<Int, 2>` lies outside the
+// capacity, so the write raises `IndexBound::WriteOutsideBounds`; untrapped, the
+// program exits 101. Mirrors capability cell
+// `list_append_past_the_capacity_in_a_loop_raises` (runs: 101).
 check clean
 runs: 101

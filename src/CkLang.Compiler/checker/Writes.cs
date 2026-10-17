@@ -8,8 +8,9 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// Checks the place a `with mut` writes. Its root must be a `let mut` of the scope read now: not a name a lambda
 /// captures, which it reads and never writes, and not a parameter, which is read only. The write may not move a place
-/// a construct around it holds. A `for` holds the list it iterates: a write of it whole, or of anything holding it, as
-/// an append is, would leave the iteration's depth unknown, while a write of one element, `xs[i] with mut v`, keeps it.
+/// a construct around it holds. A `for` holds the list it iterates, and a write of one slot, `xs[i] with mut v`, holds
+/// xs while v runs: a write of the held list whole, or of anything holding it, as an append is, would change its shape
+/// while it is used, while a write of one element keeps it.
 /// A match arm whose names bind its subject's place holds each name the subject reads. The checker types the root
 /// between the first two calls and the place between the last two, so the refusals fire in one order.
 /// </summary>
@@ -45,20 +46,30 @@ public sealed class Writes(CheckerState state)
     /// <summary>Refuses a write of <paramref name="place"/>, whose root is <paramref name="root"/>, that would move a held place.</summary>
     public void RequireUnheld(HirExpression place, HirName root)
     {
-        RequireNotIterated(place);
+        RequireNotHeld(place);
         RequireNotMatched(root);
     }
 
-    /// <summary>Refuses a write of the whole of a list being iterated, or of anything holding it.</summary>
-    private void RequireNotIterated(HirExpression place)
+    /// <summary>Refuses a write of the whole of a held list, or of anything holding it.</summary>
+    private void RequireNotHeld(HirExpression place)
     {
-        if (state.Scopes.Iterated.FirstOrDefault(iterable => Holds(place, iterable)) is { } iterated)
+        if (state.Scopes.Held.FirstOrDefault(held => Holds(place, held.List)) is not { } held)
+        {
+            return;
+        }
+
+        if (held.Iterated)
         {
             throw Refuse.At(place,
-                $"`{Refuse.Text(iterated)}` is the list a `for` iterates, so the loop cannot write `{Refuse.Text(place)}` whole: an append or a replacement would leave the iteration's depth unknown",
+                $"`{Refuse.Text(held.List)}` is the list a `for` iterates, so the loop cannot write `{Refuse.Text(place)}` whole: an append or a replacement would leave the iteration's depth unknown",
                 "Write the new elements into another list, or overwrite one element by its index, as in `xs[i] with mut v;`.",
                 ErrorCodes.AppendToIterated);
         }
+
+        throw Refuse.At(place,
+            $"`{Refuse.Text(held.List)}` is the list this value is written into, so the value cannot write `{Refuse.Text(place)}` whole: an append or a replacement would change the list's shape while the write uses it",
+            "Write the list before or after this write, or overwrite one element by its index, as in `xs[i] with mut v;`.",
+            ErrorCodes.WriteToWritten);
     }
 
     /// <summary>

@@ -6,7 +6,7 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// What holds where the checker reads, innermost first: the function whose body it reads, whether the code runs at all,
-/// what the tests around tell of their subjects, each list a `for` around iterates, each name a match subject around
+/// what the tests around tell of their subjects, each list a construct around holds, each name a match subject around
 /// reads while an arm binds its place, and each lambda around, whose captures the resolver settled. The resolver
 /// settled what every name refers to; a scope here binds no name.
 /// </summary>
@@ -28,9 +28,9 @@ public sealed class Scopes
     /// <summary>What the tests around the scope read now tell of its subjects.</summary>
     public Narrowing Narrowing => _stack.TryPeek(out var scope) ? scope.Narrowing : Narrowing.None;
 
-    /// <summary>Each list a `for` around the scope read now iterates, the outermost first.</summary>
-    public IEnumerable<HirExpression> Iterated =>
-        _stack.Reverse().Where(scope => scope.Iterated is not null).Select(scope => scope.Iterated!);
+    /// <summary>Each list a construct around the scope read now holds, the outermost first.</summary>
+    public IEnumerable<HeldList> Held =>
+        _stack.Reverse().Where(scope => scope.Held is not null).Select(scope => scope.Held!);
 
     /// <summary>Each name a match subject around the scope read now reads, while an arm binds its place.</summary>
     public IEnumerable<HirName> Matched =>
@@ -56,7 +56,10 @@ public sealed class Scopes
     public void Fence(HirLambda lambda) => _stack.Push(new(Caller, Live, Narrowing, Fenced: lambda));
 
     /// <summary>Opens the scope of a `for`'s variables, which iterates <paramref name="iterable"/>.</summary>
-    public void Iterate(HirExpression iterable) => _stack.Push(new(Caller, Live, Narrowing, Iterated: iterable));
+    public void Iterate(HirExpression iterable) => _stack.Push(new(Caller, Live, Narrowing, Held: new(iterable, Iterated: true)));
+
+    /// <summary>Opens the scope of the value a write of one slot of <paramref name="list"/> writes.</summary>
+    public void Hold(HirExpression list) => _stack.Push(new(Caller, Live, Narrowing, Held: new(list, Iterated: false)));
 
     /// <summary>Closes the innermost scope.</summary>
     public void Pop() => _stack.Pop();
@@ -84,5 +87,11 @@ public sealed class Scopes
 
     /// <summary>One scope: what holds where it is read.</summary>
     private sealed record Scope(HirFn? Caller, bool Live, Narrowing Narrowing, HirLambda? Fenced = null,
-        HirExpression? Iterated = null, IReadOnlyList<HirName>? Matched = null);
+        HeldList? Held = null, IReadOnlyList<HirName>? Matched = null);
+
+    /// <summary>
+    /// A list whose shape may not change while a construct uses it: one a `for` iterates when <paramref name="Iterated"/>,
+    /// and else one a write of one of its slots writes into while its value runs.
+    /// </summary>
+    public sealed record HeldList(HirExpression List, bool Iterated);
 }

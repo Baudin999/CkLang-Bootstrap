@@ -18,6 +18,9 @@ public static class Places
         }
     }
 
+    /// <summary>The list <paramref name="place"/> is a slot of, or null for a name or a field.</summary>
+    public static HirExpression? ListOf(HirExpression place) => (place as HirIndex)?.Target;
+
     /// <summary>
     /// Whether <paramref name="value"/> is a name, a field or an index read, or a call: each binds tighter than an
     /// operator, so a `::<T>` after it needs no parentheses.

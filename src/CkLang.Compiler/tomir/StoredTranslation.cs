@@ -64,8 +64,8 @@ public sealed class StoredTranslation : IStoredTranslation
 
     /// <summary>
     /// The value of <paramref name="type"/> at <paramref name="from"/> copied to <paramref name="to"/> as one block: a list
-    /// its live length and the elements below it, and a record or a data value its whole fixed layout, a list or a string
-    /// inside it among them.
+    /// its live length and the elements below it, the rest of its layout zeroed, and a record or a data value its whole
+    /// fixed layout, a list or a string inside it among them.
     /// </summary>
     public void Copy(MirLocation from, MirLocation to, CkType type) =>
         Frame.Builder.Emit(type is ListType list ? Lists.Copy(from, to, list) : new MirCopy(from, to, Frame.Layouts.Of(type).Size));

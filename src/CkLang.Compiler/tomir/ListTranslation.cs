@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Layout;
@@ -6,10 +7,12 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.ToMir;
 
 /// <summary>
-/// A list stored inline, as the layout layer lays it out: its live length first, then its elements. A list literal
-/// writes where the list lies, an index reads one scalar element or writes one element, an append writes at the live
-/// length, a loop reads the live length and each element below it, and a copy moves the live length and the elements
-/// below it as one block. Every offset, stride and width is the layout layer's answer.
+/// A list stored inline, as the layout layer lays it out: its live length first, then its elements. Every slot inside
+/// the capacity may be read or written, and the live length is the highest slot written plus one. A slot no one wrote
+/// holds zero, read as its type: a list literal zeroes the slots past its elements, and a copy zeroes the slots past
+/// the source's live length, so no list holds what its memory held before. An index reads one scalar element or writes
+/// one element, an append writes at the live length, a loop reads the live length and each element below it. Every
+/// offset, stride and width is the layout layer's answer.
 /// </summary>
 public sealed class ListTranslation(IStoredTranslation stored)
 {
@@ -17,9 +20,9 @@ public sealed class ListTranslation(IStoredTranslation stored)
     private FunctionState State => stored.Frame.State;
 
     /// <summary>
-    /// `[a, b]` or `"ab"` written at <paramref name="at"/>: its length the count of its elements, and each element written
-    /// as a T at its offset, a string's bytes as the constants the checker decoded. A list from any other value does not
-    /// lower yet.
+    /// `[a, b]` or `"ab"` written at <paramref name="at"/>: its length the count of its elements, the slots past them
+    /// zeroed, and each element written as a T at its offset, a string's bytes as the constants the checker decoded. A
+    /// list from any other value does not lower yet.
     /// </summary>
     public void Fill(HirExpression value, ListType type, MirLocation at)
     {
@@ -33,6 +36,12 @@ public sealed class ListTranslation(IStoredTranslation stored)
 
         var list = Stored(at, type);
         Frame.Builder.Emit(new MirPut(Length(list), Frame.Constant(elements.Count)));
+        if (elements.Count < list.Layout.Capacity)
+        {
+            Frame.Builder.Emit(new MirZero(Element(list, Frame.Constant(elements.Count), value.Span),
+                (list.Layout.Capacity - elements.Count) * list.Layout.Stride));
+        }
+
         foreach (var (write, index) in elements.Select((write, index) => (write, index)))
         {
             write(Element(list, Frame.Constant(index), value.Span));
@@ -42,12 +51,12 @@ public sealed class ListTranslation(IStoredTranslation stored)
     /// <summary>`xs[i]`: the load of the scalar element at i.</summary>
     public MirLoad Read(HirIndex index) => stored.Loaded(index.Span, State.TypeOf(index), Place(index));
 
-    /// <summary>Where the element `xs[i]` names lies, once i is checked to lie below the live length.</summary>
+    /// <summary>Where the element `xs[i]` names lies, once i is checked to lie inside the capacity.</summary>
     public MirLocation Place(HirIndex index)
     {
         var list = List(index.Target);
         var at = Frame.Body.Translate(index.Index);
-        Frame.Builder.Emit(new MirCheckRead(at, Length(list)));
+        Frame.Builder.Emit(new MirCheckBound(at, list.Layout.Capacity, RaiseKind.ReadOutsideBounds));
         return Element(list, at, index.Span);
     }
 
@@ -61,7 +70,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
 
         var list = List(target.Target);
         var at = Frame.Body.Before([write.Value], _ => Frame.Body.Translate(target.Index));
-        Reserved(list, at, write.Value, target.Span);
+        Written(list, at, write.Value, target.Span);
     }
 
     /// <summary>`xs with mut xs ++ [a, b];`: each element written at the live length, read again for each, so each appends.</summary>
@@ -70,45 +79,42 @@ public sealed class ListTranslation(IStoredTranslation stored)
         var list = List(append.Target);
         foreach (var element in append.Added.Elements)
         {
-            Reserved(list, LiveLength(element.Span, list), element, element.Span);
+            Written(list, LiveLength(element.Span, list), element, element.Span);
         }
     }
 
     /// <summary>
     /// The copy of the list of <paramref name="type"/> at <paramref name="from"/> to <paramref name="to"/>: its live length
-    /// and the elements below it, the bytes before its elements and a stride for each count of the source's live length.
+    /// and the elements below it copied, the bytes before its elements and a stride for each count of the source's live
+    /// length, and the rest of its layout zeroed, so the destination holds no slot of what it held before.
     /// </summary>
     public MirCopy Copy(MirLocation from, MirLocation to, ListType type)
     {
         var source = Stored(from, type);
-        return new MirCopy(from, to, source.Layout.ItemsOffset, Length(source), source.Layout.Stride);
+        return new MirCopy(from, to, source.Layout.Size, Length(source), source.Layout.Stride, source.Layout.ItemsOffset);
     }
 
     /// <summary>
     /// <paramref name="value"/> written as element <paramref name="at"/> of <paramref name="list"/>, in source order: the
-    /// element checked to be writable, which raises past the live length or past the capacity, then the value converted
-    /// to the element's type, or located when it is stored in bytes, then the element made writable, which appends at the
-    /// live length, and the value written or copied in. The length grows only once the value is held, so the value reads
-    /// the list as it was.
+    /// element checked to lie inside the capacity, then the value converted to the element's type, or located when it is
+    /// stored in bytes, then written or copied in, and the live length grown to cover the element. The length grows only
+    /// once the value is held, so the value reads the list as it was.
     /// </summary>
-    private void Reserved(StoredList list, MirOperand at, HirExpression value, HirSpan span)
+    private void Written(StoredList list, MirOperand at, HirExpression value, HirSpan span)
     {
         var type = list.Type.Element;
-        var reserve = new MirReserveWrite(at, Length(list), list.Layout.Capacity);
-        Frame.Builder.Emit(new MirCheckWrite(reserve.Index, reserve.Length, reserve.Capacity));
+        Frame.Builder.Emit(new MirCheckBound(at, list.Layout.Capacity, RaiseKind.WriteOutsideBounds));
         var element = Element(list, at, span);
         if (Frame.Layouts.IsScalar(type))
         {
-            var written = Frame.Body.Converted(value, type);
-            Frame.Builder.Emit(reserve);
-            Frame.Builder.Emit(new MirPut(stored.Scalar(span, type, element), written));
+            Frame.Builder.Emit(new MirPut(stored.Scalar(span, type, element), Frame.Body.Converted(value, type)));
         }
         else
         {
-            var from = stored.Located(value, type);
-            Frame.Builder.Emit(reserve);
-            stored.Copy(from, element, type);
+            stored.Copy(stored.Located(value, type), element, type);
         }
+
+        Frame.Builder.Emit(new MirGrow(at, Length(list)));
     }
 
     /// <summary>The list <paramref name="place"/> names, an index's or a loop's.</summary>

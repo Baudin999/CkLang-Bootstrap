@@ -15,11 +15,11 @@ public interface IIrInstructionVisitor
 
     void VisitCopy(IrCopy copy);
 
-    void VisitCheckRead(IrCheckRead check);
+    void VisitZero(IrZero zero);
 
-    void VisitCheckWrite(IrCheckWrite check);
+    void VisitCheckBound(IrCheckBound check);
 
-    void VisitReserveWrite(IrReserveWrite reserve);
+    void VisitGrow(IrGrow grow);
 
     void VisitAddress(IrAddress address);
 }

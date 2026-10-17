@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_slot_write_value_appends_to_its_list_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The write of `rows[0][1]` holds `rows[0]` while its value runs. An append to `rows` would change the shape of the
+// list holding it, so it is refused at its target.
+fn main() -> Int {
+   let mut rows: List<List<Int, 4>, 4> = [[1]];
+   let mut c: Int = 1;
+   rows[0][1] with mut (if c == 1 { rows with mut rows ++ [[5]]; 7 } else { 0 });
+   rows[0][1]
+}
+
+# refusals
+E0780: 8, 37

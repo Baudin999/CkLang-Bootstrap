@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_unwritten_record_slot_reads_an_empty_record";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Person { name: String<6>, age: Int }
+
+fn main() -> Int {
+   let mut people: List<Person, 12> = [Person { name: "ada", age: 36 }];
+   people[2] with mut Person { name: "bob", age: 4 };
+   let empty: Person = people[1];
+   ((people.len() * 10) + (people[2].age * 3)) + ((empty.name.len() + empty.age) + (people[11].name.len() + people[11].age))
+}
+
+# expected:
+// The memory of a slot no one wrote is zero, read as a Person: an empty name and age 0, below the live length or past
+// it. Writing slot 2 makes the live length 3: 3 * 10 + 4 * 3.
+check clean
+runs: 42

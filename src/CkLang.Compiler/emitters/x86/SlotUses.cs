@@ -73,22 +73,14 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
         }
     }
 
-    public void VisitCheckRead(IrCheckRead check)
-    {
-        Operand(check.Index);
-        Place(check.Length);
-    }
+    public void VisitZero(IrZero zero) => Location(zero.To);
 
-    public void VisitCheckWrite(IrCheckWrite check)
-    {
-        Operand(check.Index);
-        Place(check.Length);
-    }
+    public void VisitCheckBound(IrCheckBound check) => Operand(check.Index);
 
-    public void VisitReserveWrite(IrReserveWrite reserve)
+    public void VisitGrow(IrGrow grow)
     {
-        Operand(reserve.Index);
-        Place(reserve.Length);
+        Operand(grow.Index);
+        Place(grow.Length);
     }
 
     public void VisitAddress(IrAddress address)

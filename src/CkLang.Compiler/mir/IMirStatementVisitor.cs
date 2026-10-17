@@ -11,9 +11,9 @@ public interface IMirStatementVisitor<out T>
 
     T VisitCopy(MirCopy copy);
 
-    T VisitCheckRead(MirCheckRead check);
+    T VisitZero(MirZero zero);
 
-    T VisitCheckWrite(MirCheckWrite check);
+    T VisitCheckBound(MirCheckBound check);
 
-    T VisitReserveWrite(MirReserveWrite reserve);
+    T VisitGrow(MirGrow grow);
 }

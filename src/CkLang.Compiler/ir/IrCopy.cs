@@ -1,10 +1,11 @@
 namespace CkLang.Compiler.Ir;
 
 /// <summary>
-/// The bytes at <see cref="From"/> copied to <see cref="To"/> as they lie: <see cref="Size"/> of them, and
-/// <see cref="Stride"/> more for each count the scalar at <see cref="Count"/> holds when one is given.
+/// The <see cref="Size"/> bytes at <see cref="To"/> made equal to those at <see cref="From"/>: all copied, or with a
+/// <see cref="Count"/>, <see cref="Head"/> bytes and <see cref="Stride"/> more for each count it holds copied and the
+/// rest zeroed.
 /// </summary>
-public sealed record IrCopy(IrLocation From, IrLocation To, int Size, IrPlace? Count, int Stride) : IrInstruction
+public sealed record IrCopy(IrLocation From, IrLocation To, int Size, IrPlace? Count, int Stride, int Head) : IrInstruction
 {
     public override void Accept(IIrInstructionVisitor visitor) => visitor.VisitCopy(this);
 }

@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_unwritten_int_slot_reads_zero";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn dirty(seed: Int) -> Int {
+   let xs: List<Int, 8> = [seed, seed, seed, seed, seed, seed, seed, seed];
+   xs[7]
+}
+
+fn clean() -> Int {
+   let mut ys: List<Int, 8> = [40];
+   ys[5] with mut 2;
+   ((ys[0] + ys[5]) + (ys[1] + ys[4])) + (ys[6] + ys[7])
+}
+
+fn main() -> Int {
+   let d: Int = dirty(99);
+   (d - 99) + clean()
+}
+
+# expected:
+// A slot no one wrote reads zero, below the live length or past it, whatever the stack held before: 40 + 2.
+check clean
+runs: 42

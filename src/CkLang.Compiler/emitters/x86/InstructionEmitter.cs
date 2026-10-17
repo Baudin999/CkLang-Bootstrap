@@ -12,7 +12,7 @@ namespace CkLang.Compiler.Emitters.X86;
 public sealed class InstructionEmitter(EmitTarget target, Func<string, string> newLabel)
     : IIrInstructionVisitor
 {
-    private const string WritableStem = "writable";
+    private const string CoveredStem = "covered";
 
     /// <summary>
     /// The largest fixed copy moved through a register. Up to 64 bytes the moves are at most 16 instructions and a tail
@@ -26,6 +26,14 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
     {
         [Registers.QuadBits] = Movsq, [Registers.LongBits] = Movsl, [Registers.WordBits] = Movsw, [Registers.ByteBits] = Movsb,
     };
+
+    /// <summary>The string store of each width.</summary>
+    private static readonly IReadOnlyDictionary<int, string> StringStores = new Dictionary<int, string>
+    {
+        [Registers.QuadBits] = Stosq, [Registers.LongBits] = Stosl, [Registers.WordBits] = Stosw, [Registers.ByteBits] = Stosb,
+    };
+
+    private const int QuadBytes = Registers.QuadBits / Registers.ByteBits;
 
     private readonly LeafEmitter _leaves = new(target, newLabel);
 
@@ -89,8 +97,8 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
     /// A copy of a fixed size up to <see cref="UnrolledCopyBytes"/> moves its bytes through %rax, the source's address in
     /// %rcx and the destination's in %rdx: 8 at a time, and a tail of 4, 2 and 1 as the size needs. A larger one, or one
     /// whose size counts at run time, is a string move from %rsi to %rdi: `rep movsq` and the tail of a fixed size, and
-    /// `rep movsb` of a size counted into %rcx. No slot lives in %rcx, %rsi or %rdi, and the direction flag is clear, as
-    /// the System V ABI keeps it.
+    /// `rep movsb` of a size counted into %rcx, then `rep stosb` of zeroes over the rest of the size, its count kept in
+    /// %rax. No slot lives in %rcx, %rsi or %rdi, and the direction flag is clear, as the System V ABI keeps it.
     /// </summary>
     public void VisitCopy(IrCopy copy)
     {
@@ -112,21 +120,45 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
         {
             Registers.Load(target.Writer, count.Scalar, target.Place(count), Rcx);
             target.Writer.Op(Imul, AsmWriter.Immediate(copy.Stride), Rcx, Rcx);
-            target.Writer.Op(X86Names.Add, AsmWriter.Immediate(copy.Size), Rcx);
+            target.Writer.Op(X86Names.Add, AsmWriter.Immediate(copy.Head), Rcx);
         }
         target.Writer.Op(Lea, target.Memory(copy.From), Rax);
         target.Writer.Op(Lea, target.Memory(copy.To), Rdi);
         target.Writer.Op(Mov, Rax, Rsi);
         if (copy.Count is not null)
         {
+            target.Writer.Op(Mov, AsmWriter.Immediate(copy.Size), Rax);
+            target.Writer.Op(Sub, Rcx, Rax);
             target.Writer.Op(Rep, Movsb);
+            target.Writer.Op(Mov, Rax, Rcx);
+            target.Writer.Op(Xor, Eax, Eax);
+            target.Writer.Op(Rep, Stosb);
             return;
         }
 
-        const int quad = Registers.QuadBits / Registers.ByteBits;
-        target.Writer.Op(Mov, AsmWriter.Immediate(copy.Size / quad), Rcx);
+        target.Writer.Op(Mov, AsmWriter.Immediate(copy.Size / QuadBytes), Rcx);
         target.Writer.Op(Rep, Movsq);
-        Moves(copy.Size % quad, (_, bits) => target.Writer.Op(StringMoves[bits]));
+        Moves(copy.Size % QuadBytes, (_, bits) => target.Writer.Op(StringMoves[bits]));
+    }
+
+    /// <summary>
+    /// A zeroing up to <see cref="UnrolledCopyBytes"/> stores immediate zeroes through the address in %rdx, widest first.
+    /// A larger one is `rep stosq` of %rax, zeroed, to %rdi and the tail of `stosl`, `stosw` and `stosb`.
+    /// </summary>
+    public void VisitZero(IrZero zero)
+    {
+        if (zero.Size <= UnrolledCopyBytes)
+        {
+            target.Writer.Op(Lea, target.Memory(zero.To), Rdx);
+            Moves(zero.Size, (offset, bits) => target.Writer.Op(Registers.Store(bits), AsmWriter.Immediate(0), AsmWriter.Memory(offset, Rdx)));
+            return;
+        }
+
+        target.Writer.Op(Lea, target.Memory(zero.To), Rdi);
+        target.Writer.Op(Xor, Eax, Eax);
+        target.Writer.Op(Mov, AsmWriter.Immediate(zero.Size / QuadBytes), Rcx);
+        target.Writer.Op(Rep, Stosq);
+        Moves(zero.Size % QuadBytes, (_, bits) => target.Writer.Op(StringStores[bits]));
     }
 
     /// <summary>Hands <paramref name="move"/> each move of <paramref name="size"/> bytes, widest first, by its offset and its width in bits.</summary>
@@ -143,44 +175,25 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
         }
     }
 
-    public void VisitCheckRead(IrCheckRead check)
+    /// <summary>The index, compared unsigned with the capacity, raises at or past it.</summary>
+    public void VisitCheckBound(IrCheckBound check)
     {
-        CompareLength(check.Index, check.Length, target.Place(check.Length));
-        target.Writer.Op(Jae, X86Emitter.RaiseSymbol(RaiseKind.ReadPastLength));
+        target.Writer.Op(Cmp, AsmWriter.Immediate(check.Capacity), target.InRegister(check.Index, Rax));
+        target.Writer.Op(Jae, X86Emitter.RaiseSymbol(check.Kind));
     }
 
-    /// <summary>Below the length the element is writable; at it, on a list below its capacity, it is too. Nothing changes.</summary>
-    public void VisitCheckWrite(IrCheckWrite check)
+    /// <summary>Below the live length the element is covered already; at or past it, the length becomes the index plus one.</summary>
+    public void VisitGrow(IrGrow grow)
     {
-        var writable = newLabel(WritableStem);
-        CheckWritable(check.Index, check.Length, check.Capacity, writable);
-        target.Writer.Label(writable);
-    }
-
-    /// <summary>Below the length the element is writable; at it, on a list below its capacity, the length grows by one.</summary>
-    public void VisitReserveWrite(IrReserveWrite reserve)
-    {
-        var writable = newLabel(WritableStem);
-        var length = CheckWritable(reserve.Index, reserve.Length, reserve.Capacity, writable);
-        target.Writer.Op(X86Names.Add, AsmWriter.Immediate(1), Rcx);
-        target.Writer.Op(Mov, Registers.Named(Rcx, reserve.Length.Scalar.Bits), length);
-        target.Writer.Label(writable);
-    }
-
-    /// <summary>
-    /// Jumps to <paramref name="writable"/> below the live length, raises past it or at a full list, and falls through at
-    /// the length with it in %rcx. Answers the length's memory operand.
-    /// </summary>
-    private string CheckWritable(IrOperand index, IrPlace length, int capacity, string writable)
-    {
-        var raise = X86Emitter.RaiseSymbol(RaiseKind.WritePastLength);
-        var place = target.Place(length);
-        CompareLength(index, length, place);
-        target.Writer.Op(Jb, writable);
-        target.Writer.Op(Ja, raise);
-        target.Writer.Op(Cmp, AsmWriter.Immediate(capacity), Rcx);
-        target.Writer.Op(Jae, raise);
-        return place;
+        var covered = newLabel(CoveredStem);
+        var length = target.Place(grow.Length);
+        Registers.Load(target.Writer, grow.Length.Scalar, length, Rcx);
+        var index = target.InRegister(grow.Index, Rax);
+        target.Writer.Op(Cmp, Rcx, index);
+        target.Writer.Op(Jb, covered);
+        target.Writer.Op(Lea, AsmWriter.Memory(1, index), Rcx);
+        target.Writer.Op(Mov, Registers.Named(Rcx, grow.Length.Scalar.Bits), length);
+        target.Writer.Label(covered);
     }
 
     /// <summary>The address is computed in the register the target lives in, or in %rax.</summary>
@@ -189,12 +202,5 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
         var into = target.Into(address.Target);
         target.Writer.Op(Lea, target.Memory(address.Of), into);
         target.Settle(into, address.Target);
-    }
-
-    /// <summary>The live length at <paramref name="length"/>, loaded into %rcx, compared with <paramref name="index"/>.</summary>
-    private void CompareLength(IrOperand index, IrPlace length, string place)
-    {
-        Registers.Load(target.Writer, length.Scalar, place, Rcx);
-        target.Writer.Op(Cmp, Rcx, target.InRegister(index, Rax));
     }
 }

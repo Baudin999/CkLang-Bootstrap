@@ -141,10 +141,19 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         return true;
     }
 
+    /// <summary>A write of one slot of a list holds the list while its value runs, so the value cannot change its shape.</summary>
     public bool VisitWrite(HirWrite write)
     {
         var target = Place(write.Target);
+        if (Places.ListOf(write.Target) is not { } list)
+        {
+            Expect(write.Value, target);
+            return true;
+        }
+
+        _scopes.Hold(list);
         Expect(write.Value, target);
+        _scopes.Pop();
         return true;
     }
 

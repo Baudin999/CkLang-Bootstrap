@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_index_outside_the_capacity_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [40, 2];
+   let mut i: Int = 0 - 1;
+   xs[i] with mut 7;
+   xs[0]
+}
+
+# expected:
+// An index is compared unsigned with the capacity, so -1 lies outside `List<Int, 4>` and the write raises
+// `IndexBound::WriteOutsideBounds`; untrapped, the program exits 101.
+check clean
+runs: 101

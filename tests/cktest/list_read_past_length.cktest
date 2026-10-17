@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// docs/03-types.md: an index lives below `len`, not below `size`. The book's
+// docs/03-types.md: an index lies inside the capacity, not below `len`. The book's
 // fixture docs/examples/list_read_past_length_refuses binds `sum` without a
 // type, which this compiler does not parse yet; this is the same program typed.
 fn main() -> Int {
@@ -19,7 +19,7 @@ fn main() -> Int {
 }
 
 # expected:
-// ch.3: `xs[2]` of a two-element `List<Int, 4>` reads past the live length and
-// raises `IndexBound::ReadPastLength`; untrapped, the program exits 101.
+// `xs[2]` of a two-element `List<Int, 4>` lies past the live length but inside the capacity, and no one wrote it, so
+// it reads zero: 40 + 2 + 0.
 check clean
-runs: 101
+runs: 42

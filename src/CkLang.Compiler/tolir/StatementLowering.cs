@@ -21,13 +21,11 @@ public sealed class StatementLowering : IMirStatementVisitor<IrInstruction>
 
     public IrInstruction VisitCopy(MirCopy copy) =>
         new IrCopy(OperandLowering.Location(copy.From), OperandLowering.Location(copy.To), copy.Size,
-            copy.Count is { } count ? OperandLowering.Place(count) : null, copy.Stride);
+            copy.Count is { } count ? OperandLowering.Place(count) : null, copy.Stride, copy.Head);
 
-    public IrInstruction VisitCheckRead(MirCheckRead check) => new IrCheckRead(OperandLowering.Word(check.Index), OperandLowering.Place(check.Length));
+    public IrInstruction VisitZero(MirZero zero) => new IrZero(OperandLowering.Location(zero.To), zero.Size);
 
-    public IrInstruction VisitCheckWrite(MirCheckWrite check) =>
-        new IrCheckWrite(OperandLowering.Word(check.Index), OperandLowering.Place(check.Length), check.Capacity);
+    public IrInstruction VisitCheckBound(MirCheckBound check) => new IrCheckBound(OperandLowering.Word(check.Index), check.Capacity, check.Kind);
 
-    public IrInstruction VisitReserveWrite(MirReserveWrite reserve) =>
-        new IrReserveWrite(OperandLowering.Word(reserve.Index), OperandLowering.Place(reserve.Length), reserve.Capacity);
+    public IrInstruction VisitGrow(MirGrow grow) => new IrGrow(OperandLowering.Word(grow.Index), OperandLowering.Place(grow.Length));
 }

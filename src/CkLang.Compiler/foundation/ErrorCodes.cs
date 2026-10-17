@@ -108,6 +108,9 @@ public static class ErrorCodes
     /// <summary>tests/cktest/match_arm_writes_the_subjects_index_refuses.cktest: an arm that binds names writes a name its subject reads.</summary>
     public const string WriteToMatched = "E0773";
 
+    /// <summary>tests/cktest/list_slot_write_value_appends_to_its_list_refuses.cktest: the value of a write of one slot writes that slot's list whole.</summary>
+    public const string WriteToWritten = "E0780";
+
     /// <summary>tests/cktest/data_field_of_two_variants_refuses.cktest: a field read of a data value that may still be more than one variant.</summary>
     public const string VariantNotNarrowed = "E0774";
 

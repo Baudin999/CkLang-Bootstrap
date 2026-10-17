@@ -60,7 +60,13 @@ public static class X86Names
     public const string Movsw = "movsw";
     public const string Movsb = "movsb";
 
-    /// <summary>Repeats the string move after it %rcx times.</summary>
+    /// <summary>The string stores, which write %rax's low bytes to (%rdi) and step it past what they wrote, by width.</summary>
+    public const string Stosq = "stosq";
+    public const string Stosl = "stosl";
+    public const string Stosw = "stosw";
+    public const string Stosb = "stosb";
+
+    /// <summary>Repeats the string move or store after it %rcx times.</summary>
     public const string Rep = "rep";
     public const string Add = "add";
     public const string And = "and";
