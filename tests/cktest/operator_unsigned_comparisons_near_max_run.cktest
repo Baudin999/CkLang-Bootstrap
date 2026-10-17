@@ -11,15 +11,20 @@ mod Main
 // does not fold. Each answers true and false, written into a Bool and as the test of an `if`, whose jump to its else
 // block takes the negated condition. Each answer adds its own bit: the four Bools must make 5, and then the eight
 // branches answer 255. A u32 compares as a 64-bit word below 2^63, where the signed conditions answer as the unsigned
-// ones do, so this test tells them apart only once u64 lowers.
+// ones do, so this test tells them apart only once u64 lowers. `compare` takes its start as a parameter and counts its
+// steps apart, so only its type bounds `a`, and each `a + 1` is checked at run time.
 fn bit(holds: Bool, value: Int) -> Int {
    if holds { value } else { 0 }
 }
 
-fn main() -> Int {
-   let mut a: u32 = (4294967290)::<u32>;
-   while<8> a < (4294967294)::<u32> {
+fn main() -> Int = compare((4294967290)::<u32>)
+
+fn compare(start: u32) -> Int {
+   let mut a: u32 = start;
+   let mut steps: Int = 0;
+   while<8> steps < 4 {
       mut a with a + (1)::<u32>;
+      mut steps with steps + 1;
    }
    let c: u32 = a + (1)::<u32>;
    let lt: Bool = a < c;
@@ -42,4 +47,5 @@ fn main() -> Int {
 # expected:
 // values 1 + 4, then branches 16 + 32 + 64 + 128 + 1 + 2 + 4 + 8
 check clean
+flow compare 19:18 a + (1)::<u32> fits 0 to 4294967295  checked at run time
 runs: 255

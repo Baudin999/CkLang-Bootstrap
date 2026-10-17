@@ -8,18 +8,17 @@ const deps: List<String> = [];
 mod Main
 
 // A shift by the width or more moves no bit pattern the type has. `eight`
-// converts a `let mut` the loop writes, so the compiler does not know it.
-fn main() -> Int {
-   let mut n: Int = 7;
-   while<1> n < 8 {
-      mut n with n + 1;
-   }
+// converts the parameter `n`, so the compiler does not know it.
+fn shifted(n: Int) -> Int {
    let one: i8 = (1)::<i8>;
    let eight: i8 = (n)::<i8>;
    (one << eight)::<Int>
 }
 
+fn main() -> Int = shifted(8)
+
 # expected:
 // Floor.ckh: an amount outside 0..size raises `IntegerBound::ShiftPastWidth`, exit 101.
 check clean
+flow shifted 7:21 n fits -128 to 127  checked at run time
 runs: 101
