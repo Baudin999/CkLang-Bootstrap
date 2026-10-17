@@ -74,9 +74,6 @@ public sealed class RecordTranslation(IStoredTranslation stored)
         return stored.Loaded(read.Span, type, at);
     }
 
-    /// <summary>Where the list or record field <paramref name="field"/> names lies.</summary>
-    public MirLocation Place(HirField field) => Place(field, stored.Place(field.Target));
-
     /// <summary>Where the list or record field <paramref name="field"/> names lies, its target already found at <paramref name="target"/>.</summary>
     public MirLocation Place(HirField field, MirLocation target) => Field(field, target).At;
 

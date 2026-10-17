@@ -124,7 +124,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// `mut name with value;` writes the word local the name refers to; a write of a place stored in bytes or inside
-    /// them is the list translation's.
+    /// them is the stored translation's.
     /// </summary>
     public bool VisitWrite(HirWrite write)
     {
@@ -135,7 +135,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         }
         else
         {
-            _stored.Lists.Write(write);
+            _stored.Write(write);
         }
 
         return true;
@@ -144,7 +144,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>`mut p with { a: x };` writes the fields where p lies, found as a write's place is.</summary>
     public bool VisitUpdate(HirUpdate update)
     {
-        _stored.Lists.Write(update.Target, [.. update.Fields.Select(field => field.Value)], at => _stored.Records.Update(update, at));
+        _stored.Write(update.Target, [.. update.Fields.Select(field => field.Value)], at => _stored.Records.Update(update, at));
         return true;
     }
 

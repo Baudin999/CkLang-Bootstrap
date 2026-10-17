@@ -7,8 +7,6 @@ public interface IStatementVisitor
 
     void VisitWrite(WriteStatement write);
 
-    void VisitAssign(AssignStatement assign);
-
     void VisitRegion(RegionStatement region);
 
     void VisitWhile(WhileStatement loop);

@@ -15,7 +15,7 @@ namespace CkLang.Compiler.Hir;
 /// loop runs its filter as an `if` statement around a <see cref="HirYield"/> of its body's value, and without a filter
 /// no `if` at all;</item>
 /// <item>`mut xs with xs ++ [a]` is a <see cref="HirAppend"/>, and `mut p with { a: x }` a <see cref="HirUpdate"/>;</item>
-/// <item>`target = value` in an imperative region is the write `mut target with value` is;</item>
+/// <item>`target = value` is the write `mut target with value` is;</item>
 /// <item>an `if` or a `match` at the end of a block that answers no value, a loop body or a branch or arm of an `if`
 /// or `match` statement, is a statement;</item>
 /// <item>`a &amp;&amp; b` and `a || b` are the `if` Operators.ck writes for them;</item>
@@ -245,32 +245,23 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     /// <summary>
     /// A write, an update of fields when it writes a field list, or an append when it is written `mut xs with xs ++ [a, b]`
-    /// with the `++` of the stdlib's `Concat`.
+    /// with the `++` of the stdlib's `Concat`. `target = value` is the same write, which keeps its `=` for the checker.
     /// </summary>
     public void VisitWrite(WriteStatement write)
     {
+        var assigned = write.Mut is null ? write.Separator : null;
         if (write.Fields is { } update)
         {
-            Add(new HirUpdate(Spans.Of(write), Expression(write.Target), [.. update.Fields.Select(Field)]));
-            return;
+            Add(new HirUpdate(Spans.Of(write), assigned, Expression(write.Target), [.. update.Fields.Select(Field)]));
         }
-
-        Write(write, write.Target, write.Value!);
-    }
-
-    /// <summary>`target = value` in an imperative region, which is the write `mut target with value` is.</summary>
-    public void VisitAssign(AssignStatement assign) => Write(assign, assign.Target, assign.Value);
-
-    /// <summary>The write of <paramref name="value"/> into <paramref name="target"/> that <paramref name="statement"/> writes, or the append it spells.</summary>
-    private void Write(Statement statement, Expression target, Expression value)
-    {
-        if (value is BinaryExpression { Right: ListExpression added } concat && _operators.Declaration(concat).Trait?.Text == ConcatTrait)
+        else if (write.Value is BinaryExpression { Right: ListExpression added } concat && _operators.Declaration(concat).Trait?.Text == ConcatTrait)
         {
-            Add(new HirAppend(Spans.Of(statement), target: Expression(target), extended: Expression(concat.Left), List(added)));
-            return;
+            Add(new HirAppend(Spans.Of(write), assigned, target: Expression(write.Target), extended: Expression(concat.Left), List(added)));
         }
-
-        Add(new HirWrite(Spans.Of(statement), target: Expression(target), value: Expression(value)));
+        else
+        {
+            Add(new HirWrite(Spans.Of(write), assigned, target: Expression(write.Target), value: Expression(write.Value!)));
+        }
     }
 
     public void VisitRegion(RegionStatement region) => Add(new HirRegion(Spans.Of(region),

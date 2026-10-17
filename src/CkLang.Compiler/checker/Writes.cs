@@ -11,7 +11,8 @@ namespace CkLang.Compiler.Checker;
 /// a construct around it holds. A `for` holds the list it iterates, a write of one slot, `mut xs[i] with v`, holds
 /// xs while v runs, and an append holds xs while its elements run: a write of the held list whole, or of anything holding it, as an append is, would change its shape
 /// while it is used, while a write of one element keeps it.
-/// A match arm whose names bind its subject's place holds each name the subject reads. A region `mut p { … }` writes p and its paths alone. The checker types the root
+/// A match arm whose names bind its subject's place holds each name the subject reads. A write spelled `target = value`
+/// lies in an imperative region, and a region `mut p { … }` writes p and its paths alone. The checker types the root
 /// between the first two calls and the place between the last two, so the refusals fire in one order.
 /// </summary>
 public sealed class Writes(CheckerState state)
@@ -40,6 +41,17 @@ public sealed class Writes(CheckerState state)
         {
             throw Refuse.At(root, $"`{root.Name.Text}` is not declared `mut`, so `mut … with` cannot write it",
                 $"Declare it as `let mut {root.Name.Text}: {declared} = ...;`.");
+        }
+    }
+
+    /// <summary>Refuses <paramref name="write"/> where it is spelled `target = value` outside an imperative region.</summary>
+    public void RequireRegion(HirWriting write)
+    {
+        if (write.Assigned is { } assigned && !state.Scopes.InRegion)
+        {
+            throw Refuse.At(write.Span, assigned, "`target = value` assigns only inside an imperative region, `mut { … }`",
+                $"Write `mut {Refuse.Text(write.Target)} with value;`, or put the assignment in a `mut {{ … }}` block.",
+                ErrorCodes.AssignOutsideRegion);
         }
     }
 

@@ -710,11 +710,12 @@ const write_stmt: Production<44> =
 // a write of any other name in it is E0781.
 const region_stmt: Production<320> =
   `'mut' <limit: ident>? <body: block>`;
-// `target = value` means exactly `mut target with value`. It derives only in a
-// region's block and the blocks it holds, never in a lambda's body; anywhere
-// else a `=` after an expression is E0153.
+// `target = value` means exactly `mut target with value`, and `p = { a: x }`
+// its field list. It derives wherever a statement does; the checker refuses it
+// outside a region's block and the blocks it holds, and in a lambda's body,
+// with E0153.
 const assign_stmt: Production<44> =
-  `<target: expr> '=' <value: expr>`;
+  `<target: expr> '=' ( <fields: field_update> | <value: expr> )`;
 const defer_stmt: Production<40> =
   `'defer' <action: expr> ';'`;
 const return_stmt: Production<40> =

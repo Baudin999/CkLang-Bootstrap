@@ -21,7 +21,7 @@ public sealed class ForLoops(CheckerState state)
     public Int128? Enter(HirOver over, CkType iterable)
     {
         var (element, bound) = iterable.Accept(new Iteration(over, state.Program.Known));
-        state.Scopes.Iterate(over.Mut is null ? over.Iterable : null);
+        state.Scopes.Iterate(over);
         state.Write(over.Value.Stored, element);
         if (over.Index is { } index)
         {

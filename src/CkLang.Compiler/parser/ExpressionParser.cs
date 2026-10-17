@@ -13,8 +13,8 @@ namespace CkLang.Compiler.Parser;
 /// `.field`, `[index]`, `(arguments)` and the coercion `::&lt;T&gt;`, bind tighter than any infix operator, and so does
 /// a type test, `s is P`. `a::b` is always a path. A `for` clause heads a `for` loop and a comprehension alike. A
 /// lambda, `n =&gt; n &gt; 2`, is a primary expression, except in a comprehension's head, which `=&gt;` ends. A match arm's body without braces, one expression
-/// or one write, ends at the `|` of the next arm. Inside an imperative region, `mut { … }`, and in every block it holds
-/// but a lambda's body, `target = value` assigns; anywhere else a `=` after an expression is refused.
+/// or one write, ends at the `|` of the next arm. `target = value` reads as a write wherever a statement may stand; the
+/// checker holds it to an imperative region.
 /// </summary>
 public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, OperatorTable operators)
 {
@@ -34,9 +34,6 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         (token => token.Is(OpenParen), (parser, _) => parser.ParseParen()),
         (token => token.Is(OpenBracket), (parser, _) => parser.ParseList()),
     ];
-
-    /// <summary>Whether the block read now lies inside an imperative region, where `target = value` assigns.</summary>
-    private bool _region;
 
     private SourceText File => cursor.File;
 
@@ -240,7 +237,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         }
 
         var expression = Parse(Bar);
-        return Assigned(expression, Bar) is { } assign ? Block.Braceless(assign) : Block.Braceless(Unwritten(expression));
+        return cursor.Current.Is(EqualsSign) ? Block.Braceless(Written(null, expression, Bar)) : Block.Braceless(Unwritten(expression));
     }
 
     private Expression ParsePrimary(string? stop) =>
@@ -258,28 +255,14 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         return stop != Yields && after > 0 && cursor.Peek(after).Is(Yields);
     }
 
-    /// <summary>
-    /// `n =&gt; body`, or `(a: Arc, b) =&gt; body`, whose parameters may leave out their types. Its body lies in no
-    /// imperative region, even inside one.
-    /// </summary>
+    /// <summary>`n =&gt; body`, or `(a: Arc, b) =&gt; body`, whose parameters may leave out their types.</summary>
     private LambdaExpression ParseLambda(string? stop)
     {
         var list = cursor.Current.Is(OpenParen)
             ? types.ParseParameters(OpenParen, CloseParen, Expectations.BindingName, typed: false, empty: true)
             : null;
         var bare = list is null ? new Parameter(File, cursor.Take(), null, null, null) : null;
-        var yields = cursor.Expect(Yields);
-        return new LambdaExpression(File, list, bare, yields, Within(region: false, () => ParseBody(stop)));
-    }
-
-    /// <summary>What <paramref name="read"/> reads inside an imperative region when <paramref name="region"/> holds, and outside one when not.</summary>
-    private T Within<T>(bool region, Func<T> read)
-    {
-        var outer = _region;
-        _region = region;
-        var value = read();
-        _region = outer;
-        return value;
+        return new LambdaExpression(File, list, bare, cursor.Expect(Yields), ParseBody(stop));
     }
 
     /// <summary>The body after `=&gt;` of a lambda or a comprehension: a block, or one expression without braces.</summary>
@@ -451,15 +434,15 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             }
             else if (cursor.Current.Is(Mut) && cursor.Peek(1).Is(For))
             {
-                statements.Add(new ForStatement(File, cursor.Take(), ParseFor(null), Within(region: true, ParseBlock)));
+                statements.Add(new ForStatement(File, cursor.Take(), ParseFor(null), ParseBlock()));
             }
             else if (cursor.Current.Is(Mut))
             {
                 statements.Add(StartsRegion() ? ParseRegion() : ParseWrite(null));
             }
-            else if (Parse() is var expression && Assigned(expression, null) is { } assign)
+            else if (Parse() is var expression && cursor.Current.Is(EqualsSign))
             {
-                statements.Add(assign);
+                statements.Add(Written(null, expression, null));
             }
             else
             {
@@ -488,53 +471,36 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         return null;
     }
 
+    /// <summary>`mut target with value`, or `mut target with { a: x, b: y }`; see <see cref="Written"/>.</summary>
+    private WriteStatement ParseWrite(string? stop) => Written(cursor.Take(), Parse(stop), stop);
+
     /// <summary>
-    /// `mut target with value`, or `mut target with { a: x, b: y }`, whose `{ name:` opens a field list as it opens a
-    /// record literal: ended by a `;` in a block, where <paramref name="stop"/> is null, and by the next arm's `|` in a
-    /// match arm's body without braces.
+    /// The rest of a write of <paramref name="target"/>, read already: the `with` after <paramref name="mut"/>, or the
+    /// `=` of `target = value` without one, then a value, or a field list, whose `{ name:` opens it as it opens a record
+    /// literal. A `;` ends it in a block, where <paramref name="stop"/> is null, and the next arm's `|` in a match arm's
+    /// body without braces.
     /// </summary>
-    private WriteStatement ParseWrite(string? stop)
+    private WriteStatement Written(Token? mut, Expression target, string? stop)
     {
-        var mut = cursor.Take();
-        var target = Parse(stop);
-        var with = cursor.ExpectWord(With);
+        var separator = mut is null ? cursor.Take() : cursor.ExpectWord(With);
         var fields = StartsRecordLiteral() ? new FieldUpdate(File, cursor.Take(), ParseFields(stop), cursor.Expect(CloseBrace)) : null;
         var value = fields is null ? Parse(stop) : null;
-        return new(File, mut, target, with, value, fields, stop is null ? cursor.Expect(Semicolon) : null);
+        return new(File, mut, target, separator, value, fields, stop is null ? cursor.Expect(Semicolon) : null);
     }
 
     /// <summary>Whether the `mut` here opens a region: `mut {`, or `mut p {`, which no write's target starts.</summary>
     private bool StartsRegion() => cursor.Peek(1).Is(OpenBrace) || TokenCursor.IsName(cursor.Peek(1)) && cursor.Peek(2).Is(OpenBrace);
 
-    /// <summary>
-    /// `mut { … }` or `mut p { … }`, an imperative region: a block whose statements, and those of every block it holds,
-    /// may assign.
-    /// </summary>
+    /// <summary>`mut { … }` or `mut p { … }`, an imperative region: a block whose statements, and those of every block it holds, may assign.</summary>
     private RegionStatement ParseRegion() =>
-        new(File, cursor.Take(), cursor.Current.Is(OpenBrace) ? null : cursor.Take(), Within(region: true, ParseBlock));
+        new(File, cursor.Take(), cursor.Current.Is(OpenBrace) ? null : cursor.Take(), ParseBlock());
 
-    /// <summary>
-    /// `target = value` inside an imperative region, its target <paramref name="target"/> read already: ended by a `;`
-    /// in a block, where <paramref name="stop"/> is null, and by the next arm's `|` in a match arm's body without
-    /// braces. Null when no `=` follows or the block lies in no region.
-    /// </summary>
-    private AssignStatement? Assigned(Expression target, string? stop) => _region && cursor.Current.Is(EqualsSign)
-        ? new AssignStatement(File, target, cursor.Take(), Parse(stop), stop is null ? cursor.Expect(Semicolon) : null)
-        : null;
-
-    /// <summary>
-    /// <paramref name="expression"/>, refused when a `with` follows it, which is a write in the old word order, or a
-    /// `=`, which assigns only inside an imperative region.
-    /// </summary>
+    /// <summary><paramref name="expression"/>, refused when a `with` follows it, which is a write in the old word order.</summary>
     private Expression Unwritten(Expression expression) => cursor.Current.Is(With)
         ? throw new DiagnosticException(File, cursor.Current.Span,
             "a write is spelled `mut target with value`, never `target with mut value`",
             "Write `mut` before the place, as in `mut xs[i] with v;`.", code: ErrorCodes.WriteWordOrder)
-        : cursor.Current.Is(EqualsSign)
-            ? throw new DiagnosticException(File, cursor.Current.Span,
-                "`target = value` assigns only inside an imperative region, `mut { … }`",
-                $"Write `mut {File.Slice(expression.Span)} with value;`, or put the assignment in a `mut {{ … }}` block.", code: ErrorCodes.AssignOutsideRegion)
-            : expression;
+        : expression;
 
     private LetStatement ParseLet()
     {

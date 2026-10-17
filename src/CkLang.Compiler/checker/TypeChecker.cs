@@ -143,7 +143,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     public bool VisitWrite(HirWrite write)
     {
-        var target = Place(write.Target);
+        var target = Place(write);
         Holding(write.Target, () => Expect(write.Value, target));
         return true;
     }
@@ -153,7 +153,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     public bool VisitUpdate(HirUpdate update)
     {
-        var target = Place(update.Target);
+        var target = Place(update);
         var record = _program.Records.RecordOf(target) ?? throw Refuse.At(update.Target,
             $"this is {target}, and a field list writes fields of a record", "Write the whole value instead, as in `mut x with v;`.",
             ErrorCodes.UpdateOfNoRecord);
@@ -194,7 +194,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     public bool VisitAppend(HirAppend append)
     {
-        var target = Place(append.Target);
+        var target = Place(append);
         append.Extended.Accept(this);
         if (target is not ListType list)
         {
@@ -220,11 +220,14 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// The type of the place a `mut … with` writes, once its root is a `let mut` of this scope that no construct around
-    /// holds: the root's refusals fire before the place is typed, and the held place's after.
+    /// The type of the place <paramref name="write"/> writes, once a write spelled `target = value` lies in a region and
+    /// the root is a `let mut` of this scope that no construct around holds: the root's refusals fire before the place
+    /// is typed, and the held place's after.
     /// </summary>
-    private CkType Place(HirExpression place)
+    private CkType Place(HirWriting write)
     {
+        _writes.RequireRegion(write);
+        var place = write.Target;
         var root = Places.Root(place);
         Writable(root);
         _writes.RequireLimited(root);
@@ -246,15 +249,13 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     public bool VisitRegion(HirRegion region)
     {
-        if (region.Limit is not { } limit)
+        if (region.Limit is { } limit)
         {
-            Valueless(region.Body);
-            return true;
+            Writable(limit);
+            limit.Accept(this);
         }
 
-        Writable(limit);
-        limit.Accept(this);
-        _scopes.Limit(limit);
+        _scopes.Region(region.Limit);
         Valueless(region.Body);
         _scopes.Pop();
         return true;

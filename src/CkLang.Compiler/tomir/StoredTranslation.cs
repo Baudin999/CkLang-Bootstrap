@@ -73,26 +73,65 @@ public sealed class StoredTranslation : IStoredTranslation
     /// <summary>Where the value stored in bytes that <paramref name="value"/> answers lies; see <see cref="Located"/>.</summary>
     public MirLocation Place(HirExpression value) => Located(value, State.TypeOf(value));
 
+    /// <summary>Where the value of <paramref name="value"/>, a value of <paramref name="type"/> stored in bytes, lies; see <see cref="Resolved"/>.</summary>
+    public MirLocation Located(HirExpression value, CkType type) => Resolved(value, type, null);
+
     /// <summary>
-    /// Where the value of <paramref name="value"/>, a value of <paramref name="type"/> stored in bytes, lies: a field of
-    /// a record or an element of a list where it lies, a local where it is stored, and any other value in a temporary
-    /// of <paramref name="type"/> it is written into.
+    /// Where <paramref name="value"/>, a value of <paramref name="type"/>, lies: a field where its target lies, a slot
+    /// of the list where its target lies, a local where it is stored, and any other value in a temporary of
+    /// <paramref name="type"/> it is written into. A read passes no <paramref name="write"/>; a write passes the path
+    /// that collects each slot on the way.
     /// </summary>
-    public MirLocation Located(HirExpression value, CkType type)
+    private MirLocation Resolved(HirExpression value, CkType type, WritePath? write)
     {
         if (value is HirField field)
         {
-            return Records.Place(field);
+            return Records.Place(field, Resolved(field.Target, State.TypeOf(field.Target), write));
         }
         if (value is HirIndex index)
         {
-            return Lists.Place(index);
+            return Lists.Slot(index, Resolved(index.Target, State.TypeOf(index.Target), write?.Before(index.Index)), write);
         }
         if (IsPlace(value))
         {
             return Frame.Stored(value);
         }
         return Copied(value, type);
+    }
+
+    /// <summary>`mut place with value;` for a place stored in bytes or inside them: the value written where the place lies.</summary>
+    public void Write(HirWrite write) =>
+        Write(write.Target, [write.Value], at => Written(State.TypeOf(write.Target), at, write.Value, write.Target.Span));
+
+    /// <summary>
+    /// A write of <paramref name="place"/>, a name stored in bytes, a field or a slot, by <paramref name="write"/> where it
+    /// lies, whose <paramref name="values"/> run after the indexes on its path. Then each list on the path grows to cover
+    /// its slot, outermost first, since a write inside `rows[2]` writes slot 2 of `rows`.
+    /// </summary>
+    public void Write(HirExpression place, IReadOnlyList<HirExpression> values, Action<MirLocation> write)
+    {
+        var path = new WritePath(values, []);
+        write(Resolved(place, State.TypeOf(place), path));
+        foreach (var (list, at) in path.Slots)
+        {
+            Lists.Grow(list, at);
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="value"/> written as the value of <paramref name="type"/> at <paramref name="at"/>: the value
+    /// converted to the type, or located when it is stored in bytes, then written or copied in.
+    /// </summary>
+    public void Written(CkType type, MirLocation at, HirExpression value, HirSpan span)
+    {
+        if (Frame.Layouts.IsScalar(type))
+        {
+            Frame.Builder.Emit(new MirPut(Scalar(span, type, at), Frame.Body.Converted(value, type)));
+        }
+        else
+        {
+            Copy(Located(value, type), at, type);
+        }
     }
 
     /// <summary>
