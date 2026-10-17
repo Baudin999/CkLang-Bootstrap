@@ -22,6 +22,9 @@ public interface IStoredTranslation
     /// <summary>Where the value stored in bytes that <paramref name="place"/> answers lies.</summary>
     MirLocation Place(HirExpression place);
 
+    /// <summary>Where the value of <paramref name="value"/>, a value of <paramref name="type"/> stored in bytes, lies.</summary>
+    MirLocation Located(HirExpression value, CkType type);
+
     /// <summary>The translation of a record, which answers where a field lies.</summary>
     RecordTranslation Records { get; }
 

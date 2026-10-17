@@ -7,6 +7,8 @@ namespace CkLang.Compiler.ToMir;
 /// <summary>A `while&lt;N&gt;`, or a `for` over a number or over a list, as its blocks.</summary>
 public sealed class LoopTranslation(FunctionState state, ListTranslation lists)
 {
+    private readonly Counting _counting = new(state);
+
     private MirFunctionBuilder Builder => state.Builder;
 
     public void Translate(HirLoop loop)
@@ -27,7 +29,7 @@ public sealed class LoopTranslation(FunctionState state, ListTranslation lists)
     /// </summary>
     private void While(HirWhile head, HirBlock body)
     {
-        var counter = Counter(head.Span);
+        var counter = _counting.Counter(head.Span);
         var top = Builder.NewBlock();
         var guard = Builder.NewBlock();
         var start = Builder.NewBlock();
@@ -39,10 +41,10 @@ public sealed class LoopTranslation(FunctionState state, ListTranslation lists)
         Builder.Seal(new MirBranch(state.Body.Translate(head.Condition), guard, exit));
 
         Builder.Start(guard);
-        Builder.Seal(new MirBranch(Below(head.Span, counter, FunctionState.Constant(state.Program.Read(head.Most)!.Value)), start, exceeded));
+        Builder.Seal(new MirBranch(_counting.Below(head.Span, counter, FunctionState.Constant(state.Program.Read(head.Most)!.Value)), start, exceeded));
 
         Builder.Start(start);
-        Count(counter);
+        _counting.Count(counter);
         state.Body.Statements(body.Statements);
         Builder.Seal(new MirGoto(top));
 
@@ -60,30 +62,21 @@ public sealed class LoopTranslation(FunctionState state, ListTranslation lists)
     private void Over(HirOver head, HirBlock body)
     {
         var list = state.Program.Read(head.Most) is null ? lists.List(head.Iterable) : null;
-        var counter = Counter(head.Span);
+        var counter = _counting.Counter(head.Span);
         var each = list is null ? Counted(head.Value) : lists.Each(head.Value, list, head.Iterable.Span);
         MirLocal? index = head.Index is { } written ? Variable(written) : null;
 
-        var top = Builder.NewBlock();
-        var start = Builder.NewBlock();
-        var exit = Builder.NewBlock();
-        Builder.Seal(new MirGoto(top));
-
-        Builder.Start(top);
-        Builder.Seal(new MirBranch(Below(head.Span, counter, list is null ? Most(head) : lists.LiveLength(head.Span, list)), start, exit));
-
-        Builder.Start(start);
-        each(counter);
-        if (index is { } local)
+        _counting.Below(head.Span, counter, () => list is null ? Most(head) : lists.LiveLength(head.Span, list), () =>
         {
-            state.Assign(local, new MirRead(counter));
-        }
+            each(counter);
+            if (index is { } local)
+            {
+                state.Assign(local, new MirRead(counter));
+            }
 
-        Count(counter);
-        state.Body.Statements(body.Statements);
-        Builder.Seal(new MirGoto(top));
-
-        Builder.Start(exit);
+            _counting.Count(counter);
+            state.Body.Statements(body.Statements);
+        });
     }
 
     /// <summary>The N of `for i in N`, which the checker knows.</summary>
@@ -98,23 +91,4 @@ public sealed class LoopTranslation(FunctionState state, ListTranslation lists)
 
     private MirLocal Variable(HirLoopVariable variable) =>
         state.Bind(variable, variable.Span, variable.Name.Text, state.StoredOf(variable));
-
-    /// <summary>A loop's counter, an Int that starts at 0.</summary>
-    private MirLocal Counter(HirSpan at)
-    {
-        var counter = state.NewLocal(at, null, state.Program.Int);
-        state.Assign(counter, FunctionState.Constant(0));
-        return counter;
-    }
-
-    /// <summary>Whether <paramref name="counter"/> lies below <paramref name="most"/>, a Bool the loop branches on.</summary>
-    private MirOperand Below(HirSpan at, MirLocal counter, MirOperand most) =>
-        state.Temporary(at, state.Program.Bool, Leaf(FloorOperation.SignedLess, new MirRead(counter), most));
-
-    /// <summary>The counter counts one more iteration.</summary>
-    private void Count(MirLocal counter) =>
-        state.Assign(counter, Leaf(FloorOperation.Add, new MirRead(counter), FunctionState.Constant(1)));
-
-    /// <summary>An operation on the loop's own counter, at Int, which a word holds.</summary>
-    private MirLeaf Leaf(FloorOperation operation, MirOperand left, MirOperand right) => new(operation, state.Program.Int.Format, [left, right]);
 }

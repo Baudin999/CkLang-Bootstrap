@@ -7,11 +7,14 @@ namespace CkLang.Compiler.ToMir;
 
 /// <summary>
 /// A list stored inline, as the layout layer lays it out: its live length first, then its elements. A list literal
-/// writes where the list lies, an index reads or writes one scalar element, and a loop reads the live length and each
-/// element below it. Every offset, stride and width is the layout layer's answer.
+/// writes where the list lies, an index reads one scalar element or writes one element, an append writes at the live
+/// length, and a loop or a copy reads the live length and each element below it. Every offset, stride and width is the
+/// layout layer's answer.
 /// </summary>
 public sealed class ListTranslation(IStoredTranslation stored)
 {
+    private readonly Counting _counting = new(stored.State);
+
     private FunctionState State => stored.State;
 
     /// <summary>
@@ -49,10 +52,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         return Element(list, at, index.Span);
     }
 
-    /// <summary>
-    /// `xs[i] with mut value;`: the value converted to the element's type, then element i made writable, which appends
-    /// at the live length, then written. A write into a field does not lower yet.
-    /// </summary>
+    /// <summary>`xs[i] with mut value;`: the value written as element i. A write into a field does not lower yet.</summary>
     public void Write(HirWrite write)
     {
         if (write.Target is not HirIndex target)
@@ -61,10 +61,59 @@ public sealed class ListTranslation(IStoredTranslation stored)
         }
 
         var list = List(target.Target);
-        var at = State.Body.Translate(target.Index);
-        var written = State.Body.Converted(write.Value, list.Type.Element);
-        State.Builder.Emit(new MirReserveWrite(at, Length(list), list.Layout.Capacity));
-        State.Builder.Emit(new MirPut(stored.Scalar(target.Span, list.Type.Element, Element(list, at, target.Span)), written));
+        Reserved(list, State.Body.Translate(target.Index), write.Value, target.Span);
+    }
+
+    /// <summary>`xs with mut xs ++ [a, b];`: each element written at the live length, read again for each, so each appends.</summary>
+    public void Append(HirAppend append)
+    {
+        var list = List(append.Target);
+        foreach (var element in append.Added.Elements)
+        {
+            Reserved(list, LiveLength(element.Span, list), element, element.Span);
+        }
+    }
+
+    /// <summary>
+    /// The list of <paramref name="type"/> at <paramref name="from"/> copied to <paramref name="to"/>: its live length,
+    /// then each element below it.
+    /// </summary>
+    public void Copy(MirLocation from, MirLocation to, ListType type, HirSpan at)
+    {
+        var source = Stored(from, type);
+        var destination = Stored(to, type);
+        var length = LiveLength(at, source);
+        State.Builder.Emit(new MirPut(Length(destination), length));
+        var counter = _counting.Counter(at);
+        _counting.Below(at, counter, () => length, () =>
+        {
+            var index = new MirRead(counter);
+            stored.Copy(Element(source, index, at), Element(destination, index, at), type.Element, at);
+            _counting.Count(counter);
+        });
+    }
+
+    /// <summary>
+    /// <paramref name="value"/> written as element <paramref name="at"/> of <paramref name="list"/>: the value converted
+    /// to the element's type, or located when it is stored in bytes, then the element made writable, which appends at the
+    /// live length and raises past it or past the capacity, then written or copied in.
+    /// </summary>
+    private void Reserved(StoredList list, MirOperand at, HirExpression value, HirSpan span)
+    {
+        var type = list.Type.Element;
+        var reserve = new MirReserveWrite(at, Length(list), list.Layout.Capacity);
+        if (State.Layouts.IsScalar(type))
+        {
+            var written = State.Body.Converted(value, type);
+            State.Builder.Emit(reserve);
+            State.Builder.Emit(new MirPut(stored.Scalar(span, type, Element(list, at, span)), written));
+        }
+        else
+        {
+            var from = stored.Located(value, type);
+            State.Builder.Emit(reserve);
+            stored.Copy(from, Element(list, at, span), type, span);
+        }
     }
 
     /// <summary>The list <paramref name="place"/> names, an index's or a loop's.</summary>

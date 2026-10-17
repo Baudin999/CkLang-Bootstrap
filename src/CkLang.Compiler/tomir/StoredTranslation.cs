@@ -62,8 +62,7 @@ public sealed class StoredTranslation : IStoredTranslation
 
     /// <summary>
     /// The value of <paramref name="type"/> at <paramref name="from"/> copied to <paramref name="to"/>, a record field by
-    /// field. A copy of a list, whose live length decides what it holds, or of a data value, whose tag decides it, does
-    /// not lower yet.
+    /// field and a list by its live length. A copy of a data value, whose tag decides what it holds, does not lower yet.
     /// </summary>
     public void Copy(MirLocation from, MirLocation to, CkType type, HirSpan at)
     {
@@ -71,7 +70,11 @@ public sealed class StoredTranslation : IStoredTranslation
         {
             Records.Copy(from, to, record, at);
         }
-        else if (type is ListType or DataType)
+        else if (type is ListType list)
+        {
+            Lists.Copy(from, to, list, at);
+        }
+        else if (type is DataType)
         {
             throw NotLowered.At(at, $"a copy of a value of type `{type}`");
         }

@@ -120,7 +120,11 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return true;
     }
 
-    public bool VisitAppend(HirAppend append) => throw NotLowered.At(append.Span);
+    public bool VisitAppend(HirAppend append)
+    {
+        _stored.Lists.Append(append);
+        return true;
+    }
 
     public bool VisitLoop(HirLoop loop)
     {
