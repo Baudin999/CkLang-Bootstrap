@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "write_of_a_parameter_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A parameter is read only, so a write of it is refused.
+fn bump(n: Int) -> Int {
+   mut n with n + 1;
+   n
+}
+
+fn main() -> Int {
+   bump(1)
+}
+
+# refusals
+E0787: 5, 8
+
+# expected:
+check `n` is a parameter, so `mut … with` cannot write it; a parameter is read only

@@ -21,11 +21,18 @@ public sealed class HirLoopVariable(HirSpan span, Token name) : HirNode(span)
     /// <summary>The type of the value it binds. The checker writes it; a tree it refused holds <see cref="ErrorType"/>.</summary>
     public Slot<CkType> Stored { get; } = Slot<CkType>.Abandonable(HirPass.Check, ErrorType.Instance);
 
+    /// <summary>
+    /// For the element a `mut for` walks, the name the list it walks is rooted in, out to the outermost list: the name a
+    /// write of the element writes, since the element lies in that list. Null for any other loop variable. The checker
+    /// writes it.
+    /// </summary>
+    public Slot<HirName?> Walks { get; } = Slot<HirName?>.Abandonable(HirPass.Check, null);
+
     protected override IEnumerable<HirNode?> Parts() => [];
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Symbol.Value)];
 
     public override IEnumerable<(Token Name, OwnerSymbol Owner)> Owned() => [(Name, Owner.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Symbol, Owner, Stored];
+    protected override IEnumerable<IHirSlot> Slots() => [Symbol, Owner, Stored, Walks];
 }

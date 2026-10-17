@@ -20,8 +20,29 @@ public sealed class Writes(CheckerState state)
     /// <summary>The declaration of each name a write wrote, so a `let mut` no write targets is refused.</summary>
     private readonly HashSet<HirNode> _changed = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>Notes that a write writes <paramref name="root"/> or a path of it.</summary>
-    public void Changed(HirName root) => _changed.Add(Named.Local(Named.Of(root, state.Phase))!);
+    /// <summary>Each `mut for` some write in its body writes through its element or its list, so its `mut` changes something.</summary>
+    private readonly HashSet<HirOver> _walksChanged = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// Notes that a write writes <paramref name="root"/> or a path of it, and so changes each `mut for` around that walks
+    /// a list rooted in it.
+    /// </summary>
+    public void Changed(HirName root)
+    {
+        _changed.Add(Named.Local(Named.Of(root, state.Phase))!);
+        _walksChanged.UnionWith(state.Scopes.Walks.Where(over => Places.Same(state.Phase, state.Read(over.Value.Walks)!, root)));
+    }
+
+    /// <summary>Refuses <paramref name="over"/>, a `mut for` whose body is read whole, when no write in it changes its element or its list.</summary>
+    public void RequireChanged(HirOver over)
+    {
+        if (!_walksChanged.Contains(over))
+        {
+            var (element, list) = (over.Value.Name.Text, Refuse.Text(over.Iterable));
+            throw Refuse.At(over.Span, over.Mut!, $"this `mut for` is marked mut but never changes `{element}` or `{list}`",
+                $"Drop the `mut`, as in `for {element} in {list} {{ … }}`, or write `{element}` where it should change.", ErrorCodes.MutNeverChanged);
+        }
+    }
 
     /// <summary>Refuses the first `let mut` in <paramref name="body"/>, read whole already, that no write changes.</summary>
     public void RequireChanged(HirNode body)
@@ -51,7 +72,7 @@ public sealed class Writes(CheckerState state)
         if (written is ParameterSymbol)
         {
             throw Refuse.At(root, $"`{root.Name.Text}` is a parameter, so `mut … with` cannot write it; a parameter is read only",
-                "Build the new value in a `let mut` local of this function and return it.");
+                "Build the new value in a `let mut` local of this function and return it.", ErrorCodes.WriteToParameter);
         }
     }
 
@@ -74,7 +95,7 @@ public sealed class Writes(CheckerState state)
         if (!Named.Mutable(Named.Of(root, state.Phase)))
         {
             throw Refuse.At(root, $"`{root.Name.Text}` is not declared `mut`, so `mut … with` cannot write it",
-                $"Declare it as `let mut {root.Name.Text}: {declared} = ...;`.");
+                $"Declare it as `let mut {root.Name.Text}: {declared} = ...;`.", ErrorCodes.WriteToImmutable);
         }
     }
 

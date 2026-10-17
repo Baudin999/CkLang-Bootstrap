@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_for_over_no_place_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A `mut for` writes each element where it lies, so it walks a place: a range or the list a call answers is refused.
+fn main() -> Int {
+   mut for i in 5 {
+      i = 1;
+   }
+   0
+}
+
+fn pairs() -> List<Int, 2> {
+   [1, 2]
+}
+
+fn zeroes() -> Int {
+   mut for n in pairs() {
+      n = 0;
+   }
+   0
+}
+
+# refusals
+E0786: 5, 17
+E0786: 16, 17
+
+# expected:
+check error[E0786]: a `mut for` writes each element where it lies, and `5` is no place a write may write
+check error[E0786]: a `mut for` writes each element where it lies, and `pairs()` is no place a write may write

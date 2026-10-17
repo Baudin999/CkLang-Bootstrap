@@ -123,8 +123,17 @@ public static class ErrorCodes
     /// <summary>tests/cktest/write_of_a_plain_for_variable_refuses.cktest: a write of a `for`'s variable that no `mut for` names where it lies.</summary>
     public const string WriteToLoopVariable = "E0785";
 
-    /// <summary>tests/cktest/let_mut_never_changed_refuses.cktest: a `let mut` that no write ever targets.</summary>
+    /// <summary>tests/cktest/let_mut_never_changed_refuses.cktest: a `let mut` that no write ever targets, or a `mut for` whose body writes neither its element nor its list.</summary>
     public const string MutNeverChanged = "E0784";
+
+    /// <summary>tests/cktest/mut_for_over_no_place_refuses.cktest: a `mut for` that walks a value no write can write, such as a literal or a range.</summary>
+    public const string MutForWalksNoPlace = "E0786";
+
+    /// <summary>tests/cktest/write_of_a_parameter_refuses.cktest: a write of a function's parameter, which is read only.</summary>
+    public const string WriteToParameter = "E0787";
+
+    /// <summary>tests/cktest/write_of_a_let_without_mut_refuses.cktest: a write of a local not declared `let mut`.</summary>
+    public const string WriteToImmutable = "E0788";
 
     /// <summary>tests/cktest/update_of_a_value_that_is_no_record_refuses.cktest: a write's field list, `mut x with { a: v }`, of a place that holds no record.</summary>
     public const string UpdateOfNoRecord = "E0782";

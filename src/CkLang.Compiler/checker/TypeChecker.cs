@@ -245,9 +245,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private HirName WrittenName(HirExpression place)
     {
         var root = Places.Root(place);
-        return Named.LoopVariable(Named.Of(root, Phase)) is { } element && _scopes.Walking(element) is { } over
-            ? WrittenName(over.Iterable)
-            : root;
+        return Named.LoopVariable(Named.Of(root, Phase)) is { } element && _program.Read(element.Walks) is { } list ? list : root;
     }
 
     /// <summary>Refuses <paramref name="root"/> unless it is a `let mut` of this scope, which a write may write.</summary>
@@ -292,9 +290,15 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return true;
         }
 
-        Enter((HirOver)loop.Head);
+        var over = (HirOver)loop.Head;
+        Enter(over);
         Valueless(loop.Body);
         _scopes.Pop();
+        if (over.Mut is not null)
+        {
+            _writes.RequireChanged(over);
+        }
+
         return true;
     }
 
@@ -1125,7 +1129,29 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>Opens the scope of a `for`, its iterable typed first, and answers the most iterations it takes, null when only each instance of a bare `List` knows it.</summary>
-    private Int128? Enter(HirOver over) => _loops.Enter(over, Refuse.Usable(over.Iterable.Accept(this)));
+    private Int128? Enter(HirOver over)
+    {
+        var iterable = Refuse.Usable(over.Iterable.Accept(this));
+        return _loops.Enter(over, iterable, over.Mut is not null ? Walked(over) : null);
+    }
+
+    /// <summary>
+    /// The name a write of the element of the `mut for` <paramref name="over"/> writes, once the list it walks is a place
+    /// a write may write, a `let mut` list or a path of one, since its element names a slot of it where it lies.
+    /// </summary>
+    private HirName Walked(HirOver over)
+    {
+        if (Places.Chain(over.Iterable).Last() is not HirName)
+        {
+            throw Refuse.At(over.Iterable,
+                $"a `mut for` writes each element where it lies, and `{Refuse.Text(over.Iterable)}` is no place a write may write",
+                "Walk a `let mut` list or a path of one, as in `mut for n in xs { … }`, or drop the `mut`.", ErrorCodes.MutForWalksNoPlace);
+        }
+
+        var root = WrittenName(over.Iterable);
+        Writable(root);
+        return root;
+    }
 
     /// <summary>
     /// A comprehension into <paramref name="list"/>: its loop's body yields each element it writes, fitted to the

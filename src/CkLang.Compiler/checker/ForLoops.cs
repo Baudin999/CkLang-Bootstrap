@@ -16,16 +16,19 @@ public sealed class ForLoops(CheckerState state)
     /// <summary>
     /// Opens the scope of <paramref name="over"/>'s variables, which the caller pops, and answers the most iterations it takes,
     /// null when only each instance of a bare `List` knows it; <paramref name="iterable"/> is the type of what it iterates.
-    /// Only a range writes its bound, the one lowering reads; a list's is its capacity.
+    /// Only a range writes its bound, the one lowering reads; a list's is its capacity. <paramref name="walks"/> is the
+    /// name a write of a `mut for`'s element writes, null for any other `for`; an index is written as no element.
     /// </summary>
-    public Int128? Enter(HirOver over, CkType iterable)
+    public Int128? Enter(HirOver over, CkType iterable, HirName? walks)
     {
         var (element, bound) = iterable.Accept(new Iteration(over, state.Program.Known));
         state.Scopes.Iterate(over);
         state.Write(over.Value.Stored, element);
+        state.Write(over.Value.Walks, walks);
         if (over.Index is { } index)
         {
             state.Write(index.Stored, state.Program.Int);
+            state.Write(index.Walks, null);
         }
 
         return bound is { } most && iterable is IntegerType ? state.Write(over.Most, most) : bound;

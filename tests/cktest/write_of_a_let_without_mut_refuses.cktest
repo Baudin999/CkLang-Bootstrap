@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "write_of_a_let_without_mut_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `x` is a `let` without `mut`, so a write of it is refused.
+fn main() -> Int {
+   let x: Int = 1;
+   mut x with 2;
+   x
+}
+
+# refusals
+E0788: 6, 8
+
+# expected:
+check `x` is not declared `mut`, so `mut … with` cannot write it

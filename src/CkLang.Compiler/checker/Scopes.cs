@@ -43,8 +43,8 @@ public sealed class Scopes
     /// <summary>Each region `mut p { … }` around the scope read now that limits its writes to a name, out to the innermost lambda.</summary>
     public IEnumerable<HirRegion> Limited => Regions.Select(region => region.Region).OfType<HirRegion>().Where(region => region.Limit is not null);
 
-    /// <summary>The `mut for` around the scope read now whose element <paramref name="variable"/> names, or null.</summary>
-    public HirOver? Walking(HirLoopVariable variable) => Regions.Select(region => region.Over).FirstOrDefault(over => over?.Value == variable);
+    /// <summary>Each `mut for` around the scope read now, out to the innermost lambda, the innermost first.</summary>
+    public IEnumerable<HirOver> Walks => Regions.Select(region => region.Over).OfType<HirOver>();
 
     /// <summary>Each imperative region around the scope read now, out to the innermost lambda, whose body lies in none.</summary>
     private IEnumerable<RegionScope> Regions => _stack.TakeWhile(scope => scope.Fenced is null).Select(scope => scope.Region).OfType<RegionScope>();
