@@ -4,8 +4,8 @@ using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToMir;
 
-/// <summary>A `while&lt;N&gt;` or a `for` over a number as its blocks; a `for` over a list does not lower yet.</summary>
-public sealed class LoopTranslation(FunctionState state)
+/// <summary>A `while&lt;N&gt;`, or a `for` over a number or over a list, as its blocks.</summary>
+public sealed class LoopTranslation(FunctionState state, ListTranslation lists)
 {
     private MirFunctionBuilder Builder => state.Builder;
 
@@ -39,7 +39,7 @@ public sealed class LoopTranslation(FunctionState state)
         Builder.Seal(new MirBranch(state.Body.Translate(head.Condition), guard, exit));
 
         Builder.Start(guard);
-        Builder.Seal(new MirBranch(Below(head.Span, counter, state.Program.Read(head.Most)!.Value), start, exceeded));
+        Builder.Seal(new MirBranch(Below(head.Span, counter, FunctionState.Constant(state.Program.Read(head.Most)!.Value)), start, exceeded));
 
         Builder.Start(start);
         Count(counter);
@@ -53,19 +53,16 @@ public sealed class LoopTranslation(FunctionState state)
     }
 
     /// <summary>
-    /// `for i in N`: a counter runs from 0 below N, and each iteration first writes it into the loop's variable, and into
-    /// its index when one is written.
+    /// `for i in N` or `for n in xs`: a counter runs from 0 below N, or below the live length read before each iteration.
+    /// Each iteration first writes the counter, or the element at it, into the loop's variable, and the counter into its
+    /// index when one is written.
     /// </summary>
     private void Over(HirOver head, HirBlock body)
     {
-        if (state.Program.Read(head.Most) is not { } most)
-        {
-            throw NotLowered.At(head.Iterable);
-        }
-
+        var (most, element) = Iteration(head);
         var counter = Counter(head.Span);
-        var variables = new[] { head.Value, head.Index }.OfType<HirLoopVariable>()
-            .Select(variable => state.Bind(variable, variable.Span, variable.Name.Text, state.Program.StoredOf(variable))).ToList();
+        var value = Variable(head.Value);
+        MirLocal? index = head.Index is { } written ? Variable(written) : null;
 
         var top = Builder.NewBlock();
         var start = Builder.NewBlock();
@@ -73,12 +70,13 @@ public sealed class LoopTranslation(FunctionState state)
         Builder.Seal(new MirGoto(top));
 
         Builder.Start(top);
-        Builder.Seal(new MirBranch(Below(head.Span, counter, most), start, exit));
+        Builder.Seal(new MirBranch(Below(head.Span, counter, most()), start, exit));
 
         Builder.Start(start);
-        foreach (var variable in variables)
+        state.Assign(value, element(counter));
+        if (index is { } local)
         {
-            state.Assign(variable, new MirRead(counter));
+            state.Assign(local, new MirRead(counter));
         }
 
         Count(counter);
@@ -87,6 +85,24 @@ public sealed class LoopTranslation(FunctionState state)
 
         Builder.Start(exit);
     }
+
+    /// <summary>
+    /// What a `for` counts below, read before each iteration, and the element it binds at a counter: over N, N and the
+    /// counter itself; over a list, its live length and the element at the counter.
+    /// </summary>
+    private (Func<MirOperand> Most, Func<MirLocal, MirOperand> Element) Iteration(HirOver head)
+    {
+        if (state.Program.Read(head.Most) is { } most)
+        {
+            return (() => FunctionState.Constant(most), counter => new MirRead(counter));
+        }
+
+        var list = lists.List(head.Iterable);
+        return (() => lists.LiveLength(head.Span, list), counter => lists.ElementAt(head.Span, list, counter));
+    }
+
+    private MirLocal Variable(HirLoopVariable variable) =>
+        state.Bind(variable, variable.Span, variable.Name.Text, state.Program.StoredOf(variable));
 
     /// <summary>A loop's counter, an Int that starts at 0.</summary>
     private MirLocal Counter(HirSpan at)
@@ -97,10 +113,10 @@ public sealed class LoopTranslation(FunctionState state)
     }
 
     /// <summary>Whether <paramref name="counter"/> lies below <paramref name="most"/>, a Bool the loop branches on.</summary>
-    private MirOperand Below(HirSpan at, MirLocal counter, Int128 most)
+    private MirOperand Below(HirSpan at, MirLocal counter, MirOperand most)
     {
         var below = state.NewLocal(at, null, state.Program.Bool);
-        Builder.Emit(new MirAssign(below, Leaf(FloorOperation.SignedLess, new MirRead(counter), FunctionState.Constant(most))));
+        Builder.Emit(new MirAssign(below, Leaf(FloorOperation.SignedLess, new MirRead(counter), most)));
         return new MirRead(below);
     }
 

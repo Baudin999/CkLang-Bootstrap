@@ -7,8 +7,8 @@ namespace CkLang.Compiler.ToMir;
 
 /// <summary>
 /// A list of scalars stored inline in its local's bytes, as the layout layer lays it out: its live length first, then its
-/// elements. A list literal writes into the local its `let` binds, and an index reads or writes one element. Every
-/// offset, stride and width is the layout layer's answer.
+/// elements. A list literal writes into the local its `let` binds, an index reads or writes one element, and a loop
+/// reads the live length and each element below it. Every offset, stride and width is the layout layer's answer.
 /// </summary>
 public sealed class ListTranslation(FunctionState state)
 {
@@ -54,8 +54,16 @@ public sealed class ListTranslation(FunctionState state)
         state.Builder.Emit(new MirPut(Element(local, type, at), written));
     }
 
-    /// <summary>The list <paramref name="place"/> names: its local, and its type.</summary>
-    private (MirLocal Local, ListType Type) List(HirExpression place) => (state.Body.Place(place), (ListType)state.Program.TypeOf(place));
+    /// <summary>The list <paramref name="place"/> names, an index's or a loop's: its local, and its type.</summary>
+    public (MirLocal Local, ListType Type) List(HirExpression place) => (state.Body.Place(place), (ListType)state.Program.TypeOf(place));
+
+    /// <summary>The live length of a list, read into a temporary.</summary>
+    public MirOperand LiveLength(HirSpan at, (MirLocal Local, ListType Type) list) =>
+        Loaded(at, state.Program.Int, Length(list.Local, list.Type));
+
+    /// <summary>The element of a list at <paramref name="counter"/>, which a loop keeps below the live length, into a temporary.</summary>
+    public MirOperand ElementAt(HirSpan at, (MirLocal Local, ListType Type) list, MirLocal counter) =>
+        Loaded(at, list.Type.Element, Element(list.Local, list.Type, new MirRead(counter)));
 
     private MirOperand Loaded(HirSpan at, CkType type, MirPlace place)
     {

@@ -30,7 +30,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         _state = new FunctionState(program, layouts, this);
         _conversions = new Conversions(_state);
         _lists = new ListTranslation(_state);
-        _loops = new LoopTranslation(_state);
+        _loops = new LoopTranslation(_state, _lists);
         _branches = new BranchTranslation(_state);
         _calls = new CallTranslation(_state, _conversions, callee);
     }
