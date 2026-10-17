@@ -23,10 +23,10 @@ public sealed class Counting(Frame frame)
     }
 
     /// <summary>
-    /// A counted loop: while a counter from 0 lies below <paramref name="most"/>, read before each iteration,
-    /// <paramref name="each"/> runs at the counter, then the counter counts. The builder goes on after the loop.
+    /// A counted loop: while a counter from 0 lies below <paramref name="most"/>, <paramref name="each"/> runs at the
+    /// counter, then the counter counts. The builder goes on after the loop.
     /// </summary>
-    public void Run(HirSpan at, Func<MirOperand> most, Action<MirOperand> each)
+    public void Run(HirSpan at, MirOperand most, Action<MirOperand> each)
     {
         var counter = Counter(at);
         var top = Builder.NewBlock();
@@ -35,7 +35,7 @@ public sealed class Counting(Frame frame)
         Builder.Seal(new MirGoto(top));
 
         Builder.Start(top);
-        Builder.Seal(new MirBranch(Below(counter, most()), start, exit));
+        Builder.Seal(new MirBranch(Below(counter, most), start, exit));
 
         Builder.Start(start);
         each(new MirRead(counter));

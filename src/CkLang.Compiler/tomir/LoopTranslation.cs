@@ -57,7 +57,8 @@ public sealed class LoopTranslation(Frame frame, ListTranslation lists)
     }
 
     /// <summary>
-    /// `for i in N` or `for n in xs`: a counter runs from 0 below N, or below the live length read before each iteration.
+    /// `for i in N` or `for n in xs`: a counter runs from 0 below N, or below the live length read once before the loop,
+    /// so a slot write past the length inside the body does not add iterations.
     /// Each iteration first binds the loop's variable to the counter, or to the element at it, and writes the counter into
     /// its index when one is written, then runs the body.
     /// </summary>
@@ -68,7 +69,8 @@ public sealed class LoopTranslation(Frame frame, ListTranslation lists)
         var each = list is null ? Counted(head.Value) : lists.Each(head.Value, list, head.Iterable.Span);
         MirLocal? written = head.Index is { } variable ? Variable(variable) : null;
 
-        _counting.Run(head.Span, () => most is { } n ? Frame.Constant(n) : lists.LiveLength(head.Span, list!), index =>
+        var count = most is { } n ? Frame.Constant(n) : lists.LiveLength(head.Span, list!);
+        _counting.Run(head.Span, count, index =>
         {
             each(index);
             if (written is { } local)

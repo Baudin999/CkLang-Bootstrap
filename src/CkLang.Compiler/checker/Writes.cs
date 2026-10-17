@@ -61,7 +61,7 @@ public sealed class Writes(CheckerState state)
         if (held.Iterated)
         {
             throw Refuse.At(place,
-                $"`{Refuse.Text(held.List)}` is the list a `for` iterates, so the loop cannot write `{Refuse.Text(place)}` whole: an append or a replacement would leave the iteration's depth unknown",
+                $"`{Refuse.Text(held.List)}` is the list a `for` iterates, so this plain `for` cannot write `{Refuse.Text(place)}` whole: only a `mut for` may replace the list it walks",
                 "Write the new elements into another list, or overwrite one element by its index, as in `mut xs[i] with v;`.",
                 ErrorCodes.AppendToIterated);
         }

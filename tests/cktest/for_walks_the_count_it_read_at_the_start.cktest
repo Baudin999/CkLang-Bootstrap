@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "for_walks_the_count_it_read_at_the_start";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The `for` reads the length of `xs` once, at the start: 2. Inside the loop a write to slot 3 lies past the length,
+// so `xs.len()` becomes 4, yet the loop still runs 2 times. After the loop `xs.len()` reads 4.
+// 2 runs * 100 + 4 seen inside * 10 + 4 after.
+fn main() -> Int {
+   let mut xs: List<Int, 8> = [1, 2];
+   let mut runs: Int = 0;
+   let mut seen: Int = 0;
+   for n in xs {
+      mut xs[3] with 9;
+      mut runs with runs + 1;
+      mut seen with xs.len();
+   }
+   ((runs * 100) + (seen * 10)) + xs.len()
+}
+
+# expected:
+check clean
+runs: 244

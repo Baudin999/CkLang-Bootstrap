@@ -689,11 +689,19 @@ const stmt: Production<320> =
 // is the binding side of the ONE mutation operator.
 const let_stmt: Production<78> =
   `'let' 'mut'? <name: ident> ( ':' <ty: type_expr> )? '=' <init: expr> ';'`;
+// A write's FIELD LIST: `mut w with { found: w.found ++ [v], queue: rest }`
+// changes those fields of `w` in place, never a copy. A field is `attr`'s
+// `name: value`; max 64 = a record's declared field arity.
+const field_update: Production<42> =
+  `'{' <fields: attr sep ',' max 64> '}'`;
 // One mutation operator: `mut target with value` writes in place —
 // docs/syntax.md#mutation. There is no assignment surface. `target with mut
 // value`, the old word order, is E0152.
-const write_stmt: Production<40> =
-  `'mut' <target: expr> 'with' <update: expr>`;
+// DECLARED LOOKAHEAD (LL(3)): after `with`, `{` `ident` `:` opens the field
+// list, since no expression continues an identifier with a single `:`; any
+// other start is the value arm, an empty `{}` and a block expression included.
+const write_stmt: Production<44> =
+  `'mut' <target: expr> 'with' ( <fields: field_update> | <update: expr> )`;
 const defer_stmt: Production<40> =
   `'defer' <action: expr> ';'`;
 const return_stmt: Production<40> =
