@@ -14,3 +14,5 @@ Wrapping specializes the callee, so no closure object exists.
 ## Edges
 - part-of -> lambda-syntax
 - built -> commit:eed20c2f
+- built -> commit:40443ebe
+- built -> commit:f421a967
