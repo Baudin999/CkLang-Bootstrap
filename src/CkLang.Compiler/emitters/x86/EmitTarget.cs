@@ -8,7 +8,8 @@ namespace CkLang.Compiler.Emitters.X86;
 /// is the register <paramref name="allocation"/> gives it, or else its home in the frame, addressed from %rsp, which
 /// the function's prologue set to the frame's base. A constant word is an immediate when it fits the 32 bits an
 /// instruction sign-extends, and otherwise goes through a register. A location's index is scaled in the address, from
-/// its register or through %rdx, and an indirect location's base comes from its register or through %rsi.
+/// its register or through %rdx, or multiplied into %rdx when its stride is no address scale, and an indirect location's
+/// base comes from its register or through %rsi.
 /// </summary>
 public sealed class EmitTarget(AsmWriter writer, Allocation allocation)
 {
@@ -17,6 +18,9 @@ public sealed class EmitTarget(AsmWriter writer, Allocation allocation)
 
     /// <summary>The scratch an indirect location's address goes through when its slot lives in memory.</summary>
     private const string BaseScratch = Rsi;
+
+    /// <summary>The scratch a location's index goes through when its slot lives in memory or its stride is no address scale.</summary>
+    private const string IndexScratch = Rdx;
 
     public AsmWriter Writer => writer;
 
@@ -28,8 +32,8 @@ public sealed class EmitTarget(AsmWriter writer, Allocation allocation)
     /// <summary>
     /// The memory operand of <paramref name="at"/>: its slot's home plus its offset, or for an indirect location the
     /// address its slot holds, from the slot's register or through %rsi, plus its offset; then its index, read from its
-    /// register or through %rdx, scaled by its stride. Only a scalar's stride lies between elements, which an address
-    /// scales by.
+    /// register or through %rdx, scaled by its stride. A stride an address cannot scale by is multiplied into %rdx, which
+    /// the address scales by 1.
     /// </summary>
     public string Memory(IrLocation at)
     {
@@ -40,11 +44,12 @@ public sealed class EmitTarget(AsmWriter writer, Allocation allocation)
         {
             return AsmWriter.Memory(offset, register);
         }
-        if (!AddressScales.Contains(at.Stride))
+        if (AddressScales.Contains(at.Stride))
         {
-            throw new InvalidOperationException($"a stride of {at.Stride} bytes is no address scale, and only a list of scalars lowers");
+            return AsmWriter.Indexed(offset, register, InRegister(new IrOperand.InSlot(index), IndexScratch), at.Stride);
         }
-        return AsmWriter.Indexed(offset, register, InRegister(new IrOperand.InSlot(index), Rdx), at.Stride);
+        writer.Op(Imul, AsmWriter.Immediate(at.Stride), Slot(index), IndexScratch);
+        return AsmWriter.Indexed(offset, register, IndexScratch, 1);
     }
 
     /// <summary>The register a slot lives in; null for a slot at its home in the frame.</summary>

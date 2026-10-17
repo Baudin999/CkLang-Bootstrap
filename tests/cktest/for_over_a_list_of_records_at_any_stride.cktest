@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "for_over_a_list_of_records_at_any_stride";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `for` over lists of records whose strides, 12 and 16 bytes, are no x86 address scale: the counter is multiplied by
+// the stride before it indexes the element.
+record Rgb { r: i32, g: i32, b: i32 }
+record Pair { left: Int, right: Int }
+
+fn main() -> Int {
+   let colors: List<Rgb, 3> = [Rgb { r: 1, g: 2, b: 3 }, Rgb { r: 4, g: 5, b: 6 }, Rgb { r: 7, g: 8, b: 9 }];
+   let pairs: List<Pair, 2> = [Pair { left: 10, right: 20 }, Pair { left: 30, right: 40 }];
+   let mut sum: Int = 0;
+   for c in colors {
+      sum with mut sum + (((c.r)::<Int> - (c.b)::<Int>) + (c.g)::<Int>);
+   }
+   for p in pairs {
+      sum with mut sum + (p.right - p.left);
+   }
+   sum + 13
+}
+
+# expected:
+check clean
+runs: 42
