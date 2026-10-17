@@ -1,5 +1,6 @@
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
+using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToMir;
 
@@ -14,6 +15,12 @@ public interface IStoredTranslation
 
     /// <summary>The value of <paramref name="type"/> at <paramref name="from"/> copied to <paramref name="to"/>.</summary>
     void Copy(Aggregate from, Aggregate to, CkType type, HirSpan at);
+
+    /// <summary>The place of the scalar of <paramref name="type"/> at <paramref name="at"/>.</summary>
+    MirPlace Scalar(HirSpan span, CkType type, Aggregate at);
+
+    /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/>, read into a temporary.</summary>
+    MirOperand Load(HirSpan span, CkType type, Aggregate at);
 
     /// <summary>Where the list or record <paramref name="place"/> names lies.</summary>
     Aggregate Place(HirExpression place);

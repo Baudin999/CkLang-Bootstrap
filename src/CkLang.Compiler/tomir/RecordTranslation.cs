@@ -46,9 +46,7 @@ public sealed class RecordTranslation(IStoredTranslation stored)
     public MirOperand Read(HirField read)
     {
         var (at, type) = Field(read);
-        return State.Layouts.IsScalar(type)
-            ? State.Temporary(read.Span, type, new MirLoad(at.Scalar(0, State.Layouts.Stored(type))))
-            : throw NotLowered.At(read);
+        return stored.Load(read.Span, type, at);
     }
 
     /// <summary>Where the list or record field <paramref name="field"/> names lies.</summary>

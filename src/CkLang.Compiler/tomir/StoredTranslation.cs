@@ -44,8 +44,7 @@ public sealed class StoredTranslation : IStoredTranslation
         }
         else
         {
-            var scalar = Scalar(value.Span, type, at);
-            State.Builder.Emit(new MirPut(scalar, State.Converted(value, type)));
+            State.Builder.Emit(new MirPut(Scalar(value.Span, type, at), State.Converted(value, type)));
         }
     }
 
@@ -65,8 +64,7 @@ public sealed class StoredTranslation : IStoredTranslation
         }
         else
         {
-            var value = State.Temporary(at, type, new MirLoad(Scalar(at, type, from)));
-            State.Builder.Emit(new MirPut(Scalar(at, type, to), value));
+            State.Builder.Emit(new MirPut(Scalar(at, type, to), Load(at, type, from)));
         }
     }
 
@@ -75,6 +73,9 @@ public sealed class StoredTranslation : IStoredTranslation
         place is HirField field ? Records.Place(field) : new Aggregate(State.Place(place));
 
     /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/>; a value of a type no scalar is does not lower yet.</summary>
-    private MirPlace Scalar(HirSpan span, CkType type, Aggregate at) =>
+    public MirPlace Scalar(HirSpan span, CkType type, Aggregate at) =>
         State.Layouts.IsScalar(type) ? at.Scalar(0, State.Layouts.Stored(type)) : throw NotLowered.At(span, $"a value of type `{type}`");
+
+    /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/>, read into a temporary.</summary>
+    public MirOperand Load(HirSpan span, CkType type, Aggregate at) => State.Temporary(span, type, new MirLoad(Scalar(span, type, at)));
 }

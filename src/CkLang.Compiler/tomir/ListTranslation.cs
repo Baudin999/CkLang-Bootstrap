@@ -39,7 +39,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         var list = List(index.Target);
         var at = State.Body.Translate(index.Index);
         State.Builder.Emit(new MirCheckRead(at, Length(list)));
-        return State.Layouts.IsScalar(list.Type.Element) ? Loaded(index.Span, list, at) : throw NotLowered.At(index);
+        return stored.Load(index.Span, list.Type.Element, Element(list, at));
     }
 
     /// <summary>
@@ -52,7 +52,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         var at = State.Body.Translate(target.Index);
         var written = State.Converted(value, list.Type.Element);
         State.Builder.Emit(new MirReserveWrite(at, Length(list), list.Layout.Capacity));
-        State.Builder.Emit(new MirPut(Scalar(list, at), written));
+        State.Builder.Emit(new MirPut(stored.Scalar(target.Span, list.Type.Element, Element(list, at)), written));
     }
 
     /// <summary>The list <paramref name="place"/> names, an index's or a loop's.</summary>
@@ -71,16 +71,12 @@ public sealed class ListTranslation(IStoredTranslation stored)
         if (State.Layouts.IsScalar(type))
         {
             var word = State.Bind(variable, variable.Span, variable.Name.Text, type);
-            return counter => State.Assign(word, Loaded(variable.Span, list, new MirRead(counter)));
+            return counter => State.Assign(word, stored.Load(variable.Span, type, Element(list, new MirRead(counter))));
         }
 
         var local = new Aggregate(State.BindStored(variable, variable.Name.Text, type));
         return counter => stored.Copy(Element(list, new MirRead(counter)), local, type, variable.Span);
     }
-
-    /// <summary>The scalar element at <paramref name="at"/>, read into a temporary.</summary>
-    private MirOperand Loaded(HirSpan span, StoredList list, MirOperand at) =>
-        State.Temporary(span, list.Type.Element, new MirLoad(Scalar(list, at)));
 
     private StoredList Stored(Aggregate at, ListType type) => new(at, type, (BoundedLayout)State.Layouts.Of(type));
 
@@ -92,7 +88,4 @@ public sealed class ListTranslation(IStoredTranslation stored)
 
     /// <summary>Where element <paramref name="at"/> lies.</summary>
     private static Aggregate Element(StoredList list, MirOperand at) => at.Accept(new ElementPlace(list.At, list.Layout));
-
-    /// <summary>The place of the scalar element <paramref name="at"/>.</summary>
-    private MirPlace Scalar(StoredList list, MirOperand at) => Element(list, at).Scalar(0, State.Layouts.Stored(list.Type.Element));
 }
