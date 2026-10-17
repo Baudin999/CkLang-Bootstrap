@@ -28,7 +28,7 @@ public sealed class BranchTranslation(Frame frame)
             return;
         }
 
-        frame.Builder.Chain([choice], test => frame.Body.Translate(test.Condition), test => each(test.Then),
+        frame.Builder.Chain([choice], test => frame.Body.Test(test.Condition), test => each(test.Then),
             () =>
             {
                 if (choice.Otherwise is { } block)

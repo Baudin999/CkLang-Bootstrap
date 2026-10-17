@@ -10,6 +10,9 @@ public interface IBodyTranslation
     /// <summary>The operand that holds the value of <paramref name="expression"/>, once its work is emitted.</summary>
     MirOperand Translate(HirExpression expression);
 
+    /// <summary>The test a branch on the Bool <paramref name="condition"/> jumps on, once its work is emitted.</summary>
+    MirCompare Test(HirExpression condition);
+
     /// <summary><paramref name="expression"/> as a value of <paramref name="type"/>, checked to fit it when it narrows.</summary>
     MirOperand Converted(HirExpression expression, CkType type);
 

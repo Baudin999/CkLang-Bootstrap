@@ -212,6 +212,21 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public Translated VisitCollect(HirCollect collect) => throw NotLowered.At(collect);
 
+    /// <summary>
+    /// A comparison leaf compares its arguments as the test itself, so no Bool is written to test again; any other
+    /// condition is a Bool tested against 0.
+    /// </summary>
+    public MirCompare Test(HirExpression condition)
+    {
+        if (condition is HirApply apply && Leaf(apply) is var (operation, _, arguments) && FloorOperations.Compares(operation))
+        {
+            var left = Translate(arguments[0]);
+            return new MirCompare(operation, left, Translate(arguments[1]));
+        }
+
+        return new MirCompare(FloorOperation.NotEqual, Translate(condition), Frame.Constant(0));
+    }
+
     /// <summary>The operand that holds the value of <paramref name="expression"/>: a constant or a local, or a temporary of its type it is written into.</summary>
     public MirOperand Translate(HirExpression expression) => Operand(expression.Accept(this), expression);
 

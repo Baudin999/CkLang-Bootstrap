@@ -55,19 +55,20 @@ public sealed class DataTranslation(IStoredTranslation stored)
         {
             throw NotLowered.At(test);
         }
-        return Is(test.Span, stored.Place(test.Subject), variant.Type, test.Negated);
+        var compare = Is(test.Span, stored.Place(test.Subject), variant.Type, test.Negated);
+        return Frame.Temporary(test.Span, State.Bool, new MirLeaf(compare.Operation, State.Int.Format, [compare.Left, compare.Right]));
     }
 
     /// <summary>
     /// Whether the tag of the data value at <paramref name="data"/> names <paramref name="variant"/>, or names another
-    /// when <paramref name="negated"/>, a Bool in a temporary: an `is` test, and a match arm that names a variant.
+    /// when <paramref name="negated"/>, its tag read into a temporary: an `is` test, and a match arm that names a variant.
     /// </summary>
-    public MirOperand Is(HirSpan span, MirLocation data, RecordType variant, bool negated)
+    public MirCompare Is(HirSpan span, MirLocation data, RecordType variant, bool negated)
     {
         var type = variant.Union!;
         var place = Tag(type, data);
         var tag = Frame.Temporary(span, State.Int, new MirLoad(place));
-        return Frame.Compared(span, place.Scalar, tag, Layout(type).Tag(variant), negated);
+        return Frame.Compared(tag, Layout(type).Tag(variant), negated);
     }
 
     /// <summary>Where the fields of <paramref name="variant"/> lie in the data value at <paramref name="data"/>: its payload.</summary>

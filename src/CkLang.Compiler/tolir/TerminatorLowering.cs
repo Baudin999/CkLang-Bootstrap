@@ -5,7 +5,7 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.ToLir;
 
 /// <summary>
-/// A terminator as its LIR terminator. Block i is the label `block{i}`, a Bool condition is tested against 0, and a call
+/// A terminator as its LIR terminator. Block i is the label `block{i}`, a branch compares as its test does, and a call
 /// names its callee by the symbol of its function, function i taking <c>symbols[i]</c>.
 /// </summary>
 public sealed class TerminatorLowering(IReadOnlyList<string> symbols) : IMirTerminatorVisitor<IrTerminator>
@@ -17,7 +17,8 @@ public sealed class TerminatorLowering(IReadOnlyList<string> symbols) : IMirTerm
     public IrTerminator VisitGoto(MirGoto jump) => new IrJump(Label(jump.Target));
 
     public IrTerminator VisitBranch(MirBranch branch) =>
-        new IrBranch(new IrCompare(FloorOperation.NotEqual, OperandLowering.Word(branch.Condition), new IrOperand.Constant(0)), Label(branch.Then), Label(branch.Else));
+        new IrBranch(new IrCompare(branch.Test.Operation, OperandLowering.Word(branch.Test.Left), OperandLowering.Word(branch.Test.Right)),
+            Label(branch.Then), Label(branch.Else));
 
     public IrTerminator VisitReturn(MirReturn ret) => new IrReturn(ret.Value is { } value ? OperandLowering.Word(value) : null);
 

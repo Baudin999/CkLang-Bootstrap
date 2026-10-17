@@ -100,12 +100,9 @@ public sealed class Frame(FunctionState state, Layouts layouts, IBodyTranslation
 
     public void Assign(MirLocal target, MirRvalue value) => Builder.Emit(new MirAssign(target, value));
 
-    /// <summary>
-    /// Whether <paramref name="word"/>, a scalar of <paramref name="format"/>, is <paramref name="constant"/>, or is not
-    /// when <paramref name="negated"/>, a Bool in a temporary.
-    /// </summary>
-    public MirOperand Compared(HirSpan at, IntegerFormat format, MirOperand word, Int128 constant, bool negated) =>
-        Temporary(at, state.Bool, new MirLeaf(negated ? FloorOperation.NotEqual : FloorOperation.Equal, format, [word, Constant(constant)]));
+    /// <summary>Whether <paramref name="word"/> is <paramref name="constant"/>, or is not when <paramref name="negated"/>.</summary>
+    public static MirCompare Compared(MirOperand word, Int128 constant, bool negated) =>
+        new(negated ? FloorOperation.NotEqual : FloorOperation.Equal, word, Constant(constant));
 
     /// <summary>
     /// The constant of <paramref name="value"/>. The checker refuses a known value past the word, so one here is a

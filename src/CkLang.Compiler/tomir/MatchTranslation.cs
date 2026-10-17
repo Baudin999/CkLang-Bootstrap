@@ -55,10 +55,10 @@ public sealed class MatchTranslation(StoredTranslation stored)
     }
 
     /// <summary>
-    /// Whether <paramref name="pattern"/> holds of the subject, a Bool in a temporary: a number its literal, and a
-    /// variant the `is` test of its tag. Only the last arm, which is never tested, may match every value.
+    /// Whether <paramref name="pattern"/> holds of the subject, the test its arm's branch jumps on: a number its literal,
+    /// and a variant the `is` test of its tag. Only the last arm, which is never tested, may match every value.
     /// </summary>
-    private MirOperand Test(HirPattern pattern, MatchSubject subject)
+    private MirCompare Test(HirPattern pattern, MatchSubject subject)
     {
         if (State.Variant(pattern) is { } variant)
         {
@@ -70,7 +70,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
             throw NotLowered.At(pattern.Span);
         }
 
-        return Frame.Compared(pattern.Span, Frame.Layouts.Stored(subject.Type), subject.Value!, literal.Literal.Known, negated: false);
+        return Frame.Compared(subject.Value!, literal.Literal.Known, negated: false);
     }
 
     /// <summary>A subject of <paramref name="Type"/>: its word <paramref name="Value"/>, or where it lies <paramref name="At"/>.</summary>

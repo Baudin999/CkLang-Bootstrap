@@ -50,7 +50,7 @@ public sealed class MirFunctionBuilder
     /// test holds or the next test when it fails; <paramref name="last"/> runs untested where every test failed. Every
     /// body goes on to one join, where the builder goes on.
     /// </summary>
-    public void Chain<T>(IEnumerable<T> tested, Func<T, MirOperand> test, Action<T> body, Action last)
+    public void Chain<T>(IEnumerable<T> tested, Func<T, MirCompare> test, Action<T> body, Action last)
     {
         var join = NewBlock();
         foreach (var each in tested)
