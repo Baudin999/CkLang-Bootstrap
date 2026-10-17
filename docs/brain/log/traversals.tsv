@@ -175,6 +175,7 @@ project:ckc-flow-verb	implements	compiler-is-our-guide	1.977159968434246	2026-10
 project:ckc-four-representations	part-of	compiler-layer-order	1	2026-10-10
 project:ckc-hir-layer	part-of	ckc-four-representations	1	2026-10-10
 project:ckc-known-branches-misplaced	questions	ckc-one-dead-branch-rule	1.9847147529344311	2026-10-09
+project:ckc-list-checks	part-of	ckc-four-representations	1	2026-10-17
 project:ckc-loop-copies-record-elements	part-of	ckc-four-representations	1	2026-10-17
 project:ckc-memory	part-of	cli-three-verbs	1.977159968434246	2026-10-09
 project:ckc-memory	refines	plex-is-offset	1.977159968434246	2026-10-09
@@ -353,9 +354,13 @@ project:floor-leaf-generic-spelling	blocks	turbofish-is-coercion	1.9771599684342
 project:floor-leaf-generic-spelling	relates	generic-path-syntax	1.977159968434246	2026-10-09
 project:floor-leaf-table	built	commit:3c052a0d	1	2026-10-06
 project:floor-leaf-table	closes	dup-leaf-semantics	1	2026-10-06
+project:flow-is-a-prover	part-of	formal-proofs	1	2026-10-17
 project:flow-keyed-by-site	built	commit:6fb6cae4	1	2026-10-07
+project:flow-lists-proofs-only	refines	flow-is-a-prover	1	2026-10-17
+project:flow-lists-proofs-only	refines	flow-proof-lines	1	2026-10-17
 project:flow-names-specialization-open	built	commit:d336527d	1	2026-10-06
 project:flow-names-specialization-open	questions	aggregate-by-place-delivered	1.977159968434246	2026-10-09
+project:flow-proof-lines	refines	flow-is-a-prover	1	2026-10-17
 project:flush-propagates	refines	crash-is-pipeline-flush	1.9847147529344311	2026-10-09
 project:flush-propagates	refines	supervisor-registers-finds	1	2026-10-07
 project:fn-header-twice	concerns	stdlib-single-reader	1	2026-10-06
@@ -689,6 +694,7 @@ project:program-items-forwarder	questions	item-visitor	1	2026-10-07
 project:program-items-not-bent	questions	item-visitor	1	2026-10-07
 project:proof-engine-unrolls	part-of	formal-proofs	1.9847147529344311	2026-10-09
 project:proof-engine-unrolls	questions	recursion-refused	1.9847147529344311	2026-10-09
+project:proof-leaves-gaps	refines	integrity-check	1	2026-10-17
 project:proof-reference	part-of	conclusive-tests	1.9847147529344311	2026-10-09
 project:prove-inform-help	refines	compiler-is-our-guide	1.9847147529344311	2026-10-09
 project:proven-reference-refused	refines	proof-reference	1.9847147529344311	2026-10-09
