@@ -42,7 +42,12 @@ public sealed class CallTranslation(FunctionState state, Func<HirFn, MirFunction
         state.Builder.Start(returned);
     }
 
-    /// <summary>A scalar converted to its parameter's type, or the address of a value stored in bytes.</summary>
+    /// <summary>
+    /// A scalar converted to its parameter's type, or the address of a value stored in bytes. A function passed as a
+    /// value, which is never stored, does not lower yet.
+    /// </summary>
     private MirOperand Argument(HirExpression argument, CkType type) =>
-        state.Layouts.IsScalar(type) ? state.Converted(argument, type) : state.Address(stored.Located(argument, type));
+        type is FnType ? throw NotLowered.At(argument)
+        : state.Layouts.IsScalar(type) ? state.Converted(argument, type)
+        : state.Address(stored.Located(argument, type));
 }

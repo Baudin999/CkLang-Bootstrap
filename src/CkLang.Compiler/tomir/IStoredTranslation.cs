@@ -4,7 +4,7 @@ using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToMir;
 
-/// <summary>What the translation of a list or a record asks of the translation of the values stored around and inside it.</summary>
+/// <summary>What the translation of a list, a record or a data value asks of the translation of the values stored around and inside it.</summary>
 public interface IStoredTranslation
 {
     /// <summary>Where the translation of the function stands.</summary>
@@ -20,6 +20,9 @@ public interface IStoredTranslation
     /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/>, read into a temporary.</summary>
     MirOperand Load(HirSpan span, CkType type, MirLocation at);
 
-    /// <summary>Where the list or record <paramref name="place"/> names lies.</summary>
+    /// <summary>Where the value stored in bytes that <paramref name="place"/> answers lies.</summary>
     MirLocation Place(HirExpression place);
+
+    /// <summary>Where the fields of <paramref name="variant"/> lie in the data value at <paramref name="data"/>.</summary>
+    MirLocation Variant(MirLocation data, RecordType variant);
 }

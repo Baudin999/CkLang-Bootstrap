@@ -192,7 +192,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public MirOperand VisitMatch(HirMatch match) => throw NotLowered.At(match);
 
-    public MirOperand VisitTypeTest(HirTypeTest test) => throw NotLowered.At(test);
+    public MirOperand VisitTypeTest(HirTypeTest test) => _stored.Data.Test(test);
 
     public MirOperand VisitPath(HirPath path) => throw NotLowered.At(path);
 

@@ -1,4 +1,5 @@
 using CkLang.Compiler.Checker;
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Types;
 
@@ -14,6 +15,9 @@ public sealed record DataLayout(int Size, int Alignment, int TagWidth, int Paylo
 {
     /// <summary>The tag comes first.</summary>
     public const int TagOffset = 0;
+
+    /// <summary>Where the tag lies and how it is stored: an unsigned scalar of the tag's width.</summary>
+    public (int Offset, IntegerFormat Format) TagPlace => (TagOffset, new(TagWidth * LayoutRules.BitsPerByte, Signed: false));
 
     public int Tag(RecordType variant)
     {

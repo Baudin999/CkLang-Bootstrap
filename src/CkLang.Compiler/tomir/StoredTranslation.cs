@@ -5,9 +5,9 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.ToMir;
 
 /// <summary>
-/// A value stored in the bytes of its layout rather than in a word: a list or a record, which may hold each other. It
-/// decides by the type which translation writes, copies or reaches a value inside one, so a list in a record and a
-/// record in a list compose.
+/// A value stored in the bytes of its layout rather than in a word: a list, a record or a data value, which may hold
+/// each other. It decides by the type which translation writes, copies or reaches a value inside one, so a list in a
+/// record and a record in a list compose.
 /// </summary>
 public sealed class StoredTranslation : IStoredTranslation
 {
@@ -16,6 +16,7 @@ public sealed class StoredTranslation : IStoredTranslation
         State = state;
         Lists = new ListTranslation(this);
         Records = new RecordTranslation(this);
+        Data = new DataTranslation(this);
     }
 
     public FunctionState State { get; }
@@ -24,7 +25,9 @@ public sealed class StoredTranslation : IStoredTranslation
 
     public RecordTranslation Records { get; }
 
-    /// <summary>`let name: T = value;` for a list or a record T: the local <paramref name="binding"/> names, the value written into it.</summary>
+    public DataTranslation Data { get; }
+
+    /// <summary>`let name: T = value;` for a T stored in bytes: the local <paramref name="binding"/> names, the value written into it.</summary>
     public void Let(HirBinding binding, CkType type) =>
         State.Body.Store(binding.Value, type, State.BindStored(binding, binding.Name.Text, type));
 
@@ -47,6 +50,10 @@ public sealed class StoredTranslation : IStoredTranslation
         {
             Records.Fill(value, record, at);
         }
+        else if (type is DataType data)
+        {
+            Data.Fill(value, data, at);
+        }
         else
         {
             State.Builder.Emit(new MirPut(Scalar(value.Span, type, at), State.Converted(value, type)));
@@ -55,7 +62,8 @@ public sealed class StoredTranslation : IStoredTranslation
 
     /// <summary>
     /// The value of <paramref name="type"/> at <paramref name="from"/> copied to <paramref name="to"/>, a record field by
-    /// field. A copy of a list, whose live length decides what it holds, does not lower yet.
+    /// field. A copy of a list, whose live length decides what it holds, or of a data value, whose tag decides it, does
+    /// not lower yet.
     /// </summary>
     public void Copy(MirLocation from, MirLocation to, CkType type, HirSpan at)
     {
@@ -63,7 +71,7 @@ public sealed class StoredTranslation : IStoredTranslation
         {
             Records.Copy(from, to, record, at);
         }
-        else if (type is ListType)
+        else if (type is ListType or DataType)
         {
             throw NotLowered.At(at, $"a copy of a value of type `{type}`");
         }
@@ -72,6 +80,8 @@ public sealed class StoredTranslation : IStoredTranslation
             State.Builder.Emit(new MirPut(Scalar(at, type, to), Load(at, type, from)));
         }
     }
+
+    public MirLocation Variant(MirLocation data, RecordType variant) => Data.Variant(data, variant);
 
     /// <summary>Where the value stored in bytes that <paramref name="value"/> answers lies; see <see cref="Located"/>.</summary>
     public MirLocation Place(HirExpression value) => Located(value, State.Program.TypeOf(value));

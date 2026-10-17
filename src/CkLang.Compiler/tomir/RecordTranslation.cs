@@ -52,16 +52,15 @@ public sealed class RecordTranslation(IStoredTranslation stored)
     /// <summary>Where the list or record field <paramref name="field"/> names lies.</summary>
     public MirLocation Place(HirField field) => Field(field).At;
 
-    /// <summary>Where a field lies and its type. A field read through a variant, of a data value, does not lower yet.</summary>
+    /// <summary>Where a field lies and its type: in the record, or in the payload of the variant a data value is read through.</summary>
     private (MirLocation At, CkType Type) Field(HirField read)
     {
-        if (State.Program.Read(read.Through) is not null)
-        {
-            throw NotLowered.At(read);
-        }
-
-        var field = Layout((RecordType)State.Program.TypeOf(read.Target)).Field(read.Name.Text);
-        return (stored.Place(read.Target).Inner(field.Offset), field.Type);
+        var target = stored.Place(read.Target);
+        var (record, at) = State.Program.Read(read.Through) is { } variant
+            ? (variant.Type, stored.Variant(target, variant.Type))
+            : ((RecordType)State.Program.TypeOf(read.Target), target);
+        var field = Layout(record).Field(read.Name.Text);
+        return (at.Inner(field.Offset), field.Type);
     }
 
     private RecordLayout Layout(RecordType type) => (RecordLayout)State.Layouts.Of(type);
