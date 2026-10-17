@@ -17,7 +17,7 @@ data Shape { Dot, Line(Int) }
 fn main() -> Int {
   let mut s: Shape = Shape::Line(7);
   let t = s;
-  s with mut Shape::Line(35);
+  mut s with Shape::Line(35);
   match t {
     Shape::Line(n) -> match s {
       Shape::Line(m) -> n + m,

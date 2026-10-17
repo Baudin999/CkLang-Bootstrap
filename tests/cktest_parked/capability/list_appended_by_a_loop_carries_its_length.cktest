@@ -22,8 +22,8 @@ fn main() -> Int {
   let mut xs: List<Int, 4> = [9];
   let mut i: Int = 1;
   while<10> i < 4 {
-    xs[i] with mut i + 9;
-    i with mut i + 1;
+    mut xs[i] with i + 9;
+    mut i with i + 1;
   }
   match xs.value.len == 4::usize {
     true -> (xs[0] + xs[1]) + (xs[2] + xs[3]),

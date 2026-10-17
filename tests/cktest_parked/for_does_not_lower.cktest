@@ -10,7 +10,7 @@ mod Main
 fn total(xs: List<Int, 4>, count: Int) -> Int {
    let mut sum: Int = 0;
    for i in 0..count {
-      sum with mut sum + xs[i];
+      mut sum with sum + xs[i];
    }
    sum
 }

@@ -24,8 +24,8 @@ fn accumulate() -> Int {
   let mut i: Int = 0;
   let mut sum: Int = 0;
   while<100> i < 10 {
-    sum with mut sum + i;
-    i with mut i + 1;
+    mut sum with sum + i;
+    mut i with i + 1;
   }
   sum
 }

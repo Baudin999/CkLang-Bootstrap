@@ -65,7 +65,7 @@ fn main() -> Int {
   while<32> i1 < 32::usize {
     let ls = Cmp::block_step(wb, x, dwb, dxb, truth, 3);
     Cmp::put(curve1, i1, ls);
-    i1 with mut i1 + 1::usize;
+    mut i1 with i1 + 1::usize;
   }
   // Certify: copy the trained words into the witness region + read the checkpoints.
   let cwb0 = Cmp::lane(wb, 0::usize);   // 16
@@ -84,7 +84,7 @@ fn main() -> Int {
   while<8> i2 < 8::usize {
     let ls2 = Cmp::compose_step(wb, x, hvec, wn, tgt, dwn, dxn, 12);
     Cmp::put(curve2, i2, ls2);
-    i2 with mut i2 + 1::usize;
+    mut i2 with i2 + 1::usize;
   }
 
   // ── CMP-1 in-situ re-check: re-run the block's forward on its certification

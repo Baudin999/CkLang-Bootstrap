@@ -30,7 +30,7 @@ fn main() -> Int {
   while<100> i < 65 {
     let h = Floor::tick(beat, cell, i, 1000000);
     Tick::stop(h);
-    i with mut i + 1;
+    mut i with i + 1;
   }
   0
 }

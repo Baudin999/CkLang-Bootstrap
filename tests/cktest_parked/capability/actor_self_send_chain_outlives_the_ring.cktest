@@ -35,7 +35,7 @@ actor Chain {
   fn spawn() -> Unit {}
 
   fn receive<Hop>(m: Hop) -> Unit concurrency 2 {
-    seen with mut (seen + 1);
+    mut seen with (seen + 1);
     step(seen);
   }
 

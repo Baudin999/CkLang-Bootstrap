@@ -15,7 +15,7 @@ actor Store {
 
   fn receive<Cmd>(msg: Cmd) -> Unit {
     match msg {
-      Cmd::Add(n) -> total with mut (total + n)
+      Cmd::Add(n) -> mut total with (total + n)
       Cmd::Report -> stop()
     }
   }

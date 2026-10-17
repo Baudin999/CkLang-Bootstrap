@@ -39,12 +39,12 @@ actor Counter provides Tally {
   // The receive slot is what makes a boot-started instance REGISTER, rather
   // than settle as a transient below the Supervisor.
   fn receive<Ping>(m: Ping) -> Unit {
-    hits with mut (hits + m.n);
+    mut hits with (hits + m.n);
   }
 
   // Reaches actor state, so the desugar emits it as a `CounterOps` method plus
   // the module-scope forwarder that resolves the instance and calls it.
-  fn bump(n: Int) -> Unit { hits with mut (hits + n); }
+  fn bump(n: Int) -> Unit { mut hits with (hits + n); }
 }
 
 # page: /Main.ck

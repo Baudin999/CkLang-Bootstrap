@@ -6,8 +6,8 @@
 //
 // Law:     one construct, one law (Law 2). `xs[K]` is the index projection
 //          wherever it stands, so the lower side of E0756 refuses a
-//          `with mut` target exactly as it refuses a read.
-// Position: the index projection as a `with mut` TARGET, its index a
+//          `mut … with` target exactly as it refuses a read.
+// Position: the index projection as a `mut … with` TARGET, its index a
 //          folding expression.
 //
 // The upper side's store twin is `list_element_store_past_the_bound_refuses`.
@@ -16,7 +16,7 @@ mod Main
 
 fn main() -> Int {
   let mut xs: List<Int, 4> = [10, 11, 12, 9];
-  xs[1 - 2] with mut 7;
+  mut xs[1 - 2] with 7;
   xs[1]
 }
 

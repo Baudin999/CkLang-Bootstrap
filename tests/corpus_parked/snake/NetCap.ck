@@ -23,7 +23,7 @@ effect NetCap {
     }
 
     // There is no bare `=` reassignment in CkLang, by design (docs/actors.md:
-    // "with mut mutates a uniq binding in place … everything else is imm").
+    // "mut … with mutates a uniq binding in place … everything else is imm").
     // A mock's `state { }` is `uniq`, so its list fields grow and empty through
     // the in-place list ops, the same way corpus/mock_mutate's do.
     fn broadcast(frame: Snake::Frame) -> Unit {

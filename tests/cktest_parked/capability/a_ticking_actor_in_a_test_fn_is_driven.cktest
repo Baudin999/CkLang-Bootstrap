@@ -15,7 +15,7 @@ actor Sink {
   }
 
   fn receive<Ping>(m: Ping) -> Unit {
-    seen with mut (seen + 1);
+    mut seen with (seen + 1);
     stop();
   }
 }

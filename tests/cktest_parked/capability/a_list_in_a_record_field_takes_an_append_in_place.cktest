@@ -3,7 +3,7 @@
 // STATUS: WORKS
 // CELL: a list in a RECORD FIELD, appended through the field path.
 //
-// Law:     `with mut` takes any place path (`redesign_lists.md` V1), and a
+// Law:     `mut … with` takes any place path (`redesign_lists.md` V1), and a
 //          list's length is word 1 of its descriptor, stored where the list
 //          lives (ruling R2). For a field, that is inside the record's frame.
 // Position: the store target is `g.xs[2]`, an index step off a field step.
@@ -19,7 +19,7 @@ record G { xs: List<Int, 4> }
 
 fn main() -> Int {
   let mut g = G { xs: [1, 2]::List<Int, 4> };
-  g.xs[2] with mut 40;
+  mut g.xs[2] with 40;
   g.xs[2] + g.xs[1]
 }
 

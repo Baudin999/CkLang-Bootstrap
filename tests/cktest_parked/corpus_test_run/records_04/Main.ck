@@ -4,7 +4,7 @@
 // nested `Address` with its bare-union tag) rides INSIDE the `Update` message
 // through the Supervisor registry into the Mutator's mailbox ring (copy-in at
 // enqueue, delivery at dispatch — the payload law), is mutated there with the
-// records_03 `with` / `with mut` sequence, and rides BACK inside the `Reply`
+// records_03 `with` / `mut … with` sequence, and rides BACK inside the `Reply`
 // to the Requester's receive slot, which asserts every field.
 //
 // The reply route is a `replyTo: ActorRef<T>` field carried IN the message

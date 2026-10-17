@@ -70,8 +70,8 @@ fn train_n(w0: Int, x: Int, truth: Int, steps: usize, lr: Int) -> Int {
   let mut w: Int = w0;
   let mut i: usize = 0::usize;
   while<8> i < steps {
-    w with mut step1(w, x, truth, lr);
-    i with mut i + 1::usize;
+    mut w with step1(w, x, truth, lr);
+    mut i with i + 1::usize;
   }
   w
 }
@@ -269,9 +269,9 @@ fn run_federation(sub: Region, rep: Region, verd: Region, agg: Region, lr: Int) 
   let mut i: usize = 0::usize;
   while<4> i < 4::usize {
     let v = lane(verd, i);
-    vsum with mut vsum + (lane(sub, i) * v);
-    vcount with mut vcount + v;
-    i with mut i + 1::usize;
+    mut vsum with vsum + (lane(sub, i) * v);
+    mut vcount with vcount + v;
+    mut i with i + 1::usize;
   }
   let vmerge = vsum >> 1;                     // count == 2 (a power of two) → shift 1
   // ── NAIVE merge over ALL FOUR submissions (K = 4 → shift 2). ──
@@ -280,8 +280,8 @@ fn run_federation(sub: Region, rep: Region, verd: Region, agg: Region, lr: Int) 
   let mut w: Int = vmerge;
   let mut k: usize = 0::usize;
   while<64> k < 64::usize {
-    w with mut union_step(w, 1, 32, 3, 96, 5);
-    k with mut k + 1::usize;
+    mut w with union_step(w, 1, 32, 3, 96, 5);
+    mut k with k + 1::usize;
   }
   let ploss = total_loss(w, 1, 32, 3, 96);
   // ── Replay cost (CCR): Σ of the four declared step counts, closed-form. ──

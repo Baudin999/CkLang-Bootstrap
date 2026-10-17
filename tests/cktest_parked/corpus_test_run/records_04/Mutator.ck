@@ -39,8 +39,8 @@ actor Mutator {
     let updated = Model::updatePersonAddress(p0, na);
     let clown: String<24> = "clown";            // 5
     let mut changed = updated;
-    changed with mut { FirstName: clown };
-    changed with mut { Address: changed.Address with { Type: Model::AddressType::Billing } };
+    mut changed with { FirstName: clown };
+    mut changed with { Address: changed.Address with { Type: Model::AddressType::Billing } };
     m.replyTo.send(Requester::Reply { p: changed });
     stop();
   }

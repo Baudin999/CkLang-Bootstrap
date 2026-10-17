@@ -142,7 +142,7 @@ fn run_replica(rep: Region, stats: Region, truth: Int, lr: Int) -> Unit {
     Floor::store::<Int>(Floor::address_at(curve, i * 8::usize), ls);
     let c = Floor::load::<Int>(Floor::address_at(stats, 0::usize));
     Floor::store::<Int>(Floor::address_at(stats, 0::usize), c + 4);
-    i with mut i + 1::usize;
+    mut i with i + 1::usize;
   }
 }
 
@@ -169,8 +169,8 @@ fn replica_matches(base: Region, r: usize) -> Int {
   let mut diff: Int = 0;
   while<14> off < 112::usize {
     let d = word_eq(r0, rr, off);
-    diff with mut Race::first(diff, d);
-    off with mut off + 8::usize;
+    mut diff with Race::first(diff, d);
+    mut off with off + 8::usize;
   }
   diff
 }
@@ -182,8 +182,8 @@ fn dv_check(base: Region) -> Int {
   let mut acc: Int = 0;
   while<10> r < 10::usize {
     let m = replica_matches(base, r);
-    acc with mut Race::first(acc, m);
-    r with mut r + 1::usize;
+    mut acc with Race::first(acc, m);
+    mut r with r + 1::usize;
   }
   acc
 }
@@ -249,7 +249,7 @@ fn msr_run(rep: Region, statmbuf: Region, scratch: Region, samp: Region, truth: 
     Floor::store::<Int>(Floor::address_at(samp, 8::usize), s1now);
     let s2now = match at2 == 1 { true -> sample_resident(statmbuf, scratch)  false -> Floor::load::<Int>(Floor::address_at(samp, 16::usize)) };
     Floor::store::<Int>(Floor::address_at(samp, 16::usize), s2now);
-    j with mut j + 1::usize;
+    mut j with j + 1::usize;
   }
 }
 
@@ -273,7 +273,7 @@ fn main() -> Int {
   while<10> r < 10::usize {
     let rep = replica_slice(base, r);
     run_replica(rep, stats, truth, 2);
-    r with mut r + 1::usize;
+    mut r with r + 1::usize;
   }
   let t_end = Time::now();
   let elapsed = t_end - t_start;
@@ -318,14 +318,14 @@ fn main() -> Int {
     let repw = replica_slice(base, rw);
     let wv = Floor::load::<Int>(Floor::address_at(repw, 0::usize));
     Floor::store::<Int>(Floor::address_at(results, 64::usize + (rw * 8::usize)), wv);
-    rw with mut rw + 1::usize;
+    mut rw with rw + 1::usize;
   }
   // Words 18..25: replica 0's full 8-lane loss curve (offset 144 + lane·8).
   let mut cw: usize = 0::usize;
   while<8> cw < 8::usize {
     let cv = Floor::load::<Int>(Floor::address_at(curve0, cw * 8::usize));
     Floor::store::<Int>(Floor::address_at(results, 144::usize + (cw * 8::usize)), cv);
-    cw with mut cw + 1::usize;
+    mut cw with cw + 1::usize;
   }
 
   let fd = Floor::openat(-100, "race.results\0"::String, 577, 420);

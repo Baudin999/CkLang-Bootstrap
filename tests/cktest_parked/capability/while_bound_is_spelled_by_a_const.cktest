@@ -31,7 +31,7 @@ const LIMIT: Int = 64;
 fn main() -> Int {
   let mut i: Int = 0;
   while<LIMIT> i < 42 {
-    i with mut i + 1;
+    mut i with i + 1;
   }
   i
 }

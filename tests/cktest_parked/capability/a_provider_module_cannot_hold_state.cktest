@@ -19,7 +19,7 @@ mod Counter provides Tally
 // dispatch refuses it and the binding never exists.
 let mut hits: Int = 0;
 
-fn bump(n: Int) -> Unit { hits with mut (hits + n) }
+fn bump(n: Int) -> Unit { mut hits with (hits + n) }
 
 # page: /Main.ck
 

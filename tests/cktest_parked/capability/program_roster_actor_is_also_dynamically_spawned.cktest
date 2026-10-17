@@ -61,7 +61,7 @@ actor Chore {
   let mut n: Int = 0;
 
   fn spawn() -> Unit {
-    n with mut (n + 1);
+    mut n with (n + 1);
   }
 }
 
@@ -79,12 +79,12 @@ actor Worker {
   let mut n: Int = 0;
 
   fn spawn() -> Unit {
-    n with mut (n + 1);
+    mut n with (n + 1);
     stop();
   }
 
   fn receive<Ping>(m: Ping) -> Unit {
-    n with mut (n + m.n);
+    mut n with (n + m.n);
   }
 }
 

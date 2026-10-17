@@ -16,7 +16,7 @@ record R { xs: List<Int, 2> }
 fn main() -> Int {
   let mut rs: List<R, 2> = [R { xs: [1, 2] }];
   let copy = rs;
-  rs[0].xs[0] with mut 9;
+  mut rs[0].xs[0] with 9;
   copy[0].xs[0] + 41
 }
 

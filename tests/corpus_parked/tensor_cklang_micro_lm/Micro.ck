@@ -29,9 +29,9 @@ fn attention_forward(contexts: Region, scores: Region, selected: Region, hidden:
     while<3> c < 3::usize {
       let one = match token == c::Int { true -> 1 false -> 0 };
       put(hidden, i * 3::usize + c, one);
-      c with mut c + 1::usize;
+      mut c with c + 1::usize;
     }
-    i with mut i + 1::usize;
+    mut i with i + 1::usize;
   }
 }
 
@@ -45,13 +45,13 @@ fn forward(hidden: Region, weights: Region, scores: Region) -> Unit {
       let mut s: Int = 0;
       let mut k: usize = 0::usize;
       while<3> k < 3::usize {
-        s with mut s + lane(weights, c * 3::usize + k) * lane(hidden, i * 3::usize + k);
-        k with mut k + 1::usize;
+        mut s with s + lane(weights, c * 3::usize + k) * lane(hidden, i * 3::usize + k);
+        mut k with k + 1::usize;
       }
       put(scores, i * 3::usize + c, s);
-      c with mut c + 1::usize;
+      mut c with c + 1::usize;
     }
-    i with mut i + 1::usize;
+    mut i with i + 1::usize;
   }
 }
 
@@ -67,12 +67,12 @@ fn margin_loss(scores: Region, targets: Region, contexts: Region) -> Int {
     while<3> j < 3::usize {
       let is_y = match j::Int == y { true -> 1 false -> 0 };
       let m = 1 - (zy - lane(scores, i * 3::usize + j));
-      total with mut total + match is_y == 0 { true -> match m > 0 { true -> m false -> 0 } false -> 0 };
-      j with mut j + 1::usize;
+      mut total with total + match is_y == 0 { true -> match m > 0 { true -> m false -> 0 } false -> 0 };
+      mut j with j + 1::usize;
     }
     // Read the context so the dataset contract remains explicit at this boundary.
     let _context = lane(contexts, i * 2::usize + 1::usize);
-    i with mut i + 1::usize;
+    mut i with i + 1::usize;
   }
   total
 }
@@ -86,7 +86,7 @@ fn train_epoch(hidden: Region, targets: Region, contexts: Region, weights: Regio
     let y = lane(targets, i);
     let zy = lane(scores, i * 3::usize + y::usize);
     let mut c: usize = 0::usize;
-    while<3> c < 3::usize { put(dz, c, 0); c with mut c + 1::usize; }
+    while<3> c < 3::usize { put(dz, c, 0); mut c with c + 1::usize; }
     let mut j: usize = 0::usize;
     while<3> j < 3::usize {
       let is_y = match j::Int == y { true -> 1 false -> 0 };
@@ -94,7 +94,7 @@ fn train_epoch(hidden: Region, targets: Region, contexts: Region, weights: Regio
       let hit = (1 - is_y) * (match m > 0 { true -> 1 false -> 0 });
       put(dz, y::usize, lane(dz, y::usize) - hit);
       put(dz, j, lane(dz, j) + hit);
-      j with mut j + 1::usize;
+      mut j with j + 1::usize;
     }
     let token = lane(contexts, i * 2::usize + 1::usize);
     let mut row: usize = 0::usize;
@@ -102,9 +102,9 @@ fn train_epoch(hidden: Region, targets: Region, contexts: Region, weights: Regio
       // The attention output is one-hot, so update its selected column only.
       let idx = row * 3::usize + token::usize;
       put(weights, idx, lane(weights, idx) - lane(dz, row));
-      row with mut row + 1::usize;
+      mut row with row + 1::usize;
     }
-    i with mut i + 1::usize;
+    mut i with i + 1::usize;
   }
 }
 
@@ -115,11 +115,11 @@ fn predictions(scores: Region, contexts: Region, out: Region) -> Unit {
     let mut j: usize = 1::usize;
     while<3> j < 3::usize {
       let take = lane(scores, i * 3::usize + j) > lane(scores, i * 3::usize + best);
-      best with mut match take { true -> j false -> best };
-      j with mut j + 1::usize;
+      mut best with match take { true -> j false -> best };
+      mut j with j + 1::usize;
     }
     put(out, i, best::Int);
     let _context = lane(contexts, i * 2::usize + 1::usize);
-    i with mut i + 1::usize;
+    mut i with i + 1::usize;
   }
 }

@@ -72,7 +72,7 @@ actor Ticker {
   // decision is a helper rather than an inline `match` because both arms end in
   // a may-raise call, which LC10 requires in statement position.
   fn receive<Tick>(m: Tick) -> Unit {
-    seen with mut (seen + 1);
+    mut seen with (seen + 1);
     step(seen);
   }
 

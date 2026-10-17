@@ -31,7 +31,7 @@ actor Producer {
   let mut sent: Int = 0;
   fn spawn() -> Unit {}
   fn receive<Credit>(m: Protocol::Credit) -> Unit {
-    sent with mut (sent + 1);
+    mut sent with (sent + 1);
     m.to.send(Protocol::Data { n: sent, back: m.to });
   }
 }
@@ -44,7 +44,7 @@ actor Consumer {
   let mut got: Int = 0;
   fn spawn() -> Unit {}
   fn receive<Data>(m: Protocol::Data) -> Unit {
-    got with mut (got + 1);
+    mut got with (got + 1);
     m.back.send(Protocol::Credit { n: 1, to: m.back });
   }
 }

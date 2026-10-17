@@ -28,7 +28,7 @@ config {
 // refused that node — a clean-checking program failing in the back end, with a
 // message that named neither the helper nor the reason. It reproduced with no
 // effect row at all, so the effect clause was never the trigger; adding one
-// `with mut` made it compile, which is what identified the receiver as the
+// `mut … with` made it compile, which is what identified the receiver as the
 // variable.
 //
 // Both ends are exercised here deliberately: `bump` proves the receiver-taking
@@ -57,7 +57,7 @@ actor Main {
 
   // Reaches the state: a `MainOps` method, receiver last.
   fn bump() -> Unit {
-    n with mut (n + 1::u8);
+    mut n with (n + 1::u8);
   }
 }
 

@@ -5,7 +5,7 @@
 //
 // Law:     a tuple value is the address of its frame, so a whole read out of
 //          a `let mut` tuple copies the frame (ruling R3's reason, Law 4).
-// Position: the rewrite is `t with mut (| a: 40, b: 2 |)`.
+// Position: the rewrite is `mut t with (| a: 40, b: 2 |)`.
 //
 // `t` becomes 40 and 2, `u` keeps 1 and 1: 42 + 0. A shared frame answers 80.
 
@@ -14,7 +14,7 @@ mod Main
 fn main() -> Int {
   let mut t: (| a: Int, b: Int |) = (| a: 1, b: 1 |);
   let u = t;
-  t with mut (| a: 40, b: 2 |);
+  mut t with (| a: 40, b: 2 |);
   (t.a + t.b) + (u.a - u.b)
 }
 

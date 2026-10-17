@@ -1,7 +1,7 @@
 # page: /Main.ck
 
 // STATUS: WORKS
-// CELL: `xss[1] with mut [40, 2]`, a whole-list store into an element.
+// CELL: `mut xss[1] with [40, 2]`, a whole-list store into an element.
 //
 // Law:     a list stored into an element owns a reservation of the element
 //          type, 2 slots (R1, R15), whatever its literal wrote.
@@ -11,7 +11,7 @@ mod Main
 
 fn main() -> Int {
   let mut xss: List<List<Int, 2>, 2> = [[9], [9]];
-  xss[1] with mut [40, 2];
+  mut xss[1] with [40, 2];
   xss[1][0] + xss[1][1]
 }
 

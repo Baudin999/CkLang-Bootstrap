@@ -19,8 +19,8 @@ fn main() -> Int {
   let mut i: Int = 0;
   let mut sum: Int = 0;
   while<10> i < 4 {
-    sum with mut sum + xs[i];
-    i with mut i + 1;
+    mut sum with sum + xs[i];
+    mut i with i + 1;
   }
   sum
 }

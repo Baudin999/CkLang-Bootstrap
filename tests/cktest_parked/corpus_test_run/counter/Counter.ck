@@ -44,7 +44,7 @@ actor Counter {
   // mailbox now, and the depth is the author's to declare — the default 4
   // would raise `MailboxFull::NoFreeSlot` on the fifth send, correctly.
   fn receive<Inc>(m: Inc) -> Unit concurrency 5 {
-    index with mut (index + 1::u8);
+    mut index with (index + 1::u8);
   }
 
   fn receive<Report>(m: Report) -> Unit {

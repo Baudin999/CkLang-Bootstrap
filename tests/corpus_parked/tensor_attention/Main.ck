@@ -192,7 +192,7 @@ fn main() -> Int {
   let mut step: usize = 0::usize;
   while<64> step < 64::usize {
     Att::train_step(vt, tt, sel, ot, dot, dvt, 3::usize, 2::usize, 3);
-    step with mut step + 1::usize;
+    mut step with step + 1::usize;
   }
   // final loss + the routed / un-routed witnesses.
   Tensor::gather_rows(vt, sel, ot, 3::usize, 2::usize, 16::usize, 8::usize, 16::usize, 8::usize);

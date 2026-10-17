@@ -24,7 +24,7 @@ actor Main {
   }
 
   fn add(n: u8) -> Unit {
-    total with mut (total + n);
+    mut total with (total + n);
   }
 
   fn report() effect Log -> Unit {

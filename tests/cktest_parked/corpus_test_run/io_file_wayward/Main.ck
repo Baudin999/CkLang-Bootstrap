@@ -55,7 +55,7 @@ fn fill(buf: Region) -> Unit {
   let mut i: Int = 0;
   while<1000> i < 1000 {
     Alloc::write::<u8>(buf, i::usize, expected_byte(i));
-    i with mut i + 1;
+    mut i with i + 1;
   }
 }
 
@@ -66,8 +66,8 @@ fn checksum(r: Region, n: Int) -> Int {
   let mut k: Int = 0;
   while<256> k < n {
     let b = Floor::load::<u8>(Floor::address_at(r, k::usize));
-    acc with mut acc + b::Int;
-    k with mut k + 1;
+    mut acc with acc + b::Int;
+    mut k with k + 1;
   }
   acc
 }

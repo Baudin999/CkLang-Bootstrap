@@ -38,7 +38,7 @@ actor Counter provides Tally {
 
   // Reaches actor state, so the desugar emits it as a `CounterOps` method plus
   // the module-scope forwarder that resolves the instance and calls it.
-  fn bump(n: Int) -> Unit { hits with mut (hits + n); }
+  fn bump(n: Int) -> Unit { mut hits with (hits + n); }
 }
 
 # page: /Main.ck

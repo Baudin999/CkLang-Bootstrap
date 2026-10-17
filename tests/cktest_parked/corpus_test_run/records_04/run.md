@@ -5,7 +5,7 @@ Carried over from the retired `records_04_run.rs`, which asserted this by hand.
 The **`records_04` actor round-trip** gate (the owner's mandate, 2026-07-24):
 a whole `Person` record — two bounded Strings + a nested `Address` with its
 bare-union tag, 88 bytes — crosses the actor boundary INSIDE a message,
-is mutated in the receiving actor with the `records_03` `with` / `with mut`
+is mutated in the receiving actor with the `records_03` `with` / `mut … with`
 sequence, and crosses BACK inside the `Reply` to the Requester's receive
 slot, which asserts every field.
 

@@ -4,7 +4,7 @@ mod WithMutOnLetMut
 
 fn f() -> Int {
   let mut x = 1;
-  x with mut x + 1;
+  mut x with x + 1;
   x
 }
 
@@ -19,7 +19,7 @@ error[E0728]: no method `add` on type `i64` — no trait implemented for it decl
   |
 3 | fn f() -> Int {
 4 |   let mut x = 1;
-5 |   x with mut x + 1;
+5 |   mut x with x + 1;
   |                ^ E0728
 6 |   x
 7 | }

@@ -84,9 +84,9 @@ fn fill_template(buf: Region) -> Unit {
     let mut c: Int = 0;
     while<12> c < 12 {
       Alloc::write::<u8>(buf, (base + c)::usize, template_byte(sep, c));
-      c with mut c + 1;
+      mut c with c + 1;
     }
-    r with mut r + 1;
+    mut r with r + 1;
   }
 }
 
@@ -104,7 +104,7 @@ fn render_board_into(board: Region, buf: Region, cp: Region) -> Int {
   let mut i: Int = 0;
   while<9> i < 9 {
     Alloc::write::<u8>(buf, Ttt::iget(cp, i)::usize, mark_char(Ttt::iget(board, i)));
-    i with mut i + 1;
+    mut i with i + 1;
   }
   60
 }
@@ -115,7 +115,7 @@ fn render_legend_into(buf: Region, cp: Region) -> Int {
   let mut i: Int = 0;
   while<9> i < 9 {
     Alloc::write::<u8>(buf, Ttt::iget(cp, i)::usize, (49 + i)::u8);
-    i with mut i + 1;
+    mut i with i + 1;
   }
   60
 }
@@ -143,7 +143,7 @@ fn next_move_cell(board: Region, ictl: Region, inbuf: Region) -> Int {
     let empty = match isdigit == 1 { true -> match Ttt::iget(board, cell) == 0 { true -> 1  false -> 0 }  false -> 0 };
     Ttt::iput(ictl, 0, fill2);
     Ttt::iput(ictl, 1, match eof == 1 { true -> pos2  false -> pos2 + 1 });
-    result with mut match eof == 1 {
+    mut result with match eof == 1 {
       true  -> 0 - 1
       false -> match empty == 1 { true -> cell  false -> 0 - 2 }
     };
@@ -226,7 +226,7 @@ fn main() -> Int {
   let mut sw: Int = 0;
   while<5> sw < 5 {
     Ttt::train_sweep(q, pow3, lines, tcells, gcells, ncells, traj);
-    sw with mut sw + 1;
+    mut sw with sw + 1;
   }
   say("ready. you are X; the AI is O.\n"::String);
   say("it plays PERFECTLY - you draw at best.\n"::String);
@@ -242,12 +242,12 @@ fn main() -> Int {
   let mut over: Int = 0;
   while<9> over == 0 {
     let o1 = human_phase(board, lines, ictl, inbuf, outbuf, cellpos);
-    over with mut o1;
+    mut over with o1;
     let o2 = match over == 0 {
       true  -> ai_phase(board, lines, pow3, q, outbuf, cellpos)
       false -> over
     };
-    over with mut o2;
+    mut over with o2;
   }
   announce(over);
   Alloc::os_release(region);

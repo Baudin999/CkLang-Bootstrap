@@ -21,7 +21,7 @@
 // This is the cell that makes the retirement checkable rather than remembered.
 // It was recorded (T16, 2026-08-12) as the reason `corpus_parked/
 // dummy_supervisor` was RETIRED rather than revived: its `Bar.ck` is written
-// against this block plus the `state.id` / `state with mut { … }` expression
+// against this block plus the `state.id` / `mut state with { … }` expression
 // surface that went with it. Nothing here is a missing feature — every arm of
 // it is a deliberate subtraction, so an app leaning on it is an app written
 // against a model that no longer exists.

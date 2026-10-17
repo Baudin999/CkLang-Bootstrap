@@ -1,10 +1,10 @@
 # page: /Main.ck
 
 // STATUS: WORKS
-// CELL: `with mut` whose right operand is a record-VALUED expression (a call
+// CELL: `mut … with` whose right operand is a record-VALUED expression (a call
 // result), not a brace patch.
 //
-// Law:     `x with mut <expr>` — the whole-value replace form.
+// Law:     `mut x with <expr>` — the whole-value replace form.
 // Position: the replacement is a CALL returning a record frame; the target is
 //          a record-typed `let mut` local.
 //
@@ -25,7 +25,7 @@ fn bump(w: W) -> W {
 
 fn main() -> Int {
   let mut w: W = W { a: 1, b: 2 };
-  w with mut bump(w);
+  mut w with bump(w);
   w.a + w.b
 }
 

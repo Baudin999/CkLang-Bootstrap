@@ -4,7 +4,7 @@
 // CELL: a store AT the written length — an append — and the length it grows.
 //
 // Law:     capacity is not length (owner ruling, 2026-09-29). A write
-//          `xs[i] with mut v` with `i == len` appends: the slot is written and
+//          `mut xs[i] with v` with `i == len` appends: the slot is written and
 //          `len` becomes `len + 1`, so the appended slot is readable after.
 // Position: the store's INDEX (1) is exactly the written length of `[40]`.
 //
@@ -18,7 +18,7 @@ mod Main
 
 fn main() -> Int {
   let mut xs: List<Int, 4> = [40];
-  xs[1] with mut 2;
+  mut xs[1] with 2;
   match xs.value.len == 2::usize {
     true -> xs[0] + xs[1],
     false -> 7

@@ -4,7 +4,7 @@
 // CELL: a list store whose index and value are both blocks with an effect,
 // and the order those effects happen in.
 //
-// Law:     `xs[i] with mut v` evaluates in source order, the index and then
+// Law:     `mut xs[i] with v` evaluates in source order, the index and then
 //          the value, and only then reads the length and runs the write guard
 //          (`list_slot::store_list_element`). Neither operand runs after the
 //          guard.
@@ -23,7 +23,7 @@ mod Main
 fn main() -> Int {
   let mut log: List<Int, 4> = [0];
   let mut xs: List<Int, 4> = [0];
-  xs[{ log[1] with mut 1; 1 }] with mut { log[2] with mut 2; 6 };
+  mut xs[{ mut log[1] with 1; 1 }] with { mut log[2] with 2; 6 };
   match log.value.len == 3::usize {
     true -> xs[1] + (log[1] + log[2]) * 12,
     false -> 7

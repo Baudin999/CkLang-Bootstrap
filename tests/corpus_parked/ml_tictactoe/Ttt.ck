@@ -63,11 +63,11 @@ fn decode(cells: Region, pow3: Region, code: Int) -> Unit {
     let p = lane(pow3, idx);
     let mut d: Int = 0;
     while<3> rem >= p {
-      rem with mut rem - p;
-      d with mut d + 1;
+      mut rem with rem - p;
+      mut d with d + 1;
     }
     put(cells, idx, d);
-    j with mut j + 1::usize;
+    mut j with j + 1::usize;
   }
 }
 
@@ -77,8 +77,8 @@ fn encode(cells: Region, pow3: Region) -> Int {
   let mut code: Int = 0;
   let mut i: Int = 0;
   while<9> i < 9 {
-    code with mut code + iget(cells, i) * iget(pow3, i);
-    i with mut i + 1;
+    mut code with code + iget(cells, i) * iget(pow3, i);
+    mut i with i + 1;
   }
   code
 }
@@ -88,8 +88,8 @@ fn count_of(cells: Region, who: Int) -> Int {
   let mut n: Int = 0;
   while<9> i < 9::usize {
     let v = lane(cells, i);
-    n with mut match v == who { true -> n + 1     false -> n };
-    i with mut i + 1::usize;
+    mut n with match v == who { true -> n + 1     false -> n };
+    mut i with i + 1::usize;
   }
   n
 }
@@ -104,8 +104,8 @@ fn has_line(cells: Region, lines: Region, who: Int) -> Int {
     let s = ((match lane(cells, a::usize) == who { true -> 1     false -> 0 })
            + (match lane(cells, b::usize) == who { true -> 1     false -> 0 }))
            + (match lane(cells, c::usize) == who { true -> 1     false -> 0 });
-    found with mut match s == 3 { true -> 1     false -> found };
-    l with mut l + 1::usize;
+    mut found with match s == 3 { true -> 1     false -> found };
+    mut l with l + 1::usize;
   }
   found
 }
@@ -157,10 +157,10 @@ fn greedy_move(q: Region, cells: Region, code: Int) -> Int {
     let v = iget(q, code * 9 + j);
     let gtr = match v > bestv { true -> 1     false -> 0 };
     let take = empty * (match picked == 0 { true -> 1     false -> gtr });
-    best   with mut match take == 1 { true -> j     false -> best };
-    bestv  with mut match take == 1 { true -> v     false -> bestv };
-    picked with mut match empty == 1 { true -> 1     false -> picked };
-    j with mut j + 1;
+    mut best   with match take == 1 { true -> j     false -> best };
+    mut bestv  with match take == 1 { true -> v     false -> bestv };
+    mut picked with match empty == 1 { true -> 1     false -> picked };
+    mut j with j + 1;
   }
   best
 }
@@ -178,9 +178,9 @@ fn negamax_target(q: Region, pow3: Region, ncells: Region, ccode: Int) -> Int {
     let v = iget(q, ccode * 9 + j);
     let gtr = match v > maxv { true -> 1     false -> 0 };
     let take = empty * (match picked == 0 { true -> 1     false -> gtr });
-    maxv   with mut match take == 1 { true -> v     false -> maxv };
-    picked with mut match empty == 1 { true -> 1     false -> picked };
-    j with mut j + 1;
+    mut maxv   with match take == 1 { true -> v     false -> maxv };
+    mut picked with match empty == 1 { true -> 1     false -> picked };
+    mut j with j + 1;
   }
   0 - maxv
 }
@@ -218,14 +218,14 @@ fn play_and_update(q: Region, pow3: Region, lines: Region, gcells: Region, ncell
     iput(traj, base + 1, match act == 1 { true -> a        false -> iget(traj, base + 1) });
     iput(traj, base + 2, match act == 1 { true -> ccode    false -> iget(traj, base + 2) });
     iput(traj, base + 3, match act == 1 { true -> termcode false -> iget(traj, base + 3) });
-    nply with mut nply + act;
+    mut nply with nply + act;
     let internal = act * (1 - terminal);
     let safe_ccode = match internal == 1 { true -> ccode     false -> 0 };
     let g = greedy_move(q, gcells, safe_ccode);
-    a    with mut match internal == 1 { true -> g         false -> a };
-    code with mut match internal == 1 { true -> ccode     false -> code };
-    done with mut match (act * terminal) == 1 { true -> 1  false -> done };
-    ply with mut ply + 1;
+    mut a    with match internal == 1 { true -> g         false -> a };
+    mut code with match internal == 1 { true -> ccode     false -> code };
+    mut done with match (act * terminal) == 1 { true -> 1  false -> done };
+    mut ply with ply + 1;
   }
   let mut i: Int = nply - 1;
   while<9> i >= 0 {
@@ -237,7 +237,7 @@ fn play_and_update(q: Region, pow3: Region, lines: Region, gcells: Region, ncell
     let nt = negamax_target(q, pow3, ncells, rcc);
     let target = match tc == 2 { true -> nt     false -> tc };
     iput(q, rc * 9 + ra, target);
-    i with mut i - 1;
+    mut i with i - 1;
   }
   nply
 }
@@ -260,10 +260,10 @@ fn train_sweep(q: Region, pow3: Region, lines: Region, cells: Region, gcells: Re
     while<9> a < alim {
       let empty = match iget(cells, a) == 0 { true -> 1     false -> 0 };
       let n = play_and_update(q, pow3, lines, gcells, ncells, traj, code, a, empty);
-      plies with mut plies + n;
-      a with mut a + 1;
+      mut plies with plies + n;
+      mut a with a + 1;
     }
-    code with mut code + 1;
+    mut code with code + 1;
   }
   plies
 }

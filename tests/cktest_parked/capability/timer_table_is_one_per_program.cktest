@@ -11,7 +11,7 @@ actor Child {
   fn spawn() -> Unit {}
 
   fn receive<Ping>(m: Ping) -> Unit {
-    seen with mut (seen + 1::u8);
+    mut seen with (seen + 1::u8);
     stop();
   }
 }

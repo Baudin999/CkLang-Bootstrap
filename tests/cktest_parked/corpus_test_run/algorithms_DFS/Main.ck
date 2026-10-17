@@ -101,8 +101,8 @@ fn size(set: Int) -> Int {
   let mut n: Int = 0;
   while<12> v < 12 {
     let one = match holds(set, v) { true -> 1  false -> 0 };
-    n with mut n + one;
-    v with mut v + 1;
+    mut n with n + one;
+    mut v with v + 1;
   }
   n
 }
@@ -225,13 +225,13 @@ fn rec<13> visit(w0: Walk, v: Int) -> Walk {
           true  -> visit(w, u)
           false -> w
         };
-        w with mut {
+        mut w with {
           discovered: next.discovered,
           finished: next.finished,
           order: next.order,
           back: next.back
         };
-        u with mut u + 1;
+        mut u with u + 1;
       }
       finish(w, v)
     }

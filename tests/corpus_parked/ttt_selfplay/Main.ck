@@ -68,10 +68,10 @@ fn main() -> Int {
   let mut sw: Int = 0;
   while<5> sw < 5 {
     let n = Ttt::train_sweep(q, pow3, lines, cells, gcells, ncells, traj);
-    totplies with mut totplies + n;
+    mut totplies with totplies + n;
     let ok = Ttt::outcome_optimal_count(q, pow3, lines, cells, outc);
     Ttt::iput(curve, sw, ok);
-    sw with mut sw + 1;
+    mut sw with sw + 1;
   }
   let optimal = Ttt::iget(curve, 4);
   let seen    = Ttt::coverage_seen(q, pow3, lines, cells);
@@ -89,7 +89,7 @@ fn main() -> Int {
   let mut sw2: Int = 0;
   while<5> sw2 < 5 {
     Ttt::train_sweep(q2, pow3, lines, cells, gcells, ncells, traj);
-    sw2 with mut sw2 + 1;
+    mut sw2 with sw2 + 1;
   }
   let qdiff  = Ttt::regions_differ(q, q2, 177147);
   let hrows2 = Ttt::fnv_reachable(q2, pow3, lines, cells);

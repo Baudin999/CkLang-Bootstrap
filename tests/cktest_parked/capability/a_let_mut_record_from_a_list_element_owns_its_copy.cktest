@@ -17,7 +17,7 @@ record N { id: Int }
 fn main() -> Int {
   let mut xs: List<N, 2> = [N { id: 1 }];
   let mut b = xs[0];
-  b.id with mut 40;
+  mut b.id with 40;
   xs[0].id + 41
 }
 

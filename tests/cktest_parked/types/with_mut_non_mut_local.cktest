@@ -4,25 +4,25 @@ mod WithMutNonMut
 
 fn f() -> Int {
   let x = 1;
-  x with mut x + 1;
+  mut x with x + 1;
   x
 }
 
 # trap
 
-E0746: 5, 3
+E0746: 5, 7
 E0728: 5, 16
 
 # expected: diagnostics
 
-error[E0746]: cannot rebind `x` with `with mut` — it is not a mutable binding; declare it `let mut x` (a `with mut` target must be a `let mut` local or an actor `state` field)
+error[E0746]: cannot rebind `x` with `mut … with` — it is not a mutable binding; declare it `let mut x` (a `mut … with` target must be a `let mut` local or an actor `state` field)
 error[E0728]: no method `add` on type `i64` — no trait implemented for it declares `add`
- --> /src/WithMutNonMut.ck:5:3
+ --> /src/WithMutNonMut.ck:5:7
   |
 3 | fn f() -> Int {
 4 |   let x = 1;
-5 |   x with mut x + 1;
-  |   ^ E0746
+5 |   mut x with x + 1;
+  |       ^ E0746
   |                ^ E0728
 6 |   x
 7 | }

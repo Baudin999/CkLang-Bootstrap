@@ -156,7 +156,7 @@ is a compiler defect:
   CkLang, by design (docs/actors.md: *"There is no bare-`=` reassignment
   carve-out"*). A mock's `state { }` and an actor-scope `let mut` are both
   `uniq`, so lists grow and empty in place (`.append` / `.clear`, as
-  `corpus/mock_mutate` does) and whole-value replacement is `with mut`.
+  `corpus/mock_mutate` does) and whole-value replacement is `mut … with`.
 - **`state { … }` on an actor** — the re-architecture this app was parked FOR:
   an actor's persistent state IS its actor-scope `let mut` bindings
   (`plan_actor_state.md` §1/§2). `World` and `SocketNet` both carried one; the

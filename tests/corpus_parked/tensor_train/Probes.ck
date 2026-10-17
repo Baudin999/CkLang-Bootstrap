@@ -109,8 +109,8 @@ test fn training_replay_converges_to_two() effect Assert {
     let err = Tensor::err_of(pred, truth);
     let dy = Tensor::dloss(err);
     let dw = Tensor::grad_w(dy, 1);
-    w with mut Tensor::sgd_step(w, dw, 2);
-    i with mut i + 1::usize;
+    mut w with Tensor::sgd_step(w, dw, 2);
+    mut i with i + 1::usize;
   }
   Assert::equal(w, 32, "the neuron learns W = 32 (= 2.0 in S=16) in six steps");
 }

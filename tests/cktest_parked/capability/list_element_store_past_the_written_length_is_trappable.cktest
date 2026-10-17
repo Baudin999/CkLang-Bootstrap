@@ -26,7 +26,7 @@ fn main() -> Int {
     }
   }
   let mut xs: List<Int, 4> = [40, 2];
-  xs[3] with mut 7;
+  mut xs[3] with 7;
   xs[3]
 }
 

@@ -64,7 +64,7 @@ fn fill_tags(t: Region, n: usize, v: Int) -> Unit {
   let mut i: usize = 0::usize;
   while<8> i < n {
     put(t, i, v);
-    i with mut i + 1::usize;
+    mut i with i + 1::usize;
   }
 }
 
@@ -94,9 +94,9 @@ fn run_schedule(model: Region, wa_lane: usize, wb_lane: usize, tags: Region, n: 
     put(model, wlane, nxt);
     put(hist_a, i + 1::usize, lane(model, wa_lane));
     put(hist_b, i + 1::usize, lane(model, wb_lane));
-    ca with mut match is_class_a(tag) { true -> ca + 1::usize     false -> ca };
-    cb with mut match is_class_a(tag) { true -> cb                false -> cb + 1::usize };
-    i with mut i + 1::usize;
+    mut ca with match is_class_a(tag) { true -> ca + 1::usize     false -> ca };
+    mut cb with match is_class_a(tag) { true -> cb                false -> cb + 1::usize };
+    mut i with i + 1::usize;
   }
   put(stats, 0::usize, ca::Int);
   put(stats, 1::usize, cb::Int);

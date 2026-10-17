@@ -94,7 +94,7 @@ fn run_schedule(w: Region, hist: Region, truth_clean: Int, corrupt_idx: usize, c
     let nxt = step1(cur, 1, truth, lr_shift);
     put(w, 0::usize, nxt);
     put(hist, i + 1::usize, nxt);
-    i with mut i + 1::usize;
+    mut i with i + 1::usize;
   }
 }
 
@@ -109,8 +109,8 @@ fn scan_diff(a: Region, b: Region, n1: usize, sentinel: usize) -> usize {
     let av = lane(a, i);
     let bv = lane(b, i);
     let differ = av != bv;
-    found with mut keep_first_diff(found, i, differ, sentinel);
-    i with mut i + 1::usize;
+    mut found with keep_first_diff(found, i, differ, sentinel);
+    mut i with i + 1::usize;
   }
   found
 }
@@ -146,10 +146,10 @@ fn bisect(clean_hist: Region, w: Region, scratch: Region, out: Region, truth_cle
   while<4> hi - lo > 1::usize {
     let m = mid(lo, hi);
     let differ = probe_diff(clean_hist, w, scratch, truth_clean, corrupt_idx, corrupt_truth, lr_shift, m);
-    replays with mut replays + 1::usize;
-    steps with mut steps + m;
-    lo with mut match differ { true -> lo     false -> m };
-    hi with mut match differ { true -> m      false -> hi };
+    mut replays with replays + 1::usize;
+    mut steps with steps + m;
+    mut lo with match differ { true -> lo     false -> m };
+    mut hi with match differ { true -> m      false -> hi };
   }
   put(out, 0::usize, lo::Int);
   put(out, 1::usize, replays::Int);

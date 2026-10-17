@@ -87,7 +87,7 @@ is a compiler defect:
 - **`items = items ++ [task]`** — there is no bare `=` reassignment in CkLang,
   by design (docs/actors.md: *"There is no bare-`=` reassignment carve-out"*;
   `corpus/let_mut_local`). The list grows with `items.append(task)` and the
-  counter advances with `next_id with mut (next_id + 1)` — the one mutation
+  counter advances with `mut next_id with (next_id + 1)` — the one mutation
   operator.
 - **`state { … }` on an actor** — the very re-architecture this app was parked
   for: an actor's persistent state IS its actor-scope `let mut` bindings
@@ -149,6 +149,6 @@ The other four are this app's own:
   Manifest typing means the literal does not adapt; the open question is which
   of the two a bare integer literal is meant to be at a `usize` slot.
 - **E0702 x1 — `.map` loses the element type.** The closure returns a `Task`,
-  and the element type is not carried through the method's return, so `with mut`
+  and the element type is not carried through the method's return, so `mut … with`
   is handed a `List<i64, 12>` where a `List<Task, 12>` was declared. A defect in
   `map`'s signature instantiation, not in the app.

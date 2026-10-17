@@ -67,7 +67,7 @@ actor Main {
       Cmd::Fst    -> 0
       Cmd::Snd    -> 0
     };
-    total with mut (total + n);
+    mut total with (total + n);
   }
 
   // Tag 1. The message is `Cmd`'s bare `Snd` variant; the match proves the
@@ -81,7 +81,7 @@ actor Main {
       Cmd::Fst    -> 7
       Cmd::Snd    -> 21
     };
-    total with mut (total + n);
+    mut total with (total + n);
   }
 
   test {}

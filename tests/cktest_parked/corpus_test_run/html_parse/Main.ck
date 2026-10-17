@@ -51,7 +51,7 @@ fn byte_at(r: Region, i: Int) -> u8 = Floor::load::<u8>(Floor::address_at(r, i::
 fn scan_to(r: Region, len: Int, start: Int, stop: u8) -> Int {
   let mut i: Int = start;
   while<4096> i < len && byte_at(r, i) != stop {
-    i with mut i + 1;
+    mut i with i + 1;
   }
   i
 }
@@ -70,7 +70,7 @@ fn is_name(b: u8) -> Int {
 fn scan_name(r: Region, len: Int, start: Int) -> Int {
   let mut i: Int = start;
   while<32> i < len && is_name(byte_at(r, i)) == 1 {
-    i with mut i + 1;
+    mut i with i + 1;
   }
   i
 }
@@ -302,8 +302,8 @@ fn span_eq(doc: Region, off: Int, len: Int, expect: String) -> Int {
         let pb = byte_at(doc, off + bi);
         let qb = byte_at(er, bi);
         let be: Int = match pb == qb { true -> 1  false -> 0 };
-        bok with mut be;
-        bi with mut bi + 1;
+        mut bok with be;
+        mut bi with bi + 1;
       }
       bok
     }

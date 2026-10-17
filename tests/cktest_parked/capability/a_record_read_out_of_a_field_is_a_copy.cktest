@@ -5,7 +5,7 @@
 //
 // Law:     a whole record read out of memory is a copy of its own (R15). A
 //          record field is stored inline in its parent's frame, so binding
-//          `h` to that address would let `p.home.street with mut 20` change
+//          `h` to that address would let `mut p.home.street with 20` change
 //          `h`, a binding that never mutated (Law 4).
 // Position: the read is a field step; the write is two field steps deep.
 //
@@ -19,7 +19,7 @@ record P { home: A }
 fn main() -> Int {
   let mut p = P { home: A { street: 1 } };
   let h = p.home;
-  p.home.street with mut 20;
+  mut p.home.street with 20;
   h.street + 41
 }
 

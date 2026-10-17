@@ -71,11 +71,11 @@ fn decode(cells: Region, pow3: Region, code: Int) -> Unit {
     let p = lane(pow3, idx);
     let mut d: Int = 0;
     while<3> rem >= p {
-      rem with mut rem - p;
-      d with mut d + 1;
+      mut rem with rem - p;
+      mut d with d + 1;
     }
     put(cells, idx, d);
-    j with mut j + 1::usize;
+    mut j with j + 1::usize;
   }
 }
 
@@ -85,8 +85,8 @@ fn count_of(cells: Region, who: Int) -> Int {
   let mut n: Int = 0;
   while<9> i < 9::usize {
     let v = lane(cells, i);
-    n with mut match v == who { true -> n + 1     false -> n };
-    i with mut i + 1::usize;
+    mut n with match v == who { true -> n + 1     false -> n };
+    mut i with i + 1::usize;
   }
   n
 }
@@ -102,8 +102,8 @@ fn has_line(cells: Region, lines: Region, who: Int) -> Int {
     let s = ((match lane(cells, a::usize) == who { true -> 1     false -> 0 })
            + (match lane(cells, b::usize) == who { true -> 1     false -> 0 }))
            + (match lane(cells, c::usize) == who { true -> 1     false -> 0 });
-    found with mut match s == 3 { true -> 1     false -> found };
-    l with mut l + 1::usize;
+    mut found with match s == 3 { true -> 1     false -> found };
+    mut l with l + 1::usize;
   }
   found
 }
@@ -127,8 +127,8 @@ fn two_empty(cells: Region, lines: Region, who: Int) -> Int {
               + (match vb == 0 { true -> 1     false -> 0 }))
               + (match vc == 0 { true -> 1     false -> 0 });
     let hit = match nwho == 2 { true -> match nemp == 1 { true -> 1     false -> 0 }     false -> 0 };
-    found with mut match hit == 1 { true -> 1     false -> found };
-    l with mut l + 1::usize;
+    mut found with match hit == 1 { true -> 1     false -> found };
+    mut l with l + 1::usize;
   }
   found
 }
@@ -204,11 +204,11 @@ fn sweep(pow3: Region, lines: Region, cells: Region, outc: Region, dist: Region,
       let keybetter = match o > bo { true -> 1     false -> match o == bo { true -> match k2 > bk { true -> 1     false -> 0 }     false -> 0 } };
       let better = empty * keybetter;
       let ii = i::Int;
-      bo  with mut match better == 1 { true -> o     false -> bo };
-      bd  with mut match better == 1 { true -> d     false -> bd };
-      bk  with mut match better == 1 { true -> k2    false -> bk };
-      bmv with mut match better == 1 { true -> ii    false -> bmv };
-      i with mut i + 1::usize;
+      mut bo  with match better == 1 { true -> o     false -> bo };
+      mut bd  with match better == 1 { true -> d     false -> bd };
+      mut bk  with match better == 1 { true -> k2    false -> bk };
+      mut bmv with match better == 1 { true -> ii    false -> bmv };
+      mut i with i + 1::usize;
     }
 
     // Settle: terminal loss (opponent lined) → (−1, 0, −1); full-board draw →
@@ -220,7 +220,7 @@ fn sweep(pow3: Region, lines: Region, cells: Region, outc: Region, dist: Region,
     put(outc, code::usize, match leg == 1 { true -> so     false -> 0 });
     put(dist, code::usize, match leg == 1 { true -> sd     false -> 0 });
     put(best, code::usize, match leg == 1 { true -> smv    false -> 0 });
-    code with mut code - 1;
+    mut code with code - 1;
   }
 }
 
@@ -245,13 +245,13 @@ fn count_dataset(pow3: Region, lines: Region, cells: Region, results: Region) ->
     let win = xnt * xwin;
     let block = (xnt * notwin) * othreat;
     let member = win + block;                            // mutually exclusive ⇒ 0 or 1
-    ldom with mut match xnt == 1 { true -> ldom + 1     false -> ldom };
-    nwin with mut match win == 1 { true -> nwin + 1     false -> nwin };
-    nblk with mut match block == 1 { true -> nblk + 1     false -> nblk };
+    mut ldom with match xnt == 1 { true -> ldom + 1     false -> ldom };
+    mut nwin with match win == 1 { true -> nwin + 1     false -> nwin };
+    mut nblk with match block == 1 { true -> nblk + 1     false -> nblk };
     let setfirst = match member == 1 { true -> match firstc == (0 - 1) { true -> 1     false -> 0 }     false -> 0 };
-    firstc with mut match setfirst == 1 { true -> i     false -> firstc };
-    lastc with mut match member == 1 { true -> i     false -> lastc };
-    i with mut i + 1;
+    mut firstc with match setfirst == 1 { true -> i     false -> firstc };
+    mut lastc with match member == 1 { true -> i     false -> lastc };
+    mut i with i + 1;
   }
   put(results, 0::usize, ldom);
   put(results, 1::usize, nwin);
@@ -293,11 +293,11 @@ fn fill_units(lines: Region, units: Region) -> Unit {
         iput(units, k * 4 + 1, u);
         iput(units, k * 4 + 2, v);
         iput(units, k * 4 + 3, p);
-        p with mut p + 1;
+        mut p with p + 1;
       }
-      ti with mut ti + 1;
+      mut ti with ti + 1;
     }
-    l with mut l + 1;
+    mut l with l + 1;
   }
 }
 
@@ -316,7 +316,7 @@ fn hidden_into(cells: Region, units: Region, dst: Region, dbase: Int) -> Unit {
     let hv = match iget(cells, v) == p { true -> 1     false -> 0 };
     let ht = match iget(cells, t) == 0 { true -> 1     false -> 0 };
     iput(dst, dbase + k, (hu * hv) * ht);
-    k with mut k + 1;
+    mut k with k + 1;
   }
 }
 
@@ -348,11 +348,11 @@ fn build_examples(pow3: Region, lines: Region, units: Region, cells: Region, bes
     let mut j: Int = 0;
     while<9> j < 9 {
       iput(ex, (base + 2) + j, iget(cells, j));
-      j with mut j + 1;
+      mut j with j + 1;
     }
     hidden_into(cells, units, ex, base + 11);
-    e with mut e + match member == 1 { true -> 1     false -> 0 };
-    i with mut i + 1;
+    mut e with e + match member == 1 { true -> 1     false -> 0 };
+    mut i with i + 1;
   }
   e
 }
@@ -366,11 +366,11 @@ fn scores_into(ex: Region, base: Int, wh: Region, z: Region) -> Unit {
     let mut s: Int = 0;
     let mut k: Int = 0;
     while<48> k < 48 {
-      s with mut s + iget(wh, c * 48 + k) * iget(ex, (base + 11) + k);
-      k with mut k + 1;
+      mut s with s + iget(wh, c * 48 + k) * iget(ex, (base + 11) + k);
+      mut k with k + 1;
     }
     iput(z, c, s);
-    c with mut c + 1;
+    mut c with c + 1;
   }
 }
 
@@ -379,7 +379,7 @@ fn scores_into(ex: Region, base: Int, wh: Region, z: Region) -> Unit {
 // Σ dz = 0 by construction (the weight-sum invariant TTT-6 rides on this).
 fn margin_grad_into(ex: Region, base: Int, y: Int, z: Region, dz: Region) -> Unit {
   let mut c: Int = 0;
-  while<9> c < 9 { iput(dz, c, 0); c with mut c + 1; }
+  while<9> c < 9 { iput(dz, c, 0); mut c with c + 1; }
   let zy = iget(z, y);
   let mut j: Int = 0;
   while<9> j < 9 {
@@ -389,7 +389,7 @@ fn margin_grad_into(ex: Region, base: Int, y: Int, z: Region, dz: Region) -> Uni
     let hit   = (empty * notY) * viol;
     iput(dz, y, iget(dz, y) - hit);
     iput(dz, j, iget(dz, j) + hit);
-    j with mut j + 1;
+    mut j with j + 1;
   }
 }
 
@@ -411,11 +411,11 @@ fn update_pass(ex: Region, lim: Int, wh: Region, z: Region, dz: Region) -> Unit 
       while<48> k < 48 {
         let idx = c * 48 + k;
         iput(wh, idx, iget(wh, idx) - dzc * iget(ex, (base + 11) + k));
-        k with mut k + 1;
+        mut k with k + 1;
       }
-      c with mut c + 1;
+      mut c with c + 1;
     }
-    e with mut e + 1;
+    mut e with e + 1;
   }
 }
 
@@ -436,10 +436,10 @@ fn total_loss(ex: Region, nex: Int, wh: Region, z: Region) -> Int {
       let notY  = match j == y { true -> 0     false -> 1 };
       let m = 1 - (zy - iget(z, j));
       let add = match (empty * notY) == 1 { true -> match m > 0 { true -> m     false -> 0 }     false -> 0 };
-      ltot with mut ltot + add;
-      j with mut j + 1;
+      mut ltot with ltot + add;
+      mut j with j + 1;
     }
-    e with mut e + 1;
+    mut e with e + 1;
   }
   ltot
 }
@@ -457,10 +457,10 @@ fn train(ex: Region, nex: Int, wh: Region, losses: Region, sums: Region, hashes:
     iput(sums, ep, wsum(wh));
     iput(hashes, ep, whash(wh));
     let converged = match ltot == 0 { true -> 1     false -> 0 };
-    conv with mut match converged == 1 { true -> ep     false -> conv };
+    mut conv with match converged == 1 { true -> ep     false -> conv };
     let lim = match converged == 1 { true -> 0     false -> nex };
     update_pass(ex, lim, wh, z, dz);
-    ep with mut match converged == 1 { true -> 64     false -> ep + 1 };
+    mut ep with match converged == 1 { true -> 64     false -> ep + 1 };
   }
   conv
 }
@@ -483,12 +483,12 @@ fn policy_correct(ex: Region, nex: Int, wh: Region, z: Region) -> Int {
       let empty = match iget(ex, (base + 2) + j) == 0 { true -> 1     false -> 0 };
       let gtr = match iget(z, j) > iget(z, best) { true -> 1     false -> 0 };
       let take = empty * (match picked == 0 { true -> 1     false -> gtr });
-      best   with mut match take == 1 { true -> j     false -> best };
-      picked with mut match empty == 1 { true -> 1     false -> picked };
-      j with mut j + 1;
+      mut best   with match take == 1 { true -> j     false -> best };
+      mut picked with match empty == 1 { true -> 1     false -> picked };
+      mut j with j + 1;
     }
-    ok with mut match best == y { true -> ok + 1     false -> ok };
-    e with mut e + 1;
+    mut ok with match best == y { true -> ok + 1     false -> ok };
+    mut e with e + 1;
   }
   ok
 }
@@ -499,8 +499,8 @@ fn wsum(wh: Region) -> Int {
   let mut i: Int = 0;
   let mut s: Int = 0;
   while<432> i < 432 {
-    s with mut s + iget(wh, i);
-    i with mut i + 1;
+    mut s with s + iget(wh, i);
+    mut i with i + 1;
   }
   s
 }
@@ -515,8 +515,8 @@ fn fnv_region(r: Region, base: Int, n: Int) -> Int {
   let mut i: Int = 0;
   while<432> i < n {
     let hx = Floor::bxor::<Int>(h, iget(r, base + i));
-    h with mut Floor::imul_mod::<Int>(hx, 1099511628211);
-    i with mut i + 1;
+    mut h with Floor::imul_mod::<Int>(hx, 1099511628211);
+    mut i with i + 1;
   }
   h
 }
@@ -531,8 +531,8 @@ fn nonzero_in(r: Region, n: Int) -> Int {
   let mut i: Int = 0;
   let mut nz: Int = 0;
   while<64> i < n {
-    nz with mut match iget(r, i) == 0 { true -> nz     false -> 1 };
-    i with mut i + 1;
+    mut nz with match iget(r, i) == 0 { true -> nz     false -> 1 };
+    mut i with i + 1;
   }
   nz
 }
@@ -542,8 +542,8 @@ fn regions_differ(a: Region, b: Region, n: Int) -> Int {
   let mut i: Int = 0;
   let mut diff: Int = 0;
   while<432> i < n {
-    diff with mut match iget(a, i) == iget(b, i) { true -> diff     false -> 1 };
-    i with mut i + 1;
+    mut diff with match iget(a, i) == iget(b, i) { true -> diff     false -> 1 };
+    mut i with i + 1;
   }
   diff
 }

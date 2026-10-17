@@ -25,8 +25,8 @@ fn escape() -> Int {
   let mut k: Int = 0;
   let mut acc: Int = 0;
   while<10> k < 3 {
-    k with mut k + 1;
-    acc with mut acc + k;
+    mut k with k + 1;
+    mut acc with acc + k;
   }
   acc
 }

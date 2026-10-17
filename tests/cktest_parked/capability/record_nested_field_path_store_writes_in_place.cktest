@@ -1,9 +1,9 @@
 # page: /Main.ck
 
 // STATUS: WORKS
-// CELL: `q.Home.Street with mut …`, a NESTED field-path `with mut` target.
+// CELL: `mut q.Home.Street with …`, a NESTED field-path `mut … with` target.
 //
-// Law:     `with mut` takes any place path (`redesign_lists.md` V1). A nested
+// Law:     `mut … with` takes any place path (`redesign_lists.md` V1). A nested
 //          record field is stored inline in its parent's frame, so the path
 //          `q.Home.Street` is one address: the parent's base plus two field
 //          offsets.
@@ -20,7 +20,7 @@ record Person { Age: Int, Home: Address }
 
 fn main() -> Int {
   let mut q: Person = Person { Age: 1, Home: Address { Street: 40 } };
-  q.Home.Street with mut q.Home.Street + 1;
+  mut q.Home.Street with q.Home.Street + 1;
   q.Home.Street + q.Age
 }
 

@@ -99,7 +99,7 @@ fn main() -> Int {
   let mut ci: Int = 0;
   while<18> ci < 18 {
     Ttt::iput(results, 8 + ci, Ttt::iget(losses, ci));
-    ci with mut ci + 1;
+    mut ci with ci + 1;
   }
   Ttt::iput(results, 26, wsum_f);
   Ttt::iput(results, 27, whash_f);

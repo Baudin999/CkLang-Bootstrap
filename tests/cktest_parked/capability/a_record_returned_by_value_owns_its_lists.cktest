@@ -22,7 +22,7 @@ fn id(g: G) -> G = g
 fn main() -> Int {
   let mut a = G { xs: [1, 2] };
   let b = id(a);
-  a.xs[0] with mut 40;
+  mut a.xs[0] with 40;
   b.xs[0] + 41
 }
 

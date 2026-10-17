@@ -69,7 +69,7 @@ fn fill_pad(dst: Region, at: Int, n: Int) -> Int {
   while<512> i < n {
     let o = at + i;
     Floor::store::<u8>(Floor::address_at(dst, o::usize), 97::u8);
-    i with mut i + 1;
+    mut i with i + 1;
   }
   at + n
 }
@@ -87,14 +87,14 @@ fn recv_request(fd: i64, backing: Region) -> Int {
   while<8> done == 0 {
     let cur = Wayward::current(backing, 256::usize, head::usize);
     let n: Int = Floor::read_bytes(fd, cur, 256);
-    total with mut total + n;
-    head  with mut head + 1;
+    mut total with total + n;
+    mut head  with head + 1;
     let blank = Http::find_blank(backing, 0, total);
     let stop = match blank < 0 {
       true  -> match n == 0 { true -> 1  false -> 0 }
       false -> 1
     };
-    done with mut stop;
+    mut done with stop;
   }
   total
 }

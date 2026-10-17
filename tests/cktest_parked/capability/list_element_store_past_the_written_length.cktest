@@ -5,7 +5,7 @@
 // that would leave a HOLE below it.
 //
 // Law:     capacity is not length (owner ruling, 2026-09-29). A write
-//          `xs[i] with mut v` is lawful only for `i <= len`: `i < len`
+//          `mut xs[i] with v` is lawful only for `i <= len`: `i < len`
 //          overwrites, `i == len` appends and grows `len` by one, and
 //          `i > len` is refused, because slot 2 would stay unwritten below
 //          slot 3 and a later read of it would have no value to answer with.
@@ -28,7 +28,7 @@ mod Main
 
 fn main() -> Int {
   let mut xs: List<Int, 4> = [40, 2];
-  xs[3] with mut 42;
+  mut xs[3] with 42;
   xs[3]
 }
 

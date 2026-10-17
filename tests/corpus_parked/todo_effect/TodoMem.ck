@@ -14,7 +14,7 @@ actor TodoMem provides TaskStore {
   // no separate `state { }` construct on an actor (plan_actor_state.md §1/§2:
   // "a `let mut` binding lives in the allocation of its lexical scope"). Each
   // lives in the actor's region and is mutated with the one mutation operator,
-  // `with mut`. The empty list carries its pin because a bare `[]` has no
+  // `mut … with`. The empty list carries its pin because a bare `[]` has no
   // element to synthesize from (plan_values_02.md §2a · E0713).
   let mut items:   List<Todo::Task, 12> = []::<Todo::Task, 12>;
   let mut next_id: i64                  = 1;
@@ -26,7 +26,7 @@ actor TodoMem provides TaskStore {
       true  -> {
         let task = Todo::Task { id: next_id, title: title, done: false };
         items.append(task);
-        next_id with mut (next_id + 1);
+        mut next_id with (next_id + 1);
         task
       }
       false -> Todo::TaskErr::Full("the todo list holds at most 12 tasks")
@@ -36,7 +36,7 @@ actor TodoMem provides TaskStore {
   fn complete(id: i64) -> Unit or Todo::TaskErr {
     match items.filter((t: Todo::Task) => t.id == id).len() > 0 {
       true  -> {
-        items with mut (items.map((t: Todo::Task) => match t.id == id {
+        mut items with (items.map((t: Todo::Task) => match t.id == id {
           true  -> t with { done: true }
           false -> t
         }));

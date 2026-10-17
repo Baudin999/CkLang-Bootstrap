@@ -21,7 +21,7 @@ actor Tasks {
   // no separate `state { }` construct on an actor (plan_actor_state.md §1/§2:
   // "a `let mut` binding lives in the allocation of its lexical scope"). Each
   // lives in the actor's region and is mutated with the one mutation operator,
-  // `with mut` — there is no bare-`=` reassignment in CkLang (docs/actors.md).
+  // `mut … with` — there is no bare-`=` reassignment in CkLang (docs/actors.md).
   // The empty list carries its pin: a bare `[]` has no element to synthesize
   // from (plan_values_02.md §2a · E0713).
   let mut items:   List<Todo::Task, 12> = []::<Todo::Task, 12>;
@@ -34,7 +34,7 @@ actor Tasks {
       Cmd::Add(title) -> match items.len() < 12 {
         true  -> {
           items.append(Todo::Task { id: next_id, title: title, done: false });
-          next_id with mut (next_id + 1);
+          mut next_id with (next_id + 1);
           sender.send(())
         }
         false -> sender.send(Todo::TaskErr::Full("the todo list holds at most 12 tasks"))
@@ -42,7 +42,7 @@ actor Tasks {
 
       Cmd::Complete(id) -> match items.filter((t: Todo::Task) => t.id == id).len() > 0 {
         true  -> {
-          items with mut (items.map((t: Todo::Task) => match t.id == id {
+          mut items with (items.map((t: Todo::Task) => match t.id == id {
             true  -> t with { done: true }
             false -> t
           }));
@@ -69,7 +69,7 @@ actor Tasks {
         Cmd::Add(title) -> match items.len() < 12 {
           true  -> {
             items.append(Todo::Task { id: next_id, title: title, done: false });
-            next_id with mut (next_id + 1);
+            mut next_id with (next_id + 1);
             sender.send(())
           }
           false -> sender.send(Todo::TaskErr::Full("the todo list holds at most 12 tasks"))
@@ -77,7 +77,7 @@ actor Tasks {
 
         Cmd::Complete(id) -> match items.filter((t: Todo::Task) => t.id == id).len() > 0 {
           true  -> {
-            items with mut (items.map((t: Todo::Task) => match t.id == id {
+            mut items with (items.map((t: Todo::Task) => match t.id == id {
               true  -> t with { done: true }
               false -> t
             }));

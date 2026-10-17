@@ -91,11 +91,11 @@ actor Counter provides Tally {
   // a transient below the Supervisor — see
   // `a_transient_stateful_provider_cannot_service`.
   fn receive<Ping>(m: Ping) -> Unit {
-    hits with mut (hits + m.n);
+    mut hits with (hits + m.n);
   }
 
   fn bump(n: Int) -> Int {
-    hits with mut (hits + n);
+    mut hits with (hits + n);
     hits
   }
 
@@ -122,7 +122,7 @@ actor Main {
     let a = Tally::bump(3);
     let b = Tally::bump(4);
     let d = Tally::probe(7);
-    seen with mut (d);
+    mut seen with (d);
     Tally::halt();
   }
 }

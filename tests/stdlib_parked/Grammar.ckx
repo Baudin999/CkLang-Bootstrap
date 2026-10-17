@@ -678,17 +678,22 @@ const operator_decl: Production<80> =
 // bodies) and a TAIL-ONLY block (`{ 3 }`) both derive.
 const block: Production<320> =
   `'{' <stmts: stmt{0,256}> <value: expr>? '}'`;
-// DECLARED LOOKAHEAD: the eight keyword arms decide in one token; the trailing
+// DECLARED LOOKAHEAD: the nine keyword arms decide in one token; the trailing
 // expression arm is the ordered-choice default. The block-opening forms are
 // SELF-TERMINATING — a `{ … }` closes the statement without a `;` — which is
-// what keeps arms 7-9 apart without unbounded lookahead.
+// what keeps arms 8-10 apart without unbounded lookahead.
 const stmt: Production<320> =
-  `<binding: let_stmt> | <deferred: defer_stmt> | <returned: return_stmt> | <trapped: trap_stmt> | <looped: while_stmt> | <iterated: for_stmt> | <branch: if_expr> | <matched: match_expr> | <value: expr> ';'`;
+  `<binding: let_stmt> | <written: write_stmt> ';' | <deferred: defer_stmt> | <returned: return_stmt> | <trapped: trap_stmt> | <looped: while_stmt> | <iterated: for_stmt> | <branch: if_expr> | <matched: match_expr> | <value: expr> ';'`;
 
 // `let` and `;` are mandatory and greppable by design (docs/syntax.md); `mut`
 // is the binding side of the ONE mutation operator.
 const let_stmt: Production<78> =
   `'let' 'mut'? <name: ident> ( ':' <ty: type_expr> )? '=' <init: expr> ';'`;
+// One mutation operator: `mut target with value` writes in place —
+// docs/syntax.md#mutation. There is no assignment surface. `target with mut
+// value`, the old word order, is E0152.
+const write_stmt: Production<40> =
+  `'mut' <target: expr> 'with' <update: expr>`;
 const defer_stmt: Production<40> =
   `'defer' <action: expr> ';'`;
 const return_stmt: Production<40> =
@@ -716,10 +721,10 @@ const if_expr: Production<320> =
   `'if' <cond: expr> <then: block> <chain: else_if{0,16}> <otherwise: else_block>?`;
 const when_guard: Production<40> =
   `'when' <cond: expr>`;
-// An arm's body is a block or an expression — 57 corpus sites take the block
+// An arm's body is a block, a write or an expression — 57 corpus sites take the block
 // form (`err -> { … }`).
 const match_arm_body: Production<320> =
-  `<scope: block> | <value: expr>`;
+  `<scope: block> | <written: write_stmt> | <value: expr>`;
 const match_arm: Production<320> =
   `<pat: pattern> <guard: when_guard>? '->' <body: match_arm_body>`;
 // The arm separator is a comma, and the trailing one is permitted.
@@ -763,10 +768,6 @@ const lambda_expr: Production<80> =
 //  This file does not edit `Operators.ck`.
 // ═══════════════════════════════════════════════════════════════════════════
 
-// One mutation operator: `with` (copy) and `with mut` (in place) —
-// docs/syntax.md#mutation. There is no assignment surface.
-const with_tail: Production<40> =
-  `'with' 'mut'? <update: expr>`;
 // The range SIGIL — parser mechanism today, not an `Operators.ck` row
 // (`ck_parser/src/expr.rs:175-182`), which is why its two glyphs are named here.
 const range_tail: Production<40> =

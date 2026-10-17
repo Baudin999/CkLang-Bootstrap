@@ -39,7 +39,7 @@ actor Sink {
   fn spawn() -> Unit {}
 
   fn receive<Ping>(m: Ping) -> Unit {
-    hits with mut (hits + 1::u8);
+    mut hits with (hits + 1::u8);
 
     report();
   }

@@ -1,7 +1,7 @@
 # page: /Main.ck
 
 // STATUS: WORKS
-// CELL: `xs[i] with mut v` over a `let mut` list local — the NEIGHBOUR slots.
+// CELL: `mut xs[i] with v` over a `let mut` list local — the NEIGHBOUR slots.
 //
 // Law:     the store lands at `position + i * stride` and nowhere else
 //          (`list_lower`: the element address a store takes is the identical
@@ -19,7 +19,7 @@ mod Main
 
 fn main() -> Int {
   let mut xs: List<Int, 4> = [10, 99, 23, 9];
-  xs[1] with mut 0;
+  mut xs[1] with 0;
   (xs[0] + xs[2]) + xs[3]
 }
 

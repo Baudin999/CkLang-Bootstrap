@@ -31,7 +31,7 @@ const WOBBLY: Int = 1 / 0;
 fn main() -> Int {
   let mut i: Int = 0;
   while<WOBBLY> i < 3 {
-    i with mut i + 1;
+    mut i with i + 1;
   }
   i
 }

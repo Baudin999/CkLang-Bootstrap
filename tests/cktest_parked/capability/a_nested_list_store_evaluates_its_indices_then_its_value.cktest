@@ -1,7 +1,7 @@
 # page: /Main.ck
 
 // STATUS: WORKS
-// CELL: the order `xss[i][j] with mut v` evaluates in.
+// CELL: the order `mut xss[i][j] with v` evaluates in.
 //
 // Law:     the source's order, then the check: the outer index, the outer
 //          element's read guard, the inner index, the value, the inner length
@@ -18,7 +18,7 @@ mod Main
 fn main() -> Int {
   let mut log: List<Int, 4> = [0];
   let mut xss: List<List<Int, 2>, 2> = [[1], [3]];
-  xss[{ log[1] with mut 1; 1 }][{ log[2] with mut 2; 1 }] with mut { log[3] with mut 3; 36 };
+  mut xss[{ mut log[1] with 1; 1 }][{ mut log[2] with 2; 1 }] with { mut log[3] with 3; 36 };
   match log.value.len == 4::usize {
     true -> xss[1][1] + ((log[1] + log[2]) + log[3]),
     false -> 7

@@ -18,7 +18,7 @@
 // element, and a `tail` that copied `n - 1` elements would pass it. Only the
 // address tells the two apart. The second half is the same instrument aimed
 // the other way: a view of a mutable list's own buffer would let a later
-// `ys[i] with mut …` change a value nobody mutated (Law 4), so its address
+// `mut ys[i] with …` change a value nobody mutated (Law 4), so its address
 // must NOT be `ys`'s, while its first element must still be 2: a copy, not
 // garbage.
 //

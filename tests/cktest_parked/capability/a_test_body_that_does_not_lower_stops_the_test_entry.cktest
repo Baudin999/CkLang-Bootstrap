@@ -40,10 +40,10 @@
 // variable, the entry, and does not retire with a lowering slice.
 //
 // Recorded with the `entry:` selector slice (2026-08-13). The construct was
-// `w with mut bump(w)` until the whole-value record replace landed
+// `mut w with bump(w)` until the whole-value record replace landed
 // (2026-08-17); the cell was re-aimed at a construct that still does not lower,
 // because the law it pins is the emission boundary, not that one gap.
-// The nested field path `q.Home.Street with mut …` it moved to next started
+// The nested field path `mut q.Home.Street with …` it moved to next started
 // lowering with the place paths of `redesign_lists.md` V1 (2026-09-29), and
 // the cell moved to the run-time range, which R6 keeps refused.
 

@@ -18,7 +18,7 @@ record G { xs: List<Int, 2>, n: Int }
 fn main() -> Int {
   let a = G { xs: [1, 2], n: 0 };
   let mut b = a with { n: 5 };
-  b.xs[0] with mut 40;
+  mut b.xs[0] with 40;
   (a.xs[0] + b.n) + 36
 }
 

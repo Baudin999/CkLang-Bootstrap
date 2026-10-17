@@ -149,7 +149,7 @@ fn step(total: Int, cmd: Cmd, reply: Region) -> Int {
 // gap and good taste point the same way. (When the sret+raise seam lands, this
 // collapses back to a one-line `let cmd = recv(req);` per message.)
 //
-// The running total is threaded through `let mut` (`with mut` is the one
+// The running total is threaded through `let mut` (`mut … with` is the one
 // mutation operator — docs/actors.md · "Actor state is mutable"; the same law
 // drives `let mut` locals). Straight-line because the exchange is a fixed
 // protocol: three `Add`s then a `Report`. A drain LOOP
@@ -164,7 +164,7 @@ fn serve(req: Region, reply: Region) -> Unit {
   Mailbox::consume(req);
   let cmd1 = decode(tag1, pay1);
   let t1 = step(total, cmd1, reply);
-  total with mut t1;
+  mut total with t1;
 
   // message 2
   let tag2 = Mailbox::peek(req, 0);
@@ -172,7 +172,7 @@ fn serve(req: Region, reply: Region) -> Unit {
   Mailbox::consume(req);
   let cmd2 = decode(tag2, pay2);
   let t2 = step(total, cmd2, reply);
-  total with mut t2;
+  mut total with t2;
 
   // message 3
   let tag3 = Mailbox::peek(req, 0);
@@ -180,7 +180,7 @@ fn serve(req: Region, reply: Region) -> Unit {
   Mailbox::consume(req);
   let cmd3 = decode(tag3, pay3);
   let t3 = step(total, cmd3, reply);
-  total with mut t3;
+  mut total with t3;
 
   // message 4 (the Report — publishes `total` to the reply channel)
   let tag4 = Mailbox::peek(req, 0);
@@ -188,7 +188,7 @@ fn serve(req: Region, reply: Region) -> Unit {
   Mailbox::consume(req);
   let cmd4 = decode(tag4, pay4);
   let t4 = step(total, cmd4, reply);
-  total with mut t4;
+  mut total with t4;
 }
 
 // --- The dialogue ----------------------------------------------------------

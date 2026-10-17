@@ -43,7 +43,7 @@ actor Main {
   }
 
   fn receive<Inc>(m: Inc) -> Unit {
-    n with mut (n + 1::u8);
+    mut n with (n + 1::u8);
     stop();
   }
 }

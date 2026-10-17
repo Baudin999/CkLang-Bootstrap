@@ -40,7 +40,7 @@ actor Spread {
   fn spawn() -> Unit {}
 
   fn receive<Hop>(m: Hop) -> Unit {
-    seen with mut (seen + 1);
+    mut seen with (seen + 1);
     stamp(seen);
     step(seen);
   }
@@ -56,7 +56,7 @@ actor Spread {
 
   fn begin() -> Unit {
     let now = Time::now();
-    t0 with mut (now);
+    mut t0 with (now);
   }
 
   fn idle() -> Unit {}

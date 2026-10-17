@@ -10,7 +10,7 @@ mod Main
 fn count_to(xs: List<Int>) -> Int {
    let mut i: Int = 0;
    while<8> i < 3 {
-      i with mut i + 1;
+      mut i with i + 1;
    }
    i
 }

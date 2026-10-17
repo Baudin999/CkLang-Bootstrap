@@ -117,7 +117,7 @@ E0702 rows; `a.preorder == [0, 1, 3, 6, 8, 4, 2, 5, 7]` (Equals) is E0728 — th
 clause is in `Types.ck` and the impl is not. Neither has ever RUN. Building a list up value by value is what the sibling
 cannot do at all; comparing two lists is what forces it into a base-16 digest.
 
-*(The whole-record rebind from a non-brace value — `w with mut next`, where
+*(The whole-record rebind from a non-brace value — `mut w with next`, where
 `next` is a record-VALUED expression — was priced here and is CLOSED, 2026-08-17.
 It landed exactly as this section prescribed: a copy, `ck_lower::lower::mut_lower`
 `copy_record_into`, load/store per slot into the target's own frame, never a

@@ -17,7 +17,7 @@ mod Main
 
 fn main() -> Int {
   let mut xs: List<Int, 4> = [];
-  xs[0] with mut 40;
+  mut xs[0] with 40;
   xs[0] + 2
 }
 

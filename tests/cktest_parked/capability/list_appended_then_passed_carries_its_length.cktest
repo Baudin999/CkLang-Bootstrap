@@ -23,7 +23,7 @@ fn total(xs: List<Int, 4>) -> Int {
 
 fn main() -> Int {
   let mut xs: List<Int, 4> = [40];
-  xs[1] with mut 2;
+  mut xs[1] with 2;
   total(xs)
 }
 

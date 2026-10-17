@@ -1,10 +1,10 @@
 # page: /Main.ck
 
 // STATUS: WORKS
-// CELL: `xs[i] with mut v` over a `let mut` list local — the STORED slot.
+// CELL: `mut xs[i] with v` over a `let mut` list local — the STORED slot.
 //
-// Law:     `with mut <expr>` is the one mutation operator, aimed at a
-//          projection (docs/syntax.md "Mutation: `with` and `with mut`"). D1
+// Law:     `mut … with <expr>` is the one mutation operator, aimed at a
+//          projection (docs/syntax.md "Mutation: `with` and `mut … with`"). D1
 //          gives it the INDEX projection alongside the field path the record
 //          local already had — one operator, two projections, no second
 //          spelling (Law 2).
@@ -18,7 +18,7 @@ mod Main
 
 fn main() -> Int {
   let mut xs: List<Int, 4> = [1, 2, 3, 4];
-  xs[2] with mut 42;
+  mut xs[2] with 42;
   xs[2]
 }
 

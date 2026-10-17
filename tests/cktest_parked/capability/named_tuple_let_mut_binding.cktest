@@ -6,7 +6,7 @@
 // Law:     every `let mut` value that is not a register word is one frame
 //          store (`redesign_lists.md` V1): the binder owns a frame of the
 //          tuple's size, and its labels are field names of that frame.
-// Position: the `let mut` BINDING, then a field store `t.b with mut …`.
+// Position: the `let mut` BINDING, then a field store `mut t.b with …`.
 //
 // Was BROKEN at `lower: RecordLayout`: the `let mut` path knew declared
 // records only, and a named tuple has no declaration. It is planned from its
@@ -16,7 +16,7 @@ mod Main
 
 fn main() -> Int {
   let mut t: (| a: Int, b: Int |) = (| a: 40, b: 1 |);
-  t.b with mut t.b + 1;
+  mut t.b with t.b + 1;
   t.a + t.b
 }
 

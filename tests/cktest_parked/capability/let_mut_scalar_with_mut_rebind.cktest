@@ -1,12 +1,12 @@
 # page: /Main.ck
 
 // STATUS: WORKS — carried from a green corpus app; the construct runs as declared
-// CELL: `let mut` on a scalar, rebound twice by `with mut`.
+// CELL: `let mut` on a scalar, rebound twice by `mut … with`.
 //
-// Law:     `with mut` is the SOLE mutation operator — there is no bare `=`
-//          reassignment (docs/syntax.md · "Mutation: `with` and `with mut`").
+// Law:     `mut … with` is the SOLE mutation operator — there is no bare `=`
+//          reassignment (docs/syntax.md · "Mutation: `with` and `mut … with`").
 //          A scalar `let mut` is a REGISTER value (owner ruling, 2026-07-18
-//          option b): a read is a `Ref`, not a `Load`, and `with mut` is an SSA
+//          option b): a read is a `Ref`, not a `Load`, and `mut … with` is an SSA
 //          rebind, not a `Store`. A scalar local provably never escapes, so the
 //          register form is exactly as deterministic as memory would be.
 // Position: statement position, straight-line — no loop, no merge.
@@ -23,8 +23,8 @@ mod Main
 
 fn main() -> Int {
   let mut i: Int = 3;
-  i with mut 6;
-  i with mut i + 1;
+  mut i with 6;
+  mut i with i + 1;
   i
 }
 

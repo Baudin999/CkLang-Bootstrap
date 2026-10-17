@@ -1,7 +1,7 @@
 # page: /Main.ck
 
 // STATUS: WORKS
-// CELL: a `let mut` `Bool`, rewritten by `with mut`.
+// CELL: a `let mut` `Bool`, rewritten by `mut … with`.
 //
 // Law:     R17: a one-word `Int` rides a register (owner ruling, 2026-07-18);
 //          every other `let mut` value, a `Bool` included, is one frame store
@@ -12,7 +12,7 @@ mod Main
 
 fn main() -> Int {
   let mut b: Bool = false;
-  b with mut true;
+  mut b with true;
   match b {
     true -> 42,
     false -> 7

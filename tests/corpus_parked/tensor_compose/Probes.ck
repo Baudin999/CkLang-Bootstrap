@@ -74,7 +74,7 @@ test fn stage1_training_replay_converges_to_certified_words() effect Assert {
   while<32> i < 8::usize {
     let ls = Cmp::block_step(wb, x, dwb, dxb, 32, 3);
     Cmp::put(curve, i, ls);
-    i with mut i + 1::usize;
+    mut i with i + 1::usize;
   }
   Assert::equal(Cmp::lane(curve, 0::usize), 1024, "stage-1 opens on loss 1024 (W=0)");
   Assert::equal(Cmp::lane(curve, 3::usize), 16, "stage-1 mid checkpoint loss 16 (W=14)");
@@ -129,7 +129,7 @@ test fn freezing_law_block_and_guard_bit_unchanged() effect Assert {
   while<8> i < 8::usize {
     let ls = Cmp::compose_step(wb, x, hvec, wn, tgt, dwn, dxn, 12);
     Cmp::put(curve, i, ls);
-    i with mut i + 1::usize;
+    mut i with i + 1::usize;
   }
   Assert::equal(Cmp::lane(wb, 0::usize), 16, "frozen block lane 0 BIT-UNCHANGED after stage 2");
   Assert::equal(Cmp::lane(wb, 1::usize), 16, "frozen block lane 1 BIT-UNCHANGED after stage 2");

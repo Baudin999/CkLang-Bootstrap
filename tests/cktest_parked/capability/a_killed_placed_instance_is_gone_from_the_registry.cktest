@@ -73,11 +73,11 @@ actor Counter provides Tally {
   // The receive slot is what makes this instance REGISTER — and therefore what
   // gives it a field in the program plex at all.
   fn receive<Ping>(m: Ping) -> Unit {
-    hits with mut (hits + m.n);
+    mut hits with (hits + m.n);
   }
 
   fn bump(n: Int) -> Int {
-    hits with mut (hits + n);
+    mut hits with (hits + n);
     hits
   }
 
@@ -98,7 +98,7 @@ actor Main {
     let a = Tally::bump(3);
     Tally::halt();
     let b = Tally::bump(4);
-    seen with mut (b);
+    mut seen with (b);
   }
 }
 

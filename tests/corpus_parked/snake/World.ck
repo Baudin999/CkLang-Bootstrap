@@ -16,7 +16,7 @@ actor World {
   // no separate `state { }` construct on an actor (plan_actor_state.md §1/§2:
   // "a `let mut` binding lives in the allocation of its lexical scope"). Each
   // lives in the actor's region and is mutated with the one mutation operator,
-  // `with mut`; there is no bare-`=` reassignment (docs/actors.md).
+  // `mut … with`; there is no bare-`=` reassignment (docs/actors.md).
   let mut board: Snake::Board = Snake::Board { w: 32, h: 32, players: []::<Snake::Player, 100>, food: []::<Snake::Pos, 64> };
   let mut tick:  i64          = 0;
 
@@ -30,10 +30,10 @@ actor World {
     match msg {
       Cmd::Tick -> {
         for intent in NetCap::intents() {
-          board with mut apply(board, intent);
+          mut board with apply(board, intent);
         }
-        board with mut Rules::step(board);
-        tick  with mut (tick + 1);
+        mut board with Rules::step(board);
+        mut tick  with (tick + 1);
         NetCap::broadcast(Snake::Frame { tick: tick, board: board })
       }
     }

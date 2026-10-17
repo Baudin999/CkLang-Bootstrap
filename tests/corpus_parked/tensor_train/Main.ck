@@ -131,7 +131,7 @@ fn main() -> Int {
   while<100> i < 100::usize {
     let ls = train_step(w, x, dw, dx, truth, 2);
     put(curve, i, ls);
-    i with mut i + 1::usize;
+    mut i with i + 1::usize;
   }
 
   // EVAL — read the loss curve at three checkpoints and the final state.

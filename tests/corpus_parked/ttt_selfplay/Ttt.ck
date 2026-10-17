@@ -66,11 +66,11 @@ fn decode(cells: Region, pow3: Region, code: Int) -> Unit {
     let p = lane(pow3, idx);
     let mut d: Int = 0;
     while<3> rem >= p {
-      rem with mut rem - p;
-      d with mut d + 1;
+      mut rem with rem - p;
+      mut d with d + 1;
     }
     put(cells, idx, d);
-    j with mut j + 1::usize;
+    mut j with j + 1::usize;
   }
 }
 
@@ -79,8 +79,8 @@ fn count_of(cells: Region, who: Int) -> Int {
   let mut n: Int = 0;
   while<9> i < 9::usize {
     let v = lane(cells, i);
-    n with mut match v == who { true -> n + 1     false -> n };
-    i with mut i + 1::usize;
+    mut n with match v == who { true -> n + 1     false -> n };
+    mut i with i + 1::usize;
   }
   n
 }
@@ -95,8 +95,8 @@ fn has_line(cells: Region, lines: Region, who: Int) -> Int {
     let s = ((match lane(cells, a::usize) == who { true -> 1     false -> 0 })
            + (match lane(cells, b::usize) == who { true -> 1     false -> 0 }))
            + (match lane(cells, c::usize) == who { true -> 1     false -> 0 });
-    found with mut match s == 3 { true -> 1     false -> found };
-    l with mut l + 1::usize;
+    mut found with match s == 3 { true -> 1     false -> found };
+    mut l with l + 1::usize;
   }
   found
 }
@@ -162,11 +162,11 @@ fn sweep(pow3: Region, lines: Region, cells: Region, outc: Region, dist: Region,
       let keybetter = match o > bo { true -> 1     false -> match o == bo { true -> match k2 > bk { true -> 1     false -> 0 }     false -> 0 } };
       let better = empty * keybetter;
       let ii = i::Int;
-      bo  with mut match better == 1 { true -> o     false -> bo };
-      bd  with mut match better == 1 { true -> d     false -> bd };
-      bk  with mut match better == 1 { true -> k2    false -> bk };
-      bmv with mut match better == 1 { true -> ii    false -> bmv };
-      i with mut i + 1::usize;
+      mut bo  with match better == 1 { true -> o     false -> bo };
+      mut bd  with match better == 1 { true -> d     false -> bd };
+      mut bk  with match better == 1 { true -> k2    false -> bk };
+      mut bmv with match better == 1 { true -> ii    false -> bmv };
+      mut i with i + 1::usize;
     }
     let so  = match oppline == 1 { true -> 0 - 1     false -> match nemp == 0 { true -> 0         false -> bo } };
     let sd  = match oppline == 1 { true -> 0         false -> match nemp == 0 { true -> 0         false -> bd } };
@@ -174,7 +174,7 @@ fn sweep(pow3: Region, lines: Region, cells: Region, outc: Region, dist: Region,
     put(outc, code::usize, match leg == 1 { true -> so     false -> 0 });
     put(dist, code::usize, match leg == 1 { true -> sd     false -> 0 });
     put(best, code::usize, match leg == 1 { true -> smv    false -> 0 });
-    code with mut code - 1;
+    mut code with code - 1;
   }
 }
 
@@ -193,10 +193,10 @@ fn greedy_move(q: Region, cells: Region, code: Int) -> Int {
     let v = iget(q, code * 9 + j);
     let gtr = match v > bestv { true -> 1     false -> 0 };
     let take = empty * (match picked == 0 { true -> 1     false -> gtr });
-    best   with mut match take == 1 { true -> j     false -> best };
-    bestv  with mut match take == 1 { true -> v     false -> bestv };
-    picked with mut match empty == 1 { true -> 1     false -> picked };
-    j with mut j + 1;
+    mut best   with match take == 1 { true -> j     false -> best };
+    mut bestv  with match take == 1 { true -> v     false -> bestv };
+    mut picked with match empty == 1 { true -> 1     false -> picked };
+    mut j with j + 1;
   }
   best
 }
@@ -214,9 +214,9 @@ fn negamax_target(q: Region, pow3: Region, ncells: Region, ccode: Int) -> Int {
     let v = iget(q, ccode * 9 + j);
     let gtr = match v > maxv { true -> 1     false -> 0 };
     let take = empty * (match picked == 0 { true -> 1     false -> gtr });
-    maxv   with mut match take == 1 { true -> v     false -> maxv };
-    picked with mut match empty == 1 { true -> 1     false -> picked };
-    j with mut j + 1;
+    mut maxv   with match take == 1 { true -> v     false -> maxv };
+    mut picked with match empty == 1 { true -> 1     false -> picked };
+    mut j with j + 1;
   }
   0 - maxv
 }
@@ -254,14 +254,14 @@ fn play_and_update(q: Region, pow3: Region, lines: Region, gcells: Region, ncell
     iput(traj, base + 1, match act == 1 { true -> a        false -> iget(traj, base + 1) });
     iput(traj, base + 2, match act == 1 { true -> ccode    false -> iget(traj, base + 2) });
     iput(traj, base + 3, match act == 1 { true -> termcode false -> iget(traj, base + 3) });
-    nply with mut nply + act;
+    mut nply with nply + act;
     let internal = act * (1 - terminal);
     let safe_ccode = match internal == 1 { true -> ccode     false -> 0 };
     let g = greedy_move(q, gcells, safe_ccode);
-    a    with mut match internal == 1 { true -> g         false -> a };
-    code with mut match internal == 1 { true -> ccode     false -> code };
-    done with mut match (act * terminal) == 1 { true -> 1  false -> done };
-    ply with mut ply + 1;
+    mut a    with match internal == 1 { true -> g         false -> a };
+    mut code with match internal == 1 { true -> ccode     false -> code };
+    mut done with match (act * terminal) == 1 { true -> 1  false -> done };
+    mut ply with ply + 1;
   }
   let mut i: Int = nply - 1;
   while<9> i >= 0 {
@@ -273,7 +273,7 @@ fn play_and_update(q: Region, pow3: Region, lines: Region, gcells: Region, ncell
     let nt = negamax_target(q, pow3, ncells, rcc);
     let target = match tc == 2 { true -> nt     false -> tc };
     iput(q, rc * 9 + ra, target);
-    i with mut i - 1;
+    mut i with i - 1;
   }
   nply
 }
@@ -296,10 +296,10 @@ fn train_sweep(q: Region, pow3: Region, lines: Region, cells: Region, gcells: Re
     while<9> a < alim {
       let empty = match iget(cells, a) == 0 { true -> 1     false -> 0 };
       let n = play_and_update(q, pow3, lines, gcells, ncells, traj, code, a, empty);
-      plies with mut plies + n;
-      a with mut a + 1;
+      mut plies with plies + n;
+      mut a with a + 1;
     }
-    code with mut code + 1;
+    mut code with code + 1;
   }
   plies
 }
@@ -324,8 +324,8 @@ fn outcome_optimal_count(q: Region, pow3: Region, lines: Region, cells: Region, 
     let achieved = 0 - iget(outc, safe_child);
     let os = iget(outc, code);
     let good = match root_ok == 1 { true -> match achieved == os { true -> 1     false -> 0 }     false -> 0 };
-    ok with mut ok + good;
-    code with mut code + 1;
+    mut ok with ok + good;
+    mut code with code + 1;
   }
   ok
 }
@@ -338,8 +338,8 @@ fn reachable_states(pow3: Region, lines: Region, cells: Region) -> Int {
     decode(cells, pow3, code);
     let leg = is_legal(cells, lines);
     let nterm = match is_terminal(cells, lines) == 0 { true -> 1     false -> 0 };
-    n with mut n + leg * nterm;
-    code with mut code + 1;
+    mut n with n + leg * nterm;
+    mut code with code + 1;
   }
   n
 }
@@ -357,10 +357,10 @@ fn pair_domain(pow3: Region, lines: Region, cells: Region) -> Int {
     let mut a: Int = 0;
     while<9> a < alim {
       let empty = match iget(cells, a) == 0 { true -> 1     false -> 0 };
-      total with mut total + empty;
-      a with mut a + 1;
+      mut total with total + empty;
+      mut a with a + 1;
     }
-    code with mut code + 1;
+    mut code with code + 1;
   }
   total
 }
@@ -381,10 +381,10 @@ fn coverage_seen(q: Region, pow3: Region, lines: Region, cells: Region) -> Int {
     while<9> a < alim {
       let empty = match iget(cells, a) == 0 { true -> 1     false -> 0 };
       let nz = match iget(q, code * 9 + a) == 0 { true -> 0     false -> 1 };
-      seen with mut seen + empty * nz;
-      a with mut a + 1;
+      mut seen with seen + empty * nz;
+      mut a with a + 1;
     }
-    code with mut code + 1;
+    mut code with code + 1;
   }
   seen
 }
@@ -398,8 +398,8 @@ fn value_law_violations(q: Region, n: Int) -> Int {
   while<200000> i < n {
     let v = iget(q, i);
     let ok = match v == 0 { true -> 1     false -> match v == 1 { true -> 1     false -> match v == (0 - 1) { true -> 1     false -> 0 } } };
-    bad with mut match ok == 0 { true -> bad + 1     false -> bad };
-    i with mut i + 1;
+    mut bad with match ok == 0 { true -> bad + 1     false -> bad };
+    mut i with i + 1;
   }
   bad
 }
@@ -413,8 +413,8 @@ fn fnv_region(r: Region, base: Int, n: Int) -> Int {
   let mut i: Int = 0;
   while<200000> i < n {
     let hx = Floor::bxor::<Int>(h, iget(r, base + i));
-    h with mut Floor::imul_mod::<Int>(hx, 1099511628211);
-    i with mut i + 1;
+    mut h with Floor::imul_mod::<Int>(hx, 1099511628211);
+    mut i with i + 1;
   }
   h
 }
@@ -437,10 +437,10 @@ fn fnv_reachable(q: Region, pow3: Region, lines: Region, cells: Region) -> Int {
       let v = iget(q, code * 9 + a);
       let hx = Floor::bxor::<Int>(h, v);
       let hnew = Floor::imul_mod::<Int>(hx, 1099511628211);
-      h with mut match empty == 1 { true -> hnew     false -> h };
-      a with mut a + 1;
+      mut h with match empty == 1 { true -> hnew     false -> h };
+      mut a with a + 1;
     }
-    code with mut code + 1;
+    mut code with code + 1;
   }
   h
 }
@@ -450,8 +450,8 @@ fn regions_differ(a: Region, b: Region, n: Int) -> Int {
   let mut diff: Int = 0;
   let mut i: Int = 0;
   while<200000> i < n {
-    diff with mut match iget(a, i) == iget(b, i) { true -> diff     false -> 1 };
-    i with mut i + 1;
+    mut diff with match iget(a, i) == iget(b, i) { true -> diff     false -> 1 };
+    mut i with i + 1;
   }
   diff
 }
@@ -484,10 +484,10 @@ fn play_perfect(q: Region, best: Region, pow3: Region, lines: Region, gcells: Re
     let xview = match m == 1 { true -> 1     false -> 0 - 1 };
     let res_this = match win == 1 { true -> xview     false -> 0 };
     let ccode = code + m * iget(pow3, a);
-    result with mut match (act * terminal) == 1 { true -> res_this     false -> result };
-    done   with mut match (act * terminal) == 1 { true -> 1            false -> done };
-    code   with mut match (act * (1 - terminal)) == 1 { true -> ccode  false -> code };
-    ply with mut ply + 1;
+    mut result with match (act * terminal) == 1 { true -> res_this     false -> result };
+    mut done   with match (act * terminal) == 1 { true -> 1            false -> done };
+    mut code   with match (act * (1 - terminal)) == 1 { true -> ccode  false -> code };
+    mut ply with ply + 1;
   }
   result
 }
@@ -513,10 +513,10 @@ fn audit_vs_perfect_allstates(q: Region, best: Region, pow3: Region, lines: Regi
     let good = match root_ok == 1 { true -> match agent_res == os { true -> 1     false -> 0 }     false -> 0 };
     let lost = match root_ok == 1 { true -> match agent_res < 0 { true -> 1     false -> 0 }     false -> 0 };
     let islost_state = match os == (0 - 1) { true -> 1     false -> 0 };
-    matches   with mut matches + good;
-    forced    with mut forced + lost * islost_state;
-    avoidable with mut avoidable + lost * (1 - islost_state);
-    code with mut code + 1;
+    mut matches   with matches + good;
+    mut forced    with forced + lost * islost_state;
+    mut avoidable with avoidable + lost * (1 - islost_state);
+    mut code with code + 1;
   }
   iput(apres, 0, matches);
   iput(apres, 1, avoidable);
@@ -538,9 +538,9 @@ fn mod_small(x: Int, k: Int) -> Int {
   let mut b: Int = 30;
   while<31> b >= 0 {
     let bit = Floor::band::<Int>(Floor::sshr::<Int>(x, b), 1);
-    rem with mut (rem + rem) + bit;
-    rem with mut match rem >= k { true -> rem - k     false -> rem };
-    b with mut b - 1;
+    mut rem with (rem + rem) + bit;
+    mut rem with match rem >= k { true -> rem - k     false -> rem };
+    mut b with b - 1;
   }
   rem
 }
@@ -553,9 +553,9 @@ fn nth_empty(cells: Region, idx: Int) -> Int {
   while<9> j < 9 {
     let empty = match iget(cells, j) == 0 { true -> 1     false -> 0 };
     let hit = empty * (match seen == idx { true -> 1     false -> 0 });
-    res  with mut match hit == 1 { true -> j     false -> res };
-    seen with mut seen + empty;
-    j with mut j + 1;
+    mut res  with match hit == 1 { true -> j     false -> res };
+    mut seen with seen + empty;
+    mut j with j + 1;
   }
   res
 }
@@ -584,7 +584,7 @@ fn audit_vs_random(q: Region, pow3: Region, lines: Region, gcells: Region, rres:
       let m = to_move(gcells);
       let agent_to_move = match m == 1 { true -> agent_is_x     false -> 1 - agent_is_x };
       let random_now = act * (1 - agent_to_move);
-      rng with mut match random_now == 1 { true -> lcg_next(rng)     false -> rng };
+      mut rng with match random_now == 1 { true -> lcg_next(rng)     false -> rng };
       let gmove0 = greedy_move(q, gcells, code);
       let gmove = match gmove0 < 0 { true -> 0     false -> gmove0 };
       let k = count_of(gcells, 0);
@@ -600,16 +600,16 @@ fn audit_vs_random(q: Region, pow3: Region, lines: Region, gcells: Region, rres:
       let xv = match m == 1 { true -> 1     false -> 0 - 1 };
       let res_this = match win == 1 { true -> xv     false -> 0 };
       let ccode = code + m * iget(pow3, a);
-      xview with mut match (act * terminal) == 1 { true -> res_this     false -> xview };
-      done  with mut match (act * terminal) == 1 { true -> 1            false -> done };
-      code  with mut match (act * (1 - terminal)) == 1 { true -> ccode  false -> code };
-      ply with mut ply + 1;
+      mut xview with match (act * terminal) == 1 { true -> res_this     false -> xview };
+      mut done  with match (act * terminal) == 1 { true -> 1            false -> done };
+      mut code  with match (act * (1 - terminal)) == 1 { true -> ccode  false -> code };
+      mut ply with ply + 1;
     }
     let res = match agent_is_x == 1 { true -> xview     false -> 0 - xview };
-    wins   with mut match res > 0 { true -> wins + 1     false -> wins };
-    losses with mut match res < 0 { true -> losses + 1   false -> losses };
-    draws  with mut match res == 0 { true -> draws + 1    false -> draws };
-    i with mut i + 1;
+    mut wins   with match res > 0 { true -> wins + 1     false -> wins };
+    mut losses with match res < 0 { true -> losses + 1   false -> losses };
+    mut draws  with match res == 0 { true -> draws + 1    false -> draws };
+    mut i with i + 1;
   }
   iput(rres, 0, wins);
   iput(rres, 1, draws);

@@ -51,7 +51,7 @@ actor Counter {
       CounterMessage::Inc(v) -> v
       CounterMessage::Report -> 0
     };
-    index with mut (index + n::u8);
+    mut index with (index + n::u8);
   }
 
   fn receive<Report>(m: Report) -> Unit {

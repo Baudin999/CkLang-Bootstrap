@@ -14,7 +14,7 @@ actor Sink {
   // payload's list.
   fn receive<Batch>(m: Batch) -> Unit {
     let mut xs: List<Int, 4> = m.xs;
-    xs[2] with mut 0;
+    mut xs[2] with 0;
     let witness: List<Int, 1> = [0];
     let d = match m.xs.value.len == 2::usize {
       true -> witness[((xs[0] + xs[1]) + xs[2]) - 42],
@@ -49,7 +49,7 @@ actor Main {
   fn spawn() -> Unit {
     let k: ActorRef<Sink::Sink> = Actor::start::<Sink::Sink>();
     let mut xs: List<Int, 4> = [40];
-    xs[1] with mut 2;
+    mut xs[1] with 2;
     k.send(Sink::Batch { xs: xs });
   }
 }

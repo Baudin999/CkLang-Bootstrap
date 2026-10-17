@@ -13,7 +13,7 @@
 //
 // Observed before the reorder landed: exit **139 (SIGSEGV)**. `ck_start` ran
 // `ActorSpawn::spawn(c)` — which `munmap`ed the region — and then wrote
-// `c.id with mut (minted)` into it. The same ordering also made the `stop`
+// `mut c.id with (minted)` into it. The same ordering also made the `stop`
 // deregister id 0 (never minted yet) and then register a row nothing would
 // ever clear, so the fix closes a registry leak as well as the crash.
 //
@@ -34,7 +34,7 @@ actor Counter {
   }
 
   fn receive<Inc>(m: Inc) -> Unit {
-    index with mut (index + 1::u8);
+    mut index with (index + 1::u8);
   }
 }
 

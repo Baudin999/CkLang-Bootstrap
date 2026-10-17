@@ -27,10 +27,10 @@ fn count_lt() -> Int {
   let mut count: Int = 0;
   while<100> i < 10 {
     let step = match i < 5 {
-      true  -> { count with mut count + 1; 1 }
+      true  -> { mut count with count + 1; 1 }
       false -> 1
     };
-    i with mut i + step;
+    mut i with i + step;
   }
   count
 }

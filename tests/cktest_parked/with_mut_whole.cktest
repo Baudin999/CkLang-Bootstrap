@@ -11,11 +11,11 @@ record Account { balance: Int, limit: Int }
 
 fn main() -> Int {
    let mut acct = Account { balance: 100, limit: 200 };
-   acct with mut Account { balance: 0, limit: 250 };
+   mut acct with Account { balance: 0, limit: 250 };
    acct.balance + acct.limit
 }
 
 # expected:
-// ch.4 — with mut replaces a whole record local
+// ch.4 — mut … with replaces a whole record local
 check clean
 runs: 250

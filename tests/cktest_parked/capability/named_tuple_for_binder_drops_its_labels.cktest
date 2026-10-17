@@ -31,7 +31,7 @@ mod Main
 fn main() -> Int {
   let mut total: Int = 0;
   for p in [(| a: 40, b: 2 |)] {
-    total with mut total + p.a;
+    mut total with total + p.a;
   }
   total
 }

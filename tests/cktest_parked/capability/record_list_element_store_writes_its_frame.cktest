@@ -1,9 +1,9 @@
 # page: /Main.ck
 
 // STATUS: WORKS
-// CELL: a STORE into a record list element, `ns[i] with mut <record>`.
+// CELL: a STORE into a record list element, `mut ns[i] with <record>`.
 //
-// Law:     `xs[i] with mut e` is the one mutation operator aimed at the index
+// Law:     `mut xs[i] with e` is the one mutation operator aimed at the index
 //          projection, and the address it stores at is the `position + i ×
 //          stride` the READ is taken from. A record element is laid in place
 //          under its declared row, so the store writes the record's fields
@@ -21,7 +21,7 @@ record Node { id: Int }
 
 fn main() -> Int {
   let mut ns: List<Node, 2> = [Node { id: 1 }, Node { id: 2 }];
-  ns[1] with mut Node { id: 41 };
+  mut ns[1] with Node { id: 41 };
   ns[1].id
 }
 

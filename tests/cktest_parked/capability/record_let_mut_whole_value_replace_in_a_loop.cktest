@@ -5,7 +5,7 @@
 //       record-typed `let mut` local, repeated across a loop head — the
 //       "one slot, reused" shape (`tests/examples/fermi/Main3.ck`, `fold_file`).
 //
-// Law:     `x with mut <expr>` replaces the whole value; a record local's
+// Law:     `mut x with <expr>` replaces the whole value; a record local's
 //          value IS its frame base, so the replacement is written OVER that
 //          frame (Law 1 — every offset on both sides is a number the compiler
 //          computed) and the base never moves.
@@ -30,8 +30,8 @@ fn main() -> Int {
   let mut run: Run = Run { count: 0, live: 0 };
   let mut i: Int = 0;
   while<4> i < 3 {
-    run with mut lex(run.count);
-    i with mut i + 1;
+    mut run with lex(run.count);
+    mut i with i + 1;
   }
   run.count * 10 + run.live
 }

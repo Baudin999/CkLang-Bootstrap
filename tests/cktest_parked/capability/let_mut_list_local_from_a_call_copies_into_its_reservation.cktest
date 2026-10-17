@@ -23,7 +23,7 @@ fn make() -> List<Int, 4> = {
 
 fn main() -> Int {
   let mut xs: List<Int, 4> = make();
-  xs[3] with mut 39;
+  mut xs[3] with 39;
   xs[2] + xs[3]
 }
 

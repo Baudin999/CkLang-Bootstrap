@@ -35,7 +35,7 @@ actor SocketNet provides NetCap {
 
   fn intents() effect Socket -> List<Snake::Intent, 100> {
     let batch = Socket::poll();
-    clients with mut (clients ++ batch.map((p: Socket::Packet) => p.from));
+    mut clients with (clients ++ batch.map((p: Socket::Packet) => p.from));
     batch.map((p: Socket::Packet) => Wire::decode(p.bytes))
   }
 

@@ -1,7 +1,7 @@
 # page: /Main.ck
 
 // STATUS: WORKS
-// CELL: `g.xs with mut [40, 2]`, a whole-list replace aimed at a field.
+// CELL: `mut g.xs with [40, 2]`, a whole-list replace aimed at a field.
 //
 // Law:     a list place keeps its reservation (R3, R15): the replace copies
 //          the new elements into the field's own buffer and takes their
@@ -14,7 +14,7 @@ record G { xs: List<Int, 4> }
 
 fn main() -> Int {
   let mut g = G { xs: [9]::List<Int, 4> };
-  g.xs with mut [40, 2]::List<Int, 4>;
+  mut g.xs with [40, 2]::List<Int, 4>;
   g.xs[0] + g.xs[1]
 }
 

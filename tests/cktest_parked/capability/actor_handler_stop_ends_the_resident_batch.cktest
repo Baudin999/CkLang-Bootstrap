@@ -36,7 +36,7 @@ actor Killer {
   fn spawn() -> Unit {}
 
   fn receive<Ping>(m: Ping) -> Unit {
-    seen with mut (seen + 1);
+    mut seen with (seen + 1);
     decide(seen);
   }
 

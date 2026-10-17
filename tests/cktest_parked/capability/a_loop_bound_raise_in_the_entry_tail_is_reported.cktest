@@ -76,7 +76,7 @@ mod Main
 fn overrun() -> Int {
   let mut i: Int = 0;
   while<2> i < 10 {
-    i with mut i + 1;
+    mut i with i + 1;
   }
   i
 }

@@ -21,7 +21,7 @@ mod Main
 fn grow(a: Int) -> Int {
   let mut xs: List<Int, 4> = [40];
   match a > 10 {
-    true -> { xs[1] with mut 2; },
+    true -> { mut xs[1] with 2; },
     false -> {}
   };
   match xs.value.len == 2::usize {

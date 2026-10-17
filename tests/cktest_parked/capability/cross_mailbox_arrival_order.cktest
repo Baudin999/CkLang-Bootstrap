@@ -47,7 +47,7 @@ actor Sink {
       Msg::Add(v) -> v
       Msg::Show   -> 0
     };
-    total with mut (total + n::u8);
+    mut total with (total + n::u8);
   }
 
   fn receive<Show>(m: Show) -> Unit {

@@ -1,10 +1,10 @@
 # page: /Main.ck
 
 // STATUS: WORKS
-// CELL: `xs with mut ys`, the WHOLE-VALUE replace aimed at a `let mut` list.
+// CELL: `mut xs with ys`, the WHOLE-VALUE replace aimed at a `let mut` list.
 //
-// Law:     `with mut <expr>` is the whole-value replace form
-//          (docs/syntax.md, "Mutation: `with` and `with mut`"). A `let mut`
+// Law:     `mut … with <expr>` is the whole-value replace form
+//          (docs/syntax.md, "Mutation: `with` and `mut … with`"). A `let mut`
 //          list owns its reservation (ruling R3), so the replace copies the
 //          new elements into it and takes their length; it never re-points
 //          the local at the value's buffer.
@@ -20,7 +20,7 @@ mod Main
 
 fn main() -> Int {
   let mut xs: List<Int, 4> = [1, 2, 3, 4];
-  xs with mut [40, 2, 0, 0];
+  mut xs with [40, 2, 0, 0];
   xs[0] + xs[1]
 }
 

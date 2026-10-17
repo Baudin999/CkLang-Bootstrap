@@ -20,7 +20,7 @@ mod Main
 fn bump(a: Int) -> Int {
   let mut out: Int = 1;
   match a > 1 {
-    true -> { out with mut out + 40; }
+    true -> { mut out with out + 40; }
     false -> { }
   };
   out

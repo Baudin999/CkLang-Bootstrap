@@ -33,11 +33,11 @@
 // EMISSION, which is the earlier and stronger claim.
 //
 // Recorded with the `entry:` selector slice (2026-08-13). The construct was
-// `w with mut bump(w)` until the whole-value record replace landed
+// `mut w with bump(w)` until the whole-value record replace landed
 // (2026-08-17); both halves of the pair were re-aimed together at a construct
 // that still does not lower — the page stays byte-identical, which is the whole
 // discriminator.
-// The nested field path `q.Home.Street with mut …` started lowering with the
+// The nested field path `mut q.Home.Street with …` started lowering with the
 // place paths of `redesign_lists.md` V1 (2026-09-29); both halves moved to a
 // `for` over a run-time range, which ruling R6 keeps refused.
 

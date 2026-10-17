@@ -73,7 +73,7 @@ each is now a cell rather than a claim in prose:
 |---|---|---|
 | `Foo::Foo::spawn(mem, id)` | `E0301` cannot find `spawn` in data type `Foo` | `actor_slot_static_call_with_args` |
 | `Mailbox::install::<Bar::Bar>()` | `E0301` cannot find `install` in module `Mailbox` | `mailbox_install_typed_retired` |
-| the `state { }` block (+ `state.id`, `state with mut { … }`) | `E0105` ×7 — the member set is now `const`, `let mut`, `receive`, `test`, `fn` | `actor_state_block_retired` |
+| the `state { }` block (+ `state.id`, `mut state with { … }`) | `E0105` ×7 — the member set is now `const`, `let mut`, `receive`, `test`, `fn` | `actor_state_block_retired` |
 | `receive<Int>` | `E0307` ×2 — a scalar has no calculable value layout, and the payload law's copy-in at enqueue needs the record's shared ABI row | `receive_scalar_message_type` |
 
 It also called `Floor::handle_at`, now `Floor::address_at` — a genuinely stale

@@ -133,8 +133,8 @@ test fn while_mut_loop_sums() effect Assert {
   let mut i: usize = 0::usize;
   let mut acc: Int = 0;
   while<4096> i < 5::usize {
-    acc with mut acc + 1;
-    i with mut i + 1::usize;
+    mut acc with acc + 1;
+    mut i with i + 1::usize;
   }
   Assert::equal(acc, 5, "a loop of five increments accumulates to five");
 }
@@ -146,10 +146,10 @@ test fn nested_while_counts() effect Assert {
   while<4096> r < 3::usize {
     let mut c: usize = 0::usize;
     while<4096> c < 4::usize {
-      total with mut total + 1;
-      c with mut c + 1::usize;
+      mut total with total + 1;
+      mut c with c + 1::usize;
     }
-    r with mut r + 1::usize;
+    mut r with r + 1::usize;
   }
   Assert::equal(total, 12, "a 3×4 nested walk visits twelve cells");
 }

@@ -28,10 +28,10 @@ fn nested() -> Int {
   while<10> i < 3 {
     let mut j: Int = 0;
     while<10> j < 3 {
-      total with mut total + (i * j);
-      j with mut j + 1;
+      mut total with total + (i * j);
+      mut j with j + 1;
     }
-    i with mut i + 1;
+    mut i with i + 1;
   }
   total
 }

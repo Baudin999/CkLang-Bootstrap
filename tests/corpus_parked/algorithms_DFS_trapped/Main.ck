@@ -19,7 +19,7 @@
 //   * The FOLD IS A PATTERN MATCH. `match pending { [e, ..rest] -> … _ -> … }`
 //     is how a bounded sequence is consumed; the sibling runs a `while<12>`
 //     over an index. (It used to re-state its record's four fields at each step
-//     as well, because `w with mut next` — a whole-record rebind from a
+//     as well, because `mut w with next` — a whole-record rebind from a
 //     non-brace value — had no arm; that arm landed 2026-08-17.)
 //   * The ASSERTIONS ARE THE ANSWERS. `a.preorder == [0, 1, 3, 6, 8, 4, 2, 5, 7]`
 //     is the property, stated. The sibling folds the same sequence into a

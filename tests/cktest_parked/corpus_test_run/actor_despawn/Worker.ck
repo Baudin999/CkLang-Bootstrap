@@ -15,7 +15,7 @@ actor Worker {
   }
 
   fn receive<Inc>(m: Inc) -> Unit {
-    index with mut (index + 1::u8);
+    mut index with (index + 1::u8);
   }
 
   // The hard kill runs `despawn` first, so the line below still sees `index`.

@@ -12,7 +12,7 @@ actor Sink {
   fn receive<Batch>(m: Batch) -> Unit {
     let mut xs: List<Int, 2> = m.xs;
     let mut i: Int = 2;
-    xs[i] with mut 5;
+    mut xs[i] with 5;
     stop();
   }
 }

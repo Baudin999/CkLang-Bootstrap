@@ -11,13 +11,13 @@ fn main() -> Int {
    let mut squares: List<Int, 4> = [0, 0, 0, 0];
    let mut i: Int = 0;
    while<4> i < 4 {
-      squares[i] with mut i * i;
-      i with mut i + 1;
+      mut squares[i] with i * i;
+      mut i with i + 1;
    }
    squares[3]
 }
 
 # expected:
-// ch.4 — with mut writes one slot of a list
+// ch.4 — mut … with writes one slot of a list
 check clean
 runs: 9

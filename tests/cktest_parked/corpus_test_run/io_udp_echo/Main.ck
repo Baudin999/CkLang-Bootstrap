@@ -74,7 +74,7 @@ fn main() -> Int {
   while<32> i < 32 {
     let b = Floor::band::<Int>(7 * i, 255);
     Floor::store::<u8>(Alloc::address(payload, i::usize), b::u8);
-    i with mut i + 1;
+    mut i with i + 1;
   }
 
   // Send the datagram. (recvfrom is deferred into the guarded arm below so a
@@ -106,8 +106,8 @@ fn main() -> Int {
                       true  -> 0
                       false -> 1
                     };
-                    mism with mut mism + bad;
-                    k with mut k + 1;
+                    mut mism with mism + bad;
+                    mut k with k + 1;
                   }
                   match mism == 0 {
                     false -> 6

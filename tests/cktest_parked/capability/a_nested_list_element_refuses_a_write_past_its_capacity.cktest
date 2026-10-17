@@ -14,7 +14,7 @@ mod Main
 fn main() -> Int {
   let mut xss: List<List<Int, 2>, 2> = [[1, 2], [3]];
   let mut i: Int = 2;
-  xss[0][i] with mut 5;
+  mut xss[0][i] with 5;
   xss[0][0]
 }
 

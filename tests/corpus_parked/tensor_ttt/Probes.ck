@@ -154,8 +154,8 @@ test fn frozen_layer_fires_unit_22_alone_on_code_52() effect Assert {
   let mut k: Int = 0;
   let mut fired: Int = 0;
   while<48> k < 48 {
-    fired with mut fired + Ttt::iget(h, k);
-    k with mut k + 1;
+    mut fired with fired + Ttt::iget(h, k);
+    mut k with k + 1;
   }
   Assert::equal(fired, 1, "exactly one frozen unit fires on code 52");
   Alloc::os_release(region);

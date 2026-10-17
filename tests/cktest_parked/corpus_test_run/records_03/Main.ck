@@ -3,8 +3,8 @@
 //
 //   fn createPerson() -> Person                       — record RETURN
 //   fn updatePersonAddress(p, newAddress) -> Person   — records IN, record OUT
-//   changedPerson with mut { FirstName: … }           — single-field in-place
-//   changedPerson with mut { Address: … with { … } }  — nested single-field
+//   mut changedPerson with { FirstName: … }           — single-field in-place
+//   mut changedPerson with { Address: … with { … } }  — nested single-field
 //
 // The laws under proof (each with assertions that the OTHER fields did NOT
 // change):
@@ -15,15 +15,15 @@
 //     its result with the COPYING `with` (`docs/records.md` · Update — `with`
 //     always copies), so the caller's `person` is untouched after the call
 //     and every original word is re-asserted;
-//   - `with mut { f: e }` is the record form of the SINGLE mutation operator
+//   - `mut … with { f: e }` is the record form of the SINGLE mutation operator
 //     (`docs/records.md` · Update; `docs/syntax.md` · "Mutation: `with` and
-//     `with mut`"): in-place, legal ONLY on a `uniq` binding — here the
+//     `mut … with`"): in-place, legal ONLY on a `uniq` binding — here the
 //     `let mut changedPerson` local — and evaluating to Unit. The owner's
-//     sketch spelling `x with mut { … }` IS the lawful spelling (verified
-//     against `docs/records.md`; the scalar sibling is `x with mut (e)`,
+//     sketch spelling `mut x with { … }` IS the lawful spelling (verified
+//     against `docs/records.md`; the scalar sibling is `mut x with (e)`,
 //     `plan_actor_state.md` §0).
 //   - the nested single-field change composes the two operators exactly as
-//     the docs stack them: the OUTER `with mut` stores the `Address` field
+//     the docs stack them: the OUTER `mut … with` stores the `Address` field
 //     in place; its VALUE is the INNER copying `with` over the current
 //     nested record, overriding only `Type` — so one nested word changes
 //     and every sibling word is re-asserted.
@@ -121,15 +121,15 @@ fn main() -> Int {
 
   // (b) single-field in-place mutation: only FirstName changes.
   let clown: String<24> = "clown";                    // 5
-  changedPerson with mut { FirstName: clown };
+  mut changedPerson with { FirstName: clown };
   let b1 = changedPerson.FirstName.value.len;         // 5 (changed)
   let b2 = changedPerson.LastName.value.len;          // 7 (NOT changed)
   let b3 = changedPerson.Address.Street.value.len;    // 11 (NOT changed)
 
   // (c) nested single-field mutation: only the nested Type changes — the
-  // outer `with mut` stores the Address field in place, its value the
+  // outer `mut … with` stores the Address field in place, its value the
   // copying `with` over the CURRENT address overriding only `Type`.
-  changedPerson with mut { Address: changedPerson.Address with { Type: AddressType::Billing } };
+  mut changedPerson with { Address: changedPerson.Address with { Type: AddressType::Billing } };
   let c1 = typeTag(changedPerson.Address);            // 3 (changed: Billing)
   let c2 = changedPerson.Address.Street.value.len;    // 11 (NOT changed)
   let c3 = changedPerson.Address.HouseNumber.value.len; // 2 (NOT changed)

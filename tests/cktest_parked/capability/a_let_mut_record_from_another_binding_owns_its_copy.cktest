@@ -6,7 +6,7 @@
 // Law:     every `let mut` value is one frame store the binder owns
 //          (`redesign_lists.md` V1). A record already bound elsewhere is
 //          copied into a frame of `b`'s own; binding `a`'s frame would let
-//          `b.x with mut …` change `a`, a binding that never mutated (Law 4).
+//          `mut b.x with …` change `a`, a binding that never mutated (Law 4).
 // Position: the `let mut` initializer is another binding, not a construction.
 //
 // The copy is deep (R15): `b.xs` gets a buffer of its own, so the store into
@@ -22,8 +22,8 @@ record R { x: Int, xs: List<Int, 2> }
 fn main() -> Int {
   let a = R { x: 1, xs: [2] };
   let mut b = a;
-  b.x with mut 40;
-  b.xs[0] with mut 40;
+  mut b.x with 40;
+  mut b.xs[0] with 40;
   (a.x + a.xs[0]) + 39
 }
 

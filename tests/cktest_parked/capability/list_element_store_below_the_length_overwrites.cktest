@@ -5,7 +5,7 @@
 // leave alone.
 //
 // Law:     capacity is not length (owner ruling, 2026-09-29). A write
-//          `xs[i] with mut v` with `i < len` overwrites slot `i` and leaves
+//          `mut xs[i] with v` with `i < len` overwrites slot `i` and leaves
 //          `len` where it was; only a write at `len` appends.
 // Position: both stores' INDEXES (0 and 1) are below the written length (2).
 //
@@ -17,8 +17,8 @@ mod Main
 
 fn main() -> Int {
   let mut xs: List<Int, 4> = [1, 2];
-  xs[0] with mut 40;
-  xs[1] with mut 2;
+  mut xs[0] with 40;
+  mut xs[1] with 2;
   match xs.value.len == 2::usize {
     true -> xs[0] + xs[1],
     false -> 7

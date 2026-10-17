@@ -11,7 +11,7 @@ actor Counter {
   fn spawn() -> Unit {}
 
   fn receive<Inc>(m: Inc) -> Unit {
-    index with mut (index + 1::u8);
+    mut index with (index + 1::u8);
     stop();
   }
 }

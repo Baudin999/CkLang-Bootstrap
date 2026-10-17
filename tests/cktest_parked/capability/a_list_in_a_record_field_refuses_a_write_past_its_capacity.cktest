@@ -3,7 +3,7 @@
 // STATUS: WORKS
 // CELL: an append to a full list held in a record field.
 //
-// Law:     a write `xs[i] with mut v` is lawful only for `i < size` (the
+// Law:     a write `mut xs[i] with v` is lawful only for `i < size` (the
 //          write guard knows the capacity, R1). The field's type bounds it at
 //          4 and its literal wrote 4, so an append at `i == 4` has no slot to
 //          land in and raises `IndexBound::WritePastLength`, exit 101.
@@ -17,7 +17,7 @@ record G { xs: List<Int, 4> }
 fn main() -> Int {
   let mut g = G { xs: [1, 2, 3, 4] };
   let mut i: Int = 4;
-  g.xs[i] with mut 5;
+  mut g.xs[i] with 5;
   g.xs[0]
 }
 

@@ -40,19 +40,19 @@ actor Sink {
   fn spawn() -> Unit {}
 
   fn receive<Bit1>(m: Bit1) -> Unit {
-    bits with mut (bits + 1::u8);
+    mut bits with (bits + 1::u8);
   }
 
   fn receive<Bit2>(m: Bit2) -> Unit {
-    bits with mut (bits + 2::u8);
+    mut bits with (bits + 2::u8);
   }
 
   fn receive<Bit4>(m: Bit4) -> Unit {
-    bits with mut (bits + 4::u8);
+    mut bits with (bits + 4::u8);
   }
 
   fn receive<Bit8>(m: Bit8) -> Unit {
-    bits with mut (bits + 8::u8);
+    mut bits with (bits + 8::u8);
   }
 
   // The fifth slot observes the accumulated state and ends the program. It is

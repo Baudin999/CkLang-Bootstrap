@@ -2,10 +2,10 @@
 
 // STATUS: WORKS
 // CELL: a record-typed `let mut` local, mutated through a FIELD PATH target
-// (`w.a with mut …`) rather than the brace patch.
+// (`mut w.a with …`) rather than the brace patch.
 //
-// Law:     `with mut <expr>` — the whole-value replace form, aimed at one
-//          field path (syntax.md "Mutation: `with` and `with mut`").
+// Law:     `mut … with <expr>` — the whole-value replace form, aimed at one
+//          field path (syntax.md "Mutation: `with` and `mut … with`").
 // Position: the mutation TARGET is a projection, not the binding itself.
 //
 // `a` 1 → 2 while `b` stays 40, so exit 42 proves the store landed in `a`'s
@@ -17,7 +17,7 @@ record W { a: Int, b: Int }
 
 fn main() -> Int {
   let mut w: W = W { a: 1, b: 40 };
-  w.a with mut w.a + 1;
+  mut w.a with w.a + 1;
   w.a + w.b
 }
 

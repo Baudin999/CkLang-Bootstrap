@@ -32,11 +32,11 @@ actor Sink {
   fn spawn() -> Unit {}
 
   fn receive<Ping>(m: Ping) -> Unit concurrency 1 {
-    hits with mut (hits + 1::u8);
+    mut hits with (hits + 1::u8);
   }
 
   fn receive<Tick>(m: Tick) -> Unit concurrency 8 {
-    hits with mut (hits + 1::u8);
+    mut hits with (hits + 1::u8);
   }
 }
 

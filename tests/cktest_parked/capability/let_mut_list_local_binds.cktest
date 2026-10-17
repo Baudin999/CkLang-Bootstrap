@@ -4,7 +4,7 @@
 // CELL: a `List<T, N>`-typed `let mut` local — the D1 door (plan.md §1),
 // opened. Was `let_mut_list_local_does_not_lower` (lower: MutLocalShape).
 //
-// Law:     "element store into a `uniq List<T,N>` binding via `with mut`, fill
+// Law:     "element store into a `uniq List<T,N>` binding via `mut … with`, fill
 //          level distinct from bound N" (gap_selfhost.md D1, SETTLED by Law 1 +
 //          the Ring invariant). The writable bounded collection is the
 //          compiler's own token list, node arena, and symbol table.

@@ -11,8 +11,8 @@ actor Keeper {
   fn spawn() -> Unit {}
 
   fn receive<Put>(m: Put) -> Unit {
-    xs[count] with mut m.n;
-    count with mut count + 1;
+    mut xs[count] with m.n;
+    mut count with count + 1;
     settle(count);
   }
 

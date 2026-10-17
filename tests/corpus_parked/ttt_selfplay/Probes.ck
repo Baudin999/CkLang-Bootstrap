@@ -181,7 +181,7 @@ test fn converges_to_optimal_and_matches_the_dv_hash() effect Assert {
   let mut sw: Int = 0;
   while<5> sw < 5 {
     Ttt::train_sweep(q, pow3, lines, cells, gcells, ncells, traj);
-    sw with mut sw + 1;
+    mut sw with sw + 1;
   }
 
   // (a) outcome-optimal on ALL reachable non-terminal states.

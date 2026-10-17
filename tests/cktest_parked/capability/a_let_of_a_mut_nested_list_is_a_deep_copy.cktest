@@ -16,7 +16,7 @@ mod Main
 fn main() -> Int {
   let mut grid: List<List<Int, 2>, 2> = [[1, 2], [3, 4]];
   let g2 = grid;
-  grid[1][0] with mut 9;
+  mut grid[1][0] with 9;
   g2[1][0] + 39
 }
 

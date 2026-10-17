@@ -1,17 +1,17 @@
 # page: /Main.ck
 
 // STATUS: BY DESIGN — the refusal IS the behaviour (docs/values.md).
-// CELL: `xs[i] with mut v` where `xs` is a plain `let`, not a `let mut`.
+// CELL: `mut xs[i] with v` where `xs` is a plain `let`, not a `let mut`.
 //
-// Law:     "`with mut` mutates in place and is legal only on a `uniq`
+// Law:     "`mut … with` mutates in place and is legal only on a `uniq`
 //          binding" (docs/values.md · Mutation). D1 does not relax that: it
 //          adds the index projection as a TARGET SHAPE, and the target must
 //          still name a mutable binding.
 // Position: the target's SHAPE is admitted; its BINDING is not.
 //
-// `typecheck: E0746`, named at the root `xs`: the checker refuses a `with mut`
+// `typecheck: E0746`, named at the root `xs`: the checker refuses a `mut … with`
 // whose place path is rooted at a plain `let` or a parameter, the same code a
-// bare `xs with mut …` gets (ruling R16, `redesign_lists.md`). It was
+// bare `mut xs with …` gets (ruling R16, `redesign_lists.md`). It was
 // `lower: WithMutTarget` until the checker read the root of an index path
 // (2026-09-29). The identical program on a `let mut` binding runs
 // (`list_element_store_writes_its_slot`), so this cell pins the mutability
@@ -21,7 +21,7 @@ mod Main
 
 fn main() -> Int {
   let xs: List<Int, 4> = [1, 2, 3, 4];
-  xs[2] with mut 42;
+  mut xs[2] with 42;
   xs[2]
 }
 

@@ -15,12 +15,12 @@ actor Sink {
 
   fn receive<Msg>(m: Msg) -> Unit {
     let v = guard(Bytes::str_len(m.s));
-    seen with mut (v);
+    mut seen with (v);
     stop();
   }
 }
 
-// The `let` slot is the raise's position, not the `with mut` argument: when
+// The `let` slot is the raise's position, not the `mut … with` argument: when
 // this cell was written a `Panic::raise` in call-argument position was
 // `lower: RaiseCallPosition`, which would have made the whole program stop
 // before the boundary it exists to exercise. V5 checks a call where it stands

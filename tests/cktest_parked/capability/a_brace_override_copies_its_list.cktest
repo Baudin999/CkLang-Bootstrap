@@ -1,11 +1,11 @@
 # page: /Main.ck
 
 // STATUS: WORKS
-// CELL: `g with mut { xs: ys }`, a brace override that stores a list field.
+// CELL: `mut g with { xs: ys }`, a brace override that stores a list field.
 //
 // Law:     a brace override writes each field through the one place store
 //          (R16), so a list field is copied into the field's own buffer, as
-//          `g.xs with mut ys` copies it (R15).
+//          `mut g.xs with ys` copies it (R15).
 // Position: the list arrives in a headless brace.
 //
 // `ys` keeps 1 and 2 after `g.xs[0]` became 40: 1 + 2 + 39. An aliased field would
@@ -18,8 +18,8 @@ record G { xs: List<Int, 4>, n: Int }
 fn main() -> Int {
   let ys: List<Int, 4> = [1, 2];
   let mut g = G { xs: []::List<Int, 4>, n: 0 };
-  g with mut { xs: ys };
-  g.xs[0] with mut 40;
+  mut g with { xs: ys };
+  mut g.xs[0] with 40;
   (ys[0] + ys[1]) + 39
 }
 

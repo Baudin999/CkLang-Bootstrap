@@ -183,24 +183,24 @@ fn emit_page(pool: Region, nodes: Region, s: Region, dst: Region, stk: Region, c
     while<12> sp > 0 && sget(stk, (sp - 1) * 8) != par {
       let top = sget(stk, (sp - 1) * 8);
       let na = emit_close(pool, nodes, dst, at, top);
-      at with mut na;
-      sp with mut sp - 1;
+      mut at with na;
+      mut sp with sp - 1;
     }
     let na2 = emit_node(pool, nodes, s, dst, at, k);
-    at with mut na2;
+    mut at with na2;
     // stage this index at the stack top; only elements COMMIT it (sp + 1) —
     // a non-element's staged word is harmlessly over-written next round.
     let kind = nw(nodes, k, 0);
     sset(stk, sp * 8, k);
     let push: Int = match kind == 0 { true -> 1  false -> 0 };
-    sp with mut sp + push;
-    k with mut k + 1;
+    mut sp with sp + push;
+    mut k with k + 1;
   }
   while<12> sp > 0 {
     let top = sget(stk, (sp - 1) * 8);
     let na3 = emit_close(pool, nodes, dst, at, top);
-    at with mut na3;
-    sp with mut sp - 1;
+    mut at with na3;
+    mut sp with sp - 1;
   }
   at
 }
@@ -241,8 +241,8 @@ fn region_eq_at(dst: Region, at: Int, expect: String) -> Int {
     let pb = byte_at(dst, at + bi);
     let qb = byte_at(er, bi);
     let be: Int = match pb == qb { true -> 1  false -> 0 };
-    bok with mut be;
-    bi with mut bi + 1;
+    mut bok with be;
+    mut bi with bi + 1;
   }
   bok
 }

@@ -11,12 +11,12 @@ record Account { balance: Int, limit: Int }
 
 fn main() -> Int {
    let acct = Account { balance: 100, limit: 200 };
-   acct.balance with mut acct.balance + 50;
+   mut acct.balance with acct.balance + 50;
    acct.balance
 }
 
 # expected:
-// ch.4 — a `with mut` whose place path is rooted at a plain `let` is E0746,
+// ch.4 — a `mut … with` whose place path is rooted at a plain `let` is E0746,
 // named at the root, the field path as well as the bare local. Mirrors
 // capability cell `list_element_store_into_a_plain_let_refuses`.
 check E0746

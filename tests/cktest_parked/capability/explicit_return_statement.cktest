@@ -34,7 +34,7 @@
 // this cell is where the next agent finds out why in one lookup instead of
 // three probes. When `return` lands, that twin is the cell to write.
 //
-// (A `trap` arm whose body is a `with mut` instead of a `return` stops EARLIER
+// (A `trap` arm whose body is a `mut … with` instead of a `return` stops EARLIER
 // still, at `lower: WithMutTarget` — a different variant of a different stage,
 // which is why the minimal position here is the bare `return` and not the trap.)
 

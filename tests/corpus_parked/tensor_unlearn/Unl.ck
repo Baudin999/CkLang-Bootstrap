@@ -117,8 +117,8 @@ fn run_schedule(w: Region, hist: Region, cp: Region, stats: Region, truths: Regi
     let chosen = match apply { true -> nxt     false -> cur };
     put(w, 0::usize, chosen);
     put(hist, i + 1::usize, chosen);
-    applied with mut match apply { true -> applied + 1::usize     false -> applied };
-    i with mut i + 1::usize;
+    mut applied with match apply { true -> applied + 1::usize     false -> applied };
+    mut i with i + 1::usize;
   }
   put(stats, 0::usize, lane(w, 0::usize));
   put(stats, 1::usize, applied::Int);
@@ -137,7 +137,7 @@ fn replay_from_cp(w: Region, truths: Region, cp: Region, j: usize, p: usize, lim
     let t = lane(truths, i);
     let nxt = step1(cur, 1, t, lr);
     put(w, 0::usize, nxt);
-    i with mut i + 1::usize;
+    mut i with i + 1::usize;
   }
 }
 
@@ -161,8 +161,8 @@ fn unlearn(w: Region, truths: Region, cp: Region, out: Region, u: usize, log2k: 
     let apply = i != u;
     let chosen = match apply { true -> nxt     false -> cur };
     put(w, 0::usize, chosen);
-    applied with mut match apply { true -> applied + 1::usize     false -> applied };
-    i with mut i + 1::usize;
+    mut applied with match apply { true -> applied + 1::usize     false -> applied };
+    mut i with i + 1::usize;
   }
   put(out, 0::usize, lane(w, 0::usize));
   put(out, 1::usize, applied::Int);
@@ -191,10 +191,10 @@ fn bisect_cp(ref: Region, w: Region, truths: Region, cp: Region, out: Region, n:
     let wm = lane(w, 0::usize);
     let refm = lane(ref, m);
     let differ = wm != refm;
-    replays with mut replays + 1::usize;
-    rsteps with mut rsteps + (m - pp);
-    lo with mut match differ { true -> lo     false -> m };
-    hi with mut match differ { true -> m      false -> hi };
+    mut replays with replays + 1::usize;
+    mut rsteps with rsteps + (m - pp);
+    mut lo with match differ { true -> lo     false -> m };
+    mut hi with match differ { true -> m      false -> hi };
   }
   put(out, 0::usize, hi::Int);
   put(out, 1::usize, replays::Int);
