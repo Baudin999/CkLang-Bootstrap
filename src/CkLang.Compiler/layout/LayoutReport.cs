@@ -9,7 +9,8 @@ namespace CkLang.Compiler.Layout;
 /// Prints layouts, one line per type:
 /// `Person    size 80  align 8   name.len u8 @0, name.bytes @1 (14), age Int @16, addr Address @24 (52), 4 B tail padding`,
 /// or `Shape     size 16  align 8   tag u8 @0, Shape::Circle @8 (8), Shape::Square @8 (8)` for a data type,
-/// then one line per local, as `main.total: Int       size 8  align 8`.
+/// then one line per local, as `main.total: Int       size 8  align 8`, and one per function frame,
+/// `fn main   size 64  align 8   main_values List&lt;Int, 2&gt; @0 (24), main_n Int @24, temporaries @32 (32)`.
 /// </summary>
 public sealed class LayoutReport(Layouts layouts)
 {
@@ -24,6 +25,10 @@ public sealed class LayoutReport(Layouts layouts)
     private const string Items = "items";
     private const string Joiner = ".";
     private const string Tag = "tag";
+    private const string FunctionLabel = "fn ";
+    private const string InstanceJoiner = ".";
+    private const string SlotJoiner = "_";
+    private const string Temporaries = "temporaries";
 
     /// <summary>
     /// Every record, a data type's variants among them, every data type and every local, or only the types and locals
@@ -41,6 +46,22 @@ public sealed class LayoutReport(Layouts layouts)
             .Where(local => subject is null || local.Name.Text == subject || local.QualifiedName == subject)
             .Select(local => Local(local.QualifiedName, program.StoredOf(local.Declaration.Binding)));
         return records.Concat(data).Concat(locals);
+    }
+
+    /// <summary>
+    /// The frame of the <paramref name="count"/>-th instance of the function <paramref name="function"/>, counted from
+    /// 1: each named slot as `function_name`, then the temporaries, which lie together after the names, as one span.
+    /// </summary>
+    public string Frame(string function, int count, FrameLayout frame)
+    {
+        var label = count == 1 ? function : $"{function}{InstanceJoiner}{Number(count)}";
+        var named = frame.Slots.Where(slot => slot.Name is not null)
+            .Select(slot => SlotPart($"{function}{SlotJoiner}{slot.Name} {slot.Type} @{Number(slot.Offset)}", slot.Type));
+        var temporaries = frame.Slots.Where(slot => slot.Name is null).Select(slot => slot.Offset).ToList();
+        IEnumerable<string> span = temporaries.Count == 0
+            ? []
+            : [$"{Temporaries} @{Number(temporaries.Min())} ({Number(frame.Size - temporaries.Min())})"];
+        return Line($"{FunctionLabel}{label}", frame, named.Concat(span));
     }
 
     private string Local(string name, CkType type) => $"{name}{LocalSeparator}{Line(type.ToString(), type)}";

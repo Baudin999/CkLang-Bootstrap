@@ -40,9 +40,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>
     /// <paramref name="instance"/> as the MIR function <paramref name="name"/>, which returns its body's value, or writes
     /// it through the pointer its caller passes first when the value is stored in bytes. A call names its callee by the
-    /// function <paramref name="callee"/> answers for the instance it reaches.
+    /// function <paramref name="callee"/> answers for the instance it reaches. The function's frame comes with it.
     /// </summary>
-    public static MirFunction Translate(MirFunctionName name, FunctionInstance instance, CheckedProgram program, Layouts layouts,
+    public static (MirFunction Function, FrameLayout Frame) Translate(MirFunctionName name, FunctionInstance instance, CheckedProgram program, Layouts layouts,
         Func<FunctionInstance, MirFunctionId> callee)
     {
         var translation = new FunctionTranslation(program, instance, layouts, callee);

@@ -25,7 +25,7 @@ public sealed class Frame(FunctionState state, Layouts layouts, IBodyTranslation
 
     /// <summary>A word local of <paramref name="type"/>, which must be one scalar: no other value lowers to a word.</summary>
     public MirLocal NewLocal(HirSpan at, string? name, CkType type) =>
-        layouts.IsScalar(type) ? Builder.NewLocal(name, IntegerType.LoweringWord) : throw NotLowered.At(at, $"a value of type `{type}`");
+        layouts.IsScalar(type) ? Builder.NewLocal(name, type, IntegerType.LoweringWord) : throw NotLowered.At(at, $"a value of type `{type}`");
 
     /// <summary>A word local of <paramref name="type"/> that <paramref name="binding"/> names from here on.</summary>
     public MirLocal Bind(HirNode binding, HirSpan at, string name, CkType type) => Remember(binding, NewLocal(at, name, type));
@@ -37,10 +37,10 @@ public sealed class Frame(FunctionState state, Layouts layouts, IBodyTranslation
     public MirLocation BindAt(HirNode binding, MirLocation at) => Remember(binding, at);
 
     /// <summary>A local, named <paramref name="name"/> or a temporary when null, stored in the bytes of the layout of <paramref name="type"/>.</summary>
-    public MirLocation StoredLocal(string? name, CkType type) => MirLocation.Stored(Builder.NewLocal(name, type));
+    public MirLocation StoredLocal(string? name, CkType type) => MirLocation.Stored(Builder.NewLocal(name, type, type));
 
     /// <summary>A word local, named <paramref name="name"/> or a temporary when null, that holds the address of a value stored in bytes.</summary>
-    public MirLocation Pointed(string? name) => MirLocation.Pointed(Builder.NewLocal(name, IntegerType.LoweringWord));
+    public MirLocation Pointed(string? name) => MirLocation.Pointed(Builder.NewLocal(name, IntegerType.LoweringWord, IntegerType.LoweringWord));
 
     /// <summary>A temporary of <paramref name="type"/> that holds <paramref name="value"/>, and its read.</summary>
     public MirOperand Temporary(HirSpan at, CkType type, MirRvalue value)
@@ -53,7 +53,7 @@ public sealed class Frame(FunctionState state, Layouts layouts, IBodyTranslation
     /// <summary>A word temporary that holds the address of the value at <paramref name="at"/>, and its read.</summary>
     public MirOperand Address(MirLocation at)
     {
-        var word = Builder.NewLocal(null, IntegerType.LoweringWord);
+        var word = Builder.NewLocal(null, IntegerType.LoweringWord, IntegerType.LoweringWord);
         Assign(word, new MirAddress(at));
         return new MirRead(word);
     }

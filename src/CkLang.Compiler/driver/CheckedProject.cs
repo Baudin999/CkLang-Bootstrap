@@ -2,6 +2,7 @@ using CkLang.Compiler.Checker;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Layout;
+using CkLang.Compiler.ToMir;
 
 namespace CkLang.Compiler.Driver;
 
@@ -79,8 +80,17 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, Lay
     }
 
     /// <summary>
-    /// The layout lines `ckc memory` prints: every record, data type and local, or the record, data type or local named
-    /// <paramref name="subject"/>.
+    /// The layout lines `ckc memory` prints: every record, data type, local and function frame, or the record, data
+    /// type, local or function named <paramref name="subject"/>. The frames are the MIR builder's, so `memory` refuses
+    /// what the MIR builder refuses. They are built first: the builder reaches the instances of generic data the
+    /// records list.
     /// </summary>
-    public IReadOnlyList<string> Memory(string? subject) => [.. new LayoutReport(Layouts).Lines(Program, subject)];
+    public IReadOnlyList<string> Memory(string? subject)
+    {
+        var report = new LayoutReport(Layouts);
+        List<string> frames = [.. MirBuilder.Frames(Program, Layouts, Entry)
+            .Where(each => subject is null || each.Name.Name == subject)
+            .Select(each => report.Frame(each.Name.Name, (each.Name.Instance ?? 0) + 1, each.Frame))];
+        return [.. report.Lines(Program, subject), .. frames];
+    }
 }

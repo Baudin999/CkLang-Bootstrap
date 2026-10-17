@@ -11,15 +11,18 @@ namespace CkLang.Compiler.ToMir;
 /// </summary>
 public sealed class MirFunctionBuilder
 {
-    private readonly List<(string? Name, CkType Stored)> _locals = [];
+    private readonly List<(string? Name, CkType Type, CkType Stored)> _locals = [];
     private readonly List<MirBlock?> _blocks = [null];
     private readonly List<MirStatement> _open = [];
     private MirBlockId _current = new(0);
 
-    /// <summary>A local the frame stores as <paramref name="stored"/>, named <paramref name="name"/> or a temporary when null.</summary>
-    public MirLocal NewLocal(string? name, CkType stored)
+    /// <summary>
+    /// A local of <paramref name="type"/> the frame stores as <paramref name="stored"/>, named <paramref name="name"/>
+    /// or a temporary when null.
+    /// </summary>
+    public MirLocal NewLocal(string? name, CkType type, CkType stored)
     {
-        _locals.Add((name, stored));
+        _locals.Add((name, type, stored));
         return new MirLocal(_locals.Count - 1);
     }
 
@@ -66,11 +69,15 @@ public sealed class MirFunctionBuilder
         Start(join);
     }
 
-    /// <summary>The function, its parameters arriving in <paramref name="parameters"/>, its locals placed in the frame <paramref name="layouts"/> lays out.</summary>
-    public MirFunction Finish(MirFunctionName name, IReadOnlyList<MirLocal> parameters, Layouts layouts)
+    /// <summary>
+    /// The function, its parameters arriving in <paramref name="parameters"/>, its locals placed in the frame
+    /// <paramref name="layouts"/> lays out, and that frame.
+    /// </summary>
+    public (MirFunction Function, FrameLayout Frame) Finish(MirFunctionName name, IReadOnlyList<MirLocal> parameters, Layouts layouts)
     {
         var frame = layouts.Frame(_locals);
-        return new(name, [.. frame.Slots.Select(slot => new MirLocalDeclaration(slot.Name, slot.Offset))], parameters, frame.Size,
-            [.. _blocks.Select((block, index) => block ?? throw new InvalidOperationException($"block {index} of {name} was never sealed"))]);
+        var function = new MirFunction(name, [.. frame.Slots.Select(slot => new MirLocalDeclaration(slot.Name, slot.Offset))], parameters,
+            frame.Size, [.. _blocks.Select((block, index) => block ?? throw new InvalidOperationException($"block {index} of {name} was never sealed"))]);
+        return (function, frame);
     }
 }

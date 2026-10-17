@@ -24,15 +24,26 @@ public sealed class MirBuilder
 
     public static MirProgram Build(CheckedProgram program, Layouts layouts, HirFn entry)
     {
+        var (built, start) = Translate(program, layouts, entry);
+        return new MirProgram([.. built.Select(each => each.Function)], start);
+    }
+
+    /// <summary>The frame of every function <see cref="Build"/> builds, in the same order.</summary>
+    public static IReadOnlyList<(MirFunctionName Name, FrameLayout Frame)> Frames(CheckedProgram program, Layouts layouts, HirFn entry) =>
+        [.. Translate(program, layouts, entry).Built.Select(each => (each.Function.Name, each.Frame))];
+
+    private static (List<(MirFunction Function, FrameLayout Frame)> Built, MirFunctionId Start) Translate(CheckedProgram program,
+        Layouts layouts, HirFn entry)
+    {
         var builder = new MirBuilder(new FunctionNames(program.Hir));
         var start = builder.Of(new FunctionInstance(entry, []));
-        var functions = new List<MirFunction>();
+        var built = new List<(MirFunction Function, FrameLayout Frame)>();
         while (builder._pending.TryDequeue(out var pending))
         {
-            functions.Add(FunctionTranslation.Translate(pending.Name, pending.Instance, program, layouts, builder.Of));
+            built.Add(FunctionTranslation.Translate(pending.Name, pending.Instance, program, layouts, builder.Of));
         }
 
-        return new MirProgram(functions, start);
+        return (built, start);
     }
 
     /// <summary>The id of <paramref name="instance"/>, the next one when this is the first time a call reaches it.</summary>

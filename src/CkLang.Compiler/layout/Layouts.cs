@@ -42,9 +42,12 @@ public sealed class Layouts : ICkTypeVisitor<TypeLayout>
         return layouts;
     }
 
-    /// <summary>The frame of one function, its slots each a name, or null for a temporary, and the type it stores.</summary>
-    public FrameLayout Frame(IReadOnlyList<(string? Name, CkType Type)> slots) =>
-        LayoutRules.Frame([.. slots.Select(slot => (slot.Name, Of(slot.Type)))]);
+    /// <summary>
+    /// The frame of one function, its slots each a name, or null for a temporary, the type the source gives its value,
+    /// and the type it stores.
+    /// </summary>
+    public FrameLayout Frame(IReadOnlyList<(string? Name, CkType Type, CkType Stored)> slots) =>
+        LayoutRules.Frame([.. slots.Select(slot => (slot.Name, slot.Type, Of(slot.Stored)))]);
 
     /// <summary>The layout of a type. A type met again while its own layout is being computed holds itself.</summary>
     public TypeLayout Of(CkType type)
