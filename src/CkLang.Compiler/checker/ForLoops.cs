@@ -5,7 +5,8 @@ using CkLang.Compiler.Hir.Types;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// Checks the head of every `for` loop and comprehension, and holds what each one iterates while its body is read.
+/// Checks the head of every `for` loop and comprehension, and holds what each one iterates while its body is read,
+/// but a `mut for`, which may replace the list it walks.
 /// A sized list runs once per element, at most its capacity; a known integer N runs from 0 to N - 1. A value of a type
 /// parameter guarded by the bare `List` runs once per element too, at most a capacity each instance knows. The element and
 /// the index are read only, and the index is an Int, the type `xs[i]` reads by.
@@ -20,7 +21,7 @@ public sealed class ForLoops(CheckerState state)
     public Int128? Enter(HirOver over, CkType iterable)
     {
         var (element, bound) = iterable.Accept(new Iteration(over, state.Program.Known));
-        state.Scopes.Iterate(over.Iterable);
+        state.Scopes.Iterate(over.Mut is null ? over.Iterable : null);
         state.Write(over.Value.Stored, element);
         if (over.Index is { } index)
         {

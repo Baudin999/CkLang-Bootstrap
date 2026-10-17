@@ -1,8 +1,16 @@
+using CkLang.Compiler.Lexer;
+
 namespace CkLang.Compiler.Hir.Nodes;
 
-/// <summary>`for n in l` or `for (n, i) in l`: once per element of a sized list, or once per number below a known N.</summary>
-public sealed class HirOver(HirSpan span, HirLoopVariable value, HirLoopVariable? index, HirExpression iterable) : HirLoopHead(span)
+/// <summary>
+/// `for n in l` or `for (n, i) in l`: once per element of a sized list, or once per number below a known N. A `mut for`
+/// may replace the list it walks; it still walks the count it read at the start.
+/// </summary>
+public sealed class HirOver(HirSpan span, Token? mut, HirLoopVariable value, HirLoopVariable? index, HirExpression iterable) : HirLoopHead(span)
 {
+    /// <summary>The `mut` of a `mut for`, or null, as for a comprehension's head.</summary>
+    public Token? Mut { get; } = mut;
+
     public HirLoopVariable Value { get; } = value;
 
     /// <summary>The element's index, or null.</summary>

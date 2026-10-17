@@ -679,8 +679,8 @@ const operator_decl: Production<80> =
 const block: Production<320> =
   `'{' <stmts: stmt{0,256}> <value: expr>? '}'`;
 // DECLARED LOOKAHEAD: the keyword arms decide in one token, but `mut`, whose
-// `mut {` or `mut ident {` opens a region and any other `mut` a write (LL(3),
-// since no write's target is a name followed by `{`); the trailing
+// `mut for` opens a loop, `mut {` or `mut ident {` a region and any other
+// `mut` a write (LL(3), since no write's target is a name followed by `{`); the trailing
 // assignment and expression arms are the ordered-choice default. The block-opening forms are
 // SELF-TERMINATING — a `{ … }` closes the statement without a `;` — which is
 // what keeps arms 8-10 apart without unbounded lookahead.
@@ -727,8 +727,12 @@ const trap_stmt: Production<320> =
 // is `rec<N>` for iteration, and the reason a loop's frame cost is a number.
 const while_stmt: Production<320> =
   `'while' '<' <bound: int_lit> '>' <cond: expr> <body: block>`;
+// `mut for p in people { … }` makes the body an imperative region, which may
+// also replace or append to the list it walks; a plain `for` may only write
+// its slots, E0772. Either walks the count it read at the start. There is no
+// `mut if`.
 const for_stmt: Production<320> =
-  `'for' <binder: pattern> 'in' <seq: expr> <body: block>`;
+  `'mut'? 'for' <binder: pattern> 'in' <seq: expr> <body: block>`;
 
 // ── branching: `if` and `match` are the only two primitives (docs/syntax.md) ─
 // The else-if chain is a bounded REPETITION, not recursion: `if` referencing

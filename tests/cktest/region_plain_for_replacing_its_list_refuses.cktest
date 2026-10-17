@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "region_plain_for_replacing_its_list_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Inside a region a plain `for` still holds the list it walks: only a `mut for` may replace it.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1, 2];
+   mut {
+      for n in xs {
+         xs = [n];
+      }
+   }
+   xs.len()
+}
+
+# refusals
+E0772: 8, 10

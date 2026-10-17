@@ -281,14 +281,15 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         new HirWhile(Spans.Written(loop.File, TextSpan.Cover(loop.Keyword.Span, loop.Condition.Span)), loop.Bound, Expression(loop.Condition)),
         Block(loop.Body, valueless: true)));
 
-    public void VisitFor(ForStatement loop) => Add(new HirLoop(Spans.Of(loop), Over(loop.Clause), Block(loop.Body, valueless: true)));
+    public void VisitFor(ForStatement loop) => Add(new HirLoop(Spans.Of(loop), Over(loop.Mut, loop.Clause), Block(loop.Body, valueless: true)));
 
     public void VisitIf(IfStatement statement) => Add(new HirIfStatement(If(statement.If, valueless: true), ends: false));
 
     public void VisitMatch(MatchStatement statement) => Add(new HirMatchStatement(Match(statement.Match, valueless: true), ends: false));
 
-    private HirOver Over(ForClause clause) => new(
+    private HirOver Over(Token? mut, ForClause clause) => new(
         Spans.Of(clause),
+        mut,
         value: Variable(clause.Value),
         index: clause.Index is { } index ? Variable(index) : null,
         Expression(clause.Iterable));
@@ -461,7 +462,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     {
         var body = comprehension.Body;
         var loop = Spans.Synthetic(comprehension.File, TextSpan.Cover(comprehension.Clause.Span, body.Span));
-        var head = Over(comprehension.Clause);
+        var head = Over(null, comprehension.Clause);
         if (comprehension.Filter is not { } filter)
         {
             return new HirCollect(Spans.Of(comprehension), new HirLoop(loop, head, Yielding(body)));

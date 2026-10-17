@@ -59,8 +59,9 @@ public sealed class Scopes
     /// <summary>Opens the fenced scope of <paramref name="lambda"/>, written in the function read now.</summary>
     public void Fence(HirLambda lambda) => _stack.Push(new(Caller, Live, Narrowing, Fenced: lambda));
 
-    /// <summary>Opens the scope of a `for`'s variables, which iterates <paramref name="iterable"/>.</summary>
-    public void Iterate(HirExpression iterable) => _stack.Push(new(Caller, Live, Narrowing, Held: new(iterable, Iterated: true)));
+    /// <summary>Opens the scope of a `for`'s variables, which holds <paramref name="iterable"/>, or nothing for a `mut for`.</summary>
+    public void Iterate(HirExpression? iterable) =>
+        _stack.Push(new(Caller, Live, Narrowing, Held: iterable is null ? null : new(iterable, Iterated: true)));
 
     /// <summary>Opens the scope of the value a write of one slot of <paramref name="list"/> writes.</summary>
     public void Hold(HirExpression list) => _stack.Push(new(Caller, Live, Narrowing, Held: new(list, Iterated: false)));

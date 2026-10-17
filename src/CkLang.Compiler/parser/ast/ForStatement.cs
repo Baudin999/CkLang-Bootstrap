@@ -1,15 +1,22 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Parser.Ast;
 
-/// <summary>`for n in l { body }`: the body runs once per element of l, or once per number below a known N.</summary>
-public sealed class ForStatement(SourceText file, ForClause clause, Block body) : Statement(file)
+/// <summary>
+/// `for n in l { body }`: the body runs once per element of l, or once per number below a known N. `mut for` makes the
+/// body an imperative region, which may also replace the list it walks.
+/// </summary>
+public sealed class ForStatement(SourceText file, Token? mut, ForClause clause, Block body) : Statement(file)
 {
+    /// <summary>The `mut` of a `mut for`, or null.</summary>
+    public Token? Mut { get; } = mut;
+
     public ForClause Clause { get; } = clause;
 
     public Block Body { get; } = body;
 
-    public override IEnumerable<object?> Parts() => [Clause, Body];
+    public override IEnumerable<object?> Parts() => [Mut, Clause, Body];
 
     public override void Accept(IStatementVisitor visitor) => visitor.VisitFor(this);
 }

@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_for_replaces_the_list_it_walks";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A `mut for` may replace the list it walks, and still walks the count it read at the start, 3. The first pass reads
+// 1 and replaces `xs` with [5, 6]; the second reads xs[1], 6; the third reads xs[2], past the new length, as zero.
+// So total is 1 + 6 + 0 = 7 and xs.len() is 2. The second loop appends each element of `ys` to `ys`, and walks 2
+// passes, so ys.len() is 4. 7 * 20 + 2 * 10 + 4.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1, 2, 3];
+   let mut total: Int = 0;
+   mut for n in xs {
+      total = total + n;
+      if n == 1 {
+         xs = [5, 6];
+      }
+   }
+   let mut ys: List<Int, 4> = [1, 2];
+   mut for m in ys {
+      ys = ys ++ [m];
+   }
+   ((total * 20) + (xs.len() * 10)) + ys.len()
+}
+
+# expected:
+check clean
+hir fn main() -> Int { let mut xs: List<Int, 4> = [1, 2, 3]; let mut total: Int = 0; loop mut for n in xs { mut total with (total + n); if (n == 1) { mut xs with [5, 6]; }; }; let mut ys: List<Int, 4> = [1, 2]; loop mut for m in ys { append ys [m]; }; (((total * 20) + (xs.len() * 10)) + ys.len()) }
+runs: 164

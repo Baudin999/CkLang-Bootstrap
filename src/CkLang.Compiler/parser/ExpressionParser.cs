@@ -439,7 +439,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             }
             else if (cursor.Current.Is(For))
             {
-                statements.Add(new ForStatement(File, ParseFor(null), ParseBlock()));
+                statements.Add(new ForStatement(File, null, ParseFor(null), ParseBlock()));
             }
             else if (cursor.Current.Is(If))
             {
@@ -448,6 +448,10 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             else if (cursor.Current.Is(Match))
             {
                 tail = ParseBranching(statements, () => ParseMatch(null), match => new MatchStatement(File, match));
+            }
+            else if (cursor.Current.Is(Mut) && cursor.Peek(1).Is(For))
+            {
+                statements.Add(new ForStatement(File, cursor.Take(), ParseFor(null), Within(region: true, ParseBlock)));
             }
             else if (cursor.Current.Is(Mut))
             {
