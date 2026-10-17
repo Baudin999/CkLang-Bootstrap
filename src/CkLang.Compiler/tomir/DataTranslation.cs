@@ -22,7 +22,7 @@ public sealed class DataTranslation(IStoredTranslation stored)
     /// </summary>
     public void Fill(HirExpression value, DataType type, MirLocation at)
     {
-        if (State.Program.Built(value) is not { } variant)
+        if (State.Concrete(State.Program.Built(value)) is not { } variant)
         {
             throw NotLowered.At(value);
         }
@@ -51,7 +51,7 @@ public sealed class DataTranslation(IStoredTranslation stored)
             State.Body.Evaluate(test.Subject);
             return FunctionState.Constant(BoolType.Truth(holds));
         }
-        if (program.Read(test.Pattern.Variant) is not { Type.Union: not null } variant)
+        if (State.Concrete(program.Read(test.Pattern.Variant)) is not { Type.Union: not null } variant)
         {
             throw NotLowered.At(test);
         }

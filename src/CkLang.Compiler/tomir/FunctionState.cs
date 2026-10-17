@@ -1,5 +1,6 @@
 using CkLang.Compiler.Checker;
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Layout;
@@ -28,6 +29,9 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
 
     /// <summary><paramref name="type"/>, written in the function, as the concrete type it is in this instance.</summary>
     public CkType Concrete(CkType type) => instance.Concrete(type);
+
+    /// <summary>The record or variant <paramref name="declared"/>, which the checker named in the function, as it is in this instance.</summary>
+    public CheckedRecord? Concrete(CheckedRecord? declared) => instance.Concrete(program, declared);
 
     public IBodyTranslation Body { get; } = body;
 

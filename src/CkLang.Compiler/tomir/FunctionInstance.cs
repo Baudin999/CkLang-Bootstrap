@@ -1,4 +1,5 @@
 using CkLang.Compiler.Checker;
+using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 
@@ -20,6 +21,13 @@ public sealed record FunctionInstance(HirFn Function, IReadOnlyList<CkType> Type
 
     /// <summary>The concrete type the local <paramref name="local"/>, declared in the function, holds.</summary>
     public CkType StoredOf(CheckedProgram program, HirNode local) => Concrete(program.StoredOf(local));
+
+    /// <summary>
+    /// The record or variant <paramref name="declared"/>, which the checker named in the function, as it is here: a
+    /// variant of `Option&lt;T&gt;` the variant of the instance of `Option` it is at; null for null.
+    /// </summary>
+    public CheckedRecord? Concrete(CheckedProgram program, CheckedRecord? declared) =>
+        declared is null ? null : program.Records.Find((RecordType)Concrete(declared.Type));
 
     /// <summary>The type the function returns here.</summary>
     public CkType Result(CheckedProgram program) => Concrete(program.Read(Function.Signature.Result));

@@ -58,7 +58,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
     /// </summary>
     private MirOperand Test(HirPattern pattern, MatchSubject subject)
     {
-        if (State.Program.Read(pattern.Variant) is { } variant)
+        if (State.Concrete(State.Program.Read(pattern.Variant)) is { } variant)
         {
             return stored.Data.Is(pattern.Span, subject.At!, variant.Type, negated: false);
         }
@@ -95,7 +95,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
             {
                 State.Assign(State.Bind(pattern, pattern.Span, pattern.Name.Text, subject.Type), value);
             }
-            else if (State.Program.Read(pattern.Variant) is { } variant)
+            else if (State.Concrete(State.Program.Read(pattern.Variant)) is { } variant)
             {
                 Name(pattern, pattern.Name.Text, variant.Type, stored.Data.Variant(subject.At!, variant.Type));
             }
@@ -109,7 +109,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
 
         public bool VisitVariant(HirVariantPattern pattern)
         {
-            var variant = State.Program.Read(pattern.Variant)!;
+            var variant = State.Concrete(State.Program.Read(pattern.Variant))!;
             var payload = stored.Data.Variant(subject.At!, variant.Type);
             foreach (var value in pattern.Values?.Parameters ?? [])
             {

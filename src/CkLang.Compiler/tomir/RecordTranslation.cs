@@ -56,7 +56,7 @@ public sealed class RecordTranslation(IStoredTranslation stored)
     private (MirLocation At, CkType Type) Field(HirField read)
     {
         var target = stored.Place(read.Target);
-        var (record, at) = State.Program.Read(read.Through) is { } variant
+        var (record, at) = State.Concrete(State.Program.Read(read.Through)) is { } variant
             ? (variant.Type, stored.Data.Variant(target, variant.Type))
             : ((RecordType)State.TypeOf(read.Target), target);
         return Field(at, record, read.Name.Text);
