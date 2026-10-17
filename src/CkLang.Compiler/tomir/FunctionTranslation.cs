@@ -75,9 +75,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private IReadOnlyList<MirLocal> Parameters(MirLocation? result)
     {
         var declared = _state.Declared;
-        var passed = declared.OfType<HirValueParameter>().Where(parameter => _state.StoredOf(parameter) is FnType).ToList();
+        var words = declared.Where(parameter => Passing.Word(_state.StoredOf(parameter))).ToList();
         IEnumerable<MirLocal> pointer = result is null ? [] : [result.Local];
-        return [.. pointer, .. declared.Except(passed).Select(Parameter), .. Captures(passed)];
+        return [.. pointer, .. words.Select(Parameter), .. Captures([.. declared.Except(words).OfType<HirValueParameter>()])];
     }
 
     /// <summary>

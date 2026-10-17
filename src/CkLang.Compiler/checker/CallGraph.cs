@@ -48,12 +48,9 @@ public sealed class CallGraph(HirPhase phase)
     public IReadOnlyList<CkType> Pinned(CallSite site, IReadOnlyList<CkType> pinned) =>
         [.. site.Types.Select(type => Substitution.Of(type, site.Caller, pinned))];
 
-    /// <summary>
-    /// The site of <paramref name="call"/>, a deferred call, at <paramref name="key"/>: the function passed to the
-    /// parameter of type `Fn` it applies, or the concrete type of the receiver of the method a guard gives.
-    /// </summary>
-    private CallSite Site(HirCall call, object key) => call.Reached.Read(phase)?.GetValueOrDefault(key) ?? throw new InvalidOperationException(
-        $"`{Deferred(call)!.Caller.Name.Text}` reaches the call `{Refuse.Text(call)}` at `{(Deferred(call)!.Applied is null ? key : ((HirFn)key).Name.Text)}`, "
+    /// <summary>The site of <paramref name="call"/>, the method a guard gives, at <paramref name="receives"/>, the concrete type of its receiver.</summary>
+    private CallSite Site(HirCall call, CkType receives) => call.Reached.Read(phase)?.GetValueOrDefault(receives) ?? throw new InvalidOperationException(
+        $"`{Deferred(call)!.Caller.Name.Text}` reaches the call `{Refuse.Text(call)}` at `{receives}`, "
         + "which Reach resolved no site for: Pinnings listed fewer specialisations than lowering walks");
 
     /// <summary>The deferred call <paramref name="call"/> is, whose callee only <see cref="Reach"/> knows, or null.</summary>
@@ -188,7 +185,7 @@ public sealed class CallGraph(HirPhase phase)
     /// receiver in each specialisation of its caller the call <see cref="Runs"/> in. A site added can give a function
     /// a caller, a specialisation or a function passed by name that a deferred call read before, so the rounds repeat
     /// until one adds no site. Each round ends by refusing every call cycle, so a cycle cannot pin types without end.
-    /// Each deferred call then holds the site it is at each function it reaches.
+    /// Each method a guard gives then holds the site it is at each concrete receiver.
     /// </summary>
     public void Reach(TraitCalls traits, CheckedProgram program)
     {
@@ -200,9 +197,9 @@ public sealed class CallGraph(HirPhase phase)
             RequireAcyclic();
         }
 
-        foreach (var (call, _) in _deferrals)
+        foreach (var (call, _) in _deferrals.Where(deferred => deferred.Deferral.Given is not null))
         {
-            call.Reached.Write(phase, _resolved.Where(entry => entry.Key.Call == call).ToDictionary(entry => entry.Key.Key, entry => entry.Value));
+            call.Reached.Write(phase, _resolved.Where(entry => entry.Key.Call == call).ToDictionary(entry => (CkType)entry.Key.Key, entry => entry.Value));
         }
     }
 

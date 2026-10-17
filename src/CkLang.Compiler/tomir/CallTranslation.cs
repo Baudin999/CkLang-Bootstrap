@@ -38,11 +38,15 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     {
         if (State.Applied(call) is { } applied)
         {
-            var bound = State.Bound(applied) ?? throw NotLowered.At(call);
+            if (State.Bound(applied) is not { } bound || bound is { Lambda: null, Function.Body: null })
+            {
+                throw NotLowered.At(call);
+            }
+
             return (callee(bound), [.. first, .. Values(call.Arguments, State.Parameters(bound)), .. frame.Hidden(applied).Select(Read)]);
         }
 
-        if (State.Site(call) is not { Applied: null, Callee.Body: not null } site)
+        if (State.Site(call) is not { Callee.Body: not null } site)
         {
             throw NotLowered.At(call);
         }
@@ -50,10 +54,10 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
         return (callee(instance), [.. first, .. Values(site.Arguments, State.Parameters(instance)), .. site.Arguments.SelectMany(Captures)]);
     }
 
-    /// <summary>Each of <paramref name="arguments"/> but those that pass a lambda or a function, in order, as <see cref="Argument"/> passes it.</summary>
+    /// <summary>Each of <paramref name="arguments"/> whose parameter takes a word, in order, as <see cref="Argument"/> passes it.</summary>
     private IReadOnlyList<MirOperand> Values(IReadOnlyList<HirExpression> arguments, IReadOnlyList<CkType> parameters)
     {
-        var values = arguments.Zip(parameters).Where(pair => State.Passes(pair.First) is null).ToList();
+        var values = arguments.Zip(parameters).Where(pair => Passing.Word(pair.Second)).ToList();
         return frame.Body.InOrder([.. values.Select(pair => pair.First)], (index, written) => Argument(values[index].First, values[index].Second, written));
     }
 
@@ -67,10 +71,9 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
             : State.Captures(State.Passed(argument)).Select(capture => Captured(capture.Local, capture.Type));
 
     /// <summary>The local <paramref name="local"/>, of <paramref name="type"/>, as a capture: a scalar's value, read where it lies, or the address where any other lies.</summary>
-    private MirOperand Captured(HirNode local, CkType type) =>
-        frame.Placed(local) is not { } at ? Read(frame.Local(local))
-        : type.Scalar ? frame.Temporary(local.Span, type, stored.Loaded(local.Span, type, at))
-        : frame.Address(at);
+    private MirOperand Captured(HirNode local, CkType type) => Frame.Passed(type,
+        () => frame.Placed(local) is { } at ? frame.Temporary(local.Span, type, stored.Loaded(local.Span, type, at)) : Read(frame.Local(local)),
+        () => frame.Address(frame.Placed(local) ?? throw NotLowered.At(local.Span)));
 
     private static MirOperand Read(MirLocal local) => new MirRead(local);
 
@@ -78,8 +81,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     /// A scalar converted to its parameter's type, or the address of a value stored in bytes, a copy of it when an
     /// argument after it may write, so the callee reads what the source passed.
     /// </summary>
-    private MirOperand Argument(HirExpression argument, CkType type, bool written) =>
-        type is FnType ? throw NotLowered.At(argument)
-        : type.Scalar ? frame.Body.Converted(argument, type)
-        : frame.Address(written ? stored.Copied(argument, type) : stored.Located(argument, type));
+    private MirOperand Argument(HirExpression argument, CkType type, bool written) => Frame.Passed(type,
+        () => frame.Body.Converted(argument, type),
+        () => frame.Address(written ? stored.Copied(argument, type) : stored.Located(argument, type)));
 }

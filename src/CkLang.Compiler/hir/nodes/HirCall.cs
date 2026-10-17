@@ -1,4 +1,5 @@
 using CkLang.Compiler.Hir.Checked;
+using CkLang.Compiler.Hir.Types;
 
 namespace CkLang.Compiler.Hir.Nodes;
 
@@ -25,10 +26,10 @@ public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<Hi
     public Slot<Deferral?> Deferred { get; } = new(HirPass.Check, empty: null);
 
     /// <summary>
-    /// The site of a deferred call at each function it reaches, by the function passed to its parameter, or by the
-    /// concrete type of its receiver; null for any other call. The checker writes it once the call graph is whole.
+    /// The site of a call of a method a guard gives at each impl it reaches, by the concrete type of its receiver; null
+    /// for any other call. The checker writes it once the call graph is whole.
     /// </summary>
-    public Slot<IReadOnlyDictionary<object, CallSite>?> Reached { get; } = new(HirPass.Check, empty: null);
+    public Slot<IReadOnlyDictionary<CkType, CallSite>?> Reached { get; } = new(HirPass.Check, empty: null);
 
     protected override IEnumerable<HirNode?> Parts() => [Callee, .. Arguments];
 

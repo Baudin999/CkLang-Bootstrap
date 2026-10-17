@@ -73,7 +73,7 @@ public sealed class Frame(FunctionState state, Layouts layouts, IBodyTranslation
     /// a scalar in a word, and any other value as the address of the caller's.
     /// </summary>
     public MirLocal Arrives(HirNode binding, string? name, CkType type) =>
-        type.Scalar ? Remember(binding, NewLocal(binding.Span, name, type)) : BindAt(binding, Pointed(name)).Local;
+        Passed(type, () => Remember(binding, NewLocal(binding.Span, name, type)), () => BindAt(binding, Pointed(name)).Local);
 
     /// <summary>
     /// The locals the captures of the instance passed for <paramref name="parameter"/>, of type `Fn`, arrive in, which
@@ -83,7 +83,14 @@ public sealed class Frame(FunctionState state, Layouts layouts, IBodyTranslation
 
     /// <summary>A local for each of <paramref name="captures"/>, which arrive for <paramref name="parameter"/>: a word, or an address.</summary>
     public IReadOnlyList<MirLocal> Hide(HirValueParameter parameter, IReadOnlyList<(HirNode Local, CkType Type)> captures) =>
-        _hidden[parameter] = [.. captures.Select(capture => capture.Type.Scalar ? NewLocal(parameter.Span, null, capture.Type) : Word())];
+        _hidden[parameter] = [.. captures.Select(capture => Passed(capture.Type, () => NewLocal(parameter.Span, null, capture.Type), Word))];
+
+    /// <summary>
+    /// How a call passes a value of <paramref name="type"/>, the one rule its caller and its callee share:
+    /// <paramref name="word"/> for a scalar, which a word holds, and <paramref name="address"/> for any other value, which
+    /// passes as the address where it lies.
+    /// </summary>
+    public static T Passed<T>(CkType type, Func<T> word, Func<T> address) => type.Scalar ? word() : address();
 
     /// <summary>Where the value stored in bytes that <paramref name="place"/> names lies, which a binding before it declared.</summary>
     public MirLocation Stored(HirExpression place) =>
