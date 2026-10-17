@@ -40,21 +40,19 @@ public sealed class Frame(FunctionState state, Layouts layouts, IBodyTranslation
     public MirLocation StoredLocal(string? name, CkType type) => MirLocation.Stored(Builder.NewLocal(name, type, type));
 
     /// <summary>A word local, named <paramref name="name"/> or a temporary when null, that holds the address of a value stored in bytes.</summary>
-    public MirLocation Pointed(string? name) => MirLocation.Pointed(Builder.NewLocal(name, IntegerType.LoweringWord, IntegerType.LoweringWord));
+    public MirLocation Pointed(string? name) => MirLocation.Pointed(Word(name));
 
     /// <summary>A temporary of <paramref name="type"/> that holds <paramref name="value"/>, and its read.</summary>
-    public MirOperand Temporary(HirSpan at, CkType type, MirRvalue value)
-    {
-        var result = NewLocal(at, null, type);
-        Assign(result, value);
-        return new MirRead(result);
-    }
+    public MirOperand Temporary(HirSpan at, CkType type, MirRvalue value) => Holding(NewLocal(at, null, type), value);
 
     /// <summary>A word temporary that holds the address of the value at <paramref name="at"/>, and its read.</summary>
-    public MirOperand Address(MirLocation at) => InWord(new MirAddress(at));
+    public MirOperand Address(MirLocation at) => Holding(Word(), new MirAddress(at));
 
     /// <summary>A temporary of the word itself, for a value no narrower type holds yet: an address, or a value before its fit check.</summary>
-    public MirLocal Word() => Builder.NewLocal(null, IntegerType.LoweringWord, IntegerType.LoweringWord);
+    public MirLocal Word() => Word(null);
+
+    /// <summary>A word local, named <paramref name="name"/> or a temporary when null.</summary>
+    private MirLocal Word(string? name) => Builder.NewLocal(name, IntegerType.LoweringWord, IntegerType.LoweringWord);
 
     /// <summary>The local <paramref name="name"/> refers to, which a binding before it declared.</summary>
     public MirLocal Local(HirName name) =>
@@ -70,14 +68,13 @@ public sealed class Frame(FunctionState state, Layouts layouts, IBodyTranslation
     /// still already.
     /// </summary>
     public MirOperand Kept(MirOperand operand) =>
-        operand is MirRead read && _locals.ContainsValue(read.Local) ? InWord(new MirUse(operand)) : operand;
+        operand is MirRead read && _locals.ContainsValue(read.Local) ? Holding(Word(), new MirUse(operand)) : operand;
 
-    /// <summary>A word temporary that holds <paramref name="value"/>, and its read.</summary>
-    private MirOperand InWord(MirRvalue value)
+    /// <summary><paramref name="local"/>, once it holds <paramref name="value"/>, as its read.</summary>
+    private MirOperand Holding(MirLocal local, MirRvalue value)
     {
-        var word = Word();
-        Assign(word, value);
-        return new MirRead(word);
+        Assign(local, value);
+        return new MirRead(local);
     }
 
     /// <summary>Whether any of <paramref name="expressions"/> holds a statement that writes, a `with mut` or an append, in a block of its own.</summary>
