@@ -233,6 +233,13 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         return target;
     }
 
+    /// <summary>An imperative region: its body, whose every write is checked as `mut … with` is, answers no value.</summary>
+    public bool VisitRegion(HirRegion region)
+    {
+        Valueless(region.Body);
+        return true;
+    }
+
     public bool VisitLoop(HirLoop loop)
     {
         if (loop.Head is HirWhile head)

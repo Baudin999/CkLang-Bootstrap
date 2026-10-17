@@ -98,6 +98,8 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     public string VisitUpdate(HirUpdate update) =>
         $"mut {Expression(update.Target)} with {FieldValues(update.Fields)}";
 
+    public string VisitRegion(HirRegion region) => $"mut {Block(region.Body)}";
+
     public string VisitAppend(HirAppend append) =>
         $"append {Expression(append.Target)} {Expression(append.Added)}" + (spans ? $" extends {Expression(append.Extended)}" : string.Empty);
 

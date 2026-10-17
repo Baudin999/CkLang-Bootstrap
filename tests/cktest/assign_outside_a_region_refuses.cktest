@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "assign_outside_a_region_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `=` assigns only inside a `mut { }` block; outside one a write is `mut x with 1;`.
+fn main() -> Int {
+   let mut x: Int = 0;
+   x = 1;
+   x
+}
+
+# refusals
+E0153: 6, 6
+
+# expected:
+check `target = value` assigns only inside an imperative region
+check --verbose Write `mut x with value;`, or put the assignment in a `mut { … }` block.

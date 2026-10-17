@@ -11,6 +11,8 @@ public interface IHirStatementVisitor<out T>
 
     T VisitUpdate(HirUpdate update);
 
+    T VisitRegion(HirRegion region);
+
     T VisitLoop(HirLoop loop);
 
     T VisitYield(HirYield yield);

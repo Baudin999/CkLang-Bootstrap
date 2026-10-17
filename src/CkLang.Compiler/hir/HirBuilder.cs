@@ -15,6 +15,7 @@ namespace CkLang.Compiler.Hir;
 /// loop runs its filter as an `if` statement around a <see cref="HirYield"/> of its body's value, and without a filter
 /// no `if` at all;</item>
 /// <item>`mut xs with xs ++ [a]` is a <see cref="HirAppend"/>, and `mut p with { a: x }` a <see cref="HirUpdate"/>;</item>
+/// <item>`target = value` in an imperative region is the write `mut target with value` is;</item>
 /// <item>an `if` or a `match` at the end of a block that answers no value, a loop body or a branch or arm of an `if`
 /// or `match` statement, is a statement;</item>
 /// <item>`a &amp;&amp; b` and `a || b` are the `if` Operators.ck writes for them;</item>
@@ -254,14 +255,25 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
             return;
         }
 
-        if (write.Value is BinaryExpression { Right: ListExpression added } concat && _operators.Declaration(concat).Trait?.Text == ConcatTrait)
+        Write(write, write.Target, write.Value!);
+    }
+
+    /// <summary>`target = value` in an imperative region, which is the write `mut target with value` is.</summary>
+    public void VisitAssign(AssignStatement assign) => Write(assign, assign.Target, assign.Value);
+
+    /// <summary>The write of <paramref name="value"/> into <paramref name="target"/> that <paramref name="statement"/> writes, or the append it spells.</summary>
+    private void Write(Statement statement, Expression target, Expression value)
+    {
+        if (value is BinaryExpression { Right: ListExpression added } concat && _operators.Declaration(concat).Trait?.Text == ConcatTrait)
         {
-            Add(new HirAppend(Spans.Of(write), target: Expression(write.Target), extended: Expression(concat.Left), List(added)));
+            Add(new HirAppend(Spans.Of(statement), target: Expression(target), extended: Expression(concat.Left), List(added)));
             return;
         }
 
-        Add(new HirWrite(Spans.Of(write), target: Expression(write.Target), value: Expression(write.Value!)));
+        Add(new HirWrite(Spans.Of(statement), target: Expression(target), value: Expression(value)));
     }
+
+    public void VisitRegion(RegionStatement region) => Add(new HirRegion(Spans.Of(region), Block(region.Body, valueless: true)));
 
     public void VisitWhile(WhileStatement loop) => Add(new HirLoop(
         Spans.Of(loop),

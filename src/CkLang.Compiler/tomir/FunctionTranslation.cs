@@ -148,6 +148,13 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return true;
     }
 
+    /// <summary>An imperative region: its statements in order, each write as `mut … with` writes.</summary>
+    public bool VisitRegion(HirRegion region)
+    {
+        Statements(region.Body.Statements);
+        return true;
+    }
+
     public bool VisitAppend(HirAppend append)
     {
         _stored.Lists.Append(append);

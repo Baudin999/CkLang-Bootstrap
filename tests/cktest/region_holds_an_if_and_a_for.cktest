@@ -1,0 +1,39 @@
+# page: /project.ck
+mod Project
+
+const name: String = "region_holds_an_if_and_a_for";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair { a: Int, b: Int }
+
+// A region assigns inside the `if`, the `for` and the `match` it holds, into a name, a field, a slot and with an
+// append: total is 1 + 2 + 3 = 6, then 6 + 10 in the `if`, then 17 in the arm; p.b is 7; xs grows to 4 and xs[3] is 5.
+// 17 + 7 * 2 + 4 * 10 + 5.
+fn main() -> Int {
+   let mut total: Int = 0;
+   let mut p: Pair = Pair { a: 0, b: 0 };
+   let mut xs: List<Int, 8> = [1, 2, 3];
+   mut {
+      for n in xs {
+         total = total + n;
+      }
+      if total > 5 {
+         total = total + 10;
+         p.b = 7;
+      }
+      xs = xs ++ [4];
+      xs[3] = 5;
+      match p.b {
+         | 7 => total = total + 1
+         | _ => total = 0
+      }
+   }
+   ((total + (p.b * 2)) + (xs.len() * 10)) + xs[3]
+}
+
+# expected:
+check clean
+runs: 76

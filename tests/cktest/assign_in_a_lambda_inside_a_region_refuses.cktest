@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "assign_in_a_lambda_inside_a_region_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A lambda's body lies in no region, even inside one, so `=` there is refused.
+fn apply(f: Fn(Int) -> Int, n: Int) -> Int = f(n)
+
+fn main() -> Int {
+   let mut x: Int = 0;
+   mut {
+      x = apply(n => { x = n; n }, 3);
+   }
+   x
+}
+
+# refusals
+E0153: 9, 26

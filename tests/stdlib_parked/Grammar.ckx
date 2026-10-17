@@ -678,12 +678,13 @@ const operator_decl: Production<80> =
 // bodies) and a TAIL-ONLY block (`{ 3 }`) both derive.
 const block: Production<320> =
   `'{' <stmts: stmt{0,256}> <value: expr>? '}'`;
-// DECLARED LOOKAHEAD: the nine keyword arms decide in one token; the trailing
-// expression arm is the ordered-choice default. The block-opening forms are
+// DECLARED LOOKAHEAD: the keyword arms decide in one token, but `mut`, whose
+// `mut {` opens a region and any other `mut` a write (LL(2)); the trailing
+// assignment and expression arms are the ordered-choice default. The block-opening forms are
 // SELF-TERMINATING — a `{ … }` closes the statement without a `;` — which is
 // what keeps arms 8-10 apart without unbounded lookahead.
 const stmt: Production<320> =
-  `<binding: let_stmt> | <written: write_stmt> ';' | <deferred: defer_stmt> | <returned: return_stmt> | <trapped: trap_stmt> | <looped: while_stmt> | <iterated: for_stmt> | <branch: if_expr> | <matched: match_expr> | <value: expr> ';'`;
+  `<binding: let_stmt> | <region: region_stmt> | <written: write_stmt> ';' | <deferred: defer_stmt> | <returned: return_stmt> | <trapped: trap_stmt> | <looped: while_stmt> | <iterated: for_stmt> | <branch: if_expr> | <matched: match_expr> | <assigned: assign_stmt> ';' | <value: expr> ';'`;
 
 // `let` and `;` are mandatory and greppable by design (docs/syntax.md); `mut`
 // is the binding side of the ONE mutation operator.
@@ -695,13 +696,23 @@ const let_stmt: Production<78> =
 const field_update: Production<42> =
   `'{' <fields: attr sep ',' max 64> '}'`;
 // One mutation operator: `mut target with value` writes in place —
-// docs/syntax.md#mutation. There is no assignment surface. `target with mut
-// value`, the old word order, is E0152.
+// docs/syntax.md#mutation. Its one other surface is a region's assignment.
+// `target with mut value`, the old word order, is E0152.
 // DECLARED LOOKAHEAD (LL(3)): after `with`, `{` `ident` `:` opens the field
 // list, since no expression continues an identifier with a single `:`; any
 // other start is the value arm, an empty `{}` and a block expression included.
 const write_stmt: Production<44> =
   `'mut' <target: expr> 'with' ( <fields: field_update> | <update: expr> )`;
+// An IMPERATIVE REGION: `mut { x = 12; y = x + y; }`. Its statements run top
+// to bottom, each seeing the writes before it, and `if`, `for` and `match` are
+// allowed inside it.
+const region_stmt: Production<320> =
+  `'mut' <body: block>`;
+// `target = value` means exactly `mut target with value`. It derives only in a
+// region's block and the blocks it holds, never in a lambda's body; anywhere
+// else a `=` after an expression is E0153.
+const assign_stmt: Production<44> =
+  `<target: expr> '=' <value: expr>`;
 const defer_stmt: Production<40> =
   `'defer' <action: expr> ';'`;
 const return_stmt: Production<40> =
@@ -729,10 +740,10 @@ const if_expr: Production<320> =
   `'if' <cond: expr> <then: block> <chain: else_if{0,16}> <otherwise: else_block>?`;
 const when_guard: Production<40> =
   `'when' <cond: expr>`;
-// An arm's body is a block, a write or an expression — 57 corpus sites take the block
+// An arm's body is a block, a write, an assignment in a region or an expression — 57 corpus sites take the block
 // form (`err -> { … }`).
 const match_arm_body: Production<320> =
-  `<scope: block> | <written: write_stmt> | <value: expr>`;
+  `<scope: block> | <written: write_stmt> | <assigned: assign_stmt> | <value: expr>`;
 const match_arm: Production<320> =
   `<pat: pattern> <guard: when_guard>? '->' <body: match_arm_body>`;
 // The arm separator is a comma, and the trailing one is permitted.

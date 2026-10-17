@@ -18,6 +18,9 @@ public static class ErrorCodes
     /// <summary>tests/cktest/write_in_the_old_word_order_refuses.cktest: a write spelled `x with mut v`, which is `mut x with v`.</summary>
     public const string WriteWordOrder = "E0152";
 
+    /// <summary>tests/cktest/assign_outside_a_region_refuses.cktest: `target = value` outside an imperative region, `mut { … }`.</summary>
+    public const string AssignOutsideRegion = "E0153";
+
     /// <summary>tests/cktest/coherence.cktest: a second impl for a key another impl already holds.</summary>
     public const string DuplicateImpl = "E0709";
 
