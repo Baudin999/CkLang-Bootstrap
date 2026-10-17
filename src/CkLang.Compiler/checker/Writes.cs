@@ -17,6 +17,27 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public sealed class Writes(CheckerState state)
 {
+    /// <summary>The declaration of each name a write wrote, so a `let mut` no write targets is refused.</summary>
+    private readonly HashSet<HirNode> _changed = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Notes that a write writes <paramref name="root"/> or a path of it.</summary>
+    public void Changed(HirName root) => _changed.Add(Named.Local(Named.Of(root, state.Phase))!);
+
+    /// <summary>Refuses the first `let mut` in <paramref name="body"/>, read whole already, that no write changes.</summary>
+    public void RequireChanged(HirNode body)
+    {
+        if (Lets(body).FirstOrDefault(let => let.Mut is not null && !_changed.Contains(let.Binding)) is { Mut: { } mut } unchanged)
+        {
+            var name = unchanged.Binding.Name.Text;
+            throw Refuse.At(unchanged.Span, mut, $"`{name}` is marked mut but never changed",
+                $"Drop the `mut`, as in `let {name}: … = …;`, or write `{name}` where it should change.", ErrorCodes.MutNeverChanged);
+        }
+    }
+
+    /// <summary>Each `let` in <paramref name="node"/>, in source order.</summary>
+    private static IEnumerable<HirLet> Lets(HirNode node) =>
+        node is HirLet let ? [let, .. Lets(let.Binding)] : node.Children.SelectMany(Lets);
+
     /// <summary>Refuses a write of <paramref name="root"/> where it is a name the lambda around captures, or a parameter.</summary>
     public void RequireOwn(HirName root)
     {

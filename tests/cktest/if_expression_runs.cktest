@@ -12,7 +12,7 @@ mod Main
 fn pick(a: Int) -> Int = if a == 1 { 40 } else { 2 }
 
 fn main() -> Int {
-   let mut one: Int = 1;
+   let one: Int = 1;
    let hit: Int = pick(one);
    let miss: Int = pick(0);
    hit + miss

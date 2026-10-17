@@ -8,8 +8,10 @@ const deps: List<String> = [];
 mod Main
 
 fn main() -> Int {
-   let mut a: i8 = (100)::<i8>;
-   let mut b: i8 = (100)::<i8>;
+   let mut a: i8 = (0)::<i8>;
+   let mut b: i8 = (0)::<i8>;
+   mut a with (100)::<i8>;
+   mut b with (100)::<i8>;
    let c: i8 = a + b;
    (c)::<Int>
 }

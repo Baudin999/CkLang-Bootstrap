@@ -11,8 +11,8 @@ mod Main
 // lower yet. The build refuses it rather than crash.
 fn main() -> Int {
    let rows: List<List<Int, 2>, 2> = [[1, 2], [3, 4]];
-   let mut i: Int = 1;
-   let mut j: Int = 0;
+   let i: Int = 1;
+   let j: Int = 0;
    rows[i][j]
 }
 

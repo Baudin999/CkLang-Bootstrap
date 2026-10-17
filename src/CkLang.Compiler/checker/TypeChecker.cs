@@ -119,6 +119,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _written = _resolver.Within(fn);
         CheckStatements(body.Statements);
         Expect(tail, returns);
+        _writes.RequireChanged(body);
         _written = _resolver;
         _scopes.Pop();
         EffectRows.Require(fn, _program.Calls.From(fn), _program.Calls.Passed(fn));
@@ -230,6 +231,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var place = write.Target;
         var root = WrittenName(place);
         Writable(root);
+        _writes.Changed(root);
         _writes.RequireLimited(root);
         var target = Refuse.Usable(place.Accept(this));
         _writes.RequireUnheld(place, root);

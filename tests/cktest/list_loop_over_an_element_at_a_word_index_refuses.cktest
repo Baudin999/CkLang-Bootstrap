@@ -11,7 +11,7 @@ mod Main
 // place cannot hold. The build refuses it rather than crash.
 fn main() -> Int {
    let rows: List<List<Int, 2>, 2> = [[1, 2], [3, 4]];
-   let mut i: Int = 1;
+   let i: Int = 1;
    let mut total: Int = 0;
    for n in rows[i] {
       mut total with total + n;

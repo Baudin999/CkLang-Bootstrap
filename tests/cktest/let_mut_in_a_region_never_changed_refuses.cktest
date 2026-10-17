@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "let_mut_in_a_region_never_changed_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A `let mut` declared inside a region that no write changes is refused as one outside it is.
+fn main() -> Int {
+   let mut total: Int = 0;
+   mut {
+      let mut step: Int = 2;
+      total = total + step;
+   }
+   total
+}
+
+# refusals
+E0784: 7, 11
+
+# expected:
+check `step` is marked mut but never changed

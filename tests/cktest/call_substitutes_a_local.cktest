@@ -10,7 +10,7 @@ mod Main
 fn double(x: Int) -> Int = x + x
 
 fn main() -> Int {
-   let mut n: Int = 7;
+   let n: Int = 7;
    double(n)
 }
 

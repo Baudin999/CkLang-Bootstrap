@@ -13,7 +13,7 @@ mod Main
 fn pick(c: Int, b: Int) -> Int = if c > 0 { 1 } else { b }
 
 fn main() -> Int {
-   let mut zero: Int = 0;
+   let zero: Int = 0;
    pick(1, 9 / zero)
 }
 

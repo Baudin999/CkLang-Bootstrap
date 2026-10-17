@@ -25,7 +25,7 @@ record Tile { color: Color, side: Int }
 fn paint(a: Int) -> Color = if a > 1 { Red } else { Blue }
 
 fn main() -> Int {
-   let mut one: Int = 1;
+   let one: Int = 1;
    let c: Color = if one > 1 { Red } else if one > 0 { Green } else { Color::Blue };
    let s: Shape = (if one > 0 { Circle { r: 3 } } else { Square { side: 4 } });
    let t: Tile = Tile { color: if one > 0 { Green } else { paint(one) }, side: 8 };

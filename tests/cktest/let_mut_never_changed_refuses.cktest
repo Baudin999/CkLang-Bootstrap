@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "let_mut_never_changed_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `x` is marked mut, but no write ever changes it, so the `mut` is refused; `y` is written and passes.
+fn main() -> Int {
+   let mut x: Int = 1;
+   let mut y: Int = 2;
+   mut y with x + y;
+   y
+}
+
+# refusals
+E0784: 5, 8
+
+# expected:
+check `x` is marked mut but never changed
