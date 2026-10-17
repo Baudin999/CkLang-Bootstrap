@@ -11,15 +11,17 @@ namespace CkLang.Compiler.ToMir;
 /// </summary>
 public sealed class StoredTranslation : IStoredTranslation
 {
-    public StoredTranslation(FunctionState state)
+    public StoredTranslation(Frame frame)
     {
-        State = state;
+        Frame = frame;
         Lists = new ListTranslation(this);
         Records = new RecordTranslation(this);
         Data = new DataTranslation(this);
     }
 
-    public FunctionState State { get; }
+    public Frame Frame { get; }
+
+    private FunctionState State => Frame.State;
 
     public ListTranslation Lists { get; }
 
@@ -29,7 +31,7 @@ public sealed class StoredTranslation : IStoredTranslation
 
     /// <summary>`let name: T = value;` for a T stored in bytes: the local <paramref name="binding"/> names, the value written into it.</summary>
     public void Let(HirBinding binding, CkType type) =>
-        State.Body.Store(binding.Value, type, State.BindAt(binding, State.StoredLocal(binding.Name.Text, type)));
+        Frame.Body.Store(binding.Value, type, Frame.BindAt(binding, Frame.StoredLocal(binding.Name.Text, type)));
 
     /// <summary>
     /// <paramref name="value"/>, a value of <paramref name="type"/>, written at <paramref name="at"/>: a place stored in
@@ -38,7 +40,7 @@ public sealed class StoredTranslation : IStoredTranslation
     /// </summary>
     public void Fill(HirExpression value, CkType type, MirLocation at)
     {
-        if (!State.Layouts.IsScalar(type) && IsPlace(value))
+        if (!Frame.Layouts.IsScalar(type) && IsPlace(value))
         {
             Copy(Place(value), at, type, value.Span);
         }
@@ -56,7 +58,7 @@ public sealed class StoredTranslation : IStoredTranslation
         }
         else
         {
-            State.Builder.Emit(new MirPut(Scalar(value.Span, type, at), State.Body.Converted(value, type)));
+            Frame.Builder.Emit(new MirPut(Scalar(value.Span, type, at), Frame.Body.Converted(value, type)));
         }
     }
 
@@ -80,7 +82,7 @@ public sealed class StoredTranslation : IStoredTranslation
         }
         else
         {
-            State.Builder.Emit(new MirPut(Scalar(at, type, to), Load(at, type, from)));
+            Frame.Builder.Emit(new MirPut(Scalar(at, type, to), Load(at, type, from)));
         }
     }
 
@@ -104,10 +106,10 @@ public sealed class StoredTranslation : IStoredTranslation
         }
         if (IsPlace(value))
         {
-            return State.Stored(value);
+            return Frame.Stored(value);
         }
-        var at = State.StoredLocal(null, type);
-        State.Body.Store(value, type, at);
+        var at = Frame.StoredLocal(null, type);
+        Frame.Body.Store(value, type, at);
         return at;
     }
 
@@ -116,8 +118,8 @@ public sealed class StoredTranslation : IStoredTranslation
 
     /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/>; a value of a type no scalar is does not lower yet.</summary>
     public MirPlace Scalar(HirSpan span, CkType type, MirLocation at) =>
-        State.Layouts.IsScalar(type) ? at.Scalar(0, State.Layouts.Stored(type)) : throw NotLowered.At(span, $"a value of type `{type}`");
+        Frame.Layouts.IsScalar(type) ? at.Scalar(0, Frame.Layouts.Stored(type)) : throw NotLowered.At(span, $"a value of type `{type}`");
 
     /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/>, read into a temporary.</summary>
-    public MirOperand Load(HirSpan span, CkType type, MirLocation at) => State.Temporary(span, type, new MirLoad(Scalar(span, type, at)));
+    public MirOperand Load(HirSpan span, CkType type, MirLocation at) => Frame.Temporary(span, type, new MirLoad(Scalar(span, type, at)));
 }

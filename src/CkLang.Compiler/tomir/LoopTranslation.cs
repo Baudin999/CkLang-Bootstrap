@@ -5,11 +5,13 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.ToMir;
 
 /// <summary>A `while&lt;N&gt;`, or a `for` over a number or over a list, as its blocks.</summary>
-public sealed class LoopTranslation(FunctionState state, ListTranslation lists)
+public sealed class LoopTranslation(Frame frame, ListTranslation lists)
 {
-    private readonly Counting _counting = new(state);
+    private readonly Counting _counting = new(frame);
 
-    private MirFunctionBuilder Builder => state.Builder;
+    private FunctionState State => frame.State;
+
+    private MirFunctionBuilder Builder => frame.Builder;
 
     public void Translate(HirLoop loop)
     {
@@ -38,14 +40,14 @@ public sealed class LoopTranslation(FunctionState state, ListTranslation lists)
         Builder.Seal(new MirGoto(top));
 
         Builder.Start(top);
-        Builder.Seal(new MirBranch(state.Body.Translate(head.Condition), guard, exit));
+        Builder.Seal(new MirBranch(frame.Body.Translate(head.Condition), guard, exit));
 
         Builder.Start(guard);
-        Builder.Seal(new MirBranch(_counting.Below(head.Span, counter, FunctionState.Constant(state.Most(head))), start, exceeded));
+        Builder.Seal(new MirBranch(_counting.Below(head.Span, counter, Frame.Constant(State.Most(head))), start, exceeded));
 
         Builder.Start(start);
         _counting.Count(counter);
-        state.Body.Statements(body.Statements);
+        frame.Body.Statements(body.Statements);
         Builder.Seal(new MirGoto(top));
 
         Builder.Start(exceeded);
@@ -61,7 +63,7 @@ public sealed class LoopTranslation(FunctionState state, ListTranslation lists)
     /// </summary>
     private void Over(HirOver head, HirBlock body)
     {
-        var list = state.Most(head) is null ? lists.List(head.Iterable) : null;
+        var list = State.Most(head) is null ? lists.List(head.Iterable) : null;
         var counter = _counting.Counter(head.Span);
         var each = list is null ? Counted(head.Value) : lists.Each(head.Value, list, head.Iterable.Span);
         MirLocal? index = head.Index is { } written ? Variable(written) : null;
@@ -71,24 +73,24 @@ public sealed class LoopTranslation(FunctionState state, ListTranslation lists)
             each(counter);
             if (index is { } local)
             {
-                state.Assign(local, new MirRead(counter));
+                frame.Assign(local, new MirRead(counter));
             }
 
             _counting.Count(counter);
-            state.Body.Statements(body.Statements);
+            frame.Body.Statements(body.Statements);
         });
     }
 
     /// <summary>The N of `for i in N`, which the checker knows.</summary>
-    private MirConstant Most(HirOver head) => FunctionState.Constant(state.Most(head)!.Value);
+    private MirConstant Most(HirOver head) => Frame.Constant(State.Most(head)!.Value);
 
     /// <summary>The variable of `for i in N`, which each iteration binds to the counter.</summary>
     private Action<MirLocal> Counted(HirLoopVariable variable)
     {
         var value = Variable(variable);
-        return counter => state.Assign(value, new MirRead(counter));
+        return counter => frame.Assign(value, new MirRead(counter));
     }
 
     private MirLocal Variable(HirLoopVariable variable) =>
-        state.Bind(variable, variable.Span, variable.Name.Text, state.StoredOf(variable));
+        frame.Bind(variable, variable.Span, variable.Name.Text, State.StoredOf(variable));
 }

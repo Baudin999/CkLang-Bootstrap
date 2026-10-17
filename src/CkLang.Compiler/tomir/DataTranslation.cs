@@ -13,7 +13,8 @@ namespace CkLang.Compiler.ToMir;
 /// </summary>
 public sealed class DataTranslation(IStoredTranslation stored)
 {
-    private FunctionState State => stored.State;
+    private Frame Frame => stored.Frame;
+    private FunctionState State => stored.Frame.State;
 
     /// <summary>
     /// A variant written at <paramref name="at"/>: its tag, then its fields, `V { a: x }`, in the payload, or the one
@@ -26,16 +27,16 @@ public sealed class DataTranslation(IStoredTranslation stored)
         {
             throw NotLowered.At(value);
         }
-        State.Builder.Emit(new MirPut(Tag(type, at), FunctionState.Constant(Layout(type).Tag(variant.Type))));
+        Frame.Builder.Emit(new MirPut(Tag(type, at), Frame.Constant(Layout(type).Tag(variant.Type))));
         var payload = Variant(at, variant.Type);
         if (value is HirCall { Arguments: [var only] } && variant.HoldsOneValue)
         {
             var (field, fieldType) = stored.Records.Field(payload, variant.Type, variant.Fields[0].Name);
-            State.Body.Store(only, fieldType, field);
+            Frame.Body.Store(only, fieldType, field);
         }
         else if (variant.Fields.Count > 0)
         {
-            State.Body.Store(value, variant.Type, payload);
+            Frame.Body.Store(value, variant.Type, payload);
         }
     }
 
@@ -47,8 +48,8 @@ public sealed class DataTranslation(IStoredTranslation stored)
     {
         if (State.Decides(test) is { } holds)
         {
-            State.Body.Evaluate(test.Subject);
-            return FunctionState.Constant(BoolType.Truth(holds));
+            Frame.Body.Evaluate(test.Subject);
+            return Frame.Constant(BoolType.Truth(holds));
         }
         if (State.Variant(test.Pattern) is not { Type.Union: not null } variant)
         {
@@ -65,8 +66,8 @@ public sealed class DataTranslation(IStoredTranslation stored)
     {
         var type = variant.Union!;
         var place = Tag(type, data);
-        var tag = State.Temporary(span, State.Int, new MirLoad(place));
-        return State.Compared(span, place.Scalar, tag, Layout(type).Tag(variant), negated);
+        var tag = Frame.Temporary(span, State.Int, new MirLoad(place));
+        return Frame.Compared(span, place.Scalar, tag, Layout(type).Tag(variant), negated);
     }
 
     /// <summary>Where the fields of <paramref name="variant"/> lie in the data value at <paramref name="data"/>: its payload.</summary>
@@ -78,5 +79,5 @@ public sealed class DataTranslation(IStoredTranslation stored)
         return at.Scalar(offset, format);
     }
 
-    private DataLayout Layout(DataType type) => (DataLayout)State.Layouts.Of(type);
+    private DataLayout Layout(DataType type) => (DataLayout)Frame.Layouts.Of(type);
 }

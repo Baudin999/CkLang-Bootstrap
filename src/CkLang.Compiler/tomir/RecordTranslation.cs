@@ -12,7 +12,8 @@ namespace CkLang.Compiler.ToMir;
 /// </summary>
 public sealed class RecordTranslation(IStoredTranslation stored)
 {
-    private FunctionState State => stored.State;
+    private Frame Frame => stored.Frame;
+    private FunctionState State => stored.Frame.State;
 
     /// <summary>
     /// `R { a: x }` written at <paramref name="at"/>: each field written at its offset, in the order the literal names
@@ -29,7 +30,7 @@ public sealed class RecordTranslation(IStoredTranslation stored)
         foreach (var field in literal.Fields)
         {
             var laid = layout.Field(field.Name.Text);
-            State.Body.Store(field.Value, laid.Type, at.Inner(laid.Offset));
+            Frame.Body.Store(field.Value, laid.Type, at.Inner(laid.Offset));
         }
     }
 
@@ -69,5 +70,5 @@ public sealed class RecordTranslation(IStoredTranslation stored)
         return (record.Inner(field.Offset), field.Type);
     }
 
-    private RecordLayout Layout(RecordType type) => (RecordLayout)State.Layouts.Of(type);
+    private RecordLayout Layout(RecordType type) => (RecordLayout)Frame.Layouts.Of(type);
 }

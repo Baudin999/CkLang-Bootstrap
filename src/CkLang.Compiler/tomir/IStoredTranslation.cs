@@ -8,7 +8,7 @@ namespace CkLang.Compiler.ToMir;
 public interface IStoredTranslation
 {
     /// <summary>Where the translation of the function stands.</summary>
-    FunctionState State { get; }
+    Frame Frame { get; }
 
     /// <summary>The value of <paramref name="type"/> at <paramref name="from"/> copied to <paramref name="to"/>.</summary>
     void Copy(MirLocation from, MirLocation to, CkType type, HirSpan at);

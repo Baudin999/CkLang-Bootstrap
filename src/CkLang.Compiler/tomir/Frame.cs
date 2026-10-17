@@ -1,0 +1,100 @@
+using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Types;
+using CkLang.Compiler.Layout;
+using CkLang.Compiler.Mir;
+
+namespace CkLang.Compiler.ToMir;
+
+/// <summary>
+/// The function one instance translates to as it is built: its blocks, the local each binding of the HIR took, and the
+/// translation of its body. It reads what the checker settled through <see cref="State"/>, and nothing else does.
+/// </summary>
+public sealed class Frame(FunctionState state, Layouts layouts, IBodyTranslation body)
+{
+    private readonly Dictionary<HirNode, MirLocal> _locals = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<HirNode, MirLocation> _stored = new(ReferenceEqualityComparer.Instance);
+
+    public FunctionState State => state;
+
+    public Layouts Layouts => layouts;
+
+    public IBodyTranslation Body { get; } = body;
+
+    public MirFunctionBuilder Builder { get; } = new();
+
+    /// <summary>A word local of <paramref name="type"/>, which must be one scalar: no other value lowers to a word.</summary>
+    public MirLocal NewLocal(HirSpan at, string? name, CkType type) =>
+        layouts.IsScalar(type) ? Builder.NewLocal(name, IntegerType.LoweringWord) : throw NotLowered.At(at, $"a value of type `{type}`");
+
+    /// <summary>A word local of <paramref name="type"/> that <paramref name="binding"/> names from here on.</summary>
+    public MirLocal Bind(HirNode binding, HirSpan at, string name, CkType type) => Remember(binding, NewLocal(at, name, type));
+
+    /// <summary>
+    /// The value stored in bytes at <paramref name="at"/>, which <paramref name="binding"/> names from here on where it
+    /// lies: a local of its own, a parameter's address, or a pattern's subject or a part of it.
+    /// </summary>
+    public MirLocation BindAt(HirNode binding, MirLocation at) => Remember(binding, at);
+
+    /// <summary>A local, named <paramref name="name"/> or a temporary when null, stored in the bytes of the layout of <paramref name="type"/>.</summary>
+    public MirLocation StoredLocal(string? name, CkType type) => MirLocation.Stored(Builder.NewLocal(name, type));
+
+    /// <summary>A word local, named <paramref name="name"/> or a temporary when null, that holds the address of a value stored in bytes.</summary>
+    public MirLocation Pointed(string? name) => MirLocation.Pointed(Builder.NewLocal(name, IntegerType.LoweringWord));
+
+    /// <summary>A temporary of <paramref name="type"/> that holds <paramref name="value"/>, and its read.</summary>
+    public MirOperand Temporary(HirSpan at, CkType type, MirRvalue value)
+    {
+        var result = NewLocal(at, null, type);
+        Assign(result, value);
+        return new MirRead(result);
+    }
+
+    /// <summary>A word temporary that holds the address of the value at <paramref name="at"/>, and its read.</summary>
+    public MirOperand Address(MirLocation at)
+    {
+        var word = Builder.NewLocal(null, IntegerType.LoweringWord);
+        Assign(word, new MirAddress(at));
+        return new MirRead(word);
+    }
+
+    /// <summary>The local <paramref name="name"/> refers to, which a binding before it declared.</summary>
+    public MirLocal Local(HirName name) =>
+        _locals.TryGetValue(state.Binding(name), out var local) ? local : throw NotLowered.At(name);
+
+    /// <summary>Where the value stored in bytes that <paramref name="place"/> names lies, which a binding before it declared.</summary>
+    public MirLocation Stored(HirExpression place) =>
+        place is HirName name && _stored.TryGetValue(state.Binding(name), out var at) ? at : throw NotLowered.At(place);
+
+    private MirLocal Remember(HirNode binding, MirLocal local)
+    {
+        _locals[binding] = local;
+        return local;
+    }
+
+    private MirLocation Remember(HirNode binding, MirLocation at)
+    {
+        _stored[binding] = at;
+        return at;
+    }
+
+    public void Assign(MirLocal target, MirOperand value) => Assign(target, new MirUse(value));
+
+    public void Assign(MirLocal target, MirRvalue value) => Builder.Emit(new MirAssign(target, value));
+
+    /// <summary>
+    /// Whether <paramref name="word"/>, a scalar of <paramref name="format"/>, is <paramref name="constant"/>, or is not
+    /// when <paramref name="negated"/>, a Bool in a temporary.
+    /// </summary>
+    public MirOperand Compared(HirSpan at, IntegerFormat format, MirOperand word, Int128 constant, bool negated) =>
+        Temporary(at, state.Bool, new MirLeaf(negated ? FloorOperation.NotEqual : FloorOperation.Equal, format, [word, Constant(constant)]));
+
+    /// <summary>
+    /// The constant of <paramref name="value"/>. The checker refuses a known value past the word, so one here is a
+    /// compiler bug.
+    /// </summary>
+    public static MirConstant Constant(Int128 value) =>
+        IntegerType.LoweringWord.Holds(value)
+            ? new((long)value)
+            : throw new InvalidOperationException($"compiler bug: the checker let through the value {value}, past the signed 64-bit word");
+}

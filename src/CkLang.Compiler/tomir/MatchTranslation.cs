@@ -13,7 +13,8 @@ namespace CkLang.Compiler.ToMir;
 /// </summary>
 public sealed class MatchTranslation(StoredTranslation stored)
 {
-    private FunctionState State => stored.State;
+    private Frame Frame => stored.Frame;
+    private FunctionState State => stored.Frame.State;
 
     /// <summary>
     /// Runs the arm of <paramref name="match"/> its subject takes, handing its body to <paramref name="each"/>. A subject
@@ -31,7 +32,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
         }
 
         var arms = match.Arms.Where(arm => State.Runs(arm.Body)).ToList();
-        State.Builder.Chain(arms.SkipLast(1), arm => Test(arm.Pattern, subject), arm => Arm(arm, subject, each),
+        Frame.Builder.Chain(arms.SkipLast(1), arm => Test(arm.Pattern, subject), arm => Arm(arm, subject, each),
             () => Arm(arms[^1], subject, each));
     }
 
@@ -39,8 +40,8 @@ public sealed class MatchTranslation(StoredTranslation stored)
     private MatchSubject Subject(HirExpression subject)
     {
         var type = State.TypeOf(subject);
-        return State.Layouts.IsScalar(type)
-            ? new(type, State.Body.Translate(subject), null)
+        return Frame.Layouts.IsScalar(type)
+            ? new(type, Frame.Body.Translate(subject), null)
             : new(type, null, stored.Place(subject));
     }
 
@@ -69,7 +70,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
             throw NotLowered.At(pattern.Span);
         }
 
-        return State.Compared(pattern.Span, State.Layouts.Stored(subject.Type), subject.Value!, literal.Literal.Known, negated: false);
+        return Frame.Compared(pattern.Span, Frame.Layouts.Stored(subject.Type), subject.Value!, literal.Literal.Known, negated: false);
     }
 
     /// <summary>A subject of <paramref name="Type"/>: its word <paramref name="Value"/>, or where it lies <paramref name="At"/>.</summary>
@@ -82,7 +83,8 @@ public sealed class MatchTranslation(StoredTranslation stored)
     /// </summary>
     private sealed class PatternBindings(StoredTranslation stored, MatchSubject subject) : IHirPatternVisitor<bool>
     {
-        private FunctionState State => stored.State;
+        private Frame Frame => stored.Frame;
+    private FunctionState State => stored.Frame.State;
 
         public bool VisitLiteral(HirLiteralPattern pattern) => true;
 
@@ -94,7 +96,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
         {
             if (subject.Value is { } value)
             {
-                State.Assign(State.Bind(pattern, pattern.Span, pattern.Name.Text, subject.Type), value);
+                Frame.Assign(Frame.Bind(pattern, pattern.Span, pattern.Name.Text, subject.Type), value);
             }
             else if (State.Variant(pattern) is { } variant)
             {
@@ -135,13 +137,13 @@ public sealed class MatchTranslation(StoredTranslation stored)
         /// </summary>
         private void Name(HirNode binding, string name, CkType type, MirLocation at)
         {
-            if (State.Layouts.IsScalar(type))
+            if (Frame.Layouts.IsScalar(type))
             {
-                State.Assign(State.Bind(binding, binding.Span, name, type), stored.Load(binding.Span, type, at));
+                Frame.Assign(Frame.Bind(binding, binding.Span, name, type), stored.Load(binding.Span, type, at));
             }
             else
             {
-                State.BindAt(binding, at);
+                Frame.BindAt(binding, at);
             }
         }
     }

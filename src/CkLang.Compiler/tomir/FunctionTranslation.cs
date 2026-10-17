@@ -19,6 +19,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private const string LoweredLeaves = "This compiler lowers the integer leaves of Floor.ckh at Bool and at every integer type a word holds, which is every one but u64, so far.";
 
     private readonly FunctionState _state;
+    private readonly Frame _frame;
     private readonly LoopTranslation _loops;
     private readonly BranchTranslation _branches;
     private readonly MatchTranslation _matches;
@@ -27,12 +28,13 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     private FunctionTranslation(CheckedProgram program, FunctionInstance instance, Layouts layouts, Func<FunctionInstance, MirFunctionId> callee)
     {
-        _state = new FunctionState(program, instance, layouts, this);
-        _stored = new StoredTranslation(_state);
-        _loops = new LoopTranslation(_state, _stored.Lists);
-        _branches = new BranchTranslation(_state);
+        _state = new FunctionState(program, instance);
+        _frame = new Frame(_state, layouts, this);
+        _stored = new StoredTranslation(_frame);
+        _loops = new LoopTranslation(_frame, _stored.Lists);
+        _branches = new BranchTranslation(_frame);
         _matches = new MatchTranslation(_stored);
-        _calls = new CallTranslation(_state, callee, _stored);
+        _calls = new CallTranslation(_frame, callee, _stored);
     }
 
     /// <summary>
@@ -44,23 +46,23 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         Func<FunctionInstance, MirFunctionId> callee)
     {
         var translation = new FunctionTranslation(program, instance, layouts, callee);
-        var state = translation._state;
+        var frame = translation._frame;
         var fn = instance.Function;
-        var type = state.Result;
-        var result = layouts.IsScalar(type) ? null : state.Pointed(null);
+        var type = translation._state.Result;
+        var result = layouts.IsScalar(type) ? null : frame.Pointed(null);
         var parameters = translation.Parameters(fn.Signature.Parameters.Parameters, result);
         var body = fn.Body!;
         translation.Statements(body.Statements);
         if (result is null)
         {
-            state.Builder.Seal(new MirReturn(translation.Converted(body.Tail!, type)));
+            frame.Builder.Seal(new MirReturn(translation.Converted(body.Tail!, type)));
         }
         else
         {
             translation.Store(body.Tail!, type, result);
-            state.Builder.Seal(new MirReturn(null));
+            frame.Builder.Seal(new MirReturn(null));
         }
-        return state.Builder.Finish(name, parameters, layouts);
+        return frame.Builder.Finish(name, parameters, layouts);
     }
 
     /// <summary>
@@ -83,23 +85,23 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private MirLocal Parameter(HirValueParameter parameter)
     {
         var type = _state.StoredOf(parameter);
-        return _state.Layouts.IsScalar(type)
-            ? _state.Bind(parameter, parameter.Span, parameter.Name.Text, type)
-            : _state.BindAt(parameter, _state.Pointed(parameter.Name.Text)).Local;
+        return _frame.Layouts.IsScalar(type)
+            ? _frame.Bind(parameter, parameter.Span, parameter.Name.Text, type)
+            : _frame.BindAt(parameter, _frame.Pointed(parameter.Name.Text)).Local;
     }
 
     public bool VisitLet(HirLet let)
     {
         var binding = let.Binding;
         var type = _state.StoredOf(binding);
-        if (!_state.Layouts.IsScalar(type))
+        if (!_frame.Layouts.IsScalar(type))
         {
             _stored.Let(binding, type);
             return true;
         }
 
-        var local = _state.Bind(binding, binding.Span, binding.Name.Text, type);
-        _state.Assign(local, Converted(binding.Value, type));
+        var local = _frame.Bind(binding, binding.Span, binding.Name.Text, type);
+        _frame.Assign(local, Converted(binding.Value, type));
         return true;
     }
 
@@ -108,7 +110,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     {
         if (write.Target is HirName name)
         {
-            _state.Assign(_state.Local(name), Converted(write.Value, _state.TypeOf(write.Target)));
+            _frame.Assign(_frame.Local(name), Converted(write.Value, _state.TypeOf(write.Target)));
         }
         else
         {
@@ -147,14 +149,14 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return true;
     }
 
-    public MirOperand VisitInteger(HirInteger integer) => FunctionState.Constant(integer.Known);
+    public MirOperand VisitInteger(HirInteger integer) => Frame.Constant(integer.Known);
 
-    public MirOperand VisitBool(HirBool literal) => FunctionState.Constant(BoolType.Truth(literal.Value));
+    public MirOperand VisitBool(HirBool literal) => Frame.Constant(BoolType.Truth(literal.Value));
 
     /// <summary>A name reads the word local it refers to; one that builds a variant or names a list or a record does not lower yet.</summary>
     public MirOperand VisitName(HirName name) =>
-        _state.Built(name) is not null || !_state.Layouts.IsScalar(_state.TypeOf(name))
-            ? throw NotLowered.At(name) : new MirRead(_state.Local(name));
+        _state.Built(name) is not null || !_frame.Layouts.IsScalar(_state.TypeOf(name))
+            ? throw NotLowered.At(name) : new MirRead(_frame.Local(name));
 
     /// <summary>
     /// The leaf the checker resolved, over its arguments in order, into a temporary of the application's type. A sum,
@@ -170,7 +172,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
                     $"`{apply.Operator.Text}` reaches `Floor::{resolved.Leaf}` at {resolved.At}, which does not lower to native code yet",
                     LoweredLeaves, ErrorCodes.NotLowered);
         var arguments = resolved.Arguments.Select(Translate).ToList();
-        var result = _state.Temporary(apply.Span, _state.TypeOf(apply), new MirLeaf(operation, at.Format, arguments));
+        var result = _frame.Temporary(apply.Span, _state.TypeOf(apply), new MirLeaf(operation, at.Format, arguments));
         if (FloorOperations.Overflows(operation) && !at.HoldsAll(IntegerType.LoweringWord))
         {
             CheckFits(result, at);
@@ -239,7 +241,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private void CheckFits(MirOperand value, IntegerType type)
     {
         var word = IntegerType.LoweringWord;
-        _state.Builder.Emit(new MirCheckFits(value, (long)Int128.Max(type.Min, word.Min), (long)Int128.Min(type.Max, word.Max)));
+        _frame.Builder.Emit(new MirCheckFits(value, (long)Int128.Max(type.Min, word.Min), (long)Int128.Min(type.Max, word.Max)));
     }
 
     /// <summary>
@@ -249,11 +251,11 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private MirRead Chosen(HirExpression choice)
     {
         var type = _state.TypeOf(choice);
-        var result = _state.NewLocal(choice.Span, null, type);
+        var result = _frame.NewLocal(choice.Span, null, type);
         Choose(choice)!(block =>
         {
             Statements(block.Statements);
-            _state.Assign(result, Converted(block.Tail!, type));
+            _frame.Assign(result, Converted(block.Tail!, type));
         });
         return new MirRead(result);
     }
@@ -276,7 +278,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// </summary>
     public void Store(HirExpression value, CkType type, MirLocation at)
     {
-        var stored = !_state.Layouts.IsScalar(type);
+        var stored = !_frame.Layouts.IsScalar(type);
         if (stored && value is HirCall call && _state.Built(call) is null)
         {
             _calls.Into(call, at);

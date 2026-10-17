@@ -3,8 +3,10 @@ using CkLang.Compiler.Hir.Nodes;
 namespace CkLang.Compiler.ToMir;
 
 /// <summary>An `if` as the branch its condition takes, or as a chain of one test.</summary>
-public sealed class BranchTranslation(FunctionState state)
+public sealed class BranchTranslation(Frame frame)
 {
+    private FunctionState State => frame.State;
+
     /// <summary>
     /// Runs the branch of <paramref name="choice"/> its condition takes, handing it to <paramref name="each"/>. A
     /// condition the checker knows takes its branch here, and the other branch translates to nothing; a decided `is`
@@ -14,19 +16,19 @@ public sealed class BranchTranslation(FunctionState state)
     /// </summary>
     public void Branch(HirIf choice, Action<HirBlock> each)
     {
-        if (state.Picks(choice, out var taken, out var decided))
+        if (State.Picks(choice, out var taken, out var decided))
         {
             Take(decided?.Subject, taken, each);
             return;
         }
 
-        if (!state.Runs(choice.Then) || (choice.Otherwise is { } other && !state.Runs(other)))
+        if (!State.Runs(choice.Then) || (choice.Otherwise is { } other && !State.Runs(other)))
         {
-            Take(choice.Condition, state.Runs(choice.Then) ? choice.Then : choice.Otherwise, each);
+            Take(choice.Condition, State.Runs(choice.Then) ? choice.Then : choice.Otherwise, each);
             return;
         }
 
-        state.Builder.Chain([choice], test => state.Body.Translate(test.Condition), test => each(test.Then),
+        frame.Builder.Chain([choice], test => frame.Body.Translate(test.Condition), test => each(test.Then),
             () =>
             {
                 if (choice.Otherwise is { } block)
@@ -41,7 +43,7 @@ public sealed class BranchTranslation(FunctionState state)
     {
         if (work is not null)
         {
-            state.Body.Evaluate(work);
+            frame.Body.Evaluate(work);
         }
 
         if (taken is not null)
