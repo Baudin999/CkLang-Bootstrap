@@ -161,6 +161,7 @@ project:cka-syntactic-name-shape	found-by	binding	1.9923279462629435	2026-10-09
 project:cka-violations-are-ours	refines	cka-facts-migration	1	2026-10-07
 project:cka-violations-are-ours	serves	compiler-the-design-deserves	1.9923279462629435	2026-10-09
 project:ckc-ast-dual-accessors	questions	ckc-choice-named	1.9847147529344311	2026-10-09
+project:ckc-calling-limits	part-of	ckc-four-representations	1	2026-10-17
 project:ckc-checker-owns-instances	part-of	ckc-four-representations	1	2026-10-17
 project:ckc-checker-owns-instances	refines	ckc-mono-instances	1	2026-10-17
 project:ckc-choice-named	built	commit:7d178a7d	1	2026-10-07

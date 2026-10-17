@@ -14,3 +14,4 @@ A second rule let tomir lower calls the checker never resolved.
 - built -> commit:5fa778d5
 - part-of -> ckc-four-representations
 - refines -> ckc-mono-instances
+- built -> commit:35410bef

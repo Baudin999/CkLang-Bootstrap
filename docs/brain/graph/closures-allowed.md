@@ -16,3 +16,4 @@ Wrapping specializes the callee, so no closure object exists.
 - built -> commit:eed20c2f
 - built -> commit:40443ebe
 - built -> commit:f421a967
+- built -> commit:6371fc76
