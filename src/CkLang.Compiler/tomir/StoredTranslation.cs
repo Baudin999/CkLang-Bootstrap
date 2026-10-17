@@ -58,9 +58,12 @@ public sealed class StoredTranslation : IStoredTranslation
         }
         else
         {
-            Frame.Builder.Emit(new MirPut(Scalar(value.Span, type, at), Frame.Body.Converted(value, type)));
+            Put(value.Span, type, at, Frame.Body.Converted(value, type));
         }
     }
+
+    /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/> written with <paramref name="operand"/>.</summary>
+    public void Put(HirSpan span, CkType type, MirLocation at, MirOperand operand) => Frame.Builder.Emit(new MirPut(Scalar(span, type, at), operand));
 
     /// <summary>
     /// The value of <paramref name="type"/> at <paramref name="from"/> copied to <paramref name="to"/> as one block: a list
@@ -101,7 +104,7 @@ public sealed class StoredTranslation : IStoredTranslation
 
     /// <summary>`mut place with value;` for a place stored in bytes or inside them: the value written where the place lies.</summary>
     public void Write(HirWrite write) =>
-        Write(write.Target, [write.Value], at => Written(State.TypeOf(write.Target), at, write.Value, write.Target.Span));
+        Write(write.Target, [write.Value], at => Written(write.Value, State.TypeOf(write.Target), at, State.Root(write.Target)));
 
     /// <summary>
     /// A write of <paramref name="place"/>, a name stored in bytes, a field or a slot, by <paramref name="write"/> where it
@@ -119,18 +122,20 @@ public sealed class StoredTranslation : IStoredTranslation
     }
 
     /// <summary>
-    /// <paramref name="value"/> written as the value of <paramref name="type"/> at <paramref name="at"/>: the value
-    /// converted to the type, or located when it is stored in bytes, then written or copied in.
+    /// <paramref name="value"/> written as the value of <paramref name="type"/> at <paramref name="at"/>, which lies in
+    /// the local <paramref name="root"/> names: filled in place, as a `let` fills its local, unless it is stored in bytes,
+    /// is no place and reads <paramref name="root"/>. Such a value goes into a temporary of its own first, so it reads
+    /// the local as it was before the write.
     /// </summary>
-    public void Written(CkType type, MirLocation at, HirExpression value, HirSpan span)
+    public void Written(HirExpression value, CkType type, MirLocation at, HirName root)
     {
-        if (Frame.Layouts.IsScalar(type))
+        if (!Frame.Layouts.IsScalar(type) && !IsPlace(value) && State.Reads(value, root))
         {
-            Frame.Builder.Emit(new MirPut(Scalar(span, type, at), Frame.Body.Converted(value, type)));
+            Copy(Copied(value, type), at, type);
         }
         else
         {
-            Copy(Located(value, type), at, type);
+            Frame.Body.Store(value, type, at);
         }
     }
 

@@ -35,15 +35,17 @@ public sealed class RecordTranslation(IStoredTranslation stored)
     }
 
     /// <summary>
-    /// `mut p with { a: x, b: y };` with p at <paramref name="at"/>: every value runs first, in source order, a scalar
-    /// into its operand and a value stored in bytes into a copy of its own, so no write changes what a later value
-    /// reads. Then each is written into its field, in source order.
+    /// `mut p with { a: x, b: y };` with p at <paramref name="at"/>: every value runs in source order, and no field is
+    /// written before a value that reads p runs. A value that neither reads p nor runs before one that does is written
+    /// into its field in place at once. Any other is held, a scalar in its operand and a value stored in bytes in a copy
+    /// of its own, and written into its field, in source order, once every value has run.
     /// </summary>
     public void Update(HirUpdate update, MirLocation at)
     {
         var type = (RecordType)State.TypeOf(update.Target);
+        var root = State.Root(update.Target);
         var values = update.Fields.Select(field => field.Value).ToList();
-        var writes = update.Fields.Select((field, index) => Held(field.Value, Field(at, type, field.Name.Text), values.Skip(index + 1))).ToList();
+        var writes = update.Fields.Select((field, index) => Held(field.Value, Field(at, type, field.Name.Text), values.Skip(index + 1).ToList(), root)).ToList();
         foreach (var write in writes)
         {
             write();
@@ -51,12 +53,20 @@ public sealed class RecordTranslation(IStoredTranslation stored)
     }
 
     /// <summary>
-    /// The write of <paramref name="value"/> into the field at <paramref name="field"/>, once the value is held where no
-    /// write reaches it: a scalar in its operand, kept from <paramref name="later"/> should they write, and a value
-    /// stored in bytes in a copy.
+    /// The write of <paramref name="value"/> into the field at <paramref name="field"/> of the record the local
+    /// <paramref name="root"/> names. When neither it nor any of <paramref name="later"/>, the values after it, reads
+    /// root, no value can see the field change, so it is written now and nothing is left to write. Else it is held
+    /// where no write reaches it: a scalar in its operand, kept from <paramref name="later"/> should they write, and a
+    /// value stored in bytes in a copy.
     /// </summary>
-    private Action Held(HirExpression value, (MirLocation At, CkType Type) field, IEnumerable<HirExpression> later)
+    private Action Held(HirExpression value, (MirLocation At, CkType Type) field, IReadOnlyList<HirExpression> later, HirName root)
     {
+        if (!State.Reads(value, root) && !later.Any(each => State.Reads(each, root)))
+        {
+            stored.Written(value, field.Type, field.At, root);
+            return () => { };
+        }
+
         if (!Frame.Layouts.IsScalar(field.Type))
         {
             var copy = stored.Copied(value, field.Type);
@@ -64,7 +74,7 @@ public sealed class RecordTranslation(IStoredTranslation stored)
         }
 
         var operand = Frame.Body.Before(later, _ => Frame.Body.Converted(value, field.Type));
-        return () => Frame.Builder.Emit(new MirPut(stored.Scalar(value.Span, field.Type, field.At), operand));
+        return () => stored.Put(value.Span, field.Type, field.At, operand);
     }
 
     /// <summary>`r.a`: the load of the scalar field a of a record.</summary>

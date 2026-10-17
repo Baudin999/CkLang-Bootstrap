@@ -13,8 +13,8 @@ public interface IStoredTranslation
     /// <summary>The value of <paramref name="type"/> at <paramref name="from"/> copied to <paramref name="to"/>.</summary>
     void Copy(MirLocation from, MirLocation to, CkType type);
 
-    /// <summary>The place of the scalar of <paramref name="type"/> at <paramref name="at"/>.</summary>
-    MirPlace Scalar(HirSpan span, CkType type, MirLocation at);
+    /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/> written with <paramref name="operand"/>.</summary>
+    void Put(HirSpan span, CkType type, MirLocation at, MirOperand operand);
 
     /// <summary>The load of the scalar of <paramref name="type"/> at <paramref name="at"/>.</summary>
     MirLoad Loaded(HirSpan span, CkType type, MirLocation at);
@@ -25,8 +25,8 @@ public interface IStoredTranslation
     /// <summary>Where the value of <paramref name="value"/>, a value of <paramref name="type"/> stored in bytes, lies.</summary>
     MirLocation Located(HirExpression value, CkType type);
 
-    /// <summary><paramref name="value"/> written as the value of <paramref name="type"/> at <paramref name="at"/>.</summary>
-    void Written(CkType type, MirLocation at, HirExpression value, HirSpan span);
+    /// <summary><paramref name="value"/> written as the value of <paramref name="type"/> at <paramref name="at"/>, which lies in the local <paramref name="root"/> names.</summary>
+    void Written(HirExpression value, CkType type, MirLocation at, HirName root);
 
     /// <summary>The value of <paramref name="value"/>, a value of <paramref name="type"/> stored in bytes, written into a temporary of its own.</summary>
     MirLocation Copied(HirExpression value, CkType type);

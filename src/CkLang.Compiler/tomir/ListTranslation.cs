@@ -30,7 +30,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         {
             HirList literal => [.. literal.Elements.Select(element => (Action<MirLocation>)(place => Frame.Body.Store(element, type.Element, place)))],
             HirString text => [.. State.Bytes(text).Select(each =>
-                (Action<MirLocation>)(place => Frame.Builder.Emit(new MirPut(stored.Scalar(text.Span, type.Element, place), Frame.Constant(each)))))],
+                (Action<MirLocation>)(place => stored.Put(text.Span, type.Element, place, Frame.Constant(each))))],
             _ => throw NotLowered.At(value),
         };
 
@@ -79,9 +79,10 @@ public sealed class ListTranslation(IStoredTranslation stored)
         var length = LiveLength(append.Span, list);
         Check(length, Math.Max(list.Layout.Capacity - added.Count + 1, 0), RaiseKind.WriteOutsideBounds);
         var first = Element(list, length, append.Span);
+        var root = State.Root(append.Target);
         foreach (var (element, index) in added.Select((element, index) => (element, index)))
         {
-            stored.Written(list.Type.Element, first.Inner(index * list.Layout.Stride), element, element.Span);
+            stored.Written(element, list.Type.Element, first.Inner(index * list.Layout.Stride), root);
         }
 
         Frame.Builder.Emit(new MirExtend(length, added.Count, Length(list)));

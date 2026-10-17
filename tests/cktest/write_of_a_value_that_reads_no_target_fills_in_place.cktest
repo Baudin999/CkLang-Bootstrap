@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "write_of_a_value_that_reads_no_target_fills_in_place";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair { a: Int, b: Int }
+record Box { left: Pair, right: Pair }
+
+// Neither value reads `x`, so each is written where `x` lies, with no temporary: the field list fills `left` in place,
+// and the write fills `x.right` in place. 1 * 100 + 2 * 10 + 5 + 6.
+fn main() -> Int {
+   let mut x: Box = Box { left: Pair { a: 3, b: 0 }, right: Pair { a: 4, b: 0 } };
+   mut x with { left: Pair { a: 1, b: 2 } };
+   mut x.right with Pair { a: 5, b: 6 };
+   ((x.left.a * 100) + (x.left.b * 10)) + (x.right.a + x.right.b)
+}
+
+# expected:
+check clean
+memory fn main   size 72  align 8   main_x Box @0 (32), temporaries @32 (40)
+runs: 131

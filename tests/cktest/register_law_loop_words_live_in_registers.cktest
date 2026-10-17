@@ -47,5 +47,5 @@ fn main() -> Int {
 // at their homes in the image, and an instruction mixes the two. Every word keeps its home in the region, as `ckc memory`
 // shows, and the sums agree with the arithmetic.
 check clean
-memory fn main   size 192  align 8   main_a Int @0, main_b Int @8, main_c Int @16, main_d Int @24, main_e Int @32, main_f Int @40, main_g Int @48, main_h Int @56, main_k Int @64, main_m Int @72, main_n Int @80, main_i Int @88, main_j Int @96, temporaries @104 (88)
+memory fn main   size 216  align 8   main_a Int @0, main_b Int @8, main_c Int @16, main_d Int @24, main_e Int @32, main_f Int @40, main_g Int @48, main_h Int @56, main_k Int @64, main_m Int @72, main_n Int @80, main_i Int @88, main_j Int @96, temporaries @104 (112)
 runs: 42

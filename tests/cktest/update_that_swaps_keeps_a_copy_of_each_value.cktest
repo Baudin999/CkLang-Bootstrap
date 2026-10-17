@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "update_that_swaps_keeps_a_copy_of_each_value";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair { a: Int, b: Int }
+record Box { left: Pair, right: Pair }
+
+// Both values read `x`, so each is copied into a temporary of its own before either field is written, and the field
+// list swaps: 4 * 10 + 3.
+fn main() -> Int {
+   let mut x: Box = Box { left: Pair { a: 3, b: 0 }, right: Pair { a: 4, b: 0 } };
+   mut x with { left: x.right, right: x.left };
+   (x.left.a * 10) + x.right.a
+}
+
+# expected:
+check clean
+memory fn main   size 80  align 8   main_x Box @0 (32), temporaries @32 (48)
+runs: 43
