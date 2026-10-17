@@ -10,3 +10,4 @@ StoredTranslation alone decides list or record by type, because list and record 
 ## Edges
 - built -> commit:f101de8c
 - part-of -> ckc-four-representations
+- built -> commit:ba59f050
