@@ -28,4 +28,6 @@ public sealed class StatementLowering : IMirStatementVisitor<IrInstruction>
     public IrInstruction VisitCheckBound(MirCheckBound check) => new IrCheckBound(OperandLowering.Word(check.Index), check.Capacity, check.Kind);
 
     public IrInstruction VisitGrow(MirGrow grow) => new IrGrow(OperandLowering.Word(grow.Index), OperandLowering.Place(grow.Length));
+
+    public IrInstruction VisitExtend(MirExtend extend) => new IrExtend(OperandLowering.Word(extend.From), extend.Count, OperandLowering.Place(extend.Length));
 }

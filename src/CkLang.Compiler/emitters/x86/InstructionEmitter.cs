@@ -94,15 +94,17 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
     }
 
     /// <summary>
-    /// A copy of a fixed size up to <see cref="UnrolledCopyBytes"/> moves its bytes through %rax, the source's address in
-    /// %rcx and the destination's in %rdx: 8 at a time, and a tail of 4, 2 and 1 as the size needs. A larger one, or one
-    /// whose size counts at run time, is a string move from %rsi to %rdi: `rep movsq` and the tail of a fixed size, and
-    /// `rep movsb` of a size counted into %rcx, then `rep stosb` of zeroes over the rest of the size, its count kept in
-    /// %rax. No slot lives in %rcx, %rsi or %rdi, and the direction flag is clear, as the System V ABI keeps it.
+    /// A copy up to <see cref="UnrolledCopyBytes"/> moves its whole size through %rax, the source's address in %rcx and
+    /// the destination's in %rdx: 8 at a time, and a tail of 4, 2 and 1 as the size needs. A list copies its whole size
+    /// too, which gives the same bytes as its count, since every list holds zero past its live length, without the start
+    /// of two string moves. A larger copy is a string move from %rsi to %rdi: `rep movsq` and the tail of a fixed size, and `rep movsb` of
+    /// a size counted into %rcx, then zeroes over the rest of the size, its count kept in %rax, as
+    /// <see cref="StringZero"/> stores them. A list of 100000 slots holding 3 moves 3. No slot lives in %rcx, %rsi or
+    /// %rdi, and the direction flag is clear, as the System V ABI keeps it.
     /// </summary>
     public void VisitCopy(IrCopy copy)
     {
-        if (copy.Count is null && copy.Size <= UnrolledCopyBytes)
+        if (copy.Size <= UnrolledCopyBytes)
         {
             target.Writer.Op(Lea, target.Memory(copy.From), Rcx);
             target.Writer.Op(Lea, target.Memory(copy.To), Rdx);
@@ -130,9 +132,7 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
             target.Writer.Op(Mov, AsmWriter.Immediate(copy.Size), Rax);
             target.Writer.Op(Sub, Rcx, Rax);
             target.Writer.Op(Rep, Movsb);
-            target.Writer.Op(Mov, Rax, Rcx);
-            target.Writer.Op(Xor, Eax, Eax);
-            target.Writer.Op(Rep, Stosb);
+            StringZero(Rax, Registers.ByteBits);
             return;
         }
 
@@ -155,10 +155,16 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
         }
 
         target.Writer.Op(Lea, target.Memory(zero.To), Rdi);
-        target.Writer.Op(Xor, Eax, Eax);
-        target.Writer.Op(Mov, AsmWriter.Immediate(zero.Size / QuadBytes), Rcx);
-        target.Writer.Op(Rep, Stosq);
+        StringZero(AsmWriter.Immediate(zero.Size / QuadBytes), Registers.QuadBits);
         Moves(zero.Size % QuadBytes, (_, bits) => target.Writer.Op(StringStores[bits]));
+    }
+
+    /// <summary>`rep stos` of <paramref name="count"/> zeroes of <paramref name="bits"/> each to %rdi, the count moved into %rcx before %rax is zeroed.</summary>
+    private void StringZero(string count, int bits)
+    {
+        target.Writer.Op(Mov, count, Rcx);
+        target.Writer.Op(Xor, Eax, Eax);
+        target.Writer.Op(Rep, StringStores[bits]);
     }
 
     /// <summary>Hands <paramref name="move"/> each move of <paramref name="size"/> bytes, widest first, by its offset and its width in bits.</summary>
@@ -191,9 +197,19 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
         var index = target.InRegister(grow.Index, Rax);
         target.Writer.Op(Cmp, Rcx, index);
         target.Writer.Op(Jb, covered);
-        target.Writer.Op(Lea, AsmWriter.Memory(1, index), Rcx);
-        target.Writer.Op(Mov, Registers.Named(Rcx, grow.Length.Scalar.Bits), length);
+        Lengthen(index, 1, grow.Length.Scalar.Bits, length);
         target.Writer.Label(covered);
+    }
+
+    /// <summary>An append's live length set to the length it read plus the count it wrote.</summary>
+    public void VisitExtend(IrExtend extend) =>
+        Lengthen(target.InRegister(extend.From, Rax), extend.Count, extend.Length.Scalar.Bits, target.Place(extend.Length));
+
+    /// <summary>The live length of <paramref name="bits"/> at <paramref name="length"/> set to the word in <paramref name="from"/> plus <paramref name="count"/>, through %rcx.</summary>
+    private void Lengthen(string from, int count, int bits, string length)
+    {
+        target.Writer.Op(Lea, AsmWriter.Memory(count, from), Rcx);
+        target.Writer.Op(Mov, Registers.Named(Rcx, bits), length);
     }
 
     /// <summary>The address is computed in the register the target lives in, or in %rax.</summary>

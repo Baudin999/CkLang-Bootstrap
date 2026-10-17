@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_append_elements_read_the_list_as_it_was";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [7];
+   xs with mut xs ++ [1, xs.len()];
+   (xs.len() * 10) + xs[2]
+}
+
+# expected:
+// An append holds its list, so every element reads it as it was before the append: `xs.len()` is 1 for the second
+// element as for the first, and the length becomes 1 + 2 at once: 3 * 10 + 1.
+check clean
+runs: 31

@@ -83,6 +83,12 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
         Place(grow.Length);
     }
 
+    public void VisitExtend(IrExtend extend)
+    {
+        Operand(extend.From);
+        Place(extend.Length);
+    }
+
     public void VisitAddress(IrAddress address)
     {
         Word(address.Target);

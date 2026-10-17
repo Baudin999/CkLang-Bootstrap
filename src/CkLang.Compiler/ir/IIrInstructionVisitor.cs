@@ -21,5 +21,7 @@ public interface IIrInstructionVisitor
 
     void VisitGrow(IrGrow grow);
 
+    void VisitExtend(IrExtend extend);
+
     void VisitAddress(IrAddress address);
 }
