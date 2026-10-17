@@ -11,7 +11,7 @@ namespace CkLang.Compiler.ToMir;
 /// <summary>
 /// Translates one checked function from its HIR to MIR in one pass over its statements and expressions. Every `let`
 /// takes a local of its own type, and every value an expression computes a temporary of the expression's type. Each
-/// parameter arrives in a local of its own. Loops, branches, calls, conversions and lists translate in classes of their
+/// parameter arrives in a local of its own. Loops, branches, calls and lists translate in classes of their
 /// own. Anything this slice does not translate yet is refused at the node.
 /// </summary>
 public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpressionVisitor<MirOperand>, IBodyTranslation
@@ -19,7 +19,6 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private const string LoweredLeaves = "This compiler lowers the integer leaves of Floor.ckh at Bool and at every integer type a word holds, which is every one but u64, so far.";
 
     private readonly FunctionState _state;
-    private readonly Conversions _conversions;
     private readonly LoopTranslation _loops;
     private readonly BranchTranslation _branches;
     private readonly CallTranslation _calls;
@@ -28,11 +27,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private FunctionTranslation(CheckedProgram program, Layouts layouts, Func<HirFn, MirFunctionId> callee)
     {
         _state = new FunctionState(program, layouts, this);
-        _conversions = new Conversions(_state);
         _lists = new ListTranslation(_state);
         _loops = new LoopTranslation(_state, _lists);
         _branches = new BranchTranslation(_state);
-        _calls = new CallTranslation(_state, _conversions, callee);
+        _calls = new CallTranslation(_state, callee);
     }
 
     private CheckedProgram Program => _state.Program;
@@ -47,7 +45,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         var parameters = translation.Parameters(fn.Signature.Parameters.Parameters);
         var body = fn.Body!;
         translation.Statements(body.Statements);
-        var result = translation._conversions.Converted(body.Tail!, program.Read(fn.Signature.Result));
+        var result = translation._state.Converted(body.Tail!, program.Read(fn.Signature.Result));
         translation._state.Builder.Seal(new MirReturn(result));
         return translation._state.Builder.Finish(name, parameters, layouts);
     }
@@ -74,7 +72,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         }
 
         var local = _state.Bind(binding, binding.Span, binding.Name.Text, type);
-        _state.Assign(local, _conversions.Converted(binding.Value, type));
+        _state.Assign(local, _state.Converted(binding.Value, type));
         return true;
     }
 
@@ -87,7 +85,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
             return true;
         }
 
-        _state.Assign(Place(write.Target), _conversions.Converted(write.Value, Program.TypeOf(write.Target)));
+        _state.Assign(_state.Place(write.Target), _state.Converted(write.Value, Program.TypeOf(write.Target)));
         return true;
     }
 
@@ -134,18 +132,17 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
                     $"`{apply.Operator.Text}` reaches `Floor::{resolved.Leaf}` at {resolved.At}, which does not lower to native code yet",
                     LoweredLeaves, ErrorCodes.NotLowered);
         var arguments = resolved.Arguments.Select(Translate).ToList();
-        var result = _state.NewLocal(apply.Span, null, Program.TypeOf(apply));
-        _state.Builder.Emit(new MirAssign(result, new MirLeaf(operation, at.Format, arguments)));
+        var result = _state.Temporary(apply.Span, Program.TypeOf(apply), new MirLeaf(operation, at.Format, arguments));
         if (FloorOperations.Overflows(operation) && !at.HoldsAll(IntegerType.LoweringWord))
         {
-            _state.CheckFits(new MirRead(result), at);
+            _state.CheckFits(result, at);
         }
 
-        return new MirRead(result);
+        return result;
     }
 
     /// <summary>`value::&lt;T&gt;`: the value, checked to fit T when T is a narrower integer and the value is not known.</summary>
-    public MirOperand VisitCoercion(HirCoercion coercion) => _conversions.Converted(coercion.Value, Program.TypeOf(coercion));
+    public MirOperand VisitCoercion(HirCoercion coercion) => _state.Converted(coercion.Value, Program.TypeOf(coercion));
 
     /// <summary>An `if` whose value is used: each branch writes its value into one temporary, which the `if` answers.</summary>
     public MirOperand VisitIf(HirIf conditional)
@@ -155,7 +152,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         _branches.Branch(conditional, block =>
         {
             Statements(block.Statements);
-            _state.Assign(result, _conversions.Converted(block.Tail!, type));
+            _state.Assign(result, _state.Converted(block.Tail!, type));
         });
         return new MirRead(result);
     }
@@ -183,18 +180,6 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     public MirOperand VisitCollect(HirCollect collect) => throw NotLowered.At(collect);
 
     public MirOperand Translate(HirExpression expression) => expression.Accept(this);
-
-    public MirOperand Converted(HirExpression expression, CkType type) => _conversions.Converted(expression, type);
-
-    public MirLocal Place(HirExpression place) => place is HirName name ? _state.Local(name) : throw NotLowered.At(place);
-
-    public void Evaluate(HirExpression expression)
-    {
-        if (expression is not HirName)
-        {
-            Translate(expression);
-        }
-    }
 
     public void Statements(IEnumerable<HirStatement> statements)
     {

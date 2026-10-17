@@ -113,16 +113,12 @@ public sealed class LoopTranslation(FunctionState state, ListTranslation lists)
     }
 
     /// <summary>Whether <paramref name="counter"/> lies below <paramref name="most"/>, a Bool the loop branches on.</summary>
-    private MirOperand Below(HirSpan at, MirLocal counter, MirOperand most)
-    {
-        var below = state.NewLocal(at, null, state.Program.Bool);
-        Builder.Emit(new MirAssign(below, Leaf(FloorOperation.SignedLess, new MirRead(counter), most)));
-        return new MirRead(below);
-    }
+    private MirOperand Below(HirSpan at, MirLocal counter, MirOperand most) =>
+        state.Temporary(at, state.Program.Bool, Leaf(FloorOperation.SignedLess, new MirRead(counter), most));
 
     /// <summary>The counter counts one more iteration.</summary>
     private void Count(MirLocal counter) =>
-        Builder.Emit(new MirAssign(counter, Leaf(FloorOperation.Add, new MirRead(counter), FunctionState.Constant(1))));
+        state.Assign(counter, Leaf(FloorOperation.Add, new MirRead(counter), FunctionState.Constant(1)));
 
     /// <summary>An operation on the loop's own counter, at Int, which a word holds.</summary>
     private MirLeaf Leaf(FloorOperation operation, MirOperand left, MirOperand right) => new(operation, state.Program.Int.Format, [left, right]);

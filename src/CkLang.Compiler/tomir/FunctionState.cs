@@ -23,8 +23,7 @@ public sealed class FunctionState(CheckedProgram program, Layouts layouts, IBody
     public MirFunctionBuilder Builder { get; } = new();
 
     /// <summary>A word local of <paramref name="type"/>, which must be one scalar: no other value lowers to a word.</summary>
-    public MirLocal NewLocal(HirSpan at, string? name, CkType type) =>
-        layouts.IsScalar(type) ? Builder.NewLocal(name, IntegerType.LoweringWord) : throw NotLowered.At(at, $"a value of type `{type}`");
+    public MirLocal NewLocal(HirSpan at, string? name, CkType type) => Scalar(at, type, type, IntegerType.LoweringWord, name);
 
     /// <summary>A word local of <paramref name="type"/> that <paramref name="binding"/> names from here on.</summary>
     public MirLocal Bind(HirNode binding, HirSpan at, string name, CkType type) => Remember(binding, NewLocal(at, name, type));
@@ -33,12 +32,38 @@ public sealed class FunctionState(CheckedProgram program, Layouts layouts, IBody
     /// A local stored as the list <paramref name="type"/> that <paramref name="binding"/> names from here on. Only a list
     /// of scalars lowers yet.
     /// </summary>
-    public MirLocal BindList(HirNode binding, HirSpan at, string name, ListType type) =>
-        Remember(binding, layouts.IsScalar(type.Element) ? Builder.NewLocal(name, type) : throw NotLowered.At(at, $"a value of type `{type}`"));
+    public MirLocal BindList(HirNode binding, HirSpan at, string name, ListType type) => Remember(binding, Scalar(at, type.Element, type, type, name));
+
+    /// <summary>A temporary of <paramref name="type"/> that holds <paramref name="value"/>, and its read.</summary>
+    public MirOperand Temporary(HirSpan at, CkType type, MirRvalue value)
+    {
+        var result = NewLocal(at, null, type);
+        Assign(result, value);
+        return new MirRead(result);
+    }
 
     /// <summary>The local <paramref name="name"/> refers to, which a binding before it declared.</summary>
     public MirLocal Local(HirName name) =>
         _locals.TryGetValue(Named.Local(Named.Of(name, program.Phase))!, out var local) ? local : throw NotLowered.At(name);
+
+    /// <summary>The local <paramref name="place"/> names, which a write or an index reaches in place; any other place does not lower yet.</summary>
+    public MirLocal Place(HirExpression place) => place is HirName name ? Local(name) : throw NotLowered.At(place);
+
+    /// <summary>The work of <paramref name="expression"/>, whose value nothing reads: a name does none.</summary>
+    public void Evaluate(HirExpression expression)
+    {
+        if (expression is not HirName)
+        {
+            Body.Translate(expression);
+        }
+    }
+
+    /// <summary>
+    /// A local of <paramref name="stored"/> for a value of <paramref name="type"/>, once <paramref name="scalar"/> is one
+    /// scalar: no other value lowers yet.
+    /// </summary>
+    private MirLocal Scalar(HirSpan at, CkType scalar, CkType type, CkType stored, string? name) =>
+        layouts.IsScalar(scalar) ? Builder.NewLocal(name, stored) : throw NotLowered.At(at, $"a value of type `{type}`");
 
     private MirLocal Remember(HirNode binding, MirLocal local)
     {
@@ -46,7 +71,25 @@ public sealed class FunctionState(CheckedProgram program, Layouts layouts, IBody
         return local;
     }
 
-    public void Assign(MirLocal target, MirOperand value) => Builder.Emit(new MirAssign(target, new MirUse(value)));
+    public void Assign(MirLocal target, MirOperand value) => Assign(target, new MirUse(value));
+
+    public void Assign(MirLocal target, MirRvalue value) => Builder.Emit(new MirAssign(target, value));
+
+    /// <summary>
+    /// <paramref name="expression"/> as a value of <paramref name="type"/>, the type its place wants. Only an integer
+    /// narrowing does work: a value the checker knows it already fitted, and any other is checked to fit.
+    /// </summary>
+    public MirOperand Converted(HirExpression expression, CkType type)
+    {
+        var value = Body.Translate(expression);
+        if (program.TypeOf(expression) is IntegerType wide && type is IntegerType narrow && !narrow.HoldsAll(wide)
+            && expression.Accept(program.Known) is null)
+        {
+            CheckFits(value, narrow);
+        }
+
+        return value;
+    }
 
     /// <summary>Raises unless <paramref name="value"/> is one <paramref name="type"/> holds, its bounds taken inside the word.</summary>
     public void CheckFits(MirOperand value, IntegerType type)

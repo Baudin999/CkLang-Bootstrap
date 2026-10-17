@@ -74,8 +74,7 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
 
     public void VisitCheckRead(IrCheckRead check)
     {
-        Registers.Load(target.Writer, check.Length.Scalar, target.Place(check.Length), Rcx);
-        target.Writer.Op(Cmp, Rcx, target.InRegister(check.Index, Rax));
+        CompareLength(check.Index, check.Length, target.Place(check.Length));
         target.Writer.Op(Jae, X86Emitter.RaiseSymbol(RaiseKind.ReadPastLength));
     }
 
@@ -86,8 +85,7 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
         var writable = newLabel(WritableStem);
         var length = target.Place(reserve.Length);
         var bits = reserve.Length.Scalar.Bits;
-        Registers.Load(target.Writer, reserve.Length.Scalar, length, Rcx);
-        target.Writer.Op(Cmp, Rcx, target.InRegister(reserve.Index, Rax));
+        CompareLength(reserve.Index, reserve.Length, length);
         target.Writer.Op(Jb, writable);
         target.Writer.Op(Ja, raise);
         target.Writer.Op(Cmp, AsmWriter.Immediate(reserve.Capacity), Rcx);
@@ -95,5 +93,12 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
         target.Writer.Op(X86Names.Add, AsmWriter.Immediate(1), Rcx);
         target.Writer.Op(Mov, Registers.Named(Rcx, bits), length);
         target.Writer.Label(writable);
+    }
+
+    /// <summary>The live length at <paramref name="length"/>, loaded into %rcx, compared with <paramref name="index"/>.</summary>
+    private void CompareLength(IrOperand index, IrPlace length, string place)
+    {
+        Registers.Load(target.Writer, length.Scalar, place, Rcx);
+        target.Writer.Op(Cmp, Rcx, target.InRegister(index, Rax));
     }
 }

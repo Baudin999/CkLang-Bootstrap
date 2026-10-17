@@ -20,7 +20,7 @@ public sealed class BranchTranslation(FunctionState state)
         {
             if (decided is not null)
             {
-                state.Body.Evaluate(decided.Subject);
+                state.Evaluate(decided.Subject);
             }
 
             if (taken is not null)

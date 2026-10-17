@@ -41,8 +41,6 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
     public void Emit(IrLeaf leaf) =>
         target.Settle(FloorOperations.Compares(leaf.Operation) ? Compare(leaf) : Emitters[leaf.Operation](this, leaf), leaf.Target);
 
-    private static string Raise(RaiseKind kind) => X86Emitter.RaiseSymbol(kind);
-
     /// <summary>
     /// The left word, loaded into the register the target computes in, then <paramref name="mnemonic"/> with the right.
     /// The right word is read after the load, so a target register it lives in is not the one computed in.
@@ -54,7 +52,7 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
         target.Writer.Op(mnemonic, target.Operand(leaf.Right, Rcx), into);
         if (overflows)
         {
-            target.Writer.Op(Jo, Raise(RaiseKind.IntegerOverflow));
+            target.Writer.Op(Jo, X86Emitter.RaiseSymbol(RaiseKind.IntegerOverflow));
         }
 
         return into;
@@ -73,7 +71,7 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
     private string Negate(IrLeaf leaf)
     {
         var into = Unary(leaf, Neg);
-        target.Writer.Op(Jo, Raise(RaiseKind.IntegerOverflow));
+        target.Writer.Op(Jo, X86Emitter.RaiseSymbol(RaiseKind.IntegerOverflow));
         return into;
     }
 
@@ -107,7 +105,7 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
     {
         target.Load(leaf.Right, Rcx);
         target.Writer.Op(Test, Rcx, Rcx);
-        target.Writer.Op(Je, Raise(RaiseKind.DivideByZero));
+        target.Writer.Op(Je, X86Emitter.RaiseSymbol(RaiseKind.DivideByZero));
         target.Load(leaf.Left, Rax);
     }
 
@@ -129,7 +127,7 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
         else
         {
             target.Writer.Op(Neg, Rax);
-            target.Writer.Op(Jo, Raise(RaiseKind.IntegerOverflow));
+            target.Writer.Op(Jo, X86Emitter.RaiseSymbol(RaiseKind.IntegerOverflow));
         }
 
         target.Writer.Op(Jmp, divided);
@@ -166,7 +164,7 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
     {
         target.Load(leaf.Right, Rcx);
         target.Writer.Op(Cmp, AsmWriter.Immediate(leaf.At.Bits), Rcx);
-        target.Writer.Op(Jae, Raise(RaiseKind.ShiftPastWidth));
+        target.Writer.Op(Jae, X86Emitter.RaiseSymbol(RaiseKind.ShiftPastWidth));
         var into = target.Into(leaf.Target);
         target.Load(leaf.Left, into);
         target.Writer.Op(mnemonic, Cl, into);

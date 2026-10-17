@@ -23,22 +23,22 @@ public sealed class ListTranslation(FunctionState state)
             throw NotLowered.At(binding.Value);
         }
 
-        var local = state.BindList(binding, binding.Span, binding.Name.Text, type);
-        state.Builder.Emit(new MirPut(Length(local, type), FunctionState.Constant(literal.Elements.Count)));
+        var list = Stored(state.BindList(binding, binding.Span, binding.Name.Text, type), type);
+        state.Builder.Emit(new MirPut(Length(list), FunctionState.Constant(literal.Elements.Count)));
         foreach (var (element, index) in literal.Elements.Select((element, index) => (element, index)))
         {
-            var value = state.Body.Converted(element, type.Element);
-            state.Builder.Emit(new MirPut(Element(local, type, FunctionState.Constant(index)), value));
+            var value = state.Converted(element, type.Element);
+            state.Builder.Emit(new MirPut(Element(list, FunctionState.Constant(index)), value));
         }
     }
 
     /// <summary>`xs[i]`: the element at i, once i is checked to lie below the live length, into a temporary.</summary>
     public MirOperand Read(HirIndex index)
     {
-        var (local, type) = List(index.Target);
+        var list = List(index.Target);
         var at = state.Body.Translate(index.Index);
-        state.Builder.Emit(new MirCheckRead(at, Length(local, type)));
-        return Loaded(index.Span, type.Element, Element(local, type, at));
+        state.Builder.Emit(new MirCheckRead(at, Length(list)));
+        return Loaded(index.Span, list.Type.Element, Element(list, at));
     }
 
     /// <summary>
@@ -47,40 +47,34 @@ public sealed class ListTranslation(FunctionState state)
     /// </summary>
     public void Write(HirIndex target, HirExpression value)
     {
-        var (local, type) = List(target.Target);
+        var list = List(target.Target);
         var at = state.Body.Translate(target.Index);
-        var written = state.Body.Converted(value, type.Element);
-        state.Builder.Emit(new MirReserveWrite(at, Length(local, type), Layout(type).Capacity));
-        state.Builder.Emit(new MirPut(Element(local, type, at), written));
+        var written = state.Converted(value, list.Type.Element);
+        state.Builder.Emit(new MirReserveWrite(at, Length(list), list.Layout.Capacity));
+        state.Builder.Emit(new MirPut(Element(list, at), written));
     }
 
-    /// <summary>The list <paramref name="place"/> names, an index's or a loop's: its local, and its type.</summary>
-    public (MirLocal Local, ListType Type) List(HirExpression place) => (state.Body.Place(place), (ListType)state.Program.TypeOf(place));
+    /// <summary>The list <paramref name="place"/> names, an index's or a loop's.</summary>
+    public ListLocal List(HirExpression place) => Stored(state.Place(place), (ListType)state.Program.TypeOf(place));
 
     /// <summary>The live length of a list, read into a temporary.</summary>
-    public MirOperand LiveLength(HirSpan at, (MirLocal Local, ListType Type) list) =>
-        Loaded(at, state.Program.Int, Length(list.Local, list.Type));
+    public MirOperand LiveLength(HirSpan at, ListLocal list) => Loaded(at, state.Program.Int, Length(list));
 
     /// <summary>The element of a list at <paramref name="counter"/>, which a loop keeps below the live length, into a temporary.</summary>
-    public MirOperand ElementAt(HirSpan at, (MirLocal Local, ListType Type) list, MirLocal counter) =>
-        Loaded(at, list.Type.Element, Element(list.Local, list.Type, new MirRead(counter)));
+    public MirOperand ElementAt(HirSpan at, ListLocal list, MirLocal counter) =>
+        Loaded(at, list.Type.Element, Element(list, new MirRead(counter)));
 
-    private MirOperand Loaded(HirSpan at, CkType type, MirPlace place)
-    {
-        var result = state.NewLocal(at, null, type);
-        state.Builder.Emit(new MirAssign(result, new MirLoad(place)));
-        return new MirRead(result);
-    }
+    private MirOperand Loaded(HirSpan at, CkType type, MirPlace place) => state.Temporary(at, type, new MirLoad(place));
 
-    private MirPlace Length(MirLocal local, ListType type)
+    private ListLocal Stored(MirLocal local, ListType type) => new(local, type, (BoundedLayout)state.Layouts.Of(type));
+
+    private static MirPlace Length(ListLocal list)
     {
-        var (offset, format) = Layout(type).Length;
-        return new MirPlace(local, offset, null, 0, format);
+        var (offset, format) = list.Layout.Length;
+        return new MirPlace(list.Local, offset, null, 0, format);
     }
 
     /// <summary>The place of element <paramref name="at"/>.</summary>
-    private MirPlace Element(MirLocal local, ListType type, MirOperand at) =>
-        at.Accept(new ElementPlace(local, Layout(type), state.Layouts.Stored(type.Element)));
-
-    private BoundedLayout Layout(ListType type) => (BoundedLayout)state.Layouts.Of(type);
+    private MirPlace Element(ListLocal list, MirOperand at) =>
+        at.Accept(new ElementPlace(list.Local, list.Layout, state.Layouts.Stored(list.Type.Element)));
 }
