@@ -1,0 +1,23 @@
+using CkLang.Compiler.Hir.Nodes;
+
+namespace CkLang.Compiler.Hir.Checked;
+
+/// <summary>
+/// What an argument passes to a parameter of type `Fn`, which no pointer carries: a lambda written there, a function
+/// by its name, or a parameter of type `Fn` of the caller passed on. The cases are closed.
+/// </summary>
+public abstract record Passing
+{
+    private Passing()
+    {
+    }
+
+    /// <summary>A lambda written as the argument, whose body runs where the parameter is called.</summary>
+    public sealed record Lambda(HirLambda Written) : Passing;
+
+    /// <summary>A function passed by its name.</summary>
+    public sealed record Function(HirFn Named) : Passing;
+
+    /// <summary>A parameter of type `Fn` of the caller, passed on: whatever the caller was passed for it.</summary>
+    public sealed record On(HirValueParameter Parameter) : Passing;
+}

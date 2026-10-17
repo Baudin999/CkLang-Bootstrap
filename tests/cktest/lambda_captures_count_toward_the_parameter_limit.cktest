@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_captures_count_toward_the_parameter_limit";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn apply(f: Fn(Int) -> Int, a: Int, b: Int, c: Int, d: Int) -> Int = f((a + b) + (c + d))
+
+// Each capture of the lambda arrives in `apply` as a parameter of its own, after a, b, c and d: three captures make
+// seven, past the six registers of the calling convention.
+fn main() -> Int {
+   let x: Int = 1;
+   let y: Int = 2;
+   let z: Int = 3;
+   apply(n => ((n + x) + y) + z, 1, 2, 3, 4)
+}
+
+# expected:
+check clean
+typecheck: E0779

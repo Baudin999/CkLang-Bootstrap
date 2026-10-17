@@ -11,6 +11,12 @@ namespace CkLang.Compiler.ToMir;
 /// </summary>
 public sealed class FunctionState(CheckedProgram program, FunctionInstance instance)
 {
+    /// <summary>The instance it reads the checked program in.</summary>
+    public FunctionInstance Instance => instance;
+
+    /// <summary>What this instance is the body of: its lambda, or its function.</summary>
+    public HirNode Declaration => instance.Lambda ?? (HirNode)instance.Function;
+
     /// <summary>The stdlib's Int, which a loop's counter and a list's live length are.</summary>
     public IntegerType Int => program.Int;
 
@@ -23,12 +29,33 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The concrete type the local <paramref name="local"/> holds in this instance.</summary>
     public CkType StoredOf(HirNode local) => instance.Concrete(program.StoredOf(local));
 
-    /// <summary>The concrete type the function returns in this instance.</summary>
-    public CkType Result => instance.Concrete(program.Read(instance.Function.Signature.Result));
+    /// <summary>The concrete type the function, or the lambda, returns in this instance.</summary>
+    public CkType Result => instance.Lambda is { } lambda
+        ? ((FnType)TypeOf(lambda)).Result
+        : instance.Concrete(program.Read(instance.Function.Signature.Result));
+
+    /// <summary>The parameters of the function, or of the lambda, this instance is.</summary>
+    public IReadOnlyList<HirParameter> Declared => Of(instance);
 
     /// <summary>The concrete type of each parameter of <paramref name="callee"/>, in order, in that instance.</summary>
-    public IReadOnlyList<CkType> Parameters(FunctionInstance callee) =>
-        [.. callee.Function.Signature.Parameters.Parameters.Select(parameter => callee.Concrete(program.StoredOf(parameter)))];
+    public IReadOnlyList<CkType> Parameters(FunctionInstance callee) => [.. Of(callee).Select(parameter => callee.Concrete(program.StoredOf(parameter)))];
+
+    private static IReadOnlyList<HirParameter> Of(FunctionInstance callee) =>
+        callee.Lambda?.Parameters ?? (IReadOnlyList<HirParameter>)callee.Function.Signature.Parameters.Parameters;
+
+    /// <summary>
+    /// Each local of the function it is written in that the lambda <paramref name="passed"/> is an instance of reads, with
+    /// its concrete type there, in the order the resolver listed them; none for an instance of a function.
+    /// </summary>
+    public IReadOnlyList<(HirNode Local, CkType Type)> Captures(FunctionInstance? passed) =>
+        passed?.Lambda is not { } lambda ? [] : [.. lambda.Captures.Value.Select(symbol => Captured(passed, Named.Local(symbol)!))];
+
+    /// <summary>The captured <paramref name="local"/> with its concrete type in <paramref name="passed"/>; a parameter of type `Fn` does not lower yet.</summary>
+    private (HirNode Local, CkType Type) Captured(FunctionInstance passed, HirNode local)
+    {
+        var type = passed.Concrete(program.StoredOf(local));
+        return type is FnType ? throw NotLowered.At(passed.Lambda!.Span, "a lambda that reads a parameter of type `Fn`") : (local, type);
+    }
 
     /// <summary>The variant <paramref name="pattern"/> names, as it is in this instance, or null.</summary>
     public CheckedRecord? Variant(HirPattern pattern) => Record(program.Read(pattern.Variant));
@@ -82,8 +109,39 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The site the checker resolved for <paramref name="call"/> in this instance, or null where it read none.</summary>
     public CallSite? Site(HirCall call) => program.Calls.Site(call, instance.Types);
 
-    /// <summary>The instance <paramref name="site"/> reaches from this instance, at the types the checker pins its callee to here.</summary>
-    public FunctionInstance Callee(CallSite site) => new(site.Callee, program.Calls.Pinned(site, instance.Types));
+    /// <summary>
+    /// The instance <paramref name="site"/> reaches from this instance, at the types the checker pins its callee to here,
+    /// with the instance each argument passes to a parameter of type `Fn`.
+    /// </summary>
+    public FunctionInstance Callee(CallSite site)
+    {
+        IReadOnlyList<FunctionInstance?> passed = [.. site.Arguments.Select(Passed)];
+        return new(site.Callee, program.Calls.Pinned(site, instance.Types), passed.Any(each => each is not null) ? passed : []);
+    }
+
+    /// <summary>What <paramref name="argument"/> passes to a parameter of type `Fn`, which the checker resolved, or null for any other value.</summary>
+    public Passing? Passes(HirExpression argument) => program.Calls.Passes(argument);
+
+    /// <summary>The parameter of type `Fn` that <paramref name="call"/> calls, which the checker resolved, or null for any other call.</summary>
+    public HirValueParameter? Applied(HirCall call) => program.Calls.Deferred(call)?.Applied;
+
+    /// <summary>The instance this instance was passed for <paramref name="parameter"/>, one of type `Fn` of its function, or null.</summary>
+    public FunctionInstance? Bound(HirValueParameter parameter) =>
+        instance.Passed.ElementAtOrDefault(instance.Function.Signature.Parameters.Parameters.ToList().IndexOf(parameter));
+
+    /// <summary>
+    /// The instance what <paramref name="argument"/> passes calls, read in this instance: a lambda written here the
+    /// instance of its body in this one, a function by its name its only instance, and a parameter passed on what this
+    /// instance was passed for it; null for any other value.
+    /// </summary>
+    public FunctionInstance? Passed(HirExpression argument)
+    {
+        var passing = Passes(argument);
+        return passing is Passing.Lambda lambda ? instance with { Lambda = lambda.Written }
+            : passing is Passing.Function function ? new FunctionInstance(function.Named, [], [])
+            : passing is Passing.On on ? Bound(on.Parameter)
+            : null;
+    }
 
     /// <summary>The binding the local <paramref name="name"/> refers to, which the checker resolved.</summary>
     public HirNode Binding(HirName name) => Named.Local(Named.Of(name, program.Phase))!;

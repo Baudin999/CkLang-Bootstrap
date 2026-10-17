@@ -248,12 +248,25 @@ public sealed class CallGraph(HirPhase phase)
         return taken;
     }
 
+    /// <summary>
+    /// What <paramref name="argument"/> passes to a parameter of type `Fn`: the lambda it is, the function it names, or
+    /// the parameter of type `Fn` of its caller it names; null for any other value.
+    /// </summary>
+    public Passing? Passes(HirExpression argument)
+    {
+        var named = Named.Of(argument, phase);
+        return argument is HirLambda lambda ? new Passing.Lambda(lambda)
+            : Named.Function(named) is { } function ? new Passing.Function(function)
+            : Named.Parameter(named) is { } parameter && parameter.Stored.Read(phase) is FnType ? new Passing.On(parameter)
+            : null;
+    }
+
     /// <summary>The functions <paramref name="argument"/> passes: the one it names, or each one the parameter it names takes.</summary>
     private List<HirFn> Passes(HirExpression argument, Dictionary<HirValueParameter, HashSet<HirFn>> taken)
     {
-        var named = Named.Of(argument, phase);
-        return Named.Function(named) is { } function ? [function]
-            : Named.Parameter(named) is { } parameter && taken.TryGetValue(parameter, out var functions) ? [.. functions]
+        var passing = Passes(argument);
+        return passing is Passing.Function function ? [function.Named]
+            : passing is Passing.On on && taken.TryGetValue(on.Parameter, out var functions) ? [.. functions]
             : [];
     }
 

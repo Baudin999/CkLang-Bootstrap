@@ -51,8 +51,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         var fn = instance.Function;
         var type = translation._state.Result;
         var result = layouts.IsScalar(type) ? null : frame.Pointed(null);
-        var parameters = translation.Parameters(fn.Signature.Parameters.Parameters, result);
-        var body = fn.Body!;
+        var parameters = translation.Parameters(result);
+        var body = instance.Lambda?.Body ?? fn.Body!;
         translation.Statements(body.Statements);
         if (result is null)
         {
@@ -68,28 +68,40 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// A local for each parameter, in order, which the call writes before the body runs: a word, or an address. The
-    /// pointer to the caller's destination of a <paramref name="result"/> stored in bytes comes first.
+    /// pointer to the caller's destination of a <paramref name="result"/> stored in bytes comes first. A parameter of type
+    /// `Fn` takes none: the captures of the lambda passed for it arrive after every parameter, each as a capture of a
+    /// lambda's own body does, which arrive after its parameters.
     /// </summary>
-    private IReadOnlyList<MirLocal> Parameters(IReadOnlyList<HirValueParameter> parameters, MirLocation? result)
+    private IReadOnlyList<MirLocal> Parameters(MirLocation? result)
     {
+        var declared = _state.Declared;
+        var passed = declared.OfType<HirValueParameter>().Where(parameter => _state.StoredOf(parameter) is FnType).ToList();
+        var words = declared.Except(passed).ToList();
         var most = CallingLimits.MostParameters - (result is null ? 0 : 1);
-        if (parameters.Count > most)
+        if (words.Count > most)
         {
-            throw NotLowered.At(parameters[most].Span, $"a function of more than {most} parameters");
+            throw NotLowered.At(words[most].Span, $"a function of more than {most} parameters");
         }
 
         IEnumerable<MirLocal> pointer = result is null ? [] : [result.Local];
-        return [.. pointer, .. parameters.Select(Parameter)];
+        IReadOnlyList<MirLocal> all = [.. pointer, .. words.Select(Parameter), .. Captures(passed)];
+        return all.Count > CallingLimits.MostParameters
+            ? throw NotLowered.At(_state.Declaration.Span, $"a function of more than {most} parameters, its captures counted")
+            : all;
     }
 
+    /// <summary>
+    /// The locals the captures arrive in: of the lambda this instance is, each named by the local it reads; of an
+    /// instance of a function, those of the lambda passed for each of <paramref name="passed"/>, its parameters of type
+    /// `Fn`, in order.
+    /// </summary>
+    private IEnumerable<MirLocal> Captures(IReadOnlyList<HirValueParameter> passed) =>
+        _state.Instance.Lambda is null
+            ? passed.SelectMany(parameter => _frame.Hide(parameter, _state.Captures(_state.Bound(parameter))))
+            : _state.Captures(_state.Instance).Select(capture => _frame.Arrives(capture.Local, null, capture.Type));
+
     /// <summary>A scalar parameter arrives in a word local; any other arrives as the address of the caller's value.</summary>
-    private MirLocal Parameter(HirValueParameter parameter)
-    {
-        var type = _state.StoredOf(parameter);
-        return _frame.Layouts.IsScalar(type)
-            ? _frame.Bind(parameter, parameter.Span, parameter.Name.Text, type)
-            : _frame.BindAt(parameter, _frame.Pointed(parameter.Name.Text)).Local;
-    }
+    private MirLocal Parameter(HirParameter parameter) => _frame.Arrives(parameter, parameter.Name.Text, _state.StoredOf(parameter));
 
     public bool VisitLet(HirLet let)
     {

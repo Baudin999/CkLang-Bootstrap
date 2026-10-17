@@ -29,24 +29,54 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
 
     /// <summary>
     /// The function the call runs and its arguments: <paramref name="first"/>, then each argument converted to its
-    /// parameter's type, or a value stored in bytes passed as its address, in the callee's order. A call through a
-    /// parameter of type `Fn`, or one that builds, does not lower yet.
+    /// parameter's type, or a value stored in bytes passed as its address, in the callee's order, then the captures of
+    /// each lambda passed to a parameter of type `Fn`, read where they lie as the call starts. A call to a parameter of
+    /// type `Fn` runs the instance this one was passed for it, and passes on the captures that arrived with it. A call
+    /// that builds does not lower yet.
     /// </summary>
     private (MirFunctionId Function, IReadOnlyList<MirOperand> Arguments) Site(HirCall call, IReadOnlyList<MirOperand> first)
     {
+        if (State.Applied(call) is { } applied)
+        {
+            var bound = State.Bound(applied) ?? throw NotLowered.At(call);
+            return (callee(bound), [.. first, .. Values(call.Arguments, State.Parameters(bound)), .. frame.Hidden(applied).Select(Read)]);
+        }
+
         if (State.Site(call) is not { Applied: null, Callee.Body: not null } site)
         {
             throw NotLowered.At(call);
         }
         var instance = State.Callee(site);
-        var parameters = State.Parameters(instance);
-        return (callee(instance), [.. first, .. frame.Body.InOrder(site.Arguments, (index, written) => Argument(site.Arguments[index], parameters[index], written))]);
+        return (callee(instance), [.. first, .. Values(site.Arguments, State.Parameters(instance)), .. site.Arguments.SelectMany(Captures)]);
+    }
+
+    /// <summary>Each of <paramref name="arguments"/> but those that pass a lambda or a function, in order, as <see cref="Argument"/> passes it.</summary>
+    private IReadOnlyList<MirOperand> Values(IReadOnlyList<HirExpression> arguments, IReadOnlyList<CkType> parameters)
+    {
+        var values = arguments.Zip(parameters).Where(pair => State.Passes(pair.First) is null).ToList();
+        return frame.Body.InOrder([.. values.Select(pair => pair.First)], (index, written) => Argument(values[index].First, values[index].Second, written));
     }
 
     /// <summary>
+    /// What a call passes for the captures of what <paramref name="argument"/> passes: the captures that arrived for a
+    /// parameter passed on, and else each local the lambda it passes reads, none for a function by its name or a value.
+    /// </summary>
+    private IEnumerable<MirOperand> Captures(HirExpression argument) =>
+        State.Passes(argument) is Passing.On on
+            ? frame.Hidden(on.Parameter).Select(Read)
+            : State.Captures(State.Passed(argument)).Select(capture => Captured(capture.Local, capture.Type));
+
+    /// <summary>The local <paramref name="local"/>, of <paramref name="type"/>, as a capture: a scalar's value, read where it lies, or the address where any other lies.</summary>
+    private MirOperand Captured(HirNode local, CkType type) =>
+        frame.Placed(local) is not { } at ? Read(frame.Local(local))
+        : frame.Layouts.IsScalar(type) ? frame.Temporary(local.Span, type, stored.Loaded(local.Span, type, at))
+        : frame.Address(at);
+
+    private static MirOperand Read(MirLocal local) => new MirRead(local);
+
+    /// <summary>
     /// A scalar converted to its parameter's type, or the address of a value stored in bytes, a copy of it when an
-    /// argument after it may write, so the callee reads what the source passed. A function passed as a value, which is
-    /// never stored, does not lower yet.
+    /// argument after it may write, so the callee reads what the source passed.
     /// </summary>
     private MirOperand Argument(HirExpression argument, CkType type, bool written) =>
         type is FnType ? throw NotLowered.At(argument)

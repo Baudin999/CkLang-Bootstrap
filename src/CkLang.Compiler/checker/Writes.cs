@@ -104,7 +104,7 @@ public sealed class Writes(CheckerState state)
         if (state.Scopes.Fenced is { } lambda && lambda.Captures.Value.Contains(written))
         {
             throw Refuse.At(root, $"`{root.Name.Text}` lies outside this lambda, which reads the scope around it and never writes it",
-                "Write it outside the lambda, or bind a `let mut` in the lambda's body.");
+                "Write it outside the lambda, or bind a `let mut` in the lambda's body.", ErrorCodes.WriteToCaptured);
         }
 
         if (written is ParameterSymbol)

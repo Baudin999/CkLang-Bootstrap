@@ -132,6 +132,9 @@ public static class ErrorCodes
     /// <summary>tests/cktest/write_of_a_parameter_refuses.cktest: a write of a function's parameter, which is read only.</summary>
     public const string WriteToParameter = "E0787";
 
+    /// <summary>tests/cktest/lambda_writes_a_captured_local_refuses.cktest: a write inside a lambda of a local it captures, which it reads and never writes.</summary>
+    public const string WriteToCaptured = "E0789";
+
     /// <summary>tests/cktest/write_of_a_let_without_mut_refuses.cktest: a write of a local not declared `let mut`.</summary>
     public const string WriteToImmutable = "E0788";
 

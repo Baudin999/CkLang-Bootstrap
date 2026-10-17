@@ -14,6 +14,7 @@ public sealed class Frame(FunctionState state, Layouts layouts, IBodyTranslation
 {
     private readonly Dictionary<HirNode, MirLocal> _locals = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<HirNode, MirLocation> _stored = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<HirValueParameter, IReadOnlyList<MirLocal>> _hidden = new(ReferenceEqualityComparer.Instance);
 
     public FunctionState State => state;
 
@@ -58,8 +59,31 @@ public sealed class Frame(FunctionState state, Layouts layouts, IBodyTranslation
     public MirLocal Local(HirName name) =>
         _locals.TryGetValue(state.Binding(name), out var local) ? local : throw NotLowered.At(name);
 
+    /// <summary>The word local <paramref name="binding"/> names, which it declared before.</summary>
+    public MirLocal Local(HirNode binding) => _locals.TryGetValue(binding, out var local) ? local : throw NotLowered.At(binding.Span);
+
     /// <summary>Where the value <paramref name="name"/> names lies when its binding names it where it lies, or null for a word.</summary>
-    public MirLocation? Placed(HirName name) => _stored.TryGetValue(state.Binding(name), out var at) ? at : null;
+    public MirLocation? Placed(HirName name) => Placed(state.Binding(name));
+
+    /// <summary>Where the value <paramref name="binding"/> names lies when it names it where it lies, or null for a word.</summary>
+    public MirLocation? Placed(HirNode binding) => _stored.TryGetValue(binding, out var at) ? at : null;
+
+    /// <summary>
+    /// The local <paramref name="binding"/>, a value of <paramref name="type"/>, names from here on as a call passes it:
+    /// a scalar in a word, and any other value as the address of the caller's.
+    /// </summary>
+    public MirLocal Arrives(HirNode binding, string? name, CkType type) =>
+        layouts.IsScalar(type) ? Remember(binding, NewLocal(binding.Span, name, type)) : BindAt(binding, Pointed(name)).Local;
+
+    /// <summary>
+    /// The locals the captures of the instance passed for <paramref name="parameter"/>, of type `Fn`, arrive in, which
+    /// a call to it or a call that passes it on passes on; none until <see cref="Hide"/> names them.
+    /// </summary>
+    public IReadOnlyList<MirLocal> Hidden(HirValueParameter parameter) => _hidden.GetValueOrDefault(parameter, []);
+
+    /// <summary>A local for each of <paramref name="captures"/>, which arrive for <paramref name="parameter"/>: a word, or an address.</summary>
+    public IReadOnlyList<MirLocal> Hide(HirValueParameter parameter, IReadOnlyList<(HirNode Local, CkType Type)> captures) =>
+        _hidden[parameter] = [.. captures.Select(capture => layouts.IsScalar(capture.Type) ? NewLocal(parameter.Span, null, capture.Type) : Word())];
 
     /// <summary>Where the value stored in bytes that <paramref name="place"/> names lies, which a binding before it declared.</summary>
     public MirLocation Stored(HirExpression place) =>

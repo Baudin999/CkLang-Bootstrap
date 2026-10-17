@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_captures_travel_through_each_call";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn widen(a: u8) -> Int = a
+
+fn apply(f: Fn(Int) -> Int, a: Int) -> Int = f(a)
+
+fn twice(f: Fn(Int) -> Int, a: Int) -> Int = apply(f, apply(f, a))
+
+// The lambda reads k, small and xs where they lie in main. `twice` passes it on to `apply` twice, and its captures
+// travel with it: 1 + 3 + 2 + 20 = 26, then 26 + 25 = 51.
+fn main() -> Int {
+   let k: Int = 3;
+   let small: u8 = 2;
+   let xs: List<Int, 2> = [10, 20];
+   twice(n => ((n + k) + widen(small)) + xs[1], 1)
+}
+
+# expected:
+check clean
+runs: 51
