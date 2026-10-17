@@ -231,7 +231,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var place = write.Target;
         var root = WrittenName(place);
         Writable(root);
-        _writes.Changed(root);
+        _writes.Changed(root, place);
         _writes.RequireLimited(root);
         var target = Refuse.Usable(place.Accept(this));
         _writes.RequireUnheld(place, root);
@@ -297,6 +297,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         if (over.Mut is not null)
         {
             _writes.RequireChanged(over);
+            Write(over.Reshapes, _writes.Reshapes(over));
         }
 
         return true;

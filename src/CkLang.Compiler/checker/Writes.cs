@@ -23,15 +23,42 @@ public sealed class Writes(CheckerState state)
     /// <summary>Each `mut for` some write in its body writes through its element or its list, so its `mut` changes something.</summary>
     private readonly HashSet<HirOver> _walksChanged = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>Each `mut for` a write in its body may change the shape of the list it walks.</summary>
+    private readonly HashSet<HirOver> _reshaped = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>
-    /// Notes that a write writes <paramref name="root"/> or a path of it, and so changes each `mut for` around that walks
-    /// a list rooted in it.
+    /// Notes that a write of <paramref name="place"/> writes <paramref name="root"/> or a path of it, and so changes each
+    /// `mut for` around that walks a list rooted in it. Unless the place lies inside such a loop's element, the write
+    /// may change the shape of the list the loop walks.
     /// </summary>
-    public void Changed(HirName root)
+    public void Changed(HirName root, HirExpression place)
     {
         _changed.Add(Named.Local(Named.Of(root, state.Phase))!);
-        _walksChanged.UnionWith(state.Scopes.Walks.Where(over => Places.Same(state.Phase, state.Read(over.Value.Walks)!, root)));
+        var element = Element(place);
+        foreach (var over in state.Scopes.Walks.Where(over => Places.Same(state.Phase, state.Read(over.Value.Walks)!, root)))
+        {
+            _walksChanged.Add(over);
+            if (!Inside(element, over))
+            {
+                _reshaped.Add(over);
+            }
+        }
     }
+
+    /// <summary>Whether a write in the body of the `mut for` <paramref name="over"/> may change the shape of the list it walks.</summary>
+    public bool Reshapes(HirOver over) => _reshaped.Contains(over);
+
+    /// <summary>The element of a `mut for` around that <paramref name="place"/> is rooted in, or null.</summary>
+    private HirOver? Element(HirExpression place) =>
+        Named.LoopVariable(Named.Of(Places.Root(place), state.Phase)) is { } variable
+            ? state.Scopes.Walks.FirstOrDefault(over => over.Value == variable)
+            : null;
+
+    /// <summary>
+    /// Whether <paramref name="element"/>, the `mut for` whose element a place is rooted in, is <paramref name="over"/>
+    /// or walks a list inside over's element, so a write of the place writes inside one slot of the list over walks.
+    /// </summary>
+    private bool Inside(HirOver? element, HirOver over) => element is not null && (element == over || Inside(Element(element.Iterable), over));
 
     /// <summary>Refuses <paramref name="over"/>, a `mut for` whose body is read whole, when no write in it changes its element or its list.</summary>
     public void RequireChanged(HirOver over)

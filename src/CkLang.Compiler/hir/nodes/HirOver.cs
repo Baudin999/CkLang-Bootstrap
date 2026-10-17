@@ -21,9 +21,16 @@ public sealed class HirOver(HirSpan span, Token? mut, HirLoopVariable value, Hir
     /// <summary>The most iterations a range takes, the integer it counts to, or null for a list. The checker writes it.</summary>
     public Slot<Int128?> Most { get; } = new(HirPass.Check, empty: null);
 
+    /// <summary>
+    /// Whether a write in the body of a `mut for` may change the shape of the list it walks: replace it whole, append to
+    /// it, or write it by any place but one inside the element. Only then may a slot it walks lie past the live length,
+    /// so only then does a write of the element grow the list. The checker writes it.
+    /// </summary>
+    public Slot<bool> Reshapes { get; } = new(HirPass.Check, empty: false);
+
     protected override IEnumerable<HirNode?> Parts() => [Value, Index, Iterable];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Most];
+    protected override IEnumerable<IHirSlot> Slots() => [Most, Reshapes];
 
     public override T Accept<T>(IHirLoopHeadVisitor<T> visitor) => visitor.VisitOver(this);
 }

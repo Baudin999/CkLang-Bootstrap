@@ -16,8 +16,11 @@ namespace CkLang.Compiler.ToMir;
 /// </summary>
 public sealed class ListTranslation(IStoredTranslation stored)
 {
-    /// <summary>The slot each element a `mut for` walks lies at, and the list it walks, by the loop variable that names it where it lies.</summary>
-    private readonly Dictionary<HirNode, (StoredList List, MirOperand At, HirExpression Walked)> _walked = new(ReferenceEqualityComparer.Instance);
+    /// <summary>
+    /// The slot each element a `mut for` walks lies at, the list it walks, and whether the body may change that list's
+    /// shape, by the loop variable that names it where it lies.
+    /// </summary>
+    private readonly Dictionary<HirNode, (StoredList List, MirOperand At, HirExpression Walked, bool Reshaped)> _walked = new(ReferenceEqualityComparer.Instance);
 
     private Frame Frame => stored.Frame;
     private FunctionState State => stored.Frame.State;
@@ -134,9 +137,10 @@ public sealed class ListTranslation(IStoredTranslation stored)
         var (variable, iterable, type) = (head.Value, head.Iterable.Span, list.Type.Element);
         if (head.Mut is not null)
         {
+            var reshaped = State.Reshapes(head);
             return index =>
             {
-                _walked[variable] = (list, index, head.Iterable);
+                _walked[variable] = (list, index, head.Iterable, reshaped);
                 Frame.BindAt(variable, Element(list, index, iterable));
             };
         }
@@ -151,9 +155,13 @@ public sealed class ListTranslation(IStoredTranslation stored)
         return index => stored.Copy(Element(list, index, iterable), local, type);
     }
 
-    /// <summary>The slot of the element <paramref name="name"/> names where a `mut for` walks it, or null for any other name.</summary>
+    /// <summary>
+    /// The slot of the element <paramref name="name"/> names where a `mut for` walks it, which a write grows the list to
+    /// cover, or null for any other name. A slot of a list the body keeps the shape of lies below the live length read
+    /// at the start, so it is null there too.
+    /// </summary>
     public (StoredList List, MirOperand At)? Walked(HirName name) =>
-        _walked.TryGetValue(State.Binding(name), out var slot) ? (slot.List, slot.At) : null;
+        _walked.TryGetValue(State.Binding(name), out var slot) && slot.Reshaped ? (slot.List, slot.At) : null;
 
     /// <summary>
     /// The local <paramref name="name"/> refers to, then, when it names an element a `mut for` walks, the locals of the

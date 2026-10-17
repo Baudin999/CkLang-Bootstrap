@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_for_element_write_after_a_replacement_grows_the_list";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The first pass replaces `xs` with [5], so the slots the later passes write lie past its live length, and each write
+// of `n` grows the list to cover its slot: xs becomes [6, 1, 1], of length 3. The second loop keeps the shape of `ys`,
+// so its writes need no growing: ys becomes [2, 4]. (6 + 1 + 1) * 10 + 3 + 2 + 4.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1, 2, 3];
+   mut for n in xs {
+      if n == 1 {
+         xs = [5];
+      }
+      n = n + 1;
+   }
+   let mut ys: List<Int, 4> = [1, 2];
+   mut for m in ys {
+      m = m * 2;
+   }
+   ((((xs[0] + xs[1]) + xs[2]) * 10) + xs.len()) + (ys[0] + ys[1])
+}
+
+# expected:
+check clean
+runs: 89
