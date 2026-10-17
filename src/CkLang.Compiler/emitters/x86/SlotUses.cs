@@ -67,6 +67,10 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
     {
         Location(copy.From);
         Location(copy.To);
+        if (copy.Count is { } count)
+        {
+            Place(count);
+        }
     }
 
     public void VisitCheckRead(IrCheckRead check)

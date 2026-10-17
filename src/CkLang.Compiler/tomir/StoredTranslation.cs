@@ -42,7 +42,7 @@ public sealed class StoredTranslation : IStoredTranslation
     {
         if (!Frame.Layouts.IsScalar(type) && IsPlace(value))
         {
-            Copy(Place(value), at, type, value.Span);
+            Copy(Place(value), at, type);
         }
         else if (type is ListType list)
         {
@@ -63,28 +63,12 @@ public sealed class StoredTranslation : IStoredTranslation
     }
 
     /// <summary>
-    /// The value of <paramref name="type"/> at <paramref name="from"/> copied to <paramref name="to"/>, a record field by
-    /// field and a list by its live length. A copy of a data value, whose tag decides what it holds, does not lower yet.
+    /// The value of <paramref name="type"/> at <paramref name="from"/> copied to <paramref name="to"/> as one block: a list
+    /// its live length and the elements below it, and a record or a data value its whole fixed layout, a list or a string
+    /// inside it among them.
     /// </summary>
-    public void Copy(MirLocation from, MirLocation to, CkType type, HirSpan at)
-    {
-        if (type is RecordType record)
-        {
-            Records.Copy(from, to, record);
-        }
-        else if (type is ListType list)
-        {
-            Lists.Copy(from, to, list, at);
-        }
-        else if (type is DataType)
-        {
-            throw NotLowered.At(at, $"a copy of a value of type `{type}`");
-        }
-        else
-        {
-            Frame.Builder.Emit(new MirPut(Scalar(at, type, to), Frame.Temporary(at, type, Loaded(at, type, from))));
-        }
-    }
+    public void Copy(MirLocation from, MirLocation to, CkType type) =>
+        Frame.Builder.Emit(type is ListType list ? Lists.Copy(from, to, list) : new MirCopy(from, to, Frame.Layouts.Of(type).Size));
 
     /// <summary>Where the value stored in bytes that <paramref name="value"/> answers lies; see <see cref="Located"/>.</summary>
     public MirLocation Place(HirExpression value) => Located(value, State.TypeOf(value));

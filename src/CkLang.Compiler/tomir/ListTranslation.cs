@@ -8,13 +8,11 @@ namespace CkLang.Compiler.ToMir;
 /// <summary>
 /// A list stored inline, as the layout layer lays it out: its live length first, then its elements. A list literal
 /// writes where the list lies, an index reads one scalar element or writes one element, an append writes at the live
-/// length, and a loop or a copy reads the live length and each element below it. Every offset, stride and width is the
-/// layout layer's answer.
+/// length, a loop reads the live length and each element below it, and a copy moves the live length and the elements
+/// below it as one block. Every offset, stride and width is the layout layer's answer.
 /// </summary>
 public sealed class ListTranslation(IStoredTranslation stored)
 {
-    private readonly Counting _counting = new(stored.Frame);
-
     private Frame Frame => stored.Frame;
     private FunctionState State => stored.Frame.State;
 
@@ -77,16 +75,13 @@ public sealed class ListTranslation(IStoredTranslation stored)
     }
 
     /// <summary>
-    /// The list of <paramref name="type"/> at <paramref name="from"/> copied to <paramref name="to"/>: its live length,
-    /// then each element below it.
+    /// The copy of the list of <paramref name="type"/> at <paramref name="from"/> to <paramref name="to"/>: its live length
+    /// and the elements below it, the bytes before its elements and a stride for each count of the source's live length.
     /// </summary>
-    public void Copy(MirLocation from, MirLocation to, ListType type, HirSpan at)
+    public MirCopy Copy(MirLocation from, MirLocation to, ListType type)
     {
         var source = Stored(from, type);
-        var destination = Stored(to, type);
-        var length = LiveLength(at, source);
-        Frame.Builder.Emit(new MirPut(Length(destination), length));
-        _counting.Run(at, () => length, index => stored.Copy(Element(source, index, at), Element(destination, index, at), type.Element, at));
+        return new MirCopy(from, to, source.Layout.ItemsOffset, Length(source), source.Layout.Stride);
     }
 
     /// <summary>
@@ -112,7 +107,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         {
             var from = stored.Located(value, type);
             Frame.Builder.Emit(reserve);
-            stored.Copy(from, element, type, span);
+            stored.Copy(from, element, type);
         }
     }
 
@@ -139,7 +134,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         }
 
         var local = Frame.BindAt(variable, Frame.StoredLocal(variable.Name.Text, type));
-        return index => stored.Copy(Element(list, index, iterable), local, type, variable.Span);
+        return index => stored.Copy(Element(list, index, iterable), local, type);
     }
 
     private StoredList Stored(MirLocation at, ListType type) => new(at, type, (BoundedLayout)Frame.Layouts.Of(type));

@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_data_value_copies_as_one_block";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Square { side: Int } | Dot }
+
+fn main() -> Int {
+   let a: Shape = Shape::Square { side: 40 };
+   let b: Shape = a;
+   let mut c: List<Shape, 2> = [Shape::Dot];
+   c[0] with mut b;
+   let d: Shape = c[0];
+   let side: Int = if d is Square { d.side } else { 0 };
+   let dot: Int = if c[0] is Dot { 0 } else { 2 };
+   side + dot
+}
+
+# expected:
+// A data value has a fixed layout, so a copy moves its bytes as they lie, its tag and its variant: a let, an element
+// written and a let from an element each copy the Square whole.
+check clean
+memory Shape     size 16  align 8   tag u8 @0, Shape::Circle @8 (8), Shape::Square @8 (8), Shape::Dot @8 (0)
+runs: 42

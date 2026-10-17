@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_long_record_copies_with_a_string_move";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Page { body: String<600>, n: i16, mark: u8 }
+
+fn main() -> Int {
+   let a: Page = Page { body: "abcdefghij", n: (30)::<i16>, mark: (2)::<u8> };
+   let b: Page = a;
+   let mut c: List<Page, 2> = [a];
+   c[1] with mut b;
+   (c[1].body.len() + (c[1].n)::<Int>) + (c[1].mark)::<Int>
+}
+
+# expected:
+// A record of 606 bytes is past the moves through a register, so its copies are one string move of 75 quads and a tail
+// of 6 bytes, its string, its i16 after the string and its u8 in the tail among them: 10 + 30 + 2.
+check clean
+memory Page      size 606  align 2   body.len u16 @0, body.bytes @2 (600), n i16 @602, mark u8 @604, 1 B tail padding
+runs: 42

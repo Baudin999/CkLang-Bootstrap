@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_list_copies_its_live_length_as_one_block";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let xs: List<i32, 100000> = [(5)::<i32>, (7)::<i32>, (9)::<i32>];
+   let ys: List<i32, 100000> = xs;
+   let mut rows: List<List<i32, 100000>, 2> = [ys];
+   rows[1] with mut xs;
+   let zs: List<i32, 100000> = rows[1];
+   (ys.len() + (ys[2])::<Int>) + ((zs.len() + (zs[1])::<Int>) + (rows[0][0])::<Int>)
+}
+
+# expected:
+// A list copies as one block of its live length and the elements below it, so a copy of three elements of a list of
+// 100000 moves 3 elements: a let, an element written and a let from an element. 3 + 9, 3 + 7 and 5.
+check clean
+runs: 27

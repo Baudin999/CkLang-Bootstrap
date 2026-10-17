@@ -6,7 +6,7 @@ namespace CkLang.Compiler.ToMir;
 
 /// <summary>
 /// A counter that runs a loop: an Int that starts at 0, is compared below a bound before each iteration, and counts one
-/// more each time. A `for` and the copy of a list run as one counted loop, and a `while` guards its own.
+/// more each time. A `for` runs as one counted loop, and a `while` guards its own.
 /// </summary>
 public sealed class Counting(Frame frame)
 {

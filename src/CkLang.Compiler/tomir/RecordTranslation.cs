@@ -34,12 +34,6 @@ public sealed class RecordTranslation(IStoredTranslation stored)
         }
     }
 
-    /// <summary>
-    /// The record of <paramref name="type"/> at <paramref name="from"/> copied to <paramref name="to"/>: its bytes as they
-    /// lie, the whole of its fixed layout, a list or a string inside it among them.
-    /// </summary>
-    public void Copy(MirLocation from, MirLocation to, RecordType type) => Frame.Builder.Emit(new MirCopy(from, to, Layout(type).Size));
-
     /// <summary>`r.a`: the load of the scalar field a of a record.</summary>
     public MirLoad Read(HirField read)
     {

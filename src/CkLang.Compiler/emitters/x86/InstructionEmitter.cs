@@ -14,6 +14,19 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
 {
     private const string WritableStem = "writable";
 
+    /// <summary>
+    /// The largest fixed copy moved through a register. Up to 64 bytes the moves are at most 16 instructions and a tail
+    /// of 6, which run faster than a string move starts; past it they grow by 2 instructions for each 8 bytes, while a
+    /// string move stays 5 and runs as fast as the moves.
+    /// </summary>
+    private const int UnrolledCopyBytes = 64;
+
+    /// <summary>The string move of each width.</summary>
+    private static readonly IReadOnlyDictionary<int, string> StringMoves = new Dictionary<int, string>
+    {
+        [Registers.QuadBits] = Movsq, [Registers.LongBits] = Movsl, [Registers.WordBits] = Movsw, [Registers.ByteBits] = Movsb,
+    };
+
     private readonly LeafEmitter _leaves = new(target, newLabel);
 
     /// <summary>
@@ -73,22 +86,59 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
     }
 
     /// <summary>
-    /// The source's address in %rcx and the destination's in %rdx, then the bytes through %rax: 8 at a time, and a tail
-    /// of 4, 2 and 1 as the size needs.
+    /// A copy of a fixed size up to <see cref="UnrolledCopyBytes"/> moves its bytes through %rax, the source's address in
+    /// %rcx and the destination's in %rdx: 8 at a time, and a tail of 4, 2 and 1 as the size needs. A larger one, or one
+    /// whose size counts at run time, is a string move from %rsi to %rdi: `rep movsq` and the tail of a fixed size, and
+    /// `rep movsb` of a size counted into %rcx. No slot lives in %rcx, %rsi or %rdi, and the direction flag is clear, as
+    /// the System V ABI keeps it.
     /// </summary>
     public void VisitCopy(IrCopy copy)
     {
-        target.Writer.Op(Lea, target.Memory(copy.From), Rcx);
-        target.Writer.Op(Lea, target.Memory(copy.To), Rdx);
-        var offset = 0;
-        foreach (var bits in Registers.Widths)
+        if (copy.Count is null && copy.Size <= UnrolledCopyBytes)
         {
-            var bytes = bits / Registers.ByteBits;
-            for (; copy.Size - offset >= bytes; offset += bytes)
+            target.Writer.Op(Lea, target.Memory(copy.From), Rcx);
+            target.Writer.Op(Lea, target.Memory(copy.To), Rdx);
+            Moves(copy.Size, (offset, bits) =>
             {
                 var scratch = Registers.Named(Rax, bits);
                 target.Writer.Op(Mov, AsmWriter.Memory(offset, Rcx), scratch);
                 target.Writer.Op(Mov, scratch, AsmWriter.Memory(offset, Rdx));
+            });
+            return;
+        }
+
+        // Each address may go through %rsi or %rdx, so the count is in %rcx and the source in %rax before either is set.
+        if (copy.Count is { } count)
+        {
+            Registers.Load(target.Writer, count.Scalar, target.Place(count), Rcx);
+            target.Writer.Op(Imul, AsmWriter.Immediate(copy.Stride), Rcx, Rcx);
+            target.Writer.Op(X86Names.Add, AsmWriter.Immediate(copy.Size), Rcx);
+        }
+        target.Writer.Op(Lea, target.Memory(copy.From), Rax);
+        target.Writer.Op(Lea, target.Memory(copy.To), Rdi);
+        target.Writer.Op(Mov, Rax, Rsi);
+        if (copy.Count is not null)
+        {
+            target.Writer.Op(Rep, Movsb);
+            return;
+        }
+
+        const int quad = Registers.QuadBits / Registers.ByteBits;
+        target.Writer.Op(Mov, AsmWriter.Immediate(copy.Size / quad), Rcx);
+        target.Writer.Op(Rep, Movsq);
+        Moves(copy.Size % quad, (_, bits) => target.Writer.Op(StringMoves[bits]));
+    }
+
+    /// <summary>Hands <paramref name="move"/> each move of <paramref name="size"/> bytes, widest first, by its offset and its width in bits.</summary>
+    private static void Moves(int size, Action<int, int> move)
+    {
+        var offset = 0;
+        foreach (var bits in Registers.Widths)
+        {
+            var bytes = bits / Registers.ByteBits;
+            for (; size - offset >= bytes; offset += bytes)
+            {
+                move(offset, bits);
             }
         }
     }

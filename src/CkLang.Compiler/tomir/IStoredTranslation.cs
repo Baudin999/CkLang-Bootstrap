@@ -11,7 +11,7 @@ public interface IStoredTranslation
     Frame Frame { get; }
 
     /// <summary>The value of <paramref name="type"/> at <paramref name="from"/> copied to <paramref name="to"/>.</summary>
-    void Copy(MirLocation from, MirLocation to, CkType type, HirSpan at);
+    void Copy(MirLocation from, MirLocation to, CkType type);
 
     /// <summary>The place of the scalar of <paramref name="type"/> at <paramref name="at"/>.</summary>
     MirPlace Scalar(HirSpan span, CkType type, MirLocation at);

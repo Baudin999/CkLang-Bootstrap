@@ -53,6 +53,15 @@ public static class X86Names
     public const string Movsbq = "movsbq";
     public const string Movzbq = "movzbq";
     public const string Lea = "lea";
+
+    /// <summary>The string moves, which copy from (%rsi) to (%rdi) and step both past what they copied, by width.</summary>
+    public const string Movsq = "movsq";
+    public const string Movsl = "movsl";
+    public const string Movsw = "movsw";
+    public const string Movsb = "movsb";
+
+    /// <summary>Repeats the string move after it %rcx times.</summary>
+    public const string Rep = "rep";
     public const string Add = "add";
     public const string And = "and";
     public const string Or = "or";
