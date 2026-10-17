@@ -1,3 +1,4 @@
+using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Types;
 
 namespace CkLang.Compiler.Hir.Nodes;
@@ -17,7 +18,10 @@ public abstract class HirExpression(HirSpan span) : HirNode(span)
     /// </summary>
     public Slot<CkType?> Type { get; } = Slot<CkType?>.Abandonable(HirPass.Check, ErrorType.Instance);
 
+    /// <summary>What it passes to a parameter of type `Fn`, or null for a value passed to any other. The checker writes it.</summary>
+    public Slot<Passing?> Passes { get; } = new(HirPass.Check, empty: null);
+
     public abstract T Accept<T>(IHirExpressionVisitor<T> visitor);
 
-    protected override IEnumerable<IHirSlot> Slots() => [Parens, Type];
+    protected override IEnumerable<IHirSlot> Slots() => [Parens, Type, Passes];
 }

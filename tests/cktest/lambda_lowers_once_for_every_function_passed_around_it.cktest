@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_lowers_once_for_every_function_passed_around_it";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn inc(n: Int) -> Int = n + 1
+
+fn dbl(n: Int) -> Int = n * 2
+
+fn apply(f: Fn(Int) -> Int, a: Int) -> Int = f(a)
+
+// `both` has an instance for `inc` and one for `dbl`. Its lambda reads only `a`, so its body is the same in each and
+// lowers once: (1 + 1) + 1 = 3, then (2 * 2) + 2 = 6, and 3 + 6 = 9.
+fn both(f: Fn(Int) -> Int, a: Int) -> Int = apply(n => n + a, f(a))
+
+fn main() -> Int = both(inc, 1) + both(dbl, 2)
+
+# expected:
+check clean
+runs: 9

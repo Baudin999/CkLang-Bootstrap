@@ -138,7 +138,7 @@ own '(?<![Ss]tate\.)\b(TypeOf|StoredOf|Built)\s*\(|\bRead\s*\(\s*[\w.!?]*\.(Type
 
 # A translation class that replaced a type parameter itself could miss one, and
 # `Option<T>` would reach the layout layer. Only FunctionState substitutes.
-own '\bConcrete\s*\(' 'tomir/FunctionState.cs tomir/FunctionInstance.cs' \
+own '\bConcrete\s*\(' 'tomir/FunctionState.cs hir/checked/FunctionInstance.cs' \
     "replacing a type parameter by the instance's type, which FunctionState alone does in tomir"
 
 # A translator once read `State.Program` around FunctionState and reached the

@@ -683,12 +683,17 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// A value meets the type its place expects, the same at every place: a `let`, a result, a field, an argument, an
     /// element, a `mut … with`. It is that type, or an integer that widens into it; a narrowing is written with `::<T>`.
     /// An expected literal, as <see cref="ExpectedLiterals"/> lists them, takes the expected type when it fits. A value
-    /// that <paramref name="pins"/> a type parameter is exactly the type pinned: it never widens.
+    /// that <paramref name="pins"/> a type parameter is exactly the type pinned: it never widens. A parameter of type
+    /// `Fn` passed to one writes that it passes it on, as a lambda and a function by its name write in <see cref="Fits"/>.
     /// </summary>
     private void Expect(HirExpression expression, CkType expected, bool pins = false)
     {
         var narrowed = Narrowed(Refuse.Usable(expected));
         RequireExpected(expression, Fitted(expression, narrowed, pins) ?? Refuse.Usable(expression.Accept(this)), narrowed, pins);
+        if (narrowed is FnType && Named.Parameter(Named.Of(expression, Phase)) is { } parameter)
+        {
+            expression.Passes.Write(Phase, new Passing.On(parameter));
+        }
     }
 
     /// <summary>A value of <paramref name="actual"/> meets <paramref name="expected"/>, narrowed by the type arms open now.</summary>
@@ -795,8 +800,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>
     /// Whether <paramref name="literal"/> takes its type from <paramref name="expected"/>, which it writes: an integer
     /// literal into an integer type, an operator over literals alone into an integer type it answers over operands of it,
-    /// a variant named bare into its data type, a lambda or a function by its name into a parameter of type `Fn`, or a
-    /// literal into a list.
+    /// a variant named bare into its data type, a lambda or a function by its name into a parameter of type `Fn`, which
+    /// writes what it passes, or a literal into a list.
     /// </summary>
     private bool Fits(HirExpression literal, CkType expected)
     {
@@ -816,12 +821,14 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         if (expected is FnType fn && literal is HirLambda lambda)
         {
             Lambda(lambda, fn);
+            literal.Passes.Write(Phase, new Passing.Lambda(lambda));
             return true;
         }
 
         if (expected is FnType contract && literal is HirName name && Named.Function(Named.Of(name, Phase)) is { } function)
         {
             Pass(name, function, contract);
+            literal.Passes.Write(Phase, new Passing.Function(function));
             return true;
         }
 

@@ -1,4 +1,5 @@
 using CkLang.Compiler.Checker;
+using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Layout;
 using CkLang.Compiler.Mir;
@@ -38,7 +39,7 @@ public sealed class MirBuilder
         Layouts layouts, HirFn entry)
     {
         var builder = new MirBuilder(new FunctionNames(program.Hir));
-        var start = builder.Of(new FunctionInstance(entry, [], []));
+        var start = builder.Of(FunctionInstance.Of(entry));
         var built = new List<(MirFunction Function, FrameLayout Frame)>();
         while (builder._pending.TryDequeue(out var pending))
         {

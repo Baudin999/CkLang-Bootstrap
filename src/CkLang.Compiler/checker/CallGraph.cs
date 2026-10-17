@@ -112,7 +112,35 @@ public sealed class CallGraph(HirPhase phase)
     /// <summary>Each function the body of <paramref name="caller"/> passes by its name, with the argument that names it.</summary>
     public IEnumerable<(HirExpression Argument, HirFn Function)> Passed(HirFn caller) =>
         From(caller).SelectMany(site => site.Arguments).SelectMany(argument =>
-            Named.Function(Named.Of(argument, phase)) is { } function ? [(argument, function)] : Array.Empty<(HirExpression, HirFn)>());
+            Passes(argument) is Passing.Function function ? [(argument, function.Named)] : Array.Empty<(HirExpression, HirFn)>());
+
+    /// <summary>
+    /// The instance <paramref name="site"/> reaches from the instance <paramref name="caller"/> of its caller: its callee
+    /// at the types the site pins there, with the instance each argument passes to a parameter of type `Fn`.
+    /// </summary>
+    public FunctionInstance Callee(CallSite site, FunctionInstance caller)
+    {
+        IReadOnlyList<FunctionInstance?> passed = [.. site.Arguments.Select(argument => Passed(argument, caller))];
+        return new(site.Callee, Pinned(site, caller.Types), passed.Any(each => each is not null) ? passed : []);
+    }
+
+    /// <summary>
+    /// The instance what <paramref name="argument"/> passes calls, read in <paramref name="caller"/>: the body of a lambda
+    /// written there at the types of its function, a function by its name its one instance, and a parameter passed on what
+    /// the caller was passed for it; null for any other value.
+    /// </summary>
+    public FunctionInstance? Passed(HirExpression argument, FunctionInstance caller)
+    {
+        var passing = Passes(argument);
+        return passing is Passing.Lambda lambda ? new FunctionInstance(caller.Function, caller.Types, [], lambda.Written)
+            : passing is Passing.Function function ? FunctionInstance.Of(function.Named)
+            : passing is Passing.On on ? Bound(caller, on.Parameter)
+            : null;
+    }
+
+    /// <summary>The instance <paramref name="caller"/> was passed for <paramref name="parameter"/>, one of type `Fn` of its function, or null.</summary>
+    public static FunctionInstance? Bound(FunctionInstance caller, HirValueParameter parameter) =>
+        caller.Passed.ElementAtOrDefault(caller.Function.Signature.Parameters.Parameters.ToList().IndexOf(parameter));
 
     /// <summary>
     /// Adds a site for each function a call to a parameter of type `Fn` reaches, after every body was read: each one
@@ -249,17 +277,11 @@ public sealed class CallGraph(HirPhase phase)
     }
 
     /// <summary>
-    /// What <paramref name="argument"/> passes to a parameter of type `Fn`: the lambda it is, the function it names, or
-    /// the parameter of type `Fn` of its caller it names; null for any other value.
+    /// What <paramref name="argument"/> passes to a parameter of type `Fn`, which the checker wrote into it, or null for
+    /// any other value; while the checker runs, an argument it wrote nothing into passes nothing.
     /// </summary>
-    public Passing? Passes(HirExpression argument)
-    {
-        var named = Named.Of(argument, phase);
-        return argument is HirLambda lambda ? new Passing.Lambda(lambda)
-            : Named.Function(named) is { } function ? new Passing.Function(function)
-            : Named.Parameter(named) is { } parameter && parameter.Stored.Read(phase) is FnType ? new Passing.On(parameter)
-            : null;
-    }
+    private Passing? Passes(HirExpression argument) =>
+        phase.Sealed || argument.Passes.Holds(phase) ? argument.Passes.Read(phase) : null;
 
     /// <summary>The functions <paramref name="argument"/> passes: the one it names, or each one the parameter it names takes.</summary>
     private List<HirFn> Passes(HirExpression argument, Dictionary<HirValueParameter, HashSet<HirFn>> taken)
