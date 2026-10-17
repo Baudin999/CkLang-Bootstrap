@@ -82,7 +82,7 @@ public sealed class StoredTranslation : IStoredTranslation
         }
         else
         {
-            Frame.Builder.Emit(new MirPut(Scalar(at, type, to), Load(at, type, from)));
+            Frame.Builder.Emit(new MirPut(Scalar(at, type, to), Frame.Temporary(at, type, Loaded(at, type, from))));
         }
     }
 
@@ -120,6 +120,6 @@ public sealed class StoredTranslation : IStoredTranslation
     public MirPlace Scalar(HirSpan span, CkType type, MirLocation at) =>
         Frame.Layouts.IsScalar(type) ? at.Scalar(0, Frame.Layouts.Stored(type)) : throw NotLowered.At(span, $"a value of type `{type}`");
 
-    /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/>, read into a temporary.</summary>
-    public MirOperand Load(HirSpan span, CkType type, MirLocation at) => Frame.Temporary(span, type, new MirLoad(Scalar(span, type, at)));
+    /// <summary>The load of the scalar of <paramref name="type"/> at <paramref name="at"/>.</summary>
+    public MirLoad Loaded(HirSpan span, CkType type, MirLocation at) => new(Scalar(span, type, at));
 }

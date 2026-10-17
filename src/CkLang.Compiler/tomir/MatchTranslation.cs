@@ -139,7 +139,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
         {
             if (Frame.Layouts.IsScalar(type))
             {
-                Frame.Assign(Frame.Bind(binding, binding.Span, name, type), stored.Load(binding.Span, type, at));
+                Frame.Assign(Frame.Bind(binding, binding.Span, name, type), stored.Loaded(binding.Span, type, at));
             }
             else
             {

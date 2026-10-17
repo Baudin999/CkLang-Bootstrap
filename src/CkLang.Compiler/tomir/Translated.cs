@@ -1,0 +1,77 @@
+using CkLang.Compiler.Hir.Types;
+using CkLang.Compiler.Mir;
+
+namespace CkLang.Compiler.ToMir;
+
+/// <summary>
+/// What an expression translates to before its value has a local: an operand that holds it once its work is emitted, or
+/// the last step still to take, which writes the value into the local it is handed, so a `let` or a write hands its own
+/// local and no temporary is made. The cases are closed. Whoever translates an expression takes its value at once, so
+/// the last step runs where the source has it.
+/// </summary>
+public abstract record Translated
+{
+    private Translated()
+    {
+    }
+
+    /// <summary>The value in an operand: the operand that holds it, or the temporary <paramref name="temporary"/> makes, written.</summary>
+    public abstract MirOperand Operand(Frame frame, Func<MirLocal> temporary);
+
+    /// <summary>The value written into <paramref name="target"/>.</summary>
+    public abstract void Into(MirLocal target, Frame frame);
+
+    /// <summary>The same value, checked to fit <paramref name="type"/> once it is held.</summary>
+    public abstract Translated Fitting(IntegerType type, Frame frame);
+
+    /// <summary>A value <see cref="Value"/> already holds: a constant, a local, or a temporary the work before it wrote.</summary>
+    public sealed record Held(MirOperand Value) : Translated
+    {
+        public override MirOperand Operand(Frame frame, Func<MirLocal> temporary) => Value;
+
+        public override void Into(MirLocal target, Frame frame) => frame.Assign(target, Value);
+
+        public override Translated Fitting(IntegerType type, Frame frame)
+        {
+            frame.CheckFits(Value, type);
+            return this;
+        }
+    }
+
+    /// <summary>A value whose last step writes a local, then checks what it wrote to fit each of <see cref="Fits"/>.</summary>
+    public abstract record Written(IReadOnlyList<IntegerType> Fits) : Translated
+    {
+        /// <summary>The last step, which writes <paramref name="target"/>.</summary>
+        protected abstract void Write(MirLocal target, Frame frame);
+
+        public override MirOperand Operand(Frame frame, Func<MirLocal> temporary)
+        {
+            var result = temporary();
+            Into(result, frame);
+            return new MirRead(result);
+        }
+
+        public override void Into(MirLocal target, Frame frame)
+        {
+            Write(target, frame);
+            foreach (var type in Fits)
+            {
+                frame.CheckFits(new MirRead(target), type);
+            }
+        }
+
+        public override Translated Fitting(IntegerType type, Frame frame) => this with { Fits = [.. Fits, type] };
+    }
+
+    /// <summary>A value an assignment computes: a leaf over operands already held, or a load from a place already reached.</summary>
+    public sealed record Assigned(MirRvalue Value, IReadOnlyList<IntegerType> Fits) : Written(Fits)
+    {
+        protected override void Write(MirLocal target, Frame frame) => frame.Assign(target, Value);
+    }
+
+    /// <summary>The word a call returns: <see cref="Callee"/> run on <see cref="Arguments"/>, already held.</summary>
+    public sealed record Called(MirFunctionId Callee, IReadOnlyList<MirOperand> Arguments, IReadOnlyList<IntegerType> Fits) : Written(Fits)
+    {
+        protected override void Write(MirLocal target, Frame frame) => frame.Call(Callee, Arguments, target);
+    }
+}

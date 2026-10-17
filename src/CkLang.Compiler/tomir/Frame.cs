@@ -80,6 +80,24 @@ public sealed class Frame(FunctionState state, Layouts layouts, IBodyTranslation
 
     public void Assign(MirLocal target, MirOperand value) => Assign(target, new MirUse(value));
 
+    /// <summary>Raises unless <paramref name="value"/> is one <paramref name="type"/> holds, its bounds taken inside the word.</summary>
+    public void CheckFits(MirOperand value, IntegerType type)
+    {
+        var word = IntegerType.LoweringWord;
+        Builder.Emit(new MirCheckFits(value, (long)Int128.Max(type.Min, word.Min), (long)Int128.Min(type.Max, word.Max)));
+    }
+
+    /// <summary>
+    /// Runs <paramref name="callee"/> on <paramref name="arguments"/>, the word it returns into
+    /// <paramref name="destination"/> when it returns one, and goes on in the block the call returns to.
+    /// </summary>
+    public void Call(MirFunctionId callee, IReadOnlyList<MirOperand> arguments, MirLocal? destination)
+    {
+        var returned = Builder.NewBlock();
+        Builder.Seal(new MirCall(callee, arguments, destination, returned));
+        Builder.Start(returned);
+    }
+
     public void Assign(MirLocal target, MirRvalue value) => Builder.Emit(new MirAssign(target, value));
 
     /// <summary>

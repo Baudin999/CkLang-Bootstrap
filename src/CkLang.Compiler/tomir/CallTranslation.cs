@@ -13,34 +13,33 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
 {
     private FunctionState State => frame.State;
 
-    /// <summary>A call the checker read whose result is a scalar: its result into a temporary of the call's type.</summary>
-    public MirOperand Translate(HirCall call)
+    /// <summary>A call the checker read whose result is a scalar: the call, once its arguments are held, still to run into the local its value takes.</summary>
+    public Translated Translate(HirCall call)
     {
-        var result = frame.NewLocal(call.Span, null, State.TypeOf(call));
-        Call(call, [], result);
-        return new MirRead(result);
+        var (function, arguments) = Site(call, []);
+        return new Translated.Called(function, arguments, []);
     }
 
     /// <summary>A call whose result is stored in bytes, written at <paramref name="at"/>, whose address the callee takes first.</summary>
-    public void Into(HirCall call, MirLocation at) => Call(call, [frame.Address(at)], null);
+    public void Into(HirCall call, MirLocation at)
+    {
+        var (function, arguments) = Site(call, [frame.Address(at)]);
+        frame.Call(function, arguments, null);
+    }
 
     /// <summary>
-    /// The call: <paramref name="first"/>, then each argument converted to its parameter's type, or a value stored in
-    /// bytes passed as its address, in the callee's order, and the word it returns into <paramref name="destination"/>
-    /// when it returns one, after which the block the call returns to goes on. A call through a parameter of type `Fn`,
-    /// or one that builds, does not lower yet.
+    /// The function the call runs and its arguments: <paramref name="first"/>, then each argument converted to its
+    /// parameter's type, or a value stored in bytes passed as its address, in the callee's order. A call through a
+    /// parameter of type `Fn`, or one that builds, does not lower yet.
     /// </summary>
-    private void Call(HirCall call, IReadOnlyList<MirOperand> first, MirLocal? destination)
+    private (MirFunctionId Function, IReadOnlyList<MirOperand> Arguments) Site(HirCall call, IReadOnlyList<MirOperand> first)
     {
         if (State.Site(call) is not { Applied: null, Callee.Body: not null } site)
         {
             throw NotLowered.At(call);
         }
         var instance = State.Callee(site);
-        var arguments = site.Arguments.Zip(State.Parameters(instance), Argument).ToList();
-        var returned = frame.Builder.NewBlock();
-        frame.Builder.Seal(new MirCall(callee(instance), [.. first, .. arguments], destination, returned));
-        frame.Builder.Start(returned);
+        return (callee(instance), [.. first, .. site.Arguments.Zip(State.Parameters(instance), Argument)]);
     }
 
     /// <summary>

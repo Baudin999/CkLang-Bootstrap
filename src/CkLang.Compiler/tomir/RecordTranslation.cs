@@ -43,11 +43,11 @@ public sealed class RecordTranslation(IStoredTranslation stored)
         }
     }
 
-    /// <summary>`r.a`: the scalar field a of a record, into a temporary.</summary>
-    public MirOperand Read(HirField read)
+    /// <summary>`r.a`: the load of the scalar field a of a record.</summary>
+    public MirLoad Read(HirField read)
     {
         var (at, type) = Field(read);
-        return stored.Load(read.Span, type, at);
+        return stored.Loaded(read.Span, type, at);
     }
 
     /// <summary>Where the list or record field <paramref name="field"/> names lies.</summary>

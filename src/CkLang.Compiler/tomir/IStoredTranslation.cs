@@ -16,8 +16,8 @@ public interface IStoredTranslation
     /// <summary>The place of the scalar of <paramref name="type"/> at <paramref name="at"/>.</summary>
     MirPlace Scalar(HirSpan span, CkType type, MirLocation at);
 
-    /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/>, read into a temporary.</summary>
-    MirOperand Load(HirSpan span, CkType type, MirLocation at);
+    /// <summary>The load of the scalar of <paramref name="type"/> at <paramref name="at"/>.</summary>
+    MirLoad Loaded(HirSpan span, CkType type, MirLocation at);
 
     /// <summary>Where the value stored in bytes that <paramref name="place"/> answers lies.</summary>
     MirLocation Place(HirExpression place);

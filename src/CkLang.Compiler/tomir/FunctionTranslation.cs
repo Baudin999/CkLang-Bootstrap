@@ -10,11 +10,12 @@ namespace CkLang.Compiler.ToMir;
 
 /// <summary>
 /// Translates one checked function from its HIR to MIR in one pass over its statements and expressions. Every `let`
-/// takes a local of its own type, and every value an expression computes a temporary of the expression's type. Each
+/// takes a local of its own type, and a value whose last step writes a word, a leaf, a load, a call or a choice, writes
+/// straight into the local a `let` or a write names. Any other value it computes takes a temporary of its type. Each
 /// parameter arrives in a local of its own. Loops, branches, matches, calls, and lists and records stored in their bytes translate in classes of their
 /// own. Anything this slice does not translate yet is refused at the node.
 /// </summary>
-public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpressionVisitor<MirOperand>, IBodyTranslation
+public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpressionVisitor<Translated>, IBodyTranslation
 {
     private const string LoweredLeaves = "This compiler lowers the integer leaves of Floor.ckh at Bool and at every integer type a word holds, which is every one but u64, so far.";
 
@@ -100,8 +101,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
             return true;
         }
 
-        var local = _frame.Bind(binding, binding.Span, binding.Name.Text, type);
-        _frame.Assign(local, Converted(binding.Value, type));
+        Into(_frame.Bind(binding, binding.Span, binding.Name.Text, type), binding.Value, type);
         return true;
     }
 
@@ -110,7 +110,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     {
         if (write.Target is HirName name)
         {
-            _frame.Assign(_frame.Local(name), Converted(write.Value, _state.TypeOf(write.Target)));
+            Into(_frame.Local(name), write.Value, _state.TypeOf(write.Target));
         }
         else
         {
@@ -149,84 +149,113 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return true;
     }
 
-    public MirOperand VisitInteger(HirInteger integer) => Frame.Constant(integer.Known);
+    public Translated VisitInteger(HirInteger integer) => new Translated.Held(Frame.Constant(integer.Known));
 
-    public MirOperand VisitBool(HirBool literal) => Frame.Constant(BoolType.Truth(literal.Value));
+    public Translated VisitBool(HirBool literal) => new Translated.Held(Frame.Constant(BoolType.Truth(literal.Value)));
 
     /// <summary>A name reads the word local it refers to; one that builds a variant or names a list or a record does not lower yet.</summary>
-    public MirOperand VisitName(HirName name) =>
+    public Translated VisitName(HirName name) =>
         _state.Built(name) is not null || !_frame.Layouts.IsScalar(_state.TypeOf(name))
-            ? throw NotLowered.At(name) : new MirRead(_frame.Local(name));
+            ? throw NotLowered.At(name) : new Translated.Held(new MirRead(_frame.Local(name)));
 
     /// <summary>
-    /// The leaf the checker resolved, over its arguments in order, into a temporary of the application's type. A sum,
+    /// The leaf the checker resolved, over its arguments in order, still to write the local its value takes. A sum,
     /// difference, product, signed quotient or negation at a type narrower than the word is checked to fit it.
     /// </summary>
-    public MirOperand VisitApply(HirApply apply)
+    public Translated VisitApply(HirApply apply)
+    {
+        var (operation, at, arguments) = Leaf(apply);
+        var leaf = new Translated.Assigned(new MirLeaf(operation, at.Format, [.. arguments.Select(Translate)]), []);
+        return FloorOperations.Overflows(operation) && !at.HoldsAll(IntegerType.LoweringWord) ? leaf.Fitting(at, _frame) : leaf;
+    }
+
+    /// <summary>The leaf the checker resolved for <paramref name="apply"/>, the integer type it lowers at, and its arguments in order.</summary>
+    private (FloorOperation Operation, IntegerType At, IReadOnlyList<HirExpression> Arguments) Leaf(HirApply apply)
     {
         var resolved = _state.Operator(apply);
-        var (operation, at) = resolved.Integer is { } integer && IntegerType.LoweringWord.HoldsAll(integer)
+        return resolved.Integer is { } integer && IntegerType.LoweringWord.HoldsAll(integer)
             && resolved.Leaf.Operation is { } lowered && resolved.Arguments.Count == resolved.Leaf.Arity
-                ? (lowered, integer)
+                ? (lowered, integer, resolved.Arguments)
                 : throw Refuse.At(apply.Span, apply.Operator,
                     $"`{apply.Operator.Text}` reaches `Floor::{resolved.Leaf}` at {resolved.At}, which does not lower to native code yet",
                     LoweredLeaves, ErrorCodes.NotLowered);
-        var arguments = resolved.Arguments.Select(Translate).ToList();
-        var result = _frame.Temporary(apply.Span, _state.TypeOf(apply), new MirLeaf(operation, at.Format, arguments));
-        if (FloorOperations.Overflows(operation) && !at.HoldsAll(IntegerType.LoweringWord))
-        {
-            CheckFits(result, at);
-        }
-
-        return result;
     }
 
     /// <summary>`value::&lt;T&gt;`: the value, checked to fit T when T is a narrower integer and the value is not known.</summary>
-    public MirOperand VisitCoercion(HirCoercion coercion) => Converted(coercion.Value, _state.TypeOf(coercion));
+    public Translated VisitCoercion(HirCoercion coercion) => Fitted(coercion.Value.Accept(this), coercion.Value, _state.TypeOf(coercion));
 
-    public MirOperand VisitIf(HirIf conditional) => Chosen(conditional);
+    public Translated VisitIf(HirIf conditional) => Chosen(conditional);
 
-    public MirOperand VisitString(HirString literal) => throw NotLowered.At(literal);
+    public Translated VisitString(HirString literal) => throw NotLowered.At(literal);
 
-    public MirOperand VisitList(HirList list) => throw NotLowered.At(list);
+    public Translated VisitList(HirList list) => throw NotLowered.At(list);
 
-    public MirOperand VisitRecord(HirRecord record) => throw NotLowered.At(record);
+    public Translated VisitRecord(HirRecord record) => throw NotLowered.At(record);
 
-    public MirOperand VisitLambda(HirLambda lambda) => throw NotLowered.At(lambda);
+    public Translated VisitLambda(HirLambda lambda) => throw NotLowered.At(lambda);
 
-    public MirOperand VisitMatch(HirMatch match) => Chosen(match);
+    public Translated VisitMatch(HirMatch match) => Chosen(match);
 
-    public MirOperand VisitTypeTest(HirTypeTest test) => _stored.Data.Test(test);
+    public Translated VisitTypeTest(HirTypeTest test) => new Translated.Held(_stored.Data.Test(test));
 
-    public MirOperand VisitPath(HirPath path) => throw NotLowered.At(path);
+    public Translated VisitPath(HirPath path) => throw NotLowered.At(path);
 
-    /// <summary>A call into a temporary of its type; `xs.len()` reads the live length of xs.</summary>
-    public MirOperand VisitCall(HirCall call) =>
-        _state.Length(call) is { } list ? _stored.Lists.LiveLength(call.Span, _stored.Lists.List(list)) : _calls.Translate(call);
+    /// <summary>A call, its result still to write the local its value takes; `xs.len()` loads the live length of xs.</summary>
+    public Translated VisitCall(HirCall call) =>
+        _state.Length(call) is { } list ? new Translated.Assigned(_stored.Lists.Live(_stored.Lists.List(list)), []) : _calls.Translate(call);
 
-    public MirOperand VisitField(HirField field) => _stored.Records.Read(field);
+    /// <summary>`r.a` loads the scalar field.</summary>
+    public Translated VisitField(HirField field) => new Translated.Assigned(_stored.Records.Read(field), []);
 
-    public MirOperand VisitIndex(HirIndex index) => _stored.Lists.Read(index);
+    /// <summary>`xs[i]` loads the scalar element.</summary>
+    public Translated VisitIndex(HirIndex index) => new Translated.Assigned(_stored.Lists.Read(index), []);
 
-    public MirOperand VisitCollect(HirCollect collect) => throw NotLowered.At(collect);
+    public Translated VisitCollect(HirCollect collect) => throw NotLowered.At(collect);
 
-    public MirOperand Translate(HirExpression expression) => expression.Accept(this);
+    /// <summary>The operand that holds the value of <paramref name="expression"/>: a constant or a local, or a temporary of its type it is written into.</summary>
+    public MirOperand Translate(HirExpression expression) => Operand(expression.Accept(this), expression);
 
     /// <summary>
     /// <paramref name="expression"/> as a value of <paramref name="type"/>, the type its place wants. Only an integer
     /// narrowing does work: a value the checker knows it already fitted, and any other is checked to fit.
     /// </summary>
-    public MirOperand Converted(HirExpression expression, CkType type)
+    public MirOperand Converted(HirExpression expression, CkType type) => Operand(Fitted(expression.Accept(this), expression, type), expression);
+
+    /// <summary><paramref name="value"/>, the translation of <paramref name="expression"/>, in an operand: a temporary of the expression's type when its last step writes one.</summary>
+    private MirOperand Operand(Translated value, HirExpression expression) =>
+        value.Operand(_frame, () => _frame.NewLocal(expression.Span, null, _state.TypeOf(expression)));
+
+    /// <summary>
+    /// <paramref name="value"/> as a value of <paramref name="type"/> written into <paramref name="target"/>, checked to
+    /// fit as <see cref="Converted"/> checks it. A value whose last step writes a local writes the target itself, each
+    /// branch or arm of a choice its tail, and any other value is copied in. The target is written last, so a value that
+    /// reads it reads what it held before.
+    /// </summary>
+    private void Into(MirLocal target, HirExpression value, CkType type)
     {
-        var value = Translate(expression);
-        if (_state.TypeOf(expression) is IntegerType wide && type is IntegerType narrow && !narrow.HoldsAll(wide)
-            && _state.Known(expression) is null)
+        if (Choose(value) is not { } choose)
         {
-            CheckFits(value, narrow);
+            Fitted(value.Accept(this), value, type).Into(target, _frame);
+            return;
         }
 
-        return value;
+        var chosen = _state.TypeOf(value);
+        choose(block =>
+        {
+            Statements(block.Statements);
+            Into(target, block.Tail!, chosen);
+        });
+        Fitted(new Translated.Held(new MirRead(target)), value, type);
     }
+
+    /// <summary>
+    /// <paramref name="value"/>, the translation of <paramref name="expression"/>, checked to fit <paramref name="type"/>.
+    /// Only an integer narrowing does work: a value the checker knows it already fitted, and any other is checked.
+    /// </summary>
+    private Translated Fitted(Translated value, HirExpression expression, CkType type) =>
+        _state.TypeOf(expression) is IntegerType wide && type is IntegerType narrow && !narrow.HoldsAll(wide) && _state.Known(expression) is null
+            ? value.Fitting(narrow, _frame)
+            : value;
 
     /// <summary>The work of <paramref name="expression"/>, whose value nothing reads: a name does none.</summary>
     public void Evaluate(HirExpression expression)
@@ -237,27 +266,13 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         }
     }
 
-    /// <summary>Raises unless <paramref name="value"/> is one <paramref name="type"/> holds, its bounds taken inside the word.</summary>
-    private void CheckFits(MirOperand value, IntegerType type)
-    {
-        var word = IntegerType.LoweringWord;
-        _frame.Builder.Emit(new MirCheckFits(value, (long)Int128.Max(type.Min, word.Min), (long)Int128.Min(type.Max, word.Max)));
-    }
-
-    /// <summary>
-    /// An `if` or a `match` whose value is used and is a word: each branch or arm writes its value into one temporary,
-    /// which the choice answers.
-    /// </summary>
-    private MirRead Chosen(HirExpression choice)
+    /// <summary>An `if` or a `match` whose value is used and is a word: each branch or arm writes its value into one temporary, which holds the choice.</summary>
+    private Translated.Held Chosen(HirExpression choice)
     {
         var type = _state.TypeOf(choice);
         var result = _frame.NewLocal(choice.Span, null, type);
-        Choose(choice)!(block =>
-        {
-            Statements(block.Statements);
-            _frame.Assign(result, Converted(block.Tail!, type));
-        });
-        return new MirRead(result);
+        Into(result, choice, type);
+        return new(new MirRead(result));
     }
 
     /// <summary>How <paramref name="value"/> runs the one block it takes, an `if` a branch and a `match` an arm; null for any other value.</summary>

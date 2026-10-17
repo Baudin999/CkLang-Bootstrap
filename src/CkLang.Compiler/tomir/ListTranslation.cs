@@ -41,8 +41,8 @@ public sealed class ListTranslation(IStoredTranslation stored)
         }
     }
 
-    /// <summary>`xs[i]`: the scalar element at i, into a temporary.</summary>
-    public MirOperand Read(HirIndex index) => stored.Load(index.Span, State.TypeOf(index), Place(index));
+    /// <summary>`xs[i]`: the load of the scalar element at i.</summary>
+    public MirLoad Read(HirIndex index) => stored.Loaded(index.Span, State.TypeOf(index), Place(index));
 
     /// <summary>Where the element `xs[i]` names lies, once i is checked to lie below the live length.</summary>
     public MirLocation Place(HirIndex index)
@@ -115,7 +115,10 @@ public sealed class ListTranslation(IStoredTranslation stored)
     public StoredList List(HirExpression place) => Stored(stored.Place(place), (ListType)State.TypeOf(place));
 
     /// <summary>The live length of a list, read into a temporary.</summary>
-    public MirOperand LiveLength(HirSpan at, StoredList list) => Frame.Temporary(at, State.Int, new MirLoad(Length(list)));
+    public MirOperand LiveLength(HirSpan at, StoredList list) => Frame.Temporary(at, State.Int, Live(list));
+
+    /// <summary>The load of the live length of a list.</summary>
+    public MirLoad Live(StoredList list) => new(Length(list));
 
     /// <summary>
     /// The loop variable <paramref name="variable"/>, and how each iteration binds it to the element at an index, which
@@ -127,7 +130,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         if (Frame.Layouts.IsScalar(type))
         {
             var word = Frame.Bind(variable, variable.Span, variable.Name.Text, type);
-            return index => Frame.Assign(word, stored.Load(variable.Span, type, Element(list, index, iterable)));
+            return index => Frame.Assign(word, stored.Loaded(variable.Span, type, Element(list, index, iterable)));
         }
 
         var local = Frame.BindAt(variable, Frame.StoredLocal(variable.Name.Text, type));
