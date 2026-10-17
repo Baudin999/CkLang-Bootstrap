@@ -22,9 +22,9 @@ public interface IStoredTranslation
     /// <summary>Where the value stored in bytes that <paramref name="place"/> answers lies.</summary>
     MirLocation Place(HirExpression place);
 
-    /// <summary>Where the fields of <paramref name="variant"/> lie in the data value at <paramref name="data"/>.</summary>
-    MirLocation Variant(MirLocation data, RecordType variant);
+    /// <summary>The translation of a record, which answers where a field lies.</summary>
+    RecordTranslation Records { get; }
 
-    /// <summary>Where the field <paramref name="name"/> of the record of <paramref name="type"/> at <paramref name="record"/> lies, and its type.</summary>
-    (MirLocation At, CkType Type) Field(MirLocation record, RecordType type, string name);
+    /// <summary>The translation of a data value, which answers where a variant's fields lie and tests its tag.</summary>
+    DataTranslation Data { get; }
 }

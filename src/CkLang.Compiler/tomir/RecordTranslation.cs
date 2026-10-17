@@ -57,7 +57,7 @@ public sealed class RecordTranslation(IStoredTranslation stored)
     {
         var target = stored.Place(read.Target);
         var (record, at) = State.Program.Read(read.Through) is { } variant
-            ? (variant.Type, stored.Variant(target, variant.Type))
+            ? (variant.Type, stored.Data.Variant(target, variant.Type))
             : ((RecordType)State.Program.TypeOf(read.Target), target);
         return Field(at, record, read.Name.Text);
     }

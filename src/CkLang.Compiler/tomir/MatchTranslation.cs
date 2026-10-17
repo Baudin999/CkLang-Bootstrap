@@ -1,4 +1,3 @@
-using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Mir;
@@ -16,8 +15,6 @@ public sealed class MatchTranslation(StoredTranslation stored)
 {
     private FunctionState State => stored.State;
 
-    private MirFunctionBuilder Builder => State.Builder;
-
     /// <summary>Runs the arm of <paramref name="match"/> its subject takes, handing its body to <paramref name="each"/>.</summary>
     public void Match(HirMatch match, Action<HirBlock> each)
     {
@@ -28,19 +25,8 @@ public sealed class MatchTranslation(StoredTranslation stored)
             return;
         }
 
-        var join = Builder.NewBlock();
-        foreach (var arm in match.Arms.SkipLast(1))
-        {
-            var then = Builder.NewBlock();
-            var next = Builder.NewBlock();
-            Builder.Seal(new MirBranch(Test(arm.Pattern, subject), then, next));
-            Builder.Arm(then, join, () => Arm(arm, subject, each));
-            Builder.Start(next);
-        }
-
-        Arm(match.Arms[^1], subject, each);
-        Builder.Seal(new MirGoto(join));
-        Builder.Start(join);
+        State.Builder.Chain(match.Arms.SkipLast(1), arm => Test(arm.Pattern, subject), arm => Arm(arm, subject, each),
+            () => Arm(match.Arms[^1], subject, each));
     }
 
     /// <summary>The subject's value: a word, or where a value stored in bytes lies.</summary>
@@ -82,9 +68,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
             throw NotLowered.At(pattern.Span);
         }
 
-        var compared = new MirLeaf(FloorOperation.Equal, State.Layouts.Stored(subject.Type),
-            [subject.Value!, FunctionState.Constant(literal.Literal.Known)]);
-        return State.Temporary(pattern.Span, State.Program.Bool, compared);
+        return State.Compared(pattern.Span, State.Layouts.Stored(subject.Type), subject.Value!, literal.Literal.Known, negated: false);
     }
 
     /// <summary>A subject of <paramref name="Type"/>: its word <paramref name="Value"/>, or where it lies <paramref name="At"/>.</summary>
@@ -107,17 +91,17 @@ public sealed class MatchTranslation(StoredTranslation stored)
 
         public bool VisitBinding(HirBindingPattern pattern)
         {
-            if (State.Program.Read(pattern.Variant) is { } variant)
-            {
-                State.BindAt(pattern, stored.Variant(subject.At!, variant.Type));
-            }
-            else if (subject.Value is { } value)
+            if (subject.Value is { } value)
             {
                 State.Assign(State.Bind(pattern, pattern.Span, pattern.Name.Text, subject.Type), value);
             }
+            else if (State.Program.Read(pattern.Variant) is { } variant)
+            {
+                Name(pattern, pattern.Name.Text, variant.Type, stored.Data.Variant(subject.At!, variant.Type));
+            }
             else
             {
-                State.BindAt(pattern, subject.At!);
+                Name(pattern, pattern.Name.Text, subject.Type, subject.At!);
             }
 
             return true;
@@ -126,21 +110,30 @@ public sealed class MatchTranslation(StoredTranslation stored)
         public bool VisitVariant(HirVariantPattern pattern)
         {
             var variant = State.Program.Read(pattern.Variant)!;
-            var payload = stored.Variant(subject.At!, variant.Type);
+            var payload = stored.Data.Variant(subject.At!, variant.Type);
             foreach (var value in pattern.Values?.Parameters ?? [])
             {
-                var (at, type) = stored.Field(payload, variant.Type, variant.HoldsOneValue ? variant.Fields[0].Name : value.Name.Text);
-                if (State.Layouts.IsScalar(type))
-                {
-                    State.Assign(State.Bind(value, value.Span, value.Name.Text, type), stored.Load(value.Span, type, at));
-                }
-                else
-                {
-                    State.BindAt(value, at);
-                }
+                var (at, type) = stored.Records.Field(payload, variant.Type, variant.HoldsOneValue ? variant.Fields[0].Name : value.Name.Text);
+                Name(value, value.Name.Text, type, at);
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// The value of <paramref name="type"/> at <paramref name="at"/> as <paramref name="binding"/>: a word read into a
+        /// word of its own, and a value stored in bytes named where it lies.
+        /// </summary>
+        private void Name(HirNode binding, string name, CkType type, MirLocation at)
+        {
+            if (State.Layouts.IsScalar(type))
+            {
+                State.Assign(State.Bind(binding, binding.Span, name, type), stored.Load(binding.Span, type, at));
+            }
+            else
+            {
+                State.BindAt(binding, at);
+            }
         }
     }
 }

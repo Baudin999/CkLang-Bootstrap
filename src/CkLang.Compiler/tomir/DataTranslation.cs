@@ -1,4 +1,3 @@
-using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Layout;
@@ -31,7 +30,7 @@ public sealed class DataTranslation(IStoredTranslation stored)
         var payload = Variant(at, variant.Type);
         if (value is HirCall { Arguments: [var only] } && variant.HoldsOneValue)
         {
-            var (field, fieldType) = stored.Field(payload, variant.Type, variant.Fields[0].Name);
+            var (field, fieldType) = stored.Records.Field(payload, variant.Type, variant.Fields[0].Name);
             State.Body.Store(only, fieldType, field);
         }
         else if (variant.Fields.Count > 0)
@@ -49,7 +48,7 @@ public sealed class DataTranslation(IStoredTranslation stored)
         var program = State.Program;
         if (program.Decides(test, null) is { } holds)
         {
-            State.Evaluate(test.Subject);
+            State.Body.Evaluate(test.Subject);
             return FunctionState.Constant(BoolType.Truth(holds));
         }
         if (program.Read(test.Pattern.Variant) is not { Type.Union: not null } variant)
@@ -68,9 +67,7 @@ public sealed class DataTranslation(IStoredTranslation stored)
         var type = variant.Union!;
         var place = Tag(type, data);
         var tag = State.Temporary(span, State.Program.Int, new MirLoad(place));
-        var compared = new MirLeaf(negated ? FloorOperation.NotEqual : FloorOperation.Equal, place.Scalar,
-            [tag, FunctionState.Constant(Layout(type).Tag(variant))]);
-        return State.Temporary(span, State.Program.Bool, compared);
+        return State.Compared(span, place.Scalar, tag, Layout(type).Tag(variant), negated);
     }
 
     /// <summary>Where the fields of <paramref name="variant"/> lie in the data value at <paramref name="data"/>: its payload.</summary>

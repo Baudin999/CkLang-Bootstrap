@@ -1,4 +1,5 @@
 using CkLang.Compiler.Checker;
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Layout;
@@ -30,20 +31,14 @@ public sealed class FunctionState(CheckedProgram program, Layouts layouts, IBody
     /// <summary>A word local of <paramref name="type"/> that <paramref name="binding"/> names from here on.</summary>
     public MirLocal Bind(HirNode binding, HirSpan at, string name, CkType type) => Remember(binding, NewLocal(at, name, type));
 
-    /// <summary>A local stored in the bytes of the layout of <paramref name="type"/> that <paramref name="binding"/> names from here on.</summary>
-    public MirLocation BindStored(HirNode binding, string name, CkType type) => Remember(binding, MirLocation.Stored(Builder.NewLocal(name, type)));
-
     /// <summary>
     /// The value stored in bytes at <paramref name="at"/>, which <paramref name="binding"/> names from here on where it
-    /// lies: a pattern's binding of its subject or of a part of it.
+    /// lies: a local of its own, a parameter's address, or a pattern's subject or a part of it.
     /// </summary>
     public MirLocation BindAt(HirNode binding, MirLocation at) => Remember(binding, at);
 
-    /// <summary>
-    /// A word local that holds the address of the value stored in bytes that <paramref name="binding"/> names from here
-    /// on, a parameter passed by pointer.
-    /// </summary>
-    public MirLocation BindPointed(HirNode binding, string name) => Remember(binding, Pointed(name));
+    /// <summary>A local, named <paramref name="name"/> or a temporary when null, stored in the bytes of the layout of <paramref name="type"/>.</summary>
+    public MirLocation StoredLocal(string? name, CkType type) => MirLocation.Stored(Builder.NewLocal(name, type));
 
     /// <summary>A word local, named <paramref name="name"/> or a temporary when null, that holds the address of a value stored in bytes.</summary>
     public MirLocation Pointed(string? name) => MirLocation.Pointed(Builder.NewLocal(name, IntegerType.LoweringWord));
@@ -72,15 +67,6 @@ public sealed class FunctionState(CheckedProgram program, Layouts layouts, IBody
     public MirLocation Stored(HirExpression place) =>
         place is HirName name && _stored.TryGetValue(Named.Local(Named.Of(name, program.Phase))!, out var at) ? at : throw NotLowered.At(place);
 
-    /// <summary>The work of <paramref name="expression"/>, whose value nothing reads: a name does none.</summary>
-    public void Evaluate(HirExpression expression)
-    {
-        if (expression is not HirName)
-        {
-            Body.Translate(expression);
-        }
-    }
-
     private MirLocal Remember(HirNode binding, MirLocal local)
     {
         _locals[binding] = local;
@@ -98,27 +84,11 @@ public sealed class FunctionState(CheckedProgram program, Layouts layouts, IBody
     public void Assign(MirLocal target, MirRvalue value) => Builder.Emit(new MirAssign(target, value));
 
     /// <summary>
-    /// <paramref name="expression"/> as a value of <paramref name="type"/>, the type its place wants. Only an integer
-    /// narrowing does work: a value the checker knows it already fitted, and any other is checked to fit.
+    /// Whether <paramref name="word"/>, a scalar of <paramref name="format"/>, is <paramref name="constant"/>, or is not
+    /// when <paramref name="negated"/>, a Bool in a temporary.
     /// </summary>
-    public MirOperand Converted(HirExpression expression, CkType type)
-    {
-        var value = Body.Translate(expression);
-        if (program.TypeOf(expression) is IntegerType wide && type is IntegerType narrow && !narrow.HoldsAll(wide)
-            && expression.Accept(program.Known) is null)
-        {
-            CheckFits(value, narrow);
-        }
-
-        return value;
-    }
-
-    /// <summary>Raises unless <paramref name="value"/> is one <paramref name="type"/> holds, its bounds taken inside the word.</summary>
-    public void CheckFits(MirOperand value, IntegerType type)
-    {
-        var word = IntegerType.LoweringWord;
-        Builder.Emit(new MirCheckFits(value, (long)Int128.Max(type.Min, word.Min), (long)Int128.Min(type.Max, word.Max)));
-    }
+    public MirOperand Compared(HirSpan at, IntegerFormat format, MirOperand word, Int128 constant, bool negated) =>
+        Temporary(at, program.Bool, new MirLeaf(negated ? FloorOperation.NotEqual : FloorOperation.Equal, format, [word, Constant(constant)]));
 
     /// <summary>
     /// The constant of <paramref name="value"/>. The checker refuses a known value past the word, so one here is a

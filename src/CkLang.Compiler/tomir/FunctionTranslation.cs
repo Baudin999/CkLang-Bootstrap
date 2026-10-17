@@ -53,7 +53,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         translation.Statements(body.Statements);
         if (result is null)
         {
-            state.Builder.Seal(new MirReturn(state.Converted(body.Tail!, type)));
+            state.Builder.Seal(new MirReturn(translation.Converted(body.Tail!, type)));
         }
         else
         {
@@ -85,7 +85,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         var type = Program.StoredOf(parameter);
         return _state.Layouts.IsScalar(type)
             ? _state.Bind(parameter, parameter.Span, parameter.Name.Text, type)
-            : _state.BindPointed(parameter, parameter.Name.Text).Local;
+            : _state.BindAt(parameter, _state.Pointed(parameter.Name.Text)).Local;
     }
 
     public bool VisitLet(HirLet let)
@@ -99,20 +99,20 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         }
 
         var local = _state.Bind(binding, binding.Span, binding.Name.Text, type);
-        _state.Assign(local, _state.Converted(binding.Value, type));
+        _state.Assign(local, Converted(binding.Value, type));
         return true;
     }
 
-    /// <summary>`name with mut value;` writes the local the name refers to; a write into a place stored in bytes is the stored translation's.</summary>
+    /// <summary>`name with mut value;` writes the local the name refers to; a write into an element is the list translation's.</summary>
     public bool VisitWrite(HirWrite write)
     {
         if (write.Target is HirName name)
         {
-            _state.Assign(_state.Local(name), _state.Converted(write.Value, Program.TypeOf(write.Target)));
+            _state.Assign(_state.Local(name), Converted(write.Value, Program.TypeOf(write.Target)));
         }
         else
         {
-            _stored.Write(write);
+            _stored.Lists.Write(write);
         }
 
         return true;
@@ -169,14 +169,14 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         var result = _state.Temporary(apply.Span, Program.TypeOf(apply), new MirLeaf(operation, at.Format, arguments));
         if (FloorOperations.Overflows(operation) && !at.HoldsAll(IntegerType.LoweringWord))
         {
-            _state.CheckFits(result, at);
+            CheckFits(result, at);
         }
 
         return result;
     }
 
     /// <summary>`value::&lt;T&gt;`: the value, checked to fit T when T is a narrower integer and the value is not known.</summary>
-    public MirOperand VisitCoercion(HirCoercion coercion) => _state.Converted(coercion.Value, Program.TypeOf(coercion));
+    public MirOperand VisitCoercion(HirCoercion coercion) => Converted(coercion.Value, Program.TypeOf(coercion));
 
     public MirOperand VisitIf(HirIf conditional) => Chosen(conditional);
 
@@ -205,6 +205,38 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     public MirOperand Translate(HirExpression expression) => expression.Accept(this);
 
     /// <summary>
+    /// <paramref name="expression"/> as a value of <paramref name="type"/>, the type its place wants. Only an integer
+    /// narrowing does work: a value the checker knows it already fitted, and any other is checked to fit.
+    /// </summary>
+    public MirOperand Converted(HirExpression expression, CkType type)
+    {
+        var value = Translate(expression);
+        if (Program.TypeOf(expression) is IntegerType wide && type is IntegerType narrow && !narrow.HoldsAll(wide)
+            && expression.Accept(Program.Known) is null)
+        {
+            CheckFits(value, narrow);
+        }
+
+        return value;
+    }
+
+    /// <summary>The work of <paramref name="expression"/>, whose value nothing reads: a name does none.</summary>
+    public void Evaluate(HirExpression expression)
+    {
+        if (expression is not HirName)
+        {
+            Translate(expression);
+        }
+    }
+
+    /// <summary>Raises unless <paramref name="value"/> is one <paramref name="type"/> holds, its bounds taken inside the word.</summary>
+    private void CheckFits(MirOperand value, IntegerType type)
+    {
+        var word = IntegerType.LoweringWord;
+        _state.Builder.Emit(new MirCheckFits(value, (long)Int128.Max(type.Min, word.Min), (long)Int128.Min(type.Max, word.Max)));
+    }
+
+    /// <summary>
     /// An `if` or a `match` whose value is used and is a word: each branch or arm writes its value into one temporary,
     /// which the choice answers.
     /// </summary>
@@ -215,7 +247,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         Choose(choice)!(block =>
         {
             Statements(block.Statements);
-            _state.Assign(result, _state.Converted(block.Tail!, type));
+            _state.Assign(result, Converted(block.Tail!, type));
         });
         return new MirRead(result);
     }

@@ -42,12 +42,28 @@ public sealed class MirFunctionBuilder
     /// <summary>Opens <paramref name="block"/>, a block made and not yet built.</summary>
     public void Start(MirBlockId block) => _current = block;
 
-    /// <summary>The block <paramref name="start"/> runs <paramref name="body"/>, then goes on to <paramref name="join"/>.</summary>
-    public void Arm(MirBlockId start, MirBlockId join, Action body)
+    /// <summary>
+    /// Each of <paramref name="tested"/> in order: its <paramref name="test"/>, then its <paramref name="body"/> when the
+    /// test holds or the next test when it fails; <paramref name="last"/> runs untested where every test failed. Every
+    /// body goes on to one join, where the builder goes on.
+    /// </summary>
+    public void Chain<T>(IEnumerable<T> tested, Func<T, MirOperand> test, Action<T> body, Action last)
     {
-        Start(start);
-        body();
+        var join = NewBlock();
+        foreach (var each in tested)
+        {
+            var then = NewBlock();
+            var next = NewBlock();
+            Seal(new MirBranch(test(each), then, next));
+            Start(then);
+            body(each);
+            Seal(new MirGoto(join));
+            Start(next);
+        }
+
+        last();
         Seal(new MirGoto(join));
+        Start(join);
     }
 
     /// <summary>The function, its parameters arriving in <paramref name="parameters"/>, its locals placed in the frame <paramref name="layouts"/> lays out.</summary>

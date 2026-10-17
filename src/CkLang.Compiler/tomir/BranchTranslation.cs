@@ -1,18 +1,15 @@
 using CkLang.Compiler.Hir.Nodes;
-using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToMir;
 
-/// <summary>An `if` as the branch its condition takes, or as one block per branch going on to a join.</summary>
+/// <summary>An `if` as the branch its condition takes, or as a chain of one test.</summary>
 public sealed class BranchTranslation(FunctionState state)
 {
-    private MirFunctionBuilder Builder => state.Builder;
-
     /// <summary>
     /// Runs the branch of <paramref name="choice"/> its condition takes, handing it to <paramref name="each"/>. A
     /// condition the checker knows takes its branch here, and the other branch translates to nothing; a decided `is`
-    /// test's subject still does its work. Any other condition branches to one block per branch, each going on to the
-    /// join.
+    /// test's subject still does its work. Any other condition is a chain of one test, whose last arm is the `else` or
+    /// nothing.
     /// </summary>
     public void Branch(HirIf choice, Action<HirBlock> each)
     {
@@ -20,7 +17,7 @@ public sealed class BranchTranslation(FunctionState state)
         {
             if (decided is not null)
             {
-                state.Evaluate(decided.Subject);
+                state.Body.Evaluate(decided.Subject);
             }
 
             if (taken is not null)
@@ -31,16 +28,13 @@ public sealed class BranchTranslation(FunctionState state)
             return;
         }
 
-        var then = Builder.NewBlock();
-        var join = Builder.NewBlock();
-        var otherwise = choice.Otherwise is null ? join : Builder.NewBlock();
-        Builder.Seal(new MirBranch(state.Body.Translate(choice.Condition), then, otherwise));
-        Builder.Arm(then, join, () => each(choice.Then));
-        if (choice.Otherwise is { } block)
-        {
-            Builder.Arm(otherwise, join, () => each(block));
-        }
-
-        Builder.Start(join);
+        state.Builder.Chain([choice], test => state.Body.Translate(test.Condition), test => each(test.Then),
+            () =>
+            {
+                if (choice.Otherwise is { } block)
+                {
+                    each(block);
+                }
+            });
     }
 }

@@ -48,6 +48,6 @@ public sealed class CallTranslation(FunctionState state, Func<HirFn, MirFunction
     /// </summary>
     private MirOperand Argument(HirExpression argument, CkType type) =>
         type is FnType ? throw NotLowered.At(argument)
-        : state.Layouts.IsScalar(type) ? state.Converted(argument, type)
+        : state.Layouts.IsScalar(type) ? state.Body.Converted(argument, type)
         : state.Address(stored.Located(argument, type));
 }

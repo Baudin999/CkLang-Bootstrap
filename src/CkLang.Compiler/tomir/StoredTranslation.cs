@@ -29,18 +29,7 @@ public sealed class StoredTranslation : IStoredTranslation
 
     /// <summary>`let name: T = value;` for a T stored in bytes: the local <paramref name="binding"/> names, the value written into it.</summary>
     public void Let(HirBinding binding, CkType type) =>
-        State.Body.Store(binding.Value, type, State.BindStored(binding, binding.Name.Text, type));
-
-    /// <summary>`xs[i] with mut value;` writes an element; a write into a field does not lower yet.</summary>
-    public void Write(HirWrite write)
-    {
-        if (write.Target is not HirIndex element)
-        {
-            throw NotLowered.At(write.Target);
-        }
-
-        Lists.Write(element, write.Value);
-    }
+        State.Body.Store(binding.Value, type, State.BindAt(binding, State.StoredLocal(binding.Name.Text, type)));
 
     /// <summary>
     /// <paramref name="value"/>, a value of <paramref name="type"/>, written at <paramref name="at"/>: a place stored in
@@ -67,7 +56,7 @@ public sealed class StoredTranslation : IStoredTranslation
         }
         else
         {
-            State.Builder.Emit(new MirPut(Scalar(value.Span, type, at), State.Converted(value, type)));
+            State.Builder.Emit(new MirPut(Scalar(value.Span, type, at), State.Body.Converted(value, type)));
         }
     }
 
@@ -92,10 +81,6 @@ public sealed class StoredTranslation : IStoredTranslation
         }
     }
 
-    public MirLocation Variant(MirLocation data, RecordType variant) => Data.Variant(data, variant);
-
-    public (MirLocation At, CkType Type) Field(MirLocation record, RecordType type, string name) => Records.Field(record, type, name);
-
     /// <summary>Where the value stored in bytes that <paramref name="value"/> answers lies; see <see cref="Located"/>.</summary>
     public MirLocation Place(HirExpression value) => Located(value, State.Program.TypeOf(value));
 
@@ -118,7 +103,7 @@ public sealed class StoredTranslation : IStoredTranslation
         {
             return State.Stored(value);
         }
-        var at = MirLocation.Stored(State.Builder.NewLocal(null, type));
+        var at = State.StoredLocal(null, type);
         State.Body.Store(value, type, at);
         return at;
     }

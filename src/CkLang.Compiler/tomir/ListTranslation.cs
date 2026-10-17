@@ -47,13 +47,18 @@ public sealed class ListTranslation(IStoredTranslation stored)
 
     /// <summary>
     /// `xs[i] with mut value;`: the value converted to the element's type, then element i made writable, which appends
-    /// at the live length, then written.
+    /// at the live length, then written. A write into a field does not lower yet.
     /// </summary>
-    public void Write(HirIndex target, HirExpression value)
+    public void Write(HirWrite write)
     {
+        if (write.Target is not HirIndex target)
+        {
+            throw NotLowered.At(write.Target);
+        }
+
         var list = List(target.Target);
         var at = State.Body.Translate(target.Index);
-        var written = State.Converted(value, list.Type.Element);
+        var written = State.Body.Converted(write.Value, list.Type.Element);
         State.Builder.Emit(new MirReserveWrite(at, Length(list), list.Layout.Capacity));
         State.Builder.Emit(new MirPut(stored.Scalar(target.Span, list.Type.Element, Element(list, at, target.Span)), written));
     }
@@ -77,7 +82,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
             return counter => State.Assign(word, stored.Load(variable.Span, type, Element(list, new MirRead(counter), iterable)));
         }
 
-        var local = State.BindStored(variable, variable.Name.Text, type);
+        var local = State.BindAt(variable, State.StoredLocal(variable.Name.Text, type));
         return counter => stored.Copy(Element(list, new MirRead(counter), iterable), local, type, variable.Span);
     }
 
