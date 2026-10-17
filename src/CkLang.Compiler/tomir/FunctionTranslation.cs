@@ -110,7 +110,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
             return true;
         }
 
-        _state.Assign(_state.Place(write.Target), _state.Converted(write.Value, Program.TypeOf(write.Target)));
+        var local = write.Target is HirName name ? _state.Local(name) : throw NotLowered.At(write.Target);
+        _state.Assign(local, _state.Converted(write.Value, Program.TypeOf(write.Target)));
         return true;
     }
 

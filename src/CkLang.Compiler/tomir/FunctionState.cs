@@ -62,9 +62,6 @@ public sealed class FunctionState(CheckedProgram program, Layouts layouts, IBody
     public MirLocal Local(HirName name) =>
         _locals.TryGetValue(Named.Local(Named.Of(name, program.Phase))!, out var local) ? local : throw NotLowered.At(name);
 
-    /// <summary>The word local <paramref name="place"/> names, which a write reaches in place; any other place does not lower yet.</summary>
-    public MirLocal Place(HirExpression place) => place is HirName name ? Local(name) : throw NotLowered.At(place);
-
     /// <summary>Where the value stored in bytes that <paramref name="place"/> names lies, which a binding before it declared.</summary>
     public MirLocation Stored(HirExpression place) =>
         place is HirName name && _stored.TryGetValue(Named.Local(Named.Of(name, program.Phase))!, out var at) ? at : throw NotLowered.At(place);
