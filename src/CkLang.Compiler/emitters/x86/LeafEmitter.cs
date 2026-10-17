@@ -43,7 +43,10 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
 
     /// <summary>
     /// The left word, loaded into the register the target computes in, then <paramref name="mnemonic"/> with the right.
-    /// The right word is read after the load, so a target register it lives in is not the one computed in.
+    /// The right word is read after the load, so a target register it lives in is not the one computed in. The `jo` of a
+    /// sum, difference or product, and of a negation and a signed quotient, is load-bearing: the proofs pass,
+    /// proofs/Interval.cs, takes every leaf's answer inside the signed 64-bit word, which holds only while a result past
+    /// the word raises here.
     /// </summary>
     private string Apply(IrLeaf leaf, string mnemonic, bool overflows)
     {

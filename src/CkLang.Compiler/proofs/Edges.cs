@@ -68,7 +68,10 @@ public static class Edges
         _ => throw new InvalidOperationException($"compiler bug: a branch tests {operation}, which is no comparison"),
     };
 
-    /// <summary>An unsigned comparison as the signed one when neither operand is ever negative; the others as they are.</summary>
+    /// <summary>
+    /// An unsigned comparison as the signed one when neither operand is ever negative; the others as they are. A range is
+    /// of the word itself, so a low end of 0 or more means the sign bit is clear: a u64 past the word is never a word.
+    /// </summary>
     private static FloorOperation Signed(FloorOperation operation, Interval left, Interval right) =>
         left.Lo < 0 || right.Lo < 0 ? operation : operation switch
         {

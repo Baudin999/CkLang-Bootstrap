@@ -44,7 +44,11 @@ public sealed class StatementFacts(Facts facts, string function) : IMirStatement
         return new Proof(function, check.Claim, claim, null);
     }
 
-    public Proof? VisitPut(MirPut put) => null;
+    public Proof? VisitPut(MirPut put)
+    {
+        facts.Put(put.Target, put.Value);
+        return null;
+    }
 
     public Proof? VisitCopy(MirCopy copy) => null;
 

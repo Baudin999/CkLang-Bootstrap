@@ -7,17 +7,25 @@ namespace CkLang.Compiler.Proofs;
 /// what holds on every edge into it, and the head of a loop, once it has come back to it a few times, widens what still
 /// grows there, so the walk ends. Then each check is
 /// held to the facts before it, a proven one is removed, and one that is not stays. A block no edge reaches is held to
-/// what holds everywhere, what each local's type holds.
+/// what holds everywhere, what each local's type holds. The function is first held to <see cref="Addressing"/>, and every
+/// write and argument to the types of the locals it reaches, the rules every fact rests on.
 /// </summary>
 public static class FunctionProofs
 {
     /// <summary>The visits after which a loop's head widens what still grows.</summary>
     private const int VisitsBeforeWidening = 3;
 
-    public static (MirFunction Function, IReadOnlyList<Proof> Proofs) Prove(MirFunction function)
+    /// <summary>
+    /// The function proven. A call's argument a parameter of <paramref name="functions"/>' callee does not hold is a
+    /// compiler bug, since the callee's facts rest on its parameters' types.
+    /// </summary>
+    public static ProvenFunction Prove(MirFunction function, IReadOnlyList<MirFunction> functions)
     {
+        Addressing.Hold(function);
         var starts = Settle(function);
         var proofs = new List<Proof>();
+        var calls = new List<(MirFunctionId Callee, Interval Takes)>();
+        Interval? returns = null;
         var blocks = function.Blocks.Select((block, index) =>
         {
             var facts = starts[index]?.Copy() ?? Facts.Entry(function);
@@ -36,9 +44,43 @@ public static class FunctionProofs
                 }
             }
 
+            if (block.Terminator is MirCall call)
+            {
+                Arguments(function, call, functions[call.Callee.Index], facts);
+                if (call.Destination is { } destination)
+                {
+                    calls.Add((call.Callee, facts.Declared(destination).Range));
+                }
+            }
+            else if (block.Terminator is MirReturn { Value: { } value })
+            {
+                var returned = facts.Of(value).Range;
+                returns = returns is { } before ? before.Hull(returned) : returned;
+            }
+
             return block with { Statements = kept };
         }).ToList();
-        return (function with { Blocks = blocks }, [.. proofs.OrderBy(proof => proof.At.Line).ThenBy(proof => proof.At.Column)]);
+        return new(function with { Blocks = blocks }, [.. proofs.OrderBy(proof => proof.At.Line).ThenBy(proof => proof.At.Column)], returns, calls);
+    }
+
+    /// <summary>Each argument of <paramref name="call"/> lies in the type of the parameter of <paramref name="callee"/> it arrives in.</summary>
+    private static void Arguments(MirFunction function, MirCall call, MirFunction callee, Facts facts)
+    {
+        if (call.Arguments.Count != callee.Parameters.Count)
+        {
+            throw new InvalidOperationException($"compiler bug: {function.Name.Name} passes {call.Arguments.Count} words to {callee.Name.Name}, "
+                + $"which takes {callee.Parameters.Count}");
+        }
+
+        foreach (var (argument, parameter) in call.Arguments.Zip(callee.Parameters))
+        {
+            var known = facts.Of(argument).Range;
+            if (!known.Inside(Interval.Of(callee.Locals[parameter.Index].Holds)))
+            {
+                throw new InvalidOperationException($"compiler bug: {function.Name.Name} passes {callee.Name.Name} a value known only in "
+                    + $"{known.Lo} to {known.Hi}, which its parameter {callee.Locals[parameter.Index].Name} does not hold");
+            }
+        }
     }
 
     /// <summary>The facts that hold where each block starts, null for a block no edge reaches.</summary>

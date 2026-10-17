@@ -11,7 +11,7 @@ public sealed class RvalueFacts(Facts facts) : IMirRvalueVisitor<Known>
     public Known VisitLeaf(MirLeaf leaf)
     {
         IReadOnlyList<Known> operands = [.. leaf.Arguments.Select(facts.Of)];
-        var range = Interval.Leaf(leaf.Operation, [.. operands.Select(operand => operand.Range)]);
+        var range = Interval.Leaf(leaf.Operation, leaf.At, [.. operands.Select(operand => operand.Range)]);
         return new(range, range == Interval.Word ? [] : [.. operands.SelectMany(operand => operand.Reasons).Distinct(StringComparer.Ordinal)]);
     }
 

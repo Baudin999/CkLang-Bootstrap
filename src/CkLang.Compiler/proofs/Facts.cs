@@ -36,8 +36,39 @@ public sealed class Facts : IMirOperandVisitor<Known>
         return new(Interval.Of(holds), holds == IntegerFormat.Word ? [] : [ProofText.Typed(declaration.Name, holds)]);
     }
 
-    /// <summary><paramref name="local"/> written: what was known of it dies, and <paramref name="known"/> holds.</summary>
-    public void Write(MirLocal local, Known known) => _known[local] = known;
+    /// <summary>
+    /// <paramref name="local"/> written: what was known of it dies, and <paramref name="known"/> holds. Every fact of a
+    /// local its type bounds rests on the local never holding what its type forbids, so a write the facts do not keep
+    /// inside its type is a compiler bug: tomir checks such a value in a word temporary before it writes it. A value
+    /// known by no value at all is never written: a check before it always raises, or the leaf does.
+    /// </summary>
+    public void Write(MirLocal local, Known known)
+    {
+        if (!known.Range.Inside(Declared(local).Range))
+        {
+            var declaration = _function.Locals[local.Index];
+            throw new InvalidOperationException(
+                $"compiler bug: {_function.Name.Name} writes {declaration.Name ?? "a temporary"}, local {local.Index}, a value known only "
+                + $"in {known.Range.Lo} to {known.Range.Hi}, which its type does not hold");
+        }
+
+        _known[local] = known;
+    }
+
+    /// <summary>
+    /// <paramref name="value"/> put at <paramref name="place"/>. A load of fewer bits than the word extends them, so it
+    /// holds what they hold whatever was put. A load of the word's bits reads back the word put, so a value its format
+    /// does not hold there, as a negative word at a u64, is a compiler bug.
+    /// </summary>
+    public void Put(MirPlace place, MirOperand value)
+    {
+        var known = Of(value).Range;
+        if (place.Scalar.Bits == IntegerFormat.Word.Bits && !known.Inside(Interval.Of(place.Scalar)))
+        {
+            throw new InvalidOperationException(
+                $"compiler bug: {_function.Name.Name} puts a value known only in {known.Lo} to {known.Hi} at a place of {place.Scalar.Bits} bits");
+        }
+    }
 
     /// <summary>What is known of the value <paramref name="operand"/> reads here.</summary>
     public Known Of(MirOperand operand) => operand.Accept(this);
@@ -60,8 +91,8 @@ public sealed class Facts : IMirOperandVisitor<Known>
 
     /// <summary>
     /// The local <paramref name="operand"/> reads now holds a value inside <paramref name="bound"/>, which
-    /// <paramref name="facts"/> prove; false when that leaves it no value, so the point cannot be reached. A constant or a
-    /// load is left as it is.
+    /// <paramref name="facts"/> prove; false when that leaves it no value, so the point cannot be reached, and the local
+    /// is known by none. A constant or a load is left as it is.
     /// </summary>
     public bool Narrow(MirOperand operand, Interval bound, IEnumerable<string> facts)
     {
@@ -71,13 +102,8 @@ public sealed class Facts : IMirOperandVisitor<Known>
         }
 
         var narrowed = Of(read.Local).Narrowed(bound, facts);
-        if (narrowed.Range.Empty)
-        {
-            return false;
-        }
-
         _known[read.Local] = narrowed;
-        return true;
+        return !narrowed.Range.Empty;
     }
 
     /// <summary>What holds on either path, here or at <paramref name="other"/>, as a new set of facts.</summary>

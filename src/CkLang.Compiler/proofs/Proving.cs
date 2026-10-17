@@ -9,9 +9,22 @@ namespace CkLang.Compiler.Proofs;
 /// </summary>
 public static class Proving
 {
+    /// <summary>
+    /// Every function proven, then held to the rule the facts after a call rest on: the destination's type holds every
+    /// word its callee may return. One it does not hold is a compiler bug.
+    /// </summary>
     public static Proven Run(MirProgram program)
     {
-        var proven = program.Functions.Select(FunctionProofs.Prove).ToList();
+        var proven = program.Functions.Select(function => FunctionProofs.Prove(function, program.Functions)).ToList();
+        foreach (var (function, (callee, takes)) in proven.SelectMany(each => each.Calls.Select(call => (each.Function, call))))
+        {
+            if (proven[callee.Index].Returns is { } returned && !returned.Inside(takes))
+            {
+                throw new InvalidOperationException($"compiler bug: {function.Name.Name} takes a result of {proven[callee.Index].Function.Name.Name} "
+                    + $"known only in {returned.Lo} to {returned.Hi}, which its destination's type does not hold");
+            }
+        }
+
         return new Proven(program with { Functions = [.. proven.Select(each => each.Function)] }, [.. proven.SelectMany(each => each.Proofs)]);
     }
 }
