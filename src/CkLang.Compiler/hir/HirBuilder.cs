@@ -273,7 +273,8 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         Add(new HirWrite(Spans.Of(statement), target: Expression(target), value: Expression(value)));
     }
 
-    public void VisitRegion(RegionStatement region) => Add(new HirRegion(Spans.Of(region), Block(region.Body, valueless: true)));
+    public void VisitRegion(RegionStatement region) => Add(new HirRegion(Spans.Of(region),
+        region.Name is { } name ? new HirName(Spans.Written(region.File, name.Span), name) : null, Block(region.Body, valueless: true)));
 
     public void VisitWhile(WhileStatement loop) => Add(new HirLoop(
         Spans.Of(loop),

@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "region_of_one_name_writes_another_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair { a: Int, b: Int }
+
+// `mut p { … }` writes only `p` and its paths, and a `mut { … }` inside it does not widen that.
+fn main() -> Int {
+   let mut p: Pair = Pair { a: 1, b: 2 };
+   let mut n: Int = 0;
+   mut p {
+      p.a = 3;
+      mut {
+         n = p.a;
+      }
+   }
+   n
+}
+
+# refusals
+E0781: 12, 10
+
+# expected:
+check this region `mut p { … }` writes only `p` and its paths, so it cannot write `n`

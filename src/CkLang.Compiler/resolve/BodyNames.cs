@@ -103,8 +103,12 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         }
     }
 
-    /// <summary>An imperative region, whose body is a block in a scope of its own.</summary>
-    public bool VisitRegion(HirRegion region) => Block(region.Body);
+    /// <summary>An imperative region: the one name it may write, then its body, a block in a scope of its own.</summary>
+    public bool VisitRegion(HirRegion region)
+    {
+        region.Limit?.Accept(this);
+        return Block(region.Body);
+    }
 
     public bool VisitAppend(HirAppend append)
     {

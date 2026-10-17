@@ -679,7 +679,8 @@ const operator_decl: Production<80> =
 const block: Production<320> =
   `'{' <stmts: stmt{0,256}> <value: expr>? '}'`;
 // DECLARED LOOKAHEAD: the keyword arms decide in one token, but `mut`, whose
-// `mut {` opens a region and any other `mut` a write (LL(2)); the trailing
+// `mut {` or `mut ident {` opens a region and any other `mut` a write (LL(3),
+// since no write's target is a name followed by `{`); the trailing
 // assignment and expression arms are the ordered-choice default. The block-opening forms are
 // SELF-TERMINATING — a `{ … }` closes the statement without a `;` — which is
 // what keeps arms 8-10 apart without unbounded lookahead.
@@ -705,9 +706,10 @@ const write_stmt: Production<44> =
   `'mut' <target: expr> 'with' ( <fields: field_update> | <update: expr> )`;
 // An IMPERATIVE REGION: `mut { x = 12; y = x + y; }`. Its statements run top
 // to bottom, each seeing the writes before it, and `if`, `for` and `match` are
-// allowed inside it.
+// allowed inside it. `mut p { p.age = 66; }` writes only `p` and its paths;
+// a write of any other name in it is E0781.
 const region_stmt: Production<320> =
-  `'mut' <body: block>`;
+  `'mut' <limit: ident>? <body: block>`;
 // `target = value` means exactly `mut target with value`. It derives only in a
 // region's block and the blocks it holds, never in a lambda's body; anywhere
 // else a `=` after an expression is E0153.

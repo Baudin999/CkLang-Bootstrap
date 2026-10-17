@@ -451,7 +451,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             }
             else if (cursor.Current.Is(Mut))
             {
-                statements.Add(cursor.Peek(1).Is(OpenBrace) ? ParseRegion() : ParseWrite(null));
+                statements.Add(StartsRegion() ? ParseRegion() : ParseWrite(null));
             }
             else if (Parse() is var expression && Assigned(expression, null) is { } assign)
             {
@@ -499,8 +499,15 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         return new(File, mut, target, with, value, fields, stop is null ? cursor.Expect(Semicolon) : null);
     }
 
-    /// <summary>`mut { … }`, an imperative region: a block whose statements, and those of every block it holds, may assign.</summary>
-    private RegionStatement ParseRegion() => new(File, cursor.Take(), Within(region: true, ParseBlock));
+    /// <summary>Whether the `mut` here opens a region: `mut {`, or `mut p {`, which no write's target starts.</summary>
+    private bool StartsRegion() => cursor.Peek(1).Is(OpenBrace) || TokenCursor.IsName(cursor.Peek(1)) && cursor.Peek(2).Is(OpenBrace);
+
+    /// <summary>
+    /// `mut { … }` or `mut p { … }`, an imperative region: a block whose statements, and those of every block it holds,
+    /// may assign.
+    /// </summary>
+    private RegionStatement ParseRegion() =>
+        new(File, cursor.Take(), cursor.Current.Is(OpenBrace) ? null : cursor.Take(), Within(region: true, ParseBlock));
 
     /// <summary>
     /// `target = value` inside an imperative region, its target <paramref name="target"/> read already: ended by a `;`

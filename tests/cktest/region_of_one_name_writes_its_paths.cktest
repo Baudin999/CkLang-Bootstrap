@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "region_of_one_name_writes_its_paths";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Address { street: Int, number: Int }
+record Person { age: Int, address: Address, scores: List<Int, 4> }
+
+// `mut p { … }` writes the fields and slots of `p`, top to bottom, and an `if` inside it reads the age just written:
+// 66 + 9 * 2 + 3 * 10 + 1.
+fn main() -> Int {
+   let mut p: Person = Person { age: 30, address: Address { street: 1, number: 2 }, scores: [] };
+   mut p {
+      p.address.street = 9;
+      p.age = 66;
+      if p.age > 60 {
+         p.scores[2] = 1;
+      }
+   }
+   ((p.age + (p.address.street * 2)) + (p.scores.len() * 10)) + p.scores[2]
+}
+
+# expected:
+check clean
+hir fn main() -> Int { let mut p: Person = Person { age: 30, address: Address { street: 1, number: 2 }, scores: [] }; mut p { mut p.address.street with 9; mut p.age with 66; if (p.age > 60) { mut p.scores[2] with 1; }; }; (((p.age + (p.address.street * 2)) + (p.scores.len() * 10)) + p.scores[2]) }
+runs: 115

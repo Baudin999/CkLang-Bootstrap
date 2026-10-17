@@ -11,7 +11,7 @@ namespace CkLang.Compiler.Checker;
 /// a construct around it holds. A `for` holds the list it iterates, a write of one slot, `mut xs[i] with v`, holds
 /// xs while v runs, and an append holds xs while its elements run: a write of the held list whole, or of anything holding it, as an append is, would change its shape
 /// while it is used, while a write of one element keeps it.
-/// A match arm whose names bind its subject's place holds each name the subject reads. The checker types the root
+/// A match arm whose names bind its subject's place holds each name the subject reads. A region `mut p { … }` writes p and its paths alone. The checker types the root
 /// between the first two calls and the place between the last two, so the refusals fire in one order.
 /// </summary>
 public sealed class Writes(CheckerState state)
@@ -40,6 +40,17 @@ public sealed class Writes(CheckerState state)
         {
             throw Refuse.At(root, $"`{root.Name.Text}` is not declared `mut`, so `mut … with` cannot write it",
                 $"Declare it as `let mut {root.Name.Text}: {declared} = ...;`.");
+        }
+    }
+
+    /// <summary>Refuses a write of <paramref name="root"/> inside a region `mut p { … }` unless it writes p or a path of p.</summary>
+    public void RequireLimited(HirName root)
+    {
+        if (state.Scopes.Limits.FirstOrDefault(limit => !Places.Same(state.Phase, limit, root)) is { } region)
+        {
+            throw Refuse.At(root, $"this region `mut {region.Name.Text} {{ … }}` writes only `{region.Name.Text}` and its paths, so it cannot write `{root.Name.Text}`",
+                $"Write `{root.Name.Text}` outside the region, or in a `mut {{ … }}` block, which may write any `let mut` in scope.",
+                ErrorCodes.WriteOutsideLimit);
         }
     }
 

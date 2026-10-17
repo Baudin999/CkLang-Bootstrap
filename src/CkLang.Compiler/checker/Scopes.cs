@@ -7,7 +7,7 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// What holds where the checker reads, innermost first: the function whose body it reads, whether the code runs at all,
 /// what the tests around tell of their subjects, each list a construct around holds, each name a match subject around
-/// reads while an arm binds its place, and each lambda around, whose captures the resolver settled. The resolver
+/// reads while an arm binds its place, the name each region `mut p { … }` around limits its writes to, and each lambda around, whose captures the resolver settled. The resolver
 /// settled what every name refers to; a scope here binds no name.
 /// </summary>
 public sealed class Scopes
@@ -36,6 +36,10 @@ public sealed class Scopes
     public IEnumerable<HirName> Matched =>
         _stack.Where(scope => scope.Matched is not null).SelectMany(scope => scope.Matched!);
 
+    /// <summary>The name each region `mut p { … }` around the scope read now limits its writes to, out to the innermost lambda.</summary>
+    public IEnumerable<HirName> Limits =>
+        _stack.TakeWhile(scope => scope.Fenced is null).Where(scope => scope.Limit is not null).Select(scope => scope.Limit!);
+
     /// <summary>The innermost lambda around the scope read now, or null.</summary>
     public HirLambda? Fenced => _stack.FirstOrDefault(scope => scope.Fenced is not null)?.Fenced;
 
@@ -60,6 +64,9 @@ public sealed class Scopes
 
     /// <summary>Opens the scope of the value a write of one slot of <paramref name="list"/> writes.</summary>
     public void Hold(HirExpression list) => _stack.Push(new(Caller, Live, Narrowing, Held: new(list, Iterated: false)));
+
+    /// <summary>Opens the scope of a region `mut <paramref name="limit"/> { … }`, whose writes write only that name and its paths.</summary>
+    public void Limit(HirName limit) => _stack.Push(new(Caller, Live, Narrowing, Limit: limit));
 
     /// <summary>Closes the innermost scope.</summary>
     public void Pop() => _stack.Pop();
@@ -87,7 +94,7 @@ public sealed class Scopes
 
     /// <summary>One scope: what holds where it is read.</summary>
     private sealed record Scope(HirFn? Caller, bool Live, Narrowing Narrowing, HirLambda? Fenced = null,
-        HeldList? Held = null, IReadOnlyList<HirName>? Matched = null);
+        HeldList? Held = null, IReadOnlyList<HirName>? Matched = null, HirName? Limit = null);
 
     /// <summary>
     /// A list whose shape may not change while a construct uses it: one a `for` iterates when <paramref name="Iterated"/>,

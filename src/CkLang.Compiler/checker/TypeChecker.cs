@@ -226,17 +226,37 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private CkType Place(HirExpression place)
     {
         var root = Places.Root(place);
-        _writes.RequireOwn(root);
-        _writes.RequireMutable(root, Narrowed(_program.StoredOf(Named.Local(Named.Of(root, Phase)) ?? throw new ReportedRefusal())));
+        Writable(root);
+        _writes.RequireLimited(root);
         var target = Refuse.Usable(place.Accept(this));
         _writes.RequireUnheld(place, root);
         return target;
     }
 
-    /// <summary>An imperative region: its body, whose every write is checked as `mut … with` is, answers no value.</summary>
+    /// <summary>Refuses <paramref name="root"/> unless it is a `let mut` of this scope, which a write may write.</summary>
+    private void Writable(HirName root)
+    {
+        _writes.RequireOwn(root);
+        _writes.RequireMutable(root, Narrowed(_program.StoredOf(Named.Local(Named.Of(root, Phase)) ?? throw new ReportedRefusal())));
+    }
+
+    /// <summary>
+    /// An imperative region: its body, whose every write is checked as `mut … with` is, answers no value. The one name
+    /// `mut p { … }` limits it to is a `let mut` of this scope, and every write in the body writes it or a path of it.
+    /// </summary>
     public bool VisitRegion(HirRegion region)
     {
+        if (region.Limit is not { } limit)
+        {
+            Valueless(region.Body);
+            return true;
+        }
+
+        Writable(limit);
+        limit.Accept(this);
+        _scopes.Limit(limit);
         Valueless(region.Body);
+        _scopes.Pop();
         return true;
     }
 

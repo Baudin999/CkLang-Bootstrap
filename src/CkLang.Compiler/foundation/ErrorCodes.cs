@@ -117,6 +117,9 @@ public static class ErrorCodes
     /// <summary>tests/cktest/list_slot_write_value_appends_to_its_list_refuses.cktest: the value of a write of one slot writes that slot's list whole.</summary>
     public const string WriteToWritten = "E0780";
 
+    /// <summary>tests/cktest/region_of_one_name_writes_another_refuses.cktest: a write inside a region `mut p { … }` of a name other than p.</summary>
+    public const string WriteOutsideLimit = "E0781";
+
     /// <summary>tests/cktest/update_of_a_value_that_is_no_record_refuses.cktest: a write's field list, `mut x with { a: v }`, of a place that holds no record.</summary>
     public const string UpdateOfNoRecord = "E0782";
 
