@@ -114,6 +114,12 @@ public static class ErrorCodes
     /// <summary>tests/cktest/list_slot_write_value_appends_to_its_list_refuses.cktest: the value of a write of one slot writes that slot's list whole.</summary>
     public const string WriteToWritten = "E0780";
 
+    /// <summary>tests/cktest/update_of_a_value_that_is_no_record_refuses.cktest: a write's field list, `mut x with { a: v }`, of a place that holds no record.</summary>
+    public const string UpdateOfNoRecord = "E0782";
+
+    /// <summary>tests/cktest/update_of_a_field_its_record_lacks_refuses.cktest: a write's field list naming a field the record does not declare.</summary>
+    public const string UpdateOfNoField = "E0783";
+
     /// <summary>tests/cktest/data_field_of_two_variants_refuses.cktest: a field read of a data value that may still be more than one variant.</summary>
     public const string VariantNotNarrowed = "E0774";
 

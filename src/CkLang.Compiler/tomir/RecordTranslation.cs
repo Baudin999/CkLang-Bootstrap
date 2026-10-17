@@ -34,6 +34,39 @@ public sealed class RecordTranslation(IStoredTranslation stored)
         }
     }
 
+    /// <summary>
+    /// `mut p with { a: x, b: y };` with p at <paramref name="at"/>: every value runs first, in source order, a scalar
+    /// into its operand and a value stored in bytes into a copy of its own, so no write changes what a later value
+    /// reads. Then each is written into its field, in source order.
+    /// </summary>
+    public void Update(HirUpdate update, MirLocation at)
+    {
+        var type = (RecordType)State.TypeOf(update.Target);
+        var values = update.Fields.Select(field => field.Value).ToList();
+        var writes = update.Fields.Select((field, index) => Held(field.Value, Field(at, type, field.Name.Text), values.Skip(index + 1))).ToList();
+        foreach (var write in writes)
+        {
+            write();
+        }
+    }
+
+    /// <summary>
+    /// The write of <paramref name="value"/> into the field at <paramref name="field"/>, once the value is held where no
+    /// write reaches it: a scalar in its operand, kept from <paramref name="later"/> should they write, and a value
+    /// stored in bytes in a copy.
+    /// </summary>
+    private Action Held(HirExpression value, (MirLocation At, CkType Type) field, IEnumerable<HirExpression> later)
+    {
+        if (!Frame.Layouts.IsScalar(field.Type))
+        {
+            var copy = stored.Copied(value, field.Type);
+            return () => stored.Copy(copy, field.At, field.Type);
+        }
+
+        var operand = Frame.Body.Before(later, _ => Frame.Body.Converted(value, field.Type));
+        return () => Frame.Builder.Emit(new MirPut(stored.Scalar(value.Span, field.Type, field.At), operand));
+    }
+
     /// <summary>`r.a`: the load of the scalar field a of a record.</summary>
     public MirLoad Read(HirField read)
     {

@@ -368,13 +368,12 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     private bool StartsRecordLiteral() =>
         cursor.Current.Is(OpenBrace) && TokenCursor.IsName(cursor.Peek(1)) && cursor.Peek(FieldColonAhead).Is(Colon);
 
-    private RecordExpression ParseRecord(IReadOnlyList<PathSegment> name, string? stop)
-    {
-        var open = cursor.Take();
-        var fields = cursor.Separated(() => new FieldInit(File, cursor.ExpectName(Expectations.FieldName),
-            cursor.Expect(Colon), Parse(stop), cursor.TakeIf(Comma)));
-        return new RecordExpression(File, name, open, fields, cursor.Expect(CloseBrace));
-    }
+    private RecordExpression ParseRecord(IReadOnlyList<PathSegment> name, string? stop) =>
+        new(File, name, cursor.Take(), ParseFields(stop), cursor.Expect(CloseBrace));
+
+    /// <summary>The `name: value` fields after the `{` of a record literal or of a write's field list.</summary>
+    private List<FieldInit> ParseFields(string? stop) => cursor.Separated(() => new FieldInit(File,
+        cursor.ExpectName(Expectations.FieldName), cursor.Expect(Colon), Parse(stop), cursor.TakeIf(Comma)));
 
     /// <summary>
     /// A list literal, or a comprehension when `for` follows the `[`: `[for n in l if cond => value]`, whose filter
@@ -458,11 +457,19 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     }
 
     /// <summary>
-    /// `mut target with value`: ended by a `;` in a block, where <paramref name="stop"/> is null, and by the next arm's
-    /// `|` in a match arm's body without braces.
+    /// `mut target with value`, or `mut target with { a: x, b: y }`, whose `{ name:` opens a field list as it opens a
+    /// record literal: ended by a `;` in a block, where <paramref name="stop"/> is null, and by the next arm's `|` in a
+    /// match arm's body without braces.
     /// </summary>
-    private WriteStatement ParseWrite(string? stop) =>
-        new(File, cursor.Take(), Parse(stop), cursor.ExpectWord(With), Parse(stop), stop is null ? cursor.Expect(Semicolon) : null);
+    private WriteStatement ParseWrite(string? stop)
+    {
+        var mut = cursor.Take();
+        var target = Parse(stop);
+        var with = cursor.ExpectWord(With);
+        var fields = StartsRecordLiteral() ? new FieldUpdate(File, cursor.Take(), ParseFields(stop), cursor.Expect(CloseBrace)) : null;
+        var value = fields is null ? Parse(stop) : null;
+        return new(File, mut, target, with, value, fields, stop is null ? cursor.Expect(Semicolon) : null);
+    }
 
     /// <summary><paramref name="expression"/>, refused when a `with` follows it: that is a write in the old word order.</summary>
     private Expression Unwritten(Expression expression) => cursor.Current.Is(With)

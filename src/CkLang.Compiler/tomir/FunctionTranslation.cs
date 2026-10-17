@@ -122,18 +122,29 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         Into(local, value, type);
     }
 
-    /// <summary>`mut name with value;` writes the local the name refers to; a write into an element is the list translation's.</summary>
+    /// <summary>
+    /// `mut name with value;` writes the word local the name refers to; a write of a place stored in bytes or inside
+    /// them is the list translation's.
+    /// </summary>
     public bool VisitWrite(HirWrite write)
     {
-        if (write.Target is HirName name)
+        var type = _state.TypeOf(write.Target);
+        if (write.Target is HirName name && _frame.Layouts.IsScalar(type))
         {
-            Into(_frame.Local(name), write.Value, _state.TypeOf(write.Target));
+            Into(_frame.Local(name), write.Value, type);
         }
         else
         {
             _stored.Lists.Write(write);
         }
 
+        return true;
+    }
+
+    /// <summary>`mut p with { a: x };` writes the fields where p lies, found as a write's place is.</summary>
+    public bool VisitUpdate(HirUpdate update)
+    {
+        _stored.Lists.Write(update.Target, [.. update.Fields.Select(field => field.Value)], at => _stored.Records.Update(update, at));
         return true;
     }
 

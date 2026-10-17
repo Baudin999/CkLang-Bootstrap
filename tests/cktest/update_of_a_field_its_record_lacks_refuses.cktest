@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "update_of_a_field_its_record_lacks_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair { a: Int, b: Int }
+record Other { c: Int }
+
+// `c` is a field of `Other`, not of `Pair`.
+fn main() -> Int {
+   let mut p: Pair = Pair { a: 1, b: 2 };
+   mut p with { a: 3, c: 4 };
+   p.a
+}
+
+# refusals
+E0783: 9, 23
+
+# expected:
+check Pair has no field `c`

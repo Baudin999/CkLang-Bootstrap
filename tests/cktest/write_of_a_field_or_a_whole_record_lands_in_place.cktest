@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "write_of_a_field_or_a_whole_record_lands_in_place";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair { a: Int, b: Int }
+record Box { left: Pair, n: Int }
+
+// A write of a field lands in the field, and a write of a whole record in the record: 5 * 20 + 9 * 2 + 4.
+fn main() -> Int {
+   let mut x: Box = Box { left: Pair { a: 1, b: 2 }, n: 3 };
+   mut x.left.b with 9;
+   mut x.n with 4;
+   let mut p: Pair = Pair { a: 0, b: 0 };
+   mut p with Pair { a: 5, b: x.left.b };
+   ((p.a * 20) + (p.b * 2)) + x.n
+}
+
+# expected:
+check clean
+runs: 122

@@ -14,7 +14,7 @@ namespace CkLang.Compiler.Hir;
 /// <item>`for` and `while` are each a <see cref="HirLoop"/>, and a comprehension is a <see cref="HirCollect"/> whose
 /// loop runs its filter as an `if` statement around a <see cref="HirYield"/> of its body's value, and without a filter
 /// no `if` at all;</item>
-/// <item>`mut xs with xs ++ [a]` is a <see cref="HirAppend"/>;</item>
+/// <item>`mut xs with xs ++ [a]` is a <see cref="HirAppend"/>, and `mut p with { a: x }` a <see cref="HirUpdate"/>;</item>
 /// <item>an `if` or a `match` at the end of a block that answers no value, a loop body or a branch or arm of an `if`
 /// or `match` statement, is a statement;</item>
 /// <item>`a &amp;&amp; b` and `a || b` are the `if` Operators.ck writes for them;</item>
@@ -242,16 +242,25 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     public void VisitLet(LetStatement let) => Add(new HirLet(Spans.Of(let), let.Mut, new HirBinding(
         Spans.Written(let.File, TextSpan.Cover(let.Name.Span, let.Value.Span)), let.Name, HirTypes.Type(let.Type), Expression(let.Value))));
 
-    /// <summary>A write, or an append when it is written `mut xs with xs ++ [a, b]` with the `++` of the stdlib's `Concat`.</summary>
+    /// <summary>
+    /// A write, an update of fields when it writes a field list, or an append when it is written `mut xs with xs ++ [a, b]`
+    /// with the `++` of the stdlib's `Concat`.
+    /// </summary>
     public void VisitWrite(WriteStatement write)
     {
+        if (write.Fields is { } update)
+        {
+            Add(new HirUpdate(Spans.Of(write), Expression(write.Target), [.. update.Fields.Select(Field)]));
+            return;
+        }
+
         if (write.Value is BinaryExpression { Right: ListExpression added } concat && _operators.Declaration(concat).Trait?.Text == ConcatTrait)
         {
             Add(new HirAppend(Spans.Of(write), target: Expression(write.Target), extended: Expression(concat.Left), List(added)));
             return;
         }
 
-        Add(new HirWrite(Spans.Of(write), target: Expression(write.Target), value: Expression(write.Value)));
+        Add(new HirWrite(Spans.Of(write), target: Expression(write.Target), value: Expression(write.Value!)));
     }
 
     public void VisitWhile(WhileStatement loop) => Add(new HirLoop(
@@ -304,7 +313,9 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     public HirExpression VisitRecord(RecordExpression record) => new HirRecord(
         Spans.Of(record),
         [.. record.Name.Select(HirTypes.Segment)],
-        [.. record.Fields.Select(field => new HirFieldValue(Spans.Of(field), field.Name, Expression(field.Value)))]);
+        [.. record.Fields.Select(Field)]);
+
+    private HirFieldValue Field(FieldInit field) => new(Spans.Of(field), field.Name, Expression(field.Value));
 
     public HirExpression VisitLambda(LambdaExpression lambda) =>
         new HirLambda(Spans.Of(lambda), [.. lambda.Parameters.Select(LambdaParameter)], Block(lambda.Body, valueless: false));

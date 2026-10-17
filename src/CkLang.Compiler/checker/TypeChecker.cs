@@ -141,20 +141,49 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         return true;
     }
 
-    /// <summary>A write of one slot of a list holds the list while its value runs, so the value cannot change its shape.</summary>
     public bool VisitWrite(HirWrite write)
     {
         var target = Place(write.Target);
-        if (Places.ListOf(write.Target) is not { } list)
+        Holding(write.Target, () => Expect(write.Value, target));
+        return true;
+    }
+
+    /// <summary>
+    /// `mut p with { a: x, b: y };` writes those fields of the record p in place, each value of its field's type.
+    /// </summary>
+    public bool VisitUpdate(HirUpdate update)
+    {
+        var target = Place(update.Target);
+        var record = _program.Records.RecordOf(target) ?? throw Refuse.At(update.Target,
+            $"this is {target}, and a field list writes fields of a record", "Write the whole value instead, as in `mut x with v;`.",
+            ErrorCodes.UpdateOfNoRecord);
+        Holding(update.Target, () =>
         {
-            Expect(write.Value, target);
-            return true;
+            foreach (var field in update.Fields)
+            {
+                var found = record.Field(field.Name.Text) ?? throw Refuse.At(field.Span, field.Name,
+                    $"{record.Type} has no field `{field.Name.Text}`", "Write a field the record declares.", ErrorCodes.UpdateOfNoField);
+                Expect(field.Value, found.Type);
+            }
+        });
+        return true;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="values"/>, the check of what a write of <paramref name="place"/> writes. A write of one slot
+    /// of a list holds the list while its values run, so a value cannot change its shape.
+    /// </summary>
+    private void Holding(HirExpression place, Action values)
+    {
+        if (Places.ListOf(place) is not { } list)
+        {
+            values();
+            return;
         }
 
         _scopes.Hold(list);
-        Expect(write.Value, target);
+        values();
         _scopes.Pop();
-        return true;
     }
 
     /// <summary>

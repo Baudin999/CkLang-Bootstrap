@@ -60,21 +60,19 @@ public sealed class ListTranslation(IStoredTranslation stored)
         return Element(list, at, index.Span);
     }
 
-    /// <summary>
-    /// `mut xs[i] with value;`: the value written as element i, then each list on the path grown to cover its slot,
-    /// outermost first, since a write inside `rows[2]` writes slot 2 of `rows`. A write into a field does not lower yet.
-    /// </summary>
-    public void Write(HirWrite write)
-    {
-        if (write.Target is not HirIndex target)
-        {
-            throw NotLowered.At(write.Target);
-        }
+    /// <summary>`mut place with value;` for a place stored in bytes or inside them: the value written where the place lies.</summary>
+    public void Write(HirWrite write) =>
+        Write(write.Target, [write.Value], at => Written(State.TypeOf(write.Target), at, write.Value, write.Target.Span));
 
+    /// <summary>
+    /// A write of <paramref name="place"/>, a name stored in bytes, a field or a slot, by <paramref name="write"/> where it
+    /// lies, whose <paramref name="values"/> run after the indexes on its path. Then each list on the path grows to cover
+    /// its slot, outermost first, since a write inside `rows[2]` writes slot 2 of `rows`.
+    /// </summary>
+    public void Write(HirExpression place, IReadOnlyList<HirExpression> values, Action<MirLocation> write)
+    {
         var path = new List<(StoredList List, MirOperand At)>();
-        Slot(target, [write.Value], path);
-        var (list, at) = path[^1];
-        Written(list.Type.Element, Element(list, at, target.Span), write.Value, target.Span);
+        write(Path(place, values, path));
         foreach (var (each, index) in path)
         {
             Frame.Builder.Emit(new MirGrow(index, Length(each)));

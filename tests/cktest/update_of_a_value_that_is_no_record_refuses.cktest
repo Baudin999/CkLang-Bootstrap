@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "update_of_a_value_that_is_no_record_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair { a: Int, b: Int }
+
+// A field list writes fields of a record, and `n` holds an Int.
+fn main() -> Int {
+   let mut n: Int = 1;
+   mut n with { a: 2 };
+   n
+}
+
+# refusals
+E0782: 8, 8
+
+# expected:
+check this is Int, and a field list writes fields of a record

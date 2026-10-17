@@ -77,6 +77,32 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         return true;
     }
 
+    /// <summary>`mut p with { a: x }`: the place, then each field, open where the place's type settles it, and its value; a field written twice is refused.</summary>
+    public bool VisitUpdate(HirUpdate update)
+    {
+        update.Target.Accept(this);
+        Fields(update.Fields, field => OpenField(field.Span, field.Name));
+        return true;
+    }
+
+    /// <summary>
+    /// Each of <paramref name="fields"/>, a literal's or a field list's: the field <paramref name="of"/> answers it writes,
+    /// refused when another before it names it too, then its value.
+    /// </summary>
+    private void Fields(IEnumerable<HirFieldValue> fields, Func<HirFieldValue, Symbol> of)
+    {
+        var written = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var field in fields)
+        {
+            if (_state.Write(field.Symbol, of(field)) is not UnresolvedSymbol && !written.Add(field.Name.Text))
+            {
+                _state.Refusals.Field(field.Span, field.Name);
+            }
+
+            field.Value.Accept(this);
+        }
+    }
+
     public bool VisitAppend(HirAppend append)
     {
         append.Target.Accept(this);
@@ -146,18 +172,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     public Symbol? VisitRecord(HirRecord record)
     {
         var built = _paths.Record(record, _scope);
-        var written = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var field in record.Fields)
-        {
-            var symbol = _state.Write(field.Symbol, built.Accept(new FieldOf(_state, field)));
-            if (symbol is not UnresolvedSymbol && !written.Add(field.Name.Text))
-            {
-                _state.Refusals.Field(field.Span, field.Name);
-            }
-
-            field.Value.Accept(this);
-        }
-
+        Fields(record.Fields, field => built.Accept(new FieldOf(_state, field)));
         return null;
     }
 
@@ -321,10 +336,16 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     public Symbol? VisitField(HirField field)
     {
         field.Target.Accept(this);
-        var fields = Declarations.Fields(field.Name.Text);
-        _state.Write(field.Symbol, fields.Count > 0 ? new OpenFieldSymbol(fields) : _state.Refusals.Refuse(field.Span, field.Name,
-            $"no record or variant declares a field `{field.Name.Text}`", "Read a field the record declares."));
+        _state.Write(field.Symbol, OpenField(field.Span, field.Name));
         return null;
+    }
+
+    /// <summary>Every field of the name <paramref name="name"/>, open where the value's type settles it; refused when no record or variant declares one.</summary>
+    private Symbol OpenField(HirSpan at, Token name)
+    {
+        var fields = Declarations.Fields(name.Text);
+        return fields.Count > 0 ? new OpenFieldSymbol(fields) : _state.Refusals.Refuse(at, name,
+            $"no record or variant declares a field `{name.Text}`", "Read a field the record declares.");
     }
 
     /// <summary>Every method of the name <paramref name="method"/> calls on a value, open; refused when no trait declares one.</summary>

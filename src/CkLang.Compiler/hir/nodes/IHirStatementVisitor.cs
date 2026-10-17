@@ -9,6 +9,8 @@ public interface IHirStatementVisitor<out T>
 
     T VisitAppend(HirAppend append);
 
+    T VisitUpdate(HirUpdate update);
+
     T VisitLoop(HirLoop loop);
 
     T VisitYield(HirYield yield);

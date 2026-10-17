@@ -95,6 +95,9 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitWrite(HirWrite write) => $"mut {Expression(write.Target)} with {Expression(write.Value)}";
 
+    public string VisitUpdate(HirUpdate update) =>
+        $"mut {Expression(update.Target)} with {FieldValues(update.Fields)}";
+
     public string VisitAppend(HirAppend append) =>
         $"append {Expression(append.Target)} {Expression(append.Added)}" + (spans ? $" extends {Expression(append.Extended)}" : string.Empty);
 
@@ -122,7 +125,11 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     public string VisitList(HirList list) => $"[{string.Join(Separator, list.Elements.Select(Expression))}]";
 
     public string VisitRecord(HirRecord record) =>
-        $"{Path(record.Name)} {{ {string.Join(Separator, record.Fields.Select(field => Mark(field, $"{field.Name.Text}: {Expression(field.Value)}")))} }}";
+        $"{Path(record.Name)} {FieldValues(record.Fields)}";
+
+    /// <summary>The `{ name: value, … }` of a record literal or of a write's field list.</summary>
+    private string FieldValues(IEnumerable<HirFieldValue> fields) =>
+        $"{{ {string.Join(Separator, fields.Select(field => Mark(field, $"{field.Name.Text}: {Expression(field.Value)}")))} }}";
 
     public string VisitLambda(HirLambda lambda) => $"({string.Join(Separator, lambda.Parameters.Select(Parameter))}) => {Block(lambda.Body)}";
 

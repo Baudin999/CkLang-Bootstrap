@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "update_of_a_slot_grows_its_list";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Row { a: Int, b: Int }
+
+// A field list of `rs[2]` writes slot 2 of `rs`, so `rs` grows to 3; the field it leaves alone reads zero, as an
+// unwritten slot does: 3 * 10 + 5 * 2 + 0.
+fn main() -> Int {
+   let mut rs: List<Row, 4> = [Row { a: 1, b: 1 }];
+   mut rs[2] with { a: 5 };
+   ((rs.len() * 10) + (rs[2].a * 2)) + rs[2].b
+}
+
+# expected:
+check clean
+runs: 40

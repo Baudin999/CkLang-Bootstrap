@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "update_runs_every_value_before_any_field_is_written";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair { a: Int, b: Int }
+record Box { left: Pair, right: Pair }
+
+// Every value runs before any field is written, so each field list swaps: `b` reads the `a` from before the write,
+// and `right` the `left` from before. 2 * 64 + 1 * 16 + 4 * 4 + 3.
+fn main() -> Int {
+   let mut p: Pair = Pair { a: 1, b: 2 };
+   mut p with { a: p.b, b: p.a };
+   let mut x: Box = Box { left: Pair { a: 3, b: 0 }, right: Pair { a: 4, b: 0 } };
+   mut x with { left: x.right, right: x.left };
+   (((p.a * 64) + (p.b * 16)) + (x.left.a * 4)) + x.right.a
+}
+
+# expected:
+check clean
+runs: 163
