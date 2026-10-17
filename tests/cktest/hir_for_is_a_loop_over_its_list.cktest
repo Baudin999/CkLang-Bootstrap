@@ -12,11 +12,11 @@ fn main() -> Int {
     let xs: List<Int, 4> = [1, 2, 3];
     let mut total: Int = 0;
     for (n, i) in xs {
-        total with mut total + n * i;
+        mut total with total + n * i;
     }
     total
 }
 
 # expected:
 check clean
-hir fn main() -> Int { let xs: List<Int, 4> = [1, 2, 3]; let mut total: Int = 0; loop for n, i in xs { total with mut (total + (n * i)); }; total }
+hir fn main() -> Int { let xs: List<Int, 4> = [1, 2, 3]; let mut total: Int = 0; loop for n, i in xs { mut total with (total + (n * i)); }; total }

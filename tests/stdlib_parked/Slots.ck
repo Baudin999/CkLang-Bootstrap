@@ -173,8 +173,8 @@ fn free(mb: Region) -> Int {
   let mut found: Int = 0 - 1;
   let mut i: Int = 0;
   while<1024> i < cap {
-    found with mut (take_free(mb, i, found));
-    i with mut i + 1;
+    mut found with (take_free(mb, i, found));
+    mut i with i + 1;
   }
   found
 }
@@ -212,8 +212,8 @@ fn low(mb: Region) -> Int {
   let mut best: Int = 0;
   let mut i: Int = 0;
   while<1024> i < cap {
-    best with mut (take_low(mb, i, best));
-    i with mut i + 1;
+    mut best with (take_low(mb, i, best));
+    mut i with i + 1;
   }
   best
 }
@@ -241,8 +241,8 @@ fn find(mb: Region, s: Int) -> Int {
   let mut at: Int = 0 - 1;
   let mut i: Int = 0;
   while<1024> i < cap {
-    at with mut (take_hit(mb, i, s, at));
-    i with mut i + 1;
+    mut at with (take_hit(mb, i, s, at));
+    mut i with i + 1;
   }
   at
 }
@@ -266,8 +266,8 @@ fn filled(mb: Region) -> Int {
   let mut n: Int = 0;
   let mut i: Int = 0;
   while<1024> i < cap {
-    n with mut (n + one_if_filled(mb, i));
-    i with mut i + 1;
+    mut n with (n + one_if_filled(mb, i));
+    mut i with i + 1;
   }
   n
 }
@@ -289,8 +289,8 @@ fn high(mb: Region) -> Int {
   let mut h: Int = 0;
   let mut i: Int = 0;
   while<1024> i < cap {
-    h with mut (take_high(mb, i, h));
-    i with mut i + 1;
+    mut h with (take_high(mb, i, h));
+    mut i with i + 1;
   }
   h
 }

@@ -49,7 +49,7 @@ actor heap<64MiB> Compiler "every file's IR waits here until the program links, 
       let mut i: Int = s.first;
       while<compiler::Mini::MOST_BYTES> i < (s.first + s.count) {   // at most one op per source byte
         compiler::Ir::print(ops[i]);
-        i with mut i + 1;
+        mut i with i + 1;
       }
       self.send(compiler::Compiler::Emit { at: m.at + 1 });
     }
@@ -65,6 +65,6 @@ actor heap<64MiB> Compiler "every file's IR waits here until the program links, 
     let count = compiler::Parse::parse(tokens, nodes);
     let first: Int = (ops.len())::Int;
     compiler::Lower::lower(nodes, count, ops, names);
-    sections with mut sections ++ [compiler::Mini::Section { name: name, first: first, count: (ops.len())::Int - first }];
+    mut sections with sections ++ [compiler::Mini::Section { name: name, first: first, count: (ops.len())::Int - first }];
   }
 }

@@ -10,10 +10,10 @@ mod Main
 fn main() -> Int {
    let mut a: Bool = true;
    let mut n: Int = 0;
-   if !a { n with mut n + 1; }
-   a with mut false;
-   if !a { n with mut n + 2; }
-   if !!a { n with mut n + 4; }
+   if !a { mut n with n + 1; }
+   mut a with false;
+   if !a { mut n with n + 2; }
+   if !!a { mut n with n + 4; }
    n
 }
 

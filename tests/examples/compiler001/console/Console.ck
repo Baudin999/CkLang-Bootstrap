@@ -29,9 +29,9 @@ actor Console provides console::Terminal {
       if used == (WIDTH)::Int {
         flush();
       }
-      line[used] with mut text[i];
-      used with mut used + 1;
-      i with mut i + 1;
+      mut line[used] with text[i];
+      mut used with used + 1;
+      mut i with i + 1;
     }
   }
 
@@ -39,8 +39,8 @@ actor Console provides console::Terminal {
     if used == (WIDTH)::Int {
       flush();
     }
-    line[used] with mut (10)::byte;
-    used with mut used + 1;
+    mut line[used] with (10)::byte;
+    mut used with used + 1;
     flush();
   }
 
@@ -50,13 +50,13 @@ actor Console provides console::Terminal {
     while<into.size + 1> more {
       let one = Floor::read(0, 1);
       if (one.len() == 0) || (one[0] == (10)::byte) {
-        more with mut false;
+        mut more with false;
       } else if n == (into.size)::Int {
         Panic::raise(Refusal::LineTooLong,
           "the typed line is wider than the plex it was read into; it is refused, not cut");
       } else {
-        into[n] with mut one[0];
-        n with mut n + 1;
+        mut into[n] with one[0];
+        mut n with n + 1;
       }
     }
     n
@@ -65,6 +65,6 @@ actor Console provides console::Terminal {
   /// Hand the held bytes to the terminal and start the next piece.
   fn flush() -> Unit {
     Floor::write(1, line[0..used]);
-    used with mut 0;
+    mut used with 0;
   }
 }

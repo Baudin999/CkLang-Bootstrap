@@ -16,7 +16,7 @@ fn main() -> Int {
    let edges: List<Edge, 2> = [Edge { w: 20 }, Edge { w: 22 }];
    let mut sum: Int = 0;
    for e in edges {
-      sum with mut sum + e.w;
+      mut sum with sum + e.w;
    }
    sum
 }

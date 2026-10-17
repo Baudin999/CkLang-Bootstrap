@@ -11,8 +11,8 @@ fn sum(xs: List<Int, 4>, count: Int) -> Int {
    let mut total: Int = 0;
    let mut at: Int = 0;
    while<4> at < count {
-      total with mut total + xs[at];
-      at with mut at + 1;
+      mut total with total + xs[at];
+      mut at with at + 1;
    }
    total
 }

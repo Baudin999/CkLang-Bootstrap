@@ -13,7 +13,7 @@ fn main() -> Int {
    let mut rows: List<List<Int, 4>, 2> = [[1, 2], [3]];
    let ys: List<Int, 4> = [7];
    for n in rows[0] {
-      rows[1] with mut ys;
+      mut rows[1] with ys;
    }
    rows[1][0] + rows[0][0]
 }

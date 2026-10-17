@@ -13,7 +13,7 @@ fn main() -> Int {
     let xs: List<Int, 4> = [1, 2, 3, 4];
     let mut even: Int = 0;
     for n in xs {
-        match n % 2 { | 0 => even with mut even + n | _ => { } }
+        match n % 2 { | 0 => mut even with even + n | _ => { } }
     }
     even
 }
@@ -21,4 +21,4 @@ fn main() -> Int {
 # expected:
 check clean
 runs: 6
-hir fn main() -> Int { let xs: List<Int, 4> = [1, 2, 3, 4]; let mut even: Int = 0; loop for n in xs { match (n % 2) { | 0 => { even with mut (even + n); } | _ => { } }; }; even }
+hir fn main() -> Int { let xs: List<Int, 4> = [1, 2, 3, 4]; let mut even: Int = 0; loop for n in xs { match (n % 2) { | 0 => { mut even with (even + n); } | _ => { } }; }; even }

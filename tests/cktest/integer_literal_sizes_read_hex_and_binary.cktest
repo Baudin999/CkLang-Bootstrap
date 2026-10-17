@@ -13,11 +13,11 @@ fn main() -> Int {
    let s: String<0b1000> = "hi";
    let mut n: Int = 0;
    while<0x10> n < 16 {
-      n with mut n + 1;
+      mut n with n + 1;
    }
    let mut total: Int = 0;
    for x in xs {
-      total with mut total + (x)::<Int>;
+      mut total with total + (x)::<Int>;
    }
    n + total
 }

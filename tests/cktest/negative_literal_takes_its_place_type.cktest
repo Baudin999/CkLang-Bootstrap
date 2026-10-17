@@ -12,7 +12,7 @@ record Point { x: i8, marks: List<i16, 2> }
 fn hide(v: Int) -> Int {
    let mut n: Int = 0;
    while<1> n < 1 {
-      n with mut n + 1;
+      mut n with n + 1;
    }
    v * n
 }
@@ -29,14 +29,14 @@ fn main() -> Int {
    let m: Int = -9223372036854775808;
    let h: i8 = (hide(5))::<i8>;
    let mut n: Int = 0;
-   if a == low() { n with mut n + 1; }
-   if wide(-300) == -300 { n with mut n + 2; }
-   if p.x == -1 { n with mut n + 4; }
-   if p.marks[0] == -300 { n with mut n + 8; }
-   if m + 9223372036854775807 == -1 { n with mut n + 16; }
-   if h + -1 == 4 { n with mut n + 32; }
-   if h - -1 == 6 { n with mut n + 64; }
-   if -h == -5 { n with mut n + 128; }
+   if a == low() { mut n with n + 1; }
+   if wide(-300) == -300 { mut n with n + 2; }
+   if p.x == -1 { mut n with n + 4; }
+   if p.marks[0] == -300 { mut n with n + 8; }
+   if m + 9223372036854775807 == -1 { mut n with n + 16; }
+   if h + -1 == 4 { mut n with n + 32; }
+   if h - -1 == 6 { mut n with n + 64; }
+   if -h == -5 { mut n with n + 128; }
    n
 }
 

@@ -21,16 +21,16 @@ fn main() -> Int {
    let mut i: Int = 0;
    let mut t: Int = 0;
    match rs[i] {
-   | Circle { c } => { t with mut t + c.x; }
-   | Rect { w, h } => { t with mut t + w; }
+   | Circle { c } => { mut t with t + c.x; }
+   | Rect { w, h } => { mut t with t + w; }
    }
    match rs[i] {
-   | Circle => { i with mut i + 1; }
+   | Circle => { mut i with i + 1; }
    | Rect => { }
    }
    match rs[i] {
-   | Circle { c } => { t with mut t + c.y; }
-   | Rect { w, h } => { t with mut t + h; }
+   | Circle { c } => { mut t with t + c.y; }
+   | Rect { w, h } => { mut t with t + h; }
    }
    t
 }

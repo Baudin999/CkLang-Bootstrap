@@ -13,7 +13,7 @@ fn main() -> Int {
   let xs: List<Int, 8> = [4, 5];
   let s: String<16> = "hello";
   let mut ys: List<Int, 4> = [1, 2];
-  ys[2] with mut 3;
+  mut ys[2] with 3;
   (xs.len() * 100 + s.len() * 10) + ys.len()
 }
 

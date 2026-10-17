@@ -158,7 +158,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// `xs with mut xs ++ [a, b];` appends a and b to xs in place: the one spelling of an append. Each element is of the
+    /// `mut xs with xs ++ [a, b];` appends a and b to xs in place: the one spelling of an append. Each element is of the
     /// list's element type, and an append past the capacity raises at run time. The append holds the list while its
     /// elements run, so an element cannot change the list's shape. `++` is the operator whose trait is the
     /// stdlib's `Concat`; no impl of it is delivered, so this statement is the one place it is read.
@@ -176,7 +176,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         {
             throw Refuse.At(append.Extended,
                 $"an append extends the list it writes, so `{Refuse.Text(append.Extended)}` must be `{Refuse.Text(append.Target)}`",
-                "Write the append as `xs with mut xs ++ [v];`.");
+                "Write the append as `mut xs with xs ++ [v];`.");
         }
 
         _scopes.Hold(append.Target);
@@ -191,7 +191,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// The type of the place a `with mut` writes, once its root is a `let mut` of this scope that no construct around
+    /// The type of the place a `mut … with` writes, once its root is a `let mut` of this scope that no construct around
     /// holds: the root's refusals fire before the place is typed, and the held place's after.
     /// </summary>
     private CkType Place(HirExpression place)
@@ -602,7 +602,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// A value meets the type its place expects, the same at every place: a `let`, a result, a field, an argument, an
-    /// element, a `with mut`. It is that type, or an integer that widens into it; a narrowing is written with `::<T>`.
+    /// element, a `mut … with`. It is that type, or an integer that widens into it; a narrowing is written with `::<T>`.
     /// An expected literal, as <see cref="ExpectedLiterals"/> lists them, takes the expected type when it fits. A value
     /// that <paramref name="pins"/> a type parameter is exactly the type pinned: it never widens.
     /// </summary>

@@ -11,7 +11,7 @@ fn double(x: Int) -> Int = x + x
 
 fn sub1(a: Int, b: Int) -> Int {
    let mut n: Int = a;
-   n with mut n + b;
+   mut n with n + b;
    n
 }
 

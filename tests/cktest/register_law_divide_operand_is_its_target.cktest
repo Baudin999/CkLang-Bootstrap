@@ -11,9 +11,9 @@ fn main() -> Int {
    let mut x: Int = 7;
    let mut i: Int = 0;
    while<2> i < 1 {
-      x with mut 1000 / x;
-      x with mut x % 100;
-      i with mut i + 1;
+      mut x with 1000 / x;
+      mut x with x % 100;
+      mut i with i + 1;
    }
    x
 }

@@ -13,7 +13,7 @@ fn main() -> Int {
    let a: Page = Page { body: "abcdefghij", n: (30)::<i16>, mark: (2)::<u8> };
    let b: Page = a;
    let mut c: List<Page, 2> = [a];
-   c[1] with mut b;
+   mut c[1] with b;
    (c[1].body.len() + (c[1].n)::<Int>) + (c[1].mark)::<Int>
 }
 

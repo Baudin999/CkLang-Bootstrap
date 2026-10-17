@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "write_in_the_old_word_order_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A write is spelled `mut z with 7`: `z with mut 7` is refused at its `with`.
+fn main() -> Int {
+   let mut z: Int = 6;
+   z with mut 7;
+   z
+}
+
+# refusals
+E0152: 6, 6
+
+# expected:
+check a write is spelled `mut target with value`, never `target with mut value`

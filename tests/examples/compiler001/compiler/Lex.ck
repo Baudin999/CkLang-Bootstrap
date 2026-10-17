@@ -25,34 +25,34 @@ fn lex(src: List<byte>, into: List<compiler::Mini::Token, src.size + 1>) -> Unit
   while<src.size> i < live {
     let b = at(src, i);
     if is_space(b) {
-      i with mut i + 1;
+      mut i with i + 1;
     } else if is_digit(b) {
       let end = run_of(src, i, live, is_digit);
       let t = compiler::Mini::Token { kind: compiler::Mini::Kind::Number, value: number(src, i, end) };
-      into[kept] with mut t;
-      kept with mut kept + 1;
-      i with mut end;
+      mut into[kept] with t;
+      mut kept with kept + 1;
+      mut i with end;
     } else if is_letter(b) {
       let end = run_of(src, i, live, is_letter);
       let t = word(src, i, end);
-      into[kept] with mut t;
-      kept with mut kept + 1;
-      i with mut end;
+      mut into[kept] with t;
+      mut kept with kept + 1;
+      mut i with end;
     } else {
       let k = glyph(b);
-      into[kept] with mut compiler::Mini::Token { kind: k, value: 0 };
-      kept with mut kept + 1;
-      i with mut i + 1;
+      mut into[kept] with compiler::Mini::Token { kind: k, value: 0 };
+      mut kept with kept + 1;
+      mut i with i + 1;
     }
   }
-  into[kept] with mut compiler::Mini::Token { kind: compiler::Mini::Kind::End, value: 0 };
+  mut into[kept] with compiler::Mini::Token { kind: compiler::Mini::Kind::End, value: 0 };
 }
 
 /// Where the run of `class` bytes starting at `from` ends.
 fn run_of(src: List<byte>, from: Int, live: Int, class: Fn(Int) -> Bool) -> Int {
   let mut i: Int = from;
   while<src.size> (i < live) && class(at(src, i)) {
-    i with mut i + 1;
+    mut i with i + 1;
   }
   i
 }
@@ -68,8 +68,8 @@ fn number(src: List<byte>, from: Int, end: Int) effect Panic -> Int {
       Panic::raise(compiler::Mini::Refusal::NumberTooWide,
         "a Mini number is a signed 64-bit whole; this literal has more digits than that holds");
     }
-    value with mut (value * 10) + d;
-    i with mut i + 1;
+    mut value with (value * 10) + d;
+    mut i with i + 1;
   }
   value
 }

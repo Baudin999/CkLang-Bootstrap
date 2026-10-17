@@ -40,7 +40,7 @@ fn verify(path: String<64>, expected: Size) -> Bool {
 /// `read_bytes` answers how many bytes arrived; fewer than `bytes` means the
 /// file shrank after `verify`, and a short plex is refused, not copied.
 ///
-/// The floor writes `out` through a `Region`, not through `with mut`: the one
+/// The floor writes `out` through a `Region`, not through `mut … with`: the one
 /// write in this project the mutation surface does not show, and `out.len`
 /// stays 0 after it. No floor leaf answers a filled list yet.
 fn read(path: String<64>, bytes: Size) effect Panic -> List<byte, bytes> {

@@ -14,7 +14,7 @@ mod Lower
 /// `effect Heap`. `lower` calls it and names nothing: rows name what a body
 /// does directly.
 fn emit(ops: List<compiler::Mini::Op, ?>, op: compiler::Mini::Op) effect Heap -> Unit {
-  ops with mut ops ++ [op];
+  mut ops with ops ++ [op];
 }
 
 /// Append the IR of `nodes[..count]` to `ops`, marking in `names` what it
@@ -36,7 +36,7 @@ fn lower(nodes: List<compiler::Mini::Node>, count: Int, ops: List<compiler::Mini
         emit(ops, compiler::Mini::Op::Store(n.value));
       },
     }
-    i with mut i + 1;
+    mut i with i + 1;
   }
 }
 

@@ -51,7 +51,7 @@ fn is_open_brace(r: Region, i: Int) -> Bool = byte_at(r, i) == 123::u8
 fn scan_to(r: Region, len: Int, start: Int, stop: u8) -> Int {
   let mut i: Int = start;
   while<4096> i < len && byte_at(r, i) != stop {
-    i with mut i + 1;
+    mut i with i + 1;
   }
   i
 }
@@ -70,11 +70,11 @@ fn parse_int(span_pos: Region, len: Int) -> Int {
     let b = byte_at(span_pos, i);
     let d = b::Int - 48;
     let nbad = match d >= 0 && d <= 9 {
-      true  -> { acc with mut (acc * 10) + d; 0 }
+      true  -> { mut acc with (acc * 10) + d; 0 }
       false -> 1
     };
-    bad with mut nbad;
-    i with mut i + 1;
+    mut bad with nbad;
+    mut i with i + 1;
   }
   match bad == 0 {
     true  -> acc
@@ -129,8 +129,8 @@ fn step(pattern_pos: Region, path_pos: Region, captures: Region, w: Region) -> U
     let pb = byte_at(pattern_pos, ps + bi);
     let qb = byte_at(path_pos, qs + bi);
     let be: Int = match pb == qb { true -> 1  false -> 0 };
-    bok with mut be;
-    bi with mut bi + 1;
+    mut bok with be;
+    mut bi with bi + 1;
   }
   let litOk: Int = match inSeg == 1 {
     true  -> match cap == 0 {

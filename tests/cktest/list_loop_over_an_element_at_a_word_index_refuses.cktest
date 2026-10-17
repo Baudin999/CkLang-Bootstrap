@@ -14,7 +14,7 @@ fn main() -> Int {
    let mut i: Int = 1;
    let mut total: Int = 0;
    for n in rows[i] {
-      total with mut total + n;
+      mut total with total + n;
    }
    total
 }

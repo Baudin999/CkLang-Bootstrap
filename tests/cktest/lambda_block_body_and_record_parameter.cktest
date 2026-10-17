@@ -12,7 +12,7 @@ record Arc { src: Int, dst: Int }
 fn fold(step: Fn(Int, Int) -> Int, xs: List<Int, 4>) -> Int {
    let mut acc: Int = 0;
    for x in xs {
-      acc with mut step(acc, x);
+      mut acc with step(acc, x);
    }
    acc
 }
@@ -21,7 +21,7 @@ fn count(keep: Fn(Arc) -> Bool, arcs: List<Arc, 4>) -> Int {
    let mut n: Int = 0;
    for a in arcs {
       if keep(a) {
-         n with mut n + 1;
+         mut n with n + 1;
       }
    }
    n

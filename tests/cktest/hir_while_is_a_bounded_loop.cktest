@@ -11,11 +11,11 @@ mod Main
 fn main() -> Int {
     let mut n: Int = 0;
     while<8> n < 5 {
-        n with mut n + 1;
+        mut n with n + 1;
     }
     n
 }
 
 # expected:
 check clean
-hir fn main() -> Int { let mut n: Int = 0; loop while<8> (n < 5) { n with mut (n + 1); }; n }
+hir fn main() -> Int { let mut n: Int = 0; loop while<8> (n < 5) { mut n with (n + 1); }; n }

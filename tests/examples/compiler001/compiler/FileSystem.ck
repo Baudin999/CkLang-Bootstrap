@@ -59,8 +59,8 @@ fn offset_of(rec: List<byte>) -> i64 {
   let mut v: i64 = 0;
   let mut i: Int = 15;
   while<8> i >= 8 {
-    v with mut (v << 8) | (rec[i])::i64;
-    i with mut i - 1;
+    mut v with (v << 8) | (rec[i])::i64;
+    mut i with i - 1;
   }
   v
 }
@@ -69,7 +69,7 @@ fn offset_of(rec: List<byte>) -> i64 {
 fn name_end(rec: List<byte>) -> Int {
   let mut i: Int = 19;
   while<rec.size> rec[i] != (0)::byte {
-    i with mut i + 1;
+    mut i with i + 1;
   }
   i
 }

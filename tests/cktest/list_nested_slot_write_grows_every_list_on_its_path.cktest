@@ -9,10 +9,10 @@ mod Main
 
 fn main() -> Int {
    let mut rows: List<List<Int, 4>, 4> = [[1]];
-   rows[2][1] with mut 7;
+   mut rows[2][1] with 7;
    let mut sum: Int = 0;
    for r in rows {
-      sum with mut sum + r.len();
+      mut sum with sum + r.len();
    }
    (rows.len() * 10) + sum
 }

@@ -19,10 +19,10 @@ fn main() -> Int {
    let mut b: Box = Full { p: Pair { a: 1, b: 2 } };
    let q: Box = Full { p: Pair { a: 5, b: 6 } };
    match b {
-   | Full { p } => { b with mut q; p.a }
+   | Full { p } => { mut b with q; p.a }
    | Empty => 0
    }
 }
 
 # trap
-E0773: 15, 22
+E0773: 15, 26

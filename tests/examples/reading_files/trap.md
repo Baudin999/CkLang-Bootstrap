@@ -214,7 +214,7 @@ header is private.
 - **The list's written length stays 0 after `read`.** Read off the code, not
   measured. `FileSystem::read` fills `out` through a `Region`, and nothing
   sets `out.value.len`, so the plex it answers claims to hold nothing. It is
-  also the one write in the project that `with mut` does not show. No floor
+  also the one write in the project that `mut … with` does not show. No floor
   leaf answers a filled list. It does not spoil the copy: `FileSystem::write`
   writes `from.size` bytes, the bound, not the length, and `copy.md` is
   byte-identical.

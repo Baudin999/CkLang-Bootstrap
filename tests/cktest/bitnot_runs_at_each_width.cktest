@@ -12,7 +12,7 @@ mod Main
 fn hide(v: Int) -> Int {
    let mut n: Int = 0;
    while<1> n < 1 {
-      n with mut n + 1;
+      mut n with n + 1;
    }
    v * n
 }
@@ -25,12 +25,12 @@ fn eights(z: Int) -> Int {
    let kb: i8 = 127;
    let kc: i8 = -128;
    let mut n: Int = 0;
-   if ~a == -1 { n with mut n + 1; }
-   if ~b == -128 { n with mut n + 1; }
-   if ~c == 127 { n with mut n + 1; }
-   if ~ka == -1 { n with mut n + 1; }
-   if ~kb == -128 { n with mut n + 1; }
-   if ~kc == 127 { n with mut n + 1; }
+   if ~a == -1 { mut n with n + 1; }
+   if ~b == -128 { mut n with n + 1; }
+   if ~c == 127 { mut n with n + 1; }
+   if ~ka == -1 { mut n with n + 1; }
+   if ~kb == -128 { mut n with n + 1; }
+   if ~kc == 127 { mut n with n + 1; }
    n
 }
 
@@ -42,12 +42,12 @@ fn sixteens(z: Int) -> Int {
    let kb: i16 = 32767;
    let kc: i16 = -32768;
    let mut n: Int = 0;
-   if ~a == -1 { n with mut n + 1; }
-   if ~b == -32768 { n with mut n + 1; }
-   if ~c == 32767 { n with mut n + 1; }
-   if ~ka == -1 { n with mut n + 1; }
-   if ~kb == -32768 { n with mut n + 1; }
-   if ~kc == 32767 { n with mut n + 1; }
+   if ~a == -1 { mut n with n + 1; }
+   if ~b == -32768 { mut n with n + 1; }
+   if ~c == 32767 { mut n with n + 1; }
+   if ~ka == -1 { mut n with n + 1; }
+   if ~kb == -32768 { mut n with n + 1; }
+   if ~kc == 32767 { mut n with n + 1; }
    n
 }
 
@@ -59,12 +59,12 @@ fn thirtytwos(z: Int) -> Int {
    let kb: i32 = 2147483647;
    let kc: i32 = -2147483648;
    let mut n: Int = 0;
-   if ~a == -1 { n with mut n + 1; }
-   if ~b == -2147483648 { n with mut n + 1; }
-   if ~c == 2147483647 { n with mut n + 1; }
-   if ~ka == -1 { n with mut n + 1; }
-   if ~kb == -2147483648 { n with mut n + 1; }
-   if ~kc == 2147483647 { n with mut n + 1; }
+   if ~a == -1 { mut n with n + 1; }
+   if ~b == -2147483648 { mut n with n + 1; }
+   if ~c == 2147483647 { mut n with n + 1; }
+   if ~ka == -1 { mut n with n + 1; }
+   if ~kb == -2147483648 { mut n with n + 1; }
+   if ~kc == 2147483647 { mut n with n + 1; }
    n
 }
 
@@ -76,12 +76,12 @@ fn sixtyfours(z: Int) -> Int {
    let kb: i64 = 9223372036854775807;
    let kc: i64 = -9223372036854775808;
    let mut n: Int = 0;
-   if ~a == -1 { n with mut n + 1; }
-   if ~b == -9223372036854775808 { n with mut n + 1; }
-   if ~c == 9223372036854775807 { n with mut n + 1; }
-   if ~ka == -1 { n with mut n + 1; }
-   if ~kb == -9223372036854775808 { n with mut n + 1; }
-   if ~kc == 9223372036854775807 { n with mut n + 1; }
+   if ~a == -1 { mut n with n + 1; }
+   if ~b == -9223372036854775808 { mut n with n + 1; }
+   if ~c == 9223372036854775807 { mut n with n + 1; }
+   if ~ka == -1 { mut n with n + 1; }
+   if ~kb == -9223372036854775808 { mut n with n + 1; }
+   if ~kc == 9223372036854775807 { mut n with n + 1; }
    n
 }
 
@@ -93,12 +93,12 @@ fn bytes(z: Int) -> Int {
    let kb: u8 = 255;
    let kc: u8 = 0;
    let mut n: Int = 0;
-   if ~a == 255 { n with mut n + 1; }
-   if ~b == 0 { n with mut n + 1; }
-   if ~c == 255 { n with mut n + 1; }
-   if ~ka == 255 { n with mut n + 1; }
-   if ~kb == 0 { n with mut n + 1; }
-   if ~kc == 255 { n with mut n + 1; }
+   if ~a == 255 { mut n with n + 1; }
+   if ~b == 0 { mut n with n + 1; }
+   if ~c == 255 { mut n with n + 1; }
+   if ~ka == 255 { mut n with n + 1; }
+   if ~kb == 0 { mut n with n + 1; }
+   if ~kc == 255 { mut n with n + 1; }
    n
 }
 
@@ -110,12 +110,12 @@ fn raw(z: Int) -> Int {
    let kb: byte = 255;
    let kc: byte = 0;
    let mut n: Int = 0;
-   if ~a == 255 { n with mut n + 1; }
-   if ~b == 0 { n with mut n + 1; }
-   if ~c == 255 { n with mut n + 1; }
-   if ~ka == 255 { n with mut n + 1; }
-   if ~kb == 0 { n with mut n + 1; }
-   if ~kc == 255 { n with mut n + 1; }
+   if ~a == 255 { mut n with n + 1; }
+   if ~b == 0 { mut n with n + 1; }
+   if ~c == 255 { mut n with n + 1; }
+   if ~ka == 255 { mut n with n + 1; }
+   if ~kb == 0 { mut n with n + 1; }
+   if ~kc == 255 { mut n with n + 1; }
    n
 }
 
@@ -127,12 +127,12 @@ fn shorts(z: Int) -> Int {
    let kb: u16 = 65535;
    let kc: u16 = 0;
    let mut n: Int = 0;
-   if ~a == 65535 { n with mut n + 1; }
-   if ~b == 0 { n with mut n + 1; }
-   if ~c == 65535 { n with mut n + 1; }
-   if ~ka == 65535 { n with mut n + 1; }
-   if ~kb == 0 { n with mut n + 1; }
-   if ~kc == 65535 { n with mut n + 1; }
+   if ~a == 65535 { mut n with n + 1; }
+   if ~b == 0 { mut n with n + 1; }
+   if ~c == 65535 { mut n with n + 1; }
+   if ~ka == 65535 { mut n with n + 1; }
+   if ~kb == 0 { mut n with n + 1; }
+   if ~kc == 65535 { mut n with n + 1; }
    n
 }
 
@@ -144,12 +144,12 @@ fn words(z: Int) -> Int {
    let kb: u32 = 4294967295;
    let kc: u32 = 0;
    let mut n: Int = 0;
-   if ~a == 4294967295 { n with mut n + 1; }
-   if ~b == 0 { n with mut n + 1; }
-   if ~c == 4294967295 { n with mut n + 1; }
-   if ~ka == 4294967295 { n with mut n + 1; }
-   if ~kb == 0 { n with mut n + 1; }
-   if ~kc == 4294967295 { n with mut n + 1; }
+   if ~a == 4294967295 { mut n with n + 1; }
+   if ~b == 0 { mut n with n + 1; }
+   if ~c == 4294967295 { mut n with n + 1; }
+   if ~ka == 4294967295 { mut n with n + 1; }
+   if ~kb == 0 { mut n with n + 1; }
+   if ~kc == 4294967295 { mut n with n + 1; }
    n
 }
 
@@ -161,12 +161,12 @@ fn bits(z: Int) -> Int {
    let kb: bit = 1;
    let kc: bit = 0;
    let mut n: Int = 0;
-   if ~a == 1 { n with mut n + 1; }
-   if ~b == 0 { n with mut n + 1; }
-   if ~c == 1 { n with mut n + 1; }
-   if ~ka == 1 { n with mut n + 1; }
-   if ~kb == 0 { n with mut n + 1; }
-   if ~kc == 1 { n with mut n + 1; }
+   if ~a == 1 { mut n with n + 1; }
+   if ~b == 0 { mut n with n + 1; }
+   if ~c == 1 { mut n with n + 1; }
+   if ~ka == 1 { mut n with n + 1; }
+   if ~kb == 0 { mut n with n + 1; }
+   if ~kc == 1 { mut n with n + 1; }
    n
 }
 

@@ -17,7 +17,7 @@ fn main() -> Int {
 fn count(limit: Int) -> Int {
    let mut n: Int = 0;
    while<8> n < limit {
-      n with mut n + 1;
+      mut n with n + 1;
    }
    n
 }

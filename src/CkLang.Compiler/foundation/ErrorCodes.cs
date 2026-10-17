@@ -15,6 +15,9 @@ public static class ErrorCodes
     /// <summary>tests/cktest/assoc.cktest: two operators of one precedence in a row, which do not associate.</summary>
     public const string SamePrecedenceChain = "E0146";
 
+    /// <summary>tests/cktest/write_in_the_old_word_order_refuses.cktest: a write spelled `x with mut v`, which is `mut x with v`.</summary>
+    public const string WriteWordOrder = "E0152";
+
     /// <summary>tests/cktest/coherence.cktest: a second impl for a key another impl already holds.</summary>
     public const string DuplicateImpl = "E0709";
 

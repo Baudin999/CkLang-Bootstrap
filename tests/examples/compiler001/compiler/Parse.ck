@@ -22,7 +22,7 @@ fn parse(toks: List<compiler::Mini::Token>, into: List<compiler::Mini::Node, tok
   while<toks.size> toks[c.at].kind == compiler::Mini::Kind::Let {
     let name = binding_name(toks, c.at);
     let value = sum(toks, into, c with { at: c.at + 3 });
-    c with mut place(into, value, compiler::Mini::Node { shape: compiler::Mini::Shape::Let, value: name });
+    mut c with place(into, value, compiler::Mini::Node { shape: compiler::Mini::Shape::Let, value: name });
   }
   finish(toks, c.at);
   c.count
@@ -53,7 +53,7 @@ fn sum(toks: List<compiler::Mini::Token>, into: List<compiler::Mini::Node>, from
   let mut c = product(toks, into, from);
   while<toks.size> toks[c.at].kind == compiler::Mini::Kind::Plus {
     let right = product(toks, into, c with { at: c.at + 1 });
-    c with mut place(into, right, compiler::Mini::Node { shape: compiler::Mini::Shape::Add, value: 0 });
+    mut c with place(into, right, compiler::Mini::Node { shape: compiler::Mini::Shape::Add, value: 0 });
   }
   c
 }
@@ -63,7 +63,7 @@ fn product(toks: List<compiler::Mini::Token>, into: List<compiler::Mini::Node>, 
   let mut c = atom(toks, into, from);
   while<toks.size> toks[c.at].kind == compiler::Mini::Kind::Star {
     let right = atom(toks, into, c with { at: c.at + 1 });
-    c with mut place(into, right, compiler::Mini::Node { shape: compiler::Mini::Shape::Mul, value: 0 });
+    mut c with place(into, right, compiler::Mini::Node { shape: compiler::Mini::Shape::Mul, value: 0 });
   }
   c
 }
@@ -82,6 +82,6 @@ fn atom(toks: List<compiler::Mini::Token>, into: List<compiler::Mini::Node>, c: 
 
 /// The one write into the pool.
 fn place(into: List<compiler::Mini::Node>, c: Cursor, n: compiler::Mini::Node) -> Cursor {
-  into[c.count] with mut n;
+  mut into[c.count] with n;
   c with { count: c.count + 1 }
 }

@@ -9,7 +9,7 @@ mod Main
 
 fn main() -> Int {
    let mut n: Int = 7;
-   n with mut n + 6000000000;
+   mut n with n + 6000000000;
    let small: Int = n - 5999999965;
    small
 }

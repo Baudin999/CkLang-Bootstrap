@@ -12,8 +12,8 @@ fn doubled(xs: List<Int, 4>, count: Int) -> List<Int, 4> {
    let mut out: List<Int, 4> = [];
    let mut at: Int = 0;
    while<4> at < count {
-      out[at] with mut xs[at] + xs[at];
-      at with mut at + 1;
+      mut out[at] with xs[at] + xs[at];
+      mut at with at + 1;
    }
    out
 }

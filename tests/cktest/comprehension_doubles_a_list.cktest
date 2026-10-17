@@ -19,13 +19,13 @@ fn main() -> Int {
    let returned: List<Int, 4> = doubled(xs);
    let mut total: Int = 0;
    for n in once {
-      total with mut total + n;
+      mut total with total + n;
    }
    for n in wide {
-      total with mut total + n;
+      mut total with total + n;
    }
    for n in returned {
-      total with mut total + n;
+      mut total with total + n;
    }
    total
 }

@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// As widening_extends_by_sign_in_every_place_runs, at a function's result, a `with mut` of a scalar, a branch of an
+// As widening_extends_by_sign_in_every_place_runs, at a function's result, a `mut … with` of a scalar, a branch of an
 // `if` and a list literal: i8 -1 reads -1 as an i16 and as an Int, and u8 200 reads 200 as an i16. A zero extension
 // of -1 reads 255 and a sign extension of 200 reads -56, so each place scores its point only when its widening
 // extends right. The values come from a loop the checker does not fold.
@@ -47,18 +47,18 @@ fn unsigned16(x: u8) -> i16 {
 fn main() -> Int {
    let mut z: Int = 0;
    while<1> z < 1 {
-      z with mut z + 1;
+      mut z with z + 1;
    }
    let m: i8 = (0 - z)::<i8>;
    let u: u8 = (z * 200)::<u8>;
    let results: Int = (neg16(signed16(m)) + neg64(signed64(m))) + two16(unsigned16(u));
    let again: Int = (neg16(signed16(m)) + neg64(signed64(m))) + two16(unsigned16(u));
    let mut w16: i16 = 0;
-   w16 with mut m;
+   mut w16 with m;
    let mut w64: Int = 0;
-   w64 with mut m;
+   mut w64 with m;
    let mut wu: i16 = 0;
-   wu with mut u;
+   mut wu with u;
    let writes: Int = (neg16(w16) + neg64(w64)) + two16(wu);
    let b16: i16 = if z == 1 { m } else { 0 };
    let b64: Int = if z == 1 { m } else { 0 };

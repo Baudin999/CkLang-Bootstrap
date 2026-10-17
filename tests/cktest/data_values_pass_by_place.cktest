@@ -41,21 +41,21 @@ fn weigh(t: Tile) -> Int {
 
 fn main() -> Int {
    let mut c: Color = Red;
-   c with mut favourite();
+   mut c with favourite();
    let mut shapes: List<Shape, 4> = [Shape::Circle { r: 1 }];
-   shapes with mut shapes ++ [Square { side: 3 }];
-   shapes[0] with mut Shape::Square { side: 9 };
+   mut shapes with shapes ++ [Square { side: 3 }];
+   mut shapes[0] with Shape::Square { side: 9 };
    let a: Tile = paint(c, keep(shapes[1]));
    let b: Tile = paint(Green, pick(4));
    let mut count: Int = 0;
    for shape in shapes {
-      count with mut count + 1;
+      mut count with count + 1;
    }
    (weigh(a) + weigh(b)) - (40 - count)
 }
 
 # expected:
-// A data value is an aggregate: a let, a let mut written by `with mut`, a list
+// A data value is an aggregate: a let, a let mut written by `mut … with`, a list
 // element, a loop variable, a record field, an argument and a result all hold
 // it in place. `weigh` reads its tile where it lies, so its region has no slot
 // for the tile.

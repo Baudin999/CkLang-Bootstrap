@@ -11,7 +11,7 @@ record Row { xs: List<Int, 4> }
 
 fn main() -> Int {
    let mut rs: List<Row, 4> = [Row { xs: [1] }];
-   rs[2].xs[0] with mut 5;
+   mut rs[2].xs[0] with 5;
    let copy: List<Row, 4> = rs;
    (copy.len() * 10) + copy[2].xs[0]
 }

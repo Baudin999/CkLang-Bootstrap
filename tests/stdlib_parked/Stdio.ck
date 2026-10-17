@@ -66,8 +66,8 @@ fn digits_of(n: Int) -> Int {
   let mut v: Int = n / 10;
   let mut d: Int = 1;
   while<20> v != 0 {
-    v with mut v / 10;
-    d with mut d + 1;
+    mut v with v / 10;
+    mut d with d + 1;
   }
   d
 }
@@ -94,8 +94,8 @@ fn int_into(scratch: Region, n: Int) -> Int {
       false -> 48 + rem
     };
     Bytes::put(scratch, i, digit::u8);
-    v with mut v / 10;
-    i with mut i - 1;
+    mut v with v / 10;
+    mut i with i - 1;
   }
   len
 }
@@ -211,8 +211,8 @@ fn read_line(ctl: Region, buf: Region, out: Region) -> Int {
     Bytes::put(out, slot, match keep == 1 { true -> b::u8  false -> held });
     let n2   = match keep == 1 { true -> n + 1  false -> n };
     let full = match n2 >= limit { true -> 1  false -> 0 };
-    n with mut n2;
-    done with mut match over == 1 {
+    mut n with n2;
+    mut done with match over == 1 {
       true  -> 2
       false -> match term == 1 { true -> 1  false -> full }
     };

@@ -17,7 +17,7 @@ data Shape {
 const limit: u16 = 300;
 
 // A literal takes the type of the slot it is written in: a result, through an `if` and a `match`, a field of a record
-// or a variant, a list element in a field, a `with mut`, a constant and an argument.
+// or a variant, a list element in a field, a `mut … with`, a constant and an argument.
 fn five() -> u8 = 5
 
 fn pick(c: Bool) -> u8 = if c { 7 } else { (9) }
@@ -37,7 +37,7 @@ fn radius(s: Shape) -> Int = match s {
 fn main() -> Int {
    let p: Pixel = Pixel { level: 10, marks: [1, 2] };
    let mut q: u8 = 0;
-   q with mut 3;
+   mut q with 3;
    let s: Shape = Circle { r: 4 };
    let o: Option<u8> = Option<u8>::Some(6);
    let found: Int = match o {

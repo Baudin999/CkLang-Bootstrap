@@ -11,7 +11,7 @@ mod Main
 fn main() -> Int {
    let mut n: Int = 0;
    let t: Int = match n {
-   | 0 => n with mut 1
+   | 0 => mut n with 1
    | _ => 2
    };
    t

@@ -93,7 +93,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitLet(HirLet let) => $"let {(let.Mut is null ? string.Empty : "mut ")}{Binding(let.Binding)}";
 
-    public string VisitWrite(HirWrite write) => $"{Expression(write.Target)} with mut {Expression(write.Value)}";
+    public string VisitWrite(HirWrite write) => $"mut {Expression(write.Target)} with {Expression(write.Value)}";
 
     public string VisitAppend(HirAppend append) =>
         $"append {Expression(append.Target)} {Expression(append.Added)}" + (spans ? $" extends {Expression(append.Extended)}" : string.Empty);

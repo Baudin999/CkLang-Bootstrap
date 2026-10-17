@@ -11,7 +11,7 @@ fn count(keep: Fn(Int) -> Bool, xs: List<Int, 4>) -> Int {
    let mut n: Int = 0;
    for x in xs {
       if keep(x) {
-         n with mut n + 1;
+         mut n with n + 1;
       }
    }
    n
@@ -21,11 +21,11 @@ fn main() -> Int {
    let xs: List<Int, 4> = [1, 2];
    let mut seen: Int = 0;
    count(n => {
-      seen with mut seen + 1;
+      mut seen with seen + 1;
       n > 1
    }, xs)
 }
 
 # expected:
 // A lambda reads the scope around it by place, and never writes it.
-check Main.ck:17:7: error: `seen` lies outside this lambda, which reads the scope around it and never writes it
+check Main.ck:17:11: error: `seen` lies outside this lambda, which reads the scope around it and never writes it

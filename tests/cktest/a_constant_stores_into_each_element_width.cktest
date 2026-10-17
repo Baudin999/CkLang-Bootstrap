@@ -9,13 +9,13 @@ mod Main
 
 fn main() -> Int {
    let mut longs: List<i32, 2> = [2000000000];
-   longs[1] with mut (2000000000)::<i32>;
+   mut longs[1] with (2000000000)::<i32>;
    let mut halves: List<i16, 2> = [30000];
-   halves[1] with mut (30000)::<i16>;
+   mut halves[1] with (30000)::<i16>;
    let mut bytes: List<u8, 2> = [255];
-   bytes[1] with mut (1)::<u8>;
+   mut bytes[1] with (1)::<u8>;
    let mut words: List<Int, 2> = [9000000000];
-   words[1] with mut 9000000000;
+   mut words[1] with 9000000000;
    let wide: Int = ((longs[0])::<Int> + (longs[1])::<Int>) - 4000000000;
    let half: Int = ((halves[0])::<Int> + (halves[1])::<Int>) - 60000;
    let byte: Int = ((bytes[0])::<Int> + (bytes[1])::<Int>) - 256;

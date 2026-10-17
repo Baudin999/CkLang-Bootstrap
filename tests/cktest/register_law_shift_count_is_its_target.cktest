@@ -11,8 +11,8 @@ fn main() -> Int {
    let mut n: Int = 1;
    let mut i: Int = 0;
    while<4> i < 3 {
-      n with mut 1 << n;
-      i with mut i + 1;
+      mut n with 1 << n;
+      mut i with i + 1;
    }
    n
 }

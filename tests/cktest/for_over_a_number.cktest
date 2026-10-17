@@ -14,8 +14,8 @@ fn main() -> Int {
    let mut count: Int = 0;
    let mut last: Int = 0;
    for i in 12 {
-      count with mut count + 1;
-      last with mut i;
+      mut count with count + 1;
+      mut last with i;
    }
    count * 16 + last
 }

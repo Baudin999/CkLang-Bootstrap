@@ -12,7 +12,7 @@ fn count(keep: Fn(Int) -> Bool, xs: List<Int, 4>) -> Int {
     let mut n: Int = 0;
     for x in xs {
         if keep(x) {
-            n with mut n + 1;
+            mut n with n + 1;
         }
     }
     n

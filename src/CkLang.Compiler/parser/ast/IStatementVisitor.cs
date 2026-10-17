@@ -5,7 +5,7 @@ public interface IStatementVisitor
 {
     void VisitLet(LetStatement let);
 
-    void VisitWithMut(WithMutStatement write);
+    void VisitWrite(WriteStatement write);
 
     void VisitWhile(WhileStatement loop);
 

@@ -12,10 +12,10 @@ mod Main
 fn classify(a: Int) -> Int {
    let mut out: Int = 0;
    if a > 10 {
-      out with mut out + 7;
+      mut out with out + 7;
    }
    if a > 100 {
-      out with mut out + 200;
+      mut out with out + 200;
    }
    out
 }

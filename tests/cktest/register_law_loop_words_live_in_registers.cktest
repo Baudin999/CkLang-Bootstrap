@@ -23,20 +23,20 @@ fn main() -> Int {
    while<100> i < 10 {
       let mut j: Int = 0;
       while<100> j < i {
-         a with mut a + j;
-         j with mut j + 1;
+         mut a with a + j;
+         mut j with j + 1;
       }
-      b with mut b + c;
-      c with mut c + 1;
-      d with mut d + b;
-      e with mut e + i;
-      f with mut f + e;
-      g with mut g + d;
-      h with mut h + g;
-      k with mut k + i * i;
-      m with mut m + k;
-      n with mut n + a;
-      i with mut i + 1;
+      mut b with b + c;
+      mut c with c + 1;
+      mut d with d + b;
+      mut e with e + i;
+      mut f with f + e;
+      mut g with g + d;
+      mut h with h + g;
+      mut k with k + i * i;
+      mut m with m + k;
+      mut n with n + a;
+      mut i with i + 1;
    }
    ((((a + b) + (c + d)) + ((e + f) + (g + h))) + ((k + m) + n)) - 6445
 }

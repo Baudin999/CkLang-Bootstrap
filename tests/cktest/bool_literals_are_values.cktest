@@ -10,7 +10,7 @@ mod Main
 fn main() -> Int {
    let yes: Bool = true;
    let mut no: Bool = false;
-   no with mut yes;
+   mut no with yes;
    if no { 7 } else { 1 }
 }
 

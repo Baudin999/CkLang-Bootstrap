@@ -11,7 +11,7 @@ record Person { name: String<6>, age: Int }
 
 fn main() -> Int {
    let mut people: List<Person, 12> = [Person { name: "ada", age: 36 }];
-   people[2] with mut Person { name: "bob", age: 4 };
+   mut people[2] with Person { name: "bob", age: 4 };
    let empty: Person = people[1];
    ((people.len() * 10) + (people[2].age * 3)) + ((empty.name.len() + empty.age) + (people[11].name.len() + people[11].age))
 }

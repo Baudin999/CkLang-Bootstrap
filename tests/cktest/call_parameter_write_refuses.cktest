@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 fn clear(xs: List<Int, 4>) -> Int {
-   xs[0] with mut 0;
+   mut xs[0] with 0;
    0
 }
 
@@ -19,4 +19,4 @@ fn main() -> Int {
 
 # expected:
 // A parameter binds to the caller's place or value and is read only.
-check `xs` is a parameter, so `with mut` cannot write it; a parameter is read only
+check `xs` is a parameter, so `mut … with` cannot write it; a parameter is read only

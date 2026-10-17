@@ -194,7 +194,7 @@ fn in_class(code: Int, b: Int) -> Bool =
 fn skip_ws(r: Region, len: Int, i: Int) -> Int {
   let mut j: Int = i;
   while<256> j < len && cb(r, j) == 32 {
-    j with mut j + 1;
+    mut j with j + 1;
   }
   j
 }
@@ -205,7 +205,7 @@ fn skip_ws(r: Region, len: Int, i: Int) -> Int {
 fn find_byte(r: Region, len: Int, start: Int, target: Int) -> Int {
   let mut j: Int = start;
   while<256> j < len && cb(r, j) != target {
-    j with mut j + 1;
+    mut j with j + 1;
   }
   j
 }
@@ -214,7 +214,7 @@ fn find_byte(r: Region, len: Int, start: Int, target: Int) -> Int {
 fn ident_end(pat: Region, ps: Int, pe: Int) -> Int {
   let mut i: Int = ps;
   while<32> i < pe && is_alpha(cb(pat, i)) {
-    i with mut i + 1;
+    mut i with i + 1;
   }
   i
 }
@@ -254,8 +254,8 @@ fn parse_num(pat: Region, i: Int) -> Int {
   let mut j: Int = i;
   let mut acc: Int = 0;
   while<8> is_digit(cb(pat, j)) {
-    acc with mut (acc * 10) + (cb(pat, j) - 48);
-    j with mut j + 1;
+    mut acc with (acc * 10) + (cb(pat, j) - 48);
+    mut j with j + 1;
   }
   acc
 }
@@ -265,7 +265,7 @@ fn parse_num(pat: Region, i: Int) -> Int {
 fn class_run(txt: Region, txt_len: Int, qi: Int, code: Int, max: Int) -> Int {
   let mut k: Int = 0;
   while<256> ((qi + k) < txt_len && k < max) && in_class(code, cb(txt, qi + k)) {
-    k with mut k + 1;
+    mut k with k + 1;
   }
   k
 }
@@ -280,7 +280,7 @@ fn sep_run(txt: Region, txt_len: Int, qi: Int, code: Int, sepc: Int) -> Int {
     true -> {
       let mut k: Int = 1;
       while<256> (qi + k) < txt_len && (in_class(code, cb(txt, qi + k)) || cb(txt, qi + k) == sepc) {
-        k with mut k + 1;
+        mut k with k + 1;
       }
       match cb(txt, (qi + k) - 1) == sepc { true -> k - 1  false -> k }
     }
@@ -411,8 +411,8 @@ fn char_match(pat: Region, pat_len: Int, pi: Int, txt: Region, txt_len: Int, qi:
       let mut good: Int = 1;
       while<8> k < n && good == 1 {
         let eq = match cb(pat, (pi + 1) + k) == cb(txt, qi + k) { true -> 1  false -> 0 };
-        good with mut good * eq;
-        k with mut k + 1;
+        mut good with good * eq;
+        mut k with k + 1;
       }
       match good == 1 { true -> n  false -> 0 - 1 }
     }
@@ -432,7 +432,7 @@ fn match_literal(pat_pos: Region, pat_len: Int, txt_pos: Region, txt_len: Int, c
   let mut ok: Int = 1;
   while<256> ok == 1 && pi < pat_len {
     let sp = skip_ws(pat_pos, pat_len, pi);
-    pi with mut sp;
+    mut pi with sp;
     match pi < pat_len {
       false -> { }
       true -> {
@@ -442,11 +442,11 @@ fn match_literal(pat_pos: Region, pat_len: Int, txt_pos: Region, txt_len: Int, c
             let m = char_match(pat_pos, pat_len, pi, txt_pos, txt_len, qi);
             match m >= 0 {
               true -> {
-                qi with mut qi + m;
-                pi with mut (pi + m) + 2;
+                mut qi with qi + m;
+                mut pi with (pi + m) + 2;
               }
               false -> {
-                ok with mut 0;
+                mut ok with 0;
               }
             }
           }
@@ -463,22 +463,22 @@ fn match_literal(pat_pos: Region, pat_len: Int, txt_pos: Region, txt_len: Int, c
                   let o1: Int = (cc * 16) + 8;
                   Floor::store::<Int>(Floor::address_at(caps, o0::usize), qi);
                   Floor::store::<Int>(Floor::address_at(caps, o1::usize), m);
-                  qi with mut qi + m;
-                  cc with mut cc + 1;
-                  pi with mut iend;
+                  mut qi with qi + m;
+                  mut cc with cc + 1;
+                  mut pi with iend;
                 }
                 false -> match opt == 1 {
                   true -> {
-                    pi with mut iend;
+                    mut pi with iend;
                   }
                   false -> {
-                    ok with mut 0;
+                    mut ok with 0;
                   }
                 }
               }
             }
             false -> {
-              ok with mut 0;
+              mut ok with 0;
             }
           }
         }
@@ -517,11 +517,11 @@ fn capture_shape(pat_pos: Region, pat_len: Int, out: Region) -> Int {
         let tag = base + (opt * 10);
         let o: Int = cc * 8;
         Floor::store::<Int>(Floor::address_at(out, o::usize), tag);
-        cc with mut cc + 1;
-        pi with mut (gt + 1) + opt;
+        mut cc with cc + 1;
+        mut pi with (gt + 1) + opt;
       }
       false -> {
-        pi with mut pi + 1;
+        mut pi with pi + 1;
       }
     }
   }

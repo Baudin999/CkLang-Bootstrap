@@ -12,13 +12,13 @@ fn main() -> Int {
    let n: Int = values[0];
    let big: Int = values[1];
    let mut score: Int = 0;
-   if 3 < n { score with mut score + 1; }
-   if n < 8 { score with mut score + 1; }
-   if 9000000000 > big { score with mut score + 1; }
-   if big < 9000000000 { score with mut score + 1; }
-   if big != 5000000001 { score with mut score + 1; }
+   if 3 < n { mut score with score + 1; }
+   if n < 8 { mut score with score + 1; }
+   if 9000000000 > big { mut score with score + 1; }
+   if big < 9000000000 { mut score with score + 1; }
+   if big != 5000000001 { mut score with score + 1; }
    let below: Bool = n < 9000000000;
-   if below { score with mut score + 1; }
+   if below { mut score with score + 1; }
    score * 7
 }
 

@@ -10,7 +10,7 @@ mod Main
 fn hide(v: Int) -> Int {
    let mut n: Int = 0;
    while<1> n < 1 {
-      n with mut n + 1;
+      mut n with n + 1;
    }
    v * n
 }
@@ -24,11 +24,11 @@ fn main() -> Int {
    let spaced: i8 = - 128;
    let low: i8 = -128 * h;
    let mut n: Int = 0;
-   if a -5 == 4 { n with mut n + 1; }
-   if --3 == 3 { n with mut n + 2; }
-   if -2 * 3 == -6 { n with mut n + 4; }
-   if spaced == -128 { n with mut n + 8; }
-   if low == -128 { n with mut n + 16; }
+   if a -5 == 4 { mut n with n + 1; }
+   if --3 == 3 { mut n with n + 2; }
+   if -2 * 3 == -6 { mut n with n + 4; }
+   if spaced == -128 { mut n with n + 8; }
+   if low == -128 { mut n with n + 16; }
    n
 }
 

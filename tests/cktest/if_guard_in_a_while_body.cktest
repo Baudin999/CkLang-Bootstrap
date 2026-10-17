@@ -13,9 +13,9 @@ fn count_up(limit: Int) -> Int {
    let mut i: Int = 0;
    let mut hits: Int = 0;
    while<16> i < limit {
-      i with mut i + 1;
+      mut i with i + 1;
       if i > 2 {
-         hits with mut hits + 1;
+         mut hits with hits + 1;
       }
    }
    hits

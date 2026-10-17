@@ -9,22 +9,22 @@ mod Main
 
 fn main() -> Int {
    let mut composite: List<Bool, 1000001> = [];
-   for i in 1000001 { composite[i] with mut false; }
-   composite[0] with mut true;
-   composite[1] with mut true;
+   for i in 1000001 { mut composite[i] with false; }
+   mut composite[0] with true;
+   mut composite[1] with true;
    let mut f: Int = 2;
    while<999> f * f <= 1000000 {
       if !composite[f] {
          let mut j: Int = f * f;
          while<499999> j <= 1000000 {
-            composite[j] with mut true;
-            j with mut j + f;
+            mut composite[j] with true;
+            mut j with j + f;
          }
       }
-      f with mut f + 1;
+      mut f with f + 1;
    }
    let mut count: Int = 0;
-   for c in composite { if !c { count with mut count + 1; } }
+   for c in composite { if !c { mut count with count + 1; } }
    if count == 78498 { 42 } else { 1 }
 }
 

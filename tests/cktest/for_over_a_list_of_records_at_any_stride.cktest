@@ -17,10 +17,10 @@ fn main() -> Int {
    let pairs: List<Pair, 2> = [Pair { left: 10, right: 20 }, Pair { left: 30, right: 40 }];
    let mut sum: Int = 0;
    for c in colors {
-      sum with mut sum + (((c.r)::<Int> - (c.b)::<Int>) + (c.g)::<Int>);
+      mut sum with sum + (((c.r)::<Int> - (c.b)::<Int>) + (c.g)::<Int>);
    }
    for p in pairs {
-      sum with mut sum + (p.right - p.left);
+      mut sum with sum + (p.right - p.left);
    }
    sum + 13
 }

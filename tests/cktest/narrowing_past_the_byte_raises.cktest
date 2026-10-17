@@ -14,7 +14,7 @@ mod Main
 fn main() -> Int {
    let mut n: Int = 299;
    while<1> n < 300 {
-      n with mut n + 1;
+      mut n with n + 1;
    }
    let b: i8 = (n)::<i8>;
    (b)::<Int>

@@ -87,10 +87,10 @@ actor AssertActor provides Verdict {
   fn receive<Wake>(m: Wake) -> Unit {}
 
   fn opened(actor_id: Int, entry_region: Region) -> Unit {
-    entries with mut entry_region;
-    current with mut actor_id;
-    cursor with mut 0;
-    count with mut 0;
+    mut entries with entry_region;
+    mut current with actor_id;
+    mut cursor with 0;
+    mut count with 0;
   }
 
   // The sink's one call: observe, then route. Execution ALWAYS continues — an
@@ -128,12 +128,12 @@ actor AssertActor provides Verdict {
     Floor::store::<Int>(Floor::address_at(entries, ((at::usize + 10::usize) + p::usize) + h::usize), site_file);
     Floor::store::<Int>(Floor::address_at(entries, ((at::usize + 14::usize) + p::usize) + h::usize), site_start);
     Floor::store::<Int>(Floor::address_at(entries, ((at::usize + 18::usize) + p::usize) + h::usize), site_end);
-    // The next cursor is bound before it is stored: `with mut` over an
+    // The next cursor is bound before it is stored: `mut … with` over an
     // expression built from two call results is the WithMutTarget shape that
     // does not lower (LC10's let-binding discipline).
     let next = ((at + 22) + p) + h;
-    cursor with mut next;
-    count with mut (count + 1);
+    mut cursor with next;
+    mut count with (count + 1);
     0
   }
 
@@ -180,7 +180,7 @@ actor AssertActor provides Verdict {
     Floor::write_bytes(fd, head, 25 + n);
     Floor::write_bytes(fd, entries, cursor);
     Floor::close(fd);
-    failures with mut (failures + 1);
+    mut failures with (failures + 1);
     1
   }
 

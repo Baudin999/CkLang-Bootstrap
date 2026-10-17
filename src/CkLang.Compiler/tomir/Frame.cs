@@ -77,7 +77,7 @@ public sealed class Frame(FunctionState state, Layouts layouts, IBodyTranslation
         return new MirRead(local);
     }
 
-    /// <summary>Whether any of <paramref name="expressions"/> holds a statement that writes, a `with mut` or an append, in a block of its own.</summary>
+    /// <summary>Whether any of <paramref name="expressions"/> holds a statement that writes, a `mut … with` or an append, in a block of its own.</summary>
     public static bool MayWrite(IEnumerable<HirExpression> expressions) => expressions.Any(Writes);
 
     private static bool Writes(HirNode node) => node is HirWrite or HirAppend || node.Children.Any(Writes);

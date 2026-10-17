@@ -16,7 +16,7 @@ fn passing() -> Int {
    let mut n: Int = 0;
    for s in scores {
       if s > 69 {
-         n with mut n + 1;
+         mut n with n + 1;
       }
    }
    n

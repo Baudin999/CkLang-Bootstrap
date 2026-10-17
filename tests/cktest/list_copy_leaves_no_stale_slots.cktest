@@ -10,7 +10,7 @@ mod Main
 fn main() -> Int {
    let mut rows: List<List<Int, 4>, 2> = [[1, 2, 3, 4], [9, 9, 9, 9]];
    let xs: List<Int, 4> = [40];
-   rows[0] with mut xs;
+   mut rows[0] with xs;
    let ys: List<Int, 4> = rows[0];
    ((rows[0].len() + rows[0][0]) + (rows[0][1] + rows[0][3])) + ((ys.len() + ys[2]) + ys[3])
 }

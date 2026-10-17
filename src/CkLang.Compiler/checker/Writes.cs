@@ -6,9 +6,9 @@ using CkLang.Compiler.Hir.Types;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// Checks the place a `with mut` writes. Its root must be a `let mut` of the scope read now: not a name a lambda
+/// Checks the place a `mut … with` writes. Its root must be a `let mut` of the scope read now: not a name a lambda
 /// captures, which it reads and never writes, and not a parameter, which is read only. The write may not move a place
-/// a construct around it holds. A `for` holds the list it iterates, a write of one slot, `xs[i] with mut v`, holds
+/// a construct around it holds. A `for` holds the list it iterates, a write of one slot, `mut xs[i] with v`, holds
 /// xs while v runs, and an append holds xs while its elements run: a write of the held list whole, or of anything holding it, as an append is, would change its shape
 /// while it is used, while a write of one element keeps it.
 /// A match arm whose names bind its subject's place holds each name the subject reads. The checker types the root
@@ -28,7 +28,7 @@ public sealed class Writes(CheckerState state)
 
         if (written is ParameterSymbol)
         {
-            throw Refuse.At(root, $"`{root.Name.Text}` is a parameter, so `with mut` cannot write it; a parameter is read only",
+            throw Refuse.At(root, $"`{root.Name.Text}` is a parameter, so `mut … with` cannot write it; a parameter is read only",
                 "Build the new value in a `let mut` local of this function and return it.");
         }
     }
@@ -38,7 +38,7 @@ public sealed class Writes(CheckerState state)
     {
         if (!Named.Mutable(Named.Of(root, state.Phase)))
         {
-            throw Refuse.At(root, $"`{root.Name.Text}` is not declared `mut`, so `with mut` cannot write it",
+            throw Refuse.At(root, $"`{root.Name.Text}` is not declared `mut`, so `mut … with` cannot write it",
                 $"Declare it as `let mut {root.Name.Text}: {declared} = ...;`.");
         }
     }
@@ -62,13 +62,13 @@ public sealed class Writes(CheckerState state)
         {
             throw Refuse.At(place,
                 $"`{Refuse.Text(held.List)}` is the list a `for` iterates, so the loop cannot write `{Refuse.Text(place)}` whole: an append or a replacement would leave the iteration's depth unknown",
-                "Write the new elements into another list, or overwrite one element by its index, as in `xs[i] with mut v;`.",
+                "Write the new elements into another list, or overwrite one element by its index, as in `mut xs[i] with v;`.",
                 ErrorCodes.AppendToIterated);
         }
 
         throw Refuse.At(place,
             $"`{Refuse.Text(held.List)}` is the list this value is written into, so the value cannot write `{Refuse.Text(place)}` whole: an append or a replacement would change the list's shape while the write uses it",
-            "Write the list before or after this write, or overwrite one element by its index, as in `xs[i] with mut v;`.",
+            "Write the list before or after this write, or overwrite one element by its index, as in `mut xs[i] with v;`.",
             ErrorCodes.WriteToWritten);
     }
 

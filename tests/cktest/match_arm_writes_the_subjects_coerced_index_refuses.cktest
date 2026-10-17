@@ -20,10 +20,10 @@ fn main() -> Int {
    let rs: List<Shape, 2> = [Circle { c: Point { x: 7, y: 8 } }, Rect { w: 30, h: 40 }];
    let mut i: i32 = 0;
    match rs[i::<Int>] {
-   | Circle { c } => { i with mut i + 1; c.x }
+   | Circle { c } => { mut i with i + 1; c.x }
    | Rect { w, h } => w * h
    }
 }
 
 # refusals
-E0773: 16, 24
+E0773: 16, 28

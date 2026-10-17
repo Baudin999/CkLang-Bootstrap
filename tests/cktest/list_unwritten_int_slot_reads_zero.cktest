@@ -14,7 +14,7 @@ fn dirty(seed: Int) -> Int {
 
 fn clean() -> Int {
    let mut ys: List<Int, 8> = [40];
-   ys[5] with mut 2;
+   mut ys[5] with 2;
    ((ys[0] + ys[5]) + (ys[1] + ys[4])) + (ys[6] + ys[7])
 }
 

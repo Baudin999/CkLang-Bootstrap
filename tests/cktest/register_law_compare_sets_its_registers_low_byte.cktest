@@ -11,13 +11,13 @@ fn main() -> Int {
    let mut low: List<Bool, 8> = [];
    let mut i: Int = 0;
    while<9> i < 8 {
-      low[i] with mut i * i < 20;
-      i with mut i + 1;
+      mut low[i] with i * i < 20;
+      mut i with i + 1;
    }
    let mut n: Int = 0;
    for b in low {
       if b {
-         n with mut n + 1;
+         mut n with n + 1;
       }
    }
    n

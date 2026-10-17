@@ -344,8 +344,8 @@ fn str_cmp(a: String, b: String) -> Int {
    let mut i: Int = 0;
    let mut d: Int = 0;
    while<65536> i < common && d == 0 {
-      d with mut Bytes::at(ra, i)::Int - Bytes::at(rb, i)::Int;
-      i with mut i + 1;
+      mut d with Bytes::at(ra, i)::Int - Bytes::at(rb, i)::Int;
+      mut i with i + 1;
    }
    match d == 0 {
       true  -> la - lb,

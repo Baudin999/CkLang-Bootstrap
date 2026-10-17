@@ -61,7 +61,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
     }
 
     /// <summary>
-    /// `xs[i] with mut value;`: the value written as element i, then each list on the path grown to cover its slot,
+    /// `mut xs[i] with value;`: the value written as element i, then each list on the path grown to cover its slot,
     /// outermost first, since a write inside `rows[2]` writes slot 2 of `rows`. A write into a field does not lower yet.
     /// </summary>
     public void Write(HirWrite write)
@@ -82,7 +82,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
     }
 
     /// <summary>
-    /// `xs with mut xs ++ [a, b];`: the live length L read once and L + n checked to lie inside the capacity, element k
+    /// `mut xs with xs ++ [a, b];`: the live length L read once and L + n checked to lie inside the capacity, element k
     /// written at L + k, then the live length set to L + n. The append holds its list, so no element changes L.
     /// </summary>
     public void Append(HirAppend append)

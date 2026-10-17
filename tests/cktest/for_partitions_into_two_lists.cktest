@@ -8,24 +8,24 @@ const deps: List<String> = [];
 mod Main
 
 // The owner's partition: `for i in 12` appends each even i to one list and each odd i to the other, with the one
-// spelling of an append, `xs with mut xs ++ [i]`. The lists are not the one iterated, so the appends are lawful.
+// spelling of an append, `mut xs with xs ++ [i]`. The lists are not the one iterated, so the appends are lawful.
 // The evens sum to 30, counted twice, and the odds to 36: 96. Lists filled the other way round would answer 102.
 fn main() -> Int {
    let mut even: List<Int, 12> = [];
    let mut odd: List<Int, 12> = [];
    for i in 12 {
       if i % 2 == 0 {
-         even with mut even ++ [i];
+         mut even with even ++ [i];
       } else {
-         odd with mut odd ++ [i];
+         mut odd with odd ++ [i];
       }
    }
    let mut sum: Int = 0;
    for n in even {
-      sum with mut sum + n * 2;
+      mut sum with sum + n * 2;
    }
    for n in odd {
-      sum with mut sum + n;
+      mut sum with sum + n;
    }
    sum
 }

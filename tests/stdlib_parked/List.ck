@@ -70,7 +70,7 @@
 //
 // The remaining four are still recursive here, and for those the old paragraph's
 // point does survive: the right shape is iterative — one reservation, n stores.
-// The slot write exists: `out[i] with mut v` on a `let mut` list overwrites
+// The slot write exists: `mut out[i] with v` on a `let mut` list overwrites
 // below `len` and appends at it (`list_element_store_at_the_length_appends`).
 // What the loop cannot do yet is start from an empty reservation: `[]` has no
 // element layout (`list_index_into_an_empty_literal`, `lower: ListLayout`).
@@ -152,7 +152,7 @@ impl Sliceable<List<Int, n>> {
 //
 // Every function below builds a NEW collection. `[v, ..rest]` in expression
 // position is E0048 (no spread form). `++` is the `Concat` impl in Prelude.ck
-// and runs (`list_fn_concat`). The slot write is `out[i] with mut v`, and it
+// and runs (`list_fn_concat`). The slot write is `mut out[i] with v`, and it
 // runs on a `let mut` list (`list_element_store_at_the_length_appends`).
 //
 // They are recursive rather than `while<64>` loops only because the loop's
@@ -210,7 +210,7 @@ impl Searchable<List<Int, n>, Int> {
     let mut i: usize = 0::usize;
     let mut found: Option<usize> = Option::None;
     while<64> i < c.value.len {
-      found with mut match found {
+      mut found with match found {
         Option::Some(at) -> found,
         Option::None ->
           match c[i] == v {
@@ -218,7 +218,7 @@ impl Searchable<List<Int, n>, Int> {
             false -> Option::None
           }
       };
-      i with mut i + 1::usize;
+      mut i with i + 1::usize;
     }
     found
   }
@@ -245,7 +245,7 @@ impl Filterable<List<Int, n>, Int> {
     let mut i: usize = 0::usize;
     let mut hit: Option<Int> = Option::None;
     while<64> i < c.value.len {
-      hit with mut match hit {
+      mut hit with match hit {
         Option::Some(v) -> hit,
         Option::None ->
           match keep(c[i]) {
@@ -253,7 +253,7 @@ impl Filterable<List<Int, n>, Int> {
             false -> Option::None
           }
       };
-      i with mut i + 1::usize;
+      mut i with i + 1::usize;
     }
     hit
   }
@@ -273,8 +273,8 @@ impl Foldable<List<Int, n>, Int> {
     let mut acc: Acc = init;
     let mut i: usize = 0::usize;
     while<64> i < c.value.len {
-      acc with mut step(acc, c[i]);
-      i with mut i + 1::usize;
+      mut acc with step(acc, c[i]);
+      mut i with i + 1::usize;
     }
     acc
   }
@@ -375,7 +375,7 @@ impl Searchable<String<n>, u8> {
     let mut i: usize = 0::usize;
     let mut found: Option<usize> = Option::None;
     while<64> i < c.value.len {
-      found with mut match found {
+      mut found with match found {
         Option::Some(at) -> found,
         Option::None ->
           match c[i] == v {
@@ -383,7 +383,7 @@ impl Searchable<String<n>, u8> {
             false -> Option::None
           }
       };
-      i with mut i + 1::usize;
+      mut i with i + 1::usize;
     }
     found
   }

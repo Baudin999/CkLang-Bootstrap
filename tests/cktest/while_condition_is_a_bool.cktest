@@ -11,7 +11,7 @@ mod Main
 fn main() -> Int {
    let mut n: Int = 3;
    while<4> n {
-      n with mut n - 1;
+      mut n with n - 1;
    }
    n
 }

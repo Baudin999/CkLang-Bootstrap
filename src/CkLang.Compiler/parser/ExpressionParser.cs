@@ -221,7 +221,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
 
     /// <summary>
     /// The body of a match arm: a block, or without braces one expression, or one write, as in
-    /// `| 0 =&gt; even with mut even ++ [n]`, which the next arm's `|` ends without a `;`.
+    /// `| 0 =&gt; mut even with even ++ [n]`, which the next arm's `|` ends without a `;`.
     /// </summary>
     private Block ParseArm()
     {
@@ -230,8 +230,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             return ParseBlock();
         }
 
-        var expression = Parse(Bar);
-        return cursor.Current.Is(With) ? Block.Braceless(ParseWrite(expression, Bar)) : Block.Braceless(expression);
+        return cursor.Current.Is(Mut) ? Block.Braceless(ParseWrite(Bar)) : Block.Braceless(Unwritten(Parse(Bar)));
     }
 
     private Expression ParsePrimary(string? stop) =>
@@ -427,17 +426,13 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             {
                 tail = ParseBranching(statements, () => ParseMatch(null), match => new MatchStatement(File, match));
             }
+            else if (cursor.Current.Is(Mut))
+            {
+                statements.Add(ParseWrite(null));
+            }
             else
             {
-                var expression = Parse();
-                if (cursor.Current.Is(With))
-                {
-                    statements.Add(ParseWrite(expression, null));
-                }
-                else
-                {
-                    tail = expression;
-                }
+                tail = Unwritten(Parse());
             }
         }
 
@@ -463,11 +458,18 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     }
 
     /// <summary>
-    /// `target with mut value`: ended by a `;` in a block, where <paramref name="stop"/> is null, and by the next arm's
+    /// `mut target with value`: ended by a `;` in a block, where <paramref name="stop"/> is null, and by the next arm's
     /// `|` in a match arm's body without braces.
     /// </summary>
-    private WithMutStatement ParseWrite(Expression target, string? stop) =>
-        new(File, target, cursor.Take(), cursor.ExpectWord(Mut), Parse(stop), stop is null ? cursor.Expect(Semicolon) : null);
+    private WriteStatement ParseWrite(string? stop) =>
+        new(File, cursor.Take(), Parse(stop), cursor.ExpectWord(With), Parse(stop), stop is null ? cursor.Expect(Semicolon) : null);
+
+    /// <summary><paramref name="expression"/>, refused when a `with` follows it: that is a write in the old word order.</summary>
+    private Expression Unwritten(Expression expression) => cursor.Current.Is(With)
+        ? throw new DiagnosticException(File, cursor.Current.Span,
+            "a write is spelled `mut target with value`, never `target with mut value`",
+            "Write `mut` before the place, as in `mut xs[i] with v;`.", code: ErrorCodes.WriteWordOrder)
+        : expression;
 
     private LetStatement ParseLet()
     {

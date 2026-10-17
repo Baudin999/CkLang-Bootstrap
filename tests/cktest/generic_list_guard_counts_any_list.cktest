@@ -15,7 +15,7 @@ fn count<T>(xs: T)
   -> Int {
   let mut n: Int = 0;
   for x in xs {
-    n with mut n + 1;
+    mut n with n + 1;
   }
   n
 }

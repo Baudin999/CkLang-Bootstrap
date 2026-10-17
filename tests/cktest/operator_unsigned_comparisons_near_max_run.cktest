@@ -19,7 +19,7 @@ fn bit(holds: Bool, value: Int) -> Int {
 fn main() -> Int {
    let mut a: u32 = (4294967290)::<u32>;
    while<8> a < (4294967294)::<u32> {
-      a with mut a + (1)::<u32>;
+      mut a with a + (1)::<u32>;
    }
    let c: u32 = a + (1)::<u32>;
    let lt: Bool = a < c;

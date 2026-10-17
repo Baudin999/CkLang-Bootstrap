@@ -11,7 +11,7 @@ fn main() -> Int {
    let mut rows: List<List<Int, 4>, 2> = [[1], [2]];
    let mut i: Int = 0;
    let mut c: Int = 1;
-   rows[i][0] with mut (if c == 1 { i with mut 1; 7 } else { 0 });
+   mut rows[i][0] with (if c == 1 { mut i with 1; 7 } else { 0 });
    (rows[0][0] * 10) + rows[1][0]
 }
 

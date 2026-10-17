@@ -10,7 +10,7 @@ mod Main
 fn main() -> Int {
    let mut i: Int = 0;
    while<3> i < 10 {
-      i with mut i + 1;
+      mut i with i + 1;
    }
    i
 }

@@ -9,7 +9,7 @@ mod Main
 
 fn main() -> Int {
    let mut xs: List<Int, 4> = [40];
-   xs[3] with mut 2;
+   mut xs[3] with 2;
    (xs.len() * 10) + xs[3]
 }
 

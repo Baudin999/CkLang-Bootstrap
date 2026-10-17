@@ -1,6 +1,6 @@
 namespace CkLang.Compiler.Hir.Nodes;
 
-/// <summary>`xs with mut xs ++ [a, b];`, the one spelling of an append, in core terms: each element of <see cref="Added"/> is appended to <see cref="Target"/> in order.</summary>
+/// <summary>`mut xs with xs ++ [a, b];`, the one spelling of an append, in core terms: each element of <see cref="Added"/> is appended to <see cref="Target"/> in order.</summary>
 public sealed class HirAppend(HirSpan span, HirExpression target, HirExpression extended, HirList added) : HirStatement(span)
 {
     public HirExpression Target { get; } = target;

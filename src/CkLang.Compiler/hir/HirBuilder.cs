@@ -14,7 +14,7 @@ namespace CkLang.Compiler.Hir;
 /// <item>`for` and `while` are each a <see cref="HirLoop"/>, and a comprehension is a <see cref="HirCollect"/> whose
 /// loop runs its filter as an `if` statement around a <see cref="HirYield"/> of its body's value, and without a filter
 /// no `if` at all;</item>
-/// <item>`xs with mut xs ++ [a]` is a <see cref="HirAppend"/>;</item>
+/// <item>`mut xs with xs ++ [a]` is a <see cref="HirAppend"/>;</item>
 /// <item>an `if` or a `match` at the end of a block that answers no value, a loop body or a branch or arm of an `if`
 /// or `match` statement, is a statement;</item>
 /// <item>`a &amp;&amp; b` and `a || b` are the `if` Operators.ck writes for them;</item>
@@ -242,8 +242,8 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     public void VisitLet(LetStatement let) => Add(new HirLet(Spans.Of(let), let.Mut, new HirBinding(
         Spans.Written(let.File, TextSpan.Cover(let.Name.Span, let.Value.Span)), let.Name, HirTypes.Type(let.Type), Expression(let.Value))));
 
-    /// <summary>A write, or an append when it is written `xs with mut xs ++ [a, b]` with the `++` of the stdlib's `Concat`.</summary>
-    public void VisitWithMut(WithMutStatement write)
+    /// <summary>A write, or an append when it is written `mut xs with xs ++ [a, b]` with the `++` of the stdlib's `Concat`.</summary>
+    public void VisitWrite(WriteStatement write)
     {
         if (write.Value is BinaryExpression { Right: ListExpression added } concat && _operators.Declaration(concat).Trait?.Text == ConcatTrait)
         {

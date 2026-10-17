@@ -12,7 +12,7 @@ mod Main
 fn main() -> Int {
    let mut n: Int = 7;
    while<1> n < 8 {
-      n with mut n + 1;
+      mut n with n + 1;
    }
    let one: i8 = (1)::<i8>;
    let eight: i8 = (n)::<i8>;

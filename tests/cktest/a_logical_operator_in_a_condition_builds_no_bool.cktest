@@ -11,15 +11,15 @@ mod Main
 // slot to test again: `joined` takes the memory `nested`, its `if`s written out by hand, takes.
 fn joined(a: Bool, b: Bool) -> Int {
    let mut n: Int = 0;
-   if a && b { n with mut n + 1; }
-   if a || b { n with mut n + 2; }
+   if a && b { mut n with n + 1; }
+   if a || b { mut n with n + 2; }
    n
 }
 
 fn nested(a: Bool, b: Bool) -> Int {
    let mut n: Int = 0;
-   if a { if b { n with mut n + 1; } }
-   if a { n with mut n + 2; } else { if b { n with mut n + 2; } }
+   if a { if b { mut n with n + 1; } }
+   if a { mut n with n + 2; } else { if b { mut n with n + 2; } }
    n
 }
 

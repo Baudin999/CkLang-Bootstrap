@@ -13,7 +13,7 @@ fn main() -> Int {
    let big: Int = 4611686018427387904;
    let mut two: Int = 1;
    while<1> two < 2 {
-      two with mut two + 1;
+      mut two with two + 1;
    }
    let go: Bool = two == 2;
    if Option::Some(big * two) is Some && go { 1 } else { 0 }

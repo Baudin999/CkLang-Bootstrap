@@ -34,12 +34,12 @@ fn tally<T>(xs: T)
   -> Int {
   let mut n: Int = 0;
   for x in xs {
-    n with mut n + pick(keep(x));
+    mut n with n + pick(keep(x));
   }
   match xs {
     | List<i64, 3> => {
       for y in xs {
-        n with mut n + width(y);
+        mut n with n + width(y);
       }
       n
     }

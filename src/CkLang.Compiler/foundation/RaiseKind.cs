@@ -18,6 +18,6 @@ public enum RaiseKind
     /// <summary>`xs[i]` read an element outside the capacity.</summary>
     ReadOutsideBounds,
 
-    /// <summary>`xs[i] with mut v` wrote an element outside the capacity, or an append wrote to a full list.</summary>
+    /// <summary>`mut xs[i] with v` wrote an element outside the capacity, or an append wrote to a full list.</summary>
     WriteOutsideBounds,
 }

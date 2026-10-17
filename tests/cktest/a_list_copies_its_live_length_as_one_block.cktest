@@ -11,7 +11,7 @@ fn main() -> Int {
    let xs: List<i32, 100000> = [(5)::<i32>, (7)::<i32>, (9)::<i32>];
    let ys: List<i32, 100000> = xs;
    let mut rows: List<List<i32, 100000>, 2> = [ys];
-   rows[1] with mut xs;
+   mut rows[1] with xs;
    let zs: List<i32, 100000> = rows[1];
    (ys.len() + (ys[2])::<Int>) + ((zs.len() + (zs[1])::<Int>) + (rows[0][0])::<Int>)
 }

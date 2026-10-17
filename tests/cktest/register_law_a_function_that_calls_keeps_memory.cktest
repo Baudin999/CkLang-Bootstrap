@@ -11,8 +11,8 @@ fn spin(n: Int) -> Int {
    let mut total: Int = 0;
    let mut i: Int = 0;
    while<100> i < n {
-      total with mut total + i;
-      i with mut i + 1;
+      mut total with total + i;
+      mut i with i + 1;
    }
    total
 }
@@ -21,8 +21,8 @@ fn main() -> Int {
    let mut kept: Int = 0;
    let mut round: Int = 0;
    while<10> round < 4 {
-      kept with mut kept + spin(round);
-      round with mut round + 1;
+      mut kept with kept + spin(round);
+      mut round with round + 1;
    }
    (kept + spin(5)) + 28
 }

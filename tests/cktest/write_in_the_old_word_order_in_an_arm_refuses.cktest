@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "write_in_the_old_word_order_in_an_arm_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A braceless arm writes as `| 0 => mut even with even + n`: the old word order is refused at its `with`.
+fn main() -> Int {
+   let mut even: Int = 0;
+   match even {
+      | 0 => even with mut even + 1
+      | _ => even with mut even + 2
+   };
+   even
+}
+
+# refusals
+E0152: 7, 19

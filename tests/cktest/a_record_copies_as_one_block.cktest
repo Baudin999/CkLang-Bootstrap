@@ -13,7 +13,7 @@ fn main() -> Int {
    let a: Tag = Tag { label: "abc", n: (39)::<i16> };
    let b: Tag = a;
    let mut c: List<Tag, 2> = [a];
-   c[1] with mut b;
+   mut c[1] with b;
    c[1].label.len() + (c[1].n)::<Int>
 }
 

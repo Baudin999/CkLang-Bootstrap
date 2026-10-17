@@ -18,7 +18,7 @@ fn small(b: u8) -> Int = b
 fn main() -> Int {
    let mut n: Int = 0;
    while<1> n < 5 {
-      n with mut n + 5;
+      mut n with n + 5;
    }
    let b: u8 = n::<u8>;
    let s: Small = Small { tag: n::<u8> };

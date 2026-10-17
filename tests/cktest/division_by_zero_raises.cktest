@@ -13,7 +13,7 @@ fn main() -> Int {
    let a: Int = 7;
    let mut zero: Int = 0;
    while<1> zero < 0 {
-      zero with mut zero + 1;
+      mut zero with zero + 1;
    }
    a / zero
 }

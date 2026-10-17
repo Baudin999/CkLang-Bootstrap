@@ -15,8 +15,8 @@ fn main() -> Int {
    let mut count: Int = 0;
    let mut total: Int = 0;
    for n in kept {
-      count with mut count + 1;
-      total with mut total + n;
+      mut count with count + 1;
+      mut total with total + n;
    }
    count * 16 + total
 }

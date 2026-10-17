@@ -239,7 +239,7 @@ and **none of it is list-shaped any more**:
   `all`, `any`, `reduce`, `find`. The callee is known at the call site, so it
   becomes a direct call.
 - **7. an empty reservation** — not a wall, a cost. The slot write exists,
-  `out[i] with mut v` (`list_element_store_at_the_length_appends`), and since
+  `mut out[i] with v` (`list_element_store_at_the_length_appends`), and since
   `redesign_lists.md` V1 `let mut out: List<Int, 4> = []` lowers and reserves
   its bound (`a_mut_list_bound_to_an_empty_literal_takes_its_first_append`).
   The four element-placing producers still recurse where one reservation and n

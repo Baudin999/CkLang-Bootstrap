@@ -122,7 +122,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         Into(local, value, type);
     }
 
-    /// <summary>`name with mut value;` writes the local the name refers to; a write into an element is the list translation's.</summary>
+    /// <summary>`mut name with value;` writes the local the name refers to; a write into an element is the list translation's.</summary>
     public bool VisitWrite(HirWrite write)
     {
         if (write.Target is HirName name)

@@ -19,8 +19,8 @@ data Shape {
 fn tally(s: Shape, seen: Int) -> Int {
    let mut t: Int = seen;
    match s {
-   | Circle { r } => { t with mut t + r; }
-   | Rect { w, h } => { t with mut t + (w * h); }
+   | Circle { r } => { mut t with t + r; }
+   | Rect { w, h } => { mut t with t + (w * h); }
    }
    t
 }
@@ -31,19 +31,19 @@ fn main() -> Int {
    let mut odd: List<Int, 6> = [];
    for n in xs {
       match n % 2 {
-      | 0 => even with mut even ++ [n]
-      | _ => odd with mut odd ++ [n]
+      | 0 => mut even with even ++ [n]
+      | _ => mut odd with odd ++ [n]
       }
    }
 
    let mut seen: Int = 0;
    let o: Option<Int> = Some(9);
    match o {
-   | Some(_) => { seen with mut seen + 10; }
-   | None => { seen with mut seen + 1; }
+   | Some(_) => { mut seen with seen + 10; }
+   | None => { mut seen with seen + 1; }
    }
    match even[2] {
-   | 6 => { seen with mut seen + 100; }
+   | 6 => { mut seen with seen + 100; }
    | _ => { }
    }
    tally(Rect { w: 3, h: 4 }, tally(Circle { r: 2 }, (even[0] + odd[2]) + seen))

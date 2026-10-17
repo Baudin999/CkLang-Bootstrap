@@ -13,7 +13,7 @@ fn clear<T>(xs: T)
   where T is List
   -> Int {
   let mut ys: T = xs;
-  ys[0] with mut xs[1];
+  mut ys[0] with xs[1];
   1
 }
 
@@ -23,4 +23,4 @@ fn main() -> Int {
 }
 
 # expected:
-check Main.ck:9:3: error: `ys` is a `T`, which is List and has no `[index]` until a `match` narrows it to one instance
+check Main.ck:9:7: error: `ys` is a `T`, which is List and has no `[index]` until a `match` narrows it to one instance

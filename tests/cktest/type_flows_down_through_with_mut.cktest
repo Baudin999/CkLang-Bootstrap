@@ -16,11 +16,11 @@ fn compute(p: Pick) -> u8 = 250
 
 fn widen(b: u8) -> Int = (b)::<Int>
 
-// The written type of `r` types the match in the place of the `with mut`, and through it each arm's literal.
+// The written type of `r` types the match in the place of the `mut … with`, and through it each arm's literal.
 fn main() -> Int {
    let n: Pick = B;
    let mut r: u8 = 0;
-   r with mut match n {
+   mut r with match n {
    | A => 5
    | B => compute(n)
    };

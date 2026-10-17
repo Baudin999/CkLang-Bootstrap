@@ -11,7 +11,7 @@
 // two-operand one.
 //
 // LOOP SHAPE is the register-law `let mut` cursor `Http.ck:52` already runs:
-// two counters, one mutation per counter per turn, `i with mut i + 1`. The
+// two counters, one mutation per counter per turn, `mut i with i + 1`. The
 // `while<8>` bound is the list's own bound, so the loop cannot outrun the
 // parameter type; a longer live length raises `IterationBound::Exceeded`
 // (MA1.2's enforced-bound rule) rather than dropping characters.
@@ -72,8 +72,8 @@ fn utf8_pack(cs: List<Char, 8>) -> String {
     let text = Show::show(cs[i]);
     let width = Bytes::str_len(text);
     Bytes::copy(Bytes::of_str(text), dst, at, width);
-    at with mut at + width;
-    i with mut i + 1;
+    mut at with at + width;
+    mut i with i + 1;
   }
   Bytes::as_str(dst, at)
 }

@@ -51,7 +51,7 @@ fn fold(b: u8) -> u8 {
 fn scan_to(r: Region, start: Int, len: Int, stop: u8) -> Int {
   let mut i: Int = start;
   while<4096> i < len && byte_at(r, i) != stop {
-    i with mut i + 1;
+    mut i with i + 1;
   }
   i
 }
@@ -88,7 +88,7 @@ fn is_blank(r: Region, i: Int) -> Int {
 fn find_crlf(r: Region, start: Int, len: Int) -> Int {
   let mut i: Int = start;
   while<4096> i + 1 < len && is_crlf(r, i) == 0 {
-    i with mut i + 1;
+    mut i with i + 1;
   }
   match i + 1 < len {
     true  -> i
@@ -102,7 +102,7 @@ fn find_crlf(r: Region, start: Int, len: Int) -> Int {
 fn find_blank(r: Region, start: Int, len: Int) -> Int {
   let mut i: Int = start;
   while<4096> i + 3 < len && is_blank(r, i) == 0 {
-    i with mut i + 1;
+    mut i with i + 1;
   }
   match i + 3 < len {
     true  -> i + 4
@@ -167,8 +167,8 @@ fn name_matches(r: Region, pos: Int, name: Region, nlen: Int) -> Int {
   while<64> i < nlen && ok == 1 {
     let hb = fold(byte_at(r, pos + i));
     let nb = byte_at(name, i);
-    ok with mut match hb == nb { true -> 1  false -> 0 };
-    i with mut i + 1;
+    mut ok with match hb == nb { true -> 1  false -> 0 };
+    mut i with i + 1;
   }
   ok
 }
@@ -178,7 +178,7 @@ fn name_matches(r: Region, pos: Int, name: Region, nlen: Int) -> Int {
 fn skip_ws(r: Region, start: Int, end: Int) -> Int {
   let mut i: Int = start;
   while<8> i < end && byte_at(r, i) == 32::u8 {
-    i with mut i + 1;
+    mut i with i + 1;
   }
   i
 }
@@ -193,11 +193,11 @@ fn parse_dec(r: Region, start: Int, end: Int) -> Int {
     let b = byte_at(r, i);
     let d = b::Int - 48;
     let nbad = match d >= 0 && d <= 9 {
-      true  -> { acc with mut (acc * 10) + d; 0 }
+      true  -> { mut acc with (acc * 10) + d; 0 }
       false -> 1
     };
-    bad with mut nbad;
-    i with mut i + 1;
+    mut bad with nbad;
+    mut i with i + 1;
   }
   match bad == 0 {
     true  -> acc
@@ -240,8 +240,8 @@ fn content_length(r: Region, headers_start: Int, headers_end: Int) -> Int {
   while<256> pos < headers_end && val < 0 {
     let le  = find_crlf(r, pos, headers_end);
     let got = cl_line(r, pos, le, name, nlen);
-    val with mut got;
-    pos with mut le + 2;
+    mut val with got;
+    mut pos with le + 2;
   }
   val
 }

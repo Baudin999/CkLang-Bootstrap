@@ -34,7 +34,7 @@ fn main() -> Int {
    let w: u32 = 3;
    let l: Int = a;
    let mut m: i64 = 0;
-   m with mut a;
+   mut m with a;
    let r: Wide = Wide { n: a };
    let h: Held = Held::Some { n: a };
    let xs: List<Int, 2> = [a, l];

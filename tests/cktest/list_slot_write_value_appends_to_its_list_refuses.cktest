@@ -12,9 +12,9 @@ mod Main
 fn main() -> Int {
    let mut rows: List<List<Int, 4>, 4> = [[1]];
    let mut c: Int = 1;
-   rows[0][1] with mut (if c == 1 { rows with mut rows ++ [[5]]; 7 } else { 0 });
+   mut rows[0][1] with (if c == 1 { mut rows with rows ++ [[5]]; 7 } else { 0 });
    rows[0][1]
 }
 
 # refusals
-E0780: 8, 37
+E0780: 8, 41

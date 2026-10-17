@@ -17,13 +17,13 @@ fn check(names: Names) effect Panic -> Unit {
       Panic::raise(compiler::Mini::Refusal::Unbound,
         "the program reads a name that no `let` in any file binds; nothing is written for a program that does not link");
     }
-    i with mut i + 1;
+    mut i with i + 1;
   }
 }
 
 /// Append at `len`, the one lawful place past the written slots.
 fn note(letters: List<Int>, letter: Int) -> Unit {
   if !Searchable::contains(letter, letters) {
-    letters[(letters.len())::Int] with mut letter;
+    mut letters[(letters.len())::Int] with letter;
   }
 }

@@ -10,7 +10,7 @@ mod Main
 fn main() -> Int {
    let mut xs: List<Int, 4> = [40, 2];
    let mut i: Int = 0 - 1;
-   xs[i] with mut 7;
+   mut xs[i] with 7;
    xs[0]
 }
 

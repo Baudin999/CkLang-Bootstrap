@@ -14,10 +14,10 @@ fn main() -> Int {
    let ys: List<Int, 4> = [7];
    let mut i: Int = 1;
    for n in rows[0] {
-      rows[i] with mut ys;
+      mut rows[i] with ys;
    }
    rows[1][0]
 }
 
 # trap
-E0772: 10, 7
+E0772: 10, 11

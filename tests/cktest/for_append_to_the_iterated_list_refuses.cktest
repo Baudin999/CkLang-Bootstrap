@@ -12,10 +12,10 @@ mod Main
 fn main() -> Int {
    let mut xs: List<Int, 8> = [1, 2];
    for n in xs {
-      xs with mut xs ++ [n];
+      mut xs with xs ++ [n];
    }
    xs[0]
 }
 
 # trap
-E0772: 8, 7
+E0772: 8, 11
