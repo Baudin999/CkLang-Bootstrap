@@ -1,7 +1,7 @@
 ---
 kind: decision
 phase: concrete
-subjects: []
+subjects: [syntax, types-and-generics]
 named-by: agent
 born: 2026-10-06
 ---

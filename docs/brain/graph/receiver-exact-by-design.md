@@ -1,7 +1,7 @@
 ---
 kind: decision
 phase: concept
-subjects: []
+subjects: [traits-and-guards]
 named-by: claude
 born: 2026-10-06
 ---

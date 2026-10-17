@@ -1,7 +1,7 @@
 ---
 kind: decision
 phase: idea
-subjects: []
+subjects: [proofs-and-safety]
 named-by: user
 born: 2026-10-17
 session: f258f538-01d7-449d-807b-beab3dd7acc1

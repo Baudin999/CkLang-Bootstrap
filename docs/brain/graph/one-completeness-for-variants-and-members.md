@@ -1,7 +1,7 @@
 ---
 kind: decision
 phase: concept
-subjects: []
+subjects: [data-and-patterns, traits-and-guards]
 named-by: agent
 born: 2026-10-08
 ---

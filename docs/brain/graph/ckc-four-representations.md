@@ -1,7 +1,7 @@
 ---
 kind: decision
 phase: idea
-subjects: []
+subjects: [compiler-pipeline]
 named-by: claude
 born: 2026-10-10
 session: edf1b2d8-9b57-43b4-86bb-d1a3467833f8

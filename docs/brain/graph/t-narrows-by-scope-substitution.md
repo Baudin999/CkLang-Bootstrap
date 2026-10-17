@@ -1,7 +1,7 @@
 ---
 kind: decision
 phase: idea
-subjects: []
+subjects: [types-and-generics, data-and-patterns]
 named-by: agent
 born: 2026-10-08
 ---

@@ -1,7 +1,7 @@
 ---
 kind: decision
 phase: concrete
-subjects: []
+subjects: [traits-and-guards, types-and-generics]
 named-by: agent
 born: 2026-10-14
 ---

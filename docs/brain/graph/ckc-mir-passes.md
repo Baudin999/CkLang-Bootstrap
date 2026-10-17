@@ -1,7 +1,7 @@
 ---
 kind: decision
 phase: idea
-subjects: []
+subjects: [compiler-pipeline]
 named-by: agent
 born: 2026-10-16
 ---

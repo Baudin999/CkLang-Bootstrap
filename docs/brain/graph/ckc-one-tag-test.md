@@ -1,7 +1,7 @@
 ---
 kind: decision
 phase: concrete
-subjects: []
+subjects: [data-and-patterns]
 named-by: agent
 born: 2026-10-17
 ---

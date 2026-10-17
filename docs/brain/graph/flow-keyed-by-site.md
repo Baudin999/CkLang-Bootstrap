@@ -1,7 +1,7 @@
 ---
 kind: decision
 phase: concrete
-subjects: []
+subjects: [calls-and-lambdas, proofs-and-safety]
 named-by: agent
 born: 2026-10-07
 ---

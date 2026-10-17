@@ -1,7 +1,7 @@
 ---
 kind: decision
 phase: concept
-subjects: []
+subjects: [calls-and-lambdas, compiler-pipeline]
 named-by: agent
 born: 2026-10-06
 ---

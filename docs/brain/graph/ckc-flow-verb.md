@@ -1,7 +1,7 @@
 ---
 kind: decision
 phase: idea
-subjects: []
+subjects: [tooling-and-tests, calls-and-lambdas]
 named-by: agent
 born: 2026-10-06
 ---

@@ -1,7 +1,7 @@
 ---
 kind: decision
 phase: concept
-subjects: []
+subjects: [memory-layout]
 named-by: user
 born: 2026-10-08
 session: 3c14e1ad-4801-46a4-90bf-ba34ad616051

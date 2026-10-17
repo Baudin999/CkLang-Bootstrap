@@ -1,7 +1,7 @@
 ---
 kind: decision
 phase: idea
-subjects: []
+subjects: [compiler-pipeline]
 named-by: user
 born: 2026-10-10
 ---

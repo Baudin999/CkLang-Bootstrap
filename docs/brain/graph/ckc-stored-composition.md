@@ -1,7 +1,7 @@
 ---
 kind: decision
 phase: concrete
-subjects: []
+subjects: [compiler-pipeline, mutation-and-lists]
 named-by: agent
 born: 2026-10-17
 ---

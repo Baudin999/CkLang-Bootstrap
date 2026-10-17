@@ -1,7 +1,7 @@
 ---
 kind: decision
 phase: idea
-subjects: []
+subjects: [types-and-generics, mutation-and-lists]
 named-by: claude
 born: 2026-10-07
 session: e12ec965-c196-4fd4-8571-17e3f73359b3

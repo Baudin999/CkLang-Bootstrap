@@ -1,7 +1,7 @@
 ---
 kind: decision
 phase: concrete
-subjects: []
+subjects: [compiler-pipeline]
 named-by: claude
 born: 2026-10-10
 ---

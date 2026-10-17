@@ -1,7 +1,7 @@
 ---
 kind: decision
 phase: concrete
-subjects: []
+subjects: [calls-and-lambdas, memory-layout]
 named-by: user
 born: 2026-10-16
 session: 7748bca2-21bc-41ee-973b-22f955d6e25b

@@ -1,7 +1,7 @@
 ---
 kind: decision
 phase: idea
-subjects: []
+subjects: [calls-and-lambdas, memory-layout]
 named-by: agent
 born: 2026-10-06
 ---

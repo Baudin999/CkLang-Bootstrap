@@ -1,7 +1,7 @@
 ---
 kind: decision
 phase: concrete
-subjects: []
+subjects: [tooling-and-tests]
 named-by: user
 born: 2026-10-16
 ---
