@@ -6,7 +6,7 @@ named-by: user
 born: 2026-10-17
 session: f258f538-01d7-449d-807b-beab3dd7acc1
 ---
-# You cannot append, remove or split a list inside a loop over it, but you can write a new value into one of its slots
+# We keep a CkLang list fixed size: a loop over it may not append, remove or split it, but may write any slot, moving len()
 
 ## Edges
 - refines -> for-value-index
