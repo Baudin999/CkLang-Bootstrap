@@ -446,7 +446,7 @@ project:instance-check-twice	questions	data-type-structural-identity	1	2026-10-0
 project:instrument-until-we-know	serves	blazingly-fast-runtime	1	2026-10-09
 project:integer-leaves-lower	built	commit:64346a14	1	2026-10-06
 project:integer-leaves-lower	closes	leaf-ir-naming-gap	1.977159968434246	2026-10-09
-project:integrity-check	part-of	formal-proofs	1.9847147529344311	2026-10-09
+project:integrity-check	part-of	formal-proofs	2.8661213263734524	2026-10-17
 project:integrity-check	refines	types-hard-values-soft	1.977159968434246	2026-10-09
 project:integrity-check-proven-first	refines	integrity-check	1	2026-10-07
 project:is-narrows-fixed-names	refines	if-is-narrows	1	2026-10-09
