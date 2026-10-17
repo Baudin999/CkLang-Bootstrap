@@ -1,0 +1,13 @@
+---
+kind: decision
+phase: idea
+subjects: []
+named-by: user
+born: 2026-10-17
+session: f258f538-01d7-449d-807b-beab3dd7acc1
+---
+# Every temporary has its own frame slot and its own memory line; provability over bytes
+
+## Edges
+- refines -> memory-shows-every-slot
+- supersedes -> temporaries-share-slots
