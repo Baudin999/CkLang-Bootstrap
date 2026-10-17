@@ -177,6 +177,7 @@ project:ckc-memory	refines	plex-is-offset	1.977159968434246	2026-10-09
 project:ckc-memory-verb	built	commit:95d86fdd	1	2026-10-06
 project:ckc-memory-verb	implements	ckc-memory	1.977159968434246	2026-10-09
 project:ckc-no-filter-thrice	questions	ckc-choice-named	1.9847147529344311	2026-10-09
+project:ckc-not-ported-ratchet	part-of	ckc-four-representations	1	2026-10-17
 project:ckc-null-filter-in-rule	questions	ckc-one-dead-branch-rule	1.9847147529344311	2026-10-09
 project:ckc-one-dead-branch-rule	built	commit:71ab735e	1	2026-10-07
 project:ckc-one-dead-branch-rule	built	commit:a7c90fe6	1	2026-10-07
