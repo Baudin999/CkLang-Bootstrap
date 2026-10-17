@@ -41,12 +41,12 @@ public sealed class DataTranslation(IStoredTranslation stored)
 
     /// <summary>
     /// `s is V` or `s is not V`: whether the tag of the data value s names V, a Bool in a temporary. A test the checker
-    /// decides answers its constant once its subject does its work. A test of anything but a variant does not lower yet.
+    /// decides, or a test of a type parameter an instance decides, answers its constant once its subject does its work. A test of anything but a variant does not lower yet.
     /// </summary>
     public MirOperand Test(HirTypeTest test)
     {
         var program = State.Program;
-        if (program.Decides(test, null) is { } holds)
+        if (program.Decides(test, State.TypeOf(test.Subject)) is { } holds)
         {
             State.Body.Evaluate(test.Subject);
             return FunctionState.Constant(BoolType.Truth(holds));

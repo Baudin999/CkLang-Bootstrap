@@ -15,14 +15,23 @@ public sealed class MatchTranslation(StoredTranslation stored)
 {
     private FunctionState State => stored.State;
 
-    /// <summary>Runs the arm of <paramref name="match"/> its subject takes, handing its body to <paramref name="each"/>.</summary>
+    /// <summary>
+    /// Runs the arm of <paramref name="match"/> its subject takes, handing its body to <paramref name="each"/>. A subject
+    /// of a type parameter is known in an instance, where it is its concrete type, and so is each arm's `where`. An arm
+    /// with a `where` that only a test at run time could decide does not lower yet.
+    /// </summary>
     public void Match(HirMatch match, Action<HirBlock> each)
     {
         var subject = Subject(match.Subject);
-        if (State.Program.Picks(match, out var taken))
+        if (State.Program.Picks(match, out var taken, subject.Type, State.Concrete))
         {
             Arm(taken!, subject, each);
             return;
+        }
+
+        if (match.Arms.FirstOrDefault(arm => arm.Where is not null) is { Where: { } where })
+        {
+            throw NotLowered.At(where.Span);
         }
 
         State.Builder.Chain(match.Arms.SkipLast(1), arm => Test(arm.Pattern, subject), arm => Arm(arm, subject, each),
@@ -38,14 +47,9 @@ public sealed class MatchTranslation(StoredTranslation stored)
             : new(type, null, stored.Place(subject));
     }
 
-    /// <summary>The arm's bindings, then its body. An arm with a `where` tests a type parameter, which does not lower yet.</summary>
+    /// <summary>The arm's bindings, then its body.</summary>
     private void Arm(HirMatchArm arm, MatchSubject subject, Action<HirBlock> each)
     {
-        if (arm.Where is { } where)
-        {
-            throw NotLowered.At(where.Span);
-        }
-
         // The bindings alias the subject's place, which the subject read once before every test. The checker's
         // Writes.RequireNotMatched refuses an arm that writes a name that place reads, so it still names what was tested.
         arm.Pattern.Accept(new PatternBindings(stored, subject));
@@ -107,9 +111,14 @@ public sealed class MatchTranslation(StoredTranslation stored)
             return true;
         }
 
+        /// <summary>A variant's values or fields; a path that names a type, as `Option&lt;i64&gt;` under `where T is Option`, binds nothing.</summary>
         public bool VisitVariant(HirVariantPattern pattern)
         {
-            var variant = State.Concrete(State.Program.Read(pattern.Variant))!;
+            if (State.Concrete(State.Program.Read(pattern.Variant)) is not { } variant)
+            {
+                return true;
+            }
+
             var payload = stored.Data.Variant(subject.At!, variant.Type);
             foreach (var value in pattern.Values?.Parameters ?? [])
             {
