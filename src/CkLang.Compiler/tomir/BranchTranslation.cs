@@ -35,20 +35,12 @@ public sealed class BranchTranslation(FunctionState state)
         var join = Builder.NewBlock();
         var otherwise = choice.Otherwise is null ? join : Builder.NewBlock();
         Builder.Seal(new MirBranch(state.Body.Translate(choice.Condition), then, otherwise));
-        Arm(then, join, () => each(choice.Then));
+        Builder.Arm(then, join, () => each(choice.Then));
         if (choice.Otherwise is { } block)
         {
-            Arm(otherwise, join, () => each(block));
+            Builder.Arm(otherwise, join, () => each(block));
         }
 
         Builder.Start(join);
-    }
-
-    /// <summary>The block <paramref name="start"/> runs <paramref name="body"/>, then goes on to <paramref name="join"/>.</summary>
-    private void Arm(MirBlockId start, MirBlockId join, Action body)
-    {
-        Builder.Start(start);
-        body();
-        Builder.Seal(new MirGoto(join));
     }
 }

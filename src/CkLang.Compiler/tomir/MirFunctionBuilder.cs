@@ -42,6 +42,14 @@ public sealed class MirFunctionBuilder
     /// <summary>Opens <paramref name="block"/>, a block made and not yet built.</summary>
     public void Start(MirBlockId block) => _current = block;
 
+    /// <summary>The block <paramref name="start"/> runs <paramref name="body"/>, then goes on to <paramref name="join"/>.</summary>
+    public void Arm(MirBlockId start, MirBlockId join, Action body)
+    {
+        Start(start);
+        body();
+        Seal(new MirGoto(join));
+    }
+
     /// <summary>The function, its parameters arriving in <paramref name="parameters"/>, its locals placed in the frame <paramref name="layouts"/> lays out.</summary>
     public MirFunction Finish(MirFunctionName name, IReadOnlyList<MirLocal> parameters, Layouts layouts)
     {

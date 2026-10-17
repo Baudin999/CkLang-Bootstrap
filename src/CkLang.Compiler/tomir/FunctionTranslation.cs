@@ -11,7 +11,7 @@ namespace CkLang.Compiler.ToMir;
 /// <summary>
 /// Translates one checked function from its HIR to MIR in one pass over its statements and expressions. Every `let`
 /// takes a local of its own type, and every value an expression computes a temporary of the expression's type. Each
-/// parameter arrives in a local of its own. Loops, branches, calls, and lists and records stored in their bytes translate in classes of their
+/// parameter arrives in a local of its own. Loops, branches, matches, calls, and lists and records stored in their bytes translate in classes of their
 /// own. Anything this slice does not translate yet is refused at the node.
 /// </summary>
 public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpressionVisitor<MirOperand>, IBodyTranslation
@@ -21,6 +21,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private readonly FunctionState _state;
     private readonly LoopTranslation _loops;
     private readonly BranchTranslation _branches;
+    private readonly MatchTranslation _matches;
     private readonly CallTranslation _calls;
     private readonly StoredTranslation _stored;
 
@@ -30,6 +31,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         _stored = new StoredTranslation(_state);
         _loops = new LoopTranslation(_state, _stored.Lists);
         _branches = new BranchTranslation(_state);
+        _matches = new MatchTranslation(_state);
         _calls = new CallTranslation(_state, callee, _stored);
     }
 
@@ -133,7 +135,12 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return true;
     }
 
-    public bool VisitMatchStatement(HirMatchStatement statement) => throw NotLowered.At(statement.Span);
+    /// <summary>A `match` whose value is unused: each arm its statements alone.</summary>
+    public bool VisitMatchStatement(HirMatchStatement statement)
+    {
+        _matches.Match(statement.Match, block => Statements(block.Statements));
+        return true;
+    }
 
     public MirOperand VisitInteger(HirInteger integer) => FunctionState.Constant(integer.Known);
 
@@ -170,18 +177,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>`value::&lt;T&gt;`: the value, checked to fit T when T is a narrower integer and the value is not known.</summary>
     public MirOperand VisitCoercion(HirCoercion coercion) => _state.Converted(coercion.Value, Program.TypeOf(coercion));
 
-    /// <summary>An `if` whose value is used: each branch writes its value into one temporary, which the `if` answers.</summary>
-    public MirOperand VisitIf(HirIf conditional)
-    {
-        var type = Program.TypeOf(conditional);
-        var result = _state.NewLocal(conditional.Span, null, type);
-        _branches.Branch(conditional, block =>
-        {
-            Statements(block.Statements);
-            _state.Assign(result, _state.Converted(block.Tail!, type));
-        });
-        return new MirRead(result);
-    }
+    public MirOperand VisitIf(HirIf conditional) => Chosen(conditional);
 
     public MirOperand VisitString(HirString literal) => throw NotLowered.At(literal);
 
@@ -191,7 +187,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public MirOperand VisitLambda(HirLambda lambda) => throw NotLowered.At(lambda);
 
-    public MirOperand VisitMatch(HirMatch match) => throw NotLowered.At(match);
+    public MirOperand VisitMatch(HirMatch match) => Chosen(match);
 
     public MirOperand VisitTypeTest(HirTypeTest test) => _stored.Data.Test(test);
 
@@ -208,8 +204,35 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     public MirOperand Translate(HirExpression expression) => expression.Accept(this);
 
     /// <summary>
-    /// A call or an `if` whose value is stored in bytes writes it at <paramref name="at"/>, the call through the pointer
-    /// it passes and each branch of the `if` its own tail; any other value is filled in by its type.
+    /// An `if` or a `match` whose value is used and is a word: each branch or arm writes its value into one temporary,
+    /// which the choice answers.
+    /// </summary>
+    private MirRead Chosen(HirExpression choice)
+    {
+        var type = Program.TypeOf(choice);
+        var result = _state.NewLocal(choice.Span, null, type);
+        Choose(choice)!(block =>
+        {
+            Statements(block.Statements);
+            _state.Assign(result, _state.Converted(block.Tail!, type));
+        });
+        return new MirRead(result);
+    }
+
+    /// <summary>How <paramref name="value"/> runs the one block it takes, an `if` a branch and a `match` an arm; null for any other value.</summary>
+    private Action<Action<HirBlock>>? Choose(HirExpression value)
+    {
+        if (value is HirIf conditional)
+        {
+            return each => _branches.Branch(conditional, each);
+        }
+
+        return value is HirMatch match ? each => _matches.Match(match, each) : null;
+    }
+
+    /// <summary>
+    /// A call, an `if` or a `match` whose value is stored in bytes writes it at <paramref name="at"/>, the call through the
+    /// pointer it passes and each branch or arm its own tail; any other value is filled in by its type.
     /// </summary>
     public void Store(HirExpression value, CkType type, MirLocation at)
     {
@@ -218,9 +241,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         {
             _calls.Into(call, at);
         }
-        else if (stored && value is HirIf conditional)
+        else if (stored && Choose(value) is { } choose)
         {
-            _branches.Branch(conditional, block =>
+            choose(block =>
             {
                 Statements(block.Statements);
                 Store(block.Tail!, type, at);
