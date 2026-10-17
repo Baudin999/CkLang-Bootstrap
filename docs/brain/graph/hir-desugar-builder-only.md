@@ -1,7 +1,7 @@
 ---
 kind: decision
 phase: concrete
-subjects: []
+subjects: [compiler-pipeline, syntax]
 named-by: agent
 born: 2026-10-14
 ---
