@@ -22,16 +22,30 @@ public sealed class ListTranslation(IStoredTranslation stored)
     /// </summary>
     private readonly Dictionary<HirNode, (StoredList List, MirOperand At)> _walked = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>The list each comprehension being built writes, the innermost on top, which its yields extend.</summary>
+    private readonly Stack<StoredList> _collecting = new();
+
     private Frame Frame => stored.Frame;
     private FunctionState State => stored.Frame.State;
 
     /// <summary>
     /// `[a, b]` or `"ab"` written at <paramref name="at"/>: its length the count of its elements, the slots past them
     /// zeroed, and each element written as a T at its offset, a string's bytes as the constants the checker decoded. A
+    /// comprehension starts empty, every slot zeroed, and its loop yields each element it keeps at the live length. A
     /// list from any other value does not lower yet.
     /// </summary>
     public void Fill(HirExpression value, ListType type, MirLocation at)
     {
+        if (value is HirCollect collect)
+        {
+            var built = Stored(at, type);
+            Start(built, 0, value.Span);
+            _collecting.Push(built);
+            Frame.Body.Statements([collect.Loop]);
+            _collecting.Pop();
+            return;
+        }
+
         IReadOnlyList<Action<MirLocation>> elements = value switch
         {
             HirList literal => [.. literal.Elements.Select(element => (Action<MirLocation>)(place => Frame.Body.Store(element, type.Element, place)))],
@@ -41,17 +55,32 @@ public sealed class ListTranslation(IStoredTranslation stored)
         };
 
         var list = Stored(at, type);
-        Frame.Builder.Emit(new MirPut(Length(list), Frame.Constant(elements.Count)));
-        if (elements.Count < list.Layout.Capacity)
-        {
-            Frame.Builder.Emit(new MirZero(Element(list, Frame.Constant(elements.Count), value.Span),
-                (list.Layout.Capacity - elements.Count) * list.Layout.Stride));
-        }
-
+        Start(list, elements.Count, value.Span);
         foreach (var (write, index) in elements.Select((write, index) => (write, index)))
         {
             write(Element(list, Frame.Constant(index), value.Span));
         }
+    }
+
+    /// <summary>The live length of <paramref name="list"/> set to <paramref name="count"/>, and every slot past it zeroed.</summary>
+    private void Start(StoredList list, int count, HirSpan span)
+    {
+        Frame.Builder.Emit(new MirPut(Length(list), Frame.Constant(count)));
+        if (count < list.Layout.Capacity)
+        {
+            Frame.Builder.Emit(new MirZero(Element(list, Frame.Constant(count), span), (list.Layout.Capacity - count) * list.Layout.Stride));
+        }
+    }
+
+    /// <summary>
+    /// A comprehension's yield: its element written at the live length of the list the innermost comprehension builds,
+    /// then the live length counts it. The checker measured the most elements the comprehension yields against the
+    /// list's capacity, so no yield checks it.
+    /// </summary>
+    public void Yield(HirYield yield)
+    {
+        var list = _collecting.Peek();
+        Extend(list, LiveLength(yield.Span, list), [yield.Value!], yield.Span, (element, at) => Frame.Body.Store(element, list.Type.Element, at));
     }
 
     /// <summary>`xs[i]`: the load of the scalar element at i.</summary>
@@ -84,11 +113,20 @@ public sealed class ListTranslation(IStoredTranslation stored)
         var added = append.Added.Elements;
         var length = LiveLength(append.Span, list);
         Check(length, Math.Max(list.Layout.Capacity - added.Count + 1, 0), RaiseKind.WriteOutsideBounds);
-        var first = Element(list, length, append.Span);
         var root = State.Written(append);
+        Extend(list, length, added, append.Span, (element, at) => stored.Written(element, list.Type.Element, at, root));
+    }
+
+    /// <summary>
+    /// Each of <paramref name="added"/> written by <paramref name="write"/> at <paramref name="length"/>, the live length
+    /// of <paramref name="list"/> read once, element k at length + k, then the live length set to length plus their count.
+    /// </summary>
+    private void Extend(StoredList list, MirOperand length, IReadOnlyList<HirExpression> added, HirSpan span, Action<HirExpression, MirLocation> write)
+    {
+        var first = Element(list, length, span);
         foreach (var (element, index) in added.Select((element, index) => (element, index)))
         {
-            stored.Written(element, list.Type.Element, first.Inner(index * list.Layout.Stride), root);
+            write(element, first.Inner(index * list.Layout.Stride));
         }
 
         Frame.Builder.Emit(new MirExtend(length, added.Count, Length(list)));

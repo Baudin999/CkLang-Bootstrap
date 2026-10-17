@@ -179,8 +179,12 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return true;
     }
 
-    /// <summary>A comprehension's yield lowers with the comprehension, which does not lower yet.</summary>
-    public bool VisitYield(HirYield yield) => throw NotLowered.At(yield.Span);
+    /// <summary>A comprehension's yield extends the list the comprehension builds.</summary>
+    public bool VisitYield(HirYield yield)
+    {
+        _stored.Lists.Yield(yield);
+        return true;
+    }
 
     /// <summary>An `if` whose value is unused: each branch its statements alone.</summary>
     public bool VisitIfStatement(HirIfStatement statement)
