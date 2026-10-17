@@ -45,7 +45,7 @@ public sealed class DataTranslation(IStoredTranslation stored)
     /// </summary>
     public MirOperand Test(HirTypeTest test)
     {
-        if (State.Program.Decides(test, State.TypeOf(test.Subject)) is { } holds)
+        if (State.Decides(test) is { } holds)
         {
             State.Body.Evaluate(test.Subject);
             return FunctionState.Constant(BoolType.Truth(holds));
@@ -65,7 +65,7 @@ public sealed class DataTranslation(IStoredTranslation stored)
     {
         var type = variant.Union!;
         var place = Tag(type, data);
-        var tag = State.Temporary(span, State.Program.Int, new MirLoad(place));
+        var tag = State.Temporary(span, State.Int, new MirLoad(place));
         return State.Compared(span, place.Scalar, tag, Layout(type).Tag(variant), negated);
     }
 

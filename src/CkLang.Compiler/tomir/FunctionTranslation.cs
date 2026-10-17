@@ -35,8 +35,6 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         _calls = new CallTranslation(_state, callee, _stored);
     }
 
-    private CheckedProgram Program => _state.Program;
-
     /// <summary>
     /// <paramref name="instance"/> as the MIR function <paramref name="name"/>, which returns its body's value, or writes
     /// it through the pointer its caller passes first when the value is stored in bytes. A call names its callee by the
@@ -220,7 +218,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     {
         var value = Translate(expression);
         if (_state.TypeOf(expression) is IntegerType wide && type is IntegerType narrow && !narrow.HoldsAll(wide)
-            && expression.Accept(Program.Known) is null)
+            && _state.Known(expression) is null)
         {
             CheckFits(value, narrow);
         }

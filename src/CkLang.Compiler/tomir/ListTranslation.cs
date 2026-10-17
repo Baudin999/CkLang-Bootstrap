@@ -27,7 +27,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         IReadOnlyList<Action<MirLocation>> elements = value switch
         {
             HirList literal => [.. literal.Elements.Select(element => (Action<MirLocation>)(place => State.Body.Store(element, type.Element, place)))],
-            HirString text => [.. State.Program.Read(text.Bytes)!.Select(each =>
+            HirString text => [.. State.Bytes(text).Select(each =>
                 (Action<MirLocation>)(place => State.Builder.Emit(new MirPut(stored.Scalar(text.Span, type.Element, place), FunctionState.Constant(each)))))],
             _ => throw NotLowered.At(value),
         };
@@ -120,7 +120,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
     public StoredList List(HirExpression place) => Stored(stored.Place(place), (ListType)State.TypeOf(place));
 
     /// <summary>The live length of a list, read into a temporary.</summary>
-    public MirOperand LiveLength(HirSpan at, StoredList list) => State.Temporary(at, State.Program.Int, new MirLoad(Length(list)));
+    public MirOperand LiveLength(HirSpan at, StoredList list) => State.Temporary(at, State.Int, new MirLoad(Length(list)));
 
     /// <summary>
     /// The loop variable <paramref name="variable"/>, and how each iteration binds it to the element at a counter, which

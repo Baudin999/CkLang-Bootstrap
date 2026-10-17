@@ -116,7 +116,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
         {
             if (State.Variant(pattern) is not { } variant)
             {
-                return State.Program.Narrower(pattern) is not null ? true : throw NotLowered.At(pattern.Span);
+                return State.Narrows(pattern) ? true : throw NotLowered.At(pattern.Span);
             }
 
             var payload = stored.Data.Variant(subject.At!, variant.Type);

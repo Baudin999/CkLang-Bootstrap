@@ -14,7 +14,7 @@ public sealed class BranchTranslation(FunctionState state)
     /// </summary>
     public void Branch(HirIf choice, Action<HirBlock> each)
     {
-        if (state.Program.Picks(choice, out var taken, out var decided))
+        if (state.Picks(choice, out var taken, out var decided))
         {
             Take(decided?.Subject, taken, each);
             return;

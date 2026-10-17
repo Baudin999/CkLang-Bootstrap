@@ -17,9 +17,13 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     private readonly Dictionary<HirNode, MirLocal> _locals = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<HirNode, MirLocation> _stored = new(ReferenceEqualityComparer.Instance);
 
-    public CheckedProgram Program => program;
-
     public Layouts Layouts => layouts;
+
+    /// <summary>The stdlib's Int, which a loop's counter and a list's live length are.</summary>
+    public IntegerType Int => program.Int;
+
+    /// <summary>The stdlib's Bool, which a comparison answers.</summary>
+    public CkType Bool => program.Bool;
 
     /// <summary>The concrete type of <paramref name="expression"/> in this instance.</summary>
     public CkType TypeOf(HirExpression expression) => instance.Concrete(program.TypeOf(expression));
@@ -55,6 +59,27 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
 
     /// <summary>Whether <paramref name="block"/> runs in this instance, by the checker's one rule; a block that does not is dead here.</summary>
     public bool Runs(HirBlock block) => program.Runs(block, instance.Concrete);
+
+    /// <summary>Whether <paramref name="choice"/> takes a branch the checker knows, with the branch and the `is` test that decided it.</summary>
+    public bool Picks(HirIf choice, out HirBlock? taken, out HirTypeTest? decided) => program.Picks(choice, out taken, out decided);
+
+    /// <summary>Whether <paramref name="test"/> holds in this instance, or null where only the running program knows.</summary>
+    public bool? Decides(HirTypeTest test) => program.Decides(test, TypeOf(test.Subject));
+
+    /// <summary>Whether <paramref name="pattern"/> narrows a type parameter rather than naming a variant.</summary>
+    public bool Narrows(HirPattern pattern) => program.Narrower(pattern) is not null;
+
+    /// <summary>The value the checker knows <paramref name="expression"/> holds, or null.</summary>
+    public Int128? Known(HirExpression expression) => expression.Accept(program.Known);
+
+    /// <summary>The bytes the checker decoded from the string literal <paramref name="text"/>.</summary>
+    public byte[] Bytes(HirString text) => program.Read(text.Bytes)!;
+
+    /// <summary>The N of `while&lt;N&gt;`, which the checker knows.</summary>
+    public Int128 Most(HirWhile head) => program.Read(head.Most)!.Value;
+
+    /// <summary>The N of `for i in N`, which the checker knows, or null for a `for` over a list.</summary>
+    public Int128? Most(HirOver head) => program.Read(head.Most);
 
     /// <summary>The list whose live length <paramref name="call"/>, a `xs.len()`, reads, or null for any other call.</summary>
     public HirExpression? Length(HirCall call) => program.Read(call.Length);
@@ -140,7 +165,7 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// when <paramref name="negated"/>, a Bool in a temporary.
     /// </summary>
     public MirOperand Compared(HirSpan at, IntegerFormat format, MirOperand word, Int128 constant, bool negated) =>
-        Temporary(at, program.Bool, new MirLeaf(negated ? FloorOperation.NotEqual : FloorOperation.Equal, format, [word, Constant(constant)]));
+        Temporary(at, Bool, new MirLeaf(negated ? FloorOperation.NotEqual : FloorOperation.Equal, format, [word, Constant(constant)]));
 
     /// <summary>
     /// The constant of <paramref name="value"/>. The checker refuses a known value past the word, so one here is a

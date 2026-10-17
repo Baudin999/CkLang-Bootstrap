@@ -41,7 +41,7 @@ public sealed class LoopTranslation(FunctionState state, ListTranslation lists)
         Builder.Seal(new MirBranch(state.Body.Translate(head.Condition), guard, exit));
 
         Builder.Start(guard);
-        Builder.Seal(new MirBranch(_counting.Below(head.Span, counter, FunctionState.Constant(state.Program.Read(head.Most)!.Value)), start, exceeded));
+        Builder.Seal(new MirBranch(_counting.Below(head.Span, counter, FunctionState.Constant(state.Most(head))), start, exceeded));
 
         Builder.Start(start);
         _counting.Count(counter);
@@ -61,7 +61,7 @@ public sealed class LoopTranslation(FunctionState state, ListTranslation lists)
     /// </summary>
     private void Over(HirOver head, HirBlock body)
     {
-        var list = state.Program.Read(head.Most) is null ? lists.List(head.Iterable) : null;
+        var list = state.Most(head) is null ? lists.List(head.Iterable) : null;
         var counter = _counting.Counter(head.Span);
         var each = list is null ? Counted(head.Value) : lists.Each(head.Value, list, head.Iterable.Span);
         MirLocal? index = head.Index is { } written ? Variable(written) : null;
@@ -80,7 +80,7 @@ public sealed class LoopTranslation(FunctionState state, ListTranslation lists)
     }
 
     /// <summary>The N of `for i in N`, which the checker knows.</summary>
-    private MirConstant Most(HirOver head) => FunctionState.Constant(state.Program.Read(head.Most)!.Value);
+    private MirConstant Most(HirOver head) => FunctionState.Constant(state.Most(head)!.Value);
 
     /// <summary>The variable of `for i in N`, which each iteration binds to the counter.</summary>
     private Action<MirLocal> Counted(HirLoopVariable variable)

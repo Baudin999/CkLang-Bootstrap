@@ -141,6 +141,11 @@ own '(?<![Ss]tate\.)\b(TypeOf|StoredOf|Built)\s*\(|\bRead\s*\(\s*[\w.!?]*\.(Type
 own '\bConcrete\s*\(' 'tomir/FunctionState.cs tomir/FunctionInstance.cs' \
     "replacing a type parameter by the instance's type, which FunctionState alone does in tomir"
 
+# A translator once read `State.Program` around FunctionState and reached the
+# checker's results directly. In tomir only FunctionState holds the program.
+DOOR_SIGNAL='\.Program\b'
+DOOR_OWNER=tomir/FunctionState.cs
+
 # The checker kept its own glyph-to-declaration map beside the parser's, and
 # only one of them refused a glyph declared twice.
 own '\b(I?ReadOnly)?Dictionary\s*<\s*string\s*,\s*\(?\s*OperatorDecl\b|\b(TryAdd|Add)\s*\(\s*\w+\.Glyph\b|\[\s*\w+\.Glyph\s*\]' \
@@ -215,6 +220,12 @@ while IFS= read -r file; do
         while IFS= read -r hit; do
             fail "$rel:${hit%%:*}: a second reader of CkLang; only the parser in parser/ reads tokens:${hit#*:}"
         done < <(hits "$file" "$TOKEN_SIGNAL")
+    fi
+
+    if [[ "$layer" == tomir && "$rel" != "$DOOR_OWNER" ]]; then
+        while IFS= read -r hit; do
+            fail "$rel:${hit%%:*}: reading the checked program, which tomir does only through $DOOR_OWNER:${hit#*:}"
+        done < <(hits "$file" "$DOOR_SIGNAL")
     fi
 
     for i in "${!OWNED_SIGNALS[@]}"; do
