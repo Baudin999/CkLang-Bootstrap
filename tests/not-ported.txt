@@ -84,7 +84,6 @@ cktest/if_is_on_a_known_variant_folds
 cktest/if_known_condition_folds
 cktest/if_leaf_slots_an_argument_read_in_a_branch
 cktest/if_or_narrows_its_else_by_both_negations
-cktest/if_record_result
 cktest/impl_method_and_fn_named_like_its_symbol_are_apart
 cktest/integer_literal_binary_runs
 cktest/integer_literal_hex_runs

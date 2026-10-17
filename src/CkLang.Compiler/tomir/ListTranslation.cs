@@ -29,7 +29,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         State.Builder.Emit(new MirPut(Length(list), FunctionState.Constant(literal.Elements.Count)));
         foreach (var (element, index) in literal.Elements.Select((element, index) => (element, index)))
         {
-            stored.Store(element, type.Element, Element(list, FunctionState.Constant(index)));
+            State.Body.Store(element, type.Element, Element(list, FunctionState.Constant(index)));
         }
     }
 

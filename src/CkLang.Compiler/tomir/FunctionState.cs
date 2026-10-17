@@ -37,7 +37,10 @@ public sealed class FunctionState(CheckedProgram program, Layouts layouts, IBody
     /// A word local that holds the address of the value stored in bytes that <paramref name="binding"/> names from here
     /// on, a parameter passed by pointer.
     /// </summary>
-    public MirLocation BindPointed(HirNode binding, string name) => Remember(binding, MirLocation.Pointed(Builder.NewLocal(name, IntegerType.LoweringWord)));
+    public MirLocation BindPointed(HirNode binding, string name) => Remember(binding, Pointed(name));
+
+    /// <summary>A word local, named <paramref name="name"/> or a temporary when null, that holds the address of a value stored in bytes.</summary>
+    public MirLocation Pointed(string? name) => MirLocation.Pointed(Builder.NewLocal(name, IntegerType.LoweringWord));
 
     /// <summary>A temporary of <paramref name="type"/> that holds <paramref name="value"/>, and its read.</summary>
     public MirOperand Temporary(HirSpan at, CkType type, MirRvalue value)

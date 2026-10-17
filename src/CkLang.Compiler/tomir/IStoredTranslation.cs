@@ -10,8 +10,6 @@ public interface IStoredTranslation
     /// <summary>Where the translation of the function stands.</summary>
     FunctionState State { get; }
 
-    /// <summary><paramref name="value"/>, a value of <paramref name="type"/>, written at <paramref name="at"/>.</summary>
-    void Store(HirExpression value, CkType type, MirLocation at);
 
     /// <summary>The value of <paramref name="type"/> at <paramref name="from"/> copied to <paramref name="to"/>.</summary>
     void Copy(MirLocation from, MirLocation to, CkType type, HirSpan at);

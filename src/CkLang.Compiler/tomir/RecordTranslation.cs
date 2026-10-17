@@ -29,7 +29,7 @@ public sealed class RecordTranslation(IStoredTranslation stored)
         foreach (var field in literal.Fields)
         {
             var laid = layout.Field(field.Name.Text);
-            stored.Store(field.Value, laid.Type, at.Inner(laid.Offset));
+            State.Body.Store(field.Value, laid.Type, at.Inner(laid.Offset));
         }
     }
 

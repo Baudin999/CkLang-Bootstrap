@@ -36,29 +36,45 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private CheckedProgram Program => _state.Program;
 
     /// <summary>
-    /// <paramref name="fn"/> as the MIR function <paramref name="name"/>, which returns its body's value. A call names
-    /// its callee by the function <paramref name="callee"/> answers for it.
+    /// <paramref name="fn"/> as the MIR function <paramref name="name"/>, which returns its body's value, or writes it
+    /// through the pointer its caller passes first when the value is stored in bytes. A call names its callee by the
+    /// function <paramref name="callee"/> answers for it.
     /// </summary>
     public static MirFunction Translate(MirFunctionName name, HirFn fn, CheckedProgram program, Layouts layouts, Func<HirFn, MirFunctionId> callee)
     {
         var translation = new FunctionTranslation(program, layouts, callee);
-        var parameters = translation.Parameters(fn.Signature.Parameters.Parameters);
+        var state = translation._state;
+        var type = program.Read(fn.Signature.Result);
+        var result = layouts.IsScalar(type) ? null : state.Pointed(null);
+        var parameters = translation.Parameters(fn.Signature.Parameters.Parameters, result);
         var body = fn.Body!;
         translation.Statements(body.Statements);
-        var result = translation._state.Converted(body.Tail!, program.Read(fn.Signature.Result));
-        translation._state.Builder.Seal(new MirReturn(result));
-        return translation._state.Builder.Finish(name, parameters, layouts);
+        if (result is null)
+        {
+            state.Builder.Seal(new MirReturn(state.Converted(body.Tail!, type)));
+        }
+        else
+        {
+            translation.Store(body.Tail!, type, result);
+            state.Builder.Seal(new MirReturn(null));
+        }
+        return state.Builder.Finish(name, parameters, layouts);
     }
 
-    /// <summary>A local for each parameter, in order, which the call writes before the body runs: a word, or an address.</summary>
-    private IReadOnlyList<MirLocal> Parameters(IReadOnlyList<HirValueParameter> parameters)
+    /// <summary>
+    /// A local for each parameter, in order, which the call writes before the body runs: a word, or an address. The
+    /// pointer to the caller's destination of a <paramref name="result"/> stored in bytes comes first.
+    /// </summary>
+    private IReadOnlyList<MirLocal> Parameters(IReadOnlyList<HirValueParameter> parameters, MirLocation? result)
     {
-        if (parameters.Count > CallingLimits.MostParameters)
+        var most = CallingLimits.MostParameters - (result is null ? 0 : 1);
+        if (parameters.Count > most)
         {
-            throw NotLowered.At(parameters[CallingLimits.MostParameters].Span, $"a function of more than {CallingLimits.MostParameters} parameters");
+            throw NotLowered.At(parameters[most].Span, $"a function of more than {most} parameters");
         }
 
-        return [.. parameters.Select(Parameter)];
+        IEnumerable<MirLocal> pointer = result is null ? [] : [result.Local];
+        return [.. pointer, .. parameters.Select(Parameter)];
     }
 
     /// <summary>A scalar parameter arrives in a word local; any other arrives as the address of the caller's value.</summary>
@@ -189,6 +205,31 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     public MirOperand VisitCollect(HirCollect collect) => throw NotLowered.At(collect);
 
     public MirOperand Translate(HirExpression expression) => expression.Accept(this);
+
+    /// <summary>
+    /// A call or an `if` whose value is stored in bytes writes it at <paramref name="at"/>, the call through the pointer
+    /// it passes and each branch of the `if` its own tail; any other value is filled in by its type.
+    /// </summary>
+    public void Store(HirExpression value, CkType type, MirLocation at)
+    {
+        var stored = !_state.Layouts.IsScalar(type);
+        if (stored && value is HirCall call)
+        {
+            _calls.Into(call, at);
+        }
+        else if (stored && value is HirIf conditional)
+        {
+            _branches.Branch(conditional, block =>
+            {
+                Statements(block.Statements);
+                Store(block.Tail!, type, at);
+            });
+        }
+        else
+        {
+            _stored.Fill(value, type, at);
+        }
+    }
 
     public void Statements(IEnumerable<HirStatement> statements)
     {

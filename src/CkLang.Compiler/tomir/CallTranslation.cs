@@ -8,12 +8,26 @@ namespace CkLang.Compiler.ToMir;
 public sealed class CallTranslation(FunctionState state, Func<HirFn, MirFunctionId> callee, StoredTranslation stored)
 {
     /// <summary>
-    /// A call the checker read to a function that takes no type parameters: each argument converted to its parameter's
-    /// type, or a value stored in bytes passed as its address, in the callee's order, and the result into a temporary of
-    /// the call's type, after which the block the call returns to goes on. A call through a parameter of type `Fn`, or one that builds, reads a length or defers, does
-    /// not lower yet.
+    /// A call the checker read to a function that takes no type parameters, whose result is a scalar: its result into a
+    /// temporary of the call's type.
     /// </summary>
     public MirOperand Translate(HirCall call)
+    {
+        var result = state.NewLocal(call.Span, null, state.Program.TypeOf(call));
+        Call(call, [], result);
+        return new MirRead(result);
+    }
+
+    /// <summary>A call whose result is stored in bytes, written at <paramref name="at"/>, whose address the callee takes first.</summary>
+    public void Into(HirCall call, MirLocation at) => Call(call, [state.Address(at)], null);
+
+    /// <summary>
+    /// The call: <paramref name="first"/>, then each argument converted to its parameter's type, or a value stored in
+    /// bytes passed as its address, in the callee's order, and the word it returns into <paramref name="destination"/>
+    /// when it returns one, after which the block the call returns to goes on. A call through a parameter of type `Fn`,
+    /// or one that builds, reads a length or defers, does not lower yet.
+    /// </summary>
+    private void Call(HirCall call, IReadOnlyList<MirOperand> first, MirLocal? destination)
     {
         var program = state.Program;
         if (program.Read(call.Site) is not { Applied: null, Types: [], Callee: { Body: not null } called } site
@@ -21,14 +35,11 @@ public sealed class CallTranslation(FunctionState state, Func<HirFn, MirFunction
         {
             throw NotLowered.At(call);
         }
-
         var parameters = called.Signature.Parameters.Parameters;
         var arguments = site.Arguments.Select((argument, index) => Argument(argument, program.StoredOf(parameters[index]))).ToList();
-        var result = state.NewLocal(call.Span, null, program.TypeOf(call));
         var returned = state.Builder.NewBlock();
-        state.Builder.Seal(new MirCall(callee(called), arguments, result, returned));
+        state.Builder.Seal(new MirCall(callee(called), [.. first, .. arguments], destination, returned));
         state.Builder.Start(returned);
-        return new MirRead(result);
     }
 
     /// <summary>A scalar converted to its parameter's type, or the address of a value stored in bytes.</summary>

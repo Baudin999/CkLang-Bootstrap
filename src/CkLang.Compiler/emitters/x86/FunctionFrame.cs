@@ -25,10 +25,13 @@ public sealed class FunctionFrame(EmitTarget target, IrFunction function, IReadO
         }
     }
 
-    /// <summary>Returns <paramref name="value"/> to the caller.</summary>
-    public void Return(IrOperand value)
+    /// <summary>Returns <paramref name="value"/> to the caller, or no word when it is null.</summary>
+    public void Return(IrOperand? value)
     {
-        target.Load(value, CallingConvention.Result);
+        if (value is not null)
+        {
+            target.Load(value, CallingConvention.Result);
+        }
         target.Writer.Op(X86Names.Add, AsmWriter.Immediate(function.Frame.Bytes), Rsp);
         foreach (var register in saved.Reverse())
         {

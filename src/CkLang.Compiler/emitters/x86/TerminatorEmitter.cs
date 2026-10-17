@@ -36,7 +36,7 @@ public sealed class TerminatorEmitter(EmitTarget target, Threads threads, Func<I
 
     public void VisitRaise(IrRaise raise) => target.Writer.Op(Jmp, X86Emitter.RaiseSymbol(raise.Kind));
 
-    /// <summary>Each argument into its register, the call, the word it returns into the target, and on to the return block.</summary>
+    /// <summary>Each argument into its register, the call, the word it returns into the target when it has one, and on to the return block.</summary>
     public void VisitCall(IrCall call)
     {
         foreach (var (argument, register) in call.Arguments.Zip(CallingConvention.Of(call.Arguments.Count)))
@@ -45,7 +45,10 @@ public sealed class TerminatorEmitter(EmitTarget target, Threads threads, Func<I
         }
 
         target.Writer.Op(Call, call.Symbol);
-        target.Settle(CallingConvention.Result, call.Target);
+        if (call.Target is { } result)
+        {
+            target.Settle(CallingConvention.Result, result);
+        }
         GoTo(call.Return);
     }
 

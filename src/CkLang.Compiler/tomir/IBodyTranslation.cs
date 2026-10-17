@@ -1,4 +1,5 @@
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToMir;
@@ -10,4 +11,7 @@ public interface IBodyTranslation
     MirOperand Translate(HirExpression expression);
 
     void Statements(IEnumerable<HirStatement> statements);
+
+    /// <summary><paramref name="value"/>, a value of <paramref name="type"/>, written at <paramref name="at"/>.</summary>
+    void Store(HirExpression value, CkType type, MirLocation at);
 }

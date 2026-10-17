@@ -83,7 +83,10 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
 
     public void VisitCall(IrCall call)
     {
-        Word(call.Target);
+        if (call.Target is { } result)
+        {
+            Word(result);
+        }
         foreach (var argument in call.Arguments)
         {
             Operand(argument);
@@ -100,7 +103,13 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
         Operand(branch.Test.Right);
     }
 
-    public void VisitReturn(IrReturn ret) => Operand(ret.Value);
+    public void VisitReturn(IrReturn ret)
+    {
+        if (ret.Value is { } value)
+        {
+            Operand(value);
+        }
+    }
 
     public void VisitRaise(IrRaise raise)
     {
