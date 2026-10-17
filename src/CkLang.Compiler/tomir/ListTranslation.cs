@@ -15,21 +15,25 @@ public sealed class ListTranslation(IStoredTranslation stored)
     private FunctionState State => stored.State;
 
     /// <summary>
-    /// `[a, b]` written at <paramref name="at"/>: its length the count of the literal's elements and each element written
-    /// as a T at its offset. A list from any other value does not lower yet.
+    /// `[a, b]` or `"ab"` written at <paramref name="at"/>: its length the count of its elements, and each element written
+    /// as a T at its offset, a string's bytes as the constants the checker decoded. A list from any other value does not
+    /// lower yet.
     /// </summary>
     public void Fill(HirExpression value, ListType type, MirLocation at)
     {
-        if (value is not HirList literal)
+        IReadOnlyList<Action<MirLocation>> elements = value switch
         {
-            throw NotLowered.At(value);
-        }
+            HirList literal => [.. literal.Elements.Select(element => (Action<MirLocation>)(place => State.Body.Store(element, type.Element, place)))],
+            HirString text => [.. State.Program.Read(text.Bytes)!.Select(each =>
+                (Action<MirLocation>)(place => State.Builder.Emit(new MirPut(stored.Scalar(text.Span, type.Element, place), FunctionState.Constant(each)))))],
+            _ => throw NotLowered.At(value),
+        };
 
         var list = Stored(at, type);
-        State.Builder.Emit(new MirPut(Length(list), FunctionState.Constant(literal.Elements.Count)));
-        foreach (var (element, index) in literal.Elements.Select((element, index) => (element, index)))
+        State.Builder.Emit(new MirPut(Length(list), FunctionState.Constant(elements.Count)));
+        foreach (var (write, index) in elements.Select((write, index) => (write, index)))
         {
-            State.Body.Store(element, type.Element, Element(list, FunctionState.Constant(index), element.Span));
+            write(Element(list, FunctionState.Constant(index), value.Span));
         }
     }
 
