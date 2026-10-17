@@ -14,7 +14,6 @@ namespace CkLang.Compiler.Emitters.X86;
 /// </summary>
 public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel)
 {
-    private const int WordBits = 64;
     private const string DivideStem = "divide";
     private const string DividedStem = "divided";
 
@@ -96,7 +95,7 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
     private string Compare(IrLeaf leaf)
     {
         var into = target.Into(leaf.Target);
-        var low = Registers.LowByte(into);
+        var low = Registers.Named(into, Registers.ByteBits);
         Comparisons.Compare(target, leaf.Left, leaf.Right);
         target.Writer.Op(Set + Comparisons.Condition(leaf.Operation), low);
         target.Writer.Op(Movzbq, low, into);
@@ -182,9 +181,9 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
     /// <summary>The low bits of <paramref name="into"/> that <paramref name="at"/> keeps, extended back to the word by its sign.</summary>
     private void Extend(IntegerFormat at, string into)
     {
-        if (at.Bits < WordBits)
+        if (at.Bits < Registers.QuadBits)
         {
-            var spare = AsmWriter.Immediate(WordBits - at.Bits);
+            var spare = AsmWriter.Immediate(Registers.QuadBits - at.Bits);
             target.Writer.Op(Shl, spare, into);
             target.Writer.Op(at.Signed ? Sar : Shr, spare, into);
         }

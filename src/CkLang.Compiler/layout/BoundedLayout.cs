@@ -1,3 +1,5 @@
+using CkLang.Compiler.Foundation;
+
 namespace CkLang.Compiler.Layout;
 
 /// <summary>
@@ -9,6 +11,9 @@ public sealed record BoundedLayout(int Size, int Alignment, int LengthWidth, int
 {
     /// <summary>The live length comes first.</summary>
     public const int LengthOffset = 0;
+
+    /// <summary>Where the live length lies and how it is stored: an unsigned scalar of the length's width.</summary>
+    public (int Offset, IntegerFormat Format) Length => (LengthOffset, new(LengthWidth * LayoutRules.BitsPerByte, Signed: false));
 
     /// <summary>The offset of element <paramref name="index"/> from the start of the value.</summary>
     public int ElementOffset(int index) => ItemsOffset + (index * Stride);

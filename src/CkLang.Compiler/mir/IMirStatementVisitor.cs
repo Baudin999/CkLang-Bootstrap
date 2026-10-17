@@ -6,4 +6,10 @@ public interface IMirStatementVisitor<out T>
     T VisitAssign(MirAssign assign);
 
     T VisitCheckFits(MirCheckFits check);
+
+    T VisitPut(MirPut put);
+
+    T VisitCheckRead(MirCheckRead check);
+
+    T VisitReserveWrite(MirReserveWrite reserve);
 }

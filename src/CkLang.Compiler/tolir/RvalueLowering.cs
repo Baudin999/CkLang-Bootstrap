@@ -6,9 +6,9 @@ namespace CkLang.Compiler.ToLir;
 /// <summary>What an assignment into the slot <paramref name="target"/> lowers to.</summary>
 public sealed class RvalueLowering(IrSlot target) : IMirRvalueVisitor<IrInstruction>
 {
-    public IrInstruction VisitUse(MirUse use) => new IrStore(target, Lower(use.Operand));
+    public IrInstruction VisitUse(MirUse use) => new IrStore(target, OperandLowering.Word(use.Operand));
 
-    public IrInstruction VisitLeaf(MirLeaf leaf) => new IrLeaf(leaf.Operation, leaf.At, target, [.. leaf.Arguments.Select(Lower)]);
+    public IrInstruction VisitLeaf(MirLeaf leaf) => new IrLeaf(leaf.Operation, leaf.At, target, [.. leaf.Arguments.Select(OperandLowering.Word)]);
 
-    private static IrOperand Lower(MirOperand operand) => operand.Accept(OperandLowering.Instance);
+    public IrInstruction VisitLoad(MirLoad load) => new IrLoad(target, OperandLowering.Place(load.Source));
 }

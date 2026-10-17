@@ -7,13 +7,37 @@ namespace CkLang.Compiler.Emitters.X86;
 /// Where one function's code goes: the writer of its assembly, and the operands of its slots, words and places. A slot
 /// is the register <paramref name="allocation"/> gives it, or else its home in the frame, addressed from %rsp, which
 /// the function's prologue set to the frame's base. A constant word is an immediate when it fits the 32 bits an
-/// instruction sign-extends, and otherwise goes through a register.
+/// instruction sign-extends, and otherwise goes through a register. A place's index is scaled in the address, from its
+/// register or through %rdx.
 /// </summary>
 public sealed class EmitTarget(AsmWriter writer, Allocation allocation)
 {
+    /// <summary>The strides an address scales an index by.</summary>
+    private static readonly IReadOnlySet<int> AddressScales = new HashSet<int> { 1, 2, 4, 8 };
+
     public AsmWriter Writer => writer;
 
     public string Slot(IrSlot slot) => allocation.Register(slot) ?? Frame(allocation.Home(slot));
+
+    /// <summary>
+    /// The memory operand of <paramref name="place"/>: its slot's home plus its offset, and its index, read from its
+    /// register or through %rdx, scaled by its stride. Only a scalar's stride lies between elements, which an address scales by.
+    /// </summary>
+    public string Place(IrPlace place)
+    {
+        var offset = allocation.Home(place.Slot) + place.Offset;
+        if (place.Index is not { } index)
+        {
+            return Frame(offset);
+        }
+
+        if (!AddressScales.Contains(place.Stride))
+        {
+            throw new InvalidOperationException($"a stride of {place.Stride} bytes is no address scale, and only a list of scalars lowers");
+        }
+
+        return AsmWriter.Indexed(offset, Rsp, InRegister(new IrOperand.InSlot(index), Rdx), place.Stride);
+    }
 
     /// <summary>The register a slot lives in; null for a slot at its home in the frame.</summary>
     public string? Register(IrSlot slot) => allocation.Register(slot);

@@ -11,8 +11,8 @@ namespace CkLang.Compiler.ToMir;
 /// <summary>
 /// Translates one checked function from its HIR to MIR in one pass over its statements and expressions. Every `let`
 /// takes a local of its own type, and every value an expression computes a temporary of the expression's type. Each
-/// parameter arrives in a local of its own. Loops, branches, calls and conversions translate in classes of their own.
-/// Anything this slice does not translate yet is refused at the node.
+/// parameter arrives in a local of its own. Loops, branches, calls, conversions and lists translate in classes of their
+/// own. Anything this slice does not translate yet is refused at the node.
 /// </summary>
 public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpressionVisitor<MirOperand>, IBodyTranslation
 {
@@ -23,11 +23,13 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private readonly LoopTranslation _loops;
     private readonly BranchTranslation _branches;
     private readonly CallTranslation _calls;
+    private readonly ListTranslation _lists;
 
     private FunctionTranslation(CheckedProgram program, Layouts layouts, Func<HirFn, MirFunctionId> callee)
     {
         _state = new FunctionState(program, layouts, this);
         _conversions = new Conversions(_state);
+        _lists = new ListTranslation(_state);
         _loops = new LoopTranslation(_state);
         _branches = new BranchTranslation(_state);
         _calls = new CallTranslation(_state, _conversions, callee);
@@ -65,20 +67,27 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     {
         var binding = let.Binding;
         var type = Program.StoredOf(binding);
+        if (type is ListType list)
+        {
+            _lists.Let(binding, list);
+            return true;
+        }
+
         var local = _state.Bind(binding, binding.Span, binding.Name.Text, type);
         _state.Assign(local, _conversions.Converted(binding.Value, type));
         return true;
     }
 
-    /// <summary>`name with mut value;` writes the local the name refers to; a field or an element does not lower yet.</summary>
+    /// <summary>`name with mut value;` writes the local the name refers to, and `xs[i] with mut value;` an element; a field does not lower yet.</summary>
     public bool VisitWrite(HirWrite write)
     {
-        if (write.Target is not HirName name)
+        if (write.Target is HirIndex element)
         {
-            throw NotLowered.At(write.Target);
+            _lists.Write(element, write.Value);
+            return true;
         }
 
-        _state.Assign(_state.Local(name), _conversions.Converted(write.Value, Program.TypeOf(write.Target)));
+        _state.Assign(Place(write.Target), _conversions.Converted(write.Value, Program.TypeOf(write.Target)));
         return true;
     }
 
@@ -106,9 +115,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public MirOperand VisitBool(HirBool literal) => FunctionState.Constant(BoolType.Truth(literal.Value));
 
-    /// <summary>A name reads the local it refers to; one that builds a variant does not lower yet.</summary>
+    /// <summary>A name reads the word local it refers to; one that builds a variant or names a list does not lower yet.</summary>
     public MirOperand VisitName(HirName name) =>
-        Program.Read(name.Builds) is not null ? throw NotLowered.At(name) : new MirRead(_state.Local(name));
+        Program.Read(name.Builds) is not null || !_state.Layouts.IsScalar(Program.TypeOf(name))
+            ? throw NotLowered.At(name) : new MirRead(_state.Local(name));
 
     /// <summary>
     /// The leaf the checker resolved, over its arguments in order, into a temporary of the application's type. A sum,
@@ -168,11 +178,15 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public MirOperand VisitField(HirField field) => throw NotLowered.At(field);
 
-    public MirOperand VisitIndex(HirIndex index) => throw NotLowered.At(index);
+    public MirOperand VisitIndex(HirIndex index) => _lists.Read(index);
 
     public MirOperand VisitCollect(HirCollect collect) => throw NotLowered.At(collect);
 
     public MirOperand Translate(HirExpression expression) => expression.Accept(this);
+
+    public MirOperand Converted(HirExpression expression, CkType type) => _conversions.Converted(expression, type);
+
+    public MirLocal Place(HirExpression place) => place is HirName name ? _state.Local(name) : throw NotLowered.At(place);
 
     public void Evaluate(HirExpression expression)
     {

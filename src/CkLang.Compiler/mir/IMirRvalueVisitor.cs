@@ -6,4 +6,6 @@ public interface IMirRvalueVisitor<out T>
     T VisitUse(MirUse use);
 
     T VisitLeaf(MirLeaf leaf);
+
+    T VisitLoad(MirLoad load);
 }

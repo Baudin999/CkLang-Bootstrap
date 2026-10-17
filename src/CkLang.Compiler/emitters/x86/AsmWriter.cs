@@ -18,6 +18,10 @@ public sealed class AsmWriter
     /// <summary>The memory operand `offset(base)`.</summary>
     public static string Memory(int offset, string register) => $"{Number(offset)}({register})";
 
+    /// <summary>The memory operand `offset(base,index,scale)`.</summary>
+    public static string Indexed(int offset, string register, string index, int scale) =>
+        $"{Number(offset)}({register},{index},{Number(scale)})";
+
     /// <summary>One instruction or directive with its operands.</summary>
     public void Op(string mnemonic, params string[] operands) =>
         _text.Append($"\t{mnemonic}").Append(operands.Length == 0 ? string.Empty : $" {string.Join(OperandSeparator, operands)}")

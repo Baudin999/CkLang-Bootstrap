@@ -2,7 +2,10 @@ using CkLang.Compiler.Ir;
 
 namespace CkLang.Compiler.Emitters.X86;
 
-/// <summary>How often one function's IR names each of its slots, every one a word, a parameter's once more for its arrival.</summary>
+/// <summary>
+/// How often one function's IR names each of its word slots, a parameter's once more for its arrival. A slot a place
+/// lies in, as a list does, is no word and is not counted.
+/// </summary>
 public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
 {
     private readonly Dictionary<IrSlot, int> _counts = [];
@@ -48,6 +51,30 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
 
     public void VisitNarrow(IrNarrow narrow) => Operand(narrow.Value);
 
+    public void VisitLoad(IrLoad load)
+    {
+        Word(load.Target);
+        Place(load.Source);
+    }
+
+    public void VisitPut(IrPut put)
+    {
+        Place(put.Target);
+        Operand(put.Value);
+    }
+
+    public void VisitCheckRead(IrCheckRead check)
+    {
+        Operand(check.Index);
+        Place(check.Length);
+    }
+
+    public void VisitReserveWrite(IrReserveWrite reserve)
+    {
+        Operand(reserve.Index);
+        Place(reserve.Length);
+    }
+
     public void VisitCall(IrCall call)
     {
         Word(call.Target);
@@ -78,6 +105,15 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
         if (operand is IrOperand.InSlot read)
         {
             Word(read.Slot);
+        }
+    }
+
+    /// <summary>A place names its index as a word; the slot it lies in is no word, so it never takes a register.</summary>
+    private void Place(IrPlace place)
+    {
+        if (place.Index is { } index)
+        {
+            Word(index);
         }
     }
 

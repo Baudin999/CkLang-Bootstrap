@@ -8,4 +8,12 @@ public interface IIrInstructionVisitor
     void VisitLeaf(IrLeaf leaf);
 
     void VisitNarrow(IrNarrow narrow);
+
+    void VisitLoad(IrLoad load);
+
+    void VisitPut(IrPut put);
+
+    void VisitCheckRead(IrCheckRead check);
+
+    void VisitReserveWrite(IrReserveWrite reserve);
 }

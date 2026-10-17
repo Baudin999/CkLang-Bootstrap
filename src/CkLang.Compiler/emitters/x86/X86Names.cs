@@ -4,15 +4,23 @@ namespace CkLang.Compiler.Emitters.X86;
 public static class X86Names
 {
     public const string Rax = "%rax";
+    public const string Eax = "%eax";
+    public const string Ax = "%ax";
     public const string Al = "%al";
     public const string Rcx = "%rcx";
+    public const string Ecx = "%ecx";
+    public const string Cx = "%cx";
     public const string Cl = "%cl";
     public const string Rdx = "%rdx";
     public const string Rsi = "%rsi";
     public const string Rdi = "%rdi";
     public const string Rbx = "%rbx";
+    public const string Ebx = "%ebx";
+    public const string Bx = "%bx";
     public const string Bl = "%bl";
     public const string Rbp = "%rbp";
+    public const string Ebp = "%ebp";
+    public const string Bp = "%bp";
     public const string Bpl = "%bpl";
     public const string R8 = "%r8";
     public const string R9 = "%r9";
@@ -26,12 +34,23 @@ public static class X86Names
     public const string Edi = "%edi";
     public const string Esi = "%esi";
 
-    /// <summary>The suffix that names the low 8 bits of %r10 to %r15.</summary>
+    /// <summary>The suffixes that name the low 32, 16 and 8 bits of %r8 to %r15.</summary>
+    public const string LongSuffix = "d";
+
+    public const string WordSuffix = "w";
+
     public const string ByteSuffix = "b";
 
     public const string Mov = "mov";
     public const string Movq = "movq";
     public const string Movabs = "movabs";
+    public const string Movl = "movl";
+    public const string Movw = "movw";
+    public const string Movb = "movb";
+    public const string Movslq = "movslq";
+    public const string Movswq = "movswq";
+    public const string Movzwq = "movzwq";
+    public const string Movsbq = "movsbq";
     public const string Movzbq = "movzbq";
     public const string Add = "add";
     public const string And = "and";
@@ -58,6 +77,8 @@ public static class X86Names
     public const string Jl = "jl";
     public const string Jg = "jg";
     public const string Jae = "jae";
+    public const string Jb = "jb";
+    public const string Ja = "ja";
     public const string Sub = "sub";
     public const string Call = "call";
     public const string Push = "push";

@@ -15,5 +15,12 @@ public sealed class StatementLowering : IMirStatementVisitor<IrInstruction>
     public IrInstruction VisitAssign(MirAssign assign) => assign.Value.Accept(new RvalueLowering(OperandLowering.Slot(assign.Target)));
 
     public IrInstruction VisitCheckFits(MirCheckFits check) =>
-        new IrNarrow(check.Value.Accept(OperandLowering.Instance), new IrOperand.Constant(check.Min), new IrOperand.Constant(check.Max));
+        new IrNarrow(OperandLowering.Word(check.Value), new IrOperand.Constant(check.Min), new IrOperand.Constant(check.Max));
+
+    public IrInstruction VisitPut(MirPut put) => new IrPut(OperandLowering.Place(put.Target), OperandLowering.Word(put.Value));
+
+    public IrInstruction VisitCheckRead(MirCheckRead check) => new IrCheckRead(OperandLowering.Word(check.Index), OperandLowering.Place(check.Length));
+
+    public IrInstruction VisitReserveWrite(MirReserveWrite reserve) =>
+        new IrReserveWrite(OperandLowering.Word(reserve.Index), OperandLowering.Place(reserve.Length), reserve.Capacity);
 }

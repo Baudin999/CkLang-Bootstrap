@@ -17,14 +17,12 @@ public sealed class TerminatorLowering(IReadOnlyList<string> symbols) : IMirTerm
     public IrTerminator VisitGoto(MirGoto jump) => new IrJump(Label(jump.Target));
 
     public IrTerminator VisitBranch(MirBranch branch) =>
-        new IrBranch(new IrCompare(FloorOperation.NotEqual, Lower(branch.Condition), new IrOperand.Constant(0)), Label(branch.Then), Label(branch.Else));
+        new IrBranch(new IrCompare(FloorOperation.NotEqual, OperandLowering.Word(branch.Condition), new IrOperand.Constant(0)), Label(branch.Then), Label(branch.Else));
 
-    public IrTerminator VisitReturn(MirReturn ret) => new IrReturn(Lower(ret.Value));
+    public IrTerminator VisitReturn(MirReturn ret) => new IrReturn(OperandLowering.Word(ret.Value));
 
     public IrTerminator VisitRaise(MirRaise raise) => new IrRaise(raise.Kind);
 
     public IrTerminator VisitCall(MirCall call) =>
-        new IrCall(symbols[call.Callee.Index], [.. call.Arguments.Select(Lower)], OperandLowering.Slot(call.Destination), Label(call.Return));
-
-    private IrOperand Lower(MirOperand operand) => operand.Accept(OperandLowering.Instance);
+        new IrCall(symbols[call.Callee.Index], [.. call.Arguments.Select(OperandLowering.Word)], OperandLowering.Slot(call.Destination), Label(call.Return));
 }

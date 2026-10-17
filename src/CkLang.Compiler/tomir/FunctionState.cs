@@ -16,25 +16,35 @@ public sealed class FunctionState(CheckedProgram program, Layouts layouts, IBody
 
     public CheckedProgram Program => program;
 
+    public Layouts Layouts => layouts;
+
     public IBodyTranslation Body { get; } = body;
 
     public MirFunctionBuilder Builder { get; } = new();
 
-    /// <summary>A local of <paramref name="type"/>, which must be one scalar: no other value lowers to MIR yet.</summary>
+    /// <summary>A word local of <paramref name="type"/>, which must be one scalar: no other value lowers to a word.</summary>
     public MirLocal NewLocal(HirSpan at, string? name, CkType type) =>
-        layouts.IsScalar(type) ? Builder.NewLocal(name) : throw NotLowered.At(at, $"a value of type `{type}`");
+        layouts.IsScalar(type) ? Builder.NewLocal(name, IntegerType.LoweringWord) : throw NotLowered.At(at, $"a value of type `{type}`");
 
-    /// <summary>A local of <paramref name="type"/> that <paramref name="binding"/> names from here on.</summary>
-    public MirLocal Bind(HirNode binding, HirSpan at, string name, CkType type)
-    {
-        var local = NewLocal(at, name, type);
-        _locals[binding] = local;
-        return local;
-    }
+    /// <summary>A word local of <paramref name="type"/> that <paramref name="binding"/> names from here on.</summary>
+    public MirLocal Bind(HirNode binding, HirSpan at, string name, CkType type) => Remember(binding, NewLocal(at, name, type));
+
+    /// <summary>
+    /// A local stored as the list <paramref name="type"/> that <paramref name="binding"/> names from here on. Only a list
+    /// of scalars lowers yet.
+    /// </summary>
+    public MirLocal BindList(HirNode binding, HirSpan at, string name, ListType type) =>
+        Remember(binding, layouts.IsScalar(type.Element) ? Builder.NewLocal(name, type) : throw NotLowered.At(at, $"a value of type `{type}`"));
 
     /// <summary>The local <paramref name="name"/> refers to, which a binding before it declared.</summary>
     public MirLocal Local(HirName name) =>
         _locals.TryGetValue(Named.Local(Named.Of(name, program.Phase))!, out var local) ? local : throw NotLowered.At(name);
+
+    private MirLocal Remember(HirNode binding, MirLocal local)
+    {
+        _locals[binding] = local;
+        return local;
+    }
 
     public void Assign(MirLocal target, MirOperand value) => Builder.Emit(new MirAssign(target, new MirUse(value)));
 
