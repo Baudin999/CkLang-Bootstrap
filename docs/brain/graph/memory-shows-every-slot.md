@@ -13,3 +13,4 @@ It gives the correct memory layout, not a fantasy.
 
 ## Edges
 - refines -> ckc-memory
+- built -> commit:0347560a
