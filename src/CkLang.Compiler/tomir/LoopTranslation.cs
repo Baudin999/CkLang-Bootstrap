@@ -61,7 +61,7 @@ public sealed class LoopTranslation(FunctionState state, ListTranslation lists)
     {
         var list = state.Program.Read(head.Most) is null ? lists.List(head.Iterable) : null;
         var counter = Counter(head.Span);
-        var each = list is null ? Counted(head.Value) : lists.Each(head.Value, list);
+        var each = list is null ? Counted(head.Value) : lists.Each(head.Value, list, head.Iterable.Span);
         MirLocal? index = head.Index is { } written ? Variable(written) : null;
 
         var top = Builder.NewBlock();

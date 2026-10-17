@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_element_of_an_element_at_a_word_index_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `rows[i]` lies at the word index i, and a place holds one word index, so its element at the word index j does not
+// lower yet. The build refuses it rather than crash.
+fn main() -> Int {
+   let rows: List<List<Int, 2>, 2> = [[1, 2], [3, 4]];
+   let mut i: Int = 1;
+   let mut j: Int = 0;
+   rows[i][j]
+}
+
+# expected:
+check clean
+typecheck: E0779

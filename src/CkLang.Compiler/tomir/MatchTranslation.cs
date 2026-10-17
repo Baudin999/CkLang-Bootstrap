@@ -60,6 +60,8 @@ public sealed class MatchTranslation(StoredTranslation stored)
             throw NotLowered.At(where.Span);
         }
 
+        // The bindings alias the subject's place, which the subject read once before every test. The checker's
+        // Writes.RequireNotMatched refuses an arm that writes a name that place reads, so it still names what was tested.
         arm.Pattern.Accept(new PatternBindings(stored, subject));
         each(arm.Body);
     }

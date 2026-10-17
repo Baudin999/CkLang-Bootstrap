@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_loop_over_an_element_at_a_word_index_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `rows[i]` lies at the word index i, and the loop reaches each of its elements at a counter, a second word index a
+// place cannot hold. The build refuses it rather than crash.
+fn main() -> Int {
+   let rows: List<List<Int, 2>, 2> = [[1, 2], [3, 4]];
+   let mut i: Int = 1;
+   let mut total: Int = 0;
+   for n in rows[i] {
+      total with mut total + n;
+   }
+   total
+}
+
+# expected:
+check clean
+typecheck: E0779

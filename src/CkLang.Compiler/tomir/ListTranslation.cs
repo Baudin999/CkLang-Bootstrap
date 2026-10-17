@@ -29,7 +29,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         State.Builder.Emit(new MirPut(Length(list), FunctionState.Constant(literal.Elements.Count)));
         foreach (var (element, index) in literal.Elements.Select((element, index) => (element, index)))
         {
-            State.Body.Store(element, type.Element, Element(list, FunctionState.Constant(index)));
+            State.Body.Store(element, type.Element, Element(list, FunctionState.Constant(index), element.Span));
         }
     }
 
@@ -42,7 +42,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         var list = List(index.Target);
         var at = State.Body.Translate(index.Index);
         State.Builder.Emit(new MirCheckRead(at, Length(list)));
-        return Element(list, at);
+        return Element(list, at, index.Span);
     }
 
     /// <summary>
@@ -55,7 +55,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         var at = State.Body.Translate(target.Index);
         var written = State.Converted(value, list.Type.Element);
         State.Builder.Emit(new MirReserveWrite(at, Length(list), list.Layout.Capacity));
-        State.Builder.Emit(new MirPut(stored.Scalar(target.Span, list.Type.Element, Element(list, at)), written));
+        State.Builder.Emit(new MirPut(stored.Scalar(target.Span, list.Type.Element, Element(list, at, target.Span)), written));
     }
 
     /// <summary>The list <paramref name="place"/> names, an index's or a loop's.</summary>
@@ -68,17 +68,17 @@ public sealed class ListTranslation(IStoredTranslation stored)
     /// The loop variable <paramref name="variable"/>, and how each iteration binds it to the element at a counter, which
     /// the loop keeps below the live length: a scalar read into its word, and a record copied into its bytes.
     /// </summary>
-    public Action<MirLocal> Each(HirLoopVariable variable, StoredList list)
+    public Action<MirLocal> Each(HirLoopVariable variable, StoredList list, HirSpan iterable)
     {
         var type = list.Type.Element;
         if (State.Layouts.IsScalar(type))
         {
             var word = State.Bind(variable, variable.Span, variable.Name.Text, type);
-            return counter => State.Assign(word, stored.Load(variable.Span, type, Element(list, new MirRead(counter))));
+            return counter => State.Assign(word, stored.Load(variable.Span, type, Element(list, new MirRead(counter), iterable)));
         }
 
         var local = State.BindStored(variable, variable.Name.Text, type);
-        return counter => stored.Copy(Element(list, new MirRead(counter)), local, type, variable.Span);
+        return counter => stored.Copy(Element(list, new MirRead(counter), iterable), local, type, variable.Span);
     }
 
     private StoredList Stored(MirLocation at, ListType type) => new(at, type, (BoundedLayout)State.Layouts.Of(type));
@@ -89,6 +89,6 @@ public sealed class ListTranslation(IStoredTranslation stored)
         return list.At.Scalar(offset, format);
     }
 
-    /// <summary>Where element <paramref name="at"/> lies.</summary>
-    private static MirLocation Element(StoredList list, MirOperand at) => at.Accept(new ElementPlace(list.At, list.Layout));
+    /// <summary>Where element <paramref name="at"/> lies; <paramref name="span"/> is the access a refusal names.</summary>
+    private static MirLocation Element(StoredList list, MirOperand at, HirSpan span) => at.Accept(new ElementPlace(list.At, list.Layout, span));
 }
