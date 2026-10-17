@@ -10,4 +10,4 @@ session: e8581384-c805-489c-9cb3-e14fa5d98c22
 
 ## Edges
 - part-of -> bounded-actors
-- refines -> personal:fields-shared-locals-framed
+- refines -> fields-shared-locals-framed
