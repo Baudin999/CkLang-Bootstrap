@@ -45,21 +45,21 @@ public abstract record Translated
     }
 
     /// <summary>
-    /// A value whose last step writes a local. One checked to fit each of <see cref="Fits"/> is written into a temporary
-    /// of the word and checked there, so no local of a narrower type ever holds a value it forbids.
+    /// A value whose last step writes a local. One checked to fit <see cref="Fits"/> is written into a temporary of the
+    /// word and checked there, so no local of a narrower type ever holds a value it forbids.
     /// </summary>
-    public abstract record Written(IReadOnlyList<IntegerType> Fits) : Translated
+    public abstract record Written(IntegerType? Fits) : Translated
     {
         /// <summary>The last step, which writes <paramref name="target"/>.</summary>
         protected abstract void Write(MirLocal target, Frame frame);
 
         public override MirOperand Operand(Frame frame, Func<MirLocal> temporary)
         {
-            var result = Fits.Count == 0 ? temporary() : frame.Word();
+            var result = Fits is null ? temporary() : frame.Word();
             Write(result, frame);
-            foreach (var type in Fits)
+            if (Fits is not null)
             {
-                frame.CheckFits(new MirRead(result), type);
+                frame.CheckFits(new MirRead(result), Fits);
             }
 
             return new MirRead(result);
@@ -67,7 +67,7 @@ public abstract record Translated
 
         public override void Into(MirLocal target, Frame frame)
         {
-            if (Fits.Count == 0)
+            if (Fits is null)
             {
                 Write(target, frame);
                 return;
@@ -76,20 +76,24 @@ public abstract record Translated
             frame.Assign(target, Operand(frame, frame.Word));
         }
 
-        public override Translated Fitting(IntegerType type, Frame frame) => this with { Fits = [.. Fits, type] };
+        /// <summary>One check against the narrower of two nested types; of two that only overlap, as u8 and i8, each in turn.</summary>
+        public override Translated Fitting(IntegerType type, Frame frame) =>
+            Fits is null || Fits.HoldsAll(type) ? this with { Fits = type }
+            : type.HoldsAll(Fits) ? this
+            : new Held(Operand(frame, frame.Word)).Fitting(type, frame);
     }
 
     /// <summary>A value an assignment computes: a leaf over operands already held, or a load from a place already reached.</summary>
-    public sealed record Assigned(MirRvalue Value, IReadOnlyList<IntegerType> Fits) : Written(Fits)
+    public sealed record Assigned(MirRvalue Value, IntegerType? Fits = null) : Written(Fits)
     {
         public override MirOperand Argument(Frame frame, Func<MirLocal> temporary) =>
-            Value is MirLoad load && Fits.Count == 0 ? new MirLoaded(load.Source) : Operand(frame, temporary);
+            Value is MirLoad load && Fits is null ? new MirLoaded(load.Source) : Operand(frame, temporary);
 
         protected override void Write(MirLocal target, Frame frame) => frame.Assign(target, Value);
     }
 
     /// <summary>The word a call returns: <see cref="Callee"/> run on <see cref="Arguments"/>, already held.</summary>
-    public sealed record Called(MirFunctionId Callee, IReadOnlyList<MirOperand> Arguments, IReadOnlyList<IntegerType> Fits) : Written(Fits)
+    public sealed record Called(MirFunctionId Callee, IReadOnlyList<MirOperand> Arguments, IntegerType? Fits = null) : Written(Fits)
     {
         protected override void Write(MirLocal target, Frame frame) => frame.Call(Callee, Arguments, target);
     }

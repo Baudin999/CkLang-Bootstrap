@@ -186,7 +186,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     {
         var (operation, at, arguments) = Leaf(apply);
         var operands = InOrder(arguments, (index, written) => index == 0 && left is not null ? left : Argument(arguments[index], written));
-        var leaf = new Translated.Assigned(new MirLeaf(operation, at.Format, operands), []);
+        var leaf = new Translated.Assigned(new MirLeaf(operation, at.Format, operands));
         return FloorOperations.Overflows(operation) && !at.HoldsAll(IntegerType.LoweringWord) ? leaf.Fitting(at, _frame) : leaf;
     }
 
@@ -223,13 +223,13 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>A call, its result still to write the local its value takes; `xs.len()` loads the live length of xs.</summary>
     public Translated VisitCall(HirCall call) =>
-        _state.Length(call) is { } list ? new Translated.Assigned(_stored.Lists.Live(_stored.Lists.List(list)), []) : _calls.Translate(call);
+        _state.Length(call) is { } list ? new Translated.Assigned(_stored.Lists.Live(_stored.Lists.List(list))) : _calls.Translate(call);
 
     /// <summary>`r.a` loads the scalar field.</summary>
-    public Translated VisitField(HirField field) => new Translated.Assigned(_stored.Records.Read(field), []);
+    public Translated VisitField(HirField field) => new Translated.Assigned(_stored.Records.Read(field));
 
     /// <summary>`xs[i]` loads the scalar element.</summary>
-    public Translated VisitIndex(HirIndex index) => new Translated.Assigned(_stored.Lists.Read(index), []);
+    public Translated VisitIndex(HirIndex index) => new Translated.Assigned(_stored.Lists.Read(index));
 
     public Translated VisitCollect(HirCollect collect) => throw NotLowered.At(collect);
 
@@ -256,13 +256,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// may write is read into a temporary of the word at once, so it holds what the local held where the source reads it.
     /// </summary>
     public IReadOnlyList<MirOperand> InOrder(IReadOnlyList<HirExpression> expressions, Func<int, bool, MirOperand> take) =>
-        [.. expressions.Select((_, index) => Taken(take, index, Frame.MayWrite(expressions.Skip(index + 1))))];
-
-    private MirOperand Taken(Func<int, bool, MirOperand> take, int index, bool written)
-    {
-        var operand = take(index, written);
-        return written ? _frame.Kept(operand) : operand;
-    }
+        [.. expressions.Select((_, index) => Frame.MayWrite(expressions.Skip(index + 1)) ? _frame.Kept(take(index, true)) : take(index, false))];
 
     /// <summary>
     /// The operand of <paramref name="expression"/> as a leaf reads it: a load of a scalar read in place where the leaf
@@ -307,11 +301,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         var chosen = _state.TypeOf(value);
         var narrow = Narrowing(value, type);
         var into = narrow is null ? target : _frame.NewLocal(value.Span, null, chosen);
-        choose(block =>
-        {
-            Statements(block.Statements);
-            Into(into, block.Tail!, chosen);
-        });
+        choose(tail => Into(into, tail, chosen));
         if (narrow is not null)
         {
             _frame.CheckFits(new MirRead(into), narrow);
@@ -335,12 +325,25 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
             ? narrow
             : null;
 
-    /// <summary>The work of <paramref name="expression"/>, whose value nothing reads: a name does none.</summary>
+    /// <summary>The work of <paramref name="expression"/>, whose value nothing reads: a name does none, and a call returns into no local.</summary>
     public void Evaluate(HirExpression expression)
     {
-        if (expression is not HirName)
+        if (expression is HirName)
         {
-            Translate(expression);
+            return;
+        }
+        var type = _state.TypeOf(expression);
+        if (!_frame.Layouts.IsScalar(type))
+        {
+            _stored.Located(expression, type);
+        }
+        else if (expression.Accept(this) is var value && value is Translated.Called { Fits: null } call)
+        {
+            _frame.Call(call.Callee, call.Arguments, null);
+        }
+        else
+        {
+            Operand(value, expression);
         }
     }
 
@@ -353,15 +356,17 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return new(new MirRead(result));
     }
 
-    /// <summary>How <paramref name="value"/> runs the one block it takes, an `if` a branch and a `match` an arm; null for any other value.</summary>
-    private Action<Action<HirBlock>>? Choose(HirExpression value)
+    /// <summary>How <paramref name="value"/> runs the one block it takes, an `if` a branch and a `match` an arm, then hands on its tail; else null.</summary>
+    private Action<Action<HirExpression>>? Choose(HirExpression value)
     {
-        if (value is HirIf conditional)
+        Action<Action<HirBlock>>? choose = value is HirIf conditional ? each => _branches.Branch(conditional, each)
+            : value is HirMatch match ? each => _matches.Match(match, each)
+            : null;
+        return choose is null ? null : tail => choose(block =>
         {
-            return each => _branches.Branch(conditional, each);
-        }
-
-        return value is HirMatch match ? each => _matches.Match(match, each) : null;
+            Statements(block.Statements);
+            tail(block.Tail!);
+        });
     }
 
     /// <summary>
@@ -378,11 +383,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         }
         else if (stored && Choose(value) is { } choose)
         {
-            choose(block =>
-            {
-                Statements(block.Statements);
-                Store(block.Tail!, type, at);
-            });
+            choose(tail => Store(tail, type, at));
         }
         else
         {

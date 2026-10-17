@@ -51,12 +51,7 @@ public sealed class Frame(FunctionState state, Layouts layouts, IBodyTranslation
     }
 
     /// <summary>A word temporary that holds the address of the value at <paramref name="at"/>, and its read.</summary>
-    public MirOperand Address(MirLocation at)
-    {
-        var word = Word();
-        Assign(word, new MirAddress(at));
-        return new MirRead(word);
-    }
+    public MirOperand Address(MirLocation at) => InWord(new MirAddress(at));
 
     /// <summary>A temporary of the word itself, for a value no narrower type holds yet: an address, or a value before its fit check.</summary>
     public MirLocal Word() => Builder.NewLocal(null, IntegerType.LoweringWord, IntegerType.LoweringWord);
@@ -74,15 +69,14 @@ public sealed class Frame(FunctionState state, Layouts layouts, IBodyTranslation
     /// write that runs later leaves it holding what it read here. A constant, or a temporary nothing writes again, holds
     /// still already.
     /// </summary>
-    public MirOperand Kept(MirOperand operand)
-    {
-        if (operand is not MirRead read || !_locals.ContainsValue(read.Local))
-        {
-            return operand;
-        }
+    public MirOperand Kept(MirOperand operand) =>
+        operand is MirRead read && _locals.ContainsValue(read.Local) ? InWord(new MirUse(operand)) : operand;
 
+    /// <summary>A word temporary that holds <paramref name="value"/>, and its read.</summary>
+    private MirOperand InWord(MirRvalue value)
+    {
         var word = Word();
-        Assign(word, operand);
+        Assign(word, value);
         return new MirRead(word);
     }
 

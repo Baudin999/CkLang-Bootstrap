@@ -99,20 +99,19 @@ public sealed class ListTranslation(IStoredTranslation stored)
     private void Reserved(StoredList list, MirOperand at, HirExpression value, HirSpan span)
     {
         var type = list.Type.Element;
-        var length = Length(list);
-        var capacity = list.Layout.Capacity;
-        Frame.Builder.Emit(new MirCheckWrite(at, length, capacity));
+        var reserve = new MirReserveWrite(at, Length(list), list.Layout.Capacity);
+        Frame.Builder.Emit(new MirCheckWrite(reserve.Index, reserve.Length, reserve.Capacity));
         var element = Element(list, at, span);
         if (Frame.Layouts.IsScalar(type))
         {
             var written = Frame.Body.Converted(value, type);
-            Frame.Builder.Emit(new MirReserveWrite(at, length, capacity));
+            Frame.Builder.Emit(reserve);
             Frame.Builder.Emit(new MirPut(stored.Scalar(span, type, element), written));
         }
         else
         {
             var from = stored.Located(value, type);
-            Frame.Builder.Emit(new MirReserveWrite(at, length, capacity));
+            Frame.Builder.Emit(reserve);
             stored.Copy(from, element, type, span);
         }
     }
