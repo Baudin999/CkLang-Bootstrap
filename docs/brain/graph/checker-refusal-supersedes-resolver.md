@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline]
 named-by: agent
 born: 2026-10-14
@@ -11,4 +10,3 @@ born: 2026-10-14
 The checker knows the types the resolver did not.
 
 ## Edges
-- built -> commit:a1c67fa2

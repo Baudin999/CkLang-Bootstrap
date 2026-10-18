@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concept
+kind: information
 subjects: [data-and-patterns]
 named-by: user
 born: 2026-10-07
@@ -13,5 +12,4 @@ A binding may not shadow a variant.
 
 ## Edges
 - part-of -> typed-whole-binding
-- built -> commit:a107b6bf
 - part-of -> no-shadowing

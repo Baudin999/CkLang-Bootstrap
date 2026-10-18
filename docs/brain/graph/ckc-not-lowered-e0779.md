@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline]
 named-by: agent
 born: 2026-10-16
@@ -11,5 +10,4 @@ born: 2026-10-16
 The Law gives every refusal an error code.
 
 ## Edges
-- built -> commit:78496863
 - part-of -> ckc-four-representations

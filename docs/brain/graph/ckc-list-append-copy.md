@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [mutation-and-lists]
 named-by: agent
 born: 2026-10-17
@@ -11,6 +10,4 @@ born: 2026-10-17
 Past capacity must raise once.
 
 ## Edges
-- built -> commit:44d20e10
-- built -> commit:45f02ec5
 - part-of -> ckc-four-representations

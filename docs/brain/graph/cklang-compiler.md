@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concept
+kind: information
 subjects: [compiler-pipeline, goals-and-principles]
 named-by: user
 born: 2026-10-06

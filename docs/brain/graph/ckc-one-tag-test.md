@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [data-and-patterns]
 named-by: agent
 born: 2026-10-17
@@ -11,5 +10,4 @@ born: 2026-10-17
 A variant arm is an is test.
 
 ## Edges
-- built -> commit:7d9fa1d5
 - part-of -> ckc-four-representations

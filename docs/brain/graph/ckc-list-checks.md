@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [mutation-and-lists, proofs-and-safety]
 named-by: agent
 born: 2026-10-17
@@ -11,5 +10,4 @@ born: 2026-10-17
 A check needs no temporary and no blocks of its own.
 
 ## Edges
-- built -> commit:7d2eb15c
 - part-of -> ckc-four-representations

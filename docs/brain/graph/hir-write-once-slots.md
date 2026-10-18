@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline]
 named-by: user
 born: 2026-10-10
@@ -12,4 +11,3 @@ Side tables keyed by node drifted from the nodes.
 
 ## Edges
 - part-of -> ckc-four-representations
-- built -> commit:9416dfc2

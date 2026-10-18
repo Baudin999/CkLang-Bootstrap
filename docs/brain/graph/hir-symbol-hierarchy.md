@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline]
 named-by: agent
 born: 2026-10-10
@@ -11,5 +10,4 @@ born: 2026-10-10
 Only types settle variants, cases, fields and methods.
 
 ## Edges
-- built -> commit:263edc30
 - part-of -> ckc-hir-layer

@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [syntax, traits-and-guards]
 named-by: user
 born: 2026-10-08
@@ -14,4 +13,3 @@ It reads like a story.
 ## Edges
 - part-of -> generics-is
 - refines -> personal:thinks-in-shapes
-- built -> commit:c7148cc6

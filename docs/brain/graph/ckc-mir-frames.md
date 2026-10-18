@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: idea
+kind: idea
 subjects: [memory-layout, compiler-pipeline]
 named-by: agent
 born: 2026-10-16
@@ -9,4 +8,3 @@ born: 2026-10-16
 
 ## Edges
 - part-of -> ckc-four-representations
-- built -> commit:3cd40d9e

@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline]
 named-by: agent
 born: 2026-10-16
@@ -11,5 +10,4 @@ born: 2026-10-16
 Delete-first needs a working vertical before calls.
 
 ## Edges
-- built -> commit:3cd40d9e
 - part-of -> ckc-four-representations

@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [memory-layout]
 named-by: agent
 born: 2026-10-08
@@ -11,6 +10,4 @@ born: 2026-10-08
 Then no save convention is needed.
 
 ## Edges
-- built -> commit:82e66576
-- built -> commit:19bf04ee
 - implements -> register-law

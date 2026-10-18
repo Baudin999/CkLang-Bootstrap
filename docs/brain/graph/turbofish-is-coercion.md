@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: idea
+kind: idea
 subjects: [types-and-generics, syntax]
 named-by: user
 born: 2026-10-06

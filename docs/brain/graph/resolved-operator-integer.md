@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline]
 named-by: agent
 born: 2026-10-08
@@ -11,5 +10,4 @@ born: 2026-10-08
 Fold and lowering then share one place.
 
 ## Edges
-- built -> commit:f9013c05
 - follows -> stdlib-primitives

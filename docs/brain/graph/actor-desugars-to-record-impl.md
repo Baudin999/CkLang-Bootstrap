@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: idea
+kind: idea
 subjects: [actors, traits-and-guards]
 named-by: user
 born: 2026-10-07

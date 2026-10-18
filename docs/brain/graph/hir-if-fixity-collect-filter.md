@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline]
 named-by: agent
 born: 2026-10-14
@@ -11,5 +10,4 @@ born: 2026-10-14
 The resolver guessed infix and filter and body could disagree.
 
 ## Edges
-- built -> commit:942789b4
 - part-of -> hir-desugar-builder-only

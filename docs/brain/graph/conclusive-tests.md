@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concept
+kind: information
 subjects: [proofs-and-safety, tooling-and-tests]
 named-by: user
 born: 2026-10-07

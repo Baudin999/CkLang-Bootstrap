@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [data-and-patterns, compiler-pipeline]
 named-by: agent
 born: 2026-10-17
@@ -11,5 +10,4 @@ born: 2026-10-17
 A match value is an if with more arms.
 
 ## Edges
-- built -> commit:a7b50601
 - part-of -> ckc-four-representations

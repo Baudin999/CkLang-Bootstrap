@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline, calls-and-lambdas]
 named-by: agent
 born: 2026-10-10
@@ -11,5 +10,4 @@ born: 2026-10-10
 Lowering names locals by owner and Scopes goes.
 
 ## Edges
-- built -> commit:003f6ef2
 - part-of -> hir-resolver-layer

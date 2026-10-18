@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concept
+kind: information
 subjects: [goals-and-principles]
 named-by: claude
 born: 2026-10-14

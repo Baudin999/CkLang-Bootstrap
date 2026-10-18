@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline]
 named-by: agent
 born: 2026-10-10
@@ -11,5 +10,4 @@ born: 2026-10-10
 A null owner let a forgotten write pass.
 
 ## Edges
-- built -> commit:c433b618
 - part-of -> hir-resolver-layer

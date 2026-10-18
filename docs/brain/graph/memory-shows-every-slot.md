@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concept
+kind: information
 subjects: [tooling-and-tests, memory-layout]
 named-by: user
 born: 2026-10-09
@@ -13,4 +12,3 @@ It gives the correct memory layout, not a fantasy.
 
 ## Edges
 - refines -> ckc-memory
-- built -> commit:0347560a

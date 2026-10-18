@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [calls-and-lambdas]
 named-by: user
 born: 2026-10-07
@@ -13,7 +12,3 @@ Wrapping specializes the callee, so no closure object exists.
 
 ## Edges
 - part-of -> lambda-syntax
-- built -> commit:eed20c2f
-- built -> commit:40443ebe
-- built -> commit:f421a967
-- built -> commit:6371fc76

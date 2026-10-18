@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concept
+kind: information
 subjects: [traits-and-guards]
 named-by: user
 born: 2026-10-08

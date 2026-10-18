@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [memory-layout]
 named-by: agent
 born: 2026-10-17
@@ -11,6 +10,5 @@ born: 2026-10-17
 Layout/ owns every offset.
 
 ## Edges
-- built -> commit:ce95df14
 - part-of -> ckc-four-representations
 - refines -> ckc-mir-places

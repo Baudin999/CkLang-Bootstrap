@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: idea
+kind: idea
 subjects: [data-and-patterns, proofs-and-safety]
 named-by: claude
 born: 2026-10-07

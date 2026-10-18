@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concept
+kind: information
 subjects: [tooling-and-tests, goals-and-principles]
 named-by: user
 born: 2026-10-06

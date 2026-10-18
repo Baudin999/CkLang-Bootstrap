@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: idea
+kind: idea
 subjects: [data-and-patterns, memory-layout]
 named-by: claude
 born: 2026-10-07
@@ -11,4 +10,3 @@ session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
 ## Edges
 - refines -> runtime-tag-only
 - refines -> inline-every-aggregate
-- built -> commit:0ea89fcc

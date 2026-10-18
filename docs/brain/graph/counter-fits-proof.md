@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [proofs-and-safety]
 named-by: agent
 born: 2026-10-08
@@ -11,5 +10,4 @@ born: 2026-10-08
 Only the loop writes it; the bound check stays.
 
 ## Edges
-- built -> commit:19bf04ee
 - serves -> wheel-sieve-55k

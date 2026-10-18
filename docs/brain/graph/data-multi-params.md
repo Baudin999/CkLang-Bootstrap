@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: idea
+kind: idea
 subjects: [data-and-patterns, types-and-generics]
 named-by: user
 born: 2026-10-06

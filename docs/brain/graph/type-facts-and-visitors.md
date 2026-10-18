@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [types-and-generics, compiler-pipeline]
 named-by: user
 born: 2026-10-07
@@ -13,4 +12,3 @@ Then a new kind breaks every visitor.
 
 ## Edges
 - refines -> no-unreachable-arm
-- built -> commit:a94f93f0

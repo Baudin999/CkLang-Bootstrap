@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: idea
+kind: idea
 subjects: [mutation-and-lists]
 named-by: agent
 born: 2026-10-06

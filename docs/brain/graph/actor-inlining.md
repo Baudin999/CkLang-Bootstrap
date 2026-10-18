@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: idea
+kind: idea
 subjects: [actors, calls-and-lambdas]
 named-by: user
 born: 2026-10-06

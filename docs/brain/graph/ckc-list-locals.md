@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [mutation-and-lists, memory-layout]
 named-by: agent
 born: 2026-10-17
@@ -11,7 +10,4 @@ born: 2026-10-17
 Only a word slot can live in one.
 
 ## Edges
-- built -> commit:7d2eb15c
-- built -> commit:dbc738e3
 - part-of -> ckc-four-representations
-- built -> commit:c2960e49

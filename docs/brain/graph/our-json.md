@@ -1,5 +1,5 @@
 ---
-kind: goal
+kind: information
 subjects: [effects-and-config]
 named-by: user
 born: 2026-10-07

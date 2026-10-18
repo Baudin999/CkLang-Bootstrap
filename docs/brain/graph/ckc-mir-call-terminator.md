@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline, calls-and-lambdas]
 named-by: agent
 born: 2026-10-16
@@ -11,5 +10,4 @@ born: 2026-10-16
 A call bounds a block for inlining and liveness.
 
 ## Edges
-- built -> commit:0f263c65
 - part-of -> ckc-four-representations

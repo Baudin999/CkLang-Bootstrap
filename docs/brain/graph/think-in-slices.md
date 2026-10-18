@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: idea
+kind: idea
 subjects: [memory-layout, types-and-generics]
 named-by: user
 born: 2026-10-06

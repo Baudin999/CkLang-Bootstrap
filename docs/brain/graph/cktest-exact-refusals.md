@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [tooling-and-tests]
 named-by: agent
 born: 2026-10-14
@@ -11,4 +10,3 @@ born: 2026-10-14
 A pin must fail on a spurious extra refusal.
 
 ## Edges
-- built -> commit:6e3c014b

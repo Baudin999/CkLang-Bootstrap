@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [memory-layout, compiler-pipeline]
 named-by: agent
 born: 2026-10-17
@@ -11,5 +10,4 @@ born: 2026-10-17
 Layout/ must answer every offset and stride.
 
 ## Edges
-- built -> commit:7d2eb15c
 - part-of -> ckc-four-representations

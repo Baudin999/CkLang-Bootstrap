@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: idea
+kind: idea
 subjects: [memory-layout, syntax]
 named-by: user
 born: 2026-10-08

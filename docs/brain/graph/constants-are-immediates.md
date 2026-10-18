@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline]
 named-by: agent
 born: 2026-10-08
@@ -11,5 +10,4 @@ born: 2026-10-08
 The emitter would otherwise need a def-use scan to undo slots.
 
 ## Edges
-- built -> commit:37784c48
 - serves -> wheel-sieve-55k

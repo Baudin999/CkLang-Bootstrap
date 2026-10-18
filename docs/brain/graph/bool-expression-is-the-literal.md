@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline]
 named-by: agent
 born: 2026-10-08
@@ -11,4 +10,3 @@ born: 2026-10-08
 Two nodes would duplicate every visitor body.
 
 ## Edges
-- built -> commit:44c5e8dc

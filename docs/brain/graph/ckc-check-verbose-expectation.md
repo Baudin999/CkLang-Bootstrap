@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [tooling-and-tests]
 named-by: agent
 born: 2026-10-10
@@ -11,4 +10,3 @@ born: 2026-10-10
 The plain check output never shows the help.
 
 ## Edges
-- built -> commit:da3d98b9

@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [syntax]
 named-by: agent
 born: 2026-10-06
@@ -11,4 +10,3 @@ born: 2026-10-06
 The checker reads no source text.
 
 ## Edges
-- built -> commit:dabf423e

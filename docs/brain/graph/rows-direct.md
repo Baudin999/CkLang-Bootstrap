@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [effects-and-config]
 named-by: user
 born: 2026-10-06
@@ -13,4 +12,3 @@ Transitive rows would stack through every part of the application.
 
 ## Edges
 - supersedes -> rows-transitive
-- built -> commit:dc06ccf8

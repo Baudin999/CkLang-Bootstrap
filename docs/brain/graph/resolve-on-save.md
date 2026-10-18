@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: idea
+kind: idea
 subjects: [types-and-generics, tooling-and-tests]
 named-by: user
 born: 2026-10-09

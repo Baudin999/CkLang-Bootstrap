@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: idea
+kind: idea
 subjects: [tooling-and-tests, memory-layout]
 named-by: user
 born: 2026-10-06

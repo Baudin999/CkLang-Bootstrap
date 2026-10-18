@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concept
+kind: information
 subjects: [data-and-patterns, traits-and-guards]
 named-by: agent
 born: 2026-10-08
@@ -11,5 +10,4 @@ born: 2026-10-08
 Two copies would drift.
 
 ## Edges
-- built -> commit:19283889
 - refines -> match-proven-complete

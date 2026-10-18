@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [traits-and-guards]
 named-by: agent
 born: 2026-10-14
@@ -11,5 +10,4 @@ born: 2026-10-14
 Zipping the impl key with receivers misfired on non-T receivers.
 
 ## Edges
-- built -> commit:e50be434
 - part-of -> refused-impl-method-answers-no-call

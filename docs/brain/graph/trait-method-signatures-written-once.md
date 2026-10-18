@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [traits-and-guards, compiler-pipeline]
 named-by: agent
 born: 2026-10-14
@@ -11,5 +10,4 @@ born: 2026-10-14
 Impl matching, roster and dispatch resolved them separately.
 
 ## Edges
-- built -> commit:cca77958
 - part-of -> hir-checker-replaces-ast

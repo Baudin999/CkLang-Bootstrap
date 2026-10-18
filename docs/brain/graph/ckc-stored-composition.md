@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline, mutation-and-lists]
 named-by: agent
 born: 2026-10-17
@@ -11,6 +10,4 @@ born: 2026-10-17
 List and record translation hold each other's values and must not cycle.
 
 ## Edges
-- built -> commit:f101de8c
 - part-of -> ckc-four-representations
-- built -> commit:ba59f050

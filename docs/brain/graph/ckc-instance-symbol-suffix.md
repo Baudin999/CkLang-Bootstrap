@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [types-and-generics, compiler-pipeline]
 named-by: agent
 born: 2026-10-17
@@ -11,5 +10,4 @@ born: 2026-10-17
 It is unique, deterministic and leaves other symbols unchanged.
 
 ## Edges
-- built -> commit:0dc205de
 - part-of -> ckc-four-representations

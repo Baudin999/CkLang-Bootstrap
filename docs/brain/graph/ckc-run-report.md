@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [tooling-and-tests]
 named-by: user
 born: 2026-10-06
@@ -13,4 +12,3 @@ A slowdown nobody sees on every run goes unnoticed.
 
 ## Edges
 - part-of -> cli-three-verbs
-- built -> commit:b3922c73

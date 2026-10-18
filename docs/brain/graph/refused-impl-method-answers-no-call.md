@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [traits-and-guards]
 named-by: agent
 born: 2026-10-14
@@ -11,5 +10,4 @@ born: 2026-10-14
 It otherwise matched every receiver.
 
 ## Edges
-- built -> commit:eaa701fa
 - part-of -> trait-method-signatures-written-once

@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline, syntax]
 named-by: agent
 born: 2026-10-14
@@ -11,5 +10,4 @@ born: 2026-10-14
 The parser built trees the HIR re-read by shape.
 
 ## Edges
-- built -> commit:e6f9c0d3
 - part-of -> hir-core-forms

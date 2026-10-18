@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [mutation-and-lists, memory-layout]
 named-by: agent
 born: 2026-10-17
@@ -11,5 +10,4 @@ born: 2026-10-17
 The test asks for a copy, not an alias.
 
 ## Edges
-- built -> commit:f101de8c
 - part-of -> ckc-four-representations

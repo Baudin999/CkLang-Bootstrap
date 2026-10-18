@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: idea
+kind: idea
 subjects: [calls-and-lambdas, types-and-generics]
 named-by: agent
 born: 2026-10-07

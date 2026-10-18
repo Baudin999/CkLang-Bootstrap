@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline]
 named-by: agent
 born: 2026-10-10
@@ -12,4 +11,3 @@ A shared stdlib HIR would leak slots between tests.
 
 ## Edges
 - part-of -> ckc-hir-layer
-- built -> commit:37676dc4

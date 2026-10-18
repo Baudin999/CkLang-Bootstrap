@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [types-and-generics, proofs-and-safety]
 named-by: agent
 born: 2026-10-17
@@ -11,6 +10,4 @@ born: 2026-10-17
 A trait or union is never a runtime type.
 
 ## Edges
-- built -> commit:d4736c53
-- built -> commit:37d7d4ce
 - part-of -> ckc-four-representations

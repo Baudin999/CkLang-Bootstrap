@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [traits-and-guards]
 named-by: agent
 born: 2026-10-10
@@ -11,5 +10,4 @@ born: 2026-10-10
 It names a settled impl, never a value.
 
 ## Edges
-- built -> commit:f9eeb7d2
 - part-of -> hir-resolver-layer

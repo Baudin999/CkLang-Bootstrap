@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [data-and-patterns, memory-layout]
 named-by: agent
 born: 2026-10-17
@@ -11,5 +10,4 @@ born: 2026-10-17
 Layout owns tag and payload offsets.
 
 ## Edges
-- built -> commit:061cd9ec
 - part-of -> ckc-four-representations

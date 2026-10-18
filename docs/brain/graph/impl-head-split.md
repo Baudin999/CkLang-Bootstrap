@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [traits-and-guards]
 named-by: agent
 born: 2026-10-14
@@ -11,5 +10,4 @@ born: 2026-10-14
 A refused trait argument must leave the methods read.
 
 ## Edges
-- built -> commit:533a176b
 - part-of -> impl-type-parameters-one-identity

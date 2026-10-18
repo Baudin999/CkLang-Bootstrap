@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline]
 named-by: agent
 born: 2026-10-14
@@ -11,6 +10,5 @@ born: 2026-10-14
 The owner would rather break things than keep duplicates.
 
 ## Edges
-- built -> commit:a1c67fa2
 - part-of -> ckc-four-representations
 - part-of -> replace-not-beside

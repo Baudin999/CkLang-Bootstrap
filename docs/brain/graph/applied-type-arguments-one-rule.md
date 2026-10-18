@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [types-and-generics]
 named-by: agent
 born: 2026-10-14
@@ -12,4 +11,3 @@ Two arity rules diverged.
 
 ## Edges
 - part-of -> refused-impl-method-answers-no-call
-- built -> commit:8a9e3c49

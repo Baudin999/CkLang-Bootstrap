@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline]
 named-by: agent
 born: 2026-10-10
@@ -11,6 +10,4 @@ born: 2026-10-10
 An unwritten slot must fail the seal, so no pass skips nodes.
 
 ## Edges
-- built -> commit:9416dfc2
 - part-of -> ckc-hir-layer
-- built -> commit:6efcea99

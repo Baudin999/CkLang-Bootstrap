@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [calls-and-lambdas, proofs-and-safety]
 named-by: agent
 born: 2026-10-07
@@ -11,4 +10,3 @@ born: 2026-10-07
 One keep(n) can reach several functions.
 
 ## Edges
-- built -> commit:6fb6cae4

@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: idea
+kind: idea
 subjects: [data-and-patterns, memory-layout]
 named-by: user
 born: 2026-10-07

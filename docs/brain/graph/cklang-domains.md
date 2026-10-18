@@ -1,5 +1,5 @@
 ---
-kind: goal
+kind: information
 subjects: [goals-and-principles]
 named-by: user
 born: 2026-10-09

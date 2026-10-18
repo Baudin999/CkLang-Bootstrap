@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [memory-layout]
 named-by: agent
 born: 2026-10-16
@@ -11,5 +10,4 @@ born: 2026-10-16
 The exact-frames Law forbids slack; only raise stubs realign.
 
 ## Edges
-- built -> commit:ff63e4b7
 - part-of -> ckc-mir-frames

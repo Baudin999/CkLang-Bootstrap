@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: idea
+kind: idea
 subjects: [traits-and-guards, calls-and-lambdas]
 named-by: user
 born: 2026-10-08

@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [calls-and-lambdas, compiler-pipeline]
 named-by: agent
 born: 2026-10-16
@@ -11,6 +10,4 @@ born: 2026-10-16
 Tomir and the emitter must never disagree.
 
 ## Edges
-- built -> commit:b38b2bdc
 - part-of -> ckc-four-representations
-- built -> commit:4b81197a

@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline, tooling-and-tests]
 named-by: agent
 born: 2026-10-16
@@ -11,5 +10,4 @@ born: 2026-10-16
 Its types would be global to every layer.
 
 ## Edges
-- built -> commit:cfbd7619
 - part-of -> ckc-stage-input-layering

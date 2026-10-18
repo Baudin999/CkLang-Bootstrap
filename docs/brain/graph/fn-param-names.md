@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [calls-and-lambdas, memory-layout]
 named-by: user
 born: 2026-10-07
@@ -13,4 +12,3 @@ Without recursion a function is never active twice at once.
 
 ## Edges
 - refines -> static-frames
-- built -> commit:885bb049

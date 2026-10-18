@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: idea
+kind: idea
 subjects: [effects-and-config]
 named-by: user
 born: 2026-10-06

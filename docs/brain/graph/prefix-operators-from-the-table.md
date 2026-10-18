@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [syntax, compiler-pipeline]
 named-by: agent
 born: 2026-10-08
@@ -11,5 +10,4 @@ born: 2026-10-08
 A second map or visitor would implement operators twice.
 
 ## Edges
-- built -> commit:d899c84b
 - serves -> two-operator-sets

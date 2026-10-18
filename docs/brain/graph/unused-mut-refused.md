@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concept
+kind: information
 subjects: [mutation-and-lists]
 named-by: user
 born: 2026-10-07
@@ -13,5 +12,3 @@ Then mut cannot spread unnoticed.
 
 ## Edges
 - part-of -> imperative-regions
-- built -> commit:16086449
-- built -> commit:fa708992

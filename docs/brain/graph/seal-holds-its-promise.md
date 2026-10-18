@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline]
 named-by: agent
 born: 2026-10-14
@@ -11,5 +10,4 @@ born: 2026-10-14
 A compiling program must hold no abandoned or order-dependent slot.
 
 ## Edges
-- built -> commit:b334c1ab
 - part-of -> hir-write-once-slots

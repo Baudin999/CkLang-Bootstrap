@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concept
+kind: information
 subjects: [memory-layout, actors]
 named-by: user
 born: 2026-10-07

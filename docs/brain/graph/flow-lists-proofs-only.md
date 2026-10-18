@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: idea
+kind: idea
 subjects: []
 named-by: claude
 born: 2026-10-17

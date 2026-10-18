@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [calls-and-lambdas]
 named-by: user
 born: 2026-10-06
@@ -13,4 +12,3 @@ It reduces the slots we reserve for the many variables we create.
 
 ## Edges
 - refines -> inline-or-wrap-algorithm
-- built -> commit:b61641d7

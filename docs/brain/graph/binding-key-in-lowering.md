@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concept
+kind: information
 subjects: [calls-and-lambdas, compiler-pipeline]
 named-by: agent
 born: 2026-10-06

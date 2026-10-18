@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [calls-and-lambdas, memory-layout]
 named-by: agent
 born: 2026-10-17
@@ -11,6 +10,5 @@ born: 2026-10-17
 Results go into a caller slot.
 
 ## Edges
-- built -> commit:ef24a134
 - part-of -> ckc-four-representations
 - refines -> ckc-calling-convention

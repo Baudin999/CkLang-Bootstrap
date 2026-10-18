@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline]
 named-by: agent
 born: 2026-10-16
@@ -11,5 +10,4 @@ born: 2026-10-16
 Mangling is an assembly concern and mir names only foundation.
 
 ## Edges
-- built -> commit:5e5ba0d1
 - part-of -> ckc-four-representations

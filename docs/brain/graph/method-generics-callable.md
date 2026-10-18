@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: idea
+kind: idea
 subjects: [types-and-generics, traits-and-guards]
 named-by: claude
 born: 2026-10-14

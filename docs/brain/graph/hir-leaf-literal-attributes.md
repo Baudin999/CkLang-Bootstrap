@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline]
 named-by: claude
 born: 2026-10-10
@@ -11,5 +10,4 @@ born: 2026-10-10
 The checker reads leaf attributes as literals.
 
 ## Edges
-- built -> commit:fb3bf24c
 - part-of -> hir-resolver-layer

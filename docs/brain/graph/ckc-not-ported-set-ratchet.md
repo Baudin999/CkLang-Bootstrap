@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [tooling-and-tests]
 named-by: agent
 born: 2026-10-16
@@ -11,5 +10,4 @@ born: 2026-10-16
 A count lets a fixed test hide a broken one.
 
 ## Edges
-- built -> commit:9b5cc38c
 - part-of -> ckc-not-ported-ratchet

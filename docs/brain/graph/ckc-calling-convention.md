@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [calls-and-lambdas, memory-layout]
 named-by: user
 born: 2026-10-16
@@ -13,4 +12,3 @@ Frames stay exact and the call tree provable.
 
 ## Edges
 - part-of -> ckc-mir-frames
-- built -> commit:0f263c65

@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline]
 named-by: agent
 born: 2026-10-10
@@ -11,5 +10,4 @@ born: 2026-10-10
 An empty open escaped the refusal leg.
 
 ## Edges
-- built -> commit:8257eb2a
 - part-of -> hir-resolver-layer

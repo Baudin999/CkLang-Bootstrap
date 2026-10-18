@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline]
 named-by: agent
 born: 2026-10-10
@@ -12,4 +11,3 @@ Cka then sees each node's parameters and a wrapper takes its span from what it w
 
 ## Edges
 - part-of -> ckc-hir-layer
-- built -> commit:351edb51

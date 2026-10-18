@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concept
+kind: information
 subjects: [calls-and-lambdas]
 named-by: user
 born: 2026-10-09

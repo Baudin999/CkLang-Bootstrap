@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: idea
+kind: idea
 subjects: [compiler-pipeline]
 named-by: user
 born: 2026-10-10
@@ -9,4 +8,3 @@ born: 2026-10-10
 
 ## Edges
 - part-of -> ckc-four-representations
-- built -> commit:0c2e27e5

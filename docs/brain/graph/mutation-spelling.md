@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concept
+kind: information
 subjects: [mutation-and-lists, syntax]
 named-by: user
 born: 2026-10-09
@@ -15,5 +14,3 @@ Mutation is explicit, not feared: CkLang is not a pure functional language.
 
 ## Edges
 - refines -> mutation-is-safe
-- built -> commit:79313b7f
-- built -> commit:d8676b67

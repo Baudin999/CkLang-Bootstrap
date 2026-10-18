@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [syntax, types-and-generics]
 named-by: agent
 born: 2026-10-06
@@ -11,5 +10,4 @@ born: 2026-10-06
 Comparisons never chain.
 
 ## Edges
-- built -> commit:8ca1d38c
 - refines -> generic-path-syntax

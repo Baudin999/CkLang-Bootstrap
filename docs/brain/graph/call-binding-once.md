@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [calls-and-lambdas]
 named-by: agent
 born: 2026-10-06
@@ -11,4 +10,3 @@ born: 2026-10-06
 Inline and wrap share it.
 
 ## Edges
-- built -> commit:8e57cbd8

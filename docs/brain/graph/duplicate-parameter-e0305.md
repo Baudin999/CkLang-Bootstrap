@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [compiler-pipeline, calls-and-lambdas]
 named-by: agent
 born: 2026-10-10
@@ -11,6 +10,4 @@ born: 2026-10-10
 Neither resolver nor checker refused duplicates.
 
 ## Edges
-- built -> commit:f999e525
 - part-of -> hir-resolver-layer
-- built -> commit:9012d397

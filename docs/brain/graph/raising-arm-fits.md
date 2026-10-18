@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: idea
+kind: idea
 subjects: [proofs-and-safety, data-and-patterns]
 named-by: user
 born: 2026-10-07

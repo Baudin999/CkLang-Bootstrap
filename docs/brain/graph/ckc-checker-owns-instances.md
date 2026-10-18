@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [types-and-generics, compiler-pipeline]
 named-by: agent
 born: 2026-10-17
@@ -11,7 +10,5 @@ born: 2026-10-17
 A second rule let tomir lower calls the checker never resolved.
 
 ## Edges
-- built -> commit:5fa778d5
 - part-of -> ckc-four-representations
 - refines -> ckc-mono-instances
-- built -> commit:35410bef

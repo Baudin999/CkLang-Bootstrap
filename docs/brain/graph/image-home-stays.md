@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [memory-layout]
 named-by: agent
 born: 2026-10-08
@@ -11,6 +10,5 @@ born: 2026-10-08
 The image is the spill home under the register law.
 
 ## Edges
-- built -> commit:82e66576
 - refines -> application-image
 - part-of -> memory-shows-every-slot

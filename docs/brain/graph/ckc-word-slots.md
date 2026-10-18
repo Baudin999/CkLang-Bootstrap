@@ -1,6 +1,5 @@
 ---
-kind: decision
-phase: concrete
+kind: information
 subjects: [memory-layout]
 named-by: agent
 born: 2026-10-16
@@ -11,5 +10,4 @@ born: 2026-10-16
 The LIR reads words.
 
 ## Edges
-- built -> commit:3cd40d9e
 - part-of -> ckc-mir-frames
