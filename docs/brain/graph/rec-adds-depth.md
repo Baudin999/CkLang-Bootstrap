@@ -9,4 +9,4 @@ session: ab384fea-fc48-4840-b74b-d4abc9c5bf24
 
 ## Edges
 - refines -> fn-param-names
-- part-of -> recursion-allowed
+- part-of -> recursion-model
