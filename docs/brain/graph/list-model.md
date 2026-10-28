@@ -1,0 +1,58 @@
+---
+kind: information
+subjects: []
+named-by: user
+born: 2026-10-28
+session: 6c088734-6d0b-4477-bf93-f49e7feb37a3
+---
+# A list is allocated in full with one occupancy bit per slot: len() is its slots, pos() the first empty one, xs[i] an Option
+
+`List<Int, 6>` has 6 slots, all allocated from the start, and `xs.len()` is 6. `size_of()` is not a second name for it; one thing has one name. The list's header holds one occupancy bit per slot, packed together: 0 is empty, 1 is filled. A bit in front of each slot would cost a whole aligned word per slot.
+
+```
+let mut xs: List<Int, 6> = [1, 2, 3];
+xs.len()       // 6
+xs.pos()       // 3: the first empty slot, where the next append writes
+xs ++ [4, 5]   // fills from pos() and sets those bits
+xs.clear()     // clears every bit
+xs.clear(2)    // clears one bit
+xs[5]          // Option<Int>: None when the bit is 0, Some when it is 1
+```
+
+The same with records:
+
+```
+record Address { street: String<32>, house_number: Int }
+record Person { first_name: String<16>, last_name: String<16>, age: Int, address: Address }
+
+let mut people: List<Person, 3> = [
+   Person { first_name: "Ada", last_name: "Lovelace", age: 36,
+            address: Address { street: "St James's Square", house_number: 12 } },
+   Person { first_name: "Alan", last_name: "Turing", age: 41,
+            address: Address { street: "Adlington Road", house_number: 43 } }
+];
+people.len()   // 3: three Person slots, all allocated
+people.pos()   // 2: slot 2 is the first empty one
+people.clear(0)
+people.pos()   // 0: the hole at slot 0 is now the first empty one
+people ++ [Person { first_name: "Grace", last_name: "Hopper", age: 85,
+                    address: Address { street: "Arlington", house_number: 1 } }]
+                // fills slot 0, the first hole; pos() is 2 again
+
+match people[1] {
+   | Some(p) => p.address.street     // "Adlington Road"
+   | None => "nobody here"
+}
+```
+
+Each Person slot holds the whole record in place, strings included, and each of its strings carries its own occupancy bits. `people[2]` is `None` until something is written there.
+
+A written 0 is a value, never emptiness: `[1, 2, 0]` has three filled slots. Emptiness comes only from the bits. Reading a slot checks its bit at run time; where the prover knows the bit is set, a MIR pass folds the Option away, so no tag is built and no branch runs. An index past `len()` is proven in bounds or refused, as before. Finding the first empty slot is one count-trailing-zeros per 64 slots. Strings work the same way.
+
+## Why
+The user settled it through the questions: a list's length is its slots, because it is allocated in full; where we are is a position of its own; and emptiness needs a real mark, not a value that might be a written 0. In the user's words: "could we put a bit in front of the slot? 0 empty, 1 not empty ... This will help us find the first empty hole." And: "xs[5] returns an Option<Int>; at runtime it checks the bit, 0 return None, 1 return Some<Int>." And: "this is also how strings work".
+
+## Edges
+- refines -> list-definition
+- refines -> write-anywhere-in-bounds
+- refines -> string-is-list

@@ -5,7 +5,7 @@ named-by: user
 born: 2026-10-17
 session: f258f538-01d7-449d-807b-beab3dd7acc1
 ---
-# We keep a CkLang list fixed size: a loop over it may not append, remove or split it, but may write any slot, moving len()
+# We keep a CkLang list fixed size: a loop over it may not append, remove or split it, but may write any slot
 
 ## Edges
 - refines -> for-value-index
