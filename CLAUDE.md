@@ -41,15 +41,13 @@ Three folders sit outside the chain. `foundation/` is the vocabulary every layer
 checker and MIR, is the one owner of sizes, alignments, offsets and strides. `driver/` runs the pipeline and comes
 last. Target limits belong to LIR, never to the language.
 
-The folders are under `src/CkLang.Compiler`. `scripts/check-layers.sh` enforces their order:
-foundation, lexer, parser, hir, resolve, checker, layout, mir, tomir, proofs, ir, tolir, emitters, driver. It enforces
-a stricter rule for the back end: each back-end stage reads only its own input. `mir/` and `ir/` name only
-`foundation/`. `tomir/` names the HIR, the checker, `layout/` and `mir/`. `proofs/` names `mir/`. `tolir/` names
-`mir/` and `ir/`. `emitters/` names `ir/`. A fact a later stage needs travels in the nodes of the stage before it.
+The folders are under `src/CkLang.Compiler`. `scripts/check-layers.sh` enforces the order and, for the back end, that
+each stage reads only its own input. The target edge: the lowering into LIR, `tolir/`, names `layout/`, and `tomir/`
+needs no offsets.
 
 One ErrorSink collects every error through the entire pipeline, for the CLI and the IDE. Every layer reports into it,
 and none throws to the user. Every node carries an opaque source id, a type in `foundation/`, and the sink resolves it
-to the source code.
+to the source code. An inlined body keeps its own ids plus the id of the call it was inlined into.
 
 ## The language
 
@@ -64,7 +62,7 @@ The Laws in `~/Projects/CkLang/CLAUDE.md` decide what CkLang is.
   `rec<N>`. Unbounded recursion that stacks frames is refused, because the stack must be bounded.
 - A list is allocated in full, and `len()` is its slots. Its header holds one packed occupancy bit per slot. `pos()`
   is the first empty slot, where append writes. `clear()` and `clear(i)` clear bits. `xs[i]` returns `Option<T>`.
-  Strings work the same way.
+  A written 0 is a value, never emptiness; emptiness comes only from the bits. Strings work the same way.
 - A match over a closed type, such as a data type, has no `_` arm. A match over an open type, such as `Int`, may.
 
 ## Where the code is not there yet
@@ -75,6 +73,8 @@ The code breaks this file in these places today.
   `MirLocation`, a local, an offset, an index and a stride, is the x86 address mode, not typed steps.
 - LIR maps MIR one to one in `tolir/`. It has no virtual registers, no instruction selection and no register
   allocation. The x86 emitter does them instead, `emitters/x86/Allocation.cs` among them.
+- `tomir/` names `layout/` and `tolir/` cannot. Moving that edge in `scripts/check-layers.sh` is the design, not a
+  loosening of the gate.
 - Errors are thrown as `DiagnosticException`. No ErrorSink and no source id exist.
 - E0790 in `checker/ParameterLimits.cs` is an unfinished compiler, not a limit to move to LIR: arguments past the
   registers go on the stack.
@@ -83,6 +83,9 @@ The code breaks this file in these places today.
 - `checker/CallGraph.cs` refuses every call cycle. Its stated reason, one static region per function, is stale.
 - Monomorphisation lives in the checker and in tomir. `checker/CallGraph.cs` pins each instance's types, and
   `tomir/MirBuilder.cs` builds the instances.
+- `checker/MatchPatterns.cs` refuses a data match missing a variant and tells the user to end it with `| _ =>`, so
+  the checker recommends a wildcard over a closed type. Cktests rely on it, such as
+  `tests/cktest/match_catch_all_rules_out_the_arms_before.cktest`.
 - A list's header is a live count, `len()` means that count in `tests/stdlib/Types.ck`, and there are no occupancy
   bits. See `layout/BoundedLayout.cs`.
 - A cktest's `memory` lines compare against `ckc memory`, the compiler's account of itself. No inspector reads the
@@ -94,9 +97,9 @@ New code follows this file, never the existing pattern. A change that touches a 
 
 - The open agent picks a task and sends a builder, `BUILDER.md`. A validator, `VALIDATOR.md`, reviews the work and
   sends findings back until it is satisfied. Then it lands the work on `more-ir`. Landing is the one sign of success.
-- `todo.md` is a suggestion: a path, not the end state. The next task is the one that makes the compiler most
-  beautiful now, not the next line of the todo.
-- Every feature runs from source to emitter: one vertical, pinned by cktests. No parser without an emitter, no layer
+- `todo.md`, when there is one, is a suggestion: a path, not the end state. The next task is the one that makes the
+  compiler most beautiful now, not the next line of the todo.
+- Every feature runs from source to emitter: one vertical, verified by cktests. No parser without an emitter, no layer
   skipped.
 - A cktest verifies; it does not pin sameness. It writes down the expected memory from the language rules, and an
   inspector checks the real running program's real memory against it.
