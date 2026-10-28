@@ -20,6 +20,8 @@ match i {
 }
 ```
 
+A match over the instances of a type guard, like a generic function `where T is Option` matching on `T`, is closed too: each instance is checked with one concrete type, and that type lists all its cases.
+
 ## Why
 A closed type lists every case, so a wildcard can only hide a case the compiler knows about; an open type has no full list, so _ is the honest way to say everything else.
 
