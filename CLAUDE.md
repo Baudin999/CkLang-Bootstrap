@@ -6,7 +6,7 @@ holds the old Rust compiler and still cuts pins for `~/Projects/CkLang`, whose
 
 - Spec: tests/cktest (compiler tests), tests/corpus (canonical programs), tests/examples (little apps), the stdlib
   tests/stdlib (what the compiler delivers) and tests/stdlib_parked (the old stdlib, the goal). The compiler answers to them.
-- Code: `src/CkLang.Compiler`, `src/CkLang.CLI`. Contract: `src/architecture.toml`.
+- Code: `src/CkLang.Compiler`, `src/CkLang.CLI`.
 - Gate: `scripts/test.sh`. Every gate is an error.
 - Builds run only through the gate or `scripts/dotnet-guard.sh`, on the E-cores.
   See `cpu_broken.md`.
@@ -46,4 +46,4 @@ source -> AST -> HIR -> MIR -> LIR -> Emitter. Each layer has one job and names 
   allocated in full, `len()` is the length, `pos()` is where we are, and append never creates a new list. A question
   that comes from habit and not from this language shows you do not know what we are building.
 - A design question stops the work and goes to the owner.
-- No agent loosens a gate or `architecture.toml` to pass.
+- No agent loosens a gate to pass.

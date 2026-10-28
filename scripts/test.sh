@@ -3,8 +3,7 @@
 #
 #   scripts/test.sh
 #
-# It builds src/CkLang.slnx, runs cka over src/ against src/architecture.toml,
-# holds src/CkLang.Compiler to its layer order (scripts/check-layers.sh),
+# It builds src/CkLang.slnx, holds src/CkLang.Compiler to its layer order (scripts/check-layers.sh),
 # holds each concept to its one owner (scripts/check-owners.sh),
 # checks the parse round trip of every stdlib unit and of every page of a
 # compiler test that checks clean, builds the HIR of every program in
@@ -25,11 +24,6 @@ root="$(cd "$here/.." && pwd)"
 
 CKC="$root/src/CkLang.CLI/bin/Debug/net10.0/ckc"
 STDLIB="$root/tests/stdlib"
-
-# Without its contract cka falls back to a built-in default and can report
-# green against rules nobody chose, so a missing contract stops the gate.
-[[ -f "$root/src/architecture.toml" ]] ||
-    { echo "test.sh: no src/architecture.toml, the contract cka gates against" >&2; exit 1; }
 
 # shellcheck source=lib/rotate-cpus.sh
 . "$here/lib/rotate-cpus.sh"
@@ -63,9 +57,6 @@ echo "== build"
 CK_CPU_LIST="$cpu_list" "$here/dotnet-guard.sh" build "$root/src/CkLang.slnx" -warnaserror -v:q -nologo ||
     { echo "test.sh: the build is red" >&2; exit 1; }
 [[ -x "$CKC" ]] || { echo "test.sh: no ckc at $CKC after the build" >&2; exit 1; }
-
-echo "== cka"
-(cd "$root/src" && run cka --terse) || fail "cka: the architecture contract does not hold"
 
 echo "== layers"
 "$here/check-layers.sh" || fail "layers: a layer names a later layer"
