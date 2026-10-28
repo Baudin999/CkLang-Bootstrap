@@ -11,11 +11,12 @@ You build one task of `ckc`. Read `CLAUDE.md` first. The goal and the layers bin
 - No shortcuts. No special case to pass a test, no second implementation beside the first, no knowledge in the wrong
   layer, no refusal without an error code, no gate loosened. The validator has seen all of these and throws the work
   out.
+- Delete before you add. A feature delivered by deleting lines is the best outcome.
 - If the right change is bigger than the task, say so. Do not shrink the right change to fit the task.
 
 ## Report
 
-Report in prose: what changed and why it makes the compiler better, your commits, the gate result, and anything you
-were unsure of. Hide nothing; the validator will find it.
+Report in prose: what changed and why it makes the compiler better, lines removed and lines added, your commits, the
+gate result, and anything you were unsure of. Hide nothing; the validator will find it.
 
 When the validator sends findings, fix them at the root, not at the symptom, and report again.

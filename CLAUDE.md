@@ -27,12 +27,12 @@ source -> AST -> HIR -> MIR -> LIR -> Emitter. Each layer has one job and names 
   Code: `lexer/`, `parser/`.
 - HIR: what it means. Desugared to the core forms, names resolved, types checked. The checker lives here.
   Code: `hir/`, `resolve/`, `checker/`.
-- MIR: what it does. Control flow over typed values, with the memory shape `layout` gives it. Every optimisation is a
-  MIR pass of its own: monomorphisation, closure conversion, inlining, folding, proofs. No frame offsets, no address
-  modes.
+- MIR: what it does. Control flow over typed values. A place is a local, then field, index and deref steps. Every
+  optimisation is a MIR pass of its own: monomorphisation, closure conversion, inlining, folding, proofs. No frame
+  offsets, no address modes.
   Code: `mir/`, `tomir/`, `proofs/`.
 - LIR: how the machine does it. Virtual registers, instruction selection, register allocation, frame layout, calling
-  convention.
+  convention. The lowering into LIR asks `layout` for each step's offset and stride and picks the address mode.
   Code: `ir/`, `tolir/`.
 - Emitter: it prints. It decides nothing.
   Code: `emitters/`.
@@ -47,21 +47,9 @@ a stricter rule for the back end: each back-end stage reads only its own input. 
 `foundation/`. `tomir/` names the HIR, the checker, `layout/` and `mir/`. `proofs/` names `mir/`. `tolir/` names
 `mir/` and `ir/`. `emitters/` names `ir/`. A fact a later stage needs travels in the nodes of the stage before it.
 
-## Where the code is not there yet
-
-The code breaks the layers in these places today.
-
-- MIR holds frame offsets: `MirLocalDeclaration.Offset` and `MirFunction.FrameBytes`, from `layout/FrameLayout.cs`.
-  `MirLocation`, a local, an offset, an index and a stride, is the x86 address mode.
-- LIR maps MIR one to one in `tolir/`. It has no virtual registers, no instruction selection and no register
-  allocation. The x86 emitter does them instead, `emitters/x86/Allocation.cs` among them.
-- The checker enforces target limits. `checker/ParameterLimits.cs` refuses a call past the registers of
-  `foundation/CallingLimits.cs`. `checker/KnownValues.cs` refuses an integer past the signed 64-bit word until u64
-  lowers.
-- Monomorphisation lives in the checker and in tomir. `checker/CallGraph.cs` pins each instance's types, and
-  `tomir/MirBuilder.cs` builds the instances.
-
-New code follows this file, never the existing pattern. A change that touches a divergence moves it toward this file.
+One ErrorSink collects every error through the entire pipeline, for the CLI and the IDE. Every layer reports into it,
+and none throws to the user. Every node carries an opaque source id, a type in `foundation/`, and the sink resolves it
+to the source code.
 
 ## The language
 
@@ -69,7 +57,38 @@ The Laws in `~/Projects/CkLang/CLAUDE.md` decide what CkLang is.
 
 - Memory is deterministic, through plexes only. The bounded `heap<N>` is the one exception, made hard on purpose, for
   input that cannot be known in advance.
-- Lists are allocated in full. `len()` is the length, `pos()` is where we are, and append never creates a new list.
+- The stack is deterministic: every frame's size and the deepest call chain are known at compile time. A call passes
+  every argument it declares; what the registers cannot hold goes on the stack. A function's size is judged by
+  control coupling and LCOM4, never by a count.
+- A recursive call that can be replaced in place needs no stack bound. Recursion that stacks frames is spelled
+  `rec<N>`. Unbounded recursion that stacks frames is refused, because the stack must be bounded.
+- A list is allocated in full, and `len()` is its slots. Its header holds one packed occupancy bit per slot. `pos()`
+  is the first empty slot, where append writes. `clear()` and `clear(i)` clear bits. `xs[i]` returns `Option<T>`.
+  Strings work the same way.
+- A match over a closed type, such as a data type, has no `_` arm. A match over an open type, such as `Int`, may.
+
+## Where the code is not there yet
+
+The code breaks this file in these places today.
+
+- MIR holds frame offsets: `MirLocalDeclaration.Offset` and `MirFunction.FrameBytes`, from `layout/FrameLayout.cs`.
+  `MirLocation`, a local, an offset, an index and a stride, is the x86 address mode, not typed steps.
+- LIR maps MIR one to one in `tolir/`. It has no virtual registers, no instruction selection and no register
+  allocation. The x86 emitter does them instead, `emitters/x86/Allocation.cs` among them.
+- Errors are thrown as `DiagnosticException`. No ErrorSink and no source id exist.
+- E0790 in `checker/ParameterLimits.cs` is an unfinished compiler, not a limit to move to LIR: arguments past the
+  registers go on the stack.
+- `checker/KnownValues.cs` refuses an integer past the signed 64-bit word until u64 lowers, a target limit in the
+  checker.
+- `checker/CallGraph.cs` refuses every call cycle. Its stated reason, one static region per function, is stale.
+- Monomorphisation lives in the checker and in tomir. `checker/CallGraph.cs` pins each instance's types, and
+  `tomir/MirBuilder.cs` builds the instances.
+- A list's header is a live count, `len()` means that count in `tests/stdlib/Types.ck`, and there are no occupancy
+  bits. See `layout/BoundedLayout.cs`.
+- A cktest's `memory` lines compare against `ckc memory`, the compiler's account of itself. No inspector reads the
+  running program's memory.
+
+New code follows this file, never the existing pattern. A change that touches a divergence moves it toward this file.
 
 ## How we work
 
@@ -79,6 +98,8 @@ The Laws in `~/Projects/CkLang/CLAUDE.md` decide what CkLang is.
   beautiful now, not the next line of the todo.
 - Every feature runs from source to emitter: one vertical, pinned by cktests. No parser without an emitter, no layer
   skipped.
+- A cktest verifies; it does not pin sameness. It writes down the expected memory from the language rules, and an
+  inspector checks the real running program's real memory against it.
 - Derive what the Laws and the design decide. Ask only what they leave open, as one question, because you do not know.
   Never ask to get around the design. A question that comes from habit and not from this language shows you do not
   know what we are building.
