@@ -11,3 +11,4 @@ The Law gives every refusal an error code.
 
 ## Edges
 - part-of -> ckc-four-representations
+- part-of -> error-sink
