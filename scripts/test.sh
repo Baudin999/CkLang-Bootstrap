@@ -3,8 +3,9 @@
 #
 #   scripts/test.sh
 #
-# It builds src/CkLang.slnx, holds src/CkLang.Compiler to its layer order (scripts/check-layers.sh),
-# holds each concept to its one owner (scripts/check-owners.sh),
+# It builds src/CkLang.slnx, holds src/CkLang.Compiler to its layer order
+# (scripts/check-layers.sh), holds each concept to its one owner
+# (scripts/check-owners.sh),
 # checks the parse round trip of every stdlib unit and of every page of a
 # compiler test that checks clean, builds the HIR of every program in
 # tests/corpus and tests/examples that parses and holds it to the invariants,

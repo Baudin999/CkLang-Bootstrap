@@ -24,15 +24,52 @@ A great compiler for CkLang, one that makes expert language designers and compil
 source -> AST -> HIR -> MIR -> LIR -> Emitter. Each layer has one job and names only the layers before it.
 
 - AST: what was written, nothing more. The lexer and the parser.
+  Code: `lexer/`, `parser/`.
 - HIR: what it means. Desugared to the core forms, names resolved, types checked. The checker lives here.
+  Code: `hir/`, `resolve/`, `checker/`.
 - MIR: what it does. Control flow over typed values, with the memory shape `layout` gives it. Every optimisation is a
   MIR pass of its own: monomorphisation, closure conversion, inlining, folding, proofs. No frame offsets, no address
   modes.
+  Code: `mir/`, `tomir/`, `proofs/`.
 - LIR: how the machine does it. Virtual registers, instruction selection, register allocation, frame layout, calling
   convention.
+  Code: `ir/`, `tolir/`.
 - Emitter: it prints. It decides nothing.
+  Code: `emitters/`.
 
-`layout` is the one owner of sizes, alignments, offsets and strides. Target limits belong to LIR, never to the language.
+Three folders sit outside the chain. `foundation/` is the vocabulary every layer shares. `layout/`, between the
+checker and MIR, is the one owner of sizes, alignments, offsets and strides. `driver/` runs the pipeline and comes
+last. Target limits belong to LIR, never to the language.
+
+The folders are under `src/CkLang.Compiler`. `scripts/check-layers.sh` enforces their order:
+foundation, lexer, parser, hir, resolve, checker, layout, mir, tomir, proofs, ir, tolir, emitters, driver. It enforces
+a stricter rule for the back end: each back-end stage reads only its own input. `mir/` and `ir/` name only
+`foundation/`. `tomir/` names the HIR, the checker, `layout/` and `mir/`. `proofs/` names `mir/`. `tolir/` names
+`mir/` and `ir/`. `emitters/` names `ir/`. A fact a later stage needs travels in the nodes of the stage before it.
+
+## Where the code is not there yet
+
+The code breaks the layers in these places today.
+
+- MIR holds frame offsets: `MirLocalDeclaration.Offset` and `MirFunction.FrameBytes`, from `layout/FrameLayout.cs`.
+  `MirLocation`, a local, an offset, an index and a stride, is the x86 address mode.
+- LIR maps MIR one to one in `tolir/`. It has no virtual registers, no instruction selection and no register
+  allocation. The x86 emitter does them instead, `emitters/x86/Allocation.cs` among them.
+- The checker enforces target limits. `checker/ParameterLimits.cs` refuses a call past the registers of
+  `foundation/CallingLimits.cs`. `checker/KnownValues.cs` refuses an integer past the signed 64-bit word until u64
+  lowers.
+- Monomorphisation lives in the checker and in tomir. `checker/CallGraph.cs` pins each instance's types, and
+  `tomir/MirBuilder.cs` builds the instances.
+
+New code follows this file, never the existing pattern. A change that touches a divergence moves it toward this file.
+
+## The language
+
+The Laws in `~/Projects/CkLang/CLAUDE.md` decide what CkLang is.
+
+- Memory is deterministic, through plexes only. The bounded `heap<N>` is the one exception, made hard on purpose, for
+  input that cannot be known in advance.
+- Lists are allocated in full. `len()` is the length, `pos()` is where we are, and append never creates a new list.
 
 ## How we work
 
@@ -42,8 +79,8 @@ source -> AST -> HIR -> MIR -> LIR -> Emitter. Each layer has one job and names 
   beautiful now, not the next line of the todo.
 - Every feature runs from source to emitter: one vertical, pinned by cktests. No parser without an emitter, no layer
   skipped.
-- When in doubt, ask, because you do not know. Never ask to get around the design. Memory is deterministic. Lists are
-  allocated in full, `len()` is the length, `pos()` is where we are, and append never creates a new list. A question
-  that comes from habit and not from this language shows you do not know what we are building.
+- Derive what the Laws and the design decide. Ask only what they leave open, as one question, because you do not know.
+  Never ask to get around the design. A question that comes from habit and not from this language shows you do not
+  know what we are building.
 - A design question stops the work and goes to the owner.
 - No agent loosens a gate to pass.

@@ -18,12 +18,15 @@ Read `CLAUDE.md` first. You judge against the goal and the layers, not the task 
 - Is anything implemented twice, or in the wrong layer?
 - Does a test pin behaviour, or only the current output?
 - Does the feature run from source to emitter?
+- Does every refusal carry an error code?
+- Does any limit or knowledge sit in the wrong layer?
 - Is there a shortcut, however small?
 
 ## What you do with the answer
 
 - Anything not right goes back to the builder, concrete, with file and line and why. There is no "good enough". You
   fix nothing yourself.
+- After every fix you review again. There is no round limit.
 - A design question goes to the open agent for the owner. You do not decide it.
 - When a hook blocks you, stop and report it. Never work around a hook.
 - When you are satisfied, you land the work. Rebase the builder's branch on `more-ir`, run the gate again,
