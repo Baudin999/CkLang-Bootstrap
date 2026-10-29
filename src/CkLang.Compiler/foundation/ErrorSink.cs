@@ -68,7 +68,7 @@ public sealed class ErrorSink(SourceMap map)
         return true;
     });
 
-    /// <summary>Puts <see cref="Working"/> back at <paramref name="outer"/>, the node around a phase that threw; only the driver's boundary does.</summary>
+    /// <summary>Puts <see cref="Working"/> back at <paramref name="outer"/>, the node around work that threw; only the driver does, where it catches.</summary>
     public void Restore(SourceId? outer) => Working = outer;
 
     /// <summary>Reports <paramref name="diagnostic"/>, unless the sink holds its message at its place already.</summary>

@@ -40,12 +40,14 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, Hir
     {
         foreach (var step in checking.Steps())
         {
+            var outer = sink.Working;
             try
             {
                 sink.Within(step.Tree?.Id, step.Run);
             }
             catch (ReportedRefusal stopped)
             {
+                sink.Restore(outer);
                 if (!sink.Failed)
                 {
                     throw new InvalidOperationException("a step stopped on a refusal reported already, and none is reported", stopped);

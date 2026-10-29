@@ -26,13 +26,7 @@ public class KnownValues(HirPhase phase, ErrorSink sink) : IHirExpressionVisitor
     /// that does not fit is refused at <paramref name="at"/>, never truncated and never left to wrap. An integer past
     /// the signed 64-bit word lowering carries it in is refused too, until u64 lowers.
     /// </summary>
-    public static Int128 Fit(Int128 value, CkType type, HirSpan at, ErrorSink sink) => type.Accept(new Fitting(value, at, Lowered: true, sink));
-
-    /// <summary>
-    /// <paramref name="value"/> when <paramref name="type"/> holds it, as <see cref="Fit"/>, for a value lowering never
-    /// carries: a step of a fold, which may pass the word on the way to a result the word holds.
-    /// </summary>
-    public static Int128 FitStep(Int128 value, CkType type, HirSpan at, ErrorSink sink) => type.Accept(new Fitting(value, at, Lowered: false, sink));
+    public static Int128 Fit(Int128 value, CkType type, HirSpan at, ErrorSink sink) => type.Accept(new Fitting(value, at, sink));
 
     /// <summary>A `let` without `mut` holds its value at every read, so the value of each read is the let's.</summary>
     public virtual Int128? VisitName(HirName name) => Named.Held(Named.Of(name, phase))?.Accept(this);
@@ -114,14 +108,14 @@ public class KnownValues(HirPhase phase, ErrorSink sink) : IHirExpressionVisitor
     public Int128? VisitLambda(HirLambda lambda) => null;
 
     /// <summary>A known value fits an integer type that holds it; a value of any other type is taken as it is.</summary>
-    private sealed class Fitting(Int128 value, HirSpan at, bool Lowered, ErrorSink sink) : ICkTypeVisitor<Int128>
+    private sealed class Fitting(Int128 value, HirSpan at, ErrorSink sink) : ICkTypeVisitor<Int128>
     {
         public Int128 VisitInteger(IntegerType integer) =>
             !integer.Holds(value)
                 ? throw Refuse.At(sink, at,
                     $"the value {value.ToString(CultureInfo.InvariantCulture)} does not fit `{integer}`, which holds {integer.Min} to {integer.Max}; a value known at compile time is refused, never truncated",
                     "Write a value the target type holds.", ErrorCodes.KnownValueDoesNotFit)
-                : Lowered && !IntegerType.LoweringWord.Holds(value)
+                : !IntegerType.LoweringWord.Holds(value)
                     ? throw Refuse.At(sink, at,
                         $"the value {value.ToString(CultureInfo.InvariantCulture)} fits `{integer}`, but this compiler lowers every value into a signed 64-bit word, which holds {IntegerType.LoweringWord.Min} to {IntegerType.LoweringWord.Max}",
                         "Write a value the word holds. This is a limit of this compiler until u64 lowers, not a rule of the language.",

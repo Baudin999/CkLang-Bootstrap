@@ -29,7 +29,7 @@ public sealed class Toolchain : IDisposable
     private string CrtObjectPath => Path.Combine(Scratch, CrtObject);
 
     /// <summary>A new scratch directory with the crt in <paramref name="crtSource"/> assembled into it; null when it cannot be.</summary>
-    public static Toolchain? Open(string crtSource, ErrorSink sink) => Boundary.Run(sink, () =>
+    public static Toolchain? Open(string crtSource, ErrorSink sink)
     {
         if (!File.Exists(crtSource))
         {
@@ -45,10 +45,10 @@ public sealed class Toolchain : IDisposable
 
         toolchain.Dispose();
         return null;
-    });
+    }
 
     /// <summary>Assembles <paramref name="assembly"/> and links it with the crt into <paramref name="output"/>, answering the output; null when a tool fails.</summary>
-    public string? Link(string assembly, string output, ErrorSink sink) => Boundary.Run(sink, () =>
+    public string? Link(string assembly, string output, ErrorSink sink)
     {
         var program = Path.Combine(Scratch, ProgramAssembly);
         var programObject = Path.Combine(Scratch, ProgramObject);
@@ -56,7 +56,7 @@ public sealed class Toolchain : IDisposable
         return Run(sink, Assembler, OutputFlag, programObject, program) && Run(sink, Linker, OutputFlag, output, CrtObjectPath, programObject)
             ? output
             : null;
-    });
+    }
 
     public void Dispose() => Directory.Delete(Scratch, recursive: true);
 
@@ -64,9 +64,7 @@ public sealed class Toolchain : IDisposable
     /// Runs a built binary and returns its exit status; null when it does not start. A <paramref name="silent"/> run
     /// reads the binary's output and drops it.
     /// </summary>
-    public static int? Execute(string binary, bool silent, ErrorSink sink) => Boundary.Value(sink, () => Executed(binary, silent, sink));
-
-    private static int? Executed(string binary, bool silent, ErrorSink sink)
+    public static int? Execute(string binary, bool silent, ErrorSink sink)
     {
         var info = new ProcessStartInfo(binary) { UseShellExecute = false, RedirectStandardOutput = silent, RedirectStandardError = silent };
         using var process = Process.Start(info);

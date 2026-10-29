@@ -40,10 +40,4 @@ public static class Boundary
             sink.Restore(outer);
         }
     }
-
-    /// <summary>What <paramref name="phase"/> answers, a value, or null when it stopped, as above.</summary>
-    public static T? Value<T>(ErrorSink sink, Func<T?> phase)
-        where T : struct => Run(sink, () => phase() is { } answer ? new Box<T>(answer) : null)?.Held;
-
-    private sealed record Box<T>(T Held);
 }
