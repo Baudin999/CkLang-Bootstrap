@@ -61,13 +61,13 @@ public static class X86Emitter
 
     /// <summary>
     /// The program's own stack, as <paramref name="stack"/> says: zero-filled bytes in `.bss`, which the binary declares
-    /// and the kernel maps as they are touched, its top on the alignment the stack says, with the bytes below the region
+    /// and the kernel maps as they are touched, its top on the target's stack alignment, with the bytes below the region
     /// that put it there, and the symbol of its top, which the crt's `_start` switches %rsp to.
     /// </summary>
     private static void EmitStack(AsmWriter writer, IrStack stack)
     {
         writer.Op(Bss);
-        writer.Op(Balign, AsmWriter.Number(stack.TopAlignment));
+        writer.Op(Balign, AsmWriter.Number(IrTarget.StackAlignment));
         if (stack.Below > 0)
         {
             writer.Op(Skip, AsmWriter.Number(stack.Below));

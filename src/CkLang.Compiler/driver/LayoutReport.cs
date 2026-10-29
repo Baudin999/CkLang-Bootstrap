@@ -100,7 +100,7 @@ public sealed class LayoutReport
         var stack = lir.Stack;
         IReadOnlyList<MemoryFunction> functions = [.. mir.Functions.Select((function, index) =>
             new MemoryFunction(Label(function), lir.Functions[index].Frame.StackBytes, stack.Functions[index].Frames, stack.Functions[index].Callees))];
-        return new MemoryStack(functions, stack.Deepest[0], stack.Deepest, stack.EntryBytes, stack.RaiseBytes, stack.Bytes);
+        return new MemoryStack(functions, stack.Deepest[0], stack.Deepest, IrTarget.EntryBytes, IrTarget.RaiseBytes, stack.Bytes);
     }
 
     /// <summary>The label of a function, counted from 1 among the instances of its declaration: `fn first`, `fn first.2`.</summary>

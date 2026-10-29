@@ -3,10 +3,11 @@
 # This hand-written x86-64 Linux assembly object is the *entire* native floor of
 # a freestanding CkLang binary (stdlib.md §6.1, decided 2026-07-01). It provides
 # exactly two symbols and nothing else — no malloc, no printf, no allocator, no
-# locale. The compiler-emitted program is ordinary Cranelift code that `call`s
-# `ck_syscall`; the `syscall` instruction and the `_start` entry ABI are the only
-# two things that cannot be a normal Cranelift-emitted function, so they live
-# here and only here.
+# locale. ckc's x86 emitter writes the program, which `call`s `ck_syscall`; the
+# `syscall` instruction and the `_start` entry ABI are the only two things no
+# function the emitter writes can be, so they live here and only here. The crt
+# meets the program at two symbols the program defines: `ck_entry`, which
+# `_start` calls, and `ck_stack_top`, the top of the stack it switches to.
 #
 # Linux x86-64 only (stdlib.md §6.5). Assembled with GNU `as` via `cc -c`.
 

@@ -232,19 +232,28 @@ public static class Verbs
     /// </summary>
     public static int? Binary(Func<CheckedProject?> load, Toolchain toolchain, TextWriter output)
     {
-        if (load() is not { } project)
-        {
-            return null;
-        }
-
-        var binary = Path.Combine(toolchain.Scratch, ProjectName(project.Project.Directory));
-        if (!Compilation.Build(project, toolchain, binary))
+        if (Built(load, toolchain) is not { } binary)
         {
             return null;
         }
 
         output.WriteLine(BinaryStack.Line(binary));
         return 0;
+    }
+
+    /// <summary>
+    /// The binary of the program, built into the toolchain's scratch directory under its project's name; null when it
+    /// does not load or does not build, and why is in the sink.
+    /// </summary>
+    private static string? Built(Func<CheckedProject?> load, Toolchain toolchain)
+    {
+        if (load() is not { } project)
+        {
+            return null;
+        }
+
+        var binary = Path.Combine(toolchain.Scratch, ProjectName(project.Project.Directory));
+        return Compilation.Build(project, toolchain, binary) ? binary : null;
     }
 
     /// <summary>
@@ -260,13 +269,7 @@ public static class Verbs
         var status = Failures.Guard(verbose, errors, sink,
             () =>
             {
-                if (load() is not { } project)
-                {
-                    return null;
-                }
-
-                var binary = Path.Combine(toolchain.Scratch, ProjectName(project.Project.Directory));
-                if (!Compilation.Build(project, toolchain, binary))
+                if (Built(load, toolchain) is not { } binary)
                 {
                     return null;
                 }

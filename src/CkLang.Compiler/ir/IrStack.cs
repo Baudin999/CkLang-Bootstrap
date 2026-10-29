@@ -9,18 +9,9 @@ namespace CkLang.Compiler.Ir;
 /// </summary>
 public sealed record IrStack(IReadOnlyList<IrStackFunction> Functions, IReadOnlyList<int> Deepest, long Bytes)
 {
-    /// <summary>The bytes the entry takes before the first function runs.</summary>
-    public int EntryBytes => IrTarget.EntryBytes;
-
-    /// <summary>The most bytes a raise takes past the frame it leaves.</summary>
-    public int RaiseBytes => IrTarget.RaiseBytes;
-
-    /// <summary>The bytes %rsp is aligned to at the top of the region, where `_start` switches to it.</summary>
-    public int TopAlignment => IrTarget.StackAlignment;
-
     /// <summary>
-    /// The bytes that lie before the region, from an address aligned to <see cref="TopAlignment"/>, so that its top
-    /// lands on one. They belong to no stack.
+    /// The bytes that lie before the region, from an address aligned to <see cref="IrTarget.StackAlignment"/>, so that
+    /// its top, where `_start` switches to it, lands on one. They belong to no stack.
     /// </summary>
-    public int Below => (int)((TopAlignment - (Bytes % TopAlignment)) % TopAlignment);
+    public int Below => (int)((IrTarget.StackAlignment - (Bytes % IrTarget.StackAlignment)) % IrTarget.StackAlignment);
 }
