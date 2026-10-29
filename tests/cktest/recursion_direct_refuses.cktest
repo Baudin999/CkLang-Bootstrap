@@ -11,9 +11,12 @@ fn countdown(n: Int) -> Int = countdown(n)
 
 fn main() -> Int = countdown(3)
 
-# trap
+# refusals
 E0901: 3, 31
 
 # expected:
-// A function has one static region, which a call back into it would overwrite.
-check this call closes the cycle `countdown -> countdown`
+// The stack is deterministic: every frame's size and the deepest call chain are known at compile time. A function that
+// calls itself makes a chain only its bound limits, so it must declare that bound as `rec<N>`. This one declares none,
+// so the call that recurses is refused, whether it would run in place or stack frames.
+check `countdown` calls itself without `rec<N>`; the deepest call chain must be known at compile time, so a recursion needs its bound
+check --verbose Declare the most levels `countdown` recurses, as in `fn rec<16> countdown`.

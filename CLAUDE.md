@@ -58,8 +58,9 @@ The Laws in `~/Projects/CkLang/CLAUDE.md` decide what CkLang is.
 - The stack is deterministic: every frame's size and the deepest call chain are known at compile time. A call passes
   every argument it declares; what the registers cannot hold goes on the stack. A function's size is judged by
   control coupling and LCOM4, never by a count.
-- A recursive call that can be replaced in place needs no stack bound. Recursion that stacks frames is spelled
-  `rec<N>`. Unbounded recursion that stacks frames is refused, because the stack must be bounded.
+- A recursive call replaced in place adds no frame. Every recursive function, in place or stacking frames, is spelled
+  `rec<N>`: N bounds its levels, rounds and frames alike. Unbounded recursion is refused, because the stack must be
+  bounded.
 - A list is allocated in full, and `len()` is its slots. Its header holds one packed occupancy bit per slot. `pos()`
   is the first empty slot, where append writes. `clear()` and `clear(i)` clear bits. `xs[i]` returns `Option<T>`.
   A written 0 is a value, never emptiness; emptiness comes only from the bits. Strings work the same way.
@@ -75,7 +76,8 @@ The code breaks this file in these places today.
   registers go on the stack.
 - `checker/KnownValues.cs` refuses an integer past the signed 64-bit word until u64 lowers, a target limit in the
   checker.
-- `checker/CallGraph.cs` refuses every call cycle. Its stated reason, one static region per function, is stale.
+- `checker/CallGraph.cs` refuses mutual recursion, a cycle through two functions or more, as not delivered yet, and a
+  self-call that runs another instance of its function: from a lambda, through a `Fn` parameter or at other types.
 - Monomorphisation lives in the checker and in tomir. `checker/CallGraph.cs` pins each instance's types, and
   `tomir/MirBuilder.cs` builds the instances.
 - `checker/MatchPatterns.cs` refuses a data match missing a variant and tells the user to end it with `| _ =>`, so

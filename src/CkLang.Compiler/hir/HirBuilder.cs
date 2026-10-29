@@ -153,6 +153,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         return new HirFn(
             Spans.Of(fn),
             signature.Name,
+            signature.Rec?.Bound,
             new HirSignature(
                 Spans.Written(fn.File, TextSpan.Cover(first, signature.Returns.Span)),
                 generics: HirTypes.Optional(signature.Generics, TypeParameter),

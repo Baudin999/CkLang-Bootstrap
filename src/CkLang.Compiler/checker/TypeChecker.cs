@@ -113,6 +113,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>A function's body answers its result, and its row names exactly the effects the body uses.</summary>
     public void Fn(HirFn fn)
     {
+        if (fn.Rec is { } rec)
+        {
+            Write(fn.Levels, Levels(fn, rec));
+        }
+
         var returns = Refuse.Usable(_program.Read(fn.Signature.Result));
         var body = fn.Body!;
         var tail = body.Tail ?? throw Refuse.At(_sink, body.Span,
@@ -128,6 +133,13 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _scopes.Pop();
         EffectRows.Require(fn, _program.Calls.From(fn), _program.Calls.Passed(fn), _sink);
     }
+
+    /// <summary>The N of `rec&lt;N&gt;` on <paramref name="fn"/>, a positive Int: a function runs one level at least.</summary>
+    private Int128 Levels(HirFn fn, Token rec) =>
+        IntegerLiterals.TryRead(rec, out var levels) && levels > 0 && _program.Int.Holds(levels)
+            ? levels
+            : throw Refuse.At(_sink, fn.Span, rec, $"the recursion bound `{rec.Text}` is not a positive Int",
+                $"Write the most levels `{fn.Name.Text}` recurses, a number from 1 up.", ErrorCodes.RecursionBound);
 
     private void CheckStatements(IEnumerable<HirStatement> statements)
     {

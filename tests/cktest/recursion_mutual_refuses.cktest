@@ -9,13 +9,15 @@ mod Main
 
 fn main() -> Int = ping(3)
 
-fn ping(n: Int) -> Int = pong(n)
+fn rec<4> ping(n: Int) -> Int = if n == 0 { 0 } else { pong(n - 1) }
 
-fn pong(n: Int) -> Int = ping(n)
+fn rec<4> pong(n: Int) -> Int = if n == 0 { 0 } else { ping(n - 1) }
 
-# trap
-E0901: 7, 26
+# refusals
+E0901: 7, 56
 
 # expected:
-// A cycle through two functions is refused like one through one.
-check this call closes the cycle `ping -> pong -> ping`
+// A cycle through two functions or more is mutual recursion, which is not delivered yet: only a function that calls
+// itself recurses. `rec<N>` on the members of the cycle does not make it legal, and the call that closes the cycle is
+// refused, alone.
+check this call closes the cycle `ping -> pong -> ping`; a recursion through two functions or more is not delivered yet

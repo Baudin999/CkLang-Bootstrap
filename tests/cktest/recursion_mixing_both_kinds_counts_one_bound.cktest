@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_mixing_both_kinds_counts_one_bound";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<5> walk(n: Int) -> Int =
+   if n > 2 { walk(n - 1) } else if n == 0 { 0 } else { 1 + walk(n - 1) }
+
+fn main() -> Int = walk(4)
+
+# expected:
+// `walk(n - 1)` in the first branch is the function's answer, so it is replaced in place; `1 + walk(n - 1)` waits on
+// its answer, so it stacks a frame. walk(4) runs five levels, n 4 down to 0, one count for both kinds: n 3 and n 2
+// begin by a round in place, n 1 and n 0 by a frame stacked. rec<5> allows five, so nothing raises, and walk(4) is
+// 1 + 1 + 0, 2.
+//
+// The stack counts N frames of walk, since every level may stack one. walk's frame holds n and seven temporaries: the
+// level it runs at, and for each of its two self-calls the next level and `n - 1`, then the answer of the call that
+// stacks and the `if`'s answer. main's holds the answer of its call. Each function takes its frame, the 8-byte return
+// address and 8 bytes for each register it saves, one per word slot: main 8 + 8 + 8, walk 64 + 8 + 8 * 8.
+// 8 + 24 + 5 * 136 + 23 is 735, with the entry's 8 and a raise's 23.
+check clean
+memory fn walk   size 64  align 8   walk_n Int @0, temporaries @8 (56)
+memory stack     735 B   entry 8, fn main 24, fn walk 136 x 5, raise 23
+runs: 2

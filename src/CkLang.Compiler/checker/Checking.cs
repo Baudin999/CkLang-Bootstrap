@@ -155,6 +155,11 @@ public sealed class Checking
 
         var functions = files.SelectMany(file => file.Items).Where(Read)
             .SelectMany(item => item is HirFn fn ? [fn] : item is HirImpl impl ? impl.Methods.Where(Read) : Array.Empty<HirFn>());
+        foreach (var fn in functions)
+        {
+            yield return new Step(fn, () => _program!.Calls.RequireRecursion(fn));
+        }
+
         foreach (var instance in _program!.Calls.Instances(functions, _program).Where(instance => Read(instance.Function)))
         {
             yield return new Step(null, () => ParameterLimits.Require(instance, _program, _sink));

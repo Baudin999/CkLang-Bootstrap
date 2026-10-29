@@ -13,6 +13,9 @@ public static class Syntax
     public const string Let = "let";
     public const string Mut = "mut";
     public const string While = "while";
+
+    /// <summary>`fn rec&lt;N&gt; name`, the bound of a function that calls itself; no keyword, so `rec` still names a binding.</summary>
+    public const string Rec = "rec";
     public const string With = "with";
     public const string Record = "record";
 

@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_in_place_passes_records_and_functions_on";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+fn rec<4> apply(f: Fn(Int) -> Int, n: Int) -> Int = if n == 0 { f(0) } else { apply(f, n - 1) }
+
+fn rec<4> swap(p: Point, n: Int) -> Int = if n == 0 { (p.x * 10) + p.y } else { swap(Point { x: p.y, y: p.x }, n - 1) }
+
+fn rec<5> grow(p: Point, n: Int) -> Point = if n == 0 { p } else { grow(Point { x: p.x + 1, y: p.y }, n - 1) }
+
+fn main() -> Int {
+   let base: Int = 7;
+   let a: Int = apply(m => m + base, 3);
+   let c: Int = swap(Point { x: 1, y: 2 }, 3);
+   let d: Point = grow(Point { x: 1, y: 2 }, 4);
+   (a + c) + d.x
+}
+
+# expected:
+// Each self-call is its function's answer, so each is replaced in place, and every argument is computed before any
+// parameter is overwritten. apply passes its parameter of type `Fn` on, so every round calls the lambda main passed,
+// which reads base: 7. swap builds its next Point from the one it holds, y before x, so the record is built apart from
+// the parameter it replaces: (1, 2), (2, 1), (1, 2), (2, 1), and 2 * 10 + 1 is 21. grow answers a Point, written at the
+// caller's destination after four rounds: x 1 + 4, 5. Each runs one level more than its rounds, within its bound.
+// 7 + 21 + 5 is 33.
+check clean
+runs: 33

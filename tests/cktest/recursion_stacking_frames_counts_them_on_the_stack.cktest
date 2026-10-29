@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_stacking_frames_counts_them_on_the_stack";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<4> sum(n: Int) -> Int = if n == 0 { 0 } else { n + sum(n - 1) }
+
+fn main() -> Int {
+   let total: Int = sum(3);
+   total
+}
+
+# expected:
+// `n + sum(n - 1)` waits on the self-call's answer, so each level stacks a frame. sum(3) is 3 + 2 + 1 + 0, 6, over
+// four levels, and rec<4> allows them. The stack a program needs is known at compile time: rec<4> lets at most four
+// frames of sum be live at once, so the deepest chain counts sum's frame four times, whatever sum(3) needs.
+//
+// sum's frame holds n and five temporaries: the level it runs at, which arrives after its parameters, the next level,
+// `n - 1`, the call's answer and the `if`'s answer. main's holds total alone, which its call writes. On the stack a
+// function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
+// word slot: main 8 + 8 + 8, sum 48 + 8 + 6 * 8. 8 + 24 + 4 * 104 + 23 is 471, with the entry's 8 and a raise's 23.
+check clean
+memory fn sum    size 48  align 8   sum_n Int @0, temporaries @8 (40)
+memory stack     471 B   entry 8, fn main 24, fn sum 104 x 4, raise 23
+runs: 6

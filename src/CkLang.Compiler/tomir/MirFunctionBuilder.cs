@@ -19,6 +19,7 @@ public sealed class MirFunctionBuilder(TypeTableBuilder types, ErrorSink sink, S
     private readonly SourceId _declared = source;
     private MirBlockId _current = new(0);
     private SourceId _started = source;
+    private bool _ended;
 
     /// <summary>The node the translation works on, which each node the builder makes takes as its source.</summary>
     private SourceId At => sink.Working ?? throw new InvalidOperationException("the MIR builder makes a node where no node of the source is worked on");
@@ -37,13 +38,22 @@ public sealed class MirFunctionBuilder(TypeTableBuilder types, ErrorSink sink, S
         return new MirBlockId(_blocks.Count - 1);
     }
 
-    public void Emit(MirStatement statement) => _open.Add(statement with { Source = At });
+    /// <summary>Whether a block is open: none is once a terminator ended it, until the builder starts another.</summary>
+    public bool Open => !_ended;
+
+    public void Emit(MirStatement statement)
+    {
+        Reopen();
+        _open.Add(statement with { Source = At });
+    }
 
     /// <summary>Ends the open block with <paramref name="terminator"/>.</summary>
     public void Seal(MirTerminator terminator)
     {
+        Reopen();
         _blocks[_current.Index] = new MirBlock([.. _open], terminator with { Source = At }, _started);
         _open.Clear();
+        _ended = true;
     }
 
     /// <summary>Opens <paramref name="block"/>, a block made and not yet built.</summary>
@@ -51,13 +61,26 @@ public sealed class MirFunctionBuilder(TypeTableBuilder types, ErrorSink sink, S
     {
         _current = block;
         _started = At;
+        _ended = false;
+    }
+
+    /// <summary>
+    /// Opens a block nothing jumps to when none is open: the code after a jump that ends a branch of its own, as an
+    /// in-place self-call does in a branch known to run, never runs.
+    /// </summary>
+    private void Reopen()
+    {
+        if (_ended)
+        {
+            Start(NewBlock());
+        }
     }
 
     /// <summary>
     /// Each of <paramref name="tested"/> in order: its <paramref name="test"/>, which ends the open block with a jump to
     /// the first block it is handed when the test holds and to the second when it fails, then its <paramref name="body"/>
     /// when the test holds or the next test when it fails; <paramref name="last"/> runs untested where every test failed.
-    /// Every body goes on to one join, where the builder goes on.
+    /// Every body that does not end its block with a jump of its own goes on to one join, where the builder goes on.
     /// </summary>
     public void Chain<T>(IEnumerable<T> tested, Action<T, MirBlockId, MirBlockId> test, Action<T> body, Action last)
     {
@@ -69,17 +92,26 @@ public sealed class MirFunctionBuilder(TypeTableBuilder types, ErrorSink sink, S
             test(each, then, next);
             Start(then);
             body(each);
-            Seal(new MirGoto(join));
+            Join(join);
             Start(next);
         }
 
         last();
-        Seal(new MirGoto(join));
+        Join(join);
         Start(join);
     }
 
-    /// <summary>The function, its parameters arriving in <paramref name="parameters"/>.</summary>
-    public MirFunction Finish(MirFunctionName name, IReadOnlyList<MirLocal> parameters) =>
+    /// <summary>Ends the open block with a jump to <paramref name="join"/>, unless a jump of its own ended it.</summary>
+    private void Join(MirBlockId join)
+    {
+        if (Open)
+        {
+            Seal(new MirGoto(join));
+        }
+    }
+
+    /// <summary>The function, its parameters arriving in <paramref name="parameters"/>, which runs at most <paramref name="levels"/> levels of its recursion.</summary>
+    public MirFunction Finish(MirFunctionName name, IReadOnlyList<MirLocal> parameters, long? levels) =>
         new(name, [.. _locals], parameters,
-            [.. _blocks.Select((block, index) => block ?? throw new InvalidOperationException($"block {index} of {name} was never sealed"))], _declared);
+            [.. _blocks.Select((block, index) => block ?? throw new InvalidOperationException($"block {index} of {name} was never sealed"))], _declared, levels);
 }

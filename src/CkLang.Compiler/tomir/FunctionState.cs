@@ -113,6 +113,15 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The list whose live length <paramref name="call"/>, a `xs.len()`, reads, or null for any other call.</summary>
     public HirExpression? Length(HirCall call) => program.Read(call.Length);
 
+    /// <summary>
+    /// The N of the `rec&lt;N&gt;` of the function <paramref name="callee"/> is an instance of, which the checker knows; null
+    /// for a function that does not recurse and for a lambda's instance.
+    /// </summary>
+    public long? Levels(FunctionInstance callee) => callee.Lambda is null && program.Read(callee.Function.Levels) is { } levels ? (long)levels : null;
+
+    /// <summary>Whether the checker replaced <paramref name="call"/>, a self-call, in place.</summary>
+    public bool InPlace(HirCall call) => program.Read(call.InPlace);
+
     /// <summary>The site the checker resolved for <paramref name="call"/> in this instance, or null where it read none.</summary>
     public CallSite? Site(HirCall call) => program.Calls.Site(call, instance.Types);
 

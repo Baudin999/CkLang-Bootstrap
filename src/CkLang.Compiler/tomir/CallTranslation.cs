@@ -7,9 +7,10 @@ namespace CkLang.Compiler.ToMir;
 
 /// <summary>
 /// A call as the terminator that runs its callee, the instance of the function it reaches at the concrete types the call
-/// pins its type parameters to here, which <paramref name="callee"/> names by its function id.
+/// pins its type parameters to here, which <paramref name="callee"/> names by its function id. A call to a function that
+/// recurses passes the level <paramref name="recursion"/> answers last.
 /// </summary>
-public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunctionId> callee, StoredTranslation stored)
+public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunctionId> callee, StoredTranslation stored, RecursionTranslation recursion)
 {
     private FunctionState State => frame.State;
 
@@ -30,7 +31,8 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     /// <summary>
     /// The function the call runs and its arguments: <paramref name="first"/>, then each argument converted to its
     /// parameter's type, or a value stored in bytes passed as its address, in the callee's order, then the captures of
-    /// each lambda passed to a parameter of type `Fn`, read where they lie as the call starts. A call to a parameter of
+    /// each lambda passed to a parameter of type `Fn`, read where they lie as the call starts, then the level a function
+    /// that recurses runs at. A call to a parameter of
     /// type `Fn` runs the instance this one was passed for it, and passes on the captures that arrived with it. A call
     /// that builds does not lower yet.
     /// </summary>
@@ -43,7 +45,8 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
                 throw NotLowered.At(State.Sink, call);
             }
 
-            return (callee(bound), [.. first, .. Values(call.Arguments, State.Parameters(bound)), .. frame.Hidden(applied).Select(Read)]);
+            return (callee(bound), [.. first, .. Values(call.Arguments, State.Parameters(bound)), .. frame.Hidden(applied).Select(Read),
+                .. recursion.Level(bound, call.Span)]);
         }
 
         if (State.Site(call) is not { Callee.Body: not null } site)
@@ -51,7 +54,8 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
             throw NotLowered.At(State.Sink, call);
         }
         var instance = State.Callee(site);
-        return (callee(instance), [.. first, .. Values(site.Arguments, State.Parameters(instance)), .. site.Arguments.SelectMany(Captures)]);
+        return (callee(instance), [.. first, .. Values(site.Arguments, State.Parameters(instance)), .. site.Arguments.SelectMany(Captures),
+            .. recursion.Level(instance, call.Span)]);
     }
 
     /// <summary>Each of <paramref name="arguments"/> whose parameter takes a word, in order, as <see cref="Argument"/> passes it.</summary>

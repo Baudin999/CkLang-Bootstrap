@@ -87,20 +87,34 @@ public sealed class LayoutReport
         }
 
         entries.AddRange(frames.Select(each => report.Frame(each.First, each.Second)));
-        return new MemoryMap(entries, report._held, Stack([.. mir.Functions.Select((function, index) => new MemoryFunction(Label(function), FunctionFrame.StackBytes(laid[index].Function),
-            [.. function.Blocks.Select(block => block.Terminator).OfType<MirCall>().Select(call => call.Callee.Index).Distinct()]))], mir.Entry.Index));
+        return new MemoryMap(entries, report._held, Stack([.. mir.Functions.Select((function, index) => Function(function, index, FunctionFrame.StackBytes(laid[index].Function)))],
+            mir.Entry.Index));
+    }
+
+    /// <summary>
+    /// <paramref name="function"/>, the function at <paramref name="index"/>, on the stack: the bytes each of its frames
+    /// takes, the frames of it live at once, N when it calls itself as a plain call and one else, and each other
+    /// function it calls.
+    /// </summary>
+    private static MemoryFunction Function(MirFunction function, int index, int bytes)
+    {
+        var calls = function.Blocks.Select(block => block.Terminator).OfType<MirCall>().Select(call => call.Callee.Index).Distinct().ToList();
+        var frames = calls.Contains(index) ? function.Levels ?? throw new InvalidOperationException(
+            $"compiler bug: `{Label(function)}` calls itself, though it declares no `rec<N>`, which the checker requires") : 1;
+        return new MemoryFunction(Label(function), bytes, frames, [.. calls.Where(callee => callee != index)]);
     }
 
     /// <summary>
     /// The stack <paramref name="functions"/> build from <paramref name="entry"/>: the chain of calls that takes the most
     /// bytes on the stack together, and every byte the program takes on it: what the entry takes, that chain, and the
-    /// most a raise takes past it. The checker refuses every call cycle, so each chain ends.
+    /// most a raise takes past it. A function that calls itself takes its frames in the chain together, and the checker
+    /// refuses every cycle through two functions or more, so each chain ends.
     /// </summary>
     private static MemoryStack Stack(IReadOnlyList<MemoryFunction> functions, int entry)
     {
-        var below = new (int Bytes, int? Next)?[functions.Count];
+        var below = new (long Bytes, int? Next)?[functions.Count];
         var walking = new bool[functions.Count];
-        (int Bytes, int? Next) Deepest(int index)
+        (long Bytes, int? Next) Deepest(int index)
         {
             if (below[index] is { } known)
             {
@@ -109,11 +123,11 @@ public sealed class LayoutReport
 
             if (walking[index])
             {
-                throw new InvalidOperationException($"compiler bug: `{functions[index].Label}` calls itself back, though the checker refuses every call cycle");
+                throw new InvalidOperationException($"compiler bug: `{functions[index].Label}` is called back, though the checker refuses every cycle through two functions or more");
             }
 
             walking[index] = true;
-            (int Bytes, int? Next) deepest = (0, null);
+            (long Bytes, int? Next) deepest = (0, null);
             foreach (var callee in functions[index].Calls)
             {
                 var bytes = Deepest(callee).Bytes;
@@ -123,7 +137,7 @@ public sealed class LayoutReport
                 }
             }
 
-            return (below[index] = (functions[index].StackBytes + deepest.Bytes, deepest.Next)).Value;
+            return (below[index] = (functions[index].Frames * functions[index].StackBytes + deepest.Bytes, deepest.Next)).Value;
         }
 
         var chain = new List<int>();

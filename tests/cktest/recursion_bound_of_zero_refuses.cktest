@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_bound_of_zero_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<0> countdown(n: Int) -> Int = if n == 0 { 0 } else { countdown(n - 1) }
+
+fn main() -> Int = countdown(3)
+
+# refusals
+E0904: 3, 8
+
+# expected:
+// A call of a function runs its first level, so `rec<0>`, which would allow none, is no bound a function can keep.
+check the recursion bound `0` is not a positive Int
+check --verbose Write the most levels `countdown` recurses, a number from 1 up.

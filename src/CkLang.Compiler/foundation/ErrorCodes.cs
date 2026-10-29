@@ -72,8 +72,17 @@ public static class ErrorCodes
     /// <summary>tests/cktest_parked/no_implicit_widening.cktest: a value of one type where a conversion into another is refused.</summary>
     public const string Mismatch = "E0702";
 
-    /// <summary>tests/cktest_parked/capability/fn_rec_bounded_recursion_runs.cktest: a call cycle, which no function's static region survives.</summary>
+    /// <summary>
+    /// tests/cktest/recursion_direct_refuses.cktest: a function that calls itself without `rec&lt;N&gt;`, whose deepest call
+    /// chain nothing bounds, or a call cycle through two functions or more, which is not delivered yet.
+    /// </summary>
     public const string Recursion = "E0901";
+
+    /// <summary>tests/cktest/recursion_bound_on_a_function_that_does_not_recurse_refuses.cktest: `rec&lt;N&gt;` on a function that never calls itself.</summary>
+    public const string UnusedRecursionBound = "E0902";
+
+    /// <summary>tests/cktest/recursion_bound_of_zero_refuses.cktest: a `rec&lt;N&gt;` whose N is no positive Int.</summary>
+    public const string RecursionBound = "E0904";
 
     /// <summary>tests/cktest/const_call_refuses.cktest: a call in a constant's value, which no function's region holds.</summary>
     public const string ConstantCall = "E0903";

@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_in_place_past_its_bound_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<10> fib_acc(remaining: Int, a: Int, b: Int) -> Int =
+   if remaining == 0 { a } else { fib_acc(remaining - 1, b, a + b) }
+
+fn main() -> Int = fib_acc(10, 0, 1)
+
+# expected:
+// The self-call is replaced in place, one round per level. fib_acc(10, 0, 1) needs 11 levels, remaining 10 down to 0,
+// and rec<10> allows 10: the round at remaining 1 would begin level 11, so it raises the exceeded bound, as a
+// `while<N>` raises before iteration N+1, and an untrapped raise exits 101.
+check clean
+runs: 101

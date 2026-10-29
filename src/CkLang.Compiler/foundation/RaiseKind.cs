@@ -6,6 +6,9 @@ public enum RaiseKind
     /// <summary>A `while&lt;N&gt;` loop was about to begin iteration N+1.</summary>
     IterationBoundExceeded,
 
+    /// <summary>A function of `rec&lt;N&gt;` was about to begin level N+1 of its recursion.</summary>
+    RecursionBoundExceeded,
+
     /// <summary>An integer operation or conversion left the range of its type.</summary>
     IntegerOverflow,
 

@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_stacking_frames_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<10> fib(n: Int) -> Int = if n <= 1 { n } else { fib(n - 1) + fib(n - 2) }
+
+fn main() -> Int = fib(10)
+
+# expected:
+// Each self-call is an operand of `+`, which waits on its answer, so each is a plain call with a frame of its own.
+// fib(10) is 55. Its deepest chain is fib(10), fib(9) and so on down to fib(1), 10 frames live at once, and rec<10>
+// allows 10: the bound is met exactly and nothing raises.
+check clean
+runs: 55

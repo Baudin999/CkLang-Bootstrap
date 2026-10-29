@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_bound_on_a_function_that_does_not_recurse_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<8> twice(n: Int) -> Int = n + n
+
+fn main() -> Int = twice(21)
+
+# refusals
+E0902: 3, 8
+
+# expected:
+// A declared bound must match what the function does, in both directions: twice never calls itself, so it runs one
+// level, and its `rec<8>` claims a recursion the code does not make.
+check `twice` declares `rec<8>` but never calls itself; a declared bound must match what the function does
+check --verbose Drop `rec<8>`: a function that does not call itself runs one level.

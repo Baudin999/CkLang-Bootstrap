@@ -5,11 +5,12 @@ namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
 /// `fn iadd&lt;T&gt;(a: T, b: T) where T is i8 or … effect Panic -> T`: a function's header, in the one order it is
-/// written, its generics, its `where` clause and its effect row each when present.
+/// written, its recursion bound, its generics, its `where` clause and its effect row each when present.
 /// </summary>
 public sealed class FnSignature(
     SourceText file,
     Token fn,
+    RecursionBound? rec,
     Token name,
     ParameterList? generics,
     ParameterList parameters,
@@ -19,6 +20,9 @@ public sealed class FnSignature(
     TypeRef returns) : Node(file)
 {
     public Token Fn { get; } = fn;
+
+    /// <summary>`rec&lt;N&gt;`, the bound of a function that calls itself, or null.</summary>
+    public RecursionBound? Rec { get; } = rec;
 
     public Token Name { get; } = name;
 
@@ -34,5 +38,5 @@ public sealed class FnSignature(
 
     public TypeRef Returns { get; } = returns;
 
-    public override IEnumerable<object?> Parts() => [Fn, Name, Generics, Parameters, Where, Row, Arrow, Returns];
+    public override IEnumerable<object?> Parts() => [Fn, Rec, Name, Generics, Parameters, Where, Row, Arrow, Returns];
 }

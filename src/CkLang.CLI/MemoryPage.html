@@ -262,24 +262,26 @@ function list() {
 }
 
 // The stack: every function reached from the entry as a tree of its calls, the deepest chain marked, and that chain
-// drawn as a tower of frames, each as tall as the bytes the map gives it.
+// drawn as a tower of frames, each as tall as the bytes the map gives it; a function that stacks its own frames takes
+// them all together.
 function stack() {
   const { functions, entry, deepest, entryBytes, raiseBytes, bytes } = MAP.stack;
   const frameOf = index => MAP.entries.find(each => each.kind === "Frame" && each.label === functions[index].label);
-  const largest = Math.max(1, ...functions.map(fn => fn.stackBytes));
+  const largest = Math.max(1, ...functions.map(fn => fn.stackBytes * fn.frames));
   const holder = document.getElementById("stack");
   const tower = el("div", { class: "tower mono" });
+  const taken = fn => fn.frames === 1 ? fn.stackBytes + " B" : fn.stackBytes + " B x " + fn.frames;
   for (const index of deepest) {
     const fn = functions[index];
-    tower.append(el("div", { style: `flex: ${Math.max(fn.stackBytes, 1)} 1 0`, onclick: () => frameOf(index) && open(frameOf(index)),
-      title: `${fn.label}: ${fn.stackBytes} B` }, el("span", {}, fn.label), el("span", {}, fn.stackBytes + " B")));
+    tower.append(el("div", { style: `flex: ${Math.max(fn.stackBytes * fn.frames, 1)} 1 0`, onclick: () => frameOf(index) && open(frameOf(index)),
+      title: `${fn.label}: ${taken(fn)}` }, el("span", {}, fn.label), el("span", {}, taken(fn))));
   }
   let drawn = 0;
   const node = (index, depth, onChain) => {
     const fn = functions[index];
     const deep = onChain && deepest[depth] === index;
     const item = el("li", {}, el("span", { class: `fn mono${deep ? " deep" : ""}`, onclick: () => frameOf(index) && open(frameOf(index)) },
-      fn.label, el("span", {}, fn.stackBytes + " B"), el("span", { class: "bar", style: `width: ${fn.stackBytes / largest * 120}px` })));
+      fn.label, el("span", {}, taken(fn)), el("span", { class: "bar", style: `width: ${fn.stackBytes * fn.frames / largest * 120}px` })));
     if (fn.calls.length && ++drawn < 400) item.append(el("ul", {}, fn.calls.map(callee => node(callee, depth + 1, deep))));
     return item;
   };

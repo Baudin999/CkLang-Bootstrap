@@ -31,9 +31,15 @@ public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<Hi
     /// </summary>
     public Slot<IReadOnlyDictionary<CkType, CallSite>?> Reached { get; } = new(HirPass.Check, empty: null);
 
+    /// <summary>
+    /// Whether it is a self-call replaced in place: its answer is its function's answer and nothing waits on it, so it
+    /// overwrites the parameters and runs the body again in the same frame. The call graph writes it.
+    /// </summary>
+    public Slot<bool> InPlace { get; } = new(HirPass.Check, empty: false);
+
     protected override IEnumerable<HirNode?> Parts() => [Callee, .. Arguments];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Builds, Length, Site, Deferred, Reached];
+    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Builds, Length, Site, Deferred, Reached, InPlace];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitCall(this);
 }

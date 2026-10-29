@@ -49,14 +49,23 @@ public sealed class DeclarationParser
             ? parse()
             : throw _cursor.Unexpected(Expectations.Item);
 
-    /// <summary>`fn name&lt;T&gt;(a: T) where T is … effect Row -> R` and its body, when one follows.</summary>
+    /// <summary>`fn rec&lt;N&gt; name&lt;T&gt;(a: T) where T is … effect Row -> R` and its body, when one follows.</summary>
     private FnDecl ParseFn() =>
-        new(File, new FnSignature(File, _cursor.Take(), _cursor.ExpectName(Expectations.FunctionName), ParseGenerics(),
+        new(File, new FnSignature(File, _cursor.Take(), ParseRecursion(), _cursor.ExpectName(Expectations.FunctionName), ParseGenerics(),
                 _types.ParseParameters(OpenParen, CloseParen, Expectations.BindingName, typed: true, empty: true),
                 _types.ParseWhere(),
                 _cursor.Current.Is(EffectWord) ? new EffectRow(File, _cursor.Take(), _cursor.Separated(ParseRowEntry)) : null,
                 _cursor.Expect(Arrow), ParseResult()),
             ParseBody());
+
+    /// <summary>
+    /// `rec&lt;N&gt;` after `fn`, or null: `rec` before `&lt;` and an integer. `fn rec&lt;T&gt;(x: T)` is a function named
+    /// `rec`, since `rec` is no keyword.
+    /// </summary>
+    private RecursionBound? ParseRecursion() =>
+        _cursor.Current.Kind == TokenKind.Identifier && _cursor.Current.Is(Rec) && _cursor.Peek(1).Is(Less) && _cursor.Peek(2).Kind == TokenKind.Integer
+            ? new RecursionBound(File, _cursor.Take(), _cursor.Take(), _cursor.Take(), _cursor.Expect(Greater))
+            : null;
 
     /// <summary>The type after `->`, which ends the signature: a `where` or an effect row after it is refused.</summary>
     private TypeRef ParseResult()

@@ -24,6 +24,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private readonly BranchTranslation _branches;
     private readonly MatchTranslation _matches;
     private readonly CallTranslation _calls;
+    private readonly RecursionTranslation _recursion;
     private readonly StoredTranslation _stored;
 
     private FunctionTranslation(CheckedProgram program, FunctionInstance instance, TypeTableBuilder types, Func<FunctionInstance, MirFunctionId> callee,
@@ -35,7 +36,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         _loops = new LoopTranslation(_frame, _stored.Lists);
         _branches = new BranchTranslation(_frame);
         _matches = new MatchTranslation(_stored);
-        _calls = new CallTranslation(_frame, callee, _stored);
+        _recursion = new RecursionTranslation(_frame, _stored);
+        _calls = new CallTranslation(_frame, callee, _stored, _recursion);
     }
 
     /// <summary>
@@ -51,7 +53,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return sink.Within(translation._state.Source, () => translation.Function(name));
     }
 
-    /// <summary>The function the instance is, worked on at its declaration wherever no node inside it is.</summary>
+    /// <summary>
+    /// The function the instance is, worked on at its declaration wherever no node inside it is. A tail the checker
+    /// replaced in place jumps back to the start of the body instead of returning.
+    /// </summary>
     private MirFunction Function(MirFunctionName name)
     {
         var type = _state.Result;
@@ -64,22 +69,35 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
             _frame.BindAt(returned, result!);
         }
 
+        _recursion.Enter();
         Statements(body.Statements);
+        if (!_recursion.Replaced(body.Tail!))
+        {
+            Return(body.Tail!, type, result, returned);
+        }
+
+        return _frame.Builder.Finish(name, parameters, _recursion.Levels);
+    }
+
+    /// <summary>
+    /// Returns <paramref name="tail"/>, a value of <paramref name="type"/>: a word, or the value stored in bytes written
+    /// at <paramref name="result"/>, the caller's destination, unless <paramref name="returned"/>, the binding the tail
+    /// names, lies there already.
+    /// </summary>
+    private void Return(HirExpression tail, CkType type, MirPlace? result, HirBinding? returned)
+    {
         if (result is null)
         {
-            _frame.Builder.Seal(new MirReturn(Converted(body.Tail!, type)));
+            _frame.Builder.Seal(new MirReturn(Converted(tail, type)));
+            return;
         }
-        else
+
+        if (returned is null)
         {
-            if (returned is null)
-            {
-                Store(body.Tail!, type, result);
-            }
-
-            _frame.Builder.Seal(new MirReturn(null));
+            Store(tail, type, result);
         }
 
-        return _frame.Builder.Finish(name, parameters);
+        _frame.Builder.Seal(new MirReturn(null));
     }
 
     /// <summary>
@@ -97,14 +115,14 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// A local for each parameter, in order, which the call writes before the body runs: a word, or an address. The
     /// pointer to the caller's destination of a <paramref name="result"/> stored in bytes comes first. A parameter of type
     /// `Fn` takes none: the captures of the lambda passed for it arrive after every parameter, each as a capture of a
-    /// lambda's own body does, which arrive after its parameters.
+    /// lambda's own body does, which arrive after its parameters. The level a function that recurses runs at comes last.
     /// </summary>
     private IReadOnlyList<MirLocal> Parameters(MirPlace? result)
     {
         var declared = _state.Declared;
         var words = declared.Where(parameter => Passing.Word(_state.StoredOf(parameter))).ToList();
         IEnumerable<MirLocal> pointer = result is null ? [] : [result.Local];
-        return [.. pointer, .. words.Select(Parameter), .. Captures([.. declared.Except(words).OfType<HirValueParameter>()])];
+        return [.. pointer, .. words.Select(Parameter), .. Captures([.. declared.Except(words).OfType<HirValueParameter>()]), .. _recursion.Parameter()];
     }
 
     /// <summary>
@@ -384,10 +402,15 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// fit as <see cref="Converted"/> checks it. A value whose last step writes a local writes the target itself, each
     /// branch or arm of a choice its tail, and any other value is copied in. A choice that narrows writes a temporary of
     /// its own type, which is checked before the target takes it. The target is written last, so a value that reads it
-    /// reads what it held before.
+    /// reads what it held before. A self-call the checker replaced in place writes nothing: it runs the body again.
     /// </summary>
     private void Into(MirLocal target, HirExpression value, CkType type)
     {
+        if (_recursion.Replaced(value))
+        {
+            return;
+        }
+
         if (Choose(value) is not { } choose)
         {
             Fitted(Visit(value), value, type).Into(target, _frame);
@@ -466,11 +489,17 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>
     /// A call, an `if` or a `match` whose value is stored in bytes writes it at <paramref name="at"/>, the call through the
     /// pointer it passes and each branch or arm its own tail; any other value, a call that builds a variant among them,
-    /// is filled in by its type.
+    /// is filled in by its type. A self-call the checker replaced in place writes nothing: it runs the body again, whose
+    /// answer goes to the same place.
     /// </summary>
     public void Store(HirExpression value, CkType type, MirPlace at)
     {
         var stored = !type.Scalar;
+        if (_recursion.Replaced(value))
+        {
+            return;
+        }
+
         if (stored && value is HirCall call && _state.Built(call) is null)
         {
             _calls.Into(call, at);

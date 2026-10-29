@@ -4,10 +4,19 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir.Nodes;
 
-/// <summary>A function: its name, its signature, and its body, or none for a Floor leaf or a method a trait declares.</summary>
-public sealed class HirFn(HirSpan span, Token name, HirSignature signature, HirBlock? body) : HirItem(span)
+/// <summary>
+/// A function: its name, the bound of its recursion when it calls itself, its signature, and its body, or none for a
+/// Floor leaf or a method a trait declares.
+/// </summary>
+public sealed class HirFn(HirSpan span, Token name, Token? rec, HirSignature signature, HirBlock? body) : HirItem(span)
 {
     public Token Name { get; } = name;
+
+    /// <summary>The written N of `rec&lt;N&gt;`, or null for a function that declares no recursion.</summary>
+    public Token? Rec { get; } = rec;
+
+    /// <summary>The most levels it recurses, read once from <see cref="Rec"/>, or null without one. The checker writes it.</summary>
+    public Slot<Int128?> Levels { get; } = new(HirPass.Check, empty: null);
 
     public HirSignature Signature { get; } = signature;
 
@@ -32,7 +41,7 @@ public sealed class HirFn(HirSpan span, Token name, HirSignature signature, HirB
 
     public override IEnumerable<(Token Name, Symbol Symbol)> Names() => [(Name, Declares.Value)];
 
-    protected override IEnumerable<IHirSlot> Slots() => [Declares, Generics];
+    protected override IEnumerable<IHirSlot> Slots() => [Declares, Generics, Levels];
 
     public override T Accept<T>(IHirItemVisitor<T> visitor) => visitor.VisitFn(this);
 }
