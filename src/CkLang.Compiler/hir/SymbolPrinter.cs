@@ -72,7 +72,7 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
     public string VisitTraitMethod(TraitMethodSymbol symbol) => Declared("method", symbol, $"{symbol.Trait.Head.Name.Text}::{symbol.Method.Name.Text}");
 
     public string VisitImplMethod(ImplMethodSymbol symbol) =>
-        Declared("impl method", symbol, $"{symbol.Impl.Span.File.Slice(symbol.Impl.Trait.Span.Span)}::{symbol.Method.Name.Text}");
+        Declared("impl method", symbol, $"{symbol.Impl.Written}::{symbol.Method.Name.Text}");
 
     public string VisitParameter(ParameterSymbol symbol) => Declared("parameter", symbol, symbol.Parameter.Name.Text);
 

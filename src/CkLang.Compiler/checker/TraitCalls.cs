@@ -124,7 +124,7 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     {
         var answer = Checked(impl, method, at, name);
         var trait = TraitRoster.TraitOf(impl);
-        return new(answer, new Provided(null, TraitRoster.Written(impl)), arguments, 1)
+        return new(answer, new Provided(null, impl.Written), arguments, 1)
         {
             Declared = (trait, trait.Methods.First(declared => declared.Name.Text == method.Name.Text)),
         };
@@ -152,5 +152,5 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     private const string StdlibHelp = "Write the operator, as in `a + b`.";
 
     private static string Message(HirImpl impl, HirFn method) =>
-        $"`{TraitRoster.Written(impl)}::{method.Name.Text}` is the stdlib's, which an operator reaches, not a call";
+        $"`{impl.Written}::{method.Name.Text}` is the stdlib's, which an operator reaches, not a call";
 }

@@ -9,6 +9,9 @@ public sealed class HirImpl(HirSpan span, HirParameterList<HirTypeParameter>? ge
 
     public HirType Trait { get; } = trait;
 
+    /// <summary>The trait it implements at its types, as the source writes it: `Area&lt;Rect&gt;`. Every layer names an impl by it.</summary>
+    public string Written => Trait.Span.File.Slice(Trait.Span.Span);
+
     /// <summary>Its `where` clause, which the checker refuses, or null.</summary>
     public HirWhere? Where { get; } = @where;
 

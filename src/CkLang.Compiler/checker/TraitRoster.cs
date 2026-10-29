@@ -29,10 +29,7 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     public static HirTrait TraitOf(HirImpl impl) =>
         impl.Trait is HirNamedType named && Refuse.Resolved(named.Symbol.Value) is TraitSymbol trait
             ? trait.Trait
-            : throw new InvalidOperationException($"the impl `{Refuse.Text(impl.Trait.Span)}` names no trait, which the resolver refuses");
-
-    /// <summary>How a message names <paramref name="impl"/>: the trait at its types, as written.</summary>
-    public static string Written(HirImpl impl) => Refuse.Text(impl.Trait.Span);
+            : throw new InvalidOperationException($"the impl `{impl.Written}` names no trait, which the resolver refuses");
 
     /// <summary>The impl of <paramref name="trait"/> at the types <paramref name="arguments"/> write, or null.</summary>
     public HirImpl? Impl(HirTrait trait, IReadOnlyList<HirTypeArgument> arguments) => _byTrait.GetValueOrDefault(trait)?.Held(ImplSignatures.Key(arguments, resolver));
@@ -77,7 +74,7 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
             return first is null && _byMethod.GetValueOrDefault(method)?.Leaves(trait, takes) == true ? throw new ReportedRefusal() : first;
         }
 
-        var impls = found.Select(candidate => Written(candidate.Impl)).Order(StringComparer.Ordinal).ToList();
+        var impls = found.Select(candidate => candidate.Impl.Written).Order(StringComparer.Ordinal).ToList();
         throw Refuse.At(sink, at, name, $"method `{method}` is ambiguous: declared by {string.Join(Separator, impls)}",
             $"Name the impl by its type to choose, as in `{impls[0]}::{method}(…)`.", ErrorCodes.AmbiguousMethod);
     }
@@ -133,7 +130,7 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     private ReportedRefusal? Clash(HirImpl impl, HirTrait trait, IReadOnlyList<object> key, Impls impls, bool generic)
     {
         var name = trait.Head.Name.Text;
-        var written = Written(impl);
+        var written = impl.Written;
         if (key.FirstOrDefault(type => type is TypeParameter) is TypeParameter blanket)
         {
             return Refuse.At(sink, impl.Trait.Span,
@@ -147,9 +144,9 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
         }
 
         var already = impl.Generics is not null && earlier.Impl.Generics is null
-            ? $"`{written}` covers `{Written(earlier.Impl)}`, which is already implemented"
+            ? $"`{written}` covers `{earlier.Impl.Written}`, which is already implemented"
             : Impls.Covers(earlier.Key, key) || Impls.Covers(key, earlier.Key) ? $"`{written}` is already implemented"
-            : $"`{written}` overlaps `{Written(earlier.Impl)}` at `{name}<{string.Join(Separator, at)}>`";
+            : $"`{written}` overlaps `{earlier.Impl.Written}` at `{name}<{string.Join(Separator, at)}>`";
         return Refuse.At(sink, impl.Trait.Span, $"{already}; one impl answers each trait at each type",
             "Remove this impl, or implement the trait at another type.", ErrorCodes.DuplicateImpl);
     }

@@ -251,7 +251,7 @@ public sealed class TypeResolver
         var generics = impl.Generics?.Parameters ?? [];
         if (!impl.TypeParameters.Holds(_phase))
         {
-            RequireTypeParameters(Refuse.Text(impl.Trait.Span), generics, $"impl<T> {((HirNamedType)impl.Trait).Name.Text}<Option<T>>");
+            RequireTypeParameters(impl.Written, generics, $"impl<T> {((HirNamedType)impl.Trait).Name.Text}<Option<T>>");
             impl.TypeParameters.Write(_phase, [.. generics.Select((parameter, index) => new TypeParameter(impl, index, generics.Count, parameter.Name.Text, TypeGuard.None))]);
         }
 

@@ -18,7 +18,7 @@ public sealed record TypeParameter(HirNode Owner, int Index, int Arity, string N
     public string OwnerName => Owner switch
     {
         HirFn fn => fn.Name.Text,
-        HirImpl impl => impl.Trait.Span.File.Slice(impl.Trait.Span.Span),
+        HirImpl impl => impl.Written,
         { } other => throw new InvalidOperationException($"a type parameter is owned by `{other}`, which is no function and no impl"),
     };
 

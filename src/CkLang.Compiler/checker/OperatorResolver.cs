@@ -134,7 +134,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
     }
 
     /// <summary>How a message names <paramref name="method"/> of <paramref name="impl"/>: `Add&lt;i64, i64, i64&gt;::add`.</summary>
-    private static string Named(HirImpl impl, HirFn method) => $"{TraitRoster.Written(impl)}::{method.Name.Text}";
+    private static string Named(HirImpl impl, HirFn method) => $"{impl.Written}::{method.Name.Text}";
 
     /// <summary>
     /// The leaf's segment, its type arguments, the first of which is the type it works at, and its arguments with the

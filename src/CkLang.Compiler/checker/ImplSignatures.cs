@@ -35,7 +35,7 @@ public static class ImplSignatures
     /// </summary>
     public static ReportedRefusal? Refusal(HirImpl impl, HirTrait trait, HirPhase phase, ErrorSink sink)
     {
-        var written = TraitRoster.Written(impl);
+        var written = impl.Written;
         var bound = Bound(impl, trait, phase);
         if (impl.Methods.FirstOrDefault(method => trait.Methods.All(declared => declared.Name.Text != method.Name.Text)) is { } extra)
         {

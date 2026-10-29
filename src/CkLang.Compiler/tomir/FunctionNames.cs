@@ -36,7 +36,7 @@ public sealed class FunctionNames
                 {
                     var index = impls.GetValueOrDefault(module);
                     impls[module] = index + 1;
-                    var trait = impl.Span.File.Slice(impl.Trait.Span.Span);
+                    var trait = impl.Written;
                     foreach (var method in impl.Methods)
                     {
                         _names[method] = new(inStdlib, module, index, trait, method.Name.Text);
