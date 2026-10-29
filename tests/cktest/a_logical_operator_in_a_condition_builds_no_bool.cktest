@@ -8,7 +8,8 @@ const deps: List<String> = [];
 mod Main
 
 // `a && b` and `a || b` as a condition jump on each operand to the branch it decides, so neither builds a Bool in a
-// slot to test again: `joined` takes the memory `nested`, its `if`s written out by hand, takes.
+// slot to test again: `joined` takes the frame `nested`, its `if`s written out by hand, takes, its parameters and `n`
+// in a word each and no temporary.
 fn joined(a: Bool, b: Bool) -> Int {
    let mut n: Int = 0;
    if a && b { mut n with n + 1; }
@@ -32,6 +33,6 @@ fn main() -> Int {
 
 # expected:
 check clean
-memory fn joined  size 32  align 8   joined_a Bool @0, joined_b Bool @1, joined_n Int @8, temporaries @16 (16)
-memory fn nested  size 32  align 8   nested_a Bool @0, nested_b Bool @1, nested_n Int @8, temporaries @16 (16)
+memory fn joined  size 24  align 8   joined_a Bool @0, joined_b Bool @8, joined_n Int @16
+memory fn nested  size 24  align 8   nested_a Bool @0, nested_b Bool @8, nested_n Int @16
 runs: 43

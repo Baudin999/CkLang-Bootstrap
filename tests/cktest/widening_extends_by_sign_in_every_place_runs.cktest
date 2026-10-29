@@ -12,8 +12,8 @@ mod Main
 // its point only when its widening extends right. The values come from a loop the checker does not fold.
 record Wide { a: i16, b: Int, c: i16 }
 
-// Each scoring function holds a statement, so it is no leaf: called from several sites, each call wraps, and its
-// argument widens into its parameter's slot.
+// Each scoring function scores the value it is passed, from several sites; at `arguments` each argument widens into
+// its parameter's word.
 fn neg16(x: i16) -> Int {
    let y: i16 = x;
    if y == (0 - 1) { 1 } else { 0 }
@@ -80,5 +80,4 @@ fn main() -> Int {
 # expected:
 // Seven places, three widenings each but the index's one: 19.
 check clean
-flow main 36:26 neg16  wrapped as fn neg16: called from 6 sites
 runs: 19

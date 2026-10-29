@@ -12,7 +12,7 @@ mod Main
 // of -1 reads 255 and a sign extension of 200 reads -56, so each place scores its point only when its widening
 // extends right. The values come from a loop the checker does not fold.
 
-// Each scoring function holds a statement, so it is no leaf: called from several sites, each call wraps.
+// Each scoring function scores the value it is passed, from several sites.
 fn neg16(x: i16) -> Int {
    let y: i16 = x;
    if y == (0 - 1) { 1 } else { 0 }
@@ -28,7 +28,7 @@ fn two16(x: i16) -> Int {
    if y == 200 { 1 } else { 0 }
 }
 
-// Each widens its parameter into its result, and holds a statement, so each of its two calls wraps.
+// Each widens its parameter into its result, which its caller reads as the word the call returns.
 fn signed16(x: i8) -> i16 {
    let y: i8 = x;
    y
@@ -73,5 +73,4 @@ fn main() -> Int {
 # expected:
 // Four places, three widenings each, the result's twice: 15.
 check clean
-flow main 47:30 signed16  wrapped as fn signed16: called from 2 sites
 runs: 15

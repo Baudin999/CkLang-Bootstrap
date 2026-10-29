@@ -32,7 +32,8 @@ public sealed class MatchTranslation(StoredTranslation stored)
         }
 
         var arms = match.Arms.Where(arm => State.Runs(arm.Body)).ToList();
-        Frame.Builder.Chain(arms.SkipLast(1), arm => Test(arm.Pattern, subject), arm => Arm(arm, subject, each),
+        Frame.Builder.Chain(arms.SkipLast(1), (arm, holds, fails) => Frame.Builder.Seal(new MirBranch(Test(arm.Pattern, subject), holds, fails)),
+            arm => Arm(arm, subject, each),
             () => Arm(arms[^1], subject, each));
     }
 

@@ -21,7 +21,8 @@ fn double(x: Int) -> Int {
 }
 
 # expected:
-// `Module::function` reaches a function another file's module declares.
+// `Module::function` reaches a function another file's module declares, a plain call into its own frame.
 check clean
-flow main 4:16 Util::double  inlined: single call site
+memory fn double  size 16  align 8   double_x Int @0, double_y Int @8
+memory stack     24 B over 2 frames: fn main > fn double
 runs: 8

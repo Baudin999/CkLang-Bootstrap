@@ -26,7 +26,8 @@ fn score(s: S) -> Int {
 fn main() -> Int = (score(S::P) + score(S::Q)) + score(S::Z)
 
 # expected:
-// An `if` on an `is` test the compiler leaves to run time branches on the tag itself, so no word holds the answer.
+// An `if` on an `is` test the compiler leaves to run time branches on the tag itself, so no word holds the answer:
+// `score` holds the address of `s`, the tag the `if` reads, the tag the `match` reads and the word of its value.
 check clean
-memory fn main   size 136  align 8   temporaries @0 (136)
+memory fn score  size 32  align 8   score_s word @0, temporaries @8 (24)
 runs: 6

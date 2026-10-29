@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "call_record_parameter_passes_by_place";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+fn sum(p: Point) -> Int {
+   let s: Int = p.x + p.y;
+   s
+}
+
+fn main() -> Int {
+   let p: Point = Point { x: 3, y: 4 };
+   let q: Point = Point { x: 10, y: 20 };
+   let a: Int = sum(p);
+   let b: Int = sum(q);
+   a + b
+}
+
+# expected:
+// A record parameter binds to the caller's place, never a copy: `sum` takes the address of the record in one word and
+// reads its fields where they lie. One `sum` serves both calls, each passing the address of its own record, so `a` is
+// 3 + 4 and `b` 10 + 20.
+check clean
+memory fn main   size 72  align 8   main_p Point @0 (16), main_q Point @16 (16), main_a Int @32, main_b Int @40, temporaries @48 (24)
+memory fn sum    size 16  align 8   sum_p word @0, sum_s Int @8
+runs: 37

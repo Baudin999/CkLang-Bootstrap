@@ -54,18 +54,19 @@ public sealed class MirFunctionBuilder(TypeTableBuilder types, ErrorSink sink, S
     }
 
     /// <summary>
-    /// Each of <paramref name="tested"/> in order: its <paramref name="test"/>, then its <paramref name="body"/> when the
-    /// test holds or the next test when it fails; <paramref name="last"/> runs untested where every test failed. Every
-    /// body goes on to one join, where the builder goes on.
+    /// Each of <paramref name="tested"/> in order: its <paramref name="test"/>, which ends the open block with a jump to
+    /// the first block it is handed when the test holds and to the second when it fails, then its <paramref name="body"/>
+    /// when the test holds or the next test when it fails; <paramref name="last"/> runs untested where every test failed.
+    /// Every body goes on to one join, where the builder goes on.
     /// </summary>
-    public void Chain<T>(IEnumerable<T> tested, Func<T, MirCompare> test, Action<T> body, Action last)
+    public void Chain<T>(IEnumerable<T> tested, Action<T, MirBlockId, MirBlockId> test, Action<T> body, Action last)
     {
         var join = NewBlock();
         foreach (var each in tested)
         {
             var then = NewBlock();
             var next = NewBlock();
-            Seal(new MirBranch(test(each), then, next));
+            test(each, then, next);
             Start(then);
             body(each);
             Seal(new MirGoto(join));

@@ -22,8 +22,11 @@ public interface IBodyTranslation
     /// </summary>
     MirOperand Before(IEnumerable<HirExpression> later, Func<bool, MirOperand> take);
 
-    /// <summary>The test a branch on the Bool <paramref name="condition"/> jumps on, once its work is emitted.</summary>
-    MirCompare Test(HirExpression condition);
+    /// <summary>
+    /// Ends the open block with a jump on the Bool <paramref name="condition"/>, once its work is emitted: to
+    /// <paramref name="holds"/> when it holds, else to <paramref name="fails"/>.
+    /// </summary>
+    void Branch(HirExpression condition, MirBlockId holds, MirBlockId fails);
 
     /// <summary><paramref name="expression"/> as a value of <paramref name="type"/>, checked to fit it when it narrows.</summary>
     MirOperand Converted(HirExpression expression, CkType type);

@@ -19,8 +19,8 @@ fn boom(z: Int) -> Bool = 10 / z == 1
 
 fn both(a: Bool, b: Bool) -> Bool = a && b
 
-// An argument runs before its call. `both` reads `b` only when `a` holds, so `boom(z)` lowers into a slot and still
-// runs, and raises, though `f` is false.
+// An argument runs before its call. `both` reads `b` only when `a` holds, yet `boom(z)` runs before `both` starts, and
+// raises dividing by zero, though `f` is false.
 fn main() -> Int {
    let z: Int = hide(0);
    let f: Bool = hide(1) == 0;
@@ -29,5 +29,4 @@ fn main() -> Int {
 
 # expected:
 check clean
-flow main 20:7 both  substituted: leaf, b in a slot
 runs: 101

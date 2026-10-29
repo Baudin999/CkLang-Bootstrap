@@ -90,7 +90,10 @@ public static class Verbs
         return 0;
     }
 
-    /// <summary>Prints the layout of every record and local, or of each one in <paramref name="subjects"/>.</summary>
+    /// <summary>
+    /// Prints the layout of every record, local and frame, then the deepest call chain of the stack; or the layout of each
+    /// one in <paramref name="subjects"/>.
+    /// </summary>
     public static int? Memory(Func<CheckedProject?> load, IReadOnlyList<string> subjects, TextWriter output)
     {
         if (load() is not { } project)
@@ -115,6 +118,11 @@ public static class Verbs
             foreach (var entry in map.Entries)
             {
                 output.WriteLine(entry.Text);
+            }
+
+            if (subject is null)
+            {
+                output.WriteLine(map.Stack.Text);
             }
         }
 

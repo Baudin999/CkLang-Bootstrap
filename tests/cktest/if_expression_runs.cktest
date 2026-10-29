@@ -8,7 +8,8 @@ const deps: List<String> = [];
 mod Main
 
 // An `if` whose value is used answers its taken branch's value. `pick(one)` takes the then-branch, 40, and `pick(0)`
-// the else-branch, 2. `pick` is a leaf, so each call substitutes; `pick(0)` knows its argument, so it folds.
+// the else-branch, 2. Each call is a plain call into `pick`'s own frame, which holds its parameter and the one word
+// its `if` writes its value into.
 fn pick(a: Int) -> Int = if a == 1 { 40 } else { 2 }
 
 fn main() -> Int {
@@ -20,6 +21,5 @@ fn main() -> Int {
 
 # expected:
 check clean
-flow main 9:19 pick  substituted: leaf
-flow main 10:20 pick  substituted: leaf, folds to 2
+memory fn pick   size 16  align 8   pick_a Int @0, temporaries @8 (8)
 runs: 42

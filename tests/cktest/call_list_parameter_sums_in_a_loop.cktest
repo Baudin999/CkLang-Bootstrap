@@ -23,9 +23,9 @@ fn main() -> Int {
 }
 
 # expected:
-// The list parameter is main's `xs` itself: the inlined body takes slots for
-// its scalars only.
+// A list passes by place: `sum` takes the address of main's `xs` in one word, never a copy of its 40 bytes, and reads
+// each element where it lies. Its frame holds that word and its scalars.
 check clean
-flow main 15:4 sum  inlined: single call site
-memory fn main   size 88  align 8   main_xs List<Int, 4> @0 (40), sum_count Int @40, sum_total Int @48, sum_at Int @56, temporaries @64 (24)
+memory fn main   size 56  align 8   main_xs List<Int, 4> @0 (40), temporaries @40 (16)
+memory fn sum    size 40  align 8   sum_xs word @0, sum_count Int @8, sum_total Int @16, sum_at Int @24, temporaries @32 (8)
 runs: 10

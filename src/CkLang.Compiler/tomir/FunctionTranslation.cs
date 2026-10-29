@@ -58,6 +58,12 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         var result = type.Scalar ? null : _frame.Pointed(null, type);
         var parameters = Parameters(result);
         var body = _state.Instance.Lambda?.Body ?? _state.Instance.Function.Body!;
+        var returned = result is null ? null : Returned(body);
+        if (returned is not null)
+        {
+            _frame.BindAt(returned, result!);
+        }
+
         Statements(body.Statements);
         if (result is null)
         {
@@ -65,12 +71,27 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         }
         else
         {
-            Store(body.Tail!, type, result);
+            if (returned is null)
+            {
+                Store(body.Tail!, type, result);
+            }
+
             _frame.Builder.Seal(new MirReturn(null));
         }
 
         return _frame.Builder.Finish(name, parameters);
     }
+
+    /// <summary>
+    /// The binding of the `let` among <paramref name="body"/>'s statements that its tail names, or null. Its value is
+    /// the result, so it lies at the caller's destination from its `let` on, and the tail copies nothing. A caller
+    /// writes a value that reads its destination into a copy first, as <see cref="StoredTranslation.Written"/> does, so
+    /// nothing the body reads lies there.
+    /// </summary>
+    private HirBinding? Returned(HirBlock body) =>
+        body.Tail is HirName tail && _state.Binding(tail) is HirBinding binding && body.Statements.OfType<HirLet>().Any(let => let.Binding == binding)
+            ? binding
+            : null;
 
     /// <summary>
     /// A local for each parameter, in order, which the call writes before the body runs: a word, or an address. The
@@ -273,10 +294,35 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     public Translated VisitCollect(HirCollect collect) => throw NotLowered.At(_state.Sink, collect);
 
     /// <summary>
+    /// A jump on a condition writes no Bool to test again. A Bool literal jumps to the block it picks. An `if` with an
+    /// `else`, the form Operators.ck writes `a &amp;&amp; b` and `a || b` in, jumps on its condition to a branch, whose
+    /// tail jumps in turn. Any other condition is the jump on its test.
+    /// </summary>
+    public void Branch(HirExpression condition, MirBlockId holds, MirBlockId fails)
+    {
+        if (condition is HirBool literal)
+        {
+            _frame.Builder.Seal(new MirGoto(literal.Value ? holds : fails));
+        }
+        else if (condition is HirIf { Otherwise: not null } choice)
+        {
+            _branches.Jump(choice, block =>
+            {
+                Statements(block.Statements);
+                Branch(block.Tail!, holds, fails);
+            });
+        }
+        else
+        {
+            _frame.Builder.Seal(new MirBranch(Test(condition), holds, fails));
+        }
+    }
+
+    /// <summary>
     /// A comparison leaf compares its arguments as the test itself, so no Bool is written to test again; any other
     /// condition is a Bool tested against 0.
     /// </summary>
-    public MirCompare Test(HirExpression condition)
+    private MirCompare Test(HirExpression condition)
     {
         if (condition is HirApply apply && Leaf(apply) is var (operation, _, arguments) && FloorOperations.Compares(operation))
         {

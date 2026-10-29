@@ -29,9 +29,12 @@ public sealed class StoredTranslation : IStoredTranslation
 
     public DataTranslation Data { get; }
 
-    /// <summary>`let name: T = value;` for a T stored in bytes: the local <paramref name="binding"/> names, the value written into it.</summary>
+    /// <summary>
+    /// `let name: T = value;` for a T stored in bytes: the value written where <paramref name="binding"/> lies, the
+    /// caller's destination for the `let` a function's tail names, else a local of its own.
+    /// </summary>
     public void Let(HirBinding binding, CkType type) =>
-        Frame.Body.Store(binding.Value, type, Frame.BindAt(binding, Frame.StoredLocal(binding.Name.Text, type)));
+        Frame.Body.Store(binding.Value, type, Frame.Placed(binding) ?? Frame.BindAt(binding, Frame.StoredLocal(binding.Name.Text, type)));
 
     /// <summary>
     /// <paramref name="value"/>, a value of <paramref name="type"/>, written at <paramref name="at"/>: a place stored in

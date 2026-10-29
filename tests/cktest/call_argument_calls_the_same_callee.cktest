@@ -22,12 +22,12 @@ fn main() -> Int {
 }
 
 # expected:
-// An argument that calls the same callee. Substituted, the inner call folds
-// first and the outer folds over its value. Wrapped, every argument is computed before any is written
-// into the one specialization's parameter slots, so `sub1(10, 20)` cannot
-// overwrite the `a` of the outer call.
+// An argument that calls the same callee. The inner call runs to its end first, and its result is the outer call's
+// argument: double(3) is 6 and double(6) 12, sub1(10, 20) is 30 and sub1(1, 30) 31. Each call has a frame of its own,
+// so the inner `sub1` writes no `a` of the outer one; main holds the word each inner result passes in and the word of
+// `a + b`.
 check clean
-flow main 12:24 double  substituted: leaf, folds to 6
-flow main 12:17 double  substituted: leaf, folds to 12
-flow main 13:25 sub1  wrapped as fn sub1: called from 2 sites
+memory fn main   size 40  align 8   main_a Int @0, main_b Int @8, temporaries @16 (24)
+memory fn double  size 16  align 8   double_x Int @0, temporaries @8 (8)
+memory fn sub1   size 24  align 8   sub1_a Int @0, sub1_b Int @8, sub1_n Int @16
 runs: 43

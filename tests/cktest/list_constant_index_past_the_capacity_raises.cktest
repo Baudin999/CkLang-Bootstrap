@@ -15,10 +15,9 @@ fn main() -> Int {
 }
 
 # expected:
-// The checker refuses a known index past the capacity, but `at` reads `xs[i]` with `i` unknown. Substituted, each call
-// reads its index as the constant its argument is: 1 lies at a constant offset, and 9, outside the capacity, raises
+// The checker refuses a known index past the capacity, but `at` reads `xs[i]` with `i` unknown, so the read is checked
+// at run time. `at(xs, 1)` reads slot 1, and `at(xs, 9)`, outside the capacity, raises
 // `IndexBound::ReadOutsideBounds` before any element is read; untrapped, the program exits 101.
 check clean
-flow main 7:4 at  substituted: leaf
-flow main 7:16 at  substituted: leaf
+flow at 3:42 xs[i] inside 4  checked at run time
 runs: 101

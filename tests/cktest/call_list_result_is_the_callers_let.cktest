@@ -27,14 +27,11 @@ fn main() -> Int {
 }
 
 # expected:
-// The tail names `out`, so `out` is the caller's destination from its `let`
-// on: `doubled` writes into main's `a`, and `doubled.2` into main's `b`. No
-// specialization has a slot for `out` or `xs`, and main has none for a copy.
-// Both values read back whole, so neither call overwrote the other's result.
+// The tail names `out`, so `out` lies at the caller's destination from its `let` on: one `doubled` writes into main's
+// `a` on the first call and into main's `b` on the second, through the address each call passes first. Its frame holds
+// that address, the address of `xs` and its scalars, and no slot for `out` or a copy of `xs`; main has none for a copy
+// of a result. Both values read back whole, so neither call overwrote the other's result.
 check clean
-flow main 17:26 doubled  wrapped as fn doubled: called from 2 sites
-flow main 18:26 doubled  wrapped as fn doubled.2: called from 2 sites
 memory fn main   size 216  align 8   main_xs List<Int, 4> @0 (40), main_ys List<Int, 4> @40 (40), main_a List<Int, 4> @80 (40), main_b List<Int, 4> @120 (40), temporaries @160 (56)
-memory fn doubled  size 48  align 8   doubled_count Int @0, doubled_at Int @8, temporaries @16 (32)
-memory fn doubled.2  size 48  align 8   doubled_count Int @0, doubled_at Int @8, temporaries @16 (32)
+memory fn doubled  size 48  align 8   doubled_xs word @0, doubled_count Int @8, doubled_at Int @16, temporaries @24 (24)
 runs: 110

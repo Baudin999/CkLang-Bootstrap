@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "call_list_result_written_back_into_its_argument_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The tail names `out`, so `out` lies at the caller's destination from its `let` on.
+fn reversed(xs: List<Int, 4>) -> List<Int, 4> {
+   let mut out: List<Int, 4> = [];
+   let mut at: Int = 0;
+   while<4> at < 4 {
+      mut out with out ++ [xs[3 - at]];
+      mut at with at + 1;
+   }
+   out
+}
+
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1, 2, 3, 4];
+   mut xs with reversed(xs);
+   (xs[0] * 27 + xs[1] * 9) + (xs[2] * 3 + xs[3])
+}
+
+# expected:
+// `mut xs with reversed(xs)` writes the result into the list its argument names. The write reads `xs`, so main passes
+// a copy of its own as the destination and copies it into `xs` once the call returns: `reversed` empties and fills
+// its destination while it still reads every element of the `xs` it was passed. 4, 3, 2, 1 is 108 + 27 + 6 + 1.
+check clean
+memory fn main   size 144  align 8   main_xs List<Int, 4> @0 (40), temporaries @40 (104)
+memory fn reversed  size 56  align 8   reversed_xs word @0, reversed_at Int @8, temporaries @16 (40)
+runs: 142
