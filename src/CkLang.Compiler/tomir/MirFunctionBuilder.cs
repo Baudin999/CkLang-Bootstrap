@@ -8,38 +8,25 @@ namespace CkLang.Compiler.ToMir;
 /// The function being built: hands out its locals and blocks, and seals each block with its terminator. Block 0 is the
 /// entry, open from the start; a block is opened when the builder starts it and closed when it seals it. Every local
 /// takes the id <paramref name="types"/> gives its type. Every local, statement, terminator and block takes the source
-/// id of the node the translation works on as it is made, <paramref name="source"/>, the function's declaration, at
-/// first.
+/// id of the node the translation works on as it is made, the one <paramref name="sink"/> marks as worked on. The
+/// function takes <paramref name="source"/>, its declaration.
 /// </summary>
-public sealed class MirFunctionBuilder(TypeTableBuilder types, SourceId source)
+public sealed class MirFunctionBuilder(TypeTableBuilder types, ErrorSink sink, SourceId source)
 {
     private readonly List<MirLocalDeclaration> _locals = [];
     private readonly List<MirBlock?> _blocks = [null];
     private readonly List<MirStatement> _open = [];
-    private MirBlockId _current = new(0);
     private readonly SourceId _declared = source;
-    private SourceId _at = source;
+    private MirBlockId _current = new(0);
     private SourceId _started = source;
 
-    /// <summary>What <paramref name="build"/> makes, every node of it taking <paramref name="at"/> as its source.</summary>
-    public T Within<T>(SourceId at, Func<T> build)
-    {
-        var outer = _at;
-        _at = at;
-        try
-        {
-            return build();
-        }
-        finally
-        {
-            _at = outer;
-        }
-    }
+    /// <summary>The node the translation works on, which each node the builder makes takes as its source.</summary>
+    private SourceId At => sink.Working ?? throw new InvalidOperationException("the MIR builder makes a node where no node of the source is worked on");
 
     /// <summary>A local of <paramref name="type"/>, named <paramref name="name"/> or a temporary when null.</summary>
     public MirLocal NewLocal(string? name, CkType type)
     {
-        _locals.Add(new MirLocalDeclaration(types.Of(type), name, type.ToString(), _at));
+        _locals.Add(new MirLocalDeclaration(types.Of(type), name, type.ToString(), At));
         return new MirLocal(_locals.Count - 1);
     }
 
@@ -50,12 +37,12 @@ public sealed class MirFunctionBuilder(TypeTableBuilder types, SourceId source)
         return new MirBlockId(_blocks.Count - 1);
     }
 
-    public void Emit(MirStatement statement) => _open.Add(statement with { Source = _at });
+    public void Emit(MirStatement statement) => _open.Add(statement with { Source = At });
 
     /// <summary>Ends the open block with <paramref name="terminator"/>.</summary>
     public void Seal(MirTerminator terminator)
     {
-        _blocks[_current.Index] = new MirBlock([.. _open], terminator with { Source = _at }, _started);
+        _blocks[_current.Index] = new MirBlock([.. _open], terminator with { Source = At }, _started);
         _open.Clear();
     }
 
@@ -63,7 +50,7 @@ public sealed class MirFunctionBuilder(TypeTableBuilder types, SourceId source)
     public void Start(MirBlockId block)
     {
         _current = block;
-        _started = _at;
+        _started = At;
     }
 
     /// <summary>

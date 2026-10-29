@@ -21,8 +21,7 @@ public static class NameResolver
         var state = new ResolverState(phase, declarations, refusals);
         foreach (var file in program.Stdlib.Concat(program.Files))
         {
-            sink.Working(file.Id);
-            ItemNames.File(state, file);
+            sink.Within(file.Id, () => ItemNames.File(state, file));
         }
 
         if (program.Config is { } config)

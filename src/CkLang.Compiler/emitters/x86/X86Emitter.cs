@@ -32,11 +32,8 @@ public static class X86Emitter
         });
         foreach (var function in program.Functions)
         {
-            sink.Working(function.Source);
-            new FunctionEmitter(writer, function).Emit();
+            sink.Within(function.Source, new FunctionEmitter(writer, function).Emit);
         }
-
-        sink.Working(null);
 
         EmitRaises(writer);
         writer.Op(NonExecutableStack);

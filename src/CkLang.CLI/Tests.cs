@@ -47,7 +47,12 @@ public static class Tests
                 return null;
             }
 
-            using var toolchain = Toolchain.Open(Verbs.CrtSource);
+            if (Toolchain.Open(Verbs.CrtSource, sink) is not { } opened)
+            {
+                return null;
+            }
+
+            using var toolchain = opened;
             var failed = 0;
             foreach (var (file, name) in tests)
             {

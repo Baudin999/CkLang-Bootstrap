@@ -17,18 +17,14 @@ public static class Proving
     /// </summary>
     public static Proven Run(MirProgram program, ErrorSink sink)
     {
-        var proven = program.Functions.Select(function =>
-        {
-            sink.Working(function.Source);
-            return FunctionProofs.Prove(function, program.Functions, program.Types);
-        }).ToList();
-        sink.Working(null);
+        var proven = program.Functions.Select(function => sink.Within(function.Source, () => FunctionProofs.Prove(function, program.Functions, program.Types, sink))).ToList();
         foreach (var (function, (callee, takes)) in proven.SelectMany(each => each.Calls.Select(call => (each.Function, call))))
         {
             if (proven[callee.Index].Returns is { } returned && !returned.Inside(takes))
             {
-                throw new InvalidOperationException($"compiler bug: {function.Name.Name} takes a result of {proven[callee.Index].Function.Name.Name} "
-                    + $"known only in {returned.Lo} to {returned.Hi}, which its destination's type does not hold");
+                sink.Within(function.Source, () => throw new InvalidOperationException(
+                    $"compiler bug: {function.Name.Name} takes a result of {proven[callee.Index].Function.Name.Name} "
+                    + $"known only in {returned.Lo} to {returned.Hi}, which its destination's type does not hold"));
             }
         }
 

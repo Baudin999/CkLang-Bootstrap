@@ -105,7 +105,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         var holder = Stored(list, (ListType)State.TypeOf(slot.Target));
         var at = Frame.Body.Before(write?.Later ?? [], _ => Frame.Body.Translate(slot.Index));
         var step = Step(holder, at);
-        Frame.Builder.Emit(new MirCheckBound(step, write is null ? RaiseKind.ReadOutsideBounds : RaiseKind.WriteOutsideBounds, Frame.Source(slot.Span)));
+        Frame.Builder.Emit(new MirCheckBound(step, write is null ? RaiseKind.ReadOutsideBounds : RaiseKind.WriteOutsideBounds, slot.Span.Id));
         write?.Slots.Add((holder, at));
         return holder.At.Index(step);
     }
@@ -123,7 +123,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         var added = append.Added.Elements;
         var length = LiveLength(append.Span, list);
         var first = Step(list, length);
-        Frame.Builder.Emit(new MirCheckBound(first, RaiseKind.WriteOutsideBounds, Frame.Source(append.Span)) { Appends = added.Count });
+        Frame.Builder.Emit(new MirCheckBound(first, RaiseKind.WriteOutsideBounds, append.Span.Id) { Appends = added.Count });
         var root = State.Written(append);
         foreach (var (element, index) in added.Select((element, index) => (element, index)))
         {

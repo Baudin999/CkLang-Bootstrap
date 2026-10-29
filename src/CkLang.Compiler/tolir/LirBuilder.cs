@@ -27,7 +27,7 @@ public static class LirBuilder
         var layouts = new Layouts(program.Types);
         var symbols = program.Functions.Select(function => FunctionSymbols.Of(function.Name)).ToList();
         return [.. program.Functions.Select((function, index) =>
-            Lower(function, symbols[index], new FunctionLowering(function, program.Types, layouts), symbols, sink))];
+            sink.Within(function.Source, () => Lower(function, symbols[index], new FunctionLowering(function, program.Types, layouts, sink), symbols, sink)))];
     }
 
     /// <summary>
@@ -43,23 +43,14 @@ public static class LirBuilder
         {
             foreach (var statement in block.Statements)
             {
-                Working(statement.Source, lowering, sink);
-                statement.Accept(statements);
+                sink.Within(statement.Source, () => statement.Accept(statements));
             }
 
-            Working(block.Terminator.Source, lowering, sink);
-            var terminator = block.Terminator.Accept(terminators) with { Source = block.Terminator.Source };
+            var terminator = sink.Within(block.Terminator.Source, () => block.Terminator.Accept(terminators)) with { Source = block.Terminator.Source };
             return new IrBlock(TerminatorLowering.Label(new MirBlockId(index)), lowering.Take(), terminator, block.Source);
         }).ToList();
         var frame = lowering.Frame;
         return (new IrFunction(symbol, new IrFrame(frame.Size, frame.Offsets), [.. function.Parameters.Select(FunctionLowering.Slot)], blocks,
             function.Source), frame);
-    }
-
-    /// <summary>Marks <paramref name="at"/> as the source the lowering works on now: of the instructions it emits, and of a defect it hits.</summary>
-    private static void Working(SourceId at, FunctionLowering lowering, ErrorSink sink)
-    {
-        lowering.At = at;
-        sink.Working(at);
     }
 }

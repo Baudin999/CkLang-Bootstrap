@@ -20,7 +20,7 @@ public static class FunctionProofs
     /// The function proven. A call's argument a parameter of <paramref name="functions"/>' callee does not hold is a
     /// compiler bug, since the callee's facts rest on its parameters' types. Each type is read from <paramref name="types"/>.
     /// </summary>
-    public static ProvenFunction Prove(MirFunction function, IReadOnlyList<MirFunction> functions, TypeTable types)
+    public static ProvenFunction Prove(MirFunction function, IReadOnlyList<MirFunction> functions, TypeTable types, ErrorSink sink)
     {
         Addressing.Hold(function);
         var starts = Settle(function, types);
@@ -61,7 +61,7 @@ public static class FunctionProofs
 
             return block with { Statements = kept };
         }).ToList();
-        return new(function with { Blocks = blocks }, [.. proofs.OrderBy(proof => proof.At.Line).ThenBy(proof => proof.At.Column)], returns, calls);
+        return new(function with { Blocks = blocks }, [.. proofs.OrderBy(proof => sink.Resolve(proof.At).Span.Start)], returns, calls);
     }
 
     /// <summary>Each argument of <paramref name="call"/> lies in the type of the parameter of <paramref name="callee"/> it arrives in.</summary>

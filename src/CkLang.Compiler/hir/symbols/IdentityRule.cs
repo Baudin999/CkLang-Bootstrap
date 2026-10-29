@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Lexer;
 
@@ -12,7 +13,7 @@ namespace CkLang.Compiler.Hir.Symbols;
 public static class IdentityRule
 {
     /// <summary>One line per name of <paramref name="program"/> whose symbol is not the one its declaration holds, or that no declaration holds.</summary>
-    public static IEnumerable<string> Violations(HirProgram program)
+    public static IEnumerable<string> Violations(HirProgram program, ErrorSink sink)
     {
         var named = program.Roots.SelectMany(Walk).ToList();
         var declared = new Dictionary<Token, Symbol>(ReferenceEqualityComparer.Instance);
@@ -24,7 +25,7 @@ public static class IdentityRule
         return named.SelectMany(entry => Referred.Of(entry.Symbol)
             .Select(referred => (Referred: referred, Held: declared.GetValueOrDefault(SymbolNames.Of(referred)!.Value.Name)))
             .Where(pair => pair.Held != pair.Referred)
-            .Select(pair => $"{Where(entry.Node, entry.Name)} {entry.Name.Text} refers to a {SymbolPrinter.Print(pair.Referred)} "
+            .Select(pair => $"{Where(entry.Node, entry.Name)} {entry.Name.Text} refers to a {SymbolPrinter.Print(pair.Referred, sink)} "
                 + (pair.Held is null ? "that no node holds at the name it declares" : "other than the one its declaration holds")));
     }
 

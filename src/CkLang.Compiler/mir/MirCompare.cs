@@ -7,4 +7,4 @@ namespace CkLang.Compiler.Mir;
 /// jumps on, so no Bool is written to test again. <see cref="Said"/> is where the source writes the test, or null for a
 /// test the compiler makes of its own, as a match arm's.
 /// </summary>
-public sealed record MirCompare(FloorOperation Operation, MirOperand Left, MirOperand Right, MirSource? Said);
+public sealed record MirCompare(FloorOperation Operation, MirOperand Left, MirOperand Right, SourceId? Said);

@@ -52,6 +52,9 @@ public sealed class SourceTree
         return new(Root, files, Map);
     }
 
+    /// <summary>Whether the tree has a file named <paramref name="name"/>.</summary>
+    public bool Holds(string name) => _files.ContainsKey(name);
+
     /// <summary>The file named <paramref name="name"/>, or null when the tree has none.</summary>
     public SourceText? Read(string name) =>
         _files.TryGetValue(name, out var text) ? Text(name, text) : null;

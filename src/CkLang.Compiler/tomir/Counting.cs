@@ -35,7 +35,7 @@ public sealed class Counting(Frame frame)
         Builder.Seal(new MirGoto(top));
 
         Builder.Start(top);
-        Builder.Seal(new MirBranch(Below(counter, most, Frame.Source(at)), start, exit));
+        Builder.Seal(new MirBranch(Below(counter, most, at.Id), start, exit));
 
         Builder.Start(start);
         each(new MirRead(counter));
@@ -46,7 +46,7 @@ public sealed class Counting(Frame frame)
     }
 
     /// <summary>Whether <paramref name="counter"/> lies below <paramref name="most"/>, the test the loop <paramref name="said"/> writes branches on.</summary>
-    public MirCompare Below(MirLocal counter, MirOperand most, MirSource said) => new(FloorOperation.SignedLess, new MirRead(counter), most, said);
+    public MirCompare Below(MirLocal counter, MirOperand most, SourceId said) => new(FloorOperation.SignedLess, new MirRead(counter), most, said);
 
     /// <summary>The counter counts one more iteration.</summary>
     public void Count(MirLocal counter) =>

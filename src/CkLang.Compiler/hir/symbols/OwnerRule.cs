@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 
 namespace CkLang.Compiler.Hir.Symbols;
@@ -11,9 +12,9 @@ namespace CkLang.Compiler.Hir.Symbols;
 public static class OwnerRule
 {
     /// <summary>One line per local and lambda of <paramref name="program"/> owned by other than the symbol its enclosing owner declares.</summary>
-    public static IEnumerable<string> Violations(HirProgram program) => program.Roots.SelectMany(root => Within(root, null));
+    public static IEnumerable<string> Violations(HirProgram program, ErrorSink sink) => program.Roots.SelectMany(root => Within(root, null, sink));
 
-    private static IEnumerable<string> Within(HirNode node, OwnerSymbol? enclosing)
+    private static IEnumerable<string> Within(HirNode node, OwnerSymbol? enclosing, ErrorSink sink)
     {
         var owner = node switch
         {
@@ -28,9 +29,9 @@ public static class OwnerRule
             .. node.Owned().Select(entry => (entry.Name.Span.Start, entry.Name.Text, entry.Owner)),
         ];
         return owned.Where(entry => entry.Owner != owner)
-            .Select(entry => $"{Where(node, entry.At)} {entry.Text} is owned by a {SymbolPrinter.Print(entry.Owner)} "
+            .Select(entry => $"{Where(node, entry.At)} {entry.Text} is owned by a {SymbolPrinter.Print(entry.Owner, sink)} "
                 + (owner is null ? "outside every declaration" : "other than the one its enclosing declaration holds"))
-            .Concat(node.Children.SelectMany(child => Within(child, owner)));
+            .Concat(node.Children.SelectMany(child => Within(child, owner, sink)));
     }
 
     private static string Where(HirNode node, int at)

@@ -40,10 +40,9 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, Hir
     {
         foreach (var step in checking.Steps())
         {
-            sink.Working(step.Tree?.Id);
             try
             {
-                step.Run();
+                sink.Within(step.Tree?.Id, step.Run);
             }
             catch (ReportedRefusal stopped)
             {

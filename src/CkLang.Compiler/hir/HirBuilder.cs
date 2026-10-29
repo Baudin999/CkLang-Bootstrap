@@ -65,9 +65,10 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
                 config is null ? null : Config(config));
         });
 
-    private HirFile File(SourceFile file, HirSide side)
+    private HirFile File(SourceFile file, HirSide side) => _sink.Within(file.Id, () => Items(file, side));
+
+    private HirFile Items(SourceFile file, HirSide side)
     {
-        _sink.Working(file.Id);
         _items.Clear();
         foreach (var item in file.Items)
         {

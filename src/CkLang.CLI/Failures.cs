@@ -1,4 +1,3 @@
-using CkLang.Compiler.Driver;
 using CkLang.Compiler.Foundation;
 
 namespace CkLang.CLI;
@@ -6,9 +5,9 @@ namespace CkLang.CLI;
 /// <summary>
 /// Turns a compile failure into its printed form and an exit status. A verb that stops on what the sink holds answers
 /// null, and every diagnostic of the sink prints, in source order. A defect of the compiler in the sink fails the verb
-/// whatever it answered, with <see cref="DefectStatus"/>. An error with no place in a source file is thrown as a
-/// <see cref="CompilerException"/> or an <see cref="IOException"/>. Anything else the verb throws is a defect, reported
-/// into the sink, so no raw exception reaches the user.
+/// whatever it answered, with <see cref="DefectStatus"/>. A file the CLI itself fails to read, a compiler test, is an
+/// error with no place in a source file, and anything else the CLI throws is a defect with no place: both are
+/// reported into the sink, so no raw exception reaches the user.
 /// </summary>
 public static class Failures
 {
@@ -23,15 +22,14 @@ public static class Failures
         {
             status = action();
         }
-        catch (Exception error) when (error is CompilerException or IOException)
+        catch (IOException failed)
         {
-            errors.WriteLine($"ckc: {error.Message}");
-            reported?.Invoke();
-            return 1;
+            sink.Report(failed.Message);
+            status = null;
         }
         catch (Exception defect)
         {
-            sink.Report(defect);
+            sink.Report(defect, null);
             status = null;
         }
 
@@ -42,7 +40,7 @@ public static class Failures
 
         if (!sink.Failed)
         {
-            sink.Report(new InvalidOperationException("a verb stopped on what the sink holds, and the sink holds nothing"));
+            sink.Report(new InvalidOperationException("a verb stopped on what the sink holds, and the sink holds nothing"), null);
         }
 
         foreach (var diagnostic in sink.Diagnostics)

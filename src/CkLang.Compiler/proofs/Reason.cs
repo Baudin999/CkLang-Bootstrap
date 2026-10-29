@@ -23,8 +23,8 @@ public abstract record Reason
     public sealed record Length(int Most) : Reason;
 
     /// <summary>The branch a test took, where the source states it, or null for a test the compiler made of its own.</summary>
-    public sealed record Tested(MirSource? Said) : Reason;
+    public sealed record Tested(SourceId? Said) : Reason;
 
     /// <summary>A check that still runs: past it, its claim holds.</summary>
-    public sealed record Passed(MirSource Claim) : Reason;
+    public sealed record Passed(SourceId Claim) : Reason;
 }

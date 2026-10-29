@@ -7,7 +7,7 @@ namespace CkLang.Compiler.Mir;
 /// which the step knows. The index is compared unsigned, so a negative one lies outside too. It changes nothing.
 /// <see cref="Claim"/> is the access whose index it checks.
 /// </summary>
-public sealed record MirCheckBound(MirIndex Slot, RaiseKind Kind, MirSource Claim) : MirStatement
+public sealed record MirCheckBound(MirIndex Slot, RaiseKind Kind, SourceId Claim) : MirStatement
 {
     /// <summary>
     /// For the check of an append, the elements it writes from the slot on, which must all lie inside the capacity;

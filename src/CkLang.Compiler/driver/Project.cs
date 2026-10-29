@@ -60,21 +60,23 @@ public sealed class Project
     public static bool IsConfig(string path) => System.IO.Path.GetFileName(path).StartsWith(ConfigPrefix, StringComparison.Ordinal);
 
     /// <summary>Loads and parses the project in <paramref name="directory"/>, its files read into the map of <paramref name="sink"/>. Null when it is refused.</summary>
-    public static Project? Load(string directory, Stdlib stdlib, ErrorSink sink) =>
-        Load(SourceTree.Disk(directory, sink.Map) ?? throw new CompilerException($"{directory} is not a directory"), stdlib, sink);
+    public static Project? Load(string directory, Stdlib stdlib, ErrorSink sink) => Boundary.Run(sink, () =>
+        SourceTree.Disk(directory, sink.Map) is { } tree ? Load(tree, stdlib, sink) : Missing(sink, $"{directory} is not a directory"));
 
     /// <summary>
     /// Loads and parses a project with the operators the stdlib declares, builds its HIR and resolves its names, each
     /// refusal reported into <paramref name="sink"/>. Null when a file does not parse, which stops the load at its first
     /// refusal, or when the HIR builder refuses: no HIR is resolved then. A project the resolver refuses names of is
-    /// loaded, for the check to go on from.
+    /// loaded, for the check to go on from. A tree with no manifest or no entry is no project, reported so.
     /// </summary>
-    public static Project? Load(SourceTree tree, Stdlib stdlib, ErrorSink sink)
+    public static Project? Load(SourceTree tree, Stdlib stdlib, ErrorSink sink) => Boundary.Run(sink, () => Loaded(tree, stdlib, sink));
+
+    private static Project? Loaded(SourceTree tree, Stdlib stdlib, ErrorSink sink)
     {
         var directory = tree.Root;
-        if (tree.Read(Manifest) is null)
+        if (!tree.Holds(Manifest))
         {
-            throw new CompilerException($"{directory} has no {Manifest}, so it is not a project");
+            return Missing(sink, $"{directory} has no {Manifest}, so it is not a project");
         }
 
         var files = new List<SourceFile>();
@@ -91,7 +93,7 @@ public sealed class Project
         if (!files.Where(file => file.Module.Name.Text == EntryModule).SelectMany(file => file.Items.OfType<FnDecl>())
             .Any(fn => fn.Name.Text == EntryFunction))
         {
-            throw new CompilerException($"{directory} has no `fn {EntryFunction}` in `mod {EntryModule}`, so it has no entry");
+            return Missing(sink, $"{directory} has no `fn {EntryFunction}` in `mod {EntryModule}`, so it has no entry");
         }
 
         var read = tree.Read(ConfigName);
@@ -101,8 +103,14 @@ public sealed class Project
             return null;
         }
 
-        return Boundary.Run(sink, () => HirBuilder.Build(stdlib.Units, files, stdlib.OperatorTable, config, sink) is var hir && !sink.Failed
-            ? new Project(directory, hir, sink)
-            : null);
+        var hir = HirBuilder.Build(stdlib.Units, files, stdlib.OperatorTable, config, sink);
+        return sink.Failed ? null : new Project(directory, hir, sink);
+    }
+
+    /// <summary>Reports <paramref name="message"/>, an error with no place in a source file, and answers no project.</summary>
+    private static Project? Missing(ErrorSink sink, string message)
+    {
+        sink.Report(message);
+        return null;
     }
 }

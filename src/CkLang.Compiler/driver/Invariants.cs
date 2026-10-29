@@ -22,8 +22,8 @@ public static class Invariants
     [
         ("the HIR breaks its span rule", (project, _) => SpanRule.Violations(project.Hir)),
         ("the HIR breaks its slot rule", (project, _) => SlotRule.Violations(project.Hir)),
-        ("the HIR breaks its identity rule", (project, _) => IdentityRule.Violations(project.Hir)),
-        ("the HIR breaks its owner rule", (project, _) => OwnerRule.Violations(project.Hir)),
+        ("the HIR breaks its identity rule", (project, _) => IdentityRule.Violations(project.Hir, project.Sink)),
+        ("the HIR breaks its owner rule", (project, _) => OwnerRule.Violations(project.Hir, project.Sink)),
     ];
 
     /// <summary>
@@ -34,18 +34,15 @@ public static class Invariants
         [.. Rules.Select(rule => Of(rule.Invariant, () => rule.Violations(project, stdlib)))];
 
     /// <summary>
-    /// Reports into <paramref name="sink"/> what holding the invariants threw, each a defect of the compiler, at the
-    /// project's first file: an invariant holds the whole HIR, so no one node was being worked on.
+    /// Reports into the project's sink what holding the invariants threw, each a defect of the compiler with no place:
+    /// an invariant holds the whole HIR, so no one node was being worked on.
     /// </summary>
     public static void Report(IReadOnlyList<Held> held, Project project)
     {
         foreach (var thrown in held.Select(rule => rule.Thrown).OfType<Exception>())
         {
-            project.Sink.Working(project.Hir.Files.FirstOrDefault()?.Id);
-            project.Sink.Report(thrown);
+            project.Sink.Report(thrown, null);
         }
-
-        project.Sink.Working(null);
     }
 
     private static Held Of(string invariant, Func<IEnumerable<string>> violations)

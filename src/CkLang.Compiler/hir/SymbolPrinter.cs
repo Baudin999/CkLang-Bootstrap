@@ -19,13 +19,10 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
 {
     private const string Or = " | ";
 
-    /// <summary>The printer of a declared symbol, which needs no sink.</summary>
-    private static readonly SymbolPrinter Instance = new(null);
+    /// <summary>The sink that resolves where a refused name's refusal is.</summary>
+    private readonly ErrorSink _sink;
 
-    /// <summary>The sink that resolves where a refused name's refusal is, or null where no refused name prints.</summary>
-    private readonly ErrorSink? _sink;
-
-    private SymbolPrinter(ErrorSink? sink)
+    private SymbolPrinter(ErrorSink sink)
     {
         _sink = sink;
     }
@@ -46,12 +43,12 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
     private IEnumerable<(int Offset, string Text)> Of(SourceText file, HirNode node) =>
         [
             .. node.Names().Select(named => (named.Name.Span.Start, $"{At(file, named.Name.Span.Start)} {named.Name.Text} -> {named.Symbol.Accept(this)}")),
-            .. node.Owned().Select(owned => (owned.Name.Span.Start, $"{At(file, owned.Name.Span.Start)} {owned.Name.Text} in {Print(owned.Owner)}")),
+            .. node.Owned().Select(owned => (owned.Name.Span.Start, $"{At(file, owned.Name.Span.Start)} {owned.Name.Text} in {owned.Owner.Accept(this)}")),
             .. node is HirLambda lambda ? [(lambda.Span.Span.Start, Lambda(file, lambda))] : Array.Empty<(int, string)>(),
         ];
 
-    private static string Lambda(SourceText file, HirLambda lambda) =>
-        $"{At(file, lambda.Span.Span.Start)} lambda in {Print(lambda.Owner.Value)} captures "
+    private string Lambda(SourceText file, HirLambda lambda) =>
+        $"{At(file, lambda.Span.Span.Start)} lambda in {lambda.Owner.Value.Accept(this)} captures "
         + (lambda.Captures.Value.Count == 0 ? "nothing" : string.Join(Or, lambda.Captures.Value.Select(Print)));
 
     /// <summary>`refusal error[E0301] at Main.ck:4:9: …`, a name the resolver refused.</summary>
@@ -61,8 +58,10 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
         return $"refusal {(refusal.Code is { } code ? $"error[{code}]" : "error")} at {At(place.File, place.Span.Start)}: {refusal.Message}";
     }
 
-    /// <summary><paramref name="symbol"/>, a symbol the resolver settled or left open: no refused name prints without its sink.</summary>
-    public static string Print(Symbol symbol) => symbol.Accept(Instance);
+    /// <summary><paramref name="symbol"/>, a refused name's refusal resolved by <paramref name="sink"/>.</summary>
+    public static string Print(Symbol symbol, ErrorSink sink) => symbol.Accept(new SymbolPrinter(sink));
+
+    private string Print(Symbol symbol) => symbol.Accept(this);
 
     public string VisitModule(ModuleSymbol symbol) => $"module {symbol.Name}";
 
@@ -120,7 +119,7 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
     public string VisitOpenMethod(OpenMethodSymbol symbol) => $"open {string.Join(Or, symbol.Candidates.Select(Print))}";
 
     public string VisitUnresolved(UnresolvedSymbol symbol) =>
-        Refusal(symbol.Diagnostic, _sink ?? throw new InvalidOperationException("a refused name prints only with the sink that holds its refusal"));
+        Refusal(symbol.Diagnostic, _sink);
 
     /// <summary><paramref name="node"/> and every node under it.</summary>
     private static IEnumerable<HirNode> Nodes(HirNode node) => node.Children.SelectMany(Nodes).Prepend(node);

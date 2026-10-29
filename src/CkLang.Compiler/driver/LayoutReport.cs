@@ -63,7 +63,7 @@ public sealed class LayoutReport
     private static IReadOnlyList<string> Report(CheckedProgram program, HirFn entry, string? subject, ErrorSink sink)
     {
         var ids = new TypeTableBuilder(program.Records);
-        var mir = MirBuilder.Build(program, entry, ids, sink);
+        var mir = SourceRule.Held(MirBuilder.Build(program, entry, ids, sink), sink);
         var frames = mir.Functions.Zip(LirBuilder.Frames(mir, sink)).Where(each => subject is null || each.First.Name.Name == subject).ToList();
         var records = program.Records.All.Where(record => subject is null || record.Type.Name == subject).Select(record => (record.Type.Name, (CkType)record.Type));
         var data = program.Records.Data.Where(union => subject is null || union.Type.Name == subject).Select(union => (union.Type.Name, (CkType)union.Type));

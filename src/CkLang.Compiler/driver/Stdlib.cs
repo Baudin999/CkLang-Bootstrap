@@ -43,30 +43,42 @@ public sealed class Stdlib
     /// <summary>How a program's operators parse: the precedences Operators.ck declares.</summary>
     public OperatorTable OperatorTable { get; }
 
-    /// <summary>Reads the units from <paramref name="directory"/> into the map of <paramref name="sink"/>. Null when one is refused.</summary>
-    public static Stdlib? Load(string directory, ErrorSink sink) =>
-        Load(SourceTree.Disk(directory, sink.Map) ?? throw new CompilerException($"the stdlib {directory} is not a directory"), sink);
+    /// <summary>
+    /// Reads the units from <paramref name="directory"/> into the map of <paramref name="sink"/>. Null when it is no
+    /// directory or a unit is refused, reported into <paramref name="sink"/>.
+    /// </summary>
+    public static Stdlib? Load(string directory, ErrorSink sink) => Boundary.Run(sink, () =>
+        SourceTree.Disk(directory, sink.Map) is { } tree ? Load(tree, sink) : Missing(sink, $"the stdlib {directory} is not a directory"));
 
     /// <summary>
     /// Reads the units from <paramref name="tree"/>, each file in the order of <see cref="Units"/>, so a refusal in an
-    /// earlier unit sorts first. Null when the lexer, the parser or the operator table refuses one, its refusal reported
-    /// into <paramref name="sink"/>.
+    /// earlier unit sorts first. Null when a unit is missing, or the lexer, the parser or the operator table refuses
+    /// one, reported into <paramref name="sink"/>.
     /// </summary>
-    public static Stdlib? Load(SourceTree tree, ErrorSink sink)
+    public static Stdlib? Load(SourceTree tree, ErrorSink sink) => Boundary.Run(sink, () =>
     {
-        IReadOnlyList<SourceText> files = [.. new[] { Floor, Types, Prelude, Operators }
-            .Select(unit => tree.Read(unit) ?? throw new CompilerException($"the stdlib {tree.Root} has no {unit}"))];
-        return Boundary.Run(sink, () =>
+        var units = new[] { Floor, Types, Prelude, Operators };
+        if (units.FirstOrDefault(unit => !tree.Holds(unit)) is { } missing)
         {
-            var operators = SourceParser.Parse(files[3], LexerRules.Structural, OperatorTable.None, sink);
-            if (OperatorTable.Of(operators.Items.OfType<OperatorDecl>(), sink) is not { } table)
-            {
-                return null;
-            }
+            return Missing(sink, $"the stdlib {tree.Root} has no {missing}");
+        }
 
-            var rules = LexerRules.WithOperators(operators.Items.OfType<OperatorDecl>().Select(declaration => declaration.Glyph));
-            return new Stdlib(tree, rules, table, [.. files.Take(3).Select(file => SourceParser.Parse(file, rules, table, sink)), operators]);
-        });
+        IReadOnlyList<SourceText> files = [.. units.Select(unit => tree.Read(unit)!)];
+        var operators = SourceParser.Parse(files[3], LexerRules.Structural, OperatorTable.None, sink);
+        if (OperatorTable.Of(operators.Items.OfType<OperatorDecl>(), sink) is not { } table)
+        {
+            return null;
+        }
+
+        var rules = LexerRules.WithOperators(operators.Items.OfType<OperatorDecl>().Select(declaration => declaration.Glyph));
+        return new Stdlib(tree, rules, table, [.. files.Take(3).Select(file => SourceParser.Parse(file, rules, table, sink)), operators]);
+    });
+
+    /// <summary>Reports <paramref name="message"/>, an error with no place in a source file, and answers no stdlib.</summary>
+    private static Stdlib? Missing(ErrorSink sink, string message)
+    {
+        sink.Report(message);
+        return null;
     }
 
     /// <summary>A program file, or null when it is refused into <paramref name="sink"/>.</summary>

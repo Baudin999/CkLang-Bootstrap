@@ -20,7 +20,7 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
 
     public IBodyTranslation Body { get; } = body;
 
-    public MirFunctionBuilder Builder { get; } = new(types, state.Source);
+    public MirFunctionBuilder Builder { get; } = new(types, state.Sink, state.Source);
 
     /// <summary>The id of the concrete type <paramref name="type"/> in the program's type table.</summary>
     public TypeId Id(CkType type) => types.Of(type);
@@ -141,14 +141,7 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     public void CheckFits(MirOperand value, IntegerType type, HirSpan at)
     {
         var word = IntegerType.LoweringWord;
-        Builder.Emit(new MirCheckFits(value, (long)Int128.Max(type.Min, word.Min), (long)Int128.Min(type.Max, word.Max), Source(at)));
-    }
-
-    /// <summary>Where <paramref name="at"/> starts, and its text on one line, its runs of white space each one space.</summary>
-    public static MirSource Source(HirSpan at)
-    {
-        var (line, column) = at.File.Position(at.Span.Start);
-        return new MirSource(line, column, string.Join(' ', at.File.Slice(at.Span).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
+        Builder.Emit(new MirCheckFits(value, (long)Int128.Max(type.Min, word.Min), (long)Int128.Min(type.Max, word.Max), at.Id));
     }
 
     /// <summary>

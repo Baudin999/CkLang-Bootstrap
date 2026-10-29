@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.Proofs;
@@ -24,7 +25,7 @@ public sealed class StatementFacts(Facts facts, string function) : IMirStatement
     /// The claim of <paramref name="check"/> at <paramref name="at"/> that <paramref name="operand"/> lies in
     /// <paramref name="bound"/>: proven by what is known of it, or not, and then past the check it holds.
     /// </summary>
-    private Proof Held(MirStatement check, MirSource at, MirOperand operand, Interval bound)
+    private Proof Held(MirStatement check, SourceId at, MirOperand operand, Interval bound)
     {
         var known = facts.Of(operand);
         if (known.Range.Within(bound.Lo, bound.Hi))

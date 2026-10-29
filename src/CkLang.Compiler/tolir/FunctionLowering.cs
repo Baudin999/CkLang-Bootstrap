@@ -17,12 +17,15 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
     private readonly MirFunction _function;
     private readonly TypeTable _types;
     private readonly List<(bool Named, TypeLayout Layout)> _slots;
+    private readonly ErrorSink _sink;
     private List<IrInstruction> _emitted = [];
 
-    public FunctionLowering(MirFunction function, TypeTable types, Layouts layouts)
+    /// <summary>The lowering of <paramref name="function"/>, each instruction it emits taking the source <paramref name="sink"/> marks as worked on.</summary>
+    public FunctionLowering(MirFunction function, TypeTable types, Layouts layouts, ErrorSink sink)
     {
         _function = function;
         _types = types;
+        _sink = sink;
         Layouts = layouts;
         _slots = [.. function.Locals.Select(local => (local.Name is not null, types[local.Type].Scalar ? Layouts.Word : layouts.Of(local.Type)))];
     }
@@ -44,10 +47,10 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
         return new IrSlot(_slots.Count - 1);
     }
 
-    /// <summary>The source of the MIR node lowered now, which each instruction it emits takes.</summary>
-    public SourceId At { get; set; }
-
-    public void Emit(IrInstruction instruction) => _emitted.Add(instruction with { Source = At });
+    public void Emit(IrInstruction instruction) => _emitted.Add(instruction with
+    {
+        Source = _sink.Working ?? throw new InvalidOperationException("the LIR lowering emits an instruction where no MIR node is worked on"),
+    });
 
     /// <summary>The instructions emitted since the last take, in order.</summary>
     public IReadOnlyList<IrInstruction> Take()

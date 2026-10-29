@@ -18,49 +18,59 @@ public static class ProofText
     private const string Temporary = "a temporary";
 
     /// <summary>The line of <paramref name="proof"/>, the capacity of a list it claims of read from <paramref name="types"/>.</summary>
-    public static string Line(Proof proof, TypeTable types) =>
-        $"{proof.Function} {Place(proof.At)} {Claim(proof.Check, types)}  {(proof.Fact is { } fact ? Proven + Fact(proof.Check, fact) : Checked)}";
+    public static string Line(Proof proof, TypeTable types, ErrorSink sink) =>
+        $"{proof.Function} {Place(proof.At, sink)} {Claim(proof.Check, types, sink)}  {(proof.Fact is { } fact ? Proven + Fact(proof.Check, fact, sink) : Checked)}";
 
     /// <summary>
     /// `xs[i] inside 5`: the index an access reads lies below the capacity; `append of 2 fits capacity 4 at len up to
     /// 2`: the live length an append adds to leaves room for its elements; `a + b fits 0 to 255`: a value lies in the
     /// bounds of its type.
     /// </summary>
-    private static string Claim(MirStatement check, TypeTable types) => check switch
+    private static string Claim(MirStatement check, TypeTable types, ErrorSink sink) => check switch
     {
         MirCheckBound { Appends: { } count } append =>
             $"append of {count} fits capacity {Capacity(append, types)} at len up to {Capacity(append, types) - count}",
-        MirCheckBound bound => $"{bound.Claim.Text} inside {Capacity(bound, types)}",
-        MirCheckFits fits => $"{fits.Claim.Text} fits {fits.Min} to {fits.Max}",
+        MirCheckBound bound => $"{Text(bound.Claim, sink)} inside {Capacity(bound, types)}",
+        MirCheckFits fits => $"{Text(fits.Claim, sink)} fits {fits.Min} to {fits.Max}",
         _ => throw new InvalidOperationException($"compiler bug: a proof of {check}, which is no check"),
     };
 
     /// <summary>The fact that proves the claim of <paramref name="check"/>: what is known of the value it checks, and the reasons that bound it.</summary>
-    private static string Fact(MirStatement check, Known known) => check switch
+    private static string Fact(MirStatement check, Known known, ErrorSink sink) => check switch
     {
         MirCheckBound { Slot.Index: MirConstant constant } => $"the index is the constant {constant.Value}",
-        MirCheckBound { Appends: not null } => Bounded("length", known),
-        MirCheckBound => Bounded("index", known),
-        MirCheckFits => Bounded("value", known),
+        MirCheckBound { Appends: not null } => Bounded("length", known, sink),
+        MirCheckBound => Bounded("index", known, sink),
+        MirCheckFits => Bounded("value", known, sink),
         _ => throw new InvalidOperationException($"compiler bug: a proof of {check}, which is no check"),
     };
 
-    private static string Bounded(string what, Known known) =>
+    private static string Bounded(string what, Known known, ErrorSink sink) =>
         $"the {what} {(known.Range.Lo == known.Range.Hi ? $"is {known.Range.Lo}" : $"lies in {known.Range.Lo} to {known.Range.Hi}")}"
-        + (known.By.Count == 0 ? string.Empty : " by " + string.Join(FactSeparator, known.By.Select(Words)));
+        + (known.By.Count == 0 ? string.Empty : " by " + string.Join(FactSeparator, known.By.Select(reason => Words(reason, sink))));
 
-    private static string Words(Reason reason) => reason switch
+    private static string Words(Reason reason, ErrorSink sink) => reason switch
     {
         Reason.Typed typed => $"{typed.Name ?? Temporary} holds {typed.Holds.Min} to {typed.Holds.Max} by its type",
         Reason.Placed placed => $"a load of a {placed.Type} place holds {placed.Holds.Min} to {placed.Holds.Max} by its type",
         Reason.Length length => $"a length is at most its capacity {length.Most}",
         Reason.Tested { Said: null } => "a test the compiler made",
-        Reason.Tested { Said: { } said } => $"the test {said.Text} at {Place(said)}",
-        Reason.Passed passed => $"the check of {passed.Claim.Text} at {Place(passed.Claim)}",
+        Reason.Tested { Said: { } said } => $"the test {Text(said, sink)} at {Place(said, sink)}",
+        Reason.Passed passed => $"the check of {Text(passed.Claim, sink)} at {Place(passed.Claim, sink)}",
         _ => throw new InvalidOperationException($"compiler bug: no words for the reason {reason}"),
     };
 
-    private static string Place(MirSource at) => $"{at.Line}:{at.Column}";
+    /// <summary>`line:col`, where the source writes <paramref name="at"/>.</summary>
+    private static string Place(SourceId at, ErrorSink sink)
+    {
+        var place = sink.Resolve(at);
+        var (line, column) = place.File.Position(place.Span.Start);
+        return $"{line}:{column}";
+    }
+
+    /// <summary>What the source writes at <paramref name="at"/>, on one line, its runs of white space each one space.</summary>
+    private static string Text(SourceId at, ErrorSink sink) =>
+        string.Join(' ', sink.Resolve(at).Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     /// <summary>The capacity of the list the step of <paramref name="check"/> indexes.</summary>
     private static int Capacity(MirCheckBound check, TypeTable types) => types.List(check.Slot.List).Capacity;

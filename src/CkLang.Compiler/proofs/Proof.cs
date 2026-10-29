@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.Proofs;
@@ -7,4 +8,4 @@ namespace CkLang.Compiler.Proofs;
 /// <see cref="Function"/> of the source at <see cref="At"/>, and what is known of the value it checks that proves it, or
 /// null when it is not proven and the check runs. <see cref="ProofText"/> words it.
 /// </summary>
-public sealed record Proof(string Function, MirSource At, MirStatement Check, Known? Fact);
+public sealed record Proof(string Function, SourceId At, MirStatement Check, Known? Fact);

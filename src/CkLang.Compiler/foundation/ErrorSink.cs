@@ -12,7 +12,6 @@ public sealed class ErrorSink(SourceMap map)
 {
     private readonly List<(Diagnostic Diagnostic, int Phase)> _reported = [];
     private int _phase;
-    private SourceId? _working;
 
     /// <summary>Whether any diagnostic was reported.</summary>
     public bool Failed => _reported.Count > 0;
@@ -21,8 +20,14 @@ public sealed class ErrorSink(SourceMap map)
     public bool Defective => _reported.Any(entry => entry.Diagnostic.Kind == DiagnosticKind.Compiler);
 
     /// <summary>
+    /// The node a phase works on now, the innermost <see cref="Within{T}"/> open: each MIR and LIR node a lowering makes
+    /// takes it as its source, and a defect is reported at it. Null outside every node.
+    /// </summary>
+    public SourceId? Working { get; private set; }
+
+    /// <summary>
     /// Every diagnostic, in source order: by the order the map read their files, then by where each starts, then as
-    /// reported. A defect met where no node was being worked on comes last.
+    /// reported. One with no place in a source file comes last.
     /// </summary>
     public IReadOnlyList<Diagnostic> Diagnostics =>
     [
@@ -42,8 +47,29 @@ public sealed class ErrorSink(SourceMap map)
     /// <summary>Begins the next phase: what it reports at the very place an earlier phase reported takes that one's place.</summary>
     public void BeginPhase() => _phase++;
 
-    /// <summary>Marks <paramref name="at"/> as the node the phase works on now, where a defect it hits is reported; null for none.</summary>
-    public void Working(SourceId? at) => _working = at;
+    /// <summary>
+    /// What <paramref name="work"/> answers, worked on at <paramref name="at"/>, or outside every node when it is null.
+    /// The node around it is restored once it answers. A throw leaves <see cref="Working"/> at the node it was thrown in,
+    /// so the driver's boundary reports a defect there; the boundary restores the node around the phase.
+    /// </summary>
+    public T Within<T>(SourceId? at, Func<T> work)
+    {
+        var outer = Working;
+        Working = at;
+        var answer = work();
+        Working = outer;
+        return answer;
+    }
+
+    /// <summary><paramref name="work"/>, worked on at <paramref name="at"/>, as <see cref="Within{T}"/>.</summary>
+    public void Within(SourceId? at, Action work) => Within(at, () =>
+    {
+        work();
+        return true;
+    });
+
+    /// <summary>Puts <see cref="Working"/> back at <paramref name="outer"/>, the node around a phase that threw; only the driver's boundary does.</summary>
+    public void Restore(SourceId? outer) => Working = outer;
 
     /// <summary>Reports <paramref name="diagnostic"/>, unless the sink holds its message at its place already.</summary>
     public void Report(Diagnostic diagnostic)
@@ -65,6 +91,9 @@ public sealed class ErrorSink(SourceMap map)
     /// <summary>Reports a refusal of the program at <paramref name="at"/>, and <paramref name="code"/> only where the book names one.</summary>
     public void Report(SourceId at, string message, string help, string? code = null) => Report(Diagnostic.Refusal(at, message, help, code));
 
+    /// <summary>Reports an error of the program with no place in a source file: a missing project or stdlib, a failing assembler or linker.</summary>
+    public void Report(string message) => Report(new Diagnostic(DiagnosticKind.Program, null, null, message, string.Empty));
+
     /// <summary>Reports a refusal at <paramref name="at"/> and answers the stop of the phase that cannot go on from it.</summary>
     public ReportedRefusal Refuse(SourceId at, string message, string help, string? code = null)
     {
@@ -72,9 +101,14 @@ public sealed class ErrorSink(SourceMap map)
         return new ReportedRefusal();
     }
 
-    /// <summary>Reports <paramref name="defect"/>, a state the compiler should never reach, at the node the phase was working on; its help is the stack trace.</summary>
-    public void Report(Exception defect) =>
-        Report(new Diagnostic(DiagnosticKind.Compiler, _working, null, $"{defect.GetType().Name}: {defect.Message}", defect.ToString()));
+    /// <summary>
+    /// Reports <paramref name="defect"/>, a state the compiler should never reach, at <paramref name="at"/>, the node
+    /// being worked on, or with no place when none is known or the id names no place. Its help is the stack trace. It
+    /// never throws.
+    /// </summary>
+    public void Report(Exception defect, SourceId? at) =>
+        Report(new Diagnostic(DiagnosticKind.Compiler, at is { } id && map.Holds(id) ? id : null, null,
+            $"{defect.GetType().Name}: {defect.Message}", defect.ToString()));
 
     private SourcePlace? Place(Diagnostic diagnostic) => diagnostic.At is { } at ? Resolve(at) : null;
 }

@@ -100,7 +100,8 @@ public static class Verbs
 
             if (lines.Count == 0)
             {
-                throw new CompilerException($"{project.Project.Directory} declares no record or local named `{subject}`");
+                project.Sink.Report($"{project.Project.Directory} declares no record or local named `{subject}`");
+                return null;
             }
 
             foreach (var line in lines)
@@ -224,7 +225,11 @@ public static class Verbs
 
                 built = clock.Elapsed;
                 clock.Restart();
-                var ran = Toolchain.Execute(binary, silent);
+                if (Toolchain.Execute(binary, silent, sink) is not { } ran)
+                {
+                    return null;
+                }
+
                 report = RunReport.Ran(built, clock.Elapsed, ran);
                 return ran;
             },
@@ -243,8 +248,15 @@ public static class Verbs
             return null;
         }
 
-        using var toolchain = Toolchain.Open(CrtSource);
-        return Compilation.Build(project, toolchain, output ?? ProjectName(directory)) ? 0 : null;
+        if (Toolchain.Open(CrtSource, sink) is not { } toolchain)
+        {
+            return null;
+        }
+
+        using (toolchain)
+        {
+            return Compilation.Build(project, toolchain, output ?? ProjectName(directory)) ? 0 : null;
+        }
     }
 
     /// <summary>
@@ -257,7 +269,12 @@ public static class Verbs
         var path = options.Paths[0];
         var test = ReadTest(path);
         var setup = clock.Elapsed;
-        using var toolchain = Toolchain.Open(CrtSource);
+        if (Toolchain.Open(CrtSource, sink) is not { } opened)
+        {
+            return null;
+        }
+
+        using var toolchain = opened;
         var (status, report) = Run(options.Verbose, Console.Error, sink, Loader(path, test, options.Stdlib, sink), toolchain, silent: false);
         Console.Error.WriteLine(test is null ? report : RunReport.Framed(report, setup));
         return status;

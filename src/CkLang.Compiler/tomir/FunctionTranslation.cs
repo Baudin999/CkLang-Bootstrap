@@ -48,23 +48,28 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         Func<FunctionInstance, MirFunctionId> callee, ErrorSink sink)
     {
         var translation = new FunctionTranslation(program, instance, types, callee, sink);
-        var frame = translation._frame;
-        var fn = instance.Function;
-        var type = translation._state.Result;
-        var result = type.Scalar ? null : frame.Pointed(null, type);
-        var parameters = translation.Parameters(result);
-        var body = instance.Lambda?.Body ?? fn.Body!;
-        translation.Statements(body.Statements);
+        return sink.Within(translation._state.Source, () => translation.Function(name));
+    }
+
+    /// <summary>The function the instance is, worked on at its declaration wherever no node inside it is.</summary>
+    private MirFunction Function(MirFunctionName name)
+    {
+        var type = _state.Result;
+        var result = type.Scalar ? null : _frame.Pointed(null, type);
+        var parameters = Parameters(result);
+        var body = _state.Instance.Lambda?.Body ?? _state.Instance.Function.Body!;
+        Statements(body.Statements);
         if (result is null)
         {
-            frame.Builder.Seal(new MirReturn(translation.Converted(body.Tail!, type)));
+            _frame.Builder.Seal(new MirReturn(Converted(body.Tail!, type)));
         }
         else
         {
-            translation.Store(body.Tail!, type, result);
-            frame.Builder.Seal(new MirReturn(null));
+            Store(body.Tail!, type, result);
+            _frame.Builder.Seal(new MirReturn(null));
         }
-        return frame.Builder.Finish(name, parameters);
+
+        return _frame.Builder.Finish(name, parameters);
     }
 
     /// <summary>
@@ -276,12 +281,12 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         if (condition is HirApply apply && Leaf(apply) is var (operation, _, arguments) && FloorOperations.Compares(operation))
         {
             var compared = Operands(arguments, null);
-            return new MirCompare(operation, compared[0], compared[1], Frame.Source(condition.Span));
+            return new MirCompare(operation, compared[0], compared[1], condition.Span.Id);
         }
 
         return condition is HirTypeTest test
             ? _stored.Data.Test(test)
-            : new MirCompare(FloorOperation.NotEqual, Translate(condition), Frame.Constant(0), Frame.Source(condition.Span));
+            : new MirCompare(FloorOperation.NotEqual, Translate(condition), Frame.Constant(0), condition.Span.Id);
     }
 
     /// <summary>
@@ -446,9 +451,5 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private Translated Visit(HirExpression expression) => At(expression, () => expression.Accept(this));
 
     /// <summary>What <paramref name="translate"/> makes of <paramref name="node"/>, the node the translation works on, whose source id each MIR node it makes takes.</summary>
-    private T At<T>(HirNode node, Func<T> translate)
-    {
-        _state.Sink.Working(node.Id);
-        return _frame.Builder.Within(node.Id, translate);
-    }
+    private T At<T>(HirNode node, Func<T> translate) => _state.Sink.Within(node.Id, translate);
 }

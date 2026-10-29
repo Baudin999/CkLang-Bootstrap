@@ -31,6 +31,9 @@ public sealed class SourceMap
         return id;
     }
 
+    /// <summary>Whether <paramref name="id"/> names a place of this map.</summary>
+    public bool Holds(SourceId id) => id.Index > 0 && id.Index <= _places.Count;
+
     /// <summary>The place <paramref name="id"/> names.</summary>
     public SourcePlace Resolve(SourceId id) =>
         id.Index > 0 ? _places[id.Index - 1] : throw new InvalidOperationException("a node was never given a source id");
