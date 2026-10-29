@@ -27,8 +27,8 @@ fn main() -> Int {
 }
 
 # expected:
-// The three spellings reach the one impl method, one function for all three calls, which holds a and b in a word each.
-// 14 + 14 + 14 = 42.
+// The three spellings reach the one impl method, `Double<Int>::twice`, one function for all three calls, which holds a
+// and b in a word each. 14 + 14 + 14 = 42.
 check clean
-memory fn twice  size 16  align 8   twice_a Int @0, twice_b Int @8
+memory fn Double<Int>::twice  size 16  align 8   twice_a Int @0, twice_b Int @8
 runs: 42

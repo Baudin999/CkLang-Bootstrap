@@ -1,7 +1,7 @@
 # page: /project.ck
 mod Project
 
-const name: String = "generic_fn_specialises_per_call";
+const name: String = "generic_fn_pins_t_from_each_argument";
 const deps: List<String> = [];
 
 # page: /Main.ck

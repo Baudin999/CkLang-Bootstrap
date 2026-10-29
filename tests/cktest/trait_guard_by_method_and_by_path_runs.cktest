@@ -20,12 +20,17 @@ fn twice<T>(t: T) where T is Area -> Int = t.area() + Area::area(t)
 fn main() -> Int = twice(Rect { width: 6, height: 7 })
 
 # expected:
-// The guard gives T the trait's method, called on the value and by the trait's path alike: both name the trait's
-// method `area`, and the instance of `twice` at Rect calls Rect's impl of it twice, passing the address of t each time.
-// Its temporaries are each call's address and answer, and their sum. 42 + 42 = 84.
+// The guard gives T the trait's method, called on the value and by the trait's path alike: both name the trait's method
+// `area`, and the instance of `twice` at Rect calls `Area<Rect>::area` twice, passing the address of t each time. Its
+// temporaries are each call's address and answer, and their sum. The deepest call chain is main, `twice` and Rect's
+// `area`. On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each
+// register it saves, one per word slot up to the eight it has; the entry's call takes 8 bytes before them, and a raise
+// at most 23 past them. main 32 + 8 + 2 * 8, `twice` 48 + 8 + 6 * 8, `area` 16 + 8 + 2 * 8: 8 + 56 + 104 + 40 + 23 is
+// 231. 42 + 42 = 84.
 check clean
 hir --symbols Main.ck:11:46 area -> open method Area::area Main.ck:4:7
 hir --symbols Main.ck:11:61 area -> method Area::area Main.ck:4:7
 memory fn twice  size 48  align 8   twice_t address @0, temporaries @8 (40)
-memory fn area   size 16  align 8   area_r address @0, temporaries @8 (8)
+memory fn Area<Rect>::area  size 16  align 8   area_r address @0, temporaries @8 (8)
+memory stack     231 B   entry 8, fn main 56, fn twice 104, fn Area<Rect>::area 40, raise 23
 runs: 84

@@ -33,12 +33,17 @@ fn main() -> Int {
 
 # expected:
 // One impl answers `Describe` at every `Option<…>`; its T is a type parameter of its method, pinned by each receiver,
-// so `describe` takes one instance at Option<Rect> and one at Option<Int>. The arm's `where` tests T, unguarded outside
-// it: inside, T is Area. Each instance decides the test once. At Rect it holds: `describe` passes the address of the
-// Rect it holds on to Rect's `area`, its temporaries the tag it reads, that address and its result. At Int it fails, so
-// the second arm reads t into a word and answers 1, its temporaries the tag and its result. 12 + 1 + 0 = 13.
+// so its method takes one instance at Option<Rect> and one at Option<Int>, `Describe<Option<T>>::describe.2`. The arm's
+// `where` tests T, unguarded outside it: inside, T is Area. Each instance decides the test once. At Rect it holds: the
+// method passes the address of the Rect it holds on to `Area<Rect>::area`, its temporaries the tag it reads, that
+// address and its result. At Int it fails, so the second arm reads t into a word and answers 1, its temporaries the tag
+// and its result. The deepest call chain is main, the instance at Option<Rect> and Rect's `area`. On the stack a
+// function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
+// word slot up to the eight it has; the entry's call takes 8 bytes before them, and a raise at most 23 past them. main
+// 120 + 8 + 8 * 8, the method 32 + 8 + 4 * 8, `area` 16 + 8 + 2 * 8: 8 + 192 + 72 + 40 + 23 is 335. 12 + 1 + 0 = 13.
 check clean
-memory fn describe  size 32  align 8   describe_o address @0, temporaries @8 (24)
-memory fn describe.2  size 32  align 8   describe_o address @0, describe_t Int @8, temporaries @16 (16)
-memory fn area   size 16  align 8   area_r address @0, temporaries @8 (8)
+memory fn Describe<Option<T>>::describe  size 32  align 8   describe_o address @0, temporaries @8 (24)
+memory fn Describe<Option<T>>::describe.2  size 32  align 8   describe_o address @0, describe_t Int @8, temporaries @16 (16)
+memory fn Area<Rect>::area  size 16  align 8   area_r address @0, temporaries @8 (8)
+memory stack     335 B   entry 8, fn main 192, fn Describe<Option<T>>::describe 72, fn Area<Rect>::area 40, raise 23
 runs: 13

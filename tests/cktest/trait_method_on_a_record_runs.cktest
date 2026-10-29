@@ -23,8 +23,8 @@ fn main() -> Int {
 }
 
 # expected:
-// `p.area()` is a method on a record: the impl is found from the type of `p`, and the call passes p's address, so
-// `area` reads each field where it lies, its one temporary the product. 6 * 7 = 42.
+// `p.area()` is a method on a record: the impl is found from the type of `p`, `Area<Rect>`, and the call passes p's
+// address, so `area` reads each field where it lies, its one temporary the product. 6 * 7 = 42.
 check clean
-memory fn area   size 16  align 8   area_r address @0, temporaries @8 (8)
+memory fn Area<Rect>::area  size 16  align 8   area_r address @0, temporaries @8 (8)
 runs: 42

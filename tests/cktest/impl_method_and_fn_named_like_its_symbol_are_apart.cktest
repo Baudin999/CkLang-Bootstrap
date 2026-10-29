@@ -32,9 +32,9 @@ fn main() -> Int {
 
 # expected:
 // The impl method `twice` of Main's first impl and the function `impl0_twice` are two symbols, and each call is a plain
-// call into its own function: `x.twice()` doubles and `impl0_twice(x)` triples. Each holds a and b in a word each.
-// 2 * 14 + 2 * 21 = 70.
+// call into its own function: `x.twice()` into `Double<Int>::twice`, which doubles, and `impl0_twice(x)` into the
+// function, which triples. Each holds a and b in a word each. 2 * 14 + 2 * 21 = 70.
 check clean
-memory fn twice  size 16  align 8   twice_a Int @0, twice_b Int @8
+memory fn Double<Int>::twice  size 16  align 8   twice_a Int @0, twice_b Int @8
 memory fn impl0_twice  size 16  align 8   impl0_twice_a Int @0, impl0_twice_b Int @8
 runs: 70

@@ -35,13 +35,18 @@ fn main() -> Int = (area_or_zero(Rect { width: 3, height: 4 }) + area_or_zero(Li
 
 # expected:
 // `if t is Area` is the two-arm case: its then proves Area, and its else proves nothing. `is not` swaps them. Each
-// instance keeps one branch: `area_or_zero` at Rect calls `area`, its temporaries the address it passes and the word of
-// its `if`; at Line, `area_or_zero.2`, it answers 0, its one temporary that word. `sides_or_zero` at Line calls `sides`
-// the same way. 12 + 0 + 1 = 13.
+// instance keeps one branch: `area_or_zero` at Rect calls `Area<Rect>::area`, its temporaries the address it passes and
+// the word of its `if`; at Line, `area_or_zero.2`, it answers 0, its one temporary that word. `sides_or_zero` at Line
+// calls `Sides<Line>::sides` the same way. The deepest call chain is main, `area_or_zero` at Rect and Rect's `area`. On
+// the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it
+// saves, one per word slot up to the eight it has; the entry's call takes 8 bytes before them, and a raise at most 23
+// past them. main 96 + 8 + 8 * 8, `area_or_zero` 24 + 8 + 3 * 8, `area` 16 + 8 + 2 * 8: 8 + 168 + 56 + 40 + 23 is 295.
+// 12 + 0 + 1 = 13.
 check clean
 memory fn area_or_zero  size 24  align 8   area_or_zero_t address @0, temporaries @8 (16)
 memory fn area_or_zero.2  size 16  align 8   area_or_zero_t address @0, temporaries @8 (8)
 memory fn sides_or_zero  size 24  align 8   sides_or_zero_t address @0, temporaries @8 (16)
-memory fn area   size 16  align 8   area_r address @0, temporaries @8 (8)
-memory fn sides  size 8  align 8   sides_l address @0
+memory fn Area<Rect>::area  size 16  align 8   area_r address @0, temporaries @8 (8)
+memory fn Sides<Line>::sides  size 8  align 8   sides_l address @0
+memory stack     295 B   entry 8, fn main 168, fn area_or_zero 56, fn Area<Rect>::area 40, raise 23
 runs: 13

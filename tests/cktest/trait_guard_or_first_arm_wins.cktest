@@ -34,13 +34,18 @@ fn main() -> Int = (describe(Rect { width: 3, height: 4 }) + describe(Circle { r
 # expected:
 // `or` between traits is a union: a T has at least one of the impls, and maybe both. Rect has both, so the first arm
 // wins; each instance of `describe` keeps the one arm that holds, and the others lower to nothing. At Rect it calls
-// `area` and `sides`, its temporaries the address and the answer of each call and their sum; at Circle and at Line it
-// makes one call, its temporaries the address and the answer. 12 + 4 + 12 + 1 = 29.
+// `Area<Rect>::area` and `Sides<Rect>::sides`, its temporaries the address and the answer of each call and their sum;
+// at Circle and at Line it makes one call, to `Area<Circle>::area` and `Sides<Line>::sides`, its temporaries the
+// address and the answer. The deepest call chain is main, `describe` at Rect and Rect's `area`. On the stack a function
+// takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot
+// up to the eight it has; the entry's call takes 8 bytes before them, and a raise at most 23 past them. main 96 + 8 + 8
+// * 8, `describe` 48 + 8 + 6 * 8, `area` 16 + 8 + 2 * 8: 8 + 168 + 104 + 40 + 23 is 343. 12 + 4 + 12 + 1 = 29.
 check clean
 memory fn describe  size 48  align 8   describe_t address @0, temporaries @8 (40)
 memory fn describe.2  size 24  align 8   describe_t address @0, temporaries @8 (16)
 memory fn describe.3  size 24  align 8   describe_t address @0, temporaries @8 (16)
-memory fn sides  size 8  align 8   sides_r address @0
-memory fn area   size 24  align 8   area_c address @0, temporaries @8 (16)
-memory fn sides  size 8  align 8   sides_l address @0
+memory fn Sides<Rect>::sides  size 8  align 8   sides_r address @0
+memory fn Area<Circle>::area  size 24  align 8   area_c address @0, temporaries @8 (16)
+memory fn Sides<Line>::sides  size 8  align 8   sides_l address @0
+memory stack     343 B   entry 8, fn main 168, fn describe 104, fn Area<Rect>::area 40, raise 23
 runs: 29

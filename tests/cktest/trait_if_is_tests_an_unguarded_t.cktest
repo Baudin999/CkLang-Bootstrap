@@ -36,14 +36,18 @@ fn main() -> Int {
 
 # expected:
 // `if t is Area` tests an unguarded T: its then has Area, and each instance keeps one branch, as with an arm's `where`.
-// `sum` at Option<Rect> takes the arm whose `where` holds and calls `area`, its temporaries the tag, the address it
-// passes, the word `area` answers and its result. At Option<Int> it reads t into a word and calls `area_or_one` at Int,
-// its temporaries the tag and its result. `area_or_one` at Rect takes its then and calls `area`, its temporaries the
-// address and its result; at Int it takes its else and answers `one`, its one temporary the word of its `if`.
-// 112 + 1 + 0 + 10 = 123.
+// `sum` at Option<Rect> takes the arm whose `where` holds and calls `Area<Rect>::area`, its temporaries the tag, the
+// address it passes, the word `area` answers and its result. At Option<Int> it reads t into a word and calls
+// `area_or_one` at Int, its temporaries the tag and its result. `area_or_one` at Rect takes its then and calls `area`,
+// its temporaries the address and its result; at Int it takes its else and answers `one`, its one temporary the word of
+// its `if`. The deepest call chain is main, `sum` at Option<Rect> and Rect's `area`. On the stack a function takes its
+// frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot up to the
+// eight it has; the entry's call takes 8 bytes before them, and a raise at most 23 past them. main 160 + 8 + 8 * 8,
+// `sum` 48 + 8 + 6 * 8, `area` 16 + 8 + 2 * 8: 8 + 232 + 104 + 40 + 23 is 407. 112 + 1 + 0 + 10 = 123.
 check clean
 memory fn sum    size 48  align 8   sum_o address @0, sum_zero Int @8, temporaries @16 (32)
 memory fn sum.2  size 40  align 8   sum_o address @0, sum_zero Int @8, sum_t Int @16, temporaries @24 (16)
 memory fn area_or_one  size 32  align 8   area_or_one_t address @0, area_or_one_one Int @8, temporaries @16 (16)
 memory fn area_or_one.2  size 24  align 8   area_or_one_t Int @0, area_or_one_one Int @8, temporaries @16 (8)
+memory stack     407 B   entry 8, fn main 232, fn sum 104, fn Area<Rect>::area 40, raise 23
 runs: 123

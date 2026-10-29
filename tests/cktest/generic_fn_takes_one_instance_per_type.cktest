@@ -1,7 +1,7 @@
 # page: /project.ck
 mod Project
 
-const name: String = "generic_fn_wraps_one_specialization_per_type";
+const name: String = "generic_fn_takes_one_instance_per_type";
 const deps: List<String> = [];
 
 # page: /Main.ck

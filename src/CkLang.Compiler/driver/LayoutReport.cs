@@ -37,6 +37,7 @@ public sealed class LayoutReport
     private const string FunctionLabel = "fn ";
     private const string InstanceJoiner = ".";
     private const string LambdaLabel = "lambda";
+    private const string TraitJoiner = "::";
     private const string SlotJoiner = "_";
     private const string Temporaries = "temporaries";
     private const string Outgoing = "outgoing";
@@ -109,19 +110,20 @@ public sealed class LayoutReport
 
     /// <summary>
     /// The label of a function, counted from 1 among the instances of its declaration: `fn first`, `fn first.2`; an
-    /// instance of a lambda, counted from 1 among the instances of the lambdas the function it is written in holds:
-    /// `fn main.lambda1`.
+    /// impl's method under the trait its impl answers: `fn Area&lt;Rect&gt;::area`; an instance of a lambda, counted from 1
+    /// among the instances of the lambdas the function it is written in holds: `fn main.lambda1`.
     /// </summary>
     private static string Label(MirFunction function)
     {
         var name = function.Name;
+        var declared = name.Trait is { } trait ? $"{trait}{TraitJoiner}{name.Name}" : name.Name;
         if (name.Lambda is { } lambda)
         {
-            return $"{FunctionLabel}{name.Name}{InstanceJoiner}{LambdaLabel}{Number(lambda + 1)}";
+            return $"{FunctionLabel}{declared}{InstanceJoiner}{LambdaLabel}{Number(lambda + 1)}";
         }
 
         var count = (name.Instance ?? 0) + 1;
-        return $"{FunctionLabel}{(count == 1 ? name.Name : $"{name.Name}{InstanceJoiner}{Number(count)}")}";
+        return $"{FunctionLabel}{(count == 1 ? declared : $"{declared}{InstanceJoiner}{Number(count)}")}";
     }
 
     /// <summary>

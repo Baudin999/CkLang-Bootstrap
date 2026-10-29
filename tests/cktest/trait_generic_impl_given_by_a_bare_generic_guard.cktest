@@ -37,12 +37,17 @@ fn main() -> Int {
 # expected:
 // `where T is Option` gives T each trait an impl gives every `Option<…>`, so `x.describe()` is checked once and each
 // instance reaches the one impl: `kinds` at Option<Rect> and `kinds.2` at Option<Int> each pass the address of x on to
-// `describe` at their type, their temporaries that address and the word it answers. `Option<Int>` is Describe, so
-// `twice` takes it, its temporaries the address, the word `describe` answers and `* 2`. `describe` at Option<Int> reads
-// its tag and t into a word each, and answers 2 or 1. 20 + 1 + 200 = 221.
+// the impl's method at their type, their temporaries that address and the word it answers. `Option<Int>` is Describe,
+// so `twice` takes it, its temporaries the address, the word the method answers and `* 2`. The method at Option<Int>,
+// `Describe<Option<T>>::describe.2`, reads its tag and t into a word each, and answers 2 or 1. The deepest call chain
+// is main, `twice` and that instance. On the stack a function takes its frame, the 8-byte return address its call
+// pushes and 8 bytes for each register it saves, one per word slot up to the eight it has; the entry's call takes 8
+// bytes before them, and a raise at most 23 past them. main 120 + 8 + 8 * 8, `twice` 32 + 8 + 4 * 8, the method 32 + 8
+// + 4 * 8: 8 + 192 + 72 + 72 + 23 is 367. 20 + 1 + 200 = 221.
 check clean
 memory fn kinds  size 24  align 8   kinds_x address @0, temporaries @8 (16)
 memory fn kinds.2  size 24  align 8   kinds_x address @0, temporaries @8 (16)
 memory fn twice  size 32  align 8   twice_x address @0, temporaries @8 (24)
-memory fn describe.2  size 32  align 8   describe_o address @0, describe_t Int @8, temporaries @16 (16)
+memory fn Describe<Option<T>>::describe.2  size 32  align 8   describe_o address @0, describe_t Int @8, temporaries @16 (16)
+memory stack     367 B   entry 8, fn main 192, fn twice 72, fn Describe<Option<T>>::describe.2 72, raise 23
 runs: 221

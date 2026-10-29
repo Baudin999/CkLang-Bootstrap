@@ -39,10 +39,15 @@ fn main() -> Int {
 // isBig, `count.2`, which main and `any` share, and `keep(x)` in each is a plain call into the function passed, which
 // has its own frame. Each `count` takes `xs` by address and holds n and x, its temporaries the live length its loop
 // reads once, its counter and the Bool `keep` answers. `any` passes the address of `xs` on, its temporaries that
-// address, the word `count` answers and `> 0`. 2 even values, 3 above 4: 20 + 3.
+// address, the word `count` answers and `> 0`. The deepest call chain is main, `any`, `count.2` and `isBig`. On the
+// stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves,
+// one per word slot up to the eight it has; the entry's call takes 8 bytes before them, and a raise at most 23 past
+// them. main 136 + 8 + 8 * 8, `any` 32 + 8 + 4 * 8, `count.2` 48 + 8 + 6 * 8, `isBig` 24 + 8 + 3 * 8: 8 + 208 + 72 +
+// 104 + 56 + 23 is 471. 2 even values, 3 above 4: 20 + 3.
 check clean
 memory fn count  size 48  align 8   count_xs address @0, count_n Int @8, count_x Int @16, temporaries @24 (24)
 memory fn count.2  size 48  align 8   count_xs address @0, count_n Int @8, count_x Int @16, temporaries @24 (24)
 memory fn any    size 32  align 8   any_xs address @0, temporaries @8 (24)
 memory fn isBig  size 24  align 8   isBig_n Int @0, isBig_limit Int @8, temporaries @16 (8)
+memory stack     471 B   entry 8, fn main 208, fn any 72, fn count.2 104, fn isBig 56, raise 23
 runs: 23

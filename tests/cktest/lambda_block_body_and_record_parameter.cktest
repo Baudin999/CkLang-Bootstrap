@@ -54,7 +54,11 @@ fn main() -> Int {
 // answers. The lambda in `above` reads above's `v`, which arrives in `count.3` as a word of its own and passes on to
 // the lambda: `count.3` holds one temporary more, and the lambda's temporaries are v and its Bool. A lambda in a call
 // in a comprehension's filter is read as one, and the head's own `=>` opens none: that lambda reads `x`, which arrives
-// the same way. Lambdas are counted in the order the calls first reach them. 20 + 10 + (1 + 1) * 100 = 230.
+// the same way. Lambdas are counted in the order the calls first reach them. The deepest call chain is main, `above`,
+// `count.3` and `above.lambda1`. On the stack a function takes its frame, the 8-byte return address its call pushes and
+// 8 bytes for each register it saves, one per word slot up to the eight it has; the entry's call takes 8 bytes before
+// them, and a raise at most 23 past them. main 304 + 8 + 8 * 8, `above` 32 + 8 + 4 * 8, `count.3` 72 + 8 + 7 * 8, the
+// lambda 24 + 8 + 3 * 8: 8 + 376 + 72 + 136 + 56 + 23 is 671. 20 + 10 + (1 + 1) * 100 = 230.
 check clean
 memory fn main.lambda1  size 32  align 8   main_acc Int @0, main_v Int @8, main_twice Int @16, temporaries @24 (8)
 memory fn count  size 64  align 8   count_arcs address @0, count_n Int @8, count_a Arc @16 (16), temporaries @32 (32)
@@ -62,4 +66,5 @@ memory fn main.lambda2  size 16  align 8   main_a address @0, temporaries @8 (8)
 memory fn count.3  size 72  align 8   count_arcs address @0, count_n Int @8, count_a Arc @16 (16), temporaries @32 (40)
 memory fn above.lambda1  size 24  align 8   above_a address @0, temporaries @8 (16)
 memory fn main.lambda3  size 24  align 8   main_a address @0, temporaries @8 (16)
+memory stack     671 B   entry 8, fn main 376, fn above 72, fn count.3 136, fn above.lambda1 56, raise 23
 runs: 230

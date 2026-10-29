@@ -30,15 +30,20 @@ fn measure<T>(t: T)
 fn main() -> Int = measure(Rect { width: 3, height: 4 }) + measure(Square { side: 5 })
 
 # expected:
-// `T is Area and Sides` gives both traits' methods. Each instance of `measure` reaches the one impl of each trait at its
-// concrete type, with no table of methods: `measure` at Rect calls the `area` and `sides` of Rect's impls, and
-// `measure.2` at Square those of Square's, each passing the address of t. Each holds t's address and five temporaries:
-// the address and the answer of each call, and their sum. 12 + 4 + 25 + 4 = 45.
+// `T is Area and Sides` gives both traits' methods. Each instance of `measure` reaches the one impl of each trait at
+// its concrete type, with no table of methods: `measure` at Rect calls `Area<Rect>::area` and `Sides<Rect>::sides`, and
+// `measure.2` at Square `Area<Square>::area` and `Sides<Square>::sides`, each passing the address of t. Each holds t's
+// address and five temporaries: the address and the answer of each call, and their sum. The deepest call chain is main,
+// `measure` at Rect and Rect's `area`. On the stack a function takes its frame, the 8-byte return address its call
+// pushes and 8 bytes for each register it saves, one per word slot up to the eight it has; the entry's call takes 8
+// bytes before them, and a raise at most 23 past them. main 64 + 8 + 5 * 8, `measure` 48 + 8 + 6 * 8, `area` 16 + 8 + 2
+// * 8: 8 + 112 + 104 + 40 + 23 is 287. 12 + 4 + 25 + 4 = 45.
 check clean
 memory fn measure  size 48  align 8   measure_t address @0, temporaries @8 (40)
 memory fn measure.2  size 48  align 8   measure_t address @0, temporaries @8 (40)
-memory fn area   size 16  align 8   area_r address @0, temporaries @8 (8)
-memory fn sides  size 8  align 8   sides_r address @0
-memory fn area   size 16  align 8   area_s address @0, temporaries @8 (8)
-memory fn sides  size 8  align 8   sides_s address @0
+memory fn Area<Rect>::area  size 16  align 8   area_r address @0, temporaries @8 (8)
+memory fn Sides<Rect>::sides  size 8  align 8   sides_r address @0
+memory fn Area<Square>::area  size 16  align 8   area_s address @0, temporaries @8 (8)
+memory fn Sides<Square>::sides  size 8  align 8   sides_s address @0
+memory stack     287 B   entry 8, fn main 112, fn measure 104, fn Area<Rect>::area 40, raise 23
 runs: 45
