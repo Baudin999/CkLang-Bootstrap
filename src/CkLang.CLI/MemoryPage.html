@@ -219,7 +219,7 @@ function render() {
     for (const variant of variants) box.append(el("div", { class: "facts mono" }, variant.name), bytes(entry.size, [...tag, variant]));
     view.append(box);
   }
-  const notes = entry.parts.filter(part => !part.slot && part.text).map(part => part.text);
+  const notes = entry.parts.filter(part => !part.slot).map(part => part.text);
   if (notes.length) view.append(el("div", { class: "note" }, notes.join(", ")));
   view.append(table(slots), legend(slots));
   for (const button of document.querySelectorAll("nav button")) button.classList.toggle("on", button.entry === trail[0].entry);
