@@ -44,6 +44,8 @@ memory weigh.heavy: Int       size 8  align 8
 memory main.ps: List<Particle, 3>  size 104  align 8   len u8 @0, items @8, stride 32
 memory main.shape: Shape     size 16  align 8   tag u8 @0, Shape::Circle @8 (8), Shape::Square @8 (8), Shape::Dot @8 (0)
 memory main.light: Int       size 8  align 8
+memory main.lighter: Int       size 8  align 8
+memory main.shaped: Int       size 8  align 8
 memory fn main   size 288  align 8   main_ps List<Particle, 3> @0 (104), main_shape Shape @104 (16), main_light Int @120, main_lighter Int @128, main_shaped Int @136, temporaries @144 (144)
 memory fn weigh  size 56  align 8   weigh_p word @0, weigh_heavy Int @8, temporaries @16 (40)
 memory fn area   size 24  align 8   area_s word @0, temporaries @8 (16)

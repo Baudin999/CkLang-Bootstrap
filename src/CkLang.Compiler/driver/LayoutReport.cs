@@ -169,7 +169,8 @@ public sealed class LayoutReport
     private static MemoryEntry Entry(MemoryEntryKind kind, string label, string prefix, string written, TypeLayout layout, IReadOnlyList<MemoryPart> parts)
     {
         var head = $"{written.PadRight(LabelWidth)}{LabelGap}size {Number(layout.Size)}  align {Number(layout.Alignment)}";
-        var line = parts.Count == 0 ? head : $"{head}{PartsGap}{string.Join(PartSeparator, parts.Select(part => part.Text))}";
+        var named = parts.Select(part => part.Text).OfType<string>().ToList();
+        var line = named.Count == 0 ? head : $"{head}{PartsGap}{string.Join(PartSeparator, named)}";
         return new MemoryEntry(kind, label, layout.Size, layout.Alignment, parts, $"{prefix}{line}");
     }
 
@@ -221,7 +222,7 @@ public sealed class LayoutReport
             : [];
     }
 
-    /// <summary>The tag, then each variant at the one offset every variant takes.</summary>
+    /// <summary>The tag, the payload, which the line does not name, then each variant at the one offset every variant takes.</summary>
     private IEnumerable<MemoryPart> DataParts(IEnumerable<RecordType> variants, DataLayout data)
     {
         var at = $"@{Number(data.PayloadOffset)}";
@@ -234,7 +235,8 @@ public sealed class LayoutReport
         var (offset, format) = data.TagPlace;
         var tag = new MemoryPart($"{Tag} {Count(format.Bits)} @{Number(offset)}",
             new(MemorySlotKind.Tag, Tag, Count(format.Bits), offset, data.TagWidth, [], null));
-        return Padded(parts.Prepend(tag), data.TailPadding);
+        var payload = new MemoryPart(null, new(MemorySlotKind.Payload, "payload", string.Empty, data.PayloadOffset, data.PayloadExtent, [], null));
+        return Padded(parts.Prepend(payload).Prepend(tag), data.TailPadding);
     }
 
     private static IEnumerable<MemoryPart> Padded(IEnumerable<MemoryPart> parts, int padding) =>

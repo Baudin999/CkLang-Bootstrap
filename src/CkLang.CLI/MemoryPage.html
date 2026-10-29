@@ -8,13 +8,13 @@
 :root {
   --bg: #f7f6f2; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a64; --line: #dcdad2; --accent: #2457c5;
   --field: #8fb3f0; --length: #f2c46d; --bytes: #7fd1c2; --items: #9fd68a; --tag: #c3a3ef; --variant: #f0a3c4;
-  --temporaries: #c9c7bf; --pad: #eeece6; --pad-line: #d4d1c7; --chain: #e0662c; --chain-soft: #fbe3d6;
+  --temporaries: #c9c7bf; --payload: #f6d7e5; --pad: #eeece6; --pad-line: #d4d1c7; --chain: #e0662c; --chain-soft: #fbe3d6;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #17181b; --panel: #202126; --ink: #ecebe6; --muted: #9b9a94; --line: #33343a; --accent: #7ea4ff;
     --field: #3d5f9e; --length: #8a6a26; --bytes: #2f7a6c; --items: #4b7a3a; --tag: #6a4f99; --variant: #91466a;
-    --temporaries: #4a4a50; --pad: #26272c; --pad-line: #3a3b42; --chain: #ff8a4c; --chain-soft: #4a2c1e;
+    --temporaries: #4a4a50; --payload: #4a2a3a; --pad: #26272c; --pad-line: #3a3b42; --chain: #ff8a4c; --chain-soft: #4a2c1e;
   }
 }
 * { box-sizing: border-box; }
@@ -50,7 +50,7 @@ h2.title { margin: 0 0 2px; font-size: 17px; }
 .seg:hover { outline: 2px solid var(--ink); outline-offset: -2px; z-index: 1; }
 .seg .tick { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(0,0,0,.35); }
 .k-Field { background-color: var(--field); } .k-Length { background-color: var(--length); } .k-Bytes { background-color: var(--bytes); }
-.k-Items { background-color: var(--items); } .k-Tag { background-color: var(--tag); } .k-Variant { background-color: var(--variant); }
+.k-Items { background-color: var(--items); } .k-Tag { background-color: var(--tag); } .k-Payload { background-color: var(--payload); } .k-Variant { background-color: var(--variant); }
 .k-Temporaries { background-color: var(--temporaries); background-image: repeating-linear-gradient(45deg, transparent 0 6px, rgba(0,0,0,.08) 6px 12px); }
 .k-pad { background-color: var(--pad); background-image: repeating-linear-gradient(-45deg, transparent 0 4px, var(--pad-line) 4px 5px); color: var(--muted); }
 .variants h3, .card h3 { font-size: 13px; margin: 16px 0 6px; }
@@ -101,7 +101,7 @@ tr.zoom { cursor: zoom-in; } tr.zoom:hover td { background: var(--pad); }
 <div id="tip"></div>
 <script>
 const MAP = "__MEMORY_MAP__";
-const KINDS = { Field: "field or named slot", Length: "live length", Bytes: "string bytes", Items: "list items", Tag: "tag",
+const KINDS = { Field: "field or named slot", Length: "live length", Bytes: "string bytes", Items: "list items", Tag: "tag", Payload: "payload every variant shares",
   Variant: "variant", Temporaries: "temporaries" };
 const GROUPS = [["Type", "Types"], ["Local", "Locals"], ["Frame", "Frames"]];
 const el = (tag, attrs = {}, ...kids) => {
@@ -145,8 +145,8 @@ function slotLines(slot) {
   return lines;
 }
 
-// Draws the bytes of an entry to scale, a row at a time: each slot over the bytes it takes, and each byte no slot
-// takes as padding. Every offset and size drawn is the map's.
+// Draws the bytes of an entry to scale, a row at a time: each slot over the bytes it takes, a later slot over an
+// earlier one, and each byte no slot takes as padding. Every offset and size drawn is the map's.
 function bytes(size, slots) {
   const perRow = size <= 64 ? 16 : size <= 512 ? 32 : Math.max(64, Math.ceil(size / 40 / 64) * 64);
   const owner = new Int32Array(Math.max(size, 1)).fill(-1);
@@ -195,6 +195,7 @@ function segment(slot, from, to, perRow) {
 }
 
 function render() {
+  hideTip();
   const { entry } = trail[trail.length - 1];
   const view = document.getElementById("view");
   const crumbs = el("div", { class: "crumbs" });
@@ -207,7 +208,7 @@ function render() {
   const slots = entry.parts.map(part => part.slot).filter(slot => slot);
   const kind = entry.kind === "Frame" ? "frame" : entry.kind === "Local" ? "local" : "type";
   const variants = slots.filter(slot => slot.kind === "Variant");
-  const tag = slots.filter(slot => slot.kind === "Tag");
+  const tag = slots.filter(slot => slot.kind === "Tag" || slot.kind === "Payload");
   view.replaceChildren(crumbs,
     el("h2", { class: "title mono" }, entry.label),
     el("div", { class: "facts" }, `${kind}, size ${entry.size} B, align ${entry.alignment}`),
@@ -218,7 +219,7 @@ function render() {
     for (const variant of variants) box.append(el("div", { class: "facts mono" }, variant.name), bytes(entry.size, [...tag, variant]));
     view.append(box);
   }
-  const notes = entry.parts.filter(part => !part.slot).map(part => part.text);
+  const notes = entry.parts.filter(part => !part.slot && part.text).map(part => part.text);
   if (notes.length) view.append(el("div", { class: "note" }, notes.join(", ")));
   view.append(table(slots), legend(slots));
   for (const button of document.querySelectorAll("nav button")) button.classList.toggle("on", button.entry === trail[0].entry);

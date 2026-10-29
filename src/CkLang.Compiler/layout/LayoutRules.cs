@@ -75,10 +75,11 @@ public static class LayoutRules
         var width = CountWidth(variants.Count);
         var widest = variants.Max(variant => variant.Layout.Alignment);
         var payload = AlignUp(width, widest);
-        var end = payload + variants.Max(variant => variant.Layout.Size);
+        var extent = variants.Max(variant => variant.Layout.Size);
+        var end = payload + extent;
         var alignment = Math.Max(width, widest);
         var size = AlignUp(end, alignment);
-        return new DataLayout(size, alignment, width, payload, [.. variants.Select(variant => variant.Variant)], size - end);
+        return new DataLayout(size, alignment, width, payload, extent, [.. variants.Select(variant => variant.Variant)], size - end);
     }
 
     /// <summary>
