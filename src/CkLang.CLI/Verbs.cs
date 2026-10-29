@@ -54,9 +54,13 @@ public static class Verbs
     /// <summary>The crt, which ships beside ckc.</summary>
     public static string CrtSource => Path.Combine(AppContext.BaseDirectory, CrtFile);
 
+    /// <summary>A wrong command line: the error, from a sink of its own, then the usage text, and <see cref="UsageStatus"/>.</summary>
     public static int Refuse(string error)
     {
-        Console.Error.WriteLine($"ckc: {error}\n\n{Options.Usage}");
+        var sink = new ErrorSink(new SourceMap());
+        sink.Report(error);
+        Failures.Print(false, Console.Error, sink);
+        Console.Error.WriteLine($"\n{Options.Usage}");
         return UsageStatus;
     }
 
@@ -297,9 +301,25 @@ public static class Verbs
             return null;
         }
 
-        var failure = RoundTrip.Verify(tree);
-        Console.WriteLine(failure ?? $"roundtrip: {path} is exact");
-        return failure is null ? 0 : 1;
+        if (Verified(tree, sink) is null)
+        {
+            return null;
+        }
+
+        Console.WriteLine($"roundtrip: {path} is exact");
+        return 0;
+    }
+
+    /// <summary>0 when <paramref name="tree"/> prints back to its exact bytes, else null, the failure reported into <paramref name="sink"/>.</summary>
+    public static int? Verified(Node tree, ErrorSink sink)
+    {
+        if (RoundTrip.Verify(tree) is not { } failure)
+        {
+            return 0;
+        }
+
+        sink.Report(failure);
+        return null;
     }
 
     /// <summary>The compiler test at <paramref name="path"/>, split into its pages in memory, or null for a project directory.</summary>

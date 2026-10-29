@@ -43,12 +43,17 @@ public static class Failures
             sink.Report(new InvalidOperationException("a verb stopped on what the sink holds, and the sink holds nothing"), null);
         }
 
+        Print(verbose, errors, sink);
+        reported?.Invoke();
+        return sink.Defective ? DefectStatus : 1;
+    }
+
+    /// <summary>Prints every diagnostic of <paramref name="sink"/> to <paramref name="errors"/>, in source order.</summary>
+    public static void Print(bool verbose, TextWriter errors, ErrorSink sink)
+    {
         foreach (var diagnostic in sink.Diagnostics)
         {
             errors.WriteLine(DiagnosticRenderer.Render(diagnostic, sink, verbose));
         }
-
-        reported?.Invoke();
-        return sink.Defective ? DefectStatus : 1;
     }
 }

@@ -127,17 +127,8 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         {
             var output = new StringWriter();
             var sink = new ErrorSink(_sink.Map);
-            var status = Capture(output, () =>
-            {
-                if (Verbs.Parsed(stdlib, test.Page(page, sink.Map), sink) is not { } tree)
-                {
-                    return null;
-                }
-
-                var failure = RoundTrip.Verify(tree);
-                output.WriteLine(failure);
-                return failure is null ? 0 : 1;
-            }, sink: sink);
+            var status = Capture(output, () => Verbs.Parsed(stdlib, test.Page(page, sink.Map), sink) is { } tree ? Verbs.Verified(tree, sink) : null,
+                sink: sink);
             if (status != 0)
             {
                 yield return With($"{page} does not round-trip:", output.ToString(), VerbLines);

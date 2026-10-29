@@ -33,15 +33,15 @@ public static class Tests
             }
         }
 
-        if (tests.Count == 0)
-        {
-            Console.Error.WriteLine($"ckc test: no .cktest file under {string.Join(", ", options.Paths)}");
-            return 1;
-        }
-
         var sink = new ErrorSink(new SourceMap());
         return Failures.Guard(options.Verbose, Console.Error, sink, () =>
         {
+            if (tests.Count == 0)
+            {
+                sink.Report($"no .cktest file under {string.Join(", ", options.Paths)}");
+                return null;
+            }
+
             if (Stdlib.Load(options.Stdlib, sink) is not { } stdlib)
             {
                 return null;
