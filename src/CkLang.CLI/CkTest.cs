@@ -45,8 +45,8 @@ public sealed class CkTest
     /// <summary>The lines of the `# expected:` sections.</summary>
     public IReadOnlyList<string> Expected { get; }
 
-    /// <summary>The project: every page directly under `/`, by the test's name.</summary>
-    public SourceTree Project => SourceTree.Memory(Name, Pages.Where(page => !page.Key.Contains(Separator)).ToDictionary());
+    /// <summary>The project: every page directly under `/`, by the test's name, each read into <paramref name="map"/>.</summary>
+    public SourceTree Project(SourceMap map) => SourceTree.Memory(Name, Pages.Where(page => !page.Key.Contains(Separator)).ToDictionary(), map);
 
     /// <summary>The units the test's `/stdlib/` pages replace, by file name; empty when it replaces none.</summary>
     public IReadOnlyDictionary<string, string> StdlibPages => Pages
@@ -55,12 +55,12 @@ public sealed class CkTest
 
     /// <summary>
     /// The stdlib the test checks against: <paramref name="stdlib"/>, or its units with the test's `/stdlib/` pages in
-    /// their place, parsed for this test alone.
+    /// their place, parsed for this test alone. Null when a page is refused into <paramref name="sink"/>.
     /// </summary>
-    public Stdlib Over(Stdlib stdlib)
+    public Stdlib? Over(Stdlib stdlib, ErrorSink sink)
     {
         var pages = StdlibPages;
-        return pages.Count == 0 ? stdlib : Stdlib.Load(stdlib.Tree.With(pages));
+        return pages.Count == 0 ? stdlib : Stdlib.Load(stdlib.Tree.With(pages), sink);
     }
 
     public static bool Is(string path) => path.EndsWith(Extension, StringComparison.Ordinal) && File.Exists(path);
@@ -74,8 +74,8 @@ public sealed class CkTest
             .Order(StringComparer.Ordinal)
             .Select(file => (file, NameOf(Path.GetRelativePath(directory, file))));
 
-    /// <summary>The page as a source file, its path under the test's name.</summary>
-    public SourceText Page(string path) => new(Path.Combine(Name, path), Pages[path]);
+    /// <summary>The page as a source file of <paramref name="map"/>, its path under the test's name.</summary>
+    public SourceText Page(string path, SourceMap map) => map.Add(Path.Combine(Name, path), Pages[path]);
 
     public static CkTest Read(string file, string name)
     {

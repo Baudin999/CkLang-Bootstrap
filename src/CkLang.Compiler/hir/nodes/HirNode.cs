@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Lexer;
 
@@ -12,6 +13,9 @@ namespace CkLang.Compiler.Hir.Nodes;
 public abstract class HirNode(HirSpan span)
 {
     public HirSpan Span { get; } = span;
+
+    /// <summary>The place the node stands for, which a diagnostic and every later layer name it by.</summary>
+    public SourceId Id { get; } = span.Id;
 
     /// <summary>Every node it holds, in source order: one walk reaches the whole tree, whatever kind each node is.</summary>
     public IEnumerable<HirNode> Children => Parts().Where(part => part is not null).Select(part => part!);

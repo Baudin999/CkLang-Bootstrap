@@ -19,7 +19,8 @@ public static class X86Emitter
 
     public static string RaiseSymbol(RaiseKind kind) => $".Lck_raise_{kind}";
 
-    public static string Emit(IrProgram program)
+    /// <summary>The assembly of <paramref name="program"/>, each function marked in <paramref name="sink"/> as the one worked on while it is written.</summary>
+    public static string Emit(IrProgram program, ErrorSink sink)
     {
         var writer = new AsmWriter();
         writer.Op(Text);
@@ -31,8 +32,11 @@ public static class X86Emitter
         });
         foreach (var function in program.Functions)
         {
+            sink.Working(function.Source);
             new FunctionEmitter(writer, function).Emit();
         }
+
+        sink.Working(null);
 
         EmitRaises(writer);
         writer.Op(NonExecutableStack);

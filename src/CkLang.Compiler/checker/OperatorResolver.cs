@@ -14,7 +14,7 @@ namespace CkLang.Compiler.Checker;
 /// body with the operands in place of the parameters: `a &amp;&amp; b` is `if a { b } else { false }`. Which operator an
 /// application applies, and which trait and method an operator names, the resolver settled.
 /// </summary>
-public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, HirPhase phase)
+public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, HirPhase phase, ErrorSink sink)
 {
     private const string OperandSeparator = " and ";
 
@@ -32,17 +32,17 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
     {
         if (written.Declaration.Value is not { Operator: var declaration } || !OverTruth(declaration, truth))
         {
-            throw Refuse.At(written.Span, written.Word,
+            throw Refuse.At(sink, written.Span, written.Word,
                 $"`{written.Word.Text}` has its body written out in Operators.ck, and this compiler does not lower that body", WrittenHelp);
         }
     }
 
     /// <summary>Refuses <paramref name="application"/> of an operator without a trait whose body is no `if` the HIR holds in its place.</summary>
-    public static void RequireTrait(HirApply application)
+    public void RequireTrait(HirApply application)
     {
         if (Trait(Declaration(application)) is null)
         {
-            throw Refuse.At(application.Span, application.Operator,
+            throw Refuse.At(sink, application.Span, application.Operator,
                 $"`{application.Operator.Text}` has its body written out in Operators.ck, and this compiler does not lower that body", WrittenHelp);
         }
     }
@@ -70,16 +70,16 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
         var declaration = Declaration(application);
         if (Trait(declaration) is not { } trait || Method(declaration) is null)
         {
-            throw Refuse.At(application.Span, application.Operator,
+            throw Refuse.At(sink, application.Span, application.Operator,
                 $"`{glyph}` names a trait in Operators.ck, and its body does not call that trait's method",
                 "Write the body as the trait's method over the parameters, as in `= trait.add(a, b)`.");
         }
 
         var (impl, implMethod) = Impl(application, operands)
             ?? throw ExpectedLiterals.Operands(application).Zip(operands)
-                .Select(operand => TypeParameters.Lacks(operand.First, operand.Second, $"no operator `{glyph}`"))
+                .Select(operand => TypeParameters.Lacks(operand.First, operand.Second, $"no operator `{glyph}`", sink))
                 .FirstOrDefault(lacks => lacks is not null)
-                ?? Refuse.At(application.Span, application.Operator,
+                ?? Refuse.At(sink, application.Span, application.Operator,
                     $"`{glyph}` goes through `{trait.Head.Name.Text}`, and no impl of `{trait.Head.Name.Text}` takes {string.Join(OperandSeparator, operands)}",
                     "Write operands of one type that the stdlib implements the trait for, converting one with `::` if needed.");
         return Leaf(application, impl, implMethod, operands);
@@ -108,7 +108,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
         if (FloorCall(implMethod, ExpectedLiterals.Operands(application)) is not ({ } leaf, { } given, { } arguments)
             || leaf.Symbol.Value is not FunctionSymbol { Function: var declared })
         {
-            throw Refuse.At(application.Span, application.Operator,
+            throw Refuse.At(sink, application.Span, application.Operator,
                 $"`{application.Operator.Text}` resolves to `{Named(impl, implMethod)}`, whose body is not one Floor leaf", LeafOnlyHelp);
         }
 
@@ -122,12 +122,12 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
     /// Refuses <paramref name="application"/> when the body of <paramref name="method"/>, so named, gives the Floor leaf
     /// <paramref name="leaf"/> other than one type argument per type parameter Floor.ckh declares.
     /// </summary>
-    private static void RequireTypeArguments(HirApply application, string method, HirFn leaf, int given)
+    private void RequireTypeArguments(HirApply application, string method, HirFn leaf, int given)
     {
         var takes = leaf.Signature.Generics?.Parameters.Count ?? 0;
         if (given != takes)
         {
-            throw Refuse.At(application.Span, application.Operator,
+            throw Refuse.At(sink, application.Span, application.Operator,
                 $"`{application.Operator.Text}` resolves to `{method}`, which gives `Floor::{leaf.Name.Text}` {given} type arguments, but it takes {takes}",
                 "Give a Floor leaf one type argument per type parameter Floor.ckh declares, as in `Floor::ishl<i64, u8>(a, n)`.");
         }

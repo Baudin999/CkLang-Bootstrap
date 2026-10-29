@@ -2,8 +2,11 @@ using CkLang.Compiler.Foundation;
 
 namespace CkLang.Compiler.Lexer;
 
-/// <summary>The hand-written core lexer. It turns a source file into tokens that keep every byte as text or trivia.</summary>
-public sealed class CoreLexer(SourceText source, LexerRules rules)
+/// <summary>
+/// The hand-written core lexer. It turns a source file into tokens that keep every byte as text or trivia. It reports
+/// the first character it cannot lex into the sink and stops there.
+/// </summary>
+public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sink)
 {
     /// <summary>A backslash and the character it escapes.</summary>
     private const int EscapeLength = 2;
@@ -11,7 +14,8 @@ public sealed class CoreLexer(SourceText source, LexerRules rules)
     private readonly string _text = source.Text;
     private int _at;
 
-    public static IReadOnlyList<Token> Lex(SourceText source, LexerRules rules) => new CoreLexer(source, rules).LexAll();
+    /// <summary>Every token of <paramref name="source"/>; a refusal stops the lexer with a <see cref="ReportedRefusal"/>.</summary>
+    public static IReadOnlyList<Token> Lex(SourceText source, LexerRules rules, ErrorSink sink) => new CoreLexer(source, rules, sink).LexAll();
 
     private List<Token> LexAll()
     {
@@ -56,7 +60,7 @@ public sealed class CoreLexer(SourceText source, LexerRules rules)
             _at = Scan(_at, ch => char.IsAsciiLetterOrDigit(ch) || ch == Syntax.Underscore);
             if (IntegerLiterals.Refusal(_text[start.._at]) is var (message, help, code))
             {
-                throw new DiagnosticException(source, new TextSpan(start, _at), message, help, code);
+                throw sink.Refuse(source.Place(new TextSpan(start, _at)), message, help, code);
             }
 
             return TokenKind.Integer;
@@ -71,7 +75,7 @@ public sealed class CoreLexer(SourceText source, LexerRules rules)
         var glyph = rules.Punctuation.FirstOrDefault(p => string.CompareOrdinal(_text, _at, p, 0, p.Length) == 0);
         if (glyph is null && !rules.SplitsUnknown)
         {
-            throw new DiagnosticException(source, new TextSpan(_at, _at + 1),
+            throw sink.Refuse(source.Place(new TextSpan(_at, _at + 1)),
                 $"the character `{c}` starts no token",
                 "Remove it, or check for a typo. An operator symbol exists only when the stdlib's Operators.ck declares it.");
         }
@@ -91,7 +95,7 @@ public sealed class CoreLexer(SourceText source, LexerRules rules)
 
         if (_at >= _text.Length || _text[_at] != Syntax.Quote)
         {
-            throw new DiagnosticException(source, new TextSpan(start, Math.Min(_at, _text.Length)),
+            throw sink.Refuse(source.Place(new TextSpan(start, Math.Min(_at, _text.Length))),
                 "this string literal never closes", "Close it with `\"` on the same line.");
         }
 

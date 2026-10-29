@@ -21,7 +21,7 @@ public static class ImplSignatures
     public static void Head(HirImpl impl, TypeResolver resolver, HirPhase phase)
     {
         var trait = TraitRoster.TraitOf(impl);
-        var arguments = TypeResolver.Applied(trait.Head.Name.Text, trait.Head.Generics?.Parameters ?? [], ((HirNamedType)impl.Trait).Arguments ?? [], impl.Trait.Span);
+        var arguments = resolver.Applied(trait.Head.Name.Text, trait.Head.Generics?.Parameters ?? [], ((HirNamedType)impl.Trait).Arguments ?? [], impl.Trait.Span);
         impl.Arguments.Write(phase, Key(arguments, resolver.Within(impl)));
     }
 
@@ -33,13 +33,13 @@ public static class ImplSignatures
     /// Why <paramref name="impl"/> does not hold to <paramref name="trait"/>: a method the trait does not declare, one it
     /// declares written other than once, or one whose signature is not the trait's at the impl's types. Null when it holds.
     /// </summary>
-    public static DiagnosticException? Refusal(HirImpl impl, HirTrait trait, HirPhase phase)
+    public static ReportedRefusal? Refusal(HirImpl impl, HirTrait trait, HirPhase phase, ErrorSink sink)
     {
         var written = TraitRoster.Written(impl);
         var bound = Bound(impl, trait, phase);
         if (impl.Methods.FirstOrDefault(method => trait.Methods.All(declared => declared.Name.Text != method.Name.Text)) is { } extra)
         {
-            return Refuse.At(extra.Span, extra.Name, $"the trait `{trait.Head.Name.Text}` declares no method `{extra.Name.Text}`",
+            return Refuse.At(sink, extra.Span, extra.Name, $"the trait `{trait.Head.Name.Text}` declares no method `{extra.Name.Text}`",
                 "An impl writes exactly the methods its trait declares.");
         }
 
@@ -48,7 +48,7 @@ public static class ImplSignatures
             var found = impl.Methods.Where(method => method.Name.Text == declared.Name.Text).ToList();
             if (found.Count != 1)
             {
-                return Refuse.At(impl.Trait.Span,
+                return Refuse.At(sink, impl.Trait.Span,
                     found.Count == 0
                         ? $"`{written}` is missing the method `{declared.Name.Text}`, which `{trait.Head.Name.Text}` declares"
                         : $"`{written}` writes the method `{declared.Name.Text}` {found.Count} times",
@@ -57,7 +57,7 @@ public static class ImplSignatures
 
             if (Mismatch(declared, found[0], bound, phase) is var (actual, wanted))
             {
-                return Refuse.At(found[0].Span, found[0].Name,
+                return Refuse.At(sink, found[0].Span, found[0].Name,
                     $"`{written}::{declared.Name.Text}` is `{actual}`, but its trait declares it as `{wanted}`",
                     "An impl's method takes and answers its trait's types, with the impl's type arguments in place of the trait's parameters.");
             }

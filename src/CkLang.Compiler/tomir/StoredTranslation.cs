@@ -153,8 +153,8 @@ public sealed class StoredTranslation : IStoredTranslation
     private bool IsPlace(HirExpression value) => value is HirField or HirIndex || (value is HirName && State.Built(value) is null);
 
     /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/>; a value of a type no scalar is does not lower yet.</summary>
-    public static MirPlace Scalar(HirSpan span, CkType type, MirPlace at) =>
-        type.Scalar ? at : throw NotLowered.At(span, $"a value of type `{type}`");
+    public MirPlace Scalar(HirSpan span, CkType type, MirPlace at) =>
+        type.Scalar ? at : throw NotLowered.At(State.Sink, span, $"a value of type `{type}`");
 
     /// <summary>The load of the scalar of <paramref name="type"/> at <paramref name="at"/>.</summary>
     public MirLoad Loaded(HirSpan span, CkType type, MirPlace at) => new(Scalar(span, type, at));

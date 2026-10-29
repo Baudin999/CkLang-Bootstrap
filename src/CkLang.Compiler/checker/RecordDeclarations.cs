@@ -22,17 +22,17 @@ public static class RecordDeclarations
         new(new RecordType(record.Name.Text), record, Fields(record.Fields, resolver));
 
     /// <summary>A data type's variants, each a record of its own, whose fields name the type parameters it lists.</summary>
-    public static CheckedData Resolve(HirData declaration, DataType type, TypeResolver resolver) =>
-        new(type, declaration, [.. declaration.Variants.Select(variant => Resolve(variant, RecordType.Of(type, variant.Name.Text), resolver))]);
+    public static CheckedData Resolve(HirData declaration, DataType type, TypeResolver resolver, ErrorSink sink) =>
+        new(type, declaration, [.. declaration.Variants.Select(variant => Resolve(variant, RecordType.Of(type, variant.Name.Text), resolver, sink))]);
 
     /// <summary>A variant. One written `Some&lt;T&gt;` is the record `{ value: T }`.</summary>
-    private static CheckedRecord Resolve(HirVariant variant, RecordType type, TypeResolver resolver)
+    private static CheckedRecord Resolve(HirVariant variant, RecordType type, TypeResolver resolver, ErrorSink sink)
     {
         if (variant is { Fields: null, Head.Generics: { } generics })
         {
             return generics.Parameters is [var only]
                 ? new CheckedRecord(type, variant, [new RecordField(ValueField, resolver.Parameter(only))])
-                : throw Refuse.At(generics.Span,
+                : throw Refuse.At(sink, generics.Span,
                     $"`{variant.Name.Text}` uses {generics.Parameters.Count} type parameters, so its fields are written out",
                     $"Write its fields, as in `{variant.Name.Text}{Refuse.Text(generics.Span)} {{ a: …, b: … }}`.");
         }

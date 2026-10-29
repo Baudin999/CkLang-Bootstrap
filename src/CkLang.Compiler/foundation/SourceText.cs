@@ -1,25 +1,35 @@
 namespace CkLang.Compiler.Foundation;
 
-/// <summary>One source file: its path, its exact text, and the line starts that turn an offset into a line and a column.</summary>
+/// <summary>
+/// One source file: its path, its exact text, and the line starts that turn an offset into a line and a column. Its
+/// <see cref="SourceMap"/> made it, and names each of its places by a <see cref="SourceId"/>.
+/// </summary>
 public sealed class SourceText
 {
     private const char LineBreak = '\n';
     private const char CarriageReturn = '\r';
 
+    private readonly SourceMap _map;
     private readonly int[] _lineStarts;
 
-    public SourceText(string path, string text)
+    internal SourceText(SourceMap map, int order, string path, string text)
     {
+        _map = map;
+        Order = order;
         Path = path;
         Text = text;
         _lineStarts = [0, .. text.Select((c, i) => (c, i)).Where(p => p.c == LineBreak).Select(p => p.i + 1)];
     }
 
+    /// <summary>Where the file stands among the files of its map, in the order they were read: the order diagnostics sort by.</summary>
+    public int Order { get; }
+
     public string Path { get; }
 
     public string Text { get; }
 
-    public static SourceText Load(string path) => new(path, File.ReadAllText(path));
+    /// <summary>The id of <paramref name="span"/> in this file.</summary>
+    public SourceId Place(TextSpan span) => _map.Place(this, span);
 
     public string Slice(TextSpan span) => Text.Substring(span.Start, span.Length);
 

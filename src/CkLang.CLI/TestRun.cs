@@ -1,11 +1,15 @@
 using CkLang.Compiler.Driver;
+using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Parser;
 
 namespace CkLang.CLI;
 
 /// <summary>
 /// One compiler test held to its trap, refusals and expected lines, as tests/cktest/README.md defines them. Each verb a line names
 /// runs at most once, and a line reads the verb's output the way it reads `ckc`'s: what the verb prints and what it
-/// reports, together. A defect the verb hits is output too, so one test cannot stop the others.
+/// reports, together. A defect the verb hits is output too, so one test cannot stop the others, and a defect of the
+/// compiler in the sink fails the test whatever its lines say. Every verb of one test
+/// reports into the test's one sink, as one compile does.
 /// </summary>
 public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
 {
@@ -16,7 +20,6 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private const string RunsPrefix = "runs: ";
     private const string TypecheckPrefix = "typecheck: ";
     private const string BuildFailed = "ckc run: build failed";
-    private const string Defect = "Unhandled exception. ";
     private const string PageExtension = ".ck";
     private const string CodeEnd = ":";
     private const string InvariantEnd = ":";
@@ -36,14 +39,15 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private const int TrapLines = 6;
     private const int VerbLines = 6;
     private const int RunLines = 7;
+    private const int DefectLines = 16;
 
     /// <summary>
     /// The verbs an expected line may name, each printing what it prints for `ckc`; whether a line holds when it is a
     /// whole line of that output, as a `hir` line pins a whole item, or when the output contains it anywhere; and whether
     /// a refusal prints verbose, with its source line and help, as `ckc --verbose` prints it.
     /// </summary>
-    private static readonly IReadOnlyDictionary<string, (Func<TestRun, TextWriter, int> Print, bool Whole, bool Verbose)> Printers =
-        new Dictionary<string, (Func<TestRun, TextWriter, int>, bool, bool)>(StringComparer.Ordinal)
+    private static readonly IReadOnlyDictionary<string, (Func<TestRun, TextWriter, int?> Print, bool Whole, bool Verbose)> Printers =
+        new Dictionary<string, (Func<TestRun, TextWriter, int?>, bool, bool)>(StringComparer.Ordinal)
         {
             [Verbs.CheckVerb] = ((run, output) => Verbs.Check(run.Load, output), false, false),
             [CheckVerboseVerb] = ((run, output) => Verbs.Check(run.Load, output), false, true),
@@ -54,9 +58,10 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             [HirSymbolsVerb] = ((run, output) => Verbs.Symbols(run.Parsed, output), true, false),
         };
 
-    private readonly Lazy<Stdlib> _stdlib = new(() => test.Over(stdlib));
-    private Lazy<Project>? _parsed;
-    private Lazy<CheckedProject>? _checked;
+    private readonly ErrorSink _sink = new(stdlib.Tree.Map);
+    private Lazy<Stdlib?>? _stdlib;
+    private Lazy<Project?>? _parsed;
+    private Lazy<CheckedProject?>? _checked;
     private readonly Dictionary<string, string> _outputs = new(StringComparer.Ordinal);
     private (string Output, string Report)? _run;
 
@@ -78,14 +83,19 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
 
         failures.AddRange(test.Expected.Where(line => line.Length > 0 && !line.StartsWith(Comment, StringComparison.Ordinal))
             .Select(Expectation).OfType<string>());
+        if (_sink.Defective)
+        {
+            failures.Add(With("the compiler hits a defect:", string.Join('\n', _sink.Diagnostics.Where(diagnostic => diagnostic.Kind == DiagnosticKind.Compiler)
+                .Select(diagnostic => DiagnosticRenderer.Render(diagnostic, _sink, verbose: true))), DefectLines));
+        }
+
         return failures;
     }
 
     /// <summary>
     /// What every test holds whatever its lines say, once its project parses: the one set <see cref="Invariants"/>
-    /// holds, each on its own, so one invariant's throw hides no other's violations. What they threw is rethrown as the
-    /// `invariants` verb rethrows it: a failure the checker reports is the `check` verb's to show, and a defect among the
-    /// throws is one more failure.
+    /// holds, each on its own, so one invariant's throw hides no other's violations. What they threw is a defect of the
+    /// compiler, reported into the test's sink, which fails the test.
     /// </summary>
     private IEnumerable<string> Broken()
     {
@@ -93,39 +103,41 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         if (Capture(new StringWriter(), () =>
             {
                 project = Parsed();
-                return 0;
+                return project is null ? null : 0;
             }) != 0)
         {
             return [];
         }
 
-        var held = Invariants.Hold(project!, _stdlib.Value);
-        var thrown = new StringWriter();
-        Capture(thrown, () =>
-        {
-            Invariants.Rethrow(held);
-            return 0;
-        });
-        return [
-            .. held.Where(rule => rule.Violations.Count > 0)
-                .Select(rule => string.Join('\n', [rule.Invariant + InvariantEnd, .. rule.Violations.Take(VerbLines)])),
-            .. thrown.ToString().StartsWith(Defect, StringComparison.Ordinal)
-                ? [With("holding the invariants hits a defect:", thrown.ToString(), VerbLines)]
-                : Array.Empty<string>()];
+        var held = Invariants.Hold(project!, Over()!);
+        Invariants.Report(held, project!);
+        return [.. held.Where(rule => rule.Violations.Count > 0)
+            .Select(rule => string.Join('\n', [rule.Invariant + InvariantEnd, .. rule.Violations.Take(VerbLines)]))];
     }
 
     /// <summary>Only a program that checks clean has a whole tree to print back, so only its `.ck` pages round-trip.</summary>
     private IEnumerable<string> RoundTrips()
     {
+        if (Over() is not { } stdlib)
+        {
+            yield break;
+        }
+
         foreach (var page in test.Pages.Keys.Where(page => page.EndsWith(PageExtension, StringComparison.Ordinal)).Order(StringComparer.Ordinal))
         {
             var output = new StringWriter();
+            var sink = new ErrorSink(_sink.Map);
             var status = Capture(output, () =>
             {
-                var failure = Verbs.RoundTripFailure(_stdlib.Value, test.Page(page));
+                if (Verbs.Parsed(stdlib, test.Page(page, sink.Map), sink) is not { } tree)
+                {
+                    return null;
+                }
+
+                var failure = RoundTrip.Verify(tree);
                 output.WriteLine(failure);
                 return failure is null ? 0 : 1;
-            });
+            }, sink: sink);
             if (status != 0)
             {
                 yield return With($"{page} does not round-trip:", output.ToString(), VerbLines);
@@ -223,7 +235,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         Capture(output, () =>
         {
             int status;
-            (status, report) = Verbs.Run(verbose: false, output, Load, toolchain, silent: true);
+            (status, report) = Verbs.Run(verbose: false, output, _sink, Load, toolchain, silent: true);
             return status;
         });
         output.WriteLine(report);
@@ -244,25 +256,21 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         return _outputs[verb] = output.ToString();
     }
 
-    /// <summary>The test's project, parsed with its HIR once for every verb; a refusal is cached and reported by each verb alike.</summary>
-    private Project Parsed() => (_parsed ??= new(() => Project.Load(test.Project, _stdlib.Value))).Value;
+    /// <summary>The stdlib the test checks against, read once; null when one of its pages is refused.</summary>
+    private Stdlib? Over() => (_stdlib ??= new(() => test.Over(stdlib, _sink))).Value;
 
-    /// <summary>The test's project, checked once for every verb; a refusal is cached and reported by each verb alike.</summary>
-    private CheckedProject Load() => (_checked ??= new(() => CheckedProject.Load(Parsed(), _stdlib.Value))).Value;
+    /// <summary>The test's project, parsed with its HIR once for every verb; a refusal stays in the sink, which each verb reports alike.</summary>
+    private Project? Parsed() => (_parsed ??= new(() => Over() is { } over ? Project.Load(test.Project(_sink.Map), over, _sink) : null)).Value;
 
-    /// <summary>Runs a verb into <paramref name="output"/>: a reported failure prints there, verbose when asked, and so does a defect.</summary>
-    private static int Capture(StringWriter output, Func<int> verb, bool verbose = false)
-    {
-        try
-        {
-            return Failures.Guard(verbose, output, verb);
-        }
-        catch (Exception defect)
-        {
-            output.WriteLine(Defect + defect);
-            return 1;
-        }
-    }
+    /// <summary>The test's project, checked once for every verb; a refusal stays in the sink, which each verb reports alike.</summary>
+    private CheckedProject? Load() => (_checked ??= new(() => Parsed() is { } project ? CheckedProject.Load(project, Over()!) : null)).Value;
+
+    /// <summary>
+    /// Runs a verb into <paramref name="output"/>: what stops it prints there from <paramref name="sink"/>, the test's
+    /// own when none is given, verbose when asked, a defect among it.
+    /// </summary>
+    private int Capture(StringWriter output, Func<int?> verb, bool verbose = false, ErrorSink? sink = null) =>
+        Failures.Guard(verbose, output, sink ?? _sink, verb);
 
     private static string With(string message, string output, int lines) =>
         string.Join('\n', [message, .. output.Split('\n').Take(lines)]).TrimEnd('\n');

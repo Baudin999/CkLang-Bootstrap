@@ -18,7 +18,8 @@ public static class StringLiterals
         [Syntax.Quote] = Syntax.Quote,
     };
 
-    public static byte[] Bytes(Token literal, SourceText file)
+    /// <summary>The bytes <paramref name="literal"/> of <paramref name="file"/> stands for; an unknown escape is reported into <paramref name="sink"/> and stops.</summary>
+    public static byte[] Bytes(Token literal, SourceText file, ErrorSink sink)
     {
         var text = literal.Text[1..^1];
         var decoded = new StringBuilder();
@@ -33,7 +34,7 @@ public static class StringLiterals
             at++;
             decoded.Append(Escapes.TryGetValue(text[at], out var escaped)
                 ? escaped
-                : throw new DiagnosticException(file, literal.Span, $"`\\{text[at]}` is not an escape this compiler knows",
+                : throw sink.Refuse(file.Place(literal.Span), $"`\\{text[at]}` is not an escape this compiler knows",
                     "Write \\n, \\t, \\\\ or \\\" inside a string."));
         }
 

@@ -16,11 +16,11 @@ public static class VariantFields
     /// A variant is built by a call, `Some(5)`, and matched by `Some(v)`, only when it is written `Some&lt;T&gt;`, whose
     /// one field is its value; one refused is named <paramref name="at"/>.
     /// </summary>
-    public static void RequireOneValue(CheckedRecord declared, HirSpan at)
+    public static void RequireOneValue(CheckedRecord declared, HirSpan at, ErrorSink sink)
     {
         if (!declared.HoldsOneValue)
         {
-            throw Refuse.At(at,
+            throw Refuse.At(sink, at,
                 $"`{declared.Type}` is not written `{declared.Name}<T>`, so it holds no one value in parentheses",
                 $"Write its fields in braces, or its name alone when it has none, as in `{declared.Type}`.");
         }
@@ -31,9 +31,9 @@ public static class VariantFields
     /// binds at <paramref name="at"/>, added to <paramref name="named"/>. One it does not declare is refused; one named
     /// twice the resolver refused already.
     /// </summary>
-    public static RecordField Field(CheckedRecord declared, HirSpan at, Token name, ISet<string> named)
+    public static RecordField Field(CheckedRecord declared, HirSpan at, Token name, ISet<string> named, ErrorSink sink)
     {
-        var field = declared.Field(name.Text) ?? throw Refuse.At(at, name,
+        var field = declared.Field(name.Text) ?? throw Refuse.At(sink, at, name,
             $"{declared.Type} has no field `{name.Text}`", "Name only the fields the record declares.");
         return named.Add(field.Name) ? field : throw new ReportedRefusal();
     }

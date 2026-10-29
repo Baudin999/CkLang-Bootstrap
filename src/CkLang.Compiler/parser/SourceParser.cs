@@ -8,7 +8,7 @@ namespace CkLang.Compiler.Parser;
 /// <summary>
 /// The recursive-descent parser of every file: its module header and its items, or a config file's bindings. It
 /// consumes every token, trivia included, so the tree it builds prints back as the exact file it came from. It stops
-/// at the first error.
+/// at the first error, which it reports into the sink.
 /// </summary>
 public sealed class SourceParser
 {
@@ -24,13 +24,16 @@ public sealed class SourceParser
 
     private SourceText File => _cursor.File;
 
-    /// <summary>A program file or a stdlib unit: the same grammar reads both.</summary>
-    public static SourceFile Parse(SourceText file, LexerRules rules, OperatorTable operators) =>
-        new SourceParser(new TokenCursor(file, CoreLexer.Lex(file, rules)), operators).ParseFile();
+    /// <summary>
+    /// A program file or a stdlib unit: the same grammar reads both. A refusal of the lexer or the parser is reported
+    /// into <paramref name="sink"/> and stops the parse with a <see cref="ReportedRefusal"/>, which the driver catches.
+    /// </summary>
+    public static SourceFile Parse(SourceText file, LexerRules rules, OperatorTable operators, ErrorSink sink) =>
+        new SourceParser(new TokenCursor(file, CoreLexer.Lex(file, rules, sink), sink), operators).ParseFile();
 
-    /// <summary>A config file, `config { File &lt;- FileSystem }`, which has no module header.</summary>
-    public static ConfigFile ParseConfig(SourceText file, LexerRules rules, OperatorTable operators) =>
-        new SourceParser(new TokenCursor(file, CoreLexer.Lex(file, rules)), operators).ParseConfigFile();
+    /// <summary>A config file, `config { File &lt;- FileSystem }`, which has no module header. A refusal stops it as above.</summary>
+    public static ConfigFile ParseConfig(SourceText file, LexerRules rules, OperatorTable operators, ErrorSink sink) =>
+        new SourceParser(new TokenCursor(file, CoreLexer.Lex(file, rules, sink), sink), operators).ParseConfigFile();
 
     private SourceFile ParseFile()
     {

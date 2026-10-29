@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
@@ -9,7 +10,7 @@ namespace CkLang.Compiler.Checker;
 /// the call graph, and the stdlib's `Int` and `Bool`, with the phase whose slots every later phase reads. It answers the
 /// dead-arm and dead-branch rules every later phase decides by, from those slots.
 /// </summary>
-public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet records, TraitRoster roster, IntegerType @int, CkType @bool)
+public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet records, TraitRoster roster, IntegerType @int, CkType @bool, ErrorSink sink)
 {
     public HirProgram Hir { get; } = hir;
 
@@ -20,9 +21,9 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
 
     public TraitRoster Roster { get; } = roster;
 
-    public CallGraph Calls { get; } = new(phase);
+    public CallGraph Calls { get; } = new(phase, sink);
 
-    public KnownValues Known { get; } = new(phase);
+    public KnownValues Known { get; } = new(phase, sink);
 
     public IntegerType Int { get; } = @int;
 

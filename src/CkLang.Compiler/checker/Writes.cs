@@ -53,7 +53,7 @@ public sealed class Writes(CheckerState state)
 
     /// <summary>The element of a `mut for` around that <paramref name="place"/> is rooted in, or null.</summary>
     private HirOver? Element(HirExpression place) =>
-        Named.LoopVariable(Named.Of(Places.Root(place), state.Phase)) is { } variable
+        Named.LoopVariable(Named.Of(Places.Root(place, state.Sink), state.Phase)) is { } variable
             ? state.Scopes.Walks.FirstOrDefault(over => over.Value == variable)
             : null;
 
@@ -69,7 +69,7 @@ public sealed class Writes(CheckerState state)
         if (!_walksChanged.Contains(over))
         {
             var (element, list) = (over.Value.Name.Text, Refuse.Text(over.Iterable));
-            throw Refuse.At(over.Span, over.Mut!, $"this `mut for` is marked mut but never changes `{element}` or `{list}`",
+            throw Refuse.At(state.Sink, over.Span, over.Mut!, $"this `mut for` is marked mut but never changes `{element}` or `{list}`",
                 $"Drop the `mut`, as in `for {element} in {list} {{ … }}`, or write `{element}` where it should change.", ErrorCodes.MutNeverChanged);
         }
     }
@@ -92,7 +92,7 @@ public sealed class Writes(CheckerState state)
         if (_declared.FirstOrDefault(let => !_changed.Contains(let.Binding)) is { Mut: { } mut } unchanged)
         {
             var name = unchanged.Binding.Name.Text;
-            throw Refuse.At(unchanged.Span, mut, $"`{name}` is marked mut but never changed",
+            throw Refuse.At(state.Sink, unchanged.Span, mut, $"`{name}` is marked mut but never changed",
                 $"Drop the `mut`, as in `let {name}: … = …;`, or write `{name}` where it should change.", ErrorCodes.MutNeverChanged);
         }
     }
@@ -103,13 +103,13 @@ public sealed class Writes(CheckerState state)
         var written = Refuse.Resolved(root.Symbol.Value);
         if (state.Scopes.Fenced is { } lambda && lambda.Captures.Value.Contains(written))
         {
-            throw Refuse.At(root, $"`{root.Name.Text}` lies outside this lambda, which reads the scope around it and never writes it",
+            throw Refuse.At(state.Sink, root, $"`{root.Name.Text}` lies outside this lambda, which reads the scope around it and never writes it",
                 "Write it outside the lambda, or bind a `let mut` in the lambda's body.", ErrorCodes.WriteToCaptured);
         }
 
         if (written is ParameterSymbol)
         {
-            throw Refuse.At(root, $"`{root.Name.Text}` is a parameter, so `mut … with` cannot write it; a parameter is read only",
+            throw Refuse.At(state.Sink, root, $"`{root.Name.Text}` is a parameter, so `mut … with` cannot write it; a parameter is read only",
                 "Build the new value in a `let mut` local of this function and return it.", ErrorCodes.WriteToParameter);
         }
     }
@@ -122,7 +122,7 @@ public sealed class Writes(CheckerState state)
     {
         if (Named.LoopVariable(Named.Of(root, state.Phase)) is not null)
         {
-            throw Refuse.At(root, $"`{root.Name.Text}` is a variable of a `for`, which reads it and never writes it",
+            throw Refuse.At(state.Sink, root, $"`{root.Name.Text}` is a variable of a `for`, which reads it and never writes it",
                 "Write `mut for` to write each element where it lies, or bind a `let mut` copy in the body.", ErrorCodes.WriteToLoopVariable);
         }
     }
@@ -132,7 +132,7 @@ public sealed class Writes(CheckerState state)
     {
         if (!Named.Mutable(Named.Of(root, state.Phase)))
         {
-            throw Refuse.At(root, $"`{root.Name.Text}` is not declared `mut`, so `mut … with` cannot write it",
+            throw Refuse.At(state.Sink, root, $"`{root.Name.Text}` is not declared `mut`, so `mut … with` cannot write it",
                 $"Declare it as `let mut {root.Name.Text}: {declared} = ...;`.", ErrorCodes.WriteToImmutable);
         }
     }
@@ -142,7 +142,7 @@ public sealed class Writes(CheckerState state)
     {
         if (write.Assigned is { } assigned && !state.Scopes.InRegion)
         {
-            throw Refuse.At(write.Span, assigned, "`target = value` assigns only inside an imperative region, `mut { … }`",
+            throw Refuse.At(state.Sink, write.Span, assigned, "`target = value` assigns only inside an imperative region, `mut { … }`",
                 $"Write `mut {Refuse.Text(write.Target)} with value;`, or put the assignment in a `mut {{ … }}` block.",
                 ErrorCodes.AssignOutsideRegion);
         }
@@ -157,7 +157,7 @@ public sealed class Writes(CheckerState state)
         var declared = Named.Local(Named.Of(root, state.Phase))!.Span;
         if (state.Scopes.Limited.FirstOrDefault(region => !region.Body.Span.Holds(declared) && !Places.Same(state.Phase, region.Limit!, root))?.Limit is { } limit)
         {
-            throw Refuse.At(root, $"this region `mut {limit.Name.Text} {{ … }}` writes only `{limit.Name.Text}` and its paths, so it cannot write `{root.Name.Text}`",
+            throw Refuse.At(state.Sink, root, $"this region `mut {limit.Name.Text} {{ … }}` writes only `{limit.Name.Text}` and its paths, so it cannot write `{root.Name.Text}`",
                 $"Write `{root.Name.Text}` outside the region, or in a `mut {{ … }}` block, which may write any `let mut` in scope.",
                 ErrorCodes.WriteOutsideLimit);
         }
@@ -180,13 +180,13 @@ public sealed class Writes(CheckerState state)
 
         if (held.Iterated)
         {
-            throw Refuse.At(place,
+            throw Refuse.At(state.Sink, place,
                 $"`{Refuse.Text(held.List)}` is the list a `for` iterates, so this plain `for` cannot write `{Refuse.Text(place)}` whole: only a `mut for` may replace the list it walks",
                 "Write the new elements into another list, or overwrite one element by its index, as in `mut xs[i] with v;`.",
                 ErrorCodes.AppendToIterated);
         }
 
-        throw Refuse.At(place,
+        throw Refuse.At(state.Sink, place,
             $"`{Refuse.Text(held.List)}` is the list this value is written into, so the value cannot write `{Refuse.Text(place)}` whole: an append or a replacement would change the list's shape while the write uses it",
             "Write the list before or after this write, or overwrite one element by its index, as in `mut xs[i] with v;`.",
             ErrorCodes.WriteToWritten);
@@ -200,7 +200,7 @@ public sealed class Writes(CheckerState state)
     {
         if (state.Scopes.Matched.Any(read => Places.Same(state.Phase, read, root)))
         {
-            throw Refuse.At(root,
+            throw Refuse.At(state.Sink, root,
                 $"`{root.Name.Text}` is read by the subject of the match around this arm, whose names bind the subject's place, so the arm cannot write it",
                 $"Bind what the arm needs with `let` first, or write `{root.Name.Text}` after the match.",
                 ErrorCodes.WriteToMatched);

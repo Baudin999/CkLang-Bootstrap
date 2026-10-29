@@ -9,15 +9,15 @@ namespace CkLang.Compiler.Checker;
 /// type's variants and a list's element lie inside the value, and a type met again inside itself has no finite size.
 /// A data type is met before its variants, so a variant is always met through its data type.
 /// </summary>
-public sealed class FiniteTypes(RecordSet records)
+public sealed class FiniteTypes(RecordSet records, ErrorSink sink)
 {
     private readonly HashSet<CkType> _finite = [];
     private readonly HashSet<CkType> _inProgress = [];
 
-    /// <summary>Refuses the first declared type of <paramref name="records"/> that holds itself.</summary>
-    public static void Require(RecordSet records)
+    /// <summary>Refuses into <paramref name="sink"/> the first declared type of <paramref name="records"/> that holds itself.</summary>
+    public static void Require(RecordSet records, ErrorSink sink)
     {
-        var finite = new FiniteTypes(records);
+        var finite = new FiniteTypes(records, sink);
         foreach (var type in records.Types)
         {
             finite.Hold(type);
@@ -56,10 +56,10 @@ public sealed class FiniteTypes(RecordSet records)
     };
 
     /// <summary>Only a record or a data type can hold itself: a list holds no type of its own name.</summary>
-    private DiagnosticException HoldsItself(CkType type)
+    private ReportedRefusal HoldsItself(CkType type)
     {
         var (file, name) = Declared(type);
-        return new DiagnosticException(file, name.Span, $"`{type}` holds itself, so it has no finite size",
+        return sink.Refuse(file.Place(name.Span), $"`{type}` holds itself, so it has no finite size",
             "A record or a data type cannot contain itself, directly or through another type or a list.");
     }
 

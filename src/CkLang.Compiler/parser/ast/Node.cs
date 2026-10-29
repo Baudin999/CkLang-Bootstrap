@@ -10,7 +10,12 @@ namespace CkLang.Compiler.Parser.Ast;
 /// </summary>
 public abstract class Node(SourceText file)
 {
+    private SourceId? _id;
+
     public SourceText File { get; } = file;
+
+    /// <summary>The place of <see cref="Span"/>, which a diagnostic and every later layer name it by.</summary>
+    public SourceId Id => _id ??= File.Place(Span);
 
     public string Source => File.Slice(FullSpan);
 

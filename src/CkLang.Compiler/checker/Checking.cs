@@ -6,15 +6,17 @@ using CkLang.Compiler.Hir.Types;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// The check pass over one compile's HIR, its phase begun and sealed by its program, as a sequence of steps the boundary
+/// The check pass over one compile's HIR, its phase begun and sealed by its program, as a sequence of steps the driver
 /// runs one at a time: the items a program may declare, the stdlib's types, the type parameters of every impl, then the
 /// type arguments it gives its trait, the signature of each method of every trait and impl and of each program
 /// function, every impl whose type arguments were read, every record and data type, the stdlib's `Int` and `Bool`, each
 /// provider's answers, each body, the call graph once every body is read, the words each instance's call takes, and that
-/// no type holds itself, once every instance of a generic data type is made. A step that refuses ends
-/// there; the boundary reports the refusal and abandons the tree the step reads, whose later steps never run, and goes on
-/// with the next step, so the pass reports every refusal. A step whose refusal leaves nothing to read after it ends the pass. The stdlib's bodies
-/// are read by their shape alone, a Floor leaf call or an operator's `if`, so the pass abandons them unread.
+/// no type holds itself, once every instance of a generic data type is made. A step that refuses reports the refusal
+/// into the sink and stops there with a <see cref="ReportedRefusal"/>; the pass abandons the tree the step reads, whose
+/// later steps never run, and goes on with the next step, so it reports every refusal. A step whose refusal leaves
+/// nothing to read after it ends the pass.
+/// The stdlib's bodies are read by their shape alone, a Floor leaf call or an operator's `if`, so the pass abandons them
+/// unread.
 /// </summary>
 public sealed class Checking
 {
@@ -24,23 +26,26 @@ public sealed class Checking
     private readonly HirPhase _phase;
     private readonly HirFile _types;
     private readonly string _configName;
+    private readonly ErrorSink _sink;
     private readonly HashSet<HirNode> _abandoned = new(ReferenceEqualityComparer.Instance);
     private CheckedProgram? _program;
     private bool _stopped;
 
-    private Checking(HirProgram hir, HirFile types, string configName)
+    private Checking(HirProgram hir, HirFile types, string configName, ErrorSink sink)
     {
         _hir = hir;
         _types = types;
         _configName = configName;
+        _sink = sink;
         _phase = hir.Begin(HirPass.Check);
     }
 
     /// <summary>
     /// The check pass over <paramref name="hir"/>, whose stdlib's unit <paramref name="types"/> declares the types every
-    /// program needs, and whose effects <paramref name="configName"/> chooses the providers of.
+    /// program needs, and whose effects <paramref name="configName"/> chooses the providers of, every refusal reported
+    /// into <paramref name="sink"/>.
     /// </summary>
-    public static Checking Begin(HirProgram hir, HirFile types, string configName) => new(hir, types, configName);
+    public static Checking Begin(HirProgram hir, HirFile types, string configName, ErrorSink sink) => new(hir, types, configName, sink);
 
     /// <summary>One step of the pass: what it runs, and the tree it reads, which its refusal abandons; a fatal step's refusal ends the pass.</summary>
     public sealed record Step(HirNode? Tree, Action Run, bool Fatal = false);
@@ -52,24 +57,24 @@ public sealed class Checking
         var units = _hir.Stdlib.Concat(files).ToList();
         foreach (var item in files.SelectMany(file => file.Items))
         {
-            yield return new Step(item, () => ProgramItems.Require(item));
+            yield return new Step(item, () => ProgramItems.Require(item, _sink));
         }
 
-        var effects = new Effects(files, _configName);
+        var effects = new Effects(files, _configName, _sink);
         foreach (var binding in _hir.Config?.Bindings ?? [])
         {
             yield return new Step(null, () => effects.Choose(binding));
         }
 
         StdlibTypes? stdlib = null;
-        yield return new Step(null, () => stdlib = StdlibTypes.Of(_hir.Stdlib), Fatal: true);
+        yield return new Step(null, () => stdlib = StdlibTypes.Of(_hir.Stdlib, _sink), Fatal: true);
         if (_stopped)
         {
             yield break;
         }
 
-        var resolver = new TypeResolver(stdlib!, _phase);
-        var roster = new TraitRoster(resolver, _phase, files.Select(file => file.Span.File).ToHashSet());
+        var resolver = new TypeResolver(stdlib!, _phase, _sink);
+        var roster = new TraitRoster(resolver, _phase, files.Select(file => file.Span.File).ToHashSet(), _sink);
         var items = units.SelectMany(unit => unit.Items).ToList();
         foreach (var impl in items.OfType<HirImpl>().Where(Read))
         {
@@ -84,7 +89,7 @@ public sealed class Checking
         var signed = units.SelectMany(unit => unit.Items.Where(Read).SelectMany(item => Signed(item, files.Contains(unit))));
         foreach (var fn in signed)
         {
-            yield return new Step(fn, () => FunctionDeclarations.Signature(fn, resolver, _phase));
+            yield return new Step(fn, () => FunctionDeclarations.Signature(fn, resolver, _phase, _sink));
         }
 
         foreach (var impl in items.OfType<HirImpl>().Where(impl => Read(impl) && Read(impl.Trait)))
@@ -101,15 +106,15 @@ public sealed class Checking
         var data = new List<CheckedData>();
         foreach (var union in items.OfType<HirData>().Where(union => union.Head.Generics is null && Read(union)))
         {
-            yield return new Step(union, () => data.Add(RecordDeclarations.Resolve(union, new DataType(union.Head.Name.Text), resolver)));
+            yield return new Step(union, () => data.Add(RecordDeclarations.Resolve(union, new DataType(union.Head.Name.Text), resolver, _sink)));
         }
 
         var set = new RecordSet(records, data, [.. items.OfType<HirData>().Where(union => union.Head.Generics is not null)], resolver);
         yield return new Step(null, () =>
         {
-            var integer = resolver.Required(IntName, _types) as IntegerType ?? throw Refuse.At(_types.Module.Span, _types.Module.Name,
+            var integer = resolver.Required(IntName, _types) as IntegerType ?? throw Refuse.At(_sink, _types.Module.Span, _types.Module.Name,
                 $"the stdlib's `{IntName}` is not an integer type", $"Declare `{IntName}` as an alias of an integer leaf.", ErrorCodes.UnknownType);
-            _program = new CheckedProgram(_hir, _phase, set, roster, integer, resolver.Required(BoolType.BoolName, _types));
+            _program = new CheckedProgram(_hir, _phase, set, roster, integer, resolver.Required(BoolType.BoolName, _types), _sink);
         }, Fatal: true);
         if (_stopped)
         {
@@ -117,7 +122,7 @@ public sealed class Checking
         }
 
         var traits = items.OfType<HirTrait>().ToList();
-        var checker = new TypeChecker(_program!, resolver, effects, traits);
+        var checker = new TypeChecker(_program!, resolver, effects, traits, _sink);
         foreach (var (provider, effect, operation) in effects.Answers())
         {
             yield return new Step(null, () => effects.RequireAnswer(provider, effect, operation, _phase));
@@ -152,10 +157,10 @@ public sealed class Checking
             .SelectMany(item => item is HirFn fn ? [fn] : item is HirImpl impl ? impl.Methods.Where(Read) : Array.Empty<HirFn>());
         foreach (var instance in _program!.Calls.Instances(functions, _program).Where(instance => Read(instance.Function)))
         {
-            yield return new Step(null, () => ParameterLimits.Require(instance, _program));
+            yield return new Step(null, () => ParameterLimits.Require(instance, _program, _sink));
         }
 
-        yield return new Step(null, () => FiniteTypes.Require(_program.Records));
+        yield return new Step(null, () => FiniteTypes.Require(_program.Records, _sink));
     }
 
     /// <summary>

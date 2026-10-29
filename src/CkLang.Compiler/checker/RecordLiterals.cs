@@ -35,7 +35,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
         var symbol = Refuse.Resolved(literal.Name[0].Symbol.Value);
         var record = symbol is OpenVariantSymbol open ? open.Scoped : symbol;
         var declared = record is RecordSymbol ? state.Program.Records.Named(name.Text) ?? throw new ReportedRefusal()
-            : throw Refuse.At(literal.Name[0].Span, name, $"no record named `{name.Text}` is declared", "Declare it with `record`, or check the name.",
+            : throw Refuse.At(state.Sink, literal.Name[0].Span, name, $"no record named `{name.Text}` is declared", "Declare it with `record`, or check the name.",
                 ErrorCodes.UnknownType);
         return (declared, declared.Type);
     }
@@ -53,7 +53,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
     /// `ManyOption::Some { a: x, b: y, c: 3 }` the field each type parameter types bare. Empty when the path writes
     /// its type arguments or names no generic data type. A type parameter no written field gives is refused.
     /// </summary>
-    public static IReadOnlyList<HirExpression> Inferring(HirExpression literal)
+    public IReadOnlyList<HirExpression> Inferring(HirExpression literal)
     {
         if (Owner(literal) is not [{ Arguments: null } owner, var member] || Generic(owner) is not { } generic
             || member.Symbol.Value is not VariantSymbol { Variant: var variant })
@@ -90,7 +90,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
 
         if (((literal as HirCall)?.Callee ?? literal) is HirName { Symbol.Value: OpenVariantSymbol { Scoped: not null } } bound)
         {
-            throw Refuse.At(bound,
+            throw Refuse.At(state.Sink, bound,
                 $"`{name.Text}` is both a variant of `{data.Type}` and a name bound here",
                 $"Name the variant by its path, as in `{Syntax.Path(data.Type.Name, name.Text)}`, or rename the binding.",
                 ErrorCodes.AmbiguousName);
@@ -119,7 +119,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
     /// Every field a literal writes, by name, with its value: a record literal's, or the field `value` that a call
     /// such as `Some(5)` fills with its one argument.
     /// </summary>
-    private static IReadOnlyList<(string Field, HirExpression Value)> Written(HirExpression literal) =>
+    private IReadOnlyList<(string Field, HirExpression Value)> Written(HirExpression literal) =>
         literal is HirCall call
             ? call.Arguments is [var only] ? [(RecordDeclarations.ValueField, only)] : throw ArgumentCount(call)
             : [.. ((HirRecord)literal).Fields.Select(init => (init.Name.Text, init.Value))];
@@ -160,7 +160,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
     {
         if (owner.Arguments is not null)
         {
-            return state.Program.Records.DataOf(resolver.Resolve(owner)) ?? throw Refuse.At(owner.Span,
+            return state.Program.Records.DataOf(resolver.Resolve(owner)) ?? throw Refuse.At(state.Sink, owner.Span,
                 $"`{Refuse.Text(owner.Span)}` is not a data type, so it has no variant `{member.Name.Text}`",
                 "Only a data type has variants; reach one through its data type, as in `Option<Int>::None`.", ErrorCodes.NotData);
         }
@@ -173,8 +173,8 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
         return inferred.Count > 0 ? state.Program.Records.Find(resolver.Instance(generic, inferred)) : throw CannotInfer(owner, member);
     }
 
-    private static DiagnosticException CannotInfer(HirPathSegment owner, HirPathSegment member) =>
-        Refuse.At(owner.Span,
+    private ReportedRefusal CannotInfer(HirPathSegment owner, HirPathSegment member) =>
+        Refuse.At(state.Sink, owner.Span,
             $"nothing gives the type arguments of `{owner.Name.Text}` here, so `{owner.Name.Text}::{member.Name.Text}` has no type",
             $"Write them, as in `{owner.Name.Text}<Int>::{member.Name.Text}`, or name the variant bare where its type is known, as in `let o: {owner.Name.Text}<Int> = {member.Name.Text};`.",
             ErrorCodes.CannotInfer);
@@ -193,9 +193,9 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
     }
 
     /// <summary>The one value a call fills a variant written `Some&lt;T&gt;` with, its field `value`.</summary>
-    private static IEnumerable<(HirExpression Value, CkType Type)> Fills(HirCall call, CheckedRecord declared)
+    private IEnumerable<(HirExpression Value, CkType Type)> Fills(HirCall call, CheckedRecord declared)
     {
-        VariantFields.RequireOneValue(declared, Refuse.Written(call.Callee));
+        VariantFields.RequireOneValue(declared, Refuse.Written(call.Callee), state.Sink);
         if (call.Arguments.Count != 1)
         {
             throw ArgumentCount(call);
@@ -204,23 +204,23 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
         return [(call.Arguments[0], declared.Fields[0].Type)];
     }
 
-    private static DiagnosticException ArgumentCount(HirCall call) =>
-        Refuse.At(call, $"a variant written `<T>` holds one value, and this call passes {call.Arguments.Count}",
+    private ReportedRefusal ArgumentCount(HirCall call) =>
+        Refuse.At(state.Sink, call, $"a variant written `<T>` holds one value, and this call passes {call.Arguments.Count}",
             $"Pass its one value, as in `{Refuse.Text(call.Callee)}(5)`.", ErrorCodes.Arity);
 
-    private static IEnumerable<(HirExpression Value, CkType Type)> Fields(HirExpression literal, CheckedRecord declared)
+    private IEnumerable<(HirExpression Value, CkType Type)> Fields(HirExpression literal, CheckedRecord declared)
     {
         var written = new HashSet<string>(StringComparer.Ordinal);
         foreach (var init in (literal as HirRecord)?.Fields ?? [])
         {
-            var field = VariantFields.Field(declared, init.Span, init.Name, written);
+            var field = VariantFields.Field(declared, init.Span, init.Name, written, state.Sink);
             yield return (init.Value, field.Type);
         }
 
         var missing = declared.Fields.FirstOrDefault(field => !written.Contains(field.Name));
         if (missing is not null)
         {
-            throw Refuse.At(literal, $"this {declared.Type} does not write its field `{missing.Name}`", "A record literal writes every field.");
+            throw Refuse.At(state.Sink, literal, $"this {declared.Type} does not write its field `{missing.Name}`", "A record literal writes every field.");
         }
     }
 }

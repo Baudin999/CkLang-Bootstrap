@@ -14,7 +14,7 @@ namespace CkLang.Compiler.Checker;
 /// parameter, which would cover every type, is refused. Which trait an impl names, and which trait and method an
 /// operator names, the resolver settled.
 /// </summary>
-public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnlySet<SourceText> program) : ITraitImpls
+public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnlySet<SourceText> program, ErrorSink sink) : ITraitImpls
 {
     private const string Separator = ", ";
 
@@ -78,7 +78,7 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
         }
 
         var impls = found.Select(candidate => Written(candidate.Impl)).Order(StringComparer.Ordinal).ToList();
-        throw Refuse.At(at, name, $"method `{method}` is ambiguous: declared by {string.Join(Separator, impls)}",
+        throw Refuse.At(sink, at, name, $"method `{method}` is ambiguous: declared by {string.Join(Separator, impls)}",
             $"Name the impl by its type to choose, as in `{impls[0]}::{method}(…)`.", ErrorCodes.AmbiguousMethod);
     }
 
@@ -94,7 +94,7 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
         var key = impl.Arguments.Read(phase)!;
         var impls = _byTrait.TryGetValue(trait, out var held) ? held : _byTrait[trait] = new Impls();
         var generic = Impls.Generic(key);
-        if ((ImplSignatures.Refusal(impl, trait, phase) ?? Clash(impl, trait, key, impls, generic)) is { } refused)
+        if ((ImplSignatures.Refusal(impl, trait, phase, sink) ?? Clash(impl, trait, key, impls, generic)) is { } refused)
         {
             foreach (var declared in trait.Methods)
             {
@@ -130,13 +130,13 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     /// <paramref name="trait"/>: a bare type parameter, which would cover every type, or a key another impl holds or
     /// overlaps. Null when it may.
     /// </summary>
-    private static DiagnosticException? Clash(HirImpl impl, HirTrait trait, IReadOnlyList<object> key, Impls impls, bool generic)
+    private ReportedRefusal? Clash(HirImpl impl, HirTrait trait, IReadOnlyList<object> key, Impls impls, bool generic)
     {
         var name = trait.Head.Name.Text;
         var written = Written(impl);
         if (key.FirstOrDefault(type => type is TypeParameter) is TypeParameter blanket)
         {
-            return Refuse.At(impl.Trait.Span,
+            return Refuse.At(sink, impl.Trait.Span,
                 $"`{written}` is at the bare type parameter `{blanket}`, which would give `{name}` to every type: a blanket impl is not delivered",
                 $"Implement `{name}` at named types, or at every instance of a generic type, as in `impl<{blanket}> {name}<Option<{blanket}>>`.");
         }
@@ -150,7 +150,7 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
             ? $"`{written}` covers `{Written(earlier.Impl)}`, which is already implemented"
             : Impls.Covers(earlier.Key, key) || Impls.Covers(key, earlier.Key) ? $"`{written}` is already implemented"
             : $"`{written}` overlaps `{Written(earlier.Impl)}` at `{name}<{string.Join(Separator, at)}>`";
-        return Refuse.At(impl.Trait.Span, $"{already}; one impl answers each trait at each type",
+        return Refuse.At(sink, impl.Trait.Span, $"{already}; one impl answers each trait at each type",
             "Remove this impl, or implement the trait at another type.", ErrorCodes.DuplicateImpl);
     }
 

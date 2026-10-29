@@ -26,9 +26,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private readonly CallTranslation _calls;
     private readonly StoredTranslation _stored;
 
-    private FunctionTranslation(CheckedProgram program, FunctionInstance instance, TypeTableBuilder types, Func<FunctionInstance, MirFunctionId> callee)
+    private FunctionTranslation(CheckedProgram program, FunctionInstance instance, TypeTableBuilder types, Func<FunctionInstance, MirFunctionId> callee,
+        ErrorSink sink)
     {
-        _state = new FunctionState(program, instance);
+        _state = new FunctionState(program, instance, sink);
         _frame = new Frame(_state, types, this);
         _stored = new StoredTranslation(_frame);
         _loops = new LoopTranslation(_frame, _stored.Lists);
@@ -44,9 +45,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <paramref name="types"/> gives it.
     /// </summary>
     public static MirFunction Translate(MirFunctionName name, FunctionInstance instance, CheckedProgram program, TypeTableBuilder types,
-        Func<FunctionInstance, MirFunctionId> callee)
+        Func<FunctionInstance, MirFunctionId> callee, ErrorSink sink)
     {
-        var translation = new FunctionTranslation(program, instance, types, callee);
+        var translation = new FunctionTranslation(program, instance, types, callee, sink);
         var frame = translation._frame;
         var fn = instance.Function;
         var type = translation._state.Result;
@@ -201,7 +202,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         var type = _state.TypeOf(name);
         if (_state.Built(name) is not null || !type.Scalar)
         {
-            throw NotLowered.At(name);
+            throw NotLowered.At(_state.Sink, name);
         }
 
         return _frame.Placed(name) is { } at
@@ -230,29 +231,29 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return resolved.Integer is { } integer && IntegerType.LoweringWord.HoldsAll(integer)
             && resolved.Leaf.Operation is { } lowered && resolved.Arguments.Count == resolved.Leaf.Arity
                 ? (lowered, integer, resolved.Arguments)
-                : throw Refuse.At(apply.Span, apply.Operator,
+                : throw Refuse.At(_state.Sink, apply.Span, apply.Operator,
                     $"`{apply.Operator.Text}` reaches `Floor::{resolved.Leaf}` at {resolved.At}, which does not lower to native code yet",
                     LoweredLeaves, ErrorCodes.NotLowered);
     }
 
     /// <summary>`value::&lt;T&gt;`: the value, checked to fit T when T is a narrower integer.</summary>
-    public Translated VisitCoercion(HirCoercion coercion) => Fitted(coercion.Value.Accept(this), coercion.Value, _state.TypeOf(coercion));
+    public Translated VisitCoercion(HirCoercion coercion) => Fitted(Visit(coercion.Value), coercion.Value, _state.TypeOf(coercion));
 
     public Translated VisitIf(HirIf conditional) => Chosen(conditional);
 
-    public Translated VisitString(HirString literal) => throw NotLowered.At(literal);
+    public Translated VisitString(HirString literal) => throw NotLowered.At(_state.Sink, literal);
 
-    public Translated VisitList(HirList list) => throw NotLowered.At(list);
+    public Translated VisitList(HirList list) => throw NotLowered.At(_state.Sink, list);
 
-    public Translated VisitRecord(HirRecord record) => throw NotLowered.At(record);
+    public Translated VisitRecord(HirRecord record) => throw NotLowered.At(_state.Sink, record);
 
-    public Translated VisitLambda(HirLambda lambda) => throw NotLowered.At(lambda);
+    public Translated VisitLambda(HirLambda lambda) => throw NotLowered.At(_state.Sink, lambda);
 
     public Translated VisitMatch(HirMatch match) => Chosen(match);
 
     public Translated VisitTypeTest(HirTypeTest test) => _stored.Data.Value(test);
 
-    public Translated VisitPath(HirPath path) => throw NotLowered.At(path);
+    public Translated VisitPath(HirPath path) => throw NotLowered.At(_state.Sink, path);
 
     /// <summary>A call, its result still to write the local its value takes; `xs.len()` loads the live length of xs.</summary>
     public Translated VisitCall(HirCall call) =>
@@ -264,7 +265,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>`xs[i]` loads the scalar element.</summary>
     public Translated VisitIndex(HirIndex index) => new Translated.Assigned(_stored.Lists.Read(index));
 
-    public Translated VisitCollect(HirCollect collect) => throw NotLowered.At(collect);
+    public Translated VisitCollect(HirCollect collect) => throw NotLowered.At(_state.Sink, collect);
 
     /// <summary>
     /// A comparison leaf compares its arguments as the test itself, so no Bool is written to test again; any other
@@ -308,18 +309,18 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// </summary>
     private MirOperand Argument(HirExpression expression, bool written)
     {
-        var value = expression.Accept(this);
+        var value = Visit(expression);
         return written ? Operand(value, expression) : value.Argument(_frame, Temporary(expression));
     }
 
     /// <summary>The operand that holds the value of <paramref name="expression"/>: a constant or a local, or a temporary of its type it is written into.</summary>
-    public MirOperand Translate(HirExpression expression) => Operand(expression.Accept(this), expression);
+    public MirOperand Translate(HirExpression expression) => Operand(Visit(expression), expression);
 
     /// <summary>
     /// <paramref name="expression"/> as a value of <paramref name="type"/>, the type its place wants. Only an integer
     /// narrowing does work: a value the checker knows it already fitted, and any other is checked to fit.
     /// </summary>
-    public MirOperand Converted(HirExpression expression, CkType type) => Operand(Fitted(expression.Accept(this), expression, type), expression);
+    public MirOperand Converted(HirExpression expression, CkType type) => Operand(Fitted(Visit(expression), expression, type), expression);
 
     /// <summary><paramref name="value"/>, the translation of <paramref name="expression"/>, in an operand: a temporary of the expression's type when its last step writes one.</summary>
     private MirOperand Operand(Translated value, HirExpression expression) => value.Operand(_frame, Temporary(expression));
@@ -338,7 +339,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     {
         if (Choose(value) is not { } choose)
         {
-            Fitted(value.Accept(this), value, type).Into(target, _frame);
+            Fitted(Visit(value), value, type).Into(target, _frame);
             return;
         }
 
@@ -379,7 +380,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         {
             _stored.Located(expression, type);
         }
-        else if (expression.Accept(this) is var value && value is Translated.Called { Fits: null } call)
+        else if (Visit(expression) is var value && value is Translated.Called { Fits: null } call)
         {
             _frame.Call(call.Callee, call.Arguments, null);
         }
@@ -437,7 +438,17 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     {
         foreach (var statement in statements)
         {
-            statement.Accept(this);
+            At(statement, () => statement.Accept(this));
         }
+    }
+
+    /// <summary>The translation of <paramref name="expression"/>, every node it makes taking the expression's source id.</summary>
+    private Translated Visit(HirExpression expression) => At(expression, () => expression.Accept(this));
+
+    /// <summary>What <paramref name="translate"/> makes of <paramref name="node"/>, the node the translation works on, whose source id each MIR node it makes takes.</summary>
+    private T At<T>(HirNode node, Func<T> translate)
+    {
+        _state.Sink.Working(node.Id);
+        return _frame.Builder.Within(node.Id, translate);
     }
 }

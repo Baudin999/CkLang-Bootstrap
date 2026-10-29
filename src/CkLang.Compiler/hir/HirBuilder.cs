@@ -33,6 +33,8 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     private readonly OperatorTable _operators;
 
+    private readonly ErrorSink _sink;
+
     /// <summary>The build, whose one slot, an expression's parentheses, the program seals once every file is built.</summary>
     private readonly HirPhase _phase;
 
@@ -42,26 +44,30 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     /// <summary>The statements of each block open now, the innermost on top, each in source order.</summary>
     private readonly Stack<List<HirStatement>> _blocks = new();
 
-    private HirBuilder(OperatorTable operators, HirPhase phase)
+    private HirBuilder(OperatorTable operators, ErrorSink sink, HirPhase phase)
     {
         _operators = operators;
+        _sink = sink;
         _phase = phase;
     }
 
     /// <summary>
     /// The HIR of one compile: the <paramref name="stdlib"/> units and a project's <paramref name="files"/>, whose
-    /// operators <paramref name="operators"/> declares, with the project's config file.
+    /// operators <paramref name="operators"/> declares, with the project's config file. A refusal is reported into
+    /// <paramref name="sink"/>, and the build goes on without what it refused.
     /// </summary>
-    public static HirProgram Build(IEnumerable<SourceFile> stdlib, IEnumerable<SourceFile> files, OperatorTable operators, ConfigFile? config)
+    public static HirProgram Build(IEnumerable<SourceFile> stdlib, IEnumerable<SourceFile> files, OperatorTable operators, ConfigFile? config,
+        ErrorSink sink)
         => HirProgram.Build(phase =>
         {
-            var builder = new HirBuilder(operators, phase);
+            var builder = new HirBuilder(operators, sink, phase);
             return ([.. stdlib.Select(unit => builder.File(unit, HirSide.Stdlib))], [.. files.Select(file => builder.File(file, HirSide.Project))],
                 config is null ? null : Config(config));
         });
 
     private HirFile File(SourceFile file, HirSide side)
     {
+        _sink.Working(file.Id);
         _items.Clear();
         foreach (var item in file.Items)
         {
@@ -97,18 +103,26 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     void IItemVisitor.VisitImpl(ImplDecl impl) => _items.Add(new HirImpl(
         Spans.Of(impl), HirTypes.Optional(impl.Generics, TypeParameter), HirTypes.Type(impl.Trait), HirTypes.Where(impl.Where), [.. impl.Methods.Select(Fn)]));
 
-    void IItemVisitor.VisitLeaf(LeafDecl leaf) => _items.Add(new HirLeaf(Spans.Of(leaf), leaf.Name, [.. leaf.Attributes.Attributes.Select(attribute =>
-        new HirLeafAttribute(Spans.Of(attribute), attribute.Name, Literal(leaf, attribute)))]));
+    void IItemVisitor.VisitLeaf(LeafDecl leaf) => _items.Add(new HirLeaf(Spans.Of(leaf), leaf.Name, [.. leaf.Attributes.Attributes.SelectMany(attribute =>
+        Literal(leaf, attribute) is { } literal ? [new HirLeafAttribute(Spans.Of(attribute), attribute.Name, literal)] : Array.Empty<HirLeafAttribute>())]));
 
-    /// <summary>The one token of a leaf's attribute, a literal: an integer, `true` or `false`; any other value is refused.</summary>
-    private static Token Literal(LeafDecl leaf, NamedValue attribute) => attribute.Value switch
+    /// <summary>
+    /// The one token of a leaf's attribute, a literal: an integer, `true` or `false`. Any other value is refused, and
+    /// the leaf is built without the attribute.
+    /// </summary>
+    private Token? Literal(LeafDecl leaf, NamedValue attribute) => attribute.Value switch
     {
         IntegerExpression { Sign: null } integer => integer.Literal,
         BoolExpression literal => literal.Word,
-        _ => throw new DiagnosticException(leaf.File, ((Node?)attribute.Value ?? attribute.Type!).Span,
-            $"the leaf `{leaf.Name.Text}` sets `{attribute.Name.Text}` to other than a literal",
-            "A leaf's attribute is an integer, `true` or `false`, as in `size: 8, signed: true`."),
+        _ => NoLiteral(leaf, attribute),
     };
+
+    private Token? NoLiteral(LeafDecl leaf, NamedValue attribute)
+    {
+        _sink.Report(((Node?)attribute.Value ?? attribute.Type!).Id, $"the leaf `{leaf.Name.Text}` sets `{attribute.Name.Text}` to other than a literal",
+            "A leaf's attribute is an integer, `true` or `false`, as in `size: 8, signed: true`.");
+        return null;
+    }
 
     void IItemVisitor.VisitAlias(AliasDecl alias) => _items.Add(new HirAlias(Spans.Of(alias), alias.Name, HirTypes.Type(alias.Target)));
 

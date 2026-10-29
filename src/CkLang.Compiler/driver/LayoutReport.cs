@@ -53,14 +53,18 @@ public sealed class LayoutReport
     /// <summary>
     /// Every record, a data type's variants among them, every data type, every local and every function frame, or only
     /// the types, locals and functions named <paramref name="subject"/> when one is given. The frames are the lowering's
-    /// into LIR of the MIR builder's functions, so `memory` refuses what the MIR builder refuses. They are built first:
-    /// the builder reaches the instances of generic data the records list.
+    /// into LIR of the MIR builder's functions, so `memory` refuses what the MIR builder refuses, into
+    /// <paramref name="sink"/>, and answers null. They are built first: the builder reaches the instances of generic
+    /// data the records list.
     /// </summary>
-    public static IReadOnlyList<string> Lines(CheckedProgram program, HirFn entry, string? subject)
+    public static IReadOnlyList<string>? Lines(CheckedProgram program, HirFn entry, string? subject, ErrorSink sink) =>
+        Boundary.Run(sink, () => Report(program, entry, subject, sink));
+
+    private static IReadOnlyList<string> Report(CheckedProgram program, HirFn entry, string? subject, ErrorSink sink)
     {
         var ids = new TypeTableBuilder(program.Records);
-        var mir = MirBuilder.Build(program, entry, ids);
-        var frames = mir.Functions.Zip(LirBuilder.Frames(mir)).Where(each => subject is null || each.First.Name.Name == subject).ToList();
+        var mir = MirBuilder.Build(program, entry, ids, sink);
+        var frames = mir.Functions.Zip(LirBuilder.Frames(mir, sink)).Where(each => subject is null || each.First.Name.Name == subject).ToList();
         var records = program.Records.All.Where(record => subject is null || record.Type.Name == subject).Select(record => (record.Type.Name, (CkType)record.Type));
         var data = program.Records.Data.Where(union => subject is null || union.Type.Name == subject).Select(union => (union.Type.Name, (CkType)union.Type));
         var locals = program.Locals.Where(local => subject is null || local.Name.Text == subject || local.QualifiedName == subject).ToList();

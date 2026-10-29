@@ -21,7 +21,7 @@ public sealed class ForLoops(CheckerState state)
     /// </summary>
     public Int128? Enter(HirOver over, CkType iterable, HirName? walks)
     {
-        var (element, bound) = iterable.Accept(new Iteration(over, state.Program.Known));
+        var (element, bound) = iterable.Accept(new Iteration(over, state.Program.Known, state.Sink));
         state.Scopes.Iterate(over);
         state.Write(over.Value.Stored, element);
         state.Write(over.Value.Walks, walks);
@@ -39,10 +39,10 @@ public sealed class ForLoops(CheckerState state)
     /// capacity, a value of a type parameter guarded by the bare `List` each element, up to a capacity only its instance
     /// knows, and a positive integer known at compile time each number below it. Any other value is refused.
     /// </summary>
-    private sealed class Iteration(HirOver over, KnownValues known) : ICkTypeVisitor<(CkType Element, Int128? Bound)>
+    private sealed class Iteration(HirOver over, KnownValues known, ErrorSink sink) : ICkTypeVisitor<(CkType Element, Int128? Bound)>
     {
         public (CkType Element, Int128? Bound) VisitInteger(IntegerType integer) =>
-            over.Iterable.Accept(known) is { } count && count > 0 ? (integer, KnownValues.Fit(count, integer, Refuse.Written(over.Iterable))) : throw Refused(integer);
+            over.Iterable.Accept(known) is { } count && count > 0 ? (integer, KnownValues.Fit(count, integer, Refuse.Written(over.Iterable), sink)) : throw Refused(integer);
 
         public (CkType Element, Int128? Bound) VisitBool(BoolType truth) => throw Refused(truth);
 
@@ -60,7 +60,7 @@ public sealed class ForLoops(CheckerState state)
 
         public (CkType Element, Int128? Bound) VisitError(ErrorType error) => throw new ReportedRefusal();
 
-        private DiagnosticException Refused(CkType other) => Refuse.At(over.Iterable,
+        private ReportedRefusal Refused(CkType other) => Refuse.At(sink, over.Iterable,
             $"this is {other}, and a `for` iterates a sized list or a positive integer known at compile time",
             "Iterate a `List<T, N>`, or a number such as `for i in 12`, which runs i from 0 to 11.");
     }

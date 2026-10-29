@@ -18,15 +18,22 @@ public sealed class OperatorTable(IReadOnlyDictionary<(bool Infix, string Glyph)
     /// <summary>Every declaration, each glyph once per fixity.</summary>
     public IEnumerable<OperatorDecl> Declarations => declared.Values.Select(entry => entry.Declaration);
 
-    public static OperatorTable Of(IEnumerable<OperatorDecl> declarations)
+    /// <summary>The table of <paramref name="declarations"/>, or null when one is refused, its refusal reported into <paramref name="sink"/>.</summary>
+    public static OperatorTable? Of(IEnumerable<OperatorDecl> declarations, ErrorSink sink)
     {
         var declared = new Dictionary<(bool, string), (OperatorDecl, int)>();
         foreach (var declaration in declarations)
         {
-            if (!declared.TryAdd((declaration.Infix, declaration.Glyph), (declaration, Precedence(declaration))))
+            if (Precedence(declaration, sink) is not { } precedence)
             {
-                throw new DiagnosticException(declaration.File, declaration.GlyphTokens[0].Span,
+                return null;
+            }
+
+            if (!declared.TryAdd((declaration.Infix, declaration.Glyph), (declaration, precedence)))
+            {
+                sink.Report(declaration.File.Place(declaration.GlyphTokens[0].Span),
                     $"the {declaration.Fixity.Text} operator `{declaration.Glyph}` is declared twice", "Declare each operator once.");
+                return null;
             }
         }
 
@@ -50,18 +57,24 @@ public sealed class OperatorTable(IReadOnlyDictionary<(bool Infix, string Glyph)
         return found;
     }
 
-    private static int Precedence(OperatorDecl declaration)
+    /// <summary>The precedence <paramref name="declaration"/> declares, or null when it is refused.</summary>
+    private static int? Precedence(OperatorDecl declaration, ErrorSink sink)
     {
         if (declaration.Precedence is not { } token)
         {
-            throw new DiagnosticException(declaration.File, declaration.GlyphTokens[0].Span,
+            sink.Report(declaration.File.Place(declaration.GlyphTokens[0].Span),
                 $"the operator `{declaration.Glyph}` declares no precedence", "Declare one, as in `precedence: 9,`.");
+            return null;
         }
 
-        return IntegerLiterals.TryRead(token, out var value) && value <= int.MaxValue
-            ? (int)value
-            : throw new DiagnosticException(declaration.File, token.Span,
-                $"the precedence {token.Text} of the operator `{declaration.Glyph}` is above the most this compiler holds, {int.MaxValue}",
-                "Declare a smaller precedence; only the order between operators matters.");
+        if (IntegerLiterals.TryRead(token, out var value) && value <= int.MaxValue)
+        {
+            return (int)value;
+        }
+
+        sink.Report(declaration.File.Place(token.Span),
+            $"the precedence {token.Text} of the operator `{declaration.Glyph}` is above the most this compiler holds, {int.MaxValue}",
+            "Declare a smaller precedence; only the order between operators matters.");
+        return null;
     }
 }

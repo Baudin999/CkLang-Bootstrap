@@ -60,7 +60,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             var right = ParseBinary(precedence + 1, stop);
             if (Infix(stop, out var next) && next == precedence)
             {
-                throw new DiagnosticException(File, cursor.Current.Span,
+                throw cursor.Refuse(cursor.Current.Span,
                     $"`{op.Text}` and `{cursor.Current.Text}` share a precedence, and operators do not associate",
                     "Group the chain with parentheses, as in `(a + b) + c`.", code: ErrorCodes.SamePrecedenceChain);
             }
@@ -90,7 +90,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         var path = ParseSegments(Expectations.Case, cases: true);
         if (cursor.Current.Is(OpenParen))
         {
-            throw new DiagnosticException(File, cursor.Current.Span,
+            throw cursor.Refuse(cursor.Current.Span,
                 "a test that binds a variant's values, as in `o is Some(v)`, is a later vertical",
                 "Test the variant alone, as in `o is Some`, and bind its values with `match`.");
         }
@@ -99,7 +99,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     }
 
     /// <summary>`not` opens no expression: it negates a type test after `is`, and never a value.</summary>
-    private DiagnosticException NotOnAValue() => new(File, cursor.Current.Span,
+    private ReportedRefusal NotOnAValue() => cursor.Refuse(cursor.Current.Span,
         "`not` negates a type test, as in `s is not P`, and never a value",
         "`not` is a type operator and follows `is`; a Bool value is negated with `!`, as in `!done`.");
 
@@ -309,7 +309,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     {
         var name = cursor.ExpectName(Expectations.PathName);
         return cursor.Current.Is(Less)
-            ? throw new DiagnosticException(File, cursor.Current.Span,
+            ? throw cursor.Refuse(cursor.Current.Span,
                 $"a row names an effect, never a type, so `{name.Text}` takes no type arguments",
                 $"Name the effect alone, as in `effect {name.Text}`.")
             : name;
@@ -497,7 +497,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
 
     /// <summary><paramref name="expression"/>, refused when a `with` follows it, which is a write in the old word order.</summary>
     private Expression Unwritten(Expression expression) => cursor.Current.Is(With)
-        ? throw new DiagnosticException(File, cursor.Current.Span,
+        ? throw cursor.Refuse(cursor.Current.Span,
             "a write is spelled `mut target with value`, never `target with mut value`",
             "Write `mut` before the place, as in `mut xs[i] with v;`.", code: ErrorCodes.WriteWordOrder)
         : expression;
@@ -527,7 +527,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         var keyword = cursor.Take();
         if (!cursor.Current.Is(Less))
         {
-            throw new DiagnosticException(File, keyword.Span,
+            throw cursor.Refuse(keyword.Span,
                 "a `while` loop must declare its iteration bound: `while<N>` — there is no unbounded loop; indefinite work is a scheduled actor",
                 "Write the most iterations this loop may take, as in `while<16> n < 10 { ... }`.",
                 code: ErrorCodes.UnboundedWhile);

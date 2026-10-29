@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 
 namespace CkLang.Compiler.Checker;
@@ -5,9 +6,9 @@ namespace CkLang.Compiler.Checker;
 /// <summary>A place `mut … with` writes: a name, a field of a place, or a slot of a place. Its root is a name.</summary>
 public static class Places
 {
-    public static HirName Root(HirExpression place) =>
+    public static HirName Root(HirExpression place, ErrorSink sink) =>
         Chain(place).Last() as HirName
-        ?? throw Refuse.At(place, "`mut … with` writes into a place", "Write a name, a field or a list slot, as in `mut xs[i] with value;`.");
+        ?? throw Refuse.At(sink, place, "`mut … with` writes into a place", "Write a name, a field or a list slot, as in `mut xs[i] with value;`.");
 
     /// <summary><paramref name="place"/>, then each place that holds it, out to the expression holding all of them.</summary>
     public static IEnumerable<HirExpression> Chain(HirExpression place)

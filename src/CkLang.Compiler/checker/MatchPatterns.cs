@@ -113,7 +113,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
         var type = binding.Type;
         if (data?.Variant(binding.Name.Text) is not null)
         {
-            throw Refuse.At(binding.Span, binding.Name,
+            throw Refuse.At(state.Sink, binding.Span, binding.Name,
                 $"`{binding.Name.Text}` is both a variant of `{subject}` and the name this arm binds",
                 $"Name the binding apart from the variants, as in `| {binding.Name.Text.ToLowerInvariant()}: {Refuse.Text(type.Span)} =>`.",
                 ErrorCodes.AmbiguousName);
@@ -125,7 +125,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
         }
 
         var written = type is HirNamedType each ? resolver.Case(each.Symbol.Value, each.Arguments, each.Span, stored: true) : resolver.ResolveStored(type);
-        return written == subject ? Whole(binding) : throw Refuse.At(type.Span,
+        return written == subject ? Whole(binding) : throw Refuse.At(state.Sink, type.Span,
             $"this binding is {written}, but the match is on {subject}",
             $"Bind the whole value as `{subject}`{(data is null ? "" : ", or one variant by its name")}.",
             ErrorCodes.Mismatch);
@@ -176,8 +176,8 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
     /// </summary>
     private CkType Member(HirPattern pattern, TypeParameter guard)
     {
-        var (written, named) = guard.Guard.Accept(new Arm(pattern, subject, resolver));
-        var member = named ?? throw Refuse.At(pattern.Span, $"{Never}: `{subject}` is {guard.Guard.Written}, never {written}",
+        var (written, named) = guard.Guard.Accept(new Arm(pattern, subject, resolver, state.Sink));
+        var member = named ?? throw Refuse.At(state.Sink, pattern.Span, $"{Never}: `{subject}` is {guard.Guard.Written}, never {written}",
             NeverHelp, ErrorCodes.UnreachableArm);
         state.Write(pattern.Narrower, new UnionGuard([member]));
         return member;
@@ -198,7 +198,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
         Reach(pattern);
         if (_armed.Any(earlier => earlier.All(named.Contains)))
         {
-            throw Refuse.At(pattern.Span,
+            throw Refuse.At(state.Sink, pattern.Span,
                 $"this arm is never reached: the arms before it already match every type that is {string.Join(" and ", named.Select(trait => trait.Head.Name.Text))}",
                 RemoveHelp, ErrorCodes.UnreachableArm);
         }
@@ -226,7 +226,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
             : ("an unguarded type parameter, so it tests its traits, and names traits", traits.Select(trait => trait.Head.Name.Text).Order(StringComparer.Ordinal).FirstOrDefault() ?? "Area");
         if (pattern is not HirCasePattern bare)
         {
-            throw Refuse.At(pattern.Span,
+            throw Refuse.At(state.Sink, pattern.Span,
                 $"this pattern is on `{subject}`, {written} joined by `and`",
                 $"Name traits, as in `| {example} =>`, or end with `| _ =>`; a trait match has no value arms.",
                 ErrorCodes.Mismatch);
@@ -234,7 +234,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
 
         if (bare.Joined.Select(joined => joined.Joiner).FirstOrDefault(joiner => joiner.Text != Syntax.And) is { } or)
         {
-            throw Refuse.At(pattern.Span, or,
+            throw Refuse.At(state.Sink, pattern.Span, or,
                 $"`or` between traits in {Reader} is not delivered yet: {Reader} proves each trait it names",
                 match is null ? "Test one trait, or join traits with `and`." : "Write an arm per trait, as in `| Area => … | Sides => …`, or join them with `and`.");
         }
@@ -243,7 +243,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
         foreach (var (name, symbol) in bare.Joined.Select(joined => (joined.Name, joined.Symbol.Value)).Prepend((bare.Name, bare.Symbol.Value)))
         {
             var trait = Trait(pattern, name, symbol);
-            named.Add(!named.Contains(trait) ? trait : throw Refuse.At(pattern.Span, name,
+            named.Add(!named.Contains(trait) ? trait : throw Refuse.At(state.Sink, pattern.Span, name,
                 $"this pattern names `{name.Text}` twice", "Name each trait once.", ErrorCodes.Mismatch));
         }
 
@@ -260,16 +260,16 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
     {
         if (_choice is { } choice)
         {
-            return choice.Traits.FirstOrDefault(trait => trait.Head.Name.Text == name.Text) ?? throw Refuse.At(pattern.Span, name,
+            return choice.Traits.FirstOrDefault(trait => trait.Head.Name.Text == name.Text) ?? throw Refuse.At(state.Sink, pattern.Span, name,
                 $"`{name.Text}` is no trait of the guard of `{subject}`, which is {choice.Written}",
                 $"Name a trait of the guard, as in `| {choice.Traits[0].Head.Name.Text} =>`.", ErrorCodes.Mismatch);
         }
 
         var trait = (Refuse.Resolved(symbol) is OpenCaseSymbol open ? open.Candidates.OfType<TraitSymbol>().FirstOrDefault()?.Trait : null)
-            ?? throw Refuse.At(pattern.Span, name,
+            ?? throw Refuse.At(state.Sink, pattern.Span, name,
                 $"`{name.Text}` is no trait, and a test of `{subject}`, an unguarded type parameter, names traits",
                 "Name a trait the program or the stdlib declares.", ErrorCodes.UnknownType);
-        return trait.Head.Generics?.Parameters.Count == 1 ? trait : throw Refuse.At(pattern.Span, name,
+        return trait.Head.Generics?.Parameters.Count == 1 ? trait : throw Refuse.At(state.Sink, pattern.Span, name,
             $"`{name.Text}` takes {Plural.Of(trait.Head.Generics?.Parameters.Count ?? 0, "type parameter")}, and a test names a trait of one alone so far: not delivered yet",
             "Test a trait of one type parameter, as `Area` in `trait Area<T>`.");
     }
@@ -280,7 +280,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
     /// <summary>
     /// Refuses <paramref name="pattern"/> when it joins names with `and` or `or`, which only traits do; else true.
     /// </summary>
-    private bool Single(HirPattern pattern) => pattern is not HirBarePattern { Joined: [var first, ..] } ? true : throw Refuse.At(pattern.Span, first.Joiner,
+    private bool Single(HirPattern pattern) => pattern is not HirBarePattern { Joined: [var first, ..] } ? true : throw Refuse.At(state.Sink, pattern.Span, first.Joiner,
         $"`{first.Joiner.Text}` joins traits in a pattern on a type parameter guarded by traits joined by `or`, and this one is on {subject}",
         "Name one case.", ErrorCodes.Mismatch);
 
@@ -301,7 +301,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
         var name = Name(pattern);
         if (data is null)
         {
-            throw Refuse.At(pattern.Span, name,
+            throw Refuse.At(state.Sink, pattern.Span, name,
                 $"this match is on {subject}, which is no data type, so it has no variant `{name.Text}`",
                 $"Match a data type's variants, or bind the whole value with its type, as in `| n: {subject} =>`.",
                 ErrorCodes.NotData);
@@ -313,10 +313,10 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
     }
 
     /// <summary>The refusal of a variant <paramref name="data"/> lacks, naming the one it most likely meant.</summary>
-    private static DiagnosticException Unknown(HirPattern pattern, Token name, CheckedData data, bool test)
+    private ReportedRefusal Unknown(HirPattern pattern, Token name, CheckedData data, bool test)
     {
         var meant = Spelling.Closest(name.Text, data.Variants.Select(declared => declared.Name));
-        return Refuse.At(pattern.Span, name,
+        return Refuse.At(state.Sink, pattern.Span, name,
             $"the data type `{data.Type}` has no variant `{name.Text}`{(meant is null ? "" : $"; did you mean `{meant}`?")}",
             pattern is not HirBarePattern || test ? "Name a variant the data type declares."
                 : $"Name a variant the data type declares, or bind the whole value with its type, as in `| n: {data.Type} =>`.",
@@ -337,7 +337,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
         Open(pattern, name);
         if ((_tested ? _covered.Contains(name) : !_covered.Add(name)) && _covered.TryGetValue(name, out var earlier))
         {
-            throw Refuse.At(pattern.Span, $"this arm is never reached: an arm before it already matches `{earlier}`",
+            throw Refuse.At(state.Sink, pattern.Span, $"this arm is never reached: an arm before it already matches `{earlier}`",
                 RemoveHelp, ErrorCodes.UnreachableArm);
         }
     }
@@ -347,7 +347,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
     {
         if (ruledOut.Contains(name))
         {
-            throw Refuse.At(pattern.Span, $"{Never}: a test around {(match is null ? "it" : "this match")} rules out `{name}`", NeverHelp,
+            throw Refuse.At(state.Sink, pattern.Span, $"{Never}: a test around {(match is null ? "it" : "this match")} rules out `{name}`", NeverHelp,
                 ErrorCodes.UnreachableArm);
         }
     }
@@ -369,7 +369,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
             : resolver.Resolve(owner) == subject);
         if (!through)
         {
-            throw Refuse.At(path[0].Span,
+            throw Refuse.At(state.Sink, path[0].Span,
                 $"this pattern names its variant through `{Refuse.Text(path[0].Span)}`, but the match is on `{subject}`",
                 $"Name a variant of `{subject}` by its path through that type, or bare.", ErrorCodes.Mismatch);
         }
@@ -384,7 +384,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
         Reach(pattern);
         var value = state.Read(pattern.Literal.Value)!.Value;
         return (_tested ? _values.Contains(value) : !_values.Add(value))
-            ? throw Refuse.At(pattern.Span, $"this arm is never reached: an arm before it already matches {value}", RemoveHelp, ErrorCodes.UnreachableArm)
+            ? throw Refuse.At(state.Sink, pattern.Span, $"this arm is never reached: an arm before it already matches {value}", RemoveHelp, ErrorCodes.UnreachableArm)
             : [];
     }
 
@@ -394,7 +394,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
         Reach(pattern);
         if (Cases() is { } cases && Missing(cases).Count == 0)
         {
-            throw Refuse.At(pattern.Span,
+            throw Refuse.At(state.Sink, pattern.Span,
                 $"this arm is never reached: the arms before it name every {CaseWord} of `{subject}`{(ruledOut.Count > 0 ? " a test around this match leaves" : "")}",
                 RemoveHelp, ErrorCodes.UnreachableArm);
         }
@@ -414,7 +414,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
         var word = new HirSpan(match!.Span.File, new TextSpan(match.Span.Span.Start, Syntax.Match.Length), false);
         if (Cases() is not { } cases)
         {
-            throw Refuse.At(word,
+            throw Refuse.At(state.Sink, word,
                 $"this match on {subject} covers every value only when its last arm binds the whole value",
                 $"End it with `| _ =>`, or with a binding such as `| n: {subject} =>`.{WhereNote}", ErrorCodes.NotExhaustive);
         }
@@ -422,7 +422,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
         var missing = Missing(cases);
         if (missing.Count > 0)
         {
-            throw Refuse.At(word,
+            throw Refuse.At(state.Sink, word,
                 $"this match on `{subject}` does not cover {string.Join(Separator, missing.Select(name => _choice is null ? $"{name}" : $"{name} alone"))}",
                 $"Write an arm for each {CaseWord} it misses, or end it with `| _ =>`.{WhereNote}", ErrorCodes.NotExhaustive);
         }
@@ -456,7 +456,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
     {
         if (_whole is not null)
         {
-            throw Refuse.At(pattern.Span, "this arm is never reached: the arm before it binds every value", RemoveHelp,
+            throw Refuse.At(state.Sink, pattern.Span, "this arm is never reached: the arm before it binds every value", RemoveHelp,
                 ErrorCodes.UnreachableArm);
         }
     }
@@ -465,18 +465,18 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
     /// Each name <paramref name="pattern"/> binds in <paramref name="variant"/>, with its field's type: the one value
     /// of `Some(v)`, which mirrors the call `Some(5)`, or each field `Some { a, b }` names.
     /// </summary>
-    private static IReadOnlyList<(HirNode Binding, CkType Type, HirType? Written)> Values(HirPattern pattern, CheckedRecord variant)
+    private IReadOnlyList<(HirNode Binding, CkType Type, HirType? Written)> Values(HirPattern pattern, CheckedRecord variant)
     {
         var list = (pattern as HirVariantPattern)?.Values;
         var values = list?.Parameters ?? [];
         if (list?.Open.Is(Syntax.OpenParen) != true)
         {
             var named = new HashSet<string>(StringComparer.Ordinal);
-            return [.. values.Select(value => ((HirNode)value, VariantFields.Field(variant, value.Span, value.Name, named).Type, value.Type))];
+            return [.. values.Select(value => ((HirNode)value, VariantFields.Field(variant, value.Span, value.Name, named, state.Sink).Type, value.Type))];
         }
 
-        VariantFields.RequireOneValue(variant, pattern.Span);
-        return values.Count == 1 ? [(values[0], variant.Fields[0].Type, values[0].Type)] : throw Refuse.At(list.Span,
+        VariantFields.RequireOneValue(variant, pattern.Span, state.Sink);
+        return values.Count == 1 ? [(values[0], variant.Fields[0].Type, values[0].Type)] : throw Refuse.At(state.Sink, list.Span,
             $"a variant written `<T>` holds one value, and this pattern binds {values.Count}",
             "Bind its one value, as in `Some(v)`.", ErrorCodes.Arity);
     }
@@ -487,7 +487,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
     /// a member of a union, named bare, or an instance of a bare generic, as `List&lt;i64, 8&gt;`, `String&lt;5&gt;` or `Option&lt;i64&gt;`.
     /// A match on a guard of traits names traits, and an unguarded type parameter takes no type match.
     /// </summary>
-    private sealed class Arm(HirPattern pattern, CkType subject, TypeResolver resolver) : ITypeGuardVisitor<(CkType Written, CkType? Member)>
+    private sealed class Arm(HirPattern pattern, CkType subject, TypeResolver resolver, ErrorSink sink) : ITypeGuardVisitor<(CkType Written, CkType? Member)>
     {
         public (CkType Written, CkType? Member) VisitNone(NoGuard none) => throw Unreachable(none);
 
@@ -510,7 +510,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
             return (written, instances.Includes(written) ? written : null);
         }
 
-        private DiagnosticException Shape(TypeGuard guard, string word, string one, string example) => Refuse.At(pattern.Span,
+        private ReportedRefusal Shape(TypeGuard guard, string word, string one, string example) => Refuse.At(sink, pattern.Span,
             $"this match is on `{subject}`, a type parameter, so it tests a type, and an arm names one {word} of {guard.Written}",
             $"Name {one}, as in `| {example} =>`, or end with `| _ =>`; a type match has no value arms.", ErrorCodes.Mismatch);
 

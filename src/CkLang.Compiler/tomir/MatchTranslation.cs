@@ -67,7 +67,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
 
         if (pattern is not HirLiteralPattern literal)
         {
-            throw NotLowered.At(pattern.Span);
+            throw NotLowered.At(State.Sink, pattern.Span);
         }
 
         return Frame.Compared(subject.Value!, literal.Literal.Known, negated: false);
@@ -118,7 +118,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
         {
             if (State.Variant(pattern) is not { } variant)
             {
-                return State.Narrows(pattern) ? true : throw NotLowered.At(pattern.Span);
+                return State.Narrows(pattern) ? true : throw NotLowered.At(State.Sink, pattern.Span);
             }
 
             var payload = stored.Data.Variant(subject.At!, variant.Type);

@@ -8,20 +8,21 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// How the checker points a refusal at the HIR: at a node's span, at a token of a node, or at an expression as it is
-/// written, its parentheses included, and the text a message quotes from each.
+/// written, its parentheses included, and the text a message quotes from each. A refusal is reported into the sink,
+/// and answers the stop of the step that cannot go on from it.
 /// </summary>
 public static class Refuse
 {
-    public static DiagnosticException At(HirSpan at, string message, string help, string? code = null) =>
-        new(at.File, at.Span, message, help, code);
+    public static ReportedRefusal At(ErrorSink sink, HirSpan at, string message, string help, string? code = null) =>
+        sink.Refuse(at.Id, message, help, code);
 
     /// <summary>A refusal at <paramref name="token"/>, which the node at <paramref name="node"/> holds.</summary>
-    public static DiagnosticException At(HirSpan node, Token token, string message, string help, string? code = null) =>
-        new(node.File, token.Span, message, help, code);
+    public static ReportedRefusal At(ErrorSink sink, HirSpan node, Token token, string message, string help, string? code = null) =>
+        sink.Refuse(node.File.Place(token.Span), message, help, code);
 
     /// <summary>A refusal at <paramref name="expression"/> as it is written, its outermost parentheses included.</summary>
-    public static DiagnosticException At(HirExpression expression, string message, string help, string? code = null) =>
-        At(Written(expression), message, help, code);
+    public static ReportedRefusal At(ErrorSink sink, HirExpression expression, string message, string help, string? code = null) =>
+        At(sink, Written(expression), message, help, code);
 
     /// <summary>Where <paramref name="expression"/> is written, its outermost parentheses included.</summary>
     public static HirSpan Written(HirExpression expression) => expression.Parens.Value ?? expression.Span;

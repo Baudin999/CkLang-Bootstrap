@@ -20,14 +20,14 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
 
     public IBodyTranslation Body { get; } = body;
 
-    public MirFunctionBuilder Builder { get; } = new(types);
+    public MirFunctionBuilder Builder { get; } = new(types, state.Source);
 
     /// <summary>The id of the concrete type <paramref name="type"/> in the program's type table.</summary>
     public TypeId Id(CkType type) => types.Of(type);
 
     /// <summary>A word local of <paramref name="type"/>, which must be one scalar: no other value lowers to a word.</summary>
     public MirLocal NewLocal(HirSpan at, string? name, CkType type) =>
-        type.Scalar ? Builder.NewLocal(name, type) : throw NotLowered.At(at, $"a value of type `{type}`");
+        type.Scalar ? Builder.NewLocal(name, type) : throw NotLowered.At(state.Sink, at, $"a value of type `{type}`");
 
     /// <summary>A word local of <paramref name="type"/> that <paramref name="binding"/> names from here on.</summary>
     public MirLocal Bind(HirNode binding, HirSpan at, string name, CkType type) => Remember(binding, NewLocal(at, name, type));
@@ -61,10 +61,10 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
 
     /// <summary>The local <paramref name="name"/> refers to, which a binding before it declared.</summary>
     public MirLocal Local(HirName name) =>
-        _locals.TryGetValue(state.Binding(name), out var local) ? local : throw NotLowered.At(name);
+        _locals.TryGetValue(state.Binding(name), out var local) ? local : throw NotLowered.At(state.Sink, name);
 
     /// <summary>The word local <paramref name="binding"/> names, which it declared before.</summary>
-    public MirLocal Local(HirNode binding) => _locals.TryGetValue(binding, out var local) ? local : throw NotLowered.At(binding.Span);
+    public MirLocal Local(HirNode binding) => _locals.TryGetValue(binding, out var local) ? local : throw NotLowered.At(state.Sink, binding.Span);
 
     /// <summary>Where the value <paramref name="name"/> names lies when its binding names it where it lies, or null for a word.</summary>
     public MirPlace? Placed(HirName name) => Placed(state.Binding(name));
@@ -98,7 +98,7 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
 
     /// <summary>Where the value stored in bytes that <paramref name="place"/> names lies, which a binding before it declared.</summary>
     public MirPlace Stored(HirExpression place) =>
-        place is HirName name && _stored.TryGetValue(state.Binding(name), out var at) ? at : throw NotLowered.At(place);
+        place is HirName name && _stored.TryGetValue(state.Binding(name), out var at) ? at : throw NotLowered.At(state.Sink, place);
 
     /// <summary>
     /// <paramref name="operand"/>, read into a temporary of the word now when it reads a local a binding names, so a

@@ -21,7 +21,7 @@ public sealed class RecordTranslation(IStoredTranslation stored)
     {
         if (value is not HirRecord literal)
         {
-            throw NotLowered.At(value);
+            throw NotLowered.At(State.Sink, value);
         }
 
         foreach (var field in literal.Fields)

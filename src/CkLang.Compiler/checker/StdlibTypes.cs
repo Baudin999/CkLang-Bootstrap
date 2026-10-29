@@ -22,8 +22,11 @@ public sealed class StdlibTypes
     private readonly Dictionary<string, HirNewtype> _newtypes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HirAlias> _aliases = new(StringComparer.Ordinal);
 
-    private StdlibTypes(IReadOnlyList<HirFile> units)
+    private readonly ErrorSink _sink;
+
+    private StdlibTypes(IReadOnlyList<HirFile> units, ErrorSink sink)
     {
+        _sink = sink;
         var items = units.SelectMany(unit => unit.Items).ToList();
         foreach (var leaf in items.OfType<HirLeaf>())
         {
@@ -48,7 +51,8 @@ public sealed class StdlibTypes
         }
     }
 
-    public static StdlibTypes Of(IReadOnlyList<HirFile> units) => new(units);
+    /// <summary>The types the stdlib's <paramref name="units"/> declare, a refused leaf reported into <paramref name="sink"/>.</summary>
+    public static StdlibTypes Of(IReadOnlyList<HirFile> units, ErrorSink sink) => new(units, sink);
 
     public CkType? Leaf(string name) => _leaves.GetValueOrDefault(name);
 
@@ -64,7 +68,7 @@ public sealed class StdlibTypes
     public HirNewtype? Newtype(string name) => _newtypes.GetValueOrDefault(name);
 
     /// <summary>An integer leaf, `Bool`, or null for a float leaf.</summary>
-    private static CkType? Load(HirLeaf leaf)
+    private CkType? Load(HirLeaf leaf)
     {
         if (Holds(leaf, FloatAttribute))
         {
@@ -74,16 +78,16 @@ public sealed class StdlibTypes
         var size = Attribute(leaf, SizeAttribute);
         var width = IntegerLiterals.TryReadSize(size.Literal, out var parsed)
             ? parsed
-            : throw new DiagnosticException(leaf.Span.File, size.Literal.Span, $"the leaf `{leaf.Name.Text}` has no positive size",
+            : throw Refuse.At(_sink, leaf.Span, size.Literal, $"the leaf `{leaf.Name.Text}` has no positive size",
                 "Declare its width in bits, as in `size: 8`.");
         var integer = IntegerType.Of(leaf.Name.Text, width, Holds(leaf, SignedAttribute));
         return leaf.Name.Text == BoolType.BoolName ? new BoolType(integer) : integer;
     }
 
     /// <summary>Whether the leaf sets the attribute to `true`.</summary>
-    private static bool Holds(HirLeaf leaf, string name) => Attribute(leaf, name).Literal.Is(Syntax.True);
+    private bool Holds(HirLeaf leaf, string name) => Attribute(leaf, name).Literal.Is(Syntax.True);
 
-    private static HirLeafAttribute Attribute(HirLeaf leaf, string name) =>
-        leaf.Attributes.FirstOrDefault(attribute => attribute.Name.Text == name) ?? throw new DiagnosticException(leaf.Span.File, leaf.Name.Span,
+    private HirLeafAttribute Attribute(HirLeaf leaf, string name) =>
+        leaf.Attributes.FirstOrDefault(attribute => attribute.Name.Text == name) ?? throw Refuse.At(_sink, leaf.Span, leaf.Name,
             $"the leaf `{leaf.Name.Text}` does not declare `{name}`", "A Floor leaf declares `size`, `signed` and `float`.");
 }

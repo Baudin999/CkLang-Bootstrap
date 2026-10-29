@@ -71,7 +71,6 @@ The code breaks this file in these places today.
 
 - LIR maps MIR one to one in `tolir/`. It has no virtual registers, no instruction selection and no register
   allocation. The x86 emitter does them instead, `emitters/x86/Allocation.cs` among them.
-- Errors are thrown as `DiagnosticException`. No ErrorSink and no source id exist.
 - E0790 in `checker/ParameterLimits.cs` is an unfinished compiler, not a limit to move to LIR: arguments past the
   registers go on the stack.
 - `checker/KnownValues.cs` refuses an integer past the signed 64-bit word until u64 lowers, a target limit in the

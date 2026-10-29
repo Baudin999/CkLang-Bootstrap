@@ -6,26 +6,22 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Resolve;
 
 /// <summary>
-/// Every diagnostic the resolver reports, in the order it meets them, each with the code and the span the checker gives
-/// the same refusal today: an unknown name, or a name a table, a parameter list, a literal, a pattern or a `where`
-/// holds twice. The resolver reports every one it meets
-/// and goes on; a refused name holds an <see cref="UnresolvedSymbol"/> of its diagnostic.
+/// How the resolver reports into the sink, each refusal with the code and the span the checker gives the same refusal
+/// today: an unknown name, or a name a table, a parameter list, a literal, a pattern or a `where` holds twice. The
+/// resolver reports every one it meets and goes on; a refused name holds an <see cref="UnresolvedSymbol"/> of its
+/// diagnostic.
 /// </summary>
-public sealed class Refusals
+public sealed class Refusals(ErrorSink sink)
 {
-    private readonly List<Diagnostic> _all = [];
-
-    public IReadOnlyList<Diagnostic> All => _all;
-
-    /// <summary>Reports <paramref name="diagnostic"/> and answers the symbol of the name it refuses.</summary>
-    public UnresolvedSymbol Refuse(Diagnostic diagnostic)
+    /// <summary>Reports a refusal at <paramref name="at"/> and answers the symbol of the name it refuses.</summary>
+    public UnresolvedSymbol Refuse(SourceId at, string message, string help, string? code = null)
     {
-        _all.Add(diagnostic);
+        var diagnostic = Diagnostic.Refusal(at, message, help, code);
+        sink.Report(diagnostic);
         return new UnresolvedSymbol(diagnostic);
     }
 
-    public UnresolvedSymbol Refuse(HirSpan at, string message, string help, string? code = null) =>
-        Refuse(new Diagnostic(at.File, at.Span, code, message, help));
+    public UnresolvedSymbol Refuse(HirSpan at, string message, string help, string? code = null) => Refuse(at.Id, message, help, code);
 
     /// <summary>The refusal of <paramref name="twice"/>, the second parameter of its name that <paramref name="owner"/> declares, a function or a lambda.</summary>
     public UnresolvedSymbol Parameter(HirParameter twice, string owner) => Refuse(twice.Span, twice.Name,
@@ -37,5 +33,5 @@ public sealed class Refusals
 
     /// <summary>A refusal at the token <paramref name="name"/> of the node at <paramref name="at"/>.</summary>
     public UnresolvedSymbol Refuse(HirSpan at, Token name, string message, string help, string? code = null) =>
-        Refuse(new Diagnostic(at.File, name.Span, code, message, help));
+        Refuse(at.File.Place(name.Span), message, help, code);
 }

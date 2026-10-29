@@ -37,6 +37,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private readonly CheckedProgram _program;
     private readonly Scopes _scopes = new();
     private readonly TypeResolver _resolver;
+    private readonly ErrorSink _sink;
     private readonly OperatorResolver _operators;
     private readonly RecordLiterals _records;
     private readonly ForLoops _loops;
@@ -57,18 +58,20 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>The resolver of a type written where the checker reads now: <see cref="_written"/>, narrowed in a type arm.</summary>
     private TypeResolver Written => _scopes.NarrowedTypes is { } narrowing ? _written.Narrowed(narrowing) : _written;
 
-    public TypeChecker(CheckedProgram program, TypeResolver resolver, Effects effects, IReadOnlyList<HirTrait> traits)
+    /// <summary>The checker of the bodies of <paramref name="program"/>, which reports each refusal into <paramref name="sink"/>.</summary>
+    public TypeChecker(CheckedProgram program, TypeResolver resolver, Effects effects, IReadOnlyList<HirTrait> traits, ErrorSink sink)
     {
         _program = program;
-        _state = new CheckerState(program, _scopes);
+        _sink = sink;
+        _state = new CheckerState(program, _scopes, sink);
         _resolver = resolver;
         _written = resolver;
-        _operators = new OperatorResolver(program.Roster, resolver, program.Phase);
+        _operators = new OperatorResolver(program.Roster, resolver, program.Phase, sink);
         _records = new RecordLiterals(_state, resolver);
         _loops = new ForLoops(_state);
         _writes = new Writes(_state);
         _paths = new Paths(effects);
-        _traits = new TraitCalls(program.Roster, Given);
+        _traits = new TraitCalls(program.Roster, Given, sink);
         _allTraits = traits;
     }
 
@@ -112,7 +115,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         var returns = Refuse.Usable(_program.Read(fn.Signature.Result));
         var body = fn.Body!;
-        var tail = body.Tail ?? throw Refuse.At(body.Span,
+        var tail = body.Tail ?? throw Refuse.At(_sink, body.Span,
             $"`{fn.Name.Text}` returns {returns}, but its body ends without a value",
             "End the body with an expression of the return type, without a `;`.");
         _scopes.Enter(fn);
@@ -123,7 +126,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _writes.RequireChanged();
         _written = _resolver;
         _scopes.Pop();
-        EffectRows.Require(fn, _program.Calls.From(fn), _program.Calls.Passed(fn));
+        EffectRows.Require(fn, _program.Calls.From(fn), _program.Calls.Passed(fn), _sink);
     }
 
     private void CheckStatements(IEnumerable<HirStatement> statements)
@@ -157,14 +160,14 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     public bool VisitUpdate(HirUpdate update)
     {
         var target = Place(update);
-        var record = _program.Records.RecordOf(target) ?? throw Refuse.At(update.Target,
+        var record = _program.Records.RecordOf(target) ?? throw Refuse.At(_sink, update.Target,
             $"this is {target}, and a field list writes fields of a record", "Write the whole value instead, as in `mut x with v;`.",
             ErrorCodes.UpdateOfNoRecord);
         Holding(update.Target, () =>
         {
             foreach (var field in update.Fields)
             {
-                var found = record.Field(field.Name.Text) ?? throw Refuse.At(field.Span, field.Name,
+                var found = record.Field(field.Name.Text) ?? throw Refuse.At(_sink, field.Span, field.Name,
                     $"{record.Type} has no field `{field.Name.Text}`", "Write a field the record declares.", ErrorCodes.UpdateOfNoField);
                 Expect(field.Value, found.Type);
             }
@@ -201,12 +204,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         append.Extended.Accept(this);
         if (target is not ListType list)
         {
-            throw Refuse.At(append.Added, "a list literal needs a declared list type", "Bind it with a type, as in `let xs: List<Int, 4> = [1, 2];`.");
+            throw Refuse.At(_sink, append.Added, "a list literal needs a declared list type", "Bind it with a type, as in `let xs: List<Int, 4> = [1, 2];`.");
         }
 
         if (!Places.Same(Phase, append.Extended, append.Target))
         {
-            throw Refuse.At(append.Extended,
+            throw Refuse.At(_sink, append.Extended,
                 $"an append extends the list it writes, so `{Refuse.Text(append.Extended)}` must be `{Refuse.Text(append.Target)}`",
                 "Write the append as `mut xs with xs ++ [v];`.");
         }
@@ -246,7 +249,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     private HirName WrittenName(HirExpression place)
     {
-        var root = Places.Root(place);
+        var root = Places.Root(place, _sink);
         return Named.LoopVariable(Named.Of(root, Phase)) is { } element && _program.Read(element.Walks) is { } list ? list : root;
     }
 
@@ -282,7 +285,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         {
             if (!IntegerLiterals.TryRead(head.Bound, out var bound) || bound <= 0 || !_program.Int.Holds(bound))
             {
-                throw Refuse.At(head.Span, head.Bound, $"the iteration bound `{head.Bound.Text}` is not a positive Int",
+                throw Refuse.At(_sink, head.Span, head.Bound, $"the iteration bound `{head.Bound.Text}` is not a positive Int",
                     "Write the most iterations this loop may take, a number from 1 up.");
             }
 
@@ -309,7 +312,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     public bool VisitYield(HirYield yield)
     {
         var element = _yields.Peek();
-        Expect(yield.Value ?? throw Refuse.At(yield.Span, BodyWithoutValue, "End it with an expression, without a `;`."), element);
+        Expect(yield.Value ?? throw Refuse.At(_sink, yield.Span, BodyWithoutValue, "End it with an expression, without a `;`."), element);
         return true;
     }
 
@@ -334,22 +337,22 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var symbol = Refuse.Resolved(name.Symbol.Value);
         if (symbol is OpenVariantSymbol open)
         {
-            symbol = open.Scoped ?? throw Refuse.At(name.Span, $"`{name.Name.Text}` is not bound here", "Bind it with `let` before this use.");
+            symbol = open.Scoped ?? throw Refuse.At(_sink, name.Span, $"`{name.Name.Text}` is not bound here", "Bind it with `let` before this use.");
         }
 
         if (symbol is FunctionSymbol)
         {
-            throw Refuse.At(name.Span,
+            throw Refuse.At(_sink, name.Span,
                 $"`{name.Name.Text}` is a function, which is a value only when it is called or passed to a parameter of type `Fn(…) -> …`",
                 $"Call it, as in `{name.Name.Text}(…)`.");
         }
 
         if (name.Name.Is(Syntax.Discard))
         {
-            throw Refuse.At(name.Span, "`_` binds a value no code reads", "Bind the value to a name, as in `| n =>`, to read it.");
+            throw Refuse.At(_sink, name.Span, "`_` binds a value no code reads", "Bind the value to a name, as in `| n =>`, to read it.");
         }
 
-        var local = Named.Local(symbol) ?? throw Refuse.At(name.Span, $"`{name.Name.Text}` is not bound here", "Bind it with `let` before this use.");
+        var local = Named.Local(symbol) ?? throw Refuse.At(_sink, name.Span, $"`{name.Name.Text}` is not bound here", "Bind it with `let` before this use.");
         return Typed(name, Narrowed(Refuse.Usable(_program.StoredOf(local))));
     }
 
@@ -364,23 +367,23 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         if (!IntegerLiterals.TryRead(literal.Literal, out var digits))
         {
-            throw Refuse.At(literal.Span, $"`{Refuse.Text(literal.Span)}` does not fit `{type}`, which holds {type.Min} to {type.Max}",
+            throw Refuse.At(_sink, literal.Span, $"`{Refuse.Text(literal.Span)}` does not fit `{type}`, which holds {type.Min} to {type.Max}",
                 "Write a value the target type holds.", ErrorCodes.KnownValueDoesNotFit);
         }
 
-        Write(literal.Value, KnownValues.Fit(literal.Sign is null ? digits : -digits, type, literal.Span));
+        Write(literal.Value, KnownValues.Fit(literal.Sign is null ? digits : -digits, type, literal.Span, _sink));
         return Typed(literal, type);
     }
 
     public CkType VisitString(HirString literal) =>
-        throw Refuse.At(literal.Span, "a string literal takes its bound from where it is written",
+        throw Refuse.At(_sink, literal.Span, "a string literal takes its bound from where it is written",
             "Write it where a String<N> is expected, as in `let s: String<8> = \"hi\";`.");
 
     public CkType VisitList(HirList list) =>
-        throw Refuse.At(list.Span, "a list literal needs a declared list type", "Bind it with a type, as in `let xs: List<Int, 4> = [1, 2];`.");
+        throw Refuse.At(_sink, list.Span, "a list literal needs a declared list type", "Bind it with a type, as in `let xs: List<Int, 4> = [1, 2];`.");
 
     public CkType VisitCollect(HirCollect collect) =>
-        throw Refuse.At(collect.Span, "a comprehension needs a declared list type",
+        throw Refuse.At(_sink, collect.Span, "a comprehension needs a declared list type",
             "Bind it with a type, as in `let doubled: List<Int, 4> = [for n in xs => n * 2];`.");
 
     /// <summary>
@@ -389,11 +392,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     public CkType VisitLambda(HirLambda lambda) =>
         throw (lambda.Parameters.FirstOrDefault(parameter => parameter.Type is null) is { } untyped
-            ? Refuse.At(untyped.Span, untyped.Name,
+            ? Refuse.At(_sink, untyped.Span, untyped.Name,
                 $"nothing gives the type of the lambda's parameter `{untyped.Name.Text}` here",
                 "A lambda takes its parameter types from the parameter of type `Fn(…) -> …` it is passed to; pass it to one.",
                 ErrorCodes.CannotInfer)
-            : Refuse.At(lambda.Span,
+            : Refuse.At(_sink, lambda.Span,
                 "a lambda is passed straight into a call, to a parameter of type `Fn(…) -> …`, and is no value to store",
                 "Pass it to such a parameter, as in `count(n => n > 2, xs)`."));
 
@@ -410,13 +413,13 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         if (ExpectedLiterals.Operands(application).OfType<HirTypeTest>().FirstOrDefault() is { } test)
         {
             throw application.Infix
-                ? Refuse.At(test.Span, $"`{Refuse.Text(test.Span)}` is a type test, and joining it with `{application.Operator.Text}` is a later vertical",
+                ? Refuse.At(_sink, test.Span, $"`{Refuse.Text(test.Span)}` is a type test, and joining it with `{application.Operator.Text}` is a later vertical",
                     "Test alone, as in `if s is P { … }`, or join the test with `&&` or `||`, as in `s is P && n > 0`.")
-                : Refuse.At(test.Span, $"`{Refuse.Text(test.Span)}` is a type test, which `{application.Operator.Text}` does not negate",
+                : Refuse.At(_sink, test.Span, $"`{Refuse.Text(test.Span)}` is a type test, which `{application.Operator.Text}` does not negate",
                     "Negate a type test with the type operator `not`, as in `s is not P`.");
         }
 
-        OperatorResolver.RequireTrait(application);
+        _operators.RequireTrait(application);
         return Applied(application, Operands(application));
     }
 
@@ -458,7 +461,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         if (test.Subject is HirName { Symbol.Value: UnresolvedSymbol } name && DeclaresType(name.Name.Text))
         {
-            throw Refuse.At(name.Span, $"`{name.Name.Text}` is a type, and a type on the left of `is`, as in `Int is i64`, is a later vertical",
+            throw Refuse.At(_sink, name.Span, $"`{name.Name.Text}` is a type, and a type on the left of `is`, as in `Int is i64`, is a later vertical",
                 "Test a value, as in `t is i32`; the left of `is` is a value.");
         }
 
@@ -466,7 +469,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var data = _program.Records.DataOf(subject);
         if (data is null && TypeParameter.Testing(subject) is null)
         {
-            throw Refuse.At(test.Subject,
+            throw Refuse.At(_sink, test.Subject,
                 $"`{Refuse.Text(test.Subject)}` is {subject}, and `is` tests the variant of a data value or the member of a guarded type parameter",
                 "Test a data value, as in `s is P`, or a value of a type parameter guarded by a union, as in `t is i32`.",
                 ErrorCodes.Mismatch);
@@ -498,7 +501,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         if (path.Segments is [.., var owner, { Arguments: null } last] && DeclaresType(last.Name.Text))
         {
             var converted = new HirSpan(path.Span.File, TextSpan.Cover(path.Span.Span, owner.Span.Span), false);
-            throw Refuse.At(path.Span,
+            throw Refuse.At(_sink, path.Span,
                 $"`{Refuse.Text(path.Span)}` is a path, and `{last.Name.Text}` is a type; a coercion is `{Refuse.Text(converted)}::<{last.Name.Text}>`",
                 "`a::b` is always a path, and `::<T>` always a coercion.");
         }
@@ -516,7 +519,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         if (call.Callee is HirCoercion { Value: HirPath path } coercion)
         {
             var named = $"{Refuse.Text(path.Span)}<{Refuse.Text(coercion.Target.Span)}>";
-            throw Refuse.At(coercion.Span, $"`{Refuse.Text(coercion.Span)}` converts a path; type arguments sit on the name, as in `{named}(…)`",
+            throw Refuse.At(_sink, coercion.Span, $"`{Refuse.Text(coercion.Span)}` converts a path; type arguments sit on the name, as in `{named}(…)`",
                 "`::<T>` is always a coercion, and a path's type arguments follow the name they belong to.");
         }
 
@@ -601,7 +604,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     public CkType VisitRecord(HirRecord record) => Built(record, _records.Check(record, Inferred(record)));
 
     /// <summary>The type arguments a variant's path leaves out, each the type of the value that gives it, typed by itself.</summary>
-    private List<CkType> Inferred(HirExpression literal) => [.. RecordLiterals.Inferring(literal).Select(value => Refuse.Usable(value.Accept(this)))];
+    private List<CkType> Inferred(HirExpression literal) => [.. _records.Inferring(literal).Select(value => Refuse.Usable(value.Accept(this)))];
 
     /// <summary>
     /// A field of a record, or of the one variant a data value can still be where it is read, as `s.r` in
@@ -613,7 +616,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var record = _program.Records.RecordOf(type) ?? Through(field, type);
         var found = record?.Field(field.Name.Text);
         return found is not null ? Typed(field, found.Type)
-            : throw TypeParameters.Lacks(field.Target, type, $"no field `{field.Name.Text}`") ?? Refuse.At(field.Span,
+            : throw TypeParameters.Lacks(field.Target, type, $"no field `{field.Name.Text}`", _sink) ?? Refuse.At(_sink, field.Span,
                 field.Name, $"{record?.Type ?? type} has no field `{field.Name.Text}`", "Read a field the record declares.");
     }
 
@@ -633,7 +636,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var name = field.Name.Text;
         if (Narrows(field.Target, type) is not { } narrowing)
         {
-            throw Refuse.At(field.Target,
+            throw Refuse.At(_sink, field.Target,
                 Named.Mutable(Named.Of(field.Target, Phase))
                     ? $"`{target}` is a `let mut`, which can change, so no test narrows it to one variant of {type} to read `{name}` from"
                     : $"`{target}` is no name a test narrows, so it may be any variant of {type} to read `{name}` from",
@@ -645,7 +648,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var left = narrowing.Cases.Where(variant => !ruledOut.Contains(variant)).Cast<string>().ToList();
         if (left is [])
         {
-            throw Refuse.At(field.Span,
+            throw Refuse.At(_sink, field.Span,
                 $"no variant of {type} is left here, since the tests around rule out every one, so `{target}.{name}` is never read",
                 "Remove the read, or the test that rules out the variant it reads.", ErrorCodes.NoVariantLeft);
         }
@@ -653,7 +656,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         if (left is not [var only])
         {
             var holder = left.FirstOrDefault(variant => data.Variant(variant)!.Field(name) is not null) ?? left[0];
-            throw Refuse.At(field.Span,
+            throw Refuse.At(_sink, field.Span,
                 $"`{target}` may be any of {string.Join(", ", left)} here, so `{name}` is read through no one variant",
                 $"Read `{name}` after a test leaves one variant, as in `if {target} is {holder} {{ {target}.{name} }}`.",
                 ErrorCodes.VariantNotNarrowed);
@@ -666,13 +669,13 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         var target = Refuse.Usable(index.Target.Accept(this));
         var list = target as ListType
-            ?? throw TypeParameters.Lacks(index.Target, target, "no `[index]`") ?? Refuse.At(index.Target,
+            ?? throw TypeParameters.Lacks(index.Target, target, "no `[index]`", _sink) ?? Refuse.At(_sink, index.Target,
                 "only a List is read by `[index]` so far", "Index a value of type List<T, N>.");
         Expect(index.Index, _program.Int);
         var capacity = list.StoredCapacity;
         if (index.Index.Accept(_program.Known) is { } known && (known < 0 || known >= capacity))
         {
-            throw Refuse.At(index.Index, $"index {known} is outside the declared size bound {capacity}",
+            throw Refuse.At(_sink, index.Index, $"index {known} is outside the declared size bound {capacity}",
                 $"An index of {list} lies from 0 to {capacity - 1}.", ErrorCodes.IndexOutsideBound);
         }
 
@@ -697,7 +700,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>A value of <paramref name="actual"/> meets <paramref name="expected"/>, narrowed by the type arms open now.</summary>
-    private static void RequireExpected(HirExpression expression, CkType actual, CkType expected, bool pins = false)
+    private void RequireExpected(HirExpression expression, CkType actual, CkType expected, bool pins = false)
     {
         if (Meets(actual, expected, pins))
         {
@@ -705,9 +708,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         throw !pins && actual is IntegerType && expected is IntegerType
-            ? Refuse.At(expression, $"this is {actual}, which narrows into {expected}, and a narrowing is written",
+            ? Refuse.At(_sink, expression, $"this is {actual}, which narrows into {expected}, and a narrowing is written",
                 $"Write `{Converted(expression)}::<{expected}>`, which checks the value at run time.", ErrorCodes.Mismatch)
-            : Refuse.At(expression, $"this is {actual}, but {expected} is expected here", "Write a value of the expected type.", ErrorCodes.Mismatch);
+            : Refuse.At(_sink, expression, $"this is {actual}, but {expected} is expected here", "Write a value of the expected type.", ErrorCodes.Mismatch);
     }
 
     /// <summary>
@@ -746,8 +749,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         throw actual is ListType && target is ListType
-            ? Refuse.At(expression, $"this {actual} does not convert into {target} yet", OpenBoundedConversion)
-            : Refuse.At(expression, $"this is {actual}, which does not convert into {target}",
+            ? Refuse.At(_sink, expression, $"this {actual} does not convert into {target} yet", OpenBoundedConversion)
+            : Refuse.At(_sink, expression, $"this is {actual}, which does not convert into {target}",
                 "A conversion stays within one class: integers, truth, text, lists, or one record.", ErrorCodes.Mismatch);
     }
 
@@ -756,7 +759,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         if (expression.Accept(_program.Known) is { } value)
         {
-            KnownValues.Fit(value, target, at);
+            KnownValues.Fit(value, target, at, _sink);
         }
     }
 
@@ -769,7 +772,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         if (expected is FnType fn && expression is HirIf { Operator: false } or HirMatch)
         {
-            throw Refuse.At(expression.Span,
+            throw Refuse.At(_sink, expression.Span,
                 $"a parameter of type `{fn}` takes one lambda or one function, chosen where it is written, and this chooses at run time",
                 "Pass one lambda that chooses inside, as in `n => if c { isEven(n) } else { isOdd(n) }`.", ErrorCodes.FnChosenAtRunTime);
         }
@@ -813,7 +816,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         if (expected is IntegerType kept && ExpectedLiterals.Operator(literal) is { } application && _operators.Keeps(application, kept))
         {
-            OperatorResolver.RequireTrait(application);
+            _operators.RequireTrait(application);
             Applied(application, Operands(application, kept));
             return true;
         }
@@ -868,7 +871,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         if (list.HoldsText && literal is HirString quoted)
         {
-            Measure(literal, Write(quoted.Bytes, StringLiterals.Bytes(quoted.Literal, quoted.Span.File))!.Length, list.Capacity);
+            Measure(literal, Write(quoted.Bytes, StringLiterals.Bytes(quoted.Literal, quoted.Span.File, _sink))!.Length, list.Capacity);
             Typed(quoted, list);
             return true;
         }
@@ -908,11 +911,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// A bare `List&lt;T&gt;` takes the measure of its literal. A comprehension measures one element per iteration of
     /// its `for`.
     /// </summary>
-    private static void Measure(HirExpression literal, Int128 measure, int? bound)
+    private void Measure(HirExpression literal, Int128 measure, int? bound)
     {
         if (measure > bound)
         {
-            throw Refuse.At(literal.Span, $"the value measures {measure} but its declared size bound is {bound}",
+            throw Refuse.At(_sink, literal.Span, $"the value measures {measure} but its declared size bound is {bound}",
                 $"Declare a bound of at least {measure}, or write fewer elements.", ErrorCodes.OverMeasure);
         }
     }
@@ -929,7 +932,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var path = call.Callee as HirPath;
         if (path is not null && TraitCalls.Reaches(path) is { } trait)
         {
-            return TraitCalls.Receiver(path, call) is { } receiver
+            return _traits.Receiver(path, call) is { } receiver
                 ? _traits.Resolve(path, trait, receiver, Refuse.Usable(receiver.Accept(this)), arguments)
                 : _traits.Resolve(path, trait, arguments);
         }
@@ -946,18 +949,18 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         if (call.Callee is not HirName callee)
         {
-            throw Refuse.At(call.Callee, $"a call is not delivered in programs yet through `{Refuse.Text(call.Callee)}`",
+            throw Refuse.At(_sink, call.Callee, $"a call is not delivered in programs yet through `{Refuse.Text(call.Callee)}`",
                 "Call a function by its name, as in `add(a, b)`, or by its path, as in `Util::double(4)`.");
         }
 
         var symbol = Refuse.Resolved(callee.Symbol.Value);
         if (symbol is OpenVariantSymbol open)
         {
-            symbol = open.Scoped ?? throw Refuse.At(callee, $"`{callee.Name.Text}` is not bound here", "Bind it with `let` before this use.");
+            symbol = open.Scoped ?? throw Refuse.At(_sink, callee, $"`{callee.Name.Text}` is not bound here", "Bind it with `let` before this use.");
         }
 
         var function = Named.Function(symbol)
-            ?? throw Refuse.At(callee, $"`{callee.Name.Text}` is not a function", "Call a function this module declares.");
+            ?? throw Refuse.At(_sink, callee, $"`{callee.Name.Text}` is not a function", "Call a function this module declares.");
         return new ResolvedCall(function, null, arguments, 0);
     }
 
@@ -1042,7 +1045,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var actual = Refuse.Usable(argument.Accept(this));
         Substitution.Pin(declared, actual, pinned);
         RequireExpected(argument, actual, Narrowed(Substitution.Of(declared, function, pinned)), pins: declared == reached);
-        if (TypeParameters.Refuses(reached, argument, pinned[reached.Index]!, _program.Roster, Given) is { } refusal)
+        if (TypeParameters.Refuses(reached, argument, pinned[reached.Index]!, _program.Roster, Given, _sink) is { } refusal)
         {
             throw refusal;
         }
@@ -1051,11 +1054,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>The traits <paramref name="parameter"/> has where the checker reads now.</summary>
     private IReadOnlyList<HirTrait> Given(TypeParameter parameter) => _scopes.Narrowing.Given(parameter, _program.Narrower, _program.Roster);
 
-    private static void RequireArity(HirCall call, string callee, int declared, int found)
+    private void RequireArity(HirCall call, string callee, int declared, int found)
     {
         if (found != declared)
         {
-            throw Refuse.At(call.Span, $"expected {Plural.Of(declared, Argument)}, found {found}",
+            throw Refuse.At(_sink, call.Span, $"expected {Plural.Of(declared, Argument)}, found {found}",
                 $"`{callee}` declares {Plural.Of(declared, Argument)}; pass one per parameter.", ErrorCodes.Arity);
         }
     }
@@ -1086,7 +1089,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         if (lambda.Parameters.Count != fn.Parameters.Count)
         {
-            throw Refuse.At(lambda.Span, $"this lambda takes {Plural.Of(lambda.Parameters.Count, LambdaParameter)}, but it is passed as `{fn}`",
+            throw Refuse.At(_sink, lambda.Span, $"this lambda takes {Plural.Of(lambda.Parameters.Count, LambdaParameter)}, but it is passed as `{fn}`",
                 $"Write one parameter per parameter of `{fn}`.", ErrorCodes.Arity);
         }
 
@@ -1114,7 +1117,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             Refuse.Usable(_program.Read(function.Signature.Result)));
         if (signature != fn)
         {
-            throw Refuse.At(name.Span, $"`{name.Name.Text}` is `{signature}`, but it is passed as `{fn}`",
+            throw Refuse.At(_sink, name.Span, $"`{name.Name.Text}` is `{signature}`, but it is passed as `{fn}`",
                 "Pass a function whose parameter and result types are exactly those of the `Fn`, or a lambda that converts.",
                 ErrorCodes.Mismatch);
         }
@@ -1132,7 +1135,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var declared = written is not null ? Written.ResolveStored(written) : type;
         if (declared != type)
         {
-            throw Refuse.At(written!.Span, $"this parameter is {declared}, but {source} passes {type}", help, ErrorCodes.Mismatch);
+            throw Refuse.At(_sink, written!.Span, $"this parameter is {declared}, but {source} passes {type}", help, ErrorCodes.Mismatch);
         }
 
         Write(stored, type);
@@ -1153,7 +1156,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         if (Places.Chain(over.Iterable).Last() is not HirName)
         {
-            throw Refuse.At(over.Iterable,
+            throw Refuse.At(_sink, over.Iterable,
                 $"a `mut for` writes each element where it lies, and `{Refuse.Text(over.Iterable)}` is no place a write may write",
                 "Walk a `let mut` list or a path of one, as in `mut for n in xs { … }`, or drop the `mut`.", ErrorCodes.MutForWalksNoPlace);
         }
@@ -1172,7 +1175,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private Int128 Comprehend(HirCollect comprehension, ListType list)
     {
         var over = (HirOver)comprehension.Loop.Head;
-        var bound = Enter(over) ?? throw Refuse.At(over.Iterable,
+        var bound = Enter(over) ?? throw Refuse.At(_sink, over.Iterable,
             $"`{Refuse.Text(over.Iterable)}` is a `{_program.TypeOf(over.Iterable)}`, which is {ListType.ListName}, and only each instance knows how many elements it holds, so {list} may not hold them all",
             $"Match on its type first, as in `| {ListType.ListName}<i64, 8> => …`, and write the comprehension in the arm.");
         _yields.Push(list.Element);
@@ -1206,7 +1209,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         Open(block, live, choice);
         if (block.Tail is { } tail)
         {
-            throw Refuse.At(tail, "this block has no value, so it cannot end with an expression",
+            throw Refuse.At(_sink, tail, "this block has no value, so it cannot end with an expression",
                 "Write the expression as a statement, or move it out of the block.");
         }
 
@@ -1221,7 +1224,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         RequireTruth(conditional.Condition);
         return conditional.Otherwise is null
-            ? throw Refuse.At(conditional.Span, conditional.Word,
+            ? throw Refuse.At(_sink, conditional.Span, conditional.Word,
                 "this `if` has no `else`, so it has no value when its condition is false",
                 "Write an `else` branch, or use the `if` where its value is unused.", ErrorCodes.NotExhaustive)
             : Branches(conditional, value);
@@ -1239,7 +1242,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var type = Valued(choice.Then, choice.Then != dead, value, choice: choice);
         var other = Valued(otherwise, otherwise != dead, value, choice: choice);
         var at = otherwise.Tail!;
-        return other == type ? type : throw Refuse.At(at,
+        return other == type ? type : throw Refuse.At(_sink, at,
             $"this branch answers {other}, but the first branch answers {type}",
             "Make every branch of the `if` answer a value of one type.", ErrorCodes.Mismatch);
     }
@@ -1272,7 +1275,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var types = new List<CkType>();
         Arms(match, (body, live) => types.Add(Valued(body, live, value, ArmWithoutValue)));
         var (other, at) = types.Zip(match.Arms).FirstOrDefault(arm => arm.First != types[0]);
-        return other is null ? types[0] : throw Refuse.At(at.Body.Tail!,
+        return other is null ? types[0] : throw Refuse.At(_sink, at.Body.Tail!,
             $"this arm answers {other}, but the first arm answers {types[0]}",
             "Make every arm of the `match` answer a value of one type.", ErrorCodes.Mismatch);
     }
@@ -1372,7 +1375,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         {
             if (subject is not IntegerType)
             {
-                throw Refuse.At(literal.Literal, $"an integer pattern matches a number, and this match is on {subject}",
+                throw Refuse.At(_sink, literal.Literal, $"an integer pattern matches a number, and this match is on {subject}",
                     $"Match its variants, or bind the whole value with its type, as in `| n: {subject} =>`.", ErrorCodes.Mismatch);
             }
 
@@ -1390,7 +1393,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         if (where.Guards is not [var guard])
         {
-            throw Refuse.At(where.Guards[1].Span, "an arm's `where` tests one type parameter",
+            throw Refuse.At(_sink, where.Guards[1].Span, "an arm's `where` tests one type parameter",
                 "Test one type parameter per arm, joining its traits with `and`, as in `where T is Area and Sides`.");
         }
 
@@ -1401,9 +1404,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>The tail of a block whose value is used; one without a tail is refused with <paramref name="missing"/>.</summary>
-    private static HirExpression Tail(HirBlock block, string missing) => block.Tail ?? throw (block.Close is { } close
-        ? Refuse.At(block.Span, close, missing, "End it with an expression, without a `;`.")
-        : Refuse.At(block.Span, missing, "End it with an expression, without a `;`."));
+    private HirExpression Tail(HirBlock block, string missing) => block.Tail ?? throw (block.Close is { } close
+        ? Refuse.At(_sink, block.Span, close, missing, "End it with an expression, without a `;`.")
+        : Refuse.At(_sink, block.Span, missing, "End it with an expression, without a `;`."));
 
     /// <summary>
     /// Opens the scope of a block, which the caller pops, and checks its statements. A call in a block that is not
@@ -1483,7 +1486,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var type = Refuse.Usable(condition.Accept(this));
         if (type != _program.Bool)
         {
-            throw Refuse.At(condition, $"this condition is {type}, but a condition is a Bool", "Write a comparison, as in `n > 0`.",
+            throw Refuse.At(_sink, condition, $"this condition is {type}, but a condition is a Bool", "Write a comparison, as in `n > 0`.",
                 ErrorCodes.ConditionNotBool);
         }
     }

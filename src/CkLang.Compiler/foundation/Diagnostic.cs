@@ -1,7 +1,14 @@
 namespace CkLang.Compiler.Foundation;
 
 /// <summary>
-/// One error, first class: where it is, what is wrong, and what to do about it.
-/// <see cref="Code"/> is set only where the book names one; the rest are known by their message.
+/// One error, first class: whose fault it is, where it is, what is wrong, and what to do about it. <see cref="At"/>
+/// names the place, which the <see cref="ErrorSink"/> resolves; only a defect of the compiler met where no node was
+/// being worked on has none. <see cref="Code"/> is set only where the book names one; the rest are known by their
+/// message.
 /// </summary>
-public sealed record Diagnostic(SourceText Source, TextSpan Span, string? Code, string Message, string Help);
+public sealed record Diagnostic(DiagnosticKind Kind, SourceId? At, string? Code, string Message, string Help)
+{
+    /// <summary>A refusal of the program at <paramref name="at"/>.</summary>
+    public static Diagnostic Refusal(SourceId at, string message, string help, string? code = null) =>
+        new(DiagnosticKind.Program, at, code, message, help);
+}

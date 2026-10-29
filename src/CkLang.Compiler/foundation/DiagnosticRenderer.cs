@@ -10,22 +10,35 @@ namespace CkLang.Compiler.Foundation;
 public static class DiagnosticRenderer
 {
     private const string Error = "error";
+    private const string Compiler = "compiler";
     private const char Caret = '^';
     private const char Blank = ' ';
 
-    public static string Render(Diagnostic diagnostic, bool verbose)
+    /// <summary>
+    /// <paramref name="diagnostic"/>, its place resolved by <paramref name="sink"/>. A defect of the compiler reads
+    /// `compiler` where a refusal reads `error`, and its help is its stack trace.
+    /// </summary>
+    public static string Render(Diagnostic diagnostic, ErrorSink sink, bool verbose)
     {
-        var (line, column) = diagnostic.Source.Position(diagnostic.Span.Start);
-        var head = diagnostic.Code is null ? Error : $"{Error}[{diagnostic.Code}]";
-        var terse = $"{diagnostic.Source.Path}:{line}:{column}: {head}: {diagnostic.Message}";
-        return verbose ? Explain(diagnostic, terse, line, column) : terse;
+        var kind = diagnostic.Kind == DiagnosticKind.Compiler ? Compiler : Error;
+        var head = diagnostic.Code is null ? kind : $"{kind}[{diagnostic.Code}]";
+        if (diagnostic.At is not { } at)
+        {
+            var placeless = $"ckc: {head}: {diagnostic.Message}";
+            return verbose ? $"{placeless}\n\n{diagnostic.Help}" : placeless;
+        }
+
+        var place = sink.Resolve(at);
+        var (line, column) = place.File.Position(place.Span.Start);
+        var terse = $"{place.File.Path}:{line}:{column}: {head}: {diagnostic.Message}";
+        return verbose ? Explain(diagnostic, place, terse, line, column) : terse;
     }
 
-    private static string Explain(Diagnostic diagnostic, string terse, int line, int column)
+    private static string Explain(Diagnostic diagnostic, SourcePlace place, string terse, int line, int column)
     {
-        var text = diagnostic.Source.Line(line);
+        var text = place.File.Line(line);
         var gutter = line.ToString(CultureInfo.InvariantCulture);
-        var width = Math.Max(1, Math.Min(diagnostic.Span.Length, text.Length - column + 1));
+        var width = Math.Max(1, Math.Min(place.Span.Length, text.Length - column + 1));
         var margin = new string(Blank, gutter.Length);
         var caret = $"{new string(Blank, column - 1)}{new string(Caret, width)}";
         return new StringBuilder()

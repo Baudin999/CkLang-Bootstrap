@@ -27,6 +27,7 @@ public sealed class TypeResolver
 
     private readonly StdlibTypes _stdlib;
     private readonly HirPhase _phase;
+    private readonly ErrorSink _sink;
 
     /// <summary>What each type parameter declaration in scope here names: a type parameter, or the type argument it takes.</summary>
     private readonly IReadOnlyDictionary<HirNode, CkType> _bound;
@@ -36,18 +37,22 @@ public sealed class TypeResolver
     private readonly Dictionary<DataType, CheckedData?> _instanced;
     private readonly Dictionary<string, DataType> _making;
 
-    /// <summary>The resolver of the program's types against the stdlib's, which writes each function's type parameters with <paramref name="phase"/>.</summary>
-    public TypeResolver(StdlibTypes stdlib, HirPhase phase)
-        : this(stdlib, phase, new Dictionary<HirNode, CkType>(), new HashSet<string>(StringComparer.Ordinal),
+    /// <summary>
+    /// The resolver of the program's types against the stdlib's, which writes each function's type parameters with
+    /// <paramref name="phase"/> and reports each refusal into <paramref name="sink"/>.
+    /// </summary>
+    public TypeResolver(StdlibTypes stdlib, HirPhase phase, ErrorSink sink)
+        : this(stdlib, phase, sink, new Dictionary<HirNode, CkType>(), new HashSet<string>(StringComparer.Ordinal),
             [], [], new(StringComparer.Ordinal))
     {
     }
 
-    private TypeResolver(StdlibTypes stdlib, HirPhase phase, IReadOnlyDictionary<HirNode, CkType> bound, HashSet<string> expanding,
+    private TypeResolver(StdlibTypes stdlib, HirPhase phase, ErrorSink sink, IReadOnlyDictionary<HirNode, CkType> bound, HashSet<string> expanding,
         List<CheckedData> instances, Dictionary<DataType, CheckedData?> instanced, Dictionary<string, DataType> making)
     {
         _stdlib = stdlib;
         _phase = phase;
+        _sink = sink;
         _bound = bound;
         _expanding = expanding;
         _instances = instances;
@@ -65,7 +70,7 @@ public sealed class TypeResolver
 
     public CkType Resolve(HirType type) => type is HirNamedType named
         ? Named(named)
-        : throw Refuse.At(type.Span, $"`{Refuse.Text(type.Span)}` is the type of a lambda, which is passed straight into a call and never stored",
+        : throw Refuse.At(_sink, type.Span, $"`{Refuse.Text(type.Span)}` is the type of a lambda, which is passed straight into a call and never stored",
             "Only a function's parameter has a type `Fn(…) -> …`; pass the lambda to it, as in `count(n => n > 2, xs)`.");
 
     /// <summary>The type <paramref name="named"/> names by the symbol the resolver wrote for it, of its arity.</summary>
@@ -96,7 +101,7 @@ public sealed class TypeResolver
         {
             var instance = Arguments(at, data, arguments ?? []);
             return _making.TryGetValue(data.Head.Name.Text, out var making) && !making.Arguments.SequenceEqual(instance)
-                ? throw Refuse.At(at,
+                ? throw Refuse.At(_sink, at,
                     $"`{Refuse.Text(at)}` names `{data.Head.Name.Text}` inside `{making}` at other type arguments, so each instance holds a new one and they never end",
                     "A data type cannot contain itself, at any type arguments, directly or through another type or a list.")
                 : Instance(data, instance);
@@ -129,14 +134,14 @@ public sealed class TypeResolver
     public CkType Parameter(HirVariantParameter listed) =>
         Refuse.Resolved(listed.Symbol.Value) is TypeParameterSymbol parameter && _bound.TryGetValue(parameter.Declaration, out var bound)
             ? bound
-            : throw Refuse.At(listed.Span, listed.Name, $"the type `{listed.Name.Text}` is not known here", UnknownHelp, ErrorCodes.UnknownType);
+            : throw Refuse.At(_sink, listed.Span, listed.Name, $"the type `{listed.Name.Text}` is not known here", UnknownHelp, ErrorCodes.UnknownType);
 
     /// <summary>A type a `let` or a record field stores, which must carry every list's capacity.</summary>
     public CkType ResolveStored(HirType type) => Stored(Resolve(type), type.Span);
 
     /// <summary><paramref name="resolved"/>, written at <paramref name="at"/>, which a place stores, so it must carry every list's capacity.</summary>
-    private static CkType Stored(CkType resolved, HirSpan at) => !SizedTypes.Includes(resolved)
-        ? throw Refuse.At(at, $"`{resolved}` has no capacity, so it cannot be stored", "Write the most elements it may hold, as in `List<Int, 8>`.")
+    private CkType Stored(CkType resolved, HirSpan at) => !SizedTypes.Includes(resolved)
+        ? throw Refuse.At(_sink, at, $"`{resolved}` has no capacity, so it cannot be stored", "Write the most elements it may hold, as in `List<Int, 8>`.")
         : resolved;
 
     /// <summary>
@@ -181,7 +186,7 @@ public sealed class TypeResolver
         CheckedData made;
         try
         {
-            made = _instanced[type] = RecordDeclarations.Resolve(data, type, Binding(bound));
+            made = _instanced[type] = RecordDeclarations.Resolve(data, type, Binding(bound), _sink);
         }
         finally
         {
@@ -285,7 +290,7 @@ public sealed class TypeResolver
     public (TypeParameter Parameter, TypeGuard Narrower) Test(HirGuard guard) =>
         Refuse.Resolved(guard.Symbol.Value) is TypeParameterSymbol symbol && _bound.GetValueOrDefault(symbol.Declaration) is TypeParameter parameter
             ? (parameter, Gives(guard))
-            : throw Refuse.At(guard.Span, guard.Name, $"`{guard.Name.Text}` is no type parameter here, so an arm cannot test it",
+            : throw Refuse.At(_sink, guard.Span, guard.Name, $"`{guard.Name.Text}` is no type parameter here, so an arm cannot test it",
                 "Test a type parameter of the function or of its impl, as in `| Some(t) where T is Area =>`.", ErrorCodes.UnknownType);
 
     /// <summary>What each guard of <paramref name="fn"/>'s `where` gives, by the type parameter it guards, which the resolver bound it to.</summary>
@@ -317,7 +322,7 @@ public sealed class TypeResolver
         if (types.Select(entry => (Written: entry.Type, Bare: BareGeneric(entry.Type))).FirstOrDefault(entry => entry.Bare is not null)
             is ({ } generic, { } bare))
         {
-            return types.Count == 1 ? bare : throw Refuse.At(generic.Span,
+            return types.Count == 1 ? bare : throw Refuse.At(_sink, generic.Span,
                 $"the guard of `{guard.Name.Text}` joins the bare `{bare.Generic}` with more, and a bare generic guard stands alone so far",
                 $"Guard `{guard.Name.Text}` with `{bare.Generic}` alone, as in `where {guard.Name.Text} is {bare.Generic}`.");
         }
@@ -333,9 +338,9 @@ public sealed class TypeResolver
             if (joiner is not null && joiner.Text != word)
             {
                 throw trait
-                    ? Refuse.At(guard.Span, joiner, $"this guard joins its traits with `{word}`, and `and` and `or` in one guard are not delivered yet",
+                    ? Refuse.At(_sink, guard.Span, joiner, $"this guard joins its traits with `{word}`, and `and` and `or` in one guard are not delivered yet",
                         $"Join every trait of the guard with one word, as in `where T is Area {word} Sides`.")
-                    : Refuse.At(guard.Span, joiner, $"`and` joins traits in a guard, and `{Refuse.Text(written.Span)}` is no trait: a type is never two floor types at once",
+                    : Refuse.At(_sink, guard.Span, joiner, $"`and` joins traits in a guard, and `{Refuse.Text(written.Span)}` is no trait: a type is never two floor types at once",
                         "Join the floor types a type parameter may take with `or`, as in `where T is i32 or i64`.");
             }
 
@@ -384,11 +389,11 @@ public sealed class TypeResolver
         var member = Resolve(written);
         if (!_stdlib.IsLeaf(member))
         {
-            throw Refuse.At(written.Span, $"`{member}` is no floor type, and a guard lists floor types so far",
+            throw Refuse.At(_sink, written.Span, $"`{member}` is no floor type, and a guard lists floor types so far",
                 "Guard with floor types joined by `or`, as in `where T is i32 or i64`; other guards are the next vertical.");
         }
 
-        return !members.Contains(member) ? member : throw Refuse.At(written.Span,
+        return !members.Contains(member) ? member : throw Refuse.At(_sink, written.Span,
             $"the guard of `{guard.Name.Text}` lists `{member}` twice", "List each type once; an alias is the type it names.");
     }
 
@@ -397,25 +402,25 @@ public sealed class TypeResolver
     /// asks for the one application `Area&lt;T&gt;`. A trait of several is guarded by its application, as in
     /// `T is Add&lt;T, T, T&gt;`, which is not delivered yet.
     /// </summary>
-    private static HirTrait Trait(HirGuard guard, HirNamedType written, HirTrait trait, List<HirTrait> traits)
+    private HirTrait Trait(HirGuard guard, HirNamedType written, HirTrait trait, List<HirTrait> traits)
     {
         var arity = trait.Head.Generics?.Parameters.Count ?? 0;
         if (written.Arguments is not null)
         {
             var arguments = new HirSpan(written.Span.File, new TextSpan(written.Name.Span.End, written.Span.Span.End - written.Name.Span.End), false);
-            throw Refuse.At(arguments,
+            throw Refuse.At(_sink, arguments,
                 $"a guard of the application `{Refuse.Text(written.Span)}` is not delivered yet: a guard names a trait of one type parameter bare so far",
                 $"Guard with a trait of one type parameter, as in `where {guard.Name.Text} is {(arity == 1 ? trait.Head.Name.Text : "Area")}`.");
         }
 
         if (arity != 1)
         {
-            throw Refuse.At(written.Span,
+            throw Refuse.At(_sink, written.Span,
                 $"`{trait.Head.Name.Text}` takes {Plural.Of(arity, "type parameter")}, and a guard names a trait of one alone so far: not delivered yet",
                 "Guard with a trait of one type parameter, as `Area` in `trait Area<T>`.");
         }
 
-        return !traits.Contains(trait) ? trait : throw Refuse.At(written.Span,
+        return !traits.Contains(trait) ? trait : throw Refuse.At(_sink, written.Span,
             $"the guard of `{guard.Name.Text}` names `{trait.Head.Name.Text}` twice", "Name each trait once.");
     }
 
@@ -423,11 +428,11 @@ public sealed class TypeResolver
     /// <paramref name="written"/> names a trait, <paramref name="named"/>, when <paramref name="trait"/> is true, else a
     /// type: a guard of both is a later slice.
     /// </summary>
-    private static void RequireKind(HirGuard guard, HirType written, HirTrait? named, bool trait)
+    private void RequireKind(HirGuard guard, HirType written, HirTrait? named, bool trait)
     {
         if ((named is not null) != trait)
         {
-            throw Refuse.At(written.Span,
+            throw Refuse.At(_sink, written.Span,
                 $"the guard of `{guard.Name.Text}` mixes floor types and traits, and `{Refuse.Text(written.Span)}` is {(named is not null ? "a trait" : "no trait")}: not delivered yet",
                 "Guard with floor types joined by `or`, as in `where T is i32 or i64`, or with traits joined by `and`, as in `where T is Area and Sides`.");
         }
@@ -437,18 +442,18 @@ public sealed class TypeResolver
     /// Each of <paramref name="generics"/>, which <paramref name="owner"/> declares, is a type parameter: a value
     /// parameter, as `n: Int`, is not delivered yet, and <paramref name="example"/> shows the form that is.
     /// </summary>
-    private static void RequireTypeParameters(string owner, IReadOnlyList<HirTypeParameter> generics, string example)
+    private void RequireTypeParameters(string owner, IReadOnlyList<HirTypeParameter> generics, string example)
     {
         if (generics.FirstOrDefault(parameter => parameter.Type is not null) is { } value)
         {
-            throw Refuse.At(value.Span, $"`{owner}` declares the value parameter `{value.Name.Text}`, which is not delivered yet",
+            throw Refuse.At(_sink, value.Span, $"`{owner}` declares the value parameter `{value.Name.Text}`, which is not delivered yet",
                 $"Declare type parameters alone, as in `{example}`.");
         }
     }
 
     /// <summary>This resolver with <paramref name="bound"/> naming the type each type parameter declaration in it takes.</summary>
     private TypeResolver Binding(IReadOnlyDictionary<HirNode, CkType> bound) =>
-        new(_stdlib, _phase, bound, _expanding, _instances, _instanced, _making);
+        new(_stdlib, _phase, _sink, bound, _expanding, _instances, _instanced, _making);
 
     /// <summary>The type arguments of a generic data type: one stored type per type parameter.</summary>
     private List<CkType> Arguments(HirSpan type, HirData data, IReadOnlyList<HirTypeArgument> arguments)
@@ -462,11 +467,11 @@ public sealed class TypeResolver
     /// <paramref name="arguments"/>, written at <paramref name="written"/> for <paramref name="owner"/>, a generic data
     /// type or a trait: one per parameter of <paramref name="parameters"/>, each of its kind.
     /// </summary>
-    public static IReadOnlyList<HirTypeArgument> Applied(string owner, IReadOnlyList<HirTypeParameter> parameters, IReadOnlyList<HirTypeArgument> arguments, HirSpan written)
+    public IReadOnlyList<HirTypeArgument> Applied(string owner, IReadOnlyList<HirTypeParameter> parameters, IReadOnlyList<HirTypeArgument> arguments, HirSpan written)
     {
         if (arguments.Count != parameters.Count)
         {
-            throw Refuse.At(written,
+            throw Refuse.At(_sink, written,
                 $"`{owner}` takes {Plural.Of(parameters.Count, TypeArgumentWord)}, found {arguments.Count}",
                 $"Write one type argument per parameter, as in `{DataType.Applied(owner, parameters.Select(parameter => parameter.Name.Text))}`.",
                 ErrorCodes.TypeArity);
@@ -479,16 +484,16 @@ public sealed class TypeResolver
     /// <paramref name="argument"/>, which <paramref name="owner"/> takes for <paramref name="parameter"/>, of its kind: a
     /// type for a type parameter, and a size for a size, as `size: Size`.
     /// </summary>
-    private static HirTypeArgument OfKind(string owner, HirTypeParameter parameter, HirTypeArgument argument) =>
+    private HirTypeArgument OfKind(string owner, HirTypeParameter parameter, HirTypeArgument argument) =>
         parameter.Type is null && argument is HirSize
-            ? throw Refuse.At(argument.Span, $"`{owner}` takes a type here, not a size", $"Write a type, as in `{owner}<Int>`.", ErrorCodes.TypeArgumentKind)
+            ? throw Refuse.At(_sink, argument.Span, $"`{owner}` takes a type here, not a size", $"Write a type, as in `{owner}<Int>`.", ErrorCodes.TypeArgumentKind)
         : parameter.Type is not null && argument is HirType
-            ? throw Refuse.At(argument.Span, $"`{owner}` takes a size here, not a type", "Write a size, as in `8`.", ErrorCodes.TypeArgumentKind)
+            ? throw Refuse.At(_sink, argument.Span, $"`{owner}` takes a size here, not a type", "Write a size, as in `8`.", ErrorCodes.TypeArgumentKind)
         : argument;
 
     /// <summary>A type the stdlib must declare by name, an alias or a leaf, such as `Int`, the type an integer literal takes.</summary>
     public CkType Required(string name, HirFile types) =>
-        (_stdlib.Alias(name) is { } alias ? Expand(alias) : _stdlib.Leaf(name)) ?? throw Refuse.At(types.Module.Span, types.Module.Name,
+        (_stdlib.Alias(name) is { } alias ? Expand(alias) : _stdlib.Leaf(name)) ?? throw Refuse.At(_sink, types.Module.Span, types.Module.Name,
             $"no stdlib unit declares the type `{name}`", $"Declare `{name}` in Floor.ckh or Types.ck.", ErrorCodes.UnknownType);
 
     /// <summary>The type <paramref name="alias"/> names, under its name.</summary>
@@ -496,7 +501,7 @@ public sealed class TypeResolver
     {
         if (!_expanding.Add(alias.Name.Text))
         {
-            throw Refuse.At(alias.Span, alias.Name, $"the alias `{alias.Name.Text}` names itself", "An alias names another type.");
+            throw Refuse.At(_sink, alias.Span, alias.Name, $"the alias `{alias.Name.Text}` names itself", "An alias names another type.");
         }
 
         try
@@ -517,7 +522,7 @@ public sealed class TypeResolver
 
     /// <summary>The leaf a string holds, which Floor.ckh must declare.</summary>
     private CkType Text(HirSpan type) =>
-        _stdlib.Leaf(ListType.TextElement) ?? throw Refuse.At(type,
+        _stdlib.Leaf(ListType.TextElement) ?? throw Refuse.At(_sink, type,
             $"`{ListType.StringName}` holds `{ListType.TextElement}`, which no stdlib unit declares",
             $"Declare the leaf `{ListType.TextElement}` in Floor.ckh.", ErrorCodes.UnknownType);
 
@@ -528,14 +533,14 @@ public sealed class TypeResolver
         [..] => throw Unknown(type),
     };
 
-    private static int Capacity(HirSpan type, HirSize size) =>
+    private int Capacity(HirSpan type, HirSize size) =>
         IntegerLiterals.TryReadSize(size.Literal, out var capacity)
             ? capacity
-            : throw Refuse.At(type, size.Literal, $"the capacity `{size.Literal.Text}` is not a positive size",
+            : throw Refuse.At(_sink, type, size.Literal, $"the capacity `{size.Literal.Text}` is not a positive size",
                 "Write how many elements it may hold, a number from 1 up.");
 
-    private static DiagnosticException Unknown(HirSpan type) =>
-        Refuse.At(type, $"the type `{Refuse.Text(type)}` is not known here", UnknownHelp, ErrorCodes.UnknownType);
+    private ReportedRefusal Unknown(HirSpan type) =>
+        Refuse.At(_sink, type, $"the type `{Refuse.Text(type)}` is not known here", UnknownHelp, ErrorCodes.UnknownType);
 
     /// <summary>
     /// An alias's target under the alias's name: an integer or a list prints the name it was written as, and a type of

@@ -16,7 +16,7 @@ namespace CkLang.Compiler.Checker;
 /// scope assumes. A function has one static region, so a call cycle would overwrite the region of a call still running:
 /// every cycle, direct or mutual, is refused, at the call that closes it.
 /// </summary>
-public sealed class CallGraph(HirPhase phase)
+public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 {
     private const string Arrow = " -> ";
 
@@ -68,7 +68,7 @@ public sealed class CallGraph(HirPhase phase)
     public void Add(HirCall call, ResolvedCall resolved, Scopes scopes)
     {
         var callee = resolved.Function;
-        var calling = scopes.Caller ?? throw Refuse.At(call,
+        var calling = scopes.Caller ?? throw Refuse.At(sink, call,
             $"a constant cannot call `{callee.Name.Text}`; only a function body calls yet",
             "Write the constant's value with literals and operators.", ErrorCodes.ConstantCall);
         if (scopes.Live)
@@ -369,8 +369,8 @@ public sealed class CallGraph(HirPhase phase)
         done.Add(function);
     }
 
-    private static DiagnosticException Cycle(HirCall call, IEnumerable<HirFn> cycle) =>
-        Refuse.At(call,
+    private ReportedRefusal Cycle(HirCall call, IEnumerable<HirFn> cycle) =>
+        Refuse.At(sink, call,
             $"this call closes the cycle `{string.Join(Arrow, cycle.Select(member => member.Name.Text))}`; recursion is not delivered yet",
             "Every function has one static region, which a call back into it would overwrite. Write the loop with `while<N>`.",
             ErrorCodes.Recursion);

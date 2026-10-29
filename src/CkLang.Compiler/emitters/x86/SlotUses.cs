@@ -37,7 +37,7 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
     public void VisitStore(IrStore store)
     {
         Word(store.Target);
-        Operand(store.Source);
+        Operand(store.Value);
     }
 
     public void VisitLeaf(IrLeaf leaf)
@@ -54,7 +54,7 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
     public void VisitLoad(IrLoad load)
     {
         Word(load.Target);
-        Place(load.Source);
+        Place(load.From);
     }
 
     public void VisitPut(IrPut put)

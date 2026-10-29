@@ -1,4 +1,5 @@
 using CkLang.Compiler.Driver;
+using CkLang.Compiler.Foundation;
 
 namespace CkLang.CLI;
 
@@ -38,9 +39,14 @@ public static class Tests
             return 1;
         }
 
-        return Failures.Guard(options, () =>
+        var sink = new ErrorSink(new SourceMap());
+        return Failures.Guard(options.Verbose, Console.Error, sink, () =>
         {
-            var stdlib = Stdlib.Load(options.Stdlib);
+            if (Stdlib.Load(options.Stdlib, sink) is not { } stdlib)
+            {
+                return null;
+            }
+
             using var toolchain = Toolchain.Open(Verbs.CrtSource);
             var failed = 0;
             foreach (var (file, name) in tests)

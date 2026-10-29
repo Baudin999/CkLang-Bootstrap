@@ -20,8 +20,8 @@ public static class TypeParameters
     /// for a union of traits, or a type parameter that has them where the call is read, which <paramref name="given"/>
     /// answers. An unguarded type parameter admits every type.
     /// </summary>
-    public static DiagnosticException? Refuses(TypeParameter parameter, HirExpression argument, CkType pinned, ITraitImpls roster,
-        Func<TypeParameter, IReadOnlyList<HirTrait>> given)
+    public static ReportedRefusal? Refuses(TypeParameter parameter, HirExpression argument, CkType pinned, ITraitImpls roster,
+        Func<TypeParameter, IReadOnlyList<HirTrait>> given, ErrorSink sink)
     {
         var guard = parameter.Guard;
         var passed = pinned as TypeParameter;
@@ -32,7 +32,7 @@ public static class TypeParameters
 
         IReadOnlyList<HirTrait> lacking = passed is not null ? [] : guard.Lacking(pinned, roster);
         var named = string.Join(" or ", lacking.Select(trait => $"`{trait.Head.Name.Text}<{pinned}>`"));
-        return Refuse.At(argument,
+        return Refuse.At(sink, argument,
             lacking.Count == 0
                 ? $"this argument pins `{parameter}` to {pinned}, but `{parameter.OwnerName}` takes `{parameter}` as {guard.Written}"
                 : $"this argument pins `{parameter}` to {pinned}, which has no impl {named}, and `{parameter.OwnerName}` takes `{parameter}` as {guard.Written}",
@@ -47,10 +47,10 @@ public static class TypeParameters
     /// concrete type.
     /// </summary>
     public static IReadOnlyList<(HirTrait Trait, HirFn Method)> Gives(HirExpression receiver, TypeParameter parameter, IReadOnlyList<HirTrait> given,
-        HirTrait? trait, string method) =>
+        HirTrait? trait, string method, ErrorSink sink) =>
         [.. given.Where(declared => trait is null || declared == trait)
             .SelectMany(declared => declared.Methods.Where(candidate => candidate.Name.Text == method)
-                .Select(candidate => ResolvedCall.Bare(declared, candidate, 0) ? (declared, candidate) : throw Refuse.At(receiver,
+                .Select(candidate => ResolvedCall.Bare(declared, candidate, 0) ? (declared, candidate) : throw Refuse.At(sink, receiver,
                     $"`{Refuse.Text(receiver)}` is a `{parameter}`, which is {parameter.Guard.Written}, and `{declared.Head.Name.Text}::{method}` takes no `{declared.Head.Generics!.Parameters[0].Name.Text}` first, so `{Refuse.Text(receiver)}` cannot reach its impl",
                     $"Declare `{method}` with the trait's type parameter first, as in `fn {method}(value: {declared.Head.Generics!.Parameters[0].Name.Text}, …)`.")))];
 
@@ -58,7 +58,7 @@ public static class TypeParameters
     /// The refusal of <paramref name="missing"/>, an operator, a field or a method, on <paramref name="value"/> when
     /// its <paramref name="type"/> is a type parameter, which has only what its guard gives; else null, for the caller's own.
     /// </summary>
-    public static DiagnosticException? Lacks(HirExpression value, CkType type, string missing)
+    public static ReportedRefusal? Lacks(HirExpression value, CkType type, string missing, ErrorSink sink)
     {
         if (type is not TypeParameter parameter)
         {
@@ -70,7 +70,7 @@ public static class TypeParameters
             ? ($"`{slice}` is an element of `{parameter.Name}`, which is {ListType.ListName}, and has {missing}: the element of a bare {ListType.ListName} gets nothing for free",
                 $"Hold, pass and return it, or match `{parameter.Name}` on one instance first, as in `| {ListType.ListName}<i64, 8> => …`, where its element is i64.")
             : parameter.Guard.Accept(new Lack(parameter, slice, missing));
-        return Refuse.At(value, message, help);
+        return Refuse.At(sink, value, message, help);
     }
 
     /// <summary>

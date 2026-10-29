@@ -1,11 +1,13 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// Where the checker stands as it reads: the program it settles, whose phase writes each slot, and the scopes open now.
+/// Where the checker stands as it reads: the program it settles, whose phase writes each slot, the scopes open now,
+/// and the sink it reports each refusal into.
 /// </summary>
-public sealed record CheckerState(CheckedProgram Program, Scopes Scopes)
+public sealed record CheckerState(CheckedProgram Program, Scopes Scopes, ErrorSink Sink)
 {
     public HirPhase Phase => Program.Phase;
 

@@ -14,7 +14,7 @@ namespace CkLang.Compiler.Checker;
 /// literal's value once, when it reads the literal, and this reads it with <paramref name="phase"/>. A fold that knows
 /// more, such as the parameters of a call flow substitutes, extends this one and reads the same literals.
 /// </summary>
-public class KnownValues(HirPhase phase) : IHirExpressionVisitor<Int128?>
+public class KnownValues(HirPhase phase, ErrorSink sink) : IHirExpressionVisitor<Int128?>
 {
     private const string OperandSeparator = " and ";
 
@@ -26,13 +26,13 @@ public class KnownValues(HirPhase phase) : IHirExpressionVisitor<Int128?>
     /// that does not fit is refused at <paramref name="at"/>, never truncated and never left to wrap. An integer past
     /// the signed 64-bit word lowering carries it in is refused too, until u64 lowers.
     /// </summary>
-    public static Int128 Fit(Int128 value, CkType type, HirSpan at) => type.Accept(new Fitting(value, at, Lowered: true));
+    public static Int128 Fit(Int128 value, CkType type, HirSpan at, ErrorSink sink) => type.Accept(new Fitting(value, at, Lowered: true, sink));
 
     /// <summary>
     /// <paramref name="value"/> when <paramref name="type"/> holds it, as <see cref="Fit"/>, for a value lowering never
     /// carries: a step of a fold, which may pass the word on the way to a result the word holds.
     /// </summary>
-    public static Int128 FitStep(Int128 value, CkType type, HirSpan at) => type.Accept(new Fitting(value, at, Lowered: false));
+    public static Int128 FitStep(Int128 value, CkType type, HirSpan at, ErrorSink sink) => type.Accept(new Fitting(value, at, Lowered: false, sink));
 
     /// <summary>A `let` without `mut` holds its value at every read, so the value of each read is the let's.</summary>
     public virtual Int128? VisitName(HirName name) => Named.Held(Named.Of(name, phase))?.Accept(this);
@@ -69,7 +69,7 @@ public class KnownValues(HirPhase phase) : IHirExpressionVisitor<Int128?>
             values.Add(value);
         }
 
-        return fold(type, values) ?? throw Refuse.At(at.Span,
+        return fold(type, values) ?? throw Refuse.At(sink, at.Span,
             $"`{Refuse.Text(application.Span)}` raises whenever it runs: `{leaf}` refuses the operands {string.Join(OperandSeparator, values.Select(value => value.ToString(CultureInfo.InvariantCulture)))}, which are known at compile time",
             "Write a divisor other than zero, or a shift amount from 0 to below the width.", ErrorCodes.KnownRaise);
     }
@@ -114,15 +114,15 @@ public class KnownValues(HirPhase phase) : IHirExpressionVisitor<Int128?>
     public Int128? VisitLambda(HirLambda lambda) => null;
 
     /// <summary>A known value fits an integer type that holds it; a value of any other type is taken as it is.</summary>
-    private sealed class Fitting(Int128 value, HirSpan at, bool Lowered) : ICkTypeVisitor<Int128>
+    private sealed class Fitting(Int128 value, HirSpan at, bool Lowered, ErrorSink sink) : ICkTypeVisitor<Int128>
     {
         public Int128 VisitInteger(IntegerType integer) =>
             !integer.Holds(value)
-                ? throw Refuse.At(at,
+                ? throw Refuse.At(sink, at,
                     $"the value {value.ToString(CultureInfo.InvariantCulture)} does not fit `{integer}`, which holds {integer.Min} to {integer.Max}; a value known at compile time is refused, never truncated",
                     "Write a value the target type holds.", ErrorCodes.KnownValueDoesNotFit)
                 : Lowered && !IntegerType.LoweringWord.Holds(value)
-                    ? throw Refuse.At(at,
+                    ? throw Refuse.At(sink, at,
                         $"the value {value.ToString(CultureInfo.InvariantCulture)} fits `{integer}`, but this compiler lowers every value into a signed 64-bit word, which holds {IntegerType.LoweringWord.Min} to {IntegerType.LoweringWord.Max}",
                         "Write a value the word holds. This is a limit of this compiler until u64 lowers, not a rule of the language.",
                         ErrorCodes.PastTheWord)

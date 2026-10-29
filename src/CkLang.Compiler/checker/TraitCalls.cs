@@ -16,7 +16,7 @@ namespace CkLang.Compiler.Checker;
 /// same way at its concrete receiver. A method of a generic impl answers every receiver its impl covers, and the call
 /// pins the impl's type parameters from the receiver, as a call to a generic function pins its own.
 /// </summary>
-public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnlyList<HirTrait>> given)
+public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnlyList<HirTrait>> given, ErrorSink sink)
 {
     /// <summary>The method every list has, which answers its live length as an Int.</summary>
     private const string LengthName = "len";
@@ -28,10 +28,10 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     /// The receiver whose type finds the impl of `Trait::method(x)`, or null when the path names the impl by its type,
     /// as in `Trait&lt;T&gt;::method`.
     /// </summary>
-    public static HirExpression? Receiver(HirPath path, HirCall call)
+    public HirExpression? Receiver(HirPath path, HirCall call)
     {
         var (owner, member) = Method(path);
-        return owner.Arguments is not null ? null : call.Arguments.FirstOrDefault() ?? throw Refuse.At(call,
+        return owner.Arguments is not null ? null : call.Arguments.FirstOrDefault() ?? throw Refuse.At(sink, call,
             $"`{Refuse.Text(path)}` takes the impl from its first argument, and has none",
             $"Name the impl by its type, as in `{owner.Name.Text}<T>::{member.Name.Text}()`.");
     }
@@ -40,7 +40,7 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     public ResolvedCall Resolve(HirPath path, HirTrait trait, IReadOnlyList<HirExpression> arguments)
     {
         var (owner, member) = Method(path);
-        var impl = (owner.Arguments is { } types ? roster.Impl(trait, types) : null) ?? throw Refuse.At(owner.Span,
+        var impl = (owner.Arguments is { } types ? roster.Impl(trait, types) : null) ?? throw Refuse.At(sink, owner.Span,
             $"`{Refuse.Text(owner.Span)}` has no impl", "Call the trait at a type it is implemented for.");
         var method = impl.Methods.FirstOrDefault(candidate => candidate.Name.Text == member.Name.Text) ?? throw new ReportedRefusal();
         return new ResolvedCall(Checked(impl, method, member.Span, member.Name), null, arguments, 0);
@@ -109,8 +109,8 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
         }
 
         var (impl, method) = found ?? roster.Method(trait, name.Text, [receives], at, name)
-            ?? throw TypeParameters.Lacks(receiver, receives, $"no method `{name.Text}`")
-                ?? Refuse.At(at, name, $"{receives} has no method `{name.Text}`",
+            ?? throw TypeParameters.Lacks(receiver, receives, $"no method `{name.Text}`", sink)
+                ?? Refuse.At(sink, at, name, $"{receives} has no method `{name.Text}`",
                     $"Call a method an impl gives {receives}, or read a field without `()`.");
         return Answered(impl, method, at, name, arguments);
     }
@@ -133,21 +133,21 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     /// <summary>The one trait method a trait <paramref name="receives"/> has gives as <paramref name="name"/>, or null.</summary>
     private (HirTrait Trait, HirFn Method)? Given(HirTrait? trait, HirSpan at, Token name, HirExpression receiver, CkType receives)
     {
-        var gives = receives is TypeParameter parameter ? TypeParameters.Gives(receiver, parameter, given(parameter), trait, name.Text) : [];
+        var gives = receives is TypeParameter parameter ? TypeParameters.Gives(receiver, parameter, given(parameter), trait, name.Text, sink) : [];
         if (gives.Count <= 1)
         {
             return gives.Count == 0 ? null : gives[0];
         }
 
         var traits = gives.Select(candidate => candidate.Trait.Head.Name.Text).ToList();
-        throw Refuse.At(at, name,
+        throw Refuse.At(sink, at, name,
             $"method `{name.Text}` is ambiguous: `{receives}` is {string.Join(" and ", traits)}, and each declares it",
             $"Name the trait to choose, as in `{traits[0]}::{name.Text}(…)`.", ErrorCodes.AmbiguousMethod);
     }
 
     /// <summary>A stdlib impl's body is one Floor leaf, which its operator reaches; a call reaches a program's impls only.</summary>
     private HirFn Checked(HirImpl impl, HirFn method, HirSpan at, Token? name) =>
-        roster.InProgram(impl) ? method : throw (name is null ? Refuse.At(at, Message(impl, method), StdlibHelp) : Refuse.At(at, name, Message(impl, method), StdlibHelp));
+        roster.InProgram(impl) ? method : throw (name is null ? Refuse.At(sink, at, Message(impl, method), StdlibHelp) : Refuse.At(sink, at, name, Message(impl, method), StdlibHelp));
 
     private const string StdlibHelp = "Write the operator, as in `a + b`.";
 

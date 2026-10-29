@@ -57,7 +57,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
             HirList literal => [.. literal.Elements.Select(element => (Action<MirPlace>)(place => Frame.Body.Store(element, type.Element, place)))],
             HirString text => [.. State.Bytes(text).Select(each =>
                 (Action<MirPlace>)(place => stored.Put(text.Span, type.Element, place, Frame.Constant(each))))],
-            _ => throw NotLowered.At(value),
+            _ => throw NotLowered.At(State.Sink, value),
         };
 
         var list = Stored(at, type);

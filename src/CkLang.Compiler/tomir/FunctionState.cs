@@ -1,4 +1,5 @@
 using CkLang.Compiler.Checker;
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
@@ -9,10 +10,16 @@ namespace CkLang.Compiler.ToMir;
 /// What the checker settled for one function instance, read in the instance's terms: tomir's one door to the checked
 /// program. A type parameter reads as the type the instance pins it to.
 /// </summary>
-public sealed class FunctionState(CheckedProgram program, FunctionInstance instance)
+public sealed class FunctionState(CheckedProgram program, FunctionInstance instance, ErrorSink sink)
 {
     /// <summary>The instance it reads the checked program in.</summary>
     public FunctionInstance Instance => instance;
+
+    /// <summary>The declaration the instance is of, the lambda's or the function's.</summary>
+    public SourceId Source => instance.Lambda is { } lambda ? lambda.Id : instance.Function.Id;
+
+    /// <summary>The sink a node that does not lower yet is refused into.</summary>
+    public ErrorSink Sink => sink;
 
     /// <summary>The stdlib's Int, which a loop's counter and a list's live length are.</summary>
     public IntegerType Int => program.Int;
@@ -51,7 +58,7 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     private (HirNode Local, CkType Type) Captured(FunctionInstance passed, HirNode local)
     {
         var type = passed.Concrete(program.StoredOf(local));
-        return type is FnType ? throw NotLowered.At(passed.Lambda!.Span, "a lambda that reads a parameter of type `Fn`") : (local, type);
+        return type is FnType ? throw NotLowered.At(sink, passed.Lambda!.Span, "a lambda that reads a parameter of type `Fn`") : (local, type);
     }
 
     /// <summary>The record or variant <paramref name="type"/>, a concrete type, with its fields in source order.</summary>

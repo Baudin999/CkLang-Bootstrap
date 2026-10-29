@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.Proofs;
@@ -11,11 +12,17 @@ public static class Proving
 {
     /// <summary>
     /// Every function proven, then held to the rule the facts after a call rest on: the destination's type holds every
-    /// word its callee may return. One it does not hold is a compiler bug.
+    /// word its callee may return. One it does not hold is a compiler bug. Each function is marked in
+    /// <paramref name="sink"/> as the one worked on while it is proven.
     /// </summary>
-    public static Proven Run(MirProgram program)
+    public static Proven Run(MirProgram program, ErrorSink sink)
     {
-        var proven = program.Functions.Select(function => FunctionProofs.Prove(function, program.Functions, program.Types)).ToList();
+        var proven = program.Functions.Select(function =>
+        {
+            sink.Working(function.Source);
+            return FunctionProofs.Prove(function, program.Functions, program.Types);
+        }).ToList();
+        sink.Working(null);
         foreach (var (function, (callee, takes)) in proven.SelectMany(each => each.Calls.Select(call => (each.Function, call))))
         {
             if (proven[callee.Index].Returns is { } returned && !returned.Inside(takes))

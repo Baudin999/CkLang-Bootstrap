@@ -44,7 +44,10 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
         return new IrSlot(_slots.Count - 1);
     }
 
-    public void Emit(IrInstruction instruction) => _emitted.Add(instruction);
+    /// <summary>The source of the MIR node lowered now, which each instruction it emits takes.</summary>
+    public SourceId At { get; set; }
+
+    public void Emit(IrInstruction instruction) => _emitted.Add(instruction with { Source = At });
 
     /// <summary>The instructions emitted since the last take, in order.</summary>
     public IReadOnlyList<IrInstruction> Take()

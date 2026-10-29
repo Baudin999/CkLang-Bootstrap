@@ -19,13 +19,21 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
 {
     private const string Or = " | ";
 
-    private static readonly SymbolPrinter Instance = new();
+    /// <summary>The printer of a declared symbol, which needs no sink.</summary>
+    private static readonly SymbolPrinter Instance = new(null);
 
-    private SymbolPrinter()
+    /// <summary>The sink that resolves where a refused name's refusal is, or null where no refused name prints.</summary>
+    private readonly ErrorSink? _sink;
+
+    private SymbolPrinter(ErrorSink? sink)
     {
+        _sink = sink;
     }
 
-    public static IEnumerable<string> Lines(HirProgram program) =>
+    /// <summary>The lines of <paramref name="program"/>, whose refusals <paramref name="sink"/> holds.</summary>
+    public static IEnumerable<string> Lines(HirProgram program, ErrorSink sink) => new SymbolPrinter(sink).Of(program);
+
+    private IEnumerable<string> Of(HirProgram program) =>
         program.Files.Cast<HirNode>().Concat(program.Config is { } config ? [config] : []).Select(root => (root, Nodes(root)))
             .Concat(program.Stdlib.Select(unit => ((HirNode)unit, Nodes(unit).OfType<HirCall>().SelectMany(Witnessed))))
             .SelectMany(file => file.Item2.SelectMany(node => Of(file.Item1.Span.File, node)).OrderBy(line => line.Offset).Select(line => line.Text));
@@ -35,9 +43,9 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
         call.Callee is HirField { Target: HirName { Symbol.Value: WitnessSymbol } witness } method ? [witness, method] : [];
 
     /// <summary>The lines of <paramref name="node"/>: each name it bears, then the owner of each local it declares, or the owner and the captures of a lambda.</summary>
-    private static IEnumerable<(int Offset, string Text)> Of(SourceText file, HirNode node) =>
+    private IEnumerable<(int Offset, string Text)> Of(SourceText file, HirNode node) =>
         [
-            .. node.Names().Select(named => (named.Name.Span.Start, $"{At(file, named.Name.Span.Start)} {named.Name.Text} -> {Print(named.Symbol)}")),
+            .. node.Names().Select(named => (named.Name.Span.Start, $"{At(file, named.Name.Span.Start)} {named.Name.Text} -> {named.Symbol.Accept(this)}")),
             .. node.Owned().Select(owned => (owned.Name.Span.Start, $"{At(file, owned.Name.Span.Start)} {owned.Name.Text} in {Print(owned.Owner)}")),
             .. node is HirLambda lambda ? [(lambda.Span.Span.Start, Lambda(file, lambda))] : Array.Empty<(int, string)>(),
         ];
@@ -47,9 +55,13 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
         + (lambda.Captures.Value.Count == 0 ? "nothing" : string.Join(Or, lambda.Captures.Value.Select(Print)));
 
     /// <summary>`refusal error[E0301] at Main.ck:4:9: …`, a name the resolver refused.</summary>
-    public static string Refusal(Diagnostic refusal) =>
-        $"refusal {(refusal.Code is { } code ? $"error[{code}]" : "error")} at {At(refusal.Source, refusal.Span.Start)}: {refusal.Message}";
+    public static string Refusal(Diagnostic refusal, ErrorSink sink)
+    {
+        var place = sink.Resolve(refusal.At ?? throw new InvalidOperationException("a refused name has a place"));
+        return $"refusal {(refusal.Code is { } code ? $"error[{code}]" : "error")} at {At(place.File, place.Span.Start)}: {refusal.Message}";
+    }
 
+    /// <summary><paramref name="symbol"/>, a symbol the resolver settled or left open: no refused name prints without its sink.</summary>
     public static string Print(Symbol symbol) => symbol.Accept(Instance);
 
     public string VisitModule(ModuleSymbol symbol) => $"module {symbol.Name}";
@@ -107,7 +119,8 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
 
     public string VisitOpenMethod(OpenMethodSymbol symbol) => $"open {string.Join(Or, symbol.Candidates.Select(Print))}";
 
-    public string VisitUnresolved(UnresolvedSymbol symbol) => Refusal(symbol.Diagnostic);
+    public string VisitUnresolved(UnresolvedSymbol symbol) =>
+        Refusal(symbol.Diagnostic, _sink ?? throw new InvalidOperationException("a refused name prints only with the sink that holds its refusal"));
 
     /// <summary><paramref name="node"/> and every node under it.</summary>
     private static IEnumerable<HirNode> Nodes(HirNode node) => node.Children.SelectMany(Nodes).Prepend(node);

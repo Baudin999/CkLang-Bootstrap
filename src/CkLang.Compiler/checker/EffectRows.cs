@@ -19,7 +19,7 @@ public static class EffectRows
 {
     private const string CallUses = "this call uses";
 
-    public static void Require(HirFn fn, IReadOnlyList<CallSite> sites, IEnumerable<(HirExpression Argument, HirFn Function)> passed)
+    public static void Require(HirFn fn, IReadOnlyList<CallSite> sites, IEnumerable<(HirExpression Argument, HirFn Function)> passed, ErrorSink sink)
     {
         var row = Names(fn);
         var incurred = new HashSet<string>(StringComparer.Ordinal);
@@ -27,7 +27,7 @@ public static class EffectRows
         {
             if (site.Through is { Effect: { } effect })
             {
-                Require(fn, row, effect, site.Call, CallUses);
+                Require(fn, row, effect, site.Call, CallUses, sink);
                 incurred.Add(effect);
             }
         }
@@ -36,24 +36,24 @@ public static class EffectRows
         {
             foreach (var effect in Names(function))
             {
-                Require(fn, row, effect.Text, argument, $"`{function.Name.Text}`, passed here, uses");
+                Require(fn, row, effect.Text, argument, $"`{function.Name.Text}`, passed here, uses", sink);
                 incurred.Add(effect.Text);
             }
         }
 
         if (row.FirstOrDefault(named => !incurred.Contains(named.Text)) is { } idle)
         {
-            throw Refuse.At(fn.Span, idle, $"`{fn.Name.Text}` names the effect `{idle.Text}`, but its body calls none of its operations",
+            throw Refuse.At(sink, fn.Span, idle, $"`{fn.Name.Text}` names the effect `{idle.Text}`, but its body calls none of its operations",
                 $"A row names exactly the effects its own body calls; remove `{idle.Text}`.", ErrorCodes.IdleEffect);
         }
     }
 
     /// <summary>Refuses <paramref name="at"/>, which <paramref name="uses"/> <paramref name="effect"/>, unless the row of <paramref name="fn"/> names it.</summary>
-    private static void Require(HirFn fn, IReadOnlyList<Token> row, string effect, HirExpression at, string uses)
+    private static void Require(HirFn fn, IReadOnlyList<Token> row, string effect, HirExpression at, string uses, ErrorSink sink)
     {
         if (row.All(named => named.Text != effect))
         {
-            throw Refuse.At(at, $"{uses} the effect `{effect}`, which the row of `{fn.Name.Text}` does not name",
+            throw Refuse.At(sink, at, $"{uses} the effect `{effect}`, which the row of `{fn.Name.Text}` does not name",
                 $"Name it in the row, before the result: `fn {fn.Name.Text}(…) effect {effect} -> …`.", ErrorCodes.MissingEffect);
         }
     }

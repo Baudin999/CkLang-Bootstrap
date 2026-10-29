@@ -1,4 +1,5 @@
 using CkLang.Compiler.Checker;
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Mir;
@@ -26,17 +27,21 @@ public sealed class MirBuilder
     }
 
     /// <summary>The program that starts at <paramref name="entry"/>, its types in a table of their own.</summary>
-    public static MirProgram Build(CheckedProgram program, HirFn entry) => Build(program, entry, new TypeTableBuilder(program.Records));
+    public static MirProgram Build(CheckedProgram program, HirFn entry, ErrorSink sink) => Build(program, entry, new TypeTableBuilder(program.Records), sink);
 
-    /// <summary>The program that starts at <paramref name="entry"/>, each type it names taking its id from <paramref name="types"/>.</summary>
-    public static MirProgram Build(CheckedProgram program, HirFn entry, TypeTableBuilder types)
+    /// <summary>
+    /// The program that starts at <paramref name="entry"/>, each type it names taking its id from <paramref name="types"/>.
+    /// The first node that does not lower yet is refused into <paramref name="sink"/>, and stops the build with a
+    /// <see cref="ReportedRefusal"/>, which the driver catches.
+    /// </summary>
+    public static MirProgram Build(CheckedProgram program, HirFn entry, TypeTableBuilder types, ErrorSink sink)
     {
         var builder = new MirBuilder(new FunctionNames(program.Hir));
         var start = builder.Of(FunctionInstance.Of(entry));
         var built = new List<MirFunction>();
         while (builder._pending.TryDequeue(out var pending))
         {
-            built.Add(FunctionTranslation.Translate(pending.Name, pending.Instance, program, types, builder.Of));
+            built.Add(FunctionTranslation.Translate(pending.Name, pending.Instance, program, types, builder.Of, sink));
         }
 
         return new MirProgram(built, start, types.Table);

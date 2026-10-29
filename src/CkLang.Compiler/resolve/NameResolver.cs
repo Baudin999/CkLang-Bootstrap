@@ -12,15 +12,16 @@ namespace CkLang.Compiler.Resolve;
 /// </summary>
 public static class NameResolver
 {
-    /// <summary>Resolves every name of <paramref name="program"/>, and answers its refusals in the order it met them.</summary>
-    public static IReadOnlyList<Diagnostic> Resolve(HirProgram program)
+    /// <summary>Resolves every name of <paramref name="program"/>, and reports each refusal into <paramref name="sink"/> as it meets it.</summary>
+    public static void Resolve(HirProgram program, ErrorSink sink)
     {
         var phase = program.Begin(HirPass.Resolve);
-        var refusals = new Refusals();
+        var refusals = new Refusals(sink);
         var declarations = Declarations.Of(program, phase, refusals);
         var state = new ResolverState(phase, declarations, refusals);
         foreach (var file in program.Stdlib.Concat(program.Files))
         {
+            sink.Working(file.Id);
             ItemNames.File(state, file);
         }
 
@@ -30,6 +31,5 @@ public static class NameResolver
         }
 
         program.Seal(phase);
-        return refusals.All;
     }
 }

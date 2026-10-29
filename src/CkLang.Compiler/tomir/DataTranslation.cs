@@ -24,7 +24,7 @@ public sealed class DataTranslation(IStoredTranslation stored)
     {
         if (State.Built(value) is not { } variant)
         {
-            throw NotLowered.At(value);
+            throw NotLowered.At(State.Sink, value);
         }
         Frame.Builder.Emit(new MirPut(Tag(at), Frame.Constant(Number(variant.Type))));
         var payload = Variant(at, variant.Type);
@@ -75,7 +75,7 @@ public sealed class DataTranslation(IStoredTranslation stored)
     private MirCompare Compare(HirTypeTest test) =>
         State.Variant(test.Pattern) is { Type.Union: not null } variant
             ? Is(test.Span, stored.Place(test.Subject), variant.Type, test.Negated)
-            : throw NotLowered.At(test);
+            : throw NotLowered.At(State.Sink, test);
 
     /// <summary>
     /// Whether the tag of the data value at <paramref name="data"/> names <paramref name="variant"/>, or names another

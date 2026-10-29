@@ -5,8 +5,11 @@ using static CkLang.Compiler.Lexer.Syntax;
 
 namespace CkLang.Compiler.Parser;
 
-/// <summary>The parser's position in one file's tokens: it looks, takes, and names what it expected but did not find.</summary>
-public sealed class TokenCursor(SourceText file, IReadOnlyList<Token> lexed)
+/// <summary>
+/// The parser's position in one file's tokens: it looks, takes, and names what it expected but did not find. It reports
+/// every refusal of the parser into the sink.
+/// </summary>
+public sealed class TokenCursor(SourceText file, IReadOnlyList<Token> lexed, ErrorSink sink)
 {
     private const string PlacementHelp = "The parser stops at the first token it cannot place.";
 
@@ -130,8 +133,12 @@ public sealed class TokenCursor(SourceText file, IReadOnlyList<Token> lexed)
         return [first, .. Closings(rest)];
     }
 
-    public DiagnosticException Unexpected(string expected) =>
-        new(File, Current.Span,
+    /// <summary>Reports that the current token is not <paramref name="expected"/>, and answers the parser's stop.</summary>
+    public ReportedRefusal Unexpected(string expected) =>
+        Refuse(Current.Span,
             $"expected {expected}, found {(Current.Kind == TokenKind.EndOfFile ? Expectations.EndOfFile : $"`{Current.Text}`")}",
             PlacementHelp);
+
+    /// <summary>Reports a refusal at <paramref name="span"/> of the file, and answers the parser's stop.</summary>
+    public ReportedRefusal Refuse(TextSpan span, string message, string help, string? code = null) => sink.Refuse(File.Place(span), message, help, code);
 }

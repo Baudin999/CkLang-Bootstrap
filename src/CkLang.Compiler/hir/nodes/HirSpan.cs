@@ -9,6 +9,9 @@ namespace CkLang.Compiler.Hir.Nodes;
 /// </summary>
 public readonly record struct HirSpan(SourceText File, TextSpan Span, bool Synthetic)
 {
+    /// <summary>The place of <see cref="Span"/> in <see cref="File"/>.</summary>
+    public SourceId Id => File.Place(Span);
+
     /// <summary>Whether <paramref name="inner"/> lies in this span's file, inside it.</summary>
     public bool Holds(HirSpan inner) => File == inner.File && Span.Start <= inner.Span.Start && inner.Span.End <= Span.End;
 }

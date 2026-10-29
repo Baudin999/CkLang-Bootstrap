@@ -1,4 +1,3 @@
-using System.Runtime.ExceptionServices;
 using CkLang.Compiler.Hir;
 using CkLang.Compiler.Hir.Symbols;
 
@@ -17,7 +16,7 @@ public static class Invariants
     /// What holding one invariant found: every violation of it, and what it threw, if it threw. A throw ends that
     /// invariant alone, so it keeps the violations it found before and hides no other invariant's.
     /// </summary>
-    public sealed record Held(string Invariant, IReadOnlyList<string> Violations, ExceptionDispatchInfo? Thrown);
+    public sealed record Held(string Invariant, IReadOnlyList<string> Violations, Exception? Thrown);
 
     private static readonly (string Invariant, Func<Project, Stdlib, IEnumerable<string>> Violations)[] Rules =
     [
@@ -28,28 +27,25 @@ public static class Invariants
     ];
 
     /// <summary>
-    /// Each invariant in the order above, each held on its own: its violations, none when it holds, and what it threw.
-    /// Whether a throw is a reported failure or a defect is the caller's to say.
+    /// Each invariant in the order above, each held on its own: its violations, none when it holds, and what it threw,
+    /// which <see cref="Report"/> reports.
     /// </summary>
     public static IReadOnlyList<Held> Hold(Project project, Stdlib stdlib) =>
         [.. Rules.Select(rule => Of(rule.Invariant, () => rule.Violations(project, stdlib)))];
 
     /// <summary>
-    /// Rethrows what holding the invariants threw: nothing when no invariant threw, the one throw as it was thrown, and
-    /// every throw at once in one <see cref="AggregateException"/> that holds each in full when more than one did.
+    /// Reports into <paramref name="sink"/> what holding the invariants threw, each a defect of the compiler, at the
+    /// project's first file: an invariant holds the whole HIR, so no one node was being worked on.
     /// </summary>
-    public static void Rethrow(IReadOnlyList<Held> held)
+    public static void Report(IReadOnlyList<Held> held, Project project)
     {
-        var thrown = held.Select(rule => rule.Thrown).OfType<ExceptionDispatchInfo>().ToList();
-        if (thrown is [var one])
+        foreach (var thrown in held.Select(rule => rule.Thrown).OfType<Exception>())
         {
-            one.Throw();
+            project.Sink.Working(project.Hir.Files.FirstOrDefault()?.Id);
+            project.Sink.Report(thrown);
         }
 
-        if (thrown.Count > 1)
-        {
-            throw new AggregateException(thrown.Select(rule => rule.SourceException));
-        }
+        project.Sink.Working(null);
     }
 
     private static Held Of(string invariant, Func<IEnumerable<string>> violations)
@@ -66,7 +62,7 @@ public static class Invariants
         }
         catch (Exception thrown)
         {
-            return new(invariant, found, ExceptionDispatchInfo.Capture(thrown));
+            return new(invariant, found, thrown);
         }
     }
 }

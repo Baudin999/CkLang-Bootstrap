@@ -45,18 +45,18 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
     {
         if (target.Register(store.Target) is { } register)
         {
-            target.Load(store.Source, register);
+            target.Load(store.Value, register);
             return;
         }
 
         var destination = target.Slot(store.Target);
-        if (EmitTarget.Immediate(store.Source) is { } immediate)
+        if (EmitTarget.Immediate(store.Value) is { } immediate)
         {
             target.Writer.Op(Movq, immediate, destination);
             return;
         }
 
-        target.Writer.Op(Mov, target.InRegister(store.Source, Rax), destination);
+        target.Writer.Op(Mov, target.InRegister(store.Value, Rax), destination);
     }
 
     public void VisitLeaf(IrLeaf leaf) => _leaves.Emit(leaf);
@@ -75,7 +75,7 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
     public void VisitLoad(IrLoad load)
     {
         var into = target.Into(load.Target);
-        Registers.Load(target.Writer, load.Source.Scalar, target.Place(load.Source), into);
+        Registers.Load(target.Writer, load.From.Scalar, target.Place(load.From), into);
         target.Settle(into, load.Target);
     }
 

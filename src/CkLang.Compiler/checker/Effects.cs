@@ -19,12 +19,17 @@ public sealed class Effects
     private readonly Dictionary<string, List<HirModule>> _providers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HirConfigBinding> _chosen = new(StringComparer.Ordinal);
     private readonly string _configName;
+    private readonly ErrorSink _sink;
 
-    /// <summary>The providers of the effects of <paramref name="files"/>, which <paramref name="configName"/> chooses between.</summary>
-    public Effects(IReadOnlyList<HirFile> files, string configName)
+    /// <summary>
+    /// The providers of the effects of <paramref name="files"/>, which <paramref name="configName"/> chooses between,
+    /// each refusal reported into <paramref name="sink"/>.
+    /// </summary>
+    public Effects(IReadOnlyList<HirFile> files, string configName, ErrorSink sink)
     {
         _files = files;
         _configName = configName;
+        _sink = sink;
         foreach (var module in files.Select(file => file.Module))
         {
             if (module.Provides.Value is EffectSymbol effect)
@@ -57,7 +62,7 @@ public sealed class Effects
         var providers = _providers.GetValueOrDefault(effect) ?? [];
         if (providers.All(provider => provider.Name.Text != binding.Provider.Text))
         {
-            throw Refuse.At(binding.Span, binding.Provider,
+            throw Refuse.At(_sink, binding.Span, binding.Provider,
                 $"`{binding.Provider.Text}` does not provide `{effect}`; "
                 + (providers.Count == 0 ? NoProviders : $"its providers are `{Names(providers)}`"),
                 $"Bind a module declared `provides {effect}`.");
@@ -87,11 +92,11 @@ public sealed class Effects
         var providers = _providers.GetValueOrDefault(effect) ?? [];
         if (providers.Count == 0)
         {
-            throw Refuse.At(at, $"the effect `{effect}` has no provider",
+            throw Refuse.At(_sink, at, $"the effect `{effect}` has no provider",
                 $"Declare a module that answers it, as in `mod Fixed provides {effect}`.", ErrorCodes.NoProvider);
         }
 
-        return providers.Count == 1 ? providers[0].Name.Text : throw Refuse.At(at,
+        return providers.Count == 1 ? providers[0].Name.Text : throw Refuse.At(_sink, at,
             $"the effect `{effect}` has {providers.Count} providers, `{Names(providers)}`, and {_configName} chooses none",
             $"Choose one in {_configName}: `config {{ {effect} <- {providers[0].Name.Text} }}`.", ErrorCodes.SeveralProviders);
     }
@@ -106,12 +111,12 @@ public sealed class Effects
     {
         var name = operation.Name.Text;
         var answer = Functions(provider.Name.Text).FirstOrDefault(fn => fn.Name.Text == name)
-            ?? throw Refuse.At(provider.Span, provider.Effect!,
+            ?? throw Refuse.At(_sink, provider.Span, provider.Effect!,
                 $"`{provider.Name.Text}` provides `{effect.Name.Text}` but declares no function `{name}`, its operation",
                 $"Write `fn {name}` with the operation's parameter and result types.");
         if (ImplSignatures.Mismatch(operation, answer, [], phase) is var (found, wanted))
         {
-            throw Refuse.At(answer.Span, answer.Name,
+            throw Refuse.At(_sink, answer.Span, answer.Name,
                 $"`{provider.Name.Text}::{name}` is `{found}`, but the operation `{effect.Name.Text}::{name}` is `{wanted}`",
                 "A provider's function takes and answers exactly the operation's types.");
         }

@@ -7,30 +7,47 @@ namespace CkLang.Compiler.Driver;
 /// <summary>A project that type-checked over its HIR, with what the checker settled and the function it starts at.</summary>
 public sealed record CheckedProject(Project Project, CheckedProgram Program, HirFn Entry)
 {
+    /// <summary>The sink every phase of this compile reports into.</summary>
+    public ErrorSink Sink => Project.Sink;
+
     /// <summary>
-    /// Type-checks a project parsed against <paramref name="stdlib"/>. Every refusal the resolver and the
-    /// checker report is thrown at once, in source order: one alone as itself, several together. A step that stops on a
-    /// refusal reported already, while none is, is a defect of the checker, and throws.
+    /// Type-checks a project parsed against <paramref name="stdlib"/>, every refusal reported into the project's sink
+    /// after the resolver's. The check begins a phase of the sink: its refusal at the very place of the resolver's says
+    /// more, by the types the resolver did not know, and takes its place. Null when the resolver or the check refused.
     /// </summary>
-    public static CheckedProject Load(Project project, Stdlib stdlib)
+    public static CheckedProject? Load(Project project, Stdlib stdlib)
     {
         var hir = project.Hir;
-        var refusals = new List<Diagnostic>();
-        var checking = Checking.Begin(hir, hir.Stdlib.First(unit => unit.Span.File == stdlib.TypesUnit.File), Project.ConfigName);
+        var sink = project.Sink;
+        sink.BeginPhase();
+        var program = Boundary.Run(sink, () => Check(Checking.Begin(hir, hir.Stdlib.First(unit => unit.Span.File == stdlib.TypesUnit.File), Project.ConfigName, sink), sink));
+        if (program is null || sink.Failed)
+        {
+            return null;
+        }
+
+        var entry = hir.Files.Where(file => file.Module.Name.Text == Project.EntryModule).SelectMany(file => file.Items).OfType<HirFn>()
+            .First(fn => fn.Name.Text == Project.EntryFunction);
+        return new CheckedProject(project, program, entry);
+    }
+
+    /// <summary>
+    /// Runs every step of <paramref name="checking"/>, each marked as worked on at the tree it reads. A step that stops
+    /// on a refusal is abandoned, and the pass goes on with the next. A step that stops on a refusal reported already,
+    /// while the sink holds none, is a defect of the checker. Answers what the pass settled, or null when a fatal step refused.
+    /// </summary>
+    private static CheckedProgram? Check(Checking checking, ErrorSink sink)
+    {
         foreach (var step in checking.Steps())
         {
+            sink.Working(step.Tree?.Id);
             try
             {
                 step.Run();
             }
-            catch (DiagnosticException refused)
-            {
-                refusals.Add(refused.Diagnostic);
-                checking.Refused(step);
-            }
             catch (ReportedRefusal stopped)
             {
-                if (refusals.Count == 0 && project.Refusals.Count == 0)
+                if (!sink.Failed)
                 {
                     throw new InvalidOperationException("a step stopped on a refusal reported already, and none is reported", stopped);
                 }
@@ -39,45 +56,13 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, Hir
             }
         }
 
-        var program = checking.End();
-        Refuse(hir, [.. project.Refusals.Where(resolved => !refusals.Any(checkedOne => Same(checkedOne, resolved))), .. refusals]);
-        var entry = hir.Files.Where(file => file.Module.Name.Text == Project.EntryModule).SelectMany(file => file.Items).OfType<HirFn>()
-            .First(fn => fn.Name.Text == Project.EntryFunction);
-        return new CheckedProject(project, program!, entry);
-    }
-
-    /// <summary>
-    /// Whether <paramref name="checkedOne"/>, the checker's, refuses what <paramref name="resolved"/>, the resolver's,
-    /// refuses: a name at the very place, which the checker refuses by the types the resolver did not know, and so says
-    /// more of.
-    /// </summary>
-    private static bool Same(Diagnostic checkedOne, Diagnostic resolved) =>
-        checkedOne.Source == resolved.Source && checkedOne.Span.Start == resolved.Span.Start;
-
-    /// <summary>Throws <paramref name="refusals"/>, in the order of the files of <paramref name="hir"/> and then of their text; nothing when there is none.</summary>
-    private static void Refuse(HirProgram hir, List<Diagnostic> refusals)
-    {
-        var files = hir.Roots.Select(root => root.Span.File).ToList();
-        var ordered = refusals.Distinct().Select((refusal, index) => (refusal, index))
-            .OrderBy(entry => files.IndexOf(entry.refusal.Source) is var at && at >= 0 ? at : files.Count)
-            .ThenBy(entry => entry.refusal.Span.Start)
-            .ThenBy(entry => entry.index)
-            .Select(entry => new DiagnosticException(entry.refusal))
-            .ToList();
-        if (ordered is [var one])
-        {
-            throw one;
-        }
-
-        if (ordered.Count > 0)
-        {
-            throw new AggregateException(ordered);
-        }
+        return checking.End();
     }
 
     /// <summary>
     /// The layout lines `ckc memory` prints: every record, data type, local and function frame, or the record, data
-    /// type, local or function named <paramref name="subject"/>.
+    /// type, local or function named <paramref name="subject"/>. Null when the program does not lower to MIR yet, its
+    /// refusal reported into the sink.
     /// </summary>
-    public IReadOnlyList<string> Memory(string? subject) => LayoutReport.Lines(Program, Entry, subject);
+    public IReadOnlyList<string>? Memory(string? subject) => LayoutReport.Lines(Program, Entry, subject, Sink);
 }

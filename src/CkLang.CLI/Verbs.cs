@@ -3,12 +3,14 @@ using CkLang.Compiler.Driver;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir;
 using CkLang.Compiler.Parser;
+using CkLang.Compiler.Parser.Ast;
 
 namespace CkLang.CLI;
 
 /// <summary>
-/// The verbs, by name. Each returns the process exit status. A verb that compiles takes its project as a loader, so a
-/// project on disk and a compiler test in memory go through the same verb.
+/// The verbs, by name. Each returns the process exit status, or null when it stops on what the compile's sink holds,
+/// which <see cref="Failures"/> prints. A verb that compiles takes its project as a loader, so a project on disk and a
+/// compiler test in memory go through the same verb.
 /// </summary>
 public static class Verbs
 {
@@ -33,20 +35,20 @@ public static class Verbs
     public static IReadOnlyDictionary<string, Func<Options, int>> ByName { get; } =
         new Dictionary<string, Func<Options, int>>(StringComparer.Ordinal)
         {
-            [CheckVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => Check(Disk(path, options.Stdlib), Console.Out))).Max(),
-            [BuildVerb] = options => Failures.Guard(options, () => Build(options.Paths[0], options.Stdlib, options.Output)),
+            [CheckVerb] = options => options.Paths.Select(path => Guard(options, sink => Check(Disk(path, options.Stdlib, sink), Console.Out))).Max(),
+            [BuildVerb] = options => Guard(options, sink => Build(options.Paths[0], options.Stdlib, options.Output, sink)),
             [RunVerb] = Run,
-            [MemoryVerb] = options => Failures.Guard(options,
-                () => Memory(Disk(options.Paths[0], options.Stdlib), options.Paths.Skip(1).ToList(), Console.Out)),
-            [HirVerb] = options => Failures.Guard(options, () =>
+            [MemoryVerb] = options => Guard(options,
+                sink => Memory(Disk(options.Paths[0], options.Stdlib, sink), options.Paths.Skip(1).ToList(), Console.Out)),
+            [HirVerb] = options => Guard(options, sink =>
             {
-                Func<Project> load = () => Project.Load(options.Paths[0], Stdlib.Load(options.Stdlib));
+                Func<Project?> load = () => Stdlib.Load(options.Stdlib, sink) is { } stdlib ? Project.Load(options.Paths[0], stdlib, sink) : null;
                 return options.Symbols ? Symbols(load, Console.Out) : Hir(load, options.Spans, Console.Out);
             }),
-            [RoundTripVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => RoundTrips(path, options.Stdlib))).Max(),
+            [RoundTripVerb] = options => options.Paths.Select(path => Guard(options, sink => RoundTrips(path, options.Stdlib, sink))).Max(),
             [TestVerb] = Tests.Run,
-            [FlowVerb] = options => Failures.Guard(options, () => Flow(Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib), Console.Out)),
-            [InvariantsVerb] = options => options.Paths.Select(path => Failures.Guard(options, () => Hold(path, options.Stdlib, Console.Out))).Max(),
+            [FlowVerb] = options => Guard(options, sink => Flow(Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink), Console.Out)),
+            [InvariantsVerb] = options => options.Paths.Select(path => Guard(options, sink => Hold(path, options.Stdlib, sink, Console.Out))).Max(),
         };
 
     /// <summary>The crt, which ships beside ckc.</summary>
@@ -58,23 +60,44 @@ public static class Verbs
         return UsageStatus;
     }
 
-    /// <summary>The project in <paramref name="project"/>, parsed against <paramref name="stdlib"/> and checked.</summary>
-    private static CheckedProject Checked(SourceTree project, Stdlib stdlib) => CheckedProject.Load(Project.Load(project, stdlib), stdlib);
-
-    public static int Check(Func<CheckedProject> load, TextWriter output)
+    /// <summary>Runs the verb against a sink of its own, over a map of its own, and prints what stops it to stderr.</summary>
+    private static int Guard(Options options, Func<ErrorSink, int?> verb)
     {
-        output.WriteLine($"ckc: {load().Project.Directory} is clean");
+        var sink = new ErrorSink(new SourceMap());
+        return Failures.Guard(options.Verbose, Console.Error, sink, () => verb(sink));
+    }
+
+    /// <summary>The project in <paramref name="project"/>, parsed against <paramref name="stdlib"/> and checked.</summary>
+    private static CheckedProject? Checked(SourceTree project, Stdlib stdlib, ErrorSink sink) =>
+        Project.Load(project, stdlib, sink) is { } loaded ? CheckedProject.Load(loaded, stdlib) : null;
+
+    public static int? Check(Func<CheckedProject?> load, TextWriter output)
+    {
+        if (load() is not { } project)
+        {
+            return null;
+        }
+
+        output.WriteLine($"ckc: {project.Project.Directory} is clean");
         return 0;
     }
 
     /// <summary>Prints the layout of every record and local, or of each one in <paramref name="subjects"/>.</summary>
-    public static int Memory(Func<CheckedProject> load, IReadOnlyList<string> subjects, TextWriter output)
+    public static int? Memory(Func<CheckedProject?> load, IReadOnlyList<string> subjects, TextWriter output)
     {
-        var project = load();
+        if (load() is not { } project)
+        {
+            return null;
+        }
+
         IReadOnlyList<string?> wanted = subjects.Count == 0 ? [null] : [.. subjects];
         foreach (var subject in wanted)
         {
-            var lines = project.Memory(subject);
+            if (project.Memory(subject) is not { } lines)
+            {
+                return null;
+            }
+
             if (lines.Count == 0)
             {
                 throw new CompilerException($"{project.Project.Directory} declares no record or local named `{subject}`");
@@ -90,9 +113,14 @@ public static class Verbs
     }
 
     /// <summary>Prints one line per claim a check of the program makes, in each function's source order: proven, or checked at run time.</summary>
-    public static int Flow(Func<CheckedProject> load, TextWriter output)
+    public static int? Flow(Func<CheckedProject?> load, TextWriter output)
     {
-        foreach (var line in Compilation.Flow(load()))
+        if (load() is not { } project || Compilation.Flow(project) is not { } lines)
+        {
+            return null;
+        }
+
+        foreach (var line in lines)
         {
             output.WriteLine(line);
         }
@@ -104,9 +132,14 @@ public static class Verbs
     /// Prints the HIR of the project's files, one line per module header and per item, each node marked with its span
     /// when <paramref name="spans"/>; it needs a parse alone.
     /// </summary>
-    public static int Hir(Func<Project> load, bool spans, TextWriter output)
+    public static int? Hir(Func<Project?> load, bool spans, TextWriter output)
     {
-        foreach (var line in HirPrinter.Lines(load().Hir, spans))
+        if (load() is not { } project)
+        {
+            return null;
+        }
+
+        foreach (var line in HirPrinter.Lines(project.Hir, spans))
         {
             output.WriteLine(line);
         }
@@ -116,14 +149,17 @@ public static class Verbs
 
     /// <summary>
     /// Holds the project in <paramref name="directory"/> to the one set <see cref="Invariants"/> holds every compiler test
-    /// to; prints every violation, and answers <see cref="BrokenStatus"/> when there is one. Every invariant's violations
-    /// print before what the invariants threw is rethrown, every throw at once, so a throw hides no violation and no other
-    /// throw.
+    /// to; prints every violation, and answers <see cref="BrokenStatus"/> when there is one. What an invariant threw is a
+    /// defect of the compiler, reported into the sink, and hides no violation and no other throw.
     /// </summary>
-    private static int Hold(string directory, string stdlib, TextWriter output)
+    private static int? Hold(string directory, string stdlib, ErrorSink sink, TextWriter output)
     {
-        var loaded = Stdlib.Load(stdlib);
-        var held = Invariants.Hold(Project.Load(directory, loaded), loaded);
+        if (Stdlib.Load(stdlib, sink) is not { } loaded || Project.Load(directory, loaded, sink) is not { } project)
+        {
+            return null;
+        }
+
+        var held = Invariants.Hold(project, loaded);
         foreach (var rule in held)
         {
             foreach (var violation in rule.Violations)
@@ -132,7 +168,7 @@ public static class Verbs
             }
         }
 
-        Invariants.Rethrow(held);
+        Invariants.Report(held, project);
         var broken = held.Count(rule => rule.Violations.Count > 0);
         output.WriteLine(broken == 0 ? $"invariants: {directory} holds them all" : $"invariants: {directory} breaks {broken}");
         return broken == 0 ? 0 : BrokenStatus;
@@ -142,17 +178,21 @@ public static class Verbs
     /// Prints what every name of the project's files resolved to, one line per name in source order, then every name the
     /// resolver refused, the stdlib's included; it needs a parse alone.
     /// </summary>
-    public static int Symbols(Func<Project> load, TextWriter output)
+    public static int? Symbols(Func<Project?> load, TextWriter output)
     {
-        var project = load();
-        foreach (var line in SymbolPrinter.Lines(project.Hir))
+        if (load() is not { } project)
+        {
+            return null;
+        }
+
+        foreach (var line in SymbolPrinter.Lines(project.Hir, project.Sink))
         {
             output.WriteLine(line);
         }
 
         foreach (var refusal in project.Refusals)
         {
-            output.WriteLine(SymbolPrinter.Refusal(refusal));
+            output.WriteLine(SymbolPrinter.Refusal(refusal, project.Sink));
         }
 
         return 0;
@@ -162,17 +202,26 @@ public static class Verbs
     /// Builds the program into the toolchain's scratch directory and runs it. Answers the program's status, or 1 when
     /// the build fails, and the report line. A <paramref name="silent"/> run drops the program's output.
     /// </summary>
-    public static (int Status, string Report) Run(bool verbose, TextWriter errors, Func<CheckedProject> load, Toolchain toolchain, bool silent)
+    public static (int Status, string Report) Run(bool verbose, TextWriter errors, ErrorSink sink, Func<CheckedProject?> load, Toolchain toolchain,
+        bool silent)
     {
         var clock = Stopwatch.StartNew();
         var built = TimeSpan.Zero;
         var report = string.Empty;
-        var status = Failures.Guard(verbose, errors,
+        var status = Failures.Guard(verbose, errors, sink,
             () =>
             {
-                var project = load();
+                if (load() is not { } project)
+                {
+                    return null;
+                }
+
                 var binary = Path.Combine(toolchain.Scratch, ProjectName(project.Project.Directory));
-                Compilation.Build(project, toolchain, binary);
+                if (!Compilation.Build(project, toolchain, binary))
+                {
+                    return null;
+                }
+
                 built = clock.Elapsed;
                 clock.Restart();
                 var ran = Toolchain.Execute(binary, silent);
@@ -183,30 +232,33 @@ public static class Verbs
         return (status, report);
     }
 
-    /// <summary>The failure of one file's round trip, or null when its tree prints back to its exact bytes.</summary>
-    public static string? RoundTripFailure(Stdlib stdlib, SourceText file) =>
-        RoundTrip.Verify(Project.IsConfig(file.Path) ? stdlib.ParseConfig(file) : stdlib.Parse(file));
+    /// <summary>The tree of one file, a config file or a program, or null when it is refused into <paramref name="sink"/>.</summary>
+    public static Node? Parsed(Stdlib stdlib, SourceText file, ErrorSink sink) =>
+        Project.IsConfig(file.Path) ? stdlib.ParseConfig(file, sink) : stdlib.Parse(file, sink);
 
-    private static int Build(string directory, string stdlib, string? output)
+    private static int? Build(string directory, string stdlib, string? output, ErrorSink sink)
     {
-        var project = Disk(directory, stdlib)();
+        if (Disk(directory, stdlib, sink)() is not { } project)
+        {
+            return null;
+        }
+
         using var toolchain = Toolchain.Open(CrtSource);
-        Compilation.Build(project, toolchain, output ?? ProjectName(directory));
-        return 0;
+        return Compilation.Build(project, toolchain, output ?? ProjectName(directory)) ? 0 : null;
     }
 
     /// <summary>
     /// Builds and runs the program, then reports on stderr. Exits with the program's status, or 1 when the build fails.
     /// A `.cktest` file is split into its pages in memory first.
     /// </summary>
-    private static int Run(Options options) => Failures.Guard(options, () =>
+    private static int Run(Options options) => Guard(options, sink =>
     {
         var clock = Stopwatch.StartNew();
         var path = options.Paths[0];
         var test = ReadTest(path);
         var setup = clock.Elapsed;
         using var toolchain = Toolchain.Open(CrtSource);
-        var (status, report) = Run(options.Verbose, Console.Error, Loader(path, test, options.Stdlib), toolchain, silent: false);
+        var (status, report) = Run(options.Verbose, Console.Error, sink, Loader(path, test, options.Stdlib, sink), toolchain, silent: false);
         Console.Error.WriteLine(test is null ? report : RunReport.Framed(report, setup));
         return status;
     });
@@ -215,11 +267,20 @@ public static class Verbs
     /// A stdlib unit's tree is the one the stdlib was loaded with; a config file is read as one, and any other file as
     /// a program.
     /// </summary>
-    private static int RoundTrips(string path, string stdlib)
+    private static int? RoundTrips(string path, string stdlib, ErrorSink sink)
     {
-        var loaded = Stdlib.Load(stdlib);
+        if (Stdlib.Load(stdlib, sink) is not { } loaded)
+        {
+            return null;
+        }
+
         var unit = loaded.Units.FirstOrDefault(unit => Path.GetFullPath(unit.File.Path) == Path.GetFullPath(path));
-        var failure = unit is null ? RoundTripFailure(loaded, SourceText.Load(path)) : RoundTrip.Verify(unit);
+        if ((unit ?? Parsed(loaded, sink.Map.Load(path), sink)) is not { } tree)
+        {
+            return null;
+        }
+
+        var failure = RoundTrip.Verify(tree);
         Console.WriteLine(failure ?? $"roundtrip: {path} is exact");
         return failure is null ? 0 : 1;
     }
@@ -228,17 +289,16 @@ public static class Verbs
     private static CkTest? ReadTest(string path) => CkTest.Is(path) ? CkTest.Read(path, CkTest.NameOf(path)) : null;
 
     /// <summary>The project at <paramref name="path"/>: <paramref name="test"/>'s pages when it is a compiler test, else the directory.</summary>
-    private static Func<CheckedProject> Loader(string path, CkTest? test, string stdlib) => test is null ? Disk(path, stdlib) : InMemory(test, stdlib);
+    private static Func<CheckedProject?> Loader(string path, CkTest? test, string stdlib, ErrorSink sink) =>
+        test is null ? Disk(path, stdlib, sink) : InMemory(test, stdlib, sink);
 
     /// <summary>The project in <paramref name="directory"/> against the stdlib in <paramref name="stdlib"/>, loaded when called.</summary>
-    private static Func<CheckedProject> Disk(string directory, string stdlib) => () =>
-    {
-        var loaded = Stdlib.Load(stdlib);
-        return CheckedProject.Load(Project.Load(directory, loaded), loaded);
-    };
+    private static Func<CheckedProject?> Disk(string directory, string stdlib, ErrorSink sink) => () =>
+        Stdlib.Load(stdlib, sink) is { } loaded && Project.Load(directory, loaded, sink) is { } project ? CheckedProject.Load(project, loaded) : null;
 
     /// <summary>The compiler test's project against the stdlib in <paramref name="stdlib"/>, loaded when called.</summary>
-    private static Func<CheckedProject> InMemory(CkTest test, string stdlib) => () => Checked(test.Project, test.Over(Stdlib.Load(stdlib)));
+    private static Func<CheckedProject?> InMemory(CkTest test, string stdlib, ErrorSink sink) => () =>
+        Stdlib.Load(stdlib, sink) is { } loaded && test.Over(loaded, sink) is { } over ? Checked(test.Project(sink.Map), over, sink) : null;
 
     private static string ProjectName(string directory) =>
         Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)));
