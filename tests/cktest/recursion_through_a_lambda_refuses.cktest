@@ -14,7 +14,7 @@ fn rec<4> outer(n: Int) -> Int = if n == 0 { 0 } else { apply(m => outer(m), n -
 fn main() -> Int = outer(3)
 
 # refusals
-E0901: 5, 68
+E0906: 5, 68
 
 # expected:
 // The lambda's call of outer runs when apply calls the lambda, a cycle through outer, apply and the lambda. Only a

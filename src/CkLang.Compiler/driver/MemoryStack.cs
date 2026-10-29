@@ -10,8 +10,12 @@ namespace CkLang.Compiler.Driver;
 /// </summary>
 public sealed record MemoryStack(IReadOnlyList<MemoryFunction> Functions, int Entry, IReadOnlyList<int> Deepest, int EntryBytes, int RaiseBytes)
 {
-    /// <summary>What the entry takes, what each function of the deepest chain takes, and the most a raise takes past it.</summary>
-    public long Bytes => EntryBytes + Deepest.Sum(index => Functions[index].Frames * Functions[index].StackBytes) + RaiseBytes;
+    /// <summary>
+    /// What the entry takes, what each function of the deepest chain takes, and the most a raise takes past it. N frames
+    /// of a `rec&lt;N&gt;` up to the largest Int, each of fewer bytes than an int counts, sum far inside an Int128, so the
+    /// account never wraps.
+    /// </summary>
+    public Int128 Bytes => Deepest.Aggregate((Int128)EntryBytes + RaiseBytes, (sum, index) => sum + ((Int128)Functions[index].Frames * Functions[index].StackBytes));
 
     /// <summary>
     /// The line `ckc memory` prints for the stack, its total, then each part in order, a function that stacks its own

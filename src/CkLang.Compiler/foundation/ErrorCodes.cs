@@ -72,11 +72,14 @@ public static class ErrorCodes
     /// <summary>tests/cktest_parked/no_implicit_widening.cktest: a value of one type where a conversion into another is refused.</summary>
     public const string Mismatch = "E0702";
 
-    /// <summary>
-    /// tests/cktest/recursion_direct_refuses.cktest: a function that calls itself without `rec&lt;N&gt;`, whose deepest call
-    /// chain nothing bounds, or a call cycle through two functions or more, which is not delivered yet.
-    /// </summary>
-    public const string Recursion = "E0901";
+    /// <summary>tests/cktest/recursion_direct_refuses.cktest: a function that calls itself without `rec&lt;N&gt;`, whose deepest call chain nothing bounds.</summary>
+    public const string UnboundedRecursion = "E0901";
+
+    /// <summary>tests/cktest/recursion_mutual_refuses.cktest: a call cycle through two functions or more, which is not delivered yet.</summary>
+    public const string MutualRecursion = "E0905";
+
+    /// <summary>tests/cktest/recursion_through_a_lambda_refuses.cktest: a self-call that runs another instance of its function, which is not delivered yet.</summary>
+    public const string OtherInstanceRecursion = "E0906";
 
     /// <summary>tests/cktest/recursion_bound_on_a_function_that_does_not_recurse_refuses.cktest: `rec&lt;N&gt;` on a function that never calls itself.</summary>
     public const string UnusedRecursionBound = "E0902";

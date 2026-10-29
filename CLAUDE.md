@@ -77,7 +77,7 @@ The code breaks this file in these places today.
 - `checker/KnownValues.cs` refuses an integer past the signed 64-bit word until u64 lowers, a target limit in the
   checker.
 - `checker/CallGraph.cs` refuses mutual recursion, a cycle through two functions or more, as not delivered yet, and a
-  self-call that runs another instance of its function: from a lambda, through a `Fn` parameter or at other types.
+  self-call that runs another instance of its function: from a lambda, at other types or with another `Fn` argument.
 - Monomorphisation lives in the checker and in tomir. `checker/CallGraph.cs` pins each instance's types, and
   `tomir/MirBuilder.cs` builds the instances.
 - `checker/MatchPatterns.cs` refuses a data match missing a variant and tells the user to end it with `| _ =>`, so

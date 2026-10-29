@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_bound_past_the_word_counts_the_stack_exactly";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<9223372036854775807> sum(n: Int) -> Int = if n == 0 { 0 } else { n + sum(n - 1) }
+
+fn main() -> Int {
+   let total: Int = sum(3);
+   total
+}
+
+# expected:
+// rec<N> takes any positive Int, the largest among them, and sum stacks its frames, so the stack counts sum's 104 bytes
+// 9223372036854775807 times. That is past the 64-bit word, and the account is exact all the same:
+// 8 + 24 + 104 * 9223372036854775807 + 23 is 959230691832896683983, with main's 24, the entry's 8 and a raise's 23.
+// The frames are those of recursion_stacking_frames_counts_them_on_the_stack.
+check clean
+memory stack     959230691832896683983 B   entry 8, fn main 24, fn sum 104 x 9223372036854775807, raise 23

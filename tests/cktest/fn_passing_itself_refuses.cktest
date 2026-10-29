@@ -25,9 +25,9 @@ fn isBig(n: Int) -> Bool {
 fn main() -> Int = if isBig(3) { 1 } else { 0 }
 
 # expected:
-// `count` calls `isBig`, which `isBig` passes it: a cycle, which the call graph
-// refuses like any other.
+// `count` calls `isBig`, which `isBig` passes it: a cycle through two functions, which
+// is mutual recursion, not delivered yet.
 check this call closes the cycle
 
 # trap
-E0901: 6, 10
+E0905: 6, 10

@@ -38,19 +38,16 @@ public sealed class MirFunctionBuilder(TypeTableBuilder types, ErrorSink sink, S
         return new MirBlockId(_blocks.Count - 1);
     }
 
-    /// <summary>Whether a block is open: none is once a terminator ended it, until the builder starts another.</summary>
-    public bool Open => !_ended;
-
     public void Emit(MirStatement statement)
     {
-        Reopen();
+        RequireOpen();
         _open.Add(statement with { Source = At });
     }
 
     /// <summary>Ends the open block with <paramref name="terminator"/>.</summary>
     public void Seal(MirTerminator terminator)
     {
-        Reopen();
+        RequireOpen();
         _blocks[_current.Index] = new MirBlock([.. _open], terminator with { Source = At }, _started);
         _open.Clear();
         _ended = true;
@@ -65,26 +62,15 @@ public sealed class MirFunctionBuilder(TypeTableBuilder types, ErrorSink sink, S
     }
 
     /// <summary>
-    /// Opens a block nothing jumps to when none is open: the code after a jump that ends a branch of its own, as an
-    /// in-place self-call does in a branch known to run, never runs.
-    /// </summary>
-    private void Reopen()
-    {
-        if (_ended)
-        {
-            Start(NewBlock());
-        }
-    }
-
-    /// <summary>
     /// Each of <paramref name="tested"/> in order: its <paramref name="test"/>, which ends the open block with a jump to
     /// the first block it is handed when the test holds and to the second when it fails, then its <paramref name="body"/>
     /// when the test holds or the next test when it fails; <paramref name="last"/> runs untested where every test failed.
-    /// Every body that does not end its block with a jump of its own goes on to one join, where the builder goes on.
+    /// Every body that does not end its block with a terminator of its own goes on to one join, where the builder goes
+    /// on. When every body ends its own, no join is made and no block is open after the chain.
     /// </summary>
     public void Chain<T>(IEnumerable<T> tested, Action<T, MirBlockId, MirBlockId> test, Action<T> body, Action last)
     {
-        var join = NewBlock();
+        MirBlockId? join = null;
         foreach (var each in tested)
         {
             var then = NewBlock();
@@ -92,21 +78,37 @@ public sealed class MirFunctionBuilder(TypeTableBuilder types, ErrorSink sink, S
             test(each, then, next);
             Start(then);
             body(each);
-            Join(join);
+            join = Join(join);
             Start(next);
         }
 
         last();
-        Join(join);
-        Start(join);
+        join = Join(join);
+        if (join is { } joined)
+        {
+            Start(joined);
+        }
     }
 
-    /// <summary>Ends the open block with a jump to <paramref name="join"/>, unless a jump of its own ended it.</summary>
-    private void Join(MirBlockId join)
+    /// <summary>The open block ended with a jump to <paramref name="join"/>, made now if none was, unless a terminator of its own ended it.</summary>
+    private MirBlockId? Join(MirBlockId? join)
     {
-        if (Open)
+        if (_ended)
         {
-            Seal(new MirGoto(join));
+            return join;
+        }
+
+        var joined = join ?? NewBlock();
+        Seal(new MirGoto(joined));
+        return joined;
+    }
+
+    /// <summary>A node made where no block is open is code no path reaches, which the translation never builds.</summary>
+    private void RequireOpen()
+    {
+        if (_ended)
+        {
+            throw new InvalidOperationException("compiler bug: the MIR builder makes a node after a terminator, where no path reaches");
         }
     }
 

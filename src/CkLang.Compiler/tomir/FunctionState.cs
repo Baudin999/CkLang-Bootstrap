@@ -119,6 +119,9 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// </summary>
     public long? Levels(FunctionInstance callee) => callee.Lambda is null && program.Read(callee.Function.Levels) is { } levels ? (long)levels : null;
 
+    /// <summary>Whether <paramref name="callee"/> stacks frames of its own, a self-call of it being a plain call, which the checker decided.</summary>
+    public bool Stacks(FunctionInstance callee) => Levels(callee) is not null && program.Calls.Stacks(callee.Function);
+
     /// <summary>Whether the checker replaced <paramref name="call"/>, a self-call, in place.</summary>
     public bool InPlace(HirCall call) => program.Read(call.InPlace);
 

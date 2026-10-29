@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_in_place_passes_no_level";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<2> six(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int) -> Int = if a == 0 { b } else { six(a - 1, b, c, d, e, f) }
+
+fn main() -> Int = six(1, 2, 3, 4, 5, 6)
+
+# expected:
+// six's one self-call is replaced in place, so six stacks no frame of its own and keeps its level in a local its entry
+// sets to 0: a call passes its six parameters and nothing more, which the six registers hold. six(1, ...) runs two
+// levels, a 1 and 0, within rec<2>, and answers b, 2.
+check clean
+runs: 2

@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_bound_not_an_integer_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+const LIMIT: Int = 4;
+
+fn rec<LIMIT> countdown(n: Int) -> Int = if n == 0 { 0 } else { countdown(n - 1) }
+
+fn main() -> Int = countdown(3)
+
+# refusals
+error: 5, 8
+
+# expected:
+// `rec` is a keyword: after `fn` it opens the bound, whose N is an integer literal, as a `while<N>`'s is. A name there
+// is refused where it stands.
+check expected an integer bound, found `LIMIT`

@@ -20,9 +20,9 @@ fn main() -> Int = walk(4)
 //
 // The stack counts N frames of walk, since every level may stack one. walk's frame holds n and seven temporaries: the
 // level it runs at, and for each of its two self-calls the next level and `n - 1`, then the answer of the call that
-// stacks and the `if`'s answer. main's holds the answer of its call. Each function takes its frame, the 8-byte return
-// address and 8 bytes for each register it saves, one per word slot: main 8 + 8 + 8, walk 64 + 8 + 8 * 8.
-// 8 + 24 + 5 * 136 + 23 is 735, with the entry's 8 and a raise's 23.
+// stacks and the inner `if`'s answer; the outer `if` ends each branch on its own. main's holds the answer of its call.
+// Each function takes its frame, the 8-byte return address and 8 bytes for each register it saves, one per word slot:
+// main 8 + 8 + 8, walk 64 + 8 + 8 * 8. 8 + 24 + 5 * 136 + 23 is 735, with the entry's 8 and a raise's 23.
 check clean
 memory fn walk   size 64  align 8   walk_n Int @0, temporaries @8 (56)
 memory stack     735 B   entry 8, fn main 24, fn walk 136 x 5, raise 23

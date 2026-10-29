@@ -54,8 +54,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     }
 
     /// <summary>
-    /// The function the instance is, worked on at its declaration wherever no node inside it is. A tail the checker
-    /// replaced in place jumps back to the start of the body instead of returning.
+    /// The function the instance is, worked on at its declaration wherever no node inside it is, ended by its tail.
     /// </summary>
     private MirFunction Function(MirFunctionName name)
     {
@@ -71,34 +70,50 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
         _recursion.Enter();
         Statements(body.Statements);
-        if (!_recursion.Replaced(body.Tail!))
+        if (returned is null)
         {
-            Return(body.Tail!, type, result, returned);
+            Return(body.Tail!, type, result);
+        }
+        else
+        {
+            _frame.Builder.Seal(new MirReturn(null));
         }
 
         return _frame.Builder.Finish(name, parameters, _recursion.Levels);
     }
 
     /// <summary>
-    /// Returns <paramref name="tail"/>, a value of <paramref name="type"/>: a word, or the value stored in bytes written
-    /// at <paramref name="result"/>, the caller's destination, unless <paramref name="returned"/>, the binding the tail
-    /// names, lies there already.
+    /// Ends the body with <paramref name="tail"/>, its answer, a value of <paramref name="type"/>. A self-call the checker
+    /// replaced in place runs the body again. An `if` or a `match` that holds one ends each branch or arm on its own
+    /// tail, so no join is built after it. Any other tail returns: a word, or the value stored in bytes written at
+    /// <paramref name="result"/>, the caller's destination.
     /// </summary>
-    private void Return(HirExpression tail, CkType type, MirPlace? result, HirBinding? returned)
+    private void Return(HirExpression tail, CkType type, MirPlace? result)
     {
-        if (result is null)
+        if (tail is HirCall call && _state.InPlace(call))
+        {
+            _recursion.Replace(call);
+        }
+        else if (Replaces(tail) && Choose(tail) is { } choose)
+        {
+            choose(each => Return(each, type, result));
+        }
+        else if (result is null)
         {
             _frame.Builder.Seal(new MirReturn(Converted(tail, type)));
-            return;
         }
-
-        if (returned is null)
+        else
         {
             Store(tail, type, result);
+            _frame.Builder.Seal(new MirReturn(null));
         }
-
-        _frame.Builder.Seal(new MirReturn(null));
     }
+
+    /// <summary>Whether a self-call the checker replaced in place lies at <paramref name="tail"/>, or at the tail of a branch or an arm there.</summary>
+    private bool Replaces(HirExpression? tail) =>
+        tail is HirCall call ? _state.InPlace(call)
+        : tail is HirIf choice ? Replaces(choice.Then.Tail) || Replaces(choice.Otherwise?.Tail)
+        : tail is HirMatch match && match.Arms.Any(arm => Replaces(arm.Body.Tail));
 
     /// <summary>
     /// The binding of the `let` among <paramref name="body"/>'s statements that its tail names, or null. Its value is
@@ -402,15 +417,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// fit as <see cref="Converted"/> checks it. A value whose last step writes a local writes the target itself, each
     /// branch or arm of a choice its tail, and any other value is copied in. A choice that narrows writes a temporary of
     /// its own type, which is checked before the target takes it. The target is written last, so a value that reads it
-    /// reads what it held before. A self-call the checker replaced in place writes nothing: it runs the body again.
+    /// reads what it held before.
     /// </summary>
     private void Into(MirLocal target, HirExpression value, CkType type)
     {
-        if (_recursion.Replaced(value))
-        {
-            return;
-        }
-
         if (Choose(value) is not { } choose)
         {
             Fitted(Visit(value), value, type).Into(target, _frame);
@@ -489,17 +499,11 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>
     /// A call, an `if` or a `match` whose value is stored in bytes writes it at <paramref name="at"/>, the call through the
     /// pointer it passes and each branch or arm its own tail; any other value, a call that builds a variant among them,
-    /// is filled in by its type. A self-call the checker replaced in place writes nothing: it runs the body again, whose
-    /// answer goes to the same place.
+    /// is filled in by its type.
     /// </summary>
     public void Store(HirExpression value, CkType type, MirPlace at)
     {
         var stored = !type.Scalar;
-        if (_recursion.Replaced(value))
-        {
-            return;
-        }
-
         if (stored && value is HirCall call && _state.Built(call) is null)
         {
             _calls.Into(call, at);

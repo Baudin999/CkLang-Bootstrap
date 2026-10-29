@@ -14,7 +14,7 @@ public static class Syntax
     public const string Mut = "mut";
     public const string While = "while";
 
-    /// <summary>`fn rec&lt;N&gt; name`, the bound of a function that calls itself; no keyword, so `rec` still names a binding.</summary>
+    /// <summary>`fn rec&lt;N&gt; name`, the bound of a function that calls itself.</summary>
     public const string Rec = "rec";
     public const string With = "with";
     public const string Record = "record";
@@ -110,7 +110,7 @@ public static class Syntax
     /// <summary>Every word the grammar reads, none of which names a binding, a type or a field.</summary>
     public static IReadOnlyList<string> Keywords { get; } =
     [
-        Mod, Fn, Const, Let, Mut, While, With, Record, Data, EffectWord, Provides, ConfigWord, Trait, Impl, TypeWord,
+        Mod, Fn, Const, Let, Mut, While, Rec, With, Record, Data, EffectWord, Provides, ConfigWord, Trait, Impl, TypeWord,
         Newtype, Operator, Composes, Where, Is, Or, If, Else, True, False, Match, For, In,
     ];
 

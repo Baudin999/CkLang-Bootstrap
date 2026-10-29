@@ -75,7 +75,7 @@ Every item is DESIGNED in the book or proposed by this example:
 - `heap<N>`, `List<T, ?>` and `effect Heap`: `docs/11-memory.md`.
 - Size expressions in a type, `List<Token, source.size + 1>` and
   `List<Node, toks.size - 1>`: `docs/05-control.md` and `docs/16-gaps.md`.
-- A range view as an index, `line[0..used]` and `rec[19..e]`:
+- A range view as an index, `line[0..used]` and `dirent[19..e]`:
   `docs/17-calculator.md`.
 - Reading a string by byte, `text[i]` and `text.len()`: `docs/03-types.md`.
 - **Proposed here:** `Floor::read(fd, n) -> List<byte, n>`,

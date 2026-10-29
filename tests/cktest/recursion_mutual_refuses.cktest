@@ -14,7 +14,7 @@ fn rec<4> ping(n: Int) -> Int = if n == 0 { 0 } else { pong(n - 1) }
 fn rec<4> pong(n: Int) -> Int = if n == 0 { 0 } else { ping(n - 1) }
 
 # refusals
-E0901: 7, 56
+E0905: 7, 56
 
 # expected:
 // A cycle through two functions or more is mutual recursion, which is not delivered yet: only a function that calls

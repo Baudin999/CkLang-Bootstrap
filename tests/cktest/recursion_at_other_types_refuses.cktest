@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_at_other_types_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<3> wrap<T>(x: T, n: Int) -> Int = if n == 0 { 0 } else { wrap(Option::Some(x), n - 1) }
+
+fn main() -> Int = wrap(1, 2)
+
+# refusals
+E0906: 3, 65
+
+# expected:
+// The self-call pins T to `Option<T>`, another instance of wrap at every level, so its instances would never end. Only a
+// function that calls itself at its own types recurses yet.
+check this call runs `wrap` at other types than its own, another instance of it; such a recursion is not delivered yet

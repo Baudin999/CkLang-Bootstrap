@@ -58,14 +58,19 @@ public sealed class DeclarationParser
                 _cursor.Expect(Arrow), ParseResult()),
             ParseBody());
 
-    /// <summary>
-    /// `rec&lt;N&gt;` after `fn`, or null: `rec` before `&lt;` and an integer. `fn rec&lt;T&gt;(x: T)` is a function named
-    /// `rec`, since `rec` is no keyword.
-    /// </summary>
-    private RecursionBound? ParseRecursion() =>
-        _cursor.Current.Kind == TokenKind.Identifier && _cursor.Current.Is(Rec) && _cursor.Peek(1).Is(Less) && _cursor.Peek(2).Kind == TokenKind.Integer
-            ? new RecursionBound(File, _cursor.Take(), _cursor.Take(), _cursor.Take(), _cursor.Expect(Greater))
-            : null;
+    /// <summary>`rec&lt;N&gt;` after `fn`, or null when no `rec` follows; N is an integer literal, as a `while&lt;N&gt;`'s is.</summary>
+    private RecursionBound? ParseRecursion()
+    {
+        if (!_cursor.Current.Is(Rec))
+        {
+            return null;
+        }
+
+        var rec = _cursor.Take();
+        var open = _cursor.Expect(Less);
+        var bound = _cursor.Current.Kind == TokenKind.Integer ? _cursor.Take() : throw _cursor.Unexpected(Expectations.IntegerBound);
+        return new RecursionBound(File, rec, open, bound, _cursor.Expect(Greater));
+    }
 
     /// <summary>The type after `->`, which ends the signature: a `where` or an effect row after it is refused.</summary>
     private TypeRef ParseResult()

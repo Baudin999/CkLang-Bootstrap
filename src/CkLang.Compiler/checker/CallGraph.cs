@@ -202,7 +202,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 
         foreach (var function in _from.Keys.Where(Recurses))
         {
-            InPlace(function.Body!.Tail, function);
+            Replace(function.Body!.Tail, function);
         }
 
         foreach (var (call, _) in _deferrals.Where(deferred => deferred.Deferral.Given is not null))
@@ -346,6 +346,15 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     public bool Recurses(HirFn function) => From(function).Any(site => site.Callee == function);
 
     /// <summary>
+    /// Whether <paramref name="function"/> stacks frames of its own: one of its self-calls is a plain call, not replaced
+    /// in place. Read once <see cref="Reach"/> marked the calls in place.
+    /// </summary>
+    public bool Stacks(HirFn function) => From(function).Any(site => site.Callee == function && !Replaced(site.Call));
+
+    /// <summary>Whether the call graph marked <paramref name="call"/> in place.</summary>
+    private bool Replaced(HirCall call) => (phase.Sealed || call.InPlace.Holds(phase)) && call.InPlace.Read(phase);
+
+    /// <summary>
     /// Refuses `rec&lt;N&gt;` on <paramref name="function"/> when it never calls itself: a declared bound must match what
     /// the function does.
     /// </summary>
@@ -365,7 +374,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// function's answer, and nothing waits on it. That is the body's tail, the tail of each branch of an `if` and of
     /// each arm of a `match` there, and so on inward.
     /// </summary>
-    private void InPlace(HirExpression? tail, HirFn function)
+    private void Replace(HirExpression? tail, HirFn function)
     {
         if (tail is HirCall call && call.Site.Holds(phase) && call.Site.Read(phase)?.Callee == function)
         {
@@ -373,14 +382,14 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         }
         else if (tail is HirIf choice)
         {
-            InPlace(choice.Then.Tail, function);
-            InPlace(choice.Otherwise?.Tail, function);
+            Replace(choice.Then.Tail, function);
+            Replace(choice.Otherwise?.Tail, function);
         }
         else if (tail is HirMatch match)
         {
             foreach (var arm in match.Arms)
             {
-                InPlace(arm.Body.Tail, function);
+                Replace(arm.Body.Tail, function);
             }
         }
     }
@@ -429,8 +438,8 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// <summary>
     /// <paramref name="site"/>, a call of its caller to itself: refused without `rec&lt;N&gt;`, since the deepest call chain
     /// must be known at compile time, and refused where it runs another instance of its function, which is not delivered
-    /// yet: through a parameter of type `Fn`, from a lambda, at other types, or passing another function for a parameter
-    /// of type `Fn`.
+    /// yet: from a lambda, at other types, or passing another function for a parameter of type `Fn`. A call through a
+    /// parameter of type `Fn` never reaches its own function: that parameter's type would hold itself.
     /// </summary>
     private void RequireBound(CallSite site, CheckedProgram program)
     {
@@ -440,18 +449,17 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         {
             throw Refuse.At(sink, site.Call,
                 $"`{name}` calls itself without `rec<N>`; the deepest call chain must be known at compile time, so a recursion needs its bound",
-                $"Declare the most levels `{name}` recurses, as in `fn rec<16> {name}`.", ErrorCodes.Recursion);
+                $"Declare the most levels `{name}` recurses, as in `fn rec<16> {name}`.", ErrorCodes.UnboundedRecursion);
         }
 
-        var other = site.Applied is { } applied ? $"through its parameter `{applied.Name.Text}`"
-            : !Written(function.Body!).Contains(site.Call) ? "from a lambda inside it"
+        var other = !Written(function.Body!).Contains(site.Call) ? "from a lambda inside it"
             : !site.Types.SequenceEqual(program.Read(function.Generics)?.Cast<CkType>() ?? []) ? "at other types than its own"
             : Changed(site) is { } parameter ? $"with another function for its parameter `{parameter.Name.Text}`"
             : null;
         if (other is not null)
         {
             throw Refuse.At(sink, site.Call, $"this call runs `{name}` {other}, another instance of it; such a recursion is not delivered yet",
-                $"Call `{name}` from its own body, at its own types, passing each parameter of type `Fn` on as it is.", ErrorCodes.Recursion);
+                $"Call `{name}` from its own body, at its own types, passing each parameter of type `Fn` on as it is.", ErrorCodes.OtherInstanceRecursion);
         }
     }
 
@@ -485,5 +493,5 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         Refuse.At(sink, call,
             $"this call closes the cycle `{string.Join(Arrow, cycle.Select(member => member.Name.Text))}`; a recursion through two functions or more is not delivered yet",
             "Only a function that calls itself recurses yet: write the cycle as one function that calls itself, with `rec<N>`.",
-            ErrorCodes.Recursion);
+            ErrorCodes.MutualRecursion);
 }

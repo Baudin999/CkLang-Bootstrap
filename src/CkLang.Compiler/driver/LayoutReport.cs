@@ -112,9 +112,9 @@ public sealed class LayoutReport
     /// </summary>
     private static MemoryStack Stack(IReadOnlyList<MemoryFunction> functions, int entry)
     {
-        var below = new (long Bytes, int? Next)?[functions.Count];
+        var below = new (Int128 Bytes, int? Next)?[functions.Count];
         var walking = new bool[functions.Count];
-        (long Bytes, int? Next) Deepest(int index)
+        (Int128 Bytes, int? Next) Deepest(int index)
         {
             if (below[index] is { } known)
             {
@@ -127,7 +127,7 @@ public sealed class LayoutReport
             }
 
             walking[index] = true;
-            (long Bytes, int? Next) deepest = (0, null);
+            (Int128 Bytes, int? Next) deepest = (0, null);
             foreach (var callee in functions[index].Calls)
             {
                 var bytes = Deepest(callee).Bytes;
@@ -137,7 +137,7 @@ public sealed class LayoutReport
                 }
             }
 
-            return (below[index] = (functions[index].Frames * functions[index].StackBytes + deepest.Bytes, deepest.Next)).Value;
+            return (below[index] = ((Int128)functions[index].Frames * functions[index].StackBytes + deepest.Bytes, deepest.Next)).Value;
         }
 
         var chain = new List<int>();

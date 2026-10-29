@@ -9,7 +9,7 @@ namespace CkLang.Compiler.Checker;
 /// The calling convention passes each word of a call in a register of its own, <see cref="CallingLimits.MostParameters"/>
 /// of them: the address a result stored in bytes is written at, each parameter but one of type `Fn`, then each capture
 /// of the lambda passed for each parameter of type `Fn`, or of the lambda the instance is, then the level a function
-/// that recurses runs at. An instance that takes more is refused at the parameter past the limit, at the lambda whose
+/// that stacks its own frames runs at. An instance that takes more is refused at the parameter past the limit, at the lambda whose
 /// captures push it past, or at the `rec&lt;N&gt;` whose level does.
 /// </summary>
 public static class ParameterLimits
@@ -43,10 +43,10 @@ public static class ParameterLimits
             }
         }
 
-        if (instance is { Lambda: null, Function.Rec: { } rec } && ++taken > Most)
+        if (instance is { Lambda: null, Function.Rec: { } rec } && program.Calls.Stacks(instance.Function) && ++taken > Most)
         {
             throw Refuse.At(sink, instance.Function.Span, rec,
-                $"`{instance.Function.Name.Text}` recurses, and the level it runs at passes as a word after the words of its call, which makes {taken}, past the {Most} registers of the calling convention",
+                $"`{instance.Function.Name.Text}` stacks its own frames, and the level each runs at passes as a word after the words of its call, which makes {taken}, past the {Most} registers of the calling convention",
                 "Gather some of the values into a record, which a call passes as one address.", ErrorCodes.TooManyParameters);
         }
     }

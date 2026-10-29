@@ -7,11 +7,13 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.ToMir;
 
 /// <summary>
-/// The recursion of a function that carries `rec&lt;N&gt;`. The level it runs at arrives after every other parameter: a
-/// call from anywhere else passes 0, and a self-call one more, so level 0 is the first. Each self-call raises the
-/// exceeded bound before it would start level N, so at most N levels run, a stacked frame or an in-place round each.
-/// A self-call the checker replaced in place computes every argument first, then overwrites the parameters and the
-/// level, and jumps back to the start of the body: it runs in the same frame. Any other self-call is a plain call.
+/// The recursion of a function that carries `rec&lt;N&gt;`, counted in the level it runs at, 0 the first. Each self-call
+/// raises the exceeded bound before it would start level N, so at most N levels run, a stacked frame or an in-place
+/// round each. A function that stacks frames of its own takes the level after every other parameter, since only its
+/// caller knows it: a call from anywhere else passes 0, and a self-call one more. A function whose self-calls are all
+/// in place keeps its level in a local its entry sets to 0, and its callers pass none. A self-call the checker replaced
+/// in place computes every argument first, then overwrites the parameters and the level, and jumps back to the start of
+/// the body: it runs in the same frame.
 /// </summary>
 public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
 {
@@ -27,19 +29,24 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
     /// <summary>The most levels this instance runs, its function's N, or null when it does not recurse.</summary>
     public long? Levels => State.Levels(State.Instance);
 
-    /// <summary>The local the level arrives in, the last parameter, for an instance that recurses; none for any other.</summary>
-    public IEnumerable<MirLocal> Parameter() =>
-        Levels is null ? [] : [(_level = frame.NewLocal(State.Instance.Function.Body!.Span, null, State.Int)).Value];
+    /// <summary>The local the level arrives in, the last parameter, for an instance that stacks frames of its own; none for any other.</summary>
+    public IEnumerable<MirLocal> Parameter() => State.Stacks(State.Instance) ? [Level()] : [];
 
     /// <summary>
     /// For an instance that recurses, the block the body starts in, which an in-place self-call jumps back to, and the
-    /// block that raises the exceeded bound. The builder goes on at the start of the body.
+    /// block that raises the exceeded bound; the level of an instance whose self-calls are all in place starts at 0. The
+    /// builder goes on at the start of the body.
     /// </summary>
     public void Enter()
     {
-        if (_level is null)
+        if (Levels is null)
         {
             return;
+        }
+
+        if (_level is null)
+        {
+            frame.Assign(Level(), Frame.Constant(0));
         }
 
         _start = Builder.NewBlock();
@@ -51,28 +58,23 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
     }
 
     /// <summary>
-    /// The level a call to <paramref name="callee"/> passes last: none to an instance that does not recurse, the next
-    /// level, once it is below N, to this instance itself, and 0 to any other.
+    /// The level a call to <paramref name="callee"/> passes last: none to an instance that stacks no frames of its own,
+    /// the next level, once it is below N, to this instance itself, and 0 to any other.
     /// </summary>
     public IReadOnlyList<MirOperand> Level(FunctionInstance callee, HirSpan at) =>
-        State.Levels(callee) is null ? []
+        !State.Stacks(callee) ? []
         : callee.Equals(State.Instance) ? [Next(at)]
         : [Frame.Constant(0)];
 
     /// <summary>
-    /// Whether <paramref name="value"/> is a self-call the checker replaced in place, which this then builds: each
-    /// argument computed in parameter order, a word kept apart from the parameter it may read and a value stored in
-    /// bytes copied out, then the guard of the next level, then each parameter overwritten, a value stored in bytes
-    /// copied to a place of this frame its parameter points at from then on, the level counted, and the jump back to the
-    /// start of the body. A parameter of type `Fn` passes itself on, so its captures stay. The open block ends there.
+    /// <paramref name="call"/>, a self-call the checker replaced in place: each argument computed in parameter order, a
+    /// word kept apart from the parameter it may read and a value stored in bytes copied out, then the guard of the next
+    /// level, then each parameter overwritten, a value stored in bytes copied to a place of this frame its parameter
+    /// points at from then on, the level counted, and the jump back to the start of the body. A parameter of type `Fn`
+    /// passes itself on, so its captures stay. The open block ends there.
     /// </summary>
-    public bool Replaced(HirExpression value)
+    public void Replace(HirCall call)
     {
-        if (value is not HirCall call || !State.InPlace(call))
-        {
-            return false;
-        }
-
         var site = State.Site(call)!;
         var computed = new List<(HirParameter Parameter, CkType Type, MirOperand? Word, MirPlace? Copied)>();
         foreach (var (parameter, argument, type) in State.Declared.Zip(site.Arguments, State.Parameters(State.Instance)).Where(each => Passing.Word(each.Third)))
@@ -99,8 +101,10 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
 
         frame.Assign(_level!.Value, next);
         Builder.Seal(new MirGoto(_start));
-        return true;
     }
+
+    /// <summary>The local the level lives in, made once.</summary>
+    private MirLocal Level() => _level ??= frame.NewLocal(State.Instance.Function.Body!.Span, null, State.Int);
 
     /// <summary>The place of this frame <paramref name="parameter"/>, a value of <paramref name="type"/> stored in bytes, points at once an in-place round overwrote it.</summary>
     private MirPlace Home(HirParameter parameter, CkType type) =>
