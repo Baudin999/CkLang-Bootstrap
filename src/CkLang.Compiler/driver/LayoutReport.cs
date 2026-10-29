@@ -1,4 +1,5 @@
 using CkLang.Compiler.Checker;
+using CkLang.Compiler.Emitters.X86;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
@@ -66,8 +67,8 @@ public sealed class LayoutReport
     {
         var ids = new TypeTableBuilder(program.Records);
         var mir = SourceRule.Held(MirBuilder.Build(program, entry, ids, sink), sink);
-        var laid = LirBuilder.Frames(mir, sink);
-        var frames = mir.Functions.Zip(laid).Where(each => subject is null || each.First.Name.Name == subject).ToList();
+        var laid = LirBuilder.Lowered(mir, sink);
+        var frames = mir.Functions.Zip(laid.Select(each => each.Frame)).Where(each => subject is null || each.First.Name.Name == subject).ToList();
         var records = program.Records.All.Where(record => subject is null || record.Type.Name == subject).Select(record => (record.Type.Name, (CkType)record.Type));
         var data = program.Records.Data.Where(union => subject is null || union.Type.Name == subject).Select(union => (union.Type.Name, (CkType)union.Type));
         var locals = program.Locals.Where(local => subject is null || local.Name.Text == subject || local.QualifiedName == subject).ToList();
@@ -86,13 +87,14 @@ public sealed class LayoutReport
         }
 
         entries.AddRange(frames.Select(each => report.Frame(each.First, each.Second)));
-        return new MemoryMap(entries, report._held, Stack([.. mir.Functions.Select((function, index) => new MemoryFunction(Label(function), laid[index].Size,
+        return new MemoryMap(entries, report._held, Stack([.. mir.Functions.Select((function, index) => new MemoryFunction(Label(function), FunctionFrame.StackBytes(laid[index].Function),
             [.. function.Blocks.Select(block => block.Terminator).OfType<MirCall>().Select(call => call.Callee.Index).Distinct()]))], mir.Entry.Index));
     }
 
     /// <summary>
-    /// The stack <paramref name="functions"/> build from <paramref name="entry"/>: the chain of calls whose frames take
-    /// the most bytes together. The checker refuses every call cycle, so each chain ends.
+    /// The stack <paramref name="functions"/> build from <paramref name="entry"/>: the chain of calls that takes the most
+    /// bytes on the stack together, and every byte the program takes on it: what the entry takes, that chain, and the
+    /// most a raise takes past it. The checker refuses every call cycle, so each chain ends.
     /// </summary>
     private static MemoryStack Stack(IReadOnlyList<MemoryFunction> functions, int entry)
     {
@@ -121,7 +123,7 @@ public sealed class LayoutReport
                 }
             }
 
-            return (below[index] = (functions[index].FrameSize + deepest.Bytes, deepest.Next)).Value;
+            return (below[index] = (functions[index].StackBytes + deepest.Bytes, deepest.Next)).Value;
         }
 
         var chain = new List<int>();
@@ -130,7 +132,7 @@ public sealed class LayoutReport
             chain.Add(index);
         }
 
-        return new MemoryStack(functions, entry, chain, Deepest(entry).Bytes);
+        return new MemoryStack(functions, entry, chain, X86Emitter.EntryBytes, X86Emitter.RaiseBytes);
     }
 
     /// <summary>The label of a function, counted from 1 among the instances of its declaration: `fn first`, `fn first.2`.</summary>

@@ -19,10 +19,8 @@ public static class LirBuilder
         return new([.. lowered.Select(each => each.Function)], lowered[program.Entry.Index].Function.Symbol);
     }
 
-    /// <summary>The frame of every function of <paramref name="program"/>, in its order, as <see cref="Lower"/> lays it out.</summary>
-    public static IReadOnlyList<FrameLayout> Frames(MirProgram program, ErrorSink sink) => [.. Lowered(program, sink).Select(each => each.Frame)];
-
-    private static List<(IrFunction Function, FrameLayout Frame)> Lowered(MirProgram program, ErrorSink sink)
+    /// <summary>Every function of <paramref name="program"/>, in its order, lowered as <see cref="Lower"/> lowers it, with the frame it lays out.</summary>
+    public static IReadOnlyList<(IrFunction Function, FrameLayout Frame)> Lowered(MirProgram program, ErrorSink sink)
     {
         var layouts = new Layouts(program.Types);
         var symbols = program.Functions.Select(function => FunctionSymbols.Of(function.Name)).ToList();

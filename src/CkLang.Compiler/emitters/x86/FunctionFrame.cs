@@ -11,6 +11,12 @@ namespace CkLang.Compiler.Emitters.X86;
 /// </summary>
 public sealed class FunctionFrame(EmitTarget target, IrFunction function, IReadOnlyList<string> saved)
 {
+    /// <summary>
+    /// The bytes a call to <paramref name="function"/> takes on the stack while it runs: the return address the call
+    /// pushes, each register its entry saves and its frame.
+    /// </summary>
+    public static int StackBytes(IrFunction function) => StackWord * (1 + Allocation.Of(function).Saved.Count) + function.Frame.Bytes;
+
     public void Enter()
     {
         foreach (var register in saved)

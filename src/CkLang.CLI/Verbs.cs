@@ -91,7 +91,7 @@ public static class Verbs
     }
 
     /// <summary>
-    /// Prints the layout of every record, local and frame, then the deepest call chain of the stack; or the layout of each
+    /// Prints the layout of every record, local and frame, then every byte the stack takes along its deepest call chain; or the layout of each
     /// one in <paramref name="subjects"/>.
     /// </summary>
     public static int? Memory(Func<CheckedProject?> load, IReadOnlyList<string> subjects, TextWriter output)

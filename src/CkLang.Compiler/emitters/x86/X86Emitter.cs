@@ -17,6 +17,16 @@ public static class X86Emitter
 
     private const int ExitGroup = 231;
 
+    /// <summary>The bytes the program takes on the stack before its entry runs: the return address `_start`'s call into `ck_entry` pushes.</summary>
+    public const int EntryBytes = StackWord;
+
+    /// <summary>
+    /// The most bytes a raise takes on the stack past the frame it jumps from: the stub's alignment drops %rsp by at most
+    /// 15 bytes, since a frame is exactly its bytes, and its call into the crt pushes the return address. `ck_syscall`
+    /// pushes nothing.
+    /// </summary>
+    public const int RaiseBytes = StackAlignment - 1 + StackWord;
+
     public static string RaiseSymbol(RaiseKind kind) => $".Lck_raise_{kind}";
 
     /// <summary>The assembly of <paramref name="program"/>, each function marked in <paramref name="sink"/> as the one worked on while it is written.</summary>

@@ -17,7 +17,7 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
                                    Exits 1 when any test fails
           ckc memory <dir|file.cktest> [name]
                                    the layout of every record, data type, local and function frame,
-                                   then the stack's deepest call chain and the bytes its frames take;
+                                   then every byte the stack takes, along its deepest call chain;
                                    or the layout of the records, data types, locals and functions named
           ckc flow <dir|file.cktest>
                                    one line per claim a run-time check makes, in each function's source

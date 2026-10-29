@@ -27,7 +27,10 @@ fn main() -> Int {
 # expected:
 // `mut xs with reversed(xs)` writes the result into the list its argument names. The write reads `xs`, so main passes
 // a copy of its own as the destination and copies it into `xs` once the call returns: `reversed` empties and fills
-// its destination while it still reads every element of the `xs` it was passed. 4, 3, 2, 1 is 108 + 27 + 6 + 1.
+// its destination while it still reads every element of the `xs` it was passed. 4, 3, 2, 1 is 108 + 27 + 6 + 1. main's
+// 104 bytes of temporaries are that 40-byte copy, the addresses of the copy and of `xs` the call passes, 16, and the
+// six words of its tail's products and sums, 48. `reversed`'s 40 are the destination's address, the counter of its
+// `while<4>`, `3 - at`, the live length its append reads and the element it appends.
 check clean
 memory fn main   size 144  align 8   main_xs List<Int, 4> @0 (40), temporaries @40 (104)
 memory fn reversed  size 56  align 8   reversed_xs word @0, reversed_at Int @8, temporaries @16 (40)

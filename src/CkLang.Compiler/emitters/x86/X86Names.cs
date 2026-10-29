@@ -117,4 +117,7 @@ public static class X86Names
 
     /// <summary>The bytes %rsp is aligned to before the call into the crt.</summary>
     public const int StackAlignment = 16;
+
+    /// <summary>The bytes a `push` or a `call` takes on the stack: one quad register.</summary>
+    public const int StackWord = Registers.QuadBits / Registers.ByteBits;
 }

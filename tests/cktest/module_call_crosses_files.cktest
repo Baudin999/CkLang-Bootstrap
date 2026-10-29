@@ -21,8 +21,11 @@ fn double(x: Int) -> Int {
 }
 
 # expected:
-// `Module::function` reaches a function another file's module declares, a plain call into its own frame.
+// `Module::function` reaches a function another file's module declares, a plain call into its own frame of two words.
+// On the stack main takes its 8-byte frame, its return address and the register its one word lives in, 24 bytes, and
+// double its 16-byte frame, its return address and two registers, 40; with the entry's 8 and a raise's most, 23, the
+// program takes 95.
 check clean
 memory fn double  size 16  align 8   double_x Int @0, double_y Int @8
-memory stack     24 B over 2 frames: fn main > fn double
+memory stack     95 B   entry 8, fn main 24, fn double 40, raise 23
 runs: 8

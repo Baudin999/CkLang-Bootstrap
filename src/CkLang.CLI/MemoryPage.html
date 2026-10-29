@@ -264,31 +264,32 @@ function list() {
 // The stack: every function reached from the entry as a tree of its calls, the deepest chain marked, and that chain
 // drawn as a tower of frames, each as tall as the bytes the map gives it.
 function stack() {
-  const { functions, entry, deepest, deepestBytes } = MAP.stack;
+  const { functions, entry, deepest, entryBytes, raiseBytes, bytes } = MAP.stack;
   const frameOf = index => MAP.entries.find(each => each.kind === "Frame" && each.label === functions[index].label);
-  const largest = Math.max(1, ...functions.map(fn => fn.frameSize));
+  const largest = Math.max(1, ...functions.map(fn => fn.stackBytes));
   const holder = document.getElementById("stack");
   const tower = el("div", { class: "tower mono" });
   for (const index of deepest) {
     const fn = functions[index];
-    tower.append(el("div", { style: `flex: ${Math.max(fn.frameSize, 1)} 1 0`, onclick: () => frameOf(index) && open(frameOf(index)),
-      title: `${fn.label}: ${fn.frameSize} B` }, el("span", {}, fn.label), el("span", {}, fn.frameSize + " B")));
+    tower.append(el("div", { style: `flex: ${Math.max(fn.stackBytes, 1)} 1 0`, onclick: () => frameOf(index) && open(frameOf(index)),
+      title: `${fn.label}: ${fn.stackBytes} B` }, el("span", {}, fn.label), el("span", {}, fn.stackBytes + " B")));
   }
   let drawn = 0;
   const node = (index, depth, onChain) => {
     const fn = functions[index];
     const deep = onChain && deepest[depth] === index;
     const item = el("li", {}, el("span", { class: `fn mono${deep ? " deep" : ""}`, onclick: () => frameOf(index) && open(frameOf(index)) },
-      fn.label, el("span", {}, fn.frameSize + " B"), el("span", { class: "bar", style: `width: ${fn.frameSize / largest * 120}px` })));
+      fn.label, el("span", {}, fn.stackBytes + " B"), el("span", { class: "bar", style: `width: ${fn.stackBytes / largest * 120}px` })));
     if (fn.calls.length && ++drawn < 400) item.append(el("ul", {}, fn.calls.map(callee => node(callee, depth + 1, deep))));
     return item;
   };
   holder.replaceChildren(el("h2", { class: "title" }, "The stack"),
-    el("p", { class: "total" }, "Deepest call chain: ", el("b", { class: "mono" }, deepestBytes + " B"), " over ", deepest.length,
-      deepest.length === 1 ? " frame: " : " frames: ", el("span", { class: "mono" }, deepest.map(index => functions[index].label).join(" > "))),
+    el("p", { class: "total" }, "The stack: ", el("b", { class: "mono" }, bytes + " B"), ", the entry's ", entryBytes + " B, the deepest call chain over ",
+      deepest.length, deepest.length === 1 ? " frame: " : " frames: ", el("span", { class: "mono" }, deepest.map(index => functions[index].label).join(" > ")),
+      ", and at most " + raiseBytes + " B a raise takes past it."),
     el("div", { class: "stack" }, tower, el("div", { class: "tree" }, el("ul", {}, node(entry, 0, true)))),
     el("p", { class: "note" }, "Each function is called from the one above it in the tree. A function inlined at its call site has no frame of its own: ",
-      "its slots lie in its caller's frame. A frame is its slots as the LIR lays them out; what a call itself pushes is not counted."));
+      "its slots lie in its caller's frame. A function takes its return address, the registers it saves and its frame, its slots as the LIR lays them out."));
 }
 
 document.getElementById("name").textContent = "ckc memory: " + MAP.name;

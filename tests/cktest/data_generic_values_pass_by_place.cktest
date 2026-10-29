@@ -46,11 +46,11 @@ fn main() -> Int {
 // A variant of a generic data type is built through its instantiation's path, by a call for one written `Some<T>`, by
 // its bare name where the slot's type is known, or as `Option::Some(9)`, whose argument, typed by itself, gives T. A
 // let, a list element, a record field, an argument and a result all hold it in place: `weigh` takes its option as an
-// address, and `wrap` and `pick` write theirs through the address their caller passes first. At run time it is only a
-// tag and its variant's fields.
+// address, and the one temporary of `wrap` and `pick` is the address their caller passes first, which they write
+// their result through. At run time it is only a tag and its variant's fields.
 check clean
 memory main.e: Option<Int>  size 16
-memory fn main   size 376  align 8   main_a Option<Int> @0 (16), main_b Option<Int> @16 (16)
+memory main_a Option<Int> @0 (16), main_b Option<Int> @16 (16)
 memory fn wrap   size 16  align 8   wrap_x Int @0, temporaries @8 (8)
 memory fn pick   size 24  align 8   pick_n Int @0, pick_m Int @8, temporaries @16 (8)
 memory fn weigh  size 16  align 8   weigh_o word @0, weigh_w Int @8
