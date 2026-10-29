@@ -5,13 +5,13 @@ namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
 /// Where one function's code goes: the writer of its assembly, and the operands of its slots, words and places. A slot
-/// is the register <paramref name="allocation"/> gives it, or else its home in the frame, addressed from %rsp, which
+/// is the register the lowering into LIR gave it, or else its home in the frame, addressed from %rsp, which
 /// the function's prologue set to the frame's base. A constant word is an immediate when it fits the 32 bits an
 /// instruction sign-extends, and otherwise goes through a register. A location's index is scaled in the address, from
 /// its register or through %rdx, or multiplied into %rdx when its stride is no address scale, and an indirect location's
 /// base comes from its register or through %rsi.
 /// </summary>
-public sealed class EmitTarget(AsmWriter writer, Allocation allocation)
+public sealed class EmitTarget(AsmWriter writer, IrFunction function)
 {
     /// <summary>The strides an address scales an index by.</summary>
     private static readonly IReadOnlySet<int> AddressScales = new HashSet<int> { 1, 2, 4, 8 };
@@ -24,7 +24,7 @@ public sealed class EmitTarget(AsmWriter writer, Allocation allocation)
 
     public AsmWriter Writer => writer;
 
-    public string Slot(IrSlot slot) => allocation.Register(slot) ?? Frame(allocation.Home(slot));
+    public string Slot(IrSlot slot) => Register(slot) ?? Frame(Home(slot));
 
     /// <summary>The memory operand of the scalar at <paramref name="place"/>.</summary>
     public string Place(IrPlace place) => Memory(place.At);
@@ -39,7 +39,7 @@ public sealed class EmitTarget(AsmWriter writer, Allocation allocation)
     {
         var (offset, register) = at.Indirect
             ? (at.Offset, InRegister(new IrOperand.InSlot(at.Slot), BaseScratch))
-            : (allocation.Home(at.Slot) + at.Offset, Rsp);
+            : (Home(at.Slot) + at.Offset, Rsp);
         if (at.Index is not { } index)
         {
             return AsmWriter.Memory(offset, register);
@@ -53,7 +53,15 @@ public sealed class EmitTarget(AsmWriter writer, Allocation allocation)
     }
 
     /// <summary>The register a slot lives in; null for a slot at its home in the frame.</summary>
-    public string? Register(IrSlot slot) => allocation.Register(slot);
+    public string? Register(IrSlot slot) => function.Frame.Registers.TryGetValue(slot, out var register) ? Registers.Quad(register) : null;
+
+    /// <summary>
+    /// The offset of <paramref name="slot"/>'s home from the frame's base, for an operand that addresses it. A slot that
+    /// lives in a register is never read at its home, so asking for its address is a miscompile and throws.
+    /// </summary>
+    private int Home(IrSlot slot) => Register(slot) is { } register
+        ? throw new InvalidOperationException($"{function.Symbol}#{slot.Index} lives in {register}, so it has no address")
+        : function.Frame.Homes[slot.Index];
 
     /// <summary>The register a word lives in; null for a word at its home in the frame or a constant.</summary>
     public string? Register(IrOperand word) => word is IrOperand.InSlot read ? Register(read.Slot) : null;

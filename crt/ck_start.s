@@ -15,16 +15,25 @@
 # ---------------------------------------------------------------------------
 # _start — the ELF entry point (no crt0).
 #
-# Standard freestanding Linux x86-64 entry: zero the frame-pointer to mark the
-# outermost frame, call the compiler-emitted program entry (`ck_entry`), then
-# tear the process down with exit_group(status). `ck_entry` returns its exit
-# code in %rax (0 for a `-> Unit` main; a real code for a future `-> Int` main),
-# so this stub is generic across both — it never inspects the return value, only
-# forwards it as the exit status.
+# Standard freestanding Linux x86-64 entry: switch %rsp to the top of the
+# program's own stack, zero the frame-pointer to mark the outermost frame, call
+# the compiler-emitted program entry (`ck_entry`), then tear the process down
+# with exit_group(status). `ck_entry` returns its exit code in %rax (0 for a
+# `-> Unit` main; a real code for a future `-> Int` main), so this stub is
+# generic across both — it never inspects the return value, only forwards it as
+# the exit status.
+#
+# The program runs on the stack the compiler computed for it, never on the one
+# the kernel hands out: the program reserves exactly the bytes its deepest call
+# chain needs as a `.bss` region and defines `ck_stack_top`, the address just
+# past it, aligned to 16 bytes as the kernel aligns its own. That symbol is how
+# the crt and the program meet. `movabs` takes its full 64-bit address, since a
+# large region puts the top past what a 32-bit displacement reaches.
 # ---------------------------------------------------------------------------
 	.globl _start
 	.type _start, @function
 _start:
+	movabs $ck_stack_top, %rsp  # the program's own stack, never the kernel's
 	xor %rbp, %rbp          # outermost stack frame: %rbp = 0
 	call ck_entry           # ck_entry() -> i64 exit code in %rax
 	mov %rax, %rdi          # exit code -> exit_group arg1

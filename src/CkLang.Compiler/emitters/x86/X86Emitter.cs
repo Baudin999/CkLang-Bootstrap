@@ -5,10 +5,10 @@ using static CkLang.Compiler.Emitters.X86.X86Names;
 namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
-/// Writes a program as x86-64 assembly text for GNU `as`. The crt's `_start` calls `ck_entry` and passes its %rax to
-/// exit_group, so `ck_entry` calls the program entry and returns its value. Every function keeps its values in its own
-/// frame on the stack. No CkLang function needs the stack aligned past a word, so a frame is exactly its bytes; only the
-/// call into the crt aligns it.
+/// Writes a program as x86-64 assembly text for GNU `as`. The crt's `_start` switches %rsp to the top of the program's
+/// own stack, calls `ck_entry` and passes its %rax to exit_group, so `ck_entry` calls the program entry and returns its
+/// value. Every function keeps its values in its own frame on that stack. No CkLang function needs the stack aligned
+/// past a word, so a frame is exactly its bytes; only the call into the crt aligns it.
 /// </summary>
 public static class X86Emitter
 {
@@ -16,16 +16,6 @@ public static class X86Emitter
     public const int UntrappedRaiseStatus = 101;
 
     private const int ExitGroup = 231;
-
-    /// <summary>The bytes the program takes on the stack before its entry runs: the return address `_start`'s call into `ck_entry` pushes.</summary>
-    public const int EntryBytes = StackWord;
-
-    /// <summary>
-    /// The most bytes a raise takes on the stack past the frame it jumps from: the stub's alignment drops %rsp by at most
-    /// 15 bytes, since a frame is exactly its bytes, and its call into the crt pushes the return address. `ck_syscall`
-    /// pushes nothing.
-    /// </summary>
-    public const int RaiseBytes = StackAlignment - 1 + StackWord;
 
     public static string RaiseSymbol(RaiseKind kind) => $".Lck_raise_{kind}";
 
@@ -46,6 +36,7 @@ public static class X86Emitter
         }
 
         EmitRaises(writer);
+        EmitStack(writer, program.Stack);
         writer.Op(NonExecutableStack);
         return writer.ToString();
     }
@@ -66,5 +57,24 @@ public static class X86Emitter
             writer.Op(Call, SyscallSymbol);
             writer.Op(Hlt);
         }
+    }
+
+    /// <summary>
+    /// The program's own stack, as <paramref name="stack"/> says: zero-filled bytes in `.bss`, which the binary declares
+    /// and the kernel maps as they are touched, its top on the alignment the stack says, with the bytes below the region
+    /// that put it there, and the symbol of its top, which the crt's `_start` switches %rsp to.
+    /// </summary>
+    private static void EmitStack(AsmWriter writer, IrStack stack)
+    {
+        writer.Op(Bss);
+        writer.Op(Balign, AsmWriter.Number(stack.TopAlignment));
+        if (stack.Below > 0)
+        {
+            writer.Op(Skip, AsmWriter.Number(stack.Below));
+        }
+
+        writer.Region(StackSymbol, stack.Bytes);
+        writer.Op(Globl, StackTopSymbol);
+        writer.Label(StackTopSymbol);
     }
 }

@@ -1,24 +1,25 @@
 using CkLang.Compiler.Ir;
 
-namespace CkLang.Compiler.Emitters.X86;
+namespace CkLang.Compiler.ToLir;
 
 /// <summary>
-/// How often one function's IR names each of its word slots, a parameter's once more for its arrival. A slot a value
+/// How often one function's LIR names each of its word slots, a parameter's once more for its arrival. A slot a value
 /// is stored in, as a list is, is no word and is not counted.
 /// </summary>
 public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
 {
     private readonly Dictionary<IrSlot, int> _counts = [];
 
-    public static SlotUses Of(IrFunction function)
+    /// <summary>The uses of the slots of a function whose parameters arrive in <paramref name="parameters"/> and whose code is <paramref name="blocks"/>.</summary>
+    public static SlotUses Of(IReadOnlyList<IrSlot> parameters, IReadOnlyList<IrBlock> blocks)
     {
         var uses = new SlotUses();
-        foreach (var parameter in function.Parameters)
+        foreach (var parameter in parameters)
         {
             uses.Word(parameter);
         }
 
-        foreach (var block in function.Blocks)
+        foreach (var block in blocks)
         {
             foreach (var instruction in block.Instructions)
             {

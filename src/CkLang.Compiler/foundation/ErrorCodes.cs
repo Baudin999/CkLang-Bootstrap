@@ -87,6 +87,9 @@ public static class ErrorCodes
     /// <summary>tests/cktest/recursion_bound_of_zero_refuses.cktest: a `rec&lt;N&gt;` whose N is no positive Int.</summary>
     public const string RecursionBound = "E0904";
 
+    /// <summary>tests/cktest/recursion_stack_past_the_target_refuses.cktest: a stack past the most bytes x86-64 Linux can ever map for a process.</summary>
+    public const string StackPastTheTarget = "E0907";
+
     /// <summary>tests/cktest/const_call_refuses.cktest: a call in a constant's value, which no function's region holds.</summary>
     public const string ConstantCall = "E0903";
 

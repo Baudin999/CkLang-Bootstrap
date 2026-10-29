@@ -8,29 +8,30 @@ namespace CkLang.Compiler.ToLir;
 /// <summary>
 /// Lowers a MIR program to LIR, one function at a time and each block to the block of its number. Every function takes
 /// the symbol of its name, and every local of a function becomes the slot of its number in the function's frame, which
-/// the lowering lays out by the layout layer's answers for the program's types.
+/// the lowering lays out by the layout layer's answers for the program's types. Once every frame is laid out, it counts
+/// the stack the program needs, which the program reserves as its own.
 /// </summary>
 public static class LirBuilder
 {
     /// <summary>The LIR of <paramref name="program"/>, each node it lowers marked in <paramref name="sink"/> as the one worked on.</summary>
-    public static IrProgram Lower(MirProgram program, ErrorSink sink)
-    {
-        var lowered = Lowered(program, sink);
-        return new([.. lowered.Select(each => each.Function)], lowered[program.Entry.Index].Function.Symbol);
-    }
+    public static IrProgram Lower(MirProgram program, ErrorSink sink) => Lowered(program, sink).Program;
 
-    /// <summary>Every function of <paramref name="program"/>, in its order, lowered as <see cref="Lower"/> lowers it, with the frame it lays out.</summary>
-    public static IReadOnlyList<(IrFunction Function, FrameLayout Frame)> Lowered(MirProgram program, ErrorSink sink)
+    /// <summary>The LIR of <paramref name="program"/>, as <see cref="Lower"/> lowers it, with the frame it lays out for each function, in order.</summary>
+    public static (IrProgram Program, IReadOnlyList<FrameLayout> Frames) Lowered(MirProgram program, ErrorSink sink)
     {
         var layouts = new Layouts(program.Types);
         var symbols = program.Functions.Select(function => FunctionSymbols.Of(function.Name)).ToList();
-        return [.. program.Functions.Select((function, index) =>
+        IReadOnlyList<(IrFunction Function, FrameLayout Frame)> lowered = [.. program.Functions.Select((function, index) =>
             sink.Within(function.Source, () => Lower(function, symbols[index], new FunctionLowering(function, program.Types, layouts, sink), symbols, sink)))];
+        IReadOnlyList<IrFunction> functions = [.. lowered.Select(each => each.Function)];
+        var stack = StackAccount.Of(program, functions, sink);
+        return (new IrProgram(functions, symbols[program.Entry.Index], stack), [.. lowered.Select(each => each.Frame)]);
     }
 
     /// <summary>
     /// The function, each block's instructions in order, then the instructions its terminator's operands need, then the
-    /// terminator; its frame is laid out once every block took the slots it needs.
+    /// terminator. Its frame is laid out once every block took the slots it needs, and its slots take their registers
+    /// once every block names them.
     /// </summary>
     private static (IrFunction Function, FrameLayout Frame) Lower(MirFunction function, string symbol, FunctionLowering lowering, IReadOnlyList<string> symbols,
         ErrorSink sink)
@@ -48,7 +49,8 @@ public static class LirBuilder
             return new IrBlock(TerminatorLowering.Label(new MirBlockId(index)), lowering.Take(), terminator, block.Source);
         }).ToList();
         var frame = lowering.Frame;
-        return (new IrFunction(symbol, new IrFrame(frame.Size, frame.Offsets), [.. function.Parameters.Select(FunctionLowering.Slot)], blocks,
+        IReadOnlyList<IrSlot> parameters = [.. function.Parameters.Select(FunctionLowering.Slot)];
+        return (new IrFunction(symbol, new IrFrame(frame.Size, frame.Offsets, RegisterAllocation.Of(parameters, blocks)), parameters, blocks,
             function.Source), frame);
     }
 }

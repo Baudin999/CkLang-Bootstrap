@@ -26,6 +26,7 @@ public static class Verbs
     public const string TestVerb = "test";
     public const string InvariantsVerb = "invariants";
     public const string FlowVerb = "flow";
+    public const string BinaryVerb = "binary";
 
     /// <summary>The status of `invariants` when a project breaks one.</summary>
     public const int BrokenStatus = 3;
@@ -53,6 +54,16 @@ public static class Verbs
             [TestVerb] = Tests.Run,
             [FlowVerb] = options => Guard(options, sink => Flow(Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink), Console.Out)),
             [InvariantsVerb] = options => options.Paths.Select(path => Guard(options, sink => Hold(path, options.Stdlib, sink, Console.Out))).Max(),
+            [BinaryVerb] = options => Guard(options, sink =>
+            {
+                if (Toolchain.Open(CrtSource, sink) is not { } opened)
+                {
+                    return null;
+                }
+
+                using var toolchain = opened;
+                return Binary(Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink), toolchain, Console.Out);
+            }),
         };
 
     /// <summary>The crt, which ships beside ckc.</summary>
@@ -212,6 +223,27 @@ public static class Verbs
             output.WriteLine(SymbolPrinter.Refusal(refusal, project.Sink));
         }
 
+        return 0;
+    }
+
+    /// <summary>
+    /// Builds the program into the toolchain's scratch directory and prints the stack the built binary reserves, read
+    /// from the binary itself, apart from the compiler's account of it.
+    /// </summary>
+    public static int? Binary(Func<CheckedProject?> load, Toolchain toolchain, TextWriter output)
+    {
+        if (load() is not { } project)
+        {
+            return null;
+        }
+
+        var binary = Path.Combine(toolchain.Scratch, ProjectName(project.Project.Directory));
+        if (!Compilation.Build(project, toolchain, binary))
+        {
+            return null;
+        }
+
+        output.WriteLine(BinaryStack.Line(binary));
         return 0;
     }
 

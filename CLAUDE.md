@@ -70,8 +70,9 @@ The Laws in `~/Projects/CkLang/CLAUDE.md` decide what CkLang is.
 
 The code breaks this file in these places today.
 
-- LIR maps MIR one to one in `tolir/`. It has no virtual registers, no instruction selection and no register
-  allocation. The x86 emitter does them instead, `emitters/x86/Allocation.cs` among them.
+- LIR maps MIR one to one in `tolir/`. It has no virtual registers and no instruction selection: the x86 emitter
+  selects the instructions and the scratch registers they go through. `tolir/RegisterAllocation.cs` gives a slot one
+  register for its whole function, with no live ranges.
 - E0790 in `checker/ParameterLimits.cs` is an unfinished compiler, not a limit to move to LIR: arguments past the
   registers go on the stack.
 - `checker/KnownValues.cs` refuses an integer past the signed 64-bit word until u64 lowers, a target limit in the
@@ -86,7 +87,7 @@ The code breaks this file in these places today.
 - A list's header is a live count, `len()` means that count in `tests/stdlib/Types.ck`, and there are no occupancy
   bits. See `layout/BoundedLayout.cs`.
 - A cktest's `memory` lines compare against `ckc memory`, the compiler's account of itself. No inspector reads the
-  running program's memory.
+  running program's memory. A `binary` line reads only the stack region the built binary reserves.
 
 New code follows this file, never the existing pattern. A change that touches a divergence moves it toward this file.
 

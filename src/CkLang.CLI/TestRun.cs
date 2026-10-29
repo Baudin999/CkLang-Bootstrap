@@ -53,6 +53,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             [CheckVerboseVerb] = ((run, output) => Verbs.Check(run.Load, output), false, true),
             [Verbs.MemoryVerb] = ((run, output) => Verbs.Memory(run.Load, [], output), false, false),
             [Verbs.FlowVerb] = ((run, output) => Verbs.Flow(run.Load, output), true, false),
+            [Verbs.BinaryVerb] = ((run, output) => Verbs.Binary(run.Load, run.Linker, output), false, false),
             [Verbs.HirVerb] = ((run, output) => Verbs.Hir(run.Parsed, spans: false, output), true, false),
             [HirSpansVerb] = ((run, output) => Verbs.Hir(run.Parsed, spans: true, output), true, false),
             [HirSymbolsVerb] = ((run, output) => Verbs.Symbols(run.Parsed, output), true, false),
@@ -246,6 +247,9 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         Capture(output, () => Printers[verb].Print(this, output), Printers[verb].Verbose);
         return _outputs[verb] = output.ToString();
     }
+
+    /// <summary>The toolchain a verb that builds links the test's binary with, into its scratch directory.</summary>
+    private Toolchain Linker => toolchain;
 
     /// <summary>The stdlib the test checks against, read once; null when one of its pages is refused.</summary>
     private Stdlib? Over() => (_stdlib ??= new(() => test.Over(stdlib, _sink))).Value;

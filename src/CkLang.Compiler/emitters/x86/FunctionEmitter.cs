@@ -4,7 +4,7 @@ namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
 /// Emits one IR function: its <see cref="FunctionFrame"/>'s entry, then its blocks. Its slots lie in the registers the
-/// allocation gives them, or in the frame, at the offsets the layout layer gave them.
+/// lowering into LIR gave them, or in the frame, at the offsets the layout layer gave them.
 /// </summary>
 public sealed class FunctionEmitter
 {
@@ -18,10 +18,9 @@ public sealed class FunctionEmitter
     {
         _function = function;
         _labels = new FunctionLabels(function.Symbol);
-        var allocation = Allocation.Of(function);
-        _target = new EmitTarget(writer, allocation);
+        _target = new EmitTarget(writer, function);
         _instructions = new InstructionEmitter(_target, _labels.Fresh);
-        _frame = new FunctionFrame(_target, function, allocation.Saved);
+        _frame = new FunctionFrame(_target, function);
     }
 
     /// <summary>Writes each block a jump lands on, in order; each ends by falling through to the next one written.</summary>

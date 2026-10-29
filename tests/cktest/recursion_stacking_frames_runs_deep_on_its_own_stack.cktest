@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_stacking_frames_runs_deep_on_its_own_stack";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<1000000> depth(n: Int) -> Int = if n == 0 { 0 } else { 1 + depth(n - 1) }
+
+fn main() -> Int = depth(999999) - 999957
+
+# expected:
+// `1 + depth(n - 1)` waits on the self-call's answer, so each level stacks a frame. depth(999999) runs a million
+// levels, depth(999999) down to depth(0), and rec<1000000> allows them, so it answers 999999, and main 42.
+//
+// A million frames of 104 bytes take about 104 MB, far past the 8 MB stack Linux hands a process by default. The
+// program never runs on that stack: it reserves exactly the stack the compiler counts, and `_start` switches to it
+// before main. main's frame holds two temporaries, the call's answer and the difference, so it takes 16 + 8 + 2 * 8,
+// and the stack is 8 + 40 + 104 * 1000000 + 23 bytes with the entry's 8 and a raise's 23. The binary's own symbol table
+// shows the region it reserves, the very bytes `ckc memory` counts.
+check clean
+memory stack     104000071 B   entry 8, fn main 40, fn depth 104 x 1000000, raise 23
+binary stack     104000071 B   .bss, zero-filled, ck_stack_top at its end, aligned to 16
+runs: 42

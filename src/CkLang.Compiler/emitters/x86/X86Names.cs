@@ -1,3 +1,5 @@
+using CkLang.Compiler.Ir;
+
 namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>The registers, mnemonics and directives the emitter writes, in AT&amp;T syntax for GNU `as`.</summary>
@@ -103,6 +105,9 @@ public static class X86Names
     public const string Hlt = "hlt";
 
     public const string Text = ".text";
+    public const string Bss = ".bss";
+    public const string Balign = ".balign";
+    public const string Skip = ".skip";
     public const string Globl = ".globl";
     public const string NonExecutableStack = ".section .note.GNU-stack,\"\",@progbits";
 
@@ -112,12 +117,12 @@ public static class X86Names
     /// <summary>The crt's one syscall trampoline.</summary>
     public const string SyscallSymbol = "ck_syscall";
 
-    /// <summary>`and` with this rounds %rsp down to the 16 bytes a call expects.</summary>
-    public const int StackAlignmentMask = -StackAlignment;
+    /// <summary>The program's own stack, the region it reserves in `.bss`, as many bytes as the LIR program's stack says.</summary>
+    public const string StackSymbol = "ck_stack";
 
-    /// <summary>The bytes %rsp is aligned to before the call into the crt.</summary>
-    public const int StackAlignment = 16;
+    /// <summary>The top of the program's own stack, just past its region: the crt's `_start` sets %rsp to it before it calls `ck_entry`.</summary>
+    public const string StackTopSymbol = "ck_stack_top";
 
-    /// <summary>The bytes a `push` or a `call` takes on the stack: one quad register.</summary>
-    public const int StackWord = Registers.QuadBits / Registers.ByteBits;
+    /// <summary>`and` with this rounds %rsp down to the alignment a call into the crt expects.</summary>
+    public const int StackAlignmentMask = -IrTarget.StackAlignment;
 }

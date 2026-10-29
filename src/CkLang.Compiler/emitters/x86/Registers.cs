@@ -1,4 +1,5 @@
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Ir;
 using static CkLang.Compiler.Emitters.X86.X86Names;
 
 namespace CkLang.Compiler.Emitters.X86;
@@ -43,6 +44,16 @@ public static class Registers
     {
         [QuadBits] = Movq, [LongBits] = Movl, [WordBits] = Movw, [ByteBits] = Movb,
     };
+
+    /// <summary>The name of each register a slot may live in.</summary>
+    private static readonly IReadOnlyDictionary<IrRegister, string> Quads = new Dictionary<IrRegister, string>
+    {
+        [IrRegister.Rbx] = Rbx, [IrRegister.Rbp] = Rbp, [IrRegister.R10] = R10, [IrRegister.R11] = R11,
+        [IrRegister.R12] = R12, [IrRegister.R13] = R13, [IrRegister.R14] = R14, [IrRegister.R15] = R15,
+    };
+
+    /// <summary>The 64-bit name of <paramref name="register"/>.</summary>
+    public static string Quad(IrRegister register) => Quads[register];
 
     /// <summary>The part of the register <paramref name="quad"/> names that is <paramref name="bits"/> wide.</summary>
     public static string Named(string quad, int bits) => Names[(quad, bits)];

@@ -4,22 +4,18 @@ using static CkLang.Compiler.Emitters.X86.X86Names;
 namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
-/// How one function enters and leaves its frame. On entry it saves each register its allocation uses, reserves its
-/// frame's bytes below them, exactly those and no padding, and writes each parameter from the register the
+/// How one function enters and leaves its frame. On entry it saves each register its frame says its slots take,
+/// reserves its frame's bytes below them, exactly those and no padding, and writes each parameter from the register the
 /// <see cref="CallingConvention"/> passes it in into its slot. %rsp is the frame's base from then on. A return gives the
 /// frame back and restores the saved registers.
 /// </summary>
-public sealed class FunctionFrame(EmitTarget target, IrFunction function, IReadOnlyList<string> saved)
+public sealed class FunctionFrame(EmitTarget target, IrFunction function)
 {
-    /// <summary>
-    /// The bytes a call to <paramref name="function"/> takes on the stack while it runs: the return address the call
-    /// pushes, each register its entry saves and its frame.
-    /// </summary>
-    public static int StackBytes(IrFunction function) => StackWord * (1 + Allocation.Of(function).Saved.Count) + function.Frame.Bytes;
+    private readonly IReadOnlyList<string> _saved = [.. function.Frame.Saved.Select(Registers.Quad)];
 
     public void Enter()
     {
-        foreach (var register in saved)
+        foreach (var register in _saved)
         {
             target.Writer.Op(Push, register);
         }
@@ -39,7 +35,7 @@ public sealed class FunctionFrame(EmitTarget target, IrFunction function, IReadO
             target.Load(value, CallingConvention.Result);
         }
         target.Writer.Op(X86Names.Add, AsmWriter.Immediate(function.Frame.Bytes), Rsp);
-        foreach (var register in saved.Reverse())
+        foreach (var register in _saved.Reverse())
         {
             target.Writer.Op(Pop, register);
         }

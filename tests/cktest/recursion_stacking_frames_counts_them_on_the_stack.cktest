@@ -23,7 +23,11 @@ fn main() -> Int {
 // `n - 1`, the call's answer and the `if`'s answer. main's holds total alone, which its call writes. On the stack a
 // function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
 // word slot: main 8 + 8 + 8, sum 48 + 8 + 6 * 8. 8 + 24 + 4 * 104 + 23 is 471, with the entry's 8 and a raise's 23.
+//
+// The binary reserves exactly those 471 bytes as its own stack, zero-filled, and its top, where `_start` sets %rsp,
+// lies just past them on the 16 bytes Linux aligns its own stack to, though 471 is no multiple of 16.
 check clean
 memory fn sum    size 48  align 8   sum_n Int @0, temporaries @8 (40)
 memory stack     471 B   entry 8, fn main 24, fn sum 104 x 4, raise 23
+binary stack     471 B   .bss, zero-filled, ck_stack_top at its end, aligned to 16
 runs: 6

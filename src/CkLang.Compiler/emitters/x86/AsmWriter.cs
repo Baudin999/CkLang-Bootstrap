@@ -38,5 +38,14 @@ public sealed class AsmWriter
         _text.Append($"\t.size {symbol}, .-{symbol}").Append(LineEnd);
     }
 
+    /// <summary>The `.type` and `.size` pair of a region of <paramref name="bytes"/> zero bytes, so tools see its extent, its label, then the bytes.</summary>
+    public void Region(string symbol, long bytes)
+    {
+        _text.Append($"\t.type {symbol}, @object").Append(LineEnd);
+        _text.Append($"\t.size {symbol}, {Number(bytes)}").Append(LineEnd);
+        Label(symbol);
+        Op(X86Names.Skip, Number(bytes));
+    }
+
     public override string ToString() => _text.ToString();
 }
