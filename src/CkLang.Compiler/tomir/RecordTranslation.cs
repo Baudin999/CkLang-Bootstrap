@@ -1,14 +1,12 @@
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
-using CkLang.Compiler.Layout;
 using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToMir;
 
 /// <summary>
-/// A record stored inline, as the layout layer lays it out: each field at its offset, in source order. A record literal
-/// writes each field where the record lies, a copy copies each field, and a field read loads one field. Every offset is
-/// the layout layer's answer.
+/// A record stored in bytes, its fields in source order. A record literal writes each field where the record lies, a
+/// copy copies the record, and a field read loads one field. A field is the step to its number.
 /// </summary>
 public sealed class RecordTranslation(IStoredTranslation stored)
 {
@@ -16,21 +14,20 @@ public sealed class RecordTranslation(IStoredTranslation stored)
     private FunctionState State => stored.Frame.State;
 
     /// <summary>
-    /// `R { a: x }` written at <paramref name="at"/>: each field written at its offset, in the order the literal names
+    /// `R { a: x }` written at <paramref name="at"/>: each field written where it lies, in the order the literal names
     /// them. A record from any other value does not lower yet.
     /// </summary>
-    public void Fill(HirExpression value, RecordType type, MirLocation at)
+    public void Fill(HirExpression value, RecordType type, MirPlace at)
     {
         if (value is not HirRecord literal)
         {
             throw NotLowered.At(value);
         }
 
-        var layout = Layout(type);
         foreach (var field in literal.Fields)
         {
-            var laid = layout.Field(field.Name.Text);
-            Frame.Body.Store(field.Value, laid.Type, at.Inner(laid.Offset));
+            var (place, fieldType) = Field(at, type, field.Name.Text);
+            Frame.Body.Store(field.Value, fieldType, place);
         }
     }
 
@@ -40,7 +37,7 @@ public sealed class RecordTranslation(IStoredTranslation stored)
     /// into its field in place at once. Any other is held, a scalar in its operand and a value stored in bytes in a copy
     /// of its own, and written into its field, in source order, once every value has run.
     /// </summary>
-    public void Update(HirUpdate update, MirLocation at)
+    public void Update(HirUpdate update, MirPlace at)
     {
         var type = (RecordType)State.TypeOf(update.Target);
         var root = State.Written(update);
@@ -67,7 +64,7 @@ public sealed class RecordTranslation(IStoredTranslation stored)
     /// held where no write reaches it: a scalar in its operand, kept from <paramref name="later"/> should they write, and
     /// a value stored in bytes in a copy.
     /// </summary>
-    private Action Held(HirExpression value, (MirLocation At, CkType Type) field, IReadOnlyList<HirExpression> later, bool held)
+    private Action Held(HirExpression value, (MirPlace At, CkType Type) field, IReadOnlyList<HirExpression> later, bool held)
     {
         if (!held)
         {
@@ -78,7 +75,7 @@ public sealed class RecordTranslation(IStoredTranslation stored)
         if (!field.Type.Scalar)
         {
             var copy = stored.Copied(value, field.Type);
-            return () => stored.Copy(copy, field.At, field.Type);
+            return () => stored.Copy(copy, field.At);
         }
 
         var operand = Frame.Body.Before(later, _ => Frame.Body.Converted(value, field.Type));
@@ -93,13 +90,13 @@ public sealed class RecordTranslation(IStoredTranslation stored)
     }
 
     /// <summary>Where the list or record field <paramref name="field"/> names lies, its target already found at <paramref name="target"/>.</summary>
-    public MirLocation Place(HirField field, MirLocation target) => Field(field, target).At;
+    public MirPlace Place(HirField field, MirPlace target) => Field(field, target).At;
 
     /// <summary>
     /// Where a field of the value at <paramref name="target"/> lies and its type: in the record, or in the payload of the
     /// variant a data value is read through.
     /// </summary>
-    private (MirLocation At, CkType Type) Field(HirField read, MirLocation target)
+    private (MirPlace At, CkType Type) Field(HirField read, MirPlace target)
     {
         var (record, at) = State.Through(read) is { } variant
             ? (variant.Type, stored.Data.Variant(target, variant.Type))
@@ -108,11 +105,12 @@ public sealed class RecordTranslation(IStoredTranslation stored)
     }
 
     /// <summary>Where the field <paramref name="name"/> of the record of <paramref name="type"/> at <paramref name="record"/> lies, and its type.</summary>
-    public (MirLocation At, CkType Type) Field(MirLocation record, RecordType type, string name)
+    public (MirPlace At, CkType Type) Field(MirPlace record, RecordType type, string name)
     {
-        var field = Layout(type).Field(name);
-        return (record.Inner(field.Offset), field.Type);
+        var fields = State.RecordOf(type).Fields;
+        var index = fields.TakeWhile(field => field.Name != name).Count();
+        return index < fields.Count
+            ? (record.Field(index, Frame.Id(fields[index].Type)), fields[index].Type)
+            : throw new InvalidOperationException($"compiler bug: the checker let through the unknown field `{name}` of `{type}`");
     }
-
-    private RecordLayout Layout(RecordType type) => (RecordLayout)Frame.Layouts.Of(type);
 }

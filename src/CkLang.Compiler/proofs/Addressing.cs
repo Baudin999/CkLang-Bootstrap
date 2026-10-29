@@ -4,8 +4,8 @@ namespace CkLang.Compiler.Proofs;
 
 /// <summary>
 /// Holds a function to the rule <see cref="Facts"/> rests on: only an assignment and a call's destination write a word
-/// local. A local whose own bytes a location names, as a list's or a record's, is never a word too: never read,
-/// assigned, a call's destination, a pointer a location goes through, or an index. So no address of a word local is
+/// local. A local whose own bytes a place names, as a list's or a record's, is never a word too: never read,
+/// assigned, a call's destination, a pointer a place goes through, or an index. So no address of a word local is
 /// taken, and no statement that writes bytes writes a word local. A function that breaks it is a compiler bug.
 /// </summary>
 public sealed class Addressing
@@ -31,16 +31,16 @@ public sealed class Addressing
 
     public IEnumerable<Use> VisitAssign(MirAssign assign) => [new(assign.Target, AsWord: true), .. assign.Value.Accept(this)];
 
-    public IEnumerable<Use> VisitCheckBound(MirCheckBound check) => check.Index.Accept(this);
+    public IEnumerable<Use> VisitCheckBound(MirCheckBound check) => check.Slot.Index.Accept(this);
 
     public IEnumerable<Use> VisitCheckFits(MirCheckFits check) => check.Value.Accept(this);
 
     public IEnumerable<Use> VisitPut(MirPut put) => [.. Place(put.Target), .. put.Value.Accept(this)];
 
     public IEnumerable<Use> VisitCopy(MirCopy copy) =>
-        [.. Location(copy.From), .. Location(copy.To), .. copy.Count is { } count ? Place(count) : Enumerable.Empty<Use>()];
+        [.. Place(copy.From), .. Place(copy.To)];
 
-    public IEnumerable<Use> VisitZero(MirZero zero) => Location(zero.To);
+    public IEnumerable<Use> VisitZero(MirZero zero) => Place(zero.List);
 
     public IEnumerable<Use> VisitGrow(MirGrow grow) => [.. grow.Index.Accept(this), .. Place(grow.Length)];
 
@@ -52,7 +52,7 @@ public sealed class Addressing
 
     public IEnumerable<Use> VisitLoad(MirLoad load) => Place(load.Source);
 
-    public IEnumerable<Use> VisitAddress(MirAddress address) => Location(address.Of);
+    public IEnumerable<Use> VisitAddress(MirAddress address) => Place(address.Of);
 
     public IEnumerable<Use> VisitRead(MirRead read) => [new(read.Local, AsWord: true)];
 
@@ -71,11 +71,9 @@ public sealed class Addressing
     public IEnumerable<Use> VisitCall(MirCall call) =>
         [.. call.Arguments.SelectMany(argument => argument.Accept(this)), .. Word(call.Destination)];
 
-    private static IEnumerable<Use> Place(MirPlace place) => Location(place.At);
-
-    /// <summary>A location names its local by its bytes, or as the word that points at them; its index is a word.</summary>
-    private static IEnumerable<Use> Location(MirLocation at) =>
-        [new(at.Local, AsWord: at.Indirect), .. Word(at.Index)];
+    /// <summary>A place names its local by its bytes, or as the word that points at them; an index it reads is a word.</summary>
+    private IEnumerable<Use> Place(MirPlace place) =>
+        [new(place.Local, AsWord: place.Steps is [MirDeref, ..]), .. place.Steps.OfType<MirIndex>().SelectMany(step => step.Index.Accept(this))];
 
     private static IEnumerable<Use> Word(MirLocal? local) => local is { } word ? [new Use(word, AsWord: true)] : [];
 }

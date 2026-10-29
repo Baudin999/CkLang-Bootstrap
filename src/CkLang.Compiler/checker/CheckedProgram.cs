@@ -58,7 +58,7 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
     public IReadOnlyList<CheckedLocal> Locals =>
         [.. Hir.Files.SelectMany(file => file.Items).SelectMany(item => item is HirImpl impl ? impl.Methods : item is HirFn fn ? [fn] : [])
             .Where(fn => fn.Body is not null && Read(fn.Generics) is [])
-            .SelectMany(fn => Lets(fn.Body!).Select(let => new CheckedLocal(fn, let)))];
+            .SelectMany(fn => Lets(fn.Body!).Select(let => new CheckedLocal(fn, let, StoredOf(let.Binding))))];
 
     private static IEnumerable<HirLet> Lets(HirNode node) => node.Children.SelectMany(child => child is HirLet let ? Lets(let).Append(let) : Lets(child));
 

@@ -15,7 +15,7 @@ public static class Proving
     /// </summary>
     public static Proven Run(MirProgram program)
     {
-        var proven = program.Functions.Select(function => FunctionProofs.Prove(function, program.Functions)).ToList();
+        var proven = program.Functions.Select(function => FunctionProofs.Prove(function, program.Functions, program.Types)).ToList();
         foreach (var (function, (callee, takes)) in proven.SelectMany(each => each.Calls.Select(call => (each.Function, call))))
         {
             if (proven[callee.Index].Returns is { } returned && !returned.Inside(takes))

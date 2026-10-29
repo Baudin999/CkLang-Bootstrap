@@ -1,14 +1,12 @@
 # page: /project.ck
 mod Project
 
-const name: String = "list_loop_over_an_element_at_a_word_index_refuses";
+const name: String = "list_loop_over_an_element_at_a_word_index_runs";
 const deps: List<String> = [];
 
 # page: /Main.ck
 mod Main
 
-// `rows[i]` lies at the word index i, and the loop reaches each of its elements at a counter, a second word index a
-// place cannot hold. The build refuses it rather than crash.
 fn main() -> Int {
    let rows: List<List<Int, 2>, 2> = [[1, 2], [3, 4]];
    let i: Int = 1;
@@ -20,5 +18,7 @@ fn main() -> Int {
 }
 
 # expected:
+// `rows[i]` lies at the word index i, and the loop reaches each of its elements at a counter, a second index of its
+// own step: 3 + 4.
 check clean
-typecheck: E0779
+runs: 7

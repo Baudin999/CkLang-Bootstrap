@@ -21,7 +21,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     }
 
     /// <summary>A call whose result is stored in bytes, written at <paramref name="at"/>, whose address the callee takes first.</summary>
-    public void Into(HirCall call, MirLocation at)
+    public void Into(HirCall call, MirPlace at)
     {
         var (function, arguments) = Site(call, [frame.Address(at)]);
         frame.Call(function, arguments, null);

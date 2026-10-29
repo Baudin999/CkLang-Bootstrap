@@ -12,18 +12,26 @@ namespace CkLang.Compiler.Proofs;
 public sealed class Facts : IMirOperandVisitor<Known>
 {
     private readonly MirFunction _function;
+    private readonly TypeTable _types;
     private readonly Dictionary<MirLocal, Known> _known;
 
-    private Facts(MirFunction function, Dictionary<MirLocal, Known> known)
+    private Facts(MirFunction function, TypeTable types, Dictionary<MirLocal, Known> known)
     {
         _function = function;
+        _types = types;
         _known = known;
     }
 
-    /// <summary>What holds where <paramref name="function"/> starts: every local holds what its type holds.</summary>
-    public static Facts Entry(MirFunction function) => new(function, []);
+    /// <summary>
+    /// What holds where <paramref name="function"/> starts: every local holds what its type holds, each type read from
+    /// <paramref name="types"/>.
+    /// </summary>
+    public static Facts Entry(MirFunction function, TypeTable types) => new(function, types, []);
 
-    public Facts Copy() => new(_function, new Dictionary<MirLocal, Known>(_known));
+    public Facts Copy() => new(_function, _types, new Dictionary<MirLocal, Known>(_known));
+
+    /// <summary>The capacity of the list <paramref name="list"/>, which an index or a length step names.</summary>
+    public int Capacity(TypeId list) => _types.List(list).Capacity;
 
     /// <summary>What is known of <paramref name="local"/> here.</summary>
     public Known Of(MirLocal local) => _known.TryGetValue(local, out var known) ? known : Declared(local);
@@ -32,7 +40,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
     public Known Declared(MirLocal local)
     {
         var declaration = _function.Locals[local.Index];
-        var holds = declaration.Holds;
+        var holds = _types[declaration.Type].Holds;
         return Known.Of(Interval.Of(holds), holds == IntegerFormat.Word ? [] : [new Reason.Typed(declaration.Name, holds)]);
     }
 
@@ -57,16 +65,17 @@ public sealed class Facts : IMirOperandVisitor<Known>
 
     /// <summary>
     /// <paramref name="value"/> put at <paramref name="place"/>. A load of fewer bits than the word extends them, so it
-    /// holds what they hold whatever was put. A load of the word's bits reads back the word put, so a value its format
+    /// holds what they hold whatever was put. A load of the word's bits reads back the word put, so a value its type
     /// does not hold there, as a negative word at a u64, is a compiler bug.
     /// </summary>
     public void Put(MirPlace place, MirOperand value)
     {
         var known = Of(value).Range;
-        if (place.Scalar.Bits == IntegerFormat.Word.Bits && !known.Inside(Interval.Of(place.Scalar)))
+        var format = Scalar(place);
+        if (format.Bits == IntegerFormat.Word.Bits && !known.Inside(Interval.Of(format)))
         {
             throw new InvalidOperationException(
-                $"compiler bug: {_function.Name.Name} puts a value known only in {known.Lo} to {known.Hi} at a place of {place.Scalar.Bits} bits");
+                $"compiler bug: {_function.Name.Name} puts a value known only in {known.Lo} to {known.Hi} at a place of {format.Bits} bits");
         }
     }
 
@@ -80,14 +89,25 @@ public sealed class Facts : IMirOperandVisitor<Known>
     public Known VisitLoaded(MirLoaded loaded) => Place(loaded.Place);
 
     /// <summary>
-    /// A scalar read from bytes holds what its bits hold, and no more than an invariant lets it, as a list's live length
-    /// is at most its capacity.
+    /// A scalar read from bytes holds what the bits of its type hold, and no more than an invariant lets it, as a list's
+    /// live length is at most the capacity its step reads off the list.
     /// </summary>
-    public static Known Place(MirPlace place)
+    public Known Place(MirPlace place)
     {
-        var width = Known.Of(Interval.Of(place.Scalar), place.Scalar == IntegerFormat.Word ? [] : [new Reason.Width(place.Scalar)]);
-        return place.Most is { } most ? width.Meet(Known.Of(new(0, most), [new Reason.Length(most)])) : width;
+        var format = Scalar(place);
+        var width = Known.Of(Interval.Of(format), format == IntegerFormat.Word ? [] : [new Reason.Width(format)]);
+        return place.Steps is [.., MirLength length] && Capacity(length.List) is var most
+            ? width.Meet(Known.Of(new(0, most), [new Reason.Length(most)]))
+            : width;
     }
+
+    /// <summary>The bits the type of the scalar at <paramref name="place"/> declares, and whether it is signed.</summary>
+    private IntegerFormat Scalar(MirPlace place) => _types[place.Type] switch
+    {
+        ConcreteInteger integer => integer.Format,
+        ConcreteBool truth => truth.Format,
+        var other => throw new InvalidOperationException($"compiler bug: {_function.Name.Name} reads `{other.Name}` as one scalar"),
+    };
 
     /// <summary>
     /// The local <paramref name="operand"/> reads now holds a value inside <paramref name="bound"/>, for its reasons;
@@ -120,5 +140,5 @@ public sealed class Facts : IMirOperandVisitor<Known>
 
     /// <summary>New facts, of each local either these or <paramref name="other"/> name, as <paramref name="known"/> answers.</summary>
     private Facts Each(Facts other, Func<MirLocal, Known> known) =>
-        new(_function, _known.Keys.Union(other._known.Keys).ToDictionary(local => local, known));
+        new(_function, _types, _known.Keys.Union(other._known.Keys).ToDictionary(local => local, known));
 }

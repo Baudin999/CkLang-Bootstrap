@@ -54,6 +54,12 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
         return type is FnType ? throw NotLowered.At(passed.Lambda!.Span, "a lambda that reads a parameter of type `Fn`") : (local, type);
     }
 
+    /// <summary>The record or variant <paramref name="type"/>, a concrete type, with its fields in source order.</summary>
+    public CheckedRecord RecordOf(RecordType type) => program.Records.Find(type);
+
+    /// <summary>The data type <paramref name="type"/>, a concrete type, with its variants in source order, the order of their tags.</summary>
+    public CheckedData DataOf(DataType type) => program.Records.Find(type);
+
     /// <summary>The variant <paramref name="pattern"/> names, as it is in this instance, or null.</summary>
     public CheckedRecord? Variant(HirPattern pattern) => Record(program.Read(pattern.Variant));
 

@@ -14,7 +14,9 @@ public sealed class StatementFacts(Facts facts, string function) : IMirStatement
         return null;
     }
 
-    public Proof? VisitCheckBound(MirCheckBound check) => Held(check, check.Claim, check.Index, new(0, check.Capacity - 1));
+    /// <summary>Every slot the check claims, from its index on, lies below the capacity of the list its step indexes.</summary>
+    public Proof? VisitCheckBound(MirCheckBound check) =>
+        Held(check, check.Claim, check.Slot.Index, new(0, facts.Capacity(check.Slot.List) - check.Slots));
 
     public Proof? VisitCheckFits(MirCheckFits check) => Held(check, check.Claim, check.Value, new(check.Min, check.Max));
 

@@ -1,0 +1,86 @@
+using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Ir;
+using CkLang.Compiler.Layout;
+using CkLang.Compiler.Mir;
+
+namespace CkLang.Compiler.ToLir;
+
+/// <summary>
+/// Lowers one MIR function to LIR and lays out its frame. Local i becomes slot i: a scalar takes a word, and any other
+/// value the bytes of its layout. A place becomes the address mode the layout layer's offsets and strides give it, and
+/// one an x86 address cannot express in one, as a slot of a list that lies at a word index, first takes the address of
+/// what it reaches so far into a word slot of its own. Those slots are temporaries after the locals', and the frame holds
+/// them all.
+/// </summary>
+public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
+{
+    private readonly MirFunction _function;
+    private readonly TypeTable _types;
+    private readonly List<(bool Named, TypeLayout Layout)> _slots;
+    private List<IrInstruction> _emitted = [];
+
+    public FunctionLowering(MirFunction function, TypeTable types, Layouts layouts)
+    {
+        _function = function;
+        _types = types;
+        Layouts = layouts;
+        _slots = [.. function.Locals.Select(local => (local.Name is not null, types[local.Type].Scalar ? Layouts.Word : layouts.Of(local.Type)))];
+    }
+
+    public Layouts Layouts { get; }
+
+    /// <summary>The frame of every slot the function's lowering took so far: its locals, then the temporaries it added.</summary>
+    public FrameLayout Frame => Layouts.Frame(_slots);
+
+    public static IrSlot Slot(MirLocal local) => new(local.Index);
+
+    /// <summary>The capacity of the list <paramref name="list"/>.</summary>
+    public int Capacity(TypeId list) => _types.List(list).Capacity;
+
+    /// <summary>A word slot of the function's own, after every slot it holds.</summary>
+    public IrSlot Temporary()
+    {
+        _slots.Add((false, Layouts.Word));
+        return new IrSlot(_slots.Count - 1);
+    }
+
+    public void Emit(IrInstruction instruction) => _emitted.Add(instruction);
+
+    /// <summary>The instructions emitted since the last take, in order.</summary>
+    public IReadOnlyList<IrInstruction> Take()
+    {
+        var taken = _emitted;
+        _emitted = [];
+        return taken;
+    }
+
+    /// <summary>Where the value at <paramref name="place"/> lies, once any address it reaches through is taken.</summary>
+    public IrLocation Location(MirPlace place) => Walk(place).At;
+
+    /// <summary>The scalar at <paramref name="place"/>, stored as the layout layer stores it.</summary>
+    public IrPlace Scalar(MirPlace place)
+    {
+        var walk = Walk(place);
+        return new(walk.At, walk.Stored ?? Layouts.Stored(place.Type));
+    }
+
+    private PlaceWalk Walk(MirPlace place)
+    {
+        var walk = new PlaceWalk(this, new IrLocation(Slot(place.Local), Indirect: false, 0, null, 0), _function.Locals[place.Local.Index].Type);
+        foreach (var step in place.Steps)
+        {
+            step.Accept(walk);
+        }
+
+        return walk;
+    }
+
+    /// <summary>The word an instruction reads for <paramref name="operand"/>.</summary>
+    public IrOperand Word(MirOperand operand) => operand.Accept(this);
+
+    public IrOperand VisitRead(MirRead read) => new IrOperand.InSlot(Slot(read.Local));
+
+    public IrOperand VisitConstant(MirConstant constant) => new IrOperand.Constant(constant.Value);
+
+    public IrOperand VisitLoaded(MirLoaded loaded) => new IrOperand.InPlace(Scalar(loaded.Place));
+}

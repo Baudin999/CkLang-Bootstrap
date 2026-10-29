@@ -74,7 +74,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
     }
 
     /// <summary>A subject of <paramref name="Type"/>: its word <paramref name="Value"/>, or where it lies <paramref name="At"/>.</summary>
-    private sealed record MatchSubject(CkType Type, MirOperand? Value, MirLocation? At);
+    private sealed record MatchSubject(CkType Type, MirOperand? Value, MirPlace? At);
 
     /// <summary>
     /// The names a pattern binds. A word is read into a word of its own, and a value stored in bytes is named where it
@@ -135,7 +135,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
         /// The value of <paramref name="type"/> at <paramref name="at"/> as <paramref name="binding"/>: a word read into a
         /// word of its own, and a value stored in bytes named where it lies.
         /// </summary>
-        private void Name(HirNode binding, string name, CkType type, MirLocation at)
+        private void Name(HirNode binding, string name, CkType type, MirPlace at)
         {
             if (type.Scalar)
             {

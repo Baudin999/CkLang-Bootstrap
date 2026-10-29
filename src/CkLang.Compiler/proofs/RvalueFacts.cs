@@ -20,7 +20,7 @@ public sealed class RvalueFacts(Facts facts) : IMirRvalueVisitor<Known>
         return Known.Of(range, by);
     }
 
-    public Known VisitLoad(MirLoad load) => Facts.Place(load.Source);
+    public Known VisitLoad(MirLoad load) => facts.Place(load.Source);
 
     /// <summary>An address may be any word.</summary>
     public Known VisitAddress(MirAddress address) => Known.Of(Interval.Word, []);

@@ -1,0 +1,62 @@
+using CkLang.Compiler.Checker;
+using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir.Types;
+
+namespace CkLang.Compiler.ToMir;
+
+/// <summary>
+/// Builds the one <see cref="TypeTable"/> of a program from the concrete types the checker settled: each type takes the
+/// next id the first time it is met, after the types it holds, and keeps it. Two checker types take one id exactly when
+/// they are equal, so an alias takes its type's, `Int` the id of `i64`, and each type prints the name it was first met
+/// by. A record's fields and a data type's variants are read from <paramref name="records"/>.
+/// </summary>
+public sealed class TypeTableBuilder(RecordSet records) : ICkTypeVisitor<ConcreteType>
+{
+    private readonly Dictionary<CkType, TypeId> _ids = [];
+    private readonly List<ConcreteType> _types = [];
+    private readonly HashSet<CkType> _inProgress = [];
+
+    /// <summary>The table of every type met so far.</summary>
+    public TypeTable Table => new([.. _types]);
+
+    /// <summary>The id of <paramref name="type"/>, which must be concrete: a type parameter is replaced before it is met.</summary>
+    public TypeId Of(CkType type)
+    {
+        if (_ids.TryGetValue(type, out var id))
+        {
+            return id;
+        }
+
+        if (!_inProgress.Add(type))
+        {
+            throw new InvalidOperationException($"compiler bug: `{type}` holds itself, which the checker refuses");
+        }
+
+        var described = type.Accept(this);
+        _inProgress.Remove(type);
+        id = new TypeId(_types.Count);
+        _types.Add(described);
+        _ids[type] = id;
+        return id;
+    }
+
+    public ConcreteType VisitInteger(IntegerType integer) => new ConcreteInteger(integer.ToString(), integer.Format);
+
+    public ConcreteType VisitBool(BoolType truth) => new ConcreteBool(truth.ToString(), truth.Integer.Format);
+
+    public ConcreteType VisitList(ListType list) => new ConcreteList(list.ToString(), Of(list.Element), list.StoredCapacity);
+
+    public ConcreteType VisitRecord(RecordType record) =>
+        new ConcreteRecord(record.ToString(), [.. records.Find(record).Fields.Select(field => new ConcreteField(field.Name, Of(field.Type)))]);
+
+    public ConcreteType VisitData(DataType data) =>
+        new ConcreteData(data.ToString(), [.. records.Find(data).Variants.Select(variant => Of(variant.Type))]);
+
+    /// <summary>A lambda is never stored: it lowers where its parameter is called.</summary>
+    public ConcreteType VisitFn(FnType fn) => throw new InvalidOperationException($"compiler bug: `{fn}` is the type of a lambda, which is never stored");
+
+    public ConcreteType VisitParameter(TypeParameter parameter) =>
+        throw new InvalidOperationException($"compiler bug: `{parameter}` is a type parameter of `{parameter.OwnerName}`, which lowering replaces before it is met");
+
+    public ConcreteType VisitError(ErrorType error) => throw new InvalidOperationException("compiler bug: a refused program reached the type table");
+}

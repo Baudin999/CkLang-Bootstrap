@@ -34,5 +34,5 @@ public interface IBodyTranslation
     void Statements(IEnumerable<HirStatement> statements);
 
     /// <summary><paramref name="value"/>, a value of <paramref name="type"/>, written at <paramref name="at"/>.</summary>
-    void Store(HirExpression value, CkType type, MirLocation at);
+    void Store(HirExpression value, CkType type, MirPlace at);
 }

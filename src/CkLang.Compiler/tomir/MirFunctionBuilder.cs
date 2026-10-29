@@ -1,5 +1,4 @@
 using CkLang.Compiler.Hir.Types;
-using CkLang.Compiler.Layout;
 using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToMir;
@@ -7,22 +6,19 @@ namespace CkLang.Compiler.ToMir;
 /// <summary>
 /// The function being built: hands out its locals and blocks, and seals each block with its terminator. Block 0 is the
 /// entry, open from the start; a block is opened when the builder starts it and closed when it seals it. Every local
-/// is stored as the type it is given: a scalar as a word, extended to 64 bits, and a list in the bytes of its layout.
+/// takes the id <paramref name="types"/> gives its type.
 /// </summary>
-public sealed class MirFunctionBuilder
+public sealed class MirFunctionBuilder(TypeTableBuilder types)
 {
-    private readonly List<(string? Name, CkType Type, CkType Stored)> _locals = [];
+    private readonly List<MirLocalDeclaration> _locals = [];
     private readonly List<MirBlock?> _blocks = [null];
     private readonly List<MirStatement> _open = [];
     private MirBlockId _current = new(0);
 
-    /// <summary>
-    /// A local of <paramref name="type"/> the frame stores as <paramref name="stored"/>, named <paramref name="name"/>
-    /// or a temporary when null.
-    /// </summary>
-    public MirLocal NewLocal(string? name, CkType type, CkType stored)
+    /// <summary>A local of <paramref name="type"/>, named <paramref name="name"/> or a temporary when null.</summary>
+    public MirLocal NewLocal(string? name, CkType type)
     {
-        _locals.Add((name, type, stored));
+        _locals.Add(new MirLocalDeclaration(types.Of(type), name, type.ToString()));
         return new MirLocal(_locals.Count - 1);
     }
 
@@ -69,15 +65,8 @@ public sealed class MirFunctionBuilder
         Start(join);
     }
 
-    /// <summary>
-    /// The function, its parameters arriving in <paramref name="parameters"/>, its locals placed in the frame
-    /// <paramref name="layouts"/> lays out, and that frame.
-    /// </summary>
-    public (MirFunction Function, FrameLayout Frame) Finish(MirFunctionName name, IReadOnlyList<MirLocal> parameters, Layouts layouts)
-    {
-        var frame = layouts.Frame(_locals);
-        var function = new MirFunction(name, [.. frame.Slots.Select((slot, index) => new MirLocalDeclaration(slot.Name, slot.Offset, _locals[index].Type.WordFormat))], parameters,
-            frame.Size, [.. _blocks.Select((block, index) => block ?? throw new InvalidOperationException($"block {index} of {name} was never sealed"))]);
-        return (function, frame);
-    }
+    /// <summary>The function, its parameters arriving in <paramref name="parameters"/>.</summary>
+    public MirFunction Finish(MirFunctionName name, IReadOnlyList<MirLocal> parameters) =>
+        new(name, [.. _locals], parameters,
+            [.. _blocks.Select((block, index) => block ?? throw new InvalidOperationException($"block {index} of {name} was never sealed"))]);
 }

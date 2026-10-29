@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_element_of_an_element_at_a_word_index_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let mut rows: List<List<Int, 2>, 3> = [[1, 2], [3, 4]];
+   let i: Int = 1;
+   let j: Int = 0;
+   let k: Int = 2;
+   mut rows[i][j] with rows[i][j] + 5;
+   mut rows[k][j] with 6;
+   ((rows[i][j] * 20) + (rows[k][j] * 2)) + rows.len()
+}
+
+# expected:
+// `rows[i][j]` is two word indexes, each a step of its own. A write at `rows[2][0]` grows `rows` to 3 and `rows[2]`
+// to 1: rows[1][0] is 3 + 5, so 8 * 20 + 6 * 2 + 3.
+check clean
+runs: 175

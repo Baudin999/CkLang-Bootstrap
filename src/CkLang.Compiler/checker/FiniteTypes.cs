@@ -1,0 +1,79 @@
+using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir.Types;
+using CkLang.Compiler.Lexer;
+
+namespace CkLang.Compiler.Checker;
+
+/// <summary>
+/// Refuses a type that holds itself. A record, a data value and a list are stored inline, so a record's fields, a data
+/// type's variants and a list's element lie inside the value, and a type met again inside itself has no finite size.
+/// A data type is met before its variants, so a variant is always met through its data type.
+/// </summary>
+public sealed class FiniteTypes(RecordSet records)
+{
+    private readonly HashSet<CkType> _finite = [];
+    private readonly HashSet<CkType> _inProgress = [];
+
+    /// <summary>Refuses the first declared type of <paramref name="records"/> that holds itself.</summary>
+    public static void Require(RecordSet records)
+    {
+        var finite = new FiniteTypes(records);
+        foreach (var type in records.Types)
+        {
+            finite.Hold(type);
+        }
+    }
+
+    /// <summary>Holds <paramref name="type"/> and every type it holds inline to holding none of the types around it.</summary>
+    private void Hold(CkType type)
+    {
+        if (_finite.Contains(type))
+        {
+            return;
+        }
+
+        if (!_inProgress.Add(type))
+        {
+            throw HoldsItself(type);
+        }
+
+        foreach (var inside in Inside(type))
+        {
+            Hold(inside);
+        }
+
+        _inProgress.Remove(type);
+        _finite.Add(type);
+    }
+
+    /// <summary>The types a value of <paramref name="type"/> holds inline: a record's fields, a data type's variants, a list's element.</summary>
+    private IEnumerable<CkType> Inside(CkType type) => type switch
+    {
+        ListType list => [list.Element],
+        RecordType record => records.Find(record).Fields.Select(field => field.Type),
+        DataType data => records.Find(data).Variants.Select(variant => (CkType)variant.Type),
+        _ => [],
+    };
+
+    /// <summary>Only a record or a data type can hold itself: a list holds no type of its own name.</summary>
+    private DiagnosticException HoldsItself(CkType type)
+    {
+        var (file, name) = Declared(type);
+        return new DiagnosticException(file, name.Span, $"`{type}` holds itself, so it has no finite size",
+            "A record or a data type cannot contain itself, directly or through another type or a list.");
+    }
+
+    /// <summary>The file and the name that declare a record or a data type.</summary>
+    private (SourceText File, Token Name) Declared(CkType type)
+    {
+        if (records.DataOf(type) is { } data)
+        {
+            var union = data.Declaration;
+            return (union.Span.File, union.Head.Name);
+        }
+
+        var record = (records.RecordOf(type)
+            ?? throw new InvalidOperationException($"`{type}` holds itself, and only a record or a data type can")).Declaration;
+        return (record.Span.File, record.Name);
+    }
+}

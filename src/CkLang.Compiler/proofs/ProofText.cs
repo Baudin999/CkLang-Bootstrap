@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.Proofs;
@@ -16,19 +17,20 @@ public static class ProofText
     private const string FactSeparator = "; ";
     private const string Temporary = "a temporary";
 
-    public static string Line(Proof proof) =>
-        $"{proof.Function} {Place(proof.At)} {Claim(proof.Check)}  {(proof.Fact is { } fact ? Proven + Fact(proof.Check, fact) : Checked)}";
+    /// <summary>The line of <paramref name="proof"/>, the capacity of a list it claims of read from <paramref name="types"/>.</summary>
+    public static string Line(Proof proof, TypeTable types) =>
+        $"{proof.Function} {Place(proof.At)} {Claim(proof.Check, types)}  {(proof.Fact is { } fact ? Proven + Fact(proof.Check, fact) : Checked)}";
 
     /// <summary>
     /// `xs[i] inside 5`: the index an access reads lies below the capacity; `append of 2 fits capacity 4 at len up to
     /// 2`: the live length an append adds to leaves room for its elements; `a + b fits 0 to 255`: a value lies in the
     /// bounds of its type.
     /// </summary>
-    private static string Claim(MirStatement check) => check switch
+    private static string Claim(MirStatement check, TypeTable types) => check switch
     {
-        MirCheckBound { Appends: { } append } =>
-            $"append of {append.Count} fits capacity {append.Capacity} at len up to {append.Capacity - append.Count}",
-        MirCheckBound bound => $"{bound.Claim.Text} inside {bound.Capacity}",
+        MirCheckBound { Appends: { } count } append =>
+            $"append of {count} fits capacity {Capacity(append, types)} at len up to {Capacity(append, types) - count}",
+        MirCheckBound bound => $"{bound.Claim.Text} inside {Capacity(bound, types)}",
         MirCheckFits fits => $"{fits.Claim.Text} fits {fits.Min} to {fits.Max}",
         _ => throw new InvalidOperationException($"compiler bug: a proof of {check}, which is no check"),
     };
@@ -36,7 +38,7 @@ public static class ProofText
     /// <summary>The fact that proves the claim of <paramref name="check"/>: what is known of the value it checks, and the reasons that bound it.</summary>
     private static string Fact(MirStatement check, Known known) => check switch
     {
-        MirCheckBound { Index: MirConstant constant } => $"the index is the constant {constant.Value}",
+        MirCheckBound { Slot.Index: MirConstant constant } => $"the index is the constant {constant.Value}",
         MirCheckBound { Appends: not null } => Bounded("length", known),
         MirCheckBound => Bounded("index", known),
         MirCheckFits => Bounded("value", known),
@@ -59,4 +61,7 @@ public static class ProofText
     };
 
     private static string Place(MirSource at) => $"{at.Line}:{at.Column}";
+
+    /// <summary>The capacity of the list the step of <paramref name="check"/> indexes.</summary>
+    private static int Capacity(MirCheckBound check, TypeTable types) => types.List(check.Slot.List).Capacity;
 }

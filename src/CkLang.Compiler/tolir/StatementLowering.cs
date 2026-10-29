@@ -1,33 +1,56 @@
 using CkLang.Compiler.Ir;
+using CkLang.Compiler.Layout;
 using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToLir;
 
-/// <summary>A statement as its one instruction.</summary>
-public sealed class StatementLowering : IMirStatementVisitor<IrInstruction>
+/// <summary>
+/// A statement as the instruction it lowers to, emitted into <paramref name="lowering"/> after any its places need. A
+/// copy of a list copies the bytes before its elements and a stride for each count of the source's live length, and
+/// zeroes the rest; the source's slots past its live length hold zero, so the destination ends equal to it.
+/// </summary>
+public sealed class StatementLowering(FunctionLowering lowering) : IMirStatementVisitor<bool>
 {
-    public static StatementLowering Instance { get; } = new();
+    public bool VisitAssign(MirAssign assign) =>
+        Emitted(assign.Value.Accept(new RvalueLowering(lowering, FunctionLowering.Slot(assign.Target))));
 
-    private StatementLowering()
+    public bool VisitCheckFits(MirCheckFits check) =>
+        Emitted(new IrNarrow(lowering.Word(check.Value), new IrOperand.Constant(check.Min), new IrOperand.Constant(check.Max)));
+
+    public bool VisitPut(MirPut put) => Emitted(new IrPut(lowering.Scalar(put.Target), lowering.Word(put.Value)));
+
+    public bool VisitCopy(MirCopy copy)
     {
+        var (source, target) = (lowering.Location(copy.From), lowering.Location(copy.To));
+        var layout = lowering.Layouts.Of(copy.From.Type);
+        if (layout is not BoundedLayout list)
+        {
+            return Emitted(new IrCopy(source, target, layout.Size, null, 0, 0));
+        }
+
+        var (offset, format) = list.Length;
+        var count = new IrPlace(source with { Offset = source.Offset + offset }, format);
+        return Emitted(new IrCopy(source, target, list.Size, count, list.Stride, list.ItemsOffset));
     }
 
-    public IrInstruction VisitAssign(MirAssign assign) => assign.Value.Accept(new RvalueLowering(OperandLowering.Slot(assign.Target)));
+    public bool VisitZero(MirZero zero)
+    {
+        var list = (BoundedLayout)lowering.Layouts.Of(zero.List.Type);
+        var at = lowering.Location(zero.List);
+        return Emitted(new IrZero(at with { Offset = at.Offset + list.ElementOffset(zero.From) }, (list.Capacity - zero.From) * list.Stride));
+    }
 
-    public IrInstruction VisitCheckFits(MirCheckFits check) =>
-        new IrNarrow(OperandLowering.Word(check.Value), new IrOperand.Constant(check.Min), new IrOperand.Constant(check.Max));
+    /// <summary>The index of a check that claims n slots from it lies below the capacity less n, plus one.</summary>
+    public bool VisitCheckBound(MirCheckBound check) =>
+        Emitted(new IrCheckBound(lowering.Word(check.Slot.Index), Math.Max(lowering.Capacity(check.Slot.List) - check.Slots + 1, 0), check.Kind));
 
-    public IrInstruction VisitPut(MirPut put) => new IrPut(OperandLowering.Place(put.Target), OperandLowering.Word(put.Value));
+    public bool VisitGrow(MirGrow grow) => Emitted(new IrGrow(lowering.Word(grow.Index), lowering.Scalar(grow.Length)));
 
-    public IrInstruction VisitCopy(MirCopy copy) =>
-        new IrCopy(OperandLowering.Location(copy.From), OperandLowering.Location(copy.To), copy.Size,
-            copy.Count is { } count ? OperandLowering.Place(count) : null, copy.Stride, copy.Head);
+    public bool VisitExtend(MirExtend extend) => Emitted(new IrExtend(lowering.Word(extend.From), extend.Count, lowering.Scalar(extend.Length)));
 
-    public IrInstruction VisitZero(MirZero zero) => new IrZero(OperandLowering.Location(zero.To), zero.Size);
-
-    public IrInstruction VisitCheckBound(MirCheckBound check) => new IrCheckBound(OperandLowering.Word(check.Index), check.Capacity, check.Kind);
-
-    public IrInstruction VisitGrow(MirGrow grow) => new IrGrow(OperandLowering.Word(grow.Index), OperandLowering.Place(grow.Length));
-
-    public IrInstruction VisitExtend(MirExtend extend) => new IrExtend(OperandLowering.Word(extend.From), extend.Count, OperandLowering.Place(extend.Length));
+    private bool Emitted(IrInstruction instruction)
+    {
+        lowering.Emit(instruction);
+        return true;
+    }
 }

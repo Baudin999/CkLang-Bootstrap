@@ -17,7 +17,11 @@ public static class Compilation
         toolchain.Link(EmitAssembly(project), output);
 
     /// <summary>The lines `ckc flow` prints: one per claim a check makes, proven or checked at run time.</summary>
-    public static IReadOnlyList<string> Flow(CheckedProject project) => [.. Prove(project).Proofs.Select(ProofText.Line)];
+    public static IReadOnlyList<string> Flow(CheckedProject project)
+    {
+        var proven = Prove(project);
+        return [.. proven.Proofs.Select(proof => ProofText.Line(proof, proven.Program.Types))];
+    }
 
-    private static Proven Prove(CheckedProject project) => Proving.Run(MirBuilder.Build(project.Program, project.Layouts, project.Entry));
+    private static Proven Prove(CheckedProject project) => Proving.Run(MirBuilder.Build(project.Program, project.Entry));
 }

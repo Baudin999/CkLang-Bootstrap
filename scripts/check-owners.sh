@@ -27,7 +27,7 @@ compiler="${1:-$(cd "$here/.." && pwd)/src/CkLang.Compiler}"
 
 # Every layout record the layout layer builds. Built anywhere else, it is a
 # second source of sizes and offsets.
-LAYOUT_TYPES='TypeLayout|BoundedLayout|RecordLayout|FieldLayout|FrameLayout|PlacedSlot'
+LAYOUT_TYPES='TypeLayout|BoundedLayout|RecordLayout|FieldLayout|FrameLayout|DataLayout|ScalarLayout'
 LAYOUT_SIGNALS=(
     '\bLayoutRules\b'
     '\bAlignUp\b'
@@ -134,7 +134,7 @@ own '\.Comma\s+is\s+not\s+null|\.Comma\s*!=\s*null|\bComma\s*\)\s*(is\s+not\s+nu
 # called on the state, a slot read of a type, a variant, a record built or an
 # operator's leaf, and a function's result.
 own '(?<![Ss]tate\.)\b(TypeOf|StoredOf|Built)\s*\(|\bRead\s*\(\s*[\w.!?]*\.(Type|Stored|Variant|Through|Builds|Resolved|Result)\s*\)|\.\s*(Type|Stored|Variant|Through|Builds|Resolved)\s*\.\s*Read\s*\(|\bSignature\s*\.\s*Result\b' \
-    'checker/ layout/ tomir/FunctionState.cs' \
+    'checker/ tomir/FunctionState.cs' \
     "reading the type the checker wrote for a value, which tomir reads only through FunctionState"
 
 # A translation class that replaced a type parameter itself could miss one, and

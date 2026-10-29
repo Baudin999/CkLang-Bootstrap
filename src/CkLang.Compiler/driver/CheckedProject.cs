@@ -1,18 +1,14 @@
 using CkLang.Compiler.Checker;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
-using CkLang.Compiler.Layout;
-using CkLang.Compiler.ToMir;
 
 namespace CkLang.Compiler.Driver;
 
-/// <summary>
-/// A project that type-checked over its HIR, with what the checker settled and the layout of every type it stores.
-/// </summary>
-public sealed record CheckedProject(Project Project, CheckedProgram Program, Layouts Layouts, HirFn Entry)
+/// <summary>A project that type-checked over its HIR, with what the checker settled and the function it starts at.</summary>
+public sealed record CheckedProject(Project Project, CheckedProgram Program, HirFn Entry)
 {
     /// <summary>
-    /// Type-checks and lays out a project parsed against <paramref name="stdlib"/>. Every refusal the resolver and the
+    /// Type-checks a project parsed against <paramref name="stdlib"/>. Every refusal the resolver and the
     /// checker report is thrown at once, in source order: one alone as itself, several together. A step that stops on a
     /// refusal reported already, while none is, is a defect of the checker, and throws.
     /// </summary>
@@ -47,7 +43,7 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, Lay
         Refuse(hir, [.. project.Refusals.Where(resolved => !refusals.Any(checkedOne => Same(checkedOne, resolved))), .. refusals]);
         var entry = hir.Files.Where(file => file.Module.Name.Text == Project.EntryModule).SelectMany(file => file.Items).OfType<HirFn>()
             .First(fn => fn.Name.Text == Project.EntryFunction);
-        return new CheckedProject(project, program!, Layouts.Of(program!), entry);
+        return new CheckedProject(project, program!, entry);
     }
 
     /// <summary>
@@ -81,16 +77,7 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, Lay
 
     /// <summary>
     /// The layout lines `ckc memory` prints: every record, data type, local and function frame, or the record, data
-    /// type, local or function named <paramref name="subject"/>. The frames are the MIR builder's, so `memory` refuses
-    /// what the MIR builder refuses. They are built first: the builder reaches the instances of generic data the
-    /// records list.
+    /// type, local or function named <paramref name="subject"/>.
     /// </summary>
-    public IReadOnlyList<string> Memory(string? subject)
-    {
-        var report = new LayoutReport(Layouts);
-        List<string> frames = [.. MirBuilder.Frames(Program, Layouts, Entry)
-            .Where(each => subject is null || each.Name.Name == subject)
-            .Select(each => report.Frame(each.Name.Name, (each.Name.Instance ?? 0) + 1, each.Frame))];
-        return [.. report.Lines(Program, subject), .. frames];
-    }
+    public IReadOnlyList<string> Memory(string? subject) => LayoutReport.Lines(Program, Entry, subject);
 }

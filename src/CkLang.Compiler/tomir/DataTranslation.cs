@@ -1,16 +1,14 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
-using CkLang.Compiler.Layout;
 using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToMir;
 
 /// <summary>
-/// A data value stored inline, as the layout layer lays it out: its tag first, then the variant the tag names at the
-/// payload offset, laid out as the record it is. Building a variant writes its tag and its fields, an `is` test reads
-/// the tag, and a field read through a variant reaches into the payload. Every offset and width is the layout layer's
-/// answer.
+/// A data value stored in bytes: its tag, the number of the variant it holds in source order, and its payload, the
+/// record that variant is. Building a variant writes its tag and its fields, an `is` test reads the tag, and a field
+/// read through a variant reaches into the payload.
 /// </summary>
 public sealed class DataTranslation(IStoredTranslation stored)
 {
@@ -22,13 +20,13 @@ public sealed class DataTranslation(IStoredTranslation stored)
     /// value of a variant written `Some&lt;T&gt;` that a call fills, `Some(v)`, in its one field; a variant of no fields
     /// is its tag alone. A data value from any other value does not lower yet.
     /// </summary>
-    public void Fill(HirExpression value, DataType type, MirLocation at)
+    public void Fill(HirExpression value, MirPlace at)
     {
         if (State.Built(value) is not { } variant)
         {
             throw NotLowered.At(value);
         }
-        Frame.Builder.Emit(new MirPut(Tag(type, at), Frame.Constant(Layout(type).Tag(variant.Type))));
+        Frame.Builder.Emit(new MirPut(Tag(at), Frame.Constant(Number(variant.Type))));
         var payload = Variant(at, variant.Type);
         if (value is HirCall { Arguments: [var only] } && variant.HoldsOneValue)
         {
@@ -83,22 +81,25 @@ public sealed class DataTranslation(IStoredTranslation stored)
     /// Whether the tag of the data value at <paramref name="data"/> names <paramref name="variant"/>, or names another
     /// when <paramref name="negated"/>, its tag read into a temporary: an `is` test, and a match arm that names a variant.
     /// </summary>
-    public MirCompare Is(HirSpan span, MirLocation data, RecordType variant, bool negated)
+    public MirCompare Is(HirSpan span, MirPlace data, RecordType variant, bool negated)
     {
-        var type = variant.Union!;
-        var place = Tag(type, data);
-        var tag = Frame.Temporary(span, State.Int, new MirLoad(place));
-        return Frame.Compared(tag, Layout(type).Tag(variant), negated);
+        var tag = Frame.Temporary(span, State.Int, new MirLoad(Tag(data)));
+        return Frame.Compared(tag, Number(variant), negated);
     }
 
     /// <summary>Where the fields of <paramref name="variant"/> lie in the data value at <paramref name="data"/>: its payload.</summary>
-    public MirLocation Variant(MirLocation data, RecordType variant) => data.Inner(Layout(variant.Union!).PayloadOffset);
+    public MirPlace Variant(MirPlace data, RecordType variant) => data.Variant(Number(variant), Frame.Id(variant));
 
-    private MirPlace Tag(DataType type, MirLocation at)
+    /// <summary>The tag of the data value at <paramref name="at"/>, read as an Int.</summary>
+    private MirPlace Tag(MirPlace at) => at.Tag(Frame.Id(State.Int));
+
+    /// <summary>The number of <paramref name="variant"/> among its data type's variants in source order, the tag that names it.</summary>
+    private int Number(RecordType variant)
     {
-        var (offset, format) = Layout(type).TagPlace;
-        return at.Scalar(offset, format);
+        var variants = State.DataOf(variant.Union!).Variants;
+        var number = variants.TakeWhile(known => known.Type != variant).Count();
+        return number < variants.Count
+            ? number
+            : throw new InvalidOperationException($"compiler bug: the checker let through `{variant}`, a variant of no data type");
     }
-
-    private DataLayout Layout(DataType type) => (DataLayout)Frame.Layouts.Of(type);
 }

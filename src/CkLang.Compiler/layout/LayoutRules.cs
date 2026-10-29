@@ -1,6 +1,4 @@
-using CkLang.Compiler.Checker;
-using CkLang.Compiler.Hir.Checked;
-using CkLang.Compiler.Hir.Types;
+using CkLang.Compiler.Foundation;
 
 namespace CkLang.Compiler.Layout;
 
@@ -51,15 +49,15 @@ public static class LayoutRules
     }
 
     /// <summary>Places the fields one after another in source order, each at its own alignment.</summary>
-    public static RecordLayout Record(IReadOnlyList<(RecordField Field, TypeLayout Layout)> fields)
+    public static RecordLayout Record(IReadOnlyList<(TypeId Type, TypeLayout Layout)> fields)
     {
         var placed = new List<FieldLayout>();
         var end = 0;
         var alignment = NarrowestWidth;
-        foreach (var (field, layout) in fields)
+        foreach (var (type, layout) in fields)
         {
             var offset = AlignUp(end, layout.Alignment);
-            placed.Add(new FieldLayout(field.Name, field.Type, offset));
+            placed.Add(new FieldLayout(type, offset));
             end = offset + layout.Size;
             alignment = Math.Max(alignment, layout.Alignment);
         }
@@ -72,7 +70,7 @@ public static class LayoutRules
     /// The tag, then every variant at one offset: the first after the tag at the widest variant alignment. The size holds
     /// the largest variant and is rounded up to the alignment, the tag's or the widest variant's.
     /// </summary>
-    public static DataLayout Data(IReadOnlyList<(RecordType Variant, TypeLayout Layout)> variants)
+    public static DataLayout Data(IReadOnlyList<(TypeId Variant, TypeLayout Layout)> variants)
     {
         var width = CountWidth(variants.Count);
         var widest = variants.Max(variant => variant.Layout.Alignment);
@@ -84,23 +82,23 @@ public static class LayoutRules
     }
 
     /// <summary>
-    /// Places a function's slots in its frame, each at its own alignment: first every named local in the order given,
+    /// Places a function's slots in its frame, each at its own alignment: first every named slot in the order given,
     /// then every temporary in the order given, so the temporaries lie together after the names. Slot i stays the
     /// slot given i-th. The frame's alignment is its most-aligned slot's, and its size is rounded up to it.
     /// </summary>
-    public static FrameLayout Frame(IReadOnlyList<(string? Name, CkType Type, TypeLayout Layout)> slots)
+    public static FrameLayout Frame(IReadOnlyList<(bool Named, TypeLayout Layout)> slots)
     {
         var end = 0;
         var alignment = NarrowestWidth;
-        var placed = new PlacedSlot[slots.Count];
+        var placed = new int[slots.Count];
         foreach (var named in new[] { true, false })
         {
             for (var index = 0; index < slots.Count; index++)
             {
-                var (name, type, layout) = slots[index];
-                if ((name is not null) == named)
+                var (isNamed, layout) = slots[index];
+                if (isNamed == named)
                 {
-                    placed[index] = new PlacedSlot(name, type, Place(ref end, layout));
+                    placed[index] = Place(ref end, layout);
                     alignment = Math.Max(alignment, layout.Alignment);
                 }
             }

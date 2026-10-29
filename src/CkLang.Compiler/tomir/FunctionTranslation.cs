@@ -3,7 +3,6 @@ using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
-using CkLang.Compiler.Layout;
 using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToMir;
@@ -27,10 +26,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private readonly CallTranslation _calls;
     private readonly StoredTranslation _stored;
 
-    private FunctionTranslation(CheckedProgram program, FunctionInstance instance, Layouts layouts, Func<FunctionInstance, MirFunctionId> callee)
+    private FunctionTranslation(CheckedProgram program, FunctionInstance instance, TypeTableBuilder types, Func<FunctionInstance, MirFunctionId> callee)
     {
         _state = new FunctionState(program, instance);
-        _frame = new Frame(_state, layouts, this);
+        _frame = new Frame(_state, types, this);
         _stored = new StoredTranslation(_frame);
         _loops = new LoopTranslation(_frame, _stored.Lists);
         _branches = new BranchTranslation(_frame);
@@ -41,16 +40,17 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>
     /// <paramref name="instance"/> as the MIR function <paramref name="name"/>, which returns its body's value, or writes
     /// it through the pointer its caller passes first when the value is stored in bytes. A call names its callee by the
-    /// function <paramref name="callee"/> answers for the instance it reaches. The function's frame comes with it.
+    /// function <paramref name="callee"/> answers for the instance it reaches, and each type by the id
+    /// <paramref name="types"/> gives it.
     /// </summary>
-    public static (MirFunction Function, FrameLayout Frame) Translate(MirFunctionName name, FunctionInstance instance, CheckedProgram program, Layouts layouts,
+    public static MirFunction Translate(MirFunctionName name, FunctionInstance instance, CheckedProgram program, TypeTableBuilder types,
         Func<FunctionInstance, MirFunctionId> callee)
     {
-        var translation = new FunctionTranslation(program, instance, layouts, callee);
+        var translation = new FunctionTranslation(program, instance, types, callee);
         var frame = translation._frame;
         var fn = instance.Function;
         var type = translation._state.Result;
-        var result = type.Scalar ? null : frame.Pointed(null);
+        var result = type.Scalar ? null : frame.Pointed(null, type);
         var parameters = translation.Parameters(result);
         var body = instance.Lambda?.Body ?? fn.Body!;
         translation.Statements(body.Statements);
@@ -63,7 +63,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
             translation.Store(body.Tail!, type, result);
             frame.Builder.Seal(new MirReturn(null));
         }
-        return frame.Builder.Finish(name, parameters, layouts);
+        return frame.Builder.Finish(name, parameters);
     }
 
     /// <summary>
@@ -72,7 +72,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// `Fn` takes none: the captures of the lambda passed for it arrive after every parameter, each as a capture of a
     /// lambda's own body does, which arrive after its parameters.
     /// </summary>
-    private IReadOnlyList<MirLocal> Parameters(MirLocation? result)
+    private IReadOnlyList<MirLocal> Parameters(MirPlace? result)
     {
         var declared = _state.Declared;
         var words = declared.Where(parameter => Passing.Word(_state.StoredOf(parameter))).ToList();
@@ -416,7 +416,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// pointer it passes and each branch or arm its own tail; any other value, a call that builds a variant among them,
     /// is filled in by its type.
     /// </summary>
-    public void Store(HirExpression value, CkType type, MirLocation at)
+    public void Store(HirExpression value, CkType type, MirPlace at)
     {
         var stored = !type.Scalar;
         if (stored && value is HirCall call && _state.Built(call) is null)

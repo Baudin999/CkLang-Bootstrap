@@ -5,7 +5,7 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.ToMir;
 
 /// <summary>
-/// A value stored in the bytes of its layout rather than in a word: a list, a record or a data value, which may hold
+/// A value stored in bytes rather than in a word: a list, a record or a data value, which may hold
 /// each other. It decides by the type which translation writes, copies or reaches a value inside one, so a list in a
 /// record and a record in a list compose.
 /// </summary>
@@ -38,11 +38,11 @@ public sealed class StoredTranslation : IStoredTranslation
     /// bytes copied, a list or a record literal by its translation, and a scalar converted to its type. A value of any
     /// other type does not lower yet.
     /// </summary>
-    public void Fill(HirExpression value, CkType type, MirLocation at)
+    public void Fill(HirExpression value, CkType type, MirPlace at)
     {
         if (!type.Scalar && IsPlace(value))
         {
-            Copy(Place(value), at, type);
+            Copy(Place(value), at);
         }
         else if (type is ListType list)
         {
@@ -52,9 +52,9 @@ public sealed class StoredTranslation : IStoredTranslation
         {
             Records.Fill(value, record, at);
         }
-        else if (type is DataType data)
+        else if (type is DataType)
         {
-            Data.Fill(value, data, at);
+            Data.Fill(value, at);
         }
         else
         {
@@ -63,21 +63,16 @@ public sealed class StoredTranslation : IStoredTranslation
     }
 
     /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/> written with <paramref name="operand"/>.</summary>
-    public void Put(HirSpan span, CkType type, MirLocation at, MirOperand operand) => Frame.Builder.Emit(new MirPut(Scalar(span, type, at), operand));
+    public void Put(HirSpan span, CkType type, MirPlace at, MirOperand operand) => Frame.Builder.Emit(new MirPut(Scalar(span, type, at), operand));
 
-    /// <summary>
-    /// The value of <paramref name="type"/> at <paramref name="from"/> copied to <paramref name="to"/> as one block: a list
-    /// its live length and the elements below it, the rest of its layout zeroed, and a record or a data value its whole
-    /// fixed layout, a list or a string inside it among them.
-    /// </summary>
-    public void Copy(MirLocation from, MirLocation to, CkType type) =>
-        Frame.Builder.Emit(type is ListType list ? Lists.Copy(from, to, list) : new MirCopy(from, to, Frame.Layouts.Of(type).Size));
+    /// <summary>The value at <paramref name="from"/> copied to <paramref name="to"/>, whatever it holds.</summary>
+    public void Copy(MirPlace from, MirPlace to) => Frame.Builder.Emit(new MirCopy(from, to));
 
     /// <summary>Where the value stored in bytes that <paramref name="value"/> answers lies; see <see cref="Located"/>.</summary>
-    public MirLocation Place(HirExpression value) => Located(value, State.TypeOf(value));
+    public MirPlace Place(HirExpression value) => Located(value, State.TypeOf(value));
 
     /// <summary>Where the value of <paramref name="value"/>, a value of <paramref name="type"/> stored in bytes, lies; see <see cref="Resolved"/>.</summary>
-    public MirLocation Located(HirExpression value, CkType type) => Resolved(value, type, null);
+    public MirPlace Located(HirExpression value, CkType type) => Resolved(value, type, null);
 
     /// <summary>
     /// Where <paramref name="value"/>, a value of <paramref name="type"/>, lies: a field where its target lies, a slot
@@ -85,7 +80,7 @@ public sealed class StoredTranslation : IStoredTranslation
     /// value in a temporary of <paramref name="type"/> it is written into. A read passes no <paramref name="write"/>; a
     /// write passes the path that collects each slot on the way, the walked element's among them.
     /// </summary>
-    private MirLocation Resolved(HirExpression value, CkType type, WritePath? write)
+    private MirPlace Resolved(HirExpression value, CkType type, WritePath? write)
     {
         if (value is HirField field)
         {
@@ -115,7 +110,7 @@ public sealed class StoredTranslation : IStoredTranslation
     /// lies, whose <paramref name="values"/> run after the indexes on its path. Then each list on the path grows to cover
     /// its slot, outermost first, since a write inside `rows[2]` writes slot 2 of `rows`.
     /// </summary>
-    public void Write(HirExpression place, IReadOnlyList<HirExpression> values, Action<MirLocation> write)
+    public void Write(HirExpression place, IReadOnlyList<HirExpression> values, Action<MirPlace> write)
     {
         var path = new WritePath(values, []);
         write(Resolved(place, State.TypeOf(place), path));
@@ -131,11 +126,11 @@ public sealed class StoredTranslation : IStoredTranslation
     /// no place and reads the local. Such a value goes into a temporary of its own first, so it reads the local as it
     /// was before the write.
     /// </summary>
-    public void Written(HirExpression value, CkType type, MirLocation at, HirNode root)
+    public void Written(HirExpression value, CkType type, MirPlace at, HirNode root)
     {
         if (!type.Scalar && !IsPlace(value) && Aliases.Reads(State, value, root))
         {
-            Copy(Copied(value, type), at, type);
+            Copy(Copied(value, type), at);
         }
         else
         {
@@ -147,7 +142,7 @@ public sealed class StoredTranslation : IStoredTranslation
     /// The value of <paramref name="value"/>, a value of <paramref name="type"/> stored in bytes, written into a temporary
     /// of <paramref name="type"/>: what it is here, whatever a write later does to a place it names.
     /// </summary>
-    public MirLocation Copied(HirExpression value, CkType type)
+    public MirPlace Copied(HirExpression value, CkType type)
     {
         var at = Frame.StoredLocal(null, type);
         Frame.Body.Store(value, type, at);
@@ -158,9 +153,9 @@ public sealed class StoredTranslation : IStoredTranslation
     private bool IsPlace(HirExpression value) => value is HirField or HirIndex || (value is HirName && State.Built(value) is null);
 
     /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/>; a value of a type no scalar is does not lower yet.</summary>
-    public MirPlace Scalar(HirSpan span, CkType type, MirLocation at) =>
-        type.Scalar ? at.Scalar(0, Frame.Layouts.Stored(type)) : throw NotLowered.At(span, $"a value of type `{type}`");
+    public static MirPlace Scalar(HirSpan span, CkType type, MirPlace at) =>
+        type.Scalar ? at : throw NotLowered.At(span, $"a value of type `{type}`");
 
     /// <summary>The load of the scalar of <paramref name="type"/> at <paramref name="at"/>.</summary>
-    public MirLoad Loaded(HirSpan span, CkType type, MirLocation at) => new(Scalar(span, type, at));
+    public MirLoad Loaded(HirSpan span, CkType type, MirPlace at) => new(Scalar(span, type, at));
 }

@@ -69,12 +69,8 @@ The Laws in `~/Projects/CkLang/CLAUDE.md` decide what CkLang is.
 
 The code breaks this file in these places today.
 
-- MIR holds frame offsets: `MirLocalDeclaration.Offset` and `MirFunction.FrameBytes`, from `layout/FrameLayout.cs`.
-  `MirLocation`, a local, an offset, an index and a stride, is the x86 address mode, not typed steps.
 - LIR maps MIR one to one in `tolir/`. It has no virtual registers, no instruction selection and no register
   allocation. The x86 emitter does them instead, `emitters/x86/Allocation.cs` among them.
-- `tomir/` names `layout/` and `tolir/` cannot. Moving that edge in `scripts/check-layers.sh` is the design, not a
-  loosening of the gate.
 - Errors are thrown as `DiagnosticException`. No ErrorSink and no source id exist.
 - E0790 in `checker/ParameterLimits.cs` is an unfinished compiler, not a limit to move to LIR: arguments past the
   registers go on the stack.

@@ -1,7 +1,6 @@
 using CkLang.Compiler.Checker;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
-using CkLang.Compiler.Layout;
 using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToMir;
@@ -11,6 +10,7 @@ namespace CkLang.Compiler.ToMir;
 /// function it builds reaches, each once. An instance takes the next function id when a call first reaches it. An
 /// instance of a function with type parameters or a parameter of type `Fn` is named by the count of its declaration's
 /// instances before it, and an instance of a lambda by the count of the instances of lambdas its function holds before it.
+/// Every type its functions name takes its id in one table, which the program owns.
 /// </summary>
 public sealed class MirBuilder
 {
@@ -25,28 +25,21 @@ public sealed class MirBuilder
         _names = names;
     }
 
-    public static MirProgram Build(CheckedProgram program, Layouts layouts, HirFn entry)
-    {
-        var (built, start) = Translate(program, layouts, entry);
-        return new MirProgram([.. built.Select(each => each.Function)], start);
-    }
+    /// <summary>The program that starts at <paramref name="entry"/>, its types in a table of their own.</summary>
+    public static MirProgram Build(CheckedProgram program, HirFn entry) => Build(program, entry, new TypeTableBuilder(program.Records));
 
-    /// <summary>The frame of every function <see cref="Build"/> builds, in the same order.</summary>
-    public static IReadOnlyList<(MirFunctionName Name, FrameLayout Frame)> Frames(CheckedProgram program, Layouts layouts, HirFn entry) =>
-        [.. Translate(program, layouts, entry).Built.Select(each => (each.Function.Name, each.Frame))];
-
-    private static (List<(MirFunction Function, FrameLayout Frame)> Built, MirFunctionId Start) Translate(CheckedProgram program,
-        Layouts layouts, HirFn entry)
+    /// <summary>The program that starts at <paramref name="entry"/>, each type it names taking its id from <paramref name="types"/>.</summary>
+    public static MirProgram Build(CheckedProgram program, HirFn entry, TypeTableBuilder types)
     {
         var builder = new MirBuilder(new FunctionNames(program.Hir));
         var start = builder.Of(FunctionInstance.Of(entry));
-        var built = new List<(MirFunction Function, FrameLayout Frame)>();
+        var built = new List<MirFunction>();
         while (builder._pending.TryDequeue(out var pending))
         {
-            built.Add(FunctionTranslation.Translate(pending.Name, pending.Instance, program, layouts, builder.Of));
+            built.Add(FunctionTranslation.Translate(pending.Name, pending.Instance, program, types, builder.Of));
         }
 
-        return (built, start);
+        return new MirProgram(built, start, types.Table);
     }
 
     /// <summary>The id of <paramref name="instance"/>, the next one when this is the first time a call reaches it.</summary>

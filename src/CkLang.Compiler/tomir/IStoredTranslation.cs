@@ -10,26 +10,26 @@ public interface IStoredTranslation
     /// <summary>Where the translation of the function stands.</summary>
     Frame Frame { get; }
 
-    /// <summary>The value of <paramref name="type"/> at <paramref name="from"/> copied to <paramref name="to"/>.</summary>
-    void Copy(MirLocation from, MirLocation to, CkType type);
+    /// <summary>The value at <paramref name="from"/> copied to <paramref name="to"/>.</summary>
+    void Copy(MirPlace from, MirPlace to);
 
     /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/> written with <paramref name="operand"/>.</summary>
-    void Put(HirSpan span, CkType type, MirLocation at, MirOperand operand);
+    void Put(HirSpan span, CkType type, MirPlace at, MirOperand operand);
 
     /// <summary>The load of the scalar of <paramref name="type"/> at <paramref name="at"/>.</summary>
-    MirLoad Loaded(HirSpan span, CkType type, MirLocation at);
+    MirLoad Loaded(HirSpan span, CkType type, MirPlace at);
 
     /// <summary>Where the value stored in bytes that <paramref name="place"/> answers lies.</summary>
-    MirLocation Place(HirExpression place);
+    MirPlace Place(HirExpression place);
 
     /// <summary>Where the value of <paramref name="value"/>, a value of <paramref name="type"/> stored in bytes, lies.</summary>
-    MirLocation Located(HirExpression value, CkType type);
+    MirPlace Located(HirExpression value, CkType type);
 
     /// <summary><paramref name="value"/> written as the value of <paramref name="type"/> at <paramref name="at"/>, which lies in the local <paramref name="root"/>.</summary>
-    void Written(HirExpression value, CkType type, MirLocation at, HirNode root);
+    void Written(HirExpression value, CkType type, MirPlace at, HirNode root);
 
     /// <summary>The value of <paramref name="value"/>, a value of <paramref name="type"/> stored in bytes, written into a temporary of its own.</summary>
-    MirLocation Copied(HirExpression value, CkType type);
+    MirPlace Copied(HirExpression value, CkType type);
 
     /// <summary>The translation of a record, which answers where a field lies.</summary>
     RecordTranslation Records { get; }
