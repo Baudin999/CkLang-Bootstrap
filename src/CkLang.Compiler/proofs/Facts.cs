@@ -89,13 +89,14 @@ public sealed class Facts : IMirOperandVisitor<Known>
     public Known VisitLoaded(MirLoaded loaded) => Place(loaded.Place);
 
     /// <summary>
-    /// A scalar read from bytes holds what the bits of its type hold, and no more than an invariant lets it, as a list's
-    /// live length is at most the capacity its step reads off the list.
+    /// A scalar read from a place holds what the type of the place holds, since a place never holds a value its type
+    /// forbids, and no more than an invariant lets it, as a list's live length is at most the capacity its step reads off
+    /// the list.
     /// </summary>
     public Known Place(MirPlace place)
     {
         var format = Scalar(place);
-        var width = Known.Of(Interval.Of(format), format == IntegerFormat.Word ? [] : [new Reason.Width(format)]);
+        var width = Known.Of(Interval.Of(format), format == IntegerFormat.Word ? [] : [new Reason.Placed(_types[place.Type].Name, format)]);
         return place.Steps is [.., MirLength length] && Capacity(length.List) is var most
             ? width.Meet(Known.Of(new(0, most), [new Reason.Length(most)]))
             : width;

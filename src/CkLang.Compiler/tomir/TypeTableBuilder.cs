@@ -14,12 +14,14 @@ public sealed class TypeTableBuilder(RecordSet records) : ICkTypeVisitor<Concret
 {
     private readonly Dictionary<CkType, TypeId> _ids = [];
     private readonly List<ConcreteType> _types = [];
-    private readonly HashSet<CkType> _inProgress = [];
 
     /// <summary>The table of every type met so far.</summary>
     public TypeTable Table => new([.. _types]);
 
-    /// <summary>The id of <paramref name="type"/>, which must be concrete: a type parameter is replaced before it is met.</summary>
+    /// <summary>
+    /// The id of <paramref name="type"/>, which must be concrete: a type parameter is replaced before it is met. The
+    /// checker refuses a type that holds itself, so the walk into the types it holds ends.
+    /// </summary>
     public TypeId Of(CkType type)
     {
         if (_ids.TryGetValue(type, out var id))
@@ -27,13 +29,7 @@ public sealed class TypeTableBuilder(RecordSet records) : ICkTypeVisitor<Concret
             return id;
         }
 
-        if (!_inProgress.Add(type))
-        {
-            throw new InvalidOperationException($"compiler bug: `{type}` holds itself, which the checker refuses");
-        }
-
         var described = type.Accept(this);
-        _inProgress.Remove(type);
         id = new TypeId(_types.Count);
         _types.Add(described);
         _ids[type] = id;
@@ -47,7 +43,7 @@ public sealed class TypeTableBuilder(RecordSet records) : ICkTypeVisitor<Concret
     public ConcreteType VisitList(ListType list) => new ConcreteList(list.ToString(), Of(list.Element), list.StoredCapacity);
 
     public ConcreteType VisitRecord(RecordType record) =>
-        new ConcreteRecord(record.ToString(), [.. records.Find(record).Fields.Select(field => new ConcreteField(field.Name, Of(field.Type)))]);
+        new ConcreteRecord(record.ToString(), [.. records.Find(record).Fields.Select(field => Of(field.Type))]);
 
     public ConcreteType VisitData(DataType data) =>
         new ConcreteData(data.ToString(), [.. records.Find(data).Variants.Select(variant => Of(variant.Type))]);

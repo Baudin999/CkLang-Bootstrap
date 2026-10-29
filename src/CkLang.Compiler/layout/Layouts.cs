@@ -48,7 +48,7 @@ public sealed class Layouts : IConcreteTypeVisitor<TypeLayout>
     public TypeLayout VisitList(ConcreteList list) => LayoutRules.Bounded(Of(list.Element), list.Capacity);
 
     public TypeLayout VisitRecord(ConcreteRecord record) =>
-        LayoutRules.Record([.. record.Fields.Select(field => (field.Type, Of(field.Type)))]);
+        LayoutRules.Record([.. record.Fields.Select(field => (field, Of(field)))]);
 
     public TypeLayout VisitData(ConcreteData data) =>
         LayoutRules.Data([.. data.Variants.Select(variant => (variant, Of(variant)))]);

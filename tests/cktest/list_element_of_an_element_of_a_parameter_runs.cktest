@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_element_of_an_element_of_a_parameter_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn at(rows: List<List<Int, 2>, 3>, i: Int, j: Int) -> Int = rows[i][j]
+
+fn main() -> Int {
+   let rows: List<List<Int, 2>, 3> = [[1, 2], [3, 4], [5, 6]];
+   (at(rows, 2, 1) * 10) + at(rows, 1, 0)
+}
+
+# expected:
+// `rows` arrives as the address of the caller's list, and `rows[i][j]` reaches through it at two word indexes:
+// rows[2][1] is 6 and rows[1][0] is 3, so 6 * 10 + 3.
+check clean
+runs: 63

@@ -52,7 +52,7 @@ public static class ProofText
     private static string Words(Reason reason) => reason switch
     {
         Reason.Typed typed => $"{typed.Name ?? Temporary} holds {typed.Holds.Min} to {typed.Holds.Max} by its type",
-        Reason.Width width => $"a load of {width.Format.Bits} {(width.Format.Signed ? "signed" : "unsigned")} bits holds {width.Format.Min} to {width.Format.Max}",
+        Reason.Placed placed => $"a load of a {placed.Type} place holds {placed.Holds.Min} to {placed.Holds.Max} by its type",
         Reason.Length length => $"a length is at most its capacity {length.Most}",
         Reason.Tested { Said: null } => "a test the compiler made",
         Reason.Tested { Said: { } said } => $"the test {said.Text} at {Place(said)}",

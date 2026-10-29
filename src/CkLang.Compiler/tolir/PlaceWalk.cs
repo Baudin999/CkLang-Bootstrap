@@ -8,9 +8,9 @@ namespace CkLang.Compiler.ToLir;
 /// <summary>
 /// A place's steps walked one at a time from its local, a value of <see cref="Type"/> at <see cref="At"/>, each moving
 /// the location by the offset and stride the layout layer gives it. A tag or a live length is stored in a width the
-/// layout layer picks, <see cref="Stored"/>. An x86 address holds one index and goes through one pointer, so a second
-/// index, or a pointer read from inside a value, first takes the address reached so far into a temporary of
-/// <paramref name="lowering"/>.
+/// layout layer picks, <see cref="Stored"/>. An x86 address holds one index, so a second index first takes the address
+/// reached so far into a temporary of <paramref name="lowering"/>. A pointer is only ever a word local, read through
+/// where it lies.
 /// </summary>
 public sealed class PlaceWalk(FunctionLowering lowering, IrLocation at, TypeId type) : IMirStepVisitor<bool>
 {
@@ -63,29 +63,26 @@ public sealed class PlaceWalk(FunctionLowering lowering, IrLocation at, TypeId t
 
         if (At.Index is not null)
         {
-            At = Through(pointer => new IrAddress(pointer, At));
+            var pointer = lowering.Temporary();
+            lowering.Emit(new IrAddress(pointer, At));
+            At = new IrLocation(pointer, Indirect: true, 0, null, 0);
         }
 
         At = At with { Index = FunctionLowering.Slot(word.Local), Stride = list.Stride };
         return Moved(index, list.ElementOffset(index.Past));
     }
 
-    /// <summary>A pointer a local holds is read through where it lies; one inside a value is read into a temporary first.</summary>
+    /// <summary>
+    /// The bytes at the address a word local holds, read through where it lies. No value holds a pointer, so a deref is
+    /// only ever a place's first step.
+    /// </summary>
     public bool VisitDeref(MirDeref deref)
     {
         At = At is { Indirect: false, Offset: 0, Index: null }
             ? At with { Indirect = true }
-            : Through(pointer => new IrLoad(pointer, new IrPlace(At, IntegerFormat.Word)));
+            : throw new InvalidOperationException("compiler bug: a place reads a pointer past its first step, and no value holds one");
         Type = deref.Type;
         return true;
-    }
-
-    /// <summary>The bytes at the address the instruction <paramref name="written"/> makes writes into a temporary, once it is emitted.</summary>
-    private IrLocation Through(Func<IrSlot, IrInstruction> written)
-    {
-        var pointer = lowering.Temporary();
-        lowering.Emit(written(pointer));
-        return new IrLocation(pointer, Indirect: true, 0, null, 0);
     }
 
     private bool Moved(MirStep step, int offset)

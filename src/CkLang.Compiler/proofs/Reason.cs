@@ -16,8 +16,8 @@ public abstract record Reason
     /// <summary>A local of an integer type narrower than the word holds only what its type holds.</summary>
     public sealed record Typed(string? Name, IntegerFormat Holds) : Reason;
 
-    /// <summary>A scalar read from bytes holds only what its bits hold.</summary>
-    public sealed record Width(IntegerFormat Format) : Reason;
+    /// <summary>A scalar read from a place of the type <see cref="Type"/> holds only what that type holds.</summary>
+    public sealed record Placed(string Type, IntegerFormat Holds) : Reason;
 
     /// <summary>A list's live length never passes its capacity <see cref="Most"/>.</summary>
     public sealed record Length(int Most) : Reason;
