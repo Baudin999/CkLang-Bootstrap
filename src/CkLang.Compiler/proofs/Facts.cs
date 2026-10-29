@@ -40,15 +40,16 @@ public sealed class Facts : IMirOperandVisitor<Known>
     public Known Declared(MirLocal local)
     {
         var declaration = _function.Locals[local.Index];
-        var holds = _types[declaration.Type].Holds;
-        return Known.Of(Interval.Of(holds), holds == IntegerFormat.Word ? [] : [new Reason.Typed(declaration.Name, holds)]);
+        return _types[declaration.Type] is ConcreteInteger integer
+            ? Known.Of(Interval.Of(integer.Format), [new Reason.Typed(declaration.Name, integer.Format)])
+            : Known.Of(Interval.Any, []);
     }
 
     /// <summary>
     /// <paramref name="local"/> written: what was known of it dies, and <paramref name="known"/> holds. Every fact of a
     /// local its type bounds rests on the local never holding what its type forbids, so a write the facts do not keep
-    /// inside its type is a compiler bug: tomir checks such a value in a word temporary before it writes it. A value
-    /// known by no value at all is never written: a check before it always raises, or the leaf does.
+    /// inside its type is a compiler bug: tomir checks such a value in a temporary of the type that holds it before it
+    /// writes it. A value known by no value at all is never written: a check before it always raises, or the leaf does.
     /// </summary>
     public void Write(MirLocal local, Known known)
     {
@@ -66,13 +67,13 @@ public sealed class Facts : IMirOperandVisitor<Known>
     /// <summary>
     /// <paramref name="value"/> put at <paramref name="place"/>. A load of fewer bits than the word extends them, so it
     /// holds what they hold whatever was put. A load of the word's bits reads back the word put, so a value its type
-    /// does not hold there, as a negative word at a u64, is a compiler bug.
+    /// does not hold there, as a negative value at a u64, is a compiler bug.
     /// </summary>
     public void Put(MirPlace place, MirOperand value)
     {
         var known = Of(value).Range;
         var format = Scalar(place);
-        if (format.Bits == IntegerFormat.Word.Bits && !known.Inside(Interval.Of(format)))
+        if (format.Bits == IntegerFormat.WordBits && !known.Inside(Interval.Of(format)))
         {
             throw new InvalidOperationException(
                 $"compiler bug: {_function.Name.Name} puts a value known only in {known.Lo} to {known.Hi} at a place of {format.Bits} bits");
@@ -96,7 +97,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
     public Known Place(MirPlace place)
     {
         var format = Scalar(place);
-        var width = Known.Of(Interval.Of(format), format == IntegerFormat.Word ? [] : [new Reason.Placed(_types[place.Type].Name, format)]);
+        var width = Known.Of(Interval.Of(format), [new Reason.Placed(_types[place.Type].Name, format)]);
         return place.Steps is [.., MirLength length] && Capacity(length.List) is var most
             ? width.Meet(Known.Of(new(0, most), [new Reason.Length(most)]))
             : width;

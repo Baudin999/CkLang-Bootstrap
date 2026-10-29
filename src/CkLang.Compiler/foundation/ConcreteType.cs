@@ -6,14 +6,8 @@ namespace CkLang.Compiler.Foundation;
 /// </summary>
 public abstract record ConcreteType(string Name)
 {
-    /// <summary>Whether a value of this type is one scalar, which a word holds: an integer or a Bool.</summary>
-    public bool Scalar => this is ConcreteInteger or ConcreteBool;
-
-    /// <summary>
-    /// The values a word that holds a value of this type may hold: an integer type's own, and any word for every other
-    /// type, a Bool among them.
-    /// </summary>
-    public IntegerFormat Holds => this is ConcreteInteger integer ? integer.Format : IntegerFormat.Word;
+    /// <summary>Whether a value of this type is one scalar, which a word holds: an integer, a Bool or an address.</summary>
+    public bool Scalar => this is ConcreteInteger or ConcreteBool or ConcreteAddress;
 
     public abstract T Accept<T>(IConcreteTypeVisitor<T> visitor);
 }

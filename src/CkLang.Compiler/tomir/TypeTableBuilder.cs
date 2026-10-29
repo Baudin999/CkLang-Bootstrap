@@ -12,11 +12,24 @@ namespace CkLang.Compiler.ToMir;
 /// </summary>
 public sealed class TypeTableBuilder(RecordSet records) : ICkTypeVisitor<ConcreteType>
 {
+    /// <summary>The name the address type prints as: the word that holds it.</summary>
+    public const string AddressName = "word";
+
     private readonly Dictionary<CkType, TypeId> _ids = [];
     private readonly List<ConcreteType> _types = [];
+    private TypeId? _address;
 
     /// <summary>The table of every type met so far.</summary>
     public TypeTable Table => new([.. _types]);
+
+    /// <summary>
+    /// The id of the address type, which no type of the checker names, so it takes the next id the first time it is
+    /// asked for.
+    /// </summary>
+    public TypeId Address => _address ??= Added(new ConcreteAddress(AddressName));
+
+    /// <summary>The type <paramref name="id"/> names, which this gave out.</summary>
+    public ConcreteType this[TypeId id] => _types[id.Index];
 
     /// <summary>
     /// The id of <paramref name="type"/>, which must be concrete: a type parameter is replaced before it is met. The
@@ -29,11 +42,15 @@ public sealed class TypeTableBuilder(RecordSet records) : ICkTypeVisitor<Concret
             return id;
         }
 
-        var described = type.Accept(this);
-        id = new TypeId(_types.Count);
-        _types.Add(described);
+        id = Added(type.Accept(this));
         _ids[type] = id;
         return id;
+    }
+
+    private TypeId Added(ConcreteType described)
+    {
+        _types.Add(described);
+        return new TypeId(_types.Count - 1);
     }
 
     public ConcreteType VisitInteger(IntegerType integer) => new ConcreteInteger(integer.ToString(), integer.Format);

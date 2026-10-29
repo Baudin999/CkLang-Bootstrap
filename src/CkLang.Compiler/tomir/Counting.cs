@@ -1,12 +1,14 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToMir;
 
 /// <summary>
-/// A counter that runs a loop: an Int that starts at 0, is compared below a bound before each iteration, and counts one
-/// more each time. A `for` runs as one counted loop, and a `while` guards its own.
+/// A counter that runs a loop: an integer of the type it counts in that starts at 0, is compared below a bound of that
+/// type before each iteration, signed or unsigned as the type is, and counts one more each time. A `for` runs as one
+/// counted loop, in the type of its count, and a `while` guards its own, in Int.
 /// </summary>
 public sealed class Counting(Frame frame)
 {
@@ -14,44 +16,48 @@ public sealed class Counting(Frame frame)
 
     private MirFunctionBuilder Builder => frame.Builder;
 
-    /// <summary>A loop's counter, an Int that starts at 0.</summary>
-    public MirLocal Counter(HirSpan at)
+    /// <summary>A loop's counter, of <paramref name="type"/>, that starts at 0.</summary>
+    public MirLocal Counter(HirSpan at, IntegerType type)
     {
-        var counter = frame.NewLocal(at, null, State.Int);
-        frame.Assign(counter, Frame.Constant(0));
+        var counter = frame.NewLocal(at, null, type);
+        frame.Assign(counter, frame.Constant(0, type));
         return counter;
     }
 
     /// <summary>
-    /// A counted loop: while a counter from 0 lies below <paramref name="most"/>, <paramref name="each"/> runs at the
-    /// counter, then the counter counts. The builder goes on after the loop.
+    /// A counted loop: while a counter of <paramref name="type"/> from 0 lies below <paramref name="most"/>, a value of
+    /// that type, <paramref name="each"/> runs at the counter, then the counter counts. The builder goes on after the loop.
     /// </summary>
-    public void Run(HirSpan at, MirOperand most, Action<MirOperand> each)
+    public void Run(HirSpan at, IntegerType type, MirOperand most, Action<MirOperand> each)
     {
-        var counter = Counter(at);
+        var counter = Counter(at, type);
         var top = Builder.NewBlock();
         var start = Builder.NewBlock();
         var exit = Builder.NewBlock();
         Builder.Seal(new MirGoto(top));
 
         Builder.Start(top);
-        Builder.Seal(new MirBranch(Below(counter, most, at.Id), start, exit));
+        Builder.Seal(new MirBranch(Below(counter, type, most, at.Id), start, exit));
 
         Builder.Start(start);
         each(new MirRead(counter));
-        Count(counter);
+        Count(counter, type);
         Builder.Seal(new MirGoto(top));
 
         Builder.Start(exit);
     }
 
-    /// <summary>Whether <paramref name="counter"/> lies below <paramref name="most"/>, the test the loop <paramref name="said"/> writes branches on.</summary>
-    public MirCompare Below(MirLocal counter, MirOperand most, SourceId said) => new(FloorOperation.SignedLess, new MirRead(counter), most, said);
+    /// <summary>
+    /// Whether <paramref name="counter"/>, of <paramref name="type"/>, lies below <paramref name="most"/>, the test the
+    /// loop <paramref name="said"/> writes branches on.
+    /// </summary>
+    public MirCompare Below(MirLocal counter, IntegerType type, MirOperand most, SourceId said) =>
+        new(type.Signed ? FloorOperation.SignedLess : FloorOperation.UnsignedLess, new MirRead(counter), most, said);
 
-    /// <summary>The counter counts one more iteration.</summary>
-    public void Count(MirLocal counter) =>
-        frame.Assign(counter, Leaf(FloorOperation.Add, new MirRead(counter), Frame.Constant(1)));
-
-    /// <summary>An operation on the loop's own counter, at Int, which a word holds.</summary>
-    private MirLeaf Leaf(FloorOperation operation, MirOperand left, MirOperand right) => new(operation, State.Int.Format, [left, right]);
+    /// <summary>
+    /// The counter, of <paramref name="type"/>, counts one more iteration. It lies below its bound, a value of its type,
+    /// so one more is one too.
+    /// </summary>
+    public void Count(MirLocal counter, IntegerType type) =>
+        frame.Assign(counter, new MirLeaf(FloorOperation.Add, type.Format, [new MirRead(counter), frame.Constant(1, type)]));
 }

@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "u64_divide_and_remainder_past_2_pow_63_run";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The value at run time alone: a loop the checker does not fold multiplies it by 1.
+fn hide(v: u64) -> u64 {
+   let mut n: u64 = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+fn bit(holds: Bool, value: Int) -> Int {
+   if holds { value } else { 0 }
+}
+
+// Each quotient and remainder has a dividend or a divisor past 2^63, which a signed division would read as negative:
+// (2^64 - 1) / 2^63 is 1 remainder 2^63 - 1, (2^63 + 11) / 3 is 3074457345618258606 remainder 1, and 2^63 / (2^64 - 1)
+// is 0 remainder 2^63.
+fn main() -> Int {
+   let top: u64 = hide(0xFFFF_FFFF_FFFF_FFFF);
+   let half: u64 = hide(0x8000_0000_0000_0000);
+   let past: u64 = hide(0x8000_0000_0000_000B);
+   let three: u64 = hide(3);
+   (((((bit((top / half) == 1, 1) + bit((top % half) == 0x7FFF_FFFF_FFFF_FFFF, 2))
+      + bit((past / three) == 3074457345618258606, 4)) + bit((past % three) == 1, 8))
+      + bit((half / top) == 0, 16)) + bit((half % top) == 0x8000_0000_0000_0000, 32))
+}
+
+# expected:
+check clean
+runs: 63

@@ -13,7 +13,7 @@ public abstract record Reason
     {
     }
 
-    /// <summary>A local of an integer type narrower than the word holds only what its type holds.</summary>
+    /// <summary>A local of an integer type holds only what its type holds.</summary>
     public sealed record Typed(string? Name, IntegerFormat Holds) : Reason;
 
     /// <summary>A scalar read from a place of the type <see cref="Type"/> holds only what that type holds.</summary>

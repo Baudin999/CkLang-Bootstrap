@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "u64_difference_below_zero_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The value at run time alone: a loop the checker does not fold multiplies it by 1.
+fn hide(v: u64) -> u64 {
+   let mut n: u64 = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+// 2^63 - (2^63 + 1) is -1, below u64: the difference borrows and raises. By the signed rule the same bits, -2^63 less
+// -2^63 + 1, would answer -1 and never overflow.
+fn main() -> Int {
+   let a: u64 = hide(0x8000_0000_0000_0000) - hide(0x8000_0000_0000_0001);
+   if a == 0xFFFF_FFFF_FFFF_FFFF { 0 } else { 1 }
+}
+
+# expected:
+check clean
+runs: 101

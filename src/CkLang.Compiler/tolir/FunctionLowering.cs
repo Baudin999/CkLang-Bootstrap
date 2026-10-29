@@ -104,7 +104,21 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
 
     public IrOperand VisitRead(MirRead read) => new IrOperand.InSlot(Slot(read.Local));
 
-    public IrOperand VisitConstant(MirConstant constant) => new IrOperand.Constant(constant.Value);
+    public IrOperand VisitConstant(MirConstant constant) => Constant(constant.Value);
+
+    /// <summary>The format of the integer <paramref name="operand"/> reads, as its type in the program's table says.</summary>
+    public IntegerFormat Format(MirOperand operand) =>
+        _types[operand.Accept(new MirOperandType(_function.Locals))] is ConcreteInteger integer ? integer.Format
+            : throw new InvalidOperationException($"compiler bug: {_function.Name.Name} checks a value that is no integer to fit");
+
+    /// <summary>
+    /// The 64 bits of the word that holds <paramref name="value"/>, a value of a type of at most the word's width: its
+    /// low 64 bits in two's complement, so a u64 past 2^63 and a negative i64 both set the top bit.
+    /// </summary>
+    public static IrOperand.Constant Constant(Int128 value) =>
+        value >= IntegerFormat.Word(signed: true).Min && value <= IntegerFormat.Word(signed: false).Max
+            ? new(unchecked((long)(ulong)(value & IntegerFormat.Word(signed: false).Max)))
+            : throw new InvalidOperationException($"compiler bug: the constant {value} lies past every type a word holds");
 
     public IrOperand VisitLoaded(MirLoaded loaded) => new IrOperand.InPlace(Scalar(loaded.Place));
 }

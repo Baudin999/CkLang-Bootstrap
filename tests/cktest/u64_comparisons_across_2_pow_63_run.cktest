@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "u64_comparisons_across_2_pow_63_run";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The value at run time alone: a loop the checker does not fold multiplies it by 1.
+fn hide(v: u64) -> u64 {
+   let mut n: u64 = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+fn bit(holds: Bool, value: Int) -> Int {
+   if holds { value } else { 0 }
+}
+
+// 2^63 lies above 2^63 - 1. Its top bit is set, so a signed comparison would read it as -2^63, below every other
+// value; each comparison here answers by the unsigned order, written into a Bool and as the test of an `if`, whose
+// jump to its else block takes the negated condition.
+fn main() -> Int {
+   let a: u64 = hide(0x8000_0000_0000_0000);
+   let b: u64 = hide(0x7FFF_FFFF_FFFF_FFFF);
+   let values: Int = (((bit(a > b, 1) + bit(a >= b, 2)) + bit(b < a, 4)) + bit(b <= a, 8)) + bit(a != b, 16);
+   let wrong: Int = (((bit(a < b, 1) + bit(a <= b, 2)) + bit(b > a, 4)) + bit(b >= a, 8)) + bit(a == b, 16);
+   let branches: Int = ((if a > b { 32 } else { 0 }) + (if b > a { 0 } else { 64 })) + (if b < a { 128 } else { 0 });
+   if wrong == 0 { values + branches } else { 0 - wrong }
+}
+
+# expected:
+// values 1 + 2 + 4 + 8 + 16, then branches 32 + 64 + 128
+check clean
+runs: 255

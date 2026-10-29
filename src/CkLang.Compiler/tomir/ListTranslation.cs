@@ -44,7 +44,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         {
             var built = Stored(at, type);
             Start(built, 0);
-            var count = _counting.Counter(value.Span);
+            var count = _counting.Counter(value.Span, State.Int);
             _collecting.Push((built, count));
             Frame.Body.Statements([collect.Loop]);
             _collecting.Pop();
@@ -56,7 +56,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         {
             HirList literal => [.. literal.Elements.Select(element => (Action<MirPlace>)(place => Frame.Body.Store(element, type.Element, place)))],
             HirString text => [.. State.Bytes(text).Select(each =>
-                (Action<MirPlace>)(place => stored.Put(text.Span, type.Element, place, Frame.Constant(each))))],
+                (Action<MirPlace>)(place => stored.Put(text.Span, type.Element, place, Frame.Constant(each, type.Element))))],
             _ => throw NotLowered.At(State.Sink, value),
         };
 
@@ -64,14 +64,14 @@ public sealed class ListTranslation(IStoredTranslation stored)
         Start(list, elements.Count);
         foreach (var (write, index) in elements.Select((write, index) => (write, index)))
         {
-            write(Element(list, Frame.Constant(index)));
+            write(Element(list, Frame.Constant(index, State.Int)));
         }
     }
 
     /// <summary>The live length of <paramref name="list"/> set to <paramref name="count"/>, and every slot past it zeroed.</summary>
     private void Start(StoredList list, int count)
     {
-        Frame.Builder.Emit(new MirPut(Length(list), Frame.Constant(count)));
+        Frame.Builder.Emit(new MirPut(Length(list), Frame.Constant(count, State.Int)));
         if (count < list.Type.StoredCapacity)
         {
             Frame.Builder.Emit(new MirZero(list.At, count));
@@ -89,7 +89,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
     {
         var (list, count) = _collecting.Peek();
         Frame.Body.Store(yield.Value!, list.Type.Element, Element(list, new MirRead(count)));
-        _counting.Count(count);
+        _counting.Count(count, State.Int);
     }
 
     /// <summary>`xs[i]`: the load of the scalar element at i.</summary>

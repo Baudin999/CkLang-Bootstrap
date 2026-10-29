@@ -75,6 +75,7 @@ public static class X86Names
     public const string Or = "or";
     public const string Xor = "xor";
     public const string Imul = "imul";
+    public const string Mul = "mul";
     public const string Idiv = "idiv";
     public const string Div = "div";
     public const string Cqo = "cqo";
@@ -92,6 +93,7 @@ public static class X86Names
     public const string Je = "je";
     public const string Jne = "jne";
     public const string Jo = "jo";
+    public const string Jc = "jc";
     public const string Jl = "jl";
     public const string Jg = "jg";
     public const string Jae = "jae";

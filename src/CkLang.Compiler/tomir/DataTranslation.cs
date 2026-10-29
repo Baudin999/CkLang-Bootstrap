@@ -26,7 +26,7 @@ public sealed class DataTranslation(IStoredTranslation stored)
         {
             throw NotLowered.At(State.Sink, value);
         }
-        Frame.Builder.Emit(new MirPut(Tag(at), Frame.Constant(Number(variant.Type))));
+        Frame.Builder.Emit(new MirPut(Tag(at), Frame.Constant(Number(variant.Type), State.Int)));
         var payload = Variant(at, variant.Type);
         if (value is HirCall { Arguments: [var only] } && variant.HoldsOneValue)
         {
@@ -45,14 +45,14 @@ public sealed class DataTranslation(IStoredTranslation stored)
     /// its work.
     /// </summary>
     public MirCompare Test(HirTypeTest test) =>
-        Decided(test) is { } holds ? new(FloorOperation.NotEqual, Frame.Constant(BoolType.Truth(holds)), Frame.Constant(0), null) : Compare(test);
+        Decided(test) is { } holds ? new(FloorOperation.NotEqual, Frame.Constant(BoolType.Truth(holds), State.Bool), Frame.Constant(0, State.Bool), null) : Compare(test);
 
     /// <summary>`s is V` whose value is used: the Bool its comparison writes, or the constant of a decided test.</summary>
     public Translated Value(HirTypeTest test)
     {
         if (Decided(test) is { } holds)
         {
-            return new Translated.Held(Frame.Constant(BoolType.Truth(holds)));
+            return new Translated.Held(Frame.Constant(BoolType.Truth(holds), State.Bool));
         }
 
         var compare = Compare(test);

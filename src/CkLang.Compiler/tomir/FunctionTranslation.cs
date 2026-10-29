@@ -16,7 +16,7 @@ namespace CkLang.Compiler.ToMir;
 /// </summary>
 public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpressionVisitor<Translated>, IBodyTranslation
 {
-    private const string LoweredLeaves = "This compiler lowers the integer leaves of Floor.ckh at Bool and at every integer type a word holds, which is every one but u64, so far.";
+    private const string LoweredLeaves = "This compiler lowers the integer leaves of Floor.ckh its table names, at Bool and at every integer type.";
 
     private readonly FunctionState _state;
     private readonly Frame _frame;
@@ -250,9 +250,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return true;
     }
 
-    public Translated VisitInteger(HirInteger integer) => new Translated.Held(Frame.Constant(integer.Known));
+    public Translated VisitInteger(HirInteger integer) => new Translated.Held(_frame.Constant(integer.Known, _state.TypeOf(integer)));
 
-    public Translated VisitBool(HirBool literal) => new Translated.Held(Frame.Constant(BoolType.Truth(literal.Value)));
+    public Translated VisitBool(HirBool literal) => new Translated.Held(_frame.Constant(BoolType.Truth(literal.Value), _state.Bool));
 
     /// <summary>A name reads the word local it refers to; one that builds a variant or names a list or a record does not lower yet.</summary>
     /// <summary>A scalar name: the word local it refers to, or the load of the element a `mut for` names where it lies.</summary>
@@ -271,7 +271,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// The leaf the checker resolved, over its arguments in order, still to write the local its value takes. A sum,
-    /// difference, product, signed quotient or negation at a type narrower than the word is checked to fit it.
+    /// difference, product, signed quotient or negation at a type narrower than the word answers in the signed word, Int,
+    /// and is checked to fit its type.
     /// </summary>
     public Translated VisitApply(HirApply apply) => Applied(apply, null);
 
@@ -280,15 +281,19 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     {
         var (operation, at, arguments) = Leaf(apply);
         var leaf = new Translated.Assigned(new MirLeaf(operation, at.Format, Operands(arguments, left)));
-        return FloorOperations.Overflows(operation) && !at.HoldsAll(IntegerType.LoweringWord) ? leaf.Fitting(at, apply.Span, _frame) : leaf;
+        return FloorOperations.Overflows(operation) && at.Format.Answers != at.Format ? leaf.Fitting(at, Answering(at), apply.Span, _frame) : leaf;
     }
+
+    /// <summary>The type a leaf at <paramref name="at"/>, narrower than the word, answers in: the signed word, which the stdlib names Int.</summary>
+    private IntegerType Answering(IntegerType at) =>
+        _state.Int.Format == at.Format.Answers ? _state.Int
+            : throw new InvalidOperationException($"compiler bug: a leaf at `{at}` answers in the signed word, and `{_state.Int}` is not it");
 
     /// <summary>The leaf the checker resolved for <paramref name="apply"/>, the integer type it lowers at, and its arguments in order.</summary>
     private (FloorOperation Operation, IntegerType At, IReadOnlyList<HirExpression> Arguments) Leaf(HirApply apply)
     {
         var resolved = _state.Operator(apply);
-        return resolved.Integer is { } integer && IntegerType.LoweringWord.HoldsAll(integer)
-            && resolved.Leaf.Operation is { } lowered && resolved.Arguments.Count == resolved.Leaf.Arity
+        return resolved.Integer is { } integer && resolved.Leaf.Operation is { } lowered && resolved.Arguments.Count == resolved.Leaf.Arity
                 ? (lowered, integer, resolved.Arguments)
                 : throw Refuse.At(_state.Sink, apply.Span, apply.Operator,
                     $"`{apply.Operator.Text}` reaches `Floor::{resolved.Leaf}` at {resolved.At}, which does not lower to native code yet",
@@ -365,7 +370,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
         return condition is HirTypeTest test
             ? _stored.Data.Test(test)
-            : new MirCompare(FloorOperation.NotEqual, Translate(condition), Frame.Constant(0), condition.Span.Id);
+            : new MirCompare(FloorOperation.NotEqual, Translate(condition), _frame.Constant(0, _state.TypeOf(condition)), condition.Span.Id);
     }
 
     /// <summary>
@@ -377,7 +382,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// The operand <paramref name="take"/> makes, told whether any of <paramref name="later"/>, the expressions that run
-    /// after it, may write. Then a read of a local is read into a temporary of the word at once, so it holds what the
+    /// after it, may write. Then a read of a local is read into a temporary of its type at once, so it holds what the
     /// local held where the source reads it.
     /// </summary>
     public MirOperand Before(IEnumerable<HirExpression> later, Func<bool, MirOperand> take) =>
@@ -443,7 +448,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// when it narrows.
     /// </summary>
     private Translated Fitted(Translated value, HirExpression expression, CkType type) =>
-        Narrowing(expression, type) is { } narrow ? value.Fitting(narrow, expression.Span, _frame) : value;
+        Narrowing(expression, type) is { } narrow ? value.Fitting(narrow, (IntegerType)_state.TypeOf(expression), expression.Span, _frame) : value;
 
     /// <summary>
     /// The integer type <paramref name="expression"/> is checked to fit as a value of <paramref name="type"/>, or null.

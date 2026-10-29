@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "u64_past_2_pow_63_in_fields_elements_parameters_and_results_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair { low: u32, high: u64 }
+
+// The value at run time alone: a loop the checker does not fold multiplies it by 1.
+fn hide(v: u64) -> u64 {
+   let mut n: u64 = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+fn bit(holds: Bool, value: Int) -> Int {
+   if holds { value } else { 0 }
+}
+
+// A u64 past 2^63 passes as a parameter and comes back as a result, and a record field and a list element of u64
+// store all its 64 bits and read them back: the top one is never lost to a narrower store or to a sign.
+fn half(v: u64) -> u64 = v / 2
+
+fn top(p: Pair) -> u64 = p.high
+
+fn main() -> Int {
+   let p: Pair = Pair { low: 0xFFFF_FFFF, high: hide(0xFFFF_FFFF_FFFF_FFFF) };
+   let xs: List<u64, 3> = [hide(0x8000_0000_0000_0000), 1, hide(0xFFFF_FFFF_FFFF_FFFE)];
+   let fields: Int = (bit(top(p) == 0xFFFF_FFFF_FFFF_FFFF, 1) + bit(p.low == 0xFFFF_FFFF, 2)) + bit(half(p.high) == 0x7FFF_FFFF_FFFF_FFFF, 4);
+   let elements: Int = (bit(xs[0] == 0x8000_0000_0000_0000, 8) + bit(xs[2] > xs[0], 16)) + bit(half(xs[2]) == 0x7FFF_FFFF_FFFF_FFFF, 32);
+   fields + elements
+}
+
+# expected:
+check clean
+runs: 63

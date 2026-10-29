@@ -19,7 +19,7 @@ public sealed class Layouts : IConcreteTypeVisitor<TypeLayout>
     }
 
     /// <summary>The layout of a word, which every scalar local of a frame takes.</summary>
-    public static TypeLayout Word { get; } = LayoutRules.Scalar(IntegerFormat.Word.Bits);
+    public static TypeLayout Word { get; } = LayoutRules.Scalar(IntegerFormat.WordBits);
 
     /// <summary>
     /// The frame of one function: its outgoing area of <paramref name="outgoing"/> bytes at its base, then its slots,
@@ -44,6 +44,9 @@ public sealed class Layouts : IConcreteTypeVisitor<TypeLayout>
     public TypeLayout VisitInteger(ConcreteInteger integer) => LayoutRules.Scalar(integer.Format.Bits);
 
     public TypeLayout VisitBool(ConcreteBool truth) => LayoutRules.Scalar(truth.Format.Bits);
+
+    /// <summary>An address takes a word.</summary>
+    public TypeLayout VisitAddress(ConcreteAddress address) => Word;
 
     public TypeLayout VisitList(ConcreteList list) => LayoutRules.Bounded(Of(list.Element), list.Capacity);
 

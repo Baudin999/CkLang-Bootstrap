@@ -76,7 +76,7 @@ public static class FunctionProofs
         foreach (var (argument, parameter) in call.Arguments.Zip(callee.Parameters))
         {
             var known = facts.Of(argument).Range;
-            if (!known.Inside(Interval.Of(types[callee.Locals[parameter.Index].Type].Holds)))
+            if (!known.Inside(Interval.Of(types[callee.Locals[parameter.Index].Type])))
             {
                 throw new InvalidOperationException($"compiler bug: {function.Name.Name} passes {callee.Name.Name} a value known only in "
                     + $"{known.Lo} to {known.Hi}, which its parameter {callee.Locals[parameter.Index].Name} does not hold");

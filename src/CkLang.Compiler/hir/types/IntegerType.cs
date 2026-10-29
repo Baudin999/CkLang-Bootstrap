@@ -15,12 +15,6 @@ public sealed record IntegerType(string Name, string Leaf, int Bits, Int128 Min,
         return new(leaf, leaf, bits, format.Min, format.Max);
     }
 
-    /// <summary>
-    /// The signed 64-bit word the back end carries every integer in, as a <c>MirConstant</c>. A known value past it
-    /// is refused until u64 lowers, a limit of this compiler and no rule of the language.
-    /// </summary>
-    public static IntegerType LoweringWord { get; } = Of("word", IntegerFormat.Word.Bits, IntegerFormat.Word.Signed);
-
     public bool Signed => Min < 0;
 
     /// <summary>The bits and the sign of this type, all the back end reads of it.</summary>

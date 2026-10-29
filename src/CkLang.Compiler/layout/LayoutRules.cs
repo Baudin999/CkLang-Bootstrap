@@ -92,7 +92,7 @@ public static class LayoutRules
     public static FrameLayout Frame(IReadOnlyList<(FrameSlot Kind, TypeLayout Layout)> slots, int outgoing)
     {
         var end = outgoing;
-        var alignment = outgoing == 0 ? NarrowestWidth : Scalar(IntegerFormat.Word.Bits).Alignment;
+        var alignment = outgoing == 0 ? NarrowestWidth : Scalar(IntegerFormat.WordBits).Alignment;
         var placed = new int?[slots.Count];
         foreach (var kind in new[] { FrameSlot.Named, FrameSlot.Temporary })
         {

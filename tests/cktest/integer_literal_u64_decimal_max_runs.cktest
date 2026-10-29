@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "integer_literal_u64_decimal_max_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The value at run time alone: a loop the checker does not fold multiplies it by 1.
+fn hide(v: u64) -> u64 {
+   let mut n: u64 = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+// The decimal 2^64 - 1 is the same value as the hex, and runs alike.
+fn main() -> Int {
+   let a: u64 = 18446744073709551615;
+   if hide(a) == 0xFFFF_FFFF_FFFF_FFFF { 7 } else { 0 }
+}
+
+# expected:
+check clean
+runs: 7

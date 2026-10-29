@@ -18,17 +18,17 @@ public static class Edges
         var (left, right) = (facts.Of(test.Left), facts.Of(test.Right));
         var operation = Signed(holds ? test.Operation : Negated(test.Operation), left.Range, right.Range);
         var tested = new Reason.Tested(test.Said);
-        var (word, l, r) = (Interval.Word, left.Range, right.Range);
+        var (any, l, r) = (Interval.Any, left.Range, right.Range);
         var reachable = operation switch
         {
-            FloorOperation.SignedLess => facts.Narrow(test.Left, new(word with { Hi = r.Hi - 1 }, [], [tested, .. right.HighBy]))
-                && facts.Narrow(test.Right, new(word with { Lo = l.Lo + 1 }, [tested, .. left.LowBy], [])),
-            FloorOperation.SignedLessOrEqual => facts.Narrow(test.Left, new(word with { Hi = r.Hi }, [], [tested, .. right.HighBy]))
-                && facts.Narrow(test.Right, new(word with { Lo = l.Lo }, [tested, .. left.LowBy], [])),
-            FloorOperation.SignedGreater => facts.Narrow(test.Right, new(word with { Hi = l.Hi - 1 }, [], [tested, .. left.HighBy]))
-                && facts.Narrow(test.Left, new(word with { Lo = r.Lo + 1 }, [tested, .. right.LowBy], [])),
-            FloorOperation.SignedGreaterOrEqual => facts.Narrow(test.Right, new(word with { Hi = l.Hi }, [], [tested, .. left.HighBy]))
-                && facts.Narrow(test.Left, new(word with { Lo = r.Lo }, [tested, .. right.LowBy], [])),
+            FloorOperation.SignedLess => facts.Narrow(test.Left, new(any with { Hi = r.Hi - 1 }, [], [tested, .. right.HighBy]))
+                && facts.Narrow(test.Right, new(any with { Lo = l.Lo + 1 }, [tested, .. left.LowBy], [])),
+            FloorOperation.SignedLessOrEqual => facts.Narrow(test.Left, new(any with { Hi = r.Hi }, [], [tested, .. right.HighBy]))
+                && facts.Narrow(test.Right, new(any with { Lo = l.Lo }, [tested, .. left.LowBy], [])),
+            FloorOperation.SignedGreater => facts.Narrow(test.Right, new(any with { Hi = l.Hi - 1 }, [], [tested, .. left.HighBy]))
+                && facts.Narrow(test.Left, new(any with { Lo = r.Lo + 1 }, [tested, .. right.LowBy], [])),
+            FloorOperation.SignedGreaterOrEqual => facts.Narrow(test.Right, new(any with { Hi = l.Hi }, [], [tested, .. left.HighBy]))
+                && facts.Narrow(test.Left, new(any with { Lo = r.Lo }, [tested, .. right.LowBy], [])),
             FloorOperation.Equal => facts.Narrow(test.Left, new(r, [tested, .. right.LowBy], [tested, .. right.HighBy]))
                 && facts.Narrow(test.Right, new(l, [tested, .. left.LowBy], [tested, .. left.HighBy])),
             FloorOperation.NotEqual => facts.Narrow(test.Left, Known.Of(Apart(l, r), [tested, .. right.By]))
@@ -64,8 +64,9 @@ public static class Edges
     };
 
     /// <summary>
-    /// An unsigned comparison as the signed one when neither operand is ever negative; the others as they are. A range is
-    /// of the word itself, so a low end of 0 or more means the sign bit is clear: a u64 past the word is never a word.
+    /// An unsigned comparison as the signed one when neither operand is ever negative; the others as they are. A range
+    /// holds the values its type reads its word as, so two values never negative compare unsigned as they compare by
+    /// value, a u64 past 2^63 among them. A negative value compared unsigned is compared by its bits, which no range says.
     /// </summary>
     private static FloorOperation Signed(FloorOperation operation, Interval left, Interval right) =>
         left.Lo < 0 || right.Lo < 0 ? operation : operation switch

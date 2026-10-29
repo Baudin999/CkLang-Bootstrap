@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "u64_divide_by_zero_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The value at run time alone: a loop the checker does not fold multiplies it by 1.
+fn hide(v: u64) -> u64 {
+   let mut n: u64 = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+// A u64 divisor of 0, known only at run time, raises.
+fn main() -> Int {
+   let a: u64 = hide(0xFFFF_FFFF_FFFF_FFFF) / hide(0);
+   if a == 0 { 0 } else { 1 }
+}
+
+# expected:
+check clean
+runs: 101

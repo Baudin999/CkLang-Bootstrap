@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "u64_known_difference_below_zero_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `low` is a `let` without `mut`, so the difference is known at compile time: 2^63 - (2^63 + 1) is -1, which u64 does
+// not hold. It is refused, never left to wrap to 2^64 - 1.
+fn main() -> Int {
+   let low: u64 = 0x8000_0000_0000_0000;
+   let difference: u64 = low - 0x8000_0000_0000_0001;
+   0
+}
+
+# refusals
+E0764: 7, 26
+
+# expected:
+check the value -1 does not fit `u64`, which holds 0 to 18446744073709551615
+typecheck: E0764

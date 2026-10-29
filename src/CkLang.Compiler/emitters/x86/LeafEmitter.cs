@@ -9,7 +9,8 @@ namespace CkLang.Compiler.Emitters.X86;
 /// its result is in. A leaf whose target lives in a register computes there, unless a division needs %rax or the right
 /// operand lives there too; any other leaf computes in %rax. The right operand goes through %rcx, or is an immediate.
 /// A leaf that raises may clobber its target first: a raise never returns. A word holds every value of the type the
-/// leaf works at, sign- or zero-extended, so a 64-bit shift or quotient of a narrower value is exact;
+/// leaf works at, sign- or zero-extended, so a 64-bit shift or quotient of a narrower value is exact, and a u64 is
+/// its own 64 bits;
 /// <see cref="Comparisons"/> compares.
 /// </summary>
 public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel)
@@ -22,7 +23,8 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
         {
             [FloorOperation.Add] = (emitter, leaf) => emitter.Apply(leaf, X86Names.Add, overflows: true),
             [FloorOperation.Subtract] = (emitter, leaf) => emitter.Apply(leaf, Sub, overflows: true),
-            [FloorOperation.Multiply] = (emitter, leaf) => emitter.Apply(leaf, Imul, overflows: true),
+            [FloorOperation.Multiply] = (emitter, leaf) =>
+                leaf.At.Answers.Signed ? emitter.Apply(leaf, Imul, overflows: true) : emitter.UnsignedMultiply(leaf),
             [FloorOperation.Negate] = (emitter, leaf) => emitter.Negate(leaf),
             [FloorOperation.SignedDivide] = (emitter, leaf) => emitter.SignedDivide(leaf, remainder: false),
             [FloorOperation.UnsignedDivide] = (emitter, leaf) => emitter.UnsignedDivide(leaf, remainder: false),
@@ -43,10 +45,11 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
 
     /// <summary>
     /// The left word, loaded into the register the target computes in, then <paramref name="mnemonic"/> with the right.
-    /// The right word is read after the load, so a target register it lives in is not the one computed in. The `jo` of a
-    /// sum, difference or product, and of a negation and a signed quotient, is load-bearing: the proofs pass,
-    /// proofs/Interval.cs, takes every leaf's answer inside the signed 64-bit word, which holds only while a result past
-    /// the word raises here.
+    /// The right word is read after the load, so a target register it lives in is not the one computed in. The jump on
+    /// the overflow of a sum, difference or product, and of a negation and a signed quotient, is load-bearing: the proofs
+    /// pass, proofs/Interval.cs, takes every leaf's answer inside the format it answers in, which holds only while a
+    /// result past it raises here. A signed format answers in the signed word, which overflows on `jo`; u64 answers in
+    /// itself, whose sum and difference overflow on the carry, `jc`.
     /// </summary>
     private string Apply(IrLeaf leaf, string mnemonic, bool overflows)
     {
@@ -55,10 +58,24 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
         target.Writer.Op(mnemonic, target.Operand(leaf.Right, Rcx), into);
         if (overflows)
         {
-            target.Writer.Op(Jo, X86Emitter.RaiseSymbol(RaiseKind.IntegerOverflow));
+            target.Writer.Op(leaf.At.Answers.Signed ? Jo : Jc, X86Emitter.RaiseSymbol(RaiseKind.IntegerOverflow));
         }
 
         return into;
+    }
+
+    /// <summary>
+    /// A u64 product: `mul` multiplies %rax by %rcx into the 128 bits of %rdx:%rax, and sets the carry when the high
+    /// half %rdx is not zero, the product past u64, which raises. The right word goes into %rcx first, then the left
+    /// into %rax.
+    /// </summary>
+    private string UnsignedMultiply(IrLeaf leaf)
+    {
+        target.Load(leaf.Right, Rcx);
+        target.Load(leaf.Left, Rax);
+        target.Writer.Op(Mul, Rcx);
+        target.Writer.Op(Jc, X86Emitter.RaiseSymbol(RaiseKind.IntegerOverflow));
+        return Rax;
     }
 
     /// <summary>The word, loaded into the register the target computes in, then <paramref name="mnemonic"/> on it alone.</summary>

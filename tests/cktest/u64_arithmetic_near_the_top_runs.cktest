@@ -1,0 +1,39 @@
+# page: /project.ck
+mod Project
+
+const name: String = "u64_arithmetic_near_the_top_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The value at run time alone: a loop the checker does not fold multiplies it by 1.
+fn hide(v: u64) -> u64 {
+   let mut n: u64 = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+fn bit(holds: Bool, value: Int) -> Int {
+   if holds { value } else { 0 }
+}
+
+// Each sum, difference and product lands at or near 2^64 - 1, or past 2^63, where the signed rule would overflow and
+// the unsigned rule does not: (2^63 - 1) + 2^63, 2^64 - 1 less 2^63, 2^32 times 2^31, and 2^32 times (2^32 - 1).
+fn main() -> Int {
+   let sum: u64 = hide(0x7FFF_FFFF_FFFF_FFFF) + hide(0x8000_0000_0000_0000);
+   let top: u64 = hide(0xFFFF_FFFF_FFFF_FFFE) + hide(1);
+   let difference: u64 = hide(0xFFFF_FFFF_FFFF_FFFF) - hide(0x8000_0000_0000_0000);
+   let low: u64 = hide(0x8000_0000_0000_0000) - hide(0x8000_0000_0000_0000);
+   let product: u64 = hide(0x1_0000_0000) * hide(0x8000_0000);
+   let near: u64 = hide(0x1_0000_0000) * hide(0xFFFF_FFFF);
+   ((((bit(sum == 0xFFFF_FFFF_FFFF_FFFF, 1) + bit(top == 0xFFFF_FFFF_FFFF_FFFF, 2))
+      + bit(difference == 0x7FFF_FFFF_FFFF_FFFF, 4)) + bit(low == 0, 8))
+      + bit(product == 0x8000_0000_0000_0000, 16)) + bit(near == 0xFFFF_FFFF_0000_0000, 32)
+}
+
+# expected:
+check clean
+runs: 63

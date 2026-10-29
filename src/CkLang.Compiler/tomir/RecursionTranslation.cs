@@ -46,7 +46,7 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
 
         if (_level is null)
         {
-            frame.Assign(Level(), Frame.Constant(0));
+            frame.Assign(Level(), frame.Constant(0, State.Int));
         }
 
         _start = Builder.NewBlock();
@@ -64,7 +64,7 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
     public IReadOnlyList<MirOperand> Level(FunctionInstance callee, HirSpan at) =>
         !State.Stacks(callee) ? []
         : callee.Equals(State.Instance) ? [Next(at)]
-        : [Frame.Constant(0)];
+        : [frame.Constant(0, State.Int)];
 
     /// <summary>
     /// <paramref name="call"/>, a self-call the checker replaced in place: each argument computed in parameter order, a
@@ -113,9 +113,9 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
     /// <summary>The next level, once the guard found it below N; the guard raises the exceeded bound where it is not.</summary>
     private MirOperand Next(HirSpan at)
     {
-        var next = frame.Temporary(at, State.Int, new MirLeaf(FloorOperation.Add, State.Int.Format, [new MirRead(_level!.Value), Frame.Constant(1)]));
+        var next = frame.Temporary(at, State.Int, new MirLeaf(FloorOperation.Add, State.Int.Format, [new MirRead(_level!.Value), frame.Constant(1, State.Int)]));
         var below = Builder.NewBlock();
-        Builder.Seal(new MirBranch(new MirCompare(FloorOperation.SignedLess, next, Frame.Constant(Levels!.Value), at.Id), below, _exceeded));
+        Builder.Seal(new MirBranch(new MirCompare(FloorOperation.SignedLess, next, frame.Constant(Levels!.Value, State.Int), at.Id), below, _exceeded));
         Builder.Start(below);
         return next;
     }

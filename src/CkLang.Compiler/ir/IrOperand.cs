@@ -22,10 +22,13 @@ public abstract record IrOperand
         public override T Match<T>(Func<IrSlot, T> inSlot, Func<long, T> constant, Func<IrPlace, T> inPlace) => inSlot(Slot);
     }
 
-    /// <summary>A value the checker settled, which a word holds.</summary>
-    public sealed record Constant(long Value) : IrOperand
+    /// <summary>
+    /// A value the checker settled, as the 64 <see cref="Bits"/> of the word that holds it: a u64 past 2^63 has its top
+    /// bit set, as a negative i64 does.
+    /// </summary>
+    public sealed record Constant(long Bits) : IrOperand
     {
-        public override T Match<T>(Func<IrSlot, T> inSlot, Func<long, T> constant, Func<IrPlace, T> inPlace) => constant(Value);
+        public override T Match<T>(Func<IrSlot, T> inSlot, Func<long, T> constant, Func<IrPlace, T> inPlace) => constant(Bits);
     }
 
     /// <summary>The scalar at <see cref="Place"/>, read where the instruction reads it.</summary>

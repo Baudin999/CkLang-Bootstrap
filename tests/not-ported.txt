@@ -1,5 +1,4 @@
 cktest/call_fold_step_past_the_word_runs
-cktest/call_fold_u64_past_the_word_refuses
 cktest/call_inlines_a_leaf
 cktest/call_substituted_fold_must_fit
 cktest/call_substitutes_a_local
@@ -8,7 +7,6 @@ cktest/call_substitution_nested_name_read_twice_takes_a_slot
 cktest/call_substitution_nests_the_same_leaf
 cktest/call_substitution_slots_a_costly_argument
 cktest/call_wraps_one_shared_specialization
-cktest/check_does_not_lower
 cktest/comprehension_known_false_filter_call_is_no_call_site
 cktest/comprehension_known_false_filter_reads_no_parameter
 cktest/data_field_read_in_a_lambda_runs

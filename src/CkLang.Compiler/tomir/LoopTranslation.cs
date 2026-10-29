@@ -1,5 +1,6 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToMir;
@@ -31,7 +32,7 @@ public sealed class LoopTranslation(Frame frame, ListTranslation lists)
     /// </summary>
     private void While(HirWhile head, HirBlock body)
     {
-        var counter = _counting.Counter(head.Span);
+        var counter = _counting.Counter(head.Span, State.Int);
         var top = Builder.NewBlock();
         var guard = Builder.NewBlock();
         var start = Builder.NewBlock();
@@ -43,10 +44,10 @@ public sealed class LoopTranslation(Frame frame, ListTranslation lists)
         frame.Body.Branch(head.Condition, guard, exit);
 
         Builder.Start(guard);
-        Builder.Seal(new MirBranch(_counting.Below(counter, Frame.Constant(State.Most(head)), head.Span.Id), start, exceeded));
+        Builder.Seal(new MirBranch(_counting.Below(counter, State.Int, frame.Constant(State.Most(head), State.Int), head.Span.Id), start, exceeded));
 
         Builder.Start(start);
-        _counting.Count(counter);
+        _counting.Count(counter, State.Int);
         frame.Body.Statements(body.Statements);
         Builder.Seal(new MirGoto(top));
 
@@ -57,10 +58,10 @@ public sealed class LoopTranslation(Frame frame, ListTranslation lists)
     }
 
     /// <summary>
-    /// `for i in N` or `for n in xs`: a counter runs from 0 below N, or below the live length read once before the loop,
-    /// so a slot write past the length inside the body does not add iterations.
-    /// Each iteration first binds the loop's variable to the counter, or to the element at it, and writes the counter into
-    /// its index when one is written, then runs the body.
+    /// `for i in N` or `for n in xs`: a counter runs from 0 below N, in the type of N, or below the live length read once
+    /// before the loop, in Int, so a slot write past the length inside the body does not add iterations. Each iteration
+    /// first binds the loop's variable to the counter, or to the element at it, and writes the counter into its index
+    /// when one is written, then runs the body.
     /// </summary>
     private void Over(HirOver head, HirBlock body)
     {
@@ -69,8 +70,9 @@ public sealed class LoopTranslation(Frame frame, ListTranslation lists)
         var each = list is null ? Counted(head.Value) : lists.Each(head, list);
         MirLocal? written = head.Index is { } variable ? Variable(variable) : null;
 
-        var count = most is { } n ? Frame.Constant(n) : lists.LiveLength(head.Span, list!);
-        _counting.Run(head.Span, count, index =>
+        var counted = most is null ? State.Int : (IntegerType)State.TypeOf(head.Iterable);
+        var count = most is { } n ? frame.Constant(n, counted) : lists.LiveLength(head.Span, list!);
+        _counting.Run(head.Span, counted, count, index =>
         {
             each(index);
             if (written is { } local)

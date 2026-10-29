@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "u64_product_past_the_top_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The value at run time alone: a loop the checker does not fold multiplies it by 1.
+fn hide(v: u64) -> u64 {
+   let mut n: u64 = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+// 2^32 times 2^32 is 2^64, past u64: the high half of the product is 1, so it raises, never wrapping to 0.
+fn main() -> Int {
+   let a: u64 = hide(0x1_0000_0000) * hide(0x1_0000_0000);
+   if a == 0 { 0 } else { 1 }
+}
+
+# expected:
+check clean
+runs: 101

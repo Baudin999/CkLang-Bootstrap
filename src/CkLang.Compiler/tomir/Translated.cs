@@ -28,8 +28,11 @@ public abstract record Translated
     /// <summary>The value written into <paramref name="target"/>.</summary>
     public abstract void Into(MirLocal target, Frame frame);
 
-    /// <summary>The same value, checked to fit <paramref name="type"/> once it is held; <paramref name="at"/> is the expression the check claims of.</summary>
-    public abstract Translated Fitting(IntegerType type, HirSpan at, Frame frame);
+    /// <summary>
+    /// The same value, a value of <paramref name="from"/>, checked to fit <paramref name="type"/> once it is held;
+    /// <paramref name="at"/> is the expression the check claims of.
+    /// </summary>
+    public abstract Translated Fitting(IntegerType type, IntegerType from, HirSpan at, Frame frame);
 
     /// <summary>A value <see cref="Value"/> already holds: a constant, a local, or a temporary the work before it wrote.</summary>
     public sealed record Held(MirOperand Value) : Translated
@@ -38,7 +41,7 @@ public abstract record Translated
 
         public override void Into(MirLocal target, Frame frame) => frame.Assign(target, Value);
 
-        public override Translated Fitting(IntegerType type, HirSpan at, Frame frame)
+        public override Translated Fitting(IntegerType type, IntegerType from, HirSpan at, Frame frame)
         {
             frame.CheckFits(Value, type, at);
             return this;
@@ -47,7 +50,7 @@ public abstract record Translated
 
     /// <summary>
     /// A value whose last step writes a local. One checked to fit <see cref="Fits"/> is written into a temporary of the
-    /// word and checked there, so no local of a narrower type ever holds a value it forbids.
+    /// type it is a value of and checked there, so no local of a narrower type ever holds a value it forbids.
     /// </summary>
     public abstract record Written(Fit? Fits) : Translated
     {
@@ -56,7 +59,7 @@ public abstract record Translated
 
         public override MirOperand Operand(Frame frame, Func<MirLocal> temporary)
         {
-            var result = Fits is null ? temporary() : frame.Word();
+            var result = Fits is null ? temporary() : Unchecked(frame);
             Write(result, frame);
             if (Fits is not null)
             {
@@ -74,14 +77,18 @@ public abstract record Translated
                 return;
             }
 
-            frame.Assign(target, Operand(frame, frame.Word));
+            frame.Assign(target, Operand(frame, () => Unchecked(frame)));
         }
 
+        /// <summary>A temporary of the type the value is of before it is checked to fit <see cref="Fits"/>.</summary>
+        private MirLocal Unchecked(Frame frame) => frame.NewLocal(Fits!.At, null, Fits.From);
+
         /// <summary>One check against the narrower of two nested types; of two that only overlap, as u8 and i8, each in turn.</summary>
-        public override Translated Fitting(IntegerType type, HirSpan at, Frame frame) =>
-            Fits is null || Fits.Type.HoldsAll(type) ? this with { Fits = new(type, at) }
+        public override Translated Fitting(IntegerType type, IntegerType from, HirSpan at, Frame frame) =>
+            Fits is null ? this with { Fits = new(type, from, at) }
+            : Fits.Type.HoldsAll(type) ? this with { Fits = Fits with { Type = type, At = at } }
             : type.HoldsAll(Fits.Type) ? this
-            : new Held(Operand(frame, frame.Word)).Fitting(type, at, frame);
+            : new Held(Operand(frame, () => Unchecked(frame))).Fitting(type, from, at, frame);
     }
 
     /// <summary>A value an assignment computes: a leaf over operands already held, or a load from a place already reached.</summary>
@@ -99,6 +106,9 @@ public abstract record Translated
         protected override void Write(MirLocal target, Frame frame) => frame.Call(Callee, Arguments, target);
     }
 
-    /// <summary>The integer type a value is checked to fit, and the expression at <see cref="At"/> the check claims of.</summary>
-    public sealed record Fit(IntegerType Type, HirSpan At);
+    /// <summary>
+    /// The integer type a value is checked to fit, the type <see cref="From"/> it is a value of before the check, and the
+    /// expression at <see cref="At"/> the check claims of.
+    /// </summary>
+    public sealed record Fit(IntegerType Type, IntegerType From, HirSpan At);
 }

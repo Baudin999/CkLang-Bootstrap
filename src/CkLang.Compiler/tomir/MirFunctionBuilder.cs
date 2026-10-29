@@ -25,9 +25,20 @@ public sealed class MirFunctionBuilder(TypeTableBuilder types, ErrorSink sink, S
     private SourceId At => sink.Working ?? throw new InvalidOperationException("the MIR builder makes a node where no node of the source is worked on");
 
     /// <summary>A local of <paramref name="type"/>, named <paramref name="name"/> or a temporary when null.</summary>
-    public MirLocal NewLocal(string? name, CkType type)
+    public MirLocal NewLocal(string? name, CkType type) => NewLocal(name, types.Of(type), type.ToString());
+
+    /// <summary>A word local that holds an address, named <paramref name="name"/> or a temporary when null.</summary>
+    public MirLocal NewAddress(string? name) => NewLocal(name, types.Address, TypeTableBuilder.AddressName);
+
+    /// <summary>A temporary of the type of <paramref name="local"/>, written as it is.</summary>
+    public MirLocal NewLike(MirLocal local) => NewLocal(null, _locals[local.Index].Type, _locals[local.Index].Written);
+
+    /// <summary>The type of the value <paramref name="operand"/> reads: its local's, its constant's own, or its place's.</summary>
+    public TypeId IdOf(MirOperand operand) => operand.Accept(new MirOperandType(_locals));
+
+    private MirLocal NewLocal(string? name, TypeId type, string written)
     {
-        _locals.Add(new MirLocalDeclaration(types.Of(type), name, type.ToString(), At));
+        _locals.Add(new MirLocalDeclaration(type, name, written, At));
         return new MirLocal(_locals.Count - 1);
     }
 

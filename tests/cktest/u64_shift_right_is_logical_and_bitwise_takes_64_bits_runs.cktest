@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "u64_shift_right_is_logical_and_bitwise_takes_64_bits_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The value at run time alone: a loop the checker does not fold multiplies it by 1.
+fn hide(v: u64) -> u64 {
+   let mut n: u64 = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+fn bit(holds: Bool, value: Int) -> Int {
+   if holds { value } else { 0 }
+}
+
+// A shift right of a u64 with its top bit set shifts zeroes in: 2^63 >> 63 is 1 and (2^64 - 1) >> 60 is 15, where an
+// arithmetic shift would copy the top bit and answer 2^64 - 1 for both. A shift left keeps the low 64 bits. `~`, `&`,
+// `|` and `^` take all 64 bits, the top one among them.
+fn main() -> Int {
+   let top: u64 = hide(0x8000_0000_0000_0000);
+   let all: u64 = hide(0xFFFF_FFFF_FFFF_FFFF);
+   let one: u64 = hide(1);
+   let shifts: Int = ((bit((top >> 63) == 1, 1) + bit((all >> 60) == 15, 2)) + bit((one << 63) == top, 4)) + bit((all << 63) == top, 8);
+   let bits: Int = (((bit((~top) == 0x7FFF_FFFF_FFFF_FFFF, 16) + bit((all & top) == top, 32))
+      + bit((top | one) == 0x8000_0000_0000_0001, 64)) + bit((all ^ top) == 0x7FFF_FFFF_FFFF_FFFF, 128));
+   shifts + bits
+}
+
+# expected:
+check clean
+runs: 255

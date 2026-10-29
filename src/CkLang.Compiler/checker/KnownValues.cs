@@ -23,8 +23,7 @@ public class KnownValues(HirPhase phase, ErrorSink sink) : IHirExpressionVisitor
 
     /// <summary>
     /// <paramref name="value"/>, which the compiler knows at compile time, when <paramref name="type"/> holds it. One
-    /// that does not fit is refused at <paramref name="at"/>, never truncated and never left to wrap. An integer past
-    /// the signed 64-bit word lowering carries it in is refused too, until u64 lowers.
+    /// that does not fit is refused at <paramref name="at"/>, never truncated and never left to wrap.
     /// </summary>
     public static Int128 Fit(Int128 value, CkType type, HirSpan at, ErrorSink sink) => type.Accept(new Fitting(value, at, sink));
 
@@ -115,12 +114,7 @@ public class KnownValues(HirPhase phase, ErrorSink sink) : IHirExpressionVisitor
                 ? throw Refuse.At(sink, at,
                     $"the value {value.ToString(CultureInfo.InvariantCulture)} does not fit `{integer}`, which holds {integer.Min} to {integer.Max}; a value known at compile time is refused, never truncated",
                     "Write a value the target type holds.", ErrorCodes.KnownValueDoesNotFit)
-                : !IntegerType.LoweringWord.Holds(value)
-                    ? throw Refuse.At(sink, at,
-                        $"the value {value.ToString(CultureInfo.InvariantCulture)} fits `{integer}`, but this compiler lowers every value into a signed 64-bit word, which holds {IntegerType.LoweringWord.Min} to {IntegerType.LoweringWord.Max}",
-                        "Write a value the word holds. This is a limit of this compiler until u64 lowers, not a rule of the language.",
-                        ErrorCodes.PastTheWord)
-                    : value;
+                : value;
 
         public Int128 VisitBool(BoolType truth) => value;
 

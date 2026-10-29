@@ -45,19 +45,13 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     /// The value of <paramref name="type"/> stored in bytes at the address a word local holds, the local named
     /// <paramref name="name"/> or a temporary when null.
     /// </summary>
-    public MirPlace Pointed(string? name, CkType type) => MirPlace.Pointed(Word(name), Id(IntegerType.LoweringWord), Id(type));
+    public MirPlace Pointed(string? name, CkType type) => MirPlace.Pointed(Builder.NewAddress(name), types.Address, Id(type));
 
     /// <summary>A temporary of <paramref name="type"/> that holds <paramref name="value"/>, and its read.</summary>
     public MirOperand Temporary(HirSpan at, CkType type, MirRvalue value) => Holding(NewLocal(at, null, type), value);
 
-    /// <summary>A word temporary that holds the address of the value at <paramref name="at"/>, and its read.</summary>
-    public MirOperand Address(MirPlace at) => Holding(Word(), new MirAddress(at));
-
-    /// <summary>A temporary of the word itself, for a value no narrower type holds yet: an address, or a value before its fit check.</summary>
-    public MirLocal Word() => Word(null);
-
-    /// <summary>A word local, named <paramref name="name"/> or a temporary when null.</summary>
-    private MirLocal Word(string? name) => Builder.NewLocal(name, IntegerType.LoweringWord);
+    /// <summary>A temporary that holds the address of the value at <paramref name="at"/>, and its read.</summary>
+    public MirOperand Address(MirPlace at) => Holding(Builder.NewAddress(null), new MirAddress(at));
 
     /// <summary>The local <paramref name="name"/> refers to, which a binding before it declared.</summary>
     public MirLocal Local(HirName name) =>
@@ -87,7 +81,7 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
 
     /// <summary>A local for each of <paramref name="captures"/>, which arrive for <paramref name="parameter"/>: a word, or an address.</summary>
     public IReadOnlyList<MirLocal> Hide(HirValueParameter parameter, IReadOnlyList<(HirNode Local, CkType Type)> captures) =>
-        _hidden[parameter] = [.. captures.Select(capture => Passed(capture.Type, () => NewLocal(parameter.Span, null, capture.Type), Word))];
+        _hidden[parameter] = [.. captures.Select(capture => Passed(capture.Type, () => NewLocal(parameter.Span, null, capture.Type), () => Builder.NewAddress(null)))];
 
     /// <summary>
     /// How a call passes a value of <paramref name="type"/>, the one rule its caller and its callee share:
@@ -101,12 +95,12 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
         place is HirName name && _stored.TryGetValue(state.Binding(name), out var at) ? at : throw NotLowered.At(state.Sink, place);
 
     /// <summary>
-    /// <paramref name="operand"/>, read into a temporary of the word now when it reads a local a binding names, so a
+    /// <paramref name="operand"/>, read into a temporary of its type now when it reads a local a binding names, so a
     /// write that runs later leaves it holding what it read here. A constant, or a temporary nothing writes again, holds
     /// still already.
     /// </summary>
     public MirOperand Kept(MirOperand operand) =>
-        operand is MirRead read && _locals.ContainsValue(read.Local) ? Holding(Word(), new MirUse(operand)) : operand;
+        operand is MirRead read && _locals.ContainsValue(read.Local) ? Holding(Builder.NewLike(read.Local), new MirUse(operand)) : operand;
 
     /// <summary><paramref name="local"/>, once it holds <paramref name="value"/>, as its read.</summary>
     private MirOperand Holding(MirLocal local, MirRvalue value)
@@ -135,13 +129,13 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     public void Assign(MirLocal target, MirOperand value) => Assign(target, new MirUse(value));
 
     /// <summary>
-    /// Raises unless <paramref name="value"/> is one <paramref name="type"/> holds, its bounds taken inside the word; the
-    /// check claims it of the expression at <paramref name="at"/>.
+    /// Raises unless <paramref name="value"/> is one <paramref name="type"/> holds, its bounds taken inside the type of
+    /// the value; the check claims it of the expression at <paramref name="at"/>.
     /// </summary>
     public void CheckFits(MirOperand value, IntegerType type, HirSpan at)
     {
-        var word = IntegerType.LoweringWord;
-        Builder.Emit(new MirCheckFits(value, (long)Int128.Max(type.Min, word.Min), (long)Int128.Min(type.Max, word.Max), at.Id));
+        var holds = Integer(Builder.IdOf(value));
+        Builder.Emit(new MirCheckFits(value, Int128.Max(type.Min, holds.Min), Int128.Min(type.Max, holds.Max), at.Id));
     }
 
     /// <summary>
@@ -157,16 +151,35 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
 
     public void Assign(MirLocal target, MirRvalue value) => Builder.Emit(new MirAssign(target, value));
 
-    /// <summary>Whether <paramref name="word"/> is <paramref name="constant"/>, or is not when <paramref name="negated"/>.</summary>
-    public static MirCompare Compared(MirOperand word, Int128 constant, bool negated) =>
-        new(negated ? FloorOperation.NotEqual : FloorOperation.Equal, word, Constant(constant), null);
+    /// <summary>
+    /// Whether <paramref name="word"/> is <paramref name="constant"/>, a value of its type, or is not when
+    /// <paramref name="negated"/>.
+    /// </summary>
+    public MirCompare Compared(MirOperand word, Int128 constant, bool negated) =>
+        new(negated ? FloorOperation.NotEqual : FloorOperation.Equal, word, Constant(constant, Builder.IdOf(word)), null);
+
+    /// <summary>The constant <paramref name="value"/> of <paramref name="type"/>.</summary>
+    public MirConstant Constant(Int128 value, CkType type) => Constant(value, Id(type));
 
     /// <summary>
-    /// The constant of <paramref name="value"/>. The checker refuses a known value past the word, so one here is a
-    /// compiler bug.
+    /// The constant <paramref name="value"/> of the scalar type <paramref name="type"/>. The checker refuses a known value
+    /// its type does not hold, so one here is a compiler bug.
     /// </summary>
-    public static MirConstant Constant(Int128 value) =>
-        IntegerType.LoweringWord.Holds(value)
-            ? new((long)value)
-            : throw new InvalidOperationException($"compiler bug: the checker let through the value {value}, past the signed 64-bit word");
+    private MirConstant Constant(Int128 value, TypeId type)
+    {
+        var format = types[type] switch
+        {
+            ConcreteInteger integer => integer.Format,
+            ConcreteBool truth => truth.Format,
+            var other => throw new InvalidOperationException($"compiler bug: a constant of `{other.Name}`, which is no integer"),
+        };
+        return value >= format.Min && value <= format.Max
+            ? new(value, type)
+            : throw new InvalidOperationException($"compiler bug: the checker let through the value {value}, which `{types[type].Name}` does not hold");
+    }
+
+    /// <summary>The format of the integer type <paramref name="type"/>.</summary>
+    private IntegerFormat Integer(TypeId type) =>
+        types[type] is ConcreteInteger integer ? integer.Format
+            : throw new InvalidOperationException($"compiler bug: `{types[type].Name}` is checked to fit an integer type, and is none");
 }

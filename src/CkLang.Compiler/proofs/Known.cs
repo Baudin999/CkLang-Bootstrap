@@ -1,17 +1,17 @@
 namespace CkLang.Compiler.Proofs;
 
 /// <summary>
-/// What is known of the word a local holds at a point: the values it may hold, and apart from them the reasons that
-/// bound each end, each once, in the order they first bound it. An end at the word's own needs no reason. Only
-/// <see cref="Range"/> decides a proof and the walk's fixed point; the reasons only name it.
+/// What is known of the value a local holds at a point: the values it may hold, and apart from them the reasons that
+/// bound each end, each once, in the order they first bound it. An end at an end of <see cref="Interval.Any"/> needs no
+/// reason. Only <see cref="Range"/> decides a proof and the walk's fixed point; the reasons only name it.
 /// </summary>
 public sealed record Known
 {
     public Known(Interval range, IReadOnlyList<Reason> lowBy, IReadOnlyList<Reason> highBy)
     {
         Range = range;
-        LowBy = range.Lo <= Interval.Word.Lo ? [] : lowBy;
-        HighBy = range.Hi >= Interval.Word.Hi ? [] : highBy;
+        LowBy = range.Lo <= Interval.Any.Lo ? [] : lowBy;
+        HighBy = range.Hi >= Interval.Any.Hi ? [] : highBy;
     }
 
     public Interval Range { get; }
@@ -43,16 +43,16 @@ public sealed record Known
 
     /// <summary>
     /// These values once a loop came back to them as <paramref name="then"/> and they still grow: each end that moved
-    /// goes to <paramref name="declared"/>'s end and its reasons, and past that to the word's.
+    /// goes to <paramref name="declared"/>'s end and its reasons, and past that to the end of <see cref="Interval.Any"/>.
     /// </summary>
     public Known Widened(Known then, Known declared)
     {
         var (low, lowBy) = Range.Lo >= then.Range.Lo ? (Range.Lo, LowBy)
             : Range.Lo >= declared.Range.Lo ? (declared.Range.Lo, declared.LowBy)
-            : (Interval.Word.Lo, []);
+            : (Interval.Any.Lo, []);
         var (high, highBy) = Range.Hi <= then.Range.Hi ? (Range.Hi, HighBy)
             : Range.Hi <= declared.Range.Hi ? (declared.Range.Hi, declared.HighBy)
-            : (Interval.Word.Hi, []);
+            : (Interval.Any.Hi, []);
         return new(new(low, high), lowBy, highBy);
     }
 

@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The widest value the word holds runs at u64.
+// 2^63 - 1, the widest value i64 holds, runs at u64 too.
 fn main() -> Int {
    let a: u64 = 0x7FFF_FFFF_FFFF_FFFF;
    if a == (9223372036854775807)::<u64> { 7 } else { 0 }

@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "u64_widens_from_u32_with_zeroes_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The value at run time alone: a loop the checker does not fold multiplies it by 1.
+fn hide(v: u32) -> u32 {
+   let mut n: u32 = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+fn wide(v: u64) -> u64 = v + v
+
+// The u32 2^32 - 1 has its top bit set. It widens into u64 with zeroes above it, so it stays 2^32 - 1, and doubling it
+// at u64 answers 2^33 - 2: a sign extension would have made it 2^64 - 1, whose double overflows.
+fn main() -> Int {
+   let w: u32 = hide(0xFFFF_FFFF);
+   let x: u64 = w;
+   if wide(x) == 0x1_FFFF_FFFE { if x == 0xFFFF_FFFF { 7 } else { 2 } } else { 1 }
+}
+
+# expected:
+check clean
+runs: 7

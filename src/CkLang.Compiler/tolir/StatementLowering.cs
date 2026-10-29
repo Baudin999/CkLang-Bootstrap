@@ -15,7 +15,7 @@ public sealed class StatementLowering(FunctionLowering lowering) : IMirStatement
         Emitted(assign.Value.Accept(new RvalueLowering(lowering, FunctionLowering.Slot(assign.Target))));
 
     public bool VisitCheckFits(MirCheckFits check) =>
-        Emitted(new IrNarrow(lowering.Word(check.Value), new IrOperand.Constant(check.Min), new IrOperand.Constant(check.Max)));
+        Emitted(new IrNarrow(lowering.Word(check.Value), lowering.Format(check.Value), FunctionLowering.Constant(check.Min), FunctionLowering.Constant(check.Max)));
 
     public bool VisitPut(MirPut put) => Emitted(new IrPut(lowering.Scalar(put.Target), lowering.Word(put.Value)));
 

@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_arm_u64_past_2_pow_63_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The value at run time alone: a loop the checker does not fold multiplies it by 1.
+fn hide(v: u64) -> u64 {
+   let mut n: u64 = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+// A pattern on a u64 subject past 2^63 is a value of u64 like any other, and its arm is taken on its subject's 64 bits.
+fn pick(n: u64) -> Int = match n {
+  | 0x8000_0000_0000_0000 => 1
+  | 0xFFFF_FFFF_FFFF_FFFF => 2
+  | _ => 0
+}
+
+// 2^63 takes the first arm, 2^64 - 1 the second, and 2^63 - 1 none.
+fn main() -> Int = ((pick(hide(0x8000_0000_0000_0000)) * 10) + pick(hide(0xFFFF_FFFF_FFFF_FFFF))) + (pick(hide(0x7FFF_FFFF_FFFF_FFFF)) * 100)
+
+# expected:
+check clean
+runs: 12

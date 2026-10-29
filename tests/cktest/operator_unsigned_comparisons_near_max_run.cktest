@@ -7,12 +7,12 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// Each unsigned comparison at u32, the widest unsigned type that lowers, on two values near its max that the checker
-// does not fold. Each answers true and false, written into a Bool and as the test of an `if`, whose jump to its else
-// block takes the negated condition. Each answer adds its own bit: the four Bools must make 5, and then the eight
-// branches answer 255. A u32 compares as a 64-bit word below 2^63, where the signed conditions answer as the unsigned
-// ones do, so this test tells them apart only once u64 lowers. `compare` takes its start as a parameter and counts its
-// steps apart, so only its type bounds `a`, and each `a + 1` is checked at run time.
+// Each unsigned comparison at u32 on two values near its max that the checker does not fold. Each answers true and
+// false, written into a Bool and as the test of an `if`, whose jump to its else block takes the negated condition.
+// Each answer adds its own bit: the four Bools must make 5, and then the eight branches answer 255. A u32 compares as
+// a 64-bit word below 2^63, where the signed conditions answer as the unsigned ones do, so this test does not tell
+// them apart; u64_comparisons_across_2_pow_63_run does. `compare` takes its start as a parameter and counts its steps
+// apart, so only its type bounds `a`, and each `a + 1` is checked at run time.
 fn bit(holds: Bool, value: Int) -> Int {
    if holds { value } else { 0 }
 }

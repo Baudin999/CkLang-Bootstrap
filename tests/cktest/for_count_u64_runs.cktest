@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "for_count_u64_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A `for` over a u64 count runs its variable from 0 below it as a u64: the sum of 0 to 9, each i added at u64 to a
+// start past 2^63, is 2^63 + 45.
+fn main() -> Int {
+   let mut total: u64 = 0x8000_0000_0000_0000;
+   for i in (10)::<u64> {
+      mut total with total + i;
+   }
+   if total == 0x8000_0000_0000_002D { 7 } else { 0 }
+}
+
+# expected:
+check clean
+runs: 7
