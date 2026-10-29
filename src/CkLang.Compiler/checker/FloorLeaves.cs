@@ -1,3 +1,4 @@
+using System.Numerics;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Types;
@@ -43,7 +44,7 @@ public static class FloorLeaves
     // Arithmetic: the exact answer, which must fit the type.
     public static readonly FloorLeaf Add = Binary(AddName, FloorOperation.Add, (_, a, b) => a + b);
     public static readonly FloorLeaf Subtract = Binary(SubtractName, FloorOperation.Subtract, (_, a, b) => a - b);
-    public static readonly FloorLeaf Multiply = Binary(MultiplyName, FloorOperation.Multiply, (_, a, b) => Product(a, b));
+    public static readonly FloorLeaf Multiply = Binary(MultiplyName, FloorOperation.Multiply, (_, a, b) => a * b);
     public static readonly FloorLeaf Negate = Unary(NegateName, FloorOperation.Negate, (_, a) => -a);
 
     // Division truncates toward zero, and a remainder takes the sign of the dividend, as the machine's do.
@@ -86,23 +87,19 @@ public static class FloorLeaves
     public static FloorLeaf Named(string name) => Known.FirstOrDefault(leaf => leaf.Name == name) ?? new FloorLeaf(name, 0, null, null);
 
     /// <summary>A leaf over two values, as `iadd` is.</summary>
-    private static FloorLeaf Binary(string name, FloorOperation operation, Func<IntegerType, Int128, Int128, Int128?> fold) =>
+    private static FloorLeaf Binary(string name, FloorOperation operation, Func<IntegerType, BigInteger, BigInteger, BigInteger?> fold) =>
         new(name, 2, (at, values) => fold(at, values[0], values[1]), operation);
 
     /// <summary>A leaf over one value, as `ineg` is.</summary>
-    private static FloorLeaf Unary(string name, FloorOperation operation, Func<IntegerType, Int128, Int128?> fold) =>
+    private static FloorLeaf Unary(string name, FloorOperation operation, Func<IntegerType, BigInteger, BigInteger?> fold) =>
         new(name, 1, (at, values) => fold(at, values[0]), operation);
 
-    /// <summary>A product past what Int128 holds, two u64 at most, folds to a value no integer type holds.</summary>
-    private static Int128 Product(Int128 a, Int128 b) =>
-        a == 0 || Int128.Abs(b) <= Int128.MaxValue / Int128.Abs(a) ? a * b : Int128.MaxValue;
-
-    private static bool Within(IntegerType at, Int128 amount) => amount >= 0 && amount < at.Bits;
+    private static bool Within(IntegerType at, BigInteger amount) => amount >= 0 && amount < at.Bits;
 
     /// <summary>The low bits of <paramref name="value"/> that <paramref name="at"/> keeps, read as a value of it.</summary>
-    private static Int128 Wrap(IntegerType at, Int128 value)
+    private static BigInteger Wrap(IntegerType at, BigInteger value)
     {
-        var kept = value & ((Int128.One << at.Bits) - 1);
-        return kept > at.Max ? kept - (Int128.One << at.Bits) : kept;
+        var kept = value & ((BigInteger.One << at.Bits) - 1);
+        return kept > at.Max ? kept - (BigInteger.One << at.Bits) : kept;
     }
 }

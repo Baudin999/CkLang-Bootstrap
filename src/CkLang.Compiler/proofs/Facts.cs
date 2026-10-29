@@ -104,12 +104,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
     }
 
     /// <summary>The bits the type of the scalar at <paramref name="place"/> declares, and whether it is signed.</summary>
-    private IntegerFormat Scalar(MirPlace place) => _types[place.Type] switch
-    {
-        ConcreteInteger integer => integer.Format,
-        ConcreteBool truth => truth.Format,
-        var other => throw new InvalidOperationException($"compiler bug: {_function.Name.Name} reads `{other.Name}` as one scalar"),
-    };
+    private IntegerFormat Scalar(MirPlace place) => _types[place.Type].Held;
 
     /// <summary>
     /// The local <paramref name="operand"/> reads now holds a value inside <paramref name="bound"/>, for its reasons;

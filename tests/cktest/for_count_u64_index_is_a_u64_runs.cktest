@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "for_count_u64_index_is_a_u64_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The index of a `for` over a u64 count is a u64, as its element is, so it counts every value below the count
+// exactly. Each index is added at u64 to 2^63, past what Int holds: the last is 2^63 + 2, and the indices sum to 3.
+fn main() -> Int {
+   let mut last: u64 = 0;
+   let mut sum: u64 = 0;
+   for (n, i) in (3)::<u64> {
+      mut last with i + 0x8000_0000_0000_0000;
+      mut sum with sum + (n + i);
+   }
+   if last == 0x8000_0000_0000_0002 { sum::<Int> } else { 0 }
+}
+
+# expected:
+// sum is (0 + 0) + (1 + 1) + (2 + 2), 6
+check clean
+runs: 6

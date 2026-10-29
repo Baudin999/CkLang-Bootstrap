@@ -33,5 +33,5 @@ fn main() -> Int {
 // of a result. Both values read back whole, so neither call overwrote the other's result.
 check clean
 memory fn main   size 216  align 8   main_xs List<Int, 4> @0 (40), main_ys List<Int, 4> @40 (40), main_a List<Int, 4> @80 (40), main_b List<Int, 4> @120 (40), temporaries @160 (56)
-memory fn doubled  size 48  align 8   doubled_xs word @0, doubled_count Int @8, doubled_at Int @16, temporaries @24 (24)
+memory fn doubled  size 48  align 8   doubled_xs address @0, doubled_count Int @8, doubled_at Int @16, temporaries @24 (24)
 runs: 110

@@ -3,8 +3,8 @@ using CkLang.Compiler.Foundation;
 namespace CkLang.Compiler.Mir;
 
 /// <summary>
-/// The value at the address a word holds: a parameter or a result passed by pointer is a word that holds the address
-/// of bytes another frame stores.
+/// The value at the address a local of the address type holds: a parameter or a result passed by place arrives as
+/// the address of bytes another frame stores.
 /// </summary>
 public sealed record MirDeref(TypeId Type) : MirStep(Type)
 {

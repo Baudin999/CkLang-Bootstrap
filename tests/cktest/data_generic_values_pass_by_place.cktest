@@ -53,5 +53,5 @@ memory main.e: Option<Int>  size 16
 memory main_a Option<Int> @0 (16), main_b Option<Int> @16 (16)
 memory fn wrap   size 16  align 8   wrap_x Int @0, temporaries @8 (8)
 memory fn pick   size 24  align 8   pick_n Int @0, pick_m Int @8, temporaries @16 (8)
-memory fn weigh  size 16  align 8   weigh_o word @0, weigh_w Int @8
+memory fn weigh  size 16  align 8   weigh_o address @0, weigh_w Int @8
 runs: 42

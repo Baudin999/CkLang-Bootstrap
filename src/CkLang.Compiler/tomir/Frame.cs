@@ -42,8 +42,8 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     public MirPlace StoredLocal(string? name, CkType type) => MirPlace.Of(Builder.NewLocal(name, type), Id(type));
 
     /// <summary>
-    /// The value of <paramref name="type"/> stored in bytes at the address a word local holds, the local named
-    /// <paramref name="name"/> or a temporary when null.
+    /// The value of <paramref name="type"/> stored in bytes at the address a local of the address type holds, the local
+    /// named <paramref name="name"/> or a temporary when null.
     /// </summary>
     public MirPlace Pointed(string? name, CkType type) => MirPlace.Pointed(Builder.NewAddress(name), types.Address, Id(type));
 
@@ -134,7 +134,7 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     /// </summary>
     public void CheckFits(MirOperand value, IntegerType type, HirSpan at)
     {
-        var holds = Integer(Builder.IdOf(value));
+        var holds = types[Builder.IdOf(value)].Held;
         Builder.Emit(new MirCheckFits(value, Int128.Max(type.Min, holds.Min), Int128.Min(type.Max, holds.Max), at.Id));
     }
 
@@ -167,19 +167,9 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     /// </summary>
     private MirConstant Constant(Int128 value, TypeId type)
     {
-        var format = types[type] switch
-        {
-            ConcreteInteger integer => integer.Format,
-            ConcreteBool truth => truth.Format,
-            var other => throw new InvalidOperationException($"compiler bug: a constant of `{other.Name}`, which is no integer"),
-        };
+        var format = types[type].Held;
         return value >= format.Min && value <= format.Max
             ? new(value, type)
             : throw new InvalidOperationException($"compiler bug: the checker let through the value {value}, which `{types[type].Name}` does not hold");
     }
-
-    /// <summary>The format of the integer type <paramref name="type"/>.</summary>
-    private IntegerFormat Integer(TypeId type) =>
-        types[type] is ConcreteInteger integer ? integer.Format
-            : throw new InvalidOperationException($"compiler bug: `{types[type].Name}` is checked to fit an integer type, and is none");
 }

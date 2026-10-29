@@ -9,7 +9,8 @@ namespace CkLang.Compiler.Checker;
 /// but a `mut for`, which may replace the list it walks.
 /// A sized list runs once per element, at most its capacity; a known integer N runs from 0 to N - 1. A value of a type
 /// parameter guarded by the bare `List` runs once per element too, at most a capacity each instance knows. The element and
-/// the index are read only, and the index is an Int, the type `xs[i]` reads by.
+/// the index are read only. The index of a list is an Int, the type `xs[i]` reads by; the index of a known integer N
+/// is a value of the type of N, as the element is, so it counts every value below N exactly.
 /// </summary>
 public sealed class ForLoops(CheckerState state)
 {
@@ -27,7 +28,7 @@ public sealed class ForLoops(CheckerState state)
         state.Write(over.Value.Walks, walks);
         if (over.Index is { } index)
         {
-            state.Write(index.Stored, state.Program.Int);
+            state.Write(index.Stored, iterable is IntegerType ? iterable : state.Program.Int);
             state.Write(index.Walks, null);
         }
 

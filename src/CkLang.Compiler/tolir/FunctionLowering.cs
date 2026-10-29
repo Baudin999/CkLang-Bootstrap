@@ -106,10 +106,8 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
 
     public IrOperand VisitConstant(MirConstant constant) => Constant(constant.Value);
 
-    /// <summary>The format of the integer <paramref name="operand"/> reads, as its type in the program's table says.</summary>
-    public IntegerFormat Format(MirOperand operand) =>
-        _types[operand.Accept(new MirOperandType(_function.Locals))] is ConcreteInteger integer ? integer.Format
-            : throw new InvalidOperationException($"compiler bug: {_function.Name.Name} checks a value that is no integer to fit");
+    /// <summary>The integer format the value <paramref name="operand"/> reads is held in, as its type in the program's table says.</summary>
+    public IntegerFormat Format(MirOperand operand) => _types[operand.Accept(new MirOperandType(_function.Locals))].Held;
 
     /// <summary>
     /// The 64 bits of the word that holds <paramref name="value"/>, a value of a type of at most the word's width: its

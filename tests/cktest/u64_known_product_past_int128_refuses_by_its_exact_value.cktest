@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "u64_known_product_past_int128_refuses_by_its_exact_value";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// (2^64 - 1) squared is 2^128 - 2^65 + 1, past u64 and past what a 128-bit integer holds too. The refusal names the
+// product exactly, never a value the fold ran out of room for.
+fn main() -> Int {
+   let top: u64 = 0xFFFF_FFFF_FFFF_FFFF;
+   let p: u64 = top * top;
+   0
+}
+
+# refusals
+E0764: 7, 17
+
+# expected:
+check the value 340282366920938463426481119284349108225 does not fit `u64`, which holds 0 to 18446744073709551615
+typecheck: E0764

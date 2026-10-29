@@ -28,7 +28,7 @@ public sealed class MirFunctionBuilder(TypeTableBuilder types, ErrorSink sink, S
     public MirLocal NewLocal(string? name, CkType type) => NewLocal(name, types.Of(type), type.ToString());
 
     /// <summary>A word local that holds an address, named <paramref name="name"/> or a temporary when null.</summary>
-    public MirLocal NewAddress(string? name) => NewLocal(name, types.Address, TypeTableBuilder.AddressName);
+    public MirLocal NewAddress(string? name) => NewLocal(name, types.Address, ConcreteAddress.Printed);
 
     /// <summary>A temporary of the type of <paramref name="local"/>, written as it is.</summary>
     public MirLocal NewLike(MirLocal local) => NewLocal(null, _locals[local.Index].Type, _locals[local.Index].Written);

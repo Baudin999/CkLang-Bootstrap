@@ -31,14 +31,7 @@ public sealed class Layouts : IConcreteTypeVisitor<TypeLayout>
     public TypeLayout Of(TypeId type) => _known[type.Index] ??= _types[type].Accept(this);
 
     /// <summary>How a scalar of <paramref name="type"/> is stored: the bits of the bytes it takes, and whether a read extends its sign.</summary>
-    public IntegerFormat Stored(TypeId type) => _types[type] switch
-    {
-        ConcreteInteger integer => Stored(type, integer.Format),
-        ConcreteBool truth => Stored(type, truth.Format),
-        var other => throw new InvalidOperationException($"`{other.Name}` is no scalar, so no one place stores it"),
-    };
-
-    private IntegerFormat Stored(TypeId type, IntegerFormat format) => new(Of(type).Size * LayoutRules.BitsPerByte, format.Signed);
+    public IntegerFormat Stored(TypeId type) => new(Of(type).Size * LayoutRules.BitsPerByte, _types[type].Held.Signed);
 
     /// <summary>A scalar takes the bytes that hold the bits its Floor leaf declares, aligned to its own size.</summary>
     public TypeLayout VisitInteger(ConcreteInteger integer) => LayoutRules.Scalar(integer.Format.Bits);

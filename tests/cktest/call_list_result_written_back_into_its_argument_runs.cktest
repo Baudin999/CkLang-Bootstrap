@@ -33,5 +33,5 @@ fn main() -> Int {
 // `while<4>`, `3 - at`, the live length its append reads and the element it appends.
 check clean
 memory fn main   size 144  align 8   main_xs List<Int, 4> @0 (40), temporaries @40 (104)
-memory fn reversed  size 56  align 8   reversed_xs word @0, reversed_at Int @8, temporaries @16 (40)
+memory fn reversed  size 56  align 8   reversed_xs address @0, reversed_at Int @8, temporaries @16 (40)
 runs: 142

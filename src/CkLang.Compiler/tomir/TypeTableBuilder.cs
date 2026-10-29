@@ -12,9 +12,6 @@ namespace CkLang.Compiler.ToMir;
 /// </summary>
 public sealed class TypeTableBuilder(RecordSet records) : ICkTypeVisitor<ConcreteType>
 {
-    /// <summary>The name the address type prints as: the word that holds it.</summary>
-    public const string AddressName = "word";
-
     private readonly Dictionary<CkType, TypeId> _ids = [];
     private readonly List<ConcreteType> _types = [];
     private TypeId? _address;
@@ -26,7 +23,7 @@ public sealed class TypeTableBuilder(RecordSet records) : ICkTypeVisitor<Concret
     /// The id of the address type, which no type of the checker names, so it takes the next id the first time it is
     /// asked for.
     /// </summary>
-    public TypeId Address => _address ??= Added(new ConcreteAddress(AddressName));
+    public TypeId Address => _address ??= Added(new ConcreteAddress());
 
     /// <summary>The type <paramref name="id"/> names, which this gave out.</summary>
     public ConcreteType this[TypeId id] => _types[id.Index];

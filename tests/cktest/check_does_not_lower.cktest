@@ -7,44 +7,16 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// `ckc check` lexes, parses and type-checks; it does not lower. A product through a Floor leaf this compiler's table
-// does not name type-checks, and only lowering, which `run` and `flow` reach, refuses it: the leaf does not lower to
-// native code yet.
-fn wrapped(a: Int, b: Int) -> Int = a * b
+fn apply(f: Fn(Int) -> Int, n: Int) -> Int = f(n)
 
-fn main() -> Int = wrapped(3, 4)
+// `ckc check` lexes, parses and type-checks; it does not lower. A lambda that reads `twice`'s parameter `f`, of type
+// `Fn`, type-checks, and only lowering, which `run` and `flow` reach, refuses it: such a lambda does not lower to MIR
+// yet.
+fn twice(f: Fn(Int) -> Int, n: Int) -> Int = apply((m) => f(f(m)), n)
 
-# page: /stdlib/Floor.ckh
-mod Floor
-
-newtype i64  { size: 64, signed: true,  float: false }
-newtype u16  { size: 16, signed: false, float: false }
-newtype Bool { size:  8, signed: false, float: false }
-newtype byte { size:  8, signed: false, float: false }
-
-// `imul_mod` is the product modulo 2^size, a leaf the stdlib of tests/stdlib_parked declares.
-fn imul_mod<T>(a: T, b: T) where T is i64 -> T
-
-# page: /stdlib/Operators.ck
-mod Operators
-
-operator infix * {
-   precedence: 10,
-   trait: Mul<A, B, R>,
-} (a: A, b: B) -> R = trait.mul(a, b)
-
-# page: /stdlib/Prelude.ck
-mod Prelude
-
-trait Mul<A, B, R> { fn mul(a: A, b: B) -> R }
-trait Equals<T> { fn equals(a: T, b: T) -> Bool }
-trait Ord<T> { fn lt(a: T, b: T) -> Bool }
-trait Show<T> { fn show(x: T) -> String }
-trait Concat<A, B, R> { fn concat(a: A, b: B) -> R }
-
-impl Mul<i64, i64, i64> { fn mul(a: i64, b: i64) -> i64 = Floor::imul_mod<i64>(a, b) }
+fn main() -> Int = twice((k) => k + 1, 40)
 
 # expected:
 check clean
-flow check_does_not_lower/Main.ck:6:39: error[E0779]: `*` reaches `Floor::imul_mod` at i64, which does not lower to native code yet
+flow check_does_not_lower/Main.ck:8:52: error[E0779]: a lambda that reads a parameter of type `Fn` does not lower to MIR yet
 typecheck: E0779

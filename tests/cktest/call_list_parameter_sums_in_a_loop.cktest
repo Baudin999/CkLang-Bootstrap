@@ -28,5 +28,5 @@ fn main() -> Int {
 // is the counter of its `while<4>`.
 check clean
 memory fn main   size 56  align 8   main_xs List<Int, 4> @0 (40), temporaries @40 (16)
-memory fn sum    size 40  align 8   sum_xs word @0, sum_count Int @8, sum_total Int @16, sum_at Int @24, temporaries @32 (8)
+memory fn sum    size 40  align 8   sum_xs address @0, sum_count Int @8, sum_total Int @16, sum_at Int @24, temporaries @32 (8)
 runs: 10

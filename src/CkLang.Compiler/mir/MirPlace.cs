@@ -13,8 +13,11 @@ public sealed record MirPlace(MirLocal Local, TypeId Type, IReadOnlyList<MirStep
     /// <summary>The whole of the local <paramref name="local"/>, a value of <paramref name="type"/>.</summary>
     public static MirPlace Of(MirLocal local, TypeId type) => new(local, type, []);
 
-    /// <summary>The value at the address the word local <paramref name="pointer"/> holds, a value of <paramref name="type"/>.</summary>
-    public static MirPlace Pointed(MirLocal pointer, TypeId word, TypeId type) => Of(pointer, word).Then(new MirDeref(type));
+    /// <summary>
+    /// The value at the address the local <paramref name="pointer"/>, of the address type <paramref name="address"/>,
+    /// holds, a value of <paramref name="type"/>.
+    /// </summary>
+    public static MirPlace Pointed(MirLocal pointer, TypeId address, TypeId type) => Of(pointer, address).Then(new MirDeref(type));
 
     /// <summary>Field <paramref name="field"/> of the record here, a value of <paramref name="type"/>.</summary>
     public MirPlace Field(int field, TypeId type) => Then(new MirField(field, type));

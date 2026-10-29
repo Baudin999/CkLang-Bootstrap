@@ -9,8 +9,8 @@ namespace CkLang.Compiler.ToLir;
 /// A place's steps walked one at a time from its local, a value of <see cref="Type"/> at <see cref="At"/>, each moving
 /// the location by the offset and stride the layout layer gives it. A tag or a live length is stored in a width the
 /// layout layer picks, <see cref="Stored"/>. An x86 address holds one index, so a second index first takes the address
-/// reached so far into a temporary of <paramref name="lowering"/>. A pointer is only ever a word local, read through
-/// where it lies.
+/// reached so far into a temporary of <paramref name="lowering"/>. A pointer is only ever a local of the address type,
+/// read through where it lies.
 /// </summary>
 public sealed class PlaceWalk(FunctionLowering lowering, IrLocation at, TypeId type) : IMirStepVisitor<bool>
 {

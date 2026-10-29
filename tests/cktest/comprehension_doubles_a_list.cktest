@@ -39,5 +39,5 @@ check clean
 // of each of its three loops, 6. `doubled`'s 40 are 5 words: the destination's address and the four words of its
 // comprehension.
 memory fn main   size 368  align 8   main_xs List<Int, 4> @0 (40), main_once List<Int, 4> @40 (40), main_n Int @80, main_wide List<Int, 8> @88 (72), main_n Int @160, main_returned List<Int, 4> @168 (40), main_total Int @208, main_n Int @216, main_n Int @224, main_n Int @232, temporaries @240 (128)
-memory fn doubled  size 56  align 8   doubled_xs word @0, doubled_n Int @8, temporaries @16 (40)
+memory fn doubled  size 56  align 8   doubled_xs address @0, doubled_n Int @8, temporaries @16 (40)
 runs: 36

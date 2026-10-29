@@ -7,8 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// `a + a` is 2^64 - 2 on the way, which u64 holds and the word does not. Only the call's result lowers, as a
-// constant, and `true` fits the word, so the call folds.
+// `a + a` is 2^64 - 2 on the way, past 2^63 and inside u64, so the sum never overflows and the comparison answers
+// true. The call's arguments are known, so it folds to that constant.
 fn over(a: u64) -> Bool = a + a > (0)::<u64>
 
 fn main() -> Int = if over((0x7FFF_FFFF_FFFF_FFFF)::<u64>) { 1 } else { 0 }

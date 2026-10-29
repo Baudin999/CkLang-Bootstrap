@@ -17,5 +17,5 @@ fn main() -> Int = radius(Shape::Circle { r: 42 }) + radius(Shape::Dot)
 // `s is Circle` as a condition is the compare of its tag, which the branch jumps on: the tag takes one temporary, and
 // no Bool is written to test again. The choice takes one more, which `s.r` writes.
 check clean
-memory fn radius  size 24  align 8   radius_s word @0, temporaries @8 (16)
+memory fn radius  size 24  align 8   radius_s address @0, temporaries @8 (16)
 runs: 42

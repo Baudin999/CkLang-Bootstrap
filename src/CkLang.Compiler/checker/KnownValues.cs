@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
@@ -41,7 +42,8 @@ public class KnownValues(HirPhase phase, ErrorSink sink) : IHirExpressionVisitor
     /// <summary>
     /// The value of <paramref name="application"/> when its leaf's arguments are known. A leaf whose fold answers
     /// nothing raises on them, on a zero divisor or a shift amount outside the width, so the raise is refused at
-    /// <paramref name="at"/>.
+    /// <paramref name="at"/>. An exact answer past the type the leaf works at raises too, and is refused by its exact
+    /// value, the type named as its first operand's type is written, as `Int` for `i64`.
     /// </summary>
     protected Int128? Fold(HirApply application, HirExpression at)
     {
@@ -62,10 +64,21 @@ public class KnownValues(HirPhase phase, ErrorSink sink) : IHirExpressionVisitor
             values.Add(value);
         }
 
-        return fold(type, values) ?? throw Refuse.At(sink, at.Span,
+        var answer = fold(type, values) ?? throw Refuse.At(sink, at.Span,
             $"`{Refuse.Text(application.Span)}` raises whenever it runs: `{leaf}` refuses the operands {string.Join(OperandSeparator, values.Select(value => value.ToString(CultureInfo.InvariantCulture)))}, which are known at compile time",
             "Write a divisor other than zero, or a shift amount from 0 to below the width.", ErrorCodes.KnownRaise);
+        var named = arguments[0].Type.Holds(phase) && arguments[0].Type.Read(phase) is IntegerType written && written.Equals(type) ? written : type;
+        return answer >= type.Min && answer <= type.Max ? (Int128)answer : throw DoesNotFit(answer, named, at.Span, sink);
     }
+
+    /// <summary>
+    /// The refusal of <paramref name="value"/>, known at compile time and named exactly, at <paramref name="at"/>, where
+    /// <paramref name="integer"/> does not hold it.
+    /// </summary>
+    private static ReportedRefusal DoesNotFit(BigInteger value, IntegerType integer, HirSpan at, ErrorSink sink) =>
+        Refuse.At(sink, at,
+            $"the value {value.ToString(CultureInfo.InvariantCulture)} does not fit `{integer}`, which holds {integer.Min} to {integer.Max}; a value known at compile time is refused, never truncated",
+            "Write a value the target type holds.", ErrorCodes.KnownValueDoesNotFit);
 
     public Int128? VisitTypeTest(HirTypeTest test) => null;
 
@@ -109,12 +122,7 @@ public class KnownValues(HirPhase phase, ErrorSink sink) : IHirExpressionVisitor
     /// <summary>A known value fits an integer type that holds it; a value of any other type is taken as it is.</summary>
     private sealed class Fitting(Int128 value, HirSpan at, ErrorSink sink) : ICkTypeVisitor<Int128>
     {
-        public Int128 VisitInteger(IntegerType integer) =>
-            !integer.Holds(value)
-                ? throw Refuse.At(sink, at,
-                    $"the value {value.ToString(CultureInfo.InvariantCulture)} does not fit `{integer}`, which holds {integer.Min} to {integer.Max}; a value known at compile time is refused, never truncated",
-                    "Write a value the target type holds.", ErrorCodes.KnownValueDoesNotFit)
-                : value;
+        public Int128 VisitInteger(IntegerType integer) => integer.Holds(value) ? value : throw DoesNotFit(value, integer, at, sink);
 
         public Int128 VisitBool(BoolType truth) => value;
 

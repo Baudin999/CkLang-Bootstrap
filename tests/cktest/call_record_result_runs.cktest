@@ -25,5 +25,5 @@ fn main() -> Int {
 // are the destination's address and the two fields it reads; it holds no record of its own.
 check clean
 memory fn main   size 96  align 8   main_p Point @0 (16), temporaries @16 (80)
-memory fn swap   size 32  align 8   swap_p word @0, temporaries @8 (24)
+memory fn swap   size 32  align 8   swap_p address @0, temporaries @8 (24)
 runs: 42

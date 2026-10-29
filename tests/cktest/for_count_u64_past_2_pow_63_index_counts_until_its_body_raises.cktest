@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "for_count_u64_past_2_pow_63_index_counts_until_its_body_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A `for (n, i)` over the u64 count 2^63 + 2 binds its index as a u64, which holds every value the loop counts, up
+// to 2^63 + 1. No run reaches 2^63 iterations, so the body narrows each index into a u8, which raises once i reaches
+// 256; until then the index of the last iteration is written into a u64.
+fn main() -> Int {
+   let mut last: u64 = 0;
+   let mut low: u8 = 0;
+   for (n, i) in (0x8000_0000_0000_0002)::<u64> {
+      mut last with i;
+      mut low with i::<u8>;
+   }
+   low::<Int>
+}
+
+# expected:
+check clean
+runs: 101
