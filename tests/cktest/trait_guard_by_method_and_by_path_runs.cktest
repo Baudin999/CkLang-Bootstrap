@@ -20,9 +20,12 @@ fn twice<T>(t: T) where T is Area -> Int = t.area() + Area::area(t)
 fn main() -> Int = twice(Rect { width: 6, height: 7 })
 
 # expected:
-// The guard gives T the trait's method, called on the value and by the
-// trait's path alike.
+// The guard gives T the trait's method, called on the value and by the trait's path alike: both name the trait's
+// method `area`, and the instance of `twice` at Rect calls Rect's impl of it twice, passing the address of t each time.
+// Its temporaries are each call's address and answer, and their sum. 42 + 42 = 84.
 check clean
-flow twice 11:44 t.area -> Area<Rect>::area
-flow twice 11:55 Area::area -> Area<Rect>::area
+hir --symbols Main.ck:11:46 area -> open method Area::area Main.ck:4:7
+hir --symbols Main.ck:11:61 area -> method Area::area Main.ck:4:7
+memory fn twice  size 48  align 8   twice_t address @0, temporaries @8 (40)
+memory fn area   size 16  align 8   area_r address @0, temporaries @8 (8)
 runs: 84

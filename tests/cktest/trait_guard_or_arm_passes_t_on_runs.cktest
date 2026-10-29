@@ -35,11 +35,16 @@ fn describe<T>(t: T)
 fn main() -> Int = (describe(Rect { width: 3, height: 4 }) + describe(Circle { r: 2 })) + describe(Line { n: 9 })
 
 # expected:
-// In `| Area =>` T has Area, so `t` passes on to a fn guarded by Area alone.
-// Line takes the `| Sides` arm, so no specialisation reaches `total` at Line,
-// which has no impl of Area.
+// In `| Area =>` T has Area, so `t` passes on to a fn guarded by Area alone. Each instance of `describe` keeps the one
+// arm its type takes: at Rect and at Circle it passes t's address on to `total`, which takes an instance at each, and
+// at Line, `describe.3`, it calls Line's `sides`. No instance reaches `total` at Line, which has no impl of Area, so the
+// program checks clean. Each `describe` and `total` holds t's address, and its temporaries are the address it passes
+// and the word it answers. Circle's `area` holds `3 * c.r` and the product. 12 + 12 + 1 = 25.
 check clean
-flow total 17:12 u.area -> Area<Rect>::area
-flow total 17:12 u.area -> Area<Circle>::area
-flow describe 24:16 t.sides -> Sides<Line>::sides
+memory fn total  size 24  align 8   total_u address @0, temporaries @8 (16)
+memory fn total.2  size 24  align 8   total_u address @0, temporaries @8 (16)
+memory fn describe.3  size 24  align 8   describe_t address @0, temporaries @8 (16)
+memory fn sides  size 8  align 8   sides_l address @0
+memory fn area   size 16  align 8   area_r address @0, temporaries @8 (8)
+memory fn area   size 24  align 8   area_c address @0, temporaries @8 (16)
 runs: 25

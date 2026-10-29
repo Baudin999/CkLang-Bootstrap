@@ -43,13 +43,17 @@ fn main() -> Int {
 }
 
 # expected:
-// Where an arm's `where` holds, the arm takes every subject its pattern
-// matches, so a later arm it covers, `_` after `_` or `Some(t)` after
-// `Some(t)`, runs only where the test fails. At T = Rect neither `measure` nor
-// `kind` reaches `fallback`, so `fallback` has no specialisation at Rect and its
-// own test is decided at Int alone. 13 * 10 + 12 + 1 = 143.
+// Where an arm's `where` holds, the arm takes every subject its pattern matches, so a later arm it covers, `_` after
+// `_` or `Some(t)` after `Some(t)`, runs only where the test fails. Each instance decides the test at its T. At
+// T = Rect neither `measure` nor `kind` reaches `fallback`: `measure` passes the address of its Rect on to `area`, its
+// temporaries that address and the word `area` answers, and `kind` passes the address of its payload, its temporaries
+// the tag it reads, that address and its result. At T = Int `measure.2` holds t in a word and `kind.2` reads t into a
+// word of its own, and each calls `fallback`, which has its one instance at Int. There its own test fails, so it
+// answers 1, its one temporary the word of its match. 13 * 10 + 12 + 1 = 143.
 check clean
-flow fallback 11:9 where T is Area  fails at T = Int
-flow measure 18:9 where T is Area  holds at T = Rect
-flow kind 25:15 where T is Area  holds at T = Rect
+memory fn measure  size 24  align 8   measure_t address @0, temporaries @8 (16)
+memory fn measure.2  size 16  align 8   measure_t Int @0, temporaries @8 (8)
+memory fn kind   size 32  align 8   kind_o address @0, temporaries @8 (24)
+memory fn kind.2  size 32  align 8   kind_o address @0, kind_t Int @8, temporaries @16 (16)
+memory fn fallback  size 16  align 8   fallback_t Int @0, temporaries @8 (8)
 runs: 143

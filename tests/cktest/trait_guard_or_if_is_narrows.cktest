@@ -34,9 +34,14 @@ fn sides_or_zero<T>(t: T)
 fn main() -> Int = (area_or_zero(Rect { width: 3, height: 4 }) + area_or_zero(Line { n: 9 })) + sides_or_zero(Line { n: 9 })
 
 # expected:
-// `if t is Area` is the two-arm case: its then proves Area, and its else
-// proves nothing. `is not` swaps them. Each specialisation keeps one branch.
+// `if t is Area` is the two-arm case: its then proves Area, and its else proves nothing. `is not` swaps them. Each
+// instance keeps one branch: `area_or_zero` at Rect calls `area`, its temporaries the address it passes and the word of
+// its `if`; at Line, `area_or_zero.2`, it answers 0, its one temporary that word. `sides_or_zero` at Line calls `sides`
+// the same way. 12 + 0 + 1 = 13.
 check clean
-flow area_or_zero 18:18 t.area -> Area<Rect>::area
-flow sides_or_zero 24:34 t.sides -> Sides<Line>::sides
+memory fn area_or_zero  size 24  align 8   area_or_zero_t address @0, temporaries @8 (16)
+memory fn area_or_zero.2  size 16  align 8   area_or_zero_t address @0, temporaries @8 (8)
+memory fn sides_or_zero  size 24  align 8   sides_or_zero_t address @0, temporaries @8 (16)
+memory fn area   size 16  align 8   area_r address @0, temporaries @8 (8)
+memory fn sides  size 8  align 8   sides_l address @0
 runs: 13

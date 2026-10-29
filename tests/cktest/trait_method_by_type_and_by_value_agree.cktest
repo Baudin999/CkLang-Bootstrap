@@ -27,9 +27,8 @@ fn main() -> Int {
 }
 
 # expected:
-// The three spellings reach the one impl method, which wraps once for all three sites.
+// The three spellings reach the one impl method, one function for all three calls, which holds a and b in a word each.
+// 14 + 14 + 14 = 42.
 check clean
-flow main 16:23 Double<Int>::twice  wrapped as fn twice: called from 3 sites
-flow main 17:24 x.twice -> Double<Int>::twice  wrapped as fn twice: called from 3 sites
-flow main 18:24 Double::twice -> Double<Int>::twice  wrapped as fn twice: called from 3 sites
+memory fn twice  size 16  align 8   twice_a Int @0, twice_b Int @8
 runs: 42

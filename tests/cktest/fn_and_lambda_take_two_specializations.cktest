@@ -25,10 +25,14 @@ fn main() -> Int {
 }
 
 # expected:
-// One callee given a function and a lambda takes two specializations: one
-// keyed by the function, one by the lambda. 4 odd values, 2 above 4.
+// One callee given a function and a lambda takes two instances, one keyed by each: no function value exists at run
+// time. Each takes `xs` by address, and its `keep(x)` is a plain call into the function it was given, `count` into
+// `isOdd` and `count.2` into the lambda, a function of its own, `main.lambda1`, which holds n in a word and the Bool it
+// answers. Each `count` holds n and x, and its temporaries are the live length its loop reads once, its counter and the
+// Bool `keep` answers. 4 odd values, 2 above 4: 40 + 2.
 check clean
-flow main 17:4 count  wrapped as fn count: called from 2 sites, keep takes fn isOdd
-flow main 17:28 count  wrapped as fn count.2: called from 2 sites, keep takes the lambda at 17:34
-flow count 6:10 keep -> isOdd  substituted: leaf
+memory fn count  size 48  align 8   count_xs address @0, count_n Int @8, count_x Int @16, temporaries @24 (24)
+memory fn count.2  size 48  align 8   count_xs address @0, count_n Int @8, count_x Int @16, temporaries @24 (24)
+memory fn isOdd  size 24  align 8   isOdd_n Int @0, temporaries @8 (16)
+memory fn main.lambda1  size 16  align 8   main_n Int @0, temporaries @8 (8)
 runs: 42

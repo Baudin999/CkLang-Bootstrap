@@ -35,9 +35,14 @@ fn main() -> Int {
 }
 
 # expected:
-// `where T is Option` gives T each trait an impl gives every `Option<…>`, so
-// `x.describe()` is checked once and each specialisation reaches the one impl.
-// `Option<Int>` is Describe, so `twice` takes it. 20 + 1 + 200 = 221.
+// `where T is Option` gives T each trait an impl gives every `Option<…>`, so `x.describe()` is checked once and each
+// instance reaches the one impl: `kinds` at Option<Rect> and `kinds.2` at Option<Int> each pass the address of x on to
+// `describe` at their type, their temporaries that address and the word it answers. `Option<Int>` is Describe, so
+// `twice` takes it, its temporaries the address, the word `describe` answers and `* 2`. `describe` at Option<Int> reads
+// its tag and t into a word each, and answers 2 or 1. 20 + 1 + 200 = 221.
 check clean
-flow kinds 18:12 x.describe -> Describe<Option<T>>::describe  substituted: leaf
+memory fn kinds  size 24  align 8   kinds_x address @0, temporaries @8 (16)
+memory fn kinds.2  size 24  align 8   kinds_x address @0, temporaries @8 (16)
+memory fn twice  size 32  align 8   twice_x address @0, temporaries @8 (24)
+memory fn describe.2  size 32  align 8   describe_o address @0, describe_t Int @8, temporaries @16 (16)
 runs: 221

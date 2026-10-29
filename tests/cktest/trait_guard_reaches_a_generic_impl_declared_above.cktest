@@ -33,9 +33,11 @@ fn main() -> Int {
 }
 
 # expected:
-// The impl method is declared above `total`, the only function that reaches it,
-// through the method its guard gives. Its own guard-given call `t.area()` is
-// resolved after `total` pins it, whatever the order. 12 + 1 = 13.
+// The impl method is declared above `total`, the only function that reaches it, through the method its guard gives.
+// Its own guard-given call `t.area()` is resolved after `total` pins it, whatever the order: `total` at Option<Rect>
+// reaches `describe` at Option<Rect>, whose `where` holds, so it passes the address of its Rect on to `area`, its
+// temporaries the tag it reads, that address and its result. 12 + 1 = 13.
 check clean
-flow describe 13:36 t.area -> Area<Rect>::area  substituted: leaf
+memory fn describe  size 32  align 8   describe_o address @0, temporaries @8 (24)
+memory fn area   size 16  align 8   area_r address @0, temporaries @8 (8)
 runs: 13

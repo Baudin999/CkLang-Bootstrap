@@ -21,8 +21,8 @@ fn main() -> Int {
 }
 
 # expected:
-// `x.twice()` is a method on the value: the impl is found from the type of `x`, its first parameter.
+// `x.twice()` is a method on the value: the impl is found from the type of `x`, its first parameter, and the call is a
+// plain call into it, which holds a in a word and `a * 2` in its one temporary. 21 * 2 = 42.
 check clean
-// `x` is an immutable local the compiler knows, so the call folds.
-flow main 13:4 x.twice -> Double<Int>::twice  substituted: leaf, folds to 42
+memory fn twice  size 16  align 8   twice_a Int @0, temporaries @8 (8)
 runs: 42

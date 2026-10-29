@@ -30,15 +30,17 @@ fn main() -> Int {
 }
 
 # expected:
-// A lambda passed to a parameter of type `Fn(Int) -> Bool` takes its
-// parameter types from it, or writes them. `n > v` reads the local `v` of
-// main by place. No lambda exists at run time: each call to `count` with a
-// lambda enters a specialization of its own, which lowers the lambda's body
-// where it calls `keep`. 3 values above 2, 4 odd ones.
+// A lambda passed to a parameter of type `Fn(Int) -> Bool` takes its parameter types from it, or writes them. No lambda
+// exists at run time: each lambda keys an instance of `count` of its own, whose `keep(x)` is a plain call into the
+// lambda, a function with its own frame. `n > v` reads main's `v`, which arrives in `count` as a word of its own and
+// passes on to the lambda, `main.lambda1`, whose temporaries are v and the Bool it answers. So `count` holds one
+// temporary more than `count.2`, whose lambda reads nothing around it: the live length its loop reads once, its counter
+// and the Bool `keep` answers. `any` passes its own lambda on, and `count` takes a third instance for it, whose lambda
+// is `main.lambda3`, counted in the order the calls first reach them. 3 values above 2, 4 odd ones: 30 + 4.
 check clean
-flow main 19:19 count  wrapped as fn count: called from 3 sites, keep takes the lambda at 19:25
-flow main 20:19 count  wrapped as fn count.2: called from 3 sites, keep takes the lambda at 20:25
-flow main 21:20 any  substituted: leaf, keep takes the lambda at 21:24
-flow any 14:59 count  wrapped as fn count.3: called from 3 sites, keep takes keep
-memory fn count  size 56  align 8   count_n Int @0, count_x Int @8, main_n Int @16
+memory fn count  size 56  align 8   count_xs address @0, count_n Int @8, count_x Int @16, temporaries @24 (32)
+memory fn count.2  size 48  align 8   count_xs address @0, count_n Int @8, count_x Int @16, temporaries @24 (24)
+memory fn main.lambda1  size 24  align 8   main_n Int @0, temporaries @8 (16)
+memory fn count.3  size 48  align 8   count_xs address @0, count_n Int @8, count_x Int @16, temporaries @24 (24)
+memory fn main.lambda3  size 16  align 8   main_n Int @0, temporaries @8 (8)
 runs: 34

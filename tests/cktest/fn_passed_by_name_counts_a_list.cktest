@@ -34,17 +34,15 @@ fn main() -> Int {
 }
 
 # expected:
-// A function passed by its name to a parameter of type `Fn(Int) -> Bool` is
-// resolved like a lambda: nothing exists at run time, and `keep(x)` in `count`
-// calls the function passed, which substitutes, inlines or wraps by the usual
-// rules. Each function passed keys a specialization of its own, which `main`
-// and `any` share for `isBig`. 2 even values, 3 above 4.
+// A function passed by its name to a parameter of type `Fn(Int) -> Bool` is resolved like a lambda: no function value
+// exists at run time. Each function passed keys an instance of its own, so `count` takes one at isEven and one at
+// isBig, `count.2`, which main and `any` share, and `keep(x)` in each is a plain call into the function passed, which
+// has its own frame. Each `count` takes `xs` by address and holds n and x, its temporaries the live length its loop
+// reads once, its counter and the Bool `keep` answers. `any` passes the address of `xs` on, its temporaries that
+// address, the word `count` answers and `> 0`. 2 even values, 3 above 4: 20 + 3.
 check clean
-flow main 24:20 count  wrapped as fn count: called from 3 sites, keep takes fn isEven
-flow main 25:20 any  substituted: leaf, keep takes fn isBig
-flow main 26:25 count  wrapped as fn count.2: called from 3 sites, keep takes fn isBig
-flow any 13:59 count  wrapped as fn count.2: called from 3 sites, keep takes keep
-flow count 6:10 keep -> isEven  substituted: leaf
-flow count 6:10 keep -> isBig  inlined: single call site
-memory fn count.2  size 64  align 8   count_n Int @0, count_x Int @8, isBig_n Int @16, isBig_limit Int @24
+memory fn count  size 48  align 8   count_xs address @0, count_n Int @8, count_x Int @16, temporaries @24 (24)
+memory fn count.2  size 48  align 8   count_xs address @0, count_n Int @8, count_x Int @16, temporaries @24 (24)
+memory fn any    size 32  align 8   any_xs address @0, temporaries @8 (24)
+memory fn isBig  size 24  align 8   isBig_n Int @0, isBig_limit Int @8, temporaries @16 (8)
 runs: 23

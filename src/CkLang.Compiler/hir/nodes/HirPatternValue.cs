@@ -10,6 +10,9 @@ public sealed class HirPatternValue(HirSpan span, Token name, HirType? type) : H
     /// <summary>Its type, or null when none is written.</summary>
     public override HirType? Type { get; } = type;
 
+    /// <summary>Whether it is `_`, as in `Some(_)`, which binds the value no code reads.</summary>
+    public bool Discarded => Name.Is(Syntax.Discard);
+
     /// <summary>The binding it declares. The resolver writes it.</summary>
     public Slot<Symbol> Symbol { get; } = new(HirPass.Resolve);
 

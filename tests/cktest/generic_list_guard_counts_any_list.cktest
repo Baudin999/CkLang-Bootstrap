@@ -27,7 +27,10 @@ fn main() -> Int {
 }
 
 # expected:
+// `count` takes one instance per list type, each taking its list by address: at List<Int, 4> its element x is an Int,
+// and at List<byte, 5> a byte. Each holds n and x, and its temporaries are the live length its loop reads once and its
+// counter.
 check clean
-flow main 19:3 count  wrapped as fn count: called from 2 sites
-flow main 19:20 count  wrapped as fn count.2: called from 2 sites
+memory fn count  size 40  align 8   count_xs address @0, count_n Int @8, count_x Int @16, temporaries @24 (16)
+memory fn count.2  size 40  align 8   count_xs address @0, count_n Int @8, count_x byte @16, temporaries @24 (16)
 runs: 32

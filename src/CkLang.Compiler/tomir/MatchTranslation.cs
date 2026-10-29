@@ -123,7 +123,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
             }
 
             var payload = stored.Data.Variant(subject.At!, variant.Type);
-            foreach (var value in pattern.Values?.Parameters ?? [])
+            foreach (var value in (pattern.Values?.Parameters ?? []).Where(value => !value.Discarded))
             {
                 var (at, type) = stored.Records.Field(payload, variant.Type, variant.HoldsOneValue ? variant.Fields[0].Name : value.Name.Text);
                 Name(value, value.Name.Text, type, at);

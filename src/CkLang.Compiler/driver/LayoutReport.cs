@@ -36,6 +36,7 @@ public sealed class LayoutReport
     private const string Tag = "tag";
     private const string FunctionLabel = "fn ";
     private const string InstanceJoiner = ".";
+    private const string LambdaLabel = "lambda";
     private const string SlotJoiner = "_";
     private const string Temporaries = "temporaries";
     private const string Outgoing = "outgoing";
@@ -106,11 +107,21 @@ public sealed class LayoutReport
         return new MemoryStack(functions, stack.Deepest[0], stack.Deepest, IrTarget.EntryBytes, IrTarget.RaiseBytes, stack.Bytes);
     }
 
-    /// <summary>The label of a function, counted from 1 among the instances of its declaration: `fn first`, `fn first.2`.</summary>
+    /// <summary>
+    /// The label of a function, counted from 1 among the instances of its declaration: `fn first`, `fn first.2`; an
+    /// instance of a lambda, counted from 1 among the instances of the lambdas the function it is written in holds:
+    /// `fn main.lambda1`.
+    /// </summary>
     private static string Label(MirFunction function)
     {
-        var count = (function.Name.Instance ?? 0) + 1;
-        return $"{FunctionLabel}{(count == 1 ? function.Name.Name : $"{function.Name.Name}{InstanceJoiner}{Number(count)}")}";
+        var name = function.Name;
+        if (name.Lambda is { } lambda)
+        {
+            return $"{FunctionLabel}{name.Name}{InstanceJoiner}{LambdaLabel}{Number(lambda + 1)}";
+        }
+
+        var count = (name.Instance ?? 0) + 1;
+        return $"{FunctionLabel}{(count == 1 ? name.Name : $"{name.Name}{InstanceJoiner}{Number(count)}")}";
     }
 
     /// <summary>

@@ -30,11 +30,15 @@ fn measure<T>(t: T)
 fn main() -> Int = measure(Rect { width: 3, height: 4 }) + measure(Square { side: 5 })
 
 # expected:
-// `T is Area and Sides` gives both traits' methods. Each specialisation of
-// measure reaches the one impl at its concrete type: no table of methods.
+// `T is Area and Sides` gives both traits' methods. Each instance of `measure` reaches the one impl of each trait at its
+// concrete type, with no table of methods: `measure` at Rect calls the `area` and `sides` of Rect's impls, and
+// `measure.2` at Square those of Square's, each passing the address of t. Each holds t's address and five temporaries:
+// the address and the answer of each call, and their sum. 12 + 4 + 25 + 4 = 45.
 check clean
-flow measure 21:12 t.area -> Area<Rect>::area  substituted: leaf
-flow measure 21:12 t.area -> Area<Square>::area  substituted: leaf
-flow measure 21:23 t.sides -> Sides<Rect>::sides  substituted: leaf, r in a slot
-flow measure 21:23 t.sides -> Sides<Square>::sides  substituted: leaf, s in a slot
+memory fn measure  size 48  align 8   measure_t address @0, temporaries @8 (40)
+memory fn measure.2  size 48  align 8   measure_t address @0, temporaries @8 (40)
+memory fn area   size 16  align 8   area_r address @0, temporaries @8 (8)
+memory fn sides  size 8  align 8   sides_r address @0
+memory fn area   size 16  align 8   area_s address @0, temporaries @8 (8)
+memory fn sides  size 8  align 8   sides_s address @0
 runs: 45

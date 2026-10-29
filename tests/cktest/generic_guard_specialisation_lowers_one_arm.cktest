@@ -25,9 +25,11 @@ fn width<T>(t: T)
 fn main() -> Int = width(21::<i32>)
 
 # expected:
-// The call pins T to i32, and the specialisation lowers the i32 arm alone: no
-// runtime test, and `wide` of the i64 arm has no slot in main's region.
+// The call pins T to i32, and the instance of `width` at i32 lowers the i32 arm alone, with no test at run time: its
+// frame holds t and `narrow`, and `wide` of the i64 arm takes no slot. `t + t` is an i32 sum, so its check holds it to
+// i32's bounds. The two temporaries are that sum, which runs at Int until the check, and the word the match answers.
+// 21 + 21 = 42.
 check clean
-flow main 18:20 width  substituted: leaf, t in a slot
-memory fn main   size 40  align 8   width_t i32 @0, width_narrow i32 @4, temporaries @8 (32)
+memory fn width  size 32  align 8   width_t i32 @0, width_narrow i32 @8, temporaries @16 (16)
+flow width 8:25 t + t fits -2147483648 to 2147483647  checked at run time
 runs: 42

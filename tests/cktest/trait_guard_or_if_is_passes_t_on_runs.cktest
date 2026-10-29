@@ -32,9 +32,14 @@ fn area_or_zero<T>(t: T)
 fn main() -> Int = (area_or_zero(Rect { width: 3, height: 4 }) + area_or_zero(Circle { r: 2 })) + area_or_zero(Line { n: 9 })
 
 # expected:
-// The then of `if t is Area` is the arm `| Area =>`: T has Area there, and
-// only the specialisations that take it reach `total`.
+// The then of `if t is Area` is the arm `| Area =>`: T has Area there, and only the instances that take it reach
+// `total`. At Rect and at Circle `area_or_zero` passes t's address on to `total`, which takes an instance at each, its
+// temporaries that address and the word of its `if`. At Line, `area_or_zero.3`, it answers 0, its one temporary that
+// word, and no instance reaches `total` at Line, which has no impl of Area. 12 + 12 + 0 = 24.
 check clean
-flow total 17:12 u.area -> Area<Rect>::area
-flow total 17:12 u.area -> Area<Circle>::area
+memory fn area_or_zero  size 24  align 8   area_or_zero_t address @0, temporaries @8 (16)
+memory fn area_or_zero.2  size 24  align 8   area_or_zero_t address @0, temporaries @8 (16)
+memory fn area_or_zero.3  size 16  align 8   area_or_zero_t address @0, temporaries @8 (8)
+memory fn total  size 24  align 8   total_u address @0, temporaries @8 (16)
+memory fn total.2  size 24  align 8   total_u address @0, temporaries @8 (16)
 runs: 24

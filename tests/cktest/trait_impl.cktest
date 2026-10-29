@@ -18,7 +18,8 @@ impl Double<Int> {
 fn main() -> Int = Double<Int>::twice(21)
 
 # expected:
-// ch.7 — one impl syntax; there is no `impl ... for ...`
+// One impl syntax; there is no `impl ... for ...`. `Double<Int>::twice(21)` is a plain call into the impl's method,
+// which holds a in a word and `a * 2` in its one temporary.
 check clean
-flow main 11:20 Double<Int>::twice  substituted: leaf, folds to 42
+memory fn twice  size 16  align 8   twice_a Int @0, temporaries @8 (8)
 runs: 42

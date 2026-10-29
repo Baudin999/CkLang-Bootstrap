@@ -18,12 +18,20 @@ fn total(f: Fn(Int) -> Int, xs: List<Int, 4>) -> Int {
 }
 
 // The lambda is written where s is a Circle, so it reads `r` of the s it captures.
-// total has two callers and a loop, so it wraps.
 fn grow(s: Shape) -> Int = if s is Circle { total(n => n + s.r, [1, 2]) } else { 0 }
 
 fn main() -> Int = (grow(Shape::Circle { r: 5 }) + total(n => n * 2, [3])) + grow(Shape::Dot)
 
 # expected:
+// The lambda captures s, a Shape, by place: its address arrives in `total.2`, the instance of `total` at grow's lambda,
+// as a word of its own and passes on to the lambda, which reads `r` where it lies. `total.2`'s temporaries are that
+// address, the live length its loop reads once, its counter and the word `f` answers; the lambda's are the address and
+// `n + s.r`. main's lambda reads nothing around it, so `total` holds one temporary less. `grow` holds the tag its `is`
+// reads, the list `[1, 2]` it passes, the addresses of that list and of s, and its result.
+// (1 + 5) + (2 + 5) + 3 * 2 + 0 = 19.
 check clean
-flow wrapped as fn total
+memory fn grow   size 80  align 8   grow_s address @0, temporaries @8 (72)
+memory fn total  size 48  align 8   total_xs address @0, total_n Int @8, total_x Int @16, temporaries @24 (24)
+memory fn total.2  size 56  align 8   total_xs address @0, total_n Int @8, total_x Int @16, temporaries @24 (32)
+memory fn grow.lambda1  size 24  align 8   grow_n Int @0, temporaries @8 (16)
 runs: 19

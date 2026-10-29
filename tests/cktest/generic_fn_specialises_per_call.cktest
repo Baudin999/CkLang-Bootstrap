@@ -19,12 +19,11 @@ fn main() -> Int {
 }
 
 # expected:
-// One generic function, called at a record and at a u8. No call writes the
-// type argument: each pins T from its argument, and each call is specialised
-// to its type. `id` is a leaf, so each call substitutes; the one at a known
-// u8 folds.
+// One generic function, called at a record and at a u8. No call writes the type argument: each pins T from its
+// argument, and each call is a plain call into the instance at its type. `id(Point { … })` and `id(p)` share the one at
+// Point, which takes t by address and copies it through the address of the caller's destination, its one temporary.
+// The one at u8, `id.2`, takes t in a word and returns it. 20 + 21 + 1 = 42.
 check clean
-flow main 9:19 id  substituted: leaf
-flow main 10:20 id  substituted: leaf, folds to 20
-flow main 11:12 id  substituted: leaf
+memory fn id     size 16  align 8   id_t address @0, temporaries @8 (8)
+memory fn id.2   size 8  align 8   id_t u8 @0
 runs: 42

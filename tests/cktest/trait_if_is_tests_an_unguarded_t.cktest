@@ -35,11 +35,15 @@ fn main() -> Int {
 }
 
 # expected:
-// `if t is Area` tests an unguarded T: its then has Area, and each
-// specialisation keeps one branch, as with an arm's `where`. Wrapped bodies
-// lower only the arms whose test holds. 112 + 1 + 0 + 10 = 123.
+// `if t is Area` tests an unguarded T: its then has Area, and each instance keeps one branch, as with an arm's `where`.
+// `sum` at Option<Rect> takes the arm whose `where` holds and calls `area`, its temporaries the tag, the address it
+// passes, the word `area` answers and its result. At Option<Int> it reads t into a word and calls `area_or_one` at Int,
+// its temporaries the tag and its result. `area_or_one` at Rect takes its then and calls `area`, its temporaries the
+// address and its result; at Int it takes its else and answers `one`, its one temporary the word of its `if`.
+// 112 + 1 + 0 + 10 = 123.
 check clean
-flow area_or_one 11:18 t.area -> Area<Rect>::area  substituted: leaf
-flow sum 17:15 where T is Area  holds at T = Rect
-flow sum 17:15 where T is Area  fails at T = Int
+memory fn sum    size 48  align 8   sum_o address @0, sum_zero Int @8, temporaries @16 (32)
+memory fn sum.2  size 40  align 8   sum_o address @0, sum_zero Int @8, sum_t Int @16, temporaries @24 (16)
+memory fn area_or_one  size 32  align 8   area_or_one_t address @0, area_or_one_one Int @8, temporaries @16 (16)
+memory fn area_or_one.2  size 24  align 8   area_or_one_t Int @0, area_or_one_one Int @8, temporaries @16 (8)
 runs: 123

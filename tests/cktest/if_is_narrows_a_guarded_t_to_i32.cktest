@@ -23,9 +23,11 @@ fn width<T>(t: T)
 fn main() -> Int = width(21::<i32>)
 
 # expected:
-// `if t is i32` narrows T to i32 in its block and to i64, the member left, in its else. The call pins T to i32, so
-// the specialisation decides the test at compile time: the else lowers to nothing, and `wide` has no slot.
+// `if t is i32` narrows T to i32 in its block and to i64, the member left, in its else. The call pins T to i32, so the
+// instance of `width` at i32 decides the test at compile time: the else lowers to nothing, and `wide` takes no slot.
+// `t + t` is an i32 sum, so its check holds it to i32's bounds. The two temporaries are that sum, which runs at Int
+// until the check, and the word the `if` answers. 21 + 21 = 42.
 check clean
-flow main 16:20 width  substituted: leaf, t in a slot
-memory fn main   size 40  align 8   width_t i32 @0, width_narrow i32 @4, temporaries @8 (32)
+memory fn width  size 32  align 8   width_t i32 @0, width_narrow i32 @8, temporaries @16 (16)
+flow width 7:23 t + t fits -2147483648 to 2147483647  checked at run time
 runs: 42

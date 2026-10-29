@@ -32,13 +32,13 @@ fn main() -> Int {
 }
 
 # expected:
-// One impl answers `Describe` at every `Option<…>`; its T is a type parameter
-// of its method, pinned by each receiver. The arm's `where` tests T, unguarded
-// outside it: inside, T is Area. Each specialisation decides the test once, and
-// flow shows which arm it takes. 12 + 1 + 0 = 13.
+// One impl answers `Describe` at every `Option<…>`; its T is a type parameter of its method, pinned by each receiver,
+// so `describe` takes one instance at Option<Rect> and one at Option<Int>. The arm's `where` tests T, unguarded outside
+// it: inside, T is Area. Each instance decides the test once. At Rect it holds: `describe` passes the address of the
+// Rect it holds on to Rect's `area`, its temporaries the tag it reads, that address and its result. At Int it fails, so
+// the second arm reads t into a word and answers 1, its temporaries the tag and its result. 12 + 1 + 0 = 13.
 check clean
-flow main 24:4 r.describe -> Describe<Option<T>>::describe  substituted: leaf
-flow describe 13:36 t.area -> Area<Rect>::area  substituted: leaf
-flow describe 13:17 where T is Area  holds at T = Rect
-flow describe 13:17 where T is Area  fails at T = Int
+memory fn describe  size 32  align 8   describe_o address @0, temporaries @8 (24)
+memory fn describe.2  size 32  align 8   describe_o address @0, describe_t Int @8, temporaries @16 (16)
+memory fn area   size 16  align 8   area_r address @0, temporaries @8 (8)
 runs: 13
