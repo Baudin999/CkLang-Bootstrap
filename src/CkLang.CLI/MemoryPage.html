@@ -288,8 +288,8 @@ function stack() {
       deepest.length, deepest.length === 1 ? " frame: " : " frames: ", el("span", { class: "mono" }, deepest.map(index => functions[index].label).join(" > ")),
       ", and at most " + raiseBytes + " B a raise takes past it."),
     el("div", { class: "stack" }, tower, el("div", { class: "tree" }, el("ul", {}, node(entry, 0, true)))),
-    el("p", { class: "note" }, "Each function is called from the one above it in the tree. A function inlined at its call site has no frame of its own: ",
-      "its slots lie in its caller's frame. A function takes its return address, the registers it saves and its frame, its slots as the LIR lays them out."));
+    el("p", { class: "note" }, "Each function is called from the one above it in the tree. ",
+      "A function takes its return address, the registers it saves and its frame, its slots as the LIR lays them out."));
 }
 
 document.getElementById("name").textContent = "ckc memory: " + MAP.name;

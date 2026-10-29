@@ -14,7 +14,7 @@ public sealed record MemoryStack(IReadOnlyList<MemoryFunction> Functions, int En
 
     /// <summary>
     /// The line `ckc memory` prints for the stack, its total, then each part in order:
-    /// `stack     187 B   entry 8, fn main 40, fn first 48, fn second 56, fn third 48, raise 23`.
+    /// `stack     255 B   entry 8, fn main 40, fn first 56, fn second 72, fn third 56, raise 23`.
     /// </summary>
     public string Text =>
         string.Create(CultureInfo.InvariantCulture,
