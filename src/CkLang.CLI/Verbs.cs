@@ -38,8 +38,12 @@ public static class Verbs
             [CheckVerb] = options => options.Paths.Select(path => Guard(options, sink => Check(Disk(path, options.Stdlib, sink), Console.Out))).Max(),
             [BuildVerb] = options => Guard(options, sink => Build(options.Paths[0], options.Stdlib, options.Output, sink)),
             [RunVerb] = Run,
-            [MemoryVerb] = options => Guard(options,
-                sink => Memory(Disk(options.Paths[0], options.Stdlib, sink), options.Paths.Skip(1).ToList(), Console.Out)),
+            [MemoryVerb] = options => Guard(options, sink =>
+            {
+                var load = Loader(options.Paths[0], ReadTest(options.Paths[0]), options.Stdlib, sink);
+                return options.Html ? MemoryPage.Show(load, options.Output, Console.Out, Console.Error)
+                    : Memory(load, options.Paths.Skip(1).ToList(), Console.Out);
+            }),
             [HirVerb] = options => Guard(options, sink =>
             {
                 Func<Project?> load = () => Stdlib.Load(options.Stdlib, sink) is { } stdlib ? Project.Load(options.Paths[0], stdlib, sink) : null;
@@ -97,20 +101,20 @@ public static class Verbs
         IReadOnlyList<string?> wanted = subjects.Count == 0 ? [null] : [.. subjects];
         foreach (var subject in wanted)
         {
-            if (project.Memory(subject) is not { } lines)
+            if (project.Memory(subject) is not { } map)
             {
                 return null;
             }
 
-            if (lines.Count == 0)
+            if (map.Entries.Count == 0)
             {
                 project.Sink.Report($"{project.Project.Directory} declares no record or local named `{subject}`");
                 return null;
             }
 
-            foreach (var line in lines)
+            foreach (var entry in map.Entries)
             {
-                output.WriteLine(line);
+                output.WriteLine(entry.Text);
             }
         }
 
@@ -337,6 +341,6 @@ public static class Verbs
     private static Func<CheckedProject?> InMemory(CkTest test, string stdlib, ErrorSink sink) => () =>
         Stdlib.Load(stdlib, sink) is { } loaded && test.Over(loaded, sink) is { } over ? Checked(test.Project(sink.Map), over, sink) : null;
 
-    private static string ProjectName(string directory) =>
+    public static string ProjectName(string directory) =>
         Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)));
 }

@@ -1,10 +1,10 @@
 namespace CkLang.CLI;
 
 /// <summary>The parsed command line: a verb, its paths, and the flags every verb shares.</summary>
-public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verbose, string? Output, string Stdlib, bool Spans, bool Symbols)
+public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verbose, string? Output, string Stdlib, bool Spans, bool Symbols, bool Html)
 {
     public const string Usage = """
-        usage: ckc <verb> <path>... --stdlib <dir> [--verbose] [-o <out>] [--spans | --symbols]
+        usage: ckc <verb> <path>... --stdlib <dir> [--verbose] [-o <out>] [--spans | --symbols] [--html]
 
           ckc check <dir>          lex, parse and type-check a project; prints `ckc: <dir> is clean`
           ckc build <dir>          compile and link a native binary, written to -o or the project's name
@@ -15,8 +15,9 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
           ckc test <dir|file>...   hold every compiler test given, or under each directory, to its
                                    expectations in one process; one line per test, then a summary.
                                    Exits 1 when any test fails
-          ckc memory <dir> [name]  the layout of every record, data type and local,
-                                   or of the records, data types and locals named
+          ckc memory <dir|file.cktest> [name]
+                                   the layout of every record, data type, local and function frame,
+                                   or of the records, data types, locals and functions named
           ckc flow <dir|file.cktest>
                                    one line per claim a run-time check makes, in each function's source
                                    order: `proven:` and the fact that proves it, so the check is removed,
@@ -35,12 +36,17 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
                                    print the fields the plain HIR leaves out
           --symbols                with `hir`: one line per name, with what the resolver resolved it to,
                                    then every name it refused
+          --html                   with `memory`: draw the whole program's memory as one HTML page, every
+                                   type, local and frame as bytes to scale, and the stack with its deepest
+                                   call chain; write it to -o or the temp directory, print its path and
+                                   open it with xdg-open
         """;
 
     private const string NoVerb = "no verb given";
     private const string VerboseFlag = "--verbose";
     private const string SpansFlag = "--spans";
     private const string SymbolsFlag = "--symbols";
+    private const string HtmlFlag = "--html";
     private const string StdlibFlag = "--stdlib";
     private const string OutputFlag = "-o";
     private const char FlagStart = '-';
@@ -57,6 +63,7 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
         var verbose = false;
         var spans = false;
         var symbols = false;
+        var html = false;
         string? output = null;
         string? stdlib = null;
         for (var i = 1; i < args.Count; i++)
@@ -73,6 +80,10 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
             else if (args[i] == SymbolsFlag)
             {
                 symbols = true;
+            }
+            else if (args[i] == HtmlFlag)
+            {
+                html = true;
             }
             else if (args[i] == StdlibFlag && hasValue)
             {
@@ -92,11 +103,11 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
             }
         }
 
-        return Validate(args[0], paths, verbose, output, stdlib, spans, symbols);
+        return Validate(args[0], paths, verbose, output, stdlib, spans, symbols, html);
     }
 
     private static (Options? Options, string Error) Validate(string verb, List<string> paths, bool verbose, string? output, string? stdlib, bool spans,
-        bool symbols)
+        bool symbols, bool html)
     {
         if (stdlib is null)
         {
@@ -119,7 +130,17 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
             return (null, $"`{Verbs.HirVerb}` prints the spans or the symbols, so it takes {SpansFlag} or {SymbolsFlag}, not both");
         }
 
+        if (html && verb != Verbs.MemoryVerb)
+        {
+            return (null, $"{HtmlFlag} draws what `{Verbs.MemoryVerb}` prints, so `{verb}` takes no {HtmlFlag}");
+        }
+
+        if (html && paths.Count > 1)
+        {
+            return (null, $"`{Verbs.MemoryVerb} {HtmlFlag}` draws the whole program, so it takes one path and no name");
+        }
+
         return paths.Count == 0 ? (null, $"`{verb}` needs at least one path")
-            : (new Options(verb, paths, verbose, output, stdlib, spans, symbols), string.Empty);
+            : (new Options(verb, paths, verbose, output, stdlib, spans, symbols, html), string.Empty);
     }
 }

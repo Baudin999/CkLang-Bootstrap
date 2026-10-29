@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ckc memory</title>
+<style>
+:root {
+  --bg: #f7f6f2; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a64; --line: #dcdad2; --accent: #2457c5;
+  --field: #8fb3f0; --length: #f2c46d; --bytes: #7fd1c2; --items: #9fd68a; --tag: #c3a3ef; --variant: #f0a3c4;
+  --temporaries: #c9c7bf; --pad: #eeece6; --pad-line: #d4d1c7; --chain: #e0662c; --chain-soft: #fbe3d6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17181b; --panel: #202126; --ink: #ecebe6; --muted: #9b9a94; --line: #33343a; --accent: #7ea4ff;
+    --field: #3d5f9e; --length: #8a6a26; --bytes: #2f7a6c; --items: #4b7a3a; --tag: #6a4f99; --variant: #91466a;
+    --temporaries: #4a4a50; --pad: #26272c; --pad-line: #3a3b42; --chain: #ff8a4c; --chain-soft: #4a2c1e;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; }
+code, .mono { font-family: ui-monospace, "JetBrains Mono", Menlo, monospace; font-size: 12.5px; }
+header { padding: 16px 20px 10px; border-bottom: 1px solid var(--line); }
+header h1 { margin: 0; font-size: 18px; font-weight: 650; }
+header p { margin: 4px 0 0; color: var(--muted); max-width: 900px; }
+.layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); min-height: calc(100vh - 70px); }
+nav { border-right: 1px solid var(--line); padding: 12px; overflow-y: auto; max-height: calc(100vh - 70px); position: sticky; top: 0; }
+nav input { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
+nav h2 { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 14px 0 4px; }
+nav button { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left; border: 0; background: none; color: var(--ink);
+  padding: 4px 6px; border-radius: 5px; cursor: pointer; font: inherit; }
+nav button:hover { background: var(--pad); }
+nav button.on { background: var(--accent); color: #fff; }
+nav button .n { color: inherit; opacity: .65; }
+main { padding: 16px 20px 40px; min-width: 0; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; color: var(--muted); }
+.crumbs button { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 6px; padding: 2px 8px; cursor: pointer; font: inherit; }
+.crumbs a { color: var(--accent); cursor: pointer; text-decoration: none; }
+h2.title { margin: 0 0 2px; font-size: 17px; }
+.facts { color: var(--muted); margin-bottom: 12px; }
+.line { white-space: pre-wrap; word-break: break-word; color: var(--muted); margin: 0 0 12px; }
+.map { display: grid; grid-template-columns: 56px minmax(0, 1fr); row-gap: 3px; column-gap: 8px; }
+.gutter { text-align: right; color: var(--muted); font-size: 11px; line-height: 30px; }
+.row { display: flex; height: 30px; border-radius: 3px; overflow: hidden; }
+.seg { position: relative; height: 100%; border-right: 1px solid var(--bg); overflow: hidden; white-space: nowrap; font-size: 11px; line-height: 30px;
+  padding: 0 4px; color: var(--ink); background-repeat: repeat-x; }
+.seg.cells { background-image: linear-gradient(to right, transparent calc(100% - 1px), rgba(0,0,0,.12) calc(100% - 1px)); }
+.seg.zoom { cursor: zoom-in; }
+.seg:hover { outline: 2px solid var(--ink); outline-offset: -2px; z-index: 1; }
+.seg .tick { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(0,0,0,.35); }
+.k-Field { background-color: var(--field); } .k-Length { background-color: var(--length); } .k-Bytes { background-color: var(--bytes); }
+.k-Items { background-color: var(--items); } .k-Tag { background-color: var(--tag); } .k-Variant { background-color: var(--variant); }
+.k-Temporaries { background-color: var(--temporaries); background-image: repeating-linear-gradient(45deg, transparent 0 6px, rgba(0,0,0,.08) 6px 12px); }
+.k-pad { background-color: var(--pad); background-image: repeating-linear-gradient(-45deg, transparent 0 4px, var(--pad-line) 4px 5px); color: var(--muted); }
+.variants h3, .card h3 { font-size: 13px; margin: 16px 0 6px; }
+table { border-collapse: collapse; width: 100%; margin-top: 12px; }
+th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 500; font-size: 12px; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr.zoom { cursor: zoom-in; } tr.zoom:hover td { background: var(--pad); }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; }
+.legend { display: flex; flex-wrap: wrap; gap: 12px; color: var(--muted); font-size: 12px; margin-top: 10px; }
+#tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--bg); padding: 6px 9px; border-radius: 6px; font-size: 12px; display: none;
+  max-width: 340px; z-index: 10; }
+#tip b { display: block; }
+.stack { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; }
+.tower { display: flex; flex-direction: column-reverse; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; height: 360px; }
+.tower div { display: flex; align-items: center; justify-content: space-between; padding: 0 8px; background: var(--chain-soft); border-top: 1px solid var(--panel);
+  font-size: 12px; min-height: 22px; cursor: pointer; overflow: hidden; }
+.tower div:hover { outline: 2px solid var(--chain); outline-offset: -2px; }
+.tree ul { list-style: none; margin: 0; padding-left: 18px; border-left: 1px dashed var(--line); }
+.tree > ul { padding-left: 0; border: 0; }
+.tree li { margin: 2px 0; }
+.tree .fn { display: inline-flex; gap: 10px; align-items: center; padding: 2px 8px; border-radius: 5px; cursor: pointer; border: 1px solid transparent; }
+.tree .fn:hover { border-color: var(--line); }
+.tree .fn.deep { background: var(--chain-soft); border-color: var(--chain); font-weight: 600; }
+.tree .bar { display: inline-block; height: 6px; background: var(--chain); opacity: .55; border-radius: 3px; }
+.total { font-size: 15px; margin: 0 0 10px; }
+.total b { color: var(--chain); }
+.note { color: var(--muted); font-size: 12px; margin-top: 10px; }
+@media (max-width: 760px) { .layout { grid-template-columns: 1fr; } nav { position: static; max-height: none; border-right: 0; } .stack { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="name">ckc memory</h1>
+  <p>The compiler's account of this program's memory: every size and offset is the layout layer's answer, and every frame is the one the
+    lowering into LIR lays out. It is not the running program's memory; no inspector has read that yet.</p>
+</header>
+<div class="layout">
+  <nav>
+    <input id="filter" placeholder="Filter" aria-label="Filter the entries">
+    <div id="list"></div>
+  </nav>
+  <main>
+    <div class="card" id="view"></div>
+    <div class="card" id="stack"></div>
+  </main>
+</div>
+<div id="tip"></div>
+<script>
+const MAP = "__MEMORY_MAP__";
+const KINDS = { Field: "field or named slot", Length: "live length", Bytes: "string bytes", Items: "list items", Tag: "tag",
+  Variant: "variant", Temporaries: "temporaries" };
+const GROUPS = [["Type", "Types"], ["Local", "Locals"], ["Frame", "Frames"]];
+const el = (tag, attrs = {}, ...kids) => {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (key === "class") node.className = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value);
+  }
+  for (const kid of kids.flat()) node.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  return node;
+};
+
+const tip = document.getElementById("tip");
+function showTip(event, lines) {
+  tip.replaceChildren(el("b", {}, lines[0]), ...lines.slice(1).map(line => el("div", {}, line)));
+  tip.style.display = "block";
+  const x = Math.min(event.clientX + 14, window.innerWidth - tip.offsetWidth - 8);
+  const y = Math.min(event.clientY + 14, window.innerHeight - tip.offsetHeight - 8);
+  tip.style.left = x + "px";
+  tip.style.top = y + "px";
+}
+const hideTip = () => { tip.style.display = "none"; };
+
+// What the view shows: the entry picked in the list, then each type stepped into from it.
+let trail = [];
+const typeOf = holds => holds ? MAP.types[String(holds.index)] : null;
+
+function open(entry) { trail = [{ entry, via: null }]; render(); }
+function zoom(slot) {
+  const entry = typeOf(slot.holds);
+  if (entry) { trail.push({ entry, via: slot.name }); render(); }
+}
+function back(depth) { trail = trail.slice(0, depth + 1); render(); }
+document.addEventListener("keydown", event => { if (event.key === "Escape" && trail.length > 1) back(trail.length - 2); });
+
+function slotLines(slot) {
+  const lines = [`${slot.name}${slot.type ? " : " + slot.type : ""}`, `${KINDS[slot.kind]}, @${slot.offset}, ${slot.size} B`];
+  if (slot.elements.length) lines.push(`${slot.elements.length} element slots`);
+  if (typeOf(slot.holds)) lines.push("click to step into " + typeOf(slot.holds).label);
+  return lines;
+}
+
+// Draws the bytes of an entry to scale, a row at a time: each slot over the bytes it takes, and each byte no slot
+// takes as padding. Every offset and size drawn is the map's.
+function bytes(size, slots) {
+  const perRow = size <= 64 ? 16 : size <= 512 ? 32 : Math.max(64, Math.ceil(size / 40 / 64) * 64);
+  const owner = new Int32Array(Math.max(size, 1)).fill(-1);
+  slots.forEach((slot, index) => { for (let at = slot.offset; at < slot.offset + slot.size && at < size; at++) owner[at] = index; });
+  const map = el("div", { class: "map mono" });
+  if (size === 0) {
+    map.append(el("div", { class: "gutter" }, "@0"), el("div", { class: "facts" }, "takes no bytes"));
+    return map;
+  }
+  for (let start = 0; start < size; start += perRow) {
+    const row = el("div", { class: "row" });
+    const end = Math.min(start + perRow, size);
+    let at = start;
+    while (at < end) {
+      const who = owner[at];
+      let stop = at;
+      while (stop < end && owner[stop] === who) stop++;
+      row.append(segment(who < 0 ? null : slots[who], at, stop, perRow));
+      at = stop;
+    }
+    if (end < start + perRow) row.append(el("div", { style: `flex: 0 0 ${(start + perRow - end) / perRow * 100}%` }));
+    map.append(el("div", { class: "gutter" }, "@" + start), row);
+  }
+  return map;
+}
+
+function segment(slot, from, to, perRow) {
+  const count = to - from;
+  const width = count / perRow * 100;
+  const seg = el("div", { class: `seg ${slot ? "k-" + slot.kind : "k-pad"}${perRow <= 64 ? " cells" : ""}${slot && typeOf(slot.holds) ? " zoom" : ""}`,
+    style: `flex: 0 0 ${width}%; background-size: ${100 / count}% 100%` });
+  if (slot) {
+    if (width > 9) seg.append(slot.name);
+    for (const element of slot.elements) {
+      if (element > from && element < to && slot.elements.length <= 512) {
+        seg.append(el("span", { class: "tick", style: `left: ${(element - from) / count * 100}%` }));
+      }
+    }
+    seg.addEventListener("mousemove", event => showTip(event, slotLines(slot)));
+    seg.addEventListener("click", () => zoom(slot));
+  } else {
+    seg.addEventListener("mousemove", event => showTip(event, ["padding", `no slot takes the bytes @${from} to @${to - 1}`]));
+  }
+  seg.addEventListener("mouseleave", hideTip);
+  return seg;
+}
+
+function render() {
+  const { entry } = trail[trail.length - 1];
+  const view = document.getElementById("view");
+  const crumbs = el("div", { class: "crumbs" });
+  if (trail.length > 1) crumbs.append(el("button", { onclick: () => back(trail.length - 2), title: "Back (Esc)" }, "Back"));
+  trail.forEach((step, depth) => {
+    if (depth) crumbs.append(" / ");
+    const label = step.via ? `${step.via}: ${step.entry.label}` : step.entry.label;
+    crumbs.append(depth === trail.length - 1 ? el("span", {}, label) : el("a", { onclick: () => back(depth) }, label));
+  });
+  const slots = entry.parts.map(part => part.slot).filter(slot => slot);
+  const kind = entry.kind === "Frame" ? "frame" : entry.kind === "Local" ? "local" : "type";
+  const variants = slots.filter(slot => slot.kind === "Variant");
+  const tag = slots.filter(slot => slot.kind === "Tag");
+  view.replaceChildren(crumbs,
+    el("h2", { class: "title mono" }, entry.label),
+    el("div", { class: "facts" }, `${kind}, size ${entry.size} B, align ${entry.alignment}`),
+    el("pre", { class: "line mono" }, entry.text),
+    bytes(entry.size, slots.filter(slot => slot.kind !== "Variant")));
+  if (variants.length) {
+    const box = el("div", { class: "variants" }, el("h3", {}, "Each variant over the same payload, as the tag names it"));
+    for (const variant of variants) box.append(el("div", { class: "facts mono" }, variant.name), bytes(entry.size, [...tag, variant]));
+    view.append(box);
+  }
+  const notes = entry.parts.filter(part => !part.slot).map(part => part.text);
+  if (notes.length) view.append(el("div", { class: "note" }, notes.join(", ")));
+  view.append(table(slots), legend(slots));
+  for (const button of document.querySelectorAll("nav button")) button.classList.toggle("on", button.entry === trail[0].entry);
+}
+
+function table(slots) {
+  const body = slots.map(slot => {
+    const target = typeOf(slot.holds);
+    return el("tr", target ? { class: "zoom", onclick: () => zoom(slot) } : {},
+      el("td", {}, el("span", { class: `sw k-${slot.kind}` }), el("code", {}, slot.name)),
+      el("td", {}, el("code", {}, slot.type)),
+      el("td", { class: "num mono" }, "@" + slot.offset),
+      el("td", { class: "num mono" }, slot.size + " B"),
+      el("td", {}, target ? "step into " + target.label : ""));
+  });
+  return el("table", {}, el("tr", {}, ["slot", "type", "offset", "size", ""].map((head, column) => el("th", column === 2 || column === 3 ? { class: "num" } : {}, head))), body);
+}
+
+function legend(slots) {
+  const kinds = [...new Set(slots.map(slot => slot.kind))];
+  return el("div", { class: "legend" }, kinds.map(kind => el("span", {}, el("span", { class: `sw k-${kind}` }), KINDS[kind])),
+    el("span", {}, el("span", { class: "sw k-pad" }), "padding"));
+}
+
+function list() {
+  const filter = document.getElementById("filter").value.toLowerCase();
+  const holder = document.getElementById("list");
+  holder.replaceChildren();
+  for (const [kind, title] of GROUPS) {
+    const entries = MAP.entries.filter(entry => entry.kind === kind && entry.label.toLowerCase().includes(filter));
+    if (!entries.length) continue;
+    holder.append(el("h2", {}, title));
+    for (const entry of entries) {
+      const button = el("button", { onclick: () => open(entry) }, el("span", { class: "mono" }, entry.label), el("span", { class: "n mono" }, entry.size + " B"));
+      button.entry = entry;
+      holder.append(button);
+    }
+  }
+  if (trail.length) render();
+}
+
+// The stack: every function reached from the entry as a tree of its calls, the deepest chain marked, and that chain
+// drawn as a tower of frames, each as tall as the bytes the map gives it.
+function stack() {
+  const { functions, entry, deepest, deepestBytes } = MAP.stack;
+  const frameOf = index => MAP.entries.find(each => each.kind === "Frame" && each.label === functions[index].label);
+  const largest = Math.max(1, ...functions.map(fn => fn.frameSize));
+  const holder = document.getElementById("stack");
+  const tower = el("div", { class: "tower mono" });
+  for (const index of deepest) {
+    const fn = functions[index];
+    tower.append(el("div", { style: `flex: ${Math.max(fn.frameSize, 1)} 1 0`, onclick: () => frameOf(index) && open(frameOf(index)),
+      title: `${fn.label}: ${fn.frameSize} B` }, el("span", {}, fn.label), el("span", {}, fn.frameSize + " B")));
+  }
+  let drawn = 0;
+  const node = (index, depth, onChain) => {
+    const fn = functions[index];
+    const deep = onChain && deepest[depth] === index;
+    const item = el("li", {}, el("span", { class: `fn mono${deep ? " deep" : ""}`, onclick: () => frameOf(index) && open(frameOf(index)) },
+      fn.label, el("span", {}, fn.frameSize + " B"), el("span", { class: "bar", style: `width: ${fn.frameSize / largest * 120}px` })));
+    if (fn.calls.length && ++drawn < 400) item.append(el("ul", {}, fn.calls.map(callee => node(callee, depth + 1, deep))));
+    return item;
+  };
+  holder.replaceChildren(el("h2", { class: "title" }, "The stack"),
+    el("p", { class: "total" }, "Deepest call chain: ", el("b", { class: "mono" }, deepestBytes + " B"), " over ", deepest.length,
+      deepest.length === 1 ? " frame: " : " frames: ", el("span", { class: "mono" }, deepest.map(index => functions[index].label).join(" > "))),
+    el("div", { class: "stack" }, tower, el("div", { class: "tree" }, el("ul", {}, node(entry, 0, true)))),
+    el("p", { class: "note" }, "Each function is called from the one above it in the tree. A function inlined at its call site has no frame of its own: ",
+      "its slots lie in its caller's frame. A frame is its slots as the LIR lays them out; what a call itself pushes is not counted."));
+}
+
+document.getElementById("name").textContent = "ckc memory: " + MAP.name;
+document.title = MAP.name + ": memory";
+document.getElementById("filter").addEventListener("input", list);
+list();
+stack();
+open(MAP.entries[0] || { kind: "Type", label: "nothing", size: 0, alignment: 1, parts: [], text: "" });
+</script>
+</body>
+</html>

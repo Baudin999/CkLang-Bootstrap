@@ -104,7 +104,7 @@ public static class LayoutRules
             }
         }
 
-        return new FrameLayout(AlignUp(end, alignment), alignment, placed);
+        return new FrameLayout(AlignUp(end, alignment), alignment, placed, [.. slots.Select(slot => slot.Layout.Size)]);
     }
 
     /// <summary>The offset of a slot placed at the next <paramref name="layout"/>-aligned offset from <paramref name="end"/>, which moves past it.</summary>

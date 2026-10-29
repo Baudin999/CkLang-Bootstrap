@@ -61,9 +61,9 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, Hir
     }
 
     /// <summary>
-    /// The layout lines `ckc memory` prints: every record, data type, local and function frame, or the record, data
-    /// type, local or function named <paramref name="subject"/>. Null when the program does not lower to MIR yet, its
-    /// refusal reported into the sink.
+    /// The memory `ckc memory` prints and draws: every record, data type, local and function frame, or the record, data
+    /// type, local or function named <paramref name="subject"/>, and the stack the functions build. Null when the
+    /// program does not lower to MIR yet, its refusal reported into the sink.
     /// </summary>
-    public IReadOnlyList<string>? Memory(string? subject) => LayoutReport.Lines(Program, Entry, subject, Sink);
+    public MemoryMap? Memory(string? subject) => LayoutReport.Map(Program, Entry, subject, Sink);
 }

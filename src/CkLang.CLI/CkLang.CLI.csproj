@@ -10,5 +10,7 @@
   <ItemGroup>
     <!-- The crt travels beside ckc: `ckc` assembles it from its own directory at link time. -->
     <None Include="../../crt/ck_start.s" Link="ck_start.s" CopyToOutputDirectory="PreserveNewest" />
+    <!-- `ckc memory` with its html flag writes the memory map of a program into this page. -->
+    <EmbeddedResource Include="MemoryPage.html" LogicalName="CkLang.CLI.MemoryPage.html" />
   </ItemGroup>
 </Project>

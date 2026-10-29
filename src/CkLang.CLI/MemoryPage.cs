@@ -1,0 +1,73 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using CkLang.Compiler.Driver;
+
+namespace CkLang.CLI;
+
+/// <summary>
+/// `ckc memory --html`: the program's <see cref="MemoryMap"/> as one HTML page that needs nothing from the network. The
+/// page is the template MemoryPage.html with the map written into it as JSON; it draws every size, offset and frame the
+/// map holds and computes none.
+/// </summary>
+public static class MemoryPage
+{
+    private const string Template = "CkLang.CLI.MemoryPage.html";
+    private const string MapMark = "\"__MEMORY_MAP__\"";
+    private const string Opener = "xdg-open";
+    private const string Prefix = "ckc-memory-";
+    private const string Extension = ".html";
+
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    /// <summary>
+    /// Writes the page of the project <paramref name="load"/> loads to <paramref name="output"/>, or to the temp
+    /// directory by the project's name, prints its path to <paramref name="printed"/> and opens it. A machine without
+    /// xdg-open keeps the page, and <paramref name="errors"/> says so.
+    /// </summary>
+    public static int? Show(Func<CheckedProject?> load, string? output, TextWriter printed, TextWriter errors)
+    {
+        if (load() is not { } project || project.Memory(null) is not { } map)
+        {
+            return null;
+        }
+
+        var name = Verbs.ProjectName(project.Project.Directory);
+        var path = Path.GetFullPath(output ?? Path.Combine(Path.GetTempPath(), $"{Prefix}{name}{Extension}"));
+        File.WriteAllText(path, Page(name, map));
+        printed.WriteLine(path);
+        try
+        {
+            using var opened = Process.Start(new ProcessStartInfo(Opener, [path]) { UseShellExecute = false });
+        }
+        catch (Win32Exception failed)
+        {
+            errors.WriteLine($"ckc: {Opener} could not open the page, so open {path} yourself: {failed.Message}");
+        }
+
+        return 0;
+    }
+
+    /// <summary>The page: the template with the map, each type it holds keyed by the index of its id.</summary>
+    private static string Page(string name, MemoryMap map)
+    {
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(Template)
+            ?? throw new InvalidOperationException($"ckc ships without its page template {Template}");
+        using var reader = new StreamReader(stream);
+        var data = JsonSerializer.Serialize(new
+        {
+            name,
+            map.Entries,
+            Types = map.Types.ToDictionary(type => type.Key.Index.ToString(CultureInfo.InvariantCulture), type => type.Value),
+            map.Stack,
+        }, Json);
+        return reader.ReadToEnd().Replace(MapMark, data, StringComparison.Ordinal);
+    }
+}

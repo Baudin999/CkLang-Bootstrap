@@ -1,0 +1,51 @@
+# page: /project.ck
+mod Project
+
+const name: String = "memory_shows_records_data_lists_and_frames";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+record Particle { name: String<6>, at: Point, mass: i16 }
+data Shape { | Circle { r: Int } | Square { side: Int } | Dot }
+
+fn area(s: Shape) -> Int = if s is Circle { s.r * s.r } else { 0 }
+
+fn weigh(p: Particle) -> Int {
+   let heavy: Int = (p.mass)::<Int> + area(Shape::Circle { r: 2 });
+   heavy + p.at.x
+}
+
+fn main() -> Int {
+   let ps: List<Particle, 3> = [
+      Particle { name: "ada", at: Point { x: 1, y: 2 }, mass: (10)::<i16> },
+      Particle { name: "bob", at: Point { x: 3, y: 4 }, mass: (20)::<i16> }
+   ];
+   let shape: Shape = Shape::Square { side: 3 };
+   let light: Int = weigh(Particle { name: "eve", at: Point { x: 5, y: 6 }, mass: (1)::<i16> });
+   let lighter: Int = weigh(Particle { name: "kim", at: Point { x: 0, y: 0 }, mass: (2)::<i16> });
+   let shaped: Int = area(shape) + area(Shape::Dot);
+   (light + lighter) + shaped
+}
+
+# expected:
+// Every line `ckc memory` prints for a program with records, a data type, a list and calls, whole: `ckc memory --html`
+// draws the same map, so the text it prints is pinned here as it was before the page.
+check clean
+memory Point     size 16  align 8   x Int @0, y Int @8
+memory Particle  size 32  align 8   name.len u8 @0, name.bytes @1 (6), at Point @8 (16), mass i16 @24, 6 B tail padding
+memory Shape::Circle  size 8  align 8   r Int @0
+memory Shape::Square  size 8  align 8   side Int @0
+memory Shape::Dot  size 0  align 1
+memory Shape     size 16  align 8   tag u8 @0, Shape::Circle @8 (8), Shape::Square @8 (8), Shape::Dot @8 (0)
+memory weigh.heavy: Int       size 8  align 8
+memory main.ps: List<Particle, 3>  size 104  align 8   len u8 @0, items @8, stride 32
+memory main.shape: Shape     size 16  align 8   tag u8 @0, Shape::Circle @8 (8), Shape::Square @8 (8), Shape::Dot @8 (0)
+memory main.light: Int       size 8  align 8
+memory fn main   size 288  align 8   main_ps List<Particle, 3> @0 (104), main_shape Shape @104 (16), main_light Int @120, main_lighter Int @128, main_shaped Int @136, temporaries @144 (144)
+memory fn weigh  size 56  align 8   weigh_p word @0, weigh_heavy Int @8, temporaries @16 (40)
+memory fn area   size 24  align 8   area_s word @0, temporaries @8 (16)
+// area(Circle 2) is 4: weigh(eve) is 1 + 4 + 5, weigh(kim) is 2 + 4 + 0, and a Square and a Dot are not circles.
+runs: 16
