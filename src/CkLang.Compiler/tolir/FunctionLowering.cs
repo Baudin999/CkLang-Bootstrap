@@ -10,15 +10,17 @@ namespace CkLang.Compiler.ToLir;
 /// value the bytes of its layout. A place becomes the address mode the layout layer's offsets and strides give it, and
 /// one an x86 address cannot express in one, as a slot of a list that lies at a word index, first takes the address of
 /// what it reaches so far into a word slot of its own. Those slots are temporaries after the locals', and the frame holds
-/// them all.
+/// them all, after the outgoing area its calls pass their words past the registers in. A parameter past the registers is
+/// passed: it lies in its caller's outgoing area, where <see cref="CallWords"/> puts it.
 /// </summary>
 public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
 {
     private readonly MirFunction _function;
     private readonly TypeTable _types;
-    private readonly List<(bool Named, TypeLayout Layout)> _slots;
+    private readonly List<(FrameSlot Kind, TypeLayout Layout)> _slots;
     private readonly ErrorSink _sink;
     private List<IrInstruction> _emitted = [];
+    private int _outgoing;
 
     /// <summary>The lowering of <paramref name="function"/>, each instruction it emits taking the source <paramref name="sink"/> marks as worked on.</summary>
     public FunctionLowering(MirFunction function, TypeTable types, Layouts layouts, ErrorSink sink)
@@ -27,13 +29,29 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
         _types = types;
         _sink = sink;
         Layouts = layouts;
-        _slots = [.. function.Locals.Select(local => (local.Name is not null, types[local.Type].Scalar ? Layouts.Word : layouts.Of(local.Type)))];
+        Passed = CallWords.OnStack([.. function.Parameters.Select(Slot)]).ToDictionary(passed => passed.Word, passed => passed.Offset);
+        _slots = [.. function.Locals.Select((local, index) => (
+            Passed.ContainsKey(new IrSlot(index)) ? FrameSlot.Passed : local.Name is not null ? FrameSlot.Named : FrameSlot.Temporary,
+            types[local.Type].Scalar ? Layouts.Word : layouts.Of(local.Type)))];
     }
 
     public Layouts Layouts { get; }
 
-    /// <summary>The frame of every slot the function's lowering took so far: its locals, then the temporaries it added.</summary>
-    public FrameLayout Frame => Layouts.Frame(_slots);
+    /// <summary>Each parameter its caller passes on the stack, with its offset in the incoming area.</summary>
+    public IReadOnlyDictionary<IrSlot, int> Passed { get; }
+
+    /// <summary>
+    /// The frame of every slot the function's lowering took so far: its outgoing area, as large as the most words a call
+    /// of it lowered so far passes on the stack, then its locals, then the temporaries it added.
+    /// </summary>
+    public FrameLayout Frame => Layouts.Frame(_slots, _outgoing);
+
+    /// <summary>The words of a call of <paramref name="words"/> past the registers, each at its offset in the outgoing area, which holds them.</summary>
+    public IReadOnlyList<IrPassed> OnStack(IReadOnlyList<IrOperand> words)
+    {
+        _outgoing = Math.Max(_outgoing, CallWords.StackBytes(words.Count));
+        return [.. CallWords.OnStack(words).Select(word => new IrPassed(word.Word, word.Offset))];
+    }
 
     public static IrSlot Slot(MirLocal local) => new(local.Index);
 
@@ -43,7 +61,7 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
     /// <summary>A word slot of the function's own, after every slot it holds.</summary>
     public IrSlot Temporary()
     {
-        _slots.Add((false, Layouts.Word));
+        _slots.Add((FrameSlot.Temporary, Layouts.Word));
         return new IrSlot(_slots.Count - 1);
     }
 

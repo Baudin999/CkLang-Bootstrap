@@ -160,12 +160,7 @@ public sealed class Checking
             yield return new Step(fn, () => _program!.Calls.RequireRecursion(fn));
         }
 
-        foreach (var instance in _program!.Calls.Instances(functions, _program).Where(instance => Read(instance.Function)))
-        {
-            yield return new Step(null, () => ParameterLimits.Require(instance, _program, _sink));
-        }
-
-        yield return new Step(null, () => FiniteTypes.Require(_program.Records, _sink));
+        yield return new Step(null, () => FiniteTypes.Require(_program!.Records, _sink));
     }
 
     /// <summary>

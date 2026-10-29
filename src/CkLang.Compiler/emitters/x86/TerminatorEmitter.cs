@@ -36,10 +36,19 @@ public sealed class TerminatorEmitter(EmitTarget target, Threads threads, Func<I
 
     public void VisitRaise(IrRaise raise) => target.Writer.Op(Jmp, X86Emitter.RaiseSymbol(raise.Kind));
 
-    /// <summary>Each argument into its register, the call, the word it returns into the target when it has one, and on to the return block.</summary>
+    /// <summary>
+    /// Each word on the stack at its offset in the outgoing area, as an immediate or through %rax, then each word into its
+    /// register, the call, the word it returns into the target when it has one, and on to the return block. The stack
+    /// words go first, so the scratch they pass through holds no argument yet.
+    /// </summary>
     public void VisitCall(IrCall call)
     {
-        foreach (var (argument, register) in call.Arguments.Zip(CallingConvention.Of(call.Arguments.Count)))
+        foreach (var passed in call.OnStack)
+        {
+            target.Store(passed.Word, AsmWriter.Memory(passed.Offset, Rsp));
+        }
+
+        foreach (var (argument, register) in call.InRegisters.Zip(CallingConvention.Of(call.InRegisters.Count)))
         {
             target.Load(argument, register);
         }

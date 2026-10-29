@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_function_of_seven_parameters_runs_at_each_instance";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn seven<T>(a: T, b: T, c: T, d: T, e: T, f: T, g: T) -> T = g
+
+fn main() -> Int {
+   let x: Int = seven(1, 2, 3, 4, 5, 6, 40);
+   let y: Bool = seven(false, false, false, false, false, false, true);
+   if y { x + 2 } else { 0 }
+}
+
+# expected:
+// `seven` takes seven words at each of its two instances, at Int and at Bool, and answers its seventh, g, which goes
+// on the stack past the six registers: in main's outgoing area, where each instance reads it from its incoming area.
+// The Int instance answers 40 and the Bool one true, so main answers 42.
+//
+// Every scalar a frame holds takes a word, a Bool too. main's frame holds the outgoing area, one word, at its base, x,
+// y and the `if`'s answer. Each instance of seven holds a to f; g lies in main's outgoing area. On the stack a function
+// takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per word
+// slot: main 32 + 8 + 3 * 8, seven 48 + 8 + 7 * 8. 8 + 64 + 112 + 23 is 207, with the entry's 8 and a raise's 23.
+check clean
+memory fn main   size 32  align 8   outgoing @0 (8), main_x Int @8, main_y Bool @16, temporaries @24 (8)
+memory fn seven  size 48  align 8   seven_a Int @0, seven_b Int @8, seven_c Int @16, seven_d Int @24, seven_e Int @32, seven_f Int @40, seven_g Int incoming @0
+memory fn seven.2  size 48  align 8   seven_a Bool @0, seven_b Bool @8, seven_c Bool @16, seven_d Bool @24, seven_e Bool @32, seven_f Bool @40, seven_g Bool incoming @0
+memory stack     207 B   entry 8, fn main 64, fn seven 112, raise 23
+runs: 42

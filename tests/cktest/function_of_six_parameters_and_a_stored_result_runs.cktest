@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "function_of_six_parameters_and_a_stored_result_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair { x: Int, y: Int }
+
+fn pair(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int) -> Pair = Pair { x: (a + b) + c, y: (d + e) + (f * 10) }
+
+fn main() -> Int {
+   let p: Pair = pair(1, 2, 3, 4, 5, 6);
+   p.x + p.y
+}
+
+# expected:
+// A result stored in bytes is written at an address its caller passes first, so pair takes seven words: the address of
+// main's p, then a to f. The registers carry the address and a to e, and f, the seventh word, goes on the stack, in
+// main's outgoing area. pair writes x, 1 + 2 + 3, and y, 4 + 5 + 60, straight into p, so main answers 6 + 69, 75.
+//
+// main's frame holds the outgoing area, one word, at its base, then p, then the address it passes and its sum. pair's
+// holds a to e and six temporaries: the address, which arrives first, its four sums and its product;
+// f lies in main's outgoing area. On the stack a function takes its frame, the 8-byte return address its call pushes
+// and 8 bytes for each register it saves, one per word slot up to the eight it has: main 40 + 8 + 2 * 8, pair
+// 88 + 8 + 8 * 8. 8 + 64 + 160 + 23 is 255, with the entry's 8 and a raise's 23.
+check clean
+memory fn main   size 40  align 8   outgoing @0 (8), main_p Pair @8 (16), temporaries @24 (16)
+memory fn pair   size 88  align 8   pair_a Int @0, pair_b Int @8, pair_c Int @16, pair_d Int @24, pair_e Int @32, temporaries @40 (48), pair_f Int incoming @0
+memory stack     255 B   entry 8, fn main 64, fn pair 160, raise 23
+runs: 75

@@ -6,8 +6,9 @@ namespace CkLang.Compiler.Emitters.X86;
 /// <summary>
 /// How one function enters and leaves its frame. On entry it saves each register its frame says its slots take,
 /// reserves its frame's bytes below them, exactly those and no padding, and writes each parameter from the register the
-/// <see cref="CallingConvention"/> passes it in into its slot. %rsp is the frame's base from then on. A return gives the
-/// frame back and restores the saved registers.
+/// <see cref="CallingConvention"/> passes it in into its slot. A parameter passed on the stack is at its home in the
+/// incoming area already, and is read from there into the register it lives in when it lives in one. %rsp is the
+/// frame's base from then on. A return gives the frame back and restores the saved registers.
 /// </summary>
 public sealed class FunctionFrame(EmitTarget target, IrFunction function)
 {
@@ -21,9 +22,17 @@ public sealed class FunctionFrame(EmitTarget target, IrFunction function)
         }
 
         target.Writer.Op(Sub, AsmWriter.Immediate(function.Frame.Bytes), Rsp);
-        foreach (var (slot, register) in function.Parameters.Zip(CallingConvention.Of(function.Parameters.Count)))
+        foreach (var (slot, register) in function.InRegisters.Zip(CallingConvention.Of(function.InRegisters.Count)))
         {
             target.Settle(register, slot);
+        }
+
+        foreach (var slot in function.Frame.Passed.Keys.OrderBy(slot => slot.Index))
+        {
+            if (target.Register(slot) is { } register)
+            {
+                target.Writer.Op(Mov, target.Arrival(slot), register);
+            }
         }
     }
 

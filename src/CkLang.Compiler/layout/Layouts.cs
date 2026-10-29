@@ -22,10 +22,10 @@ public sealed class Layouts : IConcreteTypeVisitor<TypeLayout>
     public static TypeLayout Word { get; } = LayoutRules.Scalar(IntegerFormat.Word.Bits);
 
     /// <summary>
-    /// The frame of one function, its slots each named or a temporary, and laid out as it says, slot i being
-    /// <c>slots[i]</c>.
+    /// The frame of one function: its outgoing area of <paramref name="outgoing"/> bytes at its base, then its slots,
+    /// each named, a temporary or passed, laid out as it says, slot i being <c>slots[i]</c>.
     /// </summary>
-    public static FrameLayout Frame(IReadOnlyList<(bool Named, TypeLayout Layout)> slots) => LayoutRules.Frame(slots);
+    public static FrameLayout Frame(IReadOnlyList<(FrameSlot Kind, TypeLayout Layout)> slots, int outgoing) => LayoutRules.Frame(slots, outgoing);
 
     /// <summary>The layout of a type. The checker refuses a type that holds itself, so none is met while its own is computed.</summary>
     public TypeLayout Of(TypeId type) => _known[type.Index] ??= _types[type].Accept(this);

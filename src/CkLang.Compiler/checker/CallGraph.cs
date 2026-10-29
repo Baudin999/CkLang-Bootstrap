@@ -137,44 +137,6 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
             : null;
     }
 
-    /// <summary>
-    /// Every instance the functions <paramref name="read"/> reach, each once: each one without type parameters as it is
-    /// declared, then the instance each site that runs in an instance reaches, and each instance that site passes. The
-    /// calls in a lambda are sites of its function, walked in the instance of its function.
-    /// </summary>
-    public IReadOnlyList<FunctionInstance> Instances(IEnumerable<HirFn> read, CheckedProgram program)
-    {
-        var found = new HashSet<FunctionInstance>();
-        var pending = new Queue<FunctionInstance>(read.Where(function => program.Read(function.Generics) is null or []).Select(FunctionInstance.Of));
-        while (pending.TryDequeue(out var instance))
-        {
-            if (!found.Add(instance) || instance.Lambda is not null)
-            {
-                continue;
-            }
-
-            foreach (var callee in From(instance.Function).Where(site => Reaches(site, instance, program)).Select(site => Callee(site, instance)))
-            {
-                pending.Enqueue(callee);
-                foreach (var passed in callee.Passed.OfType<FunctionInstance>())
-                {
-                    pending.Enqueue(passed);
-                }
-            }
-        }
-
-        return [.. found];
-    }
-
-    /// <summary>
-    /// Whether <paramref name="site"/> runs its own callee in <paramref name="instance"/>: a callee with a body, not a
-    /// parameter of type `Fn`, which runs what the instance passes, under tests that hold there, and for a method a
-    /// guard gives, the impl at the receiver there.
-    /// </summary>
-    private bool Reaches(CallSite site, FunctionInstance instance, CheckedProgram program) =>
-        site is { Applied: null, Callee.Body: not null } && Runs(site.Under, instance.Function, instance.Types, program)
-        && (!site.Call.Deferred.Holds(phase) || Deferred(site.Call)!.Given is null || Site(site.Call, instance.Types) == site);
-
     /// <summary>The instance <paramref name="caller"/> was passed for <paramref name="parameter"/>, one of type `Fn` of its function, or null.</summary>
     public static FunctionInstance? Bound(FunctionInstance caller, HirValueParameter parameter) =>
         caller.Passed.ElementAtOrDefault(caller.Function.Signature.Parameters.Parameters.ToList().IndexOf(parameter));

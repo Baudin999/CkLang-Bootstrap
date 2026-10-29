@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "fn_parameter_of_seven_words_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn weigh(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int) -> Int = (a - b) + ((c - d) + ((e - f) * g))
+
+fn apply(h: Fn(Int, Int, Int, Int, Int, Int, Int) -> Int, x: Int) -> Int = h(x, 1, 9, 2, 8, 3, 7)
+
+fn main() -> Int = apply(weigh, 10)
+
+# expected:
+// weigh passes by its name to apply's parameter h, of type `Fn`, and apply's call of h runs weigh on seven words:
+// x, 1, 9, 2, 8 and 3 in the registers, and 7, the seventh, on the stack, in apply's outgoing area. weigh answers
+// 10 - 1, plus 9 - 2, plus 8 - 3 times 7: 9 + 7 + 35 is 51.
+//
+// apply's frame holds the outgoing area, one word, at its base, x and the call's answer; g lies in apply's outgoing
+// area, which weigh reads as its incoming area. weigh's holds a to f and six temporaries, its three differences, its
+// product and two sums. On the stack a function takes its frame, the 8-byte return address its call pushes and 8
+// bytes for each register it saves, one per word slot up to the eight it has: main 8 + 8 + 8, apply 24 + 8 + 2 * 8,
+// weigh 96 + 8 + 8 * 8. 8 + 24 + 48 + 168 + 23 is 271, with the entry's 8 and a raise's 23.
+check clean
+memory fn apply  size 24  align 8   outgoing @0 (8), apply_x Int @8, temporaries @16 (8)
+memory fn weigh  size 96  align 8   weigh_a Int @0, weigh_b Int @8, weigh_c Int @16, weigh_d Int @24, weigh_e Int @32, weigh_f Int @40, temporaries @48 (48), weigh_g Int incoming @0
+memory stack     271 B   entry 8, fn main 24, fn apply 48, fn weigh 168, raise 23
+runs: 51

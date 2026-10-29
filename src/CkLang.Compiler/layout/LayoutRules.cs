@@ -83,21 +83,23 @@ public static class LayoutRules
     }
 
     /// <summary>
-    /// Places a function's slots in its frame, each at its own alignment: first every named slot in the order given,
-    /// then every temporary in the order given, so the temporaries lie together after the names. Slot i stays the
-    /// slot given i-th. The frame's alignment is its most-aligned slot's, and its size is rounded up to it.
+    /// Places a function's slots in its frame, each at its own alignment, after the outgoing area of
+    /// <paramref name="outgoing"/> bytes at its base, which holds words: first every named slot in the order given, then
+    /// every temporary in the order given, so the temporaries lie together after the names. A passed slot lies in its
+    /// caller's frame and takes no place. Slot i stays the slot given i-th. The frame's alignment is its most-aligned
+    /// part's, and its size is rounded up to it.
     /// </summary>
-    public static FrameLayout Frame(IReadOnlyList<(bool Named, TypeLayout Layout)> slots)
+    public static FrameLayout Frame(IReadOnlyList<(FrameSlot Kind, TypeLayout Layout)> slots, int outgoing)
     {
-        var end = 0;
-        var alignment = NarrowestWidth;
-        var placed = new int[slots.Count];
-        foreach (var named in new[] { true, false })
+        var end = outgoing;
+        var alignment = outgoing == 0 ? NarrowestWidth : Scalar(IntegerFormat.Word.Bits).Alignment;
+        var placed = new int?[slots.Count];
+        foreach (var kind in new[] { FrameSlot.Named, FrameSlot.Temporary })
         {
             for (var index = 0; index < slots.Count; index++)
             {
-                var (isNamed, layout) = slots[index];
-                if (isNamed == named)
+                var (slotKind, layout) = slots[index];
+                if (slotKind == kind)
                 {
                     placed[index] = Place(ref end, layout);
                     alignment = Math.Max(alignment, layout.Alignment);
@@ -105,7 +107,7 @@ public static class LayoutRules
             }
         }
 
-        return new FrameLayout(AlignUp(end, alignment), alignment, placed, [.. slots.Select(slot => slot.Layout.Size)]);
+        return new FrameLayout(AlignUp(end, alignment), alignment, outgoing, placed, [.. slots.Select(slot => slot.Layout.Size)]);
     }
 
     /// <summary>The offset of a slot placed at the next <paramref name="layout"/>-aligned offset from <paramref name="end"/>, which moves past it.</summary>

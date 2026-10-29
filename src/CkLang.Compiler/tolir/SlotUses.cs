@@ -102,7 +102,7 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
         {
             Word(result);
         }
-        foreach (var argument in call.Arguments)
+        foreach (var argument in call.InRegisters.Concat(call.OnStack.Select(passed => passed.Word)))
         {
             Operand(argument);
         }

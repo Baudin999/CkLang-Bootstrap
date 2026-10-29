@@ -24,7 +24,11 @@ public sealed class TerminatorLowering(FunctionLowering lowering, IReadOnlyList<
 
     public IrTerminator VisitRaise(MirRaise raise) => new IrRaise(raise.Kind);
 
-    public IrTerminator VisitCall(MirCall call) =>
-        new IrCall(symbols[call.Callee.Index], [.. call.Arguments.Select(lowering.Word)],
+    /// <summary>A call passes its words as <see cref="CallWords"/> says: the first in the argument registers, the rest on the stack.</summary>
+    public IrTerminator VisitCall(MirCall call)
+    {
+        IReadOnlyList<IrOperand> words = [.. call.Arguments.Select(lowering.Word)];
+        return new IrCall(symbols[call.Callee.Index], CallWords.InRegisters(words), lowering.OnStack(words),
             call.Destination is { } destination ? FunctionLowering.Slot(destination) : null, Label(call.Return));
+    }
 }

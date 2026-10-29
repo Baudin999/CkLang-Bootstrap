@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_level_on_the_stack_past_its_bound_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<3> six(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int) -> Int =
+   if a == 0 { (b + c) + ((d + e) * f) } else { 1 + six(a - 1, b, c, d, e, f) }
+
+fn main() -> Int = six(3, 1, 2, 3, 4, 5)
+
+# expected:
+// six stacks its own frames, and the level each runs at is the seventh word of its call, which goes on the stack.
+// six(3, ...) needs four levels, 3 down to 0, past the three rec<3> allows: the self-call at level 2 counts the next
+// level, 3, from the level it read on the stack, and raises the exceeded bound before it would start it.
+check clean
+runs: 101

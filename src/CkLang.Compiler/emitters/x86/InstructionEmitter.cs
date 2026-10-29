@@ -38,8 +38,8 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
     private readonly LeafEmitter _leaves = new(target, newLabel);
 
     /// <summary>
-    /// A target that lives in a register is loaded straight from the word. A constant that fits 32 bits is stored as an
-    /// immediate; any other word is stored from its register, or through %rax.
+    /// A target that lives in a register is loaded straight from the word; one at its home is stored as
+    /// <see cref="EmitTarget.Store"/> stores a word.
     /// </summary>
     public void VisitStore(IrStore store)
     {
@@ -49,14 +49,7 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
             return;
         }
 
-        var destination = target.Slot(store.Target);
-        if (EmitTarget.Immediate(store.Value) is { } immediate)
-        {
-            target.Writer.Op(Movq, immediate, destination);
-            return;
-        }
-
-        target.Writer.Op(Mov, target.InRegister(store.Value, Rax), destination);
+        target.Store(store.Value, target.Slot(store.Target));
     }
 
     public void VisitLeaf(IrLeaf leaf) => _leaves.Emit(leaf);

@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "function_of_ten_parameters_passes_each_in_its_place";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn digits(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int) -> Int =
+   ((((((((a * 10 + b) * 10 + c) * 10 + d) * 10 + e) * 10 + f) * 10 + g) * 10 + h) * 10 + i) * 10 + j
+
+fn spread(n: Int) -> Int = digits(1, 2, 3, 4, 5, 6, 7, 8, 9, n)
+
+fn main() -> Int = if spread(0) == 1234567890 { 42 } else { 1 }
+
+# expected:
+// A call passes every word it declares, each in its place: a to f in the six argument registers, and g, h, i and j on
+// the stack, in that order, a word each. digits reads them back as the digits of 1234567890 only when each lies where
+// its caller wrote it, so main answers 42. j is a word spread computes, n, and the others are constants.
+//
+// spread's frame holds the outgoing area of the four words past the registers at its base, 32 bytes, then n and the
+// call's answer. digits' frame holds a to f and the 18 temporaries of its nine products and nine sums; g to j lie in
+// spread's outgoing area, 0, 8, 16 and 24 bytes into it, which digits reads as its incoming area. On the stack a
+// function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
+// word slot up to the eight it has: main 16 + 8 + 2 * 8, spread 48 + 8 + 2 * 8, digits 192 + 8 + 8 * 8. The words
+// spread passes lie in its own frame, so the deepest chain counts them once: 8 + 40 + 72 + 264 + 23 is 407.
+check clean
+memory fn spread  size 48  align 8   outgoing @0 (32), spread_n Int @32, temporaries @40 (8)
+memory fn digits  size 192  align 8   digits_a Int @0, digits_b Int @8, digits_c Int @16, digits_d Int @24, digits_e Int @32, digits_f Int @40, temporaries @48 (144), digits_g Int incoming @0, digits_h Int incoming @8, digits_i Int incoming @16, digits_j Int incoming @24
+memory stack     407 B   entry 8, fn main 40, fn spread 72, fn digits 264, raise 23
+runs: 42

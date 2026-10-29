@@ -11,6 +11,12 @@ public static class IrTarget
     public const int StackWord = 8;
 
     /// <summary>
+    /// The words of a call the argument registers carry, the first six. A call passes every word it declares: the
+    /// words past them go on the stack, a <see cref="StackWord"/> each.
+    /// </summary>
+    public const int ArgumentRegisters = 6;
+
+    /// <summary>
     /// The bytes %rsp is aligned to at the top of the program's stack, where `_start` switches to it, as Linux aligns
     /// the stack it hands to `_start`, and before every call into the crt.
     /// </summary>

@@ -61,7 +61,13 @@ public sealed class EmitTarget(AsmWriter writer, IrFunction function)
     /// </summary>
     private int Home(IrSlot slot) => Register(slot) is { } register
         ? throw new InvalidOperationException($"{function.Symbol}#{slot.Index} lives in {register}, so it has no address")
-        : function.Frame.Homes[slot.Index];
+        : function.Frame.Home(slot);
+
+    /// <summary>
+    /// The memory operand of the word a parameter passed on the stack arrives in, its home in the incoming area, which
+    /// the entry reads into the register it lives in.
+    /// </summary>
+    public string Arrival(IrSlot slot) => Frame(function.Frame.Home(slot));
 
     /// <summary>The register a word lives in; null for a word at its home in the frame or a constant.</summary>
     public string? Register(IrOperand word) => word is IrOperand.InSlot read ? Register(read.Slot) : null;
@@ -102,6 +108,21 @@ public sealed class EmitTarget(AsmWriter writer, IrFunction function)
         {
             writer.Op(Mov, result, operand);
         }
+    }
+
+    /// <summary>
+    /// Writes <paramref name="word"/> into the 64 bits at <paramref name="memory"/>: a constant that fits 32 bits as an
+    /// immediate, any other word from its register, or through %rax.
+    /// </summary>
+    public void Store(IrOperand word, string memory)
+    {
+        if (Immediate(word) is { } immediate)
+        {
+            writer.Op(Movq, immediate, memory);
+            return;
+        }
+
+        writer.Op(Mov, InRegister(word, Rax), memory);
     }
 
     /// <summary>A constant word's immediate when it fits 32 bits; null for a slot's word or a wider constant.</summary>

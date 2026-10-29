@@ -38,6 +38,8 @@ public sealed class LayoutReport
     private const string InstanceJoiner = ".";
     private const string SlotJoiner = "_";
     private const string Temporaries = "temporaries";
+    private const string Outgoing = "outgoing";
+    private const string Incoming = "incoming";
 
     private readonly RecordSet _records;
     private readonly TypeTableBuilder _ids;
@@ -68,7 +70,8 @@ public sealed class LayoutReport
         var ids = new TypeTableBuilder(program.Records);
         var mir = SourceRule.Held(MirBuilder.Build(program, entry, ids, sink), sink);
         var (lir, laid) = LirBuilder.Lowered(mir, sink);
-        var frames = mir.Functions.Zip(laid).Where(each => subject is null || each.First.Name.Name == subject).ToList();
+        var frames = mir.Functions.Select((function, index) => (Function: function, Laid: laid[index], Lowered: lir.Functions[index].Frame))
+            .Where(each => subject is null || each.Function.Name.Name == subject).ToList();
         var records = program.Records.All.Where(record => subject is null || record.Type.Name == subject).Select(record => (record.Type.Name, (CkType)record.Type));
         var data = program.Records.Data.Where(union => subject is null || union.Type.Name == subject).Select(union => (union.Type.Name, (CkType)union.Type));
         var locals = program.Locals.Where(local => subject is null || local.Name.Text == subject || local.QualifiedName == subject).ToList();
@@ -86,7 +89,7 @@ public sealed class LayoutReport
             report.Held(type);
         }
 
-        entries.AddRange(frames.Select(each => report.Frame(each.First, each.Second)));
+        entries.AddRange(frames.Select(each => report.Frame(each.Function, each.Laid, each.Lowered)));
         return new MemoryMap(entries, report._held, Stack(mir, lir));
     }
 
@@ -111,23 +114,34 @@ public sealed class LayoutReport
     }
 
     /// <summary>
-    /// The frame of an instance of <paramref name="function"/>: each named slot as `function_name`, then the
-    /// temporaries, the MIR builder's and the lowering's, which lie together after the names, as one span.
+    /// The frame of an instance of <paramref name="function"/>, as the lowering into LIR laid it out and
+    /// <paramref name="lowered"/> holds it: its outgoing area, where its calls pass the words past the registers, at its
+    /// base; each named slot as `function_name`; then the temporaries, the MIR builder's and the lowering's, which lie
+    /// together after the names, as one span; then each parameter its caller passes on the stack, which lies in the
+    /// caller's outgoing area, at its offset in the incoming area, as `function_name Int incoming @0`, or `incoming @0`
+    /// for one the source does not name.
     /// </summary>
-    private MemoryEntry Frame(MirFunction function, FrameLayout frame)
+    private MemoryEntry Frame(MirFunction function, FrameLayout frame, IrFrame lowered)
     {
         var name = function.Name.Name;
+        IEnumerable<MemoryPart> outgoing = frame.Outgoing == 0
+            ? []
+            : [new($"{Outgoing} @0 ({Number(frame.Outgoing)})", new(MemorySlotKind.Outgoing, Outgoing, string.Empty, 0, frame.Outgoing, [], null))];
         var named = function.Locals.Select((local, index) => (local, Offset: frame.Offsets[index], Extent: frame.Extents[index]))
-            .Where(slot => slot.local.Name is not null)
-            .Select(slot => SlotPart(MemorySlotKind.Field, $"{name}{SlotJoiner}{slot.local.Name}", slot.local.Written, slot.Offset, slot.local.Type, slot.Extent,
-                _held.ContainsKey(slot.local.Type) ? slot.local.Type : null));
-        var temporaries = frame.Offsets.Where((_, index) => index >= function.Locals.Count || function.Locals[index].Name is null).ToList();
+            .Where(slot => slot.local.Name is not null && slot.Offset is not null)
+            .Select(slot => SlotPart(MemorySlotKind.Field, $"{name}{SlotJoiner}{slot.local.Name}", slot.local.Written, slot.Offset!.Value, slot.local.Type,
+                slot.Extent, _held.ContainsKey(slot.local.Type) ? slot.local.Type : null));
+        var temporaries = frame.Offsets.Where((_, index) => index >= function.Locals.Count || function.Locals[index].Name is null).OfType<int>().ToList();
         IEnumerable<MemoryPart> span = temporaries.Count == 0
             ? []
             : [new($"{Temporaries} @{Number(temporaries.Min())} ({Number(frame.Size - temporaries.Min())})",
                 new(MemorySlotKind.Temporaries, Temporaries, string.Empty, temporaries.Min(), frame.Size - temporaries.Min(), [], null))];
+        var incoming = lowered.Passed.OrderBy(passed => passed.Value).Select(passed =>
+            function.Locals[passed.Key.Index] is { Name: { } local } declared
+                ? new MemoryPart($"{name}{SlotJoiner}{local} {declared.Written} {Incoming} @{Number(passed.Value)}", null)
+                : new MemoryPart($"{Incoming} @{Number(passed.Value)}", null));
         var label = Label(function);
-        return Entry(MemoryEntryKind.Frame, label, string.Empty, label, frame, [.. named.Concat(span)]);
+        return Entry(MemoryEntryKind.Frame, label, string.Empty, label, frame, [.. outgoing, .. named, .. span, .. incoming]);
     }
 
     private MemoryEntry Entry(MemoryEntryKind kind, string label, string prefix, string written, CkType type)

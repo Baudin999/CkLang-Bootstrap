@@ -50,7 +50,7 @@ public static class LirBuilder
         }).ToList();
         var frame = lowering.Frame;
         IReadOnlyList<IrSlot> parameters = [.. function.Parameters.Select(FunctionLowering.Slot)];
-        return (new IrFunction(symbol, new IrFrame(frame.Size, frame.Offsets, RegisterAllocation.Of(parameters, blocks)), parameters, blocks,
-            function.Source), frame);
+        return (new IrFunction(symbol, new IrFrame(frame.Size, frame.Offsets, lowering.Passed, RegisterAllocation.Of(parameters, blocks)),
+            CallWords.InRegisters(parameters), blocks, function.Source), frame);
     }
 }
