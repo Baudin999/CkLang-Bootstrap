@@ -10,11 +10,11 @@ namespace CkLang.CLI;
 /// as the test's author derives it from the language's rules, as
 /// `frame fn main at return: a Tag @0 (10) = u8 @0 3, bytes @1 "abc", i16 @8 39`. It names one local the source
 /// declares, by its name and, where two share it, by the line and column of its declaration; its type as the source
-/// writes it; its offset from the frame's base, or from the incoming area's; its bytes; and the value of each part, each
-/// at its offset in the local and stored as its format says. The line holds when the binary's frame table puts that
-/// local where the line says, and the bytes the inspector read there, at the pause, are each part's value. The offsets
-/// and the values come from the line, never from the table, so a local the compiler put elsewhere, or laid out otherwise
-/// than the rules say, fails the line however sure the table is.
+/// writes it; its offset from the frame's base, or from the incoming area's; its bytes; and the value of each part,
+/// each at its offset in the local and stored as its format says. The line holds when the binary's frame table puts
+/// that local where the line says, and the bytes the inspector read there, at the pause, are each part's value. The
+/// offsets and the values come from the line, never from the table, so a local the compiler put elsewhere, or laid out
+/// otherwise than the rules say, fails the line however sure the table is.
 /// </summary>
 public sealed partial class FrameLine
 {

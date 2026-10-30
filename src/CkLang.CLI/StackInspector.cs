@@ -37,14 +37,14 @@ namespace CkLang.CLI;
 /// How it pauses. The binary's own table, <see cref="BinaryFrames"/>, names the address of each function's entry code
 /// point and of each return's. At the exec the inspector writes a breakpoint, the one byte of `int3`, at each address a
 /// pause asks for, into the traced process's own copy of the code: the kernel copies the page for that process alone,
-/// and the file on disk stays as it is. When the program reaches one, the kernel stops it there; the inspector reads the
-/// frame's bytes from %rsp, puts back the byte of every breakpoint no pause still waits for, the one it stopped at among
-/// them, and lets the program go on from that very instruction, as the binary holds it. Each pause reads the first time
-/// the program reaches its point: at entry, the first call of the function that enters; at return, the first call of it
-/// that returns, which is the innermost when calls of it nest. So no breakpoint is ever written twice and the program is never stepped one
-/// instruction at a time. A pause stops the program in the kernel and writes no byte of its memory but the breakpoints,
-/// so the stack it measures and the values it reads are the run's own. Both runs pause alike, and a byte of a frame
-/// that holds another value in each holds the paint, a byte the program never wrote.
+/// and the file on disk stays as it is. When the program reaches one, the kernel stops it there; the inspector reads
+/// the frame's bytes from %rsp, puts back the byte of every breakpoint no pause still waits for, the one it stopped at
+/// among them, and lets the program go on from that very instruction, as the binary holds it. Each pause reads the
+/// first time the program reaches its point: at entry, the first call of the function that enters; at return, the first
+/// call of it that returns, which is the innermost when calls of it nest. So no breakpoint is ever written twice and
+/// the program is never stepped one instruction at a time. A pause stops the program in the kernel and writes no byte
+/// of its memory but the breakpoints, so the stack it measures and the values it reads are the run's own. Both runs
+/// pause alike, and a byte of a frame that holds another value in each holds the paint, a byte the program never wrote.
 /// </summary>
 public static class StackInspector
 {

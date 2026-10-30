@@ -72,16 +72,15 @@ parts, each at its offset in the local, one after another and apart by `, `: an 
 record's parts are its fields, a list's its length and then each slot it holds, a data value's its tag and then the
 fields of its variant, a string's its length and its bytes.
 
-The line holds when the binary's frame table puts that local of that type at that offset with those bytes, and the
-bytes the inspector read there at the pause hold each part. The table is the compiler's word for where to look, carried
-in a section of the binary that the program never maps; the offsets and the values come from the line, so a local the
+The line holds when the binary's frame table puts that local of that type at that offset with those bytes, and the bytes
+the inspector read there at the pause hold each part. The table is the compiler's word for where to look, carried in a
+section of the binary that the program never maps; the offsets and the values come from the line, so a local the
 compiler put somewhere else, laid out otherwise than the rules say, or written with another value, fails the line. A
 pause reads the first time the program reaches its point: `at entry` speaks of the first call that enters, and `at
 return` of the first call that returns, which is the innermost when calls of the function nest, as a `rec<N>` that
-stacks frames nests them. The program runs twice,
-under two paints of its stack, and a part whose bytes the two runs read apart holds the paint, a byte the program never
-wrote, which fails the line: a padding byte, or a slot no write reached, holds no value. A local in a register is not
-read: a `frame` line names only a local the frame holds.
+stacks frames nests them. The program runs twice, under two paints of its stack, and a part whose bytes the two runs
+read apart holds the paint, a byte the program never wrote, which fails the line: a padding byte, or a slot no write
+reached, holds no value. A local in a register is not read: a `frame` line names only a local the frame holds.
 
 Three lines speak of the stack, each from its own witness. A `memory stack` line is the compiler's account: the bytes
 the deepest call chain can take, a raise's included. A `binary stack` line is what the built binary asks the crt to map
