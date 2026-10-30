@@ -34,11 +34,10 @@ public static class IrTarget
 
     /// <summary>
     /// The most bytes a program's stack can take: 2^47, the user address space of x86-64 Linux with four-level paging,
-    /// the most any process can ever map. A stack past it can never be reserved on any machine, so the lowering into LIR
-    /// refuses the program at compile time. A stack up to it is reserved as zero-filled memory the binary declares, as
-    /// `.bss` is, which the kernel maps lazily, so its unused pages cost nothing; a machine that cannot grant it fails
-    /// the program at load, before any of its code runs, never with an overflow mid-run. No smaller number is a limit
-    /// of the target, so none is used.
+    /// the most any process can ever map. A stack past it can never be mapped on any machine, so the lowering into LIR
+    /// refuses the program at compile time. A stack up to it the crt's `_start` maps and commits, every page backed,
+    /// before the program's first line runs; a machine that cannot give it ends the program there with the crt's own
+    /// status, never with an overflow mid-run. No smaller number is a limit of the target, so none is used.
     /// </summary>
     public const long MostStackBytes = 1L << 47;
 }

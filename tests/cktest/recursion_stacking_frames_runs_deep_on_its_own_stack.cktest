@@ -18,12 +18,13 @@ fn main() -> Int = depth(999999) - 999957
 // depth names six words, n and five temporaries, and each lives in one of the six registers, so its frame takes no
 // bytes: a level takes the return address its call pushes and the six registers it saves, 0 + 8 + 6 * 8 is 56. A
 // million frames of 56 bytes take about 56 MB, far past the 8 MB stack Linux hands a process by default. The program
-// never runs on that stack: it reserves exactly the stack the compiler counts, and `_start` switches to it before main.
+// never runs on that stack: `_start` maps and commits exactly the stack the compiler counts, every page backed, and
+// switches to it before main.
 // main names two temporaries, the call's answer and the difference, each in a register, so it takes 0 + 8 + 2 * 8, and
 // the stack is 8 + 24 + 56 * 1000000 + 23 bytes with the entry's 8 and a raise's 23. The binary's own symbol table
-// shows the region it reserves, the very bytes `ckc memory` counts.
+// holds the bytes it asks the crt for, the very bytes `ckc memory` counts.
 check clean
 memory fn depth  size 0  align 1   depth_n Int in rbx
 memory stack     56000055 B   entry 8, fn main 24, fn depth 56 x 1000000, raise 23
-binary stack     56000055 B   .bss, zero-filled, ck_stack_top at its end, aligned to 16
+binary stack     56000055 B   ck_stack_bytes, absolute
 runs: 42

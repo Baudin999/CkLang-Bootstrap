@@ -227,8 +227,8 @@ public static class Verbs
     }
 
     /// <summary>
-    /// Builds the program into the toolchain's scratch directory and prints the stack the built binary reserves, read
-    /// from the binary itself, apart from the compiler's account of it.
+    /// Builds the program into the toolchain's scratch directory and prints the stack the built binary asks the crt to
+    /// map and commit, read from the binary itself, apart from the compiler's account of it.
     /// </summary>
     public static int? Binary(Func<CheckedProject?> load, Toolchain toolchain, TextWriter output)
     {
@@ -258,10 +258,11 @@ public static class Verbs
 
     /// <summary>
     /// Builds the program into the toolchain's scratch directory and runs it. Answers the program's status, or 1 when
-    /// the build fails, and the report line. A <paramref name="silent"/> run drops the program's output.
+    /// the build fails, and the report line. A run given <paramref name="programErrors"/> drops the program's output and
+    /// writes what the program writes on stderr there.
     /// </summary>
     public static (int Status, string Report) Run(bool verbose, TextWriter errors, ErrorSink sink, Func<CheckedProject?> load, Toolchain toolchain,
-        bool silent)
+        TextWriter? programErrors)
     {
         var clock = Stopwatch.StartNew();
         var built = TimeSpan.Zero;
@@ -276,7 +277,7 @@ public static class Verbs
 
                 built = clock.Elapsed;
                 clock.Restart();
-                if (Toolchain.Execute(binary, silent, sink) is not { } ran)
+                if (Toolchain.Execute(binary, programErrors, sink) is not { } ran)
                 {
                     return null;
                 }
@@ -326,7 +327,7 @@ public static class Verbs
         }
 
         using var toolchain = opened;
-        var (status, report) = Run(options.Verbose, Console.Error, sink, Loader(path, test, options.Stdlib, sink), toolchain, silent: false);
+        var (status, report) = Run(options.Verbose, Console.Error, sink, Loader(path, test, options.Stdlib, sink), toolchain, programErrors: null);
         Console.Error.WriteLine(test is null ? report : RunReport.Framed(report, setup));
         return status;
     });

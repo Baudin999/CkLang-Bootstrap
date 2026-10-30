@@ -86,7 +86,7 @@ The code breaks this file in these places today.
 - `tomir/` refuses with E0779 a coercion of a list, a record or a data value, as `(p)::<Point>`, which type-checks.
 - `tomir/FunctionTranslation.cs` refuses with E0779 an operator whose Floor leaf the compiler's table does not name.
 - A cktest's `memory` lines compare against `ckc memory`, the compiler's account of itself. No inspector reads the
-  running program's memory. A `binary` line reads only the stack region the built binary reserves.
+  running program's memory. A `binary` line reads only the stack bytes the built binary asks the crt to map.
 
 New code follows this file, never the existing pattern. A change that touches a divergence moves it toward this file.
 

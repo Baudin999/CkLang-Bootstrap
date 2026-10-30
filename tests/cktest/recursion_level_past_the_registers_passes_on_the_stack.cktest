@@ -31,5 +31,5 @@ check clean
 memory fn main   size 8  align 8   outgoing @0 (8)
 memory fn six    size 64  align 8   outgoing @0 (8), six_a Int in rbx, six_b Int in rbp, six_c Int in r12, six_d Int in r13, six_e Int in r14, six_f Int in r15, temporaries @8 (56), incoming @0
 memory stack     415 B   entry 8, fn main 24, fn six 120 x 3, raise 23
-binary stack     415 B   .bss, zero-filled, ck_stack_top at its end, aligned to 16
+binary stack     415 B   ck_stack_bytes, absolute
 runs: 40

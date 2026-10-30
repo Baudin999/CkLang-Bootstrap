@@ -20,8 +20,8 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
                                    then every byte the stack takes, along its deepest call chain;
                                    or the layout of the records, data types, locals and functions named
           ckc binary <dir|file.cktest>
-                                   build, then print the stack the binary reserves, read from its own
-                                   symbol table: the region's bytes, its section, and its top
+                                   build, then print the stack the binary asks the crt to map and
+                                   commit at start, read from its own symbol table: ck_stack_bytes
           ckc flow <dir|file.cktest>
                                    one line per claim a run-time check makes, in each function's source
                                    order: `proven:` and the fact that proves it, so the check is removed,

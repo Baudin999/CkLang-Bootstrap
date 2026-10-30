@@ -105,9 +105,7 @@ public static class X86Names
     public const string Hlt = "hlt";
 
     public const string Text = ".text";
-    public const string Bss = ".bss";
-    public const string Balign = ".balign";
-    public const string Skip = ".skip";
+    public const string SetSymbol = ".set";
     public const string Globl = ".globl";
     public const string NonExecutableStack = ".section .note.GNU-stack,\"\",@progbits";
 
@@ -123,11 +121,11 @@ public static class X86Names
     /// <summary>The crt's one syscall trampoline.</summary>
     public const string SyscallSymbol = "ck_syscall";
 
-    /// <summary>The program's own stack, the region it reserves in `.bss`, as many bytes as the LIR program's stack says.</summary>
-    public const string StackSymbol = "ck_stack";
-
-    /// <summary>The top of the program's own stack, just past its region: the crt's `_start` sets %rsp to it before it calls `ck_entry`.</summary>
-    public const string StackTopSymbol = "ck_stack_top";
+    /// <summary>
+    /// The absolute symbol whose value is the bytes of the program's own stack, as the LIR program's stack says: the crt's
+    /// `_start` maps and commits that stack and sets %rsp to its top before it calls `ck_entry`.
+    /// </summary>
+    public const string StackBytesSymbol = "ck_stack_bytes";
 
     /// <summary>`and` with this rounds %rsp down to the alignment a call into the crt expects.</summary>
     public const int StackAlignmentMask = -IrTarget.StackAlignment;

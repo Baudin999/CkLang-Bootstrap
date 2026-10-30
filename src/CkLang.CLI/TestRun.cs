@@ -19,6 +19,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private const string Comment = "//";
     private const string RunsPrefix = "runs: ";
     private const string TypecheckPrefix = "typecheck: ";
+    private const string StderrPrefix = "stderr ";
     private const string BuildFailed = "ckc run: build failed";
     private const string PageExtension = ".ck";
     private const string CodeEnd = ":";
@@ -64,7 +65,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private Lazy<Project?>? _parsed;
     private Lazy<CheckedProject?>? _checked;
     private readonly Dictionary<string, string> _outputs = new(StringComparer.Ordinal);
-    private (string Output, string Report)? _run;
+    private (string Output, string Report, string Errors)? _run;
 
     /// <summary>What failed, one entry per line that does not hold: its message, then the output that tells why.</summary>
     public IReadOnlyList<string> Failed()
@@ -187,6 +188,14 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             return Answers(line) ? null : With($"`run` does not answer `{line}`:", Ran().Output, RunLines);
         }
 
+        if (line.StartsWith(StderrPrefix, StringComparison.Ordinal))
+        {
+            var ran = Ran();
+            var written = line[StderrPrefix.Length..];
+            return ran.Errors.Contains(written, StringComparison.Ordinal) ? null
+                : With($"the program under `run` writes no `{written}` on stderr:", ran.Errors + ran.Output, RunLines);
+        }
+
         var verb = Printers.Keys.Where(key => line.StartsWith(key + VerbEnd, StringComparison.Ordinal)).MaxBy(key => key.Length);
         if (verb is null)
         {
@@ -204,7 +213,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     /// <summary>`runs: n` holds when the run reports `exit n`; `typecheck: code` when the build fails naming the code.</summary>
     private bool Answers(string line)
     {
-        var (output, report) = Ran();
+        var (output, report, _) = Ran();
         if (line.StartsWith(RunsPrefix, StringComparison.Ordinal))
         {
             var want = $"exit {line[RunsPrefix.Length..]}";
@@ -215,7 +224,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         return report.StartsWith(BuildFailed, StringComparison.Ordinal) && output.Contains(line[TypecheckPrefix.Length..], StringComparison.Ordinal);
     }
 
-    private (string Output, string Report) Ran()
+    private (string Output, string Report, string Errors) Ran()
     {
         if (_run is { } run)
         {
@@ -223,15 +232,16 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         }
 
         var output = new StringWriter();
+        var errors = new StringWriter();
         var report = string.Empty;
         Capture(output, () =>
         {
             int status;
-            (status, report) = Verbs.Run(verbose: false, output, _sink, Load, toolchain, silent: true);
+            (status, report) = Verbs.Run(verbose: false, output, _sink, Load, toolchain, programErrors: errors);
             return status;
         });
         output.WriteLine(report);
-        _run = (output.ToString(), report);
+        _run = (output.ToString(), report, errors.ToString());
         return _run.Value;
     }
 

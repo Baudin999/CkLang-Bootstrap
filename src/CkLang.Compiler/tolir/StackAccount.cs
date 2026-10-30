@@ -13,7 +13,7 @@ namespace CkLang.Compiler.ToLir;
 /// </summary>
 public static class StackAccount
 {
-    private const string Help = "The program reserves its whole stack before main runs: every frame its deepest call chain can stack. A smaller N of `rec<N>` stacks fewer frames.";
+    private const string Help = "The program commits its whole stack before main runs: every frame its deepest call chain can stack. A smaller N of `rec<N>` stacks fewer frames.";
 
     /// <summary>
     /// The stack of <paramref name="program"/>, whose function i lowered to <paramref name="functions"/>[i]; a stack the

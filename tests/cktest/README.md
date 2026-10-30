@@ -31,8 +31,9 @@ the next header. Text before the first header is ignored.
 | `hir <line>` | a line of `ckc hir` output is exactly `<line>`: the HIR of the project's files, one line per module header and per item, so a line pins a whole item |
 | `hir --spans <line>` | a line of `ckc hir --spans` output is exactly `<line>`: the same HIR with every node marked by its span, `+synthetic`, `+grouped` and `+braceless` |
 | `hir --symbols <line>` | a line of `ckc hir --symbols` output is exactly `<line>`: a name, as `Main.ck:4:9 total -> local total Main.ck:3:9`, with what the resolver resolved it to; a local's owner, as `Main.ck:3:9 total in function main Main.ck:2:4`; a lambda's owner and captures, as `Main.ck:5:13 lambda in function main Main.ck:2:4 captures local total Main.ck:3:9`; the witness and the method of a stdlib operator's `trait.add(a, b)`, as `Operators.ck:95:29 add -> method Add::add Prelude.ck:12:7`; or `refusal …`, a name it refused |
-| `binary <text>` | `ckc binary` output contains `<text>`: the stack the built binary reserves, read from its own symbol table and section headers, as `stack     471 B   .bss, zero-filled, ck_stack_top at its end, aligned to 16` |
-| `runs: <n>` | `ckc run` reports `exit <n>`; a raise is `runs: 101` |
+| `binary <text>` | `ckc binary` output contains `<text>`: the stack the built binary asks the crt to map and commit at start, read from its own symbol table, as `stack     471 B   ck_stack_bytes, absolute` |
+| `runs: <n>` | `ckc run` reports `exit <n>`; a raise is `runs: 101`, and a program the machine cannot give its stack is `runs: 102` |
+| `stderr <text>` | the program `ckc run` runs writes `<text>` on stderr |
 | `typecheck: <code>` | `ckc run` reports a failed build that names `<code>` |
 
 Blank lines and lines starting with `//` are comments. Any other line fails

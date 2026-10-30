@@ -5,9 +5,9 @@ using static CkLang.Compiler.Emitters.X86.X86Names;
 namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
-/// Writes a program as x86-64 assembly text for GNU `as`. The crt's `_start` switches %rsp to the top of the program's
-/// own stack, calls `ck_entry` and passes its %rax to exit_group, so `ck_entry` calls the program entry and returns its
-/// value. Every function keeps its values in its own frame on that stack. No CkLang function needs the stack aligned
+/// Writes a program as x86-64 assembly text for GNU `as`. The crt's `_start` maps and commits the program's own stack,
+/// switches %rsp to its top, calls `ck_entry` and passes its %rax to exit_group, so `ck_entry` calls the program entry
+/// and returns its value. Every function keeps its values in its own frame on that stack. No CkLang function needs the stack aligned
 /// past a word, so a frame is exactly its bytes; only the call into the crt aligns it.
 /// </summary>
 public static class X86Emitter
@@ -60,21 +60,12 @@ public static class X86Emitter
     }
 
     /// <summary>
-    /// The program's own stack, as <paramref name="stack"/> says: zero-filled bytes in `.bss`, which the binary declares
-    /// and the kernel maps as they are touched, its top on the target's stack alignment, with the bytes below the region
-    /// that put it there, and the symbol of its top, which the crt's `_start` switches %rsp to.
+    /// The bytes of the program's own stack, as <paramref name="stack"/> says, as the absolute symbol the crt's `_start`
+    /// reads to map and commit that stack before it calls `ck_entry`.
     /// </summary>
     private static void EmitStack(AsmWriter writer, IrStack stack)
     {
-        writer.Op(Bss);
-        writer.Op(Balign, AsmWriter.Number(IrTarget.StackAlignment));
-        if (stack.Below > 0)
-        {
-            writer.Op(Skip, AsmWriter.Number(stack.Below));
-        }
-
-        writer.Region(StackSymbol, stack.Bytes);
-        writer.Op(Globl, StackTopSymbol);
-        writer.Label(StackTopSymbol);
+        writer.Op(Globl, StackBytesSymbol);
+        writer.Op(SetSymbol, StackBytesSymbol, AsmWriter.Number(stack.Bytes));
     }
 }
