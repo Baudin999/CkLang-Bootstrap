@@ -1,6 +1,5 @@
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
-using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToMir;
@@ -10,7 +9,7 @@ namespace CkLang.Compiler.ToMir;
 /// method of, counted from 0 in source order across the module's files, the trait that impl answers as the source
 /// writes it, and its own name. A function outside the module of the program's entry is labelled under its module. A
 /// lambda is counted from 1 in source order among the lambdas its function holds, those inside another lambda among
-/// them. An instance adds what makes it one: its types, each spelled by what it is, and the functions passed to it.
+/// them. An instance adds what makes it one: its types, as they print, and the functions passed to it.
 /// </summary>
 public sealed class FunctionNames
 {
@@ -30,7 +29,7 @@ public sealed class FunctionNames
     /// <summary>The name of <paramref name="instance"/>: its declaration's, its lambda's when it is one, at its types and the instances passed to it.</summary>
     public MirFunctionName Of(FunctionInstance instance) => Of(instance.Function, instance.Lambda) with
     {
-        Types = [.. instance.Types.Select(type => TypeIdentity.Of(type).ToString())],
+        Types = [.. instance.Types.Select(type => type.ToString())],
         Passed = [.. instance.Passed.OfType<FunctionInstance>().Select(Of)],
     };
 
