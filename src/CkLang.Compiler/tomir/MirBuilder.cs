@@ -27,8 +27,7 @@ public sealed class MirBuilder
 
     /// <summary>
     /// The program that starts at <paramref name="entry"/>, each type it names taking its id from <paramref name="types"/>.
-    /// The first node that does not lower yet is refused into <paramref name="sink"/>, and stops the build with a
-    /// <see cref="ReportedRefusal"/>, which the driver catches.
+    /// Every program the checker lets through lowers: <paramref name="sink"/> marks the node each translation works on.
     /// </summary>
     public static MirProgram Build(CheckedProgram program, HirFn entry, TypeTableBuilder types, ErrorSink sink)
     {

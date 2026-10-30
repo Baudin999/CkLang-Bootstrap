@@ -7,7 +7,8 @@ namespace CkLang.Compiler.Hir.Checked;
 /// One instance of a function, which the call graph answers and MIR builds once: its declaration at the concrete type
 /// each of its type parameters stands for there, none for a function without them, and the instance each of its
 /// parameters of type `Fn` calls, by the parameter's index, empty when no parameter is one. An instance of a
-/// <see cref="Lambda"/> is that lambda's body at the types of the function it is written in, and passes none. Two
+/// <see cref="Lambda"/> is that lambda's body at the types of the function it is written in, passed what that
+/// function's instance was passed for each parameter of type `Fn` the lambda reads, and nothing for any other. Two
 /// instances are one when their declaration, types, passed instances and lambda are equal. It answers a type written in
 /// the function with each type parameter replaced, so no type parameter reaches MIR.
 /// </summary>

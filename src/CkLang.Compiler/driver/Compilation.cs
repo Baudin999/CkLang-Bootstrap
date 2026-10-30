@@ -7,8 +7,8 @@ namespace CkLang.Compiler.Driver;
 
 /// <summary>
 /// The whole pipeline: load, check, build the MIR from the HIR, prove what its checks claim, lower it to LIR, emit x86
-/// assembly, assemble and link. Each step after the check answers null when the MIR builder refuses a node it does not
-/// lower yet, its refusal reported into the project's sink.
+/// assembly, assemble and link. Each step after the check answers null when a phase refuses the program, its refusal
+/// reported into the project's sink.
 /// </summary>
 public static class Compilation
 {

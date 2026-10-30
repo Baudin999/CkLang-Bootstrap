@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_passes_its_fn_into_a_lambda";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn apply(f: Fn(Int) -> Int, n: Int) -> Int = f(n)
+
+fn rec<4> walk(f: Fn(Int) -> Int, n: Int) -> Int = if n == 0 { 0 } else { apply(m => f(m) + n, n) + walk(f, n - 1) }
+
+fn main() -> Int = walk(k => k * 2, 3)
+
+# warnings
+E0795: 5, 75
+E0795: 5, 86
+E0795: 5, 109
+E0795: 7, 30
+
+# expected:
+// walk recurses, stacking a frame per level, and passes its parameter f on to itself as it is, so every level is the
+// one instance `walk<main.lambda1>`, and its lambda is the one instance `walk<main.lambda1>.lambda1`. At each level the
+// lambda reads f and the level's own n: 3 * 2 + 3, 2 * 2 + 2 and 1 * 2 + 1 make 9 + 6 + 3, 18.
+//
+// walk names seven words: n, the level it runs at, the answer of apply, `n - 1`, the next level, the answer of the
+// self-call and the sum. Six live in the registers and one in its frame. apply names n, the n the lambda captures, and
+// the answer of f; the lambda m, n, f(m) and the sum; main's lambda k and `k * 2`; main the answer of walk. On the stack
+// a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
+// word slot up to the six it has: main 0 + 8 + 1 * 8, walk 8 + 8 + 6 * 8 at each of its four levels, apply 0 + 8 + 2 *
+// 8 past the deepest, the lambda 0 + 8 + 4 * 8 and main's lambda 0 + 8 + 2 * 8. 8 + 16 + 4 * 64 + 32 + 40 + 24 + 23 is
+// 399, with the entry's 8 and a raise's 23.
+//
+// The run calls apply before the self-call, so its deepest chain reaches apply from the third level, n 1: the fourth,
+// n 0, calls nothing. It raises nothing, and touches 8 + 16 + 3 * 64 + 32 + 40 + 24, 312, within the 399.
+check clean
+memory fn walk<main.lambda1>  size 8  align 8   walk<main.lambda1>_n Int in register, temporaries @0 (8)
+memory stack     399 B   entry 8, fn main 16, fn walk<main.lambda1> 64 x 4, fn apply<walk<main.lambda1>.lambda1> 32, fn walk<main.lambda1>.lambda1 40, fn main.lambda1 24, raise 23
+returns: 18
+touches: 312 B

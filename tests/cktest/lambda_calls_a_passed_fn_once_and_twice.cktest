@@ -1,0 +1,45 @@
+# page: /project.ck
+mod Project
+
+const name: String = "lambda_calls_a_passed_fn_once_and_twice";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn apply(f: Fn(Int) -> Int, n: Int) -> Int = f(n)
+
+fn once(f: Fn(Int) -> Int, n: Int) -> Int = apply(m => f(m), n)
+
+fn twice(f: Fn(Int) -> Int, n: Int) -> Int = apply(m => f(f(m)), n)
+
+fn main() -> Int = (once(k => k + 1, 40) + twice(k => k * 3, 2)) + twice(k => k - 1, 9)
+
+# warnings
+E0795: 9, 20
+E0795: 9, 21
+E0795: 9, 31
+E0795: 9, 55
+E0795: 9, 79
+
+# expected:
+// A lambda in `once` calls once's parameter f, and one in `twice` calls it twice. No function value exists at run
+// time: each lambda's instance is pinned to the function its own function's instance was passed, so `twice` called
+// with two lambdas builds two instances of its lambda, `twice<main.lambda2>.lambda1` and `twice<main.lambda3>.lambda1`,
+// and `f(f(m))` in each is two plain calls into main's lambda. 40 + 1 is 41, (2 * 3) * 3 is 18 and (9 - 1) - 1 is 7:
+// 41 + 18 + 7 is 66.
+//
+// No lambda of main reads a local, so a parameter of type `Fn` carries no word into any frame. main names five words:
+// three answers and two sums. `twice<main.lambda2>` and `apply<twice<main.lambda2>.lambda1>` each name their n and the
+// answer of their call; the lambda its m and the two answers of f; main's lambda its k and `k * 3`. Every word lives
+// in a register, so every frame holds no byte. On the stack a function takes its frame, the 8-byte return address its
+// call pushes and 8 bytes for each register it saves, one per word slot up to the six it has: main 0 + 8 + 5 * 8,
+// `twice<main.lambda2>` and its apply 0 + 8 + 2 * 8, the lambda 0 + 8 + 3 * 8, main's lambda 0 + 8 + 2 * 8. 8 + 48 + 24
+// + 24 + 32 + 24 + 23 is 183, with the entry's 8 and a raise's 23. The run takes that deepest chain and raises nothing,
+// so it touches it down to its last byte and none of the raise's: 183 - 23 is 160.
+check clean
+memory fn twice<main.lambda2>.lambda1  size 0  align 1   twice<main.lambda2>.lambda1_m Int in register
+memory fn twice<main.lambda3>.lambda1  size 0  align 1   twice<main.lambda3>.lambda1_m Int in register
+memory stack     183 B   entry 8, fn main 48, fn twice<main.lambda2> 24, fn apply<twice<main.lambda2>.lambda1> 24, fn twice<main.lambda2>.lambda1 32, fn main.lambda2 24, raise 23
+returns: 66
+touches: 160 B

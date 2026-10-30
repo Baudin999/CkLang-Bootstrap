@@ -206,9 +206,6 @@ public static class ErrorCodes
     /// <summary>tests/cktest/data_field_after_every_variant_refuses.cktest: a field read of a data value whose every variant the tests around rule out.</summary>
     public const string NoVariantLeft = "E0776";
 
-    /// <summary>tests/cktest/check_does_not_lower.cktest: a node this compiler does not lower to MIR or native code yet, which tests/not-ported.txt lists.</summary>
-    public const string NotLowered = "E0779";
-
     /// <summary>tests/cktest/arithmetic_that_may_overflow_warns.cktest: a value or an answer the proofs cannot show fits its integer type, which the program checks at run time.</summary>
     public const string MayOverflow = "E0795";
 

@@ -59,7 +59,7 @@ public sealed class LayoutReport
     /// Every record, a data type's variants among them, every data type, every local and every function frame, or only
     /// the types, locals and functions named <paramref name="subject"/> when one is given, and the stack every function
     /// builds. The frames and the stack are the lowering's into LIR of the MIR builder's functions, so `memory` refuses
-    /// what the MIR builder and the lowering refuse, into <paramref name="sink"/>, and answers null. They are built
+    /// what the lowering refuses, into <paramref name="sink"/>, and answers null. They are built
     /// first: the builder reaches the instances of generic data the records list.
     /// </summary>
     public static MemoryMap? Map(CheckedProgram program, HirFn entry, string? subject, ErrorSink sink) =>

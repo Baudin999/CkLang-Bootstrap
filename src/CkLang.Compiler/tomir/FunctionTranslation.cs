@@ -102,26 +102,29 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>
     /// A local for each parameter, in order, which the call writes before the body runs: a word, or an address. The
     /// pointer to the caller's destination of a <paramref name="result"/> stored in bytes comes first. A parameter of type
-    /// `Fn` takes none: the captures of the lambda passed for it arrive after every parameter, each as a capture of a
-    /// lambda's own body does, which arrive after its parameters. The level a function that recurses runs at comes last.
+    /// `Fn` takes none: what arrives with the instance passed for it arrives after every parameter, as the captures of a
+    /// lambda's own body do. The level a function that recurses runs at comes last.
     /// </summary>
     private IReadOnlyList<MirLocal> Parameters(MirPlace? result)
     {
         var declared = _state.Declared;
         var words = declared.Where(parameter => Passing.Word(_state.StoredOf(parameter))).ToList();
         IEnumerable<MirLocal> pointer = result is null ? [] : [result.Local];
-        return [.. pointer, .. words.Select(Parameter), .. Captures([.. declared.Except(words).OfType<HirValueParameter>()]), .. _recursion.Parameter()];
+        return [.. pointer, .. words.Select(Parameter), .. Arrivals([.. declared.Except(words).OfType<HirValueParameter>()]), .. _recursion.Parameter()];
     }
 
     /// <summary>
-    /// The locals the captures arrive in: of the lambda this instance is, each named by the local it reads; of an
-    /// instance of a function, those of the lambda passed for each of <paramref name="passed"/>, its parameters of type
-    /// `Fn`, in order.
+    /// The locals what arrives after the parameters arrives in: of an instance of a function, what arrives with the
+    /// instance passed for each of <paramref name="passed"/>, its parameters of type `Fn`, in order; of the lambda this
+    /// instance is, each capture, a local named by the local it reads, or a parameter of type `Fn` as a function's.
     /// </summary>
-    private IEnumerable<MirLocal> Captures(IReadOnlyList<HirValueParameter> passed) =>
+    private IEnumerable<MirLocal> Arrivals(IReadOnlyList<HirValueParameter> passed) =>
         _state.Instance.Lambda is null
-            ? passed.SelectMany(parameter => _frame.Hide(parameter, _state.Captures(_state.Bound(parameter))))
-            : _state.Captures(_state.Instance).Select(capture => _frame.Arrives(capture.Local, null, capture.Type));
+            ? passed.SelectMany(Hide)
+            : _state.Captures(_state.Instance).SelectMany(capture => capture.Fn is { } parameter ? Hide(parameter) : [_frame.Arrives(capture.Local, null, capture.Type)]);
+
+    /// <summary>The locals what arrived with the instance passed for <paramref name="parameter"/>, of type `Fn`, arrive in.</summary>
+    private IReadOnlyList<MirLocal> Hide(HirValueParameter parameter) => _frame.Hide(parameter, _state.Carried(_state.Bound(parameter)));
 
     /// <summary>A scalar parameter arrives in a word local; any other arrives as the address of the caller's value.</summary>
     private MirLocal Parameter(HirParameter parameter) => _frame.Arrives(parameter, LocalName.Of(parameter), _state.StoredOf(parameter));

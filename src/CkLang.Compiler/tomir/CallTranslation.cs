@@ -41,11 +41,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     {
         if (call is HirCall applying && State.Applied(applying) is { } applied)
         {
-            if (State.Bound(applied) is not { } bound || bound is { Lambda: null, Function.Body: null })
-            {
-                throw new InvalidOperationException($"compiler bug: a call runs its parameter `{applied.Name.Text}`, which was passed no function with a body");
-            }
-
+            var bound = State.Bound(applied);
             return (callee(bound), [.. first, .. Values(applying.Arguments, State.Parameters(bound)), .. frame.Hidden(applied).Select(Read),
                 .. recursion.Level(bound, call.Span)]);
         }
@@ -67,13 +63,15 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     }
 
     /// <summary>
-    /// What a call passes for the captures of what <paramref name="argument"/> passes: the captures that arrived for a
-    /// parameter passed on, and else each local the lambda it passes reads, none for a function by its name or a value.
+    /// What a call passes for the captures of what <paramref name="argument"/> passes: what arrived for a parameter passed
+    /// on, and else each local the lambda it passes reads, what arrived for a parameter of type `Fn` it reads in its
+    /// place; none for a function by its name or a value.
     /// </summary>
     private IEnumerable<MirOperand> Captures(HirExpression argument) =>
         State.Passes(argument) is Passing.On on
             ? frame.Hidden(on.Parameter).Select(Read)
-            : State.Captures(State.Passed(argument)).Select(capture => Captured(capture.Local, capture.Type));
+            : State.Captures(State.Passed(argument)).SelectMany(capture =>
+                capture.Fn is { } parameter ? frame.Hidden(parameter).Select(Read) : [Captured(capture.Local, capture.Type)]);
 
     /// <summary>The local <paramref name="local"/>, of <paramref name="type"/>, as a capture: a scalar's value, read where it lies, or the address where any other lies.</summary>
     private MirOperand Captured(HirNode local, CkType type) => Frame.Passed(type,

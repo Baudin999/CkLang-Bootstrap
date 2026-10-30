@@ -87,7 +87,6 @@ The code breaks this file in these places today.
   `tests/cktest/match_catch_all_rules_out_the_arms_before.cktest`.
 - A list's header is a live count, `len()` means that count in `tests/stdlib/Types.ck`, and there are no occupancy
   bits. See `layout/BoundedLayout.cs`.
-- `tomir/FunctionState.cs` refuses with E0779 a lambda that reads a parameter of type `Fn`, which type-checks.
 - An overflow, a divisor of 0 or a shift's amount outside its width not proven absent is a warning,
   `proofs/Warnings.cs`, and the program crashes at run time when it happens, where the Laws want a compile error once
   trapping arithmetic errors is built. The claim of the MIR check, `mir/MirFits.cs`, is the one place the error will

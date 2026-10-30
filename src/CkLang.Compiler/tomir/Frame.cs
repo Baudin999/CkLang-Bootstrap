@@ -77,14 +77,14 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
         Passed(type, () => Remember(binding, NewLocal(name, type)), () => BindAt(binding, Pointed(name, type)).Local);
 
     /// <summary>
-    /// The locals the captures of the instance passed for <paramref name="parameter"/>, of type `Fn`, arrive in, which
-    /// a call to it or a call that passes it on passes on; none until <see cref="Hide"/> names them.
+    /// The locals what arrived with the instance passed for <paramref name="parameter"/>, of type `Fn`, arrives in, which
+    /// a call to it, a call that passes it on or a lambda that reads it passes on; none until <see cref="Hide"/> names them.
     /// </summary>
     public IReadOnlyList<MirLocal> Hidden(HirValueParameter parameter) => _hidden.GetValueOrDefault(parameter, []);
 
-    /// <summary>A local for each of <paramref name="captures"/>, which arrive for <paramref name="parameter"/>: a word, or an address.</summary>
-    public IReadOnlyList<MirLocal> Hide(HirValueParameter parameter, IReadOnlyList<(HirNode Local, CkType Type)> captures) =>
-        _hidden[parameter] = [.. captures.Select(capture => Passed(capture.Type, () => NewLocal(null, capture.Type), () => Builder.NewAddress(null)))];
+    /// <summary>A local for each value of <paramref name="carried"/>, which arrive for <paramref name="parameter"/>: a word, or an address.</summary>
+    public IReadOnlyList<MirLocal> Hide(HirValueParameter parameter, IReadOnlyList<CkType> carried) =>
+        _hidden[parameter] = [.. carried.Select(type => Passed(type, () => NewLocal(null, type), () => Builder.NewAddress(null)))];
 
     /// <summary>
     /// How a call passes a value of <paramref name="type"/>, the one rule its caller and its callee share:

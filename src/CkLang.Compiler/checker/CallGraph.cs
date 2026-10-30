@@ -125,17 +125,30 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     }
 
     /// <summary>
-    /// The instance what <paramref name="argument"/> passes calls, read in <paramref name="caller"/>: the body of a lambda
-    /// written there at the types of its function, a function by its name its one instance, and a parameter passed on what
-    /// the caller was passed for it; null for any other value.
+    /// The instance what <paramref name="argument"/> passes calls, read in <paramref name="caller"/>: a lambda written
+    /// there its instance <see cref="Within"/> the caller, a function by its name its one instance, and a parameter passed
+    /// on what the caller was passed for it; null for any other value.
     /// </summary>
     public FunctionInstance? Passed(HirExpression argument, FunctionInstance caller)
     {
         var passing = Passes(argument);
-        return passing is Passing.Lambda lambda ? new FunctionInstance(caller.Function, caller.Types, [], lambda.Written)
+        return passing is Passing.Lambda lambda ? Within(caller, lambda.Written)
             : passing is Passing.Function function ? FunctionInstance.Of(function.Named)
             : passing is Passing.On on ? Bound(caller, on.Parameter)
             : null;
+    }
+
+    /// <summary>
+    /// The instance of <paramref name="lambda"/>, written in the function <paramref name="caller"/> is an instance of:
+    /// its body at the caller's types, passed what the caller was passed for each parameter of type `Fn` the lambda
+    /// reads, so a call to that parameter in its body runs what one in the caller's runs. A lambda that reads none is one
+    /// instance for every function passed around it.
+    /// </summary>
+    private static FunctionInstance Within(FunctionInstance caller, HirLambda lambda)
+    {
+        var reads = lambda.Captures.Value.Select(Named.Local).ToHashSet(ReferenceEqualityComparer.Instance);
+        IReadOnlyList<FunctionInstance?> passed = [.. caller.Function.Signature.Parameters.Parameters.Select(parameter => reads.Contains(parameter) ? Bound(caller, parameter) : null)];
+        return new(caller.Function, caller.Types, passed.Any(each => each is not null) ? passed : [], lambda);
     }
 
     /// <summary>The instance <paramref name="caller"/> was passed for <paramref name="parameter"/>, one of type `Fn` of its function, or null.</summary>

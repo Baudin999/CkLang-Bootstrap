@@ -18,7 +18,7 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The declaration the instance is of, the lambda's or the function's.</summary>
     public SourceId Source => instance.Lambda is { } lambda ? lambda.Id : instance.Function.Id;
 
-    /// <summary>The sink a node that does not lower yet is refused into.</summary>
+    /// <summary>The sink that marks the node the translation works on, which every node it makes is claimed at.</summary>
     public ErrorSink Sink => sink;
 
     /// <summary>The stdlib's Int, which a loop's counter and a list's live length are.</summary>
@@ -56,17 +56,20 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
 
     /// <summary>
     /// Each local of the function it is written in that the lambda <paramref name="passed"/> is an instance of reads, with
-    /// its concrete type there, in the order the resolver listed them; none for an instance of a function.
+    /// its concrete type there, in the order the resolver listed them; none for an instance of a function. A parameter of
+    /// type `Fn` it reads is one of them, which carries what arrived with the instance passed for it.
     /// </summary>
-    public IReadOnlyList<(HirNode Local, CkType Type)> Captures(FunctionInstance? passed) =>
-        passed?.Lambda is not { } lambda ? [] : [.. lambda.Captures.Value.Select(symbol => Captured(passed, Named.Local(symbol)!))];
+    public IReadOnlyList<Capture> Captures(FunctionInstance? passed) =>
+        passed?.Lambda is not { } lambda ? [] : [.. lambda.Captures.Value.Select(symbol => Named.Local(symbol)!).Select(local =>
+            new Capture(local, passed.Concrete(program.StoredOf(local))))];
 
-    /// <summary>The captured <paramref name="local"/> with its concrete type in <paramref name="passed"/>; a parameter of type `Fn` does not lower yet.</summary>
-    private (HirNode Local, CkType Type) Captured(FunctionInstance passed, HirNode local)
-    {
-        var type = passed.Concrete(program.StoredOf(local));
-        return type is FnType ? throw NotLowered.At(sink, passed.Lambda!.Span, "a lambda that reads a parameter of type `Fn`") : (local, type);
-    }
+    /// <summary>
+    /// The type of each value that arrives with <paramref name="passed"/> after its parameters, in order: a word or an
+    /// address for each capture of the lambda it is an instance of, and for a parameter of type `Fn` it reads, those
+    /// that arrived with the instance its function was passed for it; none for an instance of a function.
+    /// </summary>
+    public IReadOnlyList<CkType> Carried(FunctionInstance? passed) =>
+        [.. Captures(passed).SelectMany(capture => capture.Fn is { } parameter ? Carried(Bound(passed!, parameter)) : [capture.Type])];
 
     /// <summary>The record or variant <paramref name="type"/>, a concrete type, with its fields in source order.</summary>
     public CheckedRecord RecordOf(RecordType type) => program.Records.Find(type);
@@ -144,8 +147,18 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The parameter of type `Fn` that <paramref name="call"/> calls, which the checker resolved, or null for any other call.</summary>
     public HirValueParameter? Applied(HirCall call) => program.Calls.Deferred(call)?.Applied;
 
-    /// <summary>The instance this instance was passed for <paramref name="parameter"/>, one of type `Fn` of its function, or null.</summary>
-    public FunctionInstance? Bound(HirValueParameter parameter) => CallGraph.Bound(instance, parameter);
+    /// <summary>The instance this instance was passed for <paramref name="parameter"/>, one of type `Fn` of its function.</summary>
+    public FunctionInstance Bound(HirValueParameter parameter) => Bound(instance, parameter);
+
+    /// <summary>
+    /// The instance <paramref name="holder"/> was passed for <paramref name="parameter"/>, one of type `Fn` of its function
+    /// that it calls, passes on or, as a lambda, reads: the call graph pins one to each, and a function passed by its
+    /// name has a body.
+    /// </summary>
+    private static FunctionInstance Bound(FunctionInstance holder, HirValueParameter parameter) =>
+        CallGraph.Bound(holder, parameter) is { } bound && bound is not { Lambda: null, Function.Body: null }
+            ? bound
+            : throw new InvalidOperationException($"compiler bug: `{parameter.Name.Text}` was passed no function with a body");
 
     /// <summary>The instance what <paramref name="argument"/> passes calls, read in this instance, which the checker answers; null for any other value.</summary>
     public FunctionInstance? Passed(HirExpression argument) => program.Calls.Passed(argument, instance);
