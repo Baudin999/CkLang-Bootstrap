@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "impl_trait_size_argument_of_a_wide_type_checks_clean";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `Weighed` declares its value parameter `n` of `u64`, which holds 5000000000, past what a capacity ever counts: the
+// impl gives it that size, and the program checks and runs.
+trait Weighed<T, n: u64> {
+   fn weigh(x: T) -> Int
+}
+
+record A { a: Int }
+
+impl Weighed<A, 5000000000> {
+   fn weigh(x: A) -> Int = x.a
+}
+
+fn main() -> Int = 4
+
+# expected:
+check clean
+runs: 4

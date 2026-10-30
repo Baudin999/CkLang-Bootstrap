@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "impl_trait_size_argument_for_a_type_of_no_number_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `Marked` declares its value parameter `n` of `Bool`, which holds no number, so the size 3 the impl gives it is no
+// `Bool`: refused at the size, as a size past its integer type is.
+trait Marked<T, n: Bool> {
+   fn mark(x: T) -> Int
+}
+
+record A { a: Int }
+
+impl Marked<A, 3> {
+   fn mark(x: A) -> Int = x.a
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0792: 11, 16
+
+# expected:
+check `Marked` takes a `Bool` for `n`, and `3` is no `Bool`
+check --verbose A `Bool` holds no number; declare `n` of an integer type, as `n: Size`.

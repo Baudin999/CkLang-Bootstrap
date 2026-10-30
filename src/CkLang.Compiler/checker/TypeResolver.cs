@@ -506,16 +506,22 @@ public sealed class TypeResolver
 
     /// <summary>
     /// The number <paramref name="size"/> writes for <paramref name="parameter"/>, a value parameter of
-    /// <paramref name="owner"/> such as `size: Size`, which the integer type the parameter declares must hold.
+    /// <paramref name="owner"/> such as `size: Size`, which the type the parameter declares must hold: an integer type
+    /// that holds it. A type of any other kind holds no number.
     /// </summary>
-    private int Value(string owner, HirTypeParameter parameter, HirSize size)
+    private Int128 Value(string owner, HirTypeParameter parameter, HirSize size)
     {
-        var type = Resolve(parameter.Type!) as IntegerType
-            ?? throw new InvalidOperationException($"compiler bug: `{owner}` declares `{parameter.Name.Text}` of a type that holds no number");
-        return IntegerLiterals.TryRead(size.Literal, out var value) && type.Holds(value)
-            ? checked((int)value)
-            : throw Refuse.At(_sink, size.Span, $"`{owner}` takes a `{type}` for `{parameter.Name.Text}`, and `{size.Literal.Text}` is no `{type}`",
-                $"A `{type}` is a `{type.Leaf}`, a number from {type.Min} to {type.Max}.", ErrorCodes.SizeOutsideItsType);
+        var type = Resolve(parameter.Type!);
+        if (type is IntegerType integer && IntegerLiterals.TryRead(size.Literal, out var value) && integer.Holds(value))
+        {
+            return value;
+        }
+
+        throw Refuse.At(_sink, size.Span, $"`{owner}` takes a `{type}` for `{parameter.Name.Text}`, and `{size.Literal.Text}` is no `{type}`",
+            type is IntegerType range
+                ? $"A `{range}` is a `{range.Leaf}`, a number from {range.Min} to {range.Max}."
+                : $"A `{type}` holds no number; declare `{parameter.Name.Text}` of an integer type, as `{parameter.Name.Text}: Size`.",
+            ErrorCodes.SizeOutsideItsType);
     }
 
     /// <summary>A type the stdlib must declare by name, an alias or a leaf, such as `Int`, the type an integer literal takes.</summary>
@@ -560,9 +566,12 @@ public sealed class TypeResolver
         [..] => throw Unknown(type),
     };
 
-    /// <summary>The capacity <paramref name="size"/> writes for the stdlib's newtype <paramref name="name"/>, which its value parameter's type holds.</summary>
+    /// <summary>
+    /// The capacity <paramref name="size"/> writes for the stdlib's newtype <paramref name="name"/>, which its value
+    /// parameter's type, `Size`, holds. A list's capacity is an int, which holds every `Size`.
+    /// </summary>
     private int Capacity(string name, HirSize size) =>
-        Value(name, _stdlib.Newtype(name)!.Head.Generics!.Parameters.Single(parameter => parameter.Type is not null), size);
+        checked((int)Value(name, _stdlib.Newtype(name)!.Head.Generics!.Parameters.Single(parameter => parameter.Type is not null), size));
 
     private ReportedRefusal Unknown(HirSpan type) =>
         Refuse.At(_sink, type, $"the type `{Refuse.Text(type)}` is not known here", UnknownHelp, ErrorCodes.UnknownType);

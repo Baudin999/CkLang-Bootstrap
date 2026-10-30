@@ -66,7 +66,7 @@ public static class ErrorCodes
     /// <summary>tests/cktest/impl_trait_argument_size_where_a_type_is_wanted_refuses.cktest: a size given for a type parameter, or a type for a size.</summary>
     public const string TypeArgumentKind = "E0778";
 
-    /// <summary>tests/cktest/list_capacity_past_the_largest_size_refuses.cktest: a size argument, as a list's capacity, that its parameter's type, `Size`, does not hold.</summary>
+    /// <summary>tests/cktest/list_capacity_past_the_largest_size_refuses.cktest and impl_trait_size_argument_for_a_type_of_no_number_refuses.cktest: a size argument, as a list's capacity, that its parameter's type, as `Size`, does not hold.</summary>
     public const string SizeOutsideItsType = "E0792";
 
     /// <summary>tests/cktest/data_generic_none_needs_its_type_refuses.cktest: a generic data type's variant whose type arguments nothing gives.</summary>

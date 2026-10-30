@@ -71,11 +71,12 @@ public sealed class Layouts
     }
 
     /// <summary>
-    /// The layout of <paramref name="type"/>, whose value the node the sink marks as worked on reads or writes; a type
-    /// past the reach is refused there.
+    /// The layout of <paramref name="type"/>: a scalar, or a type <see cref="Of(TypeId, SourceId)"/> laid out where a
+    /// value of it is held, or a part of one. The functions are lowered callers first, so a value a function reaches
+    /// through an address is held in a local of a function lowered before it.
     /// </summary>
     public TypeLayout Of(TypeId type) =>
-        Laid(type) ?? Of(type, _sink.Working ?? throw new InvalidOperationException($"compiler bug: `{_types[type].Name}` is laid out where no node is worked on"));
+        Laid(type) ?? throw new InvalidOperationException($"compiler bug: `{_types[type].Name}` is past the reach, and no value of it was refused where it is held");
 
     /// <summary>How a scalar of <paramref name="type"/> is stored: the bits of the bytes it takes, and whether a read extends its sign.</summary>
     public IntegerFormat Stored(TypeId type) => new(Of(type).Size * LayoutRules.BitsPerByte, _types[type].Held.Signed);
