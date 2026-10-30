@@ -29,8 +29,8 @@ fn main() -> Int = (grow(Shape::Circle { r: 5 }) + total(n => n * 2, [3])) + gro
 // `n + s.r`. main's lambda reads nothing around it, so `total` holds one temporary less. With `xs`, `n` and `x`,
 // `total.2` names seven words, one past the six registers, so its frame holds 8 bytes; `total` names six and the lambda
 // three, each in a register, so their frames hold no byte. `grow` holds the tag its `is` reads, the list `[1, 2]` it
-// passes, the addresses of that list and of s, and its result. Its frame holds the list and the two temporaries it
-// reaches as places, never as words, 24 + 16; s and its other words live in registers. The deepest call chain is main,
+// passes, the addresses of that list and of s, and its result. Its frame holds the list alone, a `List<Int, 4>` as
+// `total` takes it, 8 + 4 * 8 is 40; s and its four other words live in registers. The deepest call chain is main,
 // `grow`, `total.2` and `grow.lambda1`. On the stack a function takes its frame, the 8-byte return address its call
 // pushes and 8 bytes for each register it saves, one per word slot up to the six it has; a slot in a register takes no
 // byte of the frame. The entry's call takes 8 bytes before them, and a raise at most 23 past them. main 88 + 8 + 6 * 8,
