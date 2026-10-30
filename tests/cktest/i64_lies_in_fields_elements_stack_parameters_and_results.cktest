@@ -1,0 +1,54 @@
+# page: /project.ck
+mod Project
+
+const name: String = "i64_lies_in_fields_elements_stack_parameters_and_results";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A i64 between a field of u8 and one of u32.
+record Sample { mark: u8, value: i64, after: u32 }
+
+// Seven i64s fold into one by xor. The seventh passes on the stack, past the six argument registers.
+fn fold(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64) -> i64 = ((a ^ b) ^ (c ^ d)) ^ ((e ^ f) ^ g)
+
+// The i64 that fold answers comes back through relay to main: low ^ 63, since 1 ^ 2 ^ 4 ^ 8 ^ 16 ^ 32 is 63.
+fn relay(low: i64) -> i64 = fold(1, 2, 4, 8, 16, 32, low)
+
+fn bit(holds: Bool, value: Int) -> Int = if holds { value } else { 0 }
+
+fn main() -> Int {
+   let s: Sample = Sample { mark: 255, value: relay(-9223372036854775745), after: 4294967295 };
+   let xs: List<i64, 4> = [relay(9223372036854775744), relay(-64), -9223372036854775808];
+   (bit(s.value == -9223372036854775808, 1) + bit(xs[0] == 9223372036854775807, 2)) + (bit(xs[1] == -1, 4) + bit(xs[2] == -9223372036854775808, 8))
+}
+
+# warnings
+E0795: 17, 4
+E0795: 17, 5
+E0795: 17, 88
+
+# expected:
+// An i64 is eight bytes, two's complement, little-endian, aligned to 8. relay flips the low six bits of its i64:
+// -9223372036854775745 comes back -9223372036854775808, the i64's least; 9223372036854775744 comes back
+// 9223372036854775807, its most; -64 comes back -1. No Int holds 10^9 times these, so main checks each value it
+// reads back where it lies, each check a bit of its answer: all four hold, 15.
+//
+// Each parameter of fold is named twice, at its arrival and at its one read, as each xor's answer is, at its write and
+// at its read. The slots named alike take the registers in the order the function declares them, so a to f take the
+// six registers and g lives where its caller passes it, the first word of fold's incoming area, which is relay's
+// outgoing area: a word, 8 bytes, which holds the i64 whole.
+//
+// Sample lays out its fields in source order, each at its own alignment: mark u8 @0, seven bytes of padding, value
+// i64 @8 and after u32 @16, which ends at 20; the record aligns to its i64 and rounds up to 24 bytes. A
+// List<i64, 4> holds its length first, in a u8, the narrowest unsigned integer that holds 4, then its four i64 slots
+// from @8: 40 bytes, aligned to 8.
+// main passes every word of its calls in registers, so its frame has no outgoing area, and its named locals lie
+// first, in source order: s @0 and xs @24, the first offset past s that a List<i64, 4> aligns to.
+check clean
+returns: 15
+// The first call of fold is relay's for the record's field, so g holds -9223372036854775745 at fold's first entry.
+frame fn fold at entry: g i64 incoming @0 (8) = i64 @0 -9223372036854775745
+frame fn main at return: s Sample @0 (24) = u8 @0 255, i64 @8 -9223372036854775808, u32 @16 4294967295
+frame fn main at return: xs List<i64, 4> @24 (40) = u8 @0 3, i64 @8 9223372036854775807, i64 @16 -1, i64 @24 -9223372036854775808

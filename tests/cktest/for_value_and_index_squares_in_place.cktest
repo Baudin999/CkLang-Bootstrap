@@ -28,3 +28,6 @@ E0795: 12, 22
 # expected:
 check clean
 returns: 30
+// The frame at main's return, read from the running binary: xs at its base, its length in a u8 and four Int slots from
+// @8, each squared in place.
+frame fn main at return: xs List<Int, 4> @0 (40) = u8 @0 4, i64 @8 1, i64 @16 4, i64 @24 9, i64 @32 16

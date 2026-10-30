@@ -34,3 +34,7 @@ E0795: 15, 58
 # expected:
 check clean
 returns: 69
+// The frame at main's return, read from the running binary. A Person is age @0 and height @8, 16 bytes, and a
+// List<Person, 4> holds its length in a u8, then four Person slots from @8: 72 bytes, at the base of main's frame.
+// Each slot holds what the loop wrote into it where it lies.
+frame fn main at return: people List<Person, 4> @0 (72) = u8 @0 3, i64 @8 11, i64 @16 1, i64 @24 21, i64 @32 2, i64 @40 31, i64 @48 3

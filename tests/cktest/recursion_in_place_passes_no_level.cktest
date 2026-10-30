@@ -33,3 +33,8 @@ memory fn six    size 64  align 8   six_a Int in register, six_b Int in register
 memory stack     167 B   entry 8, fn main 16, fn six 120, raise 23
 returns: 2
 touches: 144 B
+// The frame at six's entry and at its return, read from the running binary. f arrives in the sixth argument register
+// and lives at its home, the frame's base, which holds main's 6 at entry. The round in place overwrites f with the f it
+// read apart, so the return, from the round at a 0, still finds 6 there.
+frame fn six at entry: f Int @0 (8) = i64 @0 6
+frame fn six at return: f Int @0 (8) = i64 @0 6

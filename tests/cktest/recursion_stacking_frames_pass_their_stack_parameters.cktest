@@ -1,0 +1,51 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_stacking_frames_pass_their_stack_parameters";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<3> spread(n: Int, a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int) -> Int =
+   if n == 0 { (((((a * 10 + b) * 10 + c) * 10 + d) * 10 + e) * 10 + f) * 10 + g } else { 1 + spread(n - 1, b, c, d, e, f, g, a) }
+
+fn main() -> Int = spread(2, 1, 2, 3, 4, 5, 6, 7)
+
+# warnings
+E0795: 4, 16
+E0795: 4, 16
+E0795: 4, 17
+E0795: 4, 17
+E0795: 4, 18
+E0795: 4, 18
+E0795: 4, 19
+E0795: 4, 19
+E0795: 4, 20
+E0795: 4, 20
+E0795: 4, 21
+E0795: 4, 21
+E0795: 4, 91
+E0795: 4, 102
+
+# expected:
+// `1 + spread(...)` waits on the self-call's answer, so each level stacks a frame of its own. Each level turns the
+// window a to g one to the left: main passes 1 to 7, the level at n 1 gets 2, 3, 4, 5, 6, 7, 1, and the level at n 0
+// gets 3, 4, 5, 6, 7, 1, 2, which it weighs as decimal digits, 3456712. Each level above adds one, so main returns
+// 3456714. spread runs three levels, n 2 down to 0, and rec<3> allows them.
+//
+// spread takes eight words, and a level only its caller knows, a ninth. n and a to g are each named three times: n at
+// its arrival, by the test and by `n - 1`, and a to g at their arrival, by the digits and by the self-call. The slots
+// named alike take the six registers in the order the function declares them, n and a to e. f and g, the seventh and
+// eighth words, pass on the stack, 0 and 8 bytes into the caller's outgoing area, the level after them at 16, and they
+// live there: the callee reads them from its incoming area, which is that outgoing area. main writes 6 and 7 into its
+// own; each level of spread writes the words of its self-call into its own outgoing area, so the frame below reads them
+// from the frame above it on the stack.
+check clean
+returns: 3456714
+// The first entry is main's call: f and g are main's 6 and 7. The first return is the innermost level's, n 0, which
+// reads the words the level at n 1 wrote: its g and its a, 1 and 2.
+frame fn spread at entry: f Int incoming @0 (8) = i64 @0 6
+frame fn spread at entry: g Int incoming @8 (8) = i64 @0 7
+frame fn spread at return: f Int incoming @0 (8) = i64 @0 1
+frame fn spread at return: g Int incoming @8 (8) = i64 @0 2

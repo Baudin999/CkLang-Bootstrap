@@ -1,0 +1,56 @@
+# page: /project.ck
+mod Project
+
+const name: String = "u8_lies_in_fields_elements_stack_parameters_and_results";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A u8 between a field of i32 and one of i16.
+record Sample { mark: i32, value: u8, after: i16 }
+
+// Seven u8s fold into one by xor. The seventh passes on the stack, past the six argument registers.
+fn fold(a: u8, b: u8, c: u8, d: u8, e: u8, f: u8, g: u8) -> u8 = ((a ^ b) ^ (c ^ d)) ^ ((e ^ f) ^ g)
+
+// The u8 that fold answers comes back through relay to main: low ^ 63, since 1 ^ 2 ^ 4 ^ 8 ^ 16 ^ 32 is 63.
+fn relay(low: u8) -> u8 = fold(1, 2, 4, 8, 16, 32, low)
+
+fn digits(a: Int, b: Int, c: Int, d: Int) -> Int = ((a * 1000000000) + (b * 1000000)) + ((c * 1000) + d)
+
+fn main() -> Int {
+   let s: Sample = Sample { mark: -2147483648, value: relay(192), after: -32768 };
+   let xs: List<u8, 4> = [relay(191), relay(64), 255];
+   digits(s.value, xs[0], xs[1], xs[2])
+}
+
+# warnings
+E0795: 12, 52
+E0795: 12, 53
+E0795: 12, 54
+E0795: 12, 73
+E0795: 12, 90
+E0795: 12, 91
+
+# expected:
+// A u8 is one byte, unsigned, aligned to 1. relay flips the low six bits of its u8: 192, 0xC0, comes back 0xFF, 255,
+// the u8's most; 191, 0xBF, comes back 0x80, 128, its top bit alone; 64, 0x40, comes back 0x7F, 127. digits widens
+// each u8 with zeroes into an Int and weighs it: 255 * 10^9 + 128 * 10^6 + 127 * 10^3 + 255 is 255128127255, which
+// main returns. A u8 widened by a sign it does not have would read -1 and -128, and answer otherwise.
+//
+// Each parameter of fold is named twice, at its arrival and at its one read, as each xor's answer is, at its write and
+// at its read. The slots named alike take the registers in the order the function declares them, so a to f take the
+// six registers and g lives where its caller passes it, the first word of fold's incoming area, which is relay's
+// outgoing area: a word, 8 bytes, whose first byte holds the u8.
+//
+// Sample lays out its fields in source order, each at its own alignment: mark i32 @0, value u8 @4, a byte of
+// padding, and after i16 @6, 8 bytes aligned to 4. A List<u8, 4> holds its length first, in a u8, the narrowest
+// unsigned integer that holds 4, then its four u8 slots from @1: 5 bytes, aligned to 1.
+// main passes every word of its calls in registers, so its frame has no outgoing area, and its named locals lie
+// first, in source order: s @0 and xs @8, the first offset past s that a List<u8, 4> aligns to.
+check clean
+returns: 255128127255
+// The first call of fold is relay's for the record's field, so g holds 192 at fold's first entry.
+frame fn fold at entry: g u8 incoming @0 (8) = u8 @0 192
+frame fn main at return: s Sample @0 (8) = i32 @0 -2147483648, u8 @4 255, i16 @6 -32768
+frame fn main at return: xs List<u8, 4> @8 (5) = u8 @0 3, u8 @1 128, u8 @2 127, u8 @3 255

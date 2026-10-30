@@ -38,3 +38,8 @@ E0795: 17, 74
 # expected:
 check clean
 returns: 95
+// The frame at main's return, read from the running binary. A List<Int, 4> holds its length in a u8, then four Int
+// slots from @8: 40 bytes. A Person is age @0 and height @8, and a List<Person, 4> holds four of them from @8: 72
+// bytes. main's named lists lie first, in source order: xs @0 and people @40, each slot as the loop wrote it whole.
+frame fn main at return: xs List<Int, 4> @0 (40) = u8 @0 3, i64 @8 2, i64 @16 4, i64 @24 6
+frame fn main at return: people List<Person, 4> @40 (72) = u8 @0 2, i64 @8 2, i64 @16 10, i64 @24 3, i64 @32 20

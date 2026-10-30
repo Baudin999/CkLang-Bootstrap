@@ -1,0 +1,58 @@
+# page: /project.ck
+mod Project
+
+const name: String = "i16_lies_in_fields_elements_stack_parameters_and_results";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A i16 between a field of u8 and one of i64.
+record Sample { mark: u8, value: i16, after: i64 }
+
+// Seven i16s fold into one by xor. The seventh passes on the stack, past the six argument registers.
+fn fold(a: i16, b: i16, c: i16, d: i16, e: i16, f: i16, g: i16) -> i16 = ((a ^ b) ^ (c ^ d)) ^ ((e ^ f) ^ g)
+
+// The i16 that fold answers comes back through relay to main: low ^ 63, since 1 ^ 2 ^ 4 ^ 8 ^ 16 ^ 32 is 63.
+fn relay(low: i16) -> i16 = fold(1, 2, 4, 8, 16, 32, low)
+
+fn digits(a: Int, b: Int, c: Int, d: Int) -> Int = ((a * 1000000000) + (b * 1000000)) + ((c * 1000) + d)
+
+fn main() -> Int {
+   let s: Sample = Sample { mark: 255, value: relay(-32705), after: -9223372036854775808 };
+   let xs: List<i16, 4> = [relay(32704), relay(-64), -32768];
+   digits(s.value, xs[0], xs[1], xs[2])
+}
+
+# warnings
+E0795: 12, 52
+E0795: 12, 53
+E0795: 12, 54
+E0795: 12, 73
+E0795: 12, 90
+E0795: 12, 91
+
+# expected:
+// An i16 is two bytes, two's complement, little-endian, aligned to 2. relay flips the low six bits of its i16:
+// -32705, 0x803F, comes back 0x8000, -32768, the i16's least; 32704, 0x7FC0, comes back 0x7FFF, 32767, its most;
+// -64, 0xFFC0, comes back 0xFFFF, -1. digits widens each i16 by its sign into an Int and weighs it:
+// -32768 * 10^9 + 32767 * 10^6 - 1 * 10^3 - 32768 is -32735233033768, which main returns. An i16 widened without its
+// sign, or read a byte short, would answer otherwise.
+//
+// Each parameter of fold is named twice, at its arrival and at its one read, as each xor's answer is, at its write and
+// at its read. The slots named alike take the registers in the order the function declares them, so a to f take the
+// six registers and g lives where its caller passes it, the first word of fold's incoming area, which is relay's
+// outgoing area: a word, 8 bytes, whose first 2 bytes hold the i16.
+//
+// Sample lays out its fields in source order, each at its own alignment: mark u8 @0, a byte of padding, value i16 @2,
+// four bytes of padding, and after i64 @8, 16 bytes aligned to 8. A List<i16, 4> holds its length first, in a u8, the
+// narrowest unsigned integer that holds 4, then its four i16 slots from @2, the first offset an i16 aligns to: 10
+// bytes, aligned to 2.
+// main passes every word of its calls in registers, so its frame has no outgoing area, and its named locals lie
+// first, in source order: s @0 and xs @16, the first offset past s that a List<i16, 4> aligns to.
+check clean
+returns: -32735233033768
+// The first call of fold is relay's for the record's field, so g holds -32705 at fold's first entry.
+frame fn fold at entry: g i16 incoming @0 (8) = i16 @0 -32705
+frame fn main at return: s Sample @0 (16) = u8 @0 255, i16 @2 -32768, i64 @8 -9223372036854775808
+frame fn main at return: xs List<i16, 4> @16 (10) = u8 @0 3, i16 @2 32767, i16 @4 -1, i16 @6 -32768
