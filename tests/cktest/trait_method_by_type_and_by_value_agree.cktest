@@ -30,5 +30,5 @@ fn main() -> Int {
 // The three spellings reach the one impl method, `Double<Int>::twice`, one function for all three calls, which holds a
 // and b in a register each, so its frame takes no bytes. 14 + 14 + 14 = 42.
 check clean
-memory fn Double<Int>::twice  size 0  align 1   twice_a Int in rbx, twice_b Int in rbp
+memory fn Double<Int>::twice  size 0  align 1   Double<Int>::twice_a Int in rbx, Double<Int>::twice_b Int in rbp
 runs: 42

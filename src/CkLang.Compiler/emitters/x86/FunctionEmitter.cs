@@ -24,7 +24,7 @@ public sealed class FunctionEmitter
     }
 
     /// <summary>Writes each block a jump lands on, in order; each ends by falling through to the next one written.</summary>
-    public void Emit() => _target.Writer.Function(_function.Symbol, () =>
+    public void Emit() => _target.Writer.Function(X86Names.Quoted(_function.Symbol), () =>
     {
         _frame.Enter();
         var threads = new Threads(_function);

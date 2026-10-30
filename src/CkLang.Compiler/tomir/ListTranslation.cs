@@ -36,7 +36,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
     /// `[a, b]` or `"ab"` written at <paramref name="at"/>: its length the count of its elements, the slots past them
     /// zeroed, and each element written as a T in its slot, a string's bytes as the constants the checker decoded. A
     /// comprehension starts empty, every slot zeroed, its loop yields each element it keeps at the count in a word, and
-    /// the live length is that count once the loop ends. A list from any other value does not lower yet.
+    /// the live length is that count once the loop ends. A list from any other value, a coercion, does not lower yet.
     /// </summary>
     public void Fill(HirExpression value, ListType type, MirPlace at)
     {
@@ -44,7 +44,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         {
             var built = Stored(at, type);
             Start(built, 0);
-            var count = _counting.Counter(value.Span, State.Int);
+            var count = _counting.Counter(State.Int);
             _collecting.Push((built, count));
             Frame.Body.Statements([collect.Loop]);
             _collecting.Pop();
@@ -56,7 +56,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         {
             HirList literal => [.. literal.Elements.Select(element => (Action<MirPlace>)(place => Frame.Body.Store(element, type.Element, place)))],
             HirString text => [.. State.Bytes(text).Select(each =>
-                (Action<MirPlace>)(place => stored.Put(text.Span, type.Element, place, Frame.Constant(each, type.Element))))],
+                (Action<MirPlace>)(place => stored.Put(type.Element, place, Frame.Constant(each, type.Element))))],
             _ => throw NotLowered.At(State.Sink, value),
         };
 
@@ -93,7 +93,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
     }
 
     /// <summary>`xs[i]`: the load of the scalar element at i.</summary>
-    public MirLoad Read(HirIndex index) => stored.Loaded(index.Span, State.TypeOf(index), stored.Place(index));
+    public MirLoad Read(HirIndex index) => stored.Loaded(State.TypeOf(index), stored.Place(index));
 
     /// <summary>
     /// Where the element <paramref name="slot"/> names lies, in the list at <paramref name="list"/>, once its index is
@@ -121,7 +121,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
     {
         var list = List(append.Target);
         var added = append.Added.Elements;
-        var length = LiveLength(append.Span, list);
+        var length = LiveLength(list);
         var first = Step(list, length);
         Frame.Builder.Emit(new MirCheckBound(first, RaiseKind.WriteOutsideBounds, append.Span.Id) { Appends = added.Count });
         var root = State.Written(append);
@@ -137,7 +137,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
     public StoredList List(HirExpression place) => Stored(stored.Place(place), (ListType)State.TypeOf(place));
 
     /// <summary>The live length of a list, read into a temporary.</summary>
-    public MirOperand LiveLength(HirSpan at, StoredList list) => Frame.Temporary(at, State.Int, Live(list));
+    public MirOperand LiveLength(StoredList list) => Frame.Temporary(State.Int, Live(list));
 
     /// <summary>The load of the live length of a list.</summary>
     public MirLoad Live(StoredList list) => new(Length(list));
@@ -167,8 +167,8 @@ public sealed class ListTranslation(IStoredTranslation stored)
 
         if (type.Scalar)
         {
-            var word = Frame.Bind(variable, variable.Span, variable.Name.Text, type);
-            return index => Frame.Assign(word, stored.Loaded(variable.Span, type, Element(list, index)));
+            var word = Frame.Bind(variable, variable.Name.Text, type);
+            return index => Frame.Assign(word, stored.Loaded(type, Element(list, index)));
         }
 
         var local = Frame.BindAt(variable, Frame.StoredLocal(variable.Name.Text, type));

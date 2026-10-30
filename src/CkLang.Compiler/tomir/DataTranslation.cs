@@ -18,7 +18,7 @@ public sealed class DataTranslation(IStoredTranslation stored)
     /// <summary>
     /// A variant written at <paramref name="at"/>: its tag, then its fields, `V { a: x }`, in the payload, or the one
     /// value of a variant written `Some&lt;T&gt;` that a call fills, `Some(v)`, in its one field; a variant of no fields
-    /// is its tag alone. A data value from any other value does not lower yet.
+    /// is its tag alone. A data value from any other value, a coercion, does not lower yet.
     /// </summary>
     public void Fill(HirExpression value, MirPlace at)
     {
@@ -71,19 +71,22 @@ public sealed class DataTranslation(IStoredTranslation stored)
         return holds;
     }
 
-    /// <summary>Whether the tag of the subject of <paramref name="test"/> names its variant. A test of anything but a variant does not lower yet.</summary>
+    /// <summary>
+    /// Whether the tag of the subject of <paramref name="test"/> names its variant. Any other `is` tests a type
+    /// parameter, which each instance decides before a test is lowered.
+    /// </summary>
     private MirCompare Compare(HirTypeTest test) =>
         State.Variant(test.Pattern) is { Type.Union: not null } variant
-            ? Is(test.Span, stored.Place(test.Subject), variant.Type, test.Negated)
-            : throw NotLowered.At(State.Sink, test);
+            ? Is(stored.Place(test.Subject), variant.Type, test.Negated)
+            : throw new InvalidOperationException("compiler bug: the `is` test names no variant, and its instance did not decide it");
 
     /// <summary>
     /// Whether the tag of the data value at <paramref name="data"/> names <paramref name="variant"/>, or names another
     /// when <paramref name="negated"/>, its tag read into a temporary: an `is` test, and a match arm that names a variant.
     /// </summary>
-    public MirCompare Is(HirSpan span, MirPlace data, RecordType variant, bool negated)
+    public MirCompare Is(MirPlace data, RecordType variant, bool negated)
     {
-        var tag = Frame.Temporary(span, State.Int, new MirLoad(Tag(data)));
+        var tag = Frame.Temporary(State.Int, new MirLoad(Tag(data)));
         return Frame.Compared(tag, Number(variant), negated);
     }
 

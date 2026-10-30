@@ -53,7 +53,7 @@ public sealed class TerminatorEmitter(EmitTarget target, Threads threads, Func<I
             target.Load(argument, register);
         }
 
-        target.Writer.Op(Call, call.Symbol);
+        target.Writer.Op(Call, Quoted(call.Symbol));
         if (call.Target is { } result)
         {
             target.Settle(CallingConvention.Result, result);

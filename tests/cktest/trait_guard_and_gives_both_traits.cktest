@@ -31,8 +31,8 @@ fn main() -> Int = measure(Rect { width: 3, height: 4 }) + measure(Square { side
 
 # expected:
 // `T is Area and Sides` gives both traits' methods. Each instance of `measure` reaches the one impl of each trait at
-// its concrete type, with no table of methods: `measure` at Rect calls `Area<Rect>::area` and `Sides<Rect>::sides`, and
-// `measure.2` at Square `Area<Square>::area` and `Sides<Square>::sides`, each passing the address of t. Each holds t's
+// its concrete type, with no table of methods: `measure<Rect>` calls `Area<Rect>::area` and `Sides<Rect>::sides`, and
+// `measure<Square>` `Area<Square>::area` and `Sides<Square>::sides`, each passing the address of t. Each holds t's
 // address and five temporaries: the address and the answer of each call, and their sum. Each of those six words lives
 // in a register, and so does every word of the methods, so their frames take no bytes. The deepest call chain is main,
 // `measure` at Rect and Rect's `area`. On the stack a function takes its frame, the 8-byte return address its call
@@ -40,11 +40,11 @@ fn main() -> Int = measure(Rect { width: 3, height: 4 }) + measure(Square { side
 // bytes before them, and a raise at most 23 past them. main 24 + 8 + 5 * 8, `measure` 0 + 8 + 6 * 8, `area` 0 + 8 + 2
 // * 8: 8 + 72 + 56 + 24 + 23 is 183. 12 + 4 + 25 + 4 = 45.
 check clean
-memory fn measure  size 0  align 1   measure_t address in rbx
-memory fn measure.2  size 0  align 1   measure_t address in rbx
-memory fn Area<Rect>::area  size 0  align 1   area_r address in rbx
-memory fn Sides<Rect>::sides  size 0  align 1   sides_r address in rbx
-memory fn Area<Square>::area  size 0  align 1   area_s address in rbx
-memory fn Sides<Square>::sides  size 0  align 1   sides_s address in rbx
-memory stack     183 B   entry 8, fn main 72, fn measure 56, fn Area<Rect>::area 24, raise 23
+memory fn measure<Rect>  size 0  align 1   measure<Rect>_t address in rbx
+memory fn measure<Square>  size 0  align 1   measure<Square>_t address in rbx
+memory fn Area<Rect>::area  size 0  align 1   Area<Rect>::area_r address in rbx
+memory fn Sides<Rect>::sides  size 0  align 1   Sides<Rect>::sides_r address in rbx
+memory fn Area<Square>::area  size 0  align 1   Area<Square>::area_s address in rbx
+memory fn Sides<Square>::sides  size 0  align 1   Sides<Square>::sides_s address in rbx
+memory stack     183 B   entry 8, fn main 72, fn measure<Rect> 56, fn Area<Rect>::area 24, raise 23
 runs: 45

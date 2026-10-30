@@ -32,9 +32,9 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     /// The function the call runs and its arguments: <paramref name="first"/>, then each argument converted to its
     /// parameter's type, or a value stored in bytes passed as its address, in the callee's order, then the captures of
     /// each lambda passed to a parameter of type `Fn`, read where they lie as the call starts, then the level a function
-    /// that recurses runs at. A call to a parameter of
-    /// type `Fn` runs the instance this one was passed for it, and passes on the captures that arrived with it. A call
-    /// that builds does not lower yet.
+    /// that recurses runs at. A call to a parameter of type `Fn` runs the instance this one was passed for it, and passes
+    /// on the captures that arrived with it. The checker resolves every call it lets through to a function with a body:
+    /// one written in the program, an impl's method or a provider's operation.
     /// </summary>
     private (MirFunctionId Function, IReadOnlyList<MirOperand> Arguments) Site(HirCall call, IReadOnlyList<MirOperand> first)
     {
@@ -42,7 +42,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
         {
             if (State.Bound(applied) is not { } bound || bound is { Lambda: null, Function.Body: null })
             {
-                throw NotLowered.At(State.Sink, call);
+                throw new InvalidOperationException($"compiler bug: a call runs its parameter `{applied.Name.Text}`, which was passed no function with a body");
             }
 
             return (callee(bound), [.. first, .. Values(call.Arguments, State.Parameters(bound)), .. frame.Hidden(applied).Select(Read),
@@ -51,7 +51,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
 
         if (State.Site(call) is not { Callee.Body: not null } site)
         {
-            throw NotLowered.At(State.Sink, call);
+            throw new InvalidOperationException("compiler bug: a call reaches no function with a body");
         }
         var instance = State.Callee(site);
         return (callee(instance), [.. first, .. Values(site.Arguments, State.Parameters(instance)), .. site.Arguments.SelectMany(Captures),
@@ -76,8 +76,8 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
 
     /// <summary>The local <paramref name="local"/>, of <paramref name="type"/>, as a capture: a scalar's value, read where it lies, or the address where any other lies.</summary>
     private MirOperand Captured(HirNode local, CkType type) => Frame.Passed(type,
-        () => frame.Placed(local) is { } at ? frame.Temporary(local.Span, type, stored.Loaded(local.Span, type, at)) : Read(frame.Local(local)),
-        () => frame.Address(frame.Placed(local) ?? throw NotLowered.At(State.Sink, local.Span)));
+        () => frame.Placed(local) is { } at ? frame.Temporary(type, stored.Loaded(type, at)) : Read(frame.Local(local)),
+        () => frame.Address(frame.Placed(local) ?? throw new InvalidOperationException("compiler bug: a capture is stored in bytes and lies nowhere")));
 
     private static MirOperand Read(MirLocal local) => new MirRead(local);
 

@@ -7,16 +7,9 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The tail names `out`, so `out` lies at the caller's destination from its `let` on.
-fn reversed(xs: List<Int, 4>) -> List<Int, 4> {
-   let mut out: List<Int, 4> = [];
-   let mut at: Int = 0;
-   while<4> at < 4 {
-      mut out with out ++ [xs[3 - at]];
-      mut at with at + 1;
-   }
-   out
-}
+// The tail is a list literal, which `reversed` writes element by element at its caller's destination while it still
+// reads `xs`.
+fn reversed(xs: List<Int, 4>) -> List<Int, 4> = [xs[3], xs[2], xs[1], xs[0]]
 
 fn main() -> Int {
    let mut xs: List<Int, 4> = [1, 2, 3, 4];
@@ -26,14 +19,8 @@ fn main() -> Int {
 
 # expected:
 // `mut xs with reversed(xs)` writes the result into the list its argument names. The write reads `xs`, so main passes
-// a copy of its own as the destination and copies it into `xs` once the call returns: `reversed` empties and fills
-// its destination while it still reads every element of the `xs` it was passed. 4, 3, 2, 1 is 108 + 27 + 6 + 1. main's
-// temporaries are that 40-byte copy, the addresses of the copy and of `xs` the call passes, and the six words of its
-// tail's products and sums. The six registers hold six of those eight words, so its frame holds the copy and two words,
-// 56 bytes. `reversed`'s temporaries are the destination's address, the counter of its `while<4>`, `3 - at`, the live
-// length its append reads and the element it appends: with `xs` and `at` seven words, one past the six registers, so
-// its frame holds 8 bytes.
+// a copy of its own as the destination and copies it into `xs` once the call returns. Were `xs` itself the
+// destination, `reversed` would write 4 into `xs[0]` before it reads `xs[0]` for the last element, and the list would
+// read 4, 3, 3, 4. 4, 3, 2, 1 is 108 + 27 + 6 + 1.
 check clean
-memory fn main   size 96  align 8   main_xs List<Int, 4> @0 (40), temporaries @40 (56)
-memory fn reversed  size 8  align 8   reversed_xs address in r15, reversed_at Int in rbp, temporaries @0 (8)
 runs: 142

@@ -4,9 +4,10 @@ namespace CkLang.Compiler.ToLir;
 
 /// <summary>
 /// The assembly symbol of a function: `ck_Module.name` for a function of a project module, `ck_Module.implK.name` for
-/// a method of the module's impl K, and the same under `ck.` for a unit of the stdlib. Instance N of a function with
-/// type parameters or a parameter of type `Fn` ends in `.N`, and instance N of a lambda its function holds in
-/// `.lambdaN`. No identifier holds a `.` or starts with a digit, so no two instances share a symbol.
+/// a method of the module's impl K, and the same under `ck.` for a unit of the stdlib, followed by what makes it this
+/// instance as <see cref="MirFunctionName.Spelled"/> spells it, each function passed to it by its own symbol:
+/// `ck_Main.keep&lt;Point&gt;`, `ck_Main.count&lt;ck_Main.isOdd&gt;`, `ck_Main.main.lambda1`. Two instances differ in
+/// a type or a function passed, so no two share a symbol.
 /// </summary>
 public static class FunctionSymbols
 {
@@ -14,14 +15,12 @@ public static class FunctionSymbols
     private const string StdlibPrefix = "ck.";
     private const string ImplPart = "impl";
     private const string Part = ".";
-    private const string LambdaPart = "lambda";
 
-    public static string Of(MirFunctionName name)
+    public static string Of(MirFunctionName name) => name.Spelled(Declared);
+
+    private static string Declared(MirFunctionName name)
     {
         var module = $"{(name.InStdlib ? StdlibPrefix : ProjectPrefix)}{name.Module}";
-        var declared = name.Impl is { } impl ? $"{module}{Part}{ImplPart}{impl}{Part}{name.Name}" : $"{module}{Part}{name.Name}";
-        return name.Lambda is { } lambda ? $"{declared}{Part}{LambdaPart}{lambda}"
-            : name.Instance is { } instance ? $"{declared}{Part}{instance}"
-            : declared;
+        return name.Impl is { } impl ? $"{module}{Part}{ImplPart}{impl}{Part}{name.Name}" : $"{module}{Part}{name.Name}";
     }
 }

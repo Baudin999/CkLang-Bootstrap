@@ -53,15 +53,16 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
 
     /// <summary>
     /// Every `let` of each function of the project that takes no type parameters, in the order the checker settles
-    /// them, each after the lets its value holds, for the layout report: a generic function's locals have a type per
-    /// specialization.
+    /// them, each after the lets its value holds, with the lambda whose body holds it, for the layout report: a generic
+    /// function's locals have a type per instance.
     /// </summary>
     public IReadOnlyList<CheckedLocal> Locals =>
         [.. Hir.Files.SelectMany(file => file.Items).SelectMany(item => item is HirImpl impl ? impl.Methods : item is HirFn fn ? [fn] : [])
             .Where(fn => fn.Body is not null && Read(fn.Generics) is [])
-            .SelectMany(fn => Lets(fn.Body!).Select(let => new CheckedLocal(fn, let, StoredOf(let.Binding))))];
+            .SelectMany(fn => Lets(fn.Body!, null).Select(each => new CheckedLocal(fn, each.Lambda, each.Let, StoredOf(each.Let.Binding))))];
 
-    private static IEnumerable<HirLet> Lets(HirNode node) => node.Children.SelectMany(child => child is HirLet let ? Lets(let).Append(let) : Lets(child));
+    private static IEnumerable<(HirLet Let, HirLambda? Lambda)> Lets(HirNode node, HirLambda? lambda) => node.Children.SelectMany(child =>
+        child is HirLet let ? Lets(let, lambda).Append((let, lambda)) : Lets(child, child as HirLambda ?? lambda));
 
     /// <summary>The value of each parameter of the callee of <paramref name="call"/>, in order.</summary>
     public IReadOnlyList<HirExpression> Arguments(HirCall call) => Calls.Arguments(call);
@@ -69,10 +70,9 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
     /// <summary>
     /// The one dead-arm rule. Whether the subject of <paramref name="match"/> is known, with the first arm whose pattern
     /// <see cref="Holds"/> and that <see cref="Runs"/> in <paramref name="taken"/>. Every other arm is dead: the checker
-    /// counts no call site in it, flow counts no read, and lowering emits nothing for it, not even a test. A subject of
-    /// a type parameter is known only in an instance, where <paramref name="concrete"/> makes each type parameter its
-    /// concrete type, and its first arm that runs there is the one it takes. The match is exhaustive, so a known
-    /// subject always takes an arm.
+    /// counts no call site in it, and lowering emits nothing for it, not even a test. A subject of a type parameter is
+    /// known only in an instance, where <paramref name="concrete"/> makes each type parameter its concrete type, and its
+    /// first arm that runs there is the one it takes. The match is exhaustive, so a known subject always takes an arm.
     /// </summary>
     public bool Picks(HirMatch match, out HirMatchArm? taken, Func<CkType, CkType>? concrete = null)
     {
@@ -136,8 +136,8 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
 
     /// <summary>
     /// <see cref="Picks(HirIf, out HirBlock?)"/>, with the `is` test that decided it in <paramref name="decided"/>, null
-    /// when a known number did. A decided test's subject still does its work, as a known match's subject does: flow
-    /// counts its reads, and lowering lowers it.
+    /// when a known number did. A decided test's subject still does its work, as a known match's subject does: lowering
+    /// lowers it.
     /// </summary>
     public bool Picks(HirIf choice, out HirBlock? taken, out HirTypeTest? decided)
     {

@@ -25,7 +25,7 @@ public sealed class Addressing
         if (both.Count > 0)
         {
             throw new InvalidOperationException(
-                $"compiler bug: {function.Name.Name} uses local {string.Join(", ", both)} as a word and by its bytes, which the proofs assume never happens");
+                $"compiler bug: {function.Name.Label} uses local {string.Join(", ", both)} as a word and by its bytes, which the proofs assume never happens");
         }
     }
 

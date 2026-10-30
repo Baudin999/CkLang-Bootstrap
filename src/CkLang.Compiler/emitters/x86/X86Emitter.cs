@@ -27,7 +27,7 @@ public static class X86Emitter
         writer.Op(Globl, EntrySymbol);
         writer.Function(EntrySymbol, () =>
         {
-            writer.Op(Call, program.EntrySymbol);
+            writer.Op(Call, Quoted(program.EntrySymbol));
             writer.Op(Ret);
         });
         foreach (var function in program.Functions)

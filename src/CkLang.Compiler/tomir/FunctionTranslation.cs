@@ -62,23 +62,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         var result = type.Scalar ? null : _frame.Pointed(null, type);
         var parameters = Parameters(result);
         var body = _state.Instance.Lambda?.Body ?? _state.Instance.Function.Body!;
-        var returned = result is null ? null : Returned(body);
-        if (returned is not null)
-        {
-            _frame.BindAt(returned, result!);
-        }
-
         _recursion.Enter();
         Statements(body.Statements);
-        if (returned is null)
-        {
-            Return(body.Tail!, type, result);
-        }
-        else
-        {
-            _frame.Builder.Seal(new MirReturn(null));
-        }
-
+        Return(body.Tail!, type, result);
         return _frame.Builder.Finish(name, parameters, _recursion.Levels);
     }
 
@@ -114,17 +100,6 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         tail is HirCall call ? _state.InPlace(call)
         : tail is HirIf choice ? Replaces(choice.Then.Tail) || Replaces(choice.Otherwise?.Tail)
         : tail is HirMatch match && match.Arms.Any(arm => Replaces(arm.Body.Tail));
-
-    /// <summary>
-    /// The binding of the `let` among <paramref name="body"/>'s statements that its tail names, or null. Its value is
-    /// the result, so it lies at the caller's destination from its `let` on, and the tail copies nothing. A caller
-    /// writes a value that reads its destination into a copy first, as <see cref="StoredTranslation.Written"/> does, so
-    /// nothing the body reads lies there.
-    /// </summary>
-    private HirBinding? Returned(HirBlock body) =>
-        body.Tail is HirName tail && _state.Binding(tail) is HirBinding binding && body.Statements.OfType<HirLet>().Any(let => let.Binding == binding)
-            ? binding
-            : null;
 
     /// <summary>
     /// A local for each parameter, in order, which the call writes before the body runs: a word, or an address. The
@@ -163,7 +138,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
             return true;
         }
 
-        Let(_frame.Bind(binding, binding.Span, binding.Name.Text, type), binding.Value, type);
+        Let(_frame.Bind(binding, binding.Name.Text, type), binding.Value, type);
         return true;
     }
 
@@ -254,18 +229,17 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public Translated VisitBool(HirBool literal) => new Translated.Held(_frame.Constant(BoolType.Truth(literal.Value), _state.Bool));
 
-    /// <summary>A name reads the word local it refers to; one that builds a variant or names a list or a record does not lower yet.</summary>
     /// <summary>A scalar name: the word local it refers to, or the load of the element a `mut for` names where it lies.</summary>
     public Translated VisitName(HirName name)
     {
         var type = _state.TypeOf(name);
         if (_state.Built(name) is not null || !type.Scalar)
         {
-            throw NotLowered.At(_state.Sink, name);
+            throw Stored(name);
         }
 
         return _frame.Placed(name) is { } at
-            ? new Translated.Assigned(_stored.Loaded(name.Span, type, at))
+            ? new Translated.Assigned(_stored.Loaded(type, at))
             : new Translated.Held(new MirRead(_frame.Local(name)));
     }
 
@@ -305,19 +279,19 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public Translated VisitIf(HirIf conditional) => Chosen(conditional);
 
-    public Translated VisitString(HirString literal) => throw NotLowered.At(_state.Sink, literal);
+    public Translated VisitString(HirString literal) => throw Stored(literal);
 
-    public Translated VisitList(HirList list) => throw NotLowered.At(_state.Sink, list);
+    public Translated VisitList(HirList list) => throw Stored(list);
 
-    public Translated VisitRecord(HirRecord record) => throw NotLowered.At(_state.Sink, record);
+    public Translated VisitRecord(HirRecord record) => throw Stored(record);
 
-    public Translated VisitLambda(HirLambda lambda) => throw NotLowered.At(_state.Sink, lambda);
+    public Translated VisitLambda(HirLambda lambda) => throw Stored(lambda);
 
     public Translated VisitMatch(HirMatch match) => Chosen(match);
 
     public Translated VisitTypeTest(HirTypeTest test) => _stored.Data.Value(test);
 
-    public Translated VisitPath(HirPath path) => throw NotLowered.At(_state.Sink, path);
+    public Translated VisitPath(HirPath path) => throw Stored(path);
 
     /// <summary>A call, its result still to write the local its value takes; `xs.len()` loads the live length of xs.</summary>
     public Translated VisitCall(HirCall call) =>
@@ -329,7 +303,15 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>`xs[i]` loads the scalar element.</summary>
     public Translated VisitIndex(HirIndex index) => new Translated.Assigned(_stored.Lists.Read(index));
 
-    public Translated VisitCollect(HirCollect collect) => throw NotLowered.At(_state.Sink, collect);
+    public Translated VisitCollect(HirCollect collect) => throw Stored(collect);
+
+    /// <summary>
+    /// The defect of translating <paramref name="expression"/> as a word. Only a scalar is: a string, a list, a record,
+    /// a comprehension and a variant a name or a path builds are stored in bytes, a lambda is passed straight into a call, and the
+    /// checker refuses any other path.
+    /// </summary>
+    private static InvalidOperationException Stored(HirExpression expression) =>
+        new($"compiler bug: {expression.GetType().Name} is translated as a word, and it is no scalar");
 
     /// <summary>
     /// A jump on a condition writes no Bool to test again. A Bool literal jumps to the block it picks. An `if` with an
@@ -415,7 +397,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private MirOperand Operand(Translated value, HirExpression expression) => value.Operand(_frame, Temporary(expression));
 
     /// <summary>How a temporary of the type of <paramref name="expression"/> is made, should its value need one.</summary>
-    private Func<MirLocal> Temporary(HirExpression expression) => () => _frame.NewLocal(expression.Span, null, _state.TypeOf(expression));
+    private Func<MirLocal> Temporary(HirExpression expression) => () => _frame.NewLocal(null, _state.TypeOf(expression));
 
     /// <summary>
     /// <paramref name="value"/> as a value of <paramref name="type"/> written into <paramref name="target"/>, checked to
@@ -434,7 +416,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
         var chosen = _state.TypeOf(value);
         var narrow = Narrowing(value, type);
-        var into = narrow is null ? target : _frame.NewLocal(value.Span, null, chosen);
+        var into = narrow is null ? target : _frame.NewLocal(null, chosen);
         choose(tail => Into(into, tail, chosen));
         if (narrow is not null)
         {
@@ -483,7 +465,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private Translated.Held Chosen(HirExpression choice)
     {
         var type = _state.TypeOf(choice);
-        var result = _frame.NewLocal(choice.Span, null, type);
+        var result = _frame.NewLocal(null, type);
         Into(result, choice, type);
         return new(new MirRead(result));
     }

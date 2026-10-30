@@ -17,15 +17,15 @@ public static class SourceRule
     {
         foreach (var function in program.Functions)
         {
-            Require(sink, function.Source, function.Name.Name);
+            Require(sink, function.Source, function.Name.Label);
             foreach (var (local, index) in function.Locals.Select((local, index) => (local, index)))
             {
-                Require(sink, local.Source, $"local {index} of {function.Name.Name}");
+                Require(sink, local.Source, $"local {index} of {function.Name.Label}");
             }
 
             foreach (var (block, index) in function.Blocks.Select((block, index) => (block, index)))
             {
-                var where = $"block {index} of {function.Name.Name}";
+                var where = $"block {index} of {function.Name.Label}";
                 Require(sink, block.Source, where);
                 Require(sink, block.Terminator.Source, $"the terminator of {where}");
                 foreach (var statement in block.Statements)

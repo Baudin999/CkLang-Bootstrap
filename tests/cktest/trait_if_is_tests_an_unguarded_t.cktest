@@ -47,9 +47,9 @@ fn main() -> Int {
 // before them, and a raise at most 23 past them. main 112 + 8 + 6 * 8, `sum` 0 + 8 + 6 * 8, `area` 0 + 8 + 2 * 8: 8 +
 // 168 + 56 + 24 + 23 is 279. 112 + 1 + 0 + 10 = 123.
 check clean
-memory fn sum    size 0  align 1   sum_o address in rbx, sum_zero Int in r12
-memory fn sum.2  size 0  align 1   sum_o address in rbx, sum_zero Int in r12, sum_t Int in r14
-memory fn area_or_one  size 0  align 1   area_or_one_t address in rbx, area_or_one_one Int in r13
-memory fn area_or_one.2  size 0  align 1   area_or_one_t Int in r12, area_or_one_one Int in rbx
-memory stack     279 B   entry 8, fn main 168, fn sum 56, fn Area<Rect>::area 24, raise 23
+memory fn sum<Rect>  size 0  align 1   sum<Rect>_o address in rbx, sum<Rect>_zero Int in r12
+memory fn sum<Int>  size 0  align 1   sum<Int>_o address in rbx, sum<Int>_zero Int in r12, sum<Int>_t Int in r14
+memory fn area_or_one<Rect>  size 0  align 1   area_or_one<Rect>_t address in rbx, area_or_one<Rect>_one Int in r13
+memory fn area_or_one<Int>  size 0  align 1   area_or_one<Int>_t Int in r12, area_or_one<Int>_one Int in rbx
+memory stack     279 B   entry 8, fn main 168, fn sum<Rect> 56, fn Area<Rect>::area 24, raise 23
 runs: 123

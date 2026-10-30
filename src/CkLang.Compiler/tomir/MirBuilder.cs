@@ -8,16 +8,12 @@ namespace CkLang.Compiler.ToMir;
 
 /// <summary>
 /// Builds the MIR of a checked program from its HIR alone: the entry function, and every function instance a call in a
-/// function it builds reaches, each once. An instance takes the next function id when a call first reaches it. An
-/// instance of a function with type parameters or a parameter of type `Fn` is named by the count of its declaration's
-/// instances before it, and an instance of a lambda by the count of the instances of lambdas its function holds before it.
-/// Every type its functions name takes its id in one table, which the program owns.
+/// function it builds reaches, each once. An instance takes the next function id when a call first reaches it, and is
+/// named by what it is, as <see cref="FunctionNames"/> names it. Every type its functions name takes its id in one table, which the program owns.
 /// </summary>
 public sealed class MirBuilder
 {
     private readonly Dictionary<FunctionInstance, MirFunctionId> _ids = [];
-    private readonly Dictionary<HirFn, int> _instances = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<HirFn, int> _lambdas = new(ReferenceEqualityComparer.Instance);
     private readonly Queue<(FunctionInstance Instance, MirFunctionName Name)> _pending = new();
     private readonly FunctionNames _names;
 
@@ -54,27 +50,9 @@ public sealed class MirBuilder
         {
             id = new MirFunctionId(_ids.Count);
             _ids[instance] = id;
-            var name = _names.Of(instance.Function);
-            if (instance.Lambda is not null)
-            {
-                name = name with { Lambda = Count(_lambdas, instance.Function) };
-            }
-            else if (instance.Types.Count > 0 || instance.Passed.Count > 0)
-            {
-                name = name with { Instance = Count(_instances, instance.Function) };
-            }
-
-            _pending.Enqueue((instance, name));
+            _pending.Enqueue((instance, _names.Of(instance)));
         }
 
         return id;
-    }
-
-    /// <summary>How many instances <paramref name="counted"/> counted for <paramref name="function"/> before this one, which it counts.</summary>
-    private static int Count(Dictionary<HirFn, int> counted, HirFn function)
-    {
-        var count = counted.GetValueOrDefault(function);
-        counted[function] = count + 1;
-        return count;
     }
 }

@@ -35,9 +35,6 @@ public sealed class LayoutReport
     private const string Joiner = ".";
     private const string Tag = "tag";
     private const string FunctionLabel = "fn ";
-    private const string InstanceJoiner = ".";
-    private const string LambdaLabel = "lambda";
-    private const string TraitJoiner = "::";
     private const string SlotJoiner = "_";
     private const string Temporaries = "temporaries";
     private const string Outgoing = "outgoing";
@@ -77,7 +74,9 @@ public sealed class LayoutReport
             .Where(each => subject is null || each.Function.Name.Name == subject).ToList();
         var records = program.Records.All.Where(record => subject is null || record.Type.Name == subject).Select(record => (record.Type.Name, (CkType)record.Type));
         var data = program.Records.Data.Where(union => subject is null || union.Type.Name == subject).Select(union => (union.Type.Name, (CkType)union.Type));
-        var locals = program.Locals.Where(local => subject is null || local.Name.Text == subject || local.QualifiedName == subject).ToList();
+        var names = new FunctionNames(program.Hir);
+        var locals = program.Locals.Select(local => (Label: $"{names.Of(local.Function, local.Lambda).Label}{Joiner}{local.Name.Text}", local.Name, local.Type))
+            .Where(local => subject is null || local.Name.Text == subject || local.Label == subject).ToList();
         List<(string Label, CkType Type)> types = [.. records, .. data];
         foreach (var type in types.Select(each => each.Type).Concat(locals.Select(local => local.Type)))
         {
@@ -86,7 +85,7 @@ public sealed class LayoutReport
 
         var report = new LayoutReport(program.Records, ids);
         List<MemoryEntry> entries = [.. types.Select(each => report.Entry(MemoryEntryKind.Type, each.Label, string.Empty, each.Label, each.Type)),
-            .. locals.Select(local => report.Entry(MemoryEntryKind.Local, local.QualifiedName, $"{local.QualifiedName}{LocalSeparator}", local.Type.ToString(), local.Type))];
+            .. locals.Select(local => report.Entry(MemoryEntryKind.Local, local.Label, $"{local.Label}{LocalSeparator}", local.Type.ToString(), local.Type))];
         foreach (var type in types.Select(each => each.Type).Concat(locals.Select(local => local.Type)))
         {
             report.Held(type);
@@ -110,22 +109,10 @@ public sealed class LayoutReport
     }
 
     /// <summary>
-    /// The label of a function, counted from 1 among the instances of its declaration: `fn first`, `fn first.2`; an
-    /// impl's method under the trait its impl answers: `fn Area&lt;Rect&gt;::area`; an instance of a lambda, counted from 1
-    /// among the instances of the lambdas the function it is written in holds: `fn main.lambda1`.
+    /// The label of a function, its name's: `fn first`, `fn keep&lt;Point&gt;`, `fn count&lt;isOdd&gt;`,
+    /// `fn Area&lt;Rect&gt;::area`, `fn main.lambda1`.
     /// </summary>
-    private static string Label(MirFunction function)
-    {
-        var name = function.Name;
-        var declared = name.Trait is { } trait ? $"{trait}{TraitJoiner}{name.Name}" : name.Name;
-        if (name.Lambda is { } lambda)
-        {
-            return $"{FunctionLabel}{declared}{InstanceJoiner}{LambdaLabel}{Number(lambda + 1)}";
-        }
-
-        var count = (name.Instance ?? 0) + 1;
-        return $"{FunctionLabel}{(count == 1 ? declared : $"{declared}{InstanceJoiner}{Number(count)}")}";
-    }
+    private static string Label(MirFunction function) => $"{FunctionLabel}{function.Name.Label}";
 
     /// <summary>
     /// The frame of an instance of <paramref name="function"/>, as the lowering into LIR laid it out and
@@ -139,7 +126,7 @@ public sealed class LayoutReport
     /// </summary>
     private MemoryEntry Frame(MirFunction function, FrameLayout frame, IrFrame lowered)
     {
-        var name = function.Name.Name;
+        var name = function.Name.Label;
         IEnumerable<MemoryPart> outgoing = frame.Outgoing == 0
             ? []
             : [new($"{Outgoing} @0 ({Number(frame.Outgoing)})", new(MemorySlotKind.Outgoing, Outgoing, string.Empty, 0, frame.Outgoing, [], null))];

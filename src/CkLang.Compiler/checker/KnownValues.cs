@@ -12,15 +12,11 @@ namespace CkLang.Compiler.Checker;
 /// coercion and an operator, infix or prefix, whose Floor leaf folds over known values, a read of a `let` without `mut`
 /// whose value is known, and an `if` whose known condition takes a branch of one known expression; an operator written
 /// out, as `a &amp;&amp; b`, is the `if` it stands for. A `let mut` is never known. The checker writes each integer
-/// literal's value once, when it reads the literal, and this reads it with <paramref name="phase"/>. A fold that knows
-/// more, such as the parameters of a call flow substitutes, extends this one and reads the same literals.
+/// literal's value once, when it reads the literal, and this reads it with <paramref name="phase"/>.
 /// </summary>
-public class KnownValues(HirPhase phase, ErrorSink sink) : IHirExpressionVisitor<Int128?>
+public sealed class KnownValues(HirPhase phase, ErrorSink sink) : IHirExpressionVisitor<Int128?>
 {
     private const string OperandSeparator = " and ";
-
-    /// <summary>The phase of the checker, whose slots this reads.</summary>
-    protected HirPhase Phase => phase;
 
     /// <summary>
     /// <paramref name="value"/>, which the compiler knows at compile time, when <paramref name="type"/> holds it. One
@@ -29,7 +25,7 @@ public class KnownValues(HirPhase phase, ErrorSink sink) : IHirExpressionVisitor
     public static Int128 Fit(Int128 value, CkType type, HirSpan at, ErrorSink sink) => type.Accept(new Fitting(value, at, sink));
 
     /// <summary>A `let` without `mut` holds its value at every read, so the value of each read is the let's.</summary>
-    public virtual Int128? VisitName(HirName name) => Named.Held(Named.Of(name, phase))?.Accept(this);
+    public Int128? VisitName(HirName name) => Named.Held(Named.Of(name, phase))?.Accept(this);
 
     public Int128? VisitInteger(HirInteger literal) => literal.Value.Read(phase);
 
@@ -37,15 +33,15 @@ public class KnownValues(HirPhase phase, ErrorSink sink) : IHirExpressionVisitor
 
     public Int128? VisitList(HirList list) => null;
 
-    public virtual Int128? VisitApply(HirApply application) => Fold(application, application);
+    public Int128? VisitApply(HirApply application) => Fold(application);
 
     /// <summary>
     /// The value of <paramref name="application"/> when its leaf's arguments are known. A leaf whose fold answers
-    /// nothing raises on them, on a zero divisor or a shift amount outside the width, so the raise is refused at
-    /// <paramref name="at"/>. An exact answer past the type the leaf works at raises too, and is refused by its exact
-    /// value, the type named as its first operand's type is written, as `Int` for `i64`.
+    /// nothing raises on them, on a zero divisor or a shift amount outside the width, so the raise is refused at the
+    /// application. An exact answer past the type the leaf works at raises too, and is refused by its exact value, the
+    /// type named as its first operand's type is written, as `Int` for `i64`.
     /// </summary>
-    protected Int128? Fold(HirApply application, HirExpression at)
+    private Int128? Fold(HirApply application)
     {
         if (application.Resolved.Read(phase) is not { Leaf: { Fold: { } fold } leaf, Integer: { } type, Arguments: var arguments }
             || arguments.Count != leaf.Arity)
@@ -64,11 +60,11 @@ public class KnownValues(HirPhase phase, ErrorSink sink) : IHirExpressionVisitor
             values.Add(value);
         }
 
-        var answer = fold(type, values) ?? throw Refuse.At(sink, at.Span,
+        var answer = fold(type, values) ?? throw Refuse.At(sink, application.Span,
             $"`{Refuse.Text(application.Span)}` raises whenever it runs: `{leaf}` refuses the operands {string.Join(OperandSeparator, values.Select(value => value.ToString(CultureInfo.InvariantCulture)))}, which are known at compile time",
             "Write a divisor other than zero, or a shift amount from 0 to below the width.", ErrorCodes.KnownRaise);
         var named = arguments[0].Type.Holds(phase) && arguments[0].Type.Read(phase) is IntegerType written && written.Equals(type) ? written : type;
-        return answer >= type.Min && answer <= type.Max ? (Int128)answer : throw DoesNotFit(answer, named, at.Span, sink);
+        return answer >= type.Min && answer <= type.Max ? (Int128)answer : throw DoesNotFit(answer, named, application.Span, sink);
     }
 
     /// <summary>
@@ -82,14 +78,14 @@ public class KnownValues(HirPhase phase, ErrorSink sink) : IHirExpressionVisitor
 
     public Int128? VisitTypeTest(HirTypeTest test) => null;
 
-    public virtual Int128? VisitCoercion(HirCoercion coercion) => coercion.Value.Accept(this);
+    public Int128? VisitCoercion(HirCoercion coercion) => coercion.Value.Accept(this);
 
     public Int128? VisitPath(HirPath path) => null;
 
-    public virtual Int128? VisitCall(HirCall call) => null;
+    public Int128? VisitCall(HirCall call) => null;
 
     /// <summary>A known condition takes one branch, whose value is known when that branch is one known expression.</summary>
-    public virtual Int128? VisitIf(HirIf conditional) =>
+    public Int128? VisitIf(HirIf conditional) =>
         Picks(conditional, out var taken) && taken is { Statements.Count: 0, Tail: { } value } ? value.Accept(this) : null;
 
     /// <summary>

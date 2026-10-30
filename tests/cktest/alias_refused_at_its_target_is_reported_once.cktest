@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "alias_refused_at_its_target_is_reported_once";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `Broken` stands for `Option<Int, Int>`, one type argument too many. The signatures of `first` and `second` each
+// resolve the alias, and each is refused at the alias's target with the same message. The sink holds one diagnostic per
+// message at a place, so the refusal is reported once.
+fn first(a: Broken) -> Int = 1
+
+fn second(b: Broken) -> Int = 2
+
+fn main() -> Int = 1
+
+# page: /stdlib/Types.ck
+mod Types
+
+type Int    = i64
+type Size   = u16
+type Broken = Option<Int, Int>
+
+trait Sized<T, size: Size> {
+   fn size_of(c: T) -> Size
+}
+
+trait Collection<T, size: Size> composes Sized<T, size> {
+   fn len(c: T) -> usize
+}
+
+newtype String<size: Size> composes Sized<String, size>, Equals, Ord, Show, Concat
+type    String = String<64>
+
+newtype List<T, size: Size> composes Collection<T, size>, Equals, Ord, Show, Concat
+
+data Option<T> { | Some<T> | None }
+
+# refusals
+E0708: 5, 15

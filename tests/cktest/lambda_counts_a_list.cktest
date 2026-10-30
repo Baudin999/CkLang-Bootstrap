@@ -32,21 +32,23 @@ fn main() -> Int {
 # expected:
 // A lambda passed to a parameter of type `Fn(Int) -> Bool` takes its parameter types from it, or writes them. No lambda
 // exists at run time: each lambda keys an instance of `count` of its own, whose `keep(x)` is a plain call into the
-// lambda, a function with its own frame. `n > v` reads main's `v`, which arrives in `count` as a word of its own and
-// passes on to the lambda, `main.lambda1`, whose temporaries are v and the Bool it answers. So `count` holds one
-// temporary more than `count.2`, whose lambda reads nothing around it: the live length its loop reads once, its counter
-// and the Bool `keep` answers. With xs, n and x, `count.2` names six words, which the six registers hold, and `count`
-// seven, one of which lives in its frame. `any` passes its own lambda on, and `count` takes a third instance for it,
-// whose lambda is `main.lambda3`, counted in the order the calls first reach them. That is the deepest call chain:
-// main, `any`, `count.3` and `main.lambda3`. On the stack a function takes its frame, the 8-byte return address its
-// call pushes and 8 bytes for each register it saves, one per word slot up to the six it has; the entry's call takes 8
-// bytes before them, and a raise at most 23 past them. main 96 + 8 + 6 * 8, `any` 0 + 8 + 4 * 8, `count.3`
-// 0 + 8 + 6 * 8, the lambda 0 + 8 + 2 * 8: 8 + 152 + 40 + 56 + 24 + 23 is 303. 3 values above 2, 4 odd ones: 30 + 4.
+// lambda, a function with its own frame. `n > v` reads main's `v`, which arrives in `count<main.lambda1>` as a word of
+// its own and passes on to the lambda, `main.lambda1`, whose temporaries are v and the Bool it answers. So
+// `count<main.lambda1>` holds one temporary more than `count<main.lambda2>`, whose lambda reads nothing around it: the
+// live length its loop reads once, its counter and the Bool `keep` answers. With xs, n and x, `count<main.lambda2>`
+// names six words, which the six registers hold, and `count<main.lambda1>` seven, one of which lives in its frame.
+// `any` passes its own lambda on, and `count` takes a third instance for it, `count<main.lambda3>`, whose lambda is
+// `main.lambda3`, the third main holds in source order. That is the deepest call chain: main, `any<main.lambda3>`,
+// `count<main.lambda3>` and `main.lambda3`. On the stack a function takes its frame, the 8-byte return address its call
+// pushes and 8 bytes for each register it saves, one per word slot up to the six it has; the entry's call takes 8 bytes
+// before them, and a raise at most 23 past them. main 96 + 8 + 6 * 8, `any<main.lambda3>` 0 + 8 + 4 * 8,
+// `count<main.lambda3>` 0 + 8 + 6 * 8, the lambda 0 + 8 + 2 * 8: 8 + 152 + 40 + 56 + 24 + 23 is 303. 3 values above 2,
+// 4 odd ones: 30 + 4.
 check clean
-memory fn count  size 8  align 8   count_xs address in r12, count_n Int in rbp, count_x Int in r14, temporaries @0 (8)
-memory fn count.2  size 0  align 1   count_xs address in r12, count_n Int in rbp, count_x Int in r13
-memory fn main.lambda1  size 0  align 1   main_n Int in rbx
-memory fn count.3  size 0  align 1   count_xs address in r12, count_n Int in rbp, count_x Int in r13
-memory fn main.lambda3  size 0  align 1   main_n Int in rbx
-memory stack     303 B   entry 8, fn main 152, fn any 40, fn count.3 56, fn main.lambda3 24, raise 23
+memory fn count<main.lambda1>  size 8  align 8   count<main.lambda1>_xs address in r12, count<main.lambda1>_n Int in rbp, count<main.lambda1>_x Int in r14, temporaries @0 (8)
+memory fn count<main.lambda2>  size 0  align 1   count<main.lambda2>_xs address in r12, count<main.lambda2>_n Int in rbp, count<main.lambda2>_x Int in r13
+memory fn main.lambda1  size 0  align 1   main.lambda1_n Int in rbx
+memory fn count<main.lambda3>  size 0  align 1   count<main.lambda3>_xs address in r12, count<main.lambda3>_n Int in rbp, count<main.lambda3>_x Int in r13
+memory fn main.lambda3  size 0  align 1   main.lambda3_n Int in rbx
+memory stack     303 B   entry 8, fn main 152, fn any<main.lambda3> 40, fn count<main.lambda3> 56, fn main.lambda3 24, raise 23
 runs: 34

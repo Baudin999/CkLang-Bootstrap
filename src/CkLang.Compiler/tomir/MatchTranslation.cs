@@ -57,18 +57,19 @@ public sealed class MatchTranslation(StoredTranslation stored)
 
     /// <summary>
     /// Whether <paramref name="pattern"/> holds of the subject, the test its arm's branch jumps on: a number its literal,
-    /// and a variant the `is` test of its tag. Only the last arm, which is never tested, may match every value.
+    /// and a variant the `is` test of its tag. Only the last arm, which is never tested, may match every value, and a
+    /// pattern of a type parameter is decided in its instance before any test.
     /// </summary>
     private MirCompare Test(HirPattern pattern, MatchSubject subject)
     {
         if (State.Variant(pattern) is { } variant)
         {
-            return stored.Data.Is(pattern.Span, subject.At!, variant.Type, negated: false);
+            return stored.Data.Is(subject.At!, variant.Type, negated: false);
         }
 
         if (pattern is not HirLiteralPattern literal)
         {
-            throw NotLowered.At(State.Sink, pattern.Span);
+            throw new InvalidOperationException("compiler bug: a pattern is tested, and it is neither a variant nor a number");
         }
 
         return Frame.Compared(subject.Value!, literal.Literal.Known, negated: false);
@@ -97,7 +98,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
         {
             if (subject.Value is { } value)
             {
-                Frame.Assign(Frame.Bind(pattern, pattern.Span, pattern.Name.Text, subject.Type), value);
+                Frame.Assign(Frame.Bind(pattern, pattern.Name.Text, subject.Type), value);
             }
             else if (State.Variant(pattern) is { } variant)
             {
@@ -113,13 +114,14 @@ public sealed class MatchTranslation(StoredTranslation stored)
 
         /// <summary>
         /// A variant's values or fields; a path that names a type, as `Option&lt;i64&gt;` under `where T is Option`,
-        /// binds nothing.
+        /// binds nothing. The checker resolves every other variant pattern to its variant.
         /// </summary>
         public bool VisitVariant(HirVariantPattern pattern)
         {
             if (State.Variant(pattern) is not { } variant)
             {
-                return State.Narrows(pattern) ? true : throw NotLowered.At(State.Sink, pattern.Span);
+                return State.Narrows(pattern) ? true
+                    : throw new InvalidOperationException("compiler bug: a variant pattern names no variant and narrows no type");
             }
 
             var payload = stored.Data.Variant(subject.At!, variant.Type);
@@ -140,7 +142,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
         {
             if (type.Scalar)
             {
-                Frame.Assign(Frame.Bind(binding, binding.Span, name, type), stored.Loaded(binding.Span, type, at));
+                Frame.Assign(Frame.Bind(binding, name, type), stored.Loaded(type, at));
             }
             else
             {

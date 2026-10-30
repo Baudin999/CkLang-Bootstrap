@@ -48,25 +48,26 @@ fn main() -> Int {
 // A lambda's body is one expression, or a block for a bigger body. A lambda is a function of its own, its parameters
 // and locals in its own frame, and a callee takes one instance per lambda it is passed, whose call to the parameter is
 // a plain call into that lambda. The block lambda, `main.lambda1`, holds acc, v and `twice` in a word each, its one
-// temporary `acc + twice`, all four in registers. A record parameter binds by place, as a function's does: `count`'s
-// loop holds each Arc in `a`, an aggregate in its frame, and passes its address, so the lambda `a.src == 1` takes a as
-// an address, its one temporary the Bool it answers. `count`'s temporaries are the live length its loop reads once, its
-// counter, the address of a and the Bool `keep` answers; with arcs and n they are six words, which the six registers
-// hold. The lambda in `above` reads above's `v`, which arrives in `count.3` as a word of its own and passes on to the
-// lambda: `count.3` holds one temporary more, the seventh word, which lives in its frame, and the lambda's temporaries
-// are v and its Bool. A lambda in a call in a comprehension's filter is read as one, and the head's own `=>` opens
-// none: that lambda reads `x`, which arrives the same way. Lambdas are counted in the order the calls first reach them.
-// The deepest call chain is main, `above`, `count.3` and `above.lambda1`. On the stack a function takes its frame, the
-// 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot up to the six it
-// has; the entry's call takes 8 bytes before them, and a raise at most 23 past them. main 256 + 8 + 6 * 8, `above`
-// 0 + 8 + 4 * 8, `count.3` 24 + 8 + 6 * 8, the lambda 0 + 8 + 3 * 8: 8 + 312 + 40 + 80 + 32 + 23 is 495.
-// 20 + 10 + (1 + 1) * 100 = 230.
+// temporary `acc + twice`, all four in registers. A record parameter binds by place, as a function's does:
+// `count<main.lambda2>`'s loop holds each Arc in `a`, an aggregate in its frame, and passes its address, so the lambda
+// `a.src == 1` takes a as an address, its one temporary the Bool it answers. `count<main.lambda2>`'s temporaries are
+// the live length its loop reads once, its counter, the address of a and the Bool `keep` answers; with arcs and n they
+// are six words, which the six registers hold. The lambda in `above` reads above's `v`, which arrives in
+// `count<above.lambda1>` as a word of its own and passes on to the lambda: `count<above.lambda1>` holds one temporary
+// more, the seventh word, which lives in its frame, and the lambda's temporaries are v and its Bool. A lambda in a call
+// in a comprehension's filter is read as one, and the head's own `=>` opens none: that lambda reads `x`, which arrives
+// the same way. A function's lambdas are counted in source order. The deepest call chain is main, `above`,
+// `count<above.lambda1>` and `above.lambda1`. On the stack a function takes its frame, the 8-byte return address its
+// call pushes and 8 bytes for each register it saves, one per word slot up to the six it has; the entry's call takes 8
+// bytes before them, and a raise at most 23 past them. main 256 + 8 + 6 * 8, `above` 0 + 8 + 4 * 8,
+// `count<above.lambda1>` 24 + 8 + 6 * 8, the lambda 0 + 8 + 3 * 8: 8 + 312 + 40 + 80 + 32 + 23 is 495. 20 + 10 + (1 +
+// 1) * 100 = 230.
 check clean
-memory fn main.lambda1  size 0  align 1   main_acc Int in rbx, main_v Int in rbp, main_twice Int in r12
-memory fn count  size 16  align 8   count_arcs address in r12, count_n Int in rbp, count_a Arc @0 (16)
-memory fn main.lambda2  size 0  align 1   main_a address in rbx
-memory fn count.3  size 24  align 8   count_arcs address in r12, count_n Int in rbp, count_a Arc @0 (16), temporaries @16 (8)
-memory fn above.lambda1  size 0  align 1   above_a address in rbx
-memory fn main.lambda3  size 0  align 1   main_a address in rbx
-memory stack     495 B   entry 8, fn main 312, fn above 40, fn count.3 80, fn above.lambda1 32, raise 23
+memory fn main.lambda1  size 0  align 1   main.lambda1_acc Int in rbx, main.lambda1_v Int in rbp, main.lambda1_twice Int in r12
+memory fn count<main.lambda2>  size 16  align 8   count<main.lambda2>_arcs address in r12, count<main.lambda2>_n Int in rbp, count<main.lambda2>_a Arc @0 (16)
+memory fn main.lambda2  size 0  align 1   main.lambda2_a address in rbx
+memory fn count<above.lambda1>  size 24  align 8   count<above.lambda1>_arcs address in r12, count<above.lambda1>_n Int in rbp, count<above.lambda1>_a Arc @0 (16), temporaries @16 (8)
+memory fn above.lambda1  size 0  align 1   above.lambda1_a address in rbx
+memory fn main.lambda3  size 0  align 1   main.lambda3_a address in rbx
+memory stack     495 B   entry 8, fn main 312, fn above 40, fn count<above.lambda1> 80, fn above.lambda1 32, raise 23
 runs: 230

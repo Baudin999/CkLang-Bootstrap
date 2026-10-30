@@ -29,17 +29,12 @@ public sealed class StoredTranslation : IStoredTranslation
 
     public DataTranslation Data { get; }
 
-    /// <summary>
-    /// `let name: T = value;` for a T stored in bytes: the value written where <paramref name="binding"/> lies, the
-    /// caller's destination for the `let` a function's tail names, else a local of its own.
-    /// </summary>
-    public void Let(HirBinding binding, CkType type) =>
-        Frame.Body.Store(binding.Value, type, Frame.Placed(binding) ?? Frame.BindAt(binding, Frame.StoredLocal(binding.Name.Text, type)));
+    /// <summary>`let name: T = value;` for a T stored in bytes: the value written into a local of its own, which <paramref name="binding"/> names.</summary>
+    public void Let(HirBinding binding, CkType type) => Frame.Body.Store(binding.Value, type, Frame.BindAt(binding, Frame.StoredLocal(binding.Name.Text, type)));
 
     /// <summary>
     /// <paramref name="value"/>, a value of <paramref name="type"/>, written at <paramref name="at"/>: a place stored in
-    /// bytes copied, a list or a record literal by its translation, and a scalar converted to its type. A value of any
-    /// other type does not lower yet.
+    /// bytes copied, a list, a record or a data value by its translation, and a scalar converted to its type.
     /// </summary>
     public void Fill(HirExpression value, CkType type, MirPlace at)
     {
@@ -61,12 +56,12 @@ public sealed class StoredTranslation : IStoredTranslation
         }
         else
         {
-            Put(value.Span, type, at, Frame.Body.Converted(value, type));
+            Put(type, at, Frame.Body.Converted(value, type));
         }
     }
 
     /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/> written with <paramref name="operand"/>.</summary>
-    public void Put(HirSpan span, CkType type, MirPlace at, MirOperand operand) => Frame.Builder.Emit(new MirPut(Scalar(span, type, at), operand));
+    public void Put(CkType type, MirPlace at, MirOperand operand) => Frame.Builder.Emit(new MirPut(Scalar(type, at), operand));
 
     /// <summary>The value at <paramref name="from"/> copied to <paramref name="to"/>, whatever it holds.</summary>
     public void Copy(MirPlace from, MirPlace to) => Frame.Builder.Emit(new MirCopy(from, to));
@@ -127,7 +122,9 @@ public sealed class StoredTranslation : IStoredTranslation
     /// <paramref name="value"/> written as the value of <paramref name="type"/> at <paramref name="at"/>, which lies in
     /// the local <paramref name="root"/>: filled in place, as a `let` fills its local, unless it is stored in bytes, is
     /// no place and reads the local. Such a value goes into a temporary of its own first, so it reads the local as it
-    /// was before the write.
+    /// was before the write. A value built in place writes its destination part by part while it still reads: a literal
+    /// writes each field or element in turn, and a call passes the destination's address to a callee that may write it
+    /// before it last reads its arguments, as `mut p with swap(p)` does.
     /// </summary>
     public void Written(HirExpression value, CkType type, MirPlace at, HirNode root)
     {
@@ -155,10 +152,10 @@ public sealed class StoredTranslation : IStoredTranslation
     /// <summary>Whether <paramref name="value"/> names a value where it lies: a field, an element, or a name that builds no variant.</summary>
     private bool IsPlace(HirExpression value) => value is HirField or HirIndex || (value is HirName && State.Built(value) is null);
 
-    /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/>; a value of a type no scalar is does not lower yet.</summary>
-    public MirPlace Scalar(HirSpan span, CkType type, MirPlace at) =>
-        type.Scalar ? at : throw NotLowered.At(State.Sink, span, $"a value of type `{type}`");
+    /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/>, which a word reads or writes.</summary>
+    private static MirPlace Scalar(CkType type, MirPlace at) =>
+        type.Scalar ? at : throw new InvalidOperationException($"compiler bug: a word reads or writes a value of `{type}`, which is stored in bytes");
 
     /// <summary>The load of the scalar of <paramref name="type"/> at <paramref name="at"/>.</summary>
-    public MirLoad Loaded(HirSpan span, CkType type, MirPlace at) => new(Scalar(span, type, at));
+    public MirLoad Loaded(CkType type, MirPlace at) => new(Scalar(type, at));
 }

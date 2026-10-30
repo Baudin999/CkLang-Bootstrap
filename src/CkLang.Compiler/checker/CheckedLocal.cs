@@ -5,14 +5,11 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// A `let` of a checked function that is not generic, in source order, for the layout report, and the type its binding
-/// holds. A generic function's locals have a type per specialization, which the report shows in each specialization's
-/// region.
+/// A `let` of a checked function that is not generic, in source order, for the layout report: the function, the lambda
+/// in it whose body holds the `let`, or null for one of the function's own body, and the type its binding holds. A
+/// generic function's locals have a type per instance, which the report shows in each instance's frame.
 /// </summary>
-public sealed record CheckedLocal(HirFn Function, HirLet Declaration, CkType Type)
+public sealed record CheckedLocal(HirFn Function, HirLambda? Lambda, HirLet Declaration, CkType Type)
 {
     public Token Name => Declaration.Binding.Name;
-
-    /// <summary>`function.local`, the name a layout report gives it.</summary>
-    public string QualifiedName => $"{Function.Name.Text}.{Name.Text}";
 }

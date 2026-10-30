@@ -81,7 +81,7 @@ public abstract record Translated
         }
 
         /// <summary>A temporary of the type the value is of before it is checked to fit <see cref="Fits"/>.</summary>
-        private MirLocal Unchecked(Frame frame) => frame.NewLocal(Fits!.At, null, Fits.From);
+        private MirLocal Unchecked(Frame frame) => frame.NewLocal(null, Fits!.From);
 
         /// <summary>One check against the narrower of two nested types; of two that only overlap, as u8 and i8, each in turn.</summary>
         public override Translated Fitting(IntegerType type, IntegerType from, HirSpan at, Frame frame) =>

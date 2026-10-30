@@ -28,7 +28,7 @@ fn main() -> Int {
 // 8 + 40 + 64 + 23 is 135, with the entry's 8 and a raise's 23.
 check clean
 memory fn main   size 8  align 8   outgoing @0 (8), main_x Int in rbp, main_y Bool in r12
-memory fn seven  size 8  align 8   seven_a Int in rbp, seven_b Int in r12, seven_c Int in r13, seven_d Int in r14, seven_e Int in r15, seven_f Int @0, seven_g Int incoming @0 in rbx
-memory fn seven.2  size 8  align 8   seven_a Bool in rbp, seven_b Bool in r12, seven_c Bool in r13, seven_d Bool in r14, seven_e Bool in r15, seven_f Bool @0, seven_g Bool incoming @0 in rbx
-memory stack     135 B   entry 8, fn main 40, fn seven 64, raise 23
+memory fn seven<Int>  size 8  align 8   seven<Int>_a Int in rbp, seven<Int>_b Int in r12, seven<Int>_c Int in r13, seven<Int>_d Int in r14, seven<Int>_e Int in r15, seven<Int>_f Int @0, seven<Int>_g Int incoming @0 in rbx
+memory fn seven<Bool>  size 8  align 8   seven<Bool>_a Bool in rbp, seven<Bool>_b Bool in r12, seven<Bool>_c Bool in r13, seven<Bool>_d Bool in r14, seven<Bool>_e Bool in r15, seven<Bool>_f Bool @0, seven<Bool>_g Bool incoming @0 in rbx
+memory stack     135 B   entry 8, fn main 40, fn seven<Int> 64, raise 23
 runs: 42

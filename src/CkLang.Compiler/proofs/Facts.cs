@@ -57,7 +57,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
         {
             var declaration = _function.Locals[local.Index];
             throw new InvalidOperationException(
-                $"compiler bug: {_function.Name.Name} writes {declaration.Name ?? "a temporary"}, local {local.Index}, a value known only "
+                $"compiler bug: {_function.Name.Label} writes {declaration.Name ?? "a temporary"}, local {local.Index}, a value known only "
                 + $"in {known.Range.Lo} to {known.Range.Hi}, which its type does not hold");
         }
 
@@ -76,7 +76,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
         if (format.Bits == IntegerFormat.WordBits && !known.Inside(Interval.Of(format)))
         {
             throw new InvalidOperationException(
-                $"compiler bug: {_function.Name.Name} puts a value known only in {known.Lo} to {known.Hi} at a place of {format.Bits} bits");
+                $"compiler bug: {_function.Name.Label} puts a value known only in {known.Lo} to {known.Hi} at a place of {format.Bits} bits");
         }
     }
 

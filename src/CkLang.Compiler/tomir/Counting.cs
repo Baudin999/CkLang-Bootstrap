@@ -17,9 +17,9 @@ public sealed class Counting(Frame frame)
     private MirFunctionBuilder Builder => frame.Builder;
 
     /// <summary>A loop's counter, of <paramref name="type"/>, that starts at 0.</summary>
-    public MirLocal Counter(HirSpan at, IntegerType type)
+    public MirLocal Counter(IntegerType type)
     {
-        var counter = frame.NewLocal(at, null, type);
+        var counter = frame.NewLocal(null, type);
         frame.Assign(counter, frame.Constant(0, type));
         return counter;
     }
@@ -30,7 +30,7 @@ public sealed class Counting(Frame frame)
     /// </summary>
     public void Run(HirSpan at, IntegerType type, MirOperand most, Action<MirOperand> each)
     {
-        var counter = Counter(at, type);
+        var counter = Counter(type);
         var top = Builder.NewBlock();
         var start = Builder.NewBlock();
         var exit = Builder.NewBlock();

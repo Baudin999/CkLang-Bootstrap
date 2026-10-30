@@ -15,7 +15,7 @@ public sealed class RecordTranslation(IStoredTranslation stored)
 
     /// <summary>
     /// `R { a: x }` written at <paramref name="at"/>: each field written where it lies, in the order the literal names
-    /// them. A record from any other value does not lower yet.
+    /// them. A record from any other value, a coercion, does not lower yet.
     /// </summary>
     public void Fill(HirExpression value, RecordType type, MirPlace at)
     {
@@ -79,14 +79,14 @@ public sealed class RecordTranslation(IStoredTranslation stored)
         }
 
         var operand = Frame.Body.Before(later, _ => Frame.Body.Converted(value, field.Type));
-        return () => stored.Put(value.Span, field.Type, field.At, operand);
+        return () => stored.Put(field.Type, field.At, operand);
     }
 
     /// <summary>`r.a`: the load of the scalar field a of a record.</summary>
     public MirLoad Read(HirField read)
     {
         var (at, type) = Field(read, stored.Place(read.Target));
-        return stored.Loaded(read.Span, type, at);
+        return stored.Loaded(type, at);
     }
 
     /// <summary>Where the list or record field <paramref name="field"/> names lies, its target already found at <paramref name="target"/>.</summary>

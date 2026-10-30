@@ -32,7 +32,7 @@ public sealed class LoopTranslation(Frame frame, ListTranslation lists)
     /// </summary>
     private void While(HirWhile head, HirBlock body)
     {
-        var counter = _counting.Counter(head.Span, State.Int);
+        var counter = _counting.Counter(State.Int);
         var top = Builder.NewBlock();
         var guard = Builder.NewBlock();
         var start = Builder.NewBlock();
@@ -71,7 +71,7 @@ public sealed class LoopTranslation(Frame frame, ListTranslation lists)
         MirLocal? written = head.Index is { } variable ? Variable(variable) : null;
 
         var counted = most is null ? State.Int : (IntegerType)State.TypeOf(head.Iterable);
-        var count = most is { } n ? frame.Constant(n, counted) : lists.LiveLength(head.Span, list!);
+        var count = most is { } n ? frame.Constant(n, counted) : lists.LiveLength(list!);
         _counting.Run(head.Span, counted, count, index =>
         {
             each(index);
@@ -92,5 +92,5 @@ public sealed class LoopTranslation(Frame frame, ListTranslation lists)
     }
 
     private MirLocal Variable(HirLoopVariable variable) =>
-        frame.Bind(variable, variable.Span, variable.Name.Text, State.StoredOf(variable));
+        frame.Bind(variable, variable.Name.Text, State.StoredOf(variable));
 }

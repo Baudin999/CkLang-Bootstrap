@@ -14,10 +14,10 @@ public interface IStoredTranslation
     void Copy(MirPlace from, MirPlace to);
 
     /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/> written with <paramref name="operand"/>.</summary>
-    void Put(HirSpan span, CkType type, MirPlace at, MirOperand operand);
+    void Put(CkType type, MirPlace at, MirOperand operand);
 
     /// <summary>The load of the scalar of <paramref name="type"/> at <paramref name="at"/>.</summary>
-    MirLoad Loaded(HirSpan span, CkType type, MirPlace at);
+    MirLoad Loaded(CkType type, MirPlace at);
 
     /// <summary>Where the value stored in bytes that <paramref name="place"/> answers lies.</summary>
     MirPlace Place(HirExpression place);

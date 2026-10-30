@@ -82,6 +82,9 @@ The code breaks this file in these places today.
   `tests/cktest/match_catch_all_rules_out_the_arms_before.cktest`.
 - A list's header is a live count, `len()` means that count in `tests/stdlib/Types.ck`, and there are no occupancy
   bits. See `layout/BoundedLayout.cs`.
+- `tomir/FunctionState.cs` refuses with E0779 a lambda that reads a parameter of type `Fn`, which type-checks.
+- `tomir/` refuses with E0779 a coercion of a list, a record or a data value, as `(p)::<Point>`, which type-checks.
+- `tomir/FunctionTranslation.cs` refuses with E0779 an operator whose Floor leaf the compiler's table does not name.
 - A cktest's `memory` lines compare against `ckc memory`, the compiler's account of itself. No inspector reads the
   running program's memory. A `binary` line reads only the stack region the built binary reserves.
 

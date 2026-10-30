@@ -1,16 +1,19 @@
+using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToMir;
 
 /// <summary>
-/// Where the source declares every function of a program, one name per declaration: its unit, its module, the impl of
-/// its module it is a method of, counted from 0 in source order across the module's files, the trait that impl answers
-/// as the source writes it, and its own name.
+/// What every function of a program is, one name per declaration: its unit, its module, the impl of its module it is a
+/// method of, counted from 0 in source order across the module's files, the trait that impl answers as the source
+/// writes it, and its own name. A lambda is counted from 1 in source order among the lambdas its function holds, those
+/// inside another lambda among them. An instance adds what makes it one: its types and the functions passed to it.
 /// </summary>
 public sealed class FunctionNames
 {
     private readonly Dictionary<HirFn, MirFunctionName> _names = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<HirLambda, int> _lambdas = new(ReferenceEqualityComparer.Instance);
 
     public FunctionNames(HirProgram program)
     {
@@ -18,7 +21,15 @@ public sealed class FunctionNames
         Name(program.Files, inStdlib: false);
     }
 
-    public MirFunctionName Of(HirFn function) => _names[function];
+    /// <summary>The name of <paramref name="instance"/>: its declaration's, its lambda's when it is one, at its types and the instances passed to it.</summary>
+    public MirFunctionName Of(FunctionInstance instance) => Of(instance.Function, instance.Lambda) with
+    {
+        Types = [.. instance.Types.Select(type => type.ToString())],
+        Passed = [.. instance.Passed.OfType<FunctionInstance>().Select(Of)],
+    };
+
+    /// <summary>The name of <paramref name="lambda"/>, written in <paramref name="function"/>, or of the function itself when null.</summary>
+    public MirFunctionName Of(HirFn function, HirLambda? lambda) => lambda is null ? _names[function] : _names[function] with { Lambda = _lambdas[lambda] };
 
     private void Name(IReadOnlyList<HirFile> files, bool inStdlib)
     {
@@ -30,7 +41,7 @@ public sealed class FunctionNames
             {
                 if (item is HirFn function)
                 {
-                    _names[function] = new(inStdlib, module, null, null, function.Name.Text);
+                    Name(function, new(inStdlib, module, null, null, function.Name.Text));
                 }
                 else if (item is HirImpl impl)
                 {
@@ -39,10 +50,23 @@ public sealed class FunctionNames
                     var trait = impl.Written;
                     foreach (var method in impl.Methods)
                     {
-                        _names[method] = new(inStdlib, module, index, trait, method.Name.Text);
+                        Name(method, new(inStdlib, module, index, trait, method.Name.Text));
                     }
                 }
             }
         }
     }
+
+    private void Name(HirFn function, MirFunctionName name)
+    {
+        _names[function] = name;
+        foreach (var (lambda, index) in Lambdas(function).Select((lambda, index) => (lambda, index)))
+        {
+            _lambdas[lambda] = index + 1;
+        }
+    }
+
+    /// <summary>The lambdas <paramref name="node"/> holds, in source order, each before those inside it.</summary>
+    private static IEnumerable<HirLambda> Lambdas(HirNode node) =>
+        node.Children.SelectMany(child => child is HirLambda lambda ? Lambdas(lambda).Prepend(lambda) : Lambdas(child));
 }

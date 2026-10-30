@@ -28,5 +28,5 @@ fn main() -> Int = width(14)
 // `wide`, and its one temporary is the word the `if` answers. All three live in registers, so its frame takes no byte.
 // 14 * 3 = 42.
 check clean
-memory fn width  size 0  align 1   width_t Int in rbx, width_wide i64 in r12
+memory fn width<Int>  size 0  align 1   width<Int>_t Int in rbx, width<Int>_wide i64 in r12
 runs: 42

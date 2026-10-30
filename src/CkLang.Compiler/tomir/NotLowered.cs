@@ -12,9 +12,6 @@ public static class NotLowered
     public static ReportedRefusal At(ErrorSink sink, HirExpression expression) =>
         Refuse.At(sink, expression, $"`{Refuse.Text(expression)}` does not lower to MIR yet", Rebuilt, ErrorCodes.NotLowered);
 
-    public static ReportedRefusal At(ErrorSink sink, HirSpan at) =>
-        Refuse.At(sink, at, $"`{Refuse.Text(at)}` does not lower to MIR yet", Rebuilt, ErrorCodes.NotLowered);
-
     /// <summary>A refusal at <paramref name="at"/> that says <paramref name="what"/> does not lower to MIR yet.</summary>
     public static ReportedRefusal At(ErrorSink sink, HirSpan at, string what) =>
         Refuse.At(sink, at, $"{what} does not lower to MIR yet", Rebuilt, ErrorCodes.NotLowered);

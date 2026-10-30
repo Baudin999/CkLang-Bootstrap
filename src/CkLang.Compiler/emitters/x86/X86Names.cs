@@ -111,6 +111,12 @@ public static class X86Names
     public const string Globl = ".globl";
     public const string NonExecutableStack = ".section .note.GNU-stack,\"\",@progbits";
 
+    /// <summary>
+    /// A function's symbol, which spells its instance's types and the functions passed to it, as the assembler reads it:
+    /// in quotes, so it may hold `&lt;`, `,` and a space.
+    /// </summary>
+    public static string Quoted(string symbol) => $"\"{symbol}\"";
+
     /// <summary>The crt's entry hook: `_start` calls it and exits with what it returns in %rax.</summary>
     public const string EntrySymbol = "ck_entry";
 

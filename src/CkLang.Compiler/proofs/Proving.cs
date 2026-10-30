@@ -23,7 +23,7 @@ public static class Proving
             if (proven[callee.Index].Returns is { } returned && !returned.Inside(takes))
             {
                 sink.Within(function.Source, () => throw new InvalidOperationException(
-                    $"compiler bug: {function.Name.Name} takes a result of {proven[callee.Index].Function.Name.Name} "
+                    $"compiler bug: {function.Name.Label} takes a result of {proven[callee.Index].Function.Name.Label} "
                     + $"known only in {returned.Lo} to {returned.Hi}, which its destination's type does not hold"));
             }
         }

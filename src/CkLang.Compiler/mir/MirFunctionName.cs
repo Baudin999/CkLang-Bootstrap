@@ -1,17 +1,45 @@
+using System.Globalization;
+
 namespace CkLang.Compiler.Mir;
 
 /// <summary>
-/// Where the source declares a function: in a unit of the stdlib or a module of the project, the module's name, the
-/// impl it is a method of, counted from 0 in source order across the module's files, or null for a function of the
-/// module, the trait that impl answers as the source writes it, as `Area&lt;Rect&gt;`, or null for a function of the module,
-/// and its own name. An instance of a function with type parameters is counted from 0 among its declaration's
-/// instances in <see cref="Instance"/>, null for a function without them; a function with a parameter of type `Fn` is
-/// counted the same way. An instance of a lambda bears the name of the function it is written in and is counted from 0
-/// among the instances of that function's lambdas in <see cref="Lambda"/>, null for a function.
+/// What a function is: where the source declares it, in a unit of the stdlib or a module of the project, the module's
+/// name, the impl it is a method of, counted from 0 in source order across the module's files, or null for a function
+/// of the module, the trait that impl answers as the source writes it, as `Area&lt;Rect&gt;`, or null for a function of
+/// the module, and its own name; then what makes it this instance of its declaration: the concrete type each of its
+/// type parameters stands for, as each prints, and the function passed for each of its parameters of type `Fn`, in
+/// order. A lambda is counted from 1 in source order among the lambdas its function holds in <see cref="Lambda"/>, and
+/// is the lambda of the function at <see cref="Types"/>; null for a function.
 /// </summary>
 public sealed record MirFunctionName(bool InStdlib, string Module, int? Impl, string? Trait, string Name)
 {
-    public int? Instance { get; init; }
+    private const string TraitJoiner = "::";
+    private const string Open = "<";
+    private const string Close = ">";
+    private const string Separator = ", ";
+    private const string LambdaPart = ".lambda";
+
+    public IReadOnlyList<string> Types { get; init; } = [];
+
+    public IReadOnlyList<MirFunctionName> Passed { get; init; } = [];
 
     public int? Lambda { get; init; }
+
+    /// <summary>
+    /// The one label of the function, in every report: its name, or an impl's method under the trait its impl answers,
+    /// `Area&lt;Rect&gt;::area`, as <see cref="Spelled"/> spells the rest.
+    /// </summary>
+    public string Label => Spelled(name => name.Trait is { } trait ? $"{trait}{TraitJoiner}{name.Name}" : name.Name);
+
+    /// <summary>
+    /// The function as <paramref name="declared"/> spells its declaration, followed by what makes it this instance: its
+    /// types, then the functions passed to it, each spelled the same way, as `keep&lt;Point&gt;`, `count&lt;isOdd&gt;`
+    /// or `count&lt;main.lambda1&gt;`; a lambda follows its function, at the function's types, as `main.lambda1`.
+    /// </summary>
+    public string Spelled(Func<MirFunctionName, string> declared)
+    {
+        IReadOnlyList<string> arguments = [.. Types, .. Passed.Select(passed => passed.Spelled(declared))];
+        var instance = arguments.Count == 0 ? declared(this) : $"{declared(this)}{Open}{string.Join(Separator, arguments)}{Close}";
+        return Lambda is { } lambda ? $"{instance}{LambdaPart}{lambda.ToString(CultureInfo.InvariantCulture)}" : instance;
+    }
 }

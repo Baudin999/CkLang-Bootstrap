@@ -33,7 +33,7 @@ public static class FunctionProofs
             var kept = new List<MirStatement>();
             foreach (var statement in block.Statements)
             {
-                var proof = statement.Accept(new StatementFacts(facts, function.Name.Name));
+                var proof = statement.Accept(new StatementFacts(facts, function.Name.Label));
                 if (proof is not null)
                 {
                     proofs.Add(proof);
@@ -69,7 +69,7 @@ public static class FunctionProofs
     {
         if (call.Arguments.Count != callee.Parameters.Count)
         {
-            throw new InvalidOperationException($"compiler bug: {function.Name.Name} passes {call.Arguments.Count} words to {callee.Name.Name}, "
+            throw new InvalidOperationException($"compiler bug: {function.Name.Label} passes {call.Arguments.Count} words to {callee.Name.Label}, "
                 + $"which takes {callee.Parameters.Count}");
         }
 
@@ -78,7 +78,7 @@ public static class FunctionProofs
             var known = facts.Of(argument).Range;
             if (!known.Inside(Interval.Of(types[callee.Locals[parameter.Index].Type])))
             {
-                throw new InvalidOperationException($"compiler bug: {function.Name.Name} passes {callee.Name.Name} a value known only in "
+                throw new InvalidOperationException($"compiler bug: {function.Name.Label} passes {callee.Name.Label} a value known only in "
                     + $"{known.Lo} to {known.Hi}, which its parameter {callee.Locals[parameter.Index].Name} does not hold");
             }
         }
@@ -100,7 +100,7 @@ public static class FunctionProofs
             var facts = starts[index]!.Copy();
             foreach (var statement in block.Statements)
             {
-                statement.Accept(new StatementFacts(facts, function.Name.Name));
+                statement.Accept(new StatementFacts(facts, function.Name.Label));
             }
 
             foreach (var (target, taken) in block.Terminator.Accept(new TerminatorFacts(facts)))

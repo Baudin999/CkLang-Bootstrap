@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "call_list_built_in_a_local_returns_to_each_caller";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Each element doubled, into `out`, a local of `doubled`, which its tail returns.
+fn doubled(xs: List<Int, 4>, count: Int) -> List<Int, 4> {
+   let mut out: List<Int, 4> = [];
+   let mut at: Int = 0;
+   while<4> at < count {
+      mut out[at] with xs[at] + xs[at];
+      mut at with at + 1;
+   }
+   out
+}
+
+fn main() -> Int {
+   let xs: List<Int, 4> = [1, 2, 3, 4];
+   let ys: List<Int, 4> = [10, 20, 30, 40];
+   let a: List<Int, 4> = doubled(xs, 4);
+   let b: List<Int, 4> = doubled(ys, 4);
+   (a[0] + a[3]) + (b[0] + b[3])
+}
+
+# expected:
+// A list result is written through the address of the caller's destination, which `doubled` takes first: one
+// `doubled` serves both calls, and returns into main's `a` on the first and into main's `b` on the second. `out` is a
+// local of `doubled` like any other, 40 bytes in its own frame, and its tail writes it to the destination. The
+// destination's address, the address of `xs` and the scalars live in registers. Both results read back whole, so
+// neither call overwrote the other's: 2 + 8 + 20 + 80 is 110.
+check clean
+memory fn main   size 168  align 8   main_xs List<Int, 4> @0 (40), main_ys List<Int, 4> @40 (40), main_a List<Int, 4> @80 (40), main_b List<Int, 4> @120 (40), temporaries @160 (8)
+memory fn doubled  size 40  align 8   doubled_xs address in r12, doubled_count Int in r14, doubled_out List<Int, 4> @0 (40), doubled_at Int in rbx
+runs: 110

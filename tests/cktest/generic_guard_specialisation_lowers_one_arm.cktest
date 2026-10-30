@@ -30,6 +30,6 @@ fn main() -> Int = width(21::<i32>)
 // i32's bounds. The two temporaries are that sum, which runs at Int until the check, and the word the match answers.
 // All four live in registers, so its frame takes no byte. 21 + 21 = 42.
 check clean
-memory fn width  size 0  align 1   width_t i32 in rbx, width_narrow i32 in r13
-flow width 8:25 t + t fits -2147483648 to 2147483647  checked at run time
+memory fn width<i32>  size 0  align 1   width<i32>_t i32 in rbx, width<i32>_narrow i32 in r13
+flow width<i32> 8:25 t + t fits -2147483648 to 2147483647  checked at run time
 runs: 42
