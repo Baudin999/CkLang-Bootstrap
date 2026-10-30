@@ -14,21 +14,21 @@ The open agent's state for the next session on CkLang-Bootstrap, branch `more-ir
 | Aggregate coercion: String<5> into String<32>, List<Int,4> into List<Int,8>; own-type coercion is the value; E0794 NoCapacity | 6624bc19, 9c888b65, dec38259 |
 | `type` and `newtype Name = T` in programs; a newtype has no operators until it declares an impl; E0798 a type made of itself | 30655506 |
 | Arithmetic the proofs cannot prove warns (E0795 overflow, E0796 divisor, E0797 shift); the program still crashes at run time; cktests list `# warnings` exactly | 754d4438 |
-| f64 end to end to SSE2; inspector `f64 @off` parts bit for bit; an int literal is an int (`2::<f64>` or `2.`); E0801 lossy into or out of f64, E0802 a fraction with no float slot | 960a8233 |
+| f64 end to end to SSE2; inspector `f64 @off` parts bit for bit; an int literal is an int (`2::<f64>` or `2.`); E0801 lossy into or out of a float, E0802 a fraction with no float slot | 960a8233 |
 | A cktest states every bit `main` returns, `returns: <n>` read at the crt label `ck_exit`, or `crashes: 101` / `102`; `runs:` is gone; `main` returns Int only, E0799 | 1dda1e0a, b480683b |
 | A lambda reads its function's `Fn` parameter; E0779 is gone and tomir refuses nothing | 46b8d302, a7d1b9fe |
 | Generic records `record Pair<A, B>` on one path with data; a value parameter on a type is refused where declared, E0803 | ee35cb84, 4f16a48d |
+| Memory coverage: frame lines for `rec<N>` and loops, eight width tests (field, element, stack parameter, return); a signed quotient bounded by its divisor nearest 0 | 41b66d8f, c18a172f, 6b1fec4d |
+| f32 end to end; one float format owner in foundation; literals read straight into their format; inspector `f32 @off` | fc0d9695, 8751d74e |
 
 ## In flight when this was written
 
 Check each branch with `git worktree list` and `git log` before resuming; agents do not survive the shutdown.
 
-- **Unions `A or B`**, branch `worktree-agent-ac4f11c26cce212ab`, commit 8cfb6c79, rebased on 4f16a48d, validator approved, gate green 732 of 757. NOT landed: it waits for the owner on how the Unit value is written. As built, an empty block answers Unit (`else { }`); the open agent recommends a bare `Unit`, like `None`. If the owner accepts as built: rebase, gate, fast-forward. If a bare `Unit`: back to a builder first. Its codes: E0800 no side, E0804 side twice, E0805 side holding a type parameter.
-- **Proofs for warnings no run can trigger**, branch `worktree-agent-aa7d262ebf6977aaf`, commit 3a6856d2, in review: bounded loop counters, narrowing kept across nested loop heads, signed quotients by a constant. 86 false warnings gone. Overlaps memory coverage on the quotient rule in the proofs' interval code.
-- **Memory coverage**, branch `worktree-agent-a41e1e3a42c02c9a2`, commits 11780643 and ef0593db, in review: frame lines for `rec` tests and loops, eight width tests, and a quotient fix (`n / 2` no longer warns). Whichever of it and the proofs lands second keeps one quotient rule.
-- **f32**, branch `worktree-agent-a2b30ee7416fcc824`, commit 035cf827, in review: one float format owner in foundation, binary32 end to end, no new codes.
+- **Unions `A or B`**, branch `worktree-agent-ac4f11c26cce212ab`, commit 8cfb6c79, rebased on 4f16a48d, validator approved, gate green 732 of 757. NOT landed: it waits for the owner on how the Unit value is written. As built, an empty block answers Unit (`else { }`); the open agent recommends a bare `Unit`, like `None`. If the owner accepts as built: rebase onto `more-ir`, gate, fast-forward. If a bare `Unit`: back to a builder first. Its codes: E0800 no side, E0804 side twice, E0805 side holding a type parameter.
+- **Proofs for warnings no run can trigger**, branch `worktree-agent-aa7d262ebf6977aaf`, commit 3a6856d2, in review: bounded loop counters, narrowing kept across nested loop heads, signed quotients by a constant. 86 false warnings gone. Memory coverage landed its own quotient rule first; this branch's rule, quotients of the operands' ends per divisor sign, is tighter and should replace it, keeping one.
 
-Every in-flight branch picks new error codes: check which codes `more-ir` holds before landing. Taken: E0792 to E0799, E0801 to E0803, E0908; the union branch claims E0800, E0804, E0805.
+Taken error codes: E0792 to E0799, E0801 to E0803, E0908; the union branch claims E0800, E0804, E0805.
 
 ## Owner decisions today, beyond the graph
 
@@ -53,15 +53,15 @@ Every in-flight branch picks new error codes: check which codes `more-ir` holds 
 
 ## Next tasks, in order
 
-1. Land the in-flight branches above.
+1. Land the two in-flight branches above.
 2. Integer `::<T>` still narrows with a run-time check, against `lossy-is-named`: the narrowing needs a named conversion; its name is the owner's call.
 3. Char literals, `Decimal<N>`, then trap/raise/defer and effects/output with the owner.
 4. Monomorphisation as a MIR pass of its own, out of the checker's call graph and `MirBuilder`.
-5. Small gaps found today: `Pair<u8, Int> { … }` with written type arguments does not parse; "declares the type parameter twice" has no code; a record literal with an unknown field reports twice; a Unit parameter is passed as an address.
+5. Small gaps found today: `Pair<u8, Int> { … }` with written type arguments does not parse; "declares the type parameter twice" has no code; a record literal with an unknown field reports twice; a Unit parameter is passed as an address; stack-parameter frame lines depend on today's register allocator and need re-deriving when live ranges come.
 
 ## Lessons
 
 - Validators sometimes find git on the primary refused at first; resuming them to retry in the brief's landing form has always worked.
 - Parallel builders pick the same new error codes; tell each validator which codes are taken.
 - A heredoc that names a source file path or language extension is blocked by the developer gate; write the handoff without them.
-- Leftover worktrees under `.claude/worktrees` need the owner's cleanup; 21 idle unlocked ones plus `.worktrees/merge-stage`, and several locked by the live session pid 934477.
+- Leftover worktrees under `.claude/worktrees` need the owner's cleanup: 21 idle unlocked ones plus `.worktrees/merge-stage`, and every builder worktree of today, locked by the session pid 934477, each already landed.
