@@ -41,10 +41,10 @@ the test.
 A `memory` line of a function's frame says where each named slot lives. A slot in memory is spelled at its offset in
 the frame, as `main_xs List<Int, 4> @0 (40)`. A slot in a register lives there for the whole function and takes no
 byte of the frame, so it is spelled by its register and has no offset, as `sum_total Int in rbp`; a frame whose slots
-all live in registers is `size 0`. A parameter its caller passes on the stack is spelled at its offset in the incoming area,
-`incoming @0`, followed by `in rbx` when it lives in a register once it arrives. `temporaries` spans the temporaries
-that live in the frame. The frame's size counts only the bytes it holds, and the `stack` line counts for each function
-its frame, its return address and a word for each register it saves.
+all live in registers is `size 0`. A parameter its caller passes on the stack is spelled at its offset in the
+incoming area, `incoming @0`, followed by `in rbx` when it lives in a register once it arrives. `temporaries` spans
+the temporaries that live in the frame. The frame's size counts only the bytes it holds, and the `stack` line counts
+for each function its frame, its return address and a word for each register it saves.
 
 Whatever its lines say, a test whose project parses also holds four invariants: every node of its HIR lies in the
 node that holds it, every slot a node holds is one it lists to the phase that seals it, every name points at the one
