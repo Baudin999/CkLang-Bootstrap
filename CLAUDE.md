@@ -85,8 +85,9 @@ The code breaks this file in these places today.
 - `tomir/FunctionState.cs` refuses with E0779 a lambda that reads a parameter of type `Fn`, which type-checks.
 - `tomir/` refuses with E0779 a coercion of a list, a record or a data value, as `(p)::<Point>`, which type-checks.
 - `tomir/FunctionTranslation.cs` refuses with E0779 an operator whose Floor leaf the compiler's table does not name.
-- A cktest's `memory` lines compare against `ckc memory`, the compiler's account of itself. No inspector reads the
-  running program's memory. A `binary` line reads only the stack bytes the built binary asks the crt to map.
+- A cktest's `memory` lines compare against `ckc memory`, the compiler's account of itself. The inspector reads only
+  how deep the running program's stack goes, a `touches:` line; no inspector reads its frames or values. A `binary`
+  line reads only the stack bytes the built binary asks the crt to map.
 
 New code follows this file, never the existing pattern. A change that touches a divergence moves it toward this file.
 

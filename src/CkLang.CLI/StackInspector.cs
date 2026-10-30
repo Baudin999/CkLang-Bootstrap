@@ -1,0 +1,332 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
+using CkLang.Compiler.Emitters.X86;
+using Microsoft.Win32.SafeHandles;
+
+namespace CkLang.CLI;
+
+/// <summary>
+/// The test runner's inspector of the stack. It runs a built binary, the very one a user runs, under Linux's ptrace,
+/// and measures the deepest stack the run touched: the bytes from the top of the stack the crt committed down to the
+/// lowest byte the run changed. Nothing in the binary changes, and a run outside a test pays nothing.
+///
+/// How. `/bin/sh` starts the binary: it waits for a line on its stdin, then execs the binary in its own process, so
+/// the inspector seizes that process before the program's first instruction. The seize may land while the spawn still
+/// execs the shell, so the inspector acts only at the exec whose image is the binary. A hardware breakpoint, set in a
+/// debug register and in no byte of the code, stops the program at the crt's `ck_enter`, where `_start` has committed the
+/// stack, set %rsp to its top and is about to call `ck_entry`. There the inspector paints every byte of the stack's
+/// mapping below %rsp with one byte. When the process exits, by return, raise or a fatal signal, the kernel stops it once
+/// more with its memory whole, and the inspector finds the lowest byte that no longer holds the paint. The inspector
+/// waits for the program on the thread that seized it; it cannot run in process 1, where .NET reaps every child and so
+/// takes the program's stops.
+///
+/// Why it is exact to the byte. Every frame lies below the top, so every byte of the stack the program writes is a
+/// painted byte. At the exit a byte holds the paint or the last value the program wrote there. The lowest byte the run
+/// wrote, W, is the first byte of the last write that covers it, because that write covers no byte below W. One run
+/// misses W only when that first byte of the value equals the paint. So the program runs twice, under two paints that
+/// differ, and the deeper of the two measurements is the depth. Both runs write the same values: the binary is linked to
+/// fixed addresses, which <see cref="ElfFile.FixedAddresses"/> checks, so its code and data lie at the same addresses in
+/// both, and the kernel maps the stack at another page in each, which moves every stack address by whole pages and keeps
+/// its first byte. The first byte of every value is then the same in both runs and cannot equal both paints, so one run
+/// sees W, and neither sees deeper, because no byte below W changes. A program that read a stack byte it never wrote
+/// would read the paint; when that changes what the run does, the two runs answer differently and the inspection
+/// fails. A copy of a byte the run never wrote carries the paint and holds no value of the program's, so it is no
+/// change.
+/// </summary>
+public static class StackInspector
+{
+    /// <summary>The crt's label on the instruction in `_start` that calls `ck_entry`, on the committed stack.</summary>
+    public const string EnterSymbol = "ck_enter";
+
+    private const string Shell = "/bin/sh";
+    private const string StartOnALine = "read -r start && exec \"$0\"";
+    private const string Discard = "/dev/null";
+    private const string ErrorsFile = "inspected.stderr";
+    private const byte FirstPaint = 0xA5;
+    private const byte SecondPaint = 0x5A;
+    private const int PaintBytes = 1 << 20;
+    private const int ExitedMask = 0x7F;
+    private const int StoppedMark = 0x7F;
+    private const int ExecuteBreakpointOnFirstRegister = 1;
+    private const int ControlRegister = 7;
+    private const int SignalStatusBase = 128;
+
+    /// <summary>
+    /// What one inspected program did: the status it exited with, 128 and the signal's number for a fatal signal as a
+    /// shell spells it; what it wrote on stderr; the deepest stack it touched, null when it never reached `ck_enter`; and
+    /// the stack the binary reserves, its `ck_stack_bytes`.
+    /// </summary>
+    public sealed record Inspection(int Status, string Errors, long? Deepest, long Reserved);
+
+    /// <summary>One run under one paint: its status, what it wrote on stderr and the depth it touched.</summary>
+    private sealed record Run(int Status, string Errors, long? Deepest);
+
+    /// <summary>
+    /// Runs <paramref name="binary"/> twice under the inspector, with what it writes on stderr in a file of
+    /// <paramref name="scratch"/>. Throws an <see cref="IOException"/> that says why when the binary cannot be inspected
+    /// or the two runs answer differently.
+    /// </summary>
+    public static Inspection Inspect(string binary, string scratch)
+    {
+        if (Environment.ProcessId == 1)
+        {
+            throw new IOException("the inspector cannot trace from process 1: .NET reaps every child of process 1, the traced program's stops among them");
+        }
+
+        binary = Path.GetFullPath(binary);
+        var elf = ElfFile.Read(binary);
+        if (!elf.FixedAddresses)
+        {
+            throw new IOException($"the inspector measures only a binary linked to fixed addresses, and {binary} is not");
+        }
+
+        var enter = elf.Find(EnterSymbol) ?? throw new IOException($"{binary} defines no {EnterSymbol}, the crt's label where _start calls ck_entry");
+        var reserved = elf.Find(X86Names.StackBytesSymbol) ?? throw new IOException($"{binary} defines no {X86Names.StackBytesSymbol}");
+        var errors = Path.Combine(scratch, ErrorsFile);
+        var first = Traced(binary, (long)enter.Value, FirstPaint, errors);
+        var second = Traced(binary, (long)enter.Value, SecondPaint, errors);
+        if (first.Status != second.Status || first.Errors != second.Errors || first.Deepest.HasValue != second.Deepest.HasValue)
+        {
+            throw new IOException(string.Create(CultureInfo.InvariantCulture,
+                $"the program ran two ways under two paints of its stack, exit {first.Status} and exit {second.Status}: it reads a stack byte it never wrote"));
+        }
+
+        return new Inspection(first.Status, first.Errors, first.Deepest is { } deepest ? Math.Max(deepest, second.Deepest!.Value) : null,
+            (long)reserved.Value);
+    }
+
+    /// <summary>One run of <paramref name="binary"/> traced, its stack painted with <paramref name="paint"/> at <paramref name="enter"/>.</summary>
+    private static Run Traced(string binary, long enter, byte paint, string errors)
+    {
+        var pid = Spawned(binary, errors, out var start);
+        var reaped = false;
+        try
+        {
+            Checked(Libc.Ptrace(Libc.PtraceSeize, pid, 0, Libc.PtraceOptionTraceExec | Libc.PtraceOptionTraceExit | Libc.PtraceOptionExitKill),
+                "seize the program");
+            Checked(Libc.Write(start, [(byte)'\n'], 1), "start the program");
+            Libc.Close(start);
+            start = -1;
+            var execed = false;
+            (long Bottom, long Top)? painted = null;
+            long? deepest = null;
+            long overrun = 0;
+            while (true)
+            {
+                var status = Waited(pid);
+                if ((status & ExitedMask) == 0)
+                {
+                    reaped = true;
+                    return execed ? new Run((status >> 8) & 0xFF, File.ReadAllText(errors), deepest)
+                        : throw new IOException($"{binary} did not start: {File.ReadAllText(errors).Trim()}");
+                }
+
+                if ((status & 0xFF) != StoppedMark)
+                {
+                    reaped = true;
+                    return new Run(SignalStatusBase + (status & ExitedMask), File.ReadAllText(errors), deepest);
+                }
+
+                var signal = (status >> 8) & 0xFF;
+                var deliver = 0;
+                switch (status >> 16)
+                {
+                    case Libc.PtraceEventExec when new FileInfo($"/proc/{pid}/exe").LinkTarget == binary:
+                        execed = true;
+                        Poke(pid, Libc.DebugRegisters, enter);
+                        Poke(pid, Libc.DebugRegisters + (ControlRegister * sizeof(long)), ExecuteBreakpointOnFirstRegister);
+                        break;
+                    case Libc.PtraceEventExit:
+                        deepest = painted is { } stack ? Math.Max(Measured(pid, stack.Bottom, stack.Top, paint), overrun) : null;
+                        break;
+                    case 0 when signal == Libc.Trap && execed && painted is null && Registers(pid) is var registers && registers[Libc.Rip] == enter:
+                        painted = (Painted(pid, registers[Libc.Rsp], paint), registers[Libc.Rsp]);
+                        Poke(pid, Libc.DebugRegisters + (ControlRegister * sizeof(long)), 0);
+                        break;
+                    case 0 when signal == Libc.SegmentationFault && painted is { } faulted:
+                        overrun = Math.Max(overrun, Overrun(pid, faulted.Bottom, faulted.Top));
+                        deliver = signal;
+                        break;
+                    case 0:
+                        deliver = signal;
+                        break;
+                    default:
+                        break;
+                }
+
+                Checked(Libc.Ptrace(Libc.PtraceCont, pid, 0, deliver), "continue the program");
+            }
+        }
+        finally
+        {
+            if (start >= 0)
+            {
+                Libc.Close(start);
+            }
+
+            if (!reaped)
+            {
+                Libc.SendSignal(pid, Libc.Kill);
+                while (Libc.WaitPid(pid, out _, Libc.WaitAll) < 0 && Marshal.GetLastPInvokeError() == Libc.Interrupted)
+                {
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The process of `/bin/sh` that execs <paramref name="binary"/> once a line arrives on its stdin, through the
+    /// write end of a pipe given in <paramref name="start"/>; its stdout is dropped and its stderr goes to <paramref name="errors"/>.
+    /// </summary>
+    private static int Spawned(string binary, string errors, out int start)
+    {
+        var ends = new int[2];
+        Checked(Libc.Pipe(ends, Libc.CloseOnExec), "make the pipe that starts the program");
+        start = ends[1];
+        var actions = Marshal.AllocHGlobal(Libc.FileActionsBytes);
+        string[] words = [Shell, "-c", StartOnALine, binary];
+        var arguments = words.Select(Marshal.StringToCoTaskMemUTF8).Append(0).ToArray();
+        try
+        {
+            Spawning(Libc.FileActionsInit(actions));
+            Spawning(Libc.FileActionsDup(actions, ends[0], 0));
+            Spawning(Libc.FileActionsOpen(actions, 1, Discard, Libc.WriteOnly, 0));
+            Spawning(Libc.FileActionsOpen(actions, 2, errors, Libc.WriteOnly | Libc.Create | Libc.Truncate, Libc.OwnerReadWrite));
+            Spawning(Libc.PosixSpawn(out var pid, Shell, actions, 0, arguments, [0]));
+            return pid;
+        }
+        catch (IOException)
+        {
+            Libc.Close(start);
+            throw;
+        }
+        finally
+        {
+            Libc.FileActionsDestroy(actions);
+            Marshal.FreeHGlobal(actions);
+            foreach (var argument in arguments)
+            {
+                Marshal.FreeCoTaskMem(argument);
+            }
+
+            Libc.Close(ends[0]);
+        }
+    }
+
+    /// <summary>
+    /// Paints every byte of the stack's mapping below <paramref name="top"/>, the %rsp at `ck_enter`, with
+    /// <paramref name="paint"/>, and answers the mapping's lowest byte.
+    /// </summary>
+    private static long Painted(int pid, long top, byte paint)
+    {
+        var bottom = MappingBelow(pid, top);
+        var bytes = new byte[PaintBytes];
+        Array.Fill(bytes, paint);
+        using var memory = Memory(pid);
+        for (var at = bottom; at < top; at += PaintBytes)
+        {
+            RandomAccess.Write(memory, bytes.AsSpan(0, (int)Math.Min(PaintBytes, top - at)), at);
+        }
+
+        return bottom;
+    }
+
+    /// <summary>The bytes from <paramref name="top"/> down to the lowest byte between it and <paramref name="bottom"/> that no longer holds <paramref name="paint"/>.</summary>
+    private static long Measured(int pid, long bottom, long top, byte paint)
+    {
+        var bytes = new byte[PaintBytes];
+        using var memory = Memory(pid);
+        for (var at = bottom; at < top; at += PaintBytes)
+        {
+            var span = bytes.AsSpan(0, (int)Math.Min(PaintBytes, top - at));
+            if (RandomAccess.Read(memory, span, at) != span.Length)
+            {
+                throw new IOException(string.Create(CultureInfo.InvariantCulture, $"could not read the program's stack at 0x{at:x}"));
+            }
+
+            if (span.IndexOfAnyExcept(paint) is var changed and >= 0)
+            {
+                return top - (at + changed);
+            }
+        }
+
+        return 0;
+    }
+
+    /// <summary>
+    /// The bytes from <paramref name="top"/> down to the address a fault stopped the program at, when the fault is the
+    /// stack running past its mapping: the address lies below the mapping's lowest byte, <paramref name="bottom"/>, and no
+    /// more than a word below %rsp, where a push, a call or a write into the frame just reserved reaches. Any other fault
+    /// is not the stack's, and answers 0.
+    /// </summary>
+    private static long Overrun(int pid, long bottom, long top)
+    {
+        var signal = new long[Libc.SignalInfoWords];
+        Checked(Libc.Ptrace(Libc.PtraceGetSignalInfo, pid, 0, signal), "read the program's fault");
+        var address = signal[Libc.FaultAddress];
+        return address < bottom && address >= Registers(pid)[Libc.Rsp] - sizeof(long) ? top - address : 0;
+    }
+
+    /// <summary>The lowest byte of the mapping that holds the byte just below <paramref name="top"/>, as /proc/pid/maps lists it.</summary>
+    private static long MappingBelow(int pid, long top)
+    {
+        foreach (var line in File.ReadLines($"/proc/{pid}/maps"))
+        {
+            var range = line[..line.IndexOf(' ', StringComparison.Ordinal)].Split('-');
+            var low = long.Parse(range[0], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+            var high = long.Parse(range[1], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+            if (low < top && top <= high)
+            {
+                return low;
+            }
+        }
+
+        throw new IOException(string.Create(CultureInfo.InvariantCulture, $"no mapping of the program holds its stack below 0x{top:x}"));
+    }
+
+    private static SafeFileHandle Memory(int pid) =>
+        File.OpenHandle($"/proc/{pid}/mem", FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+
+    private static long[] Registers(int pid)
+    {
+        var registers = new long[Libc.RegisterWords];
+        Checked(Libc.Ptrace(Libc.PtraceGetRegs, pid, 0, registers), "read the program's registers");
+        return registers;
+    }
+
+    private static void Poke(int pid, int offset, long value) =>
+        Checked(Libc.Ptrace(Libc.PtracePokeUser, pid, offset, (nint)value), "set a debug register of the program");
+
+    /// <summary>The next wait status of <paramref name="pid"/>, waited for again when a signal interrupts the wait.</summary>
+    private static int Waited(int pid)
+    {
+        while (true)
+        {
+            if (Libc.WaitPid(pid, out var status, Libc.WaitAll) >= 0)
+            {
+                return status;
+            }
+
+            if (Marshal.GetLastPInvokeError() != Libc.Interrupted)
+            {
+                Checked(-1, "wait for the program");
+            }
+        }
+    }
+
+    private static void Checked(long result, string what)
+    {
+        if (result < 0)
+        {
+            throw new IOException($"the inspector could not {what}: {Marshal.GetLastPInvokeErrorMessage()}");
+        }
+    }
+
+    private static void Spawning(int error)
+    {
+        if (error != 0)
+        {
+            throw new IOException($"the inspector could not start {Shell}: {Marshal.GetPInvokeErrorMessage(error)}");
+        }
+    }
+}

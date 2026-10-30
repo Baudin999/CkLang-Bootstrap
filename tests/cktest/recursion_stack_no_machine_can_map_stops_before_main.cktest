@@ -22,8 +22,11 @@ fn main() -> Int {
 // own binary, so the kernel refuses the mapping on every machine, at once, whatever its memory. The program never runs
 // a line of sum: it says on stderr that the machine could not give it its stack, with the bytes it needed, and exits
 // with the crt's status for that, 102.
+//
+// The program stops before `_start` calls `ck_entry`, so it never runs on a stack of its own and touches none.
 check clean
 memory stack     140737488355287 B   entry 8, fn main 16, fn sum 56 x 2513169434915, raise 23
 binary stack     140737488355287 B   ck_stack_bytes, absolute
 runs: 102
 stderr ck: the machine could not give the program its stack of 140737488355287 bytes
+touches: none

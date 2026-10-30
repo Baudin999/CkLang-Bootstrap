@@ -5,7 +5,7 @@ namespace CkLang.CLI;
 
 /// <summary>
 /// `ckc test`: holds every compiler test given, or under each directory given, to its expectations in one process.
-/// The stdlib is read and parsed once and the crt assembled once; only a `runs:` or a `binary` line writes a binary, to the
+/// The stdlib is read and parsed once and the crt assembled once; only a line that runs the program or a `binary` line writes a binary, to the
 /// toolchain's scratch directory. Prints `ok` or `FAIL` per test, then a summary, and exits 1 when any test fails.
 /// </summary>
 public static class Tests

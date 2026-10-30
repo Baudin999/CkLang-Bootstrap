@@ -257,12 +257,12 @@ public static class Verbs
     }
 
     /// <summary>
-    /// Builds the program into the toolchain's scratch directory and runs it. Answers the program's status, or 1 when
-    /// the build fails, and the report line. A run given <paramref name="programErrors"/> drops the program's output and
-    /// writes what the program writes on stderr there.
+    /// Builds the program into the toolchain's scratch directory and runs the binary through <paramref name="execute"/>,
+    /// which answers its status, or null when it did not start. Answers the program's status, or 1 when the build fails,
+    /// and the report line.
     /// </summary>
     public static (int Status, string Report) Run(bool verbose, TextWriter errors, ErrorSink sink, Func<CheckedProject?> load, Toolchain toolchain,
-        TextWriter? programErrors)
+        Func<string, int?> execute)
     {
         var clock = Stopwatch.StartNew();
         var built = TimeSpan.Zero;
@@ -277,7 +277,7 @@ public static class Verbs
 
                 built = clock.Elapsed;
                 clock.Restart();
-                if (Toolchain.Execute(binary, programErrors, sink) is not { } ran)
+                if (execute(binary) is not { } ran)
                 {
                     return null;
                 }
@@ -327,7 +327,8 @@ public static class Verbs
         }
 
         using var toolchain = opened;
-        var (status, report) = Run(options.Verbose, Console.Error, sink, Loader(path, test, options.Stdlib, sink), toolchain, programErrors: null);
+        var (status, report) = Run(options.Verbose, Console.Error, sink, Loader(path, test, options.Stdlib, sink), toolchain,
+            binary => Toolchain.Execute(binary, sink));
         Console.Error.WriteLine(test is null ? report : RunReport.Framed(report, setup));
         return status;
     });

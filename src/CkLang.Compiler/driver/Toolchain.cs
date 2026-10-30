@@ -60,31 +60,14 @@ public sealed class Toolchain : IDisposable
 
     public void Dispose() => Directory.Delete(Scratch, recursive: true);
 
-    /// <summary>
-    /// Runs a built binary and returns its exit status; null when it does not start. A run given <paramref name="errors"/>
-    /// reads the binary's output and drops it, and writes what the binary writes on stderr into <paramref name="errors"/>.
-    /// </summary>
-    public static int? Execute(string binary, TextWriter? errors, ErrorSink sink)
+    /// <summary>Runs a built binary and returns its exit status; null when it does not start.</summary>
+    public static int? Execute(string binary, ErrorSink sink)
     {
-        var info = new ProcessStartInfo(binary)
-        {
-            UseShellExecute = false,
-            RedirectStandardOutput = errors is not null,
-            RedirectStandardError = errors is not null,
-        };
-        using var process = Process.Start(info);
+        using var process = Process.Start(new ProcessStartInfo(binary) { UseShellExecute = false });
         if (process is null)
         {
             sink.Report($"could not start {binary}");
             return null;
-        }
-
-        if (errors is not null)
-        {
-            var output = process.StandardOutput.ReadToEndAsync();
-            var written = process.StandardError.ReadToEndAsync();
-            Task.WaitAll(output, written);
-            errors.Write(written.Result);
         }
 
         process.WaitForExit();

@@ -2,12 +2,16 @@
 #
 # This hand-written x86-64 Linux assembly object is the *entire* native floor of
 # a freestanding CkLang binary (stdlib.md §6.1, decided 2026-07-01). It provides
-# exactly two symbols and nothing else — no malloc, no printf, no allocator, no
+# two functions and nothing else — no malloc, no printf, no allocator, no
 # locale. ckc's x86 emitter writes the program, which `call`s `ck_syscall`; the
 # `syscall` instruction and the `_start` entry ABI are the only two things no
 # function the emitter writes can be, so they live here and only here. The crt
 # meets the program at two symbols the program defines: `ck_entry`, which
 # `_start` calls, and `ck_stack_bytes`, the bytes of the stack it maps for it.
+# It names one point inside `_start` for the test runner's inspector,
+# `ck_enter`: the instruction that calls `ck_entry`, once %rsp is the top of the
+# committed stack. The label is a symbol, not an instruction: the code is the
+# same with it or without it.
 #
 # Exit statuses. A program that runs exits with the status `ck_entry` returns.
 # An untrapped raise exits 101, from the program's own raise stub
@@ -95,6 +99,8 @@ _start:
 	jnz .Lno_stack
 	lea (%rbx,%r12), %rsp   # the program's own stack, never the kernel's
 	xor %rbp, %rbp          # outermost stack frame: %rbp = 0
+	.globl ck_enter
+ck_enter:                       # on the committed stack, about to call ck_entry
 	call ck_entry           # ck_entry() -> i64 exit code in %rax
 	mov %rax, %rdi          # exit code -> exit_group arg1
 	mov $231, %rax          # exit_group

@@ -1,3 +1,4 @@
+using System.Globalization;
 using CkLang.Compiler.Driver;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Parser;
@@ -20,6 +21,9 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private const string RunsPrefix = "runs: ";
     private const string TypecheckPrefix = "typecheck: ";
     private const string StderrPrefix = "stderr ";
+    private const string TouchesPrefix = "touches: ";
+    private const string Bytes = " B";
+    private const string Untouched = "none";
     private const string BuildFailed = "ckc run: build failed";
     private const string PageExtension = ".ck";
     private const string CodeEnd = ":";
@@ -65,7 +69,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private Lazy<Project?>? _parsed;
     private Lazy<CheckedProject?>? _checked;
     private readonly Dictionary<string, string> _outputs = new(StringComparer.Ordinal);
-    private (string Output, string Report, string Errors)? _run;
+    private (string Output, string Report, StackInspector.Inspection? Inspection)? _run;
 
     /// <summary>What failed, one entry per line that does not hold: its message, then the output that tells why.</summary>
     public IReadOnlyList<string> Failed()
@@ -85,6 +89,11 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
 
         failures.AddRange(test.Expected.Where(line => line.Length > 0 && !line.StartsWith(Comment, StringComparison.Ordinal))
             .Select(Expectation).OfType<string>());
+        if (Overran() is { } overran)
+        {
+            failures.Add(overran);
+        }
+
         if (_sink.Defective)
         {
             failures.Add(With("the compiler hits a defect:", string.Join('\n', _sink.Diagnostics.Where(diagnostic => diagnostic.Kind == DiagnosticKind.Compiler)
@@ -191,9 +200,24 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         if (line.StartsWith(StderrPrefix, StringComparison.Ordinal))
         {
             var ran = Ran();
+            var errors = ran.Inspection?.Errors ?? string.Empty;
             var written = line[StderrPrefix.Length..];
-            return ran.Errors.Contains(written, StringComparison.Ordinal) ? null
-                : With($"the program under `run` writes no `{written}` on stderr:", ran.Errors + ran.Output, RunLines);
+            return errors.Contains(written, StringComparison.Ordinal) ? null
+                : With($"the program under `run` writes no `{written}` on stderr:", errors + ran.Output, RunLines);
+        }
+
+        if (line.StartsWith(TouchesPrefix, StringComparison.Ordinal))
+        {
+            var ran = Ran();
+            var touched = ran.Inspection switch
+            {
+                null => null,
+                { Deepest: { } deepest } => string.Create(CultureInfo.InvariantCulture, $"{deepest}{Bytes}"),
+                _ => Untouched,
+            };
+            return touched == line[TouchesPrefix.Length..] ? null
+                : With(touched is null ? $"no inspected run answers `{line}`:"
+                    : $"the run touches {touched} of its stack, not `{line}`:", ran.Output, RunLines);
         }
 
         var verb = Printers.Keys.Where(key => line.StartsWith(key + VerbEnd, StringComparison.Ordinal)).MaxBy(key => key.Length);
@@ -210,6 +234,17 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             : output.Contains(want, StringComparison.Ordinal) ? null : With($"`{verb}` output does not contain `{want}`:", output, VerbLines);
     }
 
+    /// <summary>
+    /// The promise of every program that runs, whatever its lines say: the deepest stack the run touched, as the
+    /// inspector measures it on the running binary, lies within the stack the binary reserves. A run past it is the
+    /// language's broken promise, a stack the compiler counted short.
+    /// </summary>
+    private string? Overran() =>
+        _run?.Inspection is { Deepest: { } deepest, Reserved: var reserved } && deepest > reserved
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"the run touches {deepest} B of its stack, past the {reserved} B the binary reserves: the stack the language promises is broken")
+            : null;
+
     /// <summary>`runs: n` holds when the run reports `exit n`; `typecheck: code` when the build fails naming the code.</summary>
     private bool Answers(string line)
     {
@@ -224,7 +259,11 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         return report.StartsWith(BuildFailed, StringComparison.Ordinal) && output.Contains(line[TypecheckPrefix.Length..], StringComparison.Ordinal);
     }
 
-    private (string Output, string Report, string Errors) Ran()
+    /// <summary>
+    /// The run of the test's program, once: what `run` prints, its report, and what the inspector saw, null when the
+    /// program was not built or not inspected.
+    /// </summary>
+    private (string Output, string Report, StackInspector.Inspection? Inspection) Ran()
     {
         if (_run is { } run)
         {
@@ -232,16 +271,20 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         }
 
         var output = new StringWriter();
-        var errors = new StringWriter();
         var report = string.Empty;
+        StackInspector.Inspection? inspection = null;
         Capture(output, () =>
         {
             int status;
-            (status, report) = Verbs.Run(verbose: false, output, _sink, Load, toolchain, programErrors: errors);
+            (status, report) = Verbs.Run(verbose: false, output, _sink, Load, toolchain, binary =>
+            {
+                inspection = StackInspector.Inspect(binary, toolchain.Scratch);
+                return inspection.Status;
+            });
             return status;
         });
         output.WriteLine(report);
-        _run = (output.ToString(), report, errors.ToString());
+        _run = (output.ToString(), report, inspection);
         return _run.Value;
     }
 

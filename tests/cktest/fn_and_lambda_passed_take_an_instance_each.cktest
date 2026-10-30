@@ -36,6 +36,9 @@ fn main() -> Int {
 // word slot up to the six it has; a slot in a register takes no byte of the frame. The entry's call takes 8 bytes
 // before them, and a raise at most 23 past them. main 72 + 8 + 6 * 8, `count<isOdd>` 0 + 8 + 6 * 8, `isOdd` 0 + 8 + 3 *
 // 8: 8 + 128 + 56 + 32 + 23 is 247. 4 odd values, 2 above 4: 40 + 2.
+//
+// The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
+// raise's: 247 - 23 is 224.
 check clean
 memory fn count<isOdd>  size 0  align 1   count<isOdd>_xs address in r12, count<isOdd>_n Int in rbp, count<isOdd>_x Int in r13
 memory fn count<main.lambda1>  size 0  align 1   count<main.lambda1>_xs address in r12, count<main.lambda1>_n Int in rbp, count<main.lambda1>_x Int in r13
@@ -43,3 +46,4 @@ memory fn isOdd  size 0  align 1   isOdd_n Int in rbx
 memory fn main.lambda1  size 0  align 1   main.lambda1_n Int in rbx
 memory stack     247 B   entry 8, fn main 128, fn count<isOdd> 56, fn isOdd 32, raise 23
 runs: 42
+touches: 224 B

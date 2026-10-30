@@ -23,8 +23,12 @@ fn main() -> Int = depth(999999) - 999957
 // main names two temporaries, the call's answer and the difference, each in a register, so it takes 0 + 8 + 2 * 8, and
 // the stack is 8 + 24 + 56 * 1000000 + 23 bytes with the entry's 8 and a raise's 23. The binary's own symbol table
 // holds the bytes it asks the crt for, the very bytes `ckc memory` counts.
+//
+// The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
+// raise's: 56000055 - 23 is 56000032.
 check clean
 memory fn depth  size 0  align 1   depth_n Int in rbx
 memory stack     56000055 B   entry 8, fn main 24, fn depth 56 x 1000000, raise 23
 binary stack     56000055 B   ck_stack_bytes, absolute
 runs: 42
+touches: 56000032 B

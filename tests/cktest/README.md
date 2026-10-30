@@ -32,8 +32,9 @@ the next header. Text before the first header is ignored.
 | `hir --spans <line>` | a line of `ckc hir --spans` output is exactly `<line>`: the same HIR with every node marked by its span, `+synthetic`, `+grouped` and `+braceless` |
 | `hir --symbols <line>` | a line of `ckc hir --symbols` output is exactly `<line>`: a name, as `Main.ck:4:9 total -> local total Main.ck:3:9`, with what the resolver resolved it to; a local's owner, as `Main.ck:3:9 total in function main Main.ck:2:4`; a lambda's owner and captures, as `Main.ck:5:13 lambda in function main Main.ck:2:4 captures local total Main.ck:3:9`; the witness and the method of a stdlib operator's `trait.add(a, b)`, as `Operators.ck:95:29 add -> method Add::add Prelude.ck:12:7`; or `refusal …`, a name it refused |
 | `binary <text>` | `ckc binary` output contains `<text>`: the stack the built binary asks the crt to map and commit at start, read from its own symbol table, as `stack     471 B   ck_stack_bytes, absolute` |
-| `runs: <n>` | `ckc run` reports `exit <n>`; a raise is `runs: 101`, and a program the machine cannot give its stack is `runs: 102` |
-| `stderr <text>` | the program `ckc run` runs writes `<text>` on stderr |
+| `runs: <n>` | the built program, run under the inspector, exits `<n>`; a raise is `runs: 101`, and a program the machine cannot give its stack is `runs: 102` |
+| `stderr <text>` | the program, run under the inspector, writes `<text>` on stderr |
+| `touches: <n> B` | the run of the real built binary touches exactly the deepest `<n>` bytes of its stack, from the top the crt committed, as the inspector measures them; `touches: none` when the program stops before `_start` calls `ck_entry` |
 | `typecheck: <code>` | `ckc run` reports a failed build that names `<code>` |
 
 Blank lines and lines starting with `//` are comments. Any other line fails
@@ -46,6 +47,18 @@ all live in registers is `size 0`. A parameter its caller passes on the stack is
 incoming area, `incoming @0`, followed by `in rbx` when it lives in a register once it arrives. `temporaries` spans
 the temporaries that live in the frame. The frame's size counts only the bytes it holds, and the `stack` line counts
 for each function its frame, its return address and a word for each register it saves.
+
+Three lines speak of the stack, each from its own witness. A `memory stack` line is the compiler's account: the bytes
+the deepest call chain can take, a raise's included. A `binary stack` line is what the built binary asks the crt to map
+and commit, read from its own symbol table. A `touches:` line is the machine's: the test runner runs the binary a user
+runs, unchanged, under Linux's ptrace, and `src/CkLang.CLI/StackInspector.cs` says how it measures and why the measure
+is exact to the byte. Its author derives it from the chain the run takes: each frame on it, the return address its call
+pushes, the registers it saves, and how far down its frame the run writes. A run that raises nothing touches none of
+the raise's 23 bytes, so it touches at most the `stack` line's bytes less 23, all of them when it takes the deepest
+chain and writes the lowest word of the last frame. A raise touches its
+%rsp rounded down to 16, and the 8 bytes its call into the crt pushes below that. The program runs twice, under two
+paints of its stack, and both runs must answer the same. Whatever its lines say, every test whose program runs holds the
+language's promise: the run touches no more of its stack than the binary reserves, else the test fails.
 
 A function is labelled by what it is, the same in `memory`, `flow` and the HTML page. A function is `fn first`, and an
 impl's method `fn Area<Rect>::area`, under the trait its impl answers. A function outside the entry's module is labelled

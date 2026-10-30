@@ -16,5 +16,12 @@ fn main() -> Int = fib_acc(10, 0, 1)
 // The self-call is replaced in place, one round per level. fib_acc(10, 0, 1) needs 11 levels, remaining 10 down to 0,
 // and rec<10> allows 10: the round at remaining 1 would begin level 11, so it raises the exceeded bound, as a
 // `while<N>` raises before iteration N+1, and an untrapped raise exits 101.
+//
+// fib_acc's frame and main's are those of recursion_in_place_runs: 8 + 16 + 72 + 23 is 119, with the entry's 8 and a
+// raise's 23. The raise comes in fib_acc's one frame: its %rsp lies 8 + 16 + 72, 96 bytes below the top of the stack,
+// which is aligned to 16. The raise leaves %rsp where it is, and its call into the crt pushes 8 bytes below it: the run
+// touches 104.
 check clean
+memory stack     119 B   entry 8, fn main 16, fn fib_acc 72, raise 23
 runs: 101
+touches: 104 B

@@ -27,8 +27,12 @@ fn main() -> Int = if spread(0) == 1234567890 { 42 } else { 1 }
 // register it saves, one per word slot up to the six it has: main 0 + 8 + 2 * 8, spread 32 + 8 + 2 * 8, digits
 // 144 + 8 + 6 * 8. The words spread passes lie in its own frame, so the deepest chain counts them once:
 // 8 + 24 + 56 + 200 + 23 is 311.
+//
+// The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
+// raise's: 311 - 23 is 288.
 check clean
 memory fn spread  size 32  align 8   outgoing @0 (32), spread_n Int in rbx
 memory fn digits  size 144  align 8   digits_a Int in rbx, digits_b Int in rbp, digits_c Int in r12, digits_d Int in r13, digits_e Int in r14, digits_f Int in r15, temporaries @0 (144), digits_g Int incoming @0, digits_h Int incoming @8, digits_i Int incoming @16, digits_j Int incoming @24
 memory stack     311 B   entry 8, fn main 24, fn spread 56, fn digits 200, raise 23
 runs: 42
+touches: 288 B

@@ -46,6 +46,9 @@ fn main() -> Int {
 // word slot up to the six it has; a slot in a register takes no byte of the frame. The entry's call takes 8 bytes
 // before them, and a raise at most 23 past them. main 88 + 8 + 6 * 8, `any` 0 + 8 + 4 * 8, `count<isBig>` 0 + 8 + 6 *
 // 8, `isBig` 0 + 8 + 3 * 8: 8 + 144 + 40 + 56 + 32 + 23 is 303. 2 even values, 3 above 4: 20 + 3.
+//
+// The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
+// raise's: 303 - 23 is 280.
 check clean
 memory fn count<isEven>  size 0  align 1   count<isEven>_xs address in r12, count<isEven>_n Int in rbp, count<isEven>_x Int in r13
 memory fn count<isBig>  size 0  align 1   count<isBig>_xs address in r12, count<isBig>_n Int in rbp, count<isBig>_x Int in r13
@@ -53,3 +56,4 @@ memory fn any<isBig>  size 0  align 1   any<isBig>_xs address in rbx
 memory fn isBig  size 0  align 1   isBig_n Int in rbx, isBig_limit Int in rbp
 memory stack     303 B   entry 8, fn main 144, fn any<isBig> 40, fn count<isBig> 56, fn isBig 32, raise 23
 runs: 23
+touches: 280 B

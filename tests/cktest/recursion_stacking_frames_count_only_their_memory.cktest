@@ -31,9 +31,15 @@ fn main() -> Int = climb(499999) - 499957
 // stacks 500000 frames of climb and then calls weigh: 8 + 24 + 88 * 500000 + 24 + 23 is 44000079, with the entry's 8
 // and a raise's 23. The binary asks the crt for exactly those bytes as its own stack, which `_start` maps and commits
 // before main, as its own symbol table shows.
+//
+// The run stacks all 500000 frames of climb and raises nothing, but it never calls weigh below the last of them:
+// climb(0) answers 0, and each climb above it calls weigh before it stacks the next. Each climb, climb(0) too, writes
+// step at the base of its frame, so the run touches 8 + 24 + 88 * 500000, 44000032, which is 47 short of the stack:
+// weigh's 24 and the raise's 23.
 check clean
 memory fn climb  size 32  align 8   climb_n Int in rbx, climb_step Step @0 (16), temporaries @16 (16)
 memory fn weigh  size 0  align 1   weigh_s address in rbx
 memory stack     44000079 B   entry 8, fn main 24, fn climb 88 x 500000, fn weigh 24, raise 23
 binary stack     44000079 B   ck_stack_bytes, absolute
 runs: 42
+touches: 44000032 B

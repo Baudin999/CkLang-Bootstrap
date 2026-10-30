@@ -44,6 +44,9 @@ fn main() -> Int {
 // before them, and a raise at most 23 past them. main 96 + 8 + 6 * 8, `any<main.lambda3>` 0 + 8 + 4 * 8,
 // `count<main.lambda3>` 0 + 8 + 6 * 8, the lambda 0 + 8 + 2 * 8: 8 + 152 + 40 + 56 + 24 + 23 is 303. 3 values above 2,
 // 4 odd ones: 30 + 4.
+//
+// The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
+// raise's: 303 - 23 is 280.
 check clean
 memory fn count<main.lambda1>  size 8  align 8   count<main.lambda1>_xs address in r12, count<main.lambda1>_n Int in rbp, count<main.lambda1>_x Int in r14, temporaries @0 (8)
 memory fn count<main.lambda2>  size 0  align 1   count<main.lambda2>_xs address in r12, count<main.lambda2>_n Int in rbp, count<main.lambda2>_x Int in r13
@@ -52,3 +55,4 @@ memory fn count<main.lambda3>  size 0  align 1   count<main.lambda3>_xs address 
 memory fn main.lambda3  size 0  align 1   main.lambda3_n Int in rbx
 memory stack     303 B   entry 8, fn main 152, fn any<main.lambda3> 40, fn count<main.lambda3> 56, fn main.lambda3 24, raise 23
 runs: 34
+touches: 280 B

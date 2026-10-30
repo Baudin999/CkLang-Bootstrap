@@ -25,7 +25,12 @@ fn main() -> Int = walk(4)
 // which lives in a register. Each function takes its frame, the 8-byte return address and 8 bytes for each register it
 // saves, one per word slot up to the six it has: main 0 + 8 + 8, walk 16 + 8 + 6 * 8. 8 + 16 + 5 * 72 + 23 is 407, with
 // the entry's 8 and a raise's 23.
+//
+// The run stacks three frames of walk, not five: n 4 runs its rounds in place down to n 2, which stacks n 1, which
+// stacks n 0. The two words in walk's frame are written only on the branch that stacks a frame, so n 0, which answers
+// 0, writes neither, and the run raises nothing: it touches 8 + 16 + 3 * 72 - 16, 224.
 check clean
 memory fn walk   size 16  align 8   walk_n Int in rbx, temporaries @0 (16)
 memory stack     407 B   entry 8, fn main 16, fn walk 72 x 5, raise 23
 runs: 2
+touches: 224 B
