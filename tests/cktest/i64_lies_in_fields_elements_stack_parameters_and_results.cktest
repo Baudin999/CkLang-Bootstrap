@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// A i64 between a field of u8 and one of u32.
+// A field of u8, then the i64, then a field of u32.
 record Sample { mark: u8, value: i64, after: u32 }
 
 // Seven i64s fold into one by xor. The seventh passes on the stack, past the six argument registers.

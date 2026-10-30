@@ -69,11 +69,11 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi)
     /// <summary>
     /// The exact answers <paramref name="operation"/> at <paramref name="at"/> gives over operands of these intervals,
     /// at every width, so a sum, difference, product, negation or signed quotient may answer past the format. A
-    /// comparison answers a Bool, false or true. A signed quotient lies no further from 0 than its dividend over its divisor
-    /// nearest 0. Any other
-    /// operation never leaves its format, so it answers inside <paramref name="at"/>, every operand of which lies there,
-    /// as the emitter keeps it: it extends a left shift and an unsigned `not` back from the format's bits; a shift's
-    /// amount may be of any type. An operand known by no value leaves the answer none: the leaf is never reached.
+    /// comparison answers a Bool, false or true. A signed quotient lies no further from 0 than its dividend over its
+    /// divisor nearest 0. Any other operation never leaves its format, so it answers inside <paramref name="at"/>, every
+    /// operand of which lies there, as the emitter keeps it: it extends a left shift and an unsigned `not` back from the
+    /// format's bits; a shift's amount may be of any type. An operand known by no value leaves the answer none: the leaf
+    /// is never reached.
     /// </summary>
     public static Interval Leaf(FloorOperation operation, IntegerFormat at, IReadOnlyList<Interval> operands)
     {
