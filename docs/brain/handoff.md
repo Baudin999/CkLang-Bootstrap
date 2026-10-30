@@ -16,15 +16,15 @@ The open agent's state for the next session on CkLang-Bootstrap, branch `more-ir
 | Arithmetic the proofs cannot prove warns (E0795 overflow, E0796 divisor, E0797 shift); the program still crashes at run time; cktests list `# warnings` exactly | 754d4438 |
 | f64 end to end to SSE2; inspector `f64 @off` parts bit for bit; an int literal is an int (`2::<f64>` or `2.`); E0801 lossy into or out of f64, E0802 a fraction with no float slot | 960a8233 |
 | A cktest states every bit `main` returns, `returns: <n>` read at the crt label `ck_exit`, or `crashes: 101` / `102`; `runs:` is gone; `main` returns Int only, E0799 | 1dda1e0a, b480683b |
+| A lambda reads its function's `Fn` parameter; E0779 is gone and tomir refuses nothing | 46b8d302, a7d1b9fe |
 
 ## In flight when this was written
 
 Check each branch with `git worktree list` and `git log` before resuming; agents do not survive the shutdown.
 
 - **Proofs for warnings no run can trigger**, branch `worktree-agent-aa7d262ebf6977aaf`, commit 3a6856d2, in review: a counter in a bounded loop, narrowing kept across a nested loop head, a signed quotient by a constant of magnitude 2 or more. 86 false warnings gone. The validator was told to attack soundness, including one removed list bounds check in the sieve. Its tests must move from `runs:` to `returns:`.
-- **Unions `A or B`**, branch `worktree-agent-ac4f11c26cce212ab`, building. Owner answers: a union is a type written anywhere a type goes; it is the set of its sides; a duplicate side is refused; nested unions flatten; a smaller union goes into a larger only through `::<T>`; per-side widening later; a match names every side by type, `_` refused with E0793.
-- **Generic records** `record Pair<A, B>`, branch `worktree-agent-a46c739c7160ac9fa`, building.
-- **A lambda reading a `Fn` parameter**, removing the E0779 divergence CLAUDE.md lists, building; branch in `git worktree list`.
+- **Unions `A or B`**, branch `worktree-agent-ac4f11c26cce212ab`, commit 85939f9a, in review. It must renumber E0799 to E0801, which collide. It must NOT land until the owner decides how the Unit value is written: the builder made an empty block answer Unit (`else { }`); the open agent recommends a bare `Unit` value, like `None`. Tag order sorts sides by identity spelling.
+- **Generic records** `record Pair<A, B>`, branch `worktree-agent-a46c739c7160ac9fa`, commit cdc0d8db, in review. Its tests must move to `returns:`.
 - **f32**, building, on the f64 path; lossless coercions only (f32 into f64, i8/u8/i16/u16 into f32).
 - **Memory coverage**, building: frame lines for `rec` tests, and every integer width as a field, a list element, a stack parameter and a return.
 
@@ -35,12 +35,16 @@ Every in-flight branch picks new error codes: check which codes `more-ir` holds 
 - Foundations first: all value types, control flow, memory inspection in tests. Effects and output come after.
 - `main` returns Int, its exit code; every other return type is refused.
 - An int literal is an int, a float literal is a float; `2.` is a float literal; `2 / 23` is integer division.
+- Unions: a type anywhere a type goes; the set of its sides; duplicates refused; nested unions flatten; a smaller union into a larger only by `::<T>`.
 - Asserts log and crash on purpose (node `asserts-crash`).
 - Arithmetic: warning now, compile error once trapping is built (node `no-runtime-raise`).
 
 ## Waiting on the owner
 
+- How the Unit value is written: an empty block, or a bare `Unit`. Blocks the union landing.
+- Confirm: a lambda's instance is built in the checker's call graph, not a MIR pass, as the smallest step; a MIR monomorphisation pass is its own task.
 - Stage and land the corrected `no-runtime-raise` node: its proven example must test both ends, `(a > -1000 && a < 1000) && (b > -1000 && b < 1000)`; the full text was shown in the conversation.
+- Forget the stale node `ckc-not-lowered-e0779`.
 - `2.foo` reads as a member access on the integer 2: right or not.
 - The error-node sweep's remaining dualities: `effect-before-arrow` and `signature-reads-like-a-story` use `Panic`/`throw`; the trap's catch-all arm against "a closed type has no `_`"; actor crash nodes (`inbox-overflow-crashes`, `flush-propagates`) against `defer` and the no-untrapped-error rule; no node yet for `defer` or the `Error` trait; `ckc-raisekind-shared` is stale (RaiseKind lives in foundation).
 - `no-green-list` still says a failing test goes to parked; its rewrite needs the owner's why.
@@ -52,9 +56,11 @@ Every in-flight branch picks new error codes: check which codes `more-ir` holds 
 1. Land the in-flight branches above.
 2. Integer `::<T>` still narrows with a run-time check, against `lossy-is-named`: the narrowing needs a named conversion; its name is the owner's call.
 3. Char literals, `Decimal<N>`, then trap/raise/defer and effects/output with the owner.
+4. Monomorphisation as a MIR pass of its own, out of the checker's call graph and `MirBuilder`.
 
 ## Lessons
 
 - Validators sometimes find git on the primary refused at first; resuming them to retry in the brief's landing form has always worked.
 - Parallel builders pick the same new error codes; tell each validator which codes are taken.
+- A heredoc that names a source file path or language extension is blocked by the developer gate; write the handoff without them.
 - Leftover worktrees under `.claude/worktrees` need the owner's cleanup; 21 idle unlocked ones plus `.worktrees/merge-stage`, and several locked by the live session pid 934477.
