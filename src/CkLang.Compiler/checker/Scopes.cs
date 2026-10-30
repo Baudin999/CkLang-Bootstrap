@@ -5,10 +5,11 @@ using CkLang.Compiler.Hir.Types;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// What holds where the checker reads, innermost first: the function whose body it reads, what the tests around tell
-/// of their subjects, each list a construct around holds, each name a match subject around reads while an arm binds its
-/// place, each imperative region around and the name it may limit its writes to, and each lambda around, whose
-/// captures the resolver settled. The resolver settled what every name refers to; a scope here binds no name.
+/// What holds where the checker reads, innermost first: the function whose body it reads, whether the code runs at all,
+/// what the tests around tell of their subjects, each list a construct around holds, each name a match subject around
+/// reads while an arm binds its place, each imperative region around and the name it may limit its writes to, and each
+/// lambda around, whose captures the resolver settled. The resolver
+/// settled what every name refers to; a scope here binds no name.
 /// </summary>
 public sealed class Scopes
 {
@@ -16,6 +17,9 @@ public sealed class Scopes
 
     /// <summary>The function whose body is read, or null while the checker reads anything else, such as a constant.</summary>
     public HirFn? Caller => _stack.TryPeek(out var scope) ? scope.Caller : null;
+
+    /// <summary>False inside a branch its known condition never takes, whose calls are no call sites.</summary>
+    public bool Live => !_stack.TryPeek(out var scope) || scope.Live;
 
     /// <summary>
     /// Each type parameter the tests around the scope read now narrow to one member, replaced by it; null where none does.
@@ -48,35 +52,35 @@ public sealed class Scopes
     /// <summary>The innermost lambda around the scope read now, or null.</summary>
     public HirLambda? Fenced => _stack.FirstOrDefault(scope => scope.Fenced is not null)?.Fenced;
 
-    /// <summary>Opens a scope inside the one read now.</summary>
-    public void Push() => _stack.Push(new(Caller, Narrowing));
+    /// <summary>Opens a scope inside the one read now; one that is not <paramref name="live"/> holds no call site.</summary>
+    public void Push(bool live = true) => _stack.Push(new(Caller, Live && live, Narrowing));
 
     /// <summary>
     /// Opens the scope of a match arm whose names bind the place of <paramref name="subject"/>, so a write of a name
     /// that place reads would move them.
     /// </summary>
     public void Match(HirExpression subject) =>
-        _stack.Push(new(Caller, Narrowing, Matched: Places.Reads(subject).ToList()));
+        _stack.Push(new(Caller, Live, Narrowing, Matched: Places.Reads(subject).ToList()));
 
     /// <summary>Opens the scope of the body of <paramref name="fn"/>.</summary>
-    public void Enter(HirFn fn) => _stack.Push(new(fn, Narrowing));
+    public void Enter(HirFn fn) => _stack.Push(new(fn, Live, Narrowing));
 
     /// <summary>Opens the fenced scope of <paramref name="lambda"/>, written in the function read now.</summary>
-    public void Fence(HirLambda lambda) => _stack.Push(new(Caller, Narrowing, Fenced: lambda));
+    public void Fence(HirLambda lambda) => _stack.Push(new(Caller, Live, Narrowing, Fenced: lambda));
 
     /// <summary>
     /// Opens the scope of the variables of <paramref name="over"/>, which holds the list it walks, or, for a `mut for`,
     /// holds nothing and is an imperative region.
     /// </summary>
     public void Iterate(HirOver over) => _stack.Push(over.Mut is null
-        ? new(Caller, Narrowing, Held: new(over.Iterable, Iterated: true))
-        : new(Caller, Narrowing, Region: new(null, over)));
+        ? new(Caller, Live, Narrowing, Held: new(over.Iterable, Iterated: true))
+        : new(Caller, Live, Narrowing, Region: new(null, over)));
 
     /// <summary>Opens the scope of the value a write of one slot of <paramref name="list"/> writes.</summary>
-    public void Hold(HirExpression list) => _stack.Push(new(Caller, Narrowing, Held: new(list, Iterated: false)));
+    public void Hold(HirExpression list) => _stack.Push(new(Caller, Live, Narrowing, Held: new(list, Iterated: false)));
 
     /// <summary>Opens the scope of the imperative region <paramref name="region"/>, `mut { … }` or `mut p { … }`.</summary>
-    public void Region(HirRegion region) => _stack.Push(new(Caller, Narrowing, Region: new(region, null)));
+    public void Region(HirRegion region) => _stack.Push(new(Caller, Live, Narrowing, Region: new(region, null)));
 
     /// <summary>Closes the innermost scope.</summary>
     public void Pop() => _stack.Pop();
@@ -103,7 +107,7 @@ public sealed class Scopes
     public IReadOnlySet<object> RuledOut(object subject) => Narrowing.RuledOut(subject);
 
     /// <summary>One scope: what holds where it is read.</summary>
-    private sealed record Scope(HirFn? Caller, Narrowing Narrowing, HirLambda? Fenced = null,
+    private sealed record Scope(HirFn? Caller, bool Live, Narrowing Narrowing, HirLambda? Fenced = null,
         HeldList? Held = null, IReadOnlyList<HirName>? Matched = null, RegionScope? Region = null);
 
     /// <summary>An imperative region: a <paramref name="Region"/>, `mut { … }` or `mut p { … }`, or the body of the `mut for` <paramref name="Over"/>.</summary>

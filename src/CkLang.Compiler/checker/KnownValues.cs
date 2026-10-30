@@ -84,17 +84,23 @@ public sealed class KnownValues(HirPhase phase, ErrorSink sink) : IHirExpression
 
     public Int128? VisitCall(HirCall call) => null;
 
-    /// <summary>
-    /// A known condition chooses one branch, whose value is known when that branch is one known expression. The value
-    /// serves the checker's refusals and bounds; the `if` itself still tests its condition at run time.
-    /// </summary>
+    /// <summary>A known condition takes one branch, whose value is known when that branch is one known expression.</summary>
     public Int128? VisitIf(HirIf conditional) =>
-        conditional.Condition.Accept(this) is { } condition
-        && (condition != 0 ? conditional.Then : conditional.Otherwise) is { Statements.Count: 0, Tail: { } value }
-            ? value.Accept(this)
-            : null;
+        Picks(conditional, out var taken) && taken is { Statements.Count: 0, Tail: { } value } ? value.Accept(this) : null;
 
-    /// <summary>The value of a match is not known.</summary>
+    /// <summary>
+    /// Whether the condition of <paramref name="choice"/> is a number this knows, with the branch it takes, null for
+    /// none, in <paramref name="taken"/>. <see cref="CheckedProgram.Picks(HirIf, out HirBlock?)"/>
+    /// folds a choice by it when no `is` test decides it.
+    /// </summary>
+    public bool Picks(HirIf choice, out HirBlock? taken)
+    {
+        var value = choice.Condition.Accept(this);
+        taken = value is null ? null : value != 0 ? choice.Then : choice.Otherwise;
+        return value is not null;
+    }
+
+    /// <summary>The value of a match is not known yet; <see cref="CheckedProgram.Picks(HirMatch, out HirMatchArm?, Func{CkType, CkType}?)"/> knows the arm it takes.</summary>
     public Int128? VisitMatch(HirMatch match) => null;
 
     public Int128? VisitRecord(HirRecord record) => null;
