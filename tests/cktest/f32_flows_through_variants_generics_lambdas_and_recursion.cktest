@@ -1,0 +1,54 @@
+# page: /project.ck
+mod Project
+
+const name: String = "f32_flows_through_variants_generics_lambdas_and_recursion";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: f32 } | Square { side: f32 } }
+
+fn area(s: Shape) -> f32 = match s { | Circle { r } => (r * r) * 3.0 | Square { side } => side * side }
+
+fn id<T>(x: T) -> T = x
+
+fn apply(f: Fn(f32) -> f32, x: f32) -> f32 = f(x)
+
+fn rec<4> halve(x: f32, n: Int) -> f32 = if n == 0 { x } else { halve(x / 2.0, n - 1) }
+
+fn main() -> Int {
+   let s: Shape = Circle { r: 1.5 };
+   let k: f32 = 2.0;
+   let a: f32 = area(s);
+   let b: f32 = id(k);
+   let c: f32 = apply(v => v * k, 3.0);
+   let d: f32 = halve(16.0, 3);
+   let mut e: f32 = 0.0;
+   let mut i: Int = 0;
+   while<3> i < 3 {
+      mut e with e + 0.5;
+      mut i with i + 1;
+   }
+   if (a == 6.75) && (b == 2.0) { if (c == 6.0) && (d == 2.0) { if e == 1.5 { 42 } else { 4 } } else { 3 } } else { 2 }
+}
+
+# warnings
+E0795: 11, 80
+
+# expected:
+// An f32 is a value wherever a value goes: a field of a variant a match binds, an instance's `T`, a lambda's parameter
+// and the local it captures, a parameter a recursion halves at each level, and a `let mut` a loop adds to. Circle's area
+// is 1.5 * 1.5 * 3, 6.75; `id` answers 2 at its instance for f32; the lambda doubles 3 with the 2 it captures; 16
+// halved three times is 2; three rounds add 0.5 each. Every operand and answer is a multiple of 2^-2 below 2^5, so
+// each step is exact in binary32's 24 bits, and main answers 42.
+// halve's n is an Int its caller passes, unbounded where halve is proved, so `n - 1` may pass the least i64: the
+// program checks it at run time, and the proofs warn of it at the `n` it starts at.
+check clean
+returns: 42
+// The frame at main's return, read from the running binary. A Shape holds its tag first, in the narrowest unsigned
+// integer that counts its two variants, a u8 @0, 0 for Circle, the first; then its variant at the widest variant's
+// alignment, an f32's 4, so Circle's r lies @4; the Shape ends at 8, a multiple of its alignment, 4: 8 bytes, where the
+// f64 Shape puts r @8 in 16. s is the first named slot of main's frame in memory, at its base: main passes every value
+// of its calls in registers.
+frame fn main at return: s Shape @0 (8) = u8 @0 0, f32 @4 1.5
