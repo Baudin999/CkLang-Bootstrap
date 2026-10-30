@@ -1,7 +1,7 @@
 // Floor.ckh — the Floor declarations this compiler delivers: the integer leaves,
 // `f32`, `f64`, `Bool`, `usize`, and the leaf functions the impls in Prelude.ck call, each
 // from tests/stdlib_parked/Floor.ckh with its `where` before the result, as the grammar
-// reads it, but the shifts, whose amount is any integer type, and the floats, over f32 and f64.
+// reads it, but the shifts, whose amount is any integer type, the floats, over f32 and f64, and `Unit`.
 
 mod Floor
 
@@ -88,3 +88,8 @@ fn bnot<T>(a: T) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 
 fn ishl<T, N>(a: T, n: N) where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit, N is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
 fn sshr<T, N>(a: T, n: N) where T is i8 or i16 or i32 or i64, N is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
 fn ushr<T, N>(a: T, n: N) where T is u8 or byte or u16 or u32 or u64 or bit, N is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit -> T
+
+// ── `Unit` — the leaf of no bits, which the old stdlib named and never declared.
+// Its one value is what a block that ends without a value answers, as the body
+// of `fn f() -> Unit {}` does. ──
+newtype Unit { size: 0, signed: false, float: false }

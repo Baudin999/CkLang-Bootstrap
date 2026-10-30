@@ -80,11 +80,17 @@ public sealed class StoredTranslation : IStoredTranslation
     /// <summary>
     /// Where <paramref name="value"/>, a value of <paramref name="type"/>, lies: a field where its target lies, a slot
     /// of the list where its target lies, a local or an element a `mut for` walks where it is stored, and any other
-    /// value in a temporary of <paramref name="type"/> it is written into. A read passes no <paramref name="write"/>; a
+    /// value in a temporary of <paramref name="type"/> it is written into, as a value of a side is where its union is
+    /// expected. A read passes no <paramref name="write"/>; a
     /// write passes the path that collects each slot on the way, the walked element's among them.
     /// </summary>
     private MirPlace Resolved(HirExpression written, CkType type, WritePath? write)
     {
+        if (type is UnionType && State.TypeOf(written) != type)
+        {
+            return Copied(written, type);
+        }
+
         var value = State.Bare(written);
         if (value is HirField field)
         {

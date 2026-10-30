@@ -62,8 +62,20 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     /// <summary>The defect of a name whose binding took no local: every binding the body reads is translated before it.</summary>
     private static InvalidOperationException Unbound() => new("compiler bug: a name reads a binding that took no local");
 
-    /// <summary>Where the value <paramref name="name"/> names lies when its binding names it where it lies, or null for a word.</summary>
-    public MirPlace? Placed(HirName name) => Placed(state.Binding(name));
+    /// <summary>
+    /// Where the value <paramref name="name"/> names lies when its binding names it where it lies, or null for a word: a
+    /// name of a union that a test narrows to one side names that side, in the payload.
+    /// </summary>
+    public MirPlace? Placed(HirName name) => Placed(state.Binding(name)) is { } at ? Narrowed(name, at) : null;
+
+    /// <summary>
+    /// <paramref name="at"/>, where the binding of <paramref name="name"/> lies, or the side of it the name reads: where
+    /// the binding holds a union and the tests around leave the name one side, the checker typed the read as that side.
+    /// </summary>
+    private MirPlace Narrowed(HirName name, MirPlace at) =>
+        state.StoredOf(state.Binding(name)) is UnionType union && state.TypeOf(name) is var side && side != union
+            ? at.Variant(union.Tag(side), Id(side))
+            : at;
 
     /// <summary>Where the value <paramref name="binding"/> names lies when it names it where it lies, or null for a word.</summary>
     public MirPlace? Placed(HirNode binding) => _stored.TryGetValue(binding, out var at) ? at : null;
@@ -93,9 +105,12 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     /// </summary>
     public static T Passed<T>(CkType type, Func<T> word, Func<T> address) => type.Scalar ? word() : address();
 
-    /// <summary>Where the value stored in bytes that <paramref name="place"/> names lies, which a binding before it declared.</summary>
+    /// <summary>
+    /// Where the value stored in bytes that <paramref name="place"/> names lies, which a binding before it declared: the
+    /// side of a union a test narrows the name to, as <see cref="Placed(HirName)"/> finds it.
+    /// </summary>
     public MirPlace Stored(HirExpression place) =>
-        place is HirName name && _stored.TryGetValue(state.Binding(name), out var at) ? at : throw Unbound();
+        place is HirName name && _stored.TryGetValue(state.Binding(name), out var at) ? Narrowed(name, at) : throw Unbound();
 
     /// <summary>
     /// <paramref name="operand"/>, read into a temporary of its type now when it reads a local a binding names, so a

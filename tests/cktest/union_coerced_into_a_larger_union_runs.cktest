@@ -1,0 +1,49 @@
+# page: /project.ck
+mod Project
+
+const name: String = "union_coerced_into_a_larger_union_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { from: Int, to: Int }
+
+fn small(n: Int) -> Int or NoPath =
+   if n > 5 { NoPath { from: 0, to: n } } else { n }
+
+fn main() -> Int {
+   // A smaller union goes into a larger one through a written coercion, which loses nothing: each side takes its tag
+   // in the larger union.
+   let s: Int or NoPath = small(5);
+   let big: Int or NoPath or Bool = s::<Int or NoPath or Bool>;
+   let p: Int or NoPath = small(9);
+   let wide: Bool or NoPath or Int = p::<Bool or NoPath or Int>;
+   // A literal takes the one integer side of the union, u8. The larger union lays its payload out at another offset.
+   let byte: u8 or Bool = 7;
+   let grown: u8 or Bool or Int = byte::<u8 or Bool or Int>;
+   let back: Int = match grown {
+   | Bool => 0
+   | Int => 0
+   | b: u8 => if b == 7 { 1 } else { 0 }
+   };
+   let to: Int = match wide {
+   | Bool => 0
+   | Int => 0
+   | NoPath { to } => to
+   };
+   if back == 1 && to == 9 { 3 } else { 0 }
+}
+
+# expected:
+check clean
+returns: 3
+// `Int or NoPath` tags NoPath 0 and Int 1; `Int or NoPath or Bool` tags Bool 0, NoPath 1 and Int 2, each 24 bytes with
+// the payload @8. `u8 or Bool` tags Bool 0 and u8 1, its payload @1, 2 bytes in all; `u8 or Bool or Int` tags Bool 0,
+// Int 1 and u8 2, its payload @8, 16 bytes in all.
+frame fn main at return: s Int or NoPath @0 (24) = u8 @0 1, i64 @8 5
+frame fn main at return: big Int or NoPath or Bool @24 (24) = u8 @0 2, i64 @8 5
+frame fn main at return: p Int or NoPath @48 (24) = u8 @0 0, i64 @8 0, i64 @16 9
+frame fn main at return: wide Bool or NoPath or Int @72 (24) = u8 @0 1, i64 @8 0, i64 @16 9
+frame fn main at return: byte u8 or Bool @96 (2) = u8 @0 1, u8 @1 7
+frame fn main at return: grown u8 or Bool or Int @104 (16) = u8 @0 2, u8 @8 7

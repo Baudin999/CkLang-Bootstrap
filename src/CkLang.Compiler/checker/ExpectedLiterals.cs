@@ -10,7 +10,8 @@ namespace CkLang.Compiler.Checker;
 /// is expected or beside an operand of one, a list literal, a comprehension,
 /// a string literal, which is a list literal of bytes, a variant named bare, `Red`, `Circle { r: 3 }` or `Some(5)`,
 /// where its data type is expected, and a generic record named bare, `Pair { first: 1, second: true }`, where an
-/// instance of it is expected. An `if` hands the expected type down to its branches. <see cref="TypeChecker"/>
+/// instance of it is expected. A number literal, or an operator over number literals alone, takes the one number
+/// side of a union where that union is expected. An `if` hands the expected type down to its branches. <see cref="TypeChecker"/>
 /// fits them and writes the type each one takes, and the variant a bare name builds; lowering writes each one in place
 /// by those slots.
 /// </summary>

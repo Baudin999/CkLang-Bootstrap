@@ -43,7 +43,7 @@ public sealed class OperatorDecl(
     public Token? Precedence => Attributes.Find(Syntax.Precedence)?.Word;
 
     /// <summary>The trait the `trait:` attribute names, or null.</summary>
-    public Token? Trait => Attributes.Find(Syntax.Trait)?.Type?.Name;
+    public Token? Trait => (Attributes.Find(Syntax.Trait)?.Type as NamedTypeRef)?.Name;
 
     public override void Accept(IItemVisitor visitor) => visitor.VisitOperator(this);
 

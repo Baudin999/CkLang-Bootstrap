@@ -6,8 +6,8 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// The types the stdlib declares and this compiler loads: every integer leaf of Floor.ckh, `Bool`, every float leaf,
-/// every alias, and the newtypes String and List by name. The compiler holds no list of its own.
+/// The types the stdlib declares and this compiler loads: every integer leaf of Floor.ckh, `Bool`, `Unit`, every float
+/// leaf, every alias, and the newtypes String and List by name. The compiler holds no list of its own.
 /// </summary>
 public sealed class StdlibTypes
 {
@@ -56,13 +56,18 @@ public sealed class StdlibTypes
     public HirNewtype? Newtype(string name) => _newtypes.GetValueOrDefault(name);
 
     /// <summary>
-    /// An integer leaf, `Bool`, or a float leaf, which declares `float: true`: f32, IEEE 754's binary32, or f64,
-    /// binary64, the formats every later phase reads a float in, so a float leaf of any other size is a defect of the
-    /// stdlib this compiler is built with.
+    /// `Unit`, the leaf of `size: 0`, whose one value takes no bit, an integer leaf, `Bool`, or a float leaf, which
+    /// declares `float: true`: f32, IEEE 754's binary32, or f64, binary64, the formats every later phase reads a float
+    /// in, so a float leaf of any other size is a defect of the stdlib this compiler is built with.
     /// </summary>
     private CkType Load(HirLeaf leaf)
     {
         var size = Attribute(leaf, SizeAttribute);
+        if (IntegerLiterals.TryRead(size.Literal, out var bits) && bits == 0)
+        {
+            return UnitType.Instance;
+        }
+
         var width = IntegerLiterals.TryReadWidth(size.Literal, out var parsed)
             ? parsed
             : throw Refuse.At(_sink, leaf.Span, size.Literal, $"the leaf `{leaf.Name.Text}` has no positive size",

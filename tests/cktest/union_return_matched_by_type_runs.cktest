@@ -1,0 +1,49 @@
+# page: /project.ck
+mod Project
+
+const name: String = "union_return_matched_by_type_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { from: Int, to: Int }
+
+// A functional error is returned in a union: each branch answers a value of one side, by its type.
+fn distance(src: Int, dst: Int) -> Int or NoPath =
+   if dst > 5 { NoPath { from: src, to: dst } } else { dst }
+
+// A subject with no name binds the side it matches: `n: Int` is the Int.
+fn hops(src: Int, dst: Int) -> Int =
+   match distance(src, dst) {
+   | n: Int => n
+   | NoPath => 0
+   }
+
+fn main() -> Int {
+   let near: Int or NoPath = distance(1, 4);
+   let far: Int or NoPath = distance(1, 6);
+   // A named subject is narrowed by the arm that names its side: in `| Int => near`, near is the Int.
+   let steps: Int = match near {
+   | Int => near
+   | NoPath => 0
+   };
+   // A record side binds its fields as any record arm does.
+   let missed: Int = match far {
+   | Int => 0
+   | NoPath { from, to } => if from == 1 { to } else { 0 }
+   };
+   let none: Int = hops(1, 7);
+   let three: Int = hops(1, 3);
+   if (steps == 4 && missed == 6) && none == 0 { three } else { 0 }
+}
+
+# expected:
+check clean
+returns: 3
+// A union of Int and NoPath lays out as a data value does: a tag, then room for its largest side. Its sides take their
+// tags by how each spells its identity, `NoPath` before `i64`, so NoPath is 0 and Int 1. The tag is a u8 @0, and the
+// payload lies @8, the widest side's alignment, 16 bytes for NoPath's two Ints: 24 bytes in all. The two unions lie
+// first in main's frame, each in source order.
+frame fn main at return: near Int or NoPath @0 (24) = u8 @0 1, i64 @8 4
+frame fn main at return: far Int or NoPath @24 (24) = u8 @0 0, i64 @8 1, i64 @16 6

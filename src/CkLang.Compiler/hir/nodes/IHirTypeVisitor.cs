@@ -6,4 +6,6 @@ public interface IHirTypeVisitor<out T>
     T VisitNamed(HirNamedType type);
 
     T VisitFunction(HirFnType type);
+
+    T VisitUnion(HirUnionType type);
 }

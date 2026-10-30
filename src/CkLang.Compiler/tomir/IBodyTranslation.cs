@@ -36,6 +36,9 @@ public interface IBodyTranslation
 
     void Statements(IEnumerable<HirStatement> statements);
 
-    /// <summary><paramref name="value"/>, a value of <paramref name="type"/>, written at <paramref name="at"/>.</summary>
-    void Store(HirExpression value, CkType type, MirPlace at);
+    /// <summary>
+    /// <paramref name="value"/>, a value of <paramref name="type"/>, written at <paramref name="at"/>; null is the value a
+    /// block that ends without one answers, Unit's.
+    /// </summary>
+    void Store(HirExpression? value, CkType type, MirPlace at);
 }

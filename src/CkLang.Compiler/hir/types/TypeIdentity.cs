@@ -34,6 +34,11 @@ public sealed class TypeIdentity : ICkTypeVisitor<CkType>
     /// <summary>A distinct type is no alias: its name is what it is.</summary>
     public CkType VisitDistinct(DistinctType distinct) => distinct;
 
+    /// <summary>A union is the set of its sides, each as what it is.</summary>
+    public CkType VisitUnion(UnionType union) => UnionType.Of(union.Sides.Select(side => side.Accept(this)), out _)!;
+
+    public CkType VisitUnit(UnitType unit) => unit;
+
     public CkType VisitFn(FnType fn) => throw Unspelled(fn);
 
     public CkType VisitParameter(TypeParameter parameter) => throw Unspelled(parameter);

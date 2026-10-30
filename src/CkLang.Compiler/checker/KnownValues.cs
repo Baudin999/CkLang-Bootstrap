@@ -260,6 +260,11 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
             return member is null ? null : Admits(pattern, member);
         }
 
+        if (subject.Type.Read(phase) is UnionType)
+        {
+            return Side(subject) is { } side ? pattern.Side.Read(phase) == side : null;
+        }
+
         var variant = Variant(subject);
         var value = variant is null ? subject.Accept(this) : null;
         return variant is null && value is null ? null
@@ -277,6 +282,17 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// <summary>The narrower guard <paramref name="test"/>, a pattern or an arm's `where`, names, or null when it names none.</summary>
     public TypeGuard? Narrower(HirNode test) =>
         test is HirWhere where ? where.Narrower.Read(phase) : test is HirPattern pattern ? pattern.Narrower.Read(phase) : null;
+
+    /// <summary>
+    /// The side the union value <paramref name="subject"/> is known to hold: the type of a value of a side written where a
+    /// union is expected, there, in the `let` without `mut` it reads, or in the value a coercion into a union converts;
+    /// null where only the running program knows, as for a call's.
+    /// </summary>
+    private CkType? Side(HirExpression subject) =>
+        subject.Type.Read(phase) is not UnionType ? subject.Type.Read(phase)
+        : subject is HirCoercion coercion ? Side(coercion.Value)
+        : Named.Held(Named.Of(subject, phase)) is { } held ? Side(held)
+        : null;
 
     /// <summary>
     /// The variant <paramref name="subject"/> is known to be, built there, by the `let` without `mut` it reads, or by the
@@ -306,6 +322,10 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
 
         /// <summary>A distinct type holds the values its representation holds.</summary>
         public Int128 VisitDistinct(DistinctType distinct) => distinct.Representation.Accept(this);
+
+        public Int128 VisitUnion(UnionType union) => value;
+
+        public Int128 VisitUnit(UnitType unit) => value;
 
         public Int128 VisitFn(FnType fn) => value;
 

@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "union_value_of_no_side_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { from: Int, to: Int }
+
+// A function answers a value of one side of its union; a value of any other type is no value of it.
+fn truth(n: Int) -> Int or NoPath = n > 2
+
+// A value of another integer type is no side either: each side is taken exactly, never widened into.
+fn narrow(n: i32) -> Int or NoPath = n
+
+fn main() -> Int = 0
+
+# expected:
+check this is Bool, which is no side of `Int or NoPath`
+check this is i32, which is no side of `Int or NoPath`
+
+# refusals
+E0800: 6, 37
+E0800: 9, 38

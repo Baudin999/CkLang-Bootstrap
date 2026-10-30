@@ -1,0 +1,44 @@
+# page: /project.ck
+mod Project
+
+const name: String = "union_in_a_record_through_a_call_chain_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { from: Int, to: Int }
+
+// A union is a record's field like any value stored in bytes.
+record Leg { steps: Int or NoPath, id: Int }
+
+fn distance(dst: Int) -> Int or NoPath =
+   if dst > 5 { NoPath { from: 0, to: dst } } else { dst }
+
+// The union goes through a call chain: route answers what distance answers, and pass answers its parameter.
+fn route(dst: Int) -> Int or NoPath = distance(dst)
+
+fn pass(r: Int or NoPath) -> Int or NoPath = r
+
+fn leg(dst: Int, id: Int) -> Leg = Leg { steps: pass(route(dst)), id: id }
+
+fn main() -> Int {
+   let first: Leg = leg(4, 1);
+   let second: Leg = leg(9, 2);
+   let near: Int = match first.steps {
+   | n: Int => n
+   | NoPath => 0
+   };
+   let far: Int = match second.steps {
+   | Int => 0
+   | p: NoPath => p.to
+   };
+   if near == 4 && far == 9 { second.id } else { 0 }
+}
+
+# expected:
+check clean
+returns: 2
+// A Leg holds its union @0, 24 bytes, NoPath's tag 0 and Int's 1, then its id @24: 32 bytes in all.
+frame fn main at return: first Leg @0 (32) = u8 @0 1, i64 @8 4, i64 @24 1
+frame fn main at return: second Leg @32 (32) = u8 @0 0, i64 @8 0, i64 @16 9, i64 @24 2

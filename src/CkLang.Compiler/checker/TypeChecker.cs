@@ -123,14 +123,22 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         var returns = Refuse.Usable(_program.Read(fn.Signature.Result));
         var body = fn.Body!;
-        var tail = body.Tail ?? throw Refuse.At(_sink, body.Span,
-            $"`{fn.Name.Text}` returns {returns}, but its body ends without a value",
-            "End the body with an expression of the return type, without a `;`.");
+        var tail = body.Tail;
+        if (tail is null && Unit(returns) is null)
+        {
+            throw Refuse.At(_sink, body.Span, $"`{fn.Name.Text}` returns {returns}, but its body ends without a value",
+                "End the body with an expression of the return type, without a `;`.");
+        }
+
         _scopes.Enter(fn);
         _written = _resolver.Within(fn);
         _writes.Enter();
         CheckStatements(body.Statements);
-        Expect(tail, returns);
+        if (tail is not null)
+        {
+            Expect(tail, returns);
+        }
+
         _writes.RequireChanged();
         _written = _resolver;
         _scopes.Pop();
@@ -369,8 +377,18 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         var local = Named.Local(symbol) ?? throw Refuse.At(_sink, name.Span, $"`{name.Name.Text}` is not bound here", "Bind it with `let` before this use.");
-        return Typed(name, Narrowed(Refuse.Usable(_program.StoredOf(local))));
+        return Typed(name, Narrowed(Side(symbol, Refuse.Usable(_program.StoredOf(local)))));
     }
+
+    /// <summary>
+    /// The type a read of <paramref name="symbol"/>, a local of <paramref name="type"/>, has here: the one side of a
+    /// union the tests around leave it, as in the arm `| Int =&gt; r`, where r is the Int; else <paramref name="type"/>.
+    /// </summary>
+    private CkType Side(Symbol symbol, CkType type) =>
+        type is UnionType union && Named.Fixed(symbol) is { } fixedSymbol
+            && union.Sides.Where(side => !_scopes.RuledOut(fixedSymbol).Contains(side)).ToList() is [var only]
+            ? only
+            : type;
 
     /// <summary>An integer literal that no place gives a type is an Int.</summary>
     public CkType VisitInteger(HirInteger literal) => Number(literal, _program.Int);
@@ -521,11 +539,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         var subject = Refuse.Usable(test.Subject.Accept(this));
         var data = _program.Records.DataOf(subject);
-        if (data is null && TypeParameter.Testing(subject) is null)
+        if (data is null && TypeParameter.Testing(subject) is null && subject is not UnionType)
         {
             throw Refuse.At(_sink, test.Subject,
-                $"`{Refuse.Text(test.Subject)}` is {subject}, and `is` tests the variant of a data value or the member of a guarded type parameter",
-                "Test a data value, as in `s is P`, or a value of a type parameter guarded by a union, as in `t is i32`.",
+                $"`{Refuse.Text(test.Subject)}` is {subject}, and `is` tests the variant of a data value, the side of a union or the member of a guarded type parameter",
+                "Test a data value, as in `s is P`, a union, as in `r is Int`, or a value of a type parameter guarded by a union, as in `t is i32`.",
                 ErrorCodes.Mismatch);
         }
 
@@ -778,6 +796,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             : !pins && expected is FloatType number && number.HoldsAll(actual)
                 ? Refuse.At(_sink, expression, $"this is {actual}, which converts into {expected}, and a conversion is written",
                     $"Write `{Converted(expression)}::<{expected}>`, which holds every {actual} exactly.", ErrorCodes.Mismatch)
+                : expected is UnionType union ? Outside(expression, actual, union)
                 : Refuse.At(_sink, expression, $"this is {actual}, but {expected} is expected here",
                     Represented(expression, actual, expected) ?? "Write a value of the expected type.", ErrorCodes.Mismatch);
     }
@@ -794,6 +813,17 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
+    /// The refusal of <paramref name="expression"/>, a value of <paramref name="actual"/>, where <paramref name="union"/>
+    /// is expected and it is no side: a smaller union goes into a larger one only through a written coercion, and a value
+    /// of any other type is no value of the union.
+    /// </summary>
+    private ReportedRefusal Outside(HirExpression expression, CkType actual, UnionType union) => actual is UnionType smaller && union.Holds(smaller)
+        ? Refuse.At(_sink, expression, $"this is `{smaller}`, whose every side `{union}` holds, and a union goes into a larger one only where a coercion is written",
+            $"Write `{Converted(expression)}::<{union}>`, which loses nothing.", ErrorCodes.Mismatch)
+        : Refuse.At(_sink, expression, $"this is {actual}, which is no side of `{union}`",
+            $"Write a value of one of its sides: {string.Join(", ", union.Sides)}.", ErrorCodes.NoSide);
+
+    /// <summary>
     /// The text of <paramref name="expression"/> as the value a `::<T>` converts: in parentheses unless it is a name, a
     /// call, a field or an index read, a `::<T>`, or in parentheses already.
     /// </summary>
@@ -805,10 +835,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// Whether a value of <paramref name="actual"/> meets <paramref name="expected"/>: it is it, or widens into it unless
-    /// it <paramref name="pins"/> a type parameter.
+    /// it <paramref name="pins"/> a type parameter, or is a side of the union it is: a value of a side is a value of
+    /// the union.
     /// </summary>
     private static bool Meets(CkType actual, CkType expected, bool pins) =>
-        actual == expected || !pins && actual is IntegerType from && expected is IntegerType into && from.WidensInto(into);
+        actual == expected || !pins && actual is IntegerType from && expected is IntegerType into && from.WidensInto(into)
+        || expected is UnionType union && union.Sides.Contains(actual);
 
     /// <summary>
     /// A value meets a written `::<T>`, which converts within a class: an integer narrows there, and a list or a string
@@ -872,9 +904,31 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return;
         }
 
+        if (target is UnionType union && Joins(expression, actual, union))
+        {
+            return;
+        }
+
         throw Refuse.At(_sink, expression, $"this is {actual}, which does not convert into {target}",
             Represented(expression, actual, target) ?? "A conversion stays within one class: integers, truth, text, lists, or one record.",
             ErrorCodes.Mismatch);
+    }
+
+    /// <summary>
+    /// Whether a value of <paramref name="actual"/> meets a written `::<T>` of <paramref name="union"/> and loses nothing:
+    /// it is a value of one of its sides, or of a smaller union whose every side it holds, which takes the tag of its
+    /// side there. A union that holds a side <paramref name="union"/> lacks would lose it, so it is refused.
+    /// </summary>
+    private bool Joins(HirExpression expression, CkType actual, UnionType union)
+    {
+        if (actual is not UnionType from)
+        {
+            return union.Sides.Contains(actual);
+        }
+
+        return union.Holds(from) ? true : throw Refuse.At(_sink, expression,
+            $"this is `{from}`, and `{union}` has no side {string.Join(", ", from.Sides.Where(side => !union.Sides.Contains(side)))}, which `::<T>` would lose",
+            "A coercion loses nothing; match the union and answer each side as the larger union holds it.", ErrorCodes.Mismatch);
     }
 
     /// <summary>
@@ -924,8 +978,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 "Pass one lambda that chooses inside, as in `n => if c { isEven(n) } else { isOdd(n) }`.", ErrorCodes.FnChosenAtRunTime);
         }
 
-        return expression is HirIf { Operator: false } conditional ? Typed(conditional, Conditional(conditional, branch => Branch(branch, expected, pins)))
-            : expression is HirMatch match ? Typed(match, Matched(match, branch => Branch(branch, expected, pins)))
+        return expression is HirIf { Operator: false } conditional ? Typed(conditional, Conditional(conditional, branch => Branch(branch, expected, pins), Unit(expected)))
+            : expression is HirMatch match ? Typed(match, Matched(match, branch => Branch(branch, expected, pins), Unit(expected)))
             : Fits(expression, expected) ? expected : null;
     }
 
@@ -956,6 +1010,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     private bool Fits(HirExpression literal, CkType expected)
     {
+        if (expected is UnionType union && union.Sides.Where(ExpectedLiterals.Number).ToList() is [var side] && ExpectedLiterals.LiteralsAlone(literal))
+        {
+            return Fits(literal, side);
+        }
+
         if (expected is IntegerType integer && literal is HirInteger number)
         {
             Number(number, integer);
@@ -1381,14 +1440,14 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// An `if` whose value is used: it needs an `else`, and every branch answers a value of the type the first one
     /// answers, each value typed by <paramref name="value"/>: by itself, or against the type the `if`'s place expects.
     /// </summary>
-    private CkType Conditional(HirIf conditional, Func<HirExpression, CkType> value)
+    private CkType Conditional(HirIf conditional, Func<HirExpression, CkType> value, CkType? unit = null)
     {
         RequireTruth(conditional.Condition);
         return conditional.Otherwise is null
             ? throw Refuse.At(_sink, conditional.Span, conditional.Word,
                 "this `if` has no `else`, so it has no value when its condition is false",
                 "Write an `else` branch, or use the `if` where its value is unused.", ErrorCodes.NotExhaustive)
-            : Branches(conditional, value);
+            : Branches(conditional, value, unit);
     }
 
     /// <summary>
@@ -1396,26 +1455,37 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// value typed by <paramref name="value"/>, of the type the first one answers. A branch a known condition rules
     /// out is dead, and a call in it is no call site.
     /// </summary>
-    private CkType Branches(HirIf choice, Func<HirExpression, CkType> value)
+    private CkType Branches(HirIf choice, Func<HirExpression, CkType> value, CkType? unit = null)
     {
         var otherwise = choice.Otherwise!;
         var dead = Dead(choice);
-        var type = Valued(choice.Then, choice.Then != dead, value, choice: choice);
-        var other = Valued(otherwise, otherwise != dead, value, choice: choice);
-        var at = otherwise.Tail!;
-        return other == type ? type : throw Refuse.At(_sink, at,
+        var type = Valued(choice.Then, choice.Then != dead, value, choice: choice, unit: unit);
+        var other = Valued(otherwise, otherwise != dead, value, choice: choice, unit: unit);
+        return other == type ? type : throw Refuse.At(_sink, Answer(otherwise),
             $"this branch answers {other}, but the first branch answers {type}",
             "Make every branch of the `if` answer a value of one type.", ErrorCodes.Mismatch);
     }
 
+    /// <summary>Where <paramref name="block"/> answers its value: its tail, or the block itself where it ends without one and answers Unit.</summary>
+    private static HirSpan Answer(HirBlock block) => block.Tail is { } tail ? Refuse.Written(tail) : block.Span;
+
+    /// <summary>
+    /// <paramref name="expected"/> when a block that ends without a value answers it: Unit, or a union with a Unit side,
+    /// as `Unit or DiskFull`; else null.
+    /// </summary>
+    private static CkType? Unit(CkType expected) =>
+        expected is UnitType || (expected is UnionType union && union.Sides.Contains(UnitType.Instance)) ? expected : null;
+
     /// <summary>
     /// The type a branch of an `if` or an arm of a `match` whose value is used answers: its statements first, then its
-    /// tail, which <paramref name="value"/> types; one without a tail is refused with <paramref name="missing"/>.
+    /// tail, which <paramref name="value"/> types. One without a tail answers <paramref name="unit"/>, the type its place
+    /// expects when that holds Unit, and is refused with <paramref name="missing"/> where it is null.
     /// </summary>
-    private CkType Valued(HirBlock block, bool live, Func<HirExpression, CkType> value, string missing = BranchWithoutValue, HirIf? choice = null)
+    private CkType Valued(HirBlock block, bool live, Func<HirExpression, CkType> value, string missing = BranchWithoutValue, HirIf? choice = null,
+        CkType? unit = null)
     {
         Open(block, live, choice);
-        var type = Refuse.Usable(value(Tail(block, missing)));
+        var type = block.Tail is null && unit is not null ? unit : Refuse.Usable(value(Tail(block, missing)));
         _scopes.Pop();
         return type;
     }
@@ -1431,12 +1501,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// A `match` whose value is used: every arm answers a value of the type the first one answers, each value typed by
     /// <paramref name="value"/>: by itself, or against the type the match's place expects.
     /// </summary>
-    private CkType Matched(HirMatch match, Func<HirExpression, CkType> value)
+    private CkType Matched(HirMatch match, Func<HirExpression, CkType> value, CkType? unit = null)
     {
         var types = new List<CkType>();
-        Arms(match, (body, live) => types.Add(Valued(body, live, value, ArmWithoutValue)));
+        Arms(match, (body, live) => types.Add(Valued(body, live, value, ArmWithoutValue, unit: unit)));
         var (other, at) = types.Zip(match.Arms).FirstOrDefault(arm => arm.First != types[0]);
-        return other is null ? types[0] : throw Refuse.At(_sink, at.Body.Tail!,
+        return other is null ? types[0] : throw Refuse.At(_sink, Answer(at.Body),
             $"this arm answers {other}, but the first arm answers {types[0]}",
             "Make every arm of the `match` answer a value of one type.", ErrorCodes.Mismatch);
     }
@@ -1538,7 +1608,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             {
                 var (pattern, matches) = literal.Literal is HirBool ? ("a truth", "a Bool") : ("an integer", "a number");
                 throw Refuse.At(_sink, literal.Literal, $"{pattern} pattern matches {matches}, and this match is on {subject}",
-                    subject is BoolType ? MatchPatterns.TruthHelp : $"Match its variants, or bind the whole value with its type, as in `| n: {subject} =>`.",
+                    subject is BoolType ? MatchPatterns.TruthHelp
+                    : subject is UnionType union ? $"Match each side by its type, as in `| n: {union.Sides[0]} =>`."
+                    : $"Match its variants, or bind the whole value with its type, as in `| n: {subject} =>`.",
                     ErrorCodes.Mismatch);
             }
 
@@ -1625,14 +1697,16 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// What a test or a match on <paramref name="subject"/> of <paramref name="type"/> narrows, with every case it has:
-    /// a guarded type parameter, or the symbol of a data value's name whose value never changes; null for anything else.
+    /// a guarded type parameter, or the symbol of the name of a data value or a union value whose value never changes; null
+    /// for anything else.
     /// </summary>
     private (object Subject, IEnumerable<object> Cases)? Narrows(HirExpression subject, CkType type)
     {
         var data = _program.Records.DataOf(type);
         var guard = TypeParameter.Guarding(type);
-        var narrowed = (object?)guard ?? (data is null ? null : Named.Fixed(Named.Of(subject, Phase)));
-        return narrowed is null ? null : (narrowed, MatchPatterns.Cases(data, guard) ?? []);
+        var union = type as UnionType;
+        var narrowed = (object?)guard ?? (data is null && union is null ? null : Named.Fixed(Named.Of(subject, Phase)));
+        return narrowed is null ? null : (narrowed, MatchPatterns.Cases(data, guard, union) ?? []);
     }
 
     /// <summary>The cases the tests around rule out of what <paramref name="narrowed"/> narrows, none where it is null.</summary>

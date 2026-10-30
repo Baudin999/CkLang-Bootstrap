@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "union_is_test_narrows_the_name_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { from: Int, to: Int }
+
+fn distance(dst: Int) -> Int or NoPath =
+   if dst > 5 { NoPath { from: 0, to: dst } } else { dst }
+
+// `is` tests the side of a union as a match arm does, and narrows the name in each branch: r is the Int in the
+// then of `r is Int`, and the NoPath in the else of `r is not NoPath`, where only NoPath is left.
+fn steps(r: Int or NoPath) -> Int = if r is Int { r } else { 0 }
+
+fn missed(r: Int or NoPath) -> Int = if r is not NoPath { 0 } else { r.to }
+
+fn main() -> Int {
+   let near: Int or NoPath = distance(3);
+   let far: Int or NoPath = distance(8);
+   if (steps(near) == 3 && missed(far) == 8) && (steps(far) == 0 && missed(near) == 0) { 1 } else { 0 }
+}
+
+# expected:
+check clean
+returns: 1

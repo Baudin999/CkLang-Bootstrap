@@ -6,18 +6,43 @@ using static CkLang.Compiler.Lexer.Syntax;
 namespace CkLang.Compiler.Parser;
 
 /// <summary>
-/// Reads types: a name and its `&lt;…&gt;` arguments, each a type or an integer size, or the type of a lambda,
-/// `Fn(Int) -&gt; Bool`; the parameters that are names with their types; and the guards of a `where`, which a
-/// function's signature and a match arm both write.
+/// Reads types: a name and its `&lt;…&gt;` arguments, each a type or an integer size, the type of a lambda,
+/// `Fn(Int) -&gt; Bool`, a type in parentheses, or a union of these joined by `or`, `Int or NoPath`; the parameters
+/// that are names with their types; and the guards of a `where`, which a function's signature and a match arm both
+/// write. A guard joins its own types with `or`, so each type it names is one side, never a union.
 /// </summary>
 public sealed class TypeParser(TokenCursor cursor)
 {
+    /// <summary>A type wherever one is written: one side, or a union of sides joined by `or`.</summary>
     public TypeRef ParseType()
     {
+        var first = ParseSide();
+        if (!cursor.Current.Is(Or))
+        {
+            return first;
+        }
+
+        var later = new List<(Token Or, TypeRef Side)>();
+        while (cursor.Current.Is(Or))
+        {
+            later.Add((cursor.Take(), ParseSide()));
+        }
+
+        return new UnionTypeRef(cursor.File, first, later);
+    }
+
+    /// <summary>One type no `or` joins: a type by its name, the type of a lambda, or a type in parentheses.</summary>
+    private TypeRef ParseSide()
+    {
+        if (cursor.Current.Is(OpenParen))
+        {
+            return new GroupedTypeRef(cursor.File, cursor.Take(), ParseType(), cursor.Expect(CloseParen));
+        }
+
         var name = cursor.ExpectName(Expectations.TypeName);
         return name.Is(FnType) && cursor.Current.Is(OpenParen)
-            ? new TypeRef(cursor.File, name, null, ParseFnType())
-            : new TypeRef(cursor.File, name, cursor.Current.Is(Less) ? ParseArguments() : null);
+            ? new NamedTypeRef(cursor.File, name, null, ParseFnType())
+            : new NamedTypeRef(cursor.File, name, cursor.Current.Is(Less) ? ParseArguments() : null);
     }
 
     /// <summary>`(Int, Int) -&gt; Bool` after `Fn`: the type of each parameter, none or more, and the result's.</summary>
@@ -50,10 +75,10 @@ public sealed class TypeParser(TokenCursor cursor)
     {
         var name = cursor.ExpectName(Expectations.TypeName);
         var isWord = cursor.ExpectWord(Is);
-        var types = new List<(Token? Joiner, TypeRef Type)> { (null, ParseType()) };
+        var types = new List<(Token? Joiner, TypeRef Type)> { (null, ParseSide()) };
         while (cursor.Current.Is(Or) || cursor.Current.Is(And))
         {
-            types.Add((cursor.Take(), ParseType()));
+            types.Add((cursor.Take(), ParseSide()));
         }
 
         return new Guard(cursor.File, name, isWord, types, cursor.TakeIf(Comma));

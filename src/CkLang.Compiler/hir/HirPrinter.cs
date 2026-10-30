@@ -191,6 +191,10 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitFunction(HirFnType type) => $"{Syntax.FnType}({string.Join(Separator, type.Parameters.Select(Type))}) {Syntax.Arrow} {Type(type.Result)}";
 
+    /// <summary>A union prints each side in the order it is written, a side that is a union itself in parentheses.</summary>
+    public string VisitUnion(HirUnionType type) =>
+        string.Join($" {Syntax.Or} ", type.Sides.Select(side => side is HirUnionType ? $"({Type(side)})" : Type(side)));
+
     public string VisitType(HirType type) => Type(type);
 
     public string VisitSize(HirSize size) => Mark(size, size.Literal.Text);

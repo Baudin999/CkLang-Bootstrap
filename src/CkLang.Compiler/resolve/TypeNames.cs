@@ -85,6 +85,16 @@ public sealed class TypeNames(ResolverState state)
             names.Value(type.Result, scope);
             return true;
         }
+
+        public bool VisitUnion(HirUnionType type)
+        {
+            foreach (var side in type.Sides)
+            {
+                names.Value(side, scope);
+            }
+
+            return true;
+        }
     }
 
     private sealed class Argument(TypeNames names, Scope scope) : IHirTypeArgumentVisitor<bool>

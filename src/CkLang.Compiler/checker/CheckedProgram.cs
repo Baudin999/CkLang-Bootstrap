@@ -93,11 +93,14 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
     /// test failed wherever <paramref name="later"/> runs.
     /// </summary>
     public bool Covers(HirPattern earlier, HirPattern later) =>
-        (Read(earlier.Variant) is null && earlier is not HirLiteralPattern && Read(earlier.Narrower) is null)
+        (Read(earlier.Variant) is null && earlier is not HirLiteralPattern && Read(earlier.Narrower) is null && Read(earlier.Side) is null)
         || (Case(earlier) is { } named && named.Equals(Case(later)));
 
-    /// <summary>The case <paramref name="pattern"/> names, a variant or a type, as the cases of its subject name it; null when it names none.</summary>
-    public object? Case(HirPattern pattern) => Read(pattern.Variant) is { } variant ? variant.Name : Member(pattern);
+    /// <summary>
+    /// The case <paramref name="pattern"/> names, a variant, a type of a type parameter or a side of a union, as the cases
+    /// of its subject name it; null when it names none.
+    /// </summary>
+    public object? Case(HirPattern pattern) => Read(pattern.Variant) is { } variant ? variant.Name : Member(pattern) ?? Read(pattern.Side);
 
     /// <summary>The one type <paramref name="pattern"/> names of a type parameter, a member of its guard or an instance of the bare `List`; else null.</summary>
     public CkType? Member(HirPattern pattern) => Read(pattern.Narrower) is UnionGuard { Members: [var member] } ? member : null;

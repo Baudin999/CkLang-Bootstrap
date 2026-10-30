@@ -232,4 +232,17 @@ public static class ErrorCodes
     /// type, a function or an impl declares, which is not delivered yet.
     /// </summary>
     public const string ValueParameter = "E0803";
+
+    /// <summary>
+    /// tests/cktest/union_value_of_no_side_refuses.cktest and
+    /// tests/cktest/union_match_names_every_side_and_no_catch_all_refuses.cktest: a type that is no side of a union where
+    /// one is wanted: a value where the union is expected, or the type an arm or an `is` test names of a union.
+    /// </summary>
+    public const string NoSide = "E0800";
+
+    /// <summary>tests/cktest/union_side_named_twice_refuses.cktest: a union that names one side twice, an alias or a union inside it among them.</summary>
+    public const string SideTwice = "E0804";
+
+    /// <summary>tests/cktest/union_over_a_type_parameter_refuses.cktest: a union whose side holds a type parameter, which is not delivered yet.</summary>
+    public const string SideOfTypeParameter = "E0805";
 }

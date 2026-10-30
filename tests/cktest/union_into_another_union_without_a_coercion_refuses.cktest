@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "union_into_another_union_without_a_coercion_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { from: Int, to: Int }
+
+// A smaller union goes into a larger one only where a coercion is written, though it loses nothing.
+fn grow(r: Int or NoPath) -> Int or NoPath or Bool = r
+
+// A larger union never goes into a smaller one: a coercion loses nothing, and this would lose its Bool.
+fn shrink(r: Int or NoPath or Bool) -> Int or NoPath = r::<Int or NoPath>
+
+fn main() -> Int = 0
+
+# expected:
+check this is `Int or NoPath`, whose every side `Int or NoPath or Bool` holds, and a union goes into a larger one only where a coercion is written
+check --verbose Write `r::<Int or NoPath or Bool>`, which loses nothing.
+check this is `Int or NoPath or Bool`, and `Int or NoPath` has no side Bool, which `::<T>` would lose
+
+# refusals
+E0702: 6, 54
+E0702: 9, 56

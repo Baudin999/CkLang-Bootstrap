@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "union_side_holding_its_record_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A union lies inline in the record that holds it, so a record whose field is a union with the record as a side
+// holds itself, and has no finite size.
+record Trail { next: Int or Trail }
+
+fn main() -> Int = 0
+
+# refusals
+E0798: 5, 8
+
+# expected:
+check `Trail` holds itself, so it has no finite size

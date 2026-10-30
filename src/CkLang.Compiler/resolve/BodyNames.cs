@@ -386,9 +386,10 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
 
     /// <summary>
     /// `Some(v)`, `Circle { r }` or `Shape::Circle { r }`: the variant, and each name it binds. A variant named bare is
-    /// open, and so is a type with its arguments, `List&lt;i64, 3&gt;`, a member of the subject's guard. Through its data
-    /// type the variant is settled, and each name in braces binds a field it declares; named bare, a field no variant of
-    /// its name declares is refused, since the subject's type can settle none. A second name of one is refused,
+    /// open, and so is a type with its arguments, `List&lt;i64, 3&gt;`, a member of the subject's guard, and a record,
+    /// `NoPath { from }`, a side of the subject's union. Through its data type the variant is settled, and each name in
+    /// braces binds a field it declares; named bare, a field no variant or record of its name declares is refused, since
+    /// the subject's type can settle none. A second name of one is refused,
     /// in braces as a field named twice, and declares its own binding, which no name reaches.
     /// </summary>
     public bool VisitVariant(HirVariantPattern pattern)
@@ -407,10 +408,11 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
                 _state.Refusals.Refuse(value.Span, value.Name, $"`{declared.Data.Head.Name.Text}::{declared.Variant.Head.Name.Text}` has no field `{value.Name.Text}`",
                     "Bind the fields the variant declares.");
             }
-            else if (braced && variant is OpenCaseSymbol open && Field([.. open.Candidates.OfType<VariantSymbol>().SelectMany(candidate => candidate.Fields)], value.Name.Text) is null)
+            else if (braced && variant is OpenCaseSymbol open && Field([.. open.Candidates.OfType<VariantSymbol>().SelectMany(candidate => candidate.Fields),
+                .. open.Candidates.OfType<RecordSymbol>().SelectMany(candidate => candidate.Fields)], value.Name.Text) is null)
             {
-                _state.Refusals.Refuse(value.Span, value.Name, $"no variant named `{pattern.Path[0].Name.Text}` has a field `{value.Name.Text}`",
-                    "Bind the fields the variant declares.");
+                _state.Refusals.Refuse(value.Span, value.Name, $"no variant or record named `{pattern.Path[0].Name.Text}` has a field `{value.Name.Text}`",
+                    "Bind the fields the variant or the record declares.");
             }
 
             _state.Write(value.Owner, Owner);

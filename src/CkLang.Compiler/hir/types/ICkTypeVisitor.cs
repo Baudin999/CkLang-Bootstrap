@@ -17,6 +17,10 @@ public interface ICkTypeVisitor<out T>
 
     T VisitDistinct(DistinctType distinct);
 
+    T VisitUnion(UnionType union);
+
+    T VisitUnit(UnitType unit);
+
     T VisitFn(FnType fn);
 
     T VisitParameter(TypeParameter parameter);

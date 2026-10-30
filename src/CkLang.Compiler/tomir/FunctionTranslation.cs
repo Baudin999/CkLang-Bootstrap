@@ -62,29 +62,29 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         var body = _state.Instance.Lambda?.Body ?? _state.Instance.Function.Body!;
         _recursion.Enter();
         Statements(body.Statements);
-        Return(body.Tail!, type, result);
+        Return(body.Tail, type, result);
         return _frame.Builder.Finish(name, parameters, _recursion.Levels, type.Scalar ? _frame.Id(type) : null);
     }
 
     /// <summary>
-    /// Ends the body with <paramref name="tail"/>, its answer, a value of <paramref name="type"/>. A self-call the checker
-    /// replaced in place runs the body again. An `if` or a `match` that holds one ends each branch or arm on its own
-    /// tail, so no join is built after it. Any other tail returns: a word, or the value stored in bytes written at
-    /// <paramref name="result"/>, the caller's destination.
+    /// Ends the body with <paramref name="tail"/>, its answer, a value of <paramref name="type"/>, or Unit's value where it
+    /// is null. A self-call the checker replaced in place runs the body again. An `if` or a `match` that holds one ends
+    /// each branch or arm on its own tail, so no join is built after it. Any other tail returns: a word, or the value
+    /// stored in bytes written at <paramref name="result"/>, the caller's destination.
     /// </summary>
-    private void Return(HirExpression tail, CkType type, MirPlace? result)
+    private void Return(HirExpression? tail, CkType type, MirPlace? result)
     {
         if (tail is HirCall call && _state.InPlace(call))
         {
             _recursion.Replace(call);
         }
-        else if (Replaces(tail) && Choose(tail) is { } choose)
+        else if (tail is not null && Replaces(tail) && Choose(tail) is { } choose)
         {
             choose(each => Return(each, type, result));
         }
         else if (result is null)
         {
-            _frame.Builder.Seal(new MirReturn(Converted(tail, type)));
+            _frame.Builder.Seal(new MirReturn(Converted(Word(tail), type)));
         }
         else
         {
@@ -449,7 +449,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         var chosen = _state.TypeOf(value);
         var narrow = Narrowing(value, type);
         var into = narrow is null ? target : _frame.NewLocal(null, chosen);
-        choose(tail => Into(into, tail, chosen));
+        choose(tail => Into(into, Word(tail), chosen));
         if (narrow is not null)
         {
             _frame.CheckFits(new MirRead(into), narrow, value.Span);
@@ -502,8 +502,11 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return new(new MirRead(result));
     }
 
-    /// <summary>How <paramref name="value"/> runs the one block it takes, an `if` a branch and a `match` an arm, then hands on its tail; else null.</summary>
-    private Action<Action<HirExpression>>? Choose(HirExpression value)
+    /// <summary>
+    /// How <paramref name="value"/> runs the one block it takes, an `if` a branch and a `match` an arm, then hands on its
+    /// tail, null for a block that ends without a value and answers Unit; else null.
+    /// </summary>
+    private Action<Action<HirExpression?>>? Choose(HirExpression value)
     {
         Action<Action<HirBlock>>? choose = value is HirIf conditional ? each => _branches.Branch(conditional, each)
             : value is HirMatch match ? each => _matches.Match(match, each)
@@ -511,21 +514,40 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return choose is null ? null : tail => choose(block =>
         {
             Statements(block.Statements);
-            tail(block.Tail!);
+            tail(block.Tail);
         });
     }
+
+    /// <summary>
+    /// <paramref name="tail"/>, the value of a word: never Unit's, which takes no byte, so the checker answers it only
+    /// where a value stored in bytes is expected.
+    /// </summary>
+    private static HirExpression Word(HirExpression? tail) =>
+        tail ?? throw new InvalidOperationException("compiler bug: a block that ends without a value answers a word");
 
     /// <summary>
     /// A call, an `if` or a `match` whose value is stored in bytes writes it at <paramref name="at"/>, the call through the
     /// pointer it passes and each branch or arm its own tail; any other value, a call that builds a variant among them,
     /// is filled in by its type. A value coerced into its own type, or a newtype's into or out of its representation, is
     /// that value, written as its own type in the same bytes. A call is an operator application that calls a program's
-    /// impl method too.
+    /// impl method too. Where a union is expected, a value of one of its sides, or of a smaller union a coercion converts,
+    /// is written with its tag there, and null, Unit's value, is its side's tag alone.
     /// </summary>
-    public void Store(HirExpression written, CkType declared, MirPlace at)
+    public void Store(HirExpression? written, CkType declared, MirPlace at)
     {
+        if (written is null)
+        {
+            Unit(declared, at);
+            return;
+        }
+
         var value = _state.Bare(written);
         var type = value == written ? declared : _state.TypeOf(value);
+        if (type is UnionType union && Joined(value, union, at))
+        {
+            return;
+        }
+
         var stored = !type.Scalar;
         if (stored && value is HirCalling call && _state.Built(call) is null)
         {
@@ -538,6 +560,46 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         else
         {
             _stored.Fill(value, type, at);
+        }
+    }
+
+    /// <summary>
+    /// Writes <paramref name="value"/> at <paramref name="at"/> as a value of <paramref name="union"/> when it is no value
+    /// of it yet, and answers whether it did: a value of a side takes the side's tag, and a coercion into the union writes
+    /// the side it converts, or the value of the smaller union it converts retagged. A value of the union itself, a place,
+    /// a call or a choice, is written as any value stored in bytes.
+    /// </summary>
+    private bool Joined(HirExpression value, UnionType union, MirPlace at)
+    {
+        var converted = value is HirCoercion coercion ? coercion.Value : value;
+        var own = _state.TypeOf(converted);
+        if (own == union)
+        {
+            return false;
+        }
+
+        if (own is UnionType smaller)
+        {
+            _stored.Data.Retag(_stored.Place(converted), smaller, union, at);
+        }
+        else
+        {
+            _stored.Data.Inject(converted, own, union, at);
+        }
+
+        return true;
+    }
+
+    /// <summary>Unit's value written at <paramref name="at"/>: no byte of Unit itself, and the tag of the Unit side of a union.</summary>
+    private void Unit(CkType type, MirPlace at)
+    {
+        if (type is UnionType union)
+        {
+            _stored.Data.Inject(null, UnitType.Instance, union, at);
+        }
+        else if (type is not UnitType)
+        {
+            throw new InvalidOperationException($"compiler bug: a block that ends without a value answers `{type}`, which is no Unit");
         }
     }
 

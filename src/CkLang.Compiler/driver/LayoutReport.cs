@@ -14,7 +14,8 @@ namespace CkLang.Compiler.Driver;
 /// <summary>
 /// Prints layouts, one line per type:
 /// `Person    size 80  align 8   name.len u8 @0, name.bytes @1 (14), age Int @16, addr Address @24 (52), 4 B tail padding`,
-/// or `Shape     size 16  align 8   tag u8 @0, Shape::Circle @8 (8), Shape::Square @8 (8)` for a data type,
+/// or `Shape     size 16  align 8   tag u8 @0, Shape::Circle @8 (8), Shape::Square @8 (8)` for a data type, and alike
+/// for a union, each side in the order of its tags,
 /// then one line per local, as `main.total: Int       size 8  align 8`, and one per function frame,
 /// `fn main   size 56  align 8   main_values List&lt;Int, 2&gt; @0 (24), main_n Int in register, temporaries @24 (32)`. Every
 /// type takes its id in the one type table the MIR builder builds, and every size and offset is the layout layer's
@@ -202,15 +203,15 @@ public sealed class LayoutReport
 
     private IEnumerable<MemoryPart> Parts(CkType type, TypeLayout layout)
     {
-        if (layout is RecordLayout record)
+        if (layout is RecordLayout record && type is RecordType declared)
         {
-            var fields = _records.Find((RecordType)type).Fields;
+            var fields = _records.Find(declared).Fields;
             return Padded(fields.Zip(record.Fields).SelectMany(field => FieldParts(field.First.Name, field.First.Type, field.Second)), record.TailPadding);
         }
 
         if (layout is DataLayout data)
         {
-            return DataParts(_records.Find((DataType)type).Variants.Select(variant => variant.Type), data);
+            return DataParts(type is UnionType union ? union.Cases : _records.Find((DataType)type).Variants.Select(variant => (CkType)variant.Type), data);
         }
 
         return layout is BoundedLayout bounded
@@ -218,11 +219,14 @@ public sealed class LayoutReport
             : [];
     }
 
-    /// <summary>The tag, the payload, which the line does not name, then each variant at the one offset every variant takes.</summary>
-    private IEnumerable<MemoryPart> DataParts(IEnumerable<RecordType> variants, DataLayout data)
+    /// <summary>
+    /// The tag, the payload, which the line does not name, then each case, a variant or a side of a union in the order
+    /// of its tags, at the one offset every case takes.
+    /// </summary>
+    private IEnumerable<MemoryPart> DataParts(IEnumerable<CkType> cases, DataLayout data)
     {
         var at = $"@{Number(data.PayloadOffset)}";
-        var parts = variants.Zip(data.Variants).Select(variant =>
+        var parts = cases.Zip(data.Cases).Select(variant =>
         {
             var size = _layouts.Of(variant.Second).Size;
             return new MemoryPart($"{variant.First} {at} ({Number(size)})",

@@ -5,8 +5,8 @@ namespace CkLang.Compiler.Layout;
 /// <summary>
 /// The owner's layout rules as arithmetic. Every field gets its natural alignment and keeps its source order; a
 /// record's alignment is its most-aligned field's, and its size is rounded up to it. A bounded value stores its live
-/// length first, in the narrowest unsigned integer that holds its capacity, then its elements inline. A data value
-/// stores its tag first, in the narrowest unsigned integer that counts its variants, then its variant. Each rule counts
+/// length first, in the narrowest unsigned integer that holds its capacity, then its elements inline. A data value or a
+/// union value stores its tag first, in the narrowest unsigned integer that counts its cases, then its case. Each rule counts
 /// in 64 bits the bytes of parts that each take at most the reach it is given, a 32-bit count, so no count overflows, and
 /// lays out only what fits the reach.
 /// </summary>
@@ -74,20 +74,20 @@ public static class LayoutRules
     }
 
     /// <summary>
-    /// The tag, then every variant at one offset: the first after the tag at the widest variant alignment. The size holds
-    /// the largest variant and is rounded up to the alignment, the tag's or the widest variant's. Null when the value
-    /// takes more than <paramref name="reach"/> bytes. The bytes it takes come with it.
+    /// The tag, then every case, a data type's variant or a union's side, at one offset: the first after the tag at the
+    /// widest case alignment. The size holds the largest case and is rounded up to the alignment, the tag's or the widest
+    /// case's. Null when the value takes more than <paramref name="reach"/> bytes. The bytes it takes come with it.
     /// </summary>
-    public static (DataLayout? Layout, long Bytes) Data(IReadOnlyList<(TypeId Variant, TypeLayout Layout)> variants, int reach)
+    public static (DataLayout? Layout, long Bytes) Data(IReadOnlyList<(TypeId Case, TypeLayout Layout)> cases, int reach)
     {
-        var width = CountWidth(variants.Count);
-        var widest = variants.Max(variant => variant.Layout.Alignment);
+        var width = CountWidth(cases.Count);
+        var widest = cases.Max(each => each.Layout.Alignment);
         var payload = AlignUp(width, widest);
-        var extent = variants.Max(variant => variant.Layout.Size);
+        var extent = cases.Max(each => each.Layout.Size);
         var end = payload + extent;
         var alignment = Math.Max(width, widest);
         var bytes = AlignUp(end, alignment);
-        return (bytes > reach ? null : new DataLayout((int)bytes, alignment, width, (int)payload, extent, [.. variants.Select(variant => variant.Variant)], (int)(bytes - end)), bytes);
+        return (bytes > reach ? null : new DataLayout((int)bytes, alignment, width, (int)payload, extent, [.. cases.Select(each => each.Case)], (int)(bytes - end)), bytes);
     }
 
     /// <summary>

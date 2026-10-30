@@ -12,10 +12,19 @@ namespace CkLang.Compiler.Hir;
 /// </summary>
 public static class HirTypes
 {
-    /// <summary>A named type, or `Fn(…) -&gt; R`, whose parameters the parser reads as types alone.</summary>
-    public static HirType Type(TypeRef type) => type.Function is { } function
-        ? new HirFnType(Spans.Of(type), [.. function.Parameters.Select(parameter => Type(parameter.Type!))], Type(function.Result))
-        : new HirNamedType(Spans.Of(type), type.Name, Arguments(type.Arguments));
+    /// <summary>
+    /// A named type, `Fn(…) -&gt; R`, whose parameters the parser reads as types alone, or a union of types, each side in
+    /// the order it is written. Parentheses only group: the type they hold is the type.
+    /// </summary>
+    public static HirType Type(TypeRef type) => type switch
+    {
+        NamedTypeRef { Function: { } function } => new HirFnType(Spans.Of(type), [.. function.Parameters.Select(parameter => Type(parameter.Type!))],
+            Type(function.Result)),
+        NamedTypeRef named => new HirNamedType(Spans.Of(type), named.Name, Arguments(named.Arguments)),
+        UnionTypeRef union => new HirUnionType(Spans.Of(type), [.. union.Sides.Select(Type)]),
+        GroupedTypeRef grouped => Type(grouped.Inner),
+        _ => throw new InvalidOperationException($"compiler bug: `{type}` is a type of no kind the HIR knows"),
+    };
 
     public static HirPathSegment Segment(PathSegment segment) => new(Spans.Of(segment), segment.Name, Arguments(segment.Arguments));
 

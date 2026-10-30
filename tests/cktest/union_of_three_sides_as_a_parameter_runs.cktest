@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "union_of_three_sides_as_a_parameter_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { from: Int, to: Int }
+
+// A union inside a union adds its sides: the result is Int or NoPath or Bool.
+fn classify(n: Int) -> (Int or NoPath) or Bool =
+   if n > 10 { NoPath { from: 0, to: n } } else { if n > 5 { true } else { n } }
+
+// A union is a parameter like any value stored in bytes, and a match names each of its three sides.
+fn score(r: Int or NoPath or Bool) -> Int =
+   match r {
+   | Bool => 1
+   | NoPath => 2
+   | n: Int => n
+   }
+
+fn main() -> Int {
+   let a: Int or NoPath or Bool = classify(3);
+   let b: Bool or NoPath or Int = classify(7);
+   let c: Int or NoPath or Bool = classify(12);
+   if (score(a) == 3 && score(b) == 1) && score(c) == 2 { 3 } else { 0 }
+}
+
+# expected:
+check clean
+// The HIR keeps each union as written, a union inside one in its parentheses; the checker adds its sides to the outer.
+hir fn classify(n: Int) -> (Int or NoPath) or Bool { if (n > 10) { NoPath { from: 0, to: n } } else { if (n > 5) { true } else { n } } }
+hir fn score(r: Int or NoPath or Bool) -> Int { match r { | Bool => { 1 } | NoPath => { 2 } | n: Int => { n } } }
+returns: 3
+// The sides take their tags by how each spells its identity, `Bool`, `NoPath`, `i64`: Bool 0, NoPath 1, Int 2. The tag
+// is a u8 @0, and the payload lies @8, room for NoPath's 16 bytes: 24 in all. b names the same union in another order,
+// so its tags are the same, and it prints as its source writes it.
+frame fn main at return: a Int or NoPath or Bool @0 (24) = u8 @0 2, i64 @8 3
+frame fn main at return: b Bool or NoPath or Int @24 (24) = u8 @0 0, u8 @8 1
+frame fn main at return: c Int or NoPath or Bool @48 (24) = u8 @0 1, i64 @8 0, i64 @16 12

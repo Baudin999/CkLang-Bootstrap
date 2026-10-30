@@ -25,6 +25,11 @@ public sealed class SizedTypes : ICkTypeVisitor<bool>
     /// <summary>A distinct type's representation was resolved as stored where it is declared.</summary>
     public bool VisitDistinct(DistinctType distinct) => true;
 
+    /// <summary>A union is sized when each side is: its tag and room for the largest.</summary>
+    public bool VisitUnion(UnionType union) => union.Sides.All(side => side.Accept(this));
+
+    public bool VisitUnit(UnitType unit) => true;
+
     public bool VisitFn(FnType fn) => true;
 
     /// <summary>A type parameter stands for the type of a value its call passes, which is stored.</summary>

@@ -26,6 +26,11 @@ namespace CkLang.Compiler.Checker;
 /// parameter an arm names any traits of <paramref name="traits"/> the same way, and only `_` covers it.
 /// </para>
 /// <para>
+/// A match on a union names each side by its type: `| n: Int =&gt;` binds the side, `| Int =&gt;` names it bare and
+/// binds nothing, and `| NoPath { from } =&gt;` binds fields of a record side as any record arm does. A union is closed,
+/// so no arm stands for the sides the others leave: neither `_` nor a binding of the whole union.
+/// </para>
+/// <para>
 /// An arm with a `where`, `| Some(t) where T is Area =&gt;`, runs only where its test holds too, so it covers nothing:
 /// an arm after it may name its case again, and a match needs another arm that covers it. It is still unreachable after
 /// an arm that covers its case.
@@ -61,6 +66,9 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
 
     /// <summary>Whether the subject is an unguarded type parameter, whose arms name any traits.</summary>
     private readonly bool _open = data is null && TypeParameter.Choosing(subject)?.Guard is NoGuard;
+
+    /// <summary>The union a match on a union tests the side of, or null.</summary>
+    private readonly UnionType? _union = subject as UnionType;
 
     private readonly HashSet<object> _covered = [];
     private bool _tested;
@@ -98,11 +106,17 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
         {
             state.Write(pattern.Narrower, null);
         }
+
+        if (!pattern.Side.Holds(state.Phase))
+        {
+            state.Write(pattern.Side, null);
+        }
     }
 
     private IReadOnlyList<(HirNode Binding, CkType Type, HirType? Written)> Binds(HirPattern pattern) =>
         pattern is HirLiteralPattern literal ? Literal(literal)
         : subject is BoolType ? throw Closed(pattern)
+        : _union is { } union ? Side(pattern, union)
         : _choice is not null || _open ? Proves(pattern)
         : Single(pattern) && _guard is not null ? Tested(pattern, _guard)
         : pattern is HirBindingPattern binding ? Typed(binding)
@@ -143,7 +157,11 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
     /// </summary>
     public void Test(HirPattern pattern)
     {
-        if (_choice is not null || _open)
+        if (_union is { } union)
+        {
+            Open(pattern, Named(pattern, union));
+        }
+        else if (_choice is not null || _open)
         {
             Traits(pattern);
         }
@@ -158,6 +176,59 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
         }
 
         Settle(pattern);
+    }
+
+    /// <summary>
+    /// An arm of a match on <paramref name="union"/>: the side it names, which no arm before it named, and what it binds
+    /// of it: a binding the side, a record side's fields their values, and a side named bare nothing. `_` stands for no
+    /// side, and the union is closed, so it is refused.
+    /// </summary>
+    private IReadOnlyList<(HirNode Binding, CkType Type, HirType? Written)> Side(HirPattern pattern, UnionType union)
+    {
+        if (pattern is HirDiscardPattern)
+        {
+            throw Closed(pattern);
+        }
+
+        var side = Named(pattern, union);
+        Cover(pattern, side);
+        return pattern is HirBindingPattern binding ? [(binding, side, null)]
+            : pattern is HirVariantPattern { Values: not null } ? Values(pattern, state.Program.Records.RecordOf(side) ?? throw Refuse.At(state.Sink, pattern.Span,
+                $"`{side}` is no record, so this pattern binds no fields of it", $"Bind the side whole, as in `| n: {side} =>`.", ErrorCodes.Mismatch))
+            : [];
+    }
+
+    /// <summary>
+    /// The side of <paramref name="union"/> that <paramref name="pattern"/> names by its type, written into it: bare, as
+    /// `Int`, by a binding, as `n: Int`, or by a record's name before the fields it binds, as `NoPath { from }`. A type
+    /// that is no side is refused, and so is the whole union, which stands for no one side.
+    /// </summary>
+    private CkType Named(HirPattern pattern, UnionType union)
+    {
+        if (pattern is HirCasePattern { Symbol.Value: UnresolvedSymbol })
+        {
+            // A bare name that names no type binds the whole union, as `| m =>`, which the resolver refused as no case.
+            throw Closed(pattern);
+        }
+
+        var (written, at) = pattern switch
+        {
+            HirBindingPattern { Type: var type } => (type is HirNamedType each ? resolver.Case(each.Symbol.Value, each.Arguments, each.Span, stored: true)
+                : resolver.ResolveStored(type), type.Span),
+            HirCasePattern bare when Single(bare) => (resolver.Case(bare.Symbol.Value, null, bare.Span, stored: true), bare.Span),
+            HirVariantPattern { Path: [var only] } => (resolver.Case(only.Symbol.Value, only.Arguments, only.Span, stored: true), only.Span),
+            _ => throw Refuse.At(state.Sink, pattern.Span, $"this pattern is on `{subject}`, a union, and names a side by its type",
+                $"Name one side, as in `| {union.Sides[0]} =>`.", ErrorCodes.Mismatch),
+        };
+
+        if (written == union)
+        {
+            throw Closed(pattern);
+        }
+
+        return union.Sides.Contains(written) ? state.Write(pattern.Side, written)! : throw Refuse.At(state.Sink, at,
+            $"`{written}` is no side of `{union}`, so {(match is null ? "this test is decided before it runs" : "this arm is never reached")}",
+            $"Name a side of the union, as in `| {union.Sides[0]} =>`.", ErrorCodes.NoSide);
     }
 
     /// <summary>
@@ -400,12 +471,17 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
     }
 
     /// <summary>
-    /// The refusal of <paramref name="pattern"/> on a Bool, a pattern that matches every value or names a variant. Bool
-    /// is closed, so a match on one names each of its two values, and no arm stands for the values the others leave.
+    /// The refusal of <paramref name="pattern"/> on a closed type that names none of its cases: on a Bool a pattern that
+    /// matches every value or names a variant, and on a union `_` or a binding of the whole union. A match on a Bool names
+    /// each of its two values, and one on a union each side, and no arm stands for the cases the others leave.
     /// </summary>
-    private ReportedRefusal Closed(HirPattern pattern) => Refuse.At(state.Sink, pattern.Span,
-        $"this match is on {subject}, which is closed: its arms name its values, `true` and `false`, and this arm names neither",
-        TruthHelp, ErrorCodes.ClosedTypeCatchAll);
+    private ReportedRefusal Closed(HirPattern pattern) => _union is { } union
+        ? Refuse.At(state.Sink, pattern.Span,
+            $"this match is on `{union}`, which is closed: its arms name its sides by type, and this arm names none",
+            $"Match each side by its type, as in `| n: {union.Sides[0]} => …`.", ErrorCodes.ClosedTypeCatchAll)
+        : Refuse.At(state.Sink, pattern.Span,
+            $"this match is on {subject}, which is closed: its arms name its values, `true` and `false`, and this arm names neither",
+            TruthHelp, ErrorCodes.ClosedTypeCatchAll);
 
     /// <summary>A binding of the whole value, which leaves a case to match, and the one name it binds.</summary>
     private IReadOnlyList<(HirNode Binding, CkType Type, HirType? Written)> Whole(HirPattern pattern)
@@ -443,7 +519,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
         {
             throw Refuse.At(state.Sink, word,
                 $"this match on `{subject}` does not cover {string.Join(Separator, missing.Select(name => _choice is null ? $"{name}" : $"{name} alone"))}",
-                $"Write an arm for each {CaseWord} it misses{(subject is BoolType ? "" : ", or end it with `| _ =>`")}.{WhereNote}", ErrorCodes.NotExhaustive);
+                $"Write an arm for each {CaseWord} it misses{(subject is BoolType or UnionType ? "" : ", or end it with `| _ =>`")}.{WhereNote}", ErrorCodes.NotExhaustive);
         }
     }
 
@@ -456,20 +532,21 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
     /// null for any other subject, which only a binding of the whole value covers.
     /// </summary>
     private IEnumerable<object>? Cases() =>
-        (_choice?.Traits.Select(trait => (object)trait.Head.Name.Text) ?? Cases(data, _guard) ?? (subject is BoolType ? Truths : null))
+        (_choice?.Traits.Select(trait => (object)trait.Head.Name.Text) ?? Cases(data, _guard, _union) ?? (subject is BoolType ? Truths : null))
             ?.Where(name => !ruledOut.Contains(name));
 
     /// <summary>Bool's two cases, its values as the source writes them.</summary>
     private static readonly IReadOnlyList<object> Truths = [Syntax.False, Syntax.True];
 
     /// <summary>
-    /// Every case of a subject of <paramref name="data"/>, each variant, or of <paramref name="guard"/>, each member;
-    /// null when it is neither, or the bare `List`, whose instances are never all listed.
+    /// Every case of a subject of <paramref name="data"/>, each variant, of <paramref name="guard"/>, each member, or of
+    /// <paramref name="union"/>, each side; null when it is none of these, or the bare `List`, whose instances are never
+    /// all listed.
     /// </summary>
-    public static IEnumerable<object>? Cases(CheckedData? data, TypeParameter? guard) =>
-        data?.Variants.Select(variant => (object)variant.Name) ?? (guard?.Guard is UnionGuard union ? union.Members : null);
+    public static IEnumerable<object>? Cases(CheckedData? data, TypeParameter? guard, UnionType? union) =>
+        data?.Variants.Select(variant => (object)variant.Name) ?? (guard?.Guard is UnionGuard members ? members.Members : null) ?? union?.Sides;
 
-    private string CaseWord => _choice is not null ? "trait" : subject is BoolType ? "value" : _guard is null ? "variant" : "member";
+    private string CaseWord => _choice is not null ? "trait" : subject is BoolType ? "value" : _union is not null ? "side" : _guard is null ? "variant" : "member";
 
     /// <summary>Each of <paramref name="cases"/> no arm names yet.</summary>
     private List<object> Missing(IEnumerable<object> cases) => [.. cases.Where(name => !_covered.Contains(name))];

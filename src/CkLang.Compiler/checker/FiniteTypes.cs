@@ -5,8 +5,9 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// Refuses a type that holds itself. A record, a data value and a list are stored inline, so a record's fields, a data
-/// type's variants and a list's element lie inside the value, and a type met again inside itself has no finite size.
+/// Refuses a type that holds itself. A record, a data value, a union value and a list are stored inline, so a record's
+/// fields, a data type's variants, a union's sides and a list's element lie inside the value, and a type met again
+/// inside itself has no finite size.
 /// A data type is met before its variants, so a variant is always met through its data type.
 /// </summary>
 public sealed class FiniteTypes(RecordSet records, ErrorSink sink)
@@ -25,12 +26,13 @@ public sealed class FiniteTypes(RecordSet records, ErrorSink sink)
     }
 
     /// <summary>
-    /// Holds <paramref name="type"/> and every type it holds inline to holding none of the types around it. A list and a
-    /// newtype are passed through to what they hold: neither names itself, so a type met again is a record or a data type.
+    /// Holds <paramref name="type"/> and every type it holds inline to holding none of the types around it. A list, a
+    /// newtype and a union are passed through to what they hold: none names itself, so a type met again is a record or a
+    /// data type.
     /// </summary>
     private void Hold(CkType type)
     {
-        if (type is ListType or DistinctType)
+        if (type is ListType or DistinctType or UnionType)
         {
             foreach (var inside in Inside(type))
             {
@@ -61,23 +63,24 @@ public sealed class FiniteTypes(RecordSet records, ErrorSink sink)
 
     /// <summary>
     /// The types a value of <paramref name="type"/> holds inline: a record's fields, a data type's variants, a list's
-    /// element, a distinct type's representation.
+    /// element, a distinct type's representation, a union's sides.
     /// </summary>
     private IEnumerable<CkType> Inside(CkType type) => type switch
     {
         ListType list => [list.Element],
         DistinctType distinct => [distinct.Representation],
+        UnionType union => union.Sides,
         RecordType record => records.Find(record).Fields.Select(field => field.Type),
         DataType data => records.Find(data).Variants.Select(variant => (CkType)variant.Type),
         _ => [],
     };
 
-    /// <summary>Only a record or a data type is met again inside itself: a list and a newtype are passed through.</summary>
+    /// <summary>Only a record or a data type is met again inside itself: a list, a newtype and a union are passed through.</summary>
     private ReportedRefusal HoldsItself(CkType type)
     {
         var (file, name) = Declared(type);
         return sink.Refuse(file.Place(name.Span), $"`{type}` holds itself, so it has no finite size",
-            "A record or a data type cannot contain itself, directly or through another type, a newtype or a list.",
+            "A record or a data type cannot contain itself, directly or through another type, a newtype, a union or a list.",
             ErrorCodes.HoldsItself);
     }
 

@@ -23,4 +23,4 @@ fn main() -> Int = area(Circle { r: 1 })
 
 # expected:
 check Shape::Rect has no field `d`
-hir --symbols refusal error at Main.ck:12:16: no variant named `Rect` has a field `d`
+hir --symbols refusal error at Main.ck:12:16: no variant or record named `Rect` has a field `d`

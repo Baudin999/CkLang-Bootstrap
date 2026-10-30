@@ -1,0 +1,49 @@
+# page: /project.ck
+mod Project
+
+const name: String = "union_unit_or_error_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record DiskFull { needed: Int }
+
+// When there is no result besides the error, Unit is the other side. A block that ends without a value answers Unit,
+// the one value of Unit, so the `else` answers the Unit side.
+fn save(x: Int) -> Unit or DiskFull =
+   if x > 100 { DiskFull { needed: x } } else { }
+
+// A function that answers Unit alone ends its body without a value too, and its Unit goes where the union expects one.
+fn sync() -> Unit { }
+
+fn keep(x: Int) -> Int =
+   match save(x) {
+   | Unit => 1
+   | DiskFull => 0
+   }
+
+fn main() -> Int {
+   let kept: Unit or DiskFull = save(7);
+   let full: Unit or DiskFull = save(140);
+   let synced: Unit or DiskFull = sync();
+   let lost: Int = match full {
+   | Unit => 0
+   | DiskFull { needed } => if needed == 140 { 2 } else { 0 }
+   };
+   let fine: Int = match synced {
+   | Unit => 1
+   | DiskFull => 0
+   };
+   if (keep(9) == 1 && keep(200) == 0) && fine == 1 { lost } else { 0 }
+}
+
+# expected:
+check clean
+returns: 2
+// Unit takes no byte. The sides take their tags by how each spells its identity, `DiskFull` before `Unit`, so DiskFull
+// is 0 and Unit 1. The tag is a u8 @0 and the payload lies @8, the alignment of DiskFull's Int: 16 bytes in all. A
+// value of Unit is its tag alone.
+frame fn main at return: kept Unit or DiskFull @0 (16) = u8 @0 1
+frame fn main at return: full Unit or DiskFull @16 (16) = u8 @0 0, i64 @8 140
+frame fn main at return: synced Unit or DiskFull @32 (16) = u8 @0 1

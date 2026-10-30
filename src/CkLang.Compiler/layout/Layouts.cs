@@ -131,7 +131,7 @@ public sealed class Layouts
             Over(record.Fields, parts => LayoutRules.Record(parts, layouts._reach));
 
         public Answer VisitData(ConcreteData data) =>
-            Over(data.Variants, parts => LayoutRules.Data(parts, layouts._reach));
+            Over(data.Cases, parts => LayoutRules.Data(parts, layouts._reach));
 
         /// <summary>What <paramref name="rule"/> answers for the layouts of <paramref name="parts"/>, unless one of them is past the reach.</summary>
         private Answer Over(IReadOnlyList<TypeId> parts, Func<IReadOnlyList<(TypeId Type, TypeLayout Layout)>, (TypeLayout? Layout, long Bytes)> rule)

@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "union_side_named_twice_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record NoPath { from: Int, to: Int }
+
+type Steps = Int
+
+// A union is the set of its sides, so it names each once: an alias is the type it names, and a union inside a union
+// adds its sides.
+fn twice(n: Int) -> Int or Int = n
+
+fn aliased(n: Int) -> Int or Steps = n
+
+fn nested(n: Int) -> (Int or NoPath) or NoPath = n
+
+fn main() -> Int = 0
+
+# expected:
+check the union `Int or Int` names `Int` twice, and a union is the set of its sides
+
+# refusals
+E0804: 9, 28
+E0804: 11, 30
+E0804: 13, 41

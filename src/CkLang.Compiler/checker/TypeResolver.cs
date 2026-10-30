@@ -69,10 +69,40 @@ public sealed class TypeResolver
 
     public StdlibTypes Stdlib => _stdlib;
 
-    public CkType Resolve(HirType type) => type is HirNamedType named
-        ? Named(named)
-        : throw Refuse.At(_sink, type.Span, $"`{Refuse.Text(type.Span)}` is the type of a lambda, which is passed straight into a call and never stored",
-            "Only a function's parameter has a type `Fn(…) -> …`; pass the lambda to it, as in `count(n => n > 2, xs)`.");
+    public CkType Resolve(HirType type) => type switch
+    {
+        HirNamedType named => Named(named),
+        HirUnionType union => Union(union),
+        _ => throw Refuse.At(_sink, type.Span, $"`{Refuse.Text(type.Span)}` is the type of a lambda, which is passed straight into a call and never stored",
+            "Only a function's parameter has a type `Fn(…) -> …`; pass the lambda to it, as in `count(n => n > 2, xs)`."),
+    };
+
+    /// <summary>
+    /// `Int or NoPath`: the union of its sides, each resolved in turn, a union among them flattened into its own. A side
+    /// that comes twice is refused, and so is a side that holds a type parameter, which only an instance would settle.
+    /// </summary>
+    private UnionType Union(HirUnionType union)
+    {
+        var sides = new List<CkType>();
+        foreach (var written in union.Sides)
+        {
+            var side = Resolve(written);
+            if (Substitution.Holds(side))
+            {
+                throw Refuse.At(_sink, written.Span, $"the side `{Refuse.Text(written.Span)}` holds a type parameter, and a union over one is not delivered yet",
+                    "Write each side as a named type, as in `Int or NoPath`.", ErrorCodes.SideOfTypeParameter);
+            }
+
+            sides.Add(side);
+            if (UnionType.Of(sides, out var twice) is null)
+            {
+                throw Refuse.At(_sink, written.Span, $"the union `{Refuse.Text(union.Span)}` names `{twice}` twice, and a union is the set of its sides",
+                    "Name each side once; an alias is the type it names, and a union inside a union adds its sides.", ErrorCodes.SideTwice);
+            }
+        }
+
+        return UnionType.Of(sides, out _)!;
+    }
 
     /// <summary>The type <paramref name="named"/> names by the symbol the resolver wrote for it, of its arity.</summary>
     private CkType Named(HirNamedType named) => Named(named.Symbol.Value, named.Arguments, named.Span);
@@ -662,6 +692,10 @@ public sealed class TypeResolver
         public CkType VisitData(DataType data) => data;
 
         public CkType VisitDistinct(DistinctType distinct) => distinct;
+
+        public CkType VisitUnion(UnionType union) => union;
+
+        public CkType VisitUnit(UnitType unit) => unit;
 
         public CkType VisitFn(FnType fn) => fn;
 

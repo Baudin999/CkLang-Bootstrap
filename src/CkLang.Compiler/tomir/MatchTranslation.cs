@@ -1,3 +1,4 @@
+using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Mir;
@@ -50,14 +51,19 @@ public sealed class MatchTranslation(StoredTranslation stored)
 
     /// <summary>
     /// Whether <paramref name="pattern"/> holds of the subject, the test its arm's branch jumps on: a literal its value,
-    /// and a variant the `is` test of its tag. Only the last arm, which is never tested, may match every value, and a
-    /// pattern of a type parameter is decided in its instance before any test.
+    /// and a variant or a side of a union the test of its tag. Only the last arm, which is never tested, may match every
+    /// value, and a pattern of a type parameter is decided in its instance before any test.
     /// </summary>
     private MirCompare Test(HirPattern pattern, MatchSubject subject)
     {
         if (State.Variant(pattern) is { } variant)
         {
             return stored.Data.Is(subject.At!, variant.Type, negated: false);
+        }
+
+        if (State.Side(pattern) is { } side)
+        {
+            return stored.Data.Is(subject.At!, (UnionType)subject.Type, side, negated: false);
         }
 
         if (pattern is not HirLiteralPattern literal)
@@ -73,8 +79,9 @@ public sealed class MatchTranslation(StoredTranslation stored)
 
     /// <summary>
     /// The names a pattern binds. A word is read into a word of its own, and a value stored in bytes is named where it
-    /// lies in the subject: `n: Shape` the subject, `sq: Square` its payload, and `Circle { r }` or `Some(v)` a field
-    /// of the payload. A number, a bare variant and `_` bind nothing.
+    /// lies in the subject: `n: Shape` the subject, `sq: Square` and `n: Int` of a union its payload, and
+    /// `Circle { r }`, `Some(v)` or `NoPath { from }` of a union a field of the payload. A number, a bare variant, a side
+    /// named bare and `_` bind nothing.
     /// </summary>
     private sealed class PatternBindings(StoredTranslation stored, MatchSubject subject) : IHirPatternVisitor<bool>
     {
@@ -97,6 +104,10 @@ public sealed class MatchTranslation(StoredTranslation stored)
             {
                 Name(pattern, variant.Type, stored.Data.Variant(subject.At!, variant.Type));
             }
+            else if (State.Side(pattern) is { } side)
+            {
+                Name(pattern, side, stored.Data.Side(subject.At!, (UnionType)subject.Type, side));
+            }
             else
             {
                 Name(pattern, subject.Type, subject.At!);
@@ -111,20 +122,37 @@ public sealed class MatchTranslation(StoredTranslation stored)
         /// </summary>
         public bool VisitVariant(HirVariantPattern pattern)
         {
+            if (State.Side(pattern) is { } side)
+            {
+                if (side is RecordType record)
+                {
+                    Fields(pattern, State.RecordOf(record), stored.Data.Side(subject.At!, (UnionType)subject.Type, side));
+                }
+
+                return true;
+            }
+
             if (State.Variant(pattern) is not { } variant)
             {
                 return State.Narrows(pattern) ? true
-                    : throw new InvalidOperationException("compiler bug: a variant pattern names no variant and narrows no type");
+                    : throw new InvalidOperationException("compiler bug: a variant pattern names no variant, no side, and narrows no type");
             }
 
-            var payload = stored.Data.Variant(subject.At!, variant.Type);
+            Fields(pattern, variant, stored.Data.Variant(subject.At!, variant.Type));
+            return true;
+        }
+
+        /// <summary>
+        /// Each value <paramref name="pattern"/> binds of <paramref name="record"/>, a variant or a record side of a union,
+        /// at <paramref name="at"/>: a field it names, or the one value of a variant written `Some&lt;T&gt;`.
+        /// </summary>
+        private void Fields(HirVariantPattern pattern, CheckedRecord record, MirPlace at)
+        {
             foreach (var value in (pattern.Values?.Parameters ?? []).Where(value => !value.Discarded))
             {
-                var (at, type) = stored.Records.Field(payload, variant.Type, variant.HoldsOneValue ? variant.Fields[0].Name : value.Name.Text);
-                Name(value, type, at);
+                var (place, type) = stored.Records.Field(at, record.Type, record.HoldsOneValue ? record.Fields[0].Name : value.Name.Text);
+                Name(value, type, place);
             }
-
-            return true;
         }
 
         /// <summary>

@@ -64,6 +64,12 @@ public sealed class TypeTableBuilder(RecordSet records) : ICkTypeVisitor<Concret
     public ConcreteType VisitData(DataType data) =>
         new ConcreteData(data.ToString(), [.. records.Find(data).Variants.Select(variant => Of(variant.Type))]);
 
+    /// <summary>A union holds one of its sides as a data value holds one of its variants: its cases are its sides in the order of their tags.</summary>
+    public ConcreteType VisitUnion(UnionType union) => new ConcreteData(union.ToString(), [.. union.Cases.Select(Of)]);
+
+    /// <summary>Unit takes no byte: a record of no fields.</summary>
+    public ConcreteType VisitUnit(UnitType unit) => new ConcreteRecord(unit.ToString(), []);
+
     /// <summary>
     /// A distinct type is its representation under its own name: the same layout and values, and an id of its own, so
     /// a frame names it as the source writes it.

@@ -91,7 +91,9 @@ nearest it, as `f32 @0 0.1`, `f64 @8 0.1` or `f64 @8 -0.0`, as `inf` or `-inf`, 
 for each 4 of its bits, as `f32 @4 nan(0xffc00000)` or `f64 @16 nan(0xfff8000000000000)`, so the sign of a 0 and the
 sign and payload of a NaN are checked exactly; and a run of bytes as printable text, as `bytes @1 "abc"`. A record's
 parts are its fields, a list's its length and then each slot it holds, a data value's its tag and then the fields of
-its variant, a string's its length and its bytes.
+its variant, a union's its tag and then the value of its side, and a string's its length and its bytes. A union lays
+out as a data value does, and the tag of a side is its place among the sides ordered by how each spells its identity,
+ordinal, as `i64` for `Int`: `Int or NoPath` tags NoPath 0 and Int 1, however its sides are written.
 
 The line holds when the binary's frame table puts that local of that type at that offset with those bytes, and the bytes
 the inspector read there at the pause hold each part. The table is the compiler's word for where to look, carried in a

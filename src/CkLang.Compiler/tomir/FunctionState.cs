@@ -80,6 +80,9 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The variant <paramref name="pattern"/> names, as it is in this instance, or null.</summary>
     public CheckedRecord? Variant(HirPattern pattern) => Record(program.Read(pattern.Variant));
 
+    /// <summary>The side of a union <paramref name="pattern"/> names by its type, or null.</summary>
+    public CkType? Side(HirPattern pattern) => program.Read(pattern.Side);
+
     /// <summary>The variant the field read <paramref name="field"/> reaches through, as it is in this instance, or null.</summary>
     public CheckedRecord? Through(HirField field) => Record(program.Read(field.Through));
 
