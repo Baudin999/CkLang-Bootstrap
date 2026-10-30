@@ -15,16 +15,18 @@ The open agent's state for the next session on CkLang-Bootstrap, branch `more-ir
 | `type` and `newtype Name = T` in programs; a newtype has no operators until it declares an impl; E0798 a type made of itself | 30655506 |
 | Arithmetic the proofs cannot prove warns (E0795 overflow, E0796 divisor, E0797 shift); the program still crashes at run time; cktests list `# warnings` exactly | 754d4438 |
 | f64 end to end to SSE2; inspector `f64 @off` parts bit for bit; an int literal is an int (`2::<f64>` or `2.`); E0801 lossy into or out of f64, E0802 a fraction with no float slot | 960a8233 |
+| A cktest states every bit `main` returns, `returns: <n>` read at the crt label `ck_exit`, or `crashes: 101` / `102`; `runs:` is gone; `main` returns Int only, E0799 | 1dda1e0a, b480683b |
 
 ## In flight when this was written
 
 Check each branch with `git worktree list` and `git log` before resuming; agents do not survive the shutdown.
 
-- **Full-width result check**, branch `worktree-agent-a7b4326f07cf071bb`, head ca8ce022 before rebase: `runs:` becomes `returns: <n>` (the inspector reads main's whole Int at the crt's `ck_exit`) or `crashes: 101|102`. Owner rule: main returns Int only, E0799 refuses any other main type. Three review rounds fixed; the validator is gating and must rebase over f64 and convert its twenty tests.
-- **Proofs for warnings no run can trigger**, branch `worktree-agent-aa7d262ebf6977aaf`, building: a counter in a bounded loop, narrowing kept across a nested loop head, a signed quotient by a constant of magnitude 2 or more.
+- **Proofs for warnings no run can trigger**, branch `worktree-agent-aa7d262ebf6977aaf`, commit 3a6856d2, in review: a counter in a bounded loop, narrowing kept across a nested loop head, a signed quotient by a constant of magnitude 2 or more. 86 false warnings gone. The validator was told to attack soundness, including one removed list bounds check in the sieve. Its tests must move from `runs:` to `returns:`.
 - **Unions `A or B`**, branch `worktree-agent-ac4f11c26cce212ab`, building. Owner answers: a union is a type written anywhere a type goes; it is the set of its sides; a duplicate side is refused; nested unions flatten; a smaller union goes into a larger only through `::<T>`; per-side widening later; a match names every side by type, `_` refused with E0793.
 - **Generic records** `record Pair<A, B>`, branch `worktree-agent-a46c739c7160ac9fa`, building.
 - **A lambda reading a `Fn` parameter**, removing the E0779 divergence CLAUDE.md lists, building; branch in `git worktree list`.
+- **f32**, building, on the f64 path; lossless coercions only (f32 into f64, i8/u8/i16/u16 into f32).
+- **Memory coverage**, building: frame lines for `rec` tests, and every integer width as a field, a list element, a stack parameter and a return.
 
 Every in-flight branch picks new error codes: check which codes `more-ir` holds before landing. Taken today: E0792 to E0799, E0801, E0802, E0908.
 
@@ -43,14 +45,13 @@ Every in-flight branch picks new error codes: check which codes `more-ir` holds 
 - The error-node sweep's remaining dualities: `effect-before-arrow` and `signature-reads-like-a-story` use `Panic`/`throw`; the trap's catch-all arm against "a closed type has no `_`"; actor crash nodes (`inbox-overflow-crashes`, `flush-propagates`) against `defer` and the no-untrapped-error rule; no node yet for `defer` or the `Error` trait; `ckc-raisekind-shared` is stale (RaiseKind lives in foundation).
 - `no-green-list` still says a failing test goes to parked; its rewrite needs the owner's why.
 - `ckc check` does not lower, so the IDE sees no warnings and no E0907.
+- The 462 parked tests in `tests/cktest_parked` still say `runs:`; each converts when ported.
 
 ## Next tasks, in order
 
 1. Land the in-flight branches above.
-2. Memory coverage: `rec` tests have no frame lines; i8, u32, u64 have few. Fill with frame lines, after the full-width check lands.
-3. f32.
-4. Integer `::<T>` still narrows with a run-time check, against `lossy-is-named`: the narrowing needs a named conversion; its name is the owner's call.
-5. Char literals, `Decimal<N>`, then trap/raise/defer and effects/output with the owner.
+2. Integer `::<T>` still narrows with a run-time check, against `lossy-is-named`: the narrowing needs a named conversion; its name is the owner's call.
+3. Char literals, `Decimal<N>`, then trap/raise/defer and effects/output with the owner.
 
 ## Lessons
 
