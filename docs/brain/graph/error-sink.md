@@ -13,10 +13,12 @@ A compiler defect, a state the compiler should never reach, is an exception that
 
 The kind says only whose fault an error is, the user's program or the compiler; what the error is stays with its error code. Warnings may come later as a kind of their own.
 
-The shape follows the user's own hand-written sink in `~/Projects/zdragon-swarm/Compiler/ErrorSink.cs`: one sink object, every phase adds to it, the sink itself drops a duplicate of the same message at the same place, each error carries a kind, and the compilation result exposes the sink's errors.
+The sink carries every distinct error at a span: several errors on the same token or span all reach the user, and no error removes another because it sits at the same place. The sink drops only an exact duplicate, the same message at the same place.
+
+The shape follows the user's own hand-written sink in `~/Projects/zdragon-swarm/Compiler/ErrorSink.cs`: one sink object, every phase adds to it, each error carries a kind, and the compilation result exposes the sink's errors.
 
 ## Why
-In the user's words: "Errors are important and we need to collect them correctly and send that information back to the CLI or the IDE. If we do not have an ErrorSink as a single point of error collection, we are doing something wrong." The node id was the user's proposal: "this way we can get actual source code in the ErrorSink." Leaving MIR and LIR nodes without source ids "feels like a source of problems", because a back-end error would have no source to point at. Compiler defects, in the user's words, "are an exception which we trap and push to the ErrorSink with a special kind".
+In the user's words: "Errors are important and we need to collect them correctly and send that information back to the CLI or the IDE. If we do not have an ErrorSink as a single point of error collection, we are doing something wrong." The node id was the user's proposal: "this way we can get actual source code in the ErrorSink." Leaving MIR and LIR nodes without source ids "feels like a source of problems", because a back-end error would have no source to point at. Compiler defects, in the user's words, "are an exception which we trap and push to the ErrorSink with a special kind". On errors at one place: "ErrorSink should be able to carry multiple errors for the same token or span", since a sink that drops an error for sitting where another sits loses precision.
 
 ## Edges
 - refines -> cktest-exact-refusals
