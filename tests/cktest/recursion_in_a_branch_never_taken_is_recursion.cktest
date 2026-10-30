@@ -25,9 +25,13 @@ fn main() -> Int {
 // lives in a register too. On the stack a function takes its frame, the 8-byte return address its call pushes and 8
 // bytes for each register it saves: main 0 + 8 + 8, sum 0 + 8 + 6 * 8. 8 + 16 + 4 * 56 + 23 is 271, with the
 // entry's 8 and a raise's 23, and the binary asks the crt for exactly those bytes.
+//
+// The run takes a shallower chain: sum(3) takes the else branch and never calls itself, so the chain holds sum's frame
+// once, and the run raises nothing. Its saved registers lie at the bottom of the chain: 8 + 16 + 56 is 80.
 check clean
 memory fn main   size 0  align 1   main_total Int in rbx
 memory fn sum    size 0  align 1   sum_n Int in rbx
 memory stack     271 B   entry 8, fn main 16, fn sum 56 x 4, raise 23
 binary stack     271 B   ck_stack_bytes, absolute
 runs: 3
+touches: 80 B
