@@ -62,6 +62,12 @@ public sealed class TypeTableBuilder(RecordSet records) : ICkTypeVisitor<Concret
     public ConcreteType VisitData(DataType data) =>
         new ConcreteData(data.ToString(), [.. records.Find(data).Variants.Select(variant => Of(variant.Type))]);
 
+    /// <summary>
+    /// A distinct type is its representation under its own name: the same layout and values, and an id of its own, so
+    /// a frame names it as the source writes it.
+    /// </summary>
+    public ConcreteType VisitDistinct(DistinctType distinct) => distinct.Representation.Accept(this) with { Name = distinct.Name };
+
     /// <summary>A lambda is never stored: it lowers where its parameter is called.</summary>
     public ConcreteType VisitFn(FnType fn) => throw new InvalidOperationException($"compiler bug: `{fn}` is the type of a lambda, which is never stored");
 

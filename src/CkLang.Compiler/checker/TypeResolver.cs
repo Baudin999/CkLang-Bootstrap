@@ -118,14 +118,26 @@ public sealed class TypeResolver
 
     /// <summary>
     /// The type a name written without type arguments names: a declared record or a data type without type parameters, a
-    /// loaded Floor leaf, or an alias expanded; else null.
+    /// loaded Floor leaf, an alias expanded, or a distinct type over its representation; else null.
     /// </summary>
     private CkType? Bare(Symbol symbol) =>
         symbol is RecordSymbol record ? new RecordType(record.Record.Name.Text)
         : symbol is DataSymbol { Data: { Head.Generics: null } data } ? new DataType(data.Head.Name.Text)
         : symbol is LeafSymbol leaf ? _stdlib.Leaf(leaf.Leaf.Name.Text)
         : symbol is AliasSymbol alias ? Expand(alias.Alias)
+        : symbol is DistinctSymbol distinct ? Distinct(distinct.Distinct)
         : null;
+
+    /// <summary>
+    /// The type <paramref name="declared"/>, an alias or a distinct type a program declares, names, so its declaration
+    /// is refused where it is written though no type names it.
+    /// </summary>
+    public CkType Declared(HirItem declared) => declared switch
+    {
+        HirAlias alias => Expand(alias),
+        HirDistinct distinct => Distinct(distinct),
+        _ => throw new InvalidOperationException($"compiler bug: `{Refuse.Text(declared.Span)}` declares no alias and no distinct type"),
+    };
 
     /// <summary>
     /// The type <paramref name="listed"/>, a type parameter a variant lists, names here: the type argument of its data
@@ -534,7 +546,8 @@ public sealed class TypeResolver
     {
         if (!_expanding.Add(alias.Name.Text))
         {
-            throw Refuse.At(_sink, alias.Span, alias.Name, $"the alias `{alias.Name.Text}` names itself", "An alias names another type.");
+            throw Refuse.At(_sink, alias.Span, alias.Name, $"the alias `{alias.Name.Text}` names itself", "An alias names another type.",
+                ErrorCodes.HoldsItself);
         }
 
         try
@@ -544,6 +557,28 @@ public sealed class TypeResolver
         finally
         {
             _expanding.Remove(alias.Name.Text);
+        }
+    }
+
+    /// <summary>
+    /// The distinct type <paramref name="distinct"/> declares, over its representation, a type a place may store. A
+    /// representation that is the distinct type itself, directly or through another, is refused: it has no values.
+    /// </summary>
+    private DistinctType Distinct(HirDistinct distinct)
+    {
+        if (!_expanding.Add(distinct.Name.Text))
+        {
+            throw Refuse.At(_sink, distinct.Span, distinct.Name, $"the newtype `{distinct.Name.Text}` is its own representation",
+                "A newtype stands over another type, as in `newtype Meters = Int`.", ErrorCodes.HoldsItself);
+        }
+
+        try
+        {
+            return new DistinctType(distinct.Name.Text, ResolveStored(distinct.Representation));
+        }
+        finally
+        {
+            _expanding.Remove(distinct.Name.Text);
         }
     }
 
@@ -591,6 +626,8 @@ public sealed class TypeResolver
         public CkType VisitRecord(RecordType record) => record;
 
         public CkType VisitData(DataType data) => data;
+
+        public CkType VisitDistinct(DistinctType distinct) => distinct;
 
         public CkType VisitFn(FnType fn) => fn;
 

@@ -7,7 +7,8 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// The static call graph: every call the checker read, in source order, found by the function it lies in and by the
-/// function it reaches. Each call writes the site it is into its own slot. A function passed by its name to a parameter
+/// function it reaches. Each call writes the site it is into its own slot; an operator application that calls a
+/// program's impl method is a call as well. A function passed by its name to a parameter
 /// of type `Fn`, as in `count(isEven, xs)`, makes each call to that parameter, `keep(n)`, a site of its own that calls
 /// it; the call is one site per function it reaches. A method a guard gives a type parameter, `t.area()`, is a site of
 /// each impl method it reaches, one per concrete type the specialisations of its function pin the receiver to. Both are
@@ -35,7 +36,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 
     public IReadOnlyList<CallSite> To(HirFn callee) => Of(_to, callee);
 
-    public CallSite Site(HirCall call) => call.Site.Read(phase)
+    public CallSite Site(HirCalling call) => call.Site.Read(phase)
         ?? throw new InvalidOperationException($"`{Refuse.Text(call)}` is no call site the checker read");
 
     /// <summary>
@@ -43,8 +44,8 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// checker read none: a method a guard gives a type parameter, `t.area()`, is the site of the impl at the receiver's
     /// concrete type there.
     /// </summary>
-    public CallSite? Site(HirCall call, IReadOnlyList<CkType> pinned) =>
-        Deferred(call) is { Given: not null } deferral ? Site(call, Receiver(deferral, pinned)) : call.Site.Read(phase);
+    public CallSite? Site(HirCalling call, IReadOnlyList<CkType> pinned) =>
+        call is HirCall deferred && Deferred(deferred) is { Given: not null } deferral ? Site(deferred, Receiver(deferral, pinned)) : call.Site.Read(phase);
 
     /// <summary>The concrete types the callee of <paramref name="site"/> is pinned to in the instance of its caller at <paramref name="pinned"/>.</summary>
     public IReadOnlyList<CkType> Pinned(CallSite site, IReadOnlyList<CkType> pinned) =>
@@ -67,7 +68,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// refuses it. A call in dead code, as <see cref="KnownValues"/> decides it, is no site, and a call inside a test of
     /// a type parameter is a site only in the specialisations of its caller where the test holds as the scope assumes.
     /// </summary>
-    public void Add(HirCall call, ResolvedCall resolved, Scopes scopes)
+    public void Add(HirCalling call, ResolvedCall resolved, Scopes scopes)
     {
         var callee = resolved.Function;
         var calling = scopes.Caller ?? throw Refuse.At(sink, call,
@@ -314,7 +315,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     public bool Stacks(HirFn function) => From(function).Any(site => site.Callee == function && !Replaced(site.Call));
 
     /// <summary>Whether the call graph marked <paramref name="call"/> in place.</summary>
-    private bool Replaced(HirCall call) => (phase.Sealed || call.InPlace.Holds(phase)) && call.InPlace.Read(phase);
+    private bool Replaced(HirCalling call) => call is HirCall replaced && (phase.Sealed || replaced.InPlace.Holds(phase)) && replaced.InPlace.Read(phase);
 
     /// <summary>
     /// Refuses `rec&lt;N&gt;` on <paramref name="function"/> when it never calls itself: a declared bound must match what
@@ -431,13 +432,13 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
             .FirstOrDefault(pair => Passes(pair.Second) is { } passing && !(passing is Passing.On on && on.Parameter == pair.First)).First;
 
     /// <summary>Every call <paramref name="node"/> holds outside the lambdas inside it.</summary>
-    private static HashSet<HirCall> Written(HirNode node)
+    private static HashSet<HirCalling> Written(HirNode node)
     {
-        var calls = new HashSet<HirCall>(ReferenceEqualityComparer.Instance);
+        var calls = new HashSet<HirCalling>(ReferenceEqualityComparer.Instance);
         var pending = new Stack<HirNode>([node]);
         while (pending.TryPop(out var each))
         {
-            if (each is HirCall call)
+            if (each is HirCalling call)
             {
                 calls.Add(call);
             }
@@ -451,7 +452,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         return calls;
     }
 
-    private ReportedRefusal Cycle(HirCall call, IEnumerable<HirFn> cycle) =>
+    private ReportedRefusal Cycle(HirCalling call, IEnumerable<HirFn> cycle) =>
         Refuse.At(sink, call,
             $"this call closes the cycle `{string.Join(Arrow, cycle.Select(member => member.Name.Text))}`; a recursion through two functions or more is not delivered yet",
             "Only a function that calls itself recurses yet: write the cycle as one function that calls itself, with `rec<N>`.",

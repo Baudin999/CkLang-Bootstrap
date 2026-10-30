@@ -14,4 +14,4 @@ fn main() -> Int {
 }
 
 # expected:
-check Main.ck:6:7: error: `!` goes through `Not`, and no impl of `Not` takes Int
+check Main.ck:6:7: error[E0728]: `!` goes through `Not`, and no impl of `Not` takes Int

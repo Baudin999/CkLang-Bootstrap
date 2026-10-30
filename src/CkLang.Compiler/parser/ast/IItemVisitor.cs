@@ -11,6 +11,8 @@ public interface IItemVisitor
 
     void VisitNewtype(NewtypeDecl newtype);
 
+    void VisitDistinct(DistinctDecl distinct);
+
     void VisitOperator(OperatorDecl declaration);
 
     void VisitConst(ConstDecl constant);

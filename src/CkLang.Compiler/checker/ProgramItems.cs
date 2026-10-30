@@ -4,14 +4,16 @@ using CkLang.Compiler.Hir.Nodes;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// The items a program may declare so far: a function with a body, generic or not, a constant, a record,
-/// a data type, an effect whose operations take no generics, a trait that composes none, and an impl of a trait at
-/// named types or, with generics, at every instance of a generic type, and without a `where`. Every item parses in every
-/// file; the others only a stdlib unit declares yet, and a program that writes one is refused here.
+/// The items a program may declare so far: a function with a body, generic or not, a constant, a record, a data type,
+/// an alias, a distinct type over a representation, an effect whose operations take no generics, a trait that composes
+/// none, and an impl of a trait at named types or, with generics, at every instance of a generic type, and without a
+/// `where`. Every item parses in every file; the others only a stdlib unit declares yet, and a program that writes one
+/// is refused here.
 /// </summary>
 public sealed class ProgramItems : IHirItemVisitor<bool>
 {
-    private const string DeliveredHelp = "This compiler checks `fn`, `const`, `record`, `data`, `effect`, `trait` and `impl` in a program so far.";
+    private const string DeliveredHelp =
+        "This compiler checks `fn`, `const`, `record`, `data`, `type`, `newtype Name = Type`, `effect`, `trait` and `impl` in a program so far.";
 
     private readonly ErrorSink _sink;
 
@@ -37,18 +39,20 @@ public sealed class ProgramItems : IHirItemVisitor<bool>
 
     public bool VisitEffect(HirEffect effect) => effect.Operations.All(RequireNoGenerics);
 
-    public bool VisitLeaf(HirLeaf leaf) => Undelivered(leaf, "newtype");
+    public bool VisitLeaf(HirLeaf leaf) => Undelivered(leaf, "newtype", "a machine leaf");
 
-    public bool VisitAlias(HirAlias alias) => Undelivered(alias, "type");
+    public bool VisitAlias(HirAlias alias) => true;
 
-    public bool VisitNewtype(HirNewtype newtype) => Undelivered(newtype, "newtype");
+    public bool VisitDistinct(HirDistinct distinct) => true;
 
-    public bool VisitOperator(HirOperatorDecl declaration) => Undelivered(declaration, "operator");
+    public bool VisitNewtype(HirNewtype newtype) => Undelivered(newtype, "newtype", "a newtype that composes traits");
 
-    /// <summary>A kind only a stdlib unit declares, refused at the keyword it starts with.</summary>
-    private bool Undelivered(HirItem item, string keyword) =>
+    public bool VisitOperator(HirOperatorDecl declaration) => Undelivered(declaration, "operator", "`operator`");
+
+    /// <summary>A kind only a stdlib unit declares, <paramref name="what"/>, refused at the keyword it starts with.</summary>
+    private bool Undelivered(HirItem item, string keyword, string what) =>
         throw Refuse.At(_sink, new HirSpan(item.Span.File, new TextSpan(item.Span.Span.Start, keyword.Length), false),
-            $"`{keyword}` is not delivered in programs yet; only a stdlib unit declares it", DeliveredHelp);
+            $"{what} is not delivered in programs yet; only a stdlib unit declares it", DeliveredHelp);
 
     /// <summary>A trait composes none, and declares each method's signature alone: no generics and no body.</summary>
     private bool RequireTrait(HirTrait trait)

@@ -98,6 +98,8 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
 
     public string VisitLeaf(LeafSymbol symbol) => Declared("leaf", symbol, symbol.Leaf.Name.Text);
 
+    public string VisitDistinct(DistinctSymbol symbol) => Declared("newtype", symbol, symbol.Distinct.Name.Text);
+
     public string VisitNewtype(NewtypeSymbol symbol) => Declared("newtype", symbol, symbol.Newtype.Head.Name.Text);
 
     public string VisitTrait(TraitSymbol symbol) => Declared("trait", symbol, symbol.Trait.Head.Name.Text);

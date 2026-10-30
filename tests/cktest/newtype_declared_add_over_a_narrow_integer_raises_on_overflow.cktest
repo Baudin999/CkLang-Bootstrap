@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "newtype_declared_add_over_a_narrow_integer_raises_on_overflow";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Small = u8
+
+// The declared `+` adds in u8, whose `+` carries the check that its answer fits u8: a Small overflows as a u8 does.
+impl Add<Small, Small, Small> {
+   fn add(a: Small, b: Small) -> Small = (a::<u8> + b::<u8>)::<Small>
+}
+
+fn main() -> Int {
+   let a: Small = 200::<Small>;
+   let b: Small = 100::<Small>;
+   (a + b)::<u8>::<Int>
+}
+
+# expected:
+// 200 + 100 leaves u8. add's parameters are known to no fold, so the check runs in add and raises, exit 101.
+check clean
+runs: 101

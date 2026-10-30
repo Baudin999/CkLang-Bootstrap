@@ -12,7 +12,7 @@ namespace CkLang.Compiler.Hir.Checked;
 /// <see cref="Types"/>, the type the call pins each type parameter to, written in the caller's terms: a type parameter
 /// of the caller stays one.
 /// </summary>
-public sealed record CallSite(HirFn Caller, HirCall Call, HirFn Callee, Provided? Through, IReadOnlyList<HirExpression> Arguments,
+public sealed record CallSite(HirFn Caller, HirCalling Call, HirFn Callee, Provided? Through, IReadOnlyList<HirExpression> Arguments,
     IReadOnlyList<TypeTest> Under, HirValueParameter? Applied = null)
 {
     public IReadOnlyList<CkType> Types { get; init; } = [];

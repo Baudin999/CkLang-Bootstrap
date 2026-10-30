@@ -27,6 +27,9 @@ public sealed class TypeIdentity : ICkTypeVisitor<CkType>
 
     public CkType VisitData(DataType data) => data with { Arguments = [.. data.Arguments.Select(argument => argument.Accept(this))] };
 
+    /// <summary>A distinct type is no alias: its name is what it is.</summary>
+    public CkType VisitDistinct(DistinctType distinct) => distinct;
+
     public CkType VisitFn(FnType fn) => throw Unspelled(fn);
 
     public CkType VisitParameter(TypeParameter parameter) => throw Unspelled(parameter);

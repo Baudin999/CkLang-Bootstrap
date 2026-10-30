@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "newtype_and_record_holding_each_other_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A Knot lies in the bytes of a Rope, which holds a Knot: Rope holds itself through the newtype, and Coil, which holds
+// a Knot, is read first and reaches it.
+record Coil { inner: Knot }
+
+record Rope { knot: Knot }
+
+newtype Knot = Rope
+
+fn main() -> Int = 0
+
+# refusals
+E0798: 7, 8
+
+# expected:
+check `Rope` holds itself, so it has no finite size

@@ -147,10 +147,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// </summary>
     private void Let(MirLocal local, HirExpression value, CkType type)
     {
-        if (value is HirApply apply && Leaf(apply).Arguments is [HirApply left, ..] && _state.TypeOf(apply).Equals(type) && _state.TypeOf(left).Equals(type))
+        if (value is HirApply apply && Leaf(apply) is { Arguments: [HirApply left, ..] } leaf && _state.TypeOf(apply).Equals(type) && _state.TypeOf(left).Equals(type))
         {
             Let(local, left, type);
-            Applied(apply, new MirRead(local)).Into(local, _frame);
+            Applied(apply, leaf, new MirRead(local)).Into(local, _frame);
             return;
         }
 
@@ -243,16 +243,20 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// The leaf the checker resolved, over its arguments in order, still to write the local its value takes. A sum,
-    /// difference, product, signed quotient or negation carries the check that its answer fits its type, at every width.
-    /// A quotient's or a remainder's divisor is checked not to be 0, and a shift's amount to lie inside the width, once
-    /// the operands are held and before the leaf runs.
+    /// difference, product, signed quotient or negation carries the check that its answer fits its type, at every
+    /// width. A quotient's or a remainder's divisor is checked not to be 0, and a shift's amount to lie inside the
+    /// width, once the operands are held and before the leaf runs. An application that calls a program's impl method is
+    /// that call.
     /// </summary>
-    public Translated VisitApply(HirApply apply) => Applied(apply, null);
+    public Translated VisitApply(HirApply apply) => Leaf(apply) is { } leaf ? Applied(apply, leaf, null) : _calls.Translate(apply);
 
-    /// <summary>The leaf of <paramref name="apply"/>, its left operand <paramref name="left"/> when the caller already holds it.</summary>
-    private Translated Applied(HirApply apply, MirOperand? left)
+    /// <summary>
+    /// The leaf <paramref name="leaf"/> of <paramref name="apply"/>, its left operand <paramref name="left"/> when the
+    /// caller already holds it.
+    /// </summary>
+    private Translated Applied(HirApply apply, (FloorOperation Operation, IntegerType At, IReadOnlyList<HirExpression> Arguments) leaf, MirOperand? left)
     {
-        var (operation, at, arguments) = Leaf(apply);
+        var (operation, at, arguments) = leaf;
         var operands = Operands(arguments, left);
         if (FloorOperations.Divides(operation))
         {
@@ -267,10 +271,17 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
             FloorOperations.Overflows(operation) ? new Translated.Fit(at, at, apply.Span) : null);
     }
 
-    /// <summary>The leaf the checker resolved for <paramref name="apply"/>, the integer type it lowers at, and its arguments in order.</summary>
-    private (FloorOperation Operation, IntegerType At, IReadOnlyList<HirExpression> Arguments) Leaf(HirApply apply)
+    /// <summary>
+    /// The leaf the checker resolved for <paramref name="apply"/>, the integer type it lowers at, and its arguments in
+    /// order; null when it calls a program's impl method.
+    /// </summary>
+    private (FloorOperation Operation, IntegerType At, IReadOnlyList<HirExpression> Arguments)? Leaf(HirApply apply)
     {
-        var resolved = _state.Operator(apply);
+        if (_state.Operator(apply) is not { } resolved)
+        {
+            return null;
+        }
+
         return resolved.Integer is { } integer && resolved.Arguments.Count == resolved.Leaf.Arity
                 ? (resolved.Leaf.Operation, integer, resolved.Arguments)
                 : throw new InvalidOperationException(
@@ -347,7 +358,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// </summary>
     private MirCompare Test(HirExpression condition)
     {
-        if (condition is HirApply apply && Leaf(apply) is var (operation, _, arguments) && FloorOperations.Compares(operation))
+        if (condition is HirApply apply && Leaf(apply) is (var operation, _, var arguments) && FloorOperations.Compares(operation))
         {
             var compared = Operands(arguments, null);
             return new MirCompare(operation, compared[0], compared[1], condition.Span.Id);
@@ -489,13 +500,16 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>
     /// A call, an `if` or a `match` whose value is stored in bytes writes it at <paramref name="at"/>, the call through the
     /// pointer it passes and each branch or arm its own tail; any other value, a call that builds a variant among them,
-    /// is filled in by its type. A value coerced into its own type is that value.
+    /// is filled in by its type. A value coerced into its own type, or a newtype's into or out of its representation, is
+    /// that value, written as its own type in the same bytes. A call is an operator application that calls a program's
+    /// impl method too.
     /// </summary>
-    public void Store(HirExpression written, CkType type, MirPlace at)
+    public void Store(HirExpression written, CkType declared, MirPlace at)
     {
-        var stored = !type.Scalar;
         var value = _state.Bare(written);
-        if (stored && value is HirCall call && _state.Built(call) is null)
+        var type = value == written ? declared : _state.TypeOf(value);
+        var stored = !type.Scalar;
+        if (stored && value is HirCalling call && _state.Built(call) is null)
         {
             _calls.Into(call, at);
         }

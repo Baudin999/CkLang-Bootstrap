@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "newtype_over_itself_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Each newtype stands over the other, so neither has a representation to hold its values.
+newtype Ahead = Behind
+
+newtype Behind = Ahead
+
+fn main() -> Int = 1
+
+# refusals
+E0798: 4, 9
+E0798: 6, 9

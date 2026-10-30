@@ -32,10 +32,10 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
 
     /// <summary>
     /// The value <paramref name="expression"/> is: past each `::<T>` that converts a value into its own type in this
-    /// instance, which is that value itself.
+    /// instance, or a newtype into or out of its representation, which is that value itself in the same bytes.
     /// </summary>
     public HirExpression Bare(HirExpression expression) =>
-        expression is HirCoercion coercion && TypeOf(coercion.Value) == TypeOf(coercion) ? Bare(coercion.Value) : expression;
+        expression is HirCoercion coercion && DistinctType.Alike(TypeOf(coercion.Value), TypeOf(coercion)) ? Bare(coercion.Value) : expression;
 
     /// <summary>The concrete type the local <paramref name="local"/> holds in this instance.</summary>
     public CkType StoredOf(HirNode local) => instance.Concrete(program.StoredOf(local));
@@ -83,12 +83,12 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The variant <paramref name="expression"/> builds, as it is in this instance, or null.</summary>
     public CheckedRecord? Built(HirExpression expression) => Record(program.Known.Built(expression));
 
-    /// <summary>The leaf the operator application <paramref name="apply"/> reaches, at its concrete types in this instance.</summary>
-    public ResolvedOperator Operator(HirApply apply)
-    {
-        var resolved = program.Read(apply.Resolved)!;
-        return resolved with { At = instance.Concrete(resolved.At), Result = instance.Concrete(resolved.Result) };
-    }
+    /// <summary>
+    /// The leaf the operator application <paramref name="apply"/> reaches, at its concrete types in this instance; null
+    /// when it calls a program's impl method, the site it is.
+    /// </summary>
+    public ResolvedOperator? Operator(HirApply apply) =>
+        program.Read(apply.Resolved) is { } resolved ? resolved with { At = instance.Concrete(resolved.At), Result = instance.Concrete(resolved.Result) } : null;
 
     /// <summary>The arms of <paramref name="match"/> that are code in this instance, by the one dead-branch rule.</summary>
     public IReadOnlyList<HirMatchArm> Arms(HirMatch match) => program.Known.Arms(match, instance.Concrete);
@@ -133,7 +133,7 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     public bool InPlace(HirCall call) => program.Read(call.InPlace);
 
     /// <summary>The site the checker resolved for <paramref name="call"/> in this instance, or null where it read none.</summary>
-    public CallSite? Site(HirCall call) => program.Calls.Site(call, instance.Types);
+    public CallSite? Site(HirCalling call) => program.Calls.Site(call, instance.Types);
 
     /// <summary>The instance <paramref name="site"/> reaches from this instance, which the checker answers.</summary>
     public FunctionInstance Callee(CallSite site) => program.Calls.Callee(site, instance);

@@ -42,6 +42,8 @@ public abstract class SymbolDefault<T> : ISymbolVisitor<T>
 
     public virtual T VisitNewtype(NewtypeSymbol symbol) => Otherwise(symbol);
 
+    public virtual T VisitDistinct(DistinctSymbol symbol) => Otherwise(symbol);
+
     public virtual T VisitTrait(TraitSymbol symbol) => Otherwise(symbol);
 
     public virtual T VisitTypeParameter(TypeParameterSymbol symbol) => Otherwise(symbol);

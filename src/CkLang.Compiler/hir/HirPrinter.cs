@@ -81,6 +81,8 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitAlias(HirAlias alias) => $"type {alias.Name.Text} = {Type(alias.Target)}";
 
+    public string VisitDistinct(HirDistinct distinct) => $"newtype {distinct.Name.Text} = {Type(distinct.Representation)}";
+
     public string VisitNewtype(HirNewtype newtype) => $"newtype {Head(newtype.Head)}{Composes(newtype.Composes)}";
 
     public string VisitOperator(HirOperatorDecl declaration) =>

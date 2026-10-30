@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "alias_naming_itself_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Each alias names the other, so neither names a type.
+type Ahead = Behind
+
+type Behind = Ahead
+
+fn main() -> Int = 0
+
+# refusals
+E0798: 4, 6
+E0798: 6, 6

@@ -4,8 +4,12 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir.Nodes;
 
-/// <summary>An application of an operator Operators.ck declares with a trait: its glyph and its operands in source order, one before a prefix operator's operand, two around an infix one.</summary>
-public sealed class HirApply(HirSpan span, Token @operator, HirExpression first, HirExpression? second) : HirExpression(span)
+/// <summary>
+/// An application of an operator Operators.ck declares with a trait: its glyph and its operands in source order, one
+/// before a prefix operator's operand, two around an infix one. It reaches the Floor leaf its trait's impl names, or
+/// calls the impl's method when the program writes that impl.
+/// </summary>
+public sealed class HirApply(HirSpan span, Token @operator, HirExpression first, HirExpression? second) : HirCalling(span)
 {
     public Token Operator { get; } = @operator;
 
@@ -21,7 +25,10 @@ public sealed class HirApply(HirSpan span, Token @operator, HirExpression first,
     /// <summary>The declaration of the operator it applies. The resolver writes it.</summary>
     public Slot<OperatorSymbol> Declaration { get; } = new(HirPass.Resolve);
 
-    /// <summary>The Floor leaf it reaches through its trait's impl, and its arguments. The checker writes it.</summary>
+    /// <summary>
+    /// The Floor leaf it reaches through its trait's impl, and its arguments, or null when it calls the impl's method,
+    /// the site it is. The checker writes it.
+    /// </summary>
     public Slot<ResolvedOperator?> Resolved { get; } = Slot<ResolvedOperator?>.Abandonable(HirPass.Check, null);
 
     protected override IEnumerable<HirNode?> Parts() => [First, Second];

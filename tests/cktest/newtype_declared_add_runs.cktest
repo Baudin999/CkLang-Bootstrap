@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "newtype_declared_add_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Meters = Int
+
+// A newtype has none of Int's operators until it declares them; this impl gives Meters its `+`, which every `+` on two
+// Meters calls.
+impl Add<Meters, Meters, Meters> {
+   fn add(a: Meters, b: Meters) -> Meters = (a::<Int> + b::<Int>)::<Meters>
+}
+
+record Trip { out: Meters, back: Meters, total: Meters }
+
+fn main() -> Int {
+   let out: Meters = 19::<Meters>;
+   let back: Meters = 2::<Meters>;
+   let trip: Trip = Trip { out: out, back: back, total: (out + back) + (out + back) };
+   trip.total::<Int>
+}
+
+# expected:
+// (19 + 2) + (19 + 2) is 42, each `+` a call of the declared add.
+check clean
+runs: 42
+// The frame at main's return, read from the running binary: the Trip's three Meters, an Int each, 8 bytes apart.
+frame fn main at return: trip Trip @0 (24) = i64 @0 19, i64 @8 2, i64 @16 42

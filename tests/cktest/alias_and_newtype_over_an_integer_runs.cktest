@@ -1,0 +1,39 @@
+# page: /project.ck
+mod Project
+
+const name: String = "alias_and_newtype_over_an_integer_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `Age` is another name for u8: a u8 goes where an Age goes, and an Age where a u8 goes, with no coercion.
+type Age = u8
+
+// `Meters` is a type of its own with Int's representation: `::<T>` coerces into it and out of it.
+newtype Meters = Int
+
+record Walk { who: Age, far: Meters }
+
+// An Age is a u8, so it takes u8's `+`, and a literal takes its type.
+fn older(a: Age) -> u8 = a + 1
+
+fn walk(w: Walk) -> Int = w.far::<Int> + (w.who)::<Int>
+
+fn main() -> Int {
+   let age: Age = 30;
+   let n: u8 = older(age);
+   let next: Age = n;
+   let w: Walk = Walk { who: next, far: 11::<Meters> };
+   walk(w)
+}
+
+# expected:
+// 30 + 1 is 31, and 11 + 31 is 42.
+check clean
+// The compiler's account names each field by the type the source writes: the alias prints its own name, Age.
+memory Walk      size 16  align 8   who Age @0, far Meters @8
+runs: 42
+// The frame at main's return, read from the running binary. A Walk holds its Age, a u8, @0, and its Meters, an Int,
+// @8 at its alignment of 8: 16 bytes. The Age holds 31 and the Meters 11, each in its representation's format.
+frame fn main at return: w Walk @0 (16) = u8 @0 31, i64 @8 11

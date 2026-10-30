@@ -15,4 +15,4 @@ fn main() -> Int {
 }
 
 # expected:
-check Main.ck:7:5: error: `-` goes through `Neg`, and no impl of `Neg` takes u8
+check Main.ck:7:5: error[E0728]: `-` goes through `Neg`, and no impl of `Neg` takes u8

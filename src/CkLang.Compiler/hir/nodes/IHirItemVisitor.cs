@@ -23,5 +23,7 @@ public interface IHirItemVisitor<out T>
 
     T VisitNewtype(HirNewtype newtype);
 
+    T VisitDistinct(HirDistinct distinct);
+
     T VisitOperator(HirOperatorDecl declaration);
 }

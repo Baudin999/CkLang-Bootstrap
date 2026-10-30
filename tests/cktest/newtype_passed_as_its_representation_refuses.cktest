@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "newtype_passed_as_its_representation_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Meters = Int
+
+fn double(n: Int) -> Int = n * 2
+
+fn stretch(m: Meters) -> Meters = m
+
+// A Meters is not an Int, and an Int is not a Meters: each passed where the other is expected is refused.
+fn one() -> Int {
+   let m: Meters = 21::<Meters>;
+   double(m)
+}
+
+fn two() -> Meters = stretch(21)
+
+fn main() -> Int = 1
+
+# refusals
+E0702: 12, 11
+E0702: 15, 30
+
+# expected:
+check --verbose `Meters` is a newtype over `Int`, and converts into it alone, as in `m::<Int>`.
+check --verbose `Meters` is a newtype over `Int`, and converts from it alone, as in `(21)::<Meters>`.

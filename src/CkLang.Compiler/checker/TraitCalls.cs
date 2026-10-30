@@ -118,6 +118,13 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     }
 
     /// <summary>
+    /// The call <paramref name="application"/> makes of <paramref name="method"/> of <paramref name="impl"/>, a
+    /// program's impl, with its <paramref name="operands"/> in order, every one typed to find the method.
+    /// </summary>
+    public ResolvedCall Operator(HirImpl impl, HirFn method, HirApply application, IReadOnlyList<HirExpression> operands) =>
+        Answered(impl, method, application.Span, application.Operator, operands) with { Typed = operands.Count };
+
+    /// <summary>
     /// The call of <paramref name="method"/> of <paramref name="impl"/>, which answers it, with the receiver first, and
     /// the trait's declaration of the method; a stdlib impl's is refused at <paramref name="name"/>, or at
     /// <paramref name="at"/> when it is null.

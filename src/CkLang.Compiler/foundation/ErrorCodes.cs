@@ -75,6 +75,19 @@ public static class ErrorCodes
     /// <summary>tests/cktest/list_capacity_past_the_largest_size_refuses.cktest and impl_trait_size_argument_for_a_type_of_no_number_refuses.cktest: a size argument, as a list's capacity, that its parameter's type, as `Size`, does not hold.</summary>
     public const string SizeOutsideItsType = "E0792";
 
+    /// <summary>
+    /// tests/cktest/newtype_over_itself_refuses.cktest, newtype_and_record_holding_each_other_refuses.cktest and
+    /// alias_naming_itself_refuses.cktest: a type made of itself, directly or through other types, which has no finite
+    /// value: a record or a data type that holds itself, a newtype over itself, or an alias that names itself.
+    /// </summary>
+    public const string HoldsItself = "E0798";
+
+    /// <summary>
+    /// tests/cktest/newtype_operator_undeclared_refuses.cktest: an operator applied to operands no impl of its trait
+    /// takes, as `+` on a newtype that declares no `Add`.
+    /// </summary>
+    public const string NoOperatorImpl = "E0728";
+
     /// <summary>tests/cktest/data_generic_none_needs_its_type_refuses.cktest: a generic data type's variant whose type arguments nothing gives.</summary>
     public const string CannotInfer = "E0706";
 

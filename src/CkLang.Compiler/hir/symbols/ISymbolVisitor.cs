@@ -21,6 +21,7 @@ public interface ISymbolVisitor<out T>
     T VisitAlias(AliasSymbol symbol);
     T VisitLeaf(LeafSymbol symbol);
     T VisitNewtype(NewtypeSymbol symbol);
+    T VisitDistinct(DistinctSymbol symbol);
     T VisitTrait(TraitSymbol symbol);
     T VisitTypeParameter(TypeParameterSymbol symbol);
     T VisitEffect(EffectSymbol symbol);

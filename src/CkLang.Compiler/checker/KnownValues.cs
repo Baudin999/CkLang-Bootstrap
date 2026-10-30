@@ -297,6 +297,9 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
 
         public Int128 VisitData(DataType data) => value;
 
+        /// <summary>A distinct type holds the values its representation holds.</summary>
+        public Int128 VisitDistinct(DistinctType distinct) => distinct.Representation.Accept(this);
+
         public Int128 VisitFn(FnType fn) => value;
 
         public Int128 VisitParameter(TypeParameter parameter) => value;

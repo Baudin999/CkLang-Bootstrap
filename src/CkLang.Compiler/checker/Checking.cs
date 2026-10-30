@@ -7,7 +7,8 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// The check pass over one compile's HIR, its phase begun and sealed by its program, as a sequence of steps the driver
-/// runs one at a time: the items a program may declare, the stdlib's types, the type parameters of every impl, then the
+/// runs one at a time: the items a program may declare, the stdlib's types, the type each alias and newtype of the
+/// program names, the type parameters of every impl, then the
 /// type arguments it gives its trait, the signature of each method of every trait and impl and of each program
 /// function, every impl whose type arguments were read, every record and data type, the stdlib's `Int` and `Bool`, each
 /// provider's answers, each body, the call graph once every body is read, the words each instance's call takes, and that
@@ -76,6 +77,11 @@ public sealed class Checking
         var resolver = new TypeResolver(stdlib!, _phase, _sink);
         var roster = new TraitRoster(resolver, _phase, files.Select(file => file.Span.File).ToHashSet(), _sink);
         var items = units.SelectMany(unit => unit.Items).ToList();
+        foreach (var declared in files.SelectMany(file => file.Items).Where(item => item is HirAlias or HirDistinct && Read(item)))
+        {
+            yield return new Step(declared, () => resolver.Declared(declared));
+        }
+
         foreach (var impl in items.OfType<HirImpl>().Where(Read))
         {
             yield return new Step(impl, () => resolver.Within(impl));

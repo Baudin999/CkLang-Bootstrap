@@ -414,9 +414,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     public CkType VisitBool(HirBool literal) => Typed(literal, _program.Bool);
 
     /// <summary>
-    /// An operator application has its operands typed first, then resolves through its trait to a Floor leaf. A sum the
-    /// compiler knows must fit the type it answers. A type test is an operand only of a written operator, as
-    /// `s is P &amp;&amp; s.r &gt; 2`: `not` after `is` negates it.
+    /// An operator application has its operands typed first, then resolves through its trait to a Floor leaf, or to a
+    /// call of a program's impl method. A sum the compiler knows must fit the type it answers. A type test is an
+    /// operand only of a written operator, as `s is P &amp;&amp; s.r &gt; 2`: `not` after `is` negates it.
     /// </summary>
     public CkType VisitApply(HirApply application)
     {
@@ -434,12 +434,18 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// <paramref name="application"/> over operands of <paramref name="operands"/>, resolved through its trait. A sum the
+    /// <paramref name="application"/> over operands of <paramref name="operands"/>, resolved through its trait: the
+    /// Floor leaf a stdlib impl names, or a call of the method of a program's impl, as a call of it is. A sum the
     /// compiler knows must fit the type it answers.
     /// </summary>
     private CkType Applied(HirApply application, List<CkType> operands)
     {
-        var resolved = Write(application.Resolved, _operators.Resolve(application, operands))!;
+        var (impl, method) = _operators.Answer(application, operands);
+        if (Write(application.Resolved, _operators.Leaf(application, impl, method, operands)) is not { } resolved)
+        {
+            return Called(application, _traits.Operator(impl, method, application, ExpectedLiterals.Operands(application)));
+        }
+
         if (resolved.Result is IntegerType integer)
         {
             _state.Known.Held(application, integer, application.Span);
@@ -562,6 +568,16 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return Dispatched(call, resolved);
         }
 
+        return Called(call, resolved);
+    }
+
+    /// <summary>
+    /// <paramref name="call"/>, a call or an operator application, of the function <paramref name="resolved"/> reaches:
+    /// each argument fitted to its parameter, the site added to the call graph, and the call answers the function's
+    /// result at the types it pins.
+    /// </summary>
+    private CkType Called(HirCalling call, ResolvedCall resolved)
+    {
         var types = FitArguments(call, resolved);
         _program.Calls.Add(call, resolved with { Types = types }, _scopes);
         return Typed(call, Substitution.Of(Refuse.Usable(_program.Read(resolved.Function.Signature.Result)), resolved.Function, types));
@@ -716,7 +732,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         throw !pins && actual is IntegerType && expected is IntegerType
             ? Refuse.At(_sink, expression, $"this is {actual}, which narrows into {expected}, and a narrowing is written",
                 $"Write `{Converted(expression)}::<{expected}>`, which checks the value at run time.", ErrorCodes.Mismatch)
-            : Refuse.At(_sink, expression, $"this is {actual}, but {expected} is expected here", "Write a value of the expected type.", ErrorCodes.Mismatch);
+            : Refuse.At(_sink, expression, $"this is {actual}, but {expected} is expected here",
+                Represented(expression, actual, expected) ?? "Write a value of the expected type.", ErrorCodes.Mismatch);
     }
 
     /// <summary>
@@ -738,12 +755,15 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// A value meets a written `::<T>`, which converts within a class: an integer narrows there, and a list or a string
-    /// takes a bound at least its own. An expected literal takes the target type when it fits, as in <see cref="Expect"/>.
+    /// takes a bound at least its own. A newtype converts from its representation and into it, and into nothing else,
+    /// so its every value has an exact value on the other side. An expected literal takes the target type, or the
+    /// representation of a newtype target, when it fits, as in <see cref="Expect"/>.
     /// </summary>
     private void Coerce(HirExpression expression, CkType target)
     {
-        var actual = Fitted(expression, target) ?? Refuse.Usable(expression.Accept(this));
-        if (actual == target)
+        var expected = target is DistinctType distinct ? distinct.Representation : target;
+        var actual = Fitted(expression, expected) ?? Refuse.Usable(expression.Accept(this));
+        if (DistinctType.Alike(actual, target))
         {
             return;
         }
@@ -761,7 +781,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         throw Refuse.At(_sink, expression, $"this is {actual}, which does not convert into {target}",
-            "A conversion stays within one class: integers, truth, text, lists, or one record.", ErrorCodes.Mismatch);
+            Represented(expression, actual, target) ?? "A conversion stays within one class: integers, truth, text, lists, or one record.",
+            ErrorCodes.Mismatch);
     }
 
     /// <summary>
@@ -784,6 +805,18 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 ErrorCodes.OverMeasure);
         }
     }
+
+    /// <summary>
+    /// The help for <paramref name="expression"/>, a value of <paramref name="actual"/>, where
+    /// <paramref name="expected"/> is wanted when either is a distinct type, which converts from its representation and
+    /// into it alone; else null.
+    /// </summary>
+    private static string? Represented(HirExpression expression, CkType actual, CkType expected) =>
+        actual is DistinctType from
+            ? $"`{from}` is a newtype over `{from.Representation}`, and converts into it alone, as in `{Converted(expression)}::<{from.Representation}>`."
+            : expected is DistinctType into
+                ? $"`{into}` is a newtype over `{into.Representation}`, and converts from it alone, as in `{Converted(expression)}::<{into}>`."
+                : null;
 
     /// <summary>
     /// The type an expected literal takes from <paramref name="expected"/>, or the type an `if` or a `match` answers
@@ -996,7 +1029,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// types. A trait method's value of the trait's type parameter, which its receiver pinned, is exactly that
     /// type too. Answers the type each type parameter is pinned to.
     /// </summary>
-    private IReadOnlyList<CkType> FitArguments(HirCall call, ResolvedCall callee)
+    private IReadOnlyList<CkType> FitArguments(HirCalling call, ResolvedCall callee)
     {
         var function = callee.Function;
         var parameters = function.Signature.Parameters.Parameters;
@@ -1076,7 +1109,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>The traits <paramref name="parameter"/> has where the checker reads now.</summary>
     private IReadOnlyList<HirTrait> Given(TypeParameter parameter) => _scopes.Narrowing.Given(parameter, _program.Known.Narrower, _program.Roster);
 
-    private void RequireArity(HirCall call, string callee, int declared, int found)
+    private void RequireArity(HirCalling call, string callee, int declared, int found)
     {
         if (found != declared)
         {

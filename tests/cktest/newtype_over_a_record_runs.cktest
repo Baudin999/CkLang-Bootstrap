@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "newtype_over_a_record_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+// A Place has a Point's representation and is no Point: it has no fields of its own, so it reads them as a Point.
+newtype Place = Point
+
+fn east(p: Place, by: Int) -> Place {
+   let q: Point = p::<Point>;
+   (Point { x: q.x + by, y: q.y })::<Place>
+}
+
+fn main() -> Int {
+   let home: Place = (Point { x: 1, y: 2 })::<Place>;
+   let there: Place = east(home, 40);
+   let p: Point = there::<Point>;
+   (p.x + p.y) - 1
+}
+
+# expected:
+// east moves home 40 to the east: 41 + 2 - 1 is 42.
+check clean
+runs: 42
+// The frames at each return, read from the running binary. A Place lies in the bytes of a Point: its x, an Int, @0
+// and its y @8, 16 bytes. east's q is the Place it was passed, read as a Point; main's three locals lie one after
+// another, home as it was built, there as east wrote it, and p a copy of there.
+frame fn east at return: q Point @0 (16) = i64 @0 1, i64 @8 2
+frame fn main at return: home Place @0 (16) = i64 @0 1, i64 @8 2
+frame fn main at return: there Place @16 (16) = i64 @0 41, i64 @8 2
+frame fn main at return: p Point @32 (16) = i64 @0 41, i64 @8 2

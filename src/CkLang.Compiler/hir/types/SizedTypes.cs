@@ -20,6 +20,9 @@ public sealed class SizedTypes : ICkTypeVisitor<bool>
 
     public bool VisitData(DataType data) => true;
 
+    /// <summary>A distinct type's representation was resolved as stored where it is declared.</summary>
+    public bool VisitDistinct(DistinctType distinct) => true;
+
     public bool VisitFn(FnType fn) => true;
 
     /// <summary>A type parameter stands for the type of a value its call passes, which is stored.</summary>

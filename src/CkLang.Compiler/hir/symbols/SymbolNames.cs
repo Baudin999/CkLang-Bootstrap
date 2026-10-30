@@ -52,6 +52,8 @@ public sealed class SymbolNames : ISymbolVisitor<Declared?>
 
     public Declared? VisitLeaf(LeafSymbol symbol) => new(symbol.Leaf, symbol.Leaf.Name);
 
+    public Declared? VisitDistinct(DistinctSymbol symbol) => new(symbol.Distinct, symbol.Distinct.Name);
+
     public Declared? VisitNewtype(NewtypeSymbol symbol) => new(symbol.Newtype.Head, symbol.Newtype.Head.Name, symbol.Newtype.Head);
 
     public Declared? VisitTrait(TraitSymbol symbol) => new(symbol.Trait.Head, symbol.Trait.Head.Name, symbol.Trait.Head);

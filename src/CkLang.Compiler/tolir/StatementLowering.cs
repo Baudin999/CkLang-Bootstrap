@@ -7,7 +7,9 @@ namespace CkLang.Compiler.ToLir;
 /// <summary>
 /// A statement as the instruction it lowers to, emitted into <paramref name="lowering"/> after any its places need. A
 /// copy of a list copies the bytes before its elements and a stride for each count of the source's live length, and
-/// zeroes the rest; the source's slots past its live length hold zero, so the destination ends equal to it.
+/// zeroes the rest; the source's slots past its live length hold zero, so the destination ends equal to it. A copy
+/// between two places of one layout, one type or a newtype and its representation, copies that layout; a copy of a list
+/// into a list of a larger bound is rebound.
 /// </summary>
 public sealed class StatementLowering(FunctionLowering lowering) : IMirStatementVisitor<bool>
 {
@@ -28,9 +30,9 @@ public sealed class StatementLowering(FunctionLowering lowering) : IMirStatement
     {
         var (source, target) = (lowering.Location(copy.From), lowering.Location(copy.To));
         var layout = lowering.Layouts.Of(copy.From.Type);
-        if (copy.From.Type != copy.To.Type)
+        if (layout is BoundedLayout from && lowering.Layouts.Of(copy.To.Type) is BoundedLayout into && into.Capacity != from.Capacity)
         {
-            return Rebound((BoundedLayout)layout, (BoundedLayout)lowering.Layouts.Of(copy.To.Type), source, target);
+            return Rebound(from, into, source, target);
         }
 
         if (layout is not BoundedLayout list)

@@ -215,6 +215,9 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     public CkType VisitData(DataType data) =>
         !Holds(data) ? data : data with { Arguments = [.. data.Arguments.Select(argument => argument.Accept(this))] };
 
+    /// <summary>A distinct type takes no type parameter, so it holds none.</summary>
+    public CkType VisitDistinct(DistinctType distinct) => distinct;
+
     public CkType VisitFn(FnType fn) => new FnType([.. fn.Parameters.Select(parameter => parameter.Accept(this))], fn.Result.Accept(this));
 
     public CkType VisitParameter(TypeParameter parameter) =>
@@ -246,6 +249,8 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
             record.Union is { } union ? new(null, (union.Declared, record.Variant), null, union.Arguments) : new(null, record, null, []);
 
         public Shape VisitData(DataType data) => new(null, data.Declared, null, data.Arguments);
+
+        public Shape VisitDistinct(DistinctType distinct) => new(null, distinct, null, []);
 
         /// <summary>A function value is typed by the parameter it is passed to, never by itself.</summary>
         public Shape VisitFn(FnType fn) => new(null, (nameof(FnType), fn.Parameters.Count), null, [.. fn.Parameters, fn.Result], Typed: false);

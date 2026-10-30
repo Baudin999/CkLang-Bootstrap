@@ -54,6 +54,9 @@ public sealed class ForLoops(CheckerState state)
 
         public (CkType Element, Int128? Bound) VisitData(DataType data) => throw Refused(data);
 
+        /// <summary>A distinct type has none of its representation's iteration, as it has none of its operators.</summary>
+        public (CkType Element, Int128? Bound) VisitDistinct(DistinctType distinct) => throw Refused(distinct);
+
         public (CkType Element, Int128? Bound) VisitFn(FnType fn) => throw Refused(fn);
 
         public (CkType Element, Int128? Bound) VisitParameter(TypeParameter parameter) =>

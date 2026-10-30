@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "newtype_as_a_field_and_an_element_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Meters = Int
+
+// A newtype over a narrow integer is stored in that integer's byte.
+newtype Small = u8
+
+record Leg { far: Meters, step: Small }
+
+fn main() -> Int {
+   let a: Leg = Leg { far: 30::<Meters>, step: 7::<Small> };
+   let marks: List<Meters, 3> = [10::<Meters>, 20::<Meters>, a.far];
+   let legs: List<Leg, 2> = [a, Leg { far: marks[1], step: 5::<Small> }];
+   (legs[1].far::<Int> + marks[0]::<Int>) + (legs[0].step::<u8> + legs[1].step::<u8>)::<Int>
+}
+
+# expected:
+// 20 + 10 + (7 + 5) is 42.
+check clean
+runs: 42
+// The frame at main's return, read from the running binary. A Leg holds its Meters @0 and its Small, one byte, @8:
+// 16 bytes at align 8. The list of three Meters holds its length, a u8, @0, then its slots from @8, 8 bytes apart. The
+// list of two Legs holds its length @0, then its slots from @8, 16 bytes apart, each a Leg as a Leg lies alone.
+frame fn main at return: a Leg @0 (16) = i64 @0 30, u8 @8 7
+frame fn main at return: marks List<Meters, 3> @16 (32) = u8 @0 3, i64 @8 10, i64 @16 20, i64 @24 30
+frame fn main at return: legs List<Leg, 2> @48 (40) = u8 @0 2, i64 @8 30, u8 @16 7, i64 @24 20, u8 @32 5

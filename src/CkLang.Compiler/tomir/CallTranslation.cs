@@ -6,23 +6,24 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.ToMir;
 
 /// <summary>
-/// A call as the terminator that runs its callee, the instance of the function it reaches at the concrete types the call
-/// pins its type parameters to here, which <paramref name="callee"/> names by its function id. A call to a function that
-/// recurses passes the level <paramref name="recursion"/> answers last.
+/// A call, or an operator application that calls a program's impl method, as the terminator that runs its callee, the
+/// instance of the function it reaches at the concrete types the call pins its type parameters to here, which
+/// <paramref name="callee"/> names by its function id. A call to a function that recurses passes the level
+/// <paramref name="recursion"/> answers last.
 /// </summary>
 public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunctionId> callee, StoredTranslation stored, RecursionTranslation recursion)
 {
     private FunctionState State => frame.State;
 
     /// <summary>A call the checker read whose result is a scalar: the call, once its arguments are held, still to run into the local its value takes.</summary>
-    public Translated Translate(HirCall call)
+    public Translated Translate(HirCalling call)
     {
         var (function, arguments) = Site(call, []);
         return new Translated.Called(function, arguments);
     }
 
     /// <summary>A call whose result is stored in bytes, written at <paramref name="at"/>, whose address the callee takes first.</summary>
-    public void Into(HirCall call, MirPlace at)
+    public void Into(HirCalling call, MirPlace at)
     {
         var (function, arguments) = Site(call, [frame.Address(at)]);
         frame.Call(function, arguments, null);
@@ -36,16 +37,16 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     /// on the captures that arrived with it. The checker resolves every call it lets through to a function with a body:
     /// one written in the program, an impl's method or a provider's operation.
     /// </summary>
-    private (MirFunctionId Function, IReadOnlyList<MirOperand> Arguments) Site(HirCall call, IReadOnlyList<MirOperand> first)
+    private (MirFunctionId Function, IReadOnlyList<MirOperand> Arguments) Site(HirCalling call, IReadOnlyList<MirOperand> first)
     {
-        if (State.Applied(call) is { } applied)
+        if (call is HirCall applying && State.Applied(applying) is { } applied)
         {
             if (State.Bound(applied) is not { } bound || bound is { Lambda: null, Function.Body: null })
             {
                 throw new InvalidOperationException($"compiler bug: a call runs its parameter `{applied.Name.Text}`, which was passed no function with a body");
             }
 
-            return (callee(bound), [.. first, .. Values(call.Arguments, State.Parameters(bound)), .. frame.Hidden(applied).Select(Read),
+            return (callee(bound), [.. first, .. Values(applying.Arguments, State.Parameters(bound)), .. frame.Hidden(applied).Select(Read),
                 .. recursion.Level(bound, call.Span)]);
         }
 

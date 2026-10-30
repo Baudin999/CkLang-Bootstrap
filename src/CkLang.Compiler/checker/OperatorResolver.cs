@@ -9,10 +9,12 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// Resolves an operator application the way Operators.ck spells it: `a + b` is `trait.add(a, b)` and `!a` is
-/// `trait.not(a)`, the trait's impl is the one whose method takes the operand types, and that impl's body names one
-/// Floor leaf. An operator without a trait has its body written out, and the HIR holds an application of it as that
-/// body with the operands in place of the parameters: `a &amp;&amp; b` is `if a { b } else { false }`. Which operator an
-/// application applies, and which trait and method an operator names, the resolver settled.
+/// `trait.not(a)`, and the trait's impl is the one whose method takes the operand types, the stdlib's or the program's.
+/// A stdlib impl's body names one Floor leaf, which the application reaches in place; a program's impl's method is
+/// called, as a newtype's declared operator is. An operator without a trait has its body written out, and the HIR holds
+/// an application of it as that body with the operands in place of the parameters: `a &amp;&amp; b` is
+/// `if a { b } else { false }`. Which operator an application applies, and which trait and method an operator names,
+/// the resolver settled.
 /// </summary>
 public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, HirPhase phase, ErrorSink sink)
 {
@@ -64,7 +66,11 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
     public static Token? Method(HirOperatorDecl declaration) =>
         declaration.Body.Tail is HirCall { Callee: HirField { Target: HirName witness } method } && witness.Name.Is(Syntax.Trait) ? method.Name : null;
 
-    public ResolvedOperator Resolve(HirApply application, IReadOnlyList<CkType> operands)
+    /// <summary>
+    /// The impl of <paramref name="application"/>'s trait whose method takes <paramref name="operands"/>, and that
+    /// method, found through the one roster of the stdlib's impls and the program's. Refused when none takes them.
+    /// </summary>
+    public (HirImpl Impl, HirFn Method) Answer(HirApply application, IReadOnlyList<CkType> operands)
     {
         var glyph = application.Operator.Text;
         var declaration = Declaration(application);
@@ -75,15 +81,41 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
                 "Write the body as the trait's method over the parameters, as in `= trait.add(a, b)`.");
         }
 
-        var (impl, implMethod) = Impl(application, operands)
+        return Impl(application, operands)
             ?? throw ExpectedLiterals.Operands(application).Zip(operands)
                 .Select(operand => TypeParameters.Lacks(operand.First, operand.Second, $"no operator `{glyph}`", sink))
                 .FirstOrDefault(lacks => lacks is not null)
                 ?? Refuse.At(sink, application.Span, application.Operator,
                     $"`{glyph}` goes through `{trait.Head.Name.Text}`, and no impl of `{trait.Head.Name.Text}` takes {string.Join(OperandSeparator, operands)}",
-                    "Write operands of one type that the stdlib implements the trait for, converting one with `::` if needed.");
-        return Leaf(application, impl, implMethod, operands);
+                    operands.OfType<DistinctType>().FirstOrDefault() is { } distinct
+                        ? $"`{distinct}` is a newtype, which has none of `{distinct.Representation}`'s operators until it declares them: write the impl, as in `{Declared(declaration, trait, operands)}`."
+                        : "Write operands of one type that the stdlib implements the trait for, converting one with `::` if needed.",
+                    ErrorCodes.NoOperatorImpl);
     }
+
+    /// <summary>
+    /// The impl <paramref name="declaration"/> goes through, written for <paramref name="operands"/> as a newtype
+    /// declares it: each type parameter of its trait that an operand's parameter is declared as takes that operand's
+    /// type, and any other, as the `R` of `Add&lt;A, B, R&gt;`, the first operand's, with the method's body left out.
+    /// </summary>
+    private static string Declared(HirOperatorDecl declaration, HirTrait trait, IReadOnlyList<CkType> operands)
+    {
+        var parameters = declaration.Signature.Parameters.Parameters;
+        var generics = trait.Head.Generics?.Parameters ?? [];
+        string Taken(string name) => (parameters.Zip(operands).FirstOrDefault(pair => Refuse.Text(pair.First.Type!.Span) == name).Second ?? operands[0]).ToString();
+        string Spelled(HirType type) => Refuse.Text(type.Span) is var written && generics.Any(parameter => parameter.Name.Text == written) ? Taken(written) : written;
+        var signature = string.Join(", ", parameters.Select(parameter => $"{parameter.Name.Text}: {Spelled(parameter.Type!)}"));
+        return $"impl {trait.Head.Name.Text}<{string.Join(", ", generics.Select(parameter => Taken(parameter.Name.Text)))}> "
+            + $"{{ fn {Method(declaration)!.Text}({signature}) -> {Spelled(declaration.Signature.Returns)} = … }}";
+    }
+
+    /// <summary>
+    /// The Floor leaf the method of <paramref name="impl"/>, a stdlib impl, names over <paramref name="operands"/>,
+    /// which the application reaches in place; null for a program's impl, whose method the application calls, as a call
+    /// of it does: the program writes its body, which the checker reads as any function's.
+    /// </summary>
+    public ResolvedOperator? Leaf(HirApply application, HirImpl impl, HirFn implMethod, IReadOnlyList<CkType> operands) =>
+        roster.InProgram(impl) ? null : FloorLeaf(application, impl, implMethod, operands);
 
     /// <summary>
     /// Whether <paramref name="application"/> answers <paramref name="type"/> over operands of <paramref name="type"/>:
@@ -103,7 +135,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
             ? roster.Method(trait, method.Text, operands, application.Span, application.Operator)
             : null;
 
-    private ResolvedOperator Leaf(HirApply application, HirImpl impl, HirFn implMethod, IReadOnlyList<CkType> operands)
+    private ResolvedOperator FloorLeaf(HirApply application, HirImpl impl, HirFn implMethod, IReadOnlyList<CkType> operands)
     {
         if (FloorCall(implMethod, ExpectedLiterals.Operands(application)) is not ({ } leaf, { } given, { } arguments)
             || leaf.Symbol.Value is not FunctionSymbol { Function: var declared })

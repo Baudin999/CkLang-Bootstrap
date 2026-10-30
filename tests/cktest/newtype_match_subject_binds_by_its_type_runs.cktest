@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "newtype_match_subject_binds_by_its_type_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Meters = Int
+
+record Point { x: Int, y: Int }
+
+newtype Place = Point
+
+// A newtype has no variants, so a match on it has one arm, which binds the whole value by its type.
+fn far(m: Meters) -> Int = match m {
+  | n: Meters => n::<Int>
+}
+
+fn east(p: Place) -> Int = match p {
+  | q: Place => q::<Point>.x
+}
+
+fn main() -> Int {
+   let home: Place = (Point { x: 2, y: 7 })::<Place>;
+   far(40::<Meters>) + east(home)
+}
+
+# expected:
+// 40 + 2 is 42.
+check clean
+runs: 42
+// The frame at main's return, read from the running binary: the Place lies in the bytes of a Point.
+frame fn main at return: home Place @0 (16) = i64 @0 2, i64 @8 7

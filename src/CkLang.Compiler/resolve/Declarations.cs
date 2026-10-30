@@ -165,6 +165,8 @@ public sealed class Declarations : IHirItemVisitor<bool>
 
     public bool VisitAlias(HirAlias alias) => Type(Declare(alias.Declares, new AliasSymbol(alias))) && Stdlibs(alias.Name);
 
+    public bool VisitDistinct(HirDistinct distinct) => Type(Declare(distinct.Declares, new DistinctSymbol(distinct))) && Stdlibs(distinct.Name);
+
     public bool VisitNewtype(HirNewtype newtype) => Type(Declare(newtype.Declares, new NewtypeSymbol(newtype))) && Stdlibs(newtype.Head.Name);
 
     public bool VisitOperator(HirOperatorDecl declaration)
@@ -224,15 +226,20 @@ public sealed class Declarations : IHirItemVisitor<bool>
     }
 
     /// <summary>
-    /// Refuses a type the program declares that the stdlib declares as a leaf, an alias or a newtype, and a record or a
-    /// data type declared twice, in the order the checker reads them: the program's records, then every data type
-    /// without type parameters, then every generic one, the stdlib's first. Then a variant or a field declared twice.
+    /// Refuses a type the program declares that the stdlib declares as a leaf, an alias or a newtype, and a type
+    /// declared twice, in the order the checker reads them: the program's records, aliases and distinct types in source
+    /// order, then every data type without type parameters, then every generic one, the stdlib's first. Then a variant
+    /// or a field declared twice.
     /// </summary>
     private void RequireOnce(HirProgram program)
     {
         var data = program.Stdlib.Concat(program.Files).SelectMany(file => file.Items).OfType<HirData>().ToList();
         IEnumerable<(HirItem Item, Token Name)> declared = [
-            .. program.Files.SelectMany(file => file.Items).OfType<HirRecordDecl>().Select(record => ((HirItem)record, record.Name)),
+            .. program.Files.SelectMany(file => file.Items).SelectMany<HirItem, (HirItem, Token)>(item =>
+                item is HirRecordDecl record ? [(record, record.Name)]
+                : item is HirAlias alias ? [(alias, alias.Name)]
+                : item is HirDistinct distinct ? [(distinct, distinct.Name)]
+                : []),
             .. data.Where(union => union.Head.Generics is null).Select(union => ((HirItem)union, union.Head.Name)),
             .. data.Where(union => union.Head.Generics is not null).Select(union => ((HirItem)union, union.Head.Name))];
         var seen = new HashSet<string>(StringComparer.Ordinal);

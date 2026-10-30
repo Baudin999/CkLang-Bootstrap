@@ -4,7 +4,7 @@ using CkLang.Compiler.Hir.Types;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`callee(a, b)`: a call through a name, a path, or a field, as `t.area()`.</summary>
-public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<HirExpression> arguments) : HirExpression(span), IHirBuilds
+public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<HirExpression> arguments) : HirCalling(span), IHirBuilds
 {
     public HirExpression Callee { get; } = callee;
 
@@ -15,9 +15,6 @@ public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<Hi
 
     /// <summary>The list `xs.len()` reads the live length of, `xs`, or null. The checker writes it.</summary>
     public Slot<HirExpression?> Length { get; } = new(HirPass.Check, empty: null);
-
-    /// <summary>The site it is, the function it reaches, or null for a call that builds, reads a length, defers or never runs. The checker writes it.</summary>
-    public Slot<CallSite?> Site { get; } = new(HirPass.Check, empty: null);
 
     /// <summary>
     /// The call it is whose callee only the whole call graph knows, a call to a parameter of type `Fn` or of a method a
@@ -39,7 +36,7 @@ public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<Hi
 
     protected override IEnumerable<HirNode?> Parts() => [Callee, .. Arguments];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Builds, Length, Site, Deferred, Reached, InPlace];
+    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Builds, Length, Deferred, Reached, InPlace];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitCall(this);
 }

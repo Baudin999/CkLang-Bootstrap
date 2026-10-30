@@ -168,6 +168,12 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         return true;
     }
 
+    public bool VisitDistinct(HirDistinct distinct)
+    {
+        _types.Value(distinct.Representation, _file);
+        return true;
+    }
+
     public bool VisitNewtype(HirNewtype newtype)
     {
         var scope = _file.Inner();

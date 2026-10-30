@@ -135,13 +135,16 @@ public sealed class DeclarationParser
     /// </summary>
     private RowEntry ParseRowEntry() => new(File, _expressions.ParseEffectName(), _cursor.TakeIf(Comma));
 
-    /// <summary>A machine leaf, `newtype i8 { size: 8, … }`, or `newtype List&lt;T, size: Size&gt; composes …`.</summary>
+    /// <summary>
+    /// A machine leaf, `newtype i8 { size: 8, … }`, a distinct type over a representation, `newtype Meters = Int`, or
+    /// `newtype List&lt;T, size: Size&gt; composes …`.
+    /// </summary>
     private Item ParseNewtype()
     {
         var keyword = _cursor.Take();
         var name = _cursor.ExpectName(Expectations.TypeName);
-        return _cursor.Current.Is(OpenBrace)
-            ? new LeafDecl(File, keyword, name, ParseAttributes())
+        return _cursor.Current.Is(OpenBrace) ? new LeafDecl(File, keyword, name, ParseAttributes())
+            : _cursor.TakeIf(EqualsSign) is { } equalsSign ? new DistinctDecl(File, keyword, name, equalsSign, _types.ParseType())
             : new NewtypeDecl(File, keyword, name, ParseGenerics(), ParseComposes());
     }
 

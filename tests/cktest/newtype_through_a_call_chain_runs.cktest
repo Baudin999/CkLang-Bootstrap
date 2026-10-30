@@ -1,0 +1,43 @@
+# page: /project.ck
+mod Project
+
+const name: String = "newtype_through_a_call_chain_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Meters = Int
+
+record Point { x: Int, y: Int }
+
+newtype Place = Point
+
+// The seventh word passes on the stack. a to f are read as often as m and come first, so they take the six registers
+// and the Meters stays in memory where the callee reads it.
+fn far(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, m: Meters) -> Meters =
+   if ((a + b) + (c + d)) + (e + f) == 21 { m } else { 0::<Meters> }
+
+fn relay(m: Meters) -> Meters = far(1, 2, 3, 4, 5, 6, m)
+
+// A Place passes as the address of its bytes, as its Point does, and comes back through the caller's destination.
+fn keep(p: Place) -> Place = p
+
+fn hold(p: Place) -> Place = keep(p)
+
+fn main() -> Int {
+   let start: Place = (Point { x: 30, y: 4 })::<Place>;
+   let end: Place = hold(start);
+   let p: Point = end::<Point>;
+   (relay(8::<Meters>)::<Int> + p.x) + p.y
+}
+
+# expected:
+// 8 + 30 + 4 is 42.
+check clean
+runs: 42
+// The frames read from the running binary. far finds its Meters in the incoming area, the word relay wrote into its
+// outgoing area, 8, an Int's 8 bytes. main's Places lie in the bytes of a Point, the second as hold wrote it back.
+frame fn far at entry: m Meters incoming @0 (8) = i64 @0 8
+frame fn main at return: start Place @0 (16) = i64 @0 30, i64 @8 4
+frame fn main at return: end Place @16 (16) = i64 @0 30, i64 @8 4
