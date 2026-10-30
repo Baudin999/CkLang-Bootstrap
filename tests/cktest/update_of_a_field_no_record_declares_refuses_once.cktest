@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "update_of_a_field_no_record_declares_refuses_once";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int }
+
+fn main() -> Int {
+   let mut p: Point = Point { x: 1 };
+   mut p with { nothing: 2 };
+   p.x
+}
+
+# refusals
+error: 7, 17
+
+# expected:
+// No record declares `nothing`, so the resolver refuses the field. The checker, which stops there, does not refuse
+// it again as an update of a field its record lacks: the program is refused once.
+check no record or variant declares a field `nothing`

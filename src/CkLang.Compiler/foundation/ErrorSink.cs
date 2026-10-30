@@ -69,7 +69,7 @@ public sealed class ErrorSink(SourceMap map)
     /// <summary>Reports <paramref name="diagnostic"/>, unless the sink holds its code and message at its place already.</summary>
     public void Report(Diagnostic diagnostic)
     {
-        if (_reported.Any(held => held.Code == diagnostic.Code && held.Message == diagnostic.Message && Place(held) == Place(diagnostic)))
+        if (_reported.Any(held => held.Code == diagnostic.Code && held.Message == diagnostic.Message && held.At == diagnostic.At))
         {
             return;
         }

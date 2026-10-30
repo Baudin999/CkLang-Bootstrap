@@ -32,7 +32,7 @@ hir --symbols Main.ck:9:10 n -> loop variable n Main.ck:9:10
 hir --symbols Main.ck:9:13 i -> loop variable i Main.ck:9:13
 hir --symbols Main.ck:9:47 n -> loop variable n Main.ck:9:10
 hir --symbols Main.ck:9:39 total -> local total Main.ck:8:13
-hir --symbols Main.ck:9:45 + -> operator infix + Operators.ck:77:16
+hir --symbols Main.ck:9:45 + -> operator infix + Operators.ck:78:16
 hir --symbols Main.ck:10:20 Point -> record Point Main.ck:16:8
 hir --symbols Main.ck:10:28 x -> field Point.x Main.ck:16:16
 hir --symbols Main.ck:11:8 keep -> function keep Main.ck:18:4

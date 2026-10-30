@@ -35,7 +35,7 @@ type Int   = i64
 type Size  = u16                     // the type-level bound on every collection
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  The bound spine — every collection carries its maximum size at the type level
+//  The bound spine — every collection carries its maximum size at the type level.
 //  `Sized` pins the bound as both a type-identity slot and a readable field;
 //  `Collection` adds the length.
 // ═══════════════════════════════════════════════════════════════════════════
