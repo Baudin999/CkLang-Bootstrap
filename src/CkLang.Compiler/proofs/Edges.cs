@@ -9,7 +9,7 @@ namespace CkLang.Compiler.Proofs;
 /// end it moves is bound by the test and by the reasons that bound the other operand's end it was moved to. Past a test
 /// that a local is not one value, an end that is the value moves past it, and 0 between the ends is left out. An
 /// unsigned comparison proves what the signed one does once both operands are known never negative, and nothing
-/// otherwise.
+/// otherwise. A comparison of floats proves nothing: a float is no integer, so the proofs know no value of it.
 /// </summary>
 public static class Edges
 {
@@ -17,6 +17,11 @@ public static class Edges
     public static Facts? Taken(Facts before, MirCompare test, bool holds)
     {
         var facts = before.Copy();
+        if (FloorOperations.Floats(test.Operation))
+        {
+            return facts;
+        }
+
         var (left, right) = (facts.Of(test.Left), facts.Of(test.Right));
         var operation = Signed(holds ? test.Operation : Negated(test.Operation), left.Range, right.Range);
         var tested = new Reason.Tested(test.Said);

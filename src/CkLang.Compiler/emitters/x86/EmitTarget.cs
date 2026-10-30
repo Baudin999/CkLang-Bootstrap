@@ -4,14 +4,15 @@ using static CkLang.Compiler.Emitters.X86.X86Names;
 namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
-/// Where one function's code goes: the writer of its assembly, and the operands of its slots, words and places. A slot
-/// is the register the lowering into LIR gave it, or else its home in the frame, addressed from %rsp, which
+/// Where one function's code goes: the writer of its assembly, and the operands of its slots, words, floats and places.
+/// A slot is the register the lowering into LIR gave it, or else its home in the frame, addressed from %rsp, which
 /// the function's prologue set to the frame's base. A constant word is an immediate when it fits the 32 bits an
-/// instruction sign-extends, and otherwise goes through a register. A location's index is scaled in the address, from
-/// its register or through %rdx, or multiplied into %rdx when its stride is no address scale, and an indirect location's
-/// base comes from its register or through %rsi.
+/// instruction sign-extends, and otherwise goes through a register; a constant float is read from
+/// <paramref name="constants"/>. A location's index is scaled in the address, from its register or through %rdx, or
+/// multiplied into %rdx when its stride is no address scale, and an indirect location's base comes from its register
+/// or through %rsi.
 /// </summary>
-public sealed class EmitTarget(AsmWriter writer, IrFunction function)
+public sealed class EmitTarget(AsmWriter writer, IrFunction function, FloatConstants constants)
 {
     /// <summary>The strides an address scales an index by.</summary>
     private static readonly IReadOnlySet<int> AddressScales = new HashSet<int> { 1, 2, 4, 8 };
@@ -28,6 +29,9 @@ public sealed class EmitTarget(AsmWriter writer, IrFunction function)
 
     /// <summary>The memory operand of the scalar at <paramref name="place"/>.</summary>
     public string Place(IrPlace place) => Memory(place.At);
+
+    /// <summary>The operand an SSE2 instruction reads a float from: a float slot's register or home, a constant kept beside the code, or a place.</summary>
+    public string Float(IrOperand value) => value.Match(Slot, constants.Operand, Place);
 
     /// <summary>
     /// The memory operand of <paramref name="at"/>: its slot's home plus its offset, or for an indirect location the

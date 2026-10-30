@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_f64_coerced_to_an_integer_is_refused_as_lossy";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An f64 may hold a fraction, a NaN or an infinity, which no integer holds: `::<T>` names no rounding.
+fn whole(x: f64) -> Int = (x)::<Int>
+
+fn narrow(x: f64) -> i8 = (x)::<i8>
+
+fn main() -> Int = 0
+
+# refusals
+E0801: 4, 27
+E0801: 6, 27
+
+# expected:
+check this is f64, which `::<Int>` does not convert: an integer holds no fraction, no NaN and no infinity
+check this is f64, which `::<i8>` does not convert: an integer holds no fraction, no NaN and no infinity
+check --verbose `::<T>` converts only where every value is kept exactly; a conversion that rounds is a named function, which says how it rounds.

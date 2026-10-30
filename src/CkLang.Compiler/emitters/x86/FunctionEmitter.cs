@@ -14,11 +14,11 @@ public sealed class FunctionEmitter
     private readonly InstructionEmitter _instructions;
     private readonly FunctionFrame _frame;
 
-    public FunctionEmitter(AsmWriter writer, IrFunction function)
+    public FunctionEmitter(AsmWriter writer, IrFunction function, FloatConstants constants)
     {
         _function = function;
         _labels = new FunctionLabels(function.Symbol);
-        _target = new EmitTarget(writer, function);
+        _target = new EmitTarget(writer, function, constants);
         _instructions = new InstructionEmitter(_target, _labels.Fresh);
         _frame = new FunctionFrame(_target, function, _labels);
     }

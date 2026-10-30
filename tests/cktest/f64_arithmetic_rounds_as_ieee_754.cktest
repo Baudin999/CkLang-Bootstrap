@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "f64_arithmetic_rounds_as_ieee_754";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Answers { sum: f64, difference: f64, product: f64, quotient: f64, negation: f64, tenths: f64 }
+
+fn arith(a: f64, b: f64, c: f64, d: f64) -> Answers =
+   Answers { sum: a + b, difference: a - b, product: a * b, quotient: a / b, negation: -a, tenths: c + d }
+
+fn main() -> Int {
+   let r: Answers = arith(1.5, 0.25, 0.1, 0.2);
+   if r.tenths == 0.3 { 1 } else { if r.quotient == 6.0 { 42 } else { 2 } }
+}
+
+# expected:
+// Each answer of `arith` is IEEE 754's: the exact answer rounded to the nearest binary64. arith's parameters are values
+// its caller passes, unknown where arith is checked, so the machine computes every one. 1.5 and 0.25 are binary64
+// exactly, and so are their sum 1.75, difference 1.25, product 0.375 and quotient 6.0; the negation of 1.5 is -1.5.
+// 0.1 and 0.2 are not: each literal takes the binary64 nearest it, and their sum rounds to 0.30000000000000004, the
+// binary64 above the one nearest 0.3. So `r.tenths == 0.3` fails, `r.quotient == 6.0` holds, and main answers 42.
+check clean
+runs: 42
+// The frame at main's return, read from the running binary. A record's fields keep their source order, each f64 at its
+// own alignment, 8, so the six take 48 bytes, @0 to @40. r is the only named slot of main's frame in memory, and main
+// passes every value of its call in registers, so r lies at the frame's base. Each part is a binary64 compared bit for
+// bit: a decimal stands for the binary64 nearest it.
+frame fn main at return: r Answers @0 (48) = f64 @0 1.75, f64 @8 1.25, f64 @16 0.375, f64 @24 6.0, f64 @32 -1.5, f64 @40 0.30000000000000004

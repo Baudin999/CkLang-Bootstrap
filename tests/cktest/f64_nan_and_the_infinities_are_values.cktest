@@ -1,0 +1,43 @@
+# page: /project.ck
+mod Project
+
+const name: String = "f64_nan_and_the_infinities_are_values";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Specials { nan: f64, flipped: f64, written: f64, infinity: f64, below: f64, zero: f64, negative: f64 }
+
+fn divide(a: f64, b: f64) -> f64 = a / b
+
+fn main() -> Int {
+   let s: Specials = Specials {
+      nan: divide(0.0, 0.0),
+      flipped: -divide(0.0, 0.0),
+      written: 0.0 / 0.0,
+      infinity: divide(1.0, 0.0),
+      below: divide(-1.0, 0.0),
+      zero: 0.0,
+      negative: -0.0
+   };
+   if s.nan == s.nan { 1 }
+   else { if s.nan != s.written { if s.infinity == divide(2.0, 0.0) { if s.below < -1_000_000_000_000_000_000_000_000_000_000.0 {
+      if s.zero == s.negative { 42 } else { 5 } } else { 4 } } else { 3 } } else { 2 } }
+}
+
+# expected:
+// NaN and the infinities are values an f64 holds, and dividing by 0 is no error: IEEE 754 answers 0 / 0 with a NaN, and
+// 1 / 0 and -1 / 0 with the infinity of the dividend's sign. No check runs and nothing raises. A NaN is equal to no
+// value, itself included, so `s.nan == s.nan` fails and `s.nan != s.written` holds. 2 / 0 is the same infinity as
+// 1 / 0. The negative infinity lies below every finite f64, -10^30 among them. 0 and -0 compare equal, though their
+// bits differ. main answers 42.
+check clean
+runs: 42
+// The frame at main's return, read from the running binary: s, seven f64 at 8 bytes each, 56 bytes at main's frame's
+// base, its only named slot in memory; main passes every value of its calls in registers. Each part is compared bit for
+// bit. 0 / 0 on x86 SSE2 answers the QNaN floating-point indefinite, sign set and payload the top fraction bit alone,
+// both left to the machine by IEEE 754; `0.0 / 0.0` written in place is the same division, run where main runs. The
+// negation of a NaN flips its sign bit alone, as IEEE 754's negate does: the indefinite with its sign clear. An
+// infinity is the largest exponent and no fraction, of either sign; 0 and -0 differ in the sign bit alone.
+frame fn main at return: s Specials @0 (56) = f64 @0 nan(0xfff8000000000000), f64 @8 nan(0x7ff8000000000000), f64 @16 nan(0xfff8000000000000), f64 @24 inf, f64 @32 -inf, f64 @40 0.0, f64 @48 -0.0

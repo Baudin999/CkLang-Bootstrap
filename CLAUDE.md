@@ -74,9 +74,10 @@ The Laws in `~/Projects/CkLang/CLAUDE.md` decide what CkLang is.
 
 The code breaks this file in these places today.
 
-- LIR maps MIR one to one in `tolir/`. It has no virtual registers and no instruction selection: the x86 emitter
-  selects the instructions and the scratch registers they go through. `tolir/RegisterAllocation.cs` gives a slot one
-  register for its whole function, with no live ranges.
+- LIR maps MIR one to one in `tolir/`. It has no virtual registers, and for words no instruction selection: the x86
+  emitter selects the instructions and the scratch registers they go through. For f64, `tolir/FloatSelection.cs`
+  selects the SSE2 instructions and names the float registers they go through, and the emitter prints them.
+  `tolir/RegisterAllocation.cs` gives a slot one register for its whole function, with no live ranges.
 - `checker/CallGraph.cs` refuses mutual recursion, a cycle through two functions or more, as not delivered yet, and a
   self-call that runs another instance of its function: from a lambda, at other types or with another `Fn` argument.
 - Monomorphisation lives in the checker and in tomir. `checker/CallGraph.cs` pins each instance's types, and

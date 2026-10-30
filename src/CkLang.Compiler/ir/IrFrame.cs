@@ -15,6 +15,24 @@ public sealed record IrFrame(int Bytes, IReadOnlyList<int?> Offsets, IReadOnlyDi
     /// <summary>Each register a slot lives in, in the order of <see cref="IrRegister"/>: the function saves them on entry.</summary>
     public IReadOnlyList<IrRegister> Saved => SavedOf(Registers);
 
+    /// <summary>Each word register the function saves, which it pushes on entry, in this order, and pops on return.</summary>
+    public IReadOnlyList<IrRegister> Pushed => [.. Saved.Where(register => !IrRegisters.Float(register))];
+
+    /// <summary>
+    /// Each float register the function saves, which no instruction pushes: it stores the i-th in the i-th word above
+    /// its frame, at <see cref="Stored"/>, below the words it pushes.
+    /// </summary>
+    public IReadOnlyList<IrRegister> StoredFloats => [.. Saved.Where(IrRegisters.Float)];
+
+    /// <summary>The offset from the frame's base of the word the <paramref name="index"/>-th of <see cref="StoredFloats"/> is stored in.</summary>
+    public int Stored(int index) => Bytes + index * IrTarget.StackWord;
+
+    /// <summary>
+    /// The bytes the function moves %rsp by once it has pushed its word registers: its frame and the words its float
+    /// registers are stored in.
+    /// </summary>
+    public int Reserved => Bytes + StoredFloats.Count * IrTarget.StackWord;
+
     /// <summary>
     /// The bytes a call to the function takes on the stack while it runs: the return address the call pushes, a word
     /// for each register it saves, and its frame, exactly its bytes. The words its caller passes on the stack lie in

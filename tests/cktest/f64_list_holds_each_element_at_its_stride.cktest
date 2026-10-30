@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "f64_list_holds_each_element_at_its_stride";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn total(xs: List<f64, 4>) -> f64 {
+   let mut sum: f64 = 0.0;
+   for x in xs {
+      mut sum with sum + x;
+   }
+   sum
+}
+
+fn main() -> Int {
+   let mut xs: List<f64, 4> = [1.5, 2.25, 0.125];
+   mut xs[1] with xs[1] * 2.0;
+   if total(xs) == 6.125 { 42 } else { 1 }
+}
+
+# expected:
+// An f64 is an element like any other: the literal writes three, `mut xs[1] with` writes the second again, twice
+// 2.25, and `for` reads each live one back. 1.5 + 4.5 + 0.125 is 6.125, exact in binary64, and main answers 42.
+check clean
+runs: 42
+// The frame at main's return, read from the running binary. A list holds its live length first, in the narrowest
+// unsigned integer that counts its capacity, 4: a u8 @0. Its elements follow at their own alignment, 8, so the first
+// lies @8 and each next one 8 bytes on. Four slots of 8 after 8 bytes take 40. xs is the only named slot of main's
+// frame in memory, at its base. Its fourth slot was never written, so no part names it.
+frame fn main at return: xs List<f64, 4> @0 (40) = u8 @0 3, f64 @8 1.5, f64 @16 4.5, f64 @24 0.125

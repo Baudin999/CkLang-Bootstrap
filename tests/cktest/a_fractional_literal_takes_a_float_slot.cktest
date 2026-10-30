@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_fractional_literal_takes_a_float_slot";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A fractional literal takes the float type its slot gives it, or its float operand's. Where no float type is expected
+// it has no type to take: CkLang's own fractional number is the exact `Decimal<N>`, never an f64 by default.
+fn count() -> Int = 2.5
+
+fn sum(n: Int) -> Int = n + 0.5
+
+fn main() -> Int = 0
+
+# refusals
+E0802: 5, 21
+E0802: 7, 29
+
+# expected:
+check `2.5` is a fractional literal, and no float type is expected where it is written
+check --verbose Write it where an f64 is expected, as in `let x: f64 = 2.5`, or beside an operand of f64. CkLang's exact fractional number, `Decimal<N>`, is not delivered yet.

@@ -214,4 +214,14 @@ public static class ErrorCodes
 
     /// <summary>tests/cktest/arithmetic_shift_that_may_pass_its_width_warns.cktest: a shift's amount the proofs cannot show lies inside the width, which the program checks at run time.</summary>
     public const string MayShiftPastWidth = "E0797";
+
+    /// <summary>
+    /// tests/cktest/an_int_coerced_to_f64_is_refused_as_lossy.cktest and
+    /// tests/cktest/an_f64_coerced_to_an_integer_is_refused_as_lossy.cktest: a `::&lt;T&gt;` from a type some value of
+    /// which T does not hold exactly, as `Int` into `f64` or `f64` into any integer, which a named conversion spells.
+    /// </summary>
+    public const string LossyCoercion = "E0801";
+
+    /// <summary>tests/cktest/a_fractional_literal_takes_a_float_slot.cktest: a fractional literal where no float type is expected.</summary>
+    public const string FractionWithoutFloat = "E0802";
 }

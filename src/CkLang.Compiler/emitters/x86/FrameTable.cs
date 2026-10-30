@@ -19,7 +19,6 @@ namespace CkLang.Compiler.Emitters.X86;
 /// </summary>
 public static class FrameTable
 {
-    private const string Quad = ".quad";
     private const string Asciz = ".asciz";
     private const string Section = ".section";
     private const string NotAllocated = "\"\"";
@@ -33,18 +32,18 @@ public static class FrameTable
             var labels = new FunctionLabels(function.Symbol);
             var frame = function.Frame;
             writer.Op(Asciz, Literal(function.Label));
-            writer.Op(Quad, labels.Of(IrFunction.Entry));
-            writer.Op(Quad, AsmWriter.Number(function.Returns.Count));
+            writer.Op(QuadData, labels.Of(IrFunction.Entry));
+            writer.Op(QuadData, AsmWriter.Number(function.Returns.Count));
             foreach (var point in function.Returns)
             {
-                writer.Op(Quad, labels.Of(point));
+                writer.Op(QuadData, labels.Of(point));
             }
 
-            writer.Op(Quad, AsmWriter.Number(frame.StackBytes));
-            writer.Op(Quad, AsmWriter.Number(frame.Homes.Count));
+            writer.Op(QuadData, AsmWriter.Number(frame.StackBytes));
+            writer.Op(QuadData, AsmWriter.Number(frame.Homes.Count));
             foreach (var home in frame.Homes)
             {
-                writer.Op(Quad, AsmWriter.Number(home.Local.Index), AsmWriter.Number(frame.Home(home.Slot)), AsmWriter.Number(home.Bytes));
+                writer.Op(QuadData, AsmWriter.Number(home.Local.Index), AsmWriter.Number(frame.Home(home.Slot)), AsmWriter.Number(home.Bytes));
                 writer.Op(Asciz, Literal(home.Written));
             }
         }

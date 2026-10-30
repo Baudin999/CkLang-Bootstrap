@@ -8,6 +8,8 @@ public static class FloorOperations
         FloorOperation.Equal, FloorOperation.NotEqual, FloorOperation.SignedLess, FloorOperation.SignedLessOrEqual,
         FloorOperation.SignedGreater, FloorOperation.SignedGreaterOrEqual, FloorOperation.UnsignedLess,
         FloorOperation.UnsignedLessOrEqual, FloorOperation.UnsignedGreater, FloorOperation.UnsignedGreaterOrEqual,
+        FloorOperation.FloatEqual, FloorOperation.FloatNotEqual, FloorOperation.FloatLess, FloorOperation.FloatLessOrEqual,
+        FloorOperation.FloatGreater, FloorOperation.FloatGreaterOrEqual,
     };
 
     private static readonly IReadOnlySet<FloorOperation> Overflowing = new HashSet<FloorOperation>
@@ -23,6 +25,13 @@ public static class FloorOperations
     private static readonly IReadOnlySet<FloorOperation> Shifting = new HashSet<FloorOperation>
     {
         FloorOperation.ShiftLeft, FloorOperation.SignedShiftRight, FloorOperation.UnsignedShiftRight,
+    };
+
+    private static readonly IReadOnlySet<FloorOperation> Floating = new HashSet<FloorOperation>
+    {
+        FloorOperation.FloatAdd, FloorOperation.FloatSubtract, FloorOperation.FloatMultiply, FloorOperation.FloatDivide,
+        FloorOperation.FloatNegate, FloorOperation.FloatEqual, FloorOperation.FloatNotEqual, FloorOperation.FloatLess,
+        FloorOperation.FloatLessOrEqual, FloorOperation.FloatGreater, FloorOperation.FloatGreaterOrEqual,
     };
 
     /// <summary>Whether the operation compares two values and answers 1 or 0, so a branch can take it as its test.</summary>
@@ -42,4 +51,11 @@ public static class FloorOperations
     /// which the operation has no answer for outside 0 up to the width less 1.
     /// </summary>
     public static bool Shifts(FloorOperation operation) => Shifting.Contains(operation);
+
+    /// <summary>
+    /// Whether the operation is IEEE 754's over floats: it rounds its answer to the float format as IEEE says, answers
+    /// a NaN or an infinity where IEEE does, and never raises, so it carries no check. A comparison of a NaN holds only
+    /// for `!=`.
+    /// </summary>
+    public static bool Floats(FloorOperation operation) => Floating.Contains(operation);
 }

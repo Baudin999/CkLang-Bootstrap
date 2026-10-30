@@ -37,9 +37,11 @@ public sealed class TerminatorEmitter(EmitTarget target, Threads threads, Func<I
     public void VisitRaise(IrRaise raise) => target.Writer.Op(Jmp, X86Emitter.RaiseSymbol(raise.Kind));
 
     /// <summary>
-    /// Each word on the stack at its offset in the outgoing area, as an immediate or through %rax, then each word into its
-    /// register, the call, the word it returns into the target when it has one, and on to the return block. The stack
-    /// words go first, so the scratch they pass through holds no argument yet.
+    /// Each word on the stack at its offset in the outgoing area, as an immediate or through %rax, then each word into
+    /// its register, the call, the word it returns into the target or the float it returns into the float target when
+    /// it has one, and on to the return block. The stack words go first, so the scratch they pass through holds no
+    /// argument yet. The floats are in place already: LIR wrote them before the call, and nothing here touches a float
+    /// register.
     /// </summary>
     public void VisitCall(IrCall call)
     {
@@ -57,6 +59,11 @@ public sealed class TerminatorEmitter(EmitTarget target, Threads threads, Func<I
         if (call.Target is { } result)
         {
             target.Settle(CallingConvention.Result, result);
+        }
+
+        if (call.FloatTarget is { } number)
+        {
+            target.Writer.Op(Movsd, FloatResult, target.Slot(number));
         }
         GoTo(call.Return);
     }

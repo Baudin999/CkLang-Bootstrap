@@ -7,6 +7,10 @@ public interface IMirRvalueVisitor<out T>
 
     T VisitLeaf(MirLeaf leaf);
 
+    T VisitFloat(MirFloat number);
+
+    T VisitToFloat(MirToFloat conversion);
+
     T VisitLoad(MirLoad load);
     T VisitAddress(MirAddress address);
 }

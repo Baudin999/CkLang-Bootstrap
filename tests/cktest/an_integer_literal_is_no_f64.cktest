@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_integer_literal_is_no_f64";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An integer literal is an integer and a fractional literal a float: neither takes the other's type, in a slot or
+// beside an operand. The float is written `2.0`, or converted by name, `2::<f64>`.
+fn slot() -> f64 = 2
+
+fn beside(x: f64) -> f64 = x * 10
+
+fn main() -> Int = 0
+
+# refusals
+E0702: 5, 20
+E0702: 7, 32
+
+# expected:
+check `2` is an integer literal, an integer, and f64 is expected here
+check `10` is an integer literal, an integer, and f64 is expected here
+check --verbose Write `2::<f64>` or `2.0`.
+check --verbose Write `10::<f64>` or `10.0`.

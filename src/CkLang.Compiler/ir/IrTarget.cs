@@ -17,6 +17,12 @@ public static class IrTarget
     public const int ArgumentRegisters = 6;
 
     /// <summary>
+    /// The floats of a call the float argument registers carry, the first eight, apart from its words. A call passes
+    /// every float it declares: the floats past them go on the stack, a <see cref="StackWord"/> each, among its words.
+    /// </summary>
+    public const int FloatArgumentRegisters = 8;
+
+    /// <summary>
     /// The bytes %rsp is aligned to at the top of the program's stack, where `_start` switches to it, as Linux aligns
     /// the stack it hands to `_start`, and before every call into the crt.
     /// </summary>

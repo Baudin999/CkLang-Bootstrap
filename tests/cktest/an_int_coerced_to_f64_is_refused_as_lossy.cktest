@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_int_coerced_to_f64_is_refused_as_lossy";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Int, i64 and u64 hold integers past 2^53, which f64 rounds: `::<f64>` keeps every value exactly or does not convert.
+fn wide(n: Int) -> f64 = (n)::<f64>
+
+fn signed(n: i64) -> f64 = (n)::<f64>
+
+fn unsigned(n: u64) -> f64 = (n)::<f64>
+
+fn main() -> Int = 0
+
+# refusals
+E0801: 4, 26
+E0801: 6, 28
+E0801: 8, 30
+
+# expected:
+check this is Int, which `::<f64>` does not convert: f64 holds every integer exactly only within 2^53 of zero, and Int reaches 9223372036854775807
+check this is u64, which `::<f64>` does not convert: f64 holds every integer exactly only within 2^53 of zero, and u64 reaches 18446744073709551615
+check --verbose `::<T>` converts only where every value is kept exactly; a conversion that rounds is a named function, which says how it rounds.

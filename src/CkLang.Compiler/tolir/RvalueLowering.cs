@@ -3,14 +3,56 @@ using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToLir;
 
-/// <summary>What an assignment into the slot <paramref name="target"/> lowers to, its places lowered by <paramref name="lowering"/>.</summary>
-public sealed class RvalueLowering(FunctionLowering lowering, IrSlot target) : IMirRvalueVisitor<IrInstruction>
+/// <summary>
+/// What an assignment into the local <paramref name="target"/> lowers to, emitted into <paramref name="lowering"/> with
+/// its places lowered there: a word's instruction, or the SSE2 instructions <paramref name="floats"/> selects for a
+/// float.
+/// </summary>
+public sealed class RvalueLowering(FunctionLowering lowering, FloatSelection floats, MirLocal target) : IMirRvalueVisitor<bool>
 {
-    public IrInstruction VisitUse(MirUse use) => new IrStore(target, lowering.Word(use.Operand));
+    private IrSlot Slot => FunctionLowering.Slot(target);
 
-    public IrInstruction VisitLeaf(MirLeaf leaf) => new IrLeaf(leaf.Operation, leaf.At, target, [.. leaf.Arguments.Select(lowering.Word)], Fitting.Flag(leaf));
+    public bool VisitUse(MirUse use)
+    {
+        if (lowering.Float(Slot))
+        {
+            floats.Move(Slot, use.Operand);
+            return true;
+        }
 
-    public IrInstruction VisitLoad(MirLoad load) => new IrLoad(target, lowering.Scalar(load.Source));
+        return Emitted(new IrStore(Slot, lowering.Word(use.Operand)));
+    }
 
-    public IrInstruction VisitAddress(MirAddress address) => new IrAddress(target, lowering.Location(address.Of));
+    public bool VisitLeaf(MirLeaf leaf) => Emitted(new IrLeaf(leaf.Operation, leaf.At, Slot, [.. leaf.Arguments.Select(lowering.Word)], Fitting.Flag(leaf)));
+
+    public bool VisitFloat(MirFloat number)
+    {
+        floats.Leaf(target, number);
+        return true;
+    }
+
+    public bool VisitToFloat(MirToFloat conversion)
+    {
+        floats.Convert(Slot, conversion.Integer);
+        return true;
+    }
+
+    public bool VisitLoad(MirLoad load)
+    {
+        if (lowering.Float(Slot))
+        {
+            floats.Load(Slot, lowering.Scalar(load.Source));
+            return true;
+        }
+
+        return Emitted(new IrLoad(Slot, lowering.Scalar(load.Source)));
+    }
+
+    public bool VisitAddress(MirAddress address) => Emitted(new IrAddress(Slot, lowering.Location(address.Of)));
+
+    private bool Emitted(IrInstruction instruction)
+    {
+        lowering.Emit(instruction);
+        return true;
+    }
 }

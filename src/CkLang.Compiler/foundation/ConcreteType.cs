@@ -6,8 +6,11 @@ namespace CkLang.Compiler.Foundation;
 /// </summary>
 public abstract record ConcreteType(string Name)
 {
-    /// <summary>Whether a value of this type is one scalar, which a word holds: an integer, a Bool or an address.</summary>
-    public bool Scalar => this is ConcreteInteger or ConcreteBool or ConcreteAddress;
+    /// <summary>
+    /// Whether a value of this type is one scalar, which one register holds: an integer, a Bool or an address in a
+    /// word, or a float in a float register.
+    /// </summary>
+    public bool Scalar => this is ConcreteInteger or ConcreteBool or ConcreteAddress or ConcreteFloat;
 
     /// <summary>
     /// The integer format a value of this type is held in: an integer type's own, or the one Bool's Floor leaf declares.
@@ -22,8 +25,8 @@ public abstract record ConcreteType(string Name)
 
     /// <summary>
     /// The least and the greatest of the values a word of this type holds, every integer between them one of them: an
-    /// integer type's, as its format reads them, and Bool's, false and true. An address, a record, a data value and a
-    /// list are no integer, so they have none: null.
+    /// integer type's, as its format reads them, and Bool's, false and true. An address, a float, a record, a data
+    /// value and a list are no integer, so they have none: null.
     /// </summary>
     public (Int128 Least, Int128 Greatest)? Values => this switch
     {

@@ -7,11 +7,12 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// The one table of the Floor leaves the compiler itself folds and lowers. Which leaf an operator reaches is the
-/// stdlib's answer; what a leaf does is the compiler's: its fold here, and its machine code in the emitter, keyed by the
-/// entry's <see cref="FloorOperation"/>. A fold answers the exact value, which must then fit the type the leaf works at, as the machine raises
-/// when it does not. Where the leaf raises whatever the type, on a zero divisor or a shift amount outside the width,
-/// the fold answers nothing: over known operands the checker refuses it, and otherwise the raise happens when the
-/// program runs.
+/// stdlib's answer; what a leaf does is the compiler's: its fold here, and its machine code in the back end, keyed by
+/// the entry's <see cref="FloorOperation"/>. A fold answers the exact value, which must then fit the type the leaf
+/// works at, as the machine raises when it does not. Where the leaf raises whatever the type, on a zero divisor or a
+/// shift amount outside the width, the fold answers nothing: over known operands the checker refuses it, and otherwise
+/// the raise happens when the program runs. A float leaf is IEEE 754's operation and has no fold: the checker knows no
+/// float value, so every float leaf runs when the program runs, and rounds there as IEEE 754 says.
 /// </summary>
 public static class FloorLeaves
 {
@@ -40,6 +41,20 @@ public static class FloorLeaves
     private const string ShiftLeftName = "ishl";
     private const string SignedShiftRightName = "sshr";
     private const string UnsignedShiftRightName = "ushr";
+    private const string FloatAddName = "fadd";
+    private const string FloatSubtractName = "fsub";
+    private const string FloatMultiplyName = "fmul";
+    private const string FloatDivideName = "fdiv";
+    private const string FloatNegateName = "fneg";
+    private const string FloatEqualName = "feq";
+    private const string FloatNotEqualName = "fne";
+    private const string FloatLessName = "flt";
+    private const string FloatLessOrEqualName = "fle";
+    private const string FloatGreaterName = "fgt";
+    private const string FloatGreaterOrEqualName = "fge";
+
+    private const int UnaryArity = 1;
+    private const int BinaryArity = 2;
 
     // Arithmetic: the exact answer, which must fit the type.
     public static readonly FloorLeaf Add = Binary(AddName, FloorOperation.Add, (_, a, b) => a + b);
@@ -76,11 +91,25 @@ public static class FloorLeaves
     public static readonly FloorLeaf SignedShiftRight = Binary(SignedShiftRightName, FloorOperation.SignedShiftRight, (at, a, n) => Within(at, n) ? a >> (int)n : null);
     public static readonly FloorLeaf UnsignedShiftRight = Binary(UnsignedShiftRightName, FloorOperation.UnsignedShiftRight, (at, a, n) => Within(at, n) ? a >> (int)n : null);
 
+    // IEEE 754's operations over floats, unfolded.
+    public static readonly FloorLeaf FloatAdd = new(FloatAddName, BinaryArity, null, FloorOperation.FloatAdd);
+    public static readonly FloorLeaf FloatSubtract = new(FloatSubtractName, BinaryArity, null, FloorOperation.FloatSubtract);
+    public static readonly FloorLeaf FloatMultiply = new(FloatMultiplyName, BinaryArity, null, FloorOperation.FloatMultiply);
+    public static readonly FloorLeaf FloatDivide = new(FloatDivideName, BinaryArity, null, FloorOperation.FloatDivide);
+    public static readonly FloorLeaf FloatNegate = new(FloatNegateName, UnaryArity, null, FloorOperation.FloatNegate);
+    public static readonly FloorLeaf FloatEqual = new(FloatEqualName, BinaryArity, null, FloorOperation.FloatEqual);
+    public static readonly FloorLeaf FloatNotEqual = new(FloatNotEqualName, BinaryArity, null, FloorOperation.FloatNotEqual);
+    public static readonly FloorLeaf FloatLess = new(FloatLessName, BinaryArity, null, FloorOperation.FloatLess);
+    public static readonly FloorLeaf FloatLessOrEqual = new(FloatLessOrEqualName, BinaryArity, null, FloorOperation.FloatLessOrEqual);
+    public static readonly FloorLeaf FloatGreater = new(FloatGreaterName, BinaryArity, null, FloorOperation.FloatGreater);
+    public static readonly FloorLeaf FloatGreaterOrEqual = new(FloatGreaterOrEqualName, BinaryArity, null, FloorOperation.FloatGreaterOrEqual);
+
     private static readonly IReadOnlyList<FloorLeaf> Known =
     [
         Add, Subtract, Multiply, Negate, SignedDivide, UnsignedDivide, SignedRemainder, UnsignedRemainder, Equal, NotEqual, SignedLess,
         SignedLessOrEqual, SignedGreater, SignedGreaterOrEqual, UnsignedLess, UnsignedLessOrEqual, UnsignedGreater,
-        UnsignedGreaterOrEqual, And, Or, Xor, BitNot, ShiftLeft, SignedShiftRight, UnsignedShiftRight,
+        UnsignedGreaterOrEqual, And, Or, Xor, BitNot, ShiftLeft, SignedShiftRight, UnsignedShiftRight, FloatAdd, FloatSubtract,
+        FloatMultiply, FloatDivide, FloatNegate, FloatEqual, FloatNotEqual, FloatLess, FloatLessOrEqual, FloatGreater, FloatGreaterOrEqual,
     ];
 
     /// <summary>The table's entry for a leaf the stdlib names. The stdlib declares only leaves the table holds, so any other is a compiler bug.</summary>
@@ -89,11 +118,11 @@ public static class FloorLeaves
 
     /// <summary>A leaf over two values, as `iadd` is.</summary>
     private static FloorLeaf Binary(string name, FloorOperation operation, Func<IntegerType, BigInteger, BigInteger, BigInteger?> fold) =>
-        new(name, 2, (at, values) => fold(at, values[0], values[1]), operation);
+        new(name, BinaryArity, (at, values) => fold(at, values[0], values[1]), operation);
 
     /// <summary>A leaf over one value, as `ineg` is.</summary>
     private static FloorLeaf Unary(string name, FloorOperation operation, Func<IntegerType, BigInteger, BigInteger?> fold) =>
-        new(name, 1, (at, values) => fold(at, values[0]), operation);
+        new(name, UnaryArity, (at, values) => fold(at, values[0]), operation);
 
     private static bool Within(IntegerType at, BigInteger amount) => amount >= 0 && amount < at.Bits;
 

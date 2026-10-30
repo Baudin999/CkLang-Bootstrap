@@ -24,4 +24,20 @@ public interface IIrInstructionVisitor
     void VisitExtend(IrExtend extend);
 
     void VisitAddress(IrAddress address);
+
+    void VisitFloatLoad(IrFloatLoad load);
+
+    void VisitFloatStore(IrFloatStore store);
+
+    void VisitFloatPut(IrFloatPut put);
+
+    void VisitFloatPass(IrFloatPass pass);
+
+    void VisitFloatLeaf(IrFloatLeaf leaf);
+
+    void VisitFloatNegate(IrFloatNegate negate);
+
+    void VisitFloatConvert(IrFloatConvert convert);
+
+    void VisitFloatBits(IrFloatBits bits);
 }

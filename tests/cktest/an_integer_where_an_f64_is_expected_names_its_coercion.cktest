@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_integer_where_an_f64_is_expected_names_its_coercion";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An integer never becomes an f64 by itself, though every i32 is one exactly: the conversion is written, `::<f64>`.
+fn widen(n: i32) -> f64 = n
+
+fn main() -> Int = 0
+
+# refusals
+E0702: 4, 27
+
+# expected:
+check this is i32, which converts into f64, and a conversion is written
+check --verbose Write `n::<f64>`, which holds every i32 exactly.

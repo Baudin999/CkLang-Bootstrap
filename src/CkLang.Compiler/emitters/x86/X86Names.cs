@@ -104,7 +104,32 @@ public static class X86Names
     public const string Ret = "ret";
     public const string Hlt = "hlt";
 
+    // The SSE2 instructions over a binary64, each the one LIR names.
+    public const string Movsd = "movsd";
+    public const string Addsd = "addsd";
+    public const string Subsd = "subsd";
+    public const string Mulsd = "mulsd";
+    public const string Divsd = "divsd";
+    public const string Cmpeqsd = "cmpeqsd";
+    public const string Cmpneqsd = "cmpneqsd";
+    public const string Cmpltsd = "cmpltsd";
+    public const string Cmplesd = "cmplesd";
+    public const string Xorpd = "xorpd";
+    public const string Cvtsi2sdq = "cvtsi2sdq";
+
+    /// <summary>The prefix of a float register's name, as `%xmm8`.</summary>
+    public const string FloatRegister = "%xmm";
+
+    /// <summary>The register a float a call returns travels in, `%xmm0`.</summary>
+    public const string FloatResult = FloatRegister + "0";
+
+    /// <summary>The base a constant is addressed from: the instruction pointer, as `.Lck_f64_0(%rip)`.</summary>
+    public const string Rip = "%rip";
+
     public const string Text = ".text";
+    public const string ReadOnlyData = ".section .rodata";
+    public const string Balign = ".balign";
+    public const string QuadData = ".quad";
     public const string SetSymbol = ".set";
     public const string Globl = ".globl";
     public const string NonExecutableStack = ".section .note.GNU-stack,\"\",@progbits";

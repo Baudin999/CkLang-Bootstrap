@@ -46,7 +46,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
 
     private Expression ParseBinary(int minimum, string? stop)
     {
-        var left = operators.TryPrefix(cursor.Current, out var prefix) && !StartsInteger()
+        var left = operators.TryPrefix(cursor.Current, out var prefix) && !StartsNumber()
             ? ParsePrefix(prefix, stop)
             : ParsePostfix(stop);
         if (cursor.Current.Is(Is))
@@ -242,7 +242,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
 
     private Expression ParsePrimary(string? stop) =>
         StartsLambda(stop) ? ParseLambda(stop)
-        : StartsInteger() ? ParseInteger()
+        : StartsNumber() ? ParseNumber()
         : Primaries.FirstOrDefault(primary => primary.Opens(cursor.Current)).Read?.Invoke(this, stop)
         ?? throw cursor.Unexpected(Expectations.Expression);
 
@@ -271,12 +271,21 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     /// <summary>`5`, or `-5`, the literal minus five, read where <see cref="StartsInteger"/> holds.</summary>
     private IntegerExpression ParseInteger() => new(File, cursor.TakeIf(Minus), cursor.Take());
 
+    /// <summary>An integer literal, or `2.5` or `-2.5`, a fractional literal, read where <see cref="StartsNumber"/> holds.</summary>
+    private Expression ParseNumber() =>
+        StartsInteger() ? ParseInteger() : new FractionExpression(File, cursor.TakeIf(Minus), cursor.Take());
+
+    /// <summary>Whether an integer literal starts here, for an operand and a pattern alike.</summary>
+    private bool StartsInteger() => Starts(TokenKind.Integer);
+
+    /// <summary>Whether a number literal starts here, an integer or a fractional one, which an operand may be.</summary>
+    private bool StartsNumber() => StartsInteger() || Starts(TokenKind.Fraction);
+
     /// <summary>
-    /// Whether an integer literal starts here: an integer, or a `-` right before one, which signs it rather than
-    /// negating it. The one place that decides it, for an operand and a pattern alike.
+    /// Whether a literal of <paramref name="kind"/> starts here: one, or a `-` right before one, which signs it rather
+    /// than negating it. The one place that decides it.
     /// </summary>
-    private bool StartsInteger() =>
-        cursor.Current.Kind == TokenKind.Integer || cursor.Current.Is(Minus) && cursor.Peek(1).Kind == TokenKind.Integer;
+    private bool Starts(TokenKind kind) => cursor.Current.Kind == kind || cursor.Current.Is(Minus) && cursor.Peek(1).Kind == kind;
 
     private StringExpression ParseString() => new(File, cursor.Take());
 

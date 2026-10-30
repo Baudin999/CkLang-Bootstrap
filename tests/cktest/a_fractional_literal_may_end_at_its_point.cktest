@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_fractional_literal_may_end_at_its_point";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair { bare: f64, written: f64 }
+
+// `2.` is a fractional literal with no digits after its point, the float 2, as `2.0` is.
+fn pair(x: f64) -> Pair = Pair { bare: 2., written: x * 3. }
+
+fn main() -> Int {
+   let p: Pair = pair(0.5);
+   if p.bare + p.written == 3.5 { 42 } else { 1 }
+}
+
+# expected:
+// `2.` and `3.` each take the f64 their place gives them, 2 and 3 exactly. 2 + 0.5 * 3 is 3.5, and main answers 42.
+check clean
+runs: 42
+// The frame at main's return, read from the running binary: p, two f64 at 8 bytes each, at main's frame's base, its
+// only named slot in memory; main passes every value of its call in registers.
+frame fn main at return: p Pair @0 (16) = f64 @0 2.0, f64 @8 1.5

@@ -7,13 +7,13 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.ToLir;
 
 /// <summary>
-/// Lowers one MIR function to LIR and lays out its frame. Local i becomes slot i: a scalar takes a word, and any other
-/// value the bytes of its layout. A place becomes the address mode the layout layer's offsets and strides give it, and
-/// one an x86 address cannot express in one, as a slot of a list that lies at a word index, first takes the address of
-/// what it reaches so far into a word slot of its own. Those slots are temporaries after the locals'. The frame holds
-/// every slot that lives in memory, after the outgoing area its calls pass their words past the registers in; a slot
-/// that lives in a register takes none of it. A parameter past the registers is passed: it lies in its caller's
-/// outgoing area, where <see cref="CallWords"/> puts it.
+/// Lowers one MIR function to LIR and lays out its frame. Local i becomes slot i: a scalar takes a word, a float slot
+/// the word of its 64 bits, and any other value the bytes of its layout. A place becomes the address mode the layout
+/// layer's offsets and strides give it, and one an x86 address cannot express in one, as a slot of a list that lies at
+/// a word index, first takes the address of what it reaches so far into a word slot of its own. Those slots are
+/// temporaries after the locals'. The frame holds every slot that lives in memory, after the outgoing area its calls
+/// pass their values past the registers in; a slot that lives in a register takes none of it. A parameter past the
+/// registers is passed: it lies in its caller's outgoing area, where <see cref="CallWords"/> puts it.
 /// </summary>
 public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
 {
@@ -34,7 +34,8 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
         _types = types;
         _sink = sink;
         Layouts = layouts;
-        Passed = CallWords.OnStack([.. function.Parameters.Select(Slot)]).ToDictionary(passed => passed.Word, passed => passed.Offset);
+        Parameters = CallWords.Of([.. function.Parameters.Select(Slot)], Float);
+        Passed = Parameters.OnStack.ToDictionary(passed => passed.Value, passed => passed.Offset);
         _slots = [.. function.Locals.Select((local, index) => (
             Passed.ContainsKey(new IrSlot(index)) ? FrameSlot.Passed : local.Name is not null ? FrameSlot.Named : FrameSlot.Temporary,
             types[local.Type].Scalar ? Layouts.Word : layouts.Of(local.Type, local.WrittenAt)))];
@@ -42,19 +43,31 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
 
     public Layouts Layouts { get; }
 
+    /// <summary>Where each parameter arrives, as <see cref="CallWords"/> places the slot it arrives in.</summary>
+    public CallWords.Placed<IrSlot> Parameters { get; }
+
     /// <summary>Each parameter its caller passes on the stack, with its offset in the incoming area.</summary>
     public IReadOnlyDictionary<IrSlot, int> Passed { get; }
 
+    /// <summary>Whether <paramref name="slot"/> holds a float: it is a local of a float type. A temporary the lowering adds holds a word.</summary>
+    public bool Float(IrSlot slot) => slot.Index < _function.Locals.Count && Float(_function.Locals[slot.Index].Type);
+
+    /// <summary>Whether the value <paramref name="operand"/> reads is a float.</summary>
+    public bool Float(MirOperand operand) => Float(operand.Accept(new MirOperandType(_function.Locals)));
+
+    /// <summary>Whether a value of <paramref name="type"/> is a float.</summary>
+    public bool Float(TypeId type) => _types[type] is ConcreteFloat;
+
     /// <summary>
     /// The frame of every slot the function's lowering took, once each slot of <paramref name="registers"/> lives in
-    /// its register: its outgoing area, as large as the most words a call of it passes on the stack, then its locals
+    /// its register: its outgoing area, as large as the most values a call of it passes on the stack, then its locals
     /// that live in memory, then the temporaries it added that do. A slot in a register and a passed slot take no byte.
     /// The function reaches from its base past the frame to the return address, the registers it saves and the words
     /// passed to it, so a frame whose bytes and those take more than <see cref="IrTarget.Reach"/> is refused.
     /// </summary>
     public FrameLayout Frame(IReadOnlyDictionary<IrSlot, IrRegister> registers)
     {
-        var above = IrFrame.Above(registers) + CallWords.StackBytes(_function.Parameters.Count);
+        var above = IrFrame.Above(registers) + Parameters.StackBytes;
         var name = _function.Name.Label;
         var (frame, bytes) = Layouts.Frame(
             [.. _slots.Select((slot, index) => slot.Kind != FrameSlot.Passed && registers.ContainsKey(new IrSlot(index)) ? (FrameSlot.Register, slot.Layout) : slot)],
@@ -64,11 +77,12 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
                 FrameHelp, ErrorCodes.PastTheReach);
     }
 
-    /// <summary>The words of a call of <paramref name="words"/> past the registers, each at its offset in the outgoing area, which holds them.</summary>
-    public IReadOnlyList<IrPassed> OnStack(IReadOnlyList<IrOperand> words)
+    /// <summary>Where the values of a call of <paramref name="arguments"/> travel; the outgoing area holds those it passes on the stack.</summary>
+    public CallWords.Placed<MirOperand> Call(IReadOnlyList<MirOperand> arguments)
     {
-        _outgoing = Math.Max(_outgoing, CallWords.StackBytes(words.Count));
-        return [.. CallWords.OnStack(words).Select(word => new IrPassed(word.Word, word.Offset))];
+        var placed = CallWords.Of(arguments, Float);
+        _outgoing = Math.Max(_outgoing, placed.StackBytes);
+        return placed;
     }
 
     public static IrSlot Slot(MirLocal local) => new(local.Index);

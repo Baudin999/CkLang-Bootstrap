@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using System.Globalization;
+using System.Numerics;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
@@ -28,6 +30,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     private const string LambdaTypeHelp = "Leave the type out, and the lambda takes it from its parameter, or write that type.";
     private const string MatchSource = "the match";
+
+    /// <summary>The help of a coercion that would lose information.</summary>
+    private const string LossyHelp =
+        "`::<T>` converts only where every value is kept exactly; a conversion that rounds is a named function, which says how it rounds.";
+
     private const string ArmTypeHelp = "Leave the type out, and the arm takes it from the subject, or write that type.";
 
     private readonly CheckerState _state;
@@ -385,6 +392,30 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         return Typed(literal, type);
     }
 
+    /// <summary>A fractional literal that no place gives a float type is refused: CkLang's own fractional number is no float.</summary>
+    public CkType VisitFraction(HirFraction literal) =>
+        throw Refuse.At(_sink, literal.Span, $"`{Refuse.Text(literal.Span)}` is a fractional literal, and no float type is expected where it is written",
+            "Write it where an f64 is expected, as in `let x: f64 = 2.5`, or beside an operand of f64. CkLang's exact fractional number, `Decimal<N>`, is not delivered yet.",
+            ErrorCodes.FractionWithoutFloat);
+
+    /// <summary>
+    /// A fractional literal of <paramref name="type"/>: the value of that type nearest the exact number it writes, as
+    /// IEEE 754 rounds it, which is what the type means; the compiler knows that value from here on. A number past the
+    /// largest finite value of the type is refused, never taken as an infinity.
+    /// </summary>
+    private CkType Fraction(HirFraction literal, FloatType type)
+    {
+        var nearest = FractionLiterals.Nearest(literal.Literal);
+        if (double.IsInfinity(nearest))
+        {
+            throw Refuse.At(_sink, literal.Span, $"`{Refuse.Text(literal.Span)}` lies past the largest finite `{type}`, {double.MaxValue.ToString("R", CultureInfo.InvariantCulture)}",
+                "Write a value the target type holds.", ErrorCodes.KnownValueDoesNotFit);
+        }
+
+        Write(literal.Value, literal.Sign is null ? nearest : -nearest);
+        return Typed(literal, type);
+    }
+
     public CkType VisitString(HirString literal) =>
         throw Refuse.At(_sink, literal.Span, "a string literal takes its bound from where it is written",
             "Write it where a String<N> is expected, as in `let s: String<8> = \"hi\";`.");
@@ -455,16 +486,22 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// The type of each operand. Every operand but an integer literal, or an operator over literals alone, is typed by
-    /// itself first, in source order; such an operand then takes the integer type of the other operand, on either side,
-    /// or else <paramref name="placed"/>, the type of the place an operator over literals alone is written in, and
-    /// without either it stays Int.
+    /// The type of each operand. Every operand but a number literal, or an operator over literals alone, is typed by
+    /// itself first, in source order; such an operand then takes the number type, an integer or a float type, of the
+    /// other operand, on either side, or else <paramref name="placed"/>, the type of the place an operator over
+    /// literals alone is written in. Without either an integer literal stays Int, and a fractional literal is refused.
+    /// An integer literal is an integer, so one beside a float is refused.
     /// </summary>
-    private List<CkType> Operands(HirApply application, IntegerType? placed = null)
+    private List<CkType> Operands(HirApply application, CkType? placed = null)
     {
         var operands = ExpectedLiterals.Operands(application);
         var typed = operands.Select(operand => ExpectedLiterals.LiteralsAlone(operand) ? null : Refuse.Usable(operand.Accept(this))).ToList();
-        var other = typed.OfType<IntegerType>().FirstOrDefault() ?? placed;
+        var other = typed.FirstOrDefault(ExpectedLiterals.Number) ?? placed;
+        if (other is FloatType real && operands.OfType<HirInteger>().FirstOrDefault() is { } integer)
+        {
+            throw NoFloat(integer, real);
+        }
+
         return [.. operands.Zip(typed, (operand, type) =>
             type ?? (other is null ? null : Fitted(operand, other)) ?? operand.Accept(this))];
     }
@@ -497,7 +534,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>Whether a type of this name is declared: a type of the stdlib, or a record or data type of the program.</summary>
     private bool DeclaresType(string name) =>
-        _resolver.Stdlib.Leaf(name) is not null || _resolver.Stdlib.Unloaded(name) || _resolver.Stdlib.Alias(name) is not null
+        _resolver.Stdlib.Leaf(name) is not null || _resolver.Stdlib.Alias(name) is not null
         || _resolver.Stdlib.Newtype(name) is not null || _program.Records.Named(name) is not null || _program.Records.NamedData(name) is not null
         || _program.Records.Generic(name) is not null;
 
@@ -729,11 +766,30 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return;
         }
 
+        if (expression is HirInteger literal && expected is FloatType real)
+        {
+            throw NoFloat(literal, real);
+        }
+
         throw !pins && actual is IntegerType && expected is IntegerType
             ? Refuse.At(_sink, expression, $"this is {actual}, which narrows into {expected}, and a narrowing is written",
                 $"Write `{Converted(expression)}::<{expected}>`, which checks the value at run time.", ErrorCodes.Mismatch)
-            : Refuse.At(_sink, expression, $"this is {actual}, but {expected} is expected here",
-                Represented(expression, actual, expected) ?? "Write a value of the expected type.", ErrorCodes.Mismatch);
+            : !pins && actual is IntegerType integer && expected is FloatType number && number.HoldsAll(integer)
+                ? Refuse.At(_sink, expression, $"this is {actual}, which converts into {expected}, and a conversion is written",
+                    $"Write `{Converted(expression)}::<{expected}>`, which holds every {actual} exactly.", ErrorCodes.Mismatch)
+                : Refuse.At(_sink, expression, $"this is {actual}, but {expected} is expected here",
+                    Represented(expression, actual, expected) ?? "Write a value of the expected type.", ErrorCodes.Mismatch);
+    }
+
+    /// <summary>
+    /// The refusal of <paramref name="literal"/>, an integer literal, where <paramref name="expected"/>, a float type,
+    /// is expected: an integer literal is an integer, and a float is written as one, or converted by name.
+    /// </summary>
+    private ReportedRefusal NoFloat(HirInteger literal, FloatType expected)
+    {
+        var text = Refuse.Text(literal.Span);
+        return Refuse.At(_sink, literal.Span, $"`{text}` is an integer literal, an integer, and {expected} is expected here",
+            $"Write `{text}::<{expected}>` or `{text}.0`.", ErrorCodes.Mismatch);
     }
 
     /// <summary>
@@ -756,8 +812,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>
     /// A value meets a written `::<T>`, which converts within a class: an integer narrows there, and a list or a string
     /// takes a bound at least its own. A newtype converts from its representation and into it, and into nothing else,
-    /// so its every value has an exact value on the other side. An expected literal takes the target type, or the
-    /// representation of a newtype target, when it fits, as in <see cref="Expect"/>.
+    /// so its every value has an exact value on the other side. An integer converts into a float type that holds every
+    /// value of it exactly, and loses nothing. A float type and an integer type that does not fit it whole lose
+    /// information between them, so neither converts by `::<T>`: a named conversion says how it rounds. An expected
+    /// literal takes the target type, or the representation of a newtype target, when it fits, as in
+    /// <see cref="Expect"/>.
     /// </summary>
     private void Coerce(HirExpression expression, CkType target)
     {
@@ -772,6 +831,32 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         {
             _state.Known.Held(expression, integer, Refuse.Written(expression));
             return;
+        }
+
+        if (actual is IntegerType exact && target is FloatType number && number.HoldsAll(exact))
+        {
+            return;
+        }
+
+        // A literal converts as the one value it writes: exactly, or refused.
+        if (actual is IntegerType && target is FloatType real && expression is HirInteger literal && literal.Accept(_state.Known) is { } value)
+        {
+            if (FloatType.Holds(value))
+            {
+                return;
+            }
+
+            throw Refuse.At(_sink, expression,
+                $"`{Refuse.Text(literal.Span)}` is no {real} exactly: the nearest {real} is {new BigInteger((double)value).ToString(CultureInfo.InvariantCulture)}",
+                LossyHelp, ErrorCodes.LossyCoercion);
+        }
+
+        if (actual is IntegerType or FloatType && target is IntegerType or FloatType)
+        {
+            throw Refuse.At(_sink, expression, actual is IntegerType wide
+                    ? $"this is {actual}, which `::<{target}>` does not convert: {target} holds every integer exactly only within 2^{FloatType.Precision} of zero, and {actual} reaches {wide.Max}"
+                    : $"this is {actual}, which `::<{target}>` does not convert: an integer holds no fraction, no NaN and no infinity",
+                LossyHelp, ErrorCodes.LossyCoercion);
         }
 
         if (actual is ListType from && target is ListType into)
@@ -857,9 +942,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// Whether <paramref name="literal"/> takes its type from <paramref name="expected"/>, which it writes: an integer
-    /// literal into an integer type, an operator over literals alone into an integer type it answers over operands of it,
-    /// a variant named bare into its data type, a lambda or a function by its name into a parameter of type `Fn`, which
-    /// writes what it passes, or a literal into a list.
+    /// literal into an integer type, a fractional literal into a float type, an operator over number literals alone
+    /// into a number type it answers over operands of it, a variant named bare into its data type, a lambda or a
+    /// function by its name into a parameter of type `Fn`, which writes what it passes, or a literal into a list.
     /// </summary>
     private bool Fits(HirExpression literal, CkType expected)
     {
@@ -869,10 +954,16 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return true;
         }
 
-        if (expected is IntegerType kept && ExpectedLiterals.Operator(literal) is { } application && _operators.Keeps(application, kept))
+        if (expected is FloatType real && literal is HirFraction fraction)
+        {
+            Fraction(fraction, real);
+            return true;
+        }
+
+        if (ExpectedLiterals.Number(expected) && ExpectedLiterals.Operator(literal) is { } application && _operators.Keeps(application, expected))
         {
             _operators.RequireTrait(application);
-            Applied(application, Operands(application, kept));
+            Applied(application, Operands(application, expected));
             return true;
         }
 

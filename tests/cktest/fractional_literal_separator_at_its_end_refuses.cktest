@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "fractional_literal_separator_at_its_end_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A fractional literal's digits keep the integer literal's rule on each side of its point: a `_` stands only between
+// two digits, so one that ends the literal is refused.
+fn half() -> f64 = 0.5_
+
+fn main() -> Int = 0
+
+# trap
+E0011: 5, 20
+
+# expected:
+check `0.5_` has a `_` that does not stand between two digits

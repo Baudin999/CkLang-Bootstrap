@@ -8,6 +8,9 @@ public enum TokenKind
 {
     Identifier,
     Integer,
+
+    /// <summary>A fractional literal, `2.5` or `2.`: decimal digits, a `.`, and any decimal digits after it.</summary>
+    Fraction,
     String,
     Punctuation,
     EndOfFile,

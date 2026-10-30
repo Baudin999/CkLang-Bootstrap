@@ -49,11 +49,18 @@ public static class Registers
     private static readonly IReadOnlyDictionary<IrRegister, string> Quads = new Dictionary<IrRegister, string>
     {
         [IrRegister.Rbx] = Rbx, [IrRegister.Rbp] = Rbp, [IrRegister.R12] = R12, [IrRegister.R13] = R13,
-        [IrRegister.R14] = R14, [IrRegister.R15] = R15,
+        [IrRegister.R14] = R14, [IrRegister.R15] = R15, [IrRegister.Xmm8] = Xmm(8), [IrRegister.Xmm9] = Xmm(9),
+        [IrRegister.Xmm10] = Xmm(10), [IrRegister.Xmm11] = Xmm(11), [IrRegister.Xmm12] = Xmm(12), [IrRegister.Xmm13] = Xmm(13),
+        [IrRegister.Xmm14] = Xmm(14), [IrRegister.Xmm15] = Xmm(15),
     };
 
-    /// <summary>The 64-bit name of <paramref name="register"/>.</summary>
+    /// <summary>The name of <paramref name="register"/>: the 64-bit one of a word register, and a float register's own.</summary>
     public static string Quad(IrRegister register) => Quads[register];
+
+    /// <summary>The name of the float register <paramref name="register"/>, %xmm i for <see cref="IrFloatRegister"/> i.</summary>
+    public static string Float(IrFloatRegister register) => Xmm((int)register);
+
+    private static string Xmm(int number) => FloatRegister + AsmWriter.Number(number);
 
     /// <summary>The part of the register <paramref name="quad"/> names that is <paramref name="bits"/> wide.</summary>
     public static string Named(string quad, int bits) => Names[(quad, bits)];

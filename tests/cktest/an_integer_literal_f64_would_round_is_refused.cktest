@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_integer_literal_f64_would_round_is_refused";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// 2^53 + 1 is the least positive integer binary64 does not hold: `::<f64>` keeps the value a literal writes exactly
+// or does not convert it, so here it is refused, never rounded to 2^53.
+fn odd() -> f64 = 9007199254740993::<f64>
+
+fn main() -> Int = 0
+
+# refusals
+E0801: 5, 19
+
+# expected:
+check `9007199254740993` is no f64 exactly: the nearest f64 is 9007199254740992
+check --verbose `::<T>` converts only where every value is kept exactly; a conversion that rounds is a named function, which says how it rounds.

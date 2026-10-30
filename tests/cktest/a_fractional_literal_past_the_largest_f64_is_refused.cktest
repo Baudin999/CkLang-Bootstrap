@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_fractional_literal_past_the_largest_f64_is_refused";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A fractional literal takes the nearest f64, and the nearest to 10^309 lies past the largest finite f64, which is
+// below 1.8 * 10^308. IEEE 754 would round it to infinity; a literal is a value the source writes, and one no finite
+// f64 is near is refused, never taken as an infinity.
+fn huge() -> f64 = 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0
+
+fn main() -> Int = 0
+
+# refusals
+E0764: 6, 20
+
+# expected:
+check lies past the largest finite `f64`, 1.7976931348623157E+308

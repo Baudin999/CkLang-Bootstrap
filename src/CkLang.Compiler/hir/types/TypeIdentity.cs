@@ -2,8 +2,9 @@ namespace CkLang.Compiler.Hir.Types;
 
 /// <summary>
 /// A concrete type as what it is, never by the alias a source wrote for it, so two equal types print the same: an
-/// integer by its Floor leaf, `i64` for `Int`; a list as `List&lt;T, N&gt;`, a string as `List&lt;byte, N&gt;`; a data
-/// type at its arguments as they are; a variant under its data type as it is. A record and Bool have no alias.
+/// integer or a float by its Floor leaf, `i64` for `Int`; a list as `List&lt;T, N&gt;`, a string as
+/// `List&lt;byte, N&gt;`; a data type at its arguments as they are; a variant under its data type as it is. A record
+/// and Bool have no alias.
 /// </summary>
 public sealed class TypeIdentity : ICkTypeVisitor<CkType>
 {
@@ -19,6 +20,8 @@ public sealed class TypeIdentity : ICkTypeVisitor<CkType>
     public CkType VisitInteger(IntegerType integer) => integer with { Name = integer.Leaf };
 
     public CkType VisitBool(BoolType truth) => truth;
+
+    public CkType VisitFloat(FloatType number) => number with { Name = number.Leaf };
 
     public CkType VisitList(ListType list) => new ListType(list.Element.Accept(this), list.Capacity);
 

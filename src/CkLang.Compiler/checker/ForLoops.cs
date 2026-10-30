@@ -47,6 +47,8 @@ public sealed class ForLoops(CheckerState state)
 
         public (CkType Element, Int128? Bound) VisitBool(BoolType truth) => throw Refused(truth);
 
+        public (CkType Element, Int128? Bound) VisitFloat(FloatType number) => throw Refused(number);
+
         public (CkType Element, Int128? Bound) VisitList(ListType list) =>
             list.Capacity is { } capacity ? (list.Element, capacity) : throw Refused(list);
 

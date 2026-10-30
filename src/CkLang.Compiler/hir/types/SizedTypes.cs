@@ -14,6 +14,8 @@ public sealed class SizedTypes : ICkTypeVisitor<bool>
 
     public bool VisitBool(BoolType truth) => true;
 
+    public bool VisitFloat(FloatType number) => true;
+
     public bool VisitList(ListType list) => list.Capacity is not null && list.Element.Accept(this);
 
     public bool VisitRecord(RecordType record) => true;

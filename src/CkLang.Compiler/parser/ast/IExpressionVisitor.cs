@@ -7,6 +7,8 @@ public interface IExpressionVisitor<out T>
 {
     T VisitInteger(IntegerExpression literal);
 
+    T VisitFraction(FractionExpression literal);
+
     T VisitString(StringExpression literal);
 
     T VisitList(ListExpression list);

@@ -324,6 +324,8 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     public HirExpression VisitInteger(IntegerExpression literal) => new HirInteger(Spans.Of(literal), literal.Sign, literal.Literal);
 
+    public HirExpression VisitFraction(FractionExpression literal) => new HirFraction(Spans.Of(literal), literal.Sign, literal.Literal);
+
     public HirExpression VisitString(StringExpression literal) => new HirString(Spans.Of(literal), literal.Literal);
 
     public HirExpression VisitBool(BoolExpression literal) => new HirBool(Spans.Of(literal), literal.Word);

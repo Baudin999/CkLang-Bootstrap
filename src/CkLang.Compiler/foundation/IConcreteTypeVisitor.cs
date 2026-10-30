@@ -7,6 +7,8 @@ public interface IConcreteTypeVisitor<out T>
 
     T VisitBool(ConcreteBool truth);
 
+    T VisitFloat(ConcreteFloat number);
+
     T VisitRecord(ConcreteRecord record);
 
     T VisitData(ConcreteData data);

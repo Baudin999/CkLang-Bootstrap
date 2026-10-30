@@ -10,11 +10,12 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// What the compiler knows of a value before the program runs, and the one dead-branch rule it decides by.
 ///
-/// Known means three things. An integer: a literal, `true`, `false`, a coercion and an operator, infix or prefix, whose
-/// Floor leaf folds over known values, a read of a `let` without `mut` whose value is known, and an `if` whose known
-/// condition takes a branch of one known expression; an operator written out, as `a &amp;&amp; b`, is the `if` it
-/// stands for, and a `let mut` is never known. A variant: one built where the subject is written, or by the `let`
-/// without `mut` it reads. A type: in an instance, the concrete type each type parameter is.
+/// Known means three things, and no float value is ever one. An integer: a literal, `true`, `false`, a coercion within
+/// the integers and an operator, infix or prefix, whose Floor leaf folds over known values, a read of a `let` without
+/// `mut` whose value is known, and an `if` whose known condition takes a branch of one known expression; an operator
+/// written out, as `a &amp;&amp; b`, is the `if` it stands for, and a `let mut` is never known. A variant: one built
+/// where the subject is written, or by the `let` without `mut` it reads. A type: in an instance, the concrete type each
+/// type parameter is.
 ///
 /// The rule: an `if` whose condition is known, or a `match` whose subject is known, has exactly one branch or arm that
 /// is code, and every other is dead. A type test on a type parameter is known only in an instance, so there it is the
@@ -72,6 +73,9 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
 
     public Int128? VisitInteger(HirInteger literal) => literal.Value.Read(phase);
 
+    /// <summary>A float is no integer, so no value of it is known.</summary>
+    public Int128? VisitFraction(HirFraction literal) => null;
+
     public Int128? VisitString(HirString literal) => null;
 
     public Int128? VisitList(HirList list) => null;
@@ -87,7 +91,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// </summary>
     private Int128? Fold(HirApply application)
     {
-        if (application.Resolved.Read(phase) is not { Leaf: var leaf, Integer: { } type, Arguments: var arguments }
+        if (application.Resolved.Read(phase) is not { Leaf: { Fold: { } fold } leaf, Integer: { } type, Arguments: var arguments }
             || arguments.Count != leaf.Arity)
         {
             return null;
@@ -104,7 +108,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
             values.Add(value);
         }
 
-        var answer = leaf.Fold(type, values);
+        var answer = fold(type, values);
         if (answer is null)
         {
             return runs ? throw Refuse.At(sink, application.Span,
@@ -129,7 +133,8 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// <summary>An `is` test's value is known only to <see cref="Decides"/>, since its subject still does its work.</summary>
     public Int128? VisitTypeTest(HirTypeTest test) => null;
 
-    public Int128? VisitCoercion(HirCoercion coercion) => coercion.Value.Accept(this);
+    /// <summary>A coercion keeps the integer it converts; a coercion into a float makes no integer, so its value is not known.</summary>
+    public Int128? VisitCoercion(HirCoercion coercion) => coercion.Type.Read(phase) is FloatType ? null : coercion.Value.Accept(this);
 
     public Int128? VisitPath(HirPath path) => null;
 
@@ -290,6 +295,8 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
         public Int128 VisitInteger(IntegerType integer) => integer.Holds(value) ? value : throw DoesNotFit(value, integer, at, sink);
 
         public Int128 VisitBool(BoolType truth) => value;
+
+        public Int128 VisitFloat(FloatType number) => value;
 
         public Int128 VisitList(ListType list) => value;
 

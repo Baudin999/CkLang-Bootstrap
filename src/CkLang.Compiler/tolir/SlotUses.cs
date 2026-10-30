@@ -3,9 +3,9 @@ using CkLang.Compiler.Ir;
 namespace CkLang.Compiler.ToLir;
 
 /// <summary>
-/// How often one function's LIR names each of its word slots, a parameter's once more for its arrival. A slot a value
-/// is stored in, as a list is, and a slot a direct location lies in, whose address the code takes, live in memory, so
-/// neither is a word.
+/// How often one function's LIR names each of its scalar slots, a word's or a float's, a parameter's once more for its
+/// arrival. A slot a value is stored in, as a list is, and a slot a direct location lies in, whose address the code
+/// takes, live in memory, so neither is a scalar slot.
 /// </summary>
 public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
 {
@@ -18,7 +18,7 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
         var uses = new SlotUses();
         foreach (var parameter in parameters)
         {
-            uses.Word(parameter);
+            uses.Scalar(parameter);
         }
 
         foreach (var block in blocks)
@@ -34,18 +34,18 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
         return uses;
     }
 
-    /// <summary>Each word slot named, with how often it is named.</summary>
-    public IEnumerable<(IrSlot Slot, int Count)> Words => _counts.Where(pair => !_addressed.Contains(pair.Key)).Select(pair => (pair.Key, pair.Value));
+    /// <summary>Each scalar slot named, with how often it is named.</summary>
+    public IEnumerable<(IrSlot Slot, int Count)> Scalars => _counts.Where(pair => !_addressed.Contains(pair.Key)).Select(pair => (pair.Key, pair.Value));
 
     public void VisitStore(IrStore store)
     {
-        Word(store.Target);
+        Scalar(store.Target);
         Operand(store.Value);
     }
 
     public void VisitLeaf(IrLeaf leaf)
     {
-        Word(leaf.Target);
+        Scalar(leaf.Target);
         foreach (var argument in leaf.Arguments)
         {
             Operand(argument);
@@ -56,7 +56,7 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
 
     public void VisitLoad(IrLoad load)
     {
-        Word(load.Target);
+        Scalar(load.Target);
         Place(load.From);
     }
 
@@ -94,15 +94,35 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
 
     public void VisitAddress(IrAddress address)
     {
-        Word(address.Target);
+        Scalar(address.Target);
         Location(address.Of);
     }
 
+    public void VisitFloatLoad(IrFloatLoad load) => Operand(load.From);
+
+    public void VisitFloatStore(IrFloatStore store) => Scalar(store.Target);
+
+    public void VisitFloatPut(IrFloatPut put) => Place(put.Target);
+
+    public void VisitFloatPass(IrFloatPass pass)
+    {
+    }
+
+    public void VisitFloatLeaf(IrFloatLeaf leaf) => Operand(leaf.Right);
+
+    public void VisitFloatNegate(IrFloatNegate negate)
+    {
+    }
+
+    public void VisitFloatConvert(IrFloatConvert convert) => Scalar(convert.Word);
+
+    public void VisitFloatBits(IrFloatBits bits) => Scalar(bits.Target);
+
     public void VisitCall(IrCall call)
     {
-        if (call.Target is { } result)
+        if ((call.Target ?? call.FloatTarget) is { } result)
         {
-            Word(result);
+            Scalar(result);
         }
         foreach (var argument in call.InRegisters.Concat(call.OnStack.Select(passed => passed.Word)))
         {
@@ -132,7 +152,7 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
     {
     }
 
-    private void Operand(IrOperand operand) => operand.Match<Action>(slot => () => Word(slot), _ => () => { }, place => () => Place(place))();
+    private void Operand(IrOperand operand) => operand.Match<Action>(slot => () => Scalar(slot), _ => () => { }, place => () => Place(place))();
 
     private void Place(IrPlace place) => Location(place.At);
 
@@ -144,7 +164,7 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
     {
         if (at.Indirect)
         {
-            Word(at.Slot);
+            Scalar(at.Slot);
         }
         else
         {
@@ -152,9 +172,9 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
         }
         if (at.Index is { } index)
         {
-            Word(index);
+            Scalar(index);
         }
     }
 
-    private void Word(IrSlot slot) => _counts[slot] = _counts.GetValueOrDefault(slot) + 1;
+    private void Scalar(IrSlot slot) => _counts[slot] = _counts.GetValueOrDefault(slot) + 1;
 }

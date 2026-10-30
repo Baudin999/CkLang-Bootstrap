@@ -3,21 +3,48 @@ using CkLang.Compiler.Ir;
 namespace CkLang.Compiler.ToLir;
 
 /// <summary>
-/// Where the words of a call travel, in the order MIR lists them: the address a stored result is written at, the
-/// parameters, the captures, the level. The first <see cref="IrTarget.ArgumentRegisters"/> travel in the argument
-/// registers, word i in register i. Each word past them goes on the stack, the j-th of them <see cref="IrTarget.StackWord"/>
+/// Where the values of a call travel, in the order MIR lists them: the address a stored result is written at, the
+/// parameters, the captures, the level. A word is an integer, a Bool or an address, and a float an f64. The first
+/// <see cref="IrTarget.ArgumentRegisters"/> words travel in the argument registers, word i in register i, and the first
+/// <see cref="IrTarget.FloatArgumentRegisters"/> floats in the float argument registers, float i in %xmm i. Each value
+/// past its registers goes on the stack, in the order MIR lists them, the j-th of them <see cref="IrTarget.StackWord"/>
 /// times j bytes from the base of the stack area: the caller's outgoing area, at the base of its frame, which is the
 /// callee's incoming area. The caller and the callee both ask here, so they never disagree.
 /// </summary>
 public static class CallWords
 {
-    /// <summary>The words of <paramref name="words"/> the argument registers carry, in order.</summary>
-    public static IReadOnlyList<T> InRegisters<T>(IReadOnlyList<T> words) => [.. words.Take(IrTarget.ArgumentRegisters)];
+    /// <summary>
+    /// Where each of <paramref name="values"/> travels, a float where <paramref name="floats"/> says so: the words the
+    /// argument registers carry, in order, the floats the float argument registers carry, in order, and each value past
+    /// its registers with its offset in the stack area.
+    /// </summary>
+    public static Placed<T> Of<T>(IReadOnlyList<T> values, Func<T, bool> floats)
+    {
+        var (words, numbers, stack) = (new List<T>(), new List<T>(), new List<(T, int)>());
+        foreach (var value in values)
+        {
+            var (registers, most) = floats(value) ? (numbers, IrTarget.FloatArgumentRegisters) : (words, IrTarget.ArgumentRegisters);
+            if (registers.Count < most)
+            {
+                registers.Add(value);
+            }
+            else
+            {
+                stack.Add((value, stack.Count * IrTarget.StackWord));
+            }
+        }
 
-    /// <summary>The words of <paramref name="words"/> past the registers, each with its offset in the stack area.</summary>
-    public static IReadOnlyList<(T Word, int Offset)> OnStack<T>(IReadOnlyList<T> words) =>
-        [.. words.Skip(IrTarget.ArgumentRegisters).Select((word, index) => (word, index * IrTarget.StackWord))];
+        return new(words, numbers, stack);
+    }
 
-    /// <summary>The bytes the words of a call of <paramref name="count"/> words take in the stack area: a word for each past the registers.</summary>
-    public static int StackBytes(int count) => Math.Max(count - IrTarget.ArgumentRegisters, 0) * IrTarget.StackWord;
+    /// <summary>
+    /// The values of one call by where they travel: <see cref="InRegisters"/> in the argument registers,
+    /// <see cref="InFloatRegisters"/> in the float argument registers, and <see cref="OnStack"/> in the stack area,
+    /// each with its offset there.
+    /// </summary>
+    public sealed record Placed<T>(IReadOnlyList<T> InRegisters, IReadOnlyList<T> InFloatRegisters, IReadOnlyList<(T Value, int Offset)> OnStack)
+    {
+        /// <summary>The bytes the values take in the stack area: a word for each past its registers.</summary>
+        public int StackBytes => OnStack.Count * IrTarget.StackWord;
+    }
 }

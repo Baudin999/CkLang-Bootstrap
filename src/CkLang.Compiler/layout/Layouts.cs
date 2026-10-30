@@ -78,8 +78,12 @@ public sealed class Layouts
     public TypeLayout Of(TypeId type) =>
         Laid(type) ?? throw new InvalidOperationException($"compiler bug: `{_types[type].Name}` is past the reach, and no value of it was refused where it is held");
 
-    /// <summary>How a scalar of <paramref name="type"/> is stored: the bits of the bytes it takes, and whether a read extends its sign.</summary>
-    public IntegerFormat Stored(TypeId type) => new(Of(type).Size * LayoutRules.BitsPerByte, _types[type].Held.Signed);
+    /// <summary>
+    /// How a scalar of <paramref name="type"/> is stored: the bits of the bytes it takes, and whether a read extends
+    /// its sign. A float is stored as the bits of its encoding, which a read takes whole and never extends.
+    /// </summary>
+    public IntegerFormat Stored(TypeId type) =>
+        new(Of(type).Size * LayoutRules.BitsPerByte, _types[type] is not ConcreteFloat && _types[type].Held.Signed);
 
     /// <summary>
     /// The layout of <paramref name="type"/>, computed once; null when it is past the reach, the innermost type past
@@ -114,6 +118,8 @@ public sealed class Layouts
         public Answer VisitInteger(ConcreteInteger integer) => new(LayoutRules.Scalar(integer.Format.Bits));
 
         public Answer VisitBool(ConcreteBool truth) => new(LayoutRules.Scalar(truth.Format.Bits));
+
+        public Answer VisitFloat(ConcreteFloat number) => new(LayoutRules.Scalar(number.Bits));
 
         /// <summary>An address takes a word.</summary>
         public Answer VisitAddress(ConcreteAddress address) => new(Word);

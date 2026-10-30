@@ -11,7 +11,8 @@ namespace CkLang.CLI;
 /// `frame fn main at return: a Tag @0 (10) = u8 @0 3, bytes @1 "abc", i16 @8 39`. It names one local the source
 /// declares, by its name and, where two share it, by the line and column of its declaration; its type as the source
 /// writes it; its offset from the frame's base, or from the incoming area's; its bytes; and the value of each part,
-/// each at its offset in the local and stored as its format says. The line holds when the binary's frame table puts
+/// each at its offset in the local and stored as its format says: an integer, a float compared bit for bit, or a run
+/// of bytes. The line holds when the binary's frame table puts
 /// that local where the line says, and the bytes the inspector read there, at the pause, are each part's value. The
 /// offsets and the values come from the line, never from the table, so a local the compiler put elsewhere, or laid out
 /// otherwise than the rules say, fails the line however sure the table is.
@@ -24,6 +25,7 @@ public sealed partial class FrameLine
     private const string FunctionMark = "fn ";
     private const string Separator = ", ";
     private const string TextFormat = "bytes";
+    private const string FloatFormat = "f64";
     private const string EntryPoint = "entry";
     private const int BitsPerByte = 8;
 
@@ -53,21 +55,25 @@ public sealed partial class FrameLine
     /// <summary>The pause the line reads at.</summary>
     public StackInspector.Pause Pause { get; }
 
-    /// <summary>
-    /// One part of the local: <see cref="Width"/> bytes at <see cref="Offset"/> in it, an integer of
-    /// <see cref="Format"/> little-endian, or, when <see cref="Text"/> is given, the bytes of that text.
-    /// </summary>
-    private sealed record Part(long Offset, IntegerFormat? Format, Int128 Value, string? Text)
+    /// <summary>One part of the local: <see cref="Width"/> bytes at <see cref="Offset"/> in it, and the value they hold.</summary>
+    private abstract record Part(long Offset)
     {
-        public int Width => Text is { } text ? text.Length : Format!.Value.Bits / BitsPerByte;
+        public abstract int Width { get; }
 
-        public string Spelled => Text is { } text ? $"{TextFormat} @{Number(Offset)} \"{text}\"" : $"{Name(Format!.Value)} @{Number(Offset)} {Value}";
+        /// <summary>The part as a line spells it.</summary>
+        public abstract string Spelled { get; }
+
+        /// <summary>Why the part is no part of a well-formed line, or null when it is one.</summary>
+        public virtual string? Malformed => null;
 
         /// <summary>Whether <paramref name="bytes"/>, the part's width of them, hold the part's value.</summary>
-        public bool Holds(byte[] bytes) => Text is { } text ? bytes.SequenceEqual(Encoding.ASCII.GetBytes(text)) : Decoded(bytes) == Value;
+        public abstract bool Holds(byte[] bytes);
 
-        /// <summary>The integer <paramref name="bytes"/> hold, little-endian, its sign extended when the format is signed.</summary>
-        public Int128 Decoded(byte[] bytes)
+        /// <summary>The value <paramref name="bytes"/> hold, as the part's format spells it.</summary>
+        public abstract string Read(byte[] bytes);
+
+        /// <summary>The bits of <paramref name="bytes"/>, little-endian.</summary>
+        protected static UInt128 Bits(byte[] bytes)
         {
             UInt128 value = 0;
             for (var index = bytes.Length - 1; index >= 0; index--)
@@ -75,9 +81,60 @@ public sealed partial class FrameLine
                 value = (value << BitsPerByte) | bytes[index];
             }
 
-            var bits = bytes.Length * BitsPerByte;
-            return Format!.Value.Signed && (value >> (bits - 1)) == 1 ? (Int128)value - (Int128.One << bits) : (Int128)value;
+            return value;
         }
+    }
+
+    /// <summary>An integer of <see cref="Format"/>, little-endian, as `i16 @8 39`.</summary>
+    private sealed record IntegerPart(long Offset, IntegerFormat Format, Int128 Value) : Part(Offset)
+    {
+        public override int Width => Format.Bits / BitsPerByte;
+
+        public override string Spelled => $"{Name(Format)} @{Number(Offset)} {Value}";
+
+        public override string? Malformed => Value < Format.Min || Value > Format.Max ? $"its part `{Spelled}` holds a value its format does not" : null;
+
+        public override bool Holds(byte[] bytes) => Decoded(bytes) == Value;
+
+        public override string Read(byte[] bytes) => Decoded(bytes).ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>The integer <paramref name="bytes"/> hold, its sign extended when the format is signed.</summary>
+        private Int128 Decoded(byte[] bytes)
+        {
+            var value = Bits(bytes);
+            var bits = bytes.Length * BitsPerByte;
+            return Format.Signed && (value >> (bits - 1)) == 1 ? (Int128)value - (Int128.One << bits) : (Int128)value;
+        }
+    }
+
+    /// <summary>
+    /// An IEEE 754 binary64 whose encoding is <see cref="Encoding"/>, compared bit for bit, so the sign of a 0 and a
+    /// NaN's sign and payload are checked exactly. A line writes it as a decimal number, which stands for the binary64
+    /// nearest it, as `f64 @8 0.1`; as `inf` or `-inf`; or as a NaN by its encoding, `nan(0x7ff8000000000000)`.
+    /// </summary>
+    private sealed record FloatPart(long Offset, ulong Encoding) : Part(Offset)
+    {
+        private const int FloatBytes = 8;
+
+        public override int Width => FloatBytes;
+
+        public override string Spelled => $"{FloatFormat} @{Number(Offset)} {Float(Encoding)}";
+
+        public override bool Holds(byte[] bytes) => (ulong)Bits(bytes) == Encoding;
+
+        public override string Read(byte[] bytes) => Float((ulong)Bits(bytes));
+    }
+
+    /// <summary>The bytes of <see cref="Text"/>, as `bytes @1 "abc"`.</summary>
+    private sealed record TextPart(long Offset, string Text) : Part(Offset)
+    {
+        public override int Width => Text.Length;
+
+        public override string Spelled => $"{TextFormat} @{Number(Offset)} \"{Text}\"";
+
+        public override bool Holds(byte[] bytes) => bytes.SequenceEqual(System.Text.Encoding.ASCII.GetBytes(Text));
+
+        public override string Read(byte[] bytes) => $"\"{Printed(bytes)}\"";
     }
 
     /// <summary>The line <paramref name="line"/>, or null with <paramref name="malformed"/> saying why it is none.</summary>
@@ -99,7 +156,7 @@ public sealed partial class FrameLine
         var parts = Parts(frame.Groups["parts"].Value);
         if (parts is null)
         {
-            malformed = "its parts are not `<format> @<offset> <integer>` or `bytes @<offset> \"<text>\"`, one after another, apart by `, `";
+            malformed = "its parts are not `<format> @<offset> <integer>`, `f64 @<offset> <float>` or `bytes @<offset> \"<text>\"`, one after another, apart by `, `";
             return null;
         }
 
@@ -110,9 +167,9 @@ public sealed partial class FrameLine
             return null;
         }
 
-        if (parts.FirstOrDefault(part => part.Format is { } format && (part.Value < format.Min || part.Value > format.Max)) is { } outside)
+        if (parts.FirstOrDefault(part => part.Malformed is not null) is { } outside)
         {
-            malformed = $"its part `{outside.Spelled}` holds a value its format does not";
+            malformed = outside.Malformed;
             return null;
         }
 
@@ -184,8 +241,7 @@ public sealed partial class FrameLine
 
             if (!part.Holds(bytes))
             {
-                var holds = part.Text is null ? part.Decoded(bytes).ToString(CultureInfo.InvariantCulture) : $"\"{Printed(bytes)}\"";
-                return $"at `{label}` at {Pause.At.ToString().ToLowerInvariant()}, `{_name}` holds {holds} where `{part.Spelled}` says\n" + Dump(reading, offset);
+                return $"at `{label}` at {Pause.At.ToString().ToLowerInvariant()}, `{_name}` holds {part.Read(bytes)} where `{part.Spelled}` says\n" + Dump(reading, offset);
             }
         }
 
@@ -215,6 +271,40 @@ public sealed partial class FrameLine
 
     private static string Name(IntegerFormat format) => $"{(format.Signed ? 'i' : 'u')}{Number(format.Bits)}";
 
+    /// <summary>
+    /// A binary64 by its <paramref name="encoding"/>, as a line spells it: a NaN by its encoding, an infinity by its
+    /// sign, and any other value by the shortest decimal whose nearest binary64 it is, `-0.0` for the negative 0.
+    /// </summary>
+    private static string Float(ulong encoding)
+    {
+        var value = BitConverter.UInt64BitsToDouble(encoding);
+        return double.IsNaN(value) ? $"{NotANumber}(0x{encoding.ToString("x16", CultureInfo.InvariantCulture)})"
+            : double.IsInfinity(value) ? (value < 0 ? Minus : string.Empty) + Infinity
+            : value == 0 ? (double.IsNegative(value) ? "-0.0" : "0.0")
+            : value.ToString("R", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>The encoding of the binary64 a line spells as <paramref name="text"/>, as <see cref="Float(ulong)"/> spells one; null when it spells none.</summary>
+    private static ulong? Encoding(string text)
+    {
+        if (NanPattern().Match(text) is { Success: true } nan)
+        {
+            var encoding = ulong.Parse(nan.Groups["bits"].Value, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
+            return double.IsNaN(BitConverter.UInt64BitsToDouble(encoding)) ? encoding : null;
+        }
+
+        var value = text == Infinity ? double.PositiveInfinity
+            : text == Minus + Infinity ? double.NegativeInfinity
+            : double.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, CultureInfo.InvariantCulture,
+                out var parsed) && double.IsFinite(parsed) ? parsed
+            : (double?)null;
+        return value is { } read ? BitConverter.DoubleToUInt64Bits(read) : null;
+    }
+
+    private const string NotANumber = "nan";
+    private const string Infinity = "inf";
+    private const string Minus = "-";
+
     private static string Number(long value) => value.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>The parts of <paramref name="text"/> in order, or null when it is not one part after another.</summary>
@@ -241,10 +331,23 @@ public sealed partial class FrameLine
             }
 
             var offset = long.Parse(match.Groups["offset"].Value, CultureInfo.InvariantCulture);
-            parts.Add(match.Groups["text"].Success
-                ? new Part(offset, null, 0, match.Groups["text"].Value)
-                : new Part(offset, new IntegerFormat(int.Parse(match.Groups["bits"].Value, CultureInfo.InvariantCulture), match.Groups["sign"].Value == "i"),
-                    Int128.Parse(match.Groups["value"].Value, CultureInfo.InvariantCulture), null));
+            if (match.Groups["float"].Success)
+            {
+                if (Encoding(match.Groups["float"].Value) is not { } encoding)
+                {
+                    return null;
+                }
+
+                parts.Add(new FloatPart(offset, encoding));
+            }
+            else
+            {
+                parts.Add(match.Groups["text"].Success
+                    ? new TextPart(offset, match.Groups["text"].Value)
+                    : new IntegerPart(offset, new IntegerFormat(int.Parse(match.Groups["bits"].Value, CultureInfo.InvariantCulture), match.Groups["sign"].Value == "i"),
+                        Int128.Parse(match.Groups["value"].Value, CultureInfo.InvariantCulture)));
+            }
+
             at += match.Length;
         }
 
@@ -257,6 +360,9 @@ public sealed partial class FrameLine
     [GeneratedRegex(@"^(?<name>\S+)(?: (?<line>\d+):(?<column>\d+))? (?<type>.+?) (?<incoming>incoming )?@(?<offset>\d+) \((?<bytes>\d+)\)$")]
     private static partial Regex Head();
 
-    [GeneratedRegex("(?:(?<sign>[iu])(?<bits>8|16|32|64) @(?<offset>\\d+) (?<value>-?\\d+)|bytes @(?<offset>\\d+) \"(?<text>[ -!#-~]*)\")")]
+    [GeneratedRegex("(?:(?<sign>[iu])(?<bits>8|16|32|64) @(?<offset>\\d+) (?<value>-?\\d+)|f64 @(?<offset>\\d+) (?<float>[^ ,]+)|bytes @(?<offset>\\d+) \"(?<text>[ -!#-~]*)\")")]
     private static partial Regex PartPattern();
+
+    [GeneratedRegex("^nan\\(0x(?<bits>[0-9a-f]{16})\\)$")]
+    private static partial Regex NanPattern();
 }

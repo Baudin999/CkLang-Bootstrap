@@ -202,6 +202,8 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
 
     public CkType VisitBool(BoolType truth) => truth;
 
+    public CkType VisitFloat(FloatType number) => number;
+
     public CkType VisitList(ListType list)
     {
         var element = list.Element.Accept(this);
@@ -241,6 +243,8 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
         public Shape VisitInteger(IntegerType integer) => new(null, integer, null, []);
 
         public Shape VisitBool(BoolType truth) => new(null, truth, null, []);
+
+        public Shape VisitFloat(FloatType number) => new(null, number, null, []);
 
         public Shape VisitList(ListType list) => new(null, ListType.ListName, list.Capacity, [list.Element]);
 

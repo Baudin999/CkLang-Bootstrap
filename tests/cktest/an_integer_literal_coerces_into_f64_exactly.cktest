@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_integer_literal_coerces_into_f64_exactly";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Taken { two: f64, beside: f64, five: f64, negative: f64, wide: f64 }
+
+// An integer literal is an integer; `::<f64>` converts the one value it writes, exactly.
+fn take(x: f64) -> Taken =
+   Taken { two: 2::<f64>, beside: x * 10::<f64>, five: (5)::<f64>, negative: -7::<f64>, wide: 1_152_921_504_606_846_976::<f64> }
+
+fn main() -> Int {
+   let t: Taken = take(0.25);
+   if (t.beside + t.two) + (t.five + t.negative) == 2.5 { 42 } else { 1 }
+}
+
+# expected:
+// Each literal is an Int, and `::<f64>` converts it to the f64 equal to it: 2, 10, 5 and -7 lie within 2^53 of zero,
+// and 2^60 is a power of two, which binary64 holds. `x * 10::<f64>` multiplies the 0.25 take's caller passes by 10 when
+// take runs. 2.5 + 2 + 5 - 7 is 2.5, and main answers 42.
+check clean
+runs: 42
+// The frame at main's return, read from the running binary: t, five f64 at 8 bytes each, at main's frame's base, its
+// only named slot in memory; main passes every value of its call in registers. Each part is the binary64 equal to the
+// integer, compared bit for bit.
+frame fn main at return: t Taken @0 (40) = f64 @0 2.0, f64 @8 2.5, f64 @16 5.0, f64 @24 -7.0, f64 @32 1152921504606846976.0

@@ -122,6 +122,8 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitInteger(HirInteger integer) => (integer.Sign?.Text ?? string.Empty) + integer.Literal.Text;
 
+    public string VisitFraction(HirFraction fraction) => (fraction.Sign?.Text ?? string.Empty) + fraction.Literal.Text;
+
     public string VisitString(HirString literal) => literal.Literal.Text;
 
     public string VisitBool(HirBool literal) => literal.Word.Text;

@@ -7,7 +7,8 @@ namespace CkLang.Compiler.Emitters.X86;
 /// <summary>
 /// Emits the straight-line instructions of one function. A word that lives in a register is read and written there;
 /// any other goes through %rax, a second operand through %rcx, and a place's index through %rdx. Every check jumps to the
-/// stub of its raise.
+/// stub of its raise. A float instruction of LIR is the one SSE2 instruction it names, over the registers and operands
+/// it names.
 /// </summary>
 public sealed class InstructionEmitter(EmitTarget target, Func<string, string> newLabel)
     : IIrInstructionVisitor
@@ -34,6 +35,14 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
     };
 
     private const int QuadBytes = Registers.QuadBits / Registers.ByteBits;
+
+    /// <summary>The SSE2 instruction of each float operation.</summary>
+    private static readonly IReadOnlyDictionary<IrFloatOperation, string> FloatOperations = new Dictionary<IrFloatOperation, string>
+    {
+        [IrFloatOperation.Add] = Addsd, [IrFloatOperation.Subtract] = Subsd, [IrFloatOperation.Multiply] = Mulsd,
+        [IrFloatOperation.Divide] = Divsd, [IrFloatOperation.CompareEqual] = Cmpeqsd, [IrFloatOperation.CompareNotEqual] = Cmpneqsd,
+        [IrFloatOperation.CompareLess] = Cmpltsd, [IrFloatOperation.CompareLessOrEqual] = Cmplesd,
+    };
 
     private readonly LeafEmitter _leaves = new(target, newLabel);
 
@@ -230,6 +239,22 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
         target.Writer.Op(Lea, AsmWriter.Memory(count, from), Rcx);
         target.Writer.Op(Mov, Registers.Named(Rcx, bits), length);
     }
+
+    public void VisitFloatLoad(IrFloatLoad load) => target.Writer.Op(Movsd, target.Float(load.From), Registers.Float(load.Into));
+
+    public void VisitFloatStore(IrFloatStore store) => target.Writer.Op(Movsd, Registers.Float(store.From), target.Slot(store.Target));
+
+    public void VisitFloatPut(IrFloatPut put) => target.Writer.Op(Movsd, Registers.Float(put.From), target.Place(put.Target));
+
+    public void VisitFloatPass(IrFloatPass pass) => target.Writer.Op(Movsd, Registers.Float(pass.From), AsmWriter.Memory(pass.Offset, Rsp));
+
+    public void VisitFloatLeaf(IrFloatLeaf leaf) => target.Writer.Op(FloatOperations[leaf.Operation], target.Float(leaf.Right), Registers.Float(leaf.Into));
+
+    public void VisitFloatNegate(IrFloatNegate negate) => target.Writer.Op(Xorpd, Registers.Float(negate.Sign), Registers.Float(negate.Into));
+
+    public void VisitFloatConvert(IrFloatConvert convert) => target.Writer.Op(Cvtsi2sdq, target.Slot(convert.Word), Registers.Float(convert.Into));
+
+    public void VisitFloatBits(IrFloatBits bits) => target.Writer.Op(Movq, Registers.Float(bits.From), target.Slot(bits.Target));
 
     /// <summary>The address is computed in the register the target lives in, or in %rax.</summary>
     public void VisitAddress(IrAddress address)

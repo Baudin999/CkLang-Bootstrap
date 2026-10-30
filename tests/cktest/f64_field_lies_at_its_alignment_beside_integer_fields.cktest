@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "f64_field_lies_at_its_alignment_beside_integer_fields";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Sample { tag: u8, value: f64, count: i32, flag: Bool }
+
+fn weigh(s: Sample) -> f64 = if s.flag { s.value * (s.count)::<f64> } else { s.value }
+
+fn main() -> Int {
+   let s: Sample = Sample { tag: 7, value: 2.5, count: -4, flag: true };
+   if weigh(s) == -10.0 { if s.tag == 7 { 42 } else { 2 } } else { 1 }
+}
+
+# expected:
+// An f64 is a field like any other: written into the record where the literal builds it, read back where weigh reads
+// it through the address its caller passes. 2.5 times -4 is -10 exactly, and main answers 42.
+check clean
+runs: 42
+// The frame at main's return, read from the running binary. A record's fields keep their source order, each at its own
+// alignment: tag, a u8, @0; value, an f64 of 8 bytes and alignment 8, @8 after 7 bytes of padding; count, an i32,
+// @16; flag, a Bool's byte, @20. The record's alignment is its most aligned field's, 8, so its size rounds 21 up to
+// 24. s is the only named slot of main's frame in memory, at its base.
+frame fn main at return: s Sample @0 (24) = u8 @0 7, f64 @8 2.5, i32 @16 -4, u8 @20 1

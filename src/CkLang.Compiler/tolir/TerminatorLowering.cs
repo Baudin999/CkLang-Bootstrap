@@ -1,3 +1,4 @@
+using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Ir;
 using CkLang.Compiler.Mir;
 
@@ -7,8 +8,10 @@ namespace CkLang.Compiler.ToLir;
 /// The terminator of <paramref name="block"/> as its LIR terminator, its operands lowered by <paramref name="lowering"/>.
 /// Block i is the label `block{i}`, a branch compares as its test does, a return that ends block i begins at the code
 /// point `return{i}`, and a call names its callee by the symbol of its function, function i taking <c>symbols[i]</c>.
+/// The floats a terminator reads take the SSE2 instructions <paramref name="floats"/> selects, before it.
 /// </summary>
-public sealed class TerminatorLowering(FunctionLowering lowering, IReadOnlyList<string> symbols, MirBlockId block) : IMirTerminatorVisitor<IrTerminator>
+public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection floats, IReadOnlyList<string> symbols, MirBlockId block)
+    : IMirTerminatorVisitor<IrTerminator>
 {
     private const string BlockStem = "block";
     private const string ReturnStem = "return";
@@ -17,19 +20,50 @@ public sealed class TerminatorLowering(FunctionLowering lowering, IReadOnlyList<
 
     public IrTerminator VisitGoto(MirGoto jump) => new IrJump(Label(jump.Target));
 
-    public IrTerminator VisitBranch(MirBranch branch) =>
-        new IrBranch(new IrCompare(branch.Test.Operation, lowering.Word(branch.Test.Left), lowering.Word(branch.Test.Right)),
-            Label(branch.Then), Label(branch.Else));
+    /// <summary>
+    /// A branch compares as its test does. A comparison of floats writes its mask into a word slot of its own first,
+    /// and the branch tests the mask against 0.
+    /// </summary>
+    public IrTerminator VisitBranch(MirBranch branch)
+    {
+        var test = branch.Test;
+        if (!FloorOperations.Floats(test.Operation))
+        {
+            return new IrBranch(new IrCompare(test.Operation, lowering.Word(test.Left), lowering.Word(test.Right)), Label(branch.Then), Label(branch.Else));
+        }
 
-    public IrTerminator VisitReturn(MirReturn ret) => new IrReturn(ret.Value is { } value ? lowering.Word(value) : null, new($"{ReturnStem}{block.Index}"));
+        var mask = lowering.Temporary();
+        floats.Compare(test.Operation, test.Left, test.Right, mask);
+        return new IrBranch(new IrCompare(FloorOperation.NotEqual, new IrOperand.InSlot(mask), FunctionLowering.Constant(0)), Label(branch.Then), Label(branch.Else));
+    }
+
+    /// <summary>A return gives its caller a word in %rax, or a float, which it writes into %xmm0 first.</summary>
+    public IrTerminator VisitReturn(MirReturn ret)
+    {
+        var point = new IrLabel($"{ReturnStem}{block.Index}");
+        if (ret.Value is { } value && lowering.Float(value))
+        {
+            floats.Return(value);
+            return new IrReturn(null, point);
+        }
+
+        return new IrReturn(ret.Value is { } word ? lowering.Word(word) : null, point);
+    }
 
     public IrTerminator VisitRaise(MirRaise raise) => new IrRaise(raise.Kind);
 
-    /// <summary>A call passes its words as <see cref="CallWords"/> says: the first in the argument registers, the rest on the stack.</summary>
+    /// <summary>
+    /// A call passes its values as <see cref="CallWords"/> says: its floats written where they travel before it, and
+    /// its words in the argument registers and on the stack. A float it returns goes into a float destination.
+    /// </summary>
     public IrTerminator VisitCall(MirCall call)
     {
-        IReadOnlyList<IrOperand> words = [.. call.Arguments.Select(lowering.Word)];
-        return new IrCall(symbols[call.Callee.Index], CallWords.InRegisters(words), lowering.OnStack(words),
-            call.Destination is { } destination ? FunctionLowering.Slot(destination) : null, Label(call.Return));
+        var placed = lowering.Call(call.Arguments);
+        IReadOnlyList<IrOperand> words = [.. placed.InRegisters.Select(lowering.Word)];
+        IReadOnlyList<IrPassed> stacked = [.. placed.OnStack.Where(passed => !lowering.Float(passed.Value)).Select(passed => new IrPassed(lowering.Word(passed.Value), passed.Offset))];
+        floats.Pass(placed);
+        var destination = call.Destination is { } local ? FunctionLowering.Slot(local) : (IrSlot?)null;
+        var returnsFloat = destination is { } slot && lowering.Float(slot);
+        return new IrCall(symbols[call.Callee.Index], words, stacked, returnsFloat ? null : destination, returnsFloat ? destination : null, Label(call.Return));
     }
 }

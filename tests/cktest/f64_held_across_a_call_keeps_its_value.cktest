@@ -1,0 +1,49 @@
+# page: /project.ck
+mod Project
+
+const name: String = "f64_held_across_a_call_keeps_its_value";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair { left: f64, right: f64 }
+
+// Nine f64 locals and the temporaries between them: more float slots than the eight float registers a slot may live
+// in, so churn takes every one of them and saves each.
+fn churn(a: f64) -> f64 {
+   let b: f64 = a + 1.0;
+   let c: f64 = b * 2.0;
+   let d: f64 = c - 0.5;
+   let e: f64 = d / 2.0;
+   let f: f64 = e + a;
+   let g: f64 = f * b;
+   let h: f64 = g - c;
+   let i: f64 = h + d;
+   (i + e) - f
+}
+
+fn main() -> Int {
+   let kept: f64 = 1.5;
+   let p: Pair = Pair { left: 0.25, right: kept };
+   let after: f64 = churn(2.0);
+   if (kept + p.left) + after == 13.5 { 42 } else { 1 }
+}
+
+# expected:
+// Every call keeps its caller's values: a callee saves each register its slots take and restores it before it
+// returns, a float register as surely as a word one. main holds `kept` in a float register across the call to churn,
+// which takes all eight float registers a slot may live in for its own; and `p` in its frame, which churn's frame lies
+// below. churn(2.0) is 11.75: b 3, c 6, d 5.5, e 2.75, f 4.75, g 14.25, h 8.25, i 13.75, and 13.75 + 2.75 - 4.75. Each
+// step is exact. 1.5 + 0.25 + 11.75 is 13.5, so main answers 42 only when both kept their values.
+check clean
+runs: 42
+// The frame at main's return, read from the running binary: p, two f64 at 8 bytes each, at main's frame's base, its
+// only named slot in memory; main passes its one value to churn in %xmm0. Its right field holds the 1.5 `kept` held.
+frame fn main at return: p Pair @0 (16) = f64 @0 0.25, f64 @8 1.5
+// The frame at churn's return. The float slots named most take the eight float registers, ties going to the lower
+// slot. a is named at its arrival and by b and f; b to f each where they are written and by two reads; g, h and i
+// where they are written and by one read, and so are the two temporaries of the last line. So a to f and then g and h
+// take the registers, and i, the next named slot, lives in memory: churn's frame holds its named slots first, so i
+// lies at its base, the bits of 13.75. The temporaries lie after it.
+frame fn churn at return: i f64 @0 (8) = f64 @0 13.75

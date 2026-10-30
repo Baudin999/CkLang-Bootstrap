@@ -31,12 +31,14 @@ public static class X86Emitter
             writer.Op(Call, Quoted(program.EntrySymbol));
             writer.Op(Ret);
         });
+        var constants = new FloatConstants();
         foreach (var function in program.Functions)
         {
-            sink.Within(function.Source, new FunctionEmitter(writer, function).Emit);
+            sink.Within(function.Source, new FunctionEmitter(writer, function, constants).Emit);
         }
 
         EmitRaises(writer);
+        constants.Emit(writer);
         EmitStack(writer, program.Stack);
         FrameTable.Emit(writer, program);
         writer.Op(NonExecutableStack);

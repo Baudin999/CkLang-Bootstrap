@@ -225,6 +225,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public Translated VisitInteger(HirInteger integer) => new Translated.Held(_frame.Constant(integer.Known, _state.TypeOf(integer)));
 
+    public Translated VisitFraction(HirFraction fraction) => new Translated.Held(_frame.Float(fraction.Known, _state.TypeOf(fraction)));
+
     public Translated VisitBool(HirBool literal) => new Translated.Held(_frame.Constant(ConcreteBool.Truth(literal.Value), _state.Bool));
 
     /// <summary>A scalar name: the word local it refers to, or the load of the element a `mut for` names where it lies.</summary>
@@ -245,8 +247,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// The leaf the checker resolved, over its arguments in order, still to write the local its value takes. A sum,
     /// difference, product, signed quotient or negation carries the check that its answer fits its type, at every
     /// width. A quotient's or a remainder's divisor is checked not to be 0, and a shift's amount to lie inside the
-    /// width, once the operands are held and before the leaf runs. An application that calls a program's impl method is
-    /// that call.
+    /// width, once the operands are held and before the leaf runs. A float leaf is IEEE 754's operation, which checks
+    /// nothing. An application that calls a program's impl method is that call.
     /// </summary>
     public Translated VisitApply(HirApply apply) => Leaf(apply) is { } leaf ? Applied(apply, leaf, null) : _calls.Translate(apply);
 
@@ -254,10 +256,15 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// The leaf <paramref name="leaf"/> of <paramref name="apply"/>, its left operand <paramref name="left"/> when the
     /// caller already holds it.
     /// </summary>
-    private Translated Applied(HirApply apply, (FloorOperation Operation, IntegerType At, IReadOnlyList<HirExpression> Arguments) leaf, MirOperand? left)
+    private Translated Applied(HirApply apply, (FloorOperation Operation, IntegerType? Integer, IReadOnlyList<HirExpression> Arguments) leaf, MirOperand? left)
     {
-        var (operation, at, arguments) = leaf;
+        var (operation, integer, arguments) = leaf;
         var operands = Operands(arguments, left);
+        if (integer is not { } at)
+        {
+            return new Translated.Assigned(new MirFloat(operation, operands));
+        }
+
         if (FloorOperations.Divides(operation))
         {
             _frame.CheckDivisor(operands[1], at, arguments[1].Span.Id);
@@ -272,24 +279,31 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     }
 
     /// <summary>
-    /// The leaf the checker resolved for <paramref name="apply"/>, the integer type it lowers at, and its arguments in
-    /// order; null when it calls a program's impl method.
+    /// The leaf the checker resolved for <paramref name="apply"/>, the integer type it lowers at, or null for a float
+    /// leaf, which works at its operands' float type, and its arguments in order; null when it calls a program's impl
+    /// method.
     /// </summary>
-    private (FloorOperation Operation, IntegerType At, IReadOnlyList<HirExpression> Arguments)? Leaf(HirApply apply)
+    private (FloorOperation Operation, IntegerType? Integer, IReadOnlyList<HirExpression> Arguments)? Leaf(HirApply apply)
     {
         if (_state.Operator(apply) is not { } resolved)
         {
             return null;
         }
 
-        return resolved.Integer is { } integer && resolved.Arguments.Count == resolved.Leaf.Arity
-                ? (resolved.Leaf.Operation, integer, resolved.Arguments)
+        return (resolved.Integer is not null || resolved.At is FloatType) && resolved.Arguments.Count == resolved.Leaf.Arity
+                ? (resolved.Leaf.Operation, resolved.Integer, resolved.Arguments)
                 : throw new InvalidOperationException(
-                    $"compiler bug: `{apply.Operator.Text}` reaches `Floor::{resolved.Leaf}` at {resolved.At}, which the checker passed as no integer leaf of its arity");
+                    $"compiler bug: `{apply.Operator.Text}` reaches `Floor::{resolved.Leaf}` at {resolved.At}, which the checker passed as no integer or float leaf of its arity");
     }
 
-    /// <summary>`value::&lt;T&gt;`: the value, checked to fit T when T is a narrower integer.</summary>
-    public Translated VisitCoercion(HirCoercion coercion) => Fitted(Visit(coercion.Value), coercion.Value, _state.TypeOf(coercion));
+    /// <summary>
+    /// `value::&lt;T&gt;`: the value, checked to fit T when T is a narrower integer, or the float equal to the integer
+    /// when T is a float type, which the checker let through only where the float holds it exactly.
+    /// </summary>
+    public Translated VisitCoercion(HirCoercion coercion) =>
+        _state.TypeOf(coercion) is FloatType && _state.TypeOf(coercion.Value) is IntegerType
+            ? new Translated.Assigned(new MirToFloat(Translate(coercion.Value)))
+            : Fitted(Visit(coercion.Value), coercion.Value, _state.TypeOf(coercion));
 
     public Translated VisitIf(HirIf conditional) => Chosen(conditional);
 

@@ -612,14 +612,16 @@ public sealed class TypeResolver
         Refuse.At(_sink, type, $"the type `{Refuse.Text(type)}` is not known here", UnknownHelp, ErrorCodes.UnknownType);
 
     /// <summary>
-    /// An alias's target under the alias's name: an integer or a list prints the name it was written as, and a type of
-    /// any other kind keeps its own.
+    /// An alias's target under the alias's name: an integer, a float or a list prints the name it was written as, and a
+    /// type of any other kind keeps its own.
     /// </summary>
     private sealed class Aliased(string name) : ICkTypeVisitor<CkType>
     {
         public CkType VisitInteger(IntegerType integer) => integer with { Name = name };
 
         public CkType VisitBool(BoolType truth) => truth;
+
+        public CkType VisitFloat(FloatType number) => number with { Name = name };
 
         public CkType VisitList(ListType list) => list with { Name = name };
 

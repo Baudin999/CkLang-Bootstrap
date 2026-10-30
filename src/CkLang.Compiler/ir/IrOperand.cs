@@ -3,9 +3,10 @@ using CkLang.Compiler.Foundation;
 namespace CkLang.Compiler.Ir;
 
 /// <summary>
-/// A word an instruction reads: the word a slot holds, a constant the instruction carries and no slot holds, or the
-/// scalar at a place, extended to a word as its format says. The three cases are closed, and <see cref="Match{T}"/>
-/// makes each reader say what it does with each.
+/// A value an instruction reads: the word a slot holds, a constant the instruction carries and no slot holds, or the
+/// scalar at a place, extended to a word as its format says. A float instruction reads a float the same three ways: the
+/// float a float slot holds, a constant's IEEE 754 encoding, or the float at a place. The three cases are closed, and
+/// <see cref="Match{T}"/> makes each reader say what it does with each.
 /// </summary>
 public abstract record IrOperand
 {

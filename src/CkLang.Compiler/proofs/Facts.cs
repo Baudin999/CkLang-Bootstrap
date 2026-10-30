@@ -100,9 +100,12 @@ public sealed class Facts : IMirOperandVisitor<Known>
             : width;
     }
 
-    /// <summary>The values the type of the scalar at <paramref name="place"/> declares; a place of no integer type holds no scalar.</summary>
-    private Interval Scalar(MirPlace place) => _types[place.Type] is { Values: not null } type
-        ? Interval.Of(type)
+    /// <summary>
+    /// The values the type of the scalar at <paramref name="place"/> declares, or any word for a float, which is no
+    /// integer; a place of no integer or float type holds no scalar.
+    /// </summary>
+    private Interval Scalar(MirPlace place) => _types[place.Type] is { Values: not null } or ConcreteFloat
+        ? Interval.Of(_types[place.Type])
         : throw new InvalidOperationException($"compiler bug: {_function.Name.Label} reads a scalar at a place of `{_types[place.Type].Name}`");
 
     /// <summary>

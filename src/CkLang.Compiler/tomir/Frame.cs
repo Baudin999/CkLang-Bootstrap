@@ -204,6 +204,9 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     /// <summary>The constant <paramref name="value"/> of <paramref name="type"/>.</summary>
     public MirConstant Constant(Int128 value, CkType type) => Constant(value, Id(type));
 
+    /// <summary>The constant <paramref name="value"/> of the float type <paramref name="type"/>, as the bits of its IEEE 754 encoding.</summary>
+    public MirConstant Float(double value, CkType type) => new(BitConverter.DoubleToUInt64Bits(value), Id(type));
+
     /// <summary>
     /// The constant <paramref name="value"/> of the scalar type <paramref name="type"/>. The checker refuses a known value
     /// its type does not hold, so one here is a compiler bug.

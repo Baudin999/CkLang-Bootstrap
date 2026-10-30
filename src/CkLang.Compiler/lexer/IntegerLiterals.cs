@@ -30,6 +30,21 @@ public static class IntegerLiterals
                 "Write at least one digit after `0x` or `0b`, as in `0x0` or `0b0`.", ErrorCodes.MalformedNumber);
         }
 
+        return Refusal(text, from, radix);
+    }
+
+    /// <summary>
+    /// Why the characters of <paramref name="text"/> from <paramref name="from"/> to its end are no decimal digits, or
+    /// null when they are, by the rule an integer literal's digits keep: the fraction of a fractional literal, `2.5`.
+    /// </summary>
+    public static (string Message, string Help, string Code)? DecimalRefusal(string text, int from) => Refusal(text, from, Decimal);
+
+    /// <summary>
+    /// Why the characters of <paramref name="text"/> from <paramref name="from"/> to its end are no digits of
+    /// <paramref name="radix"/>, or null when they are: each a digit, and a `_` only between two of them.
+    /// </summary>
+    private static (string Message, string Help, string Code)? Refusal(string text, int from, int radix)
+    {
         for (var at = from; at < text.Length; at++)
         {
             var c = text[at];
@@ -88,6 +103,9 @@ public static class IntegerLiterals
         width = read ? (int)value : 0;
         return read;
     }
+
+    /// <summary>Whether <paramref name="text"/>, a number token, is written in decimal: it has no `0x` or `0b` prefix.</summary>
+    public static bool IsDecimal(string text) => Base(text).Radix == Decimal;
 
     /// <summary>The radix of <paramref name="text"/> and where its digits start, after a lowercase `0x` or `0b`.</summary>
     private static (int Radix, int From) Base(string text)

@@ -3,7 +3,8 @@ namespace CkLang.Compiler.Foundation;
 /// <summary>
 /// The Floor leaves this compiler lowers to machine code, the vocabulary the checker's table, the MIR, the LIR and the
 /// emitters share. Which leaf an operator reaches is the stdlib's answer; the checker's <c>FloorLeaves</c> table names the
-/// operation of each leaf it knows.
+/// operation of each leaf it knows. The integer leaves come first, then the IEEE 754 leaves over floats, from
+/// <see cref="FloatAdd"/> on.
 /// </summary>
 public enum FloorOperation
 {
@@ -32,4 +33,15 @@ public enum FloorOperation
     ShiftLeft,
     SignedShiftRight,
     UnsignedShiftRight,
+    FloatAdd,
+    FloatSubtract,
+    FloatMultiply,
+    FloatDivide,
+    FloatNegate,
+    FloatEqual,
+    FloatNotEqual,
+    FloatLess,
+    FloatLessOrEqual,
+    FloatGreater,
+    FloatGreaterOrEqual,
 }

@@ -1,11 +1,14 @@
 namespace CkLang.Compiler.Ir;
 
 /// <summary>
-/// The x86-64 registers a slot may live in: the six that every call the program makes preserves, so no call ever
-/// clobbers a slot. A function of the program saves each one its slots take on entry and restores it before it returns.
-/// A call into the crt preserves them as the System V convention requires and may clobber every other register:
-/// `ck_syscall` writes %rax, the argument registers and %r10, and its `syscall` instruction clobbers %rcx and %r11. %rax
-/// and the argument registers are also the emitter's scratch.
+/// The x86-64 registers a slot may live in: the six word registers that every call the program makes preserves, then
+/// the eight float registers %xmm8 to %xmm15, which a float slot takes. No call ever clobbers a slot: a function of the
+/// program saves each register its slots take on entry and restores it before it returns, the float ones as the
+/// ckc convention requires, since System V preserves no float register. A call into the crt preserves the word ones as
+/// System V requires and may clobber every other register: `ck_syscall` writes %rax, the argument registers and %r10,
+/// and its `syscall` instruction clobbers %rcx and %r11; the one call into the crt, a raise's, never returns. %rax and
+/// the argument registers are also the emitter's scratch, and %xmm0 to %xmm7 are the float registers LIR names as
+/// <see cref="IrFloatRegister"/>, which no slot takes.
 /// </summary>
 public enum IrRegister
 {
@@ -15,4 +18,12 @@ public enum IrRegister
     R13,
     R14,
     R15,
+    Xmm8,
+    Xmm9,
+    Xmm10,
+    Xmm11,
+    Xmm12,
+    Xmm13,
+    Xmm14,
+    Xmm15,
 }

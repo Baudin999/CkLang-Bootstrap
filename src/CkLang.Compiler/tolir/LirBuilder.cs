@@ -36,7 +36,8 @@ public static class LirBuilder
     private static (IrFunction Function, FrameLayout Frame) Lower(MirFunction function, string symbol, FunctionLowering lowering, IReadOnlyList<string> symbols,
         ErrorSink sink)
     {
-        var statements = new StatementLowering(lowering);
+        var floats = new FloatSelection(lowering);
+        var statements = new StatementLowering(lowering, floats);
         var blocks = function.Blocks.Select((block, index) =>
         {
             foreach (var statement in block.Statements)
@@ -44,15 +45,15 @@ public static class LirBuilder
                 sink.Within(statement.Source, () => statement.Accept(statements));
             }
 
-            var terminators = new TerminatorLowering(lowering, symbols, new MirBlockId(index));
+            var terminators = new TerminatorLowering(lowering, floats, symbols, new MirBlockId(index));
             var terminator = sink.Within(block.Terminator.Source, () => block.Terminator.Accept(terminators)) with { Source = block.Terminator.Source };
             return new IrBlock(TerminatorLowering.Label(new MirBlockId(index)), lowering.Take(), terminator, block.Source);
         }).ToList();
         IReadOnlyList<IrSlot> parameters = [.. function.Parameters.Select(FunctionLowering.Slot)];
-        var registers = RegisterAllocation.Of(parameters, blocks);
+        var registers = RegisterAllocation.Of(parameters, blocks, lowering.Float);
         var frame = lowering.Frame(registers);
         return (new IrFunction(symbol, function.Name.Label, new IrFrame(frame.Size, frame.Offsets, lowering.Passed, registers, Homes(function, frame, registers)),
-            CallWords.InRegisters(parameters), blocks, function.Source), frame);
+            lowering.Parameters.InRegisters, lowering.Parameters.InFloatRegisters, blocks, function.Source), frame);
     }
 
     /// <summary>

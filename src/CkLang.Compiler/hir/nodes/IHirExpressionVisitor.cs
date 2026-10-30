@@ -5,6 +5,8 @@ public interface IHirExpressionVisitor<out T>
 {
     T VisitInteger(HirInteger integer);
 
+    T VisitFraction(HirFraction fraction);
+
     T VisitString(HirString literal);
 
     T VisitBool(HirBool literal);

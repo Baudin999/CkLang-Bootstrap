@@ -23,6 +23,13 @@ public sealed class RvalueFacts(Facts facts) : IMirRvalueVisitor<Known>
         return Known.Of(range, by);
     }
 
+    /// <summary>A float is no integer, so a float leaf's answer may be any word; a comparison of floats answers false or true.</summary>
+    public Known VisitFloat(MirFloat number) =>
+        Known.Of(FloorOperations.Compares(number.Operation) ? new(ConcreteBool.False, ConcreteBool.True) : Interval.Any, []);
+
+    /// <summary>The float an integer converts to is no integer, so it may be any word.</summary>
+    public Known VisitToFloat(MirToFloat conversion) => Known.Of(Interval.Any, []);
+
     public Known VisitLoad(MirLoad load) => facts.Place(load.Source);
 
     /// <summary>An address is no integer, so it may be any word.</summary>

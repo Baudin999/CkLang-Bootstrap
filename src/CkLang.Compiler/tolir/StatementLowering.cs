@@ -9,22 +9,30 @@ namespace CkLang.Compiler.ToLir;
 /// copy of a list copies the bytes before its elements and a stride for each count of the source's live length, and
 /// zeroes the rest; the source's slots past its live length hold zero, so the destination ends equal to it. A copy
 /// between two places of one layout, one type or a newtype and its representation, copies that layout; a copy of a list
-/// into a list of a larger bound is rebound.
+/// into a list of a larger bound is rebound. A float takes the SSE2 instructions <paramref name="floats"/> selects.
 /// </summary>
-public sealed class StatementLowering(FunctionLowering lowering) : IMirStatementVisitor<bool>
+public sealed class StatementLowering(FunctionLowering lowering, FloatSelection floats) : IMirStatementVisitor<bool>
 {
-    /// <summary>The instruction the value lowers to, then the compare a leaf's check needs, as <see cref="Fitting"/> selects it.</summary>
+    /// <summary>The instructions the value lowers to, then the compare a leaf's check needs, as <see cref="Fitting"/> selects it.</summary>
     public bool VisitAssign(MirAssign assign)
     {
-        var target = FunctionLowering.Slot(assign.Target);
-        Emitted(assign.Value.Accept(new RvalueLowering(lowering, target)));
-        return assign.Value is not MirLeaf leaf || Fitting.Compare(leaf, target) is not { } compare || Emitted(compare);
+        assign.Value.Accept(new RvalueLowering(lowering, floats, assign.Target));
+        return assign.Value is not MirLeaf leaf || Fitting.Compare(leaf, FunctionLowering.Slot(assign.Target)) is not { } compare || Emitted(compare);
     }
 
     public bool VisitCheckFits(MirCheckFits check) =>
         Fitting.Compare(lowering.Word(check.Value), lowering.Format(check.Value), check.Fits) is not { } compare || Emitted(compare);
 
-    public bool VisitPut(MirPut put) => Emitted(new IrPut(lowering.Scalar(put.Target), lowering.Word(put.Value)));
+    public bool VisitPut(MirPut put)
+    {
+        if (lowering.Float(put.Target.Type))
+        {
+            floats.Put(lowering.Scalar(put.Target), put.Value);
+            return true;
+        }
+
+        return Emitted(new IrPut(lowering.Scalar(put.Target), lowering.Word(put.Value)));
+    }
 
     public bool VisitCopy(MirCopy copy)
     {

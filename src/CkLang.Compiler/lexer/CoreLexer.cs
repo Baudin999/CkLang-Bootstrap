@@ -57,13 +57,20 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
         if (char.IsAsciiDigit(c))
         {
             var start = _at;
-            _at = Scan(_at, ch => char.IsAsciiLetterOrDigit(ch) || ch == Syntax.Underscore);
-            if (IntegerLiterals.Refusal(_text[start.._at]) is var (message, help, code))
+            _at = ScanNumber(_at);
+            var fraction = FractionLiterals.Continues(_text, start, _at);
+            if (fraction)
+            {
+                _at = ScanNumber(_at + 1);
+            }
+
+            var text = _text[start.._at];
+            if ((fraction ? FractionLiterals.Refusal(text) : IntegerLiterals.Refusal(text)) is var (message, help, code))
             {
                 throw sink.Refuse(source.Place(new TextSpan(start, _at)), message, help, code);
             }
 
-            return TokenKind.Integer;
+            return fraction ? TokenKind.Fraction : TokenKind.Integer;
         }
 
         if (c == Syntax.Quote)
@@ -120,6 +127,9 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
             }
         }
     }
+
+    /// <summary>The end of the word of a number from <paramref name="from"/>: every letter, digit and `_`, so `123abc` is one refused token.</summary>
+    private int ScanNumber(int from) => Scan(from, ch => char.IsAsciiLetterOrDigit(ch) || ch == Syntax.Underscore);
 
     private int Scan(int from, Func<char, bool> keep)
     {
