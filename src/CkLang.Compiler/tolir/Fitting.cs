@@ -11,7 +11,9 @@ namespace CkLang.Compiler.ToLir;
 /// word, so a sum, difference, product, negation or signed quotient at the word raises on it. A leaf at a narrower
 /// format writes its exact answer, which the word holds read as the format is signed, and a compare holds it to the
 /// claim's bounds; so does one at the word whose claim is narrower than its format, and so does a check of a value
-/// held. A compare skips a bound no word lies past, read as its format reads it.
+/// held, a divisor's and a shift's amount among them. A compare skips a bound no word it checks lies past: an end of
+/// the word for a leaf's answer, and an end of its own format for a value held, which never holds a value past it. A
+/// signed word held to bounds from 0 compares unsigned, one compare for both: a negative word reads past every bound.
 /// </summary>
 public static class Fitting
 {
@@ -20,24 +22,26 @@ public static class Fitting
         leaf.Fits is not null && Word(leaf.At) && FloorOperations.Overflows(leaf.Operation) ? leaf.At.Signed ? IrFlag.Overflow : IrFlag.Carry : null;
 
     /// <summary>The compare of the answer <paramref name="leaf"/> writes into <paramref name="target"/>, or null when its check needs none.</summary>
-    public static IrNarrow? Compare(MirLeaf leaf, IrSlot target) =>
+    public static IrCheckFits? Compare(MirLeaf leaf, IrSlot target) =>
         leaf.Fits is { } fits && (fits.Min != leaf.At.Min || fits.Max != leaf.At.Max || (!Word(leaf.At) && FloorOperations.Overflows(leaf.Operation)))
-            ? Compare(new IrOperand.InSlot(target), leaf.At, fits)
+            ? Compare(new IrOperand.InSlot(target), leaf.At.Signed, IntegerFormat.Word(leaf.At.Signed), fits)
             : null;
 
-    /// <summary>
-    /// The compare of <paramref name="value"/>, a word read as <paramref name="format"/>, with the bounds of
-    /// <paramref name="fits"/> some word lies past, or null when no word lies past either.
-    /// </summary>
-    public static IrNarrow? Compare(IrOperand value, IntegerFormat format, MirFits fits)
-    {
-        var word = IntegerFormat.Word(format.Signed);
-        var (min, max) = (Bound(fits.Min, word.Min), Bound(fits.Max, word.Max));
-        return min is null && max is null ? null : new IrNarrow(value, format, min, max);
-    }
+    /// <summary>The compare of <paramref name="value"/>, a value held of <paramref name="format"/>, with the claim <paramref name="fits"/>, or null when it needs none.</summary>
+    public static IrCheckFits? Compare(IrOperand value, IntegerFormat format, MirFits fits) => Compare(value, format.Signed, format, fits);
 
-    /// <summary>The bound <paramref name="value"/>, or null when it is the word's own <paramref name="end"/>.</summary>
-    private static IrOperand.Constant? Bound(Int128 value, Int128 end) => value == end ? null : FunctionLowering.Constant(value);
+    /// <summary>
+    /// The compare of <paramref name="value"/>, a word read signed as <paramref name="signed"/> says that never lies
+    /// past <paramref name="ends"/>, with the claim <paramref name="fits"/>, or null when it claims nothing such a word
+    /// may fail.
+    /// </summary>
+    private static IrCheckFits? Compare(IrOperand value, bool signed, IntegerFormat ends, MirFits fits)
+    {
+        var (min, max) = (fits.Min <= ends.Min ? null : FunctionLowering.Constant(fits.Min), fits.Max >= ends.Max ? null : FunctionLowering.Constant(fits.Max));
+        return min is null && max is null && !fits.NonZero ? null
+            : signed && fits.Min == 0 && max is not null ? new IrCheckFits(value, Signed: false, fits.NonZero, null, max, fits.Raises)
+            : new IrCheckFits(value, signed, fits.NonZero, min, max, fits.Raises);
+    }
 
     private static bool Word(IntegerFormat format) => format.Bits == IntegerFormat.WordBits;
 }

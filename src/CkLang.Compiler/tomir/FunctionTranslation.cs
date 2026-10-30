@@ -244,6 +244,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>
     /// The leaf the checker resolved, over its arguments in order, still to write the local its value takes. A sum,
     /// difference, product, signed quotient or negation carries the check that its answer fits its type, at every width.
+    /// A quotient's or a remainder's divisor is checked not to be 0, and a shift's amount to lie inside the width, once
+    /// the operands are held and before the leaf runs.
     /// </summary>
     public Translated VisitApply(HirApply apply) => Applied(apply, null);
 
@@ -251,7 +253,17 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private Translated Applied(HirApply apply, MirOperand? left)
     {
         var (operation, at, arguments) = Leaf(apply);
-        return new Translated.Assigned(new MirLeaf(operation, at.Format, Operands(arguments, left), null),
+        var operands = Operands(arguments, left);
+        if (FloorOperations.Divides(operation))
+        {
+            _frame.CheckDivisor(operands[1], at.Format, arguments[1].Span.Id);
+        }
+        else if (FloorOperations.Shifts(operation))
+        {
+            _frame.CheckAmount(operands[1], at.Format, arguments[1].Span.Id);
+        }
+
+        return new Translated.Assigned(new MirLeaf(operation, at.Format, operands, null),
             FloorOperations.Overflows(operation) ? new Translated.Fit(at, at, apply.Span) : null);
     }
 

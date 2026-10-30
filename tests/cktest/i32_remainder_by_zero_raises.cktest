@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "i32_remainder_by_zero_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The value at run time alone: a loop the checker does not fold multiplies it by 1.
+fn hide(v: Int) -> Int {
+   let mut n: Int = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+// An i32 remainder has no answer for a divisor of 0: the divisor carries the check that it is not 0, which raises.
+fn main() -> Int {
+   let r: i32 = hide(7)::<i32> % hide(0)::<i32>;
+   r::<Int>
+}
+
+# expected:
+// The proofs cannot prove the claim, so the check runs. A divisor of 0 not proven absent raises at run time today,
+// where the Laws want a proof or an effect: this test pins today's raise.
+check clean
+flow main 14:34 hide(0)::<i32> fits -2147483648 to 2147483647 but 0  checked at run time
+runs: 101

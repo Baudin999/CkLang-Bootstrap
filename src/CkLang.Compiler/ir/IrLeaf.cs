@@ -5,12 +5,12 @@ namespace CkLang.Compiler.Ir;
 /// <summary>
 /// `target = leaf(arguments)`: one Floor operation over its words at the integer format <paramref name="At"/>, which a
 /// word holds, two words for a leaf over two values, as `iadd` is, and one for a leaf over one, as `ineg` is. A
-/// comparison answers 1 or 0. A zero divisor and a shift amount outside the width raise as part of the leaf. The word
-/// written is the answer's low 64 bits; at a narrower format they hold the exact answer, read as the format is signed.
-/// When <see cref="RaisesOn"/> names a flag, the leaf raises <see cref="RaiseKind.IntegerOverflow"/> when the operation
-/// leaves it set, its answer past the word. A leaf reads its words before it writes its target, so the target may be
-/// one of them, or the slot of the local its value goes to. A leaf that raises may write its target first: a raise
-/// never returns.
+/// comparison answers 1 or 0. A check before the leaf holds its divisor to not 0 and its shift's amount to the width.
+/// The word written is the answer's low 64 bits; at a narrower format they hold the exact answer, read as the format is
+/// signed. When <see cref="RaisesOn"/> names a flag, the leaf raises <see cref="RaiseKind.IntegerOverflow"/> when the
+/// operation leaves it set, its answer past the word. A leaf reads its words before it writes its target, so the target
+/// may be one of them, or the slot of the local its value goes to. A leaf that raises may write its target first: a
+/// raise never returns.
 /// </summary>
 public sealed record IrLeaf(FloorOperation Operation, IntegerFormat At, IrSlot Target, IReadOnlyList<IrOperand> Arguments, IrFlag? RaisesOn)
     : IrInstruction

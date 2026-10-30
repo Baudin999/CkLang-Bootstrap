@@ -23,5 +23,8 @@ fn main() -> Int {
 }
 
 # expected:
+// The proofs cannot prove the claim, so the check runs. A divisor of 0 not proven absent raises at run time today, where
+// the Laws want a proof or an effect: this test pins today's raise.
 check clean
+flow main 14:47 hide(0) fits 1 to 18446744073709551615  checked at run time
 runs: 101

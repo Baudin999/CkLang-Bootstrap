@@ -11,7 +11,8 @@ namespace CkLang.Compiler.Emitters.X86;
 /// A leaf that raises may clobber its target first: a raise never returns. A word holds every value of the type the
 /// leaf works at, sign- or zero-extended, so a 64-bit sum, difference, product, shift or quotient of a narrower value
 /// is exact, and a u64 is its own 64 bits. A leaf raises on overflow only on the flag LIR names, right after the
-/// instruction that sets it; <see cref="Comparisons"/> compares.
+/// instruction that sets it, and raises nothing else: a divisor of 0 and a shift's amount outside the width were
+/// checked before the leaf. <see cref="Comparisons"/> compares.
 /// </summary>
 public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel)
 {
@@ -122,12 +123,10 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
         return into;
     }
 
-    /// <summary>The divisor in %rcx, which raises when it is zero, and the dividend in %rax.</summary>
+    /// <summary>The divisor in %rcx, then the dividend in %rax.</summary>
     private void Operands(IrLeaf leaf)
     {
         target.Load(leaf.Right, Rcx);
-        target.Writer.Op(Test, Rcx, Rcx);
-        target.Writer.Op(Je, X86Emitter.RaiseSymbol(RaiseKind.DivideByZero));
         target.Load(leaf.Left, Rax);
     }
 
@@ -179,14 +178,12 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
     }
 
     /// <summary>
-    /// An amount outside 0 up to the width raises; unsigned, a negative amount compares above it. A left shift keeps
-    /// the low bits of a narrower type and extends them back to the word, so bits shifted out are gone.
+    /// The amount in %rcx, which shifts by %cl. A left shift keeps the low bits of a narrower type and extends them
+    /// back to the word, so bits shifted out are gone.
     /// </summary>
     private string Shift(IrLeaf leaf, string mnemonic)
     {
         target.Load(leaf.Right, Rcx);
-        target.Writer.Op(Cmp, AsmWriter.Immediate(leaf.At.Bits), Rcx);
-        target.Writer.Op(Jae, X86Emitter.RaiseSymbol(RaiseKind.ShiftPastWidth));
         var into = target.Into(leaf.Target);
         target.Load(leaf.Left, into);
         target.Writer.Op(mnemonic, Cl, into);

@@ -54,21 +54,39 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
 
     public void VisitLeaf(IrLeaf leaf) => _leaves.Emit(leaf);
 
-    /// <summary>The word compared with each bound it has, by the signed conditions for a signed format and the unsigned ones else.</summary>
-    public void VisitNarrow(IrNarrow narrow)
+    /// <summary>
+    /// The word tested against 0 when it must not be 0, then compared with each bound it has, by the signed conditions
+    /// for a signed word and the unsigned ones else. A word in memory is compared there; a constant goes through %rax,
+    /// and a bound past 32 bits through %rcx.
+    /// </summary>
+    public void VisitCheckFits(IrCheckFits check)
     {
-        var raise = X86Emitter.RaiseSymbol(RaiseKind.IntegerOverflow);
-        var value = target.InRegister(narrow.Value, Rax);
-        if (narrow.Min is { } min)
+        var raise = X86Emitter.RaiseSymbol(check.Kind);
+        var value = EmitTarget.Immediate(check.Value) is null ? target.Operand(check.Value, Rax) : target.InRegister(check.Value, Rax);
+        if (check.NonZero)
         {
-            target.Writer.Op(Cmp, target.Operand(min, Rcx), value);
-            target.Writer.Op(narrow.Format.Signed ? Jl : Jb, raise);
+            if (value == Rax || target.Register(check.Value) is not null)
+            {
+                target.Writer.Op(Test, value, value);
+            }
+            else
+            {
+                target.Writer.Op(Cmpq, AsmWriter.Immediate(0), value);
+            }
+
+            target.Writer.Op(Je, raise);
         }
 
-        if (narrow.Max is { } max)
+        if (check.Min is { } min)
         {
-            target.Writer.Op(Cmp, target.Operand(max, Rcx), value);
-            target.Writer.Op(narrow.Format.Signed ? Jg : Ja, raise);
+            target.Writer.Op(Cmpq, target.Operand(min, Rcx), value);
+            target.Writer.Op(check.Signed ? Jl : Jb, raise);
+        }
+
+        if (check.Max is { } max)
+        {
+            target.Writer.Op(Cmpq, target.Operand(max, Rcx), value);
+            target.Writer.Op(check.Signed ? Jg : Ja, raise);
         }
     }
 

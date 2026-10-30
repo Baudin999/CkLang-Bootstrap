@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "u8_remainder_by_zero_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The value at run time alone: a loop the checker does not fold multiplies it by 1.
+fn hide(v: Int) -> Int {
+   let mut n: Int = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+// A u8 remainder has no answer for a divisor of 0: the divisor carries the check that it lies from 1 to 255, which
+// raises.
+fn main() -> Int {
+   let r: u8 = hide(7)::<u8> % hide(0)::<u8>;
+   r::<Int>
+}
+
+# expected:
+// The proofs cannot prove the claim, so the check runs. A divisor of 0 not proven absent raises at run time today,
+// where the Laws want a proof or an effect: this test pins today's raise.
+check clean
+flow main 15:32 hide(0)::<u8> fits 1 to 255  checked at run time
+runs: 101

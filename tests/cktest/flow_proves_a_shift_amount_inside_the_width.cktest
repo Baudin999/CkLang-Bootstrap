@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "flow_proves_a_shift_amount_inside_the_width";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Past `n < 64`, a u8 amount lies from 0 to 63, inside the width of Int, so the shift runs with no check of its amount.
+// A constant amount inside the width needs none either. An Int amount tested only from above may still be negative and
+// keeps its check.
+fn tested(x: Int, n: u8) -> Int = if n < 64 { x << n } else { 0 }
+
+fn constant(x: Int) -> Int = x >> 3
+
+fn above(x: Int, n: Int) -> Int = if n < 64 { x << n } else { 0 }
+
+fn main() -> Int {
+   let shifted: Int = tested(5, 3::<u8>) + constant(16);
+   shifted + above(0, 1)
+}
+
+# expected:
+// 5 << 3 is 40, 16 >> 3 is 2 and 0 << 1 is 0: 42.
+check clean
+flow tested 6:52 n fits 0 to 63  proven: the value lies in 0 to 63 by n holds 0 to 255 by its type; the test n < 64 at 6:38
+flow constant 8:35 3 fits 0 to 63  proven: the value is 3
+flow above 10:52 n fits 0 to 63  checked at run time
+runs: 42

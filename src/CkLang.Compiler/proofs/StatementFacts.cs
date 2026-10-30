@@ -47,12 +47,13 @@ public sealed class StatementFacts(Facts facts, string function) : IMirStatement
 
     /// <summary>The claim of <paramref name="check"/> at <paramref name="at"/> that a value <paramref name="known"/> lies in <paramref name="bound"/>, proven or not.</summary>
     private Proof Held(MirStatement check, SourceId at, Known known, Interval bound) =>
-        new(function, at, check, known.Range.Within(bound.Lo, bound.Hi) ? known : null);
+        new(function, at, check, known.Range.Within(bound) ? known : null);
 
     /// <summary>What holds past a check of the claim at <paramref name="at"/> that runs: its bound.</summary>
     private static Known Passed(SourceId at, Interval bound) => Known.Of(bound, [new Reason.Passed(at)]);
 
-    private static Interval Bound(MirFits fits) => new(fits.Min, fits.Max);
+    /// <summary>The values <paramref name="fits"/> claims: from its least to its greatest, and 0 left out when it claims a value is not 0.</summary>
+    private static Interval Bound(MirFits fits) => fits.NonZero ? new Interval(fits.Min, fits.Max).WithoutZero : new(fits.Min, fits.Max);
 
     public Proof? VisitPut(MirPut put)
     {

@@ -7,7 +7,7 @@ public interface IIrInstructionVisitor
 
     void VisitLeaf(IrLeaf leaf);
 
-    void VisitNarrow(IrNarrow narrow);
+    void VisitCheckFits(IrCheckFits check);
 
     void VisitLoad(IrLoad load);
 

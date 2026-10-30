@@ -19,6 +19,9 @@ fn main() -> Int = shifted(8)
 
 # expected:
 // Floor.ckh: an amount outside 0..size raises `IntegerBound::ShiftPastWidth`, exit 101.
+// The proofs cannot prove the claim, so the check runs. An amount outside the width not proven absent raises at run
+// time today, where the Laws want a proof or an effect: this test pins today's raise.
 check clean
+flow shifted 8:12 eight fits 0 to 7  checked at run time
 flow shifted 7:21 n fits -128 to 127  checked at run time
 runs: 101

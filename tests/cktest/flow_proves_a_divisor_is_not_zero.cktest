@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "flow_proves_a_divisor_is_not_zero";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Past `d != 0`, d is not 0: for a signed d, 0 lies between its ends and the test leaves it out; for an unsigned one it
+// moves the least end to 1. Either quotient runs with no check of its divisor. A constant divisor that is not 0 needs
+// none either. A divisor nothing tests keeps its check.
+fn signed(n: Int, d: Int) -> Int = if d != 0 { n / d } else { 0 }
+
+fn unsigned(n: u8, d: u8) -> u8 = if d != 0 { n % d } else { n }
+
+fn constant(n: Int) -> Int = n % 7
+
+fn untested(n: Int, d: Int) -> Int = n / d
+
+fn main() -> Int {
+   let quotients: Int = signed(-84, -4) + untested(-6, 3);
+   let remainders: Int = unsigned(250::<u8>, 9::<u8>)::<Int> + constant(51);
+   quotients + remainders
+}
+
+# expected:
+// -84 / -4 is 21 and -6 / 3 is -2, 250 % 9 is 7 and 51 % 7 is 2: 19 + 9 is 28.
+check clean
+flow signed 6:52 d fits -9223372036854775808 to 9223372036854775807 but 0  proven: the value lies in -9223372036854775808 to 9223372036854775807 but 0 by d holds -9223372036854775808 to 9223372036854775807 by its type; the test d != 0 at 6:39
+flow unsigned 8:51 d fits 1 to 255  proven: the value lies in 1 to 255 by the test d != 0 at 8:38; d holds 0 to 255 by its type
+flow constant 10:34 7 fits -9223372036854775808 to 9223372036854775807 but 0  proven: the value is 7
+flow untested 12:42 d fits -9223372036854775808 to 9223372036854775807 but 0  checked at run time
+runs: 28

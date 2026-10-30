@@ -17,6 +17,7 @@ public static class ProofText
     private const string FactSeparator = "; ";
     private const string Temporary = "a temporary";
     private const string Count = "the count of ";
+    private const string ButZero = " but 0";
 
     /// <summary>The line of <paramref name="proof"/>, the capacity of a list it claims of read from <paramref name="types"/>.</summary>
     public static string Line(Proof proof, TypeTable types, ErrorSink sink) =>
@@ -25,8 +26,9 @@ public static class ProofText
     /// <summary>
     /// `xs[i] inside 5`: the index an access reads lies below the capacity; `append of 2 fits capacity 4 at len up to
     /// 2`: the live length an append adds to leaves room for its elements; `a + b fits 0 to 255`: a value, or the answer
-    /// an operation computes, lies in the bounds of its type; `the count of for i in 10 fits 0 to 255`: the count a loop,
-    /// a comprehension or a recursion keeps lies in the bounds of its type.
+    /// an operation computes, lies in the bounds of its type; `n fits 0 to 63`: a shift's amount lies inside its width;
+    /// `d fits -128 to 127 but 0` or `d fits 1 to 255`: a divisor is not 0; `the count of for i in 10 fits 0 to 255`:
+    /// the count a loop, a comprehension or a recursion keeps lies in the bounds of its type.
     /// </summary>
     private static string Claim(MirStatement check, TypeTable types, ErrorSink sink) => check switch
     {
@@ -48,10 +50,12 @@ public static class ProofText
         _ => throw new InvalidOperationException($"compiler bug: a proof of {check}, which is no check"),
     };
 
-    private static string Fits(MirFits fits, ErrorSink sink) => $"{(fits.Count ? Count : string.Empty)}{Text(fits.Claim, sink)} fits {fits.Min} to {fits.Max}";
+    private static string Fits(MirFits fits, ErrorSink sink) =>
+        $"{(fits.Count ? Count : string.Empty)}{Text(fits.Claim, sink)} fits {fits.Min} to {fits.Max}{(fits.NonZero ? ButZero : string.Empty)}";
 
     private static string Bounded(string what, Known known, ErrorSink sink) =>
         $"the {what} {(known.Range.Lo == known.Range.Hi ? $"is {known.Range.Lo}" : $"lies in {known.Range.Lo} to {known.Range.Hi}")}"
+        + (known.Range.NoZero ? ButZero : string.Empty)
         + (known.By.Count == 0 ? string.Empty : " by " + string.Join(FactSeparator, known.By.Select(reason => Words(reason, sink))));
 
     private static string Words(Reason reason, ErrorSink sink) => reason switch

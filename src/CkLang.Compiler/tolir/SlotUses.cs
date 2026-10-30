@@ -52,7 +52,7 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
         }
     }
 
-    public void VisitNarrow(IrNarrow narrow) => Operand(narrow.Value);
+    public void VisitCheckFits(IrCheckFits check) => Operand(check.Value);
 
     public void VisitLoad(IrLoad load)
     {

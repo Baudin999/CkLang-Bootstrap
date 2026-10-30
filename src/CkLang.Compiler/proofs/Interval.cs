@@ -4,13 +4,17 @@ using CkLang.Compiler.Foundation;
 namespace CkLang.Compiler.Proofs;
 
 /// <summary>
-/// The integers from <see cref="Lo"/> to <see cref="Hi"/>, both included: the values a local may hold at a point of a
-/// function. A value is the integer its type reads its word as, so every interval a local or a load is known by lies
-/// inside <see cref="Any"/>. A leaf's exact answer may lie past it, and past the type of the local it is assigned to:
-/// the leaf's check holds it before the local takes it.
+/// The integers from <see cref="Lo"/> to <see cref="Hi"/>, both included, and when <see cref="NoZero"/> holds all but
+/// 0: the values a local may hold at a point of a function. A value is the integer its type reads its word as, so every
+/// interval a local or a load is known by lies inside <see cref="Any"/>. A leaf's exact answer may lie past it, and
+/// past the type of the local it is assigned to: the leaf's check holds it before the local takes it. Only an interval
+/// 0 lies strictly inside leaves 0 out by <see cref="NoZero"/>; <see cref="WithoutZero"/> moves an end that is 0.
 /// </summary>
 public readonly record struct Interval(Int128 Lo, Int128 Hi)
 {
+    /// <summary>Whether 0, which lies strictly between the ends, is not among the values, as past a test that a value is not 0.</summary>
+    public bool NoZero { get; private init; }
+
     /// <summary>Every value a word holds as a value of some integer type: from i64's least to u64's greatest.</summary>
     public static Interval Any { get; } = new(IntegerFormat.Word(signed: true).Min, IntegerFormat.Word(signed: false).Max);
 
@@ -24,16 +28,40 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi)
 
     public bool Empty => Lo > Hi;
 
-    /// <summary>Whether every value lies from <paramref name="lo"/> to <paramref name="hi"/>.</summary>
-    public bool Within(Int128 lo, Int128 hi) => !Empty && Lo >= lo && Hi <= hi;
+    /// <summary>Whether <paramref name="value"/> is among the values.</summary>
+    public bool Holds(Int128 value) => Lo <= value && value <= Hi && !(value == 0 && NoZero);
+
+    /// <summary>These values but 0: an end that is 0 moves past it, and 0 strictly inside is left out.</summary>
+    public Interval WithoutZero =>
+        Lo == 0 ? new(1, Hi)
+        : Hi == 0 ? new(Lo, -1)
+        : Lo < 0 && Hi > 0 ? this with { NoZero = true }
+        : this;
+
+    /// <summary>Whether there is a value and every one lies in <paramref name="other"/>.</summary>
+    public bool Within(Interval other) => !Empty && Lo >= other.Lo && Hi <= other.Hi && !(other.NoZero && Holds(0));
 
     /// <summary>Whether no value lies outside <paramref name="other"/>: no values at all lie inside every interval.</summary>
-    public bool Inside(Interval other) => Empty || Within(other.Lo, other.Hi);
+    public bool Inside(Interval other) => Empty || Within(other);
 
-    public Interval Meet(Interval other) => new(Int128.Max(Lo, other.Lo), Int128.Min(Hi, other.Hi));
+    /// <summary>The values both hold.</summary>
+    public Interval Meet(Interval other)
+    {
+        var met = new Interval(Int128.Max(Lo, other.Lo), Int128.Min(Hi, other.Hi));
+        return NoZero || other.NoZero ? met.WithoutZero : met;
+    }
 
-    /// <summary>Every value either holds; no values add none.</summary>
-    public Interval Hull(Interval other) => Empty ? other : other.Empty ? this : new(Int128.Min(Lo, other.Lo), Int128.Max(Hi, other.Hi));
+    /// <summary>Every value either holds; no values add none. 0 is left out when neither holds it.</summary>
+    public Interval Hull(Interval other)
+    {
+        if (Empty || other.Empty)
+        {
+            return Empty ? other : this;
+        }
+
+        var hull = new Interval(Int128.Min(Lo, other.Lo), Int128.Max(Hi, other.Hi));
+        return Holds(0) || other.Holds(0) ? hull : hull.WithoutZero;
+    }
 
     /// <summary>
     /// The exact answers <paramref name="operation"/> at <paramref name="at"/> gives over operands of these intervals,
@@ -45,7 +73,7 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi)
     /// </summary>
     public static Interval Leaf(FloorOperation operation, IntegerFormat at, IReadOnlyList<Interval> operands)
     {
-        var shifts = operation is FloorOperation.ShiftLeft or FloorOperation.SignedShiftRight or FloorOperation.UnsignedShiftRight;
+        var shifts = FloorOperations.Shifts(operation);
         if (!operands.All(operand => operand.Inside(Any)) || !operands.Take(shifts ? 1 : operands.Count).All(operand => operand.Inside(Of(at))))
         {
             throw new InvalidOperationException($"compiler bug: an operand of {operation} at {at.Bits} bits is known outside its format");

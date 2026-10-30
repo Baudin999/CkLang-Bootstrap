@@ -10,7 +10,9 @@ namespace CkLang.Compiler.Mir;
 /// which it holds the answer to before it writes the local it is assigned to, or null for a leaf whose answer needs no
 /// check. Every sum, difference, product, negation and signed quotient carries one, the claim that its answer fits
 /// <see cref="At"/>, until the proofs prove it; any leaf whose value narrows to a smaller integer type carries the
-/// claim that it fits that type. A zero divisor and a shift amount outside the width raise as part of the operation.
+/// claim that it fits that type. A quotient's or a remainder's divisor and a shift's amount are held to their own
+/// claims by a <see cref="MirCheckFits"/> before the leaf, so the leaf runs only on a divisor that is not 0 and an
+/// amount from 0 up to the width less 1.
 /// </summary>
 public sealed record MirLeaf(FloorOperation Operation, IntegerFormat At, IReadOnlyList<MirOperand> Arguments, MirFits? Fits) : MirRvalue
 {

@@ -4,10 +4,12 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.Proofs;
 
 /// <summary>
-/// What a branch's test proves on each of its edges: on the edge it takes when the test holds, the comparison holds, and
-/// on the other its negation. Each operand that reads a local is narrowed by the other operand's values, and the end it
-/// moves is bound by the test and by the reasons that bound the other operand's end it was moved to. An unsigned
-/// comparison proves what the signed one does once both operands are known never negative, and nothing otherwise.
+/// What a branch's test proves on each of its edges: on the edge it takes when the test holds, the comparison holds,
+/// and on the other its negation. Each operand that reads a local is narrowed by the other operand's values, and the
+/// end it moves is bound by the test and by the reasons that bound the other operand's end it was moved to. Past a test
+/// that a local is not one value, an end that is the value moves past it, and 0 between the ends is left out. An
+/// unsigned comparison proves what the signed one does once both operands are known never negative, and nothing
+/// otherwise.
 /// </summary>
 public static class Edges
 {
@@ -21,16 +23,16 @@ public static class Edges
         var (any, l, r) = (Interval.Any, left.Range, right.Range);
         var reachable = operation switch
         {
-            FloorOperation.SignedLess => facts.Narrow(test.Left, new(any with { Hi = r.Hi - 1 }, [], [tested, .. right.HighBy]))
-                && facts.Narrow(test.Right, new(any with { Lo = l.Lo + 1 }, [tested, .. left.LowBy], [])),
-            FloorOperation.SignedLessOrEqual => facts.Narrow(test.Left, new(any with { Hi = r.Hi }, [], [tested, .. right.HighBy]))
-                && facts.Narrow(test.Right, new(any with { Lo = l.Lo }, [tested, .. left.LowBy], [])),
-            FloorOperation.SignedGreater => facts.Narrow(test.Right, new(any with { Hi = l.Hi - 1 }, [], [tested, .. left.HighBy]))
-                && facts.Narrow(test.Left, new(any with { Lo = r.Lo + 1 }, [tested, .. right.LowBy], [])),
-            FloorOperation.SignedGreaterOrEqual => facts.Narrow(test.Right, new(any with { Hi = l.Hi }, [], [tested, .. left.HighBy]))
-                && facts.Narrow(test.Left, new(any with { Lo = r.Lo }, [tested, .. right.LowBy], [])),
-            FloorOperation.Equal => facts.Narrow(test.Left, new(r, [tested, .. right.LowBy], [tested, .. right.HighBy]))
-                && facts.Narrow(test.Right, new(l, [tested, .. left.LowBy], [tested, .. left.HighBy])),
+            FloorOperation.SignedLess => facts.Narrow(test.Left, new(any with { Hi = r.Hi - 1 }, [], [tested, .. right.HighBy], []))
+                && facts.Narrow(test.Right, new(any with { Lo = l.Lo + 1 }, [tested, .. left.LowBy], [], [])),
+            FloorOperation.SignedLessOrEqual => facts.Narrow(test.Left, new(any with { Hi = r.Hi }, [], [tested, .. right.HighBy], []))
+                && facts.Narrow(test.Right, new(any with { Lo = l.Lo }, [tested, .. left.LowBy], [], [])),
+            FloorOperation.SignedGreater => facts.Narrow(test.Right, new(any with { Hi = l.Hi - 1 }, [], [tested, .. left.HighBy], []))
+                && facts.Narrow(test.Left, new(any with { Lo = r.Lo + 1 }, [tested, .. right.LowBy], [], [])),
+            FloorOperation.SignedGreaterOrEqual => facts.Narrow(test.Right, new(any with { Hi = l.Hi }, [], [tested, .. left.HighBy], []))
+                && facts.Narrow(test.Left, new(any with { Lo = r.Lo }, [tested, .. right.LowBy], [], [])),
+            FloorOperation.Equal => facts.Narrow(test.Left, new(r, [tested, .. right.LowBy], [tested, .. right.HighBy], [tested, .. right.ZeroBy]))
+                && facts.Narrow(test.Right, new(l, [tested, .. left.LowBy], [tested, .. left.HighBy], [tested, .. left.ZeroBy])),
             FloorOperation.NotEqual => facts.Narrow(test.Left, Known.Of(Apart(l, r), [tested, .. right.By]))
                 && facts.Narrow(test.Right, Known.Of(Apart(r, l), [tested, .. left.By])),
             FloorOperation.UnsignedLess or FloorOperation.UnsignedLessOrEqual or FloorOperation.UnsignedGreater
@@ -40,11 +42,15 @@ public static class Edges
         return reachable ? facts : null;
     }
 
-    /// <summary>The values of <paramref name="range"/> that may differ from <paramref name="other"/>: one end cut off when the other is that one value.</summary>
+    /// <summary>
+    /// The values of <paramref name="range"/> that may differ from <paramref name="other"/>: when the other is one
+    /// value, an end that is that value cut off, or 0 left out from between the ends.
+    /// </summary>
     private static Interval Apart(Interval range, Interval other) =>
         other.Lo != other.Hi ? range
-        : range.Lo == other.Lo ? range with { Lo = range.Lo + 1 }
-        : range.Hi == other.Lo ? range with { Hi = range.Hi - 1 }
+        : range.Lo == other.Lo ? range.Meet(Interval.Any with { Lo = other.Lo + 1 })
+        : range.Hi == other.Lo ? range.Meet(Interval.Any with { Hi = other.Lo - 1 })
+        : other.Lo == 0 ? range.WithoutZero
         : range;
 
     /// <summary>The comparison that holds when <paramref name="operation"/> fails.</summary>

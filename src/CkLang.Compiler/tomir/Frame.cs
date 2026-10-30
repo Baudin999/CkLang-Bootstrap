@@ -143,10 +143,34 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     /// <paramref name="type"/> holds: the values both hold.
     /// </summary>
     public static MirFits Fits(IntegerType type, IntegerFormat within, SourceId claim) =>
-        new(Int128.Max(type.Min, within.Min), Int128.Min(type.Max, within.Max), claim, Count: false);
+        new(Int128.Max(type.Min, within.Min), Int128.Min(type.Max, within.Max), NonZero: false, claim, Count: false, RaiseKind.IntegerOverflow);
 
     /// <summary>The claim that the count the source at <paramref name="claim"/> keeps, of <paramref name="type"/>, is one its type holds.</summary>
-    public static MirFits Counts(IntegerType type, SourceId claim) => new(type.Min, type.Max, claim, Count: true);
+    public static MirFits Counts(IntegerType type, SourceId claim) =>
+        new(type.Min, type.Max, NonZero: false, claim, Count: true, RaiseKind.IntegerOverflow);
+
+    /// <summary>
+    /// Raises <see cref="RaiseKind.DivideByZero"/> unless <paramref name="divisor"/>, the divisor of a quotient or a
+    /// remainder at <paramref name="at"/>, is not 0; the check claims it of the divisor's expression at
+    /// <paramref name="claim"/>. An unsigned divisor's claim is 1 up to its type's greatest, and a signed one's its
+    /// type but 0.
+    /// </summary>
+    public void CheckDivisor(MirOperand divisor, IntegerFormat at, SourceId claim) =>
+        Builder.Emit(new MirCheckFits(divisor, at.Signed
+            ? new(at.Min, at.Max, NonZero: true, claim, Count: false, RaiseKind.DivideByZero)
+            : new(1, at.Max, NonZero: false, claim, Count: false, RaiseKind.DivideByZero)));
+
+    /// <summary>
+    /// Raises <see cref="RaiseKind.ShiftPastWidth"/> unless <paramref name="amount"/>, the amount of a shift at
+    /// <paramref name="at"/>, lies from 0 up to its width less 1, the bounds taken inside the amount's own type, which
+    /// may be any integer type; the check claims it of the amount's expression at <paramref name="claim"/>.
+    /// </summary>
+    public void CheckAmount(MirOperand amount, IntegerFormat at, SourceId claim)
+    {
+        var within = types[Builder.IdOf(amount)].Held;
+        Builder.Emit(new MirCheckFits(amount,
+            new(Int128.Max(0, within.Min), Int128.Min(at.Bits - 1, within.Max), NonZero: false, claim, Count: false, RaiseKind.ShiftPastWidth)));
+    }
 
     /// <summary>
     /// Runs <paramref name="callee"/> on <paramref name="arguments"/>, the word it returns into
