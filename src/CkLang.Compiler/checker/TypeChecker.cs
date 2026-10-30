@@ -1181,8 +1181,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>
     /// A comprehension into <paramref name="list"/>: its loop's body yields each element it writes, fitted to the
     /// list's element type, under its filter's `if`, which is a Bool, and an `is` test narrowing the body as it narrows
-    /// an `if`. It answers the most elements it writes, at most
-    /// one per iteration, which a list only one instance of a bare `List` measures is refused for.
+    /// an `if`. It answers the most elements it writes, at most one per iteration, which a list only one instance of a
+    /// bare `List` measures is refused for.
     /// </summary>
     private Int128 Comprehend(HirCollect comprehension, ListType list)
     {

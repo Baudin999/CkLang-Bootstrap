@@ -40,14 +40,14 @@ public sealed class DataTranslation(IStoredTranslation stored)
     }
 
     /// <summary>
-    /// `s is V` or `s is not V` as the test a branch jumps on: whether the tag of the data value s names V. A test the
-    /// checker decides, or a test of a type parameter an instance decides, compares its constant once its subject does
-    /// its work.
+    /// `s is V` or `s is not V` as the test a branch jumps on: whether the tag of the data value s names V. Only a test
+    /// of a type parameter is decided before run time, by its instance, and it compares that constant once its subject
+    /// does its work.
     /// </summary>
     public MirCompare Test(HirTypeTest test) =>
         Decided(test) is { } holds ? new(FloorOperation.NotEqual, Frame.Constant(BoolType.Truth(holds), State.Bool), Frame.Constant(0, State.Bool), null) : Compare(test);
 
-    /// <summary>`s is V` whose value is used: the Bool its comparison writes, or the constant of a decided test.</summary>
+    /// <summary>`s is V` whose value is used: the Bool its comparison writes, or the constant its instance decides for a test of a type parameter.</summary>
     public Translated Value(HirTypeTest test)
     {
         if (Decided(test) is { } holds)
