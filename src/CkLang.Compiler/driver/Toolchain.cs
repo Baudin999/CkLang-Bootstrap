@@ -66,8 +66,12 @@ public sealed class Toolchain : IDisposable
     /// </summary>
     public static int? Execute(string binary, TextWriter? errors, ErrorSink sink)
     {
-        var silent = errors is not null;
-        var info = new ProcessStartInfo(binary) { UseShellExecute = false, RedirectStandardOutput = silent, RedirectStandardError = silent };
+        var info = new ProcessStartInfo(binary)
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = errors is not null,
+            RedirectStandardError = errors is not null,
+        };
         using var process = Process.Start(info);
         if (process is null)
         {
