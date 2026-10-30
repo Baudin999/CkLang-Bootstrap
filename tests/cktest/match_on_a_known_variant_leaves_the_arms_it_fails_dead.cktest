@@ -1,0 +1,49 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_on_a_known_variant_leaves_the_arms_it_fails_dead";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Area<T> { fn area(shape: T) -> Int }
+
+record Rect { width: Int, height: Int }
+
+impl Area<Rect> { fn area(r: Rect) -> Int = r.width * r.height }
+
+fn weigh<T>(t: T) -> Int {
+   let one: Int = 1;
+   one + sum(t)
+}
+
+fn sum<T>(t: T) -> Int {
+   let o: Option<T> = Some(t);
+   match o {
+   | Some(x) where T is Area => x.area()
+   | Some(x) => 1
+   | None => weigh(t)
+   }
+}
+
+fn main() -> Int = sum(5)
+
+# expected:
+// `o` is a `let` without `mut` that builds `Some`, so the subject is known, and the `None` arm, whose pattern fails
+// it, is dead in every instance. Its call `weigh(t)` is no call site, so it closes no cycle `weigh -> sum -> weigh`,
+// and the program is not refused. Only the two `Some` arms may take the subject; the `where` decides between them in
+// each instance. At `sum<i64>` T is Int, which has no Area, so the first arm is dead too and the second answers 1.
+//
+// main names one word, the call's answer, and sum<i64> three, t, x and the match's answer, each in a register. sum's
+// frame holds o, a tag byte and the 8-byte payload from 8, so 16 bytes. On the stack each takes its frame, the 8-byte
+// return address its call pushes and 8 bytes for each register it saves: main 0 + 8 + 8, sum 16 + 8 + 3 * 8. With the
+// entry's 8 and a raise's 23, 8 + 16 + 48 + 23 is 95.
+//
+// The run takes that chain and raises nothing, and building o writes its tag at the lowest byte of sum's frame, so it
+// touches all of the chain but the raise's bytes: 95 - 23 is 72.
+check clean
+memory fn sum<i64>  size 16  align 8   sum<i64>_t i64 in rbx, sum<i64>_o Option<i64> @0 (16), sum<i64>_x i64 in r12
+memory stack     95 B   entry 8, fn main 16, fn sum<i64> 48, raise 23
+runs: 1
+touches: 72 B

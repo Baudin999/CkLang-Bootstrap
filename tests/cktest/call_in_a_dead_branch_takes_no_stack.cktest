@@ -1,7 +1,7 @@
 # page: /project.ck
 mod Project
 
-const name: String = "call_in_a_dead_branch_takes_no_stack_and_no_instance";
+const name: String = "call_in_a_dead_branch_takes_no_stack";
 const deps: List<String> = [];
 
 # page: /Main.ck
@@ -15,8 +15,9 @@ fn main() -> Int {
 }
 
 # expected:
-// `1 < 2` is known true, so the else branch is dead, and its call `keep(n)` is no call site. No site pins keep's T,
-// so keep has no instance, and no chain holds a frame of it: the deepest chain is main's alone. The run answers n.
+// `1 < 2` is known true, so the else branch is dead: it lowers to nothing, and its call `keep(n)` is no call. No
+// chain holds a frame of keep, so the deepest chain is main's alone, and the stack reserves only what can run. The run
+// answers n.
 //
 // main names two words: n and the `if`'s answer. Each lives in a register, so the frame takes no byte. On the stack
 // main takes the 8-byte return address its call pushes and 8 bytes for each register it saves: 8 + 2 * 8 is 24. With

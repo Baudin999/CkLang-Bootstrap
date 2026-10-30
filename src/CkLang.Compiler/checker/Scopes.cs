@@ -8,8 +8,8 @@ namespace CkLang.Compiler.Checker;
 /// What holds where the checker reads, innermost first: the function whose body it reads, whether the code is dead,
 /// what the tests around tell of their subjects, each list a construct around holds, each name a match subject around
 /// reads while an arm binds its place, each imperative region around and the name it may limit its writes to, and each
-/// lambda around, whose captures the resolver settled. The resolver
-/// settled what every name refers to; a scope here binds no name.
+/// lambda around, whose captures the resolver settled. The resolver settled what every name refers to; a scope here
+/// binds no name.
 /// </summary>
 public sealed class Scopes
 {

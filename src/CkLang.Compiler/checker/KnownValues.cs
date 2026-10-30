@@ -136,13 +136,13 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     public Int128? VisitCall(HirCall call) => null;
 
     /// <summary>
-    /// A known number makes one branch code, whose value is known when that branch is one known expression. A known `is`
-    /// test does not make the value known: its subject still does its work.
+    /// A known number makes one branch code, whose value is known when that branch is one known expression. A known
+    /// `is` test does not make the value known: its subject still does its work.
     /// </summary>
     public Int128? VisitIf(HirIf conditional) =>
         Choose(conditional) is { Work: null, Code: { Statements.Count: 0, Tail: { } value } } ? value.Accept(this) : null;
 
-    /// <summary>The value of a match is not known yet, though <see cref="Arms"/> knows the arm that is code.</summary>
+    /// <summary>The value of a match is not known yet, though <see cref="Arms"/> knows the arms that are code.</summary>
     public Int128? VisitMatch(HirMatch match) => null;
 
     public Int128? VisitRecord(HirRecord record) => null;
@@ -158,11 +158,11 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     public Int128? VisitLambda(HirLambda lambda) => null;
 
     /// <summary>
-    /// The rule at an `if`: the branch of <paramref name="choice"/> that is code, null for the `else` it lacks, when the
-    /// rule decides one, and the part of its condition that still runs. A known `is` test decides it, and its subject
-    /// still does its work; a known number decides it and does none. In an instance, where <paramref name="concrete"/>
-    /// makes each type parameter its concrete type, a branch whose type tests fail there is dead too, and the
-    /// condition does its work. Null when the running program decides, and both branches are code.
+    /// The rule at an `if`: the branch of <paramref name="choice"/> that is code, null for the `else` it lacks, when
+    /// the rule decides one, and the part of its condition that still runs. A known `is` test decides it, and its
+    /// subject still does its work; a known number decides it and does none. In an instance, where
+    /// <paramref name="concrete"/> makes each type parameter its concrete type, a branch whose type tests fail there is
+    /// dead too, and the condition does its work. Null when the running program decides, and both branches are code.
     /// </summary>
     public Choice? Choose(HirIf choice, Func<CkType, CkType>? concrete = null)
     {
@@ -190,48 +190,44 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     public sealed record Choice(HirBlock? Code, HirExpression? Work);
 
     /// <summary>
-    /// The rule at a `match`: the arms of <paramref name="match"/> that are code. A known subject makes one arm code,
-    /// the first whose pattern <see cref="Holds"/> and that <see cref="Runs(HirBlock, Func{CkType, CkType})"/>; the
-    /// match is exhaustive, so a known subject always takes one. A subject of a type parameter is known only in an
-    /// instance, where <paramref name="concrete"/> makes it its concrete type. Outside an instance an arm with a `where`
-    /// may run or not, so its subject is not known; in one, every arm whose type tests fail there is dead.
+    /// The rule at a `match`: the arms of <paramref name="match"/> that are code. A known subject leaves dead every arm
+    /// whose pattern fails it, and every arm after the first that holds it without a `where`, so only the arms that may
+    /// take it stay code; the match is exhaustive, so one always does. A `where` is decided only in an instance, where
+    /// <paramref name="concrete"/> makes each type parameter its concrete type: there every arm whose type tests fail
+    /// is dead, and a known subject takes the first arm that is left. A subject of a type parameter is known only
+    /// there.
     /// </summary>
-    public IReadOnlyList<HirMatchArm> Arms(HirMatch match, Func<CkType, CkType>? concrete = null) =>
-        Taken(match, concrete) is { } taken ? [taken]
-        : concrete is null ? match.Arms
-        : [.. match.Arms.Where(arm => Runs(arm.Body, concrete))];
-
-    /// <summary>The one arm a known subject of <paramref name="match"/> takes, or null when the subject is not known; see <see cref="Arms"/>.</summary>
-    private HirMatchArm? Taken(HirMatch match, Func<CkType, CkType>? concrete)
+    public IReadOnlyList<HirMatchArm> Arms(HirMatch match, Func<CkType, CkType>? concrete = null)
     {
         var tested = TypeParameter.Testing(match.Subject.Type.Read(phase)!) is not null;
 
         // Whether a pattern holds is unknown for every pattern or for none: it is the subject that is unknown.
-        if (tested ? concrete is null : Holds(match.Arms[0].Pattern, match.Subject, null) is null)
+        var known = tested ? concrete is not null : Holds(match.Arms[0].Pattern, match.Subject, null) is not null;
+        var may = known && !tested ? Holding(match) : match.Arms;
+        if (concrete is null)
         {
-            return null;
+            return may;
         }
 
-        foreach (var arm in match.Arms.Where(arm => tested || Holds(arm.Pattern, match.Subject, null) == true))
-        {
-            bool? runs = concrete is not null ? Runs(arm.Body, concrete) : arm.Where is null ? true : null;
-            if (runs is not { } lives)
-            {
-                return null;
-            }
-
-            if (lives)
-            {
-                return arm;
-            }
-        }
-
-        throw new InvalidOperationException("a known subject matched no arm, though the arms without a `where` cover it");
+        var code = may.Where(arm => Runs(arm.Body, concrete)).ToList();
+        return !known ? code
+            : code.Count > 0 ? [code[0]]
+            : throw new InvalidOperationException("a known subject matched no arm, though the arms without a `where` cover it");
     }
 
     /// <summary>
-    /// The rule in an instance: code under the type tests <paramref name="under"/> is code where each holds as it says of
-    /// the concrete type <paramref name="concrete"/> makes of the type parameter it tests, and dead anywhere else.
+    /// The arms of <paramref name="match"/> whose pattern holds its known subject, up to the first without a `where`,
+    /// which takes it whatever the tests of the arms before it say.
+    /// </summary>
+    private IReadOnlyList<HirMatchArm> Holding(HirMatch match)
+    {
+        var holding = match.Arms.Where(arm => Holds(arm.Pattern, match.Subject, null) == true).ToList();
+        return holding[..(holding.FindIndex(arm => arm.Where is null) + 1)];
+    }
+
+    /// <summary>
+    /// The rule in an instance: code under the type tests <paramref name="under"/> is code where each holds as it says
+    /// of the concrete type <paramref name="concrete"/> makes of the type parameter it tests, and dead anywhere else.
     /// </summary>
     public bool Runs(IReadOnlyList<TypeTest> under, Func<CkType, CkType> concrete) =>
         under.All(test => Admits(test.Test, concrete(test.Parameter)) == test.Holds);
@@ -248,7 +244,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// the subject is not known. A type parameter is known only in an instance, where it is <paramref name="member"/>:
     /// a pattern holds whose narrower guard admits it. A binding of the whole value and `_` match every subject.
     /// </summary>
-    public bool? Holds(HirPattern pattern, HirExpression subject, CkType? member)
+    private bool? Holds(HirPattern pattern, HirExpression subject, CkType? member)
     {
         if (TypeParameter.Testing(subject.Type.Read(phase)!) is not null)
         {
@@ -263,8 +259,9 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     }
 
     /// <summary>
-    /// Whether <paramref name="member"/>, the concrete type the subject of <paramref name="test"/> is in an instance, is
-    /// a type the narrower guard of the test, a pattern or a `where`, admits. A test without one, `_`, holds of every type.
+    /// Whether <paramref name="member"/>, the concrete type the subject of <paramref name="test"/> is in an instance,
+    /// is a type the narrower guard of the test, a pattern or a `where`, admits. A test without one, `_`, holds of
+    /// every type.
     /// </summary>
     private bool Admits(HirNode test, CkType member) => Narrower(test) is not { } guard || guard.Admits(member, roster);
 
