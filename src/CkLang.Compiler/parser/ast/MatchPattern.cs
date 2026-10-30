@@ -4,17 +4,18 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
-/// What an arm matches: an integer, `0`; a variant with its values, `Some(v)`, or its fields bound by name,
+/// What an arm matches: a literal, an integer, `0`, or a truth, `true` or `false`; a variant with its values, `Some(v)`, or its fields bound by name,
 /// `Some { a, b }`, the variant named bare or by its path, as `Shape::Circle { r }`; a variant by its path alone,
 /// `Option&lt;Int&gt;::None`; a bare name, `None`, which names a variant of the subject's data type; or a binding with
 /// its type, `n: Shape`, which binds the whole value, or `sq: Square`, which binds the variant it names. `_` binds a
 /// value no code reads. On a type parameter guarded by traits, a bare name may join more names, each after its type
 /// word, as `Area and Sides`.
 /// </summary>
-public sealed class MatchPattern(SourceText file, IntegerExpression? literal, IReadOnlyList<PathSegment>? path,
+public sealed class MatchPattern(SourceText file, Expression? literal, IReadOnlyList<PathSegment>? path,
     ParameterList? values, Parameter? bare, IReadOnlyList<JoinedName>? joined = null) : Node(file)
 {
-    public IntegerExpression? Literal { get; } = literal;
+    /// <summary>The literal it matches, an <see cref="IntegerExpression"/> or a <see cref="BoolExpression"/>; null for any other pattern.</summary>
+    public Expression? Literal { get; } = literal;
 
     /// <summary>The variant a pattern names other than bare, as `Some` in `Some(v)` or `Shape::Circle`; null for any other pattern.</summary>
     public IReadOnlyList<PathSegment>? Path { get; } = path;

@@ -36,13 +36,12 @@ public sealed class Facts : IMirOperandVisitor<Known>
     /// <summary>What is known of <paramref name="local"/> here.</summary>
     public Known Of(MirLocal local) => _known.TryGetValue(local, out var known) ? known : Declared(local);
 
-    /// <summary>What <paramref name="local"/> holds by its type alone.</summary>
+    /// <summary>What <paramref name="local"/> holds by its type alone: the values its type declares.</summary>
     public Known Declared(MirLocal local)
     {
         var declaration = _function.Locals[local.Index];
-        return _types[declaration.Type] is ConcreteInteger integer
-            ? Known.Of(Interval.Of(integer.Format), [new Reason.Typed(declaration.Name, integer.Format)])
-            : Known.Of(Interval.Any, []);
+        var holds = Interval.Of(_types[declaration.Type]);
+        return Known.Of(holds, [new Reason.Typed(declaration.Name, holds)]);
     }
 
     /// <summary>
@@ -65,18 +64,16 @@ public sealed class Facts : IMirOperandVisitor<Known>
     }
 
     /// <summary>
-    /// <paramref name="value"/> put at <paramref name="place"/>. A load of fewer bits than the word extends them, so it
-    /// holds what they hold whatever was put. A load of the word's bits reads back the word put, so a value its type
-    /// does not hold there, as a negative value at a u64, is a compiler bug.
+    /// <paramref name="value"/> put at <paramref name="place"/>. A load claims the values the type of its place declares,
+    /// so a value put there that the type does not hold, as 2 at a Bool or a negative value at a u64, is a compiler bug.
     /// </summary>
     public void Put(MirPlace place, MirOperand value)
     {
         var known = Of(value).Range;
-        var format = Scalar(place);
-        if (format.Bits == IntegerFormat.WordBits && !known.Inside(Interval.Of(format)))
+        if (!known.Inside(Scalar(place)))
         {
             throw new InvalidOperationException(
-                $"compiler bug: {_function.Name.Label} puts a value known only in {known.Lo} to {known.Hi} at a place of {format.Bits} bits");
+                $"compiler bug: {_function.Name.Label} puts a value known only in {known.Lo} to {known.Hi} at a place of `{_types[place.Type].Name}`");
         }
     }
 
@@ -96,15 +93,17 @@ public sealed class Facts : IMirOperandVisitor<Known>
     /// </summary>
     public Known Place(MirPlace place)
     {
-        var format = Scalar(place);
-        var width = Known.Of(Interval.Of(format), [new Reason.Placed(_types[place.Type].Name, format)]);
+        var holds = Scalar(place);
+        var width = Known.Of(holds, [new Reason.Placed(_types[place.Type].Name, holds)]);
         return place.Steps is [.., MirLength length] && Capacity(length.List) is var most
             ? width.Meet(Known.Of(new(0, most), [new Reason.Length(most)]))
             : width;
     }
 
-    /// <summary>The bits the type of the scalar at <paramref name="place"/> declares, and whether it is signed.</summary>
-    private IntegerFormat Scalar(MirPlace place) => _types[place.Type].Held;
+    /// <summary>The values the type of the scalar at <paramref name="place"/> declares; a place of no integer type holds no scalar.</summary>
+    private Interval Scalar(MirPlace place) => _types[place.Type] is { Values: not null } type
+        ? Interval.Of(type)
+        : throw new InvalidOperationException($"compiler bug: {_function.Name.Label} reads a scalar at a place of `{_types[place.Type].Name}`");
 
     /// <summary>
     /// The local <paramref name="operand"/> reads now holds a value inside <paramref name="bound"/>, for its reasons;

@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "bool_passes_through_a_call_chain_into_a_record_field";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Flags { count: i32, on: Bool, off: Bool, wide: i64 }
+
+fn neg(a: Bool) -> Bool = !a
+
+fn twice(a: Bool) -> Bool = neg(neg(a))
+
+fn below(n: Int, limit: Int) -> Bool = n < limit
+
+fn flags(n: Int) -> Int {
+   let f: Flags = Flags { count: 7, on: twice(below(n, 5)) == !neg(below(n, 5)), off: neg(below(n, 5)), wide: 9 };
+   if f.on { if f.off { 1 } else { 40 } } else { 2 }
+}
+
+fn main() -> Int = if neg(2 < 1) { flags(3) + 2 } else { 1 }
+
+# expected:
+// A Bool is false or true, a parameter and a call's answer alike. `neg` takes one and gives one back, and `twice`
+// passes the one `neg` returns to `neg` again. In main `2 < 1` is false, so `neg` answers true and main runs
+// `flags(3)`. There `below(3, 5)` is true: `twice` keeps it true, `neg` turns it false and `!` back to true, and `==`
+// of two answers holds, so `f.on` is true; `f.off` is `neg` of true, false. flags answers 40, and 40 + 2 is 42.
+check clean
+runs: 42
+// The frame at flags' return, read from the running binary. A record's fields keep their source order, each at its own
+// alignment: count, an i32, @0; on and off, a Bool each, one byte as Floor declares, @4 and @5; wide, an i64, @8 after
+// two bytes of padding. 16 bytes at align 8, the only named slot of flags' frame in memory, at its base. A Bool's byte
+// holds 1 for true and 0 for false.
+frame fn flags at return: f Flags @0 (16) = i32 @0 7, u8 @4 1, u8 @5 0, i64 @8 9

@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "bool_steers_if_while_and_match";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Steps { went: Bool, more: Bool, count: u8 }
+
+fn steer(go: Bool, n: Int) -> Int {
+   let mut more: Bool = go;
+   let mut i: Int = 0;
+   while<10> more {
+      mut i with i + 1;
+      mut more with i < n;
+   }
+   let s: Steps = Steps { went: go, more: more, count: 3 };
+   match s.went {
+   | true => if s.more { 1 } else { i + 10 }
+   | false => if go { 2 } else { i + 120 }
+   }
+}
+
+fn main() -> Int = steer(true, 4) + steer(false, 4)
+
+# expected:
+// A `while<N>`, a `match` and an `if` each on a Bool no caller's value reaches inside `steer`, the match and the ifs on
+// Bools read back from a record. With go true the loop runs while i < 4, so i ends at 4 and more at false; the match
+// takes its true arm, where `s.more` is false, so it answers 4 + 10, 14. With go false the loop never runs, so i stays
+// 0 and more is false; the match takes its false arm, where go is false, so it answers 0 + 120, 120. 14 + 120 is 134.
+check clean
+runs: 134
+// The frame at the first return of steer, go true. Steps holds went @0, more @1 and count @2, a byte each: 3 bytes at
+// align 1, the only named slot of the frame in memory, at its base.
+frame fn steer at return: s Steps @0 (3) = u8 @0 1, u8 @1 0, u8 @2 3

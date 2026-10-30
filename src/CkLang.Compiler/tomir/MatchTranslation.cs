@@ -49,7 +49,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
     }
 
     /// <summary>
-    /// Whether <paramref name="pattern"/> holds of the subject, the test its arm's branch jumps on: a number its literal,
+    /// Whether <paramref name="pattern"/> holds of the subject, the test its arm's branch jumps on: a literal its value,
     /// and a variant the `is` test of its tag. Only the last arm, which is never tested, may match every value, and a
     /// pattern of a type parameter is decided in its instance before any test.
     /// </summary>
@@ -62,10 +62,10 @@ public sealed class MatchTranslation(StoredTranslation stored)
 
         if (pattern is not HirLiteralPattern literal)
         {
-            throw new InvalidOperationException("compiler bug: a pattern is tested, and it is neither a variant nor a number");
+            throw new InvalidOperationException("compiler bug: a pattern is tested, and it is neither a variant nor a literal");
         }
 
-        return Frame.Compared(subject.Value!, literal.Literal.Known, negated: false);
+        return Frame.Compared(subject.Value!, State.Matched(literal), negated: false);
     }
 
     /// <summary>A subject of <paramref name="Type"/>: its word <paramref name="Value"/>, or where it lies <paramref name="At"/>.</summary>

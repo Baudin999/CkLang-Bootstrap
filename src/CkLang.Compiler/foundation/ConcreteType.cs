@@ -20,5 +20,17 @@ public abstract record ConcreteType(string Name)
         _ => throw new InvalidOperationException($"compiler bug: `{Name}` is held in no integer format"),
     };
 
+    /// <summary>
+    /// The least and the greatest of the values a word of this type holds, every integer between them one of them: an
+    /// integer type's, as its format reads them, and Bool's, false and true. An address, a record, a data value and a
+    /// list are no integer, so they have none: null.
+    /// </summary>
+    public (Int128 Least, Int128 Greatest)? Values => this switch
+    {
+        ConcreteInteger integer => (integer.Format.Min, integer.Format.Max),
+        ConcreteBool => (ConcreteBool.False, ConcreteBool.True),
+        _ => null,
+    };
+
     public abstract T Accept<T>(IConcreteTypeVisitor<T> visitor);
 }

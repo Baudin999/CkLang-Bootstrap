@@ -21,8 +21,11 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi)
     /// <summary>Every value of <paramref name="format"/>.</summary>
     public static Interval Of(IntegerFormat format) => new(format.Min, format.Max);
 
-    /// <summary>The values a local of <paramref name="type"/> may hold: an integer type's own, and any for every other type.</summary>
-    public static Interval Of(ConcreteType type) => type is ConcreteInteger integer ? Of(integer.Format) : Any;
+    /// <summary>
+    /// The values a word of <paramref name="type"/> may hold: the values its declaration gives it, an integer type's or
+    /// Bool's false and true, and any word for a type that is no integer, as an address.
+    /// </summary>
+    public static Interval Of(ConcreteType type) => type.Values is (var least, var greatest) ? new(least, greatest) : Any;
 
     public static Interval Exactly(Int128 value) => new(value, value);
 
@@ -66,10 +69,10 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi)
     /// <summary>
     /// The exact answers <paramref name="operation"/> at <paramref name="at"/> gives over operands of these intervals,
     /// at every width, so a sum, difference, product, negation or signed quotient may answer past the format. A
-    /// comparison answers 0 or 1. A signed quotient lies no further from 0 than its dividend. Any other operation never
-    /// leaves its format, so it answers inside <paramref name="at"/>, every operand of which lies there, as the emitter
-    /// keeps it: it extends a left shift and an unsigned `not` back from the format's bits; a shift's amount may be of
-    /// any type. An operand known by no value leaves the answer none: the leaf is never reached.
+    /// comparison answers a Bool, false or true. A signed quotient lies no further from 0 than its dividend. Any other
+    /// operation never leaves its format, so it answers inside <paramref name="at"/>, every operand of which lies there,
+    /// as the emitter keeps it: it extends a left shift and an unsigned `not` back from the format's bits; a shift's
+    /// amount may be of any type. An operand known by no value leaves the answer none: the leaf is never reached.
     /// </summary>
     public static Interval Leaf(FloorOperation operation, IntegerFormat at, IReadOnlyList<Interval> operands)
     {
@@ -94,7 +97,7 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi)
             FloorOperation.Equal or FloorOperation.NotEqual
                 or FloorOperation.SignedLess or FloorOperation.SignedLessOrEqual or FloorOperation.SignedGreater or FloorOperation.SignedGreaterOrEqual
                 or FloorOperation.UnsignedLess or FloorOperation.UnsignedLessOrEqual or FloorOperation.UnsignedGreater
-                or FloorOperation.UnsignedGreaterOrEqual => new(0, 1),
+                or FloorOperation.UnsignedGreaterOrEqual => new(ConcreteBool.False, ConcreteBool.True),
             FloorOperation.And or FloorOperation.Or or FloorOperation.Xor or FloorOperation.BitNot or FloorOperation.ShiftLeft
                 or FloorOperation.SignedShiftRight or FloorOperation.SignedRemainder or FloorOperation.UnsignedShiftRight
                 or FloorOperation.UnsignedDivide or FloorOperation.UnsignedRemainder => Of(at),

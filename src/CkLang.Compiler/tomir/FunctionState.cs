@@ -92,6 +92,9 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>Whether <paramref name="test"/> holds in this instance, or null where only the running program knows.</summary>
     public bool? Decides(HirTypeTest test) => program.Known.Decides(test, TypeOf(test.Subject));
 
+    /// <summary>The value the literal of <paramref name="pattern"/> matches: its integer, or the integer its truth is.</summary>
+    public Int128 Matched(HirLiteralPattern pattern) => program.Known.Matched(pattern);
+
     /// <summary>Whether <paramref name="pattern"/> narrows a type parameter rather than naming a variant.</summary>
     public bool Narrows(HirPattern pattern) => program.Known.Narrower(pattern) is not null;
 

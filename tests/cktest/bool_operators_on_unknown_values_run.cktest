@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "bool_operators_on_unknown_values_run";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Answers { negated: Bool, same: Bool, apart: Bool, both: Bool, either: Bool, guarded: Bool, opened: Bool }
+
+// It raises when d is 0, which divides 10 by it, so a run that calls it with 0 exits 101.
+fn boom(d: Int) -> Bool = 10 / d > 0
+
+fn answers(a: Bool, b: Bool, d: Int) -> Int {
+   let r: Answers = Answers {
+      negated: !a, same: a == b, apart: a != b, both: a && b, either: a || b, guarded: b && boom(d), opened: a || boom(d)
+   };
+   let mut n: Int = 0;
+   if r.negated { mut n with n + 1; }
+   if r.same { mut n with n + 2; }
+   if r.apart { mut n with n + 4; }
+   if r.both { mut n with n + 8; }
+   if r.either { mut n with n + 16; }
+   if r.guarded { mut n with n + 32; }
+   if r.opened { mut n with n + 64; }
+   n
+}
+
+fn main() -> Int = answers(true, false, 0) + answers(false, true, 2)
+
+# expected:
+// Every operator of Bool on parameters, which no caller's value reaches inside `answers`. With a true and b false, `!a`
+// is false, `a == b` false, `a != b` true, `a && b` false and `a || b` true. `b && boom(d)` is false without calling
+// boom, since b is false, and `a || boom(d)` true without calling it, since a is true: d is 0, so a call would raise
+// and the run would exit 101. 4 + 16 + 64 is 84. With a false, b true and d 2, `!a`, `a != b` and `a || b` are true,
+// and both calls run, each answering 10 / 2 > 0, true: 1 + 4 + 16 + 32 + 64 is 117. 84 + 117 is 201.
+check clean
+runs: 201
+// The frame at the first return of answers, the call with a true and b false. The record's seven Bools take a byte each
+// in source order, @0 to @6, 7 bytes at align 1, the only named slot of the frame in memory, at its base.
+frame fn answers at return: r Answers @0 (7) = u8 @0 0, u8 @1 0, u8 @2 1, u8 @3 0, u8 @4 1, u8 @5 0, u8 @6 1

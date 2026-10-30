@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_on_a_bool_names_both_values_never_a_catch_all";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Bool is closed, so a match on one names its values, and no arm stands for the values the others leave: neither `_`
+// nor a binding of the whole value.
+fn caught(b: Bool) -> Int =
+   match b {
+   | true => 1
+   | _ => 2
+   }
+
+fn bound(b: Bool) -> Int =
+   match b {
+   | false => 1
+   | c: Bool => 2
+   }
+
+fn main() -> Int = caught(1 < 2) + bound(2 < 1)
+
+# expected:
+check --verbose Match each of its values, as in `| true => … | false => …`.
+
+# refusals
+E0793: 8, 6
+E0793: 14, 6

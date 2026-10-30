@@ -13,7 +13,7 @@ public static class Expectations
     public const string VariantName = "a variant name";
     public const string FieldName = "a field name";
     public const string BindingName = "a binding name";
-    public const string Pattern = "a pattern: a variant, an integer or a binding name";
+    public const string Pattern = "a pattern: a variant, an integer, `true`, `false` or a binding name";
     public const string Case = "the case `is` tests: a variant or a type";
     public const string Item = "`fn`, `const`, `record`, `data`, `effect`, `newtype`, `type`, `trait`, `impl` or `operator`";
     public const string Body = "`=` or a block";

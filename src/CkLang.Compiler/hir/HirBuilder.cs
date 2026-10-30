@@ -359,13 +359,13 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         Expression(match.Subject),
         [.. match.Arms.Select(arm => new HirMatchArm(Spans.Of(arm), Pattern(arm.Pattern), HirTypes.Where(arm.Where), Block(arm.Body, valueless)))]);
 
-    /// <summary>The one case a pattern the parser reads is: an integer, a variant by its path, a binding with its type, or a bare name.</summary>
-    private static HirPattern Pattern(MatchPattern pattern)
+    /// <summary>The one case a pattern the parser reads is: an integer or a truth, a variant by its path, a binding with its type, or a bare name.</summary>
+    private HirPattern Pattern(MatchPattern pattern)
     {
         var span = Spans.Of(pattern);
         if (pattern.Literal is { } literal)
         {
-            return new HirLiteralPattern(span, Integer(literal));
+            return new HirLiteralPattern(span, Expression(literal));
         }
 
         if (pattern.Path is { } path)

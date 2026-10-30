@@ -9,8 +9,8 @@ public sealed class RvalueFacts(Facts facts) : IMirRvalueVisitor<Known>
     public Known VisitUse(MirUse use) => facts.Of(use.Operand);
 
     /// <summary>
-    /// A leaf answers inside what its operands allow. A comparison's 0 or 1 needs no reason; any other end is bound by
-    /// every reason that bounds an operand.
+    /// A leaf answers inside what its operands allow. A comparison's false or true needs no reason; any other end is
+    /// bound by every reason that bounds an operand.
     /// </summary>
     public Known VisitLeaf(MirLeaf leaf)
     {

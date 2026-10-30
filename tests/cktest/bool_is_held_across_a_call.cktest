@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "bool_is_held_across_a_call";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair { flag: Bool, size: Int }
+
+// It tests a Bool of its own, so it uses the registers its caller's Bools may live in.
+fn heavy(n: Int) -> Int {
+   let large: Bool = n > 5;
+   if large { n * 3 } else { n }
+}
+
+fn held(n: Int) -> Int {
+   let big: Bool = n > 10;
+   let p: Pair = Pair { flag: n < 10, size: n };
+   let k: Int = heavy(p.size);
+   if big { k } else { if p.flag { k + 1 } else { k + 2 } }
+}
+
+fn main() -> Int = held(12) + held(4)
+
+# expected:
+// `big`, a word, and `p.flag`, a byte of a record in memory, are each written before the call to heavy and read after
+// it. In held(12) `big` is true and `p.flag` false, and heavy(12) is 36, so it answers 36. In held(4) `big` is false
+// and `p.flag` true, and heavy(4) is 4, so it answers 5. 36 + 5 is 41.
+check clean
+runs: 41
+// The frame at the first return of held, the call held(12). A Pair holds flag, a Bool, in one byte @0, and size, an
+// Int, @8 at its alignment: 16 bytes at align 8, the only named slot of the frame in memory, at its base. 12 < 10 is
+// false, so flag's byte is 0.
+frame fn held at return: p Pair @0 (16) = u8 @0 0, i64 @8 12

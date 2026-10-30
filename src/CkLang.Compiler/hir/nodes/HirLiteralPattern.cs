@@ -1,9 +1,10 @@
 namespace CkLang.Compiler.Hir.Nodes;
 
-/// <summary>`0`, an integer.</summary>
-public sealed class HirLiteralPattern(HirSpan span, HirInteger literal) : HirPattern(span)
+/// <summary>A literal: `0`, an integer, or `true` or `false`, a truth.</summary>
+public sealed class HirLiteralPattern(HirSpan span, HirExpression literal) : HirPattern(span)
 {
-    public HirInteger Literal { get; } = literal;
+    /// <summary>The literal it matches: a <see cref="HirInteger"/> or a <see cref="HirBool"/>.</summary>
+    public HirExpression Literal { get; } = literal;
 
     protected override IEnumerable<HirNode?> Parts() => [Literal];
 

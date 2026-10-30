@@ -54,16 +54,16 @@ public static class FloorLeaves
     public static readonly FloorLeaf UnsignedRemainder = Binary(UnsignedRemainderName, FloorOperation.UnsignedRemainder, (_, a, b) => b == 0 ? null : a % b);
 
     // Comparisons answer 1 or 0. A value is its mathematical value, so the signed and unsigned orders fold alike.
-    public static readonly FloorLeaf Equal = Binary(EqualName, FloorOperation.Equal, (_, a, b) => BoolType.Truth(a == b));
-    public static readonly FloorLeaf NotEqual = Binary(NotEqualName, FloorOperation.NotEqual, (_, a, b) => BoolType.Truth(a != b));
-    public static readonly FloorLeaf SignedLess = Binary(SignedLessName, FloorOperation.SignedLess, (_, a, b) => BoolType.Truth(a < b));
-    public static readonly FloorLeaf SignedLessOrEqual = Binary(SignedLessOrEqualName, FloorOperation.SignedLessOrEqual, (_, a, b) => BoolType.Truth(a <= b));
-    public static readonly FloorLeaf SignedGreater = Binary(SignedGreaterName, FloorOperation.SignedGreater, (_, a, b) => BoolType.Truth(a > b));
-    public static readonly FloorLeaf SignedGreaterOrEqual = Binary(SignedGreaterOrEqualName, FloorOperation.SignedGreaterOrEqual, (_, a, b) => BoolType.Truth(a >= b));
-    public static readonly FloorLeaf UnsignedLess = Binary(UnsignedLessName, FloorOperation.UnsignedLess, (_, a, b) => BoolType.Truth(a < b));
-    public static readonly FloorLeaf UnsignedLessOrEqual = Binary(UnsignedLessOrEqualName, FloorOperation.UnsignedLessOrEqual, (_, a, b) => BoolType.Truth(a <= b));
-    public static readonly FloorLeaf UnsignedGreater = Binary(UnsignedGreaterName, FloorOperation.UnsignedGreater, (_, a, b) => BoolType.Truth(a > b));
-    public static readonly FloorLeaf UnsignedGreaterOrEqual = Binary(UnsignedGreaterOrEqualName, FloorOperation.UnsignedGreaterOrEqual, (_, a, b) => BoolType.Truth(a >= b));
+    public static readonly FloorLeaf Equal = Binary(EqualName, FloorOperation.Equal, (_, a, b) => ConcreteBool.Truth(a == b));
+    public static readonly FloorLeaf NotEqual = Binary(NotEqualName, FloorOperation.NotEqual, (_, a, b) => ConcreteBool.Truth(a != b));
+    public static readonly FloorLeaf SignedLess = Binary(SignedLessName, FloorOperation.SignedLess, (_, a, b) => ConcreteBool.Truth(a < b));
+    public static readonly FloorLeaf SignedLessOrEqual = Binary(SignedLessOrEqualName, FloorOperation.SignedLessOrEqual, (_, a, b) => ConcreteBool.Truth(a <= b));
+    public static readonly FloorLeaf SignedGreater = Binary(SignedGreaterName, FloorOperation.SignedGreater, (_, a, b) => ConcreteBool.Truth(a > b));
+    public static readonly FloorLeaf SignedGreaterOrEqual = Binary(SignedGreaterOrEqualName, FloorOperation.SignedGreaterOrEqual, (_, a, b) => ConcreteBool.Truth(a >= b));
+    public static readonly FloorLeaf UnsignedLess = Binary(UnsignedLessName, FloorOperation.UnsignedLess, (_, a, b) => ConcreteBool.Truth(a < b));
+    public static readonly FloorLeaf UnsignedLessOrEqual = Binary(UnsignedLessOrEqualName, FloorOperation.UnsignedLessOrEqual, (_, a, b) => ConcreteBool.Truth(a <= b));
+    public static readonly FloorLeaf UnsignedGreater = Binary(UnsignedGreaterName, FloorOperation.UnsignedGreater, (_, a, b) => ConcreteBool.Truth(a > b));
+    public static readonly FloorLeaf UnsignedGreaterOrEqual = Binary(UnsignedGreaterOrEqualName, FloorOperation.UnsignedGreaterOrEqual, (_, a, b) => ConcreteBool.Truth(a >= b));
 
     // Bitwise: on values of the type, the answer is one too. `bnot` flips every bit the type has.
     public static readonly FloorLeaf And = Binary(AndName, FloorOperation.And, (_, a, b) => a & b);

@@ -202,11 +202,8 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     /// The constant <paramref name="value"/> of the scalar type <paramref name="type"/>. The checker refuses a known value
     /// its type does not hold, so one here is a compiler bug.
     /// </summary>
-    private MirConstant Constant(Int128 value, TypeId type)
-    {
-        var format = types[type].Held;
-        return value >= format.Min && value <= format.Max
+    private MirConstant Constant(Int128 value, TypeId type) =>
+        types[type].Values is (var least, var greatest) && value >= least && value <= greatest
             ? new(value, type)
             : throw new InvalidOperationException($"compiler bug: the checker let through the value {value}, which `{types[type].Name}` does not hold");
-    }
 }

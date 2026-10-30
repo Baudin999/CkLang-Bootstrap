@@ -42,6 +42,12 @@ public static class ErrorCodes
     /// <summary>tests/cktest/match_unreachable_catch_all_refuses.cktest: a match arm the arms before it leave no value to match.</summary>
     public const string UnreachableArm = "E0721";
 
+    /// <summary>
+    /// tests/cktest/match_on_a_bool_names_both_values_never_a_catch_all.cktest: an arm on a closed type, a Bool, that
+    /// names none of its cases, as `_` or a binding of the whole value, where the arms name each case.
+    /// </summary>
+    public const string ClosedTypeCatchAll = "E0793";
+
     /// <summary>tests/cktest_parked/unknown_type_refuses_used_or_not.cktest: a type that names nothing.</summary>
     public const string UnknownType = "E0301";
 

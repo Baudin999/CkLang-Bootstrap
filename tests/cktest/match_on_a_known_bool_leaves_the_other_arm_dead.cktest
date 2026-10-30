@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_on_a_known_bool_leaves_the_other_arm_dead";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn spin(n: Int) -> Int = pick(n)
+
+fn pick(n: Int) -> Int {
+   let on: Bool = 1 < 2;
+   match on {
+   | true => n + 1
+   | false => spin(n)
+   }
+}
+
+fn main() -> Int = pick(6)
+
+# expected:
+// `on` is a `let` without `mut` over `1 < 2`, so it is known true, and the `false` arm is the arm the subject fails:
+// it is dead, so its call `spin(n)` is no call site, and it closes no cycle `pick -> spin -> pick`, which the program
+// would be refused for. The `true` arm is the one arm of code, and it answers 6 + 1.
+check clean
+runs: 7

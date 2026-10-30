@@ -225,7 +225,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public Translated VisitInteger(HirInteger integer) => new Translated.Held(_frame.Constant(integer.Known, _state.TypeOf(integer)));
 
-    public Translated VisitBool(HirBool literal) => new Translated.Held(_frame.Constant(BoolType.Truth(literal.Value), _state.Bool));
+    public Translated VisitBool(HirBool literal) => new Translated.Held(_frame.Constant(ConcreteBool.Truth(literal.Value), _state.Bool));
 
     /// <summary>A scalar name: the word local it refers to, or the load of the element a `mut for` names where it lies.</summary>
     public Translated VisitName(HirName name)
@@ -343,7 +343,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// A comparison leaf compares its arguments as the test itself, so no Bool is written to test again; any other
-    /// condition is a Bool tested against 0.
+    /// condition is a Bool tested against false.
     /// </summary>
     private MirCompare Test(HirExpression condition)
     {
@@ -355,7 +355,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
         return condition is HirTypeTest test
             ? _stored.Data.Test(test)
-            : new MirCompare(FloorOperation.NotEqual, Translate(condition), _frame.Constant(0, _state.TypeOf(condition)), condition.Span.Id);
+            : new MirCompare(FloorOperation.NotEqual, Translate(condition), _frame.Constant(ConcreteBool.False, _state.TypeOf(condition)), condition.Span.Id);
     }
 
     /// <summary>

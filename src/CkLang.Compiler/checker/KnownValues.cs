@@ -153,7 +153,11 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
 
     public Int128? VisitCollect(HirCollect collect) => null;
 
-    public Int128? VisitBool(HirBool literal) => BoolType.Truth(literal.Value);
+    public Int128? VisitBool(HirBool literal) => ConcreteBool.Truth(literal.Value);
+
+    /// <summary>The value the literal of <paramref name="pattern"/> matches: its integer, or the integer its truth is.</summary>
+    public Int128 Matched(HirLiteralPattern pattern) =>
+        pattern.Literal.Accept(this) ?? throw new InvalidOperationException($"the pattern `{Refuse.Text(pattern.Span)}` lies in a tree the checker did not read");
 
     public Int128? VisitLambda(HirLambda lambda) => null;
 
@@ -255,7 +259,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
         var value = variant is null ? subject.Accept(this) : null;
         return variant is null && value is null ? null
             : pattern.Variant.Read(phase) is { } named ? named == variant
-            : pattern is not HirLiteralPattern literal || literal.Literal.Value.Read(phase) == value;
+            : pattern is not HirLiteralPattern literal || Matched(literal) == value;
     }
 
     /// <summary>

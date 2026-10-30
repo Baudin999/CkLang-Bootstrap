@@ -1,0 +1,48 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_on_a_bool_refuses_a_missing_or_repeated_value";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A match on a Bool covers it by naming both its values, as a match on a data type names every variant.
+fn missing(b: Bool) -> Int =
+   match b {
+   | true => 1
+   }
+
+fn twice(b: Bool) -> Int =
+   match b {
+   | true => 1
+   | true => 2
+   | false => 3
+   }
+
+// A Bool's values are `true` and `false`, never a number, and a number's are never a truth.
+fn number(b: Bool) -> Int =
+   match b {
+   | 1 => 1
+   | false => 2
+   }
+
+fn truth(n: Int) -> Int =
+   match n {
+   | true => 1
+   | _ => 2
+   }
+
+fn main() -> Int = ((missing(1 < 2) + twice(1 < 2)) + number(2 < 1)) + truth(3)
+
+# expected:
+check this match on `Bool` does not cover false
+check this arm is never reached: an arm before it already matches `true`
+check an integer pattern matches a number, and this match is on Bool
+check a truth pattern matches a Bool, and this match is on Int
+
+# refusals
+E0719: 5, 4
+E0721: 12, 6
+E0702: 19, 6
+E0702: 25, 6

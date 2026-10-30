@@ -179,14 +179,14 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     }
 
     /// <summary>
-    /// `0`, `Some(v)`, `Some { a, b }`, a variant by its path, as `Shape::Circle { r }` or `Option&lt;Int&gt;::None`, a
-    /// bare name, `None` or `_`, or a binding with its type, `n: Shape` or `sq: Square`.
+    /// `0`, `true` or `false`, `Some(v)`, `Some { a, b }`, a variant by its path, as `Shape::Circle { r }` or
+    /// `Option&lt;Int&gt;::None`, a bare name, `None` or `_`, or a binding with its type, `n: Shape` or `sq: Square`.
     /// </summary>
     private MatchPattern ParsePattern()
     {
-        if (StartsInteger())
+        if (StartsInteger() || cursor.Current.Is(True) || cursor.Current.Is(False))
         {
-            return new MatchPattern(File, ParseInteger(), null, null, null);
+            return new MatchPattern(File, StartsInteger() ? ParseInteger() : ParseBool(), null, null, null);
         }
 
         var path = ParseSegments(Expectations.Pattern, cases: true);

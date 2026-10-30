@@ -45,14 +45,14 @@ public sealed class DataTranslation(IStoredTranslation stored)
     /// its work.
     /// </summary>
     public MirCompare Test(HirTypeTest test) =>
-        Decided(test) is { } holds ? new(FloorOperation.NotEqual, Frame.Constant(BoolType.Truth(holds), State.Bool), Frame.Constant(0, State.Bool), null) : Compare(test);
+        Decided(test) is { } holds ? new(FloorOperation.NotEqual, Frame.Constant(ConcreteBool.Truth(holds), State.Bool), Frame.Constant(ConcreteBool.False, State.Bool), null) : Compare(test);
 
     /// <summary>`s is V` whose value is used: the Bool its comparison writes, or the constant of a decided test.</summary>
     public Translated Value(HirTypeTest test)
     {
         if (Decided(test) is { } holds)
         {
-            return new Translated.Held(Frame.Constant(BoolType.Truth(holds), State.Bool));
+            return new Translated.Held(Frame.Constant(ConcreteBool.Truth(holds), State.Bool));
         }
 
         var compare = Compare(test);

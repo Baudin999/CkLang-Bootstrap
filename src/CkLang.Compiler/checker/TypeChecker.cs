@@ -1363,19 +1363,21 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// Each name the pattern of <paramref name="arm"/> binds of <paramref name="subject"/>, with its type, read in order
-    /// by <paramref name="patterns"/>: an integer, which fits the subject as a `let`'s value fits its type, binds none, a
-    /// variant, named bare or by a path through the subject's type, the values it names, and a binding with its type
-    /// the whole value or the variant its type names.
+    /// by <paramref name="patterns"/>: a literal, an integer or a truth, which fits the subject as a `let`'s value fits
+    /// its type, binds none, a variant, named bare or by a path through the subject's type, the values it names, and a
+    /// binding with its type the whole value or the variant its type names.
     /// </summary>
     private IReadOnlyList<(HirNode Binding, CkType Type, HirType? Written)> Pattern(HirMatchArm arm, CkType subject, MatchPatterns patterns)
     {
         var tested = arm.Where is { } where && Tested(where);
         if (arm.Pattern is HirLiteralPattern literal)
         {
-            if (subject is not IntegerType)
+            if (literal.Literal is HirBool ? subject is not BoolType : subject is not IntegerType)
             {
-                throw Refuse.At(_sink, literal.Literal, $"an integer pattern matches a number, and this match is on {subject}",
-                    $"Match its variants, or bind the whole value with its type, as in `| n: {subject} =>`.", ErrorCodes.Mismatch);
+                var (pattern, matches) = literal.Literal is HirBool ? ("a truth", "a Bool") : ("an integer", "a number");
+                throw Refuse.At(_sink, literal.Literal, $"{pattern} pattern matches {matches}, and this match is on {subject}",
+                    subject is BoolType ? MatchPatterns.TruthHelp : $"Match its variants, or bind the whole value with its type, as in `| n: {subject} =>`.",
+                    ErrorCodes.Mismatch);
             }
 
             Expect(literal.Literal, subject);

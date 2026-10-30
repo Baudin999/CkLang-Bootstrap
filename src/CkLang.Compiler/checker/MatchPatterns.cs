@@ -33,7 +33,8 @@ namespace CkLang.Compiler.Checker;
 /// <para>
 /// A match covers every case: it names every variant of its data type or every member of its guard, or ends with a
 /// binding of the whole value, such as `| n: Shape =&gt;` or `| _ =&gt;`. A match on a number needs that binding, since
-/// proving its literals complete waits for the integrity check. An arm that matches nothing the arms before it left is unreachable and
+/// proving its literals complete waits for the integrity check. Bool is closed: a match on one names both its values,
+/// `| true =&gt;` and `| false =&gt;`, and no arm that matches every value. An arm that matches nothing the arms before it left is unreachable and
 /// refused: one after a binding of the whole value, a variant, a member or a number named twice, a member the guard
 /// does not list, and a binding after every case.
 /// </para>
@@ -48,6 +49,9 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
 {
     private const string Separator = ", ";
     private const string RemoveHelp = "Remove the arm; a match names each case once.";
+
+    /// <summary>How a match on a Bool covers it: an arm for each of its two values.</summary>
+    public const string TruthHelp = "Match each of its values, as in `| true => … | false => …`.";
 
     /// <summary>The guarded type parameter a type match tests, or null for a match on a value.</summary>
     private readonly TypeParameter? _guard = data is null ? TypeParameter.Guarding(subject) : null;
@@ -98,6 +102,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
 
     private IReadOnlyList<(HirNode Binding, CkType Type, HirType? Written)> Binds(HirPattern pattern) =>
         pattern is HirLiteralPattern literal ? Literal(literal)
+        : subject is BoolType ? throw Closed(pattern)
         : _choice is not null || _open ? Proves(pattern)
         : Single(pattern) && _guard is not null ? Tested(pattern, _guard)
         : pattern is HirBindingPattern binding ? Typed(binding)
@@ -376,17 +381,31 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
     }
 
     /// <summary>
-    /// An integer, its value written already, which no arm before it named, and which an arm with a `where` does not
-    /// cover. It binds nothing.
+    /// A literal, its type checked already, which no arm before it named, and which an arm with a `where` does not
+    /// cover: a truth, which names one of Bool's two cases, or an integer. It binds nothing.
     /// </summary>
     private IReadOnlyList<(HirNode Binding, CkType Type, HirType? Written)> Literal(HirLiteralPattern pattern)
     {
+        if (pattern.Literal is HirBool truth)
+        {
+            Cover(pattern, truth.Word.Text);
+            return [];
+        }
+
         Reach(pattern);
-        var value = state.Read(pattern.Literal.Value)!.Value;
+        var value = state.Known.Matched(pattern);
         return (_tested ? _values.Contains(value) : !_values.Add(value))
             ? throw Refuse.At(state.Sink, pattern.Span, $"this arm is never reached: an arm before it already matches {value}", RemoveHelp, ErrorCodes.UnreachableArm)
             : [];
     }
+
+    /// <summary>
+    /// The refusal of <paramref name="pattern"/> on a Bool, a pattern that matches every value or names a variant. Bool
+    /// is closed, so a match on one names each of its two values, and no arm stands for the values the others leave.
+    /// </summary>
+    private ReportedRefusal Closed(HirPattern pattern) => Refuse.At(state.Sink, pattern.Span,
+        $"this match is on {subject}, which is closed: its arms name its values, `true` and `false`, and this arm names neither",
+        TruthHelp, ErrorCodes.ClosedTypeCatchAll);
 
     /// <summary>A binding of the whole value, which leaves a case to match, and the one name it binds.</summary>
     private IReadOnlyList<(HirNode Binding, CkType Type, HirType? Written)> Whole(HirPattern pattern)
@@ -424,7 +443,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
         {
             throw Refuse.At(state.Sink, word,
                 $"this match on `{subject}` does not cover {string.Join(Separator, missing.Select(name => _choice is null ? $"{name}" : $"{name} alone"))}",
-                $"Write an arm for each {CaseWord} it misses, or end it with `| _ =>`.{WhereNote}", ErrorCodes.NotExhaustive);
+                $"Write an arm for each {CaseWord} it misses{(subject is BoolType ? "" : ", or end it with `| _ =>`")}.{WhereNote}", ErrorCodes.NotExhaustive);
         }
     }
 
@@ -432,12 +451,16 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
     private string WhereNote => _anyTested ? " An arm with a `where` covers nothing, since its test may fail." : "";
 
     /// <summary>
-    /// The cases the arms name to cover the subject: each variant of its data type, each member of its guard, or each
-    /// trait of its union of traits, named alone, but the ones a test around the match rules out; null for any other
-    /// subject, which only a binding of the whole value covers.
+    /// The cases the arms name to cover the subject: each variant of its data type, each member of its guard, each
+    /// trait of its union of traits, named alone, or Bool's two values, but the ones a test around the match rules out;
+    /// null for any other subject, which only a binding of the whole value covers.
     /// </summary>
     private IEnumerable<object>? Cases() =>
-        (_choice?.Traits.Select(trait => (object)trait.Head.Name.Text) ?? Cases(data, _guard))?.Where(name => !ruledOut.Contains(name));
+        (_choice?.Traits.Select(trait => (object)trait.Head.Name.Text) ?? Cases(data, _guard) ?? (subject is BoolType ? Truths : null))
+            ?.Where(name => !ruledOut.Contains(name));
+
+    /// <summary>Bool's two cases, its values as the source writes them.</summary>
+    private static readonly IReadOnlyList<object> Truths = [Syntax.False, Syntax.True];
 
     /// <summary>
     /// Every case of a subject of <paramref name="data"/>, each variant, or of <paramref name="guard"/>, each member;
@@ -446,7 +469,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
     public static IEnumerable<object>? Cases(CheckedData? data, TypeParameter? guard) =>
         data?.Variants.Select(variant => (object)variant.Name) ?? (guard?.Guard is UnionGuard union ? union.Members : null);
 
-    private string CaseWord => _choice is not null ? "trait" : _guard is null ? "variant" : "member";
+    private string CaseWord => _choice is not null ? "trait" : subject is BoolType ? "value" : _guard is null ? "variant" : "member";
 
     /// <summary>Each of <paramref name="cases"/> no arm names yet.</summary>
     private List<object> Missing(IEnumerable<object> cases) => [.. cases.Where(name => !_covered.Contains(name))];
