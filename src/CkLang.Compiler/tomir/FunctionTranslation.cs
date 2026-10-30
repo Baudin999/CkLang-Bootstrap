@@ -256,7 +256,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         var operands = Operands(arguments, left);
         if (FloorOperations.Divides(operation))
         {
-            _frame.CheckDivisor(operands[1], at.Format, arguments[1].Span.Id);
+            _frame.CheckDivisor(operands[1], arguments[1].Span.Id);
         }
         else if (FloorOperations.Shifts(operation))
         {

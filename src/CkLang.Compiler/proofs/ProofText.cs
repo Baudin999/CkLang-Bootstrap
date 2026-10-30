@@ -27,8 +27,8 @@ public static class ProofText
     /// `xs[i] inside 5`: the index an access reads lies below the capacity; `append of 2 fits capacity 4 at len up to
     /// 2`: the live length an append adds to leaves room for its elements; `a + b fits 0 to 255`: a value, or the answer
     /// an operation computes, lies in the bounds of its type; `n fits 0 to 63`: a shift's amount lies inside its width;
-    /// `d fits -128 to 127 but 0` or `d fits 1 to 255`: a divisor is not 0; `the count of for i in 10 fits 0 to 255`:
-    /// the count a loop, a comprehension or a recursion keeps lies in the bounds of its type.
+    /// `d is not 0`: a divisor is not 0; `the count of for i in 10 fits 0 to 255`: the count a loop, a comprehension or
+    /// a recursion keeps lies in the bounds of its type.
     /// </summary>
     private static string Claim(MirStatement check, TypeTable types, ErrorSink sink) => check switch
     {
@@ -50,8 +50,13 @@ public static class ProofText
         _ => throw new InvalidOperationException($"compiler bug: a proof of {check}, which is no check"),
     };
 
+    /// <summary>
+    /// A divisor's claim as what it claims, that it is not 0: its bounds are those of the type the divisor is held as,
+    /// which it keeps already. Any other claim by its bounds.
+    /// </summary>
     private static string Fits(MirFits fits, ErrorSink sink) =>
-        $"{(fits.Count ? Count : string.Empty)}{Text(fits.Claim, sink)} fits {fits.Min} to {fits.Max}{(fits.NonZero ? ButZero : string.Empty)}";
+        fits.Raises == RaiseKind.DivideByZero ? $"{Text(fits.Claim, sink)} is not 0"
+        : $"{(fits.Count ? Count : string.Empty)}{Text(fits.Claim, sink)} fits {fits.Min} to {fits.Max}";
 
     private static string Bounded(string what, Known known, ErrorSink sink) =>
         $"the {what} {(known.Range.Lo == known.Range.Hi ? $"is {known.Range.Lo}" : $"lies in {known.Range.Lo} to {known.Range.Hi}")}"

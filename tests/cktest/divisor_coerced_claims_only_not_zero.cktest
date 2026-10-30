@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "divisor_coerced_claims_only_not_zero";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `b::<i32>` and `b::<u8>` check that the Int b fits the narrower type, and the value stays held as an Int. The
+// divisor's own check then claims only that it is not 0: the range is the coercion's claim, checked once.
+fn rem32(a: Int, b: Int) -> i32 = a::<i32> % b::<i32>
+
+fn rem8(a: Int, b: Int) -> u8 = a::<u8> % b::<u8>
+
+fn main() -> Int = rem32(47, 5)::<Int> * rem8(200, 30)::<Int>
+
+# expected:
+// 47 % 5 is 2 and 200 % 30 is 20: 2 * 20 is 40.
+check clean
+flow rem32 5:46 b fits -2147483648 to 2147483647  checked at run time
+flow rem32 5:46 b::<i32> is not 0  checked at run time
+flow rem8 7:43 b fits 0 to 255  checked at run time
+flow rem8 7:43 b::<u8> is not 0  checked at run time
+runs: 40

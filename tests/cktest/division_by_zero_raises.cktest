@@ -23,5 +23,5 @@ fn main() -> Int {
 // The proofs cannot prove the claim, so the check runs. A divisor of 0 not proven absent raises at run time today, where
 // the Laws want a proof or an effect: this test pins today's raise.
 check clean
-flow main 11:8 zero fits -9223372036854775808 to 9223372036854775807 but 0  checked at run time
+flow main 11:8 zero is not 0  checked at run time
 runs: 101

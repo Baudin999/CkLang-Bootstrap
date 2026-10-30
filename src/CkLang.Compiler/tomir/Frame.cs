@@ -151,14 +151,17 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
 
     /// <summary>
     /// Raises <see cref="RaiseKind.DivideByZero"/> unless <paramref name="divisor"/>, the divisor of a quotient or a
-    /// remainder at <paramref name="at"/>, is not 0; the check claims it of the divisor's expression at
-    /// <paramref name="claim"/>. An unsigned divisor's claim is 1 up to its type's greatest, and a signed one's its
-    /// type but 0.
+    /// remainder, is not 0; the check claims it of the divisor's expression at <paramref name="claim"/>. It claims
+    /// nothing else: its bounds are those of the type the divisor is held as, which the divisor keeps already, so an
+    /// unsigned divisor's claim is 1 up to that type's greatest, and a signed one's that type but 0.
     /// </summary>
-    public void CheckDivisor(MirOperand divisor, IntegerFormat at, SourceId claim) =>
-        Builder.Emit(new MirCheckFits(divisor, at.Signed
-            ? new(at.Min, at.Max, NonZero: true, claim, Count: false, RaiseKind.DivideByZero)
-            : new(1, at.Max, NonZero: false, claim, Count: false, RaiseKind.DivideByZero)));
+    public void CheckDivisor(MirOperand divisor, SourceId claim)
+    {
+        var held = types[Builder.IdOf(divisor)].Held;
+        Builder.Emit(new MirCheckFits(divisor, held.Signed
+            ? new(held.Min, held.Max, NonZero: true, claim, Count: false, RaiseKind.DivideByZero)
+            : new(1, held.Max, NonZero: false, claim, Count: false, RaiseKind.DivideByZero)));
+    }
 
     /// <summary>
     /// Raises <see cref="RaiseKind.ShiftPastWidth"/> unless <paramref name="amount"/>, the amount of a shift at

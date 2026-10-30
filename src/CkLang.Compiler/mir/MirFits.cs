@@ -9,10 +9,11 @@ namespace CkLang.Compiler.Mir;
 /// leaf works at holding both. A claim is written in its least form: <see cref="NonZero"/> holds only when 0 lies
 /// strictly between the bounds, so a claim that 0 to 255 is not 0 is the claim of 1 to 255. <see cref="Claim"/> is the
 /// source the claim is of: the expression whose value it checks, or, when <see cref="Count"/> holds, a source whose
-/// count the compiler keeps, a loop's rounds, a comprehension's elements or a recursion's levels. The proofs remove a
-/// check whose claim they prove. A value outside it raises <see cref="Raises"/> today: an answer past its type
-/// <see cref="RaiseKind.IntegerOverflow"/>, a divisor of 0 <see cref="RaiseKind.DivideByZero"/> and a shift's amount
-/// outside its width <see cref="RaiseKind.ShiftPastWidth"/>. The Laws want every such claim proven or carried as an
-/// effect the program traps: this claim is the one place either will take over.
+/// count the compiler keeps, a loop's rounds, a comprehension's elements or a recursion's levels. A divisor's claim is
+/// that it is not 0 and nothing else: its bounds are those of the type it is held as, which it keeps already. The
+/// proofs remove a check whose claim they prove. A value outside it raises <see cref="Raises"/> today: an answer past
+/// its type <see cref="RaiseKind.IntegerOverflow"/>, a divisor of 0 <see cref="RaiseKind.DivideByZero"/> and a shift's
+/// amount outside its width <see cref="RaiseKind.ShiftPastWidth"/>. The Laws want every such claim proven or carried
+/// as an effect the program traps: this claim is the one place either will take over.
 /// </summary>
 public sealed record MirFits(Int128 Min, Int128 Max, bool NonZero, SourceId Claim, bool Count, RaiseKind Raises);
