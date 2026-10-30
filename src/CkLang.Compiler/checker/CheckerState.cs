@@ -11,6 +11,9 @@ public sealed record CheckerState(CheckedProgram Program, Scopes Scopes, ErrorSi
 {
     public HirPhase Phase => Program.Phase;
 
+    /// <summary>What the compiler knows where the checker reads now: in dead code a raise is no refusal.</summary>
+    public KnownValues Known => Scopes.Live ? Program.Known : Program.Known.Dead;
+
     /// <summary>Writes <paramref name="value"/> into <paramref name="slot"/> and answers it.</summary>
     public T Write<T>(Slot<T> slot, T value)
     {

@@ -1,0 +1,44 @@
+# page: /project.ck
+mod Project
+
+const name: String = "known_raise_in_a_dead_branch_compiles_and_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let a: Int = 7;
+   let zero: Int = 0;
+   let big: Int = 4611686018427387904;
+   let xs: List<Int, 2> = [1, 2];
+   if 1 > 2 {
+      a / zero
+   } else if 2 > 3 {
+      big * 2
+   } else if 3 > 4 {
+      xs[2]
+   } else {
+      a
+   }
+}
+
+# expected:
+// Each of the first three branches raises whenever it runs, on values known at compile time: `a / zero` divides by 0,
+// `big * 2` is 2^63, past the top of Int, and `xs[2]` reads past the 2 slots of xs. Where such code can run it is
+// refused, as in known_local_division_by_zero_refuses, known_local_overflow_refuses and
+// index_known_outside_the_list_refuses. Here each condition is known false, so each of those branches is dead and never
+// runs: no raise is refused, and the run answers a from the one branch that is code.
+//
+// main names four words, a, zero, big and the `if`'s answer, each in a register, and xs, which its frame holds: a
+// length byte and two 8-byte slots from 8, so 24 bytes. On the stack main takes its frame, the 8-byte return address
+// its call pushes and 8 bytes for each register it saves: 24 + 8 + 4 * 8 is 64. With the entry's 8 and a raise's 23,
+// 8 + 64 + 23 is 95.
+//
+// The run takes that chain and raises nothing, and the list literal writes xs's length at the frame's lowest byte, so
+// it touches all of the chain but the raise's bytes: 95 - 23 is 72.
+check clean
+memory fn main   size 24  align 8   main_a Int in rbx, main_zero Int in r12, main_big Int in r13, main_xs List<Int, 2> @0 (24)
+memory stack     95 B   entry 8, fn main 64, raise 23
+runs: 7
+touches: 72 B

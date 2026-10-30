@@ -40,40 +40,26 @@ public sealed class BranchTranslation(Frame frame)
         });
 
     /// <summary>
-    /// The branch of <paramref name="choice"/> that runs, handed to <paramref name="each"/>, when it is known; else
-    /// <paramref name="test"/>, which tests the condition. A condition the checker knows takes its branch here, and the
-    /// other branch translates to nothing; a decided `is` test's subject still does its work. A branch that does not run
-    /// in this instance, as the then of `if t is Area &amp;&amp; n &gt; 0` where T has no Area, is dead too: the
-    /// condition does its work, and the other branch runs.
+    /// The branch of <paramref name="choice"/> that is code in this instance, handed to <paramref name="each"/> after the
+    /// part of the condition that still runs, when <see cref="FunctionState.Choose"/> decides one; else
+    /// <paramref name="test"/>, which tests the condition. The dead branch lowers to nothing.
     /// </summary>
     private void Tested(HirIf choice, Action<HirBlock> each, Action test)
     {
-        if (State.Picks(choice, out var taken, out var decided))
+        if (State.Choose(choice) is not { } known)
         {
-            Take(decided?.Subject, taken, each);
+            test();
             return;
         }
 
-        if (!State.Runs(choice.Then) || (choice.Otherwise is { } other && !State.Runs(other)))
-        {
-            Take(choice.Condition, State.Runs(choice.Then) ? choice.Then : choice.Otherwise, each);
-            return;
-        }
-
-        test();
-    }
-
-    /// <summary>The work of <paramref name="work"/>, when present, then <paramref name="taken"/>, the one branch that runs, when present.</summary>
-    private void Take(HirExpression? work, HirBlock? taken, Action<HirBlock> each)
-    {
-        if (work is not null)
+        if (known.Work is { } work)
         {
             frame.Body.Evaluate(work);
         }
 
-        if (taken is not null)
+        if (known.Code is { } code)
         {
-            each(taken);
+            each(code);
         }
     }
 }

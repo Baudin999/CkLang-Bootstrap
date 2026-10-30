@@ -65,6 +65,10 @@ The Laws in `~/Projects/CkLang/CLAUDE.md` decide what CkLang is.
   is the first empty slot, where append writes. `clear()` and `clear(i)` clear bits. `xs[i]` returns `Option<T>`.
   A written 0 is a value, never emptiness; emptiness comes only from the bits. Strings work the same way.
 - A match over a closed type, such as a data type, has no `_` arm. A match over an open type, such as `Int`, may.
+- An `if` whose condition is known, or a `match` whose subject is known, has exactly one branch or arm that is code;
+  every other is dead. Known means the checker's known values, `checker/KnownValues.cs`, and a type test on a type
+  parameter is known in each instance. A dead branch is type-checked, and nothing else: it lowers to nothing, its
+  locals take no slot, its calls are no call sites, and a raise known in it is not refused, since it never runs.
 
 ## Where the code is not there yet
 

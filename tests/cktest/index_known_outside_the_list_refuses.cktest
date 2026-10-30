@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "index_known_outside_the_list_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let xs: List<Int, 2> = [1, 2];
+   let at: Int = 2;
+   xs[at]
+}
+
+# refusals
+E0756: 6, 7
+
+# expected:
+// `at` is a `let` without `mut` over 2, and xs holds the slots 0 and 1, so `xs[at]` raises whenever it runs: a read
+// the compiler sees past the list is refused at compile time.
+check index 2 is outside the declared size bound 2
+typecheck: E0756

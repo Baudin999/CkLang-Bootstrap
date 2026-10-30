@@ -22,7 +22,7 @@ public sealed class ForLoops(CheckerState state)
     /// </summary>
     public Int128? Enter(HirOver over, CkType iterable, HirName? walks)
     {
-        var (element, bound) = iterable.Accept(new Iteration(over, state.Program.Known, state.Sink));
+        var (element, bound) = iterable.Accept(new Iteration(over, state.Known, state.Sink));
         state.Scopes.Iterate(over);
         state.Write(over.Value.Stored, element);
         state.Write(over.Value.Walks, walks);

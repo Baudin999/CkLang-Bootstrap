@@ -5,7 +5,7 @@ using CkLang.Compiler.Hir.Types;
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// What holds where the checker reads, innermost first: the function whose body it reads, whether the code runs at all,
+/// What holds where the checker reads, innermost first: the function whose body it reads, whether the code is dead,
 /// what the tests around tell of their subjects, each list a construct around holds, each name a match subject around
 /// reads while an arm binds its place, each imperative region around and the name it may limit its writes to, and each
 /// lambda around, whose captures the resolver settled. The resolver
@@ -18,7 +18,7 @@ public sealed class Scopes
     /// <summary>The function whose body is read, or null while the checker reads anything else, such as a constant.</summary>
     public HirFn? Caller => _stack.TryPeek(out var scope) ? scope.Caller : null;
 
-    /// <summary>False inside a branch its known condition never takes, whose calls are no call sites.</summary>
+    /// <summary>False inside dead code, as <see cref="KnownValues"/> decides it: its calls are no call sites.</summary>
     public bool Live => !_stack.TryPeek(out var scope) || scope.Live;
 
     /// <summary>

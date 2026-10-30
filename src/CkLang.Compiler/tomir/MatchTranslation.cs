@@ -17,21 +17,14 @@ public sealed class MatchTranslation(StoredTranslation stored)
     private FunctionState State => stored.Frame.State;
 
     /// <summary>
-    /// Runs the arm of <paramref name="match"/> its subject takes, handing its body to <paramref name="each"/>. A subject
-    /// of a type parameter is known in an instance, where it is its concrete type. Otherwise only the arms that run in
-    /// this instance are tested, each `where` decided there: an arm whose test fails is dead, and so is one after it
-    /// that it covers where the test holds.
+    /// Runs the arm of <paramref name="match"/> its subject takes, handing its body to <paramref name="each"/>. Only the
+    /// arms that are code in this instance lower, as <see cref="FunctionState.Arms"/> says: every arm but the last is
+    /// tested in order, and the last is not, so the one arm of a known subject lowers without a test.
     /// </summary>
     public void Match(HirMatch match, Action<HirBlock> each)
     {
         var subject = Subject(match.Subject);
-        if (State.Picks(match, out var taken))
-        {
-            Arm(taken!, subject, each);
-            return;
-        }
-
-        var arms = match.Arms.Where(arm => State.Runs(arm.Body)).ToList();
+        var arms = State.Arms(match);
         Frame.Builder.Chain(arms.SkipLast(1), (arm, holds, fails) => Frame.Builder.Seal(new MirBranch(Test(arm.Pattern, subject), holds, fails)),
             arm => Arm(arm, subject, each),
             () => Arm(arms[^1], subject, each));

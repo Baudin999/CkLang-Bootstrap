@@ -213,6 +213,6 @@ public sealed class Writes(CheckerState state)
     /// </summary>
     private bool Holds(HirExpression place, HirExpression part) =>
         Places.Chain(part).Any(outer => Places.Same(state.Phase, place, outer, (slot, twin) =>
-            slot.Index.Accept(state.Program.Known) is not { } at || twin.Index.Accept(state.Program.Known) is not { } other
+            slot.Index.Accept(state.Known) is not { } at || twin.Index.Accept(state.Known) is not { } other
             || at == other));
 }

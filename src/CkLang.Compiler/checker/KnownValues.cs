@@ -1,28 +1,71 @@
 using System.Globalization;
 using System.Numerics;
 using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 
 namespace CkLang.Compiler.Checker;
 
 /// <summary>
-/// The integer an expression is known to be at compile time, or null. Known means what
-/// tests/cktest_parked/known_arithmetic_must_fit.cktest lets the fold settle: an integer literal, `true`, `false`, a
-/// coercion and an operator, infix or prefix, whose Floor leaf folds over known values, a read of a `let` without `mut`
-/// whose value is known, and an `if` whose known condition takes a branch of one known expression; an operator written
-/// out, as `a &amp;&amp; b`, is the `if` it stands for. A `let mut` is never known. The checker writes each integer
-/// literal's value once, when it reads the literal, and this reads it with <paramref name="phase"/>.
+/// What the compiler knows of a value before the program runs, and the one dead-branch rule it decides by.
+///
+/// Known means three things. An integer: a literal, `true`, `false`, a coercion and an operator, infix or prefix, whose
+/// Floor leaf folds over known values, a read of a `let` without `mut` whose value is known, and an `if` whose known
+/// condition takes a branch of one known expression; an operator written out, as `a &amp;&amp; b`, is the `if` it
+/// stands for, and a `let mut` is never known. A variant: one built where the subject is written, or by the `let`
+/// without `mut` it reads. A type: in an instance, the concrete type each type parameter is.
+///
+/// The rule: an `if` whose condition is known, or a `match` whose subject is known, has exactly one branch or arm that
+/// is code, and every other is dead. A type test on a type parameter is known only in an instance, so there it is the
+/// same rule, decided per instance. Dead code is type-checked, and a type error in it is still refused. It is not code
+/// in any other sense: it lowers to nothing and its locals take no slot, its calls are no call sites, so they add no
+/// effect, cycle, stack or instance, and a raise known in it is not refused, since it never runs. The checker, its call
+/// graph and the lowering into MIR all read the rule here, and none decides it a second time.
+///
+/// The checker writes each integer literal's value once, when it reads the literal, and this reads it with
+/// <paramref name="phase"/>. <paramref name="runs"/> is false for the known values of dead code.
 /// </summary>
-public sealed class KnownValues(HirPhase phase, ErrorSink sink) : IHirExpressionVisitor<Int128?>
+public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink sink, bool runs = true) : IHirExpressionVisitor<Int128?>
 {
     private const string OperandSeparator = " and ";
+
+    private KnownValues? _dead;
+
+    /// <summary>The known values of dead code: the same values, but a raise there is no refusal and has no value.</summary>
+    public KnownValues Dead => runs ? _dead ??= new(phase, roster, sink, runs: false) : this;
 
     /// <summary>
     /// <paramref name="value"/>, which the compiler knows at compile time, when <paramref name="type"/> holds it. One
     /// that does not fit is refused at <paramref name="at"/>, never truncated and never left to wrap.
     /// </summary>
     public static Int128 Fit(Int128 value, CkType type, HirSpan at, ErrorSink sink) => type.Accept(new Fitting(value, at, sink));
+
+    /// <summary>
+    /// When the value of <paramref name="expression"/> is known, <paramref name="target"/> must hold it, else it is
+    /// refused at <paramref name="at"/>: a value that does not fit raises whenever it runs. In dead code it never runs.
+    /// </summary>
+    public void Held(HirExpression expression, IntegerType target, HirSpan at)
+    {
+        if (runs && expression.Accept(this) is { } value)
+        {
+            Fit(value, target, at, sink);
+        }
+    }
+
+    /// <summary>
+    /// When <paramref name="index"/> is known, it must lie inside the capacity of <paramref name="list"/>, else it is
+    /// refused: the read raises whenever it runs. In dead code it never runs.
+    /// </summary>
+    public void Inside(HirExpression index, ListType list)
+    {
+        var capacity = list.StoredCapacity;
+        if (runs && index.Accept(this) is { } known && (known < 0 || known >= capacity))
+        {
+            throw Refuse.At(sink, index, $"index {known} is outside the declared size bound {capacity}",
+                $"An index of {list} lies from 0 to {capacity - 1}.", ErrorCodes.IndexOutsideBound);
+        }
+    }
 
     /// <summary>A `let` without `mut` holds its value at every read, so the value of each read is the let's.</summary>
     public Int128? VisitName(HirName name) => Named.Held(Named.Of(name, phase))?.Accept(this);
@@ -39,7 +82,8 @@ public sealed class KnownValues(HirPhase phase, ErrorSink sink) : IHirExpression
     /// The value of <paramref name="application"/> when its leaf's arguments are known. A leaf whose fold answers
     /// nothing raises on them, on a zero divisor or a shift amount outside the width, so the raise is refused at the
     /// application. An exact answer past the type the leaf works at raises too, and is refused by its exact value, the
-    /// type named as its first operand's type is written, as `Int` for `i64`.
+    /// type named as its first operand's type is written, as `Int` for `i64`. In dead code neither is refused, and the
+    /// raise has no value.
     /// </summary>
     private Int128? Fold(HirApply application)
     {
@@ -60,11 +104,17 @@ public sealed class KnownValues(HirPhase phase, ErrorSink sink) : IHirExpression
             values.Add(value);
         }
 
-        var answer = fold(type, values) ?? throw Refuse.At(sink, application.Span,
-            $"`{Refuse.Text(application.Span)}` raises whenever it runs: `{leaf}` refuses the operands {string.Join(OperandSeparator, values.Select(value => value.ToString(CultureInfo.InvariantCulture)))}, which are known at compile time",
-            "Write a divisor other than zero, or a shift amount from 0 to below the width.", ErrorCodes.KnownRaise);
+        var answer = fold(type, values);
+        if (answer is null)
+        {
+            return runs ? throw Refuse.At(sink, application.Span,
+                $"`{Refuse.Text(application.Span)}` raises whenever it runs: `{leaf}` refuses the operands {string.Join(OperandSeparator, values.Select(value => value.ToString(CultureInfo.InvariantCulture)))}, which are known at compile time",
+                "Write a divisor other than zero, or a shift amount from 0 to below the width.", ErrorCodes.KnownRaise) : null;
+        }
+
         var named = arguments[0].Type.Holds(phase) && arguments[0].Type.Read(phase) is IntegerType written && written.Equals(type) ? written : type;
-        return answer >= type.Min && answer <= type.Max ? (Int128)answer : throw DoesNotFit(answer, named, application.Span, sink);
+        return answer >= type.Min && answer <= type.Max ? (Int128)answer
+            : runs ? throw DoesNotFit(answer.Value, named, application.Span, sink) : null;
     }
 
     /// <summary>
@@ -76,6 +126,7 @@ public sealed class KnownValues(HirPhase phase, ErrorSink sink) : IHirExpression
             $"the value {value.ToString(CultureInfo.InvariantCulture)} does not fit `{integer}`, which holds {integer.Min} to {integer.Max}; a value known at compile time is refused, never truncated",
             "Write a value the target type holds.", ErrorCodes.KnownValueDoesNotFit);
 
+    /// <summary>An `is` test's value is known only to <see cref="Decides"/>, since its subject still does its work.</summary>
     public Int128? VisitTypeTest(HirTypeTest test) => null;
 
     public Int128? VisitCoercion(HirCoercion coercion) => coercion.Value.Accept(this);
@@ -84,23 +135,14 @@ public sealed class KnownValues(HirPhase phase, ErrorSink sink) : IHirExpression
 
     public Int128? VisitCall(HirCall call) => null;
 
-    /// <summary>A known condition takes one branch, whose value is known when that branch is one known expression.</summary>
-    public Int128? VisitIf(HirIf conditional) =>
-        Picks(conditional, out var taken) && taken is { Statements.Count: 0, Tail: { } value } ? value.Accept(this) : null;
-
     /// <summary>
-    /// Whether the condition of <paramref name="choice"/> is a number this knows, with the branch it takes, null for
-    /// none, in <paramref name="taken"/>. <see cref="CheckedProgram.Picks(HirIf, out HirBlock?)"/>
-    /// folds a choice by it when no `is` test decides it.
+    /// A known number makes one branch code, whose value is known when that branch is one known expression. A known `is`
+    /// test does not make the value known: its subject still does its work.
     /// </summary>
-    public bool Picks(HirIf choice, out HirBlock? taken)
-    {
-        var value = choice.Condition.Accept(this);
-        taken = value is null ? null : value != 0 ? choice.Then : choice.Otherwise;
-        return value is not null;
-    }
+    public Int128? VisitIf(HirIf conditional) =>
+        Choose(conditional) is { Work: null, Code: { Statements.Count: 0, Tail: { } value } } ? value.Accept(this) : null;
 
-    /// <summary>The value of a match is not known yet; <see cref="CheckedProgram.Picks(HirMatch, out HirMatchArm?, Func{CkType, CkType}?)"/> knows the arm it takes.</summary>
+    /// <summary>The value of a match is not known yet, though <see cref="Arms"/> knows the arm that is code.</summary>
     public Int128? VisitMatch(HirMatch match) => null;
 
     public Int128? VisitRecord(HirRecord record) => null;
@@ -114,6 +156,128 @@ public sealed class KnownValues(HirPhase phase, ErrorSink sink) : IHirExpression
     public Int128? VisitBool(HirBool literal) => BoolType.Truth(literal.Value);
 
     public Int128? VisitLambda(HirLambda lambda) => null;
+
+    /// <summary>
+    /// The rule at an `if`: the branch of <paramref name="choice"/> that is code, null for the `else` it lacks, when the
+    /// rule decides one, and the part of its condition that still runs. A known `is` test decides it, and its subject
+    /// still does its work; a known number decides it and does none. In an instance, where <paramref name="concrete"/>
+    /// makes each type parameter its concrete type, a branch whose type tests fail there is dead too, and the
+    /// condition does its work. Null when the running program decides, and both branches are code.
+    /// </summary>
+    public Choice? Choose(HirIf choice, Func<CkType, CkType>? concrete = null)
+    {
+        if (choice.Condition is HirTypeTest test && Decides(test, null) is { } holds)
+        {
+            return new(holds ? choice.Then : choice.Otherwise, test.Subject);
+        }
+
+        if (choice.Condition.Accept(this) is { } value)
+        {
+            return new(value != 0 ? choice.Then : choice.Otherwise, null);
+        }
+
+        if (concrete is null)
+        {
+            return null;
+        }
+
+        var then = Runs(choice.Then, concrete);
+        return then && (choice.Otherwise is not { } otherwise || Runs(otherwise, concrete)) ? null
+            : new(then ? choice.Then : choice.Otherwise, choice.Condition);
+    }
+
+    /// <summary>The branch of an `if` that is code, null for a missing `else`, and the part of its condition that still runs.</summary>
+    public sealed record Choice(HirBlock? Code, HirExpression? Work);
+
+    /// <summary>
+    /// The rule at a `match`: the arms of <paramref name="match"/> that are code. A known subject makes one arm code,
+    /// the first whose pattern <see cref="Holds"/> and that <see cref="Runs(HirBlock, Func{CkType, CkType})"/>; the
+    /// match is exhaustive, so a known subject always takes one. A subject of a type parameter is known only in an
+    /// instance, where <paramref name="concrete"/> makes it its concrete type. Outside an instance an arm with a `where`
+    /// may run or not, so its subject is not known; in one, every arm whose type tests fail there is dead.
+    /// </summary>
+    public IReadOnlyList<HirMatchArm> Arms(HirMatch match, Func<CkType, CkType>? concrete = null) =>
+        Taken(match, concrete) is { } taken ? [taken]
+        : concrete is null ? match.Arms
+        : [.. match.Arms.Where(arm => Runs(arm.Body, concrete))];
+
+    /// <summary>The one arm a known subject of <paramref name="match"/> takes, or null when the subject is not known; see <see cref="Arms"/>.</summary>
+    private HirMatchArm? Taken(HirMatch match, Func<CkType, CkType>? concrete)
+    {
+        var tested = TypeParameter.Testing(match.Subject.Type.Read(phase)!) is not null;
+
+        // Whether a pattern holds is unknown for every pattern or for none: it is the subject that is unknown.
+        if (tested ? concrete is null : Holds(match.Arms[0].Pattern, match.Subject, null) is null)
+        {
+            return null;
+        }
+
+        foreach (var arm in match.Arms.Where(arm => tested || Holds(arm.Pattern, match.Subject, null) == true))
+        {
+            bool? runs = concrete is not null ? Runs(arm.Body, concrete) : arm.Where is null ? true : null;
+            if (runs is not { } lives)
+            {
+                return null;
+            }
+
+            if (lives)
+            {
+                return arm;
+            }
+        }
+
+        throw new InvalidOperationException("a known subject matched no arm, though the arms without a `where` cover it");
+    }
+
+    /// <summary>
+    /// The rule in an instance: code under the type tests <paramref name="under"/> is code where each holds as it says of
+    /// the concrete type <paramref name="concrete"/> makes of the type parameter it tests, and dead anywhere else.
+    /// </summary>
+    public bool Runs(IReadOnlyList<TypeTest> under, Func<CkType, CkType> concrete) =>
+        under.All(test => Admits(test.Test, concrete(test.Parameter)) == test.Holds);
+
+    /// <summary>Whether <paramref name="block"/> <see cref="Runs(IReadOnlyList{TypeTest}, Func{CkType, CkType})"/> under the type tests around it.</summary>
+    public bool Runs(HirBlock block, Func<CkType, CkType> concrete) => Runs(block.Under.Read(phase), concrete);
+
+    /// <summary>Whether <paramref name="test"/> holds, as its pattern <see cref="Holds"/> as an arm; null when that is unknown.</summary>
+    public bool? Decides(HirTypeTest test, CkType? member) =>
+        Holds(test.Pattern, test.Subject, member) is { } holds ? holds != test.Negated : null;
+
+    /// <summary>
+    /// Whether <paramref name="pattern"/>, an arm's or an `is` test's, matches <paramref name="subject"/>, or null when
+    /// the subject is not known. A type parameter is known only in an instance, where it is <paramref name="member"/>:
+    /// a pattern holds whose narrower guard admits it. A binding of the whole value and `_` match every subject.
+    /// </summary>
+    public bool? Holds(HirPattern pattern, HirExpression subject, CkType? member)
+    {
+        if (TypeParameter.Testing(subject.Type.Read(phase)!) is not null)
+        {
+            return member is null ? null : Admits(pattern, member);
+        }
+
+        var variant = Variant(subject);
+        var value = variant is null ? subject.Accept(this) : null;
+        return variant is null && value is null ? null
+            : pattern.Variant.Read(phase) is { } named ? named == variant
+            : pattern is not HirLiteralPattern literal || literal.Literal.Value.Read(phase) == value;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="member"/>, the concrete type the subject of <paramref name="test"/> is in an instance, is
+    /// a type the narrower guard of the test, a pattern or a `where`, admits. A test without one, `_`, holds of every type.
+    /// </summary>
+    private bool Admits(HirNode test, CkType member) => Narrower(test) is not { } guard || guard.Admits(member, roster);
+
+    /// <summary>The narrower guard <paramref name="test"/>, a pattern or an arm's `where`, names, or null when it names none.</summary>
+    public TypeGuard? Narrower(HirNode test) =>
+        test is HirWhere where ? where.Narrower.Read(phase) : test is HirPattern pattern ? pattern.Narrower.Read(phase) : null;
+
+    /// <summary>The variant <paramref name="subject"/> is known to be, built there or by the `let` without `mut` it reads.</summary>
+    private CheckedRecord? Variant(HirExpression subject) =>
+        Built(subject) ?? (Named.Held(Named.Of(subject, phase)) is { } held ? Variant(held) : null);
+
+    /// <summary>The variant <paramref name="expression"/> builds, a bare name, a path, a record literal or a call; else null.</summary>
+    public CheckedRecord? Built(HirExpression expression) => expression is IHirBuilds builds ? builds.Builds.Read(phase) : null;
 
     /// <summary>A known value fits an integer type that holds it; a value of any other type is taken as it is.</summary>
     private sealed class Fitting(Int128 value, HirSpan at, ErrorSink sink) : ICkTypeVisitor<Int128>

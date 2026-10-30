@@ -64,8 +64,8 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 
     /// <summary>
     /// The call <paramref name="call"/> where <paramref name="scopes"/> stand, in the body of a function; a constant
-    /// refuses it. A call in a branch that never runs is no site, and a call inside a test of a type parameter is a site
-    /// only in the specialisations of its caller where the test holds as the scope assumes.
+    /// refuses it. A call in dead code, as <see cref="KnownValues"/> decides it, is no site, and a call inside a test of
+    /// a type parameter is a site only in the specialisations of its caller where the test holds as the scope assumes.
     /// </summary>
     public void Add(HirCall call, ResolvedCall resolved, Scopes scopes)
     {
@@ -220,7 +220,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// <paramref name="pinned"/>: each test holds as it says of the concrete type its type parameter is there.
     /// </summary>
     private static bool Runs(IReadOnlyList<TypeTest> under, HirFn caller, IReadOnlyList<CkType> pinned, CheckedProgram program) =>
-        program.Runs(under, type => Substitution.Of(type, caller, pinned));
+        program.Known.Runs(under, type => Substitution.Of(type, caller, pinned));
 
     /// <summary>The concrete type the receiver of <paramref name="deferral"/>, a method a guard gives, is in the instance of its caller at <paramref name="pinned"/>.</summary>
     private CkType Receiver(Deferral deferral, IReadOnlyList<CkType> pinned) =>

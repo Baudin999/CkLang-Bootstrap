@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "call_in_a_dead_branch_takes_no_stack_and_no_instance";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn keep<T>(x: T) -> T = x
+
+fn main() -> Int {
+   let n: Int = 4;
+   if 1 < 2 { n } else { keep(n) }
+}
+
+# expected:
+// `1 < 2` is known true, so the else branch is dead, and its call `keep(n)` is no call site. No site pins keep's T,
+// so keep has no instance, and no chain holds a frame of it: the deepest chain is main's alone. The run answers n.
+//
+// main names two words: n and the `if`'s answer. Each lives in a register, so the frame takes no byte. On the stack
+// main takes the 8-byte return address its call pushes and 8 bytes for each register it saves: 8 + 2 * 8 is 24. With
+// the entry's 8 and a raise's 23, 8 + 24 + 23 is 55.
+//
+// The run takes that chain and raises nothing, so it touches all of it but the raise's bytes: 55 - 23 is 32.
+check clean
+memory fn main   size 0  align 1   main_n Int in rbx
+memory stack     55 B   entry 8, fn main 24, raise 23
+runs: 4
+touches: 32 B

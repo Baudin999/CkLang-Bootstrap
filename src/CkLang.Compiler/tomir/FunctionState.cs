@@ -74,7 +74,7 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     public CheckedRecord? Through(HirField field) => Record(program.Read(field.Through));
 
     /// <summary>The variant <paramref name="expression"/> builds, as it is in this instance, or null.</summary>
-    public CheckedRecord? Built(HirExpression expression) => Record(program.Built(expression));
+    public CheckedRecord? Built(HirExpression expression) => Record(program.Known.Built(expression));
 
     /// <summary>The leaf the operator application <paramref name="apply"/> reaches, at its concrete types in this instance.</summary>
     public ResolvedOperator Operator(HirApply apply)
@@ -83,20 +83,17 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
         return resolved with { At = instance.Concrete(resolved.At), Result = instance.Concrete(resolved.Result) };
     }
 
-    /// <summary>Whether the subject of <paramref name="match"/> is known in this instance, with the arm it takes.</summary>
-    public bool Picks(HirMatch match, out HirMatchArm? taken) => program.Picks(match, out taken, instance.Concrete);
+    /// <summary>The arms of <paramref name="match"/> that are code in this instance, by the one dead-branch rule.</summary>
+    public IReadOnlyList<HirMatchArm> Arms(HirMatch match) => program.Known.Arms(match, instance.Concrete);
 
-    /// <summary>Whether <paramref name="block"/> runs in this instance, by the checker's one rule; a block that does not is dead here.</summary>
-    public bool Runs(HirBlock block) => program.Runs(block, instance.Concrete);
-
-    /// <summary>Whether <paramref name="choice"/> takes a branch the checker knows, with the branch and the `is` test that decided it.</summary>
-    public bool Picks(HirIf choice, out HirBlock? taken, out HirTypeTest? decided) => program.Picks(choice, out taken, out decided);
+    /// <summary>The branch of <paramref name="choice"/> that is code in this instance, by the one dead-branch rule; null when both are.</summary>
+    public KnownValues.Choice? Choose(HirIf choice) => program.Known.Choose(choice, instance.Concrete);
 
     /// <summary>Whether <paramref name="test"/> holds in this instance, or null where only the running program knows.</summary>
-    public bool? Decides(HirTypeTest test) => program.Decides(test, TypeOf(test.Subject));
+    public bool? Decides(HirTypeTest test) => program.Known.Decides(test, TypeOf(test.Subject));
 
     /// <summary>Whether <paramref name="pattern"/> narrows a type parameter rather than naming a variant.</summary>
-    public bool Narrows(HirPattern pattern) => program.Narrower(pattern) is not null;
+    public bool Narrows(HirPattern pattern) => program.Known.Narrower(pattern) is not null;
 
     /// <summary>The bytes the checker decoded from the string literal <paramref name="text"/>.</summary>
     public byte[] Bytes(HirString text) => program.Read(text.Bytes)!;

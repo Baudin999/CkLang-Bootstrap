@@ -1,0 +1,43 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_on_a_known_variant_has_one_arm_of_code";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data S { | P | Q }
+
+fn weigh(n: Int) -> Int {
+   let more: Int = n + 1;
+   more
+}
+
+fn main() -> Int {
+   let s: S = S::P;
+   match s {
+   | P => 4
+   | Q => {
+      let dead: Int = 9;
+      weigh(dead)
+   }
+   }
+}
+
+# expected:
+// `s` is a `let` without `mut` that builds `P`, so the subject is known: the `P` arm is the one arm of the match that is
+// code, and the `Q` arm is dead. Its `dead` local takes no slot, and its call `weigh(dead)` is no call site, so no
+// chain holds a frame of weigh. The run answers 4.
+//
+// main holds s in its frame, a 1-byte tag, and names one word, the match's answer, in a register. On the stack main
+// takes its frame, the 8-byte return address its call pushes and 8 bytes for the register it saves: 1 + 8 + 8 is 17.
+// With the entry's 8 and a raise's 23, 8 + 17 + 23 is 48.
+//
+// The run takes that chain and raises nothing, and building s writes its tag at the frame's lowest byte, so it touches
+// all of the chain but the raise's bytes: 48 - 23 is 25.
+check clean
+memory fn main   size 1  align 1   main_s S @0 (1)
+memory stack     48 B   entry 8, fn main 17, raise 23
+runs: 4
+touches: 25 B

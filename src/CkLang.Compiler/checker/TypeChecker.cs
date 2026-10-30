@@ -444,7 +444,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var resolved = Write(application.Resolved, _operators.Resolve(application, operands))!;
         if (resolved.Result is IntegerType integer)
         {
-            RequireHeld(application, integer, application.Span);
+            _state.Known.Held(application, integer, application.Span);
         }
 
         return Typed(application, resolved.Result);
@@ -684,13 +684,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             ?? throw TypeParameters.Lacks(index.Target, target, "no `[index]`", _sink) ?? Refuse.At(_sink, index.Target,
                 "only a List is read by `[index]` so far", "Index a value of type List<T, N>.");
         Expect(index.Index, _program.Int);
-        var capacity = list.StoredCapacity;
-        if (index.Index.Accept(_program.Known) is { } known && (known < 0 || known >= capacity))
-        {
-            throw Refuse.At(_sink, index.Index, $"index {known} is outside the declared size bound {capacity}",
-                $"An index of {list} lies from 0 to {capacity - 1}.", ErrorCodes.IndexOutsideBound);
-        }
-
+        _state.Known.Inside(index.Index, list);
         return Typed(index, list.Element);
     }
 
@@ -756,7 +750,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         if (actual is IntegerType && target is IntegerType integer)
         {
-            RequireHeld(expression, integer, Refuse.Written(expression));
+            _state.Known.Held(expression, integer, Refuse.Written(expression));
             return;
         }
 
@@ -764,15 +758,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             ? Refuse.At(_sink, expression, $"this {actual} does not convert into {target} yet", OpenBoundedConversion)
             : Refuse.At(_sink, expression, $"this is {actual}, which does not convert into {target}",
                 "A conversion stays within one class: integers, truth, text, lists, or one record.", ErrorCodes.Mismatch);
-    }
-
-    /// <summary>When the compiler knows the value, the target type must hold it, or it is refused at <paramref name="at"/>.</summary>
-    private void RequireHeld(HirExpression expression, IntegerType target, HirSpan at)
-    {
-        if (expression.Accept(_program.Known) is { } value)
-        {
-            KnownValues.Fit(value, target, at, _sink);
-        }
     }
 
     /// <summary>
@@ -1064,7 +1049,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>The traits <paramref name="parameter"/> has where the checker reads now.</summary>
-    private IReadOnlyList<HirTrait> Given(TypeParameter parameter) => _scopes.Narrowing.Given(parameter, _program.Narrower, _program.Roster);
+    private IReadOnlyList<HirTrait> Given(TypeParameter parameter) => _scopes.Narrowing.Given(parameter, _program.Known.Narrower, _program.Roster);
 
     private void RequireArity(HirCall call, string callee, int declared, int found)
     {
@@ -1309,7 +1294,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var patterns = new MatchPatterns(match, subject, _program.Records.DataOf(subject), _state, Written, RuledOut(narrowed), _allTraits);
         var binds = match.Arms.Select(arm => Pattern(arm, subject, patterns)).ToList();
         patterns.Complete();
-        var picked = _program.Picks(match, out var taken);
+        var code = _state.Known.Arms(match);
         var tested = TypeParameter.Testing(subject);
         var before = new List<object>();
         foreach (var (arm, names) in match.Arms.Zip(binds))
@@ -1363,7 +1348,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 Bind(Stored(binding), binding == arm.Pattern ? null : written, type, MatchSource, ArmTypeHelp);
             }
 
-            body(arm.Body, !picked || arm == taken);
+            body(arm.Body, code.Contains(arm));
             _scopes.Pop();
         }
     }
@@ -1488,9 +1473,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private IReadOnlySet<object> RuledOut((object Subject, IEnumerable<object> Cases)? narrowed) =>
         narrowed is { } narrowing ? _scopes.RuledOut(narrowing.Subject) : ImmutableHashSet<object>.Empty;
 
-    /// <summary>The branch of <paramref name="choice"/> that never runs, or null; a call in it is no call site.</summary>
+    /// <summary>The branch of <paramref name="choice"/> that is dead by <see cref="KnownValues.Choose"/>, or null.</summary>
     private HirBlock? Dead(HirIf choice) =>
-        !_program.Picks(choice, out var taken) ? null : taken == choice.Then ? choice.Otherwise : choice.Then;
+        _state.Known.Choose(choice) is not { } known ? null : known.Code == choice.Then ? choice.Otherwise : choice.Then;
 
     /// <summary>The condition of an `if` or a `while` is a Bool; nothing else converts into one.</summary>
     private void RequireTruth(HirExpression condition)

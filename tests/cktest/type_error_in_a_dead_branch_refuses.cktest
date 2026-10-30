@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "type_error_in_a_dead_branch_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let n: Int = 4;
+   if 1 < 2 {
+      n
+   } else {
+      let wrong: Bool = n;
+      n
+   }
+}
+
+# refusals
+E0702: 8, 25
+
+# expected:
+// `1 < 2` is known true, so the else branch is dead and never runs, but a dead branch is still type-checked: an Int
+// does not convert into a Bool, there as anywhere.
+check this is Int, but Bool is expected here
+typecheck: E0702
