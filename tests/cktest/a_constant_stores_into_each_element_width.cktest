@@ -36,4 +36,4 @@ E0795: 16, 22
 // the lists and the two temporaries of the loads and compares that are past the six registers.
 check clean
 memory fn main   size 64  align 8   main_longs List<i32, 2> @0 (12), main_halves List<i16, 2> @12 (6), main_bytes List<u8, 2> @18 (3), main_words List<Int, 2> @24 (24), main_wide Int in register, main_half Int in register, main_byte Int in register, main_word Int in register, temporaries @48 (16)
-runs: 42
+returns: 42

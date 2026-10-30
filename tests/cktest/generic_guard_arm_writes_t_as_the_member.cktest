@@ -33,4 +33,4 @@ E0795: 18, 20
 // Inside an arm a written T names the member: `let x: T` stores an i32 in the
 // i32 arm, so `x + x` adds i32s, and an i64 in the other.
 check clean
-runs: 42
+returns: 42

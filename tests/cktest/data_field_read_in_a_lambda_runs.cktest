@@ -53,5 +53,5 @@ memory fn total<main.lambda1>  size 0  align 1   total<main.lambda1>_xs address 
 memory fn total<grow.lambda1>  size 8  align 8   total<grow.lambda1>_xs address in register, total<grow.lambda1>_n Int in register, total<grow.lambda1>_x Int in register, temporaries @0 (8)
 memory fn grow.lambda1  size 0  align 1   grow.lambda1_n Int in register
 memory stack     359 B   entry 8, fn main 144, fn grow 88, fn total<grow.lambda1> 64, fn grow.lambda1 32, raise 23
-runs: 19
+returns: 19
 touches: 336 B

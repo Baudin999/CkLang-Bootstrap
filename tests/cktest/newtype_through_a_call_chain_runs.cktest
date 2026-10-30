@@ -44,7 +44,7 @@ E0795: 25, 5
 # expected:
 // 8 + 30 + 4 is 42.
 check clean
-runs: 42
+returns: 42
 // The frames read from the running binary. far finds its Meters in the incoming area, the word relay wrote into its
 // outgoing area, 8, an Int's 8 bytes. main's Places lie in the bytes of a Point, the second as hold wrote it back.
 frame fn far at entry: m Meters incoming @0 (8) = i64 @0 8

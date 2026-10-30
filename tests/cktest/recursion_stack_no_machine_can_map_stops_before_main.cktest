@@ -31,6 +31,6 @@ E0795: 3, 75
 check clean
 memory stack     140737488355287 B   entry 8, fn main 16, fn sum 56 x 2513169434915, raise 23
 binary stack     140737488355287 B   ck_stack_bytes, absolute
-runs: 102
+crashes: 102
 stderr ck: the machine could not give the program its stack of 140737488355287 bytes
 touches: none

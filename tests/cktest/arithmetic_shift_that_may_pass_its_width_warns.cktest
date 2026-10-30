@@ -26,4 +26,4 @@ E0797: 4, 42
 check clean
 flow arithmetic_shift_that_may_pass_its_width_warns/Main.ck:4:42: warning[E0797]: the shift amount `n` may lie outside 0 to 7, the bits of `u8`, and the program crashes at run time if it does
 flow --verbose Test that it lies from 0 to 7 before it, or shift a `u16`, whose bits hold more.
-runs: 101
+crashes: 101

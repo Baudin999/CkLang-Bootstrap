@@ -31,4 +31,4 @@ E0795: 11, 5
 check clean
 memory fn id<Point>  size 0  align 1   id<Point>_t address in register
 memory fn id<u8>  size 0  align 1   id<u8>_t u8 in register
-runs: 42
+returns: 42

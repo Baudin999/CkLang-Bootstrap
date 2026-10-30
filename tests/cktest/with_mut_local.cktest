@@ -18,4 +18,4 @@ fn main() -> Int {
 # expected:
 // ch.4 — mut … with on a scalar local, counted up by a loop
 check clean
-runs: 5
+returns: 5

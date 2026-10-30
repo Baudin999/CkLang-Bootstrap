@@ -26,4 +26,4 @@ E0795: 11, 10
 check clean
 flow outer 7:27 twice  substituted: leaf, v in a slot
 flow main 11:4 outer  substituted: leaf
-runs: 24
+returns: 24

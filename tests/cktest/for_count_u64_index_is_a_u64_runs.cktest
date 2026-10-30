@@ -26,4 +26,4 @@ E0795: 12, 39
 # expected:
 // sum is (0 + 0) + (1 + 1) + (2 + 2), 6
 check clean
-runs: 6
+returns: 6

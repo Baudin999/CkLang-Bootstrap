@@ -28,4 +28,4 @@ E0797: 8, 12
 check clean
 flow shifted 8:12 eight fits 0 to 7  checked at run time
 flow shifted 7:21 n fits -128 to 127  checked at run time
-runs: 101
+crashes: 101

@@ -25,4 +25,4 @@ E0795: 12, 20
 // `or` makes T the union of i32 and i64, and the match tests which member t
 // is. Each call specialises `width`, and its arm is decided at compile time.
 check clean
-runs: 96
+returns: 96

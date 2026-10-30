@@ -45,7 +45,8 @@ the next header. Text before the first header is ignored.
 | `hir --spans <line>` | a line of `ckc hir --spans` output is exactly `<line>`: the same HIR with every node marked by its span, `+synthetic`, `+grouped` and `+braceless` |
 | `hir --symbols <line>` | a line of `ckc hir --symbols` output is exactly `<line>`: a name, as `Main.ck:4:9 total -> local total Main.ck:3:9`, with what the resolver resolved it to; a local's owner, as `Main.ck:3:9 total in function main Main.ck:2:4`; a lambda's owner and captures, as `Main.ck:5:13 lambda in function main Main.ck:2:4 captures local total Main.ck:3:9`; the witness and the method of a stdlib operator's `trait.add(a, b)`, as `Operators.ck:81:29 add -> method Add::add Prelude.ck:12:7`; or `refusal …`, a name it refused |
 | `binary <text>` | `ckc binary` output contains `<text>`: the stack the built binary asks the crt to map and commit at start, read from its own symbol table, as `stack     471 B   ck_stack_bytes, absolute` |
-| `runs: <n>` | the built program, run under the inspector, exits `<n>`; a raise is `runs: 101`, and a program the machine cannot give its stack is `runs: 102` |
+| `returns: <n>` | the built program, run under the inspector, returns from main, and the Int main returns holds `<n>` in all 64 bits, as `returns: 78498`; the program then exits with the status the crt gives it: see below |
+| `crashes: <status>` | the built program, run under the inspector, never returns from main and exits `<status>`, one of two: a raise is `crashes: 101`, and a program the machine cannot give its stack is `crashes: 102` |
 | `stderr <text>` | the program, run under the inspector, writes `<text>` on stderr |
 | `frame fn <label> at entry: <local>` | when the first call of the function enters, in the real built binary run under the inspector, with its frame entered and every parameter in its slot, the frame holds the local as `<local>` says: see below |
 | `frame fn <label> at return: <local>` | the same, when the first call of the function that returns begins to return, while its frame still holds every slot; when calls of it nest, that is the innermost |
@@ -97,6 +98,21 @@ return` of the first call that returns, which is the innermost when calls of the
 stacks frames nests them. The program runs twice, under two paints of its stack, and a part whose bytes the two runs
 read apart holds the paint, a byte the program never wrote, which fails the line: a padding byte, or a slot no write
 reached, holds no value. A local in a register is not read: a `frame` line names only a local the frame holds.
+
+Two lines say how a program ends, and a test whose program runs holds exactly one of them. main returns an `Int`,
+the program's exit code, and the checker refuses any other result type with E0799. A `returns:` line is the machine's
+account of that Int: the test runner runs the binary a user runs, unchanged, under Linux's ptrace, and reads the word
+main returned from %rax at the crt's `ck_exit`, the instruction after `_start`'s call into `ck_entry`, before any
+instruction reads it, as `src/CkLang.CLI/StackInspector.cs` says. Its author derives the value from the program and
+the language's rules, never from what the compiler or the binary prints. The line reads all 64 bits, so a main that
+returns 300 fails `returns: 44`. A value no Int holds, as a u64 past 2^63 - 1, is checked inside the program, which
+returns what its check answers. The exit status is a separate fact the line also holds: the crt hands the Int to
+exit_group, and the kernel keeps its low 8 bits, so a main that returns 78498 exits 162 and one that returns -1 exits
+255. A `crashes:` line says the program never returns from main: a raise exits 101 from the program's raise stub, and a
+program the machine cannot give its stack exits 102 from `_start`, before main runs. Those are the only two ways the
+language ends a program early, so a `crashes:` line names no other status: a fatal signal is the compiler's defect or
+the machine failing under the program, and no test states one. The program runs twice, under two paints of its stack,
+and a bit of main's result that the two runs read apart came from the paint, which fails the line.
 
 Three lines speak of the stack, each from its own witness. A `memory stack` line is the compiler's account: the bytes
 the deepest call chain can take, a raise's included. A `binary stack` line is what the built binary asks the crt to map

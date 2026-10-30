@@ -49,4 +49,4 @@ E0795: 7, 21
 // are direct. 5 and 7 are above 3.
 check clean
 flow count 6:10 keep -> isHigh  substituted: leaf
-runs: 2
+returns: 2

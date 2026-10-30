@@ -37,4 +37,4 @@ check clean
 flow written 12:16 n fits 0 to 255  checked at run time
 flow written 13:32 field fits 0 to 255  checked at run time
 flow written 14:53 argument fits 0 to 255  checked at run time
-runs: 20
+returns: 20

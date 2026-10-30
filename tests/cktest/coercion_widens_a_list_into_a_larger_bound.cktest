@@ -31,7 +31,7 @@ E0795: 15, 42
 // Every List<Int, 3> is a List<Int, 6> and a List<Int, 16>, so `::<T>` converts one, in a let, as an argument and as
 // a returned value. 7 + 3 + 5 + 7.
 check clean
-runs: 22
+returns: 22
 // The frames at each return, read from the running binary. A List<Int, N> holds its length in a u8 @0, the narrowest
 // that counts N, then its N slots from @8, the Int's alignment, 8 bytes apart: 32 bytes for 3 slots, 56 for 6 and 136
 // for 16. The coerced list keeps the length 3 and slots 0 to 2, and every slot past them holds 0: each of its bytes was

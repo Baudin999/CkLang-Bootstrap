@@ -35,4 +35,4 @@ E0795: 19, 21
 // four live in registers, so its frame takes no byte.
 check clean
 memory fn score  size 0  align 1   score_s address in register
-runs: 6
+returns: 6

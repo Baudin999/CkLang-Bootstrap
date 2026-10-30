@@ -29,4 +29,4 @@ E0795: 14, 22
 # expected:
 check clean
 flow main 11:27 kept  substituted: leaf, b in a slot
-runs: 0
+returns: 0

@@ -45,4 +45,4 @@ flow arithmetic_that_may_overflow_warns/Main.ck:10:25: warning[E0795]: `n` may n
 flow --verbose Test the operands before it, so that every answer they leave fits `i64`.
 flow --verbose Widen the operands to `i64` first, as `a::<i64>` does, so every answer fits, or test them before it, so that every answer they leave fits `i32`.
 flow --verbose Test that it lies from 0 to 255 before it, or keep it in a type that holds it.
-runs: 101
+crashes: 101

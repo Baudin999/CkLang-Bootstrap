@@ -20,7 +20,7 @@ fn main() -> Int {
 // A list copies as one block of its live length and the elements below it, so a copy of three elements of a list of
 // 65535, the largest Size, moves 3 elements: a let, an element written and a let from an element. 3 + 9, 3 + 7 and 5.
 check clean
-runs: 27
+returns: 27
 // The frame at main's return, read from the running binary. A List<i32, 65535> holds its length in a u16 @0, the
 // narrowest that counts 65535, then its slots from @4, the i32's alignment, 4 bytes apart: 262144 bytes. The list of
 // two such lists holds its length u8 @0 and its slots from @4, 262144 bytes apart. Each copy holds 3 and 5, 7, 9.

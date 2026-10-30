@@ -29,4 +29,4 @@ E0795: 15, 20
 // A value written as the member answers the T the function returns: the i32
 // arm's `r: i32` is its T.
 check clean
-runs: 42
+returns: 42

@@ -31,4 +31,4 @@ E0797: 14, 22
 // time today, where the Laws want a proof or an effect: this test pins today's raise.
 check clean
 flow main 14:22 n fits 0 to 7  checked at run time
-runs: 101
+crashes: 101

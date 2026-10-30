@@ -28,4 +28,4 @@ E0795: 6, 17
 # expected:
 check clean
 flow main 12:7 bump  inlined: single call site
-runs: 5
+returns: 5

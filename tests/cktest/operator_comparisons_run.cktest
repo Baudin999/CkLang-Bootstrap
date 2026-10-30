@@ -64,4 +64,4 @@ E0795: 43, 4
 # expected:
 // 3 + 4 + 6 + 6 + 2 + 3 + 4 + 4 + 6
 check clean
-runs: 38
+returns: 38

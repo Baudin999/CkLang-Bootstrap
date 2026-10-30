@@ -31,7 +31,7 @@ E0795: 16, 36
 // `flags(3)`. There `below(3, 5)` is true: `twice` keeps it true, `neg` turns it false and `!` back to true, and `==`
 // of two answers holds, so `f.on` is true; `f.off` is `neg` of true, false. flags answers 40, and 40 + 2 is 42.
 check clean
-runs: 42
+returns: 42
 // The frame at flags' return, read from the running binary. A record's fields keep their source order, each at its own
 // alignment: count, an i32, @0; on and off, a Bool each, one byte as Floor declares, @4 and @5; wide, an i64, @8 after
 // two bytes of padding. 16 bytes at align 8, the only named slot of flags' frame in memory, at its base. A Bool's byte

@@ -26,4 +26,4 @@ E0796: 7, 25
 // the register its dividend lives in. The division reads both into %rcx and %rax before it writes x: 1000 / 7 is 142,
 // and 142 % 100 is 42.
 check clean
-runs: 42
+returns: 42

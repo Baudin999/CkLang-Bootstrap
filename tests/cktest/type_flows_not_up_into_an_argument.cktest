@@ -17,4 +17,4 @@ fn main() -> Int = (pick(true))::<Int>
 
 # expected:
 check clean
-runs: 7
+returns: 7

@@ -22,4 +22,4 @@ E0795: 7, 5
 // `rows` arrives as the address of the caller's list, and `rows[i][j]` reaches through it at two word indexes:
 // rows[2][1] is 6 and rows[1][0] is 3, so 6 * 10 + 3.
 check clean
-runs: 63
+returns: 63

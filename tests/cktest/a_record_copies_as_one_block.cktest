@@ -25,7 +25,7 @@ fn main() -> Int {
 check clean
 memory Tag       size 10  align 2   label.len u8 @0, label.bytes @1 (6), n i16 @8
 memory fn main   size 42  align 2   main_a Tag @0 (10), main_b Tag @10 (10), main_c List<Tag, 2> @20 (22)
-runs: 42
+returns: 42
 // The frame at main's return, read from the running binary. A Tag is its label's length u8 @0 and bytes @1, then n
 // i16 @8, 10 bytes at align 2; the list of 2 holds its length u8 @0, then its slots from @2, 10 bytes apart. Each
 // copy holds the length 3, the bytes of "abc" and 39, and the list holds 2 after its slot 1 was written.

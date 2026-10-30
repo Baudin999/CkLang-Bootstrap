@@ -22,4 +22,4 @@ E0795: 7, 20
 // temporaries live in registers, so the frame takes no byte.
 check clean
 memory fn radius  size 0  align 1   radius_s address in register
-runs: 42
+returns: 42

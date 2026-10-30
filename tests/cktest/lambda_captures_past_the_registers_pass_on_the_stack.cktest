@@ -52,5 +52,5 @@ memory fn main   size 8  align 8   outgoing @0 (8), main_v Int in register, main
 memory fn apply<main.lambda1>  size 16  align 8   outgoing @0 (8), apply<main.lambda1>_a Int in register, apply<main.lambda1>_b Int in register, temporaries @8 (8), incoming @0
 memory fn main.lambda1  size 64  align 8   main.lambda1_m Int in register, main.lambda1_n Int in register, temporaries @0 (64), incoming @0
 memory stack     287 B   entry 8, fn main 64, fn apply<main.lambda1> 72, fn main.lambda1 120, raise 23
-runs: 196
+returns: 196
 touches: 264 B

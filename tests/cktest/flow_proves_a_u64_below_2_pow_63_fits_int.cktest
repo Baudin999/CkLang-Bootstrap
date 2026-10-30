@@ -21,4 +21,4 @@ E0795: 6, 77
 check clean
 flow signed 6:59 v fits 0 to 9223372036854775807  proven: the value lies in 0 to 9223372036854775807 by v holds 0 to 18446744073709551615 by its type; the test v < 0x8000_0000_0000_0000 at 6:31
 flow signed 6:77 v fits 0 to 9223372036854775807  checked at run time
-runs: 101
+crashes: 101

@@ -19,4 +19,4 @@ E0795: 5, 27
 # expected:
 check clean
 flow main 7:23 over  substituted: leaf, folds to 1
-runs: 1
+returns: 1

@@ -24,4 +24,4 @@ fn main() -> Int {
 // An impl's key names its own type parameters, so a generic impl of a trait
 // without methods still answers `Tagged` at every `Option<…>`.
 check clean
-runs: 7
+returns: 7

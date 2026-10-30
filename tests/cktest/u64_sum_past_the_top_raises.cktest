@@ -30,4 +30,4 @@ E0795: 14, 17
 // raises at run time today, where the Laws want a proof or an effect: this test pins today's raise.
 check clean
 flow main 14:17 hide(0xFFFF_FFFF_FFFF_FFFF) + hide(1) fits 0 to 18446744073709551615  checked at run time
-runs: 101
+crashes: 101

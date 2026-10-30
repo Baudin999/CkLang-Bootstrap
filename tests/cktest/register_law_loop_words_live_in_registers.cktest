@@ -73,4 +73,4 @@ E0795: 34, 53
 // 56 bytes, and the temporaries past the registers, 112. The sums agree with the arithmetic.
 check clean
 memory fn main   size 168  align 8   main_a Int in register, main_b Int in register, main_c Int in register, main_d Int in register, main_e Int in register, main_f Int @0, main_g Int @8, main_h Int @16, main_k Int @24, main_m Int @32, main_n Int @40, main_i Int in register, main_j Int @48, temporaries @56 (112)
-runs: 42
+returns: 42

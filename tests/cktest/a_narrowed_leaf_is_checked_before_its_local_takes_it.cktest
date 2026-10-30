@@ -26,4 +26,4 @@ E0795: 8, 16
 // the frame holds no byte.
 check clean
 memory fn main   size 0  align 1   main_a i8 in register, main_b i8 in register, main_c i8 in register
-runs: 101
+crashes: 101

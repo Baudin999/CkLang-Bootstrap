@@ -8,16 +8,19 @@
 # function the emitter writes can be, so they live here and only here. The crt
 # meets the program at two symbols the program defines: `ck_entry`, which
 # `_start` calls, and `ck_stack_bytes`, the bytes of the stack it maps for it.
-# It names one point inside `_start` for the test runner's inspector,
-# `ck_enter`: the instruction that calls `ck_entry`, once %rsp is the top of the
-# committed stack. The label is a symbol, not an instruction: the code is the
-# same with it or without it.
+# It names two points inside `_start` for the test runner's inspector:
+# `ck_enter`, the instruction that calls `ck_entry`, once %rsp is the top of the
+# committed stack, and `ck_exit`, the instruction after that call, where %rax
+# holds every bit of the word `ck_entry` returned. Each label is a symbol, not an
+# instruction: the code is the same with them or without them.
 #
-# Exit statuses. A program that runs exits with the status `ck_entry` returns.
+# Exit statuses. A program that returns exits with the low 8 bits of the word
+# `ck_entry` returns, all the status exit_group keeps.
 # An untrapped raise exits 101, from the program's own raise stub
 # (X86Emitter.UntrappedRaiseStatus). A program the machine cannot give its
-# stack exits 102, from `_start`, before any of its code runs, and says so on
-# stderr: `ck: the machine could not give the program its stack of N bytes`.
+# stack exits 102 (X86Emitter.NoStackStatus), from `_start`, before any of
+# its code runs, and says so on stderr:
+# `ck: the machine could not give the program its stack of N bytes`.
 #
 # Linux x86-64 only (stdlib.md §6.5). Assembled with GNU `as` via `cc -c`.
 
@@ -102,6 +105,8 @@ _start:
 	.globl ck_enter
 ck_enter:                       # on the committed stack, about to call ck_entry
 	call ck_entry           # ck_entry() -> i64 exit code in %rax
+	.globl ck_exit
+ck_exit:                        # main has returned, its word whole in %rax
 	mov %rax, %rdi          # exit code -> exit_group arg1
 	mov $231, %rax          # exit_group
 	syscall

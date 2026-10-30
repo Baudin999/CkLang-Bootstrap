@@ -16,4 +16,4 @@ fn main() -> Int {
 # expected:
 check clean
 flow main 6:4 xs[2] inside 5  proven: the index is the constant 2
-runs: 3
+returns: 3

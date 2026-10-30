@@ -22,7 +22,7 @@ check clean
 memory main.s: String<8>  size 9  align 1   len u8 @0, bytes @1 (8)
 memory main.bytes: List<byte, 8>  size 9  align 1   len u8 @0, bytes @1 (8)
 // "hi"[0] is 104 and its copy's [1] is 105.
-runs: 209
+returns: 209
 // The frame at main's return, read from the running binary: the string and its copy as a list of byte, each its
 // length u8 @0 and its bytes from @1.
 frame fn main at return: s String<8> @0 (9) = u8 @0 2, bytes @1 "hi"

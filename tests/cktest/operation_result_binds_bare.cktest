@@ -33,4 +33,4 @@ E0795: 5, 3
 // no config file, the effect resolves to that provider, whose leaf substitutes.
 check clean
 flow main 4:16 Meter::reading -> Gauge::reading  substituted: leaf, folds to 42
-runs: 43
+returns: 43

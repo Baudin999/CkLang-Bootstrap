@@ -38,7 +38,7 @@ E0795: 23, 20
 // function, each a Bool in a list. -1 < 0 is true, 5 > 5 false, -3 <= -3 true and 7 >= 8 false: 1 + 4 is 5. 200 > 199
 // is true, 0 == 0 true, 4000000000 != 4000000000 false and 1 < 1 false: 1 + 2 is 3. 5 * 10 + 3 is 53.
 check clean
-runs: 53
+returns: 53
 // The frames at each function's return. A List<Bool, 4> holds its length in a u8, the narrowest unsigned integer that
 // holds 4, @0, then its 4 slots of one byte each from @1: 5 bytes at align 1, the only named slot of each frame in
 // memory, at its base. Each list holds 4, then each Bool's byte, 1 for true and 0 for false, in the order the literal

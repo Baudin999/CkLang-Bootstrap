@@ -25,7 +25,7 @@ E0795: 9, 4
 // concrete impl alone, not both, and `(Option<i64>, Option<i64>)` the generic impl at `T = i64`. A program's impl is
 // called as any function is: 2 * 10 + 1 is 21.
 check clean
-runs: 21
+returns: 21
 // The frame at main's return, read from the running binary: each Option is None, its tag 1, and holds no payload.
 frame fn main at return: a Option<i64> @0 (16) = u8 @0 1
 frame fn main at return: b Option<i32> @16 (8) = u8 @0 1

@@ -40,7 +40,7 @@ E0795: 23, 20
 // and the run would exit 101. 4 + 16 + 64 is 84. With a false, b true and d 2, `!a`, `a != b` and `a || b` are true,
 // and both calls run, each answering 10 / 2 > 0, true: 1 + 4 + 16 + 32 + 64 is 117. 84 + 117 is 201.
 check clean
-runs: 201
+returns: 201
 // The frame at the first return of answers, the call with a true and b false. The record's seven Bools take a byte each
 // in source order, @0 to @6, 7 bytes at align 1, the only named slot of the frame in memory, at its base.
 frame fn answers at return: r Answers @0 (7) = u8 @0 0, u8 @1 0, u8 @2 1, u8 @3 0, u8 @4 1, u8 @5 0, u8 @6 1

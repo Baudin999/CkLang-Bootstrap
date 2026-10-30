@@ -35,4 +35,4 @@ check clean
 memory fn main   size 0  align 1   main_a Int in register, main_b Int in register
 memory fn double  size 0  align 1   double_x Int in register
 memory fn sub1   size 0  align 1   sub1_a Int in register, sub1_b Int in register, sub1_n Int in register
-runs: 43
+returns: 43

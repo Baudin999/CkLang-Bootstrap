@@ -41,4 +41,4 @@ E0795: 25, 20
 # expected:
 // A guarded U passes on to a guard of the same traits and to a narrower one.
 check clean
-runs: 82
+returns: 82

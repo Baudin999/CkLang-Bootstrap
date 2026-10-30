@@ -61,4 +61,4 @@ E0795: 42, 6
 # expected:
 check clean
 // 5 + 9, then 10 + 2 + 3 + 4, then 6, and grade(1) - 200 is 0.
-runs: 39
+returns: 39

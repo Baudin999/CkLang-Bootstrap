@@ -55,4 +55,4 @@ E0795: 27, 24
 // values 1 + 4, then branches 16 + 32 + 64 + 128 + 1 + 2 + 4 + 8
 check clean
 flow compare 19:18 a + (1)::<u32> fits 0 to 4294967295  checked at run time
-runs: 255
+returns: 255

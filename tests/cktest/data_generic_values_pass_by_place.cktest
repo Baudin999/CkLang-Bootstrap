@@ -60,7 +60,7 @@ memory main_a Option<Int> @0 (16), main_b Option<Int> @16 (16)
 memory fn wrap   size 0  align 1   wrap_x Int in register
 memory fn pick   size 0  align 1   pick_n Int in register, pick_m Int in register
 memory fn weigh  size 0  align 1   weigh_o address in register, weigh_w Int in register
-runs: 42
+returns: 42
 // The frame at main's return, read from the running binary. An Option<Int> is its tag u8 @0, Some 0 and None 1 in the
 // stdlib's order, and Some's value @8, 16 bytes; an Option<String<5>> is its tag @0 and the string's length @1 and
 // bytes @2, 7 bytes at align 1; a ManyOption<u8, Bool> is its tag @0 and Some's a u8 @8, b Bool @9 and c Int @16, 24

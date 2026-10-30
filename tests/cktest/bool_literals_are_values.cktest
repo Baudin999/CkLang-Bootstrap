@@ -17,4 +17,4 @@ fn main() -> Int {
 # expected:
 // `true` and `false` are the two values of Bool: a let holds one, a write moves one, and a condition reads one.
 check clean
-runs: 7
+returns: 7

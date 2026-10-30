@@ -32,4 +32,4 @@ E0795: 14, 5
 // writes x: the sum is 3 + 2, the call pair(1, 0) is 10, and the compare is 4 == 4. Reading x after the write would
 // answer 3, 40 and no match.
 check clean
-runs: 42
+returns: 42

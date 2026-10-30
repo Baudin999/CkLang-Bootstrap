@@ -29,4 +29,4 @@ E0795: 14, 20
 // the instance where T is Rect. At T = Int it is dead and lowers to nothing,
 // though the condition is no lone `is` test. 12 + 0 = 12.
 check clean
-runs: 12
+returns: 12

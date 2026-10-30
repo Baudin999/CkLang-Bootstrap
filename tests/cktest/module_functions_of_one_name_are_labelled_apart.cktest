@@ -50,4 +50,4 @@ memory fn Util::double  size 0  align 1   Util::double_x Int in register, Util::
 memory fn count<odd>  size 0  align 1   count<odd>_n Int in register
 memory fn count<Util::odd>  size 0  align 1   count<Util::odd>_n Int in register
 memory fn Util::odd  size 0  align 1   Util::odd_n Int in register
-runs: 62
+returns: 62

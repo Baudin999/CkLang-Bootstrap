@@ -26,4 +26,4 @@ fn main() -> Int {
 
 # expected:
 check clean
-runs: 7
+returns: 7

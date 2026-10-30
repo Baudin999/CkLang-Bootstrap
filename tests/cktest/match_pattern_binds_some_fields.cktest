@@ -27,4 +27,4 @@ E0795: 15, 20
 
 # expected:
 check clean
-runs: 9
+returns: 9

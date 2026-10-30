@@ -32,4 +32,4 @@ E0795: 13, 21
 // target never shares a register with an operand. The squares of 0 to 4 are below 20, so 5 of the 8 are true; the
 // negated condition would make 3.
 check clean
-runs: 5
+returns: 5

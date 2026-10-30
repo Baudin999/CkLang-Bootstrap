@@ -24,4 +24,4 @@ E0795: 8, 4
 // type, as in `n >> 2` and `1 < n >> 1`, is the shift.
 check clean
 memory Option<Option<Int>>  size 24
-runs: 19
+returns: 19

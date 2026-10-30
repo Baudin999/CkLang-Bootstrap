@@ -26,7 +26,7 @@ E0795: 11, 4
 # expected:
 check clean
 memory Packet::Mixed  size 24  align 8   a u8 @0, b Int @8, c Int @16
-runs: 45
+returns: 45
 // The frame at main's return, read from the running binary: the tag u8 @0, Mixed 0, then Mixed from @8, its a u8 @8,
 // b @16 and c @24.
 frame fn main at return: p Packet @0 (32) = u8 @0 0, u8 @8 7, i64 @16 5, i64 @24 4

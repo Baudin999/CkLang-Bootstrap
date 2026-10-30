@@ -47,4 +47,4 @@ E0795: 25, 47
 # expected:
 // values 1 + 2 + 4 + 8 + 16, then branches 32 + 64 + 128
 check clean
-runs: 255
+returns: 255

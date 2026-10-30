@@ -100,4 +100,4 @@ E0795: 70, 47
 # expected:
 // Seven places, three widenings each but the index's one: 19.
 check clean
-runs: 19
+returns: 19

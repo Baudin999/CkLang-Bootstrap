@@ -37,7 +37,7 @@ E0795: 19, 20
 // takes its true arm, where `s.more` is false, so it answers 4 + 10, 14. With go false the loop never runs, so i stays
 // 0 and more is false; the match takes its false arm, where go is false, so it answers 0 + 120, 120. 14 + 120 is 134.
 check clean
-runs: 134
+returns: 134
 // The frame at the first return of steer, go true. Steps holds went @0, more @1 and count @2, a byte each: 3 bytes at
 // align 1, the only named slot of the frame in memory, at its base.
 frame fn steer at return: s Steps @0 (3) = u8 @0 1, u8 @1 0, u8 @2 3

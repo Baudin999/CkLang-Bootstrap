@@ -32,7 +32,7 @@ E0795: 9, 5
 check clean
 memory fn main   size 48  align 8   main_p Point @0 (16), temporaries @16 (32)
 memory fn swap   size 0  align 1   swap_p address in register
-runs: 42
+returns: 42
 // The frame at main's return, read from the running binary: `swap` wrote its result straight into `p`, the literal's
 // y as x @0 and its x as y @8.
 frame fn main at return: p Point @0 (16) = i64 @0 40, i64 @8 1

@@ -21,4 +21,4 @@ fn main() -> Int {
 // x lives in a register, and `50 - x` writes the register its right operand lives in. It
 // computes in %rax and keeps x: x goes 3, 47, 3, 47. Loading 50 into x's register first would leave 50 - 50, so 0.
 check clean
-runs: 47
+returns: 47

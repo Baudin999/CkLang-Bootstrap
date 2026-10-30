@@ -28,4 +28,4 @@ E0795: 12, 20
 // widens into the Int the function returns. `10` is an Int, the i64 under another
 // name, so it pins T to a member, and its arm multiplies.
 check clean
-runs: 42
+returns: 42

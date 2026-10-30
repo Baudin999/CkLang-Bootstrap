@@ -1,0 +1,14 @@
+# page: /project.ck
+mod Project
+
+const name: String = "main_returning_no_int_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// main returns the program's exit code, an Int; a u8 is another type, however well it holds a status.
+fn main() -> u8 = 0
+
+# refusals
+E0799: 4, 14

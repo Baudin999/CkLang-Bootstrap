@@ -30,4 +30,4 @@ E0795: 14, 17
 // the Laws want a proof or an effect: this test pins today's raise.
 check clean
 flow main 14:17 hide(9223372036854775807) + hide(1) fits -9223372036854775808 to 9223372036854775807  checked at run time
-runs: 101
+crashes: 101

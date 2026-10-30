@@ -30,6 +30,6 @@ E0795: 8, 46
 # expected:
 // (19 + 2) + (19 + 2) is 42, each `+` a call of the declared add.
 check clean
-runs: 42
+returns: 42
 // The frame at main's return, read from the running binary: the Trip's three Meters, an Int each, 8 bytes apart.
 frame fn main at return: trip Trip @0 (24) = i64 @0 19, i64 @8 2, i64 @16 42

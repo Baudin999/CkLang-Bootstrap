@@ -32,4 +32,4 @@ E0796: 14, 34
 // where the Laws want a proof or an effect: this test pins today's raise.
 check clean
 flow main 14:34 hide(0)::<i32> is not 0  checked at run time
-runs: 101
+crashes: 101

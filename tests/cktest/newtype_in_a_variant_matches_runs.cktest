@@ -33,7 +33,7 @@ E0795: 19, 5
 # expected:
 // 40 + 0 + 2 is 42.
 check clean
-runs: 42
+returns: 42
 // The frame at main's return, read from the running binary. A Move holds its tag, a u8, @0, and Walk's Meters @8:
 // 16 bytes. Walk is variant 0 and Rest variant 1, whose payload holds nothing.
 frame fn main at return: a Move @0 (16) = u8 @0 0, i64 @8 40

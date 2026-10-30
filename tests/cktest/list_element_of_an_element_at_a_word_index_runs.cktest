@@ -28,4 +28,4 @@ E0795: 10, 26
 // `rows[i][j]` is two word indexes, each a step of its own. A write at `rows[2][0]` grows `rows` to 3 and `rows[2]`
 // to 1: rows[1][0] is 3 + 5, so 8 * 20 + 6 * 2 + 3.
 check clean
-runs: 175
+returns: 175

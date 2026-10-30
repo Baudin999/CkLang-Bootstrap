@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "main_returns_a_word_wider_than_its_exit_status";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The value at run time alone: a loop the checker does not fold multiplies it by 1.
+fn hide(v: Int) -> Int {
+   let mut n: Int = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+fn main() -> Int = hide(300)
+
+# expected:
+// main returns 300, every bit of its Int, as the inspector reads it from %rax where `_start` takes it. The kernel
+// keeps only the low 8 bits for the exit status, so the program exits 44, and the line holds that too: a status alone
+// would not tell 300 from 44.
+check clean
+returns: 300

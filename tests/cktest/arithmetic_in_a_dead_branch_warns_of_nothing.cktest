@@ -22,4 +22,4 @@ E0795: 9, 20
 // `small` is a `let` over `1 > 2`, so the condition is known false and the then branch is dead: it is type-checked and
 // nothing else, so its sum is no claim and warns of nothing. `main`'s difference still warns: `pick` answers any Int.
 check clean
-runs: 7
+returns: 7

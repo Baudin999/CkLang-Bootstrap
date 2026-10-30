@@ -32,4 +32,4 @@ E0795: 11, 21
 // 14 * 3 = 42.
 check clean
 memory fn width<i64>  size 0  align 1   width<i64>_t i64 in register, width<i64>_wide i64 in register
-runs: 42
+returns: 42

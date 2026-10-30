@@ -36,4 +36,4 @@ E0795: 19, 5
 // and b in a register each, so its frame takes no bytes. 14 + 14 + 14 = 42.
 check clean
 memory fn Double<Int>::twice  size 0  align 1   Double<Int>::twice_a Int in register, Double<Int>::twice_b Int in register
-runs: 42
+returns: 42

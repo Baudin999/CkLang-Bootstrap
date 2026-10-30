@@ -63,5 +63,5 @@ memory fn Sides<Line>::sides  size 0  align 1   Sides<Line>::sides_l address in 
 memory fn Area<Rect>::area  size 0  align 1   Area<Rect>::area_r address in register
 memory fn Area<Circle>::area  size 0  align 1   Area<Circle>::area_c address in register
 memory stack     231 B   entry 8, fn main 104, fn describe<Circle> 32, fn total<Circle> 32, fn Area<Circle>::area 32, raise 23
-runs: 25
+returns: 25
 touches: 208 B

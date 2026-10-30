@@ -20,4 +20,4 @@ E0795: 6, 4
 // An append holds its list, so every element reads it as it was before the append: `xs.len()` is 1 for the second
 // element as for the first, and the length becomes 1 + 2 at once: 3 * 10 + 1.
 check clean
-runs: 31
+returns: 31

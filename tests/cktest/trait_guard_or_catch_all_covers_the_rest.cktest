@@ -40,4 +40,4 @@ E0795: 24, 20
 // alone.
 check clean
 flow area_or_seven 19:15 t.area -> Area<Circle>::area
-runs: 19
+returns: 19

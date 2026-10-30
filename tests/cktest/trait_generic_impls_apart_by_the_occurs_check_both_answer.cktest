@@ -32,4 +32,4 @@ E0795: 16, 3
 // a type that holds itself, so no key is at both and each impl answers its
 // own instances. 1 * 10 + 2.
 check clean
-runs: 12
+returns: 12

@@ -23,4 +23,4 @@ E0795: 7, 4
 // `IndexBound::ReadOutsideBounds` before any element is read; untrapped, the program exits 101.
 check clean
 flow at 3:42 xs[i] inside 4  checked at run time
-runs: 101
+crashes: 101

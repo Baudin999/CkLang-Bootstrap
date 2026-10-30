@@ -18,14 +18,15 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, Hir
     {
         var hir = project.Hir;
         var sink = project.Sink;
-        var program = Boundary.Run(sink, () => Check(Checking.Begin(hir, hir.Stdlib.First(unit => unit.Span.File == stdlib.TypesUnit.File), Project.ConfigName, sink), sink));
+        var entry = hir.Files.Where(file => file.Module.Name.Text == Project.EntryModule).SelectMany(file => file.Items).OfType<HirFn>()
+            .First(fn => fn.Name.Text == Project.EntryFunction);
+        var program = Boundary.Run(sink, () => Check(Checking.Begin(hir, hir.Stdlib.First(unit => unit.Span.File == stdlib.TypesUnit.File), Project.ConfigName,
+            entry, sink), sink));
         if (program is null || sink.Failed)
         {
             return null;
         }
 
-        var entry = hir.Files.Where(file => file.Module.Name.Text == Project.EntryModule).SelectMany(file => file.Items).OfType<HirFn>()
-            .First(fn => fn.Name.Text == Project.EntryFunction);
         return new CheckedProject(project, program, entry);
     }
 

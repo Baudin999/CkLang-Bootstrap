@@ -26,4 +26,4 @@ E0795: 12, 17
 # expected:
 // ch.3: a run-time narrowing past the byte raises; untrapped, the program exits 101.
 check clean
-runs: 101
+crashes: 101

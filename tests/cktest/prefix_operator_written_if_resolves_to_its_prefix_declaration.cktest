@@ -21,4 +21,4 @@ fn main() -> Int = if !false { 3 } else { 4 }
 # expected:
 check clean
 hir --symbols Main.ck:3:23 ! -> operator prefix ! Operators.ck:5:17
-runs: 3
+returns: 3

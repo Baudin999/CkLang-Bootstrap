@@ -32,4 +32,4 @@ effect Quad {
 // answers it, and the call is a static call to the provider's function.
 check clean
 flow main 4:27 Quad::four -> Fixed::four  inlined: single call site
-runs: 34
+returns: 34

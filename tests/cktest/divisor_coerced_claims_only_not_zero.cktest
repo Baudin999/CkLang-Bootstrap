@@ -30,4 +30,4 @@ flow rem32 5:46 b fits -2147483648 to 2147483647  checked at run time
 flow rem32 5:46 b::<i32> is not 0  checked at run time
 flow rem8 7:43 b fits 0 to 255  checked at run time
 flow rem8 7:43 b::<u8> is not 0  checked at run time
-runs: 40
+returns: 40

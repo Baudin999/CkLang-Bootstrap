@@ -44,4 +44,4 @@ check clean
 memory Option<Option<u8>>  size 3  align 1   tag u8 @0, Option<Option<u8>>::Some @1 (2), Option<Option<u8>>::None @1 (0)
 memory fn wrap<u8>  size 5  align 1   wrap<u8>_t u8 in register, wrap<u8>_inner Option<u8> @0 (2), wrap<u8>_outer Option<Option<u8>> @2 (3)
 memory fn depth<u8>  size 0  align 1   depth<u8>_o address in register
-runs: 22
+returns: 22

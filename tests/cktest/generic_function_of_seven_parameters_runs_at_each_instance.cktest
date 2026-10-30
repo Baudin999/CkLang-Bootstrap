@@ -37,5 +37,5 @@ memory fn main   size 8  align 8   outgoing @0 (8), main_x Int in register, main
 memory fn seven<i64>  size 8  align 8   seven<i64>_a i64 in register, seven<i64>_b i64 in register, seven<i64>_c i64 in register, seven<i64>_d i64 in register, seven<i64>_e i64 in register, seven<i64>_f i64 @0, seven<i64>_g i64 incoming @0 in register
 memory fn seven<Bool>  size 8  align 8   seven<Bool>_a Bool in register, seven<Bool>_b Bool in register, seven<Bool>_c Bool in register, seven<Bool>_d Bool in register, seven<Bool>_e Bool in register, seven<Bool>_f Bool @0, seven<Bool>_g Bool incoming @0 in register
 memory stack     135 B   entry 8, fn main 40, fn seven<i64> 64, raise 23
-runs: 42
+returns: 42
 touches: 112 B

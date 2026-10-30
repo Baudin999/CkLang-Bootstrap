@@ -39,4 +39,4 @@ flow signed 6:52 d is not 0  proven: the value lies in -9223372036854775808 to 9
 flow unsigned 8:51 d is not 0  proven: the value lies in 1 to 255 by the test d != 0 at 8:38; d holds 0 to 255 by its type
 flow constant 10:34 7 is not 0  proven: the value is 7
 flow untested 12:42 d is not 0  checked at run time
-runs: 28
+returns: 28

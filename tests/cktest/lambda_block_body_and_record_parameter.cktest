@@ -83,5 +83,5 @@ memory fn count<above.lambda1>  size 24  align 8   count<above.lambda1>_arcs add
 memory fn above.lambda1  size 0  align 1   above.lambda1_a address in register
 memory fn main.lambda3  size 0  align 1   main.lambda3_a address in register
 memory stack     495 B   entry 8, fn main 312, fn above 40, fn count<above.lambda1> 80, fn above.lambda1 32, raise 23
-runs: 230
+returns: 230
 touches: 472 B

@@ -21,4 +21,4 @@ E0795: 3, 28
 // `n` is a `let` without `mut`, so the compiler knows it is 7 and the call folds.
 check clean
 flow main 7:4 double  substituted: leaf, folds to 14
-runs: 14
+returns: 14

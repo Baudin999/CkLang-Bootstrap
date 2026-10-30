@@ -29,4 +29,4 @@ E0795: 13, 3
 // specialisation pins: `Some` of `Option<Int>`, then of `Option<u8>`. A variant
 // is known by its data type and its name, not by how its path prints.
 check clean
-runs: 42
+returns: 42

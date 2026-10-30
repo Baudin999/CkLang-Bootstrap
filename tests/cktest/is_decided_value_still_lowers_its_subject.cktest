@@ -24,4 +24,4 @@ E0795: 11, 31
 
 # expected:
 check clean
-runs: 101
+crashes: 101

@@ -38,4 +38,4 @@ E0795: 19, 3
 check clean
 memory fn count<List<i64, 4>>  size 0  align 1   count<List<i64, 4>>_xs address in register, count<List<i64, 4>>_n Int in register, count<List<i64, 4>>_x i64 in register
 memory fn count<List<byte, 5>>  size 0  align 1   count<List<byte, 5>>_xs address in register, count<List<byte, 5>>_n Int in register, count<List<byte, 5>>_x byte in register
-runs: 32
+returns: 32

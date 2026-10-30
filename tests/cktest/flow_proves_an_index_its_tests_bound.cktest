@@ -22,4 +22,4 @@ fn main() -> Int {
 # expected:
 check clean
 flow pick 6:25 xs[i] inside 5  proven: the index lies in 0 to 4 by the test i >= 0 at 5:7; the test i < xs.len() at 6:10; a length is at most its capacity 5
-runs: 2
+returns: 2

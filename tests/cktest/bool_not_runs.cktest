@@ -21,4 +21,4 @@ fn main() -> Int {
 // `!` negates a Bool value through Prelude's `Not<Bool>`, `ieq` against `false`. `a` is a let mut, so each `!` lowers;
 // `!!a` is `!(!a)`.
 check clean
-runs: 2
+returns: 2

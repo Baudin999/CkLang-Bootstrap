@@ -18,4 +18,4 @@ fn main() -> Int {
 # expected:
 check clean
 flow main 7:4 append of 2 fits capacity 4 at len up to 2  checked at run time
-runs: 3
+returns: 3

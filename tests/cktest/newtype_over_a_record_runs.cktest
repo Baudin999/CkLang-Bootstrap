@@ -32,7 +32,7 @@ E0795: 17, 5
 # expected:
 // east moves home 40 to the east: 41 + 2 - 1 is 42.
 check clean
-runs: 42
+returns: 42
 // The frames at each return, read from the running binary. A Place lies in the bytes of a Point: its x, an Int, @0
 // and its y @8, 16 bytes. east's q is the Place it was passed, read as a Point; main's three locals lie one after
 // another, home as it was built, there as east wrote it, and p a copy of there.

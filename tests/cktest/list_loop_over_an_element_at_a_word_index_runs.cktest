@@ -24,4 +24,4 @@ E0795: 8, 22
 // `rows[i]` lies at the word index i, and the loop reaches each of its elements at a counter, a second index of its
 // own step: 3 + 4.
 check clean
-runs: 7
+returns: 7

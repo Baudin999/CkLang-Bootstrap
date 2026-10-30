@@ -22,4 +22,4 @@ fn main() -> Int {
 # expected:
 check clean
 hir fn main() -> Int { let mut x: Int = 0; let mut y: Int = 2; mut { mut x with 12; mut y with (x + y); }; ((x * 10) + y) }
-runs: 134
+returns: 134

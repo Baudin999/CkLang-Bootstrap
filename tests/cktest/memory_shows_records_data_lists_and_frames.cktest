@@ -58,7 +58,7 @@ memory fn main   size 240  align 8   main_ps List<Particle, 3> @0 (104), main_sh
 memory fn weigh  size 16  align 8   weigh_p address in register, weigh_heavy Int in register, temporaries @0 (16)
 memory fn area   size 0  align 1   area_s address in register
 // area(Circle 2) is 4: weigh(eve) is 1 + 4 + 5, weigh(kim) is 2 + 4 + 0, and a Square and a Dot are not circles.
-runs: 16
+returns: 16
 // The frame at main's return, read from the running binary. A Particle is its name's length u8 @0 and bytes @1, its
 // point @8, x and y, and its mass i16 @24, 32 bytes; the list holds its length u8 @0 and its slots from @8. The Square
 // is its tag 1 @0 and its side @8.

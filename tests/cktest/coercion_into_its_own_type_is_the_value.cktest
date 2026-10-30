@@ -36,7 +36,7 @@ E0795: 20, 5
 // A record, a list and a data value each coerce into their own type, and the coercion is the value itself: in a let,
 // as an argument, as a returned value, from a call and as a match's subject. 7 + 6 + 9.
 check clean
-runs: 22
+returns: 22
 // The frame at main's return, read from the running binary. A Point holds x @0 and y @8. A List<Int, 2> holds its
 // length in a u8 @0 and its slots from @8. An Option<Int> holds its tag in a u8 @0, Some the first variant, and its
 // value @8. Each copy holds what its source holds.

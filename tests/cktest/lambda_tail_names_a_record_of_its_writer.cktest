@@ -25,4 +25,4 @@ E0795: 10, 10
 // The lambda's tail names `base`, a local of `main`, not of the lambda's body.
 // Its value is written into the destination `p`. 7 + 9 * 10 = 97.
 check clean
-runs: 97
+returns: 97

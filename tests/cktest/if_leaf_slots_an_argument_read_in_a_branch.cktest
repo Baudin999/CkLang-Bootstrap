@@ -20,4 +20,4 @@ fn main() -> Int {
 # expected:
 check clean
 flow main 10:4 pick  substituted: leaf, b in a slot
-runs: 101
+crashes: 101

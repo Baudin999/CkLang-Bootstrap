@@ -45,4 +45,4 @@ E0795: 22, 33
 // takes no temporary. The squares of 0 to 7 sum to 140, and four of the eight rounds are odd.
 check clean
 memory fn main   size 128  align 8   main_seen List<Int, 8> @0 (72), main_odd Bool in register, main_odds Int in register, main_low i8 in register, main_i Int in register, main_sum Int @72, main_v Int @80, temporaries @88 (40)
-runs: 42
+returns: 42

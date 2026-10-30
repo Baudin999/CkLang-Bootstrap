@@ -26,4 +26,4 @@ E0796: 4, 48
 check clean
 flow arithmetic_divisor_that_may_be_zero_warns/Main.ck:4:48: warning[E0796]: the divisor `parts` of `u8` may be 0, and the program crashes at run time if it is
 flow --verbose Prove it is not 0 with a test before it, as `if parts != 0 { … }` does.
-runs: 101
+crashes: 101

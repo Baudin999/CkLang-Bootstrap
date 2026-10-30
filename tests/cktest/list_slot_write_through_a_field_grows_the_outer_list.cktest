@@ -23,7 +23,7 @@ E0795: 9, 4
 // Writing inside the field of `rs[2]` writes slot 2 of `rs`, so the write grows `rs` to 3, and a copy of `rs` holds
 // the slot: 3 * 10 + 5.
 check clean
-runs: 35
+returns: 35
 // The frame at main's return, read from the running binary: each Row is its list, 40 bytes, from @8; slot 2's list
 // holds the length 1 and 5, and the copy holds the same bytes.
 frame fn main at return: rs List<Row, 4> @0 (168) = u8 @0 3, u8 @8 1, i64 @16 1, u8 @48 0, u8 @88 1, i64 @96 5

@@ -31,4 +31,4 @@ E0795: 16, 3
 // No key is at both `Pair<T, i64>` and `Pair<T, i32>`, so each impl answers
 // its own instances. 1 * 10 + 2.
 check clean
-runs: 12
+returns: 12

@@ -51,4 +51,4 @@ E0795: 24, 4
 check clean
 memory fn joined  size 0  align 1   joined_a Bool in register, joined_b Bool in register, joined_n Int in register
 memory fn nested  size 0  align 1   nested_a Bool in register, nested_b Bool in register, nested_n Int in register
-runs: 43
+returns: 43

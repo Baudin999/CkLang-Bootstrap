@@ -18,7 +18,6 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private const string Clean = "clean";
     private const string IsClean = "is clean";
     private const string Comment = "//";
-    private const string RunsPrefix = "runs: ";
     private const string TypecheckPrefix = "typecheck: ";
     private const string StderrPrefix = "stderr ";
     private const string TouchesPrefix = "touches: ";
@@ -30,7 +29,6 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private const string InvariantEnd = ":";
     private const string AtStart = ": ";
     private const string ColumnStart = ", ";
-    private const string ReportSeparator = ", ";
     private const string ErrorMark = ": error";
     private const string WarningMark = ": warning";
     private const string Uncoded = "error";
@@ -100,6 +98,11 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         if (Overran() is { } overran)
         {
             failures.Add(overran);
+        }
+
+        if (Unended() is { } unended)
+        {
+            failures.Add(unended);
         }
 
         if (_sink.Defective)
@@ -219,9 +222,22 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
 
     private string? Expectation(string line)
     {
-        if (line.StartsWith(RunsPrefix, StringComparison.Ordinal) || line.StartsWith(TypecheckPrefix, StringComparison.Ordinal))
+        if (line.StartsWith(TypecheckPrefix, StringComparison.Ordinal))
         {
-            return Answers(line) ? null : With($"`run` does not answer `{line}`:", Ran().Output, RunLines);
+            var ran = Ran();
+            return ran.Report.StartsWith(BuildFailed, StringComparison.Ordinal) && ran.Output.Contains(line[TypecheckPrefix.Length..], StringComparison.Ordinal)
+                ? null : With($"`run` does not answer `{line}`:", ran.Output, RunLines);
+        }
+
+        if (EndLine.Is(line))
+        {
+            if (EndLine.Parse(line, out var malformed) is not { } end)
+            {
+                return $"`{line}` is not a line that says how the program ends: {malformed}";
+            }
+
+            var ran = Ran();
+            return end.Failed(ran.Inspection) is { } failed ? With(failed, ran.Inspection?.Errors + ran.Output, RunLines) : null;
         }
 
         if (line.StartsWith(StderrPrefix, StringComparison.Ordinal))
@@ -279,18 +295,20 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
                 $"the run touches {deepest} B of its stack, past the {reserved} B the binary reserves: the stack the language promises is broken")
             : null;
 
-    /// <summary>`runs: n` holds when the run reports `exit n`; `typecheck: code` when the build fails naming the code.</summary>
-    private bool Answers(string line)
+    /// <summary>
+    /// A test whose program runs says how it ends, whatever else its lines say: in one line, `returns:` with main's
+    /// result or `crashes:` with its status, so no run goes unchecked and no two lines disagree.
+    /// </summary>
+    private string? Unended()
     {
-        var (output, report, _) = Ran();
-        if (line.StartsWith(RunsPrefix, StringComparison.Ordinal))
+        if (_run?.Inspection is null)
         {
-            var want = $"exit {line[RunsPrefix.Length..]}";
-            return report.EndsWith(ReportSeparator + want, StringComparison.Ordinal)
-                || report.Contains(ReportSeparator + want + ReportSeparator, StringComparison.Ordinal);
+            return null;
         }
 
-        return report.StartsWith(BuildFailed, StringComparison.Ordinal) && output.Contains(line[TypecheckPrefix.Length..], StringComparison.Ordinal);
+        var ends = test.Expected.Count(EndLine.Is);
+        return ends == 1 ? null
+            : $"the program runs, and the test says how it ends in {ends} lines, not one `{EndLine.ReturnsPrefix.TrimEnd()}` or `{EndLine.CrashesPrefix.TrimEnd()}` line";
     }
 
     /// <summary>

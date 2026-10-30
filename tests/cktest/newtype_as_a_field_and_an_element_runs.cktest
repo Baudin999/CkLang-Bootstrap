@@ -29,7 +29,7 @@ E0795: 14, 46
 # expected:
 // 20 + 10 + (7 + 5) is 42.
 check clean
-runs: 42
+returns: 42
 // The frame at main's return, read from the running binary. A Leg holds its Meters @0 and its Small, one byte, @8:
 // 16 bytes at align 8. The list of three Meters holds its length, a u8, @0, then its slots from @8, 8 bytes apart. The
 // list of two Legs holds its length @0, then its slots from @8, 16 bytes apart, each a Leg as a Leg lies alone.

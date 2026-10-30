@@ -26,4 +26,4 @@ E0795: 14, 20
 # expected:
 // Inside `| u8 =>` t is a u8, so it pins U to u8 and 200 beside it is a u8.
 check clean
-runs: 210
+returns: 210

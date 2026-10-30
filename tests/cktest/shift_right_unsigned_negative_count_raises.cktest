@@ -27,4 +27,4 @@ E0797: 14, 23
 
 # expected:
 check clean
-runs: 101
+crashes: 101

@@ -45,4 +45,4 @@ E0795: 23, 4
 check clean
 memory fn Double<Int>::twice  size 0  align 1   Double<Int>::twice_a Int in register, Double<Int>::twice_b Int in register
 memory fn impl0_twice  size 0  align 1   impl0_twice_a Int in register, impl0_twice_b Int in register
-runs: 70
+returns: 70

@@ -27,4 +27,4 @@ E0795: 11, 3
 // at `Both<Option<i64>, Option<i64>>` and not at `Both<Option<i64>, Option<i32>>`,
 // which the concrete impl answers. 1 * 10 + 2.
 check clean
-runs: 12
+returns: 12

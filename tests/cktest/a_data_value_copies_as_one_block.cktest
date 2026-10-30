@@ -28,7 +28,7 @@ E0795: 13, 4
 // written and a let from an element each copy the Square whole.
 check clean
 memory Shape     size 16  align 8   tag u8 @0, Shape::Circle @8 (8), Shape::Square @8 (8), Shape::Dot @8 (0)
-runs: 42
+returns: 42
 // The frame at main's return, read from the running binary. A Shape is its tag u8 @0, the Square's 1 in source order,
 // then its variant from @8, 16 bytes; the list of 2 holds its length u8 @0 and its slots from @8, 16 bytes apart. The
 // lets lie in source order, each copy the Square of side 40, and the list keeps its length of 1.

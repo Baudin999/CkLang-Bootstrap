@@ -34,4 +34,4 @@ flow main 5:17 count  wrapped as fn count: called from 2 sites
 memory fn main   size 24  align 8   main_a Int @0, main_b Int @8, temporaries @16 (8)
 memory fn count  size 24  align 8   count_limit Int @0, count_n Int @8, temporaries @16 (8)
 memory image     size 48  align 8   main @0, count @24
-runs: 7
+returns: 7

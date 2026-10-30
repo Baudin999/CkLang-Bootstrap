@@ -23,12 +23,15 @@ fn wide(v: u64) -> u64 = v + v
 fn main() -> Int {
    let w: u32 = hide(0xFFFF_FFFF);
    let x: u64 = w;
-   if wide(x) == 0x1_FFFF_FFFE { if x == 0xFFFF_FFFF { 7 } else { 2 } } else { 1 }
+   let doubled: u64 = wide(x);
+   if x == 0xFFFF_FFFF { doubled::<Int> } else { 1 }
 }
 
 # warnings
 E0795: 12, 26
+E0795: 20, 26
 
 # expected:
 check clean
-runs: 7
+// main returns the double, 2^33 - 2, 8589934590. Any u64 may lie past Int, so its conversion warns, and this one fits.
+returns: 8589934590

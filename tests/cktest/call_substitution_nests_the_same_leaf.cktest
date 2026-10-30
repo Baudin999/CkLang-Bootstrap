@@ -37,4 +37,4 @@ flow main 10:23 add  substituted: leaf
 flow main 11:26 twice  substituted: leaf, x in a slot
 flow main 11:20 twice  substituted: leaf, x in a slot
 memory main_more Int @48, twice_x#2 Int @56, twice_x Int @64
-runs: 24
+returns: 24

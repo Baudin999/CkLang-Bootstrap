@@ -25,4 +25,4 @@ fn main() -> Int {
 // field's value typed by itself: T from `a`, U from `b`. `c` is an Int already.
 check clean
 memory main.m: ManyOption<u8, Bool>  size 24
-runs: 0
+returns: 0

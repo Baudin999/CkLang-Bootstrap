@@ -38,7 +38,7 @@ check clean
 memory fn keep<Point>  size 16  align 8   keep<Point>_t address in register, keep<Point>_held Point @0 (16)
 memory fn keep<u8>  size 0  align 1   keep<u8>_t u8 in register, keep<u8>_held u8 in register
 memory fn keep<i64>  size 0  align 1   keep<i64>_t i64 in register, keep<i64>_held i64 in register
-runs: 42
+returns: 42
 // The frames, read from the running binary: at its return, the instance at Point holds its own copy of the record in
 // `held`, x @0 and y @8, and main holds the result `keep` wrote into `p`.
 frame fn keep<Point> at return: held Point @0 (16) = i64 @0 1, i64 @8 21

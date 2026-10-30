@@ -23,4 +23,4 @@ fn main() -> Int = 4
 
 # expected:
 check clean
-runs: 4
+returns: 4

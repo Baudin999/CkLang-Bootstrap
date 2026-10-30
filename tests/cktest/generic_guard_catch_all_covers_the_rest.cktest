@@ -26,4 +26,4 @@ E0795: 12, 21
 // `_` covers the members no arm names, i8 and i64 here, and t stays a T in
 // it.
 check clean
-runs: 42
+returns: 42

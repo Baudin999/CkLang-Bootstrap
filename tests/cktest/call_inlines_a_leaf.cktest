@@ -27,4 +27,4 @@ check clean
 flow main 6:20 double  substituted: leaf, folds to 20
 flow main 7:11 double  substituted: leaf, folds to 2
 memory fn main   size 16  align 8   main_half Int @0, temporaries @8 (8)
-runs: 22
+returns: 22

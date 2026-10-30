@@ -33,4 +33,4 @@ E0795: 7, 22
 check clean
 memory fn main   size 40  align 8   main_xs List<Int, 4> @0 (40)
 memory fn sum    size 0  align 1   sum_xs address in register, sum_count Int in register, sum_total Int in register, sum_at Int in register
-runs: 10
+returns: 10

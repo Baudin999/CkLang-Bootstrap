@@ -32,4 +32,4 @@ check clean
 flow tested 6:52 n fits 0 to 63  proven: the value lies in 0 to 63 by n holds 0 to 255 by its type; the test n < 64 at 6:38
 flow constant 8:35 3 fits 0 to 63  proven: the value is 3
 flow above 10:52 n fits 0 to 63  checked at run time
-runs: 42
+returns: 42

@@ -54,7 +54,7 @@ fn main() -> Int {
    let small: List<Bool, 1000> = base_composites();
    let mut total: Int = 0;
    for w in 20 { mut total with total + count_window(w * 50000, small); }
-   if total == 78498 { 42 } else { 1 }
+   total
 }
 
 # warnings
@@ -72,10 +72,10 @@ E0795: 41, 54
 E0795: 49, 33
 
 # expected:
-// A segmented sieve of Eratosthenes counts pi(10^6) = 78498 primes below a million, so main returns 42. A million
+// A segmented sieve of Eratosthenes counts pi(10^6) = 78498 primes below a million, and main returns the count. A million
 // slots are no Size, so the sieve strikes twenty windows of 50000 numbers, each a Size, with the primes below 1000.
 check clean
-runs: 42
+returns: 78498
 // A List<Bool, N> holds its length in the narrowest unsigned integer that counts N, a u16 for 1000 and for 50000, then
 // N slots of one byte each: 2 + N bytes, aligned to the u16's 2.
 memory main.small: List<Bool, 1000>  size 1002  align 2   len u16 @0, items @2, stride 1

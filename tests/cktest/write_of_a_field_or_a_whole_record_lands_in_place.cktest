@@ -28,7 +28,7 @@ E0795: 13, 19
 
 # expected:
 check clean
-runs: 122
+returns: 122
 // The frame at main's return, read from the running binary. A Box is its left Pair, a @0 and b @8, then n @16; each
 // write landed in its own field, and the whole Pair in `p`.
 frame fn main at return: x Box @0 (24) = i64 @0 1, i64 @8 9, i64 @16 4

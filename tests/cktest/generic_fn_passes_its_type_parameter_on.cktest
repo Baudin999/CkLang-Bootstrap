@@ -32,4 +32,4 @@ E0795: 16, 5
 // u8, and at Int calls `id` at Int. Two parameters of type T pin T once, and
 // each value must be that type.
 check clean
-runs: 42
+returns: 42

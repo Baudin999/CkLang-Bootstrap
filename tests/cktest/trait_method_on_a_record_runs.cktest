@@ -31,4 +31,4 @@ E0795: 10, 30
 // in registers, so its frame takes no bytes. 6 * 7 = 42.
 check clean
 memory fn Area<Rect>::area  size 0  align 1   Area<Rect>::area_r address in register
-runs: 42
+returns: 42

@@ -23,4 +23,4 @@ E0795: 3, 28
 check clean
 flow main 7:4 double  substituted: leaf
 memory fn main   size 16  align 8   main_n Int @0, temporaries @8 (8)
-runs: 14
+returns: 14

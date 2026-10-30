@@ -74,7 +74,7 @@ memory fn paint  size 0  align 1   paint_c address in register, paint_s address 
 memory fn keep   size 0  align 1   keep_s address in register
 memory fn pick   size 0  align 1   pick_side Int in register, pick_twice Int in register
 memory fn weigh  size 0  align 1   weigh_t address in register, weigh_w Int in register
-runs: 42
+returns: 42
 // The frame at main's return, read from the running binary. Each value a callee built through the address its caller
 // passed lies in main's frame: a Color is its tag u8, Blue 2 and Green 1; a Shape its tag u8 @0, the Square's 1, and
 // its side @8; a Tile its color @0, its shape @8 and its weight @24. The list of 4 holds its length u8 @0 and its

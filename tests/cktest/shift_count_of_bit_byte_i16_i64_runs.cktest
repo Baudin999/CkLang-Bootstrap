@@ -39,4 +39,4 @@ E0797: 16, 37
 # expected:
 // 6 + 32 - 12 + 16 = 42.
 check clean
-runs: 42
+returns: 42

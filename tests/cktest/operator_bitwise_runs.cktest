@@ -27,4 +27,4 @@ E0795: 10, 4
 # expected:
 // &, |, ^, << and the signed and unsigned >>: 8 + 14 + 6 + 48 - 4 + 25.
 check clean
-runs: 97
+returns: 97

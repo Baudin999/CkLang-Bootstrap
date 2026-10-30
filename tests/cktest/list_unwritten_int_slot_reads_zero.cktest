@@ -35,7 +35,7 @@ E0795: 16, 5
 # expected:
 // A slot no one wrote reads zero, below the live length or past it, whatever the stack held before: 40 + 2.
 check clean
-runs: 42
+returns: 42
 // The frames, read from the running binary. `dirty` fills its list with 99 at the stack `clean` takes after it; at
 // `clean`'s return its list holds the length 6 its write grew it to, 40 in slot 0, 2 in slot 5, and zero in every
 // other slot, in memory.

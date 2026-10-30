@@ -38,5 +38,5 @@ memory fn main   size 8  align 8   outgoing @0 (8)
 memory fn sum    size 56  align 8   sum_a Int in register, sum_b Int in register, sum_c Int in register, sum_d Int in register, sum_e Int in register, sum_f Int in register, temporaries @0 (56), sum_g Int incoming @0
 memory stack     167 B   entry 8, fn main 24, fn sum 112, raise 23
 binary stack     167 B   ck_stack_bytes, absolute
-runs: 91
+returns: 91
 touches: 144 B

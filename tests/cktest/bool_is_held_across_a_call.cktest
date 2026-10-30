@@ -35,7 +35,7 @@ E0795: 18, 20
 // it. In held(12) `big` is true and `p.flag` false, and heavy(12) is 36, so it answers 36. In held(4) `big` is false
 // and `p.flag` true, and heavy(4) is 4, so it answers 5. 36 + 5 is 41.
 check clean
-runs: 41
+returns: 41
 // The frame at the first return of held, the call held(12). A Pair holds flag, a Bool, in one byte @0, and size, an
 // Int, @8 at its alignment: 16 bytes at align 8, the only named slot of the frame in memory, at its base. 12 < 10 is
 // false, so flag's byte is 0.

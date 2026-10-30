@@ -27,4 +27,4 @@ E0796: 11, 8
 // the Laws want a proof or an effect: this test pins today's raise.
 check clean
 flow main 11:8 zero is not 0  checked at run time
-runs: 101
+crashes: 101

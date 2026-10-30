@@ -39,4 +39,4 @@ E0795: 20, 3
 check clean
 memory Option<Int>  size 16  align 8   tag u8 @0, Option<Int>::Some @8 (8), Option<Int>::None @8 (0)
 memory Option<u8>  size 2  align 1   tag u8 @0, Option<u8>::Some @1 (1), Option<u8>::None @1 (0)
-runs: 47
+returns: 47

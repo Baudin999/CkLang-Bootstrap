@@ -27,4 +27,4 @@ E0795: 13, 5
 # expected:
 // The negation of i32's MIN, -2147483648, is past i32, so it raises when the value is hidden from the compiler.
 check clean
-runs: 101
+crashes: 101

@@ -89,4 +89,4 @@ E0795: 63, 36
 # expected:
 // Four places, three widenings each, the result's twice: 15.
 check clean
-runs: 15
+returns: 15

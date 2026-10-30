@@ -27,4 +27,4 @@ E0795: 12, 20
 // A type arm narrows T, not only t: in `| i32 =>` both t and u are i32s, and
 // the arm answers its i32 as the T the function returns.
 check clean
-runs: 42
+returns: 42

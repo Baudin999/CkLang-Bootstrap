@@ -19,4 +19,4 @@ fn main() -> Int {
 // An index is compared unsigned with the capacity, so -1 lies outside `List<Int, 4>` and the write raises
 // `IndexBound::WriteOutsideBounds`; untrapped, the program exits 101.
 check clean
-runs: 101
+crashes: 101

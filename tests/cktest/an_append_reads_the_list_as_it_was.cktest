@@ -20,4 +20,4 @@ E0795: 6, 4
 // The element is checked to be writable before its value runs, but the length grows only once the value is held, so
 // `xs.len()` reads the length before the append: 1.
 check clean
-runs: 42
+returns: 42

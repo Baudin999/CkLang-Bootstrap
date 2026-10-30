@@ -19,4 +19,4 @@ fn main() -> Int {
 // The fourth round finds the counter at the bound 3, so the guard raises the exceeded bound, and an untrapped raise
 // exits 101. The guard's branch goes straight to the raise's stub: the block that only raises is not written.
 check clean
-runs: 101
+crashes: 101

@@ -20,4 +20,4 @@ fn main() -> Int {
 // in registers, so the frame holds no byte.
 check clean
 memory fn main   size 0  align 1   main_n Int in register, main_small Int in register
-runs: 42
+returns: 42

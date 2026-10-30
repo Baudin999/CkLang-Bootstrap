@@ -27,4 +27,4 @@ fn main() -> Int {
 # expected:
 check clean
 flow pick 10:10 xs[j] inside 5  checked at run time
-runs: 101
+crashes: 101

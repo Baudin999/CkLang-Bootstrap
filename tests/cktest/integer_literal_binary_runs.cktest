@@ -41,4 +41,4 @@ fn main() -> Int {
 
 # expected:
 check clean
-runs: 255
+returns: 255

@@ -41,7 +41,7 @@ E0795: 23, 27
 // `Option<List<byte, 5>>`, and so are the instantiations that hold them or a
 // record of the program.
 check clean
-runs: 42
+returns: 42
 // The frame at main's return, read from the running binary: each instantiation laid out at its own types. An
 // Option<Option<Int>> holds its tag @0 and the inner option from @8, its tag @8 and its value @16; a Pair<Point, Int>
 // holds its tag @0, Both 0, and Both's point @8 and b @24.

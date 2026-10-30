@@ -21,4 +21,4 @@ fn main() -> Int = (five(1::<i32>))::<Int>
 
 # expected:
 check clean
-runs: 5
+returns: 5

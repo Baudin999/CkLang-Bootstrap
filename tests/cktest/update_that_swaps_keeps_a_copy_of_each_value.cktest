@@ -25,4 +25,4 @@ E0795: 11, 5
 # expected:
 check clean
 memory fn main   size 64  align 8   main_x Box @0 (32), temporaries @32 (32)
-runs: 43
+returns: 43

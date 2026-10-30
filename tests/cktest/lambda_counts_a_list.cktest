@@ -59,5 +59,5 @@ memory fn main.lambda1  size 0  align 1   main.lambda1_n Int in register
 memory fn count<main.lambda3>  size 0  align 1   count<main.lambda3>_xs address in register, count<main.lambda3>_n Int in register, count<main.lambda3>_x Int in register
 memory fn main.lambda3  size 0  align 1   main.lambda3_n Int in register
 memory stack     303 B   entry 8, fn main 152, fn any<main.lambda3> 40, fn count<main.lambda3> 56, fn main.lambda3 24, raise 23
-runs: 34
+returns: 34
 touches: 280 B

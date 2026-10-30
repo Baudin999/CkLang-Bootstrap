@@ -18,4 +18,4 @@ fn main() -> Int {
 # expected:
 // `-` and `*` lower at Int and at u8: 21 - 4 + 15.
 check clean
-runs: 32
+returns: 32

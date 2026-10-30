@@ -34,3 +34,5 @@ memory ManyOption<u8, Bool>::Some  size 16  align 8   a u8 @0, b Bool @1, c Int 
 memory Slot      size 24  align 8   o Option<Int> @0 (16), s Option<String<5>> @16 (7), 1 B tail padding
 // The frame at main's return, read from the running binary: the None of a ManyOption<u8, Bool>, its tag 1 @0.
 frame fn main at return: m ManyOption<u8, Bool> @0 (24) = u8 @0 1
+// main returns 0.
+returns: 0

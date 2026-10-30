@@ -37,7 +37,7 @@ E0795: 14, 27
 check clean
 // The compiler's account names each field by the type the source writes: the alias prints its own name, Age.
 memory Walk      size 16  align 8   who Age @0, far Meters @8
-runs: 42
+returns: 42
 // The frame at main's return, read from the running binary. A Walk holds its Age, a u8, @0, and its Meters, an Int,
 // @8 at its alignment of 8: 16 bytes. The Age holds 31 and the Meters 11, each in its representation's format.
 frame fn main at return: w Walk @0 (16) = u8 @0 31, i64 @8 11

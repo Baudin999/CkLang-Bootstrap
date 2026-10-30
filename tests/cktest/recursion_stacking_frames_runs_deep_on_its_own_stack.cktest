@@ -35,5 +35,5 @@ check clean
 memory fn depth  size 0  align 1   depth_n Int in register
 memory stack     56000055 B   entry 8, fn main 24, fn depth 56 x 1000000, raise 23
 binary stack     56000055 B   ck_stack_bytes, absolute
-runs: 42
+returns: 42
 touches: 56000032 B

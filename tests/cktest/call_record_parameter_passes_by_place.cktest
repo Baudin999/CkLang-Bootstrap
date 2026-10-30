@@ -34,7 +34,7 @@ E0795: 15, 4
 check clean
 memory fn main   size 32  align 8   main_p Point @0 (16), main_q Point @16 (16), main_a Int in register, main_b Int in register
 memory fn sum    size 0  align 1   sum_p address in register, sum_s Int in register
-runs: 37
+returns: 37
 // The frame at main's return, read from the running binary: both records where `sum` read them, x @0 and y @8.
 frame fn main at return: p Point @0 (16) = i64 @0 3, i64 @8 4
 frame fn main at return: q Point @16 (16) = i64 @0 10, i64 @8 20

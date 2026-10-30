@@ -16,6 +16,9 @@ public static class X86Emitter
     /// <summary>The exit status of an untrapped raise, the code the book names for it.</summary>
     public const int UntrappedRaiseStatus = 101;
 
+    /// <summary>The exit status of a program the machine cannot give its stack, from the crt's `_start` before main runs.</summary>
+    public const int NoStackStatus = 102;
+
     private const int ExitGroup = 231;
 
     public static string RaiseSymbol(RaiseKind kind) => $".Lck_raise_{kind}";

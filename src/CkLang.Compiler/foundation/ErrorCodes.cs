@@ -82,6 +82,9 @@ public static class ErrorCodes
     /// </summary>
     public const string HoldsItself = "E0798";
 
+    /// <summary>tests/cktest/main_returning_no_int_refuses.cktest: a `main` whose result type is not `Int`, the exit code it returns.</summary>
+    public const string EntryNotInt = "E0799";
+
     /// <summary>
     /// tests/cktest/newtype_operator_undeclared_refuses.cktest: an operator applied to operands no impl of its trait
     /// takes, as `+` on a newtype that declares no `Add`.

@@ -27,26 +27,29 @@ public sealed class Checking
     private readonly HirPhase _phase;
     private readonly HirFile _types;
     private readonly string _configName;
+    private readonly HirFn _entry;
     private readonly ErrorSink _sink;
     private readonly HashSet<HirNode> _abandoned = new(ReferenceEqualityComparer.Instance);
     private CheckedProgram? _program;
     private bool _stopped;
 
-    private Checking(HirProgram hir, HirFile types, string configName, ErrorSink sink)
+    private Checking(HirProgram hir, HirFile types, string configName, HirFn entry, ErrorSink sink)
     {
         _hir = hir;
         _types = types;
         _configName = configName;
+        _entry = entry;
         _sink = sink;
         _phase = hir.Begin(HirPass.Check);
     }
 
     /// <summary>
     /// The check pass over <paramref name="hir"/>, whose stdlib's unit <paramref name="types"/> declares the types every
-    /// program needs, and whose effects <paramref name="configName"/> chooses the providers of, every refusal reported
-    /// into <paramref name="sink"/>.
+    /// program needs, whose effects <paramref name="configName"/> chooses the providers of, and whose program starts at
+    /// <paramref name="entry"/>, every refusal reported into <paramref name="sink"/>.
     /// </summary>
-    public static Checking Begin(HirProgram hir, HirFile types, string configName, ErrorSink sink) => new(hir, types, configName, sink);
+    public static Checking Begin(HirProgram hir, HirFile types, string configName, HirFn entry, ErrorSink sink) =>
+        new(hir, types, configName, entry, sink);
 
     /// <summary>One step of the pass: what it runs, and the tree it reads, which its refusal abandons; a fatal step's refusal ends the pass.</summary>
     public sealed record Step(HirNode? Tree, Action Run, bool Fatal = false);
@@ -127,6 +130,11 @@ public sealed class Checking
             yield break;
         }
 
+        if (Read(_entry))
+        {
+            yield return new Step(_entry.Signature.Returns, RequireExitCode);
+        }
+
         var traits = items.OfType<HirTrait>().ToList();
         var checker = new TypeChecker(_program!, resolver, effects, traits, _sink);
         foreach (var (provider, effect, operation) in effects.Answers())
@@ -180,6 +188,20 @@ public sealed class Checking
         : item is HirFn fn ? [fn]
         : item is HirEffect effect ? effect.Operations
         : [];
+
+    /// <summary>
+    /// The entry returns the program's exit code, an `Int`, which `_start` hands to exit_group; any other result type is
+    /// refused at the type its signature writes.
+    /// </summary>
+    private void RequireExitCode()
+    {
+        var result = _program!.Read(_entry.Signature.Result);
+        if (!result.Refused() && !(result is IntegerType integer && integer.Equals(_program.Int)))
+        {
+            throw Refuse.At(_sink, _entry.Signature.Returns.Span, $"`{_entry.Name.Text}` returns `{result}`, not `{IntName}`",
+                $"`{_entry.Name.Text}` returns the program's exit code as an `{IntName}`: declare it `-> {IntName}`.", ErrorCodes.EntryNotInt);
+        }
+    }
 
     /// <summary>Whether no step abandoned <paramref name="tree"/>, so a later step may read it.</summary>
     private bool Read(HirNode tree) => !_abandoned.Contains(tree);

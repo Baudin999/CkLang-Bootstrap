@@ -27,4 +27,4 @@ fn main() -> Int {
 
 # expected:
 check clean
-runs: 101
+crashes: 101

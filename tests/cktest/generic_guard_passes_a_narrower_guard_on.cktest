@@ -30,4 +30,4 @@ E0795: 16, 21
 // U is i32 alone, which width's guard admits, so `narrow` passes its u on;
 // the specialisation at i32 takes the i32 arm.
 check clean
-runs: 96
+returns: 96

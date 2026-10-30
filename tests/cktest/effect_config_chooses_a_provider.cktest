@@ -45,4 +45,4 @@ flow main 4:16 Meter::reading -> Doubled::reading  substituted: leaf, folds to 4
 // Only what the entry reaches is emitted: no provider's function, chosen or not,
 // since the chosen one's leaf folds.
 memory image     size 16  align 8   main @0
-runs: 41
+returns: 41

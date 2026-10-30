@@ -50,4 +50,4 @@ check clean
 // holds 8 bytes.
 memory fn main   size 320  align 8   main_xs List<Int, 4> @0 (40), main_once List<Int, 4> @40 (40), main_n Int @80, main_wide List<Int, 8> @88 (72), main_n Int @160, main_returned List<Int, 4> @168 (40), main_total Int in register, main_n Int @208, main_n Int @216, main_n Int @224, temporaries @232 (88)
 memory fn doubled  size 8  align 8   doubled_xs address in register, doubled_n Int in register, temporaries @0 (8)
-runs: 36
+returns: 36

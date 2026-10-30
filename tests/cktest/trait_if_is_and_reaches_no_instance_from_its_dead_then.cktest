@@ -30,4 +30,4 @@ E0795: 16, 20
 // The call `area_of(t)` sits in a then that is dead at T = Int, so it reaches
 // no instance `area_of` at U = Int, which has no `area`. 12 + 0 = 12.
 check clean
-runs: 12
+returns: 12

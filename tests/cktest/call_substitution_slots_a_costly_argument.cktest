@@ -32,4 +32,4 @@ check clean
 flow main 13:11 inc  inlined: single call site
 flow main 13:4 double  substituted: leaf, x in a slot
 memory double_x Int @24
-runs: 10
+returns: 10

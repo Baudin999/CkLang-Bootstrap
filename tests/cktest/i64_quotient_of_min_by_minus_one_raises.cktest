@@ -32,4 +32,4 @@ E0796: 15, 46
 // today's raise.
 check clean
 flow main 15:17 hide(-9223372036854775808) / hide(-1) fits -9223372036854775808 to 9223372036854775807  checked at run time
-runs: 101
+crashes: 101

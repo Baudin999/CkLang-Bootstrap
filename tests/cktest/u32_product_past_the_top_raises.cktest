@@ -31,4 +31,4 @@ E0795: 15, 17
 // today's raise.
 check clean
 flow main 15:17 hide(0xFFFF_FFFF) * hide(0xFFFF_FFFF) fits 0 to 4294967295  checked at run time
-runs: 101
+crashes: 101

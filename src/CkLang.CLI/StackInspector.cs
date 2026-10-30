@@ -9,7 +9,8 @@ namespace CkLang.CLI;
 /// The test runner's inspector of the stack. It runs a built binary, the very one a user runs, under Linux's ptrace,
 /// and measures the deepest stack the run touched: the bytes from the top of the stack the crt committed down to the
 /// lowest byte the run changed. It also pauses the run where a compiler test asks, at a function's entry or at its
-/// return, and reads the frame's bytes there. Nothing in the binary changes, and a run outside a test pays nothing.
+/// return, and reads the frame's bytes there, and it reads the word main returns, whole. Nothing in the binary changes,
+/// and a run outside a test pays nothing.
 ///
 /// How. `/bin/sh` starts the binary: it waits for a line on its stdin, then execs the binary in its own process, so
 /// the inspector seizes that process before the program's first instruction. The seize may land while the spawn still
@@ -36,20 +37,30 @@ namespace CkLang.CLI;
 ///
 /// How it pauses. The binary's own table, <see cref="BinaryFrames"/>, names the address of each function's entry code
 /// point and of each return's. At the exec the inspector writes a breakpoint, the one byte of `int3`, at each address a
-/// pause asks for, into the traced process's own copy of the code: the kernel copies the page for that process alone,
-/// and the file on disk stays as it is. When the program reaches one, the kernel stops it there; the inspector reads
-/// the frame's bytes from %rsp, puts back the byte of every breakpoint no pause still waits for, the one it stopped at
+/// pause asks for and at the crt's `ck_exit`, into the traced process's own copy of the code: the kernel copies the
+/// page for that process alone, and the file on disk stays as it is. When the program reaches one, the kernel stops it
+/// there; the inspector reads the frame's bytes from %rsp, or main's result from %rax, puts back the byte of every breakpoint no pause still waits for, the one it stopped at
 /// among them, and lets the program go on from that very instruction, as the binary holds it. Each pause reads the
 /// first time the program reaches its point: at entry, the first call of the function that enters; at return, the first
 /// call of it that returns, which is the innermost when calls of it nest. So no breakpoint is ever written twice and
 /// the program is never stepped one instruction at a time. A pause stops the program in the kernel and writes no byte
 /// of its memory but the breakpoints, so the stack it measures and the values it reads are the run's own. Both runs
 /// pause alike, and a byte of a frame that holds another value in each holds the paint, a byte the program never wrote.
+///
+/// How it reads main's result. `_start` calls `ck_entry`, which calls main and returns at once, so when the program
+/// reaches `ck_exit`, the instruction after that call, %rax holds the word main returned, every bit of it as main left
+/// it. No instruction has read or changed it since: the one at `ck_exit` hands it to exit_group, and the kernel keeps
+/// only its low 8 bits for the exit status. The inspector reads the 8 bytes of %rax there, before that instruction runs. A run that raises, or that the
+/// machine cannot give its stack, exits through the crt from elsewhere and never reaches `ck_exit`, so it returns
+/// nothing. Both runs read the word, and a byte of it that differs between them came from the paint.
 /// </summary>
 public static class StackInspector
 {
     /// <summary>The crt's label on the instruction in `_start` that calls `ck_entry`, on the committed stack.</summary>
     public const string EnterSymbol = "ck_enter";
+
+    /// <summary>The crt's label on the instruction in `_start` after its call into `ck_entry`, where %rax holds main's result.</summary>
+    public const string ExitSymbol = "ck_exit";
 
     private const string Shell = "/bin/sh";
     private const string StartOnALine = "read -r start && exec \"$0\"";
@@ -94,17 +105,21 @@ public static class StackInspector
     /// <summary>
     /// What one inspected program did: the status it exited with, 128 and the signal's number for a fatal signal as a
     /// shell spells it; what it wrote on stderr; the deepest stack it touched, null when it never reached `ck_enter`; the
-    /// stack the binary reserves, its `ck_stack_bytes`; the binary's frame table; and the frame each pause read, by its
-    /// pause, which holds none for a pause the run never reached.
+    /// stack the binary reserves, its `ck_stack_bytes`; the binary's frame table; the frame each pause read, by its
+    /// pause, which holds none for a pause the run never reached; and the 8 bytes of the word main returned, null when
+    /// the run never returned from main.
     /// </summary>
     public sealed record Inspection(int Status, string Errors, long? Deepest, long Reserved, IReadOnlyList<BinaryFrames.Function> Frames,
-        IReadOnlyDictionary<Pause, Reading> Paused);
+        IReadOnlyDictionary<Pause, Reading> Paused, Reading? Returned);
 
-    /// <summary>One run under one paint: its status, what it wrote on stderr, the depth it touched and the frame each stop read, null for one it never reached.</summary>
+    /// <summary>One run under one paint: its status, what it wrote on stderr, the depth it touched and the bytes each stop read, null for one it never reached.</summary>
     private sealed record Run(int Status, string Errors, long? Deepest, IReadOnlyList<byte[]?> Read);
 
-    /// <summary>A pause as the run stops for it: the addresses of its code points, and the bytes of the frame it reads.</summary>
-    private sealed record Stop(IReadOnlyList<long> Addresses, long Extent);
+    /// <summary>
+    /// Where the run stops, and what it reads there: the addresses of its code points, and the bytes it reads from the
+    /// program's memory and the registers it stopped with.
+    /// </summary>
+    private sealed record Stop(IReadOnlyList<long> Addresses, Func<SafeFileHandle, long[], byte[]> Read);
 
     /// <summary>
     /// Runs <paramref name="binary"/> twice under the inspector, with what it writes on stderr in a file of
@@ -127,12 +142,17 @@ public static class StackInspector
         }
 
         var enter = elf.Find(EnterSymbol) ?? throw new IOException($"{binary} defines no {EnterSymbol}, the crt's label where _start calls ck_entry");
+        var exit = elf.Find(ExitSymbol) ?? throw new IOException($"{binary} defines no {ExitSymbol}, the crt's label where ck_entry has returned");
         var reserved = elf.Find(X86Names.StackBytesSymbol) ?? throw new IOException($"{binary} defines no {X86Names.StackBytesSymbol}");
         var errors = Path.Combine(scratch, ErrorsFile);
         var frames = BinaryFrames.Read(elf);
-        IReadOnlyList<Stop?> stops = [.. pauses.Select(pause => frames.FirstOrDefault(frame => frame.Label == pause.Function) is { } frame
-            ? new Stop(pause.At == Point.Entry ? [frame.Entry] : frame.Returns, frame.Extent)
-            : null)];
+        IReadOnlyList<Stop?> stops =
+        [
+            .. pauses.Select(pause => frames.FirstOrDefault(frame => frame.Label == pause.Function) is { } frame
+                ? new Stop(pause.At == Point.Entry ? [frame.Entry] : frame.Returns, (memory, registers) => Frame(memory, registers[Libc.Rsp], frame.Extent))
+                : null),
+            new Stop([(long)exit.Value], (_, registers) => BitConverter.GetBytes(registers[Libc.Rax])),
+        ];
         var first = Traced(binary, (long)enter.Value, FirstPaint, errors, stops);
         var second = Traced(binary, (long)enter.Value, SecondPaint, errors, stops);
         if (first.Status != second.Status || first.Errors != second.Errors || first.Deepest.HasValue != second.Deepest.HasValue
@@ -145,8 +165,9 @@ public static class StackInspector
         var paused = pauses.Select((pause, index) => (pause, First: first.Read[index], Second: second.Read[index]))
             .Where(each => each.First is not null)
             .ToDictionary(each => each.pause, each => new Reading(each.First!, each.Second!));
+        var returned = first.Read[^1] is { } word ? new Reading(word, second.Read[^1]!) : null;
         return new Inspection(first.Status, first.Errors, first.Deepest is { } deepest ? Math.Max(deepest, second.Deepest!.Value) : null,
-            (long)reserved.Value, frames, paused);
+            (long)reserved.Value, frames, paused, returned);
     }
 
     /// <summary>
@@ -255,7 +276,7 @@ public static class StackInspector
 
     /// <summary>
     /// The program stopped just past the breakpoint at the address before %rip in <paramref name="registers"/>: each stop
-    /// there reads its frame from %rsp, every breakpoint no stop still waits for takes its own byte back, and the program
+    /// there reads what it reads, every breakpoint no stop still waits for takes its own byte back, and the program
     /// goes on at the instruction the breakpoint stood on.
     /// </summary>
     private static void Paused(int pid, long[] registers, IReadOnlyList<Stop?> stops, byte[]?[] read, Dictionary<long, byte> armed)
@@ -266,9 +287,7 @@ public static class StackInspector
         {
             if (stops[index] is { } stop && read[index] is null && stop.Addresses.Contains(address))
             {
-                var frame = new byte[stop.Extent];
-                Whole(RandomAccess.Read(memory, frame, registers[Libc.Rsp]), frame.Length, registers[Libc.Rsp], "read the frame");
-                read[index] = frame;
+                read[index] = stop.Read(memory, registers);
             }
         }
 
@@ -282,6 +301,14 @@ public static class StackInspector
 
         registers[Libc.Rip] = address;
         Checked(Libc.PtraceGiving(Libc.PtraceSetRegs, pid, 0, registers), "set the program's registers");
+    }
+
+    /// <summary>The <paramref name="extent"/> bytes of a frame from its base, <paramref name="rsp"/>.</summary>
+    private static byte[] Frame(SafeFileHandle memory, long rsp, long extent)
+    {
+        var frame = new byte[extent];
+        Whole(RandomAccess.Read(memory, frame, rsp), frame.Length, rsp, "read the frame");
+        return frame;
     }
 
     /// <summary>Throws unless <paramref name="count"/>, the bytes a read at <paramref name="address"/> answered, is the <paramref name="wanted"/> it asked for.</summary>

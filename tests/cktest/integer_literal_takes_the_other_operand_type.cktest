@@ -36,4 +36,4 @@ E0795: 17, 6
 # expected:
 check clean
 // 6 + 5 + 23 + 1 + 10.
-runs: 45
+returns: 45

@@ -32,4 +32,4 @@ E0795: 6, 17
 check clean
 flow main 13:17 bump  inlined: single call site
 memory fn main   size 64  align 8   main_o Option<Int> @0 (16), main_v Int @16, bump_a Int @24, bump_b Int @32, temporaries @40 (24)
-runs: 5
+returns: 5

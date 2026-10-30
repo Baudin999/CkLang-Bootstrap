@@ -37,5 +37,5 @@ check clean
 memory fn fib_acc  size 16  align 8   fib_acc_remaining Int in register, fib_acc_a Int in register, fib_acc_b Int in register, temporaries @0 (16)
 memory stack     119 B   entry 8, fn main 16, fn fib_acc 72, raise 23
 hir fn rec<11> fib_acc(remaining: Int, a: Int, b: Int) -> Int { if (remaining == 0) { a } else { fib_acc((remaining - 1), b, (a + b)) } }
-runs: 55
+returns: 55
 touches: 96 B

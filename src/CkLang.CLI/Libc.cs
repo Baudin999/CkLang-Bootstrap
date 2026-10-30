@@ -25,8 +25,9 @@ internal static class Libc
     /// <summary>The offset of `u_debugreg` in the kernel's `struct user`, where POKEUSER writes a debug register.</summary>
     public const int DebugRegisters = 848;
 
-    /// <summary>The words of `struct user_regs_struct` and the index of %rip and %rsp among them.</summary>
+    /// <summary>The words of `struct user_regs_struct` and the index of %rax, %rip and %rsp among them.</summary>
     public const int RegisterWords = 27;
+    public const int Rax = 10;
     public const int Rip = 16;
     public const int Rsp = 19;
 

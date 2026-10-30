@@ -24,4 +24,4 @@ E0795: 8, 3
 // program exits 101. Mirrors capability cell
 // `list_append_past_the_capacity_in_a_loop_raises` (runs: 101).
 check clean
-runs: 101
+crashes: 101

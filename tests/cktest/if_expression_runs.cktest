@@ -25,4 +25,4 @@ E0795: 12, 4
 # expected:
 check clean
 memory fn pick   size 0  align 1   pick_a Int in register
-runs: 42
+returns: 42

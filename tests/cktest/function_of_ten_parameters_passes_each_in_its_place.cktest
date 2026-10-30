@@ -12,7 +12,7 @@ fn digits(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int
 
 fn spread(n: Int) -> Int = digits(1, 2, 3, 4, 5, 6, 7, 8, 9, n)
 
-fn main() -> Int = if spread(0) == 1234567890 { 42 } else { 1 }
+fn main() -> Int = spread(0)
 
 # warnings
 E0795: 4, 4
@@ -37,25 +37,25 @@ E0795: 4, 12
 # expected:
 // A call passes every word it declares, each in its place: a to f in the six argument registers, and g, h, i and j on
 // the stack, in that order, a word each. digits reads them back as the digits of 1234567890 only when each lies where
-// its caller wrote it, so main answers 42. j is a word spread computes, n, and the others are constants.
+// its caller wrote it, and main returns that number. j is a word spread computes, n, and the others are constants.
 //
 // spread's frame holds the outgoing area of the four words past the registers at its base, 32 bytes; n and the
 // call's answer live in registers and take no byte of it. digits' a to f take the six registers, so its frame holds
 // the 18 temporaries of its nine products and nine sums, 144 bytes; g to j lie in spread's outgoing area, 0, 8, 16 and
-// 24 bytes into it, which digits reads as its incoming area. main's two words live in registers, so its frame is
-// empty. On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each
-// register it saves, one per word slot up to the six it has: main 0 + 8 + 2 * 8, spread 32 + 8 + 2 * 8, digits
-// 144 + 8 + 6 * 8. The words spread passes lie in its own frame, so the deepest chain counts them once:
-// 8 + 24 + 56 + 200 + 23 is 311.
+// 24 bytes into it, which digits reads as its incoming area. main's one word, the call's answer, lives in a
+// register, so its frame is empty. On the stack a function takes its frame, the 8-byte return address its call pushes
+// and 8 bytes for each register it saves, one per word slot up to the six it has: main 0 + 8 + 1 * 8, spread
+// 32 + 8 + 2 * 8, digits 144 + 8 + 6 * 8. The words spread passes lie in its own frame, so the deepest chain counts
+// them once: 8 + 16 + 56 + 200 + 23 is 303.
 //
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
-// raise's: 311 - 23 is 288.
+// raise's: 303 - 23 is 280.
 check clean
 memory fn spread  size 32  align 8   outgoing @0 (32), spread_n Int in register
 memory fn digits  size 144  align 8   digits_a Int in register, digits_b Int in register, digits_c Int in register, digits_d Int in register, digits_e Int in register, digits_f Int in register, temporaries @0 (144), digits_g Int incoming @0, digits_h Int incoming @8, digits_i Int incoming @16, digits_j Int incoming @24
-memory stack     311 B   entry 8, fn main 24, fn spread 56, fn digits 200, raise 23
-runs: 42
-touches: 288 B
+memory stack     303 B   entry 8, fn main 16, fn spread 56, fn digits 200, raise 23
+returns: 1234567890
+touches: 280 B
 // The frame at digits' entry, read from the running binary: g to j lie in the incoming area, the words spread wrote
 // into its outgoing area, 7, 8, 9 and its own n, 0. Each is its own local, by its own place in the signature.
 frame fn digits at entry: g Int incoming @0 (8) = i64 @0 7

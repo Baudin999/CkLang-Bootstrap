@@ -33,6 +33,6 @@ E0795: 20, 4
 # expected:
 // 40 + 2 is 42.
 check clean
-runs: 42
+returns: 42
 // The frame at main's return, read from the running binary: the Place lies in the bytes of a Point.
 frame fn main at return: home Place @0 (16) = i64 @0 2, i64 @8 7

@@ -27,4 +27,4 @@ E0795: 8, 14
 // it is dead, so its call `spin(n)` is no call site, and it closes no cycle `pick -> spin -> pick`, which the program
 // would be refused for. The `true` arm is the one arm of code, and it answers 6 + 1.
 check clean
-runs: 7
+returns: 7

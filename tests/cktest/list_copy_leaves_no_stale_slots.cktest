@@ -28,7 +28,7 @@ E0795: 8, 67
 // one-element `xs` it holds one, its other slots zero. A copy into a fresh local holds no slot of what its memory held
 // before either: 1 + 40 + 1.
 check clean
-runs: 42
+returns: 42
 // The frame at main's return, read from the running binary. The list of two lists holds its length u8 @0 and its
 // slots from @8, 40 bytes apart. After the copy, slot 0 holds the length 1, 40 and three zero slots; slot 1 keeps its
 // four 9s, and `ys` is slot 0 again.

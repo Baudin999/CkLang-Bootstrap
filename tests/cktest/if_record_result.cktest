@@ -24,6 +24,6 @@ E0795: 12, 4
 
 # expected:
 check clean
-runs: 42
+returns: 42
 // The frame at main's return, read from the running binary: the taken branch's record, written into `p`.
 frame fn main at return: p P @0 (16) = i64 @0 40, i64 @8 2

@@ -16,7 +16,7 @@ fn main() -> Int {
 # expected:
 // Every String<200> is a String<300>, though the larger bound counts its length in a wider header. 'o' is 111.
 check clean
-runs: 111
+returns: 111
 // The frame at main's return, read from the running binary. A String<200> holds its length in a u8 @0, the narrowest
 // that counts 200, then its 200 bytes from @1: 201 bytes. A String<300> holds its length in a u16 @0, the narrowest that
 // counts 300, then its 300 bytes from @2: 302 bytes, aligned to 2, so it lies @202. The coerced string's length is the

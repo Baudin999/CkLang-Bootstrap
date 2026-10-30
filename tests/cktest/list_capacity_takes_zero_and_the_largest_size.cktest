@@ -20,7 +20,7 @@ E0795: 7, 18
 # expected:
 // none holds no element and most holds 3, the last of them 3: 0 + 3 + 3.
 check clean
-runs: 6
+returns: 6
 // A list holds its length in the narrowest unsigned integer that counts its capacity, a u8 for 0 and a u16 for 65535,
 // then its slots from the element's alignment, 8 bytes apart: List<Int, 0> takes 8 bytes and List<Int, 65535> takes
 // 8 + 65535 * 8 = 524288.

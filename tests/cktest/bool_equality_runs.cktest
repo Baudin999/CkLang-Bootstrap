@@ -23,4 +23,4 @@ fn main() -> Int {
 # expected:
 // `==` and `!=` run at Bool: `b`, a known let, folds, while `a`, a let mut, lowers, so both paths run.
 check clean
-runs: 15
+returns: 15

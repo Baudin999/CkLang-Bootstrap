@@ -21,4 +21,4 @@ E0795: 6, 15
 // xs[i] is read in place by the leaf, addressed through the register i lives in. The leaf computes elsewhere, so the 2
 // does not overwrite i before xs[i] is read: 2 + 40. Computed in i's register, the read would reach xs[2], 7.
 check clean
-runs: 42
+returns: 42

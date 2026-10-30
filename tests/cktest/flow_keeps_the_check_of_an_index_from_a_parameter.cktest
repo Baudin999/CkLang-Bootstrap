@@ -18,4 +18,4 @@ fn main() -> Int {
 # expected:
 check clean
 flow pick 4:44 xs[i] inside 5  checked at run time
-runs: 2
+returns: 2

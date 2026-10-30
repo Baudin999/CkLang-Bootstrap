@@ -7,12 +7,13 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// 2^63 - 1, the widest value i64 holds, runs at u64 too.
+// 2^63 - 1, the widest value i64 holds, runs at u64 too, and converts into Int unchanged.
 fn main() -> Int {
    let a: u64 = 0x7FFF_FFFF_FFFF_FFFF;
-   if a == (9223372036854775807)::<u64> { 7 } else { 0 }
+   if a == (9223372036854775807)::<u64> { a::<Int> } else { 0 }
 }
 
 # expected:
 check clean
-runs: 7
+// main returns 2^63 - 1, 9223372036854775807, every bit of its Int but the sign set.
+returns: 9223372036854775807
