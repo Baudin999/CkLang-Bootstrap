@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "u8_difference_below_zero_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The value at run time alone: a loop the checker does not fold multiplies it by 1.
+fn hide(v: u8) -> u8 {
+   let mut n: u8 = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+// 3 - 5 is -2, below u8: the difference carries the check that it fits u8, which raises, never wrapping to 254.
+fn main() -> Int {
+   let a: u8 = hide(3) - hide(5);
+   if a == 254 { 0 } else { 1 }
+}
+
+# expected:
+// An overflow not proven absent raises at run time today, where the Laws want a proof or an effect: this test pins
+// today's raise.
+check clean
+flow main 14:16 hide(3) - hide(5) fits 0 to 255  checked at run time
+runs: 101

@@ -19,8 +19,8 @@ public static class FloorOperations
     public static bool Compares(FloorOperation operation) => Comparisons.Contains(operation);
 
     /// <summary>
-    /// Whether the operation's result may lie past a type narrower than the word its operands fit, so a check that it fits
-    /// follows it there.
+    /// Whether the operation's answer may lie past the format its operands are values of, at any width, so the
+    /// operation carries the check that its answer fits.
     /// </summary>
     public static bool Overflows(FloorOperation operation) => Overflowing.Contains(operation);
 }

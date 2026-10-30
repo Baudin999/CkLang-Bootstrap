@@ -49,21 +49,29 @@ public abstract record Translated
     }
 
     /// <summary>
-    /// A value whose last step writes a local. One checked to fit <see cref="Fits"/> is written into a temporary of the
-    /// type it is a value of and checked there, so no local of a narrower type ever holds a value it forbids.
+    /// A value whose last step writes a local. One checked to fit <see cref="Fits"/> is checked before any local of a
+    /// narrower type takes it, so none ever holds a value it forbids: a step that checks its own value, as a leaf
+    /// checks its answer, writes it checked, and any other is written into a temporary of the type it is a value of and
+    /// checked there.
     /// </summary>
     public abstract record Written(Fit? Fits) : Translated
     {
-        /// <summary>The last step, which writes <paramref name="target"/>.</summary>
+        /// <summary>The last step, which writes <paramref name="target"/>, checked to fit <see cref="Fits"/> when it <see cref="ChecksItself"/>.</summary>
         protected abstract void Write(MirLocal target, Frame frame);
+
+        /// <summary>Whether <see cref="Write"/> holds the value to <see cref="Fits"/> before it writes the local.</summary>
+        protected abstract bool ChecksItself { get; }
+
+        /// <summary>Whether the value is written into a temporary of its own type first, and checked there.</summary>
+        private bool HeldFirst => Fits is not null && !ChecksItself;
 
         public override MirOperand Operand(Frame frame, Func<MirLocal> temporary)
         {
-            var result = Fits is null ? temporary() : Unchecked(frame);
+            var result = HeldFirst ? Unchecked(frame) : temporary();
             Write(result, frame);
-            if (Fits is not null)
+            if (HeldFirst)
             {
-                frame.CheckFits(new MirRead(result), Fits.Type, Fits.At);
+                frame.CheckFits(new MirRead(result), Fits!.Type, Fits.At);
             }
 
             return new MirRead(result);
@@ -71,7 +79,7 @@ public abstract record Translated
 
         public override void Into(MirLocal target, Frame frame)
         {
-            if (Fits is null)
+            if (!HeldFirst)
             {
                 Write(target, frame);
                 return;
@@ -91,18 +99,27 @@ public abstract record Translated
             : new Held(Operand(frame, () => Unchecked(frame))).Fitting(type, from, at, frame);
     }
 
-    /// <summary>A value an assignment computes: a leaf over operands already held, or a load from a place already reached.</summary>
+    /// <summary>
+    /// A value an assignment computes: a leaf over operands already held, or a load from a place already reached. A
+    /// leaf checks its own answer, the claim that it fits <see cref="Written.Fits"/> taken inside the format it works
+    /// at.
+    /// </summary>
     public sealed record Assigned(MirRvalue Value, Fit? Fits = null) : Written(Fits)
     {
+        protected override bool ChecksItself => Value is MirLeaf;
+
         public override MirOperand Argument(Frame frame, Func<MirLocal> temporary) =>
             Value is MirLoad load && Fits is null ? new MirLoaded(load.Source) : Operand(frame, temporary);
 
-        protected override void Write(MirLocal target, Frame frame) => frame.Assign(target, Value);
+        protected override void Write(MirLocal target, Frame frame) =>
+            frame.Assign(target, Value is MirLeaf leaf && Fits is { } fit ? leaf with { Fits = Frame.Fits(fit.Type, leaf.At, fit.At.Id) } : Value);
     }
 
     /// <summary>The word a call returns: <see cref="Callee"/> run on <see cref="Arguments"/>, already held.</summary>
     public sealed record Called(MirFunctionId Callee, IReadOnlyList<MirOperand> Arguments, Fit? Fits = null) : Written(Fits)
     {
+        protected override bool ChecksItself => false;
+
         protected override void Write(MirLocal target, Frame frame) => frame.Call(Callee, Arguments, target);
     }
 

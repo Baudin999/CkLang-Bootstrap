@@ -17,9 +17,10 @@ fn main() -> Int {
 }
 
 # expected:
-// `a + b` at i8 is 200, which i8 forbids. The leaf writes a temporary of the word, which is checked, and only a value
-// that fits reaches c, so no local of i8 ever holds 200. The check raises. The locals and the temporary live in
-// registers, so the frame holds no byte.
+// `a + b` at i8 is 200, which i8 forbids. The leaf carries the check that its answer fits i8, which holds the answer
+// before c takes it, so c needs no temporary and no statement reads 200 from it: the check raises. An overflow not
+// proven absent raises at run time today, where the Laws want a proof or an effect. The locals live in registers, so
+// the frame holds no byte.
 check clean
 memory fn main   size 0  align 1   main_a i8 in register, main_b i8 in register, main_c i8 in register
 runs: 101

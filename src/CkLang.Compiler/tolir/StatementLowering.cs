@@ -11,11 +11,16 @@ namespace CkLang.Compiler.ToLir;
 /// </summary>
 public sealed class StatementLowering(FunctionLowering lowering) : IMirStatementVisitor<bool>
 {
-    public bool VisitAssign(MirAssign assign) =>
-        Emitted(assign.Value.Accept(new RvalueLowering(lowering, FunctionLowering.Slot(assign.Target))));
+    /// <summary>The instruction the value lowers to, then the compare a leaf's check needs, as <see cref="Fitting"/> selects it.</summary>
+    public bool VisitAssign(MirAssign assign)
+    {
+        var target = FunctionLowering.Slot(assign.Target);
+        Emitted(assign.Value.Accept(new RvalueLowering(lowering, target)));
+        return assign.Value is not MirLeaf leaf || Fitting.Compare(leaf, target) is not { } compare || Emitted(compare);
+    }
 
     public bool VisitCheckFits(MirCheckFits check) =>
-        Emitted(new IrNarrow(lowering.Word(check.Value), lowering.Format(check.Value), FunctionLowering.Constant(check.Min), FunctionLowering.Constant(check.Max)));
+        Fitting.Compare(lowering.Word(check.Value), lowering.Format(check.Value), check.Fits) is not { } compare || Emitted(compare);
 
     public bool VisitPut(MirPut put) => Emitted(new IrPut(lowering.Scalar(put.Target), lowering.Word(put.Value)));
 

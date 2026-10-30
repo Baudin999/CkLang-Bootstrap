@@ -5,37 +5,54 @@ namespace CkLang.Compiler.Proofs;
 
 /// <summary>
 /// One statement of <paramref name="function"/> run over the facts before it, which it leaves as they hold after it. A
-/// check answers its claim: proven by the facts before it, or not. Past a check that runs, its claim holds.
+/// check answers its claim: proven by the facts before it, or not. Past a check that runs, its claim holds. A leaf that
+/// carries its check is one: its claim is of the answer it computes, before the local takes it.
 /// </summary>
 public sealed class StatementFacts(Facts facts, string function) : IMirStatementVisitor<Proof?>
 {
     public Proof? VisitAssign(MirAssign assign)
     {
-        facts.Write(assign.Target, assign.Value.Accept(new RvalueFacts(facts)));
-        return null;
+        var known = assign.Value.Accept(new RvalueFacts(facts));
+        if (assign.Value is not MirLeaf { Fits: { } fits })
+        {
+            facts.Write(assign.Target, known);
+            return null;
+        }
+
+        var proof = Held(assign, fits.Claim, known, Bound(fits));
+        facts.Write(assign.Target, proof.Fact is null ? known.Meet(Passed(fits.Claim, Bound(fits))) : known);
+        return proof;
     }
 
     /// <summary>Every slot the check claims, from its index on, lies below the capacity of the list its step indexes.</summary>
     public Proof? VisitCheckBound(MirCheckBound check) =>
-        Held(check, check.Claim, check.Slot.Index, new(0, facts.Capacity(check.Slot.List) - check.Slots));
+        Checked(check, check.Claim, check.Slot.Index, new(0, facts.Capacity(check.Slot.List) - check.Slots));
 
-    public Proof? VisitCheckFits(MirCheckFits check) => Held(check, check.Claim, check.Value, new(check.Min, check.Max));
+    public Proof? VisitCheckFits(MirCheckFits check) => Checked(check, check.Fits.Claim, check.Value, Bound(check.Fits));
 
     /// <summary>
     /// The claim of <paramref name="check"/> at <paramref name="at"/> that <paramref name="operand"/> lies in
     /// <paramref name="bound"/>: proven by what is known of it, or not, and then past the check it holds.
     /// </summary>
-    private Proof Held(MirStatement check, SourceId at, MirOperand operand, Interval bound)
+    private Proof Checked(MirStatement check, SourceId at, MirOperand operand, Interval bound)
     {
-        var known = facts.Of(operand);
-        if (known.Range.Within(bound.Lo, bound.Hi))
+        var proof = Held(check, at, facts.Of(operand), bound);
+        if (proof.Fact is null)
         {
-            return new Proof(function, at, check, known);
+            facts.Narrow(operand, Passed(at, bound));
         }
 
-        facts.Narrow(operand, Known.Of(bound, [new Reason.Passed(at)]));
-        return new Proof(function, at, check, null);
+        return proof;
     }
+
+    /// <summary>The claim of <paramref name="check"/> at <paramref name="at"/> that a value <paramref name="known"/> lies in <paramref name="bound"/>, proven or not.</summary>
+    private Proof Held(MirStatement check, SourceId at, Known known, Interval bound) =>
+        new(function, at, check, known.Range.Within(bound.Lo, bound.Hi) ? known : null);
+
+    /// <summary>What holds past a check of the claim at <paramref name="at"/> that runs: its bound.</summary>
+    private static Known Passed(SourceId at, Interval bound) => Known.Of(bound, [new Reason.Passed(at)]);
+
+    private static Interval Bound(MirFits fits) => new(fits.Min, fits.Max);
 
     public Proof? VisitPut(MirPut put)
     {

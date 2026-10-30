@@ -15,12 +15,4 @@ public readonly record struct IntegerFormat(int Bits, bool Signed)
     public Int128 Min => Signed ? -(Int128.One << (Bits - 1)) : Int128.Zero;
 
     public Int128 Max => Signed ? (Int128.One << (Bits - 1)) - 1 : (Int128.One << Bits) - 1;
-
-    /// <summary>
-    /// The format a sum, difference, product, negation or signed quotient at this format answers in, past which it
-    /// raises: its own at the width of the word, so a u64 sum raises on its carry and an i64 sum on its signed overflow,
-    /// and for a narrower format the signed word, which holds every value of it. A value past a narrower format but
-    /// inside the signed word is checked to fit after the leaf.
-    /// </summary>
-    public IntegerFormat Answers => Bits == WordBits ? this : Word(signed: true);
 }

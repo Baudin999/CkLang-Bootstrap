@@ -88,6 +88,8 @@ The code breaks this file in these places today.
   bits. See `layout/BoundedLayout.cs`.
 - `tomir/FunctionState.cs` refuses with E0779 a lambda that reads a parameter of type `Fn`, which type-checks.
 - `tomir/` refuses with E0779 a coercion of a list, a record or a data value, as `(p)::<Point>`, which type-checks.
+- An overflow not proven absent raises at run time today, where the Laws want a proof or an effect. The claim of the
+  MIR check, `mir/MirFits.cs`, is the one place either will take it over.
 - A cktest's `memory` lines compare against `ckc memory`, the compiler's account of itself. The inspector reads the
   running program's frames only at a function's entry and its return, the first time it reaches each, and only the
   locals that live in memory, a `frame` line: no value in a register is read, and no pause stops at a statement. A

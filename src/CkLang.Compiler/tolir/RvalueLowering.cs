@@ -8,7 +8,7 @@ public sealed class RvalueLowering(FunctionLowering lowering, IrSlot target) : I
 {
     public IrInstruction VisitUse(MirUse use) => new IrStore(target, lowering.Word(use.Operand));
 
-    public IrInstruction VisitLeaf(MirLeaf leaf) => new IrLeaf(leaf.Operation, leaf.At, target, [.. leaf.Arguments.Select(lowering.Word)]);
+    public IrInstruction VisitLeaf(MirLeaf leaf) => new IrLeaf(leaf.Operation, leaf.At, target, [.. leaf.Arguments.Select(lowering.Word)], Fitting.Flag(leaf));
 
     public IrInstruction VisitLoad(MirLoad load) => new IrLoad(target, lowering.Scalar(load.Source));
 

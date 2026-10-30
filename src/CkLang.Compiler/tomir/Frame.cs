@@ -135,11 +135,18 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     /// Raises unless <paramref name="value"/> is one <paramref name="type"/> holds, its bounds taken inside the type of
     /// the value; the check claims it of the expression at <paramref name="at"/>.
     /// </summary>
-    public void CheckFits(MirOperand value, IntegerType type, HirSpan at)
-    {
-        var holds = types[Builder.IdOf(value)].Held;
-        Builder.Emit(new MirCheckFits(value, Int128.Max(type.Min, holds.Min), Int128.Min(type.Max, holds.Max), at.Id));
-    }
+    public void CheckFits(MirOperand value, IntegerType type, HirSpan at) =>
+        Builder.Emit(new MirCheckFits(value, Fits(type, types[Builder.IdOf(value)].Held, at.Id)));
+
+    /// <summary>
+    /// The claim of the expression at <paramref name="claim"/> that a value of <paramref name="within"/> is one
+    /// <paramref name="type"/> holds: the values both hold.
+    /// </summary>
+    public static MirFits Fits(IntegerType type, IntegerFormat within, SourceId claim) =>
+        new(Int128.Max(type.Min, within.Min), Int128.Min(type.Max, within.Max), claim, Count: false);
+
+    /// <summary>The claim that the count the source at <paramref name="claim"/> keeps, of <paramref name="type"/>, is one its type holds.</summary>
+    public static MirFits Counts(IntegerType type, SourceId claim) => new(type.Min, type.Max, claim, Count: true);
 
     /// <summary>
     /// Runs <paramref name="callee"/> on <paramref name="arguments"/>, the word it returns into

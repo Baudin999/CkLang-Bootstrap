@@ -56,7 +56,7 @@ public sealed class DataTranslation(IStoredTranslation stored)
         }
 
         var compare = Compare(test);
-        return new Translated.Assigned(new MirLeaf(compare.Operation, State.Int.Format, [compare.Left, compare.Right]));
+        return new Translated.Assigned(new MirLeaf(compare.Operation, State.Int.Format, [compare.Left, compare.Right], null));
     }
 
     /// <summary>Whether the checker or the instance decides <paramref name="test"/>, once its subject does its work; null where only the running program knows.</summary>

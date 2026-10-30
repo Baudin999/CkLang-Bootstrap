@@ -7,7 +7,8 @@ namespace CkLang.Compiler.Proofs;
 /// The proofs of one function. Facts flow forward over its blocks from the entry until the values they hold settle: a
 /// block starts with what holds on every edge into it, and the head of a loop, once it has come back to it a few times,
 /// widens what still grows there, so the walk ends. Then each check is held to the facts before it, a proven one is
-/// removed, and one that is not stays. A block no edge reaches is held to what holds everywhere, what each local's type
+/// removed, and one that is not stays: a proven check statement goes whole, and a leaf whose check is proven stays
+/// without it. A block no edge reaches is held to what holds everywhere, what each local's type
 /// holds. The function is first held to <see cref="Addressing"/>, and every write and argument to the types of the
 /// locals it reaches, the rules every fact rests on.
 /// </summary>
@@ -42,6 +43,10 @@ public static class FunctionProofs
                 if (proof?.Fact is null)
                 {
                     kept.Add(statement);
+                }
+                else if (statement is MirAssign { Value: MirLeaf leaf } assign)
+                {
+                    kept.Add(assign with { Value = leaf with { Fits = null } });
                 }
             }
 

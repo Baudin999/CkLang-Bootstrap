@@ -243,8 +243,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// The leaf the checker resolved, over its arguments in order, still to write the local its value takes. A sum,
-    /// difference, product, signed quotient or negation at a type narrower than the word answers in the signed word, Int,
-    /// and is checked to fit its type.
+    /// difference, product, signed quotient or negation carries the check that its answer fits its type, at every width.
     /// </summary>
     public Translated VisitApply(HirApply apply) => Applied(apply, null);
 
@@ -252,14 +251,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private Translated Applied(HirApply apply, MirOperand? left)
     {
         var (operation, at, arguments) = Leaf(apply);
-        var leaf = new Translated.Assigned(new MirLeaf(operation, at.Format, Operands(arguments, left)));
-        return FloorOperations.Overflows(operation) && at.Format.Answers != at.Format ? leaf.Fitting(at, Answering(at), apply.Span, _frame) : leaf;
+        return new Translated.Assigned(new MirLeaf(operation, at.Format, Operands(arguments, left), null),
+            FloorOperations.Overflows(operation) ? new Translated.Fit(at, at, apply.Span) : null);
     }
-
-    /// <summary>The type a leaf at <paramref name="at"/>, narrower than the word, answers in: the signed word, which the stdlib names Int.</summary>
-    private IntegerType Answering(IntegerType at) =>
-        _state.Int.Format == at.Format.Answers ? _state.Int
-            : throw new InvalidOperationException($"compiler bug: a leaf at `{at}` answers in the signed word, and `{_state.Int}` is not it");
 
     /// <summary>The leaf the checker resolved for <paramref name="apply"/>, the integer type it lowers at, and its arguments in order.</summary>
     private (FloorOperation Operation, IntegerType At, IReadOnlyList<HirExpression> Arguments) Leaf(HirApply apply)

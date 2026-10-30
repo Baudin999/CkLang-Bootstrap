@@ -22,10 +22,10 @@ public sealed class ListTranslation(IStoredTranslation stored)
     private readonly Dictionary<HirNode, (StoredList List, MirOperand At)> _walked = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
-    /// The list each comprehension being built writes and the word that counts what it yielded, the innermost on top,
-    /// which its yields extend.
+    /// The list each comprehension being built writes, the word that counts what it yielded and the comprehension, the
+    /// innermost on top, which its yields extend.
     /// </summary>
-    private readonly Stack<(StoredList List, MirLocal Count)> _collecting = new();
+    private readonly Stack<(StoredList List, MirLocal Count, SourceId Comprehension)> _collecting = new();
 
     private readonly Counting _counting = new(stored.Frame);
 
@@ -45,7 +45,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
             var built = Stored(at, type);
             Start(built, 0);
             var count = _counting.Counter(State.Int);
-            _collecting.Push((built, count));
+            _collecting.Push((built, count, collect.Span.Id));
             Frame.Body.Statements([collect.Loop]);
             _collecting.Pop();
             Frame.Builder.Emit(new MirPut(Length(built), new MirRead(count)));
@@ -87,9 +87,9 @@ public sealed class ListTranslation(IStoredTranslation stored)
     /// </summary>
     public void Yield(HirYield yield)
     {
-        var (list, count) = _collecting.Peek();
+        var (list, count, comprehension) = _collecting.Peek();
         Frame.Body.Store(yield.Value!, list.Type.Element, Element(list, new MirRead(count)));
-        _counting.Count(count, State.Int);
+        _counting.Count(count, State.Int, comprehension);
     }
 
     /// <summary>`xs[i]`: the load of the scalar element at i.</summary>

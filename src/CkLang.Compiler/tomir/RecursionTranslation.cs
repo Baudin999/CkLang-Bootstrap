@@ -110,10 +110,14 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
     private MirPlace Home(HirParameter parameter, CkType type) =>
         _homes.TryGetValue(parameter, out var home) ? home : _homes[parameter] = frame.StoredLocal(null, type);
 
-    /// <summary>The next level, once the guard found it below N; the guard raises the exceeded bound where it is not.</summary>
+    /// <summary>
+    /// The next level, once the guard found it below N; the guard raises the exceeded bound where it is not. The count
+    /// carries the check that it fits Int, claimed of the count of levels the call at <paramref name="at"/> keeps.
+    /// </summary>
     private MirOperand Next(HirSpan at)
     {
-        var next = frame.Temporary(State.Int, new MirLeaf(FloorOperation.Add, State.Int.Format, [new MirRead(_level!.Value), frame.Constant(1, State.Int)]));
+        var next = frame.Temporary(State.Int, new MirLeaf(FloorOperation.Add, State.Int.Format, [new MirRead(_level!.Value), frame.Constant(1, State.Int)],
+            Frame.Counts(State.Int, at.Id)));
         var below = Builder.NewBlock();
         Builder.Seal(new MirBranch(new MirCompare(FloorOperation.SignedLess, next, frame.Constant(Levels!.Value, State.Int), at.Id), below, _exceeded));
         Builder.Start(below);

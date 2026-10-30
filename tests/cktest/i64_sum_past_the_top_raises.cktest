@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "i64_sum_past_the_top_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The value at run time alone: a loop the checker does not fold multiplies it by 1.
+fn hide(v: Int) -> Int {
+   let mut n: Int = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+// (2^63 - 1) + 1 is 2^63, past i64: the sum carries the check that it fits i64, which raises, never wrapping to -2^63.
+fn main() -> Int {
+   let a: Int = hide(9223372036854775807) + hide(1);
+   if a < 0 { 0 } else { 1 }
+}
+
+# expected:
+// The proofs cannot prove the claim, so the check runs. An overflow not proven absent raises at run time today, where
+// the Laws want a proof or an effect: this test pins today's raise.
+check clean
+flow main 14:17 hide(9223372036854775807) + hide(1) fits -9223372036854775808 to 9223372036854775807  checked at run time
+runs: 101

@@ -9,9 +9,9 @@ namespace CkLang.Compiler.Emitters.X86;
 /// its result is in. A leaf whose target lives in a register computes there, unless a division needs %rax or the right
 /// operand lives there too; any other leaf computes in %rax. The right operand goes through %rcx, or is an immediate.
 /// A leaf that raises may clobber its target first: a raise never returns. A word holds every value of the type the
-/// leaf works at, sign- or zero-extended, so a 64-bit shift or quotient of a narrower value is exact, and a u64 is
-/// its own 64 bits;
-/// <see cref="Comparisons"/> compares.
+/// leaf works at, sign- or zero-extended, so a 64-bit sum, difference, product, shift or quotient of a narrower value
+/// is exact, and a u64 is its own 64 bits. A leaf raises on overflow only on the flag LIR names, right after the
+/// instruction that sets it; <see cref="Comparisons"/> compares.
 /// </summary>
 public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel)
 {
@@ -21,18 +21,18 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
     private static readonly IReadOnlyDictionary<FloorOperation, Func<LeafEmitter, IrLeaf, string>> Emitters =
         new Dictionary<FloorOperation, Func<LeafEmitter, IrLeaf, string>>
         {
-            [FloorOperation.Add] = (emitter, leaf) => emitter.Apply(leaf, X86Names.Add, overflows: true),
-            [FloorOperation.Subtract] = (emitter, leaf) => emitter.Apply(leaf, Sub, overflows: true),
+            [FloorOperation.Add] = (emitter, leaf) => emitter.Apply(leaf, X86Names.Add),
+            [FloorOperation.Subtract] = (emitter, leaf) => emitter.Apply(leaf, Sub),
             [FloorOperation.Multiply] = (emitter, leaf) =>
-                leaf.At.Answers.Signed ? emitter.Apply(leaf, Imul, overflows: true) : emitter.UnsignedMultiply(leaf),
+                leaf.RaisesOn == IrFlag.Carry ? emitter.UnsignedMultiply(leaf) : emitter.Apply(leaf, Imul),
             [FloorOperation.Negate] = (emitter, leaf) => emitter.Negate(leaf),
             [FloorOperation.SignedDivide] = (emitter, leaf) => emitter.SignedDivide(leaf, remainder: false),
             [FloorOperation.UnsignedDivide] = (emitter, leaf) => emitter.UnsignedDivide(leaf, remainder: false),
             [FloorOperation.SignedRemainder] = (emitter, leaf) => emitter.SignedDivide(leaf, remainder: true),
             [FloorOperation.UnsignedRemainder] = (emitter, leaf) => emitter.UnsignedDivide(leaf, remainder: true),
-            [FloorOperation.And] = (emitter, leaf) => emitter.Apply(leaf, And, overflows: false),
-            [FloorOperation.Or] = (emitter, leaf) => emitter.Apply(leaf, Or, overflows: false),
-            [FloorOperation.Xor] = (emitter, leaf) => emitter.Apply(leaf, Xor, overflows: false),
+            [FloorOperation.And] = (emitter, leaf) => emitter.Apply(leaf, And),
+            [FloorOperation.Or] = (emitter, leaf) => emitter.Apply(leaf, Or),
+            [FloorOperation.Xor] = (emitter, leaf) => emitter.Apply(leaf, Xor),
             [FloorOperation.BitNot] = (emitter, leaf) => emitter.Flip(leaf),
             [FloorOperation.ShiftLeft] = (emitter, leaf) => emitter.Shift(leaf, Shl),
             [FloorOperation.SignedShiftRight] = (emitter, leaf) => emitter.Shift(leaf, Sar),
@@ -44,37 +44,39 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
         target.Settle(FloorOperations.Compares(leaf.Operation) ? Compare(leaf) : Emitters[leaf.Operation](this, leaf), leaf.Target);
 
     /// <summary>
-    /// The left word, loaded into the register the target computes in, then <paramref name="mnemonic"/> with the right.
-    /// The right word is read after the load, so a target register it lives in is not the one computed in. The jump on
-    /// the overflow of a sum, difference or product, and of a negation and a signed quotient, is load-bearing: the proofs
-    /// pass, proofs/Interval.cs, takes every leaf's answer inside the format it answers in, which holds only while a
-    /// result past it raises here. A signed format answers in the signed word, which overflows on `jo`; u64 answers in
-    /// itself, whose sum and difference overflow on the carry, `jc`.
+    /// The left word, loaded into the register the target computes in, then <paramref name="mnemonic"/> with the right,
+    /// then the jump on the flag the leaf raises on. The right word is read after the load, so a target register it
+    /// lives in is not the one computed in.
     /// </summary>
-    private string Apply(IrLeaf leaf, string mnemonic, bool overflows)
+    private string Apply(IrLeaf leaf, string mnemonic)
     {
         var into = target.Into(leaf.Target, leaf.Right);
         target.Load(leaf.Left, into);
         target.Writer.Op(mnemonic, target.Operand(leaf.Right, Rcx), into);
-        if (overflows)
-        {
-            target.Writer.Op(leaf.At.Answers.Signed ? Jo : Jc, X86Emitter.RaiseSymbol(RaiseKind.IntegerOverflow));
-        }
-
+        Raise(leaf);
         return into;
     }
 
+    /// <summary>The jump to the overflow's raise on the flag <see cref="IrLeaf.RaisesOn"/> names, when it names one.</summary>
+    private void Raise(IrLeaf leaf)
+    {
+        if (leaf.RaisesOn is { } flag)
+        {
+            target.Writer.Op(flag == IrFlag.Overflow ? Jo : Jc, X86Emitter.RaiseSymbol(RaiseKind.IntegerOverflow));
+        }
+    }
+
     /// <summary>
-    /// A u64 product: `mul` multiplies %rax by %rcx into the 128 bits of %rdx:%rax, and sets the carry when the high
-    /// half %rdx is not zero, the product past u64, which raises. The right word goes into %rcx first, then the left
-    /// into %rax.
+    /// A product that raises on the carry: `mul` multiplies %rax by %rcx into the 128 bits of %rdx:%rax, and sets the
+    /// carry when the high half %rdx is not zero, the product past the unsigned word. `imul` sets it by the signed
+    /// word. The right word goes into %rcx first, then the left into %rax.
     /// </summary>
     private string UnsignedMultiply(IrLeaf leaf)
     {
         target.Load(leaf.Right, Rcx);
         target.Load(leaf.Left, Rax);
         target.Writer.Op(Mul, Rcx);
-        target.Writer.Op(Jc, X86Emitter.RaiseSymbol(RaiseKind.IntegerOverflow));
+        Raise(leaf);
         return Rax;
     }
 
@@ -87,11 +89,11 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
         return into;
     }
 
-    /// <summary>Only the word's MIN has no negation in the word; a narrower type's MIN is narrowed back by the lowering.</summary>
+    /// <summary>`neg` sets the overflow flag on the signed word's MIN, and the carry on any word but 0.</summary>
     private string Negate(IrLeaf leaf)
     {
         var into = Unary(leaf, Neg);
-        target.Writer.Op(Jo, X86Emitter.RaiseSymbol(RaiseKind.IntegerOverflow));
+        Raise(leaf);
         return into;
     }
 
@@ -131,7 +133,7 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
 
     /// <summary>
     /// `idiv` faults on the one quotient past the word, MIN / -1, so a divisor of -1 never reaches it: the quotient is
-    /// the negation, which raises on MIN, and the remainder is 0.
+    /// the negation, which sets the overflow flag on MIN, and the remainder is 0.
     /// </summary>
     private string SignedDivide(IrLeaf leaf, bool remainder)
     {
@@ -147,7 +149,7 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
         else
         {
             target.Writer.Op(Neg, Rax);
-            target.Writer.Op(Jo, X86Emitter.RaiseSymbol(RaiseKind.IntegerOverflow));
+            Raise(leaf);
         }
 
         target.Writer.Op(Jmp, divided);

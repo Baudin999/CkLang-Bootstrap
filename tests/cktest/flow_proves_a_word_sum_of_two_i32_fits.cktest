@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "flow_proves_a_word_sum_of_two_i32_fits";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Two i32 widened to Int sum to -2^32 up to 2^32 - 2, which i64 holds, so the proofs remove the sum's check and the
+// sum runs with none. The same sum of two Int may pass i64 and keeps its check.
+fn widened(a: i32, b: i32) -> Int = a::<Int> + b::<Int>
+
+fn word(a: Int, b: Int) -> Int = a + b
+
+fn main() -> Int = widened(40::<i32>, 1::<i32>) + word(0, 1)
+
+# expected:
+check clean
+flow widened 5:37 a::<Int> + b::<Int> fits -9223372036854775808 to 9223372036854775807  proven: the value lies in -4294967296 to 4294967294 by a holds -2147483648 to 2147483647 by its type; b holds -2147483648 to 2147483647 by its type
+flow word 7:34 a + b fits -9223372036854775808 to 9223372036854775807  checked at run time
+runs: 42

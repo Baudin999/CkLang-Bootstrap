@@ -54,15 +54,22 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
 
     public void VisitLeaf(IrLeaf leaf) => _leaves.Emit(leaf);
 
-    /// <summary>The word compared with each bound, by the signed conditions for a signed format and the unsigned ones else.</summary>
+    /// <summary>The word compared with each bound it has, by the signed conditions for a signed format and the unsigned ones else.</summary>
     public void VisitNarrow(IrNarrow narrow)
     {
         var raise = X86Emitter.RaiseSymbol(RaiseKind.IntegerOverflow);
         var value = target.InRegister(narrow.Value, Rax);
-        target.Writer.Op(Cmp, target.Operand(narrow.Min, Rcx), value);
-        target.Writer.Op(narrow.Format.Signed ? Jl : Jb, raise);
-        target.Writer.Op(Cmp, target.Operand(narrow.Max, Rcx), value);
-        target.Writer.Op(narrow.Format.Signed ? Jg : Ja, raise);
+        if (narrow.Min is { } min)
+        {
+            target.Writer.Op(Cmp, target.Operand(min, Rcx), value);
+            target.Writer.Op(narrow.Format.Signed ? Jl : Jb, raise);
+        }
+
+        if (narrow.Max is { } max)
+        {
+            target.Writer.Op(Cmp, target.Operand(max, Rcx), value);
+            target.Writer.Op(narrow.Format.Signed ? Jg : Ja, raise);
+        }
     }
 
     /// <summary>A target that lives in a register is loaded straight into it; one in memory through %rax.</summary>

@@ -41,7 +41,7 @@ public sealed class Counting(Frame frame)
 
         Builder.Start(start);
         each(new MirRead(counter));
-        Count(counter, type);
+        Count(counter, type, at.Id);
         Builder.Seal(new MirGoto(top));
 
         Builder.Start(exit);
@@ -55,9 +55,11 @@ public sealed class Counting(Frame frame)
         new(type.Signed ? FloorOperation.SignedLess : FloorOperation.UnsignedLess, new MirRead(counter), most, said);
 
     /// <summary>
-    /// The counter, of <paramref name="type"/>, counts one more iteration. It lies below its bound, a value of its type,
-    /// so one more is one too.
+    /// The counter, of <paramref name="type"/>, counts one more, which carries the check that it fits its type, claimed
+    /// of the count the source at <paramref name="claim"/> keeps. A counter the loop compares below a bound of its type
+    /// before it counts lies below that bound, so the proofs remove the check.
     /// </summary>
-    public void Count(MirLocal counter, IntegerType type) =>
-        frame.Assign(counter, new MirLeaf(FloorOperation.Add, type.Format, [new MirRead(counter), frame.Constant(1, type)]));
+    public void Count(MirLocal counter, IntegerType type, SourceId claim) =>
+        frame.Assign(counter, new MirLeaf(FloorOperation.Add, type.Format, [new MirRead(counter), frame.Constant(1, type)],
+            Frame.Counts(type, claim)));
 }

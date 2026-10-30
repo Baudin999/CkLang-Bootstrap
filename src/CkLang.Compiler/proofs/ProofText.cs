@@ -16,6 +16,7 @@ public static class ProofText
     private const string Checked = "checked at run time";
     private const string FactSeparator = "; ";
     private const string Temporary = "a temporary";
+    private const string Count = "the count of ";
 
     /// <summary>The line of <paramref name="proof"/>, the capacity of a list it claims of read from <paramref name="types"/>.</summary>
     public static string Line(Proof proof, TypeTable types, ErrorSink sink) =>
@@ -23,15 +24,17 @@ public static class ProofText
 
     /// <summary>
     /// `xs[i] inside 5`: the index an access reads lies below the capacity; `append of 2 fits capacity 4 at len up to
-    /// 2`: the live length an append adds to leaves room for its elements; `a + b fits 0 to 255`: a value lies in the
-    /// bounds of its type.
+    /// 2`: the live length an append adds to leaves room for its elements; `a + b fits 0 to 255`: a value, or the answer
+    /// an operation computes, lies in the bounds of its type; `the count of for i in 10 fits 0 to 255`: the count a loop,
+    /// a comprehension or a recursion keeps lies in the bounds of its type.
     /// </summary>
     private static string Claim(MirStatement check, TypeTable types, ErrorSink sink) => check switch
     {
         MirCheckBound { Appends: { } count } append =>
             $"append of {count} fits capacity {Capacity(append, types)} at len up to {Capacity(append, types) - count}",
         MirCheckBound bound => $"{Text(bound.Claim, sink)} inside {Capacity(bound, types)}",
-        MirCheckFits fits => $"{Text(fits.Claim, sink)} fits {fits.Min} to {fits.Max}",
+        MirCheckFits value => Fits(value.Fits, sink),
+        MirAssign { Value: MirLeaf { Fits: { } fits } } => Fits(fits, sink),
         _ => throw new InvalidOperationException($"compiler bug: a proof of {check}, which is no check"),
     };
 
@@ -41,9 +44,11 @@ public static class ProofText
         MirCheckBound { Slot.Index: MirConstant constant } => $"the index is the constant {constant.Value}",
         MirCheckBound { Appends: not null } => Bounded("length", known, sink),
         MirCheckBound => Bounded("index", known, sink),
-        MirCheckFits => Bounded("value", known, sink),
+        MirCheckFits or MirAssign => Bounded("value", known, sink),
         _ => throw new InvalidOperationException($"compiler bug: a proof of {check}, which is no check"),
     };
+
+    private static string Fits(MirFits fits, ErrorSink sink) => $"{(fits.Count ? Count : string.Empty)}{Text(fits.Claim, sink)} fits {fits.Min} to {fits.Max}";
 
     private static string Bounded(string what, Known known, ErrorSink sink) =>
         $"the {what} {(known.Range.Lo == known.Range.Hi ? $"is {known.Range.Lo}" : $"lies in {known.Range.Lo} to {known.Range.Hi}")}"

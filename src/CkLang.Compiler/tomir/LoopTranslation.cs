@@ -47,7 +47,7 @@ public sealed class LoopTranslation(Frame frame, ListTranslation lists)
         Builder.Seal(new MirBranch(_counting.Below(counter, State.Int, frame.Constant(State.Most(head), State.Int), head.Span.Id), start, exceeded));
 
         Builder.Start(start);
-        _counting.Count(counter, State.Int);
+        _counting.Count(counter, State.Int, head.Span.Id);
         frame.Body.Statements(body.Statements);
         Builder.Seal(new MirGoto(top));
 

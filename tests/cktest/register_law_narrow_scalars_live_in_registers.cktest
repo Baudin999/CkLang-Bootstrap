@@ -34,7 +34,8 @@ fn main() -> Int {
 // registers beside the words `i` and `odds`; `sum` and `v` are among the words the six registers leave over, so they
 // live in the frame. The list `seen`, whose element is a place with an index, lives in the frame. A narrow register is
 // written whole and read through its low byte, extended: `low` goes down by 5 eight times to -40, which only a
-// sign-extending read gives back. The squares of 0 to 7 sum to 140, and four of the eight rounds are odd.
+// sign-extending read gives back. `low - (5)::<i8>` carries the check that it fits i8, so it writes `low` itself and
+// takes no temporary. The squares of 0 to 7 sum to 140, and four of the eight rounds are odd.
 check clean
-memory fn main   size 136  align 8   main_seen List<Int, 8> @0 (72), main_odd Bool in register, main_odds Int in register, main_low i8 in register, main_i Int in register, main_sum Int @72, main_v Int @80, temporaries @88 (48)
+memory fn main   size 128  align 8   main_seen List<Int, 8> @0 (72), main_odd Bool in register, main_odds Int in register, main_low i8 in register, main_i Int in register, main_sum Int @72, main_v Int @80, temporaries @88 (40)
 runs: 42
