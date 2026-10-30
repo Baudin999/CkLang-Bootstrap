@@ -20,11 +20,6 @@ fn main() -> Int {
    count * 16 + last
 }
 
-# warnings
-E0795: 10, 22
-E0795: 13, 4
-E0795: 13, 4
-
 # expected:
 check clean
 returns: 203

@@ -11,17 +11,28 @@ public sealed class RvalueFacts(Facts facts) : IMirRvalueVisitor<Known>
     /// <summary>
     /// A leaf answers inside what its operands allow. A sum, difference, product, negation or signed quotient that
     /// carries no claim answers inside its format too: the layer that built it proved so, as the checker bounds a
-    /// comprehension's count by its list's capacity. A comparison's false or true needs no reason; any other end is
-    /// bound by every reason that bounds an operand.
+    /// comprehension's count by its list's capacity. A comparison's false or true needs no reason. A sum's end is bound
+    /// by the reasons that bound the same end of each operand, a difference's by those of the first operand's same end
+    /// and the second's other, and a negation's by those of its operand's other end. Any other end is bound by every
+    /// reason that bounds an operand.
     /// </summary>
     public Known VisitLeaf(MirLeaf leaf)
     {
         IReadOnlyList<Known> operands = [.. leaf.Arguments.Select(facts.Of)];
         var answers = Interval.Leaf(leaf.Operation, leaf.At, [.. operands.Select(operand => operand.Range)]);
         var range = leaf.Fits is null && FloorOperations.Overflows(leaf.Operation) ? answers.Meet(Interval.Of(leaf.At)) : answers;
-        IReadOnlyList<Reason> by = FloorOperations.Compares(leaf.Operation) ? [] : operands.Aggregate((IReadOnlyList<Reason>)[], (all, operand) => Known.Union(all, operand.By));
-        return Known.Of(range, by);
+        return (leaf.Operation, operands) switch
+        {
+            (FloorOperation.Add, [var left, var right]) => Reasoned(range, left.Plus(right)),
+            (FloorOperation.Subtract, [var left, var right]) => Reasoned(range, left.Minus(right)),
+            (FloorOperation.Negate, [var operand]) => Reasoned(range, operand.Negated),
+            _ when FloorOperations.Compares(leaf.Operation) => Known.Of(range, []),
+            _ => Known.Of(range, operands.Aggregate((IReadOnlyList<Reason>)[], (all, operand) => Known.Union(all, operand.By))),
+        };
     }
+
+    /// <summary>The values of <paramref name="range"/>, each end bound by the reasons that bound it in <paramref name="exact"/>.</summary>
+    private static Known Reasoned(Interval range, Known exact) => new(range, exact.LowBy, exact.HighBy, []);
 
     /// <summary>A float is no integer, so a float leaf's answer may be any word; a comparison of floats answers false or true.</summary>
     public Known VisitFloat(MirFloat number) =>

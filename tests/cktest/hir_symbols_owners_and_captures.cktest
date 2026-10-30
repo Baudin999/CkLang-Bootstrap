@@ -28,9 +28,6 @@ fn main() -> Int {
    count(v => (above(v, low) && v < high) && above(v, low), xs)
 }
 
-# warnings
-E0795: 9, 21
-
 # expected:
 check clean
 hir --symbols Main.ck:5:10 keep in function count Main.ck:5:4

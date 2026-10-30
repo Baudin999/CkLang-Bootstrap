@@ -22,9 +22,7 @@ fn main() -> Int {
 }
 
 # warnings
-E0795: 11, 22
 E0795: 12, 22
-E0795: 14, 4
 E0795: 14, 4
 
 # expected:

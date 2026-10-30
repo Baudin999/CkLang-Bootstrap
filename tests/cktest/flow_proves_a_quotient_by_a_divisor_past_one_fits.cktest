@@ -7,8 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// A quotient truncates toward 0, so no quotient lies further from 0 than its dividend over the divisor nearest 0. A
-// divisor of 2 halves every Int, so n / 2 fits an Int whatever n is and needs no check. Only a divisor of -1 takes the
+// Over divisors of one sign a quotient only grows or only shrinks as either operand grows, so the quotients of the ends
+// bound it: n / 2 lies in -2^62 to 2^62 - 1, an Int whatever n is, and needs no check. Only a divisor of -1 takes the
 // least Int past the greatest, so n / -1 keeps its check, as n / d does for a d its test keeps from 0 alone.
 fn half(n: Int) -> Int = n / 2
 
@@ -27,6 +27,7 @@ E0795: 12, 21
 # expected:
 // -85 / 2 truncates toward 0, -42; -2 / -1 is 2 and 84 / -4 is -21: -61.
 check clean
+flow half 6:26 n / 2 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in -4611686018427387904 to 4611686018427387903 by n holds -9223372036854775808 to 9223372036854775807 by its type
 flow flip 8:26 n / -1 fits -9223372036854775808 to 9223372036854775807  checked at run time
 flow ratio 10:47 n / d fits -9223372036854775808 to 9223372036854775807  checked at run time
 returns: -61

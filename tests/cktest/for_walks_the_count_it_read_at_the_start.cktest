@@ -22,12 +22,6 @@ fn main() -> Int {
    ((runs * 100) + (seen * 10)) + xs.len()
 }
 
-# warnings
-E0795: 12, 21
-E0795: 15, 4
-E0795: 15, 5
-E0795: 15, 6
-
 # expected:
 check clean
 returns: 244

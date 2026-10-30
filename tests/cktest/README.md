@@ -30,7 +30,10 @@ the next header. Text before the first header is ignored.
   divisor or the amount for the other two. A count the compiler keeps itself, of a loop's rounds, a comprehension's
   elements or a recursion's levels, never warns: the compiler bounds it. Its author derives each line from the
   program, never from what the compiler prints: an operation warns unless the types of its operands, the results its
-  callees declare, the constants it reads, and the tests on the path before it keep every answer inside the type.
+  callees declare, the constants it reads, the tests on the path before it, and the loops around it keep every answer
+  inside the type. A loop keeps a local it never writes as it entered, and a local each pass moves by a bounded amount
+  within where it entered moved by that amount on each of the loop's passes, which its counter's test bounds: wherever
+  a pass starts, that is up to every pass, the last one that leaves the loop included.
 - `# expected:` holds one expectation per line:
 
 | Line | Holds when |

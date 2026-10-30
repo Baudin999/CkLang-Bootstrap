@@ -1,0 +1,35 @@
+using CkLang.Compiler.Foundation;
+using CkLang.Compiler.Mir;
+
+namespace CkLang.Compiler.Proofs;
+
+/// <summary>
+/// What the value an assignment computes holds against the head of the loop at <paramref name="head"/>, or null when
+/// that is not known. A local read holds what it holds there; a sum moves the first operand that holds anything there by
+/// the other's values, and a difference moves its first operand back by its second's. A leaf's answer is exact, so the
+/// move is exact too: an answer its check refuses never runs on.
+/// </summary>
+public sealed class RvalueDrift(Facts facts, MirBlockId head) : IMirRvalueVisitor<Drift?>
+{
+    public Drift? VisitUse(MirUse use) => Of(use.Operand);
+
+    public Drift? VisitLeaf(MirLeaf leaf) => leaf switch
+    {
+        { Operation: FloorOperation.Add, Arguments: [var left, var right] } =>
+            Of(left)?.Plus(facts.Of(right)) ?? Of(right)?.Plus(facts.Of(left)),
+        { Operation: FloorOperation.Subtract, Arguments: [var left, var right] } => Of(left)?.Minus(facts.Of(right)),
+        _ => null,
+    };
+
+    /// <summary>A float is no integer, so it moves no local.</summary>
+    public Drift? VisitFloat(MirFloat number) => null;
+
+    /// <summary>A float is no integer, so it moves no local.</summary>
+    public Drift? VisitToFloat(MirToFloat conversion) => null;
+
+    public Drift? VisitLoad(MirLoad load) => null;
+
+    public Drift? VisitAddress(MirAddress address) => null;
+
+    private Drift? Of(MirOperand operand) => operand is MirRead read ? facts.Since(head, read.Local) : null;
+}

@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "flow_proves_a_quotient_by_a_divisor_far_from_0";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// By a divisor 2 or more from 0, a quotient lies nearer 0 than its dividend: -128 / -2 is 64 and 127 / -2 is -63, so
+// every quotient of an i8 by -2 fits i8.
+fn half(v: i8) -> i8 = v / -2
+
+// -128 / -1 is 128, past i8, the one quotient of an i8 by a constant that is: it keeps its check.
+fn flip(v: i8) -> i8 = v / -1
+
+fn main() -> Int = (half((-128)::<i8>))::<Int> + (flip((-128)::<i8>))::<Int>
+
+# warnings
+E0795: 8, 24
+
+# expected:
+// half answers 64, and flip crashes the run: 128 does not fit i8.
+check clean
+flow half 5:24 v / -2 fits -128 to 127  proven: the value lies in -63 to 64 by v holds -128 to 127 by its type
+flow flip 8:24 v / -1 fits -128 to 127  checked at run time
+crashes: 101

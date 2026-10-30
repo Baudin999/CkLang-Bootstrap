@@ -40,7 +40,6 @@ effect Meter {
 
 # warnings
 E0795: 3, 32
-E0795: 7, 21
 
 # expected:
 // A function passed by its name runs for whoever passed it: `tally` names

@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace CkLang.Compiler.Proofs;
 
 /// <summary>
@@ -71,6 +73,48 @@ public sealed record Known
             : (Interval.Any.Hi, []);
         return new(new(low, high), lowBy, highBy, []);
     }
+
+    /// <summary>The sums of a value of these and one of <paramref name="other"/>: each end bound by the same end of both.</summary>
+    public Known Plus(Known other) => new(Range.Plus(other.Range), Union(LowBy, other.LowBy), Union(HighBy, other.HighBy), []);
+
+    /// <summary>
+    /// The differences of a value of these less one of <paramref name="other"/>: each end bound by the same end of these
+    /// and the other end of <paramref name="other"/>.
+    /// </summary>
+    public Known Minus(Known other) => new(Range.Minus(other.Range), Union(LowBy, other.HighBy), Union(HighBy, other.LowBy), []);
+
+    /// <summary>The negations of these values: each end bound by the other end.</summary>
+    public Known Negated => new(Range.Negated, HighBy, LowBy, []);
+
+    /// <summary>
+    /// What moves of these values, one on each of up to <paramref name="passes"/> passes of a loop, add up to, each end
+    /// no further than <paramref name="most"/> from 0. A move never below 0 adds no less than 0, whatever the passes, so
+    /// that end is bound by <paramref name="moved"/> with no count of passes and the reasons of this end; an end the
+    /// moves pass is bound by <paramref name="moved"/> with the count, the reasons of this end and those of the passes,
+    /// or lies at <paramref name="most"/> when no count bounds them. Moves of only 0 add 0, for no reason.
+    /// </summary>
+    public Known Across(Passes? passes, Func<Int128?, Reason> moved, Int128 most)
+    {
+        if (Range is { Lo: var still, Hi: var too } && still == 0 && too == 0)
+        {
+            return this;
+        }
+
+        var (low, lowBy) = Range.Lo >= 0 ? (BigInteger.Zero, Union([moved(null)], LowBy))
+            : passes is { } lower ? ((BigInteger)lower.Most * Range.Lo, Union(Union([moved(lower.Most)], LowBy), lower.By))
+            : (-most, []);
+        var (high, highBy) = Range.Hi <= 0 ? (BigInteger.Zero, Union([moved(null)], HighBy))
+            : passes is { } higher ? ((BigInteger)higher.Most * Range.Hi, Union(Union([moved(higher.Most)], HighBy), higher.By))
+            : (most, []);
+        return new(new((Int128)BigInteger.Clamp(low, -most, most), (Int128)BigInteger.Clamp(high, -most, most)), lowBy, highBy, []);
+    }
+
+    /// <summary>These values, for no reason at all.</summary>
+    public Known Unreasoned => new(Range, [], [], []);
+
+    /// <summary>Whether <paramref name="other"/> holds the same values as these for the same reasons.</summary>
+    public bool Same(Known other) =>
+        Range == other.Range && LowBy.SequenceEqual(other.LowBy) && HighBy.SequenceEqual(other.HighBy) && ZeroBy.SequenceEqual(other.ZeroBy);
 
     /// <summary>The reasons 0 is not among the values: those that leave it out between the ends, or those that bound an end past it.</summary>
     private IReadOnlyList<Reason> Excluding => Range.NoZero ? ZeroBy : Range.Lo > 0 ? LowBy : Range.Hi < 0 ? HighBy : [];

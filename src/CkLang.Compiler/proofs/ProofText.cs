@@ -17,6 +17,7 @@ public static class ProofText
     private const string FactSeparator = "; ";
     private const string Temporary = "a temporary";
     private const string Count = "the count of ";
+    private const string ValueOf = "the value of ";
     private const string ButZero = " but 0";
 
     /// <summary>The line of <paramref name="proof"/>, the capacity of a list it claims of read from <paramref name="types"/>.</summary>
@@ -72,6 +73,9 @@ public static class ProofText
         Reason.Tested { Said: null } => "a test the compiler made",
         Reason.Tested { Said: { } said } => $"the test {Text(said, sink)} at {Place(said, sink)}",
         Reason.Passed passed => $"the check of {Text(passed.Claim, sink)} at {Place(passed.Claim, sink)}",
+        Reason.Moved moved => $"a loop moves {moved.Name ?? $"{(moved.Counts ? Count : ValueOf)}{Text(moved.Of, sink)}"} by "
+            + (moved.Each.Lo == moved.Each.Hi ? $"{moved.Each.Lo}" : $"{moved.Each.Lo} to {moved.Each.Hi}")
+            + (moved.Most is { } most ? $" on each of at most {most} passes" : " on each pass"),
         _ => throw new InvalidOperationException($"compiler bug: no words for the reason {reason}"),
     };
 

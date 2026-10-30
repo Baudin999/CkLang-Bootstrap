@@ -15,12 +15,12 @@ public sealed class StatementFacts(Facts facts, string function) : IMirStatement
         var known = assign.Value.Accept(new RvalueFacts(facts));
         if (assign.Value is not MirLeaf { Fits: { } fits })
         {
-            facts.Write(assign.Target, known);
+            facts.Write(assign.Target, known, assign.Value);
             return null;
         }
 
         var proof = Held(assign, fits.Claim, known, Bound(fits));
-        facts.Write(assign.Target, proof.Fact is null ? known.Meet(Passed(fits.Claim, Bound(fits))) : known);
+        facts.Write(assign.Target, proof.Fact is null ? known.Meet(Passed(fits.Claim, Bound(fits))) : known, assign.Value);
         return proof;
     }
 

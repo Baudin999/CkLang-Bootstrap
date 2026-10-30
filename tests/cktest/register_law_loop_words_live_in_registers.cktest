@@ -41,31 +41,6 @@ fn main() -> Int {
    ((((a + b) + (c + d)) + ((e + f) + (g + h))) + ((k + m) + n)) - 6445
 }
 
-# warnings
-E0795: 19, 21
-E0795: 22, 18
-E0795: 23, 18
-E0795: 24, 18
-E0795: 25, 18
-E0795: 26, 18
-E0795: 27, 18
-E0795: 28, 18
-E0795: 29, 18
-E0795: 29, 22
-E0795: 30, 18
-E0795: 31, 18
-E0795: 32, 18
-E0795: 34, 5
-E0795: 34, 6
-E0795: 34, 7
-E0795: 34, 8
-E0795: 34, 18
-E0795: 34, 29
-E0795: 34, 30
-E0795: 34, 40
-E0795: 34, 52
-E0795: 34, 53
-
 # expected:
 // The register law: each word the loops name lives in a register, the words named most first. Thirteen named words
 // and the loop temporaries outnumber the six registers, so i and a to e take them and the rest live in the frame, and

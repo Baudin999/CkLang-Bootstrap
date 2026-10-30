@@ -29,6 +29,15 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi)
 
     public static Interval Exactly(Int128 value) => new(value, value);
 
+    /// <summary>The sums of a value of these and one of <paramref name="other"/>.</summary>
+    public Interval Plus(Interval other) => new(Lo + other.Lo, Hi + other.Hi);
+
+    /// <summary>The differences of a value of these less one of <paramref name="other"/>.</summary>
+    public Interval Minus(Interval other) => new(Lo - other.Hi, Hi - other.Lo);
+
+    /// <summary>The negations of these values.</summary>
+    public Interval Negated => new(-Hi, -Lo);
+
     public bool Empty => Lo > Hi;
 
     /// <summary>Whether <paramref name="value"/> is among the values.</summary>
@@ -69,11 +78,10 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi)
     /// <summary>
     /// The exact answers <paramref name="operation"/> at <paramref name="at"/> gives over operands of these intervals,
     /// at every width, so a sum, difference, product, negation or signed quotient may answer past the format. A
-    /// comparison answers a Bool, false or true. A signed quotient lies no further from 0 than its dividend over its
-    /// divisor nearest 0. Any other operation never leaves its format, so it answers inside <paramref name="at"/>, every
-    /// operand of which lies there, as the emitter keeps it: it extends a left shift and an unsigned `not` back from the
-    /// format's bits; a shift's amount may be of any type. An operand known by no value leaves the answer none: the leaf
-    /// is never reached.
+    /// comparison answers a Bool, false or true. A signed quotient lies among its operands' quotients. Any other
+    /// operation never leaves its format, so it answers inside <paramref name="at"/>, every operand of which lies there,
+    /// as the emitter keeps it: it extends a left shift and an unsigned `not` back from the format's bits; a shift's
+    /// amount may be of any type. An operand known by no value leaves the answer none: the leaf is never reached.
     /// </summary>
     public static Interval Leaf(FloorOperation operation, IntegerFormat at, IReadOnlyList<Interval> operands)
     {
@@ -90,10 +98,10 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi)
 
         return operation switch
         {
-            FloorOperation.Add => new(operands[0].Lo + operands[1].Lo, operands[0].Hi + operands[1].Hi),
-            FloorOperation.Subtract => new(operands[0].Lo - operands[1].Hi, operands[0].Hi - operands[1].Lo),
+            FloorOperation.Add => operands[0].Plus(operands[1]),
+            FloorOperation.Subtract => operands[0].Minus(operands[1]),
             FloorOperation.Multiply => Product(operands[0], operands[1]),
-            FloorOperation.Negate => new(-operands[0].Hi, -operands[0].Lo),
+            FloorOperation.Negate => operands[0].Negated,
             FloorOperation.SignedDivide => Quotient(operands[0], operands[1]),
             FloorOperation.Equal or FloorOperation.NotEqual
                 or FloorOperation.SignedLess or FloorOperation.SignedLessOrEqual or FloorOperation.SignedGreater or FloorOperation.SignedGreaterOrEqual
@@ -117,21 +125,17 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi)
     }
 
     /// <summary>
-    /// The quotients of a dividend of <paramref name="dividend"/> by a divisor of <paramref name="divisor"/> but 0. A
-    /// quotient truncates toward 0, so none lies further from 0 than the dividend furthest from 0 divided by the divisor
-    /// nearest 0. Only a divisor of 1 or -1 keeps the dividend's distance, so only -1 takes the least value past the
-    /// format. A divisor of 0 alone answers none: the quotient raises before it answers.
+    /// The quotients, rounded toward 0, of a dividend of <paramref name="dividend"/> by a divisor of
+    /// <paramref name="divisor"/> but 0, which the divisor's check keeps from the leaf. Over the divisors of one sign a
+    /// quotient only grows or only shrinks as either operand grows, so the quotients of the ends are its least and its
+    /// greatest: by a divisor whose least distance from 0 is 2 or more, every quotient lies nearer 0 than its dividend,
+    /// and only -1 takes a dividend's least to past its type's greatest. A divisor that is only 0 never reaches the leaf.
     /// </summary>
     private static Interval Quotient(Interval dividend, Interval divisor)
     {
-        var divisors = divisor.WithoutZero;
-        if (divisors.Empty)
-        {
-            return divisors;
-        }
-
-        var nearest = divisors.Lo > 0 ? divisors.Lo : divisors.Hi < 0 ? -divisors.Hi : 1;
-        var most = Int128.Max(Int128.Abs(dividend.Lo), Int128.Abs(dividend.Hi)) / nearest;
-        return new(-most, most);
+        Interval[] signs = [divisor.Meet(Any with { Hi = -1 }), divisor.Meet(Any with { Lo = 1 })];
+        var quotients = signs.Where(sign => !sign.Empty)
+            .SelectMany(sign => new[] { dividend.Lo / sign.Lo, dividend.Lo / sign.Hi, dividend.Hi / sign.Lo, dividend.Hi / sign.Hi }).ToList();
+        return quotients.Count == 0 ? new(1, 0) : new(quotients.Min(), quotients.Max());
     }
 }

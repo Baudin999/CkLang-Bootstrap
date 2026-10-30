@@ -17,9 +17,6 @@ fn main() -> Int {
    if total == 0x8000_0000_0000_002D { 7 } else { 0 }
 }
 
-# warnings
-E0795: 8, 22
-
 # expected:
 check clean
 returns: 7

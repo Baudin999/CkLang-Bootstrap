@@ -25,9 +25,6 @@ fn main() -> Int {
    count_up(5)
 }
 
-# warnings
-E0795: 11, 24
-
 # expected:
 check clean
 returns: 3

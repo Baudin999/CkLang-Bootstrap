@@ -30,4 +30,12 @@ public abstract record Reason
 
     /// <summary>A check that still runs: past it, its claim holds.</summary>
     public sealed record Passed(SourceId Claim) : Reason;
+
+    /// <summary>
+    /// A loop moves a local by a value of <see cref="Each"/> on each pass, and takes at most <see cref="Most"/> passes,
+    /// or a number that does not matter when null. The local is the one the source names <see cref="Name"/>, or, for a
+    /// temporary, the count the source at <see cref="Of"/> keeps when it <see cref="Counts"/>, and the value of the
+    /// source at <see cref="Of"/> otherwise.
+    /// </summary>
+    public sealed record Moved(string? Name, SourceId Of, bool Counts, Interval Each, Int128? Most) : Reason;
 }
