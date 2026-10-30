@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_record_instance_missing_its_arguments_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair<A, B> { first: A, second: B }
+
+// A generic record is a type once its type arguments are written, one per type parameter: `Pair` alone and
+// `Pair<Int>` name none.
+fn first(p: Pair) -> Int = 0
+
+fn second(p: Pair<Int>) -> Int = 0
+
+fn main() -> Int = 0
+
+# refusals
+E0708: 7, 13
+E0708: 9, 14
+
+# expected:
+check `Pair` takes 2 type arguments, found 0
+check `Pair` takes 2 type arguments, found 1

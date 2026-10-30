@@ -85,10 +85,12 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         return true;
     }
 
-    /// <summary>A record, which declares no type parameters, and its fields' types.</summary>
+    /// <summary>A record: its type parameters, and its fields' types, which read them.</summary>
     public bool VisitRecordDecl(HirRecordDecl record)
     {
-        Fields(record, _file);
+        var scope = _file.Inner();
+        Declare(record.Head.Generics, record.Name, scope);
+        Fields(record, scope);
         return true;
     }
 

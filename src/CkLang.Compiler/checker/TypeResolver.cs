@@ -11,12 +11,12 @@ namespace CkLang.Compiler.Checker;
 /// Turns a written type into a checked one, by the symbol the resolver wrote for its name: a declared record or data
 /// type, a scalar or an alias the stdlib declares, or `List&lt;T, N&gt;` when the stdlib declares it, and
 /// `String&lt;N&gt;`, its name for `List&lt;byte, N&gt;`. An alias is transparent: `Int` is the `i64` leaf, printed as
-/// `Int`. A generic data type at type arguments, `Option&lt;Int&gt;`, is a data type of its own, made once per
-/// instantiation the first time it is named; inside it a type parameter names its argument. An instance at a type
-/// parameter, `Option&lt;T&gt;` in a generic function, is made the same way, and each specialisation names its concrete
-/// instance through <see cref="Instanced"/>, so it is never laid out itself. `Fn(Int) -&gt; Bool`, the type of a
-/// lambda, is a function parameter's type alone. A type parameter names what the resolver of the place it is read
-/// binds its declaration to.
+/// `Int`. A generic record or data type at type arguments, `Pair&lt;Int, Bool&gt;` or `Option&lt;Int&gt;`, is a type of
+/// its own, made once per instantiation the first time it is named; inside it a type parameter names its argument. An
+/// instance at a type parameter, `Option&lt;T&gt;` in a generic function, is made the same way, and each specialisation
+/// names its concrete instance through <see cref="Instanced"/>, so it is never laid out itself. `Fn(Int) -&gt; Bool`,
+/// the type of a lambda, is a function parameter's type alone. A type parameter names what the resolver of the place
+/// it is read binds its declaration to.
 /// </summary>
 public sealed class TypeResolver
 {
@@ -33,9 +33,9 @@ public sealed class TypeResolver
     private readonly IReadOnlyDictionary<HirNode, CkType> _bound;
 
     private readonly HashSet<string> _expanding;
-    private readonly List<CheckedData> _instances;
-    private readonly Dictionary<DataType, CheckedData?> _instanced;
-    private readonly Dictionary<string, DataType> _making;
+    private readonly List<ICheckedValueType> _instances;
+    private readonly Dictionary<CkType, ICheckedValueType?> _instanced;
+    private readonly Dictionary<string, CkType> _making;
 
     /// <summary>
     /// The resolver of the program's types against the stdlib's, which writes each function's type parameters with
@@ -48,7 +48,7 @@ public sealed class TypeResolver
     }
 
     private TypeResolver(StdlibTypes stdlib, HirPhase phase, ErrorSink sink, IReadOnlyDictionary<HirNode, CkType> bound, HashSet<string> expanding,
-        List<CheckedData> instances, Dictionary<DataType, CheckedData?> instanced, Dictionary<string, DataType> making)
+        List<ICheckedValueType> instances, Dictionary<CkType, ICheckedValueType?> instanced, Dictionary<string, CkType> making)
     {
         _stdlib = stdlib;
         _phase = phase;
@@ -61,10 +61,10 @@ public sealed class TypeResolver
     }
 
     /// <summary>
-    /// Every instantiation of a generic data type at concrete types made so far, in the order they were first named. An
-    /// instance at a type parameter is not among them: only its specialisations are laid out.
+    /// Every instantiation of a generic record or data type at concrete types made so far, in the order they were first
+    /// named. An instance at a type parameter is not among them: only its specialisations are laid out.
     /// </summary>
-    public IReadOnlyList<CheckedData> Instances => _instances;
+    public IReadOnlyList<ICheckedValueType> Instances => _instances;
 
     public StdlibTypes Stdlib => _stdlib;
 
@@ -97,14 +97,16 @@ public sealed class TypeResolver
             return type;
         }
 
-        if (symbol is DataSymbol { Data: { Head.Generics: not null } data })
+        if (ValueType(symbol) is { Head.Generics: not null } generic)
         {
-            var instance = Arguments(at, data, arguments ?? []);
-            return _making.TryGetValue(data.Head.Name.Text, out var making) && !making.Arguments.SequenceEqual(instance)
+            var instance = Applied(generic, Arguments(at, generic, arguments ?? []));
+            var declared = generic.Head.Name.Text;
+            return _making.TryGetValue(declared, out var making) && making != instance
                 ? throw Refuse.At(_sink, at,
-                    $"`{Refuse.Text(at)}` names `{data.Head.Name.Text}` inside `{making}` at other type arguments, so each instance holds a new one and they never end",
-                    "A data type cannot contain itself, at any type arguments, directly or through another type or a list.")
-                : Instance(data, instance);
+                    $"`{Refuse.Text(at)}` names `{declared}` inside `{making}` at other type arguments, so each instance holds a new one and they never end",
+                    "A record or a data type cannot contain itself, at any type arguments, directly or through another type or a list.",
+                    ErrorCodes.HoldsItself)
+                : Instance(instance, generic);
         }
 
         if (symbol is NewtypeSymbol { Newtype.Head.Name.Text: var name } && name is ListType.StringName or ListType.ListName
@@ -121,8 +123,7 @@ public sealed class TypeResolver
     /// loaded Floor leaf, an alias expanded, or a distinct type over its representation; else null.
     /// </summary>
     private CkType? Bare(Symbol symbol) =>
-        symbol is RecordSymbol record ? new RecordType(record.Record.Name.Text)
-        : symbol is DataSymbol { Data: { Head.Generics: null } data } ? new DataType(data.Head.Name.Text)
+        ValueType(symbol) is { Head.Generics: null } declared ? Applied(declared, [])
         : symbol is LeafSymbol leaf ? _stdlib.Leaf(leaf.Leaf.Name.Text)
         : symbol is AliasSymbol alias ? Expand(alias.Alias)
         : symbol is DistinctSymbol distinct ? Distinct(distinct.Distinct)
@@ -178,27 +179,42 @@ public sealed class TypeResolver
             ? new FnType([.. function.Parameters.Select(ResolveStored)], ResolveStored(function.Result))
             : ResolveStored(type);
 
+    /// <summary>The record or the data type <paramref name="symbol"/> declares, or null.</summary>
+    private static IHirValueType? ValueType(Symbol symbol) =>
+        symbol is RecordSymbol record ? record.Record : symbol is DataSymbol data ? data.Data : null;
+
+    /// <summary><paramref name="declared"/> at <paramref name="arguments"/>, one per type parameter: a record type or a data type.</summary>
+    private static CkType Applied(IHirValueType declared, IReadOnlyList<CkType> arguments) =>
+        declared is HirData ? new DataType(declared.Head.Name.Text, arguments) : new RecordType(declared.Head.Name.Text, arguments);
+
     /// <summary>
-    /// <paramref name="data"/> at <paramref name="arguments"/>, one per type parameter, as `Option&lt;Int&gt;` or
-    /// `Option&lt;T&gt;`: a data type whose variants are made once, the first time it is named, so it is recorded before
-    /// they are. A data type met again while its variants are made holds itself, which layout refuses.
+    /// <paramref name="generic"/> at <paramref name="arguments"/>, one per type parameter, as `Pair&lt;Int, Bool&gt;`,
+    /// `Option&lt;Int&gt;` or `Option&lt;T&gt;`, made by <see cref="Instance(CkType, IHirValueType)"/>.
     /// </summary>
-    public DataType Instance(HirData data, IReadOnlyList<CkType> arguments)
+    public CkType Instance(IHirValueType generic, IReadOnlyList<CkType> arguments) => Instance(Applied(generic, arguments), generic);
+
+    /// <summary>
+    /// <paramref name="type"/>, an instance of the generic <paramref name="generic"/>: a record whose fields, or a data
+    /// type whose variants, are made once, the first time it is named, so it is recorded before they are. A type met
+    /// again while its fields are made holds itself, which <see cref="FiniteTypes"/> refuses.
+    /// </summary>
+    private CkType Instance(CkType type, IHirValueType generic)
     {
-        var name = data.Head.Name.Text;
-        var type = new DataType(name, arguments);
         if (!_instanced.TryAdd(type, null))
         {
             return type;
         }
 
-        var bound = data.Head.Generics!.Parameters.Zip(arguments)
-            .ToDictionary(pair => (HirNode)pair.First, pair => pair.Second);
+        var arguments = Arguments(type);
+        var name = generic.Head.Name.Text;
+        var resolver = Binding(generic.Head.Generics!.Parameters.Zip(arguments).ToDictionary(pair => (HirNode)pair.First, pair => pair.Second));
         _making[name] = type;
-        CheckedData made;
+        ICheckedValueType made;
         try
         {
-            made = _instanced[type] = RecordDeclarations.Resolve(data, type, Binding(bound), _sink);
+            made = _instanced[type] = generic is HirData data
+                ? RecordDeclarations.Resolve(data, (DataType)type, resolver, _sink)
+                : RecordDeclarations.Resolve((HirRecordDecl)generic, (RecordType)type, resolver);
         }
         finally
         {
@@ -214,13 +230,21 @@ public sealed class TypeResolver
     }
 
     /// <summary>
-    /// The instance <paramref name="type"/> names, made by <see cref="Instance"/> when no type named it before, as a
-    /// specialisation names `Option&lt;i64&gt;` for `Option&lt;T&gt;`; null when it is no instance of a generic data type
-    /// <paramref name="generic"/> answers by its name.
+    /// The instance <paramref name="type"/> names, made by <see cref="Instance(CkType, IHirValueType)"/> when no type
+    /// named it before, as a specialisation names `Option&lt;i64&gt;` for `Option&lt;T&gt;` or `Pair&lt;i64, u8&gt;` for
+    /// `Pair&lt;A, B&gt;`; null when it is no instance of a generic record or data type <paramref name="generic"/> answers
+    /// by its name.
     /// </summary>
-    public CheckedData? Instanced(DataType type, Func<string, HirData?> generic) =>
+    public ICheckedValueType? Instanced(CkType type, Func<string, IHirValueType?> generic) =>
         _instanced.TryGetValue(type, out var made) ? made
-        : generic(type.Declared) is { } data && type.Arguments.Count > 0 ? _instanced.GetValueOrDefault(Instance(data, type.Arguments)) : null;
+        : Arguments(type) is { Count: > 0 } && generic(Declared(type)) is { } declared ? _instanced.GetValueOrDefault(Instance(type, declared)) : null;
+
+    /// <summary>The type arguments of a record or a data type; none for a variant or a type of any other kind.</summary>
+    private static IReadOnlyList<CkType> Arguments(CkType type) =>
+        type is DataType data ? data.Arguments : type is RecordType { Union: null } record ? record.Arguments : [];
+
+    /// <summary>The name of the declaration of a record or a data type.</summary>
+    private static string Declared(CkType type) => type is DataType data ? data.Declared : ((RecordType)type).Declared;
 
     /// <summary>
     /// This resolver for the signature and body of <paramref name="fn"/>, in which each type parameter it takes names
@@ -467,17 +491,17 @@ public sealed class TypeResolver
     private TypeResolver Binding(IReadOnlyDictionary<HirNode, CkType> bound) =>
         new(_stdlib, _phase, _sink, bound, _expanding, _instances, _instanced, _making);
 
-    /// <summary>The type arguments of a generic data type: one stored type per type parameter.</summary>
-    private List<CkType> Arguments(HirSpan type, HirData data, IReadOnlyList<HirTypeArgument> arguments)
+    /// <summary>The type arguments of a generic record or data type: one stored type per type parameter.</summary>
+    private List<CkType> Arguments(HirSpan type, IHirValueType generic, IReadOnlyList<HirTypeArgument> arguments)
     {
-        var parameters = data.Head.Generics!.Parameters;
-        RequireTypeParameters(data.Head.Name.Text, parameters, "data Option<T>");
-        return [.. Applied(data.Head.Name.Text, parameters, arguments, type).Select(argument => ResolveStored((HirType)argument))];
+        var parameters = generic.Head.Generics!.Parameters;
+        RequireTypeParameters(generic.Head.Name.Text, parameters, generic is HirData ? "data Option<T>" : "record Pair<A, B>");
+        return [.. Applied(generic.Head.Name.Text, parameters, arguments, type).Select(argument => ResolveStored((HirType)argument))];
     }
 
     /// <summary>
-    /// <paramref name="arguments"/>, written at <paramref name="written"/> for <paramref name="owner"/>, a generic data
-    /// type or a trait: one per parameter of <paramref name="parameters"/>, each of its kind.
+    /// <paramref name="arguments"/>, written at <paramref name="written"/> for <paramref name="owner"/>, a generic record,
+    /// a generic data type or a trait: one per parameter of <paramref name="parameters"/>, each of its kind.
     /// </summary>
     public IReadOnlyList<HirTypeArgument> Applied(string owner, IReadOnlyList<HirTypeParameter> parameters, IReadOnlyList<HirTypeArgument> arguments, HirSpan written)
     {

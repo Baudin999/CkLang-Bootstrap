@@ -4,7 +4,7 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`data Shape { | Circle { r: Int } | Square }`, a union over records.</summary>
-public sealed class HirData(HirSpan span, HirTypeHead<HirTypeParameter> head, IReadOnlyList<HirVariant> variants) : HirItem(span)
+public sealed class HirData(HirSpan span, HirTypeHead<HirTypeParameter> head, IReadOnlyList<HirVariant> variants) : HirItem(span), IHirValueType
 {
     public HirTypeHead<HirTypeParameter> Head { get; } = head;
 

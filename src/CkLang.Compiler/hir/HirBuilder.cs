@@ -183,9 +183,10 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     private static HirPatternValue PatternValue(Parameter value) => new(Spans.Of(value), value.Name, HirTypes.Written(value));
 
-    /// <summary>A record, whose fields the parser requires, one or more.</summary>
-    private static HirRecordDecl Record(RecordDecl record) => new(Spans.Of(record), record.Name, HirTypes.List(record.FieldList
-        ?? throw new InvalidOperationException($"the record `{record.Name.Text}` reached the HIR without the fields the parser requires of it"), FieldDecl));
+    /// <summary>A record, with the type parameters it declares, and the fields the parser requires of it, one or more.</summary>
+    private static HirRecordDecl Record(RecordDecl record) => new(Spans.Of(record), HirTypes.Head(record, record.Name, record.Generics, TypeParameter),
+        HirTypes.List(record.FieldList ?? throw new InvalidOperationException(
+            $"the record `{record.Name.Text}` reached the HIR without the fields the parser requires of it"), FieldDecl));
 
     private static HirVariant Variant(RecordDecl variant) =>
         new(Spans.Of(variant), HirTypes.Head(variant, variant.Name, variant.Generics, VariantParameter), HirTypes.Optional(variant.FieldList, FieldDecl));

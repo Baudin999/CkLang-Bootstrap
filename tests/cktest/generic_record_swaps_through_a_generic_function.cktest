@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_record_swaps_through_a_generic_function";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair<A, B> { first: A, second: B }
+
+// swap takes any instance of Pair and builds the instance at its type arguments swapped: one instance of swap per
+// pair of types, each reading and writing the fields at its own offsets.
+fn swap<A, B>(p: Pair<A, B>) -> Pair<B, A> = Pair { first: p.second, second: p.first }
+
+fn main() -> Int {
+   let a: Pair<u8, Int> = Pair { first: 3, second: 40 };
+   let b: Pair<Int, u8> = swap(a);
+   let c: Pair<Bool, i16> = Pair { first: true, second: -2 };
+   let d: Pair<i16, Bool> = swap(c);
+   let back: Pair<u8, Int> = swap(b);
+   back.first
+}
+
+# expected:
+check clean
+runs: 3
+// The frames at main's return, read from the running binary. a and b are 16 bytes each, aligned to 8: a holds its u8 @0
+// and its Int @8, and b, its swap, its Int @0 and its u8 @8. c is a Bool @0 and an i16 @2, and d, its swap, an i16 @0
+// and a Bool @2: 4 bytes each, aligned to 2. back, b swapped again, is a once more.
+frame fn main at return: a Pair<u8, Int> @0 (16) = u8 @0 3, i64 @8 40
+frame fn main at return: b Pair<Int, u8> @16 (16) = i64 @0 40, u8 @8 3
+frame fn main at return: c Pair<Bool, i16> @32 (4) = u8 @0 1, i16 @2 -2
+frame fn main at return: d Pair<i16, Bool> @36 (4) = i16 @0 -2, u8 @2 1
+frame fn main at return: back Pair<u8, Int> @40 (16) = u8 @0 3, i64 @8 40

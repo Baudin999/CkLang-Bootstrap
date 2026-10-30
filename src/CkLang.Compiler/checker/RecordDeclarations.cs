@@ -9,17 +9,20 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// Reads every record and data declaration: each field's type, by the names the resolver settled, so a type may name
 /// one declared after it. Each type is made once, here, and handed on. A variant of a data type is a record, named by
-/// its data type's name and its own. A generic data type is made once per instantiation, by <see cref="TypeResolver"/>,
-/// when one is written. A name declared twice the resolver refused already.
+/// its data type's name and its own. A generic record or data type is made once per instantiation, by
+/// <see cref="TypeResolver"/>, when one is written. A name declared twice the resolver refused already.
 /// </summary>
 public static class RecordDeclarations
 {
     /// <summary>The one field of a variant written `Some&lt;T&gt;`, the record `Some&lt;T&gt; { value: T }`.</summary>
     public const string ValueField = FieldSymbol.ValueField;
 
-    /// <summary>A record a program declares, each field's type resolved by <paramref name="resolver"/>.</summary>
-    public static CheckedRecord Resolve(HirRecordDecl record, TypeResolver resolver) =>
-        new(new RecordType(record.Name.Text), record, Fields(record.Fields, resolver));
+    /// <summary>
+    /// A record a program declares, as <paramref name="type"/>, each field's type resolved by <paramref name="resolver"/>,
+    /// which binds each of its type parameters to the type argument of the instance.
+    /// </summary>
+    public static CheckedRecord Resolve(HirRecordDecl record, RecordType type, TypeResolver resolver) =>
+        new(type, record, Fields(record.Fields, resolver));
 
     /// <summary>A data type's variants, each a record of its own, whose fields name the type parameters it lists.</summary>
     public static CheckedData Resolve(HirData declaration, DataType type, TypeResolver resolver, ErrorSink sink) =>

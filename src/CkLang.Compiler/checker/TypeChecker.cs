@@ -943,8 +943,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>
     /// Whether <paramref name="literal"/> takes its type from <paramref name="expected"/>, which it writes: an integer
     /// literal into an integer type, a fractional literal into a float type, an operator over number literals alone
-    /// into a number type it answers over operands of it, a variant named bare into its data type, a lambda or a
-    /// function by its name into a parameter of type `Fn`, which writes what it passes, or a literal into a list.
+    /// into a number type it answers over operands of it, a generic record named bare into its instance, a variant named
+    /// bare into its data type, a lambda or a function by its name into a parameter of type `Fn`, which writes what it
+    /// passes, or a literal into a list.
     /// </summary>
     private bool Fits(HirExpression literal, CkType expected)
     {
@@ -978,6 +979,13 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         {
             Pass(name, function, contract);
             literal.Passes.Write(Phase, new Passing.Function(function));
+            return true;
+        }
+
+        if (_records.Instance(literal, expected) is { } instance)
+        {
+            Write(literal, instance);
+            Typed(literal, expected);
             return true;
         }
 

@@ -33,7 +33,7 @@ public static class FunctionDeclarations
     /// </summary>
     private static void RequirePinned(HirFn fn, IEnumerable<CkType> types, ErrorSink sink)
     {
-        var pinned = types.Select(type => Substitution.Reached(type)?.Index).ToHashSet();
+        var pinned = types.SelectMany(Substitution.Pinning).Select(parameter => parameter.Index).ToHashSet();
         var loose = TypeResolver.PinnedByCall(fn).Where(pair => !pinned.Contains(pair.Index)).Select(pair => pair.Parameter).FirstOrDefault();
         if (loose is not null)
         {

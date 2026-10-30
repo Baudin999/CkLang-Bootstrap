@@ -9,9 +9,10 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// Checks what builds a record: a record literal names a declared record and writes every field exactly once with a
-/// value of its type. A variant of a data type is built the same way. It is named by its path, `Shape::Circle { r: 3 }`
-/// or `Color::Red`, or by its bare name, `Circle { r: 3 }` or `Red`, where its data type is expected; without braces it
-/// writes no field. A variant of a generic data type is reached through an instantiation, `Option&lt;Int&gt;::None`, and
+/// value of its type. A generic record, `Pair { first: 1, second: true }`, takes its type arguments from the instance
+/// expected where it is written. A variant of a data type is built the same way. It is named by its path,
+/// `Shape::Circle { r: 3 }` or `Color::Red`, or by its bare name, `Circle { r: 3 }` or `Red`, where its data type is
+/// expected; without braces it writes no field. A variant of a generic data type is reached through an instantiation, `Option&lt;Int&gt;::None`, and
 /// one written `Some&lt;T&gt;` is also built by a call that fills its one field, `Option&lt;Int&gt;::Some(5)`, or `Some(5)`
 /// where its data type is expected. `Option::Some(5)` takes T from the type of its argument, typed by itself, and
 /// `ManyOption::Some { a: x, b: y, c: 3 }` each type parameter from the field it types bare. A variant takes the type of
@@ -34,10 +35,36 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
 
         var symbol = Refuse.Resolved(literal.Name[0].Symbol.Value);
         var record = symbol is OpenVariantSymbol open ? open.Scoped : symbol;
+        if (record is RecordSymbol { Record.Head.Generics: not null })
+        {
+            var instance = Applied(name.Text);
+            throw Refuse.At(state.Sink, literal.Name[0].Span, name,
+                $"nothing gives the type arguments of `{name.Text}` here, so `{name.Text} {{ … }}` has no type",
+                $"Build it where a `{instance}` is expected, as in `let value: {instance} = {name.Text} {{ … }};`.", ErrorCodes.CannotInfer);
+        }
+
         var declared = record is RecordSymbol ? state.Program.Records.Named(name.Text) ?? throw new ReportedRefusal()
             : throw Refuse.At(state.Sink, literal.Name[0].Span, name, $"no record named `{name.Text}` is declared", "Declare it with `record`, or check the name.",
                 ErrorCodes.UnknownType);
         return (declared, declared.Type);
+    }
+
+    /// <summary>
+    /// The instance <paramref name="expected"/> of the generic record that <paramref name="literal"/> builds by its bare
+    /// name, as `Pair { first: 1, second: true }` does where a `Pair&lt;Int, Bool&gt;` is expected, written into it; null
+    /// when it builds no instance of it.
+    /// </summary>
+    public CheckedRecord? Instance(HirExpression literal, CkType expected)
+    {
+        if (literal is not HirRecord { Name: [{ Arguments: null } bare] } record || expected is not RecordType { Union: null, Arguments.Count: > 0 } instance
+            || Refuse.Resolved(bare.Symbol.Value) is not RecordSymbol { Record: var declared } || declared.Name.Text != instance.Declared)
+        {
+            return null;
+        }
+
+        var built = state.Program.Records.Find(instance);
+        Write(record, built);
+        return built;
     }
 
     /// <summary>`Color::Red`, a variant named by its path; a path read as a value names nothing else yet.</summary>
@@ -124,6 +151,10 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
             ? call.Arguments is [var only] ? [(RecordDeclarations.ValueField, only)] : throw ArgumentCount(call)
             : [.. ((HirRecord)literal).Fields.Select(init => (init.Name.Text, init.Value))];
 
+    /// <summary>How the generic record or data type <paramref name="name"/> prints at its type arguments in a help, as `Pair&lt;Int, Bool&gt;`.</summary>
+    private string Applied(string name) =>
+        DataType.Applied(name, state.Program.Records.Generic(name)!.Head.Generics!.Parameters.Select(_ => "Int"));
+
     /// <summary>The generic data type the first name of a path names, as `Option`, or null.</summary>
     private static HirData? Generic(HirPathSegment owner) => owner.Symbol.Value is DataSymbol { Data: { Head.Generics: not null } data } ? data : null;
 
@@ -170,7 +201,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
             return null;
         }
 
-        return inferred.Count > 0 ? state.Program.Records.Find(resolver.Instance(generic, inferred)) : throw CannotInfer(owner, member);
+        return inferred.Count > 0 ? state.Program.Records.Find((DataType)resolver.Instance(generic, inferred)) : throw CannotInfer(owner, member);
     }
 
     private ReportedRefusal CannotInfer(HirPathSegment owner, HirPathSegment member) =>

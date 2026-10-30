@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_record_unknown_type_parameter_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair<A> { first: A, second: B }
+
+fn main() -> Int = 0
+
+# refusals
+E0301: 3, 36
+
+# expected:
+// A generic record is checked where it is declared, though nothing instantiates it: its fields name only the type
+// parameters its head declares, and the types the program and the stdlib declare.
+check the type `B` is not known here

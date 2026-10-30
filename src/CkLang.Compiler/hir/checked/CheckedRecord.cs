@@ -5,10 +5,12 @@ namespace CkLang.Compiler.Hir.Checked;
 
 /// <summary>
 /// A record whose field types all resolved, in source order, which is the layout order: a record a program declares,
-/// or a variant of a data type, which <see cref="Declaration"/> declares.
+/// one instance of a generic one, or a variant of a data type, which <see cref="Declaration"/> declares.
 /// </summary>
-public sealed record CheckedRecord(RecordType Type, IHirRecord Declaration, IReadOnlyList<RecordField> Fields)
+public sealed record CheckedRecord(RecordType Type, IHirRecord Declaration, IReadOnlyList<RecordField> Fields) : ICheckedValueType
 {
+    CkType ICheckedValueType.Type => Type;
+
     public RecordField? Field(string name) => Fields.FirstOrDefault(field => field.Name == name);
 
     /// <summary>The name its declaration gives it, `Circle` of `Shape::Circle`.</summary>

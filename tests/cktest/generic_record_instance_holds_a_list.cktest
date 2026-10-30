@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_record_instance_holds_a_list";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Tagged<T> { tag: u8, value: T }
+
+// An instance at a list holds the whole list inline, and its fields read and write as any record's.
+fn main() -> Int {
+   let mut held: Tagged<List<i16, 3>> = Tagged { tag: 2, value: [5, 6] };
+   mut held.value with [5, 6, 31];
+   held.value[2]
+}
+
+# expected:
+check clean
+runs: 31
+// A List<i16, 3> is its count, a u8 @0, then three i16 slots, each aligned to 2, @2, @4 and @6: 8 bytes, aligned to 2.
+// Tagged<List<i16, 3>> is its tag @0, then the list @2, its count @2 and its slots from @4: 10 bytes, aligned to 2.
+memory Tagged<List<i16, 3>>  size 10  align 2   tag u8 @0, value.len u8 @2, value.items @4 (3 x 2)
+// The frame at main's return, read from the running binary: the tag, then the list, its count 3 and its three slots.
+frame fn main at return: held Tagged<List<i16, 3>> @0 (10) = u8 @0 2, u8 @2 3, i16 @4 5, i16 @6 6, i16 @8 31

@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_record_literal_without_its_instance_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair<A, B> { first: A, second: B }
+
+// A literal named bare takes its type arguments from the instance expected where it is written, and the record a
+// field is read from expects none.
+fn main() -> Int = (Pair { first: 1, second: 2 }).first
+
+# refusals
+E0706: 7, 21
+
+# expected:
+check nothing gives the type arguments of `Pair` here, so `Pair { … }` has no type
+check --verbose Build it where a `Pair<Int, Int>` is expected, as in `let value: Pair<Int, Int> = Pair { … };`.

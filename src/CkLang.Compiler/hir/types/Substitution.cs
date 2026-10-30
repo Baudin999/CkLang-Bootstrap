@@ -5,9 +5,9 @@ namespace CkLang.Compiler.Hir.Types;
 /// <summary>
 /// A type with each type parameter in it replaced by the type <paramref name="types"/> holds for it, one per type
 /// parameter of its function. A type parameter whose function it does not hold, or which is not pinned yet, stays
-/// itself. A type that holds no type parameter is answered as it is. An instance of a generic data type at a type
-/// parameter, `Option&lt;T&gt;`, becomes the instance at its replaced arguments, `Option&lt;i64&gt;`, which
-/// the checker makes the first time it is named. The element of a type parameter guarded by
+/// itself. A type that holds no type parameter is answered as it is. An instance of a generic record or data type at a
+/// type parameter, `Option&lt;T&gt;`, becomes the instance at its replaced arguments, `Option&lt;i64&gt;`, which the
+/// checker makes the first time it is named. The element of a type parameter guarded by
 /// the bare `List` is the element of the type that one is replaced by.
 /// </summary>
 public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkType?>> types) : ICkTypeVisitor<CkType>
@@ -32,33 +32,24 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
         return new Substitution(types);
     }
 
+    /// <summary>The first type parameter of <see cref="Pinning"/>, or null when a call pins none through <paramref name="declared"/>.</summary>
+    public static TypeParameter? Reached(CkType declared) => Pinning(declared).FirstOrDefault();
+
     /// <summary>
-    /// The type parameter a call pins through a parameter of <paramref name="declared"/>, or null: the first of
-    /// <see cref="Reaching"/> outside a function type. A function value is typed by the parameter it is passed to,
-    /// never by itself, so a call pins no type parameter through `Fn(T) -&gt; T`; another parameter pins it.
+    /// Each type parameter a call pins through a parameter of <paramref name="declared"/>: each of
+    /// <see cref="Reaching"/> outside a function type, so `Pair&lt;A, B&gt;` pins both. A function value is typed by the
+    /// parameter it is passed to, never by itself, so a call pins no type parameter through `Fn(T) -&gt; T`; another
+    /// parameter pins it.
     /// </summary>
-    public static TypeParameter? Reached(CkType declared)
+    public static IEnumerable<TypeParameter> Pinning(CkType declared)
     {
         var shape = declared.Accept(Shapes.Instance);
-        if (shape.Parameter is not null || !shape.Typed)
-        {
-            return shape.Parameter;
-        }
-
-        foreach (var part in shape.Parts)
-        {
-            if (Reached(part) is { } reached)
-            {
-                return reached;
-            }
-        }
-
-        return null;
+        return shape.Parameter is { } parameter ? [parameter] : shape.Typed ? shape.Parts.SelectMany(Pinning) : [];
     }
 
     /// <summary>
     /// Each type parameter <paramref name="type"/> holds, in the order <see cref="Pin"/> reaches them: `T` itself, the
-    /// element of `List&lt;T, N&gt;`, each type argument of `Option&lt;T&gt;` and of the data type of a variant, and each
+    /// element of `List&lt;T, N&gt;`, each type argument of `Option&lt;T&gt;`, of `Pair&lt;T, U&gt;` and of the data type of a variant, and each
     /// parameter and the result of `Fn(T) -&gt; U`. A type it reaches none in holds none.
     /// </summary>
     public static IEnumerable<TypeParameter> Reaching(CkType type)
@@ -210,9 +201,14 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
         return element == list.Element ? list : list with { Element = element };
     }
 
-    /// <summary>A variant of `Option&lt;T&gt;` is the variant of the same name of the instance its data type becomes.</summary>
+    /// <summary>
+    /// `Pair&lt;T, U&gt;` is the instance at its replaced arguments, and a variant of `Option&lt;T&gt;` the variant of the
+    /// same name of the instance its data type becomes.
+    /// </summary>
     public CkType VisitRecord(RecordType record) =>
-        record.Union is { } union && Holds(union) ? RecordType.Of((DataType)VisitData(union), record.Variant!) : record;
+        !Holds(record) ? record
+        : record.Union is { } union ? RecordType.Of((DataType)VisitData(union), record.Variant!)
+        : record with { Arguments = [.. record.Arguments.Select(argument => argument.Accept(this))] };
 
     public CkType VisitData(DataType data) =>
         !Holds(data) ? data : data with { Arguments = [.. data.Arguments.Select(argument => argument.Accept(this))] };
@@ -248,9 +244,10 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
 
         public Shape VisitList(ListType list) => new(null, ListType.ListName, list.Capacity, [list.Element]);
 
-        /// <summary>A variant is its data type's, at the same arguments; a record holds no type parameter.</summary>
+        /// <summary>A record is its declaration's, at its arguments; a variant is its data type's, at the same arguments.</summary>
         public Shape VisitRecord(RecordType record) =>
-            record.Union is { } union ? new(null, (union.Declared, record.Variant), null, union.Arguments) : new(null, record, null, []);
+            record.Union is { } union ? new(null, (union.Declared, record.Variant), null, union.Arguments)
+            : new(null, record.Declared, null, record.Arguments);
 
         public Shape VisitData(DataType data) => new(null, data.Declared, null, data.Arguments);
 

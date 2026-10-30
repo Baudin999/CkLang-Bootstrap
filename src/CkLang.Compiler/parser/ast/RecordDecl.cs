@@ -4,10 +4,11 @@ using CkLang.Compiler.Lexer;
 namespace CkLang.Compiler.Parser.Ast;
 
 /// <summary>
-/// `record Name { field: Type, … }`, or a variant of a data type, `| Circle { r: Int }`, which is a record opened by
-/// its `|`. A variant without fields, `| Red`, is an empty record. A variant of a generic data type names the type
-/// parameters it uses, `| Some&lt;T, U&gt; { a: T, b: U }`; `| Some&lt;T&gt;` alone is the record `{ value: T }`. The source
-/// order of the fields is their layout order.
+/// `record Name { field: Type, … }`, `record Pair&lt;A, B&gt; { first: A, second: B }`, which declares its type
+/// parameters, or a variant of a data type, `| Circle { r: Int }`, which is a record opened by its `|`. A variant
+/// without fields, `| Red`, is an empty record. A variant of a generic data type names the type parameters it uses,
+/// `| Some&lt;T, U&gt; { a: T, b: U }`; `| Some&lt;T&gt;` alone is the record `{ value: T }`. The source order of the
+/// fields is their layout order.
 /// </summary>
 public sealed class RecordDecl(SourceText file, Token keyword, Token name, ParameterList? generics, ParameterList? fields)
     : Item(file)
@@ -17,7 +18,10 @@ public sealed class RecordDecl(SourceText file, Token keyword, Token name, Param
 
     public Token Name { get; } = name;
 
-    /// <summary>The type parameters a variant uses, `&lt;T&gt;`; null for a record and for a variant that uses none.</summary>
+    /// <summary>
+    /// The type parameters a record declares, or a variant uses, `&lt;T&gt;`; null for a record that declares none and
+    /// a variant that uses none.
+    /// </summary>
     public ParameterList? Generics { get; } = generics;
 
     /// <summary>The braces and the fields, each with its colon and type; null for a variant without fields.</summary>

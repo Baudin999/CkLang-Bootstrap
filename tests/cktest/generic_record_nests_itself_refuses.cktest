@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_record_nests_itself_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair<A, B> { first: A, second: B }
+
+// Each `Chain<X>` would hold a `Chain<Pair<X, X>>`, a new instance every time, so making the instances never ends.
+record Chain<T> { head: T, rest: Chain<Pair<T, T>> }
+
+fn head(c: Chain<u8>) -> u8 = c.head
+
+fn main() -> Int = 0
+
+# refusals
+E0798: 6, 34
+
+# expected:
+check `Chain<Pair<T, T>>` names `Chain` inside `Chain<u8>` at other type arguments, so each instance holds a new one and they never end

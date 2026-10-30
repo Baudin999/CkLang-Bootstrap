@@ -1,0 +1,39 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_record_goes_where_a_record_goes";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair<A, B> { first: A, second: B }
+
+// A Span has a Pair<i16, i16>'s representation and is no Pair: it reads its fields as a Pair.
+newtype Span = Pair<i16, i16>
+
+// An instance is a parameter's type and a result's, and a literal named bare takes the result's instance.
+fn make(x: u8, y: i32) -> Pair<u8, i32> = Pair { first: x, second: y }
+
+fn second(p: Pair<u8, i32>) -> i32 = p.second
+
+fn main() -> Int {
+   let mut p: Pair<u8, i32> = make(1, 2);
+   mut p with { first: 4 };
+   mut p.second with 30;
+   let ps: List<Pair<u8, i32>, 2> = [p, Pair { first: 5, second: 12 }];
+   let span: Span = (Pair { first: -3, second: 7 })::<Span>;
+   let wide: Pair<i16, i16> = span::<Pair<i16, i16>>;
+   second(ps[1])
+}
+
+# expected:
+check clean
+runs: 12
+// The frame at main's return, read from the running binary. p is its u8 @0 and its i32 @4: 8 bytes, aligned to 4. ps
+// is its count, a u8 @0, then its two slots of 8 bytes, each aligned to 4, @4 and @12. span and wide lie in the bytes of
+// a Pair<i16, i16>, an i16 @0 and an i16 @2.
+frame fn main at return: p Pair<u8, i32> @0 (8) = u8 @0 4, i32 @4 30
+frame fn main at return: ps List<Pair<u8, i32>, 2> @8 (20) = u8 @0 2, u8 @4 4, i32 @8 30, u8 @12 5, i32 @16 12
+frame fn main at return: span Span @28 (4) = i16 @0 -3, i16 @2 7
+frame fn main at return: wide Pair<i16, i16> @32 (4) = i16 @0 -3, i16 @2 7

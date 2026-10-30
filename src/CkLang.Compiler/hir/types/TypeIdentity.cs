@@ -3,8 +3,8 @@ namespace CkLang.Compiler.Hir.Types;
 /// <summary>
 /// A concrete type as what it is, never by the alias a source wrote for it, so two equal types print the same: an
 /// integer or a float by its Floor leaf, `i64` for `Int`; a list as `List&lt;T, N&gt;`, a string as
-/// `List&lt;byte, N&gt;`; a data type at its arguments as they are; a variant under its data type as it is. A record
-/// and Bool have no alias.
+/// `List&lt;byte, N&gt;`; a data type or a record at its arguments as they are; a variant under its data type as it
+/// is. Bool has no alias.
 /// </summary>
 public sealed class TypeIdentity : ICkTypeVisitor<CkType>
 {
@@ -26,7 +26,8 @@ public sealed class TypeIdentity : ICkTypeVisitor<CkType>
     public CkType VisitList(ListType list) => new ListType(list.Element.Accept(this), list.Capacity);
 
     public CkType VisitRecord(RecordType record) =>
-        record is { Union: { } union, Variant: { } variant } ? RecordType.Of((DataType)union.Accept(this), variant) : record;
+        record is { Union: { } union, Variant: { } variant } ? RecordType.Of((DataType)union.Accept(this), variant)
+        : record with { Arguments = [.. record.Arguments.Select(argument => argument.Accept(this))] };
 
     public CkType VisitData(DataType data) => data with { Arguments = [.. data.Arguments.Select(argument => argument.Accept(this))] };
 

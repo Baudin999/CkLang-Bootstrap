@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_record_nests_instances";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair<A, B> { first: A, second: B }
+
+// A field of Twin names Pair at Twin's own type parameter, so Twin<u8> holds a Pair<u8, u8> and Twin<i32> a Pair<i32, i32>.
+record Twin<T> { both: Pair<T, T>, mark: Bool }
+
+// A record that declares no type parameters holds instances like any other field type.
+record Line { from: Pair<u8, i32>, to: Pair<u8, i32> }
+
+fn main() -> Int {
+   let narrow: Twin<u8> = Twin { both: Pair { first: 1, second: 2 }, mark: true };
+   let broad: Twin<i32> = Twin { both: Pair { first: 3, second: 4 }, mark: false };
+   let outer: Pair<Pair<u8, i16>, u8> = Pair { first: Pair { first: 5, second: 600 }, second: 7 };
+   let line: Line = Line { from: Pair { first: 8, second: 70000 }, to: Pair { first: 9, second: 11 } };
+   line.to.second
+}
+
+# expected:
+check clean
+runs: 11
+// Twin<u8> is its Pair<u8, u8> of 2 bytes, then its Bool @2: 3 bytes, aligned to 1. Twin<i32> is its Pair<i32, i32> of
+// 8 bytes, aligned to 4, then its Bool @8 and 3 bytes of tail padding: 12 bytes. Pair<Pair<u8, i16>, u8> is the inner
+// pair, a u8 @0 and an i16 @2, 4 bytes aligned to 2, then a u8 @4 and 1 byte of tail padding: 6 bytes. A Line is two
+// Pair<u8, i32> of 8 bytes each, a u8 @0 and an i32 @4: 16 bytes, aligned to 4.
+memory Twin<u8>  size 3  align 1   both Pair<u8, u8> @0 (2), mark Bool @2
+memory Twin<i32>  size 12  align 4   both Pair<i32, i32> @0 (8), mark Bool @8, 3 B tail padding
+memory Pair<Pair<u8, i16>, u8>  size 6  align 2   first Pair<u8, i16> @0 (4), second u8 @4, 1 B tail padding
+memory Line      size 16  align 4   from Pair<u8, i32> @0 (8), to Pair<u8, i32> @8 (8)
+// The frames at main's return, read from the running binary. The locals lie in the order they are declared, each at
+// the next offset its alignment allows: narrow @0, broad @4, outer @16 and line @24.
+frame fn main at return: narrow Twin<u8> @0 (3) = u8 @0 1, u8 @1 2, u8 @2 1
+frame fn main at return: broad Twin<i32> @4 (12) = i32 @0 3, i32 @4 4, u8 @8 0
+frame fn main at return: outer Pair<Pair<u8, i16>, u8> @16 (6) = u8 @0 5, i16 @2 600, u8 @4 7
+frame fn main at return: line Line @24 (16) = u8 @0 8, i32 @4 70000, u8 @8 9, i32 @12 11

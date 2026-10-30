@@ -28,7 +28,7 @@ public sealed class DeclarationParser
             [Const] = () => new ConstDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.ConstantName),
                 _cursor.Expect(Colon), _types.ParseType(), _cursor.Expect(EqualsSign), _expressions.Parse(),
                 _cursor.Expect(Semicolon)),
-            [Record] = () => new RecordDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.RecordName), null,
+            [Record] = () => new RecordDecl(File, _cursor.Take(), _cursor.ExpectName(Expectations.RecordName), ParseGenerics(),
                 ParseFields()),
             [Data] = ParseData,
             [EffectWord] = ParseEffect,

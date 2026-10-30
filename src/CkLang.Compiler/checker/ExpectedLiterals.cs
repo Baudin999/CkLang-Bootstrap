@@ -8,8 +8,9 @@ namespace CkLang.Compiler.Checker;
 /// integer type is expected or beside an operand of one, a fractional literal, where a float type is expected or beside
 /// an operand of one, an operator over number literals alone, where a number type it answers over operands of that type
 /// is expected or beside an operand of one, a list literal, a comprehension,
-/// a string literal, which is a list literal of bytes, and a variant named bare, `Red`, `Circle { r: 3 }` or `Some(5)`,
-/// where its data type is expected. An `if` hands the expected type down to its branches. <see cref="TypeChecker"/>
+/// a string literal, which is a list literal of bytes, a variant named bare, `Red`, `Circle { r: 3 }` or `Some(5)`,
+/// where its data type is expected, and a generic record named bare, `Pair { first: 1, second: true }`, where an
+/// instance of it is expected. An `if` hands the expected type down to its branches. <see cref="TypeChecker"/>
 /// fits them and writes the type each one takes, and the variant a bare name builds; lowering writes each one in place
 /// by those slots.
 /// </summary>

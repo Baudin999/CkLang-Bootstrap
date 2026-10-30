@@ -62,9 +62,8 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitConst(HirConst constant) => $"const {constant.Name.Text}: {Type(constant.Type)} = {Expression(constant.Value)};";
 
-    /// <summary>A record: its name, marked as a variant's head is, and its fields.</summary>
-    public string VisitRecordDecl(HirRecordDecl record) =>
-        $"record {Mark(Spans.Written(record.Span.File, record.Name.Span), null, record.Name.Text)}{Fields(record.Fields)}";
+    /// <summary>A record: its head, with the type parameters it declares, and its fields.</summary>
+    public string VisitRecordDecl(HirRecordDecl record) => $"record {Head(record.Head)}{Fields(record.Fields)}";
 
     public string VisitData(HirData data) =>
         $"data {Head(data.Head)} {{ {string.Join(Space, data.Variants.Select(variant => Mark(variant, $"| {Head(variant.Head)}{Fields(variant.Fields)}")))} }}";
