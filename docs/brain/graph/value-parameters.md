@@ -12,4 +12,4 @@ Then greet(short) works for any String size.
 
 ## Edges
 - refines -> size-is-type
-- refines -> losing-information
+- refines -> lossy-is-named

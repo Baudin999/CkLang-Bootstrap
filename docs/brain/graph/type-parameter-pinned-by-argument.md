@@ -7,4 +7,4 @@ born: 2026-10-08
 # A call pins T from the argument whose parameter holds T, exactly, never converted; a T no parameter holds is refused at declaration
 
 ## Edges
-- refines -> conversions-not-inference
+- refines -> lossy-is-named
