@@ -319,9 +319,7 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         return built;
     }
 
-    public HirExpression VisitInteger(IntegerExpression literal) => Integer(literal);
-
-    private static HirInteger Integer(IntegerExpression literal) => new(Spans.Of(literal), literal.Sign, literal.Literal);
+    public HirExpression VisitInteger(IntegerExpression literal) => new HirInteger(Spans.Of(literal), literal.Sign, literal.Literal);
 
     public HirExpression VisitString(StringExpression literal) => new HirString(Spans.Of(literal), literal.Literal);
 
