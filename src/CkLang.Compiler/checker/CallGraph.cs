@@ -120,8 +120,7 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// </summary>
     public FunctionInstance Callee(CallSite site, FunctionInstance caller)
     {
-        IReadOnlyList<FunctionInstance?> passed = [.. site.Arguments.Select(argument => Passed(argument, caller))];
-        return new(site.Callee, Pinned(site, caller.Types), passed.Any(each => each is not null) ? passed : []);
+        return new(site.Callee, Pinned(site, caller.Types), [.. site.Arguments.Select(argument => Passed(argument, caller))]);
     }
 
     /// <summary>
@@ -147,8 +146,8 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     private static FunctionInstance Within(FunctionInstance caller, HirLambda lambda)
     {
         var reads = lambda.Captures.Value.Select(Named.Local).ToHashSet(ReferenceEqualityComparer.Instance);
-        IReadOnlyList<FunctionInstance?> passed = [.. caller.Function.Signature.Parameters.Parameters.Select(parameter => reads.Contains(parameter) ? Bound(caller, parameter) : null)];
-        return new(caller.Function, caller.Types, passed.Any(each => each is not null) ? passed : [], lambda);
+        return new(caller.Function, caller.Types,
+            [.. caller.Function.Signature.Parameters.Parameters.Select(parameter => reads.Contains(parameter) ? Bound(caller, parameter) : null)], lambda);
     }
 
     /// <summary>The instance <paramref name="caller"/> was passed for <paramref name="parameter"/>, one of type `Fn` of its function, or null.</summary>

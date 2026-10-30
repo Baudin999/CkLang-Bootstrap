@@ -28,7 +28,7 @@ E0795: 7, 30
 // self-call and the sum. Six live in the registers and one in its frame. apply names n, the n the lambda captures, and
 // the answer of f; the lambda m, n, f(m) and the sum; main's lambda k and `k * 2`; main the answer of walk. On the stack
 // a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
-// word slot up to the six it has: main 0 + 8 + 1 * 8, walk 8 + 8 + 6 * 8 at each of its four levels, apply 0 + 8 + 2 *
+// word slot up to the six it has: main 0 + 8 + 1 * 8, walk 8 + 8 + 6 * 8 at each of its four levels, apply 0 + 8 + 3 *
 // 8 past the deepest, the lambda 0 + 8 + 4 * 8 and main's lambda 0 + 8 + 2 * 8. 8 + 16 + 4 * 64 + 32 + 40 + 24 + 23 is
 // 399, with the entry's 8 and a raise's 23.
 //

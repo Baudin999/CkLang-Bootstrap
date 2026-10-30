@@ -14,6 +14,9 @@ namespace CkLang.Compiler.Hir.Checked;
 /// </summary>
 public sealed record FunctionInstance(HirFn Function, IReadOnlyList<CkType> Types, IReadOnlyList<FunctionInstance?> Passed, HirLambda? Lambda = null)
 {
+    /// <summary>The instance passed for each parameter of type `Fn`, by the parameter's index; empty when none is passed one.</summary>
+    public IReadOnlyList<FunctionInstance?> Passed { get; init; } = Passed.Any(each => each is not null) ? Passed : [];
+
     /// <summary>The one instance of <paramref name="function"/>, which has no type parameter and no parameter of type `Fn`.</summary>
     public static FunctionInstance Of(HirFn function) => new(function, [], []);
 
