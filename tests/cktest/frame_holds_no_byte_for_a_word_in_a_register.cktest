@@ -33,9 +33,11 @@ fn main() -> Int {
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
 // raise's: 119 - 23 is 96.
 check clean
-memory fn main   size 16  align 8   main_p Point @0 (16), main_k Int in rbx
-memory fn scaled  size 0  align 1   scaled_p address in rbx, scaled_k Int in rbp, scaled_product Int in r12
+memory fn main   size 16  align 8   main_p Point @0 (16), main_k Int in register
+memory fn scaled  size 0  align 1   scaled_p address in register, scaled_k Int in register, scaled_product Int in register
 memory stack     119 B   entry 8, fn main 48, fn scaled 40, raise 23
 binary stack     119 B   ck_stack_bytes, absolute
 runs: 42
 touches: 96 B
+// The frame at main's return, read from the running binary: the record at its base, x @0 and y @8.
+frame fn main at return: p Point @0 (16) = i64 @0 8, i64 @8 2

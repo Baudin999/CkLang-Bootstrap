@@ -29,6 +29,15 @@ public abstract class HirNode(HirSpan span)
     /// <summary>Each local it declares, with the declaration that owns it; read once the resolver's phase is sealed.</summary>
     public virtual IEnumerable<(Token Name, OwnerSymbol Owner)> Owned() => [];
 
+    /// <summary>
+    /// The name of the one local the node declares and the place of that name, which every later layer names the local
+    /// by, so two locals of one statement, or of one name in nested scopes, have two places; null for a node that
+    /// declares none. Read once the resolver's phase is sealed.
+    /// </summary>
+    public (string Name, SourceId Place)? Declared => Owned().Select(local => local.Name).SingleOrDefault() is { } name
+        ? (name.Text, Span.File.Place(name.Span))
+        : null;
+
     /// <summary>The slots a pass writes on it, each of them.</summary>
     protected virtual IEnumerable<IHirSlot> Slots() => [];
 

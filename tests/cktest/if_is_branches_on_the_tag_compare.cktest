@@ -18,5 +18,5 @@ fn main() -> Int = radius(Shape::Circle { r: 42 }) + radius(Shape::Dot)
 // no Bool is written to test again. The choice takes one more, which `s.r` writes. The address of `s` and both
 // temporaries live in registers, so the frame takes no byte.
 check clean
-memory fn radius  size 0  align 1   radius_s address in rbx
+memory fn radius  size 0  align 1   radius_s address in register
 runs: 42

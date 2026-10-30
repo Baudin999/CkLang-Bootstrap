@@ -26,7 +26,7 @@ fn main() -> Int = fib(10)
 // none of the three words in their frame, which only the else branch writes, so the run touches 24 bytes less than ten
 // whole frames: 8 + 16 + 10 * 80 - 24 is 800.
 check clean
-memory fn fib    size 24  align 8   fib_n Int in rbx, temporaries @0 (24)
+memory fn fib    size 24  align 8   fib_n Int in register, temporaries @0 (24)
 memory stack     847 B   entry 8, fn main 16, fn fib 80 x 10, raise 23
 runs: 55
 touches: 800 B

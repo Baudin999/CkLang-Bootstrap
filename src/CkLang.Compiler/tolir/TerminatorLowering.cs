@@ -4,13 +4,14 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.ToLir;
 
 /// <summary>
-/// A terminator as its LIR terminator, its operands lowered by <paramref name="lowering"/>. Block i is the label
-/// `block{i}`, a branch compares as its test does, and a call names its callee by the symbol of its function, function i
-/// taking <c>symbols[i]</c>.
+/// The terminator of <paramref name="block"/> as its LIR terminator, its operands lowered by <paramref name="lowering"/>.
+/// Block i is the label `block{i}`, a branch compares as its test does, a return that ends block i begins at the code
+/// point `return{i}`, and a call names its callee by the symbol of its function, function i taking <c>symbols[i]</c>.
 /// </summary>
-public sealed class TerminatorLowering(FunctionLowering lowering, IReadOnlyList<string> symbols) : IMirTerminatorVisitor<IrTerminator>
+public sealed class TerminatorLowering(FunctionLowering lowering, IReadOnlyList<string> symbols, MirBlockId block) : IMirTerminatorVisitor<IrTerminator>
 {
     private const string BlockStem = "block";
+    private const string ReturnStem = "return";
 
     public static IrLabel Label(MirBlockId id) => new($"{BlockStem}{id.Index}");
 
@@ -20,7 +21,7 @@ public sealed class TerminatorLowering(FunctionLowering lowering, IReadOnlyList<
         new IrBranch(new IrCompare(branch.Test.Operation, lowering.Word(branch.Test.Left), lowering.Word(branch.Test.Right)),
             Label(branch.Then), Label(branch.Else));
 
-    public IrTerminator VisitReturn(MirReturn ret) => new IrReturn(ret.Value is { } value ? lowering.Word(value) : null);
+    public IrTerminator VisitReturn(MirReturn ret) => new IrReturn(ret.Value is { } value ? lowering.Word(value) : null, new($"{ReturnStem}{block.Index}"));
 
     public IrTerminator VisitRaise(MirRaise raise) => new IrRaise(raise.Kind);
 

@@ -126,7 +126,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
             : _state.Captures(_state.Instance).Select(capture => _frame.Arrives(capture.Local, null, capture.Type));
 
     /// <summary>A scalar parameter arrives in a word local; any other arrives as the address of the caller's value.</summary>
-    private MirLocal Parameter(HirParameter parameter) => _frame.Arrives(parameter, parameter.Name.Text, _state.StoredOf(parameter));
+    private MirLocal Parameter(HirParameter parameter) => _frame.Arrives(parameter, LocalName.Of(parameter), _state.StoredOf(parameter));
 
     public bool VisitLet(HirLet let)
     {
@@ -138,7 +138,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
             return true;
         }
 
-        Let(_frame.Bind(binding, binding.Name.Text, type), binding.Value, type);
+        Let(_frame.Bind(binding, type), binding.Value, type);
         return true;
     }
 

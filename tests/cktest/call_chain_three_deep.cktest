@@ -39,10 +39,10 @@ fn third(n: Int, small: Bool) -> Int {
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
 // raise's: 159 - 23 is 136.
 check clean
-memory fn main   size 0  align 1   main_start Int in rbx
-memory fn first  size 0  align 1   first_n Int in rbx, first_doubled Int in rbp
-memory fn second  size 0  align 1   second_n Int in rbx, second_more Int in rbp
-memory fn third  size 0  align 1   third_n Int in rbx, third_small Bool in r12, third_last Int in rbp
+memory fn main   size 0  align 1   main_start Int in register
+memory fn first  size 0  align 1   first_n Int in register, first_doubled Int in register
+memory fn second  size 0  align 1   second_n Int in register, second_more Int in register
+memory fn third  size 0  align 1   third_n Int in register, third_small Bool in register, third_last Int in register
 memory stack     159 B   entry 8, fn main 24, fn first 32, fn second 40, fn third 32, raise 23
 runs: 42
 touches: 136 B

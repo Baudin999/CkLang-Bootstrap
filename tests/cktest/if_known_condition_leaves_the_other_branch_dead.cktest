@@ -29,7 +29,7 @@ fn main() -> Int {
 //
 // The run takes that chain and raises nothing, so it touches all of it but the raise's bytes: 63 - 23 is 40.
 check clean
-memory fn main   size 0  align 1   main_big Bool in r12, main_live Int in rbp
+memory fn main   size 0  align 1   main_big Bool in register, main_live Int in register
 memory stack     63 B   entry 8, fn main 32, raise 23
 runs: 7
 touches: 40 B

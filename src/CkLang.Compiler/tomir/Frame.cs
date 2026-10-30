@@ -26,11 +26,11 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     public TypeId Id(CkType type) => types.Of(type);
 
     /// <summary>A word local of <paramref name="type"/>, which must be one scalar: no other value lowers to a word.</summary>
-    public MirLocal NewLocal(string? name, CkType type) =>
+    public MirLocal NewLocal(LocalName? name, CkType type) =>
         type.Scalar ? Builder.NewLocal(name, type) : throw new InvalidOperationException($"compiler bug: a word local of `{type}`, which is stored in bytes");
 
-    /// <summary>A word local of <paramref name="type"/> that <paramref name="binding"/> names from here on.</summary>
-    public MirLocal Bind(HirNode binding, string name, CkType type) => Remember(binding, NewLocal(name, type));
+    /// <summary>A word local of <paramref name="type"/> that <paramref name="binding"/> declares and names from here on.</summary>
+    public MirLocal Bind(HirNode binding, CkType type) => Remember(binding, NewLocal(LocalName.Of(binding), type));
 
     /// <summary>
     /// The value stored in bytes at <paramref name="at"/>, which <paramref name="binding"/> names from here on where it
@@ -39,13 +39,13 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     public MirPlace BindAt(HirNode binding, MirPlace at) => Remember(binding, at);
 
     /// <summary>A local of <paramref name="type"/>, a value stored in bytes, named <paramref name="name"/> or a temporary when null.</summary>
-    public MirPlace StoredLocal(string? name, CkType type) => MirPlace.Of(Builder.NewLocal(name, type), Id(type));
+    public MirPlace StoredLocal(LocalName? name, CkType type) => MirPlace.Of(Builder.NewLocal(name, type), Id(type));
 
     /// <summary>
     /// The value of <paramref name="type"/> stored in bytes at the address a local of the address type holds, the local
     /// named <paramref name="name"/> or a temporary when null.
     /// </summary>
-    public MirPlace Pointed(string? name, CkType type) => MirPlace.Pointed(Builder.NewAddress(name), types.Address, Id(type));
+    public MirPlace Pointed(LocalName? name, CkType type) => MirPlace.Pointed(Builder.NewAddress(name), types.Address, Id(type));
 
     /// <summary>A temporary of <paramref name="type"/> that holds <paramref name="value"/>, and its read.</summary>
     public MirOperand Temporary(CkType type, MirRvalue value) => Holding(NewLocal(null, type), value);
@@ -69,10 +69,11 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     public MirPlace? Placed(HirNode binding) => _stored.TryGetValue(binding, out var at) ? at : null;
 
     /// <summary>
-    /// The local <paramref name="binding"/>, a value of <paramref name="type"/>, names from here on as a call passes it:
-    /// a scalar in a word, and any other value as the address of the caller's.
+    /// The local <paramref name="binding"/>, a value of <paramref name="type"/>, names from here on as a call passes it,
+    /// named <paramref name="name"/> or a temporary when null: a scalar in a word, and any other value as the address of
+    /// the caller's.
     /// </summary>
-    public MirLocal Arrives(HirNode binding, string? name, CkType type) =>
+    public MirLocal Arrives(HirNode binding, LocalName? name, CkType type) =>
         Passed(type, () => Remember(binding, NewLocal(name, type)), () => BindAt(binding, Pointed(name, type)).Local);
 
     /// <summary>

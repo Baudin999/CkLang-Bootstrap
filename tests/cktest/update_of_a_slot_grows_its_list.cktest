@@ -20,3 +20,6 @@ fn main() -> Int {
 # expected:
 check clean
 runs: 40
+// The frame at main's return, read from the running binary: the length 3, slot 0 as built, slot 1 zero, and slot 2
+// with the a the update wrote and the b it left zero.
+frame fn main at return: rs List<Row, 4> @0 (72) = u8 @0 3, i64 @8 1, i64 @16 1, i64 @24 0, i64 @32 0, i64 @40 5, i64 @48 0

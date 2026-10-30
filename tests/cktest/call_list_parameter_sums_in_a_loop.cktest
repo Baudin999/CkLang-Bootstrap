@@ -29,5 +29,5 @@ fn main() -> Int {
 // `xs` alone and `sum`'s holds no byte.
 check clean
 memory fn main   size 40  align 8   main_xs List<Int, 4> @0 (40)
-memory fn sum    size 0  align 1   sum_xs address in r13, sum_count Int in r14, sum_total Int in rbp, sum_at Int in rbx
+memory fn sum    size 0  align 1   sum_xs address in register, sum_count Int in register, sum_total Int in register, sum_at Int in register
 runs: 10

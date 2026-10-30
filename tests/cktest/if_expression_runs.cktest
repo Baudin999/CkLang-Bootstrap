@@ -21,5 +21,5 @@ fn main() -> Int {
 
 # expected:
 check clean
-memory fn pick   size 0  align 1   pick_a Int in rbp
+memory fn pick   size 0  align 1   pick_a Int in register
 runs: 42

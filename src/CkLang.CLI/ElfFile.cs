@@ -4,9 +4,9 @@ using System.Text;
 namespace CkLang.CLI;
 
 /// <summary>
-/// A built binary as its ELF file says: whether its addresses are fixed at link time, and each symbol of its own
-/// symbol table, with the section it lies in and its value. An absolute symbol, a number rather than an address, lies
-/// in <see cref="Absolute"/>.
+/// A built binary as its ELF file says: whether its addresses are fixed at link time, each symbol of its own symbol
+/// table, with the section it lies in and its value, and the bytes of a section by its name. An absolute symbol, a
+/// number rather than an address, lies in <see cref="Absolute"/>.
 /// </summary>
 public sealed class ElfFile
 {
@@ -17,6 +17,7 @@ public sealed class ElfFile
     private const int FixedExecutable = 2;
     private const int SectionHeaderOffset = 0x28;
     private const int SectionHeaderCount = 0x3C;
+    private const int SectionNamesIndex = 0x3E;
     private const int SectionHeaderBytes = 64;
     private const int SymbolBytes = 24;
     private const uint SymbolTable = 2;
@@ -45,7 +46,17 @@ public sealed class ElfFile
             .FirstOrDefault(symbol => symbol.Name == name);
     }
 
-    private sealed record Section(uint Type, ulong Offset, ulong Bytes, uint Link);
+    /// <summary>The bytes of the section named <paramref name="name"/> as the file holds them; null when the binary has none.</summary>
+    public byte[]? SectionBytes(string name)
+    {
+        var sections = Sections();
+        var names = sections[BinaryPrimitives.ReadUInt16LittleEndian(_image.AsSpan(SectionNamesIndex))];
+        return sections.FirstOrDefault(section => Name(names, section.Name) == name) is { } found
+            ? _image.AsSpan((int)found.Offset, (int)found.Bytes).ToArray()
+            : null;
+    }
+
+    private sealed record Section(uint Name, uint Type, ulong Offset, ulong Bytes, uint Link);
 
     private IReadOnlyList<Section> Sections()
     {
@@ -54,7 +65,7 @@ public sealed class ElfFile
         return [.. Enumerable.Range(0, count).Select(index =>
         {
             var header = _image.AsSpan(start + (index * SectionHeaderBytes), SectionHeaderBytes);
-            return new Section(BinaryPrimitives.ReadUInt32LittleEndian(header[4..]),
+            return new Section(BinaryPrimitives.ReadUInt32LittleEndian(header), BinaryPrimitives.ReadUInt32LittleEndian(header[4..]),
                 BinaryPrimitives.ReadUInt64LittleEndian(header[24..]), BinaryPrimitives.ReadUInt64LittleEndian(header[32..]),
                 BinaryPrimitives.ReadUInt32LittleEndian(header[40..]));
         })];

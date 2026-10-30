@@ -206,6 +206,13 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
                 : With($"the program under `run` writes no `{written}` on stderr:", errors + ran.Output, RunLines);
         }
 
+        if (line.StartsWith(FrameLine.Prefix, StringComparison.Ordinal))
+        {
+            return FrameLine.Parse(line, out var malformed) is { } frame
+                ? frame.Failed(Ran().Inspection, _sink) is { } failed ? With(failed, Ran().Output, RunLines) : null
+                : $"`{line}` is not a frame line: {malformed}";
+        }
+
         if (line.StartsWith(TouchesPrefix, StringComparison.Ordinal))
         {
             var ran = Ran();
@@ -261,7 +268,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
 
     /// <summary>
     /// The run of the test's program, once: what `run` prints, its report, and what the inspector saw, null when the
-    /// program was not built or not inspected.
+    /// program was not built or not inspected. The run pauses where each of the test's `frame` lines reads.
     /// </summary>
     private (string Output, string Report, StackInspector.Inspection? Inspection) Ran()
     {
@@ -278,7 +285,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             int status;
             (status, report) = Verbs.Run(verbose: false, output, _sink, Load, toolchain, binary =>
             {
-                inspection = StackInspector.Inspect(binary, toolchain.Scratch);
+                inspection = StackInspector.Inspect(binary, toolchain.Scratch, Pauses());
                 return inspection.Status;
             });
             return status;
@@ -287,6 +294,13 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         _run = (output.ToString(), report, inspection);
         return _run.Value;
     }
+
+    /// <summary>The pause each `frame` line of the test reads at, once each.</summary>
+    private IReadOnlyList<StackInspector.Pause> Pauses() =>
+    [
+        .. test.Expected.Where(line => line.StartsWith(FrameLine.Prefix, StringComparison.Ordinal))
+            .Select(line => FrameLine.Parse(line, out _)?.Pause).OfType<StackInspector.Pause>().Distinct(),
+    ];
 
     /// <summary>What a verb of <see cref="Printers"/> prints for the test, run once.</summary>
     private string Output(string verb)

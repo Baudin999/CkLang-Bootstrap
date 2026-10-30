@@ -30,3 +30,7 @@ memory main.people: List<Person, 12>  size 968  align 8   len u8 @0, items @8, s
 memory fn main   size 968  align 8   main_people List<Person, 12> @0 (968)
 // people[1] was rewritten by `mut … with`, so its house number reads back 42.
 runs: 42
+// The frame at main's return, read from the running binary: the list's length u8 @0, then each Person from @8, 80
+// bytes apart, its name's length and bytes @0 and @1, its age @16, its address's street @24 and @25 and its house
+// number @75. Slot 1 holds what `mut … with` wrote.
+frame fn main at return: people List<Person, 12> @0 (968) = u8 @0 2, u8 @8 3, bytes @9 "Ada", i64 @24 36, u8 @32 14, bytes @33 "Analytical Row", i8 @83 12, u8 @88 12, bytes @89 "Grace Hopper", i64 @104 85, u8 @112 12, bytes @113 "Cobol Street", i8 @163 42

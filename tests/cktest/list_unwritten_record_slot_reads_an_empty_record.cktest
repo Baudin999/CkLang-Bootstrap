@@ -21,3 +21,8 @@ fn main() -> Int {
 // it. Writing slot 2 makes the live length 3: 3 * 10 + 4 * 3.
 check clean
 runs: 42
+// The frame at main's return, read from the running binary. A Person is its name's length u8 @0 and bytes @1, then
+// its age @8, 16 bytes; the list of 12 holds its length u8 @0 and its slots from @8, 16 bytes apart. The slots no one
+// wrote, 1 below the live length and 11 past it, hold zero bytes in memory, and so does the copy of slot 1.
+frame fn main at return: people List<Person, 12> @0 (200) = u8 @0 3, u8 @8 3, bytes @9 "ada", i64 @16 36, u8 @24 0, i64 @32 0, u8 @40 3, bytes @41 "bob", i64 @48 4, u8 @184 0, i64 @192 0
+frame fn main at return: empty Person @200 (16) = u8 @0 0, i64 @8 0

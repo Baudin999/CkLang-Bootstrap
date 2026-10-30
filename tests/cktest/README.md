@@ -34,6 +34,8 @@ the next header. Text before the first header is ignored.
 | `binary <text>` | `ckc binary` output contains `<text>`: the stack the built binary asks the crt to map and commit at start, read from its own symbol table, as `stack     471 B   ck_stack_bytes, absolute` |
 | `runs: <n>` | the built program, run under the inspector, exits `<n>`; a raise is `runs: 101`, and a program the machine cannot give its stack is `runs: 102` |
 | `stderr <text>` | the program, run under the inspector, writes `<text>` on stderr |
+| `frame fn <label> at entry: <local>` | at the first time the real built binary, run under the inspector, reaches the function's entry, with its frame entered and every parameter in its slot, the frame holds the local as `<local>` says: see below |
+| `frame fn <label> at return: <local>` | the same, at the first time the function begins to return, while its frame still holds every slot |
 | `touches: <n> B` | the run of the real built binary touches exactly the deepest `<n>` bytes of its stack, from the top the crt committed, as the inspector measures them; `touches: none` when the program stops before `_start` calls `ck_entry` |
 | `typecheck: <code>` | `ckc run` reports a failed build that names `<code>` |
 
@@ -42,11 +44,42 @@ the test.
 
 A `memory` line of a function's frame says where each named slot lives. A slot in memory is spelled at its offset in
 the frame, as `main_xs List<Int, 4> @0 (40)`. A slot in a register lives there for the whole function and takes no
-byte of the frame, so it is spelled by its register and has no offset, as `sum_total Int in rbp`; a frame whose slots
-all live in registers is `size 0`. A parameter its caller passes on the stack is spelled at its offset in the
-incoming area, `incoming @0`, followed by `in rbx` when it lives in a register once it arrives. `temporaries` spans
-the temporaries that live in the frame. The frame's size counts only the bytes it holds, and the `stack` line counts
-for each function its frame, its return address and a word for each register it saves.
+byte of the frame, so it has no offset, and is spelled `in register`, as `sum_total Int in register`: which register
+the allocator chose is not a rule of the language, so no line names it. A frame whose slots all live in registers is
+`size 0`. A parameter its caller passes on the stack is spelled at its offset in the incoming area, `incoming @0`,
+followed by `in register` when it lives in a register once it arrives. `temporaries` spans the temporaries that live in
+the frame. The frame's size counts only the bytes it holds, and the `stack` line counts for each function its frame,
+its return address and a word for each register it saves.
+
+Two lines speak of a frame, each from its own witness. A `memory` line is the compiler's account of itself: the layout
+`ckc memory` reports, which a layout bug that loads and stores alike would report just as surely. A `frame` line is the
+machine's: the test runner runs the binary a user runs under Linux's ptrace, pauses it, and reads the frame's own bytes,
+as `src/CkLang.CLI/StackInspector.cs` says. Its author derives every offset and every value in it from the language's
+rules, never from what the compiler prints:
+
+```
+frame fn main at return: a Tag @0 (10) = u8 @0 3, bytes @1 "abc", i16 @8 39
+frame fn digits at entry: g Int incoming @0 (8) = i64 @0 7
+frame fn main at return: p 8:11 Point @16 (16) = i64 @0 30, i64 @8 40
+```
+
+The function is labelled as in a `memory` line. The local is one the source names that lives in memory, by its name
+and, when two locals of the function share it, by the line and column of its declaration, as `p 8:11`. Then its type as
+the source writes it, its offset from the frame's base, %rsp at the pause, as `@0`, or for a parameter its caller
+passes on the stack from the base of the incoming area, as `incoming @0`, and the bytes it takes. After the `=` come its
+parts, each at its offset in the local, one after another and apart by `, `: an integer as its stored format, `i8` to
+`i64` or `u8` to `u64`, little-endian, as `i16 @8 39`, and a run of bytes as printable text, as `bytes @1 "abc"`. A
+record's parts are its fields, a list's its length and then each slot it holds, a data value's its tag and then the
+fields of its variant, a string's its length and its bytes.
+
+The line holds when the binary's frame table puts that local of that type at that offset with those bytes, and the
+bytes the inspector read there at the pause hold each part. The table is the compiler's word for where to look, carried
+in a section of the binary that the program never maps; the offsets and the values come from the line, so a local the
+compiler put somewhere else, laid out otherwise than the rules say, or written with another value, fails the line. A
+pause reads the first time its function reaches its point, so a line speaks of the first call. The program runs twice,
+under two paints of its stack, and a part whose bytes the two runs read apart holds the paint, a byte the program never
+wrote, which fails the line: a padding byte, or a slot no write reached, holds no value. A local in a register is not
+read: a `frame` line names only a local the frame holds.
 
 Three lines speak of the stack, each from its own witness. A `memory stack` line is the compiler's account: the bytes
 the deepest call chain can take, a raise's included. A `binary stack` line is what the built binary asks the crt to map

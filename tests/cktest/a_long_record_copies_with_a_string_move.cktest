@@ -23,3 +23,8 @@ fn main() -> Int {
 check clean
 memory Page      size 606  align 2   body.len u16 @0, body.bytes @2 (600), n i16 @602, mark u8 @604, 1 B tail padding
 runs: 42
+// The frame at main's return, read from the running binary. A Page is its body's length u16 @0 and bytes @2, n i16
+// @602 and mark u8 @604, 606 bytes at align 2; the list of 2 holds its length u8 @0, then its slots from @2.
+frame fn main at return: a Page @0 (606) = u16 @0 10, bytes @2 "abcdefghij", i16 @602 30, u8 @604 2
+frame fn main at return: b Page @606 (606) = u16 @0 10, bytes @2 "abcdefghij", i16 @602 30, u8 @604 2
+frame fn main at return: c List<Page, 2> @1212 (1214) = u8 @0 2, u16 @2 10, bytes @4 "abcdefghij", i16 @604 30, u8 @606 2, u16 @608 10, bytes @610 "abcdefghij", i16 @1210 30, u8 @1212 2

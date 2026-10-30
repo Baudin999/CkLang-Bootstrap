@@ -39,3 +39,7 @@ fn main() -> Int {
 # expected:
 check clean
 runs: 63
+// The frame at main's return, read from the running binary: every bit of each u64 lies in memory, the record's low
+// u32 @0 and high u64 @8, and the list's length u8 @0 and its slots from @8.
+frame fn main at return: p Pair @0 (16) = u32 @0 4294967295, u64 @8 18446744073709551615
+frame fn main at return: xs List<u64, 3> @16 (32) = u8 @0 3, u64 @8 9223372036854775808, u64 @16 1, u64 @24 18446744073709551614

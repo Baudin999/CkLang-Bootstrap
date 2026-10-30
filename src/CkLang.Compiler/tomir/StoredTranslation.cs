@@ -30,7 +30,7 @@ public sealed class StoredTranslation : IStoredTranslation
     public DataTranslation Data { get; }
 
     /// <summary>`let name: T = value;` for a T stored in bytes: the value written into a local of its own, which <paramref name="binding"/> names.</summary>
-    public void Let(HirBinding binding, CkType type) => Frame.Body.Store(binding.Value, type, Frame.BindAt(binding, Frame.StoredLocal(binding.Name.Text, type)));
+    public void Let(HirBinding binding, CkType type) => Frame.Body.Store(binding.Value, type, Frame.BindAt(binding, Frame.StoredLocal(LocalName.Of(binding), type)));
 
     /// <summary>
     /// <paramref name="value"/>, a value of <paramref name="type"/>, written at <paramref name="at"/>: a place stored in

@@ -19,3 +19,5 @@ fn main() -> Int {
 // then overwrites it, and both written slots read back.
 check clean
 runs: 42
+// The frame at main's return, read from the running binary: the length 2, 40 in slot 0 and the 2 that overwrote slot 1.
+frame fn main at return: xs List<Int, 4> @0 (40) = u8 @0 2, i64 @8 40, i64 @16 2, i64 @24 0, i64 @32 0

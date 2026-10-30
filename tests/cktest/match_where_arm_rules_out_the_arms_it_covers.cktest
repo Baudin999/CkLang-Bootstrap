@@ -59,11 +59,11 @@ fn main() -> Int {
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
 // raise's: 247 - 23 is 224.
 check clean
-memory fn measure<Rect>  size 0  align 1   measure<Rect>_t address in rbx
-memory fn measure<i64>  size 0  align 1   measure<i64>_t i64 in rbx
-memory fn kind<Rect>  size 0  align 1   kind<Rect>_o address in rbx
-memory fn kind<i64>  size 0  align 1   kind<i64>_o address in rbx, kind<i64>_t Int in r13
-memory fn fallback<i64>  size 0  align 1   fallback<i64>_t i64 in rbp
+memory fn measure<Rect>  size 0  align 1   measure<Rect>_t address in register
+memory fn measure<i64>  size 0  align 1   measure<i64>_t i64 in register
+memory fn kind<Rect>  size 0  align 1   kind<Rect>_o address in register
+memory fn kind<i64>  size 0  align 1   kind<i64>_o address in register, kind<i64>_t Int in register
+memory fn fallback<i64>  size 0  align 1   fallback<i64>_t i64 in register
 memory stack     247 B   entry 8, fn main 152, fn kind<Rect> 40, fn Area<Rect>::area 24, raise 23
 runs: 143
 touches: 224 B

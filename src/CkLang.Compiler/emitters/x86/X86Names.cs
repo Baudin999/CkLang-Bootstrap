@@ -127,6 +127,9 @@ public static class X86Names
     /// </summary>
     public const string StackBytesSymbol = "ck_stack_bytes";
 
+    /// <summary>The section that holds the <see cref="FrameTable"/>, which the program never maps and the inspector reads.</summary>
+    public const string FramesSection = ".ck_frames";
+
     /// <summary>`and` with this rounds %rsp down to the alignment a call into the crt expects.</summary>
     public const int StackAlignmentMask = -IrTarget.StackAlignment;
 }

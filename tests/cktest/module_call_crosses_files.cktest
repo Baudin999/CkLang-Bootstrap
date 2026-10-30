@@ -29,7 +29,7 @@ fn double(x: Int) -> Int {
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
 // raise's: 71 - 23 is 48.
 check clean
-memory fn Util::double  size 0  align 1   Util::double_x Int in rbx, Util::double_y Int in rbp
+memory fn Util::double  size 0  align 1   Util::double_x Int in register, Util::double_y Int in register
 memory stack     71 B   entry 8, fn main 16, fn Util::double 24, raise 23
 runs: 8
 touches: 48 B

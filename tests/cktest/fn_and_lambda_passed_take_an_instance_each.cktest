@@ -40,10 +40,10 @@ fn main() -> Int {
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
 // raise's: 247 - 23 is 224.
 check clean
-memory fn count<isOdd>  size 0  align 1   count<isOdd>_xs address in r12, count<isOdd>_n Int in rbp, count<isOdd>_x Int in r13
-memory fn count<main.lambda1>  size 0  align 1   count<main.lambda1>_xs address in r12, count<main.lambda1>_n Int in rbp, count<main.lambda1>_x Int in r13
-memory fn isOdd  size 0  align 1   isOdd_n Int in rbx
-memory fn main.lambda1  size 0  align 1   main.lambda1_n Int in rbx
+memory fn count<isOdd>  size 0  align 1   count<isOdd>_xs address in register, count<isOdd>_n Int in register, count<isOdd>_x Int in register
+memory fn count<main.lambda1>  size 0  align 1   count<main.lambda1>_xs address in register, count<main.lambda1>_n Int in register, count<main.lambda1>_x Int in register
+memory fn isOdd  size 0  align 1   isOdd_n Int in register
+memory fn main.lambda1  size 0  align 1   main.lambda1_n Int in register
 memory stack     247 B   entry 8, fn main 128, fn count<isOdd> 56, fn isOdd 32, raise 23
 runs: 42
 touches: 224 B

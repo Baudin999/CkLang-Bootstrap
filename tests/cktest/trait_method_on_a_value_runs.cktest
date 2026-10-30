@@ -25,5 +25,5 @@ fn main() -> Int {
 // plain call into `Double<Int>::twice`, which holds a in a word and `a * 2` in its one temporary. Both live in
 // registers, so its frame takes no bytes. 21 * 2 = 42.
 check clean
-memory fn Double<Int>::twice  size 0  align 1   Double<Int>::twice_a Int in rbx
+memory fn Double<Int>::twice  size 0  align 1   Double<Int>::twice_a Int in register
 runs: 42

@@ -167,11 +167,11 @@ public sealed class ListTranslation(IStoredTranslation stored)
 
         if (type.Scalar)
         {
-            var word = Frame.Bind(variable, variable.Name.Text, type);
+            var word = Frame.Bind(variable, type);
             return index => Frame.Assign(word, stored.Loaded(type, Element(list, index)));
         }
 
-        var local = Frame.BindAt(variable, Frame.StoredLocal(variable.Name.Text, type));
+        var local = Frame.BindAt(variable, Frame.StoredLocal(LocalName.Of(variable), type));
         return index => stored.Copy(Element(list, index), local);
     }
 

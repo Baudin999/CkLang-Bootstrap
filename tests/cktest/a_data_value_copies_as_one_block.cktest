@@ -26,3 +26,10 @@ fn main() -> Int {
 check clean
 memory Shape     size 16  align 8   tag u8 @0, Shape::Circle @8 (8), Shape::Square @8 (8), Shape::Dot @8 (0)
 runs: 42
+// The frame at main's return, read from the running binary. A Shape is its tag u8 @0, the Square's 1 in source order,
+// then its variant from @8, 16 bytes; the list of 2 holds its length u8 @0 and its slots from @8, 16 bytes apart. The
+// lets lie in source order, each copy the Square of side 40, and the list keeps its length of 1.
+frame fn main at return: a Shape @0 (16) = u8 @0 1, i64 @8 40
+frame fn main at return: b Shape @16 (16) = u8 @0 1, i64 @8 40
+frame fn main at return: c List<Shape, 2> @32 (40) = u8 @0 1, u8 @8 1, i64 @16 40
+frame fn main at return: d Shape @72 (16) = u8 @0 1, i64 @8 40

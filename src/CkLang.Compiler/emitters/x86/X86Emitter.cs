@@ -8,7 +8,8 @@ namespace CkLang.Compiler.Emitters.X86;
 /// Writes a program as x86-64 assembly text for GNU `as`. The crt's `_start` maps and commits the program's own stack,
 /// switches %rsp to its top, calls `ck_entry` and passes its %rax to exit_group, so `ck_entry` calls the program entry
 /// and returns its value. Every function keeps its values in its own frame on that stack. No CkLang function needs the
-/// stack aligned past a word, so a frame is exactly its bytes; only the call into the crt aligns it.
+/// stack aligned past a word, so a frame is exactly its bytes; only the call into the crt aligns it. Beside the code it
+/// prints the <see cref="FrameTable"/>, in a section the program never maps.
 /// </summary>
 public static class X86Emitter
 {
@@ -37,6 +38,7 @@ public static class X86Emitter
 
         EmitRaises(writer);
         EmitStack(writer, program.Stack);
+        FrameTable.Emit(writer, program);
         writer.Op(NonExecutableStack);
         return writer.ToString();
     }

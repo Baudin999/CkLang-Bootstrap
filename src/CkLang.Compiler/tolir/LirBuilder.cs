@@ -31,13 +31,12 @@ public static class LirBuilder
     /// <summary>
     /// The function, each block's instructions in order, then the instructions its terminator's operands need, then the
     /// terminator. Its slots take their registers once every block names them, and its frame is laid out then, of the
-    /// slots that live in memory.
+    /// slots that live in memory, each named one a home of the frame.
     /// </summary>
     private static (IrFunction Function, FrameLayout Frame) Lower(MirFunction function, string symbol, FunctionLowering lowering, IReadOnlyList<string> symbols,
         ErrorSink sink)
     {
         var statements = new StatementLowering(lowering);
-        var terminators = new TerminatorLowering(lowering, symbols);
         var blocks = function.Blocks.Select((block, index) =>
         {
             foreach (var statement in block.Statements)
@@ -45,13 +44,25 @@ public static class LirBuilder
                 sink.Within(statement.Source, () => statement.Accept(statements));
             }
 
+            var terminators = new TerminatorLowering(lowering, symbols, new MirBlockId(index));
             var terminator = sink.Within(block.Terminator.Source, () => block.Terminator.Accept(terminators)) with { Source = block.Terminator.Source };
             return new IrBlock(TerminatorLowering.Label(new MirBlockId(index)), lowering.Take(), terminator, block.Source);
         }).ToList();
         IReadOnlyList<IrSlot> parameters = [.. function.Parameters.Select(FunctionLowering.Slot)];
         var registers = RegisterAllocation.Of(parameters, blocks);
         var frame = lowering.Frame(registers);
-        return (new IrFunction(symbol, new IrFrame(frame.Size, frame.Offsets, lowering.Passed, registers),
+        return (new IrFunction(symbol, function.Name.Label, new IrFrame(frame.Size, frame.Offsets, lowering.Passed, registers, Homes(function, frame, registers)),
             CallWords.InRegisters(parameters), blocks, function.Source), frame);
     }
+
+    /// <summary>
+    /// Each local of <paramref name="function"/> the source names that lives in memory, in the frame or at its home in
+    /// the incoming area, and not in one of <paramref name="registers"/>, with the bytes <paramref name="frame"/> gives it.
+    /// </summary>
+    private static IReadOnlyList<IrHome> Homes(MirFunction function, FrameLayout frame, IReadOnlyDictionary<IrSlot, IrRegister> registers) =>
+    [
+        .. function.Locals.Select((local, index) => (local, Slot: new IrSlot(index)))
+            .Where(each => each.local.Name is not null && !registers.ContainsKey(each.Slot))
+            .Select(each => new IrHome(each.Slot, each.local.Source, each.local.Type, each.local.Written, frame.Extents[each.Slot.Index])),
+    ];
 }

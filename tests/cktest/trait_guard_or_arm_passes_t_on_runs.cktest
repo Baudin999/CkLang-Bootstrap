@@ -49,12 +49,12 @@ fn main() -> Int = (describe(Rect { width: 3, height: 4 }) + describe(Circle { r
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
 // raise's: 231 - 23 is 208.
 check clean
-memory fn total<Rect>  size 0  align 1   total<Rect>_u address in rbx
-memory fn total<Circle>  size 0  align 1   total<Circle>_u address in rbx
-memory fn describe<Line>  size 0  align 1   describe<Line>_t address in rbx
-memory fn Sides<Line>::sides  size 0  align 1   Sides<Line>::sides_l address in rbx
-memory fn Area<Rect>::area  size 0  align 1   Area<Rect>::area_r address in rbx
-memory fn Area<Circle>::area  size 0  align 1   Area<Circle>::area_c address in rbx
+memory fn total<Rect>  size 0  align 1   total<Rect>_u address in register
+memory fn total<Circle>  size 0  align 1   total<Circle>_u address in register
+memory fn describe<Line>  size 0  align 1   describe<Line>_t address in register
+memory fn Sides<Line>::sides  size 0  align 1   Sides<Line>::sides_l address in register
+memory fn Area<Rect>::area  size 0  align 1   Area<Rect>::area_r address in register
+memory fn Area<Circle>::area  size 0  align 1   Area<Circle>::area_c address in register
 memory stack     231 B   entry 8, fn main 104, fn describe<Circle> 32, fn total<Circle> 32, fn Area<Circle>::area 32, raise 23
 runs: 25
 touches: 208 B

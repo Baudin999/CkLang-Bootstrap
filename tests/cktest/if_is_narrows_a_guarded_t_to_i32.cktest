@@ -29,6 +29,6 @@ fn main() -> Int = width(21::<i32>)
 // until the check, and the word the `if` answers. t, `narrow` and both temporaries live in registers, so the frame
 // takes no byte. 21 + 21 = 42.
 check clean
-memory fn width<i32>  size 0  align 1   width<i32>_t i32 in rbx, width<i32>_narrow i32 in r13
+memory fn width<i32>  size 0  align 1   width<i32>_t i32 in register, width<i32>_narrow i32 in register
 flow width<i32> 7:23 t + t fits -2147483648 to 2147483647  checked at run time
 runs: 42

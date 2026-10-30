@@ -27,7 +27,7 @@ fn main() -> Int {
 // so the inner `sub1` writes no `a` of the outer one; main holds the word each inner result passes in and the word of
 // `a + b`. Every word lives in a register, so no frame holds a byte.
 check clean
-memory fn main   size 0  align 1   main_a Int in rbx, main_b Int in r12
-memory fn double  size 0  align 1   double_x Int in rbx
-memory fn sub1   size 0  align 1   sub1_a Int in rbp, sub1_b Int in r12, sub1_n Int in rbx
+memory fn main   size 0  align 1   main_a Int in register, main_b Int in register
+memory fn double  size 0  align 1   double_x Int in register
+memory fn sub1   size 0  align 1   sub1_a Int in register, sub1_b Int in register, sub1_n Int in register
 runs: 43

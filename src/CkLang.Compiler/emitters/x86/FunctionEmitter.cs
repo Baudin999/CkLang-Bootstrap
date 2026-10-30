@@ -20,7 +20,7 @@ public sealed class FunctionEmitter
         _labels = new FunctionLabels(function.Symbol);
         _target = new EmitTarget(writer, function);
         _instructions = new InstructionEmitter(_target, _labels.Fresh);
-        _frame = new FunctionFrame(_target, function);
+        _frame = new FunctionFrame(_target, function, _labels);
     }
 
     /// <summary>Writes each block a jump lands on, in order; each ends by falling through to the next one written.</summary>

@@ -91,15 +91,15 @@ public sealed class MatchTranslation(StoredTranslation stored)
         {
             if (subject.Value is { } value)
             {
-                Frame.Assign(Frame.Bind(pattern, pattern.Name.Text, subject.Type), value);
+                Frame.Assign(Frame.Bind(pattern, subject.Type), value);
             }
             else if (State.Variant(pattern) is { } variant)
             {
-                Name(pattern, pattern.Name.Text, variant.Type, stored.Data.Variant(subject.At!, variant.Type));
+                Name(pattern, variant.Type, stored.Data.Variant(subject.At!, variant.Type));
             }
             else
             {
-                Name(pattern, pattern.Name.Text, subject.Type, subject.At!);
+                Name(pattern, subject.Type, subject.At!);
             }
 
             return true;
@@ -121,7 +121,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
             foreach (var value in (pattern.Values?.Parameters ?? []).Where(value => !value.Discarded))
             {
                 var (at, type) = stored.Records.Field(payload, variant.Type, variant.HoldsOneValue ? variant.Fields[0].Name : value.Name.Text);
-                Name(value, value.Name.Text, type, at);
+                Name(value, type, at);
             }
 
             return true;
@@ -131,11 +131,11 @@ public sealed class MatchTranslation(StoredTranslation stored)
         /// The value of <paramref name="type"/> at <paramref name="at"/> as <paramref name="binding"/>: a word read into a
         /// word of its own, and a value stored in bytes named where it lies.
         /// </summary>
-        private void Name(HirNode binding, string name, CkType type, MirPlace at)
+        private void Name(HirNode binding, CkType type, MirPlace at)
         {
             if (type.Scalar)
             {
-                Frame.Assign(Frame.Bind(binding, name, type), stored.Loaded(type, at));
+                Frame.Assign(Frame.Bind(binding, type), stored.Loaded(type, at));
             }
             else
             {

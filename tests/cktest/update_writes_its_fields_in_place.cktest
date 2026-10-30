@@ -22,3 +22,6 @@ fn main() -> Int {
 check clean
 hir fn main() -> Int { let mut p: Person = Person { age: 3, height: 4, address: Address { street: 1, number: 2 } }; mut p with { age: 6, address: Address { street: 3, number: 7 } }; (((p.age * 30) + (p.height * 10)) + p.address.number) }
 runs: 227
+// The frame at main's return, read from the running binary: age @0 and the address's street @16 and number @24 hold
+// what the update wrote, and height @8 holds the 4 it left.
+frame fn main at return: p Person @0 (32) = i64 @0 6, i64 @8 4, i64 @16 3, i64 @24 7

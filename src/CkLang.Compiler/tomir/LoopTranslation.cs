@@ -92,5 +92,5 @@ public sealed class LoopTranslation(Frame frame, ListTranslation lists)
     }
 
     private MirLocal Variable(HirLoopVariable variable) =>
-        frame.Bind(variable, variable.Name.Text, State.StoredOf(variable));
+        frame.Bind(variable, State.StoredOf(variable));
 }

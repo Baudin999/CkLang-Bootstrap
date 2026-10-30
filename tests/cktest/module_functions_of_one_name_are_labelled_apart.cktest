@@ -37,9 +37,9 @@ fn even(n: Int) -> Int = Main::count(odd, n)
 check clean
 memory double.d: Int       size 8  align 8
 memory Util::double.d: Int       size 8  align 8
-memory fn double  size 0  align 1   double_x Int in rbx, double_d Int in rbp
-memory fn Util::double  size 0  align 1   Util::double_x Int in rbx, Util::double_d Int in rbp
-memory fn count<odd>  size 0  align 1   count<odd>_n Int in rbp
-memory fn count<Util::odd>  size 0  align 1   count<Util::odd>_n Int in rbp
-memory fn Util::odd  size 0  align 1   Util::odd_n Int in rbx
+memory fn double  size 0  align 1   double_x Int in register, double_d Int in register
+memory fn Util::double  size 0  align 1   Util::double_x Int in register, Util::double_d Int in register
+memory fn count<odd>  size 0  align 1   count<odd>_n Int in register
+memory fn count<Util::odd>  size 0  align 1   count<Util::odd>_n Int in register
+memory fn Util::odd  size 0  align 1   Util::odd_n Int in register
 runs: 62

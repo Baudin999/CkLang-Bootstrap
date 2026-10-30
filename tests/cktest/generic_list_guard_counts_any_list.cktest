@@ -31,6 +31,6 @@ fn main() -> Int {
 // and at List<byte, 5> a byte. Each holds n and x, and its temporaries are the live length its loop reads once and its
 // counter. The address, n, x and both temporaries live in registers, so neither frame takes a byte.
 check clean
-memory fn count<List<i64, 4>>  size 0  align 1   count<List<i64, 4>>_xs address in r12, count<List<i64, 4>>_n Int in rbp, count<List<i64, 4>>_x i64 in r14
-memory fn count<List<byte, 5>>  size 0  align 1   count<List<byte, 5>>_xs address in r12, count<List<byte, 5>>_n Int in rbp, count<List<byte, 5>>_x byte in r14
+memory fn count<List<i64, 4>>  size 0  align 1   count<List<i64, 4>>_xs address in register, count<List<i64, 4>>_n Int in register, count<List<i64, 4>>_x i64 in register
+memory fn count<List<byte, 5>>  size 0  align 1   count<List<byte, 5>>_xs address in register, count<List<byte, 5>>_n Int in register, count<List<byte, 5>>_x byte in register
 runs: 32

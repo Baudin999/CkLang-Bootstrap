@@ -32,7 +32,7 @@ public sealed class TerminatorEmitter(EmitTarget target, Threads threads, Func<I
         GoTo(branch.WhenFalse);
     }
 
-    public void VisitReturn(IrReturn ret) => frame.Return(ret.Value);
+    public void VisitReturn(IrReturn ret) => frame.Return(ret);
 
     public void VisitRaise(IrRaise raise) => target.Writer.Op(Jmp, X86Emitter.RaiseSymbol(raise.Kind));
 

@@ -27,5 +27,5 @@ fn main() -> Int {
 // address, so `area` reads each field where it lies, its one temporary the product. The address and the product live
 // in registers, so its frame takes no bytes. 6 * 7 = 42.
 check clean
-memory fn Area<Rect>::area  size 0  align 1   Area<Rect>::area_r address in rbx
+memory fn Area<Rect>::area  size 0  align 1   Area<Rect>::area_r address in register
 runs: 42

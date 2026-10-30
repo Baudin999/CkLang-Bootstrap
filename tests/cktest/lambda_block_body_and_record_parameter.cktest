@@ -66,12 +66,12 @@ fn main() -> Int {
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
 // raise's: 495 - 23 is 472.
 check clean
-memory fn main.lambda1  size 0  align 1   main.lambda1_acc Int in rbx, main.lambda1_v Int in rbp, main.lambda1_twice Int in r12
-memory fn count<main.lambda2>  size 16  align 8   count<main.lambda2>_arcs address in r12, count<main.lambda2>_n Int in rbp, count<main.lambda2>_a Arc @0 (16)
-memory fn main.lambda2  size 0  align 1   main.lambda2_a address in rbx
-memory fn count<above.lambda1>  size 24  align 8   count<above.lambda1>_arcs address in r12, count<above.lambda1>_n Int in rbp, count<above.lambda1>_a Arc @0 (16), temporaries @16 (8)
-memory fn above.lambda1  size 0  align 1   above.lambda1_a address in rbx
-memory fn main.lambda3  size 0  align 1   main.lambda3_a address in rbx
+memory fn main.lambda1  size 0  align 1   main.lambda1_acc Int in register, main.lambda1_v Int in register, main.lambda1_twice Int in register
+memory fn count<main.lambda2>  size 16  align 8   count<main.lambda2>_arcs address in register, count<main.lambda2>_n Int in register, count<main.lambda2>_a Arc @0 (16)
+memory fn main.lambda2  size 0  align 1   main.lambda2_a address in register
+memory fn count<above.lambda1>  size 24  align 8   count<above.lambda1>_arcs address in register, count<above.lambda1>_n Int in register, count<above.lambda1>_a Arc @0 (16), temporaries @16 (8)
+memory fn above.lambda1  size 0  align 1   above.lambda1_a address in register
+memory fn main.lambda3  size 0  align 1   main.lambda3_a address in register
 memory stack     495 B   entry 8, fn main 312, fn above 40, fn count<above.lambda1> 80, fn above.lambda1 32, raise 23
 runs: 230
 touches: 472 B

@@ -13,6 +13,7 @@ internal static class Libc
     public const int PtraceCont = 7;
     public const int PtracePokeUser = 6;
     public const int PtraceGetRegs = 12;
+    public const int PtraceSetRegs = 13;
     public const int PtraceGetSignalInfo = 0x4202;
     public const int PtraceSeize = 0x4206;
     public const int PtraceOptionTraceExec = 0x10;
@@ -54,6 +55,10 @@ internal static class Libc
 
     [DllImport(Library, EntryPoint = "ptrace", SetLastError = true)]
     public static extern long Ptrace(long request, int pid, nint address, [Out] long[] data);
+
+    /// <summary>A request that reads <paramref name="data"/>, as PTRACE_SETREGS reads the registers it writes.</summary>
+    [DllImport(Library, EntryPoint = "ptrace", SetLastError = true)]
+    public static extern long PtraceGiving(long request, int pid, nint address, [In] long[] data);
 
     [DllImport(Library, EntryPoint = "waitpid", SetLastError = true)]
     public static extern int WaitPid(int pid, out int status, int options);
