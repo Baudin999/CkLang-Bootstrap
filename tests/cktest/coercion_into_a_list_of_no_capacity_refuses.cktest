@@ -14,7 +14,7 @@ fn main() -> Int {
 }
 
 # refusals
-E0793: 5, 32
+E0794: 5, 32
 
 # expected:
 // A coercion's value is stored where it goes, so its type carries its capacity: `List<Int>` holds no bound to convert

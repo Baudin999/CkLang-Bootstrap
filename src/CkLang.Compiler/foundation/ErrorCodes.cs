@@ -113,7 +113,7 @@ public static class ErrorCodes
     public const string OverMeasure = "E0715";
 
     /// <summary>tests/cktest/coercion_into_a_list_of_no_capacity_refuses.cktest: a list written without its capacity where a value of it is stored, as `List&lt;Int&gt;`.</summary>
-    public const string NoCapacity = "E0793";
+    public const string NoCapacity = "E0794";
 
     /// <summary>tests/cktest/coercion_into_another_element_type_refuses.cktest: a list coerced into a list of another element type.</summary>
     public const string ElementMismatch = "E0765";
