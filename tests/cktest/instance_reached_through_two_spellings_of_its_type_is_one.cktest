@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "instance_reached_through_two_spellings_of_its_type_is_one";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn keep<T>(t: T) -> T = t
+
+fn main() -> Int {
+   let b: Int = 20;
+   let a: i64 = 22;
+   keep(b) + keep(a)
+}
+
+# expected:
+// `Int` is a name for `i64`, so `keep(b)` and `keep(a)` reach one instance of `keep`. The instance is what its type is,
+// whichever spelling the call that reaches it first wrote: it is labelled `keep<i64>`, never `keep<Int>`, and its t is
+// an i64. 20 + 22 = 42.
+check clean
+memory fn keep<i64>  size 0  align 1   keep<i64>_t i64 in rbx
+memory stack     95 B   entry 8, fn main 48, fn keep<i64> 16, raise 23
+runs: 42

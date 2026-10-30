@@ -9,7 +9,7 @@ namespace CkLang.Compiler.ToMir;
 /// <summary>
 /// Builds the MIR of a checked program from its HIR alone: the entry function, and every function instance a call in a
 /// function it builds reaches, each once. An instance takes the next function id when a call first reaches it, and is
-/// named by what it is, as <see cref="FunctionNames"/> names it. Every type its functions name takes its id in one table, which the program owns.
+/// built and named by what it is, its types free of the aliases that call wrote, as <see cref="FunctionNames"/> names it. Every type its functions name takes its id in one table, which the program owns.
 /// </summary>
 public sealed class MirBuilder
 {
@@ -32,7 +32,7 @@ public sealed class MirBuilder
     /// </summary>
     public static MirProgram Build(CheckedProgram program, HirFn entry, TypeTableBuilder types, ErrorSink sink)
     {
-        var builder = new MirBuilder(new FunctionNames(program.Hir));
+        var builder = new MirBuilder(new FunctionNames(program.Hir, entry));
         var start = builder.Of(FunctionInstance.Of(entry));
         var built = new List<MirFunction>();
         while (builder._pending.TryDequeue(out var pending))
@@ -50,7 +50,8 @@ public sealed class MirBuilder
         {
             id = new MirFunctionId(_ids.Count);
             _ids[instance] = id;
-            _pending.Enqueue((instance, _names.Of(instance)));
+            var identity = instance.Identity;
+            _pending.Enqueue((identity, _names.Of(identity)));
         }
 
         return id;

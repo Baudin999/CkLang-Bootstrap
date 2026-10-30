@@ -34,7 +34,7 @@ public static class StackAccount
 
             if (walking[index])
             {
-                throw new InvalidOperationException($"compiler bug: `{program.Functions[index].Name.Name}` is called back, though the checker refuses every cycle through two functions or more");
+                throw new InvalidOperationException($"compiler bug: `{program.Functions[index].Name.Label}` is called back, though the checker refuses every cycle through two functions or more");
             }
 
             walking[index] = true;
@@ -63,7 +63,7 @@ public static class StackAccount
             var most = chain.MaxBy(index => taken[index]);
             var function = program.Functions[most];
             throw sink.Refuse(function.Source, string.Create(CultureInfo.InvariantCulture,
-                    $"the stack needs {bytes} bytes, past the {IrTarget.MostStackBytes} bytes of the x86-64 Linux user address space, so no machine can reserve it: `{function.Name.Name}` takes {stacked[most].Frames} frames of {functions[most].Frame.StackBytes} bytes on its deepest call chain"),
+                    $"the stack needs {bytes} bytes, past the {IrTarget.MostStackBytes} bytes of the x86-64 Linux user address space, so no machine can reserve it: `{function.Name.Label}` takes {stacked[most].Frames} frames of {functions[most].Frame.StackBytes} bytes on its deepest call chain"),
                 Help, ErrorCodes.StackPastTheTarget);
         }
 
@@ -78,7 +78,7 @@ public static class StackAccount
     {
         var callees = function.Blocks.Select(block => block.Terminator).OfType<MirCall>().Select(call => call.Callee.Index).Distinct().ToList();
         var frames = callees.Contains(index) ? function.Levels ?? throw new InvalidOperationException(
-            $"compiler bug: `{function.Name.Name}` calls itself, though it declares no `rec<N>`, which the checker requires") : 1;
+            $"compiler bug: `{function.Name.Label}` calls itself, though it declares no `rec<N>`, which the checker requires") : 1;
         return new IrStackFunction(frames, [.. callees.Where(callee => callee != index)]);
     }
 }

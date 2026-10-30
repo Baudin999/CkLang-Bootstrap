@@ -48,7 +48,7 @@ fn main() -> Int {
 // arm for every T the `where` does not take. Each instance decides the test at its T. At T = Rect neither `measure` nor
 // `kind` reaches `fallback`: `measure` passes the address of its Rect on to `Area<Rect>::area`, its temporaries that
 // address and the word `area` answers, and `kind` passes the address of its payload, its temporaries the tag it reads,
-// that address and its result. At T = Int `measure<Int>` holds t in a word and `kind<Int>` reads t into a word of its
+// that address and its result. At T = Int `measure<i64>` holds t in a word and `kind<i64>` reads t into a word of its
 // own, and each calls `fallback`, which has its one instance at Int. There its own test fails, so it answers 1, its one
 // temporary the word of its match. Every word of those instances lives in a register, so none of their frames takes a
 // byte. The deepest call chain is main, `kind` at Option<Rect> and Rect's `area`. On the stack a function takes its
@@ -57,9 +57,9 @@ fn main() -> Int {
 // 0 + 8 + 4 * 8, `area` 0 + 8 + 2 * 8: 8 + 152 + 40 + 24 + 23 is 247. 13 * 10 + 12 + 1 = 143.
 check clean
 memory fn measure<Rect>  size 0  align 1   measure<Rect>_t address in rbx
-memory fn measure<Int>  size 0  align 1   measure<Int>_t Int in rbx
+memory fn measure<i64>  size 0  align 1   measure<i64>_t i64 in rbx
 memory fn kind<Rect>  size 0  align 1   kind<Rect>_o address in rbx
-memory fn kind<Int>  size 0  align 1   kind<Int>_o address in rbx, kind<Int>_t Int in r13
-memory fn fallback<Int>  size 0  align 1   fallback<Int>_t Int in rbp
+memory fn kind<i64>  size 0  align 1   kind<i64>_o address in rbx, kind<i64>_t Int in r13
+memory fn fallback<i64>  size 0  align 1   fallback<i64>_t i64 in rbp
 memory stack     247 B   entry 8, fn main 152, fn kind<Rect> 40, fn Area<Rect>::area 24, raise 23
 runs: 143

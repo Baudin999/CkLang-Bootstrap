@@ -74,7 +74,7 @@ public sealed class LayoutReport
             .Where(each => subject is null || each.Function.Name.Name == subject).ToList();
         var records = program.Records.All.Where(record => subject is null || record.Type.Name == subject).Select(record => (record.Type.Name, (CkType)record.Type));
         var data = program.Records.Data.Where(union => subject is null || union.Type.Name == subject).Select(union => (union.Type.Name, (CkType)union.Type));
-        var names = new FunctionNames(program.Hir);
+        var names = new FunctionNames(program.Hir, entry);
         var locals = program.Locals.Select(local => (Label: $"{names.Of(local.Function, local.Lambda).Label}{Joiner}{local.Name.Text}", local.Name, local.Type))
             .Where(local => subject is null || local.Name.Text == subject || local.Label == subject).ToList();
         List<(string Label, CkType Type)> types = [.. records, .. data];

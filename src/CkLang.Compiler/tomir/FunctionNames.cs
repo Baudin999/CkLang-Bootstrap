@@ -1,5 +1,6 @@
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToMir;
@@ -7,16 +8,21 @@ namespace CkLang.Compiler.ToMir;
 /// <summary>
 /// What every function of a program is, one name per declaration: its unit, its module, the impl of its module it is a
 /// method of, counted from 0 in source order across the module's files, the trait that impl answers as the source
-/// writes it, and its own name. A lambda is counted from 1 in source order among the lambdas its function holds, those
-/// inside another lambda among them. An instance adds what makes it one: its types and the functions passed to it.
+/// writes it, and its own name. A function outside the module of the program's entry is labelled under its module. A
+/// lambda is counted from 1 in source order among the lambdas its function holds, those inside another lambda among
+/// them. An instance adds what makes it one: its types, each spelled by what it is, and the functions passed to it.
 /// </summary>
 public sealed class FunctionNames
 {
     private readonly Dictionary<HirFn, MirFunctionName> _names = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<HirLambda, int> _lambdas = new(ReferenceEqualityComparer.Instance);
 
-    public FunctionNames(HirProgram program)
+    private readonly string _entry;
+
+    /// <summary>The names of every function of <paramref name="program"/>, which starts at <paramref name="entry"/>.</summary>
+    public FunctionNames(HirProgram program, HirFn entry)
     {
+        _entry = program.Files.First(file => file.Items.Contains(entry)).Module.Name.Text;
         Name(program.Stdlib, inStdlib: true);
         Name(program.Files, inStdlib: false);
     }
@@ -24,7 +30,7 @@ public sealed class FunctionNames
     /// <summary>The name of <paramref name="instance"/>: its declaration's, its lambda's when it is one, at its types and the instances passed to it.</summary>
     public MirFunctionName Of(FunctionInstance instance) => Of(instance.Function, instance.Lambda) with
     {
-        Types = [.. instance.Types.Select(type => type.ToString())],
+        Types = [.. instance.Types.Select(type => TypeIdentity.Of(type).ToString())],
         Passed = [.. instance.Passed.OfType<FunctionInstance>().Select(Of)],
     };
 
@@ -59,7 +65,7 @@ public sealed class FunctionNames
 
     private void Name(HirFn function, MirFunctionName name)
     {
-        _names[function] = name;
+        _names[function] = name with { Qualified = name.InStdlib || name.Module != _entry };
         foreach (var (lambda, index) in Lambdas(function).Select((lambda, index) => (lambda, index)))
         {
             _lambdas[lambda] = index + 1;

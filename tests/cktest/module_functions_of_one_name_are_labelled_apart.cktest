@@ -1,0 +1,45 @@
+# page: /project.ck
+mod Project
+
+const name: String = "module_functions_of_one_name_are_labelled_apart";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn double(x: Int) -> Int {
+  let d: Int = x + x;
+  d
+}
+
+fn odd(n: Int) -> Bool = n % 2 == 1
+
+fn count(keep: Fn(Int) -> Bool, n: Int) -> Int = if keep(n) { 1 } else { 0 }
+
+fn main() -> Int = (double(1) + Util::double(2)) * 10 + (count(odd, 3) + Util::even(4))
+
+# page: /Util.ck
+mod Util
+
+fn double(x: Int) -> Int {
+  let d: Int = x * 2;
+  d
+}
+
+fn odd(n: Int) -> Bool = n % 2 == 0
+
+fn even(n: Int) -> Int = Main::count(odd, n)
+
+# expected:
+// Main and Util each declare `double` and `odd`. A function outside the entry's module is labelled under its module,
+// so each label names one function: `double` and `Util::double`, their slots and their lets apart, and the instance of
+// `count` that Util passes its own `odd` to, `count<Util::odd>`, apart from `count<odd>`. (2 + 4) * 10 + (1 + 1) is 62.
+check clean
+memory double.d: Int       size 8  align 8
+memory Util::double.d: Int       size 8  align 8
+memory fn double  size 0  align 1   double_x Int in rbx, double_d Int in rbp
+memory fn Util::double  size 0  align 1   Util::double_x Int in rbx, Util::double_d Int in rbp
+memory fn count<odd>  size 0  align 1   count<odd>_n Int in rbp
+memory fn count<Util::odd>  size 0  align 1   count<Util::odd>_n Int in rbp
+memory fn Util::odd  size 0  align 1   Util::odd_n Int in rbx
+runs: 62

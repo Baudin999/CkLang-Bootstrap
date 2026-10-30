@@ -24,12 +24,12 @@ fn main() -> Int {
 
 # expected:
 // A generic function's instance is its declaration and its concrete types, and equal types share one: `keep` takes one
-// instance at Point, one at u8 and one at Int, each labelled by its type, and each call is a plain call into its own
-// frame. At Point t arrives as the address of the caller's record and `held` is a record of 16 bytes in the frame,
-// which the tail writes through the address of the caller's destination. At u8 and at Int, t and `held` take a word
-// each, which lives in a register, so those frames take no byte. 0 + (20 + 21) + 1 = 42.
+// instance at Point, one at u8 and one at Int, each labelled by what its type is, `keep<i64>` for Int, and each call is
+// a plain call into its own frame. At Point t arrives as the address of the caller's record and `held` is a record of
+// 16 bytes in the frame, which the tail writes through the address of the caller's destination. At u8 and at Int, t and
+// `held` take a word each, which lives in a register, so those frames take no byte. 0 + (20 + 21) + 1 = 42.
 check clean
 memory fn keep<Point>  size 16  align 8   keep<Point>_t address in rbp, keep<Point>_held Point @0 (16)
 memory fn keep<u8>  size 0  align 1   keep<u8>_t u8 in rbx, keep<u8>_held u8 in rbp
-memory fn keep<Int>  size 0  align 1   keep<Int>_t Int in rbx, keep<Int>_held Int in rbp
+memory fn keep<i64>  size 0  align 1   keep<i64>_t i64 in rbx, keep<i64>_held i64 in rbp
 runs: 42

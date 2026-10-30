@@ -16,6 +16,12 @@ public sealed record FunctionInstance(HirFn Function, IReadOnlyList<CkType> Type
     /// <summary>The one instance of <paramref name="function"/>, which has no type parameter and no parameter of type `Fn`.</summary>
     public static FunctionInstance Of(HirFn function) => new(function, [], []);
 
+    /// <summary>
+    /// This instance with each of its types, and of the instances passed to it, as what it is, so whichever call reaches
+    /// it first, its parts print the same: `i64` where a call wrote `Int`.
+    /// </summary>
+    public FunctionInstance Identity => this with { Types = [.. Types.Select(TypeIdentity.Of)], Passed = [.. Passed.Select(passed => passed?.Identity)] };
+
     /// <summary><paramref name="type"/>, written in the function, with each type parameter replaced by the type it stands for here.</summary>
     public CkType Concrete(CkType type) => Substitution.Of(type, Function, Types);
 

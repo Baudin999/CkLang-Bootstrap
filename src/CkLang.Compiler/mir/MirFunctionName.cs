@@ -6,18 +6,20 @@ namespace CkLang.Compiler.Mir;
 /// What a function is: where the source declares it, in a unit of the stdlib or a module of the project, the module's
 /// name, the impl it is a method of, counted from 0 in source order across the module's files, or null for a function
 /// of the module, the trait that impl answers as the source writes it, as `Area&lt;Rect&gt;`, or null for a function of
-/// the module, and its own name; then what makes it this instance of its declaration: the concrete type each of its
-/// type parameters stands for, as each prints, and the function passed for each of its parameters of type `Fn`, in
-/// order. A lambda is counted from 1 in source order among the lambdas its function holds in <see cref="Lambda"/>, and
+/// the module, its own name, and whether its label names its module, as one outside the entry's module does; then
+/// what makes it this instance of its declaration: the concrete type each of its type parameters stands for, spelled
+/// by what it is, and the function passed for each of its parameters of type `Fn`, in order. A lambda is counted from 1 in source order among the lambdas its function holds in <see cref="Lambda"/>, and
 /// is the lambda of the function at <see cref="Types"/>; null for a function.
 /// </summary>
 public sealed record MirFunctionName(bool InStdlib, string Module, int? Impl, string? Trait, string Name)
 {
-    private const string TraitJoiner = "::";
+    private const string PathJoiner = "::";
     private const string Open = "<";
     private const string Close = ">";
     private const string Separator = ", ";
     private const string LambdaPart = ".lambda";
+
+    public bool Qualified { get; init; }
 
     public IReadOnlyList<string> Types { get; init; } = [];
 
@@ -27,9 +29,16 @@ public sealed record MirFunctionName(bool InStdlib, string Module, int? Impl, st
 
     /// <summary>
     /// The one label of the function, in every report: its name, or an impl's method under the trait its impl answers,
-    /// `Area&lt;Rect&gt;::area`, as <see cref="Spelled"/> spells the rest.
+    /// `Area&lt;Rect&gt;::area`, under its module when it is <see cref="Qualified"/>, `Util::double`, as
+    /// <see cref="Spelled"/> spells the rest.
     /// </summary>
-    public string Label => Spelled(name => name.Trait is { } trait ? $"{trait}{TraitJoiner}{name.Name}" : name.Name);
+    public string Label => Spelled(Declared);
+
+    private static string Declared(MirFunctionName name)
+    {
+        var declared = name.Trait is { } trait ? $"{trait}{PathJoiner}{name.Name}" : name.Name;
+        return name.Qualified ? $"{name.Module}{PathJoiner}{declared}" : declared;
+    }
 
     /// <summary>
     /// The function as <paramref name="declared"/> spells its declaration, followed by what makes it this instance: its

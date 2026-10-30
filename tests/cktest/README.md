@@ -47,12 +47,14 @@ the temporaries that live in the frame. The frame's size counts only the bytes i
 for each function its frame, its return address and a word for each register it saves.
 
 A function is labelled by what it is, the same in `memory`, `flow` and the HTML page. A function is `fn first`, and an
-impl's method `fn Area<Rect>::area`, under the trait its impl answers. An instance follows its declaration with what
+impl's method `fn Area<Rect>::area`, under the trait its impl answers. A function outside the entry's module is labelled
+under its module, as the source writes the path to it: `fn Util::double`. An instance follows its declaration with what
 makes it that instance, in angle brackets: the concrete type of each type parameter, then the function passed for each
-parameter of type `Fn`, each labelled the same way, as `fn keep<Point>`, `fn count<isOdd>` or
-`fn count<main.lambda1>`. A lambda is its function's label, at the function's types, followed by `.lambdaN`, N
-counted from 1 in source order among the lambdas the function holds, as `fn main.lambda1` or `fn apply<Int>.lambda1`.
-A slot is labelled by its function's label, as `count<isOdd>_n` or `main.lambda1_n`, and a `let` by the label of the
+parameter of type `Fn`, each labelled the same way, as `fn keep<Point>`, `fn count<isOdd>` or `fn count<main.lambda1>`.
+A type is spelled by what it is, never by an alias a call wrote, so an instance at `Int` is `fn keep<i64>`, and its
+slots of that type are `i64`. A lambda is its function's label, at the function's types, followed by `.lambdaN`, N
+counted from 1 in source order among the lambdas the function holds, as `fn main.lambda1` or `fn apply<i64>.lambda1`. A
+slot is labelled by its function's label, as `count<isOdd>_n` or `main.lambda1_n`, and a `let` by the label of the
 function or lambda that holds it, as `main.lambda1.total`. The assembly symbol spells the same parts, each function by
 its own symbol, as `ck_Main.count<ck_Main.isOdd>`.
 
