@@ -69,7 +69,8 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi)
     /// <summary>
     /// The exact answers <paramref name="operation"/> at <paramref name="at"/> gives over operands of these intervals,
     /// at every width, so a sum, difference, product, negation or signed quotient may answer past the format. A
-    /// comparison answers a Bool, false or true. A signed quotient lies no further from 0 than its dividend. Any other
+    /// comparison answers a Bool, false or true. A signed quotient lies no further from 0 than its dividend over its divisor
+    /// nearest 0. Any other
     /// operation never leaves its format, so it answers inside <paramref name="at"/>, every operand of which lies there,
     /// as the emitter keeps it: it extends a left shift and an unsigned `not` back from the format's bits; a shift's
     /// amount may be of any type. An operand known by no value leaves the answer none: the leaf is never reached.
@@ -93,7 +94,7 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi)
             FloorOperation.Subtract => new(operands[0].Lo - operands[1].Hi, operands[0].Hi - operands[1].Lo),
             FloorOperation.Multiply => Product(operands[0], operands[1]),
             FloorOperation.Negate => new(-operands[0].Hi, -operands[0].Lo),
-            FloorOperation.SignedDivide => Quotient(operands[0]),
+            FloorOperation.SignedDivide => Quotient(operands[0], operands[1]),
             FloorOperation.Equal or FloorOperation.NotEqual
                 or FloorOperation.SignedLess or FloorOperation.SignedLessOrEqual or FloorOperation.SignedGreater or FloorOperation.SignedGreaterOrEqual
                 or FloorOperation.UnsignedLess or FloorOperation.UnsignedLessOrEqual or FloorOperation.UnsignedGreater
@@ -115,10 +116,22 @@ public readonly record struct Interval(Int128 Lo, Int128 Hi)
         return new((Int128)BigInteger.Max(corners.Min(), Int128.MinValue), (Int128)BigInteger.Min(corners.Max(), Int128.MaxValue));
     }
 
-    /// <summary>The quotients of a dividend of <paramref name="dividend"/> by any divisor but 0: none further from 0 than it.</summary>
-    private static Interval Quotient(Interval dividend)
+    /// <summary>
+    /// The quotients of a dividend of <paramref name="dividend"/> by a divisor of <paramref name="divisor"/> but 0. A
+    /// quotient truncates toward 0, so none lies further from 0 than the dividend furthest from 0 divided by the divisor
+    /// nearest 0. Only a divisor of 1 or -1 keeps the dividend's distance, so only -1 takes the least value past the
+    /// format. A divisor of 0 alone answers none: the quotient raises before it answers.
+    /// </summary>
+    private static Interval Quotient(Interval dividend, Interval divisor)
     {
-        var most = Int128.Max(Int128.Abs(dividend.Lo), Int128.Abs(dividend.Hi));
+        var divisors = divisor.WithoutZero;
+        if (divisors.Empty)
+        {
+            return divisors;
+        }
+
+        var nearest = divisors.Lo > 0 ? divisors.Lo : divisors.Hi < 0 ? -divisors.Hi : 1;
+        var most = Int128.Max(Int128.Abs(dividend.Lo), Int128.Abs(dividend.Hi)) / nearest;
         return new(-most, most);
     }
 }

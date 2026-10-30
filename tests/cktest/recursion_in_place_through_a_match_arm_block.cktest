@@ -22,7 +22,6 @@ fn main() -> Int = digits(345, 0)
 
 # warnings
 E0795: 4, 20
-E0795: 8, 26
 
 # expected:
 // The match is the tail of the body, whose `let` comes before it, and the self-call is the final expression of an
