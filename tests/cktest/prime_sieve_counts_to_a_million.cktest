@@ -7,28 +7,62 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn main() -> Int {
-   let mut composite: List<Bool, 1000001> = [];
-   for i in 1000001 { mut composite[i] with false; }
-   mut composite[0] with true;
-   mut composite[1] with true;
+// The composites below 1000: f runs 2 to 31, the last whose square is below 1000, and 2 strikes the most, 4 to 998.
+fn base_composites() -> List<Bool, 1000> {
+   let mut composite: List<Bool, 1000> = [];
+   for i in 1000 { mut composite[i] with false; }
    let mut f: Int = 2;
-   while<999> f * f <= 1000000 {
+   while<30> f * f < 1000 {
       if !composite[f] {
          let mut j: Int = f * f;
-         while<499999> j <= 1000000 {
+         while<498> j < 1000 {
             mut composite[j] with true;
             mut j with j + f;
          }
       }
       mut f with f + 1;
    }
+   composite
+}
+
+// The primes from low to low + 49999. Every composite below a million has a prime factor below 1000, so each prime p
+// below 1000 strikes its multiples in the window, from the first at or past both low and p * p, which leaves p itself.
+// 2 strikes the most, 25000.
+fn count_window(low: Int, small: List<Bool, 1000>) -> Int {
+   let mut struck: List<Bool, 50000> = [];
+   for i in 50000 { mut struck[i] with false; }
+   let mut p: Int = 2;
+   while<998> p < 1000 {
+      if !small[p] {
+         let mut j: Int = ((low + (p - 1)) / p) * p;
+         if j < p * p { mut j with p * p; }
+         while<25000> j < low + 50000 {
+            mut struck[j - low] with true;
+            mut j with j + p;
+         }
+      }
+      mut p with p + 1;
+   }
    let mut count: Int = 0;
-   for c in composite { if !c { mut count with count + 1; } }
-   if count == 78498 { 42 } else { 1 }
+   for i in 50000 {
+      if !struck[i] && low + i >= 2 { mut count with count + 1; }
+   }
+   count
+}
+
+fn main() -> Int {
+   let small: List<Bool, 1000> = base_composites();
+   let mut total: Int = 0;
+   for w in 20 { mut total with total + count_window(w * 50000, small); }
+   if total == 78498 { 42 } else { 1 }
 }
 
 # expected:
-// A sieve of Eratosthenes over a million-slot Bool list counts pi(10^6) = 78498 primes, so main returns 42.
+// A segmented sieve of Eratosthenes counts pi(10^6) = 78498 primes below a million, so main returns 42. A million
+// slots are no Size, so the sieve strikes twenty windows of 50000 numbers, each a Size, with the primes below 1000.
 check clean
 runs: 42
+// A List<Bool, N> holds its length in the narrowest unsigned integer that counts N, a u16 for 1000 and for 50000, then
+// N slots of one byte each: 2 + N bytes, aligned to the u16's 2.
+memory main.small: List<Bool, 1000>  size 1002  align 2   len u16 @0, items @2, stride 1
+memory count_window.struck: List<Bool, 50000>  size 50002  align 2   len u16 @0, items @2, stride 1

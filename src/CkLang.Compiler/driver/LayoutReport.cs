@@ -47,12 +47,12 @@ public sealed class LayoutReport
     private readonly Layouts _layouts;
     private readonly Dictionary<TypeId, MemoryEntry> _held = [];
 
-    private LayoutReport(RecordSet records, TypeTableBuilder ids)
+    private LayoutReport(RecordSet records, TypeTableBuilder ids, ErrorSink sink)
     {
         _records = records;
         _ids = ids;
         _types = ids.Table;
-        _layouts = new Layouts(_types);
+        _layouts = new Layouts(_types, IrTarget.Reach, sink);
     }
 
     /// <summary>
@@ -72,20 +72,22 @@ public sealed class LayoutReport
         var (lir, laid) = LirBuilder.Lowered(mir, sink);
         var frames = mir.Functions.Select((function, index) => (Function: function, Laid: laid[index], Lowered: lir.Functions[index].Frame))
             .Where(each => subject is null || each.Function.Name.Name == subject).ToList();
-        var records = program.Records.All.Where(record => subject is null || record.Type.Name == subject).Select(record => (record.Type.Name, (CkType)record.Type));
-        var data = program.Records.Data.Where(union => subject is null || union.Type.Name == subject).Select(union => (union.Type.Name, (CkType)union.Type));
+        var records = program.Records.All.Where(record => subject is null || record.Type.Name == subject)
+            .Select(record => (record.Type.Name, (CkType)record.Type, record.Declaration.Span.Id));
+        var data = program.Records.Data.Where(union => subject is null || union.Type.Name == subject).Select(union => (union.Type.Name, (CkType)union.Type, union.Declaration.Id));
         var names = new FunctionNames(program.Hir, entry);
-        var locals = program.Locals.Select(local => (Label: $"{names.Of(local.Function, local.Lambda).Label}{Joiner}{local.Name.Text}", local.Name, local.Type))
+        var locals = program.Locals.Select(local => (Label: $"{names.Of(local.Function, local.Lambda).Label}{Joiner}{local.Name.Text}", local.Name, local.Type,
+                At: local.Declaration.Binding.Type.Id))
             .Where(local => subject is null || local.Name.Text == subject || local.Label == subject).ToList();
-        List<(string Label, CkType Type)> types = [.. records, .. data];
+        List<(string Label, CkType Type, SourceId At)> types = [.. records, .. data];
         foreach (var type in types.Select(each => each.Type).Concat(locals.Select(local => local.Type)))
         {
             ids.Of(type);
         }
 
-        var report = new LayoutReport(program.Records, ids);
-        List<MemoryEntry> entries = [.. types.Select(each => report.Entry(MemoryEntryKind.Type, each.Label, string.Empty, each.Label, each.Type)),
-            .. locals.Select(local => report.Entry(MemoryEntryKind.Local, local.Label, $"{local.Label}{LocalSeparator}", local.Type.ToString(), local.Type))];
+        var report = new LayoutReport(program.Records, ids, sink);
+        List<MemoryEntry> entries = [.. types.Select(each => report.Entry(MemoryEntryKind.Type, each.Label, string.Empty, each.Label, each.Type, each.At)),
+            .. locals.Select(local => report.Entry(MemoryEntryKind.Local, local.Label, $"{local.Label}{LocalSeparator}", local.Type.ToString(), local.Type, local.At))];
         foreach (var type in types.Select(each => each.Type).Concat(locals.Select(local => local.Type)))
         {
             report.Held(type);
@@ -153,11 +155,12 @@ public sealed class LayoutReport
         return Entry(MemoryEntryKind.Frame, label, string.Empty, label, frame, [.. outgoing, .. named, .. span, .. incoming]);
     }
 
-    private MemoryEntry Entry(MemoryEntryKind kind, string label, string prefix, string written, CkType type)
-    {
-        var layout = Of(type);
-        return Entry(kind, label, prefix, written, layout, [.. Parts(type, layout)]);
-    }
+    /// <summary>The entry of <paramref name="type"/>, which the source writes at <paramref name="at"/>, where a type past the reach is refused.</summary>
+    private MemoryEntry Entry(MemoryEntryKind kind, string label, string prefix, string written, CkType type, SourceId at) =>
+        Entry(kind, label, prefix, written, type, _layouts.Of(_ids.Of(type), at));
+
+    private MemoryEntry Entry(MemoryEntryKind kind, string label, string prefix, string written, CkType type, TypeLayout layout) =>
+        Entry(kind, label, prefix, written, layout, [.. Parts(type, layout)]);
 
     private static MemoryEntry Entry(MemoryEntryKind kind, string label, string prefix, string written, TypeLayout layout, IReadOnlyList<MemoryPart> parts)
     {
@@ -181,7 +184,7 @@ public sealed class LayoutReport
 
         if (!_held.ContainsKey(id))
         {
-            _held[id] = Entry(MemoryEntryKind.Type, type.ToString(), string.Empty, type.ToString(), type);
+            _held[id] = Entry(MemoryEntryKind.Type, type.ToString(), string.Empty, type.ToString(), type, Of(type));
         }
 
         return id;

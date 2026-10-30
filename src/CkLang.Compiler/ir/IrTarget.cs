@@ -37,7 +37,17 @@ public static class IrTarget
     /// the most any process can ever map. A stack past it can never be mapped on any machine, so the lowering into LIR
     /// refuses the program at compile time. A stack up to it the crt's `_start` maps and commits, every page backed,
     /// before the program's first line runs; a machine that cannot give it ends the program there with the crt's own
-    /// status, never with an overflow mid-run. No smaller number is a limit of the target, so none is used.
+    /// status, never with an overflow mid-run. No smaller number limits the stack as a whole, so none is used; each frame
+    /// on it is held to <see cref="Reach"/>.
     /// </summary>
     public const long MostStackBytes = 1L << 47;
+
+    /// <summary>
+    /// The most bytes a value or a frame takes: 2^31 - 1, the most a signed 32-bit displacement reaches from its base
+    /// register and a 32-bit immediate counts. Every byte of a frame is addressed from %rsp, and every byte of a value
+    /// from the address of its start, through such a displacement, and a frame's bytes and a copy's are such
+    /// immediates. A value or a frame past it cannot be addressed, so the lowering into LIR refuses the program at
+    /// compile time.
+    /// </summary>
+    public const int Reach = int.MaxValue;
 }

@@ -81,11 +81,11 @@ public static class IntegerLiterals
         return true;
     }
 
-    /// <summary>A size: a capacity or a width in bits, a number from 1 up.</summary>
-    public static bool TryReadSize(Token token, out int size)
+    /// <summary>A width in bits, as a Floor leaf declares it: a number from 1 up.</summary>
+    public static bool TryReadWidth(Token token, out int width)
     {
         var read = TryRead(token, out var value) && value > 0 && value <= int.MaxValue;
-        size = read ? (int)value : 0;
+        width = read ? (int)value : 0;
         return read;
     }
 

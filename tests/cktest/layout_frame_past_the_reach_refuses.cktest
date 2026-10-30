@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "layout_frame_past_the_reach_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let low: List<List<Int, 65535>, 4000> = [];
+   let high: List<List<Int, 65535>, 4000> = [];
+   low.len() + high.len()
+}
+
+# expected:
+// A List<Int, 65535> takes 524288 bytes, so each local, its u16 length and 4000 such lists from @8, takes
+// 8 + 4000 * 524288 = 2097152008 bytes, inside the 2147483647 bytes an x86-64 address reaches. main's frame holds
+// both, low @0 and high @2097152008: 4194304016 bytes, which x86-64 cannot reach from the frame's base through a
+// signed 32-bit displacement, so the build refuses main.
+check clean
+memory Main.ck:3:1: error[E0908]: the frame of `main` takes 4194304016 bytes
+typecheck: E0908

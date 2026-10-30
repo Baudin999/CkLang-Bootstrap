@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "layout_holding_a_type_past_the_reach_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let cube: List<List<List<List<List<Int, 65535>, 65535>, 65535>, 65535>, 65535> = [];
+   cube.len()
+}
+
+# expected:
+// Each capacity is a Size, so the program checks clean. The innermost list past the reach is the second:
+// List<List<Int, 65535>, 65535> takes 8 + 65535 * 524288 = 34359214088 bytes, past the 2147483647 bytes an x86-64
+// address reaches from the start of a value. Every list around it holds it, so the build refuses the cube at its type
+// and names the list inside it that is past the reach, whatever the bytes of the lists around it would come to.
+check clean
+memory Main.ck:4:14: error[E0908]: `List<List<List<List<List<Int, 65535>, 65535>, 65535>, 65535>, 65535>` holds `List<List<Int, 65535>, 65535>`, which takes 34359214088 bytes, past the 2147483647 bytes an address of the target reaches from the start of a value
+typecheck: E0908

@@ -6,7 +6,9 @@ namespace CkLang.Compiler.Layout;
 /// The owner's layout rules as arithmetic. Every field gets its natural alignment and keeps its source order; a
 /// record's alignment is its most-aligned field's, and its size is rounded up to it. A bounded value stores its live
 /// length first, in the narrowest unsigned integer that holds its capacity, then its elements inline. A data value
-/// stores its tag first, in the narrowest unsigned integer that counts its variants, then its variant.
+/// stores its tag first, in the narrowest unsigned integer that counts its variants, then its variant. Each rule counts
+/// in 64 bits the bytes of parts that each take at most the reach it is given, a 32-bit count, so no count overflows, and
+/// lays out only what fits the reach.
 /// </summary>
 public static class LayoutRules
 {
@@ -39,38 +41,44 @@ public static class LayoutRules
         return new ScalarLayout(bytes, bytes);
     }
 
-    public static BoundedLayout Bounded(TypeLayout element, int capacity)
+    /// <summary>
+    /// The length, then <paramref name="capacity"/> slots of <paramref name="element"/>; null when the list takes more
+    /// than <paramref name="reach"/> bytes. The bytes it takes come with it.
+    /// </summary>
+    public static (BoundedLayout? Layout, long Bytes) Bounded(TypeLayout element, int capacity, int reach)
     {
         var width = CountWidth(capacity);
         var alignment = Math.Max(width, element.Alignment);
         var items = AlignUp(width, element.Alignment);
-        return new BoundedLayout(AlignUp(items + (capacity * element.Size), alignment), alignment, width, items,
-            element.Size, capacity);
+        var bytes = AlignUp(items + ((long)capacity * element.Size), alignment);
+        return (bytes > reach ? null : new BoundedLayout((int)bytes, alignment, width, (int)items, element.Size, capacity), bytes);
     }
 
-    /// <summary>Places the fields one after another in source order, each at its own alignment.</summary>
-    public static RecordLayout Record(IReadOnlyList<(TypeId Type, TypeLayout Layout)> fields)
+    /// <summary>
+    /// Places the fields one after another in source order, each at its own alignment; null when the record takes more
+    /// than <paramref name="reach"/> bytes. The bytes it takes come with it.
+    /// </summary>
+    public static (RecordLayout? Layout, long Bytes) Record(IReadOnlyList<(TypeId Type, TypeLayout Layout)> fields, int reach)
     {
-        var placed = new List<FieldLayout>();
-        var end = 0;
+        var offsets = new List<long>();
+        long end = 0;
         var alignment = NarrowestWidth;
-        foreach (var (type, layout) in fields)
+        foreach (var (_, layout) in fields)
         {
-            var offset = AlignUp(end, layout.Alignment);
-            placed.Add(new FieldLayout(type, offset));
-            end = offset + layout.Size;
+            offsets.Add(Place(ref end, layout));
             alignment = Math.Max(alignment, layout.Alignment);
         }
 
-        var size = AlignUp(end, alignment);
-        return new RecordLayout(size, alignment, placed, size - end);
+        var bytes = AlignUp(end, alignment);
+        return (bytes > reach ? null : new RecordLayout((int)bytes, alignment, [.. fields.Zip(offsets, (field, offset) => new FieldLayout(field.Type, (int)offset))], (int)(bytes - end)), bytes);
     }
 
     /// <summary>
     /// The tag, then every variant at one offset: the first after the tag at the widest variant alignment. The size holds
-    /// the largest variant and is rounded up to the alignment, the tag's or the widest variant's.
+    /// the largest variant and is rounded up to the alignment, the tag's or the widest variant's. Null when the value
+    /// takes more than <paramref name="reach"/> bytes. The bytes it takes come with it.
     /// </summary>
-    public static DataLayout Data(IReadOnlyList<(TypeId Variant, TypeLayout Layout)> variants)
+    public static (DataLayout? Layout, long Bytes) Data(IReadOnlyList<(TypeId Variant, TypeLayout Layout)> variants, int reach)
     {
         var width = CountWidth(variants.Count);
         var widest = variants.Max(variant => variant.Layout.Alignment);
@@ -78,8 +86,8 @@ public static class LayoutRules
         var extent = variants.Max(variant => variant.Layout.Size);
         var end = payload + extent;
         var alignment = Math.Max(width, widest);
-        var size = AlignUp(end, alignment);
-        return new DataLayout(size, alignment, width, payload, extent, [.. variants.Select(variant => variant.Variant)], size - end);
+        var bytes = AlignUp(end, alignment);
+        return (bytes > reach ? null : new DataLayout((int)bytes, alignment, width, (int)payload, extent, [.. variants.Select(variant => variant.Variant)], (int)(bytes - end)), bytes);
     }
 
     /// <summary>
@@ -87,13 +95,14 @@ public static class LayoutRules
     /// <paramref name="outgoing"/> bytes at its base, which holds words: first every named slot in the order given, then
     /// every temporary in the order given, so the temporaries lie together after the names. A passed slot lies in its
     /// caller's frame and a slot in a register lives there, so neither takes a place. Slot i stays the slot given i-th.
-    /// The frame's alignment is its most-aligned part's, and its size is rounded up to it.
+    /// The frame's alignment is its most-aligned part's, and its size is rounded up to it. Null when the frame takes more
+    /// than <paramref name="reach"/> bytes. The bytes it takes come with it.
     /// </summary>
-    public static FrameLayout Frame(IReadOnlyList<(FrameSlot Kind, TypeLayout Layout)> slots, int outgoing)
+    public static (FrameLayout? Layout, long Bytes) Frame(IReadOnlyList<(FrameSlot Kind, TypeLayout Layout)> slots, int outgoing, int reach)
     {
-        var end = outgoing;
+        long end = outgoing;
         var alignment = outgoing == 0 ? NarrowestWidth : Scalar(IntegerFormat.WordBits).Alignment;
-        var placed = new int?[slots.Count];
+        var placed = new long?[slots.Count];
         foreach (var kind in new[] { FrameSlot.Named, FrameSlot.Temporary })
         {
             for (var index = 0; index < slots.Count; index++)
@@ -107,16 +116,17 @@ public static class LayoutRules
             }
         }
 
-        return new FrameLayout(AlignUp(end, alignment), alignment, outgoing, placed, [.. slots.Select(slot => slot.Layout.Size)]);
+        var bytes = AlignUp(end, alignment);
+        return (bytes > reach ? null : new FrameLayout((int)bytes, alignment, outgoing, [.. placed.Select(offset => (int?)offset)], [.. slots.Select(slot => slot.Layout.Size)]), bytes);
     }
 
     /// <summary>The offset of a slot placed at the next <paramref name="layout"/>-aligned offset from <paramref name="end"/>, which moves past it.</summary>
-    private static int Place(ref int end, TypeLayout layout)
+    private static long Place(ref long end, TypeLayout layout)
     {
         var offset = AlignUp(end, layout.Alignment);
         end = offset + layout.Size;
         return offset;
     }
 
-    private static int AlignUp(int offset, int alignment) => (offset + alignment - 1) / alignment * alignment;
+    private static long AlignUp(long offset, int alignment) => (offset + alignment - 1) / alignment * alignment;
 }

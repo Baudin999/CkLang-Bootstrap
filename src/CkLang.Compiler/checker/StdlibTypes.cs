@@ -76,7 +76,7 @@ public sealed class StdlibTypes
         }
 
         var size = Attribute(leaf, SizeAttribute);
-        var width = IntegerLiterals.TryReadSize(size.Literal, out var parsed)
+        var width = IntegerLiterals.TryReadWidth(size.Literal, out var parsed)
             ? parsed
             : throw Refuse.At(_sink, leaf.Span, size.Literal, $"the leaf `{leaf.Name.Text}` has no positive size",
                 "Declare its width in bits, as in `size: 8`.");

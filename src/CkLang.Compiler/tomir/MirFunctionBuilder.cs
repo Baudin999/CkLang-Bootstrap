@@ -39,7 +39,8 @@ public sealed class MirFunctionBuilder(TypeTableBuilder types, ErrorSink sink, S
     /// <summary>A named local takes the place of its name as its source, and a temporary the node worked on.</summary>
     private MirLocal NewLocal(LocalName? name, TypeId type, string written)
     {
-        _locals.Add(new MirLocalDeclaration(type, name?.Text, written, name?.Declared ?? At));
+        var source = name?.Declared ?? At;
+        _locals.Add(new MirLocalDeclaration(type, name?.Text, written, source, name?.WrittenAt ?? source));
         return new MirLocal(_locals.Count - 1);
     }
 

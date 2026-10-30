@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "layout_record_past_the_reach_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Halves { low: List<List<Int, 65535>, 4000>, high: List<List<Int, 65535>, 4000> }
+
+fn main() -> Int {
+   let halves: Halves = Halves { low: [], high: [] };
+   halves.low.len()
+}
+
+# expected:
+// A List<Int, 65535> takes 524288 bytes, so each field, its u16 length and 4000 such lists from @8, takes
+// 8 + 4000 * 524288 = 2097152008 bytes, inside the 2147483647 bytes an x86-64 address reaches from the start of a
+// value. The record holds both, low @0 and high @2097152008: 4194304016 bytes, past the reach, so the build refuses
+// the record at its type.
+check clean
+memory Main.ck:6:16: error[E0908]: `Halves` takes 4194304016 bytes, past the 2147483647 bytes an address of the target reaches from the start of a value
+typecheck: E0908

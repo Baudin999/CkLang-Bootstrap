@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_capacity_takes_zero_and_the_largest_size";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A capacity is any `Size`, a `u16`, from 0 to 65535: a list of no slots, and a list of the most slots a `Size` counts.
+fn main() -> Int {
+   let none: List<Int, 0> = [];
+   let most: List<Int, 65535> = [1, 2, 3];
+   none.len() + (most.len() + most[2])
+}
+
+# expected:
+// none holds no element and most holds 3, the last of them 3: 0 + 3 + 3.
+check clean
+runs: 6
+// A list holds its length in the narrowest unsigned integer that counts its capacity, a u8 for 0 and a u16 for 65535,
+// then its slots from the element's alignment, 8 bytes apart: List<Int, 0> takes 8 bytes and List<Int, 65535> takes
+// 8 + 65535 * 8 = 524288.
+memory main.none: List<Int, 0>  size 8  align 8   len u8 @0, items @8, stride 8
+memory main.most: List<Int, 65535>  size 524288  align 8   len u16 @0, items @8, stride 8
+// The frame at main's return, read from the running binary: none @0, then most @8.
+frame fn main at return: none List<Int, 0> @0 (8) = u8 @0 0
+frame fn main at return: most List<Int, 65535> @8 (524288) = u16 @0 3, i64 @8 1, i64 @16 2, i64 @24 3

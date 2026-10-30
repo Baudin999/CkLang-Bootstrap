@@ -13,14 +13,23 @@ public sealed record IrFrame(int Bytes, IReadOnlyList<int?> Offsets, IReadOnlyDi
     IReadOnlyList<IrHome> Homes)
 {
     /// <summary>Each register a slot lives in, in the order of <see cref="IrRegister"/>: the function saves them on entry.</summary>
-    public IReadOnlyList<IrRegister> Saved => [.. Enum.GetValues<IrRegister>().Where(register => Registers.Values.Contains(register))];
+    public IReadOnlyList<IrRegister> Saved => SavedOf(Registers);
 
     /// <summary>
     /// The bytes a call to the function takes on the stack while it runs: the return address the call pushes, a word
     /// for each register it saves, and its frame, exactly its bytes. The words its caller passes on the stack lie in
     /// the caller's frame.
     /// </summary>
-    public int StackBytes => IrTarget.StackWord * (1 + Saved.Count) + Bytes;
+    public int StackBytes => Above(Registers) + Bytes;
+
+    /// <summary>
+    /// The bytes a call to a function whose slots live in <paramref name="registers"/> takes on the stack above its
+    /// frame: the return address the call pushes and a word for each register it saves.
+    /// </summary>
+    public static int Above(IReadOnlyDictionary<IrSlot, IrRegister> registers) => IrTarget.StackWord * (1 + SavedOf(registers).Count);
+
+    private static IReadOnlyList<IrRegister> SavedOf(IReadOnlyDictionary<IrSlot, IrRegister> registers) =>
+        [.. Enum.GetValues<IrRegister>().Where(register => registers.Values.Contains(register))];
 
     /// <summary>
     /// The offset of <paramref name="slot"/>'s home from the frame's base: its offset in the frame, or for a passed

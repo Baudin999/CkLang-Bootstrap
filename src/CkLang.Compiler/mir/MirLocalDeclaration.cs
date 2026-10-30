@@ -7,6 +7,7 @@ namespace CkLang.Compiler.Mir;
 /// temporary, and its type as the source writes it, as `Int` for `i64`. A local of an integer type never holds a value
 /// its type forbids: a value before its fit check lies in a temporary of the type that holds it, and a word that holds an
 /// address takes the address type. Its source is the place it was made for: the name a named local's declaration writes, so
-/// no two named locals share one, and the work a temporary holds a value of.
+/// no two named locals share one, and the work a temporary holds a value of. Where its type is written is the type its
+/// declaration writes for a named local that writes one, and its source for any other.
 /// </summary>
-public sealed record MirLocalDeclaration(TypeId Type, string? Name, string Written, SourceId Source);
+public sealed record MirLocalDeclaration(TypeId Type, string? Name, string Written, SourceId Source, SourceId WrittenAt);

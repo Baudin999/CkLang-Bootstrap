@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_capacity_past_the_largest_size_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A list's capacity is a `Size`, and the stdlib declares `type Size = u16`: 65535 is the largest, so 65536 is no
+// capacity. Refused at the capacity.
+fn main() -> Int {
+   let flags: List<Bool, 65536> = [];
+   flags.len()
+}
+
+# refusals
+E0792: 6, 26
+
+# expected:
+check `List` takes a `Size` for `size`, and `65536` is no `Size`
+check --verbose A `Size` is a `u16`, a number from 0 to 65535.

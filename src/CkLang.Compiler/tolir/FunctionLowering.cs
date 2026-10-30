@@ -1,3 +1,4 @@
+using System.Globalization;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Ir;
 using CkLang.Compiler.Layout;
@@ -16,6 +17,9 @@ namespace CkLang.Compiler.ToLir;
 /// </summary>
 public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
 {
+    private const string FrameHelp =
+        "Every slot of a frame and the words above it are reached from the frame's base; hold fewer or smaller values in one function's locals.";
+
     private readonly MirFunction _function;
     private readonly TypeTable _types;
     private readonly List<(FrameSlot Kind, TypeLayout Layout)> _slots;
@@ -33,7 +37,7 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
         Passed = CallWords.OnStack([.. function.Parameters.Select(Slot)]).ToDictionary(passed => passed.Word, passed => passed.Offset);
         _slots = [.. function.Locals.Select((local, index) => (
             Passed.ContainsKey(new IrSlot(index)) ? FrameSlot.Passed : local.Name is not null ? FrameSlot.Named : FrameSlot.Temporary,
-            types[local.Type].Scalar ? Layouts.Word : layouts.Of(local.Type)))];
+            types[local.Type].Scalar ? Layouts.Word : layouts.Of(local.Type, local.WrittenAt)))];
     }
 
     public Layouts Layouts { get; }
@@ -45,10 +49,20 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
     /// The frame of every slot the function's lowering took, once each slot of <paramref name="registers"/> lives in
     /// its register: its outgoing area, as large as the most words a call of it passes on the stack, then its locals
     /// that live in memory, then the temporaries it added that do. A slot in a register and a passed slot take no byte.
+    /// The function reaches from its base past the frame to the return address, the registers it saves and the words
+    /// passed to it, so a frame whose bytes and those take more than <see cref="IrTarget.Reach"/> is refused.
     /// </summary>
-    public FrameLayout Frame(IReadOnlyDictionary<IrSlot, IrRegister> registers) => Layouts.Frame(
-        [.. _slots.Select((slot, index) => slot.Kind != FrameSlot.Passed && registers.ContainsKey(new IrSlot(index)) ? (FrameSlot.Register, slot.Layout) : slot)],
-        _outgoing);
+    public FrameLayout Frame(IReadOnlyDictionary<IrSlot, IrRegister> registers)
+    {
+        var above = IrFrame.Above(registers) + CallWords.StackBytes(_function.Parameters.Count);
+        var name = _function.Name.Label;
+        var (frame, bytes) = Layouts.Frame(
+            [.. _slots.Select((slot, index) => slot.Kind != FrameSlot.Passed && registers.ContainsKey(new IrSlot(index)) ? (FrameSlot.Register, slot.Layout) : slot)],
+            _outgoing, IrTarget.Reach - above);
+        return frame ?? throw _sink.Refuse(_function.Source, string.Create(CultureInfo.InvariantCulture,
+                    $"the frame of `{name}` takes {bytes} bytes, and with the {above} above it, its return address, the registers it saves and the words passed to it, `{name}` reaches {bytes + above}, past the {IrTarget.Reach} bytes an address of the target reaches"),
+                FrameHelp, ErrorCodes.PastTheReach);
+    }
 
     /// <summary>The words of a call of <paramref name="words"/> past the registers, each at its offset in the outgoing area, which holds them.</summary>
     public IReadOnlyList<IrPassed> OnStack(IReadOnlyList<IrOperand> words)

@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "impl_trait_size_argument_past_its_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `Measured` takes a `Size` for `size`, a `u16`, and the impl gives it 65536: refused at the size, as a list's capacity
+// past `Size` is.
+trait Measured<T, size: Size> {
+   fn measure(x: T) -> Int
+}
+
+record A { a: Int }
+
+impl Measured<A, 65536> {
+   fn measure(x: A) -> Int = x.a
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0792: 11, 18
+
+# expected:
+check `Measured` takes a `Size` for `size`, and `65536` is no `Size`

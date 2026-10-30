@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "string_bound_past_the_largest_size_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A string's bound is a `Size` too, a `u16`. This one is past every integer the compiler reads, and it is no `Size`
+// all the same: refused at the bound.
+fn main() -> Int {
+   let name: String<1000000000000000000000000000000000000000000> = "Ada";
+   name.len()
+}
+
+# refusals
+E0792: 6, 21
+
+# expected:
+check `String` takes a `Size` for `size`, and `1000000000000000000000000000000000000000000` is no `Size`
+check --verbose A `Size` is a `u16`, a number from 0 to 65535.

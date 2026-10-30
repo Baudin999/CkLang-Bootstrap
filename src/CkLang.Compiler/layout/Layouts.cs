@@ -1,3 +1,4 @@
+using System.Globalization;
 using CkLang.Compiler.Foundation;
 
 namespace CkLang.Compiler.Layout;
@@ -6,16 +7,38 @@ namespace CkLang.Compiler.Layout;
 /// The one place the compiler knows sizes, alignments and offsets; every later phase asks here. It answers for a type of
 /// one <see cref="TypeTable"/>, each type computed once. Every field gets its natural alignment, fields keep their source
 /// order, and a record's size is rounded up to its most-aligned field. A data value holds its tag and then its variant.
+/// A value takes at most the reach the target gives it, every size and offset in it being a number the target's
+/// addresses hold: a type past it has no layout, and a value of it is refused where the program holds one.
 /// </summary>
-public sealed class Layouts : IConcreteTypeVisitor<TypeLayout>
+public sealed class Layouts
 {
-    private readonly TypeTable _types;
-    private readonly TypeLayout?[] _known;
+    private const string Help =
+        "Hold fewer elements, or fewer fields: every byte of a value is reached from the address of its start, and the target reaches no farther.";
 
-    public Layouts(TypeTable types)
+    private readonly TypeTable _types;
+    private readonly int _reach;
+    private readonly ErrorSink _sink;
+    private readonly TypeLayout?[] _known;
+    private readonly Rules _rules;
+
+    /// <summary>
+    /// The innermost type each type past the reach holds that is past it itself, with the bytes it would take: a type
+    /// is past the reach when it takes more bytes than the reach or holds a type that does.
+    /// </summary>
+    private readonly (TypeId Type, long Bytes)?[] _past;
+
+    /// <summary>
+    /// The layouts of <paramref name="types"/>, each taking at most <paramref name="reach"/> bytes, the farthest the
+    /// target's addresses reach, a value past it refused into <paramref name="sink"/>.
+    /// </summary>
+    public Layouts(TypeTable types, int reach, ErrorSink sink)
     {
         _types = types;
+        _reach = reach;
+        _sink = sink;
         _known = new TypeLayout?[types.Count];
+        _past = new (TypeId, long)?[types.Count];
+        _rules = new Rules(this);
     }
 
     /// <summary>The layout of a word, which every scalar local of a frame takes.</summary>
@@ -23,29 +46,102 @@ public sealed class Layouts : IConcreteTypeVisitor<TypeLayout>
 
     /// <summary>
     /// The frame of one function: its outgoing area of <paramref name="outgoing"/> bytes at its base, then its slots,
-    /// each named, a temporary, passed or in a register, laid out as it says, slot i being <c>slots[i]</c>.
+    /// each named, a temporary, passed or in a register, laid out as it says, slot i being <c>slots[i]</c>. Null when it
+    /// takes more than <paramref name="reach"/> bytes. The bytes it takes come with it.
     /// </summary>
-    public static FrameLayout Frame(IReadOnlyList<(FrameSlot Kind, TypeLayout Layout)> slots, int outgoing) => LayoutRules.Frame(slots, outgoing);
+    public static (FrameLayout? Layout, long Bytes) Frame(IReadOnlyList<(FrameSlot Kind, TypeLayout Layout)> slots, int outgoing, int reach) =>
+        LayoutRules.Frame(slots, outgoing, reach);
 
-    /// <summary>The layout of a type. The checker refuses a type that holds itself, so none is met while its own is computed.</summary>
-    public TypeLayout Of(TypeId type) => _known[type.Index] ??= _types[type].Accept(this);
+    /// <summary>
+    /// The layout of <paramref name="type"/>, whose value the program holds at <paramref name="at"/>; a type past the
+    /// reach is refused there.
+    /// </summary>
+    public TypeLayout Of(TypeId type, SourceId at)
+    {
+        if (Laid(type) is { } layout)
+        {
+            return layout;
+        }
+
+        var (past, bytes) = _past[type.Index]!.Value;
+        var takes = past == type ? $"`{_types[past].Name}` takes" : $"`{_types[type].Name}` holds `{_types[past].Name}`, which takes";
+        throw _sink.Refuse(at, string.Create(CultureInfo.InvariantCulture,
+                $"{takes} {bytes} bytes, past the {_reach} bytes an address of the target reaches from the start of a value"),
+            Help, ErrorCodes.PastTheReach);
+    }
+
+    /// <summary>
+    /// The layout of <paramref name="type"/>, whose value the node the sink marks as worked on reads or writes; a type
+    /// past the reach is refused there.
+    /// </summary>
+    public TypeLayout Of(TypeId type) =>
+        Laid(type) ?? Of(type, _sink.Working ?? throw new InvalidOperationException($"compiler bug: `{_types[type].Name}` is laid out where no node is worked on"));
 
     /// <summary>How a scalar of <paramref name="type"/> is stored: the bits of the bytes it takes, and whether a read extends its sign.</summary>
     public IntegerFormat Stored(TypeId type) => new(Of(type).Size * LayoutRules.BitsPerByte, _types[type].Held.Signed);
 
-    /// <summary>A scalar takes the bytes that hold the bits its Floor leaf declares, aligned to its own size.</summary>
-    public TypeLayout VisitInteger(ConcreteInteger integer) => LayoutRules.Scalar(integer.Format.Bits);
+    /// <summary>
+    /// The layout of <paramref name="type"/>, computed once; null when it is past the reach, the innermost type past
+    /// it then recorded.
+    /// </summary>
+    private TypeLayout? Laid(TypeId type)
+    {
+        if (_known[type.Index] is not null || _past[type.Index] is not null)
+        {
+            return _known[type.Index];
+        }
 
-    public TypeLayout VisitBool(ConcreteBool truth) => LayoutRules.Scalar(truth.Format.Bits);
+        var answer = _types[type].Accept(_rules);
+        if (answer.Layout is null)
+        {
+            _past[type.Index] = answer.Holds is { } part ? _past[part.Index] : (type, answer.Bytes);
+        }
 
-    /// <summary>An address takes a word.</summary>
-    public TypeLayout VisitAddress(ConcreteAddress address) => Word;
+        return _known[type.Index] = answer.Layout;
+    }
 
-    public TypeLayout VisitList(ConcreteList list) => LayoutRules.Bounded(Of(list.Element), list.Capacity);
+    /// <summary>
+    /// What laying out one type answers: its layout; or none and the bytes it would take; or none and a type it holds
+    /// that is past the reach.
+    /// </summary>
+    private readonly record struct Answer(TypeLayout? Layout, long Bytes = 0, TypeId? Holds = null);
 
-    public TypeLayout VisitRecord(ConcreteRecord record) =>
-        LayoutRules.Record([.. record.Fields.Select(field => (field, Of(field)))]);
+    /// <summary>The layout rules applied to one type, whose parts <paramref name="layouts"/> lays out first.</summary>
+    private sealed class Rules(Layouts layouts) : IConcreteTypeVisitor<Answer>
+    {
+        /// <summary>A scalar takes the bytes that hold the bits its Floor leaf declares, aligned to its own size.</summary>
+        public Answer VisitInteger(ConcreteInteger integer) => new(LayoutRules.Scalar(integer.Format.Bits));
 
-    public TypeLayout VisitData(ConcreteData data) =>
-        LayoutRules.Data([.. data.Variants.Select(variant => (variant, Of(variant)))]);
+        public Answer VisitBool(ConcreteBool truth) => new(LayoutRules.Scalar(truth.Format.Bits));
+
+        /// <summary>An address takes a word.</summary>
+        public Answer VisitAddress(ConcreteAddress address) => new(Word);
+
+        public Answer VisitList(ConcreteList list) =>
+            Over([list.Element], parts => LayoutRules.Bounded(parts[0].Layout, list.Capacity, layouts._reach));
+
+        public Answer VisitRecord(ConcreteRecord record) =>
+            Over(record.Fields, parts => LayoutRules.Record(parts, layouts._reach));
+
+        public Answer VisitData(ConcreteData data) =>
+            Over(data.Variants, parts => LayoutRules.Data(parts, layouts._reach));
+
+        /// <summary>What <paramref name="rule"/> answers for the layouts of <paramref name="parts"/>, unless one of them is past the reach.</summary>
+        private Answer Over(IReadOnlyList<TypeId> parts, Func<IReadOnlyList<(TypeId Type, TypeLayout Layout)>, (TypeLayout? Layout, long Bytes)> rule)
+        {
+            var laid = new List<(TypeId Type, TypeLayout Layout)>();
+            foreach (var part in parts)
+            {
+                if (layouts.Laid(part) is not { } layout)
+                {
+                    return new(null, Holds: part);
+                }
+
+                laid.Add((part, layout));
+            }
+
+            var (answer, bytes) = rule(laid);
+            return new(answer, bytes);
+        }
+    }
 }

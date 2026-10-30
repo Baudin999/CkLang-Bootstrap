@@ -19,7 +19,7 @@ public static class LirBuilder
     /// <summary>The LIR of <paramref name="program"/>, as <see cref="Lower"/> lowers it, with the frame it lays out for each function, in order.</summary>
     public static (IrProgram Program, IReadOnlyList<FrameLayout> Frames) Lowered(MirProgram program, ErrorSink sink)
     {
-        var layouts = new Layouts(program.Types);
+        var layouts = new Layouts(program.Types, IrTarget.Reach, sink);
         var symbols = program.Functions.Select(function => FunctionSymbols.Of(function.Name)).ToList();
         IReadOnlyList<(IrFunction Function, FrameLayout Frame)> lowered = [.. program.Functions.Select((function, index) =>
             sink.Within(function.Source, () => Lower(function, symbols[index], new FunctionLowering(function, program.Types, layouts, sink), symbols, sink)))];

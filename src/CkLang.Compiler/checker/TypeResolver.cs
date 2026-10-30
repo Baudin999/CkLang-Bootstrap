@@ -482,14 +482,41 @@ public sealed class TypeResolver
 
     /// <summary>
     /// <paramref name="argument"/>, which <paramref name="owner"/> takes for <paramref name="parameter"/>, of its kind: a
-    /// type for a type parameter, and a size for a size, as `size: Size`.
+    /// type for a type parameter, and for a value parameter, as `size: Size`, a size its type holds.
     /// </summary>
-    private HirTypeArgument OfKind(string owner, HirTypeParameter parameter, HirTypeArgument argument) =>
-        parameter.Type is null && argument is HirSize
-            ? throw Refuse.At(_sink, argument.Span, $"`{owner}` takes a type here, not a size", $"Write a type, as in `{owner}<Int>`.", ErrorCodes.TypeArgumentKind)
-        : parameter.Type is not null && argument is HirType
-            ? throw Refuse.At(_sink, argument.Span, $"`{owner}` takes a size here, not a type", "Write a size, as in `8`.", ErrorCodes.TypeArgumentKind)
-        : argument;
+    private HirTypeArgument OfKind(string owner, HirTypeParameter parameter, HirTypeArgument argument)
+    {
+        if (parameter.Type is null && argument is HirSize)
+        {
+            throw Refuse.At(_sink, argument.Span, $"`{owner}` takes a type here, not a size", $"Write a type, as in `{owner}<Int>`.", ErrorCodes.TypeArgumentKind);
+        }
+
+        if (parameter.Type is not null && argument is HirType)
+        {
+            throw Refuse.At(_sink, argument.Span, $"`{owner}` takes a size here, not a type", "Write a size, as in `8`.", ErrorCodes.TypeArgumentKind);
+        }
+
+        if (argument is HirSize size)
+        {
+            Value(owner, parameter, size);
+        }
+
+        return argument;
+    }
+
+    /// <summary>
+    /// The number <paramref name="size"/> writes for <paramref name="parameter"/>, a value parameter of
+    /// <paramref name="owner"/> such as `size: Size`, which the integer type the parameter declares must hold.
+    /// </summary>
+    private int Value(string owner, HirTypeParameter parameter, HirSize size)
+    {
+        var type = Resolve(parameter.Type!) as IntegerType
+            ?? throw new InvalidOperationException($"compiler bug: `{owner}` declares `{parameter.Name.Text}` of a type that holds no number");
+        return IntegerLiterals.TryRead(size.Literal, out var value) && type.Holds(value)
+            ? checked((int)value)
+            : throw Refuse.At(_sink, size.Span, $"`{owner}` takes a `{type}` for `{parameter.Name.Text}`, and `{size.Literal.Text}` is no `{type}`",
+                $"A `{type}` is a `{type.Leaf}`, a number from {type.Min} to {type.Max}.", ErrorCodes.SizeOutsideItsType);
+    }
 
     /// <summary>A type the stdlib must declare by name, an alias or a leaf, such as `Int`, the type an integer literal takes.</summary>
     public CkType Required(string name, HirFile types) =>
@@ -516,7 +543,7 @@ public sealed class TypeResolver
 
     private CkType ResolveString(HirSpan type, IReadOnlyList<HirTypeArgument> arguments) => arguments switch
     {
-        [HirSize size] => new ListType(Text(type), Capacity(type, size), ListType.StringName),
+        [HirSize size] => new ListType(Text(type), Capacity(ListType.StringName, size), ListType.StringName),
         [..] => throw Unknown(type),
     };
 
@@ -529,15 +556,13 @@ public sealed class TypeResolver
     private CkType ResolveList(HirSpan type, IReadOnlyList<HirTypeArgument> arguments) => arguments switch
     {
         [HirType element] => new ListType(Resolve(element), null),
-        [HirType element, HirSize size] => new ListType(Resolve(element), Capacity(type, size)),
+        [HirType element, HirSize size] => new ListType(Resolve(element), Capacity(ListType.ListName, size)),
         [..] => throw Unknown(type),
     };
 
-    private int Capacity(HirSpan type, HirSize size) =>
-        IntegerLiterals.TryReadSize(size.Literal, out var capacity)
-            ? capacity
-            : throw Refuse.At(_sink, type, size.Literal, $"the capacity `{size.Literal.Text}` is not a positive size",
-                "Write how many elements it may hold, a number from 1 up.");
+    /// <summary>The capacity <paramref name="size"/> writes for the stdlib's newtype <paramref name="name"/>, which its value parameter's type holds.</summary>
+    private int Capacity(string name, HirSize size) =>
+        Value(name, _stdlib.Newtype(name)!.Head.Generics!.Parameters.Single(parameter => parameter.Type is not null), size);
 
     private ReportedRefusal Unknown(HirSpan type) =>
         Refuse.At(_sink, type, $"the type `{Refuse.Text(type)}` is not known here", UnknownHelp, ErrorCodes.UnknownType);
