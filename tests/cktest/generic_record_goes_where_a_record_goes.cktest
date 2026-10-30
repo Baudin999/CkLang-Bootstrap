@@ -29,7 +29,7 @@ fn main() -> Int {
 
 # expected:
 check clean
-runs: 12
+returns: 12
 // The frame at main's return, read from the running binary. p is its u8 @0 and its i32 @4: 8 bytes, aligned to 4. ps
 // is its count, a u8 @0, then its two slots of 8 bytes, each aligned to 4, @4 and @12. span and wide lie in the bytes of
 // a Pair<i16, i16>, an i16 @0 and an i16 @2.

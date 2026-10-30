@@ -24,7 +24,7 @@ fn main() -> Int {
 
 # expected:
 check clean
-runs: 3
+returns: 3
 // The frames at main's return, read from the running binary. a and b are 16 bytes each, aligned to 8: a holds its u8 @0
 // and its Int @8, and b, its swap, its Int @0 and its u8 @8. c is a Bool @0 and an i16 @2, and d, its swap, an i16 @0
 // and a Bool @2: 4 bytes each, aligned to 2. back, b swapped again, is a once more.

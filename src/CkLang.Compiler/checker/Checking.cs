@@ -7,12 +7,12 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// The check pass over one compile's HIR, its phase begun and sealed by its program, as a sequence of steps the driver
-/// runs one at a time: the items a program may declare, the stdlib's types, the type each alias and newtype of the
-/// program names, the type parameters of every impl, then the
-/// type arguments it gives its trait, the signature of each method of every trait and impl and of each program
-/// function, every impl whose type arguments were read, every record and data type, the stdlib's `Int` and `Bool`, each
-/// provider's answers, each body, the call graph once every body is read, the words each instance's call takes, and that
-/// no type holds itself, once every instance of a generic record or data type is made. A step that refuses reports the refusal
+/// runs one at a time: the items a program may declare, the stdlib's types, every record and data type where it is
+/// declared, before any type names it, the type each alias and newtype of the program names, the type parameters of
+/// every impl, then the type arguments it gives its trait, the signature of each method of every trait and impl and of
+/// each program function, every impl whose type arguments were read, the stdlib's `Int` and `Bool`, each provider's
+/// answers, each body, the call graph once every body is read, the words each instance's call takes, and that no type
+/// holds itself, once every instance of a generic record or data type is made. A step that refuses reports the refusal
 /// into the sink and stops there with a <see cref="ReportedRefusal"/>; the pass abandons the tree the step reads, whose
 /// later steps never run, and goes on with the next step, so it reports every refusal. A step whose refusal leaves
 /// nothing to read after it ends the pass.
@@ -80,6 +80,12 @@ public sealed class Checking
         var resolver = new TypeResolver(stdlib!, _phase, _sink);
         var roster = new TraitRoster(resolver, _phase, files.Select(file => file.Span.File).ToHashSet(), _sink);
         var items = units.SelectMany(unit => unit.Items).ToList();
+        var valueTypes = items.OfType<HirValueType>().ToList();
+        foreach (var type in valueTypes.Where(Read))
+        {
+            yield return new Step(type, () => resolver.Declare(type));
+        }
+
         foreach (var declared in files.SelectMany(file => file.Items).Where(item => item is HirAlias or HirDistinct && Read(item)))
         {
             yield return new Step(declared, () => resolver.Declared(declared));
@@ -106,19 +112,7 @@ public sealed class Checking
             yield return new Step(impl.Trait, () => roster.Add(impl));
         }
 
-        var records = new List<CheckedRecord>();
-        foreach (var record in files.SelectMany(file => file.Items).OfType<HirRecordDecl>().Where(record => record.Head.Generics is null && Read(record)))
-        {
-            yield return new Step(record, () => records.Add(RecordDeclarations.Resolve(record, new RecordType(record.Name.Text), resolver)));
-        }
-
-        var data = new List<CheckedData>();
-        foreach (var union in items.OfType<HirData>().Where(union => union.Head.Generics is null && Read(union)))
-        {
-            yield return new Step(union, () => data.Add(RecordDeclarations.Resolve(union, new DataType(union.Head.Name.Text), resolver, _sink)));
-        }
-
-        var set = new RecordSet(records, data, [.. items.OfType<IHirValueType>().Where(generic => generic.Head.Generics is not null)], resolver);
+        var set = new RecordSet([.. valueTypes.Where(type => type.Head.Generics is not null)], resolver);
         yield return new Step(null, () =>
         {
             var integer = resolver.Required(IntName, _types) as IntegerType ?? throw Refuse.At(_sink, _types.Module.Span, _types.Module.Name,

@@ -1,14 +1,15 @@
 using CkLang.Compiler.Hir.Symbols;
+using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir.Nodes;
 
 /// <summary>`data Shape { | Circle { r: Int } | Square }`, a union over records.</summary>
-public sealed class HirData(HirSpan span, HirTypeHead<HirTypeParameter> head, IReadOnlyList<HirVariant> variants) : HirItem(span), IHirValueType
+public sealed class HirData(HirSpan span, HirTypeHead<HirTypeParameter> head, IReadOnlyList<HirVariant> variants) : HirValueType(span, head)
 {
-    public HirTypeHead<HirTypeParameter> Head { get; } = head;
-
     public IReadOnlyList<HirVariant> Variants { get; } = variants;
+
+    public override CkType Instance(IReadOnlyList<CkType> arguments) => new DataType(Head.Name.Text, arguments);
 
     /// <summary>The data type it declares, with its variants. The resolver writes it.</summary>
     public Slot<Symbol> Declares { get; } = new(HirPass.Resolve);

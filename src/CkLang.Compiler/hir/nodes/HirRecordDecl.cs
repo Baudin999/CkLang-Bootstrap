@@ -1,4 +1,5 @@
 using CkLang.Compiler.Hir.Symbols;
+using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir.Nodes;
@@ -8,12 +9,11 @@ namespace CkLang.Compiler.Hir.Nodes;
 /// with the type parameters its head declares, and one field or more.
 /// </summary>
 public sealed class HirRecordDecl(HirSpan span, HirTypeHead<HirTypeParameter> head, HirParameterList<HirFieldDecl> fields)
-    : HirItem(span), IHirRecord, IHirValueType
+    : HirValueType(span, head), IHirRecord
 {
-    /// <summary>Its name, and the type parameters it declares.</summary>
-    public HirTypeHead<HirTypeParameter> Head { get; } = head;
-
     public Token Name => Head.Name;
+
+    public override CkType Instance(IReadOnlyList<CkType> arguments) => new RecordType(Name.Text, arguments);
 
     public HirParameterList<HirFieldDecl> Fields { get; } = fields;
 

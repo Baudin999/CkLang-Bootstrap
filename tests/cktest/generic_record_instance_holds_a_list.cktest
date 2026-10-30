@@ -18,7 +18,7 @@ fn main() -> Int {
 
 # expected:
 check clean
-runs: 31
+returns: 31
 // A List<i16, 3> is its count, a u8 @0, then three i16 slots, each aligned to 2, @2, @4 and @6: 8 bytes, aligned to 2.
 // Tagged<List<i16, 3>> is its tag @0, then the list @2, its count @2 and its slots from @4: 10 bytes, aligned to 2.
 memory Tagged<List<i16, 3>>  size 10  align 2   tag u8 @0, value.len u8 @2, value.items @4 (3 x 2)

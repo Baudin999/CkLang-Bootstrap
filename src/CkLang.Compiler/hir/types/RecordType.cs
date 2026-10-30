@@ -9,7 +9,7 @@ namespace CkLang.Compiler.Hir.Types;
 /// <see cref="Variant"/>, so the variant `Some` of `Option&lt;Int&gt;` is the variant `Some` of `Option&lt;i64&gt;`,
 /// however each prints.
 /// </summary>
-public sealed record RecordType(string Declared, IReadOnlyList<CkType> Arguments) : CkType
+public sealed record RecordType(string Declared, IReadOnlyList<CkType> Arguments) : CkType, IDeclaredType
 {
     public RecordType(string declared)
         : this(declared, [])

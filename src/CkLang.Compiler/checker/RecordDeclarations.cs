@@ -18,15 +18,17 @@ public static class RecordDeclarations
     public const string ValueField = FieldSymbol.ValueField;
 
     /// <summary>
-    /// A record a program declares, as <paramref name="type"/>, each field's type resolved by <paramref name="resolver"/>,
-    /// which binds each of its type parameters to the type argument of the instance.
+    /// <paramref name="declared"/> as <paramref name="type"/>, the instance its <see cref="HirValueType.Instance"/> made:
+    /// a record with its fields, or a data type with its variants, each a record of its own. Each field's type is
+    /// resolved by <paramref name="resolver"/>, which binds each type parameter to the type argument of the instance.
     /// </summary>
-    public static CheckedRecord Resolve(HirRecordDecl record, RecordType type, TypeResolver resolver) =>
-        new(type, record, Fields(record.Fields, resolver));
-
-    /// <summary>A data type's variants, each a record of its own, whose fields name the type parameters it lists.</summary>
-    public static CheckedData Resolve(HirData declaration, DataType type, TypeResolver resolver, ErrorSink sink) =>
-        new(type, declaration, [.. declaration.Variants.Select(variant => Resolve(variant, RecordType.Of(type, variant.Name.Text), resolver, sink))]);
+    public static ICheckedValueType Resolve(HirValueType declared, CkType type, TypeResolver resolver, ErrorSink sink) => (declared, type) switch
+    {
+        (HirRecordDecl record, RecordType made) => new CheckedRecord(made, record, Fields(record.Fields, resolver)),
+        (HirData data, DataType union) => new CheckedData(union, data,
+            [.. data.Variants.Select(variant => Resolve(variant, RecordType.Of(union, variant.Name.Text), resolver, sink))]),
+        _ => throw new InvalidOperationException($"compiler bug: `{type}` is no instance of `{declared.Head.Name.Text}`"),
+    };
 
     /// <summary>A variant. One written `Some&lt;T&gt;` is the record `{ value: T }`.</summary>
     private static CheckedRecord Resolve(HirVariant variant, RecordType type, TypeResolver resolver, ErrorSink sink)

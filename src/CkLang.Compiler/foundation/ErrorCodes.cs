@@ -224,4 +224,10 @@ public static class ErrorCodes
 
     /// <summary>tests/cktest/a_fractional_literal_takes_a_float_slot.cktest: a fractional literal where no float type is expected.</summary>
     public const string FractionWithoutFloat = "E0802";
+
+    /// <summary>
+    /// tests/cktest/generic_record_value_parameter_refuses.cktest: a value parameter, as `N: Size`, that a record, a data
+    /// type, a function or an impl declares, which is not delivered yet.
+    /// </summary>
+    public const string ValueParameter = "E0803";
 }

@@ -6,7 +6,7 @@ namespace CkLang.Compiler.Hir.Types;
 /// arguments are, so `Option&lt;Int&gt;` is `Option&lt;i64&gt;`; each prints its arguments as they were written. At
 /// compile time a value of it is known to be this type; at run time a tag says which variant it holds.
 /// </summary>
-public sealed record DataType(string Declared, IReadOnlyList<CkType> Arguments) : CkType
+public sealed record DataType(string Declared, IReadOnlyList<CkType> Arguments) : CkType, IDeclaredType
 {
     private const string ArgumentsOpen = "<";
     private const string ArgumentSeparator = ", ";

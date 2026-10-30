@@ -25,7 +25,7 @@ fn main() -> Int {
 
 # expected:
 check clean
-runs: 11
+returns: 11
 // Twin<u8> is its Pair<u8, u8> of 2 bytes, then its Bool @2: 3 bytes, aligned to 1. Twin<i32> is its Pair<i32, i32> of
 // 8 bytes, aligned to 4, then its Bool @8 and 3 bytes of tail padding: 12 bytes. Pair<Pair<u8, i16>, u8> is the inner
 // pair, a u8 @0 and an i16 @2, 4 bytes aligned to 2, then a u8 @4 and 1 byte of tail padding: 6 bytes. A Line is two
