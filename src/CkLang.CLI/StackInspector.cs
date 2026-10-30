@@ -40,7 +40,8 @@ namespace CkLang.CLI;
 /// and the file on disk stays as it is. When the program reaches one, the kernel stops it there; the inspector reads the
 /// frame's bytes from %rsp, puts back the byte of every breakpoint no pause still waits for, the one it stopped at among
 /// them, and lets the program go on from that very instruction, as the binary holds it. Each pause reads the first time
-/// its function reaches its point, so no breakpoint is ever written twice and the program is never stepped one
+/// the program reaches its point: at entry, the first call of the function that enters; at return, the first call of it
+/// that returns, which is the innermost when calls of it nest. So no breakpoint is ever written twice and the program is never stepped one
 /// instruction at a time. A pause stops the program in the kernel and writes no byte of its memory but the breakpoints,
 /// so the stack it measures and the values it reads are the run's own. Both runs pause alike, and a byte of a frame
 /// that holds another value in each holds the paint, a byte the program never wrote.
@@ -71,7 +72,10 @@ public static class StackInspector
         Return,
     }
 
-    /// <summary>A pause a compiler test asks for: the first time the function labelled <paramref name="Function"/> reaches <paramref name="At"/>.</summary>
+    /// <summary>
+    /// A pause a compiler test asks for: the first time the program reaches <paramref name="At"/> of the function labelled
+    /// <paramref name="Function"/>, at entry the first call that enters and at return the first call that returns.
+    /// </summary>
     public sealed record Pause(string Function, Point At);
 
     /// <summary>

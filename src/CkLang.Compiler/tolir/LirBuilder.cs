@@ -63,6 +63,6 @@ public static class LirBuilder
     [
         .. function.Locals.Select((local, index) => (local, Slot: new IrSlot(index)))
             .Where(each => each.local.Name is not null && !registers.ContainsKey(each.Slot))
-            .Select(each => new IrHome(each.Slot, each.local.Source, each.local.Type, each.local.Written, frame.Extents[each.Slot.Index])),
+            .Select(each => new IrHome(each.Slot, each.local.Source, each.local.Written, frame.Extents[each.Slot.Index])),
     ];
 }

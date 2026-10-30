@@ -24,12 +24,8 @@ public sealed partial class FrameLine
     private const string FunctionMark = "fn ";
     private const string Separator = ", ";
     private const string TextFormat = "bytes";
+    private const string EntryPoint = "entry";
     private const int BitsPerByte = 8;
-    private static readonly IReadOnlyDictionary<string, StackInspector.Point> Points = new Dictionary<string, StackInspector.Point>(StringComparer.Ordinal)
-    {
-        [" at entry: "] = StackInspector.Point.Entry,
-        [" at return: "] = StackInspector.Point.Return,
-    };
 
     private readonly string _line;
     private readonly string _name;
@@ -88,26 +84,19 @@ public sealed partial class FrameLine
     public static FrameLine? Parse(string line, out string? malformed)
     {
         malformed = null;
-        var body = line[Prefix.Length..];
-        var (mark, point) = Points.Select(each => (each.Key, each.Value)).Where(each => body.Contains(each.Key, StringComparison.Ordinal))
-            .OrderBy(each => body.IndexOf(each.Key, StringComparison.Ordinal)).FirstOrDefault();
-        if (mark is null || !body.StartsWith(FunctionMark, StringComparison.Ordinal))
+        if (Frame().Match(line) is not { Success: true } frame)
         {
-            malformed = "it names no `fn <label> at entry:` or `fn <label> at return:`";
+            malformed = "it is not `frame fn <label> at entry: <local> = <parts>` or `frame fn <label> at return: <local> = <parts>`";
             return null;
         }
 
-        var at = body.IndexOf(mark, StringComparison.Ordinal);
-        var function = body[FunctionMark.Length..at];
-        var rest = body[(at + mark.Length)..];
-        var equals = rest.IndexOf(" = ", StringComparison.Ordinal);
-        if (equals < 0 || Head().Match(rest[..equals]) is not { Success: true } head)
+        if (Head().Match(frame.Groups["head"].Value) is not { Success: true } head)
         {
-            malformed = "its local is not `<name> [<line>:<column>] <type> [incoming ]@<offset> (<bytes>) = <parts>`";
+            malformed = "its local is not `<name> [<line>:<column>] <type> [incoming ]@<offset> (<bytes>)`";
             return null;
         }
 
-        var parts = Parts(rest[(equals + 3)..]);
+        var parts = Parts(frame.Groups["parts"].Value);
         if (parts is null)
         {
             malformed = "its parts are not `<format> @<offset> <integer>` or `bytes @<offset> \"<text>\"`, one after another, apart by `, `";
@@ -130,7 +119,8 @@ public sealed partial class FrameLine
         (int, int)? declared = head.Groups["line"].Success
             ? (int.Parse(head.Groups["line"].Value, CultureInfo.InvariantCulture), int.Parse(head.Groups["column"].Value, CultureInfo.InvariantCulture))
             : null;
-        return new FrameLine(line, new StackInspector.Pause(function, point), head.Groups["name"].Value, declared, head.Groups["type"].Value,
+        var point = frame.Groups["point"].Value == EntryPoint ? StackInspector.Point.Entry : StackInspector.Point.Return;
+        return new FrameLine(line, new StackInspector.Pause(frame.Groups["function"].Value, point), head.Groups["name"].Value, declared, head.Groups["type"].Value,
             head.Groups["incoming"].Success, long.Parse(head.Groups["offset"].Value, CultureInfo.InvariantCulture), bytes, parts);
     }
 
@@ -260,6 +250,9 @@ public sealed partial class FrameLine
 
         return parts.Count == 0 ? null : parts;
     }
+
+    [GeneratedRegex(@"^frame fn (?<function>.+?) at (?<point>entry|return): (?<head>.+?) = (?<parts>.+)$")]
+    private static partial Regex Frame();
 
     [GeneratedRegex(@"^(?<name>\S+)(?: (?<line>\d+):(?<column>\d+))? (?<type>.+?) (?<incoming>incoming )?@(?<offset>\d+) \((?<bytes>\d+)\)$")]
     private static partial Regex Head();

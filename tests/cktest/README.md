@@ -34,8 +34,8 @@ the next header. Text before the first header is ignored.
 | `binary <text>` | `ckc binary` output contains `<text>`: the stack the built binary asks the crt to map and commit at start, read from its own symbol table, as `stack     471 B   ck_stack_bytes, absolute` |
 | `runs: <n>` | the built program, run under the inspector, exits `<n>`; a raise is `runs: 101`, and a program the machine cannot give its stack is `runs: 102` |
 | `stderr <text>` | the program, run under the inspector, writes `<text>` on stderr |
-| `frame fn <label> at entry: <local>` | at the first time the real built binary, run under the inspector, reaches the function's entry, with its frame entered and every parameter in its slot, the frame holds the local as `<local>` says: see below |
-| `frame fn <label> at return: <local>` | the same, at the first time the function begins to return, while its frame still holds every slot |
+| `frame fn <label> at entry: <local>` | when the first call of the function enters, in the real built binary run under the inspector, with its frame entered and every parameter in its slot, the frame holds the local as `<local>` says: see below |
+| `frame fn <label> at return: <local>` | the same, when the first call of the function that returns begins to return, while its frame still holds every slot; when calls of it nest, that is the innermost |
 | `touches: <n> B` | the run of the real built binary touches exactly the deepest `<n>` bytes of its stack, from the top the crt committed, as the inspector measures them; `touches: none` when the program stops before `_start` calls `ck_entry` |
 | `typecheck: <code>` | `ckc run` reports a failed build that names `<code>` |
 
@@ -76,7 +76,9 @@ The line holds when the binary's frame table puts that local of that type at tha
 bytes the inspector read there at the pause hold each part. The table is the compiler's word for where to look, carried
 in a section of the binary that the program never maps; the offsets and the values come from the line, so a local the
 compiler put somewhere else, laid out otherwise than the rules say, or written with another value, fails the line. A
-pause reads the first time its function reaches its point, so a line speaks of the first call. The program runs twice,
+pause reads the first time the program reaches its point: `at entry` speaks of the first call that enters, and `at
+return` of the first call that returns, which is the innermost when calls of the function nest, as a `rec<N>` that
+stacks frames nests them. The program runs twice,
 under two paints of its stack, and a part whose bytes the two runs read apart holds the paint, a byte the program never
 wrote, which fails the line: a padding byte, or a slot no write reached, holds no value. A local in a register is not
 read: a `frame` line names only a local the frame holds.
