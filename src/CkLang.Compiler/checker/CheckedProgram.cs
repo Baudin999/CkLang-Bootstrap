@@ -7,8 +7,9 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// What the checker hands on beside the slots it writes into the HIR: every record and data type, the roster of impls,
-/// the call graph, and the stdlib's `Int` and `Bool`, with the phase whose slots every later phase reads. It answers the
-/// dead-arm and dead-branch rules every later phase decides by, from those slots.
+/// the call graph, and the stdlib's `Int` and `Bool`, with the phase whose slots every later phase reads. It holds the
+/// one place code is decided before run time: a type test on a type parameter, which each instance decides, since a
+/// trait or a union is never a run-time type. Every other `if` and `match` runs every branch and arm the program wrote.
 /// </summary>
 public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet records, TraitRoster roster, IntegerType @int, CkType @bool, ErrorSink sink)
 {
@@ -68,41 +69,16 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
     public IReadOnlyList<HirExpression> Arguments(HirCall call) => Calls.Arguments(call);
 
     /// <summary>
-    /// The one dead-arm rule. Whether the subject of <paramref name="match"/> is known, with the first arm whose pattern
-    /// <see cref="Holds"/> and that <see cref="Runs"/> in <paramref name="taken"/>. Every other arm is dead: the checker
-    /// counts no call site in it, and lowering emits nothing for it, not even a test. A subject of a type parameter is
-    /// known only in an instance, where <paramref name="concrete"/> makes each type parameter its concrete type, and its
-    /// first arm that runs there is the one it takes. The match is exhaustive, so a known subject always takes an arm.
+    /// The arm of <paramref name="match"/> that runs in an instance, where <paramref name="concrete"/> makes each type
+    /// parameter its concrete type, when its subject is of a type parameter: the first arm that
+    /// <see cref="Runs(HirBlock, Func{CkType, CkType})"/> there. A trait or a union is never a run-time type, so each
+    /// instance decides such a match, and every other arm is no code of that instance. Null for any other subject, whose
+    /// match tests every arm the program wrote at run time.
     /// </summary>
-    public bool Picks(HirMatch match, out HirMatchArm? taken, Func<CkType, CkType>? concrete = null)
-    {
-        taken = null;
-        var tested = TypeParameter.Testing(TypeOf(match.Subject)) is not null;
-
-        // Whether a pattern holds is unknown for every pattern or for none: it is the subject that is unknown.
-        if (tested ? concrete is null : Holds(match.Arms[0].Pattern, match.Subject, null) is null)
-        {
-            return false;
-        }
-
-        foreach (var arm in match.Arms.Where(arm => tested || Holds(arm.Pattern, match.Subject, null) == true))
-        {
-            // Outside an instance an arm with a `where` may run or not.
-            bool? runs = concrete is not null ? Runs(arm.Body, concrete) : arm.Where is null ? true : null;
-            if (runs is not { } lives)
-            {
-                return false;
-            }
-
-            if (lives)
-            {
-                taken = arm;
-                return true;
-            }
-        }
-
-        throw new InvalidOperationException("a known subject matched no arm, though the arms without a `where` cover it");
-    }
+    public HirMatchArm? Taken(HirMatch match, Func<CkType, CkType> concrete) =>
+        TypeParameter.Testing(TypeOf(match.Subject)) is null ? null
+        : match.Arms.FirstOrDefault(arm => Runs(arm.Body, concrete))
+            ?? throw new InvalidOperationException("an instance runs no arm of a match on a type parameter, though the arms without a `where` cover it");
 
     /// <summary>
     /// The one rule that decides which code runs in an instance: code under the tests <paramref name="under"/> runs
@@ -126,56 +102,12 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
     public bool Admits(HirNode test, CkType member) => Narrower(test) is not { } guard || guard.Admits(member, Roster);
 
     /// <summary>
-    /// The one dead-branch rule. Whether the condition of <paramref name="choice"/> is known, with the branch it takes,
-    /// null for none, in <paramref name="taken"/>: an `is` test that <see cref="Decides"/>, or a number
-    /// <see cref="Known"/> knows. The other branch is dead, as a dead arm is. An `if`, a written operator's `if` and a
-    /// comprehension's filter all choose by it. In an instance a branch that does not <see cref="Runs(HirBlock, Func{CkType, CkType})"/>
-    /// is dead too.
+    /// Whether the `is` test <paramref name="test"/> of a type parameter holds in an instance, where the subject is the
+    /// concrete type <paramref name="member"/>: its pattern's narrower guard <see cref="Admits"/> it. Null for a test of
+    /// any other subject, which the running program decides.
     /// </summary>
-    public bool Picks(HirIf choice, out HirBlock? taken) => Picks(choice, out taken, out _);
-
-    /// <summary>
-    /// <see cref="Picks(HirIf, out HirBlock?)"/>, with the `is` test that decided it in <paramref name="decided"/>, null
-    /// when a known number did. A decided test's subject still does its work, as a known match's subject does: lowering
-    /// lowers it.
-    /// </summary>
-    public bool Picks(HirIf choice, out HirBlock? taken, out HirTypeTest? decided)
-    {
-        decided = choice.Condition as HirTypeTest;
-        if (decided is not null && Decides(decided, null) is { } holds)
-        {
-            taken = holds ? choice.Then : choice.Otherwise;
-            return true;
-        }
-
-        decided = null;
-        return Known.Picks(choice, out taken);
-    }
-
-    /// <summary>Whether <paramref name="test"/> holds, as its pattern <see cref="Holds"/> as an arm; null when that is unknown.</summary>
-    public bool? Decides(HirTypeTest test, CkType? member) =>
-        Holds(test.Pattern, test.Subject, member) is { } holds ? holds != test.Negated : null;
-
-    /// <summary>
-    /// Whether <paramref name="pattern"/>, an arm's or an `is` test's, matches <paramref name="subject"/>, or null when
-    /// the subject is not known: a variant built where the subject is written or in the `let` without `mut` it reads,
-    /// or a number <see cref="Known"/> knows. A guarded type parameter is known only in a specialisation, where it is
-    /// <paramref name="member"/>: a pattern holds whose narrower guard admits it. A binding of the whole value and `_`
-    /// match every subject.
-    /// </summary>
-    public bool? Holds(HirPattern pattern, HirExpression subject, CkType? member)
-    {
-        if (TypeParameter.Testing(TypeOf(subject)) is not null)
-        {
-            return member is null ? null : Admits(pattern, member);
-        }
-
-        var variant = Variant(subject);
-        var value = variant is null ? subject.Accept(Known) : null;
-        return variant is null && value is null ? null
-            : Read(pattern.Variant) is { } named ? named == variant
-            : pattern is not HirLiteralPattern literal || Read(literal.Literal.Value) == value;
-    }
+    public bool? Decides(HirTypeTest test, CkType member) =>
+        TypeParameter.Testing(TypeOf(test.Subject)) is null ? null : Admits(test.Pattern, member) != test.Negated;
 
     /// <summary>
     /// The type tests <paramref name="condition"/> proves where it <paramref name="holds"/>, or where it fails, each
@@ -211,10 +143,6 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
 
     /// <summary>The one type <paramref name="pattern"/> names of a type parameter, a member of its guard or an instance of the bare `List`; else null.</summary>
     public CkType? Member(HirPattern pattern) => Read(pattern.Narrower) is UnionGuard { Members: [var member] } ? member : null;
-
-    /// <summary>The variant <paramref name="subject"/> is known to be, built there or by the `let` without `mut` it reads.</summary>
-    private CheckedRecord? Variant(HirExpression subject) =>
-        Built(subject) ?? (Named.Held(Named.Of(subject, Phase)) is { } held ? Variant(held) : null);
 
     /// <summary>The variant <paramref name="expression"/> builds, a bare name, a path, a record literal or a call; else null.</summary>
     public CheckedRecord? Built(HirExpression expression) => expression is IHirBuilds builds ? Read(builds.Builds) : null;

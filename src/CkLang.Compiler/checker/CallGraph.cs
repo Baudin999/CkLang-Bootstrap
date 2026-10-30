@@ -64,8 +64,8 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 
     /// <summary>
     /// The call <paramref name="call"/> where <paramref name="scopes"/> stand, in the body of a function; a constant
-    /// refuses it. A call in a branch that never runs is no site, and a call inside a test of a type parameter is a site
-    /// only in the specialisations of its caller where the test holds as the scope assumes.
+    /// refuses it. Every call the program wrote is a site, in every branch and arm, and a call inside a test of a type
+    /// parameter is a site only in the specialisations of its caller where the test holds as the scope assumes.
     /// </summary>
     public void Add(HirCall call, ResolvedCall resolved, Scopes scopes)
     {
@@ -73,23 +73,17 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
         var calling = scopes.Caller ?? throw Refuse.At(sink, call,
             $"a constant cannot call `{callee.Name.Text}`; only a function body calls yet",
             "Write the constant's value with literals and operators.", ErrorCodes.ConstantCall);
-        if (scopes.Live)
-        {
-            var site = new CallSite(calling, call, callee, resolved.Through, resolved.Arguments, scopes.Narrowing.Under) { Types = resolved.Types };
-            call.Site.Write(phase, site);
-            Add(site);
-        }
+        var site = new CallSite(calling, call, callee, resolved.Through, resolved.Arguments, scopes.Narrowing.Under) { Types = resolved.Types };
+        call.Site.Write(phase, site);
+        Add(site);
     }
 
     /// <summary>The deferred call <paramref name="call"/> where <paramref name="scopes"/> stand, which <see cref="Reach"/> resolves.</summary>
     public void Defer(HirCall call, HirValueParameter? applied, ResolvedCall? given, Scopes scopes)
     {
-        if (scopes.Live)
-        {
-            var deferral = new Deferral(scopes.Caller!, scopes.Narrowing.Under, applied, given);
-            call.Deferred.Write(phase, deferral);
-            _deferrals.Add((call, deferral));
-        }
+        var deferral = new Deferral(scopes.Caller!, scopes.Narrowing.Under, applied, given);
+        call.Deferred.Write(phase, deferral);
+        _deferrals.Add((call, deferral));
     }
 
     /// <summary>

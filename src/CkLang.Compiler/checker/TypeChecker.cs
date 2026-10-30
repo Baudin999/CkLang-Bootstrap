@@ -1180,8 +1180,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// A comprehension into <paramref name="list"/>: its loop's body yields each element it writes, fitted to the
-    /// list's element type, under its filter's `if`, which is a Bool, a known false making the body's calls no call
-    /// sites, and an `is` test narrowing the body as it narrows an `if`. It answers the most elements it writes, at most
+    /// list's element type, under its filter's `if`, which is a Bool, and an `is` test narrowing the body as it narrows
+    /// an `if`. It answers the most elements it writes, at most
     /// one per iteration, which a list only one instance of a bare `List` measures is refused for.
     /// </summary>
     private Int128 Comprehend(HirCollect comprehension, ListType list)
@@ -1202,11 +1202,10 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private void Valueless(HirIf conditional)
     {
         RequireTruth(conditional.Condition);
-        var dead = Dead(conditional);
-        Valueless(conditional.Then, conditional.Then != dead, conditional);
+        Valueless(conditional.Then, conditional);
         if (conditional.Otherwise is { } otherwise)
         {
-            Valueless(otherwise, otherwise != dead, conditional);
+            Valueless(otherwise, conditional);
         }
 
         Write(conditional.Type, null);
@@ -1216,9 +1215,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// A block whose value is unused, a loop body, a branch or an arm, ends with no expression: an `if` or a `match` at
     /// its end is a statement of it.
     /// </summary>
-    private void Valueless(HirBlock block, bool live = true, HirIf? choice = null)
+    private void Valueless(HirBlock block, HirIf? choice = null)
     {
-        Open(block, live, choice);
+        Open(block, choice);
         if (block.Tail is { } tail)
         {
             throw Refuse.At(_sink, tail, "this block has no value, so it cannot end with an expression",
@@ -1244,15 +1243,13 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// The branches of <paramref name="choice"/>, whose condition is checked and which has an `else`: each answers a
-    /// value typed by <paramref name="value"/>, of the type the first one answers. A branch a known condition rules
-    /// out is dead, and a call in it is no call site.
+    /// value typed by <paramref name="value"/>, of the type the first one answers.
     /// </summary>
     private CkType Branches(HirIf choice, Func<HirExpression, CkType> value)
     {
         var otherwise = choice.Otherwise!;
-        var dead = Dead(choice);
-        var type = Valued(choice.Then, choice.Then != dead, value, choice: choice);
-        var other = Valued(otherwise, otherwise != dead, value, choice: choice);
+        var type = Valued(choice.Then, value, choice: choice);
+        var other = Valued(otherwise, value, choice: choice);
         var at = otherwise.Tail!;
         return other == type ? type : throw Refuse.At(_sink, at,
             $"this branch answers {other}, but the first branch answers {type}",
@@ -1263,9 +1260,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// The type a branch of an `if` or an arm of a `match` whose value is used answers: its statements first, then its
     /// tail, which <paramref name="value"/> types; one without a tail is refused with <paramref name="missing"/>.
     /// </summary>
-    private CkType Valued(HirBlock block, bool live, Func<HirExpression, CkType> value, string missing = BranchWithoutValue, HirIf? choice = null)
+    private CkType Valued(HirBlock block, Func<HirExpression, CkType> value, string missing = BranchWithoutValue, HirIf? choice = null)
     {
-        Open(block, live, choice);
+        Open(block, choice);
         var type = Refuse.Usable(value(Tail(block, missing)));
         _scopes.Pop();
         return type;
@@ -1274,7 +1271,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>A `match` whose value is unused: none of its arms answers a value.</summary>
     private void Valueless(HirMatch match)
     {
-        Arms(match, (body, live) => Valueless(body, live));
+        Arms(match, body => Valueless(body));
         Write(match.Type, null);
     }
 
@@ -1285,7 +1282,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private CkType Matched(HirMatch match, Func<HirExpression, CkType> value)
     {
         var types = new List<CkType>();
-        Arms(match, (body, live) => types.Add(Valued(body, live, value, ArmWithoutValue)));
+        Arms(match, body => types.Add(Valued(body, value, ArmWithoutValue)));
         var (other, at) = types.Zip(match.Arms).FirstOrDefault(arm => arm.First != types[0]);
         return other is null ? types[0] : throw Refuse.At(_sink, at.Body.Tail!,
             $"this arm answers {other}, but the first arm answers {types[0]}",
@@ -1297,19 +1294,17 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// pattern is checked against the subject's type first, and together they must cover it. Then each body runs
     /// through <paramref name="body"/> in a scope where its pattern's names are bound, read only, and that each arm
     /// narrows by <see cref="RuleOut"/>. The scope is not fenced: an arm runs in place, so it writes what its block may
-    /// write, except a name the subject reads while its names bind the subject's place. A known subject leaves every arm
-    /// but the one it takes dead, and a call there is no call site. An arm with a `where` also assumes its test, and
-    /// since the test may fail, it covers nothing and rules nothing out of the arms after it; an arm after it that it
-    /// <see cref="CheckedProgram.Covers"/> assumes its test failed.
+    /// write, except a name the subject reads while its names bind the subject's place. An arm with a `where` also
+    /// assumes its test, and since the test may fail, it covers nothing and rules nothing out of the arms after it; an
+    /// arm after it that it <see cref="CheckedProgram.Covers"/> assumes its test failed.
     /// </summary>
-    private void Arms(HirMatch match, Action<HirBlock, bool> body)
+    private void Arms(HirMatch match, Action<HirBlock> body)
     {
         var subject = Refuse.Usable(match.Subject.Accept(this));
         var narrowed = Narrows(match.Subject, subject);
         var patterns = new MatchPatterns(match, subject, _program.Records.DataOf(subject), _state, Written, RuledOut(narrowed), _allTraits);
         var binds = match.Arms.Select(arm => Pattern(arm, subject, patterns)).ToList();
         patterns.Complete();
-        var picked = _program.Picks(match, out var taken);
         var tested = TypeParameter.Testing(subject);
         var before = new List<object>();
         foreach (var (arm, names) in match.Arms.Zip(binds))
@@ -1363,7 +1358,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 Bind(Stored(binding), binding == arm.Pattern ? null : written, type, MatchSource, ArmTypeHelp);
             }
 
-            body(arm.Body, !picked || arm == taken);
+            body(arm.Body);
             _scopes.Pop();
         }
     }
@@ -1421,14 +1416,14 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         : Refuse.At(_sink, block.Span, missing, "End it with an expression, without a `;`."));
 
     /// <summary>
-    /// Opens the scope of a block, which the caller pops, and checks its statements. A call in a block that is not
-    /// <paramref name="live"/> is no call site. A branch of a <paramref name="choice"/> is narrowed by every type test
-    /// its condition proves there, as `s is P &amp;&amp; t is Q` proves both in its then. The block holds each test of a
-    /// type parameter around it, which decides the instances it runs in.
+    /// Opens the scope of a block, which the caller pops, and checks its statements. A branch of a
+    /// <paramref name="choice"/> is narrowed by every type test its condition proves there, as `s is P &amp;&amp; t is Q`
+    /// proves both in its then. The block holds each test of a type parameter around it, which decides the instances it
+    /// runs in.
     /// </summary>
-    private void Open(HirBlock block, bool live = true, HirIf? choice = null)
+    private void Open(HirBlock block, HirIf? choice = null)
     {
-        _scopes.Push(live);
+        _scopes.Push();
         if (choice is not null)
         {
             foreach (var (test, holds) in CheckedProgram.Facts(choice.Condition, block == choice.Then))
@@ -1487,10 +1482,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>The cases the tests around rule out of what <paramref name="narrowed"/> narrows, none where it is null.</summary>
     private IReadOnlySet<object> RuledOut((object Subject, IEnumerable<object> Cases)? narrowed) =>
         narrowed is { } narrowing ? _scopes.RuledOut(narrowing.Subject) : ImmutableHashSet<object>.Empty;
-
-    /// <summary>The branch of <paramref name="choice"/> that never runs, or null; a call in it is no call site.</summary>
-    private HirBlock? Dead(HirIf choice) =>
-        !_program.Picks(choice, out var taken) ? null : taken == choice.Then ? choice.Otherwise : choice.Then;
 
     /// <summary>The condition of an `if` or a `while` is a Bool; nothing else converts into one.</summary>
     private void RequireTruth(HirExpression condition)

@@ -83,16 +83,13 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
         return resolved with { At = instance.Concrete(resolved.At), Result = instance.Concrete(resolved.Result) };
     }
 
-    /// <summary>Whether the subject of <paramref name="match"/> is known in this instance, with the arm it takes.</summary>
-    public bool Picks(HirMatch match, out HirMatchArm? taken) => program.Picks(match, out taken, instance.Concrete);
+    /// <summary>The arm a match on a type parameter takes in this instance, or null for a match the running program decides.</summary>
+    public HirMatchArm? Taken(HirMatch match) => program.Taken(match, instance.Concrete);
 
     /// <summary>Whether <paramref name="block"/> runs in this instance, by the checker's one rule; a block that does not is dead here.</summary>
     public bool Runs(HirBlock block) => program.Runs(block, instance.Concrete);
 
-    /// <summary>Whether <paramref name="choice"/> takes a branch the checker knows, with the branch and the `is` test that decided it.</summary>
-    public bool Picks(HirIf choice, out HirBlock? taken, out HirTypeTest? decided) => program.Picks(choice, out taken, out decided);
-
-    /// <summary>Whether <paramref name="test"/> holds in this instance, or null where only the running program knows.</summary>
+    /// <summary>Whether <paramref name="test"/> of a type parameter holds in this instance, or null where only the running program knows.</summary>
     public bool? Decides(HirTypeTest test) => program.Decides(test, TypeOf(test.Subject));
 
     /// <summary>Whether <paramref name="pattern"/> narrows a type parameter rather than naming a variant.</summary>

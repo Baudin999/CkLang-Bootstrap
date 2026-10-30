@@ -7,6 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
+// Parked: folding a known condition is an optimisation of the call pass, its own MIR pass, which is not built yet.
+// Until then an `if` lowers both branches the program wrote and tests its condition at run time.
 // `small` is known false, so `!small` is known true: the `if` takes its then-branch at compile time and the else
 // branch lowers to nothing, so its `dead` local has no slot at all, while `small` and `live` live in registers.
 fn main() -> Int {

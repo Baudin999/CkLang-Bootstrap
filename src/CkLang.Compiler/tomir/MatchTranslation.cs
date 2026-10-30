@@ -5,11 +5,12 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.ToMir;
 
 /// <summary>
-/// A `match` as the arm its subject takes, or as one test per arm but the last, each going on to its arm or to the next
-/// test, and every arm going on to one join. The checker proves every match complete and refuses an arm after one that
-/// binds every value, so the last arm runs untested where every test before it failed. A subject the checker knows takes
-/// its arm here, and every other arm translates to nothing. The subject is evaluated once, before any test: a word, or
-/// the place of a value stored in bytes, which each arm's bindings name where they lie.
+/// A `match` as one test per arm but the last, each going on to its arm or to the next test, and every arm going on to
+/// one join. The checker proves every match complete and refuses an arm after one that binds every value, so the last
+/// arm runs untested where every test before it failed. Every arm the program wrote is tested at run time, whatever the
+/// checker knows of the subject; only a match on a type parameter, which each instance decides, runs its one arm
+/// untested. The subject is evaluated once, before any test: a word, or the place of a value stored in bytes, which
+/// each arm's bindings name where they lie.
 /// </summary>
 public sealed class MatchTranslation(StoredTranslation stored)
 {
@@ -18,16 +19,16 @@ public sealed class MatchTranslation(StoredTranslation stored)
 
     /// <summary>
     /// Runs the arm of <paramref name="match"/> its subject takes, handing its body to <paramref name="each"/>. A subject
-    /// of a type parameter is known in an instance, where it is its concrete type. Otherwise only the arms that run in
-    /// this instance are tested, each `where` decided there: an arm whose test fails is dead, and so is one after it
-    /// that it covers where the test holds.
+    /// of a type parameter is its concrete type in an instance, which takes one arm. Otherwise the arms that run in this
+    /// instance are tested, each `where` on a type parameter decided there: an arm whose test fails is no code of the
+    /// instance, and neither is one after it that it covers where the test holds.
     /// </summary>
     public void Match(HirMatch match, Action<HirBlock> each)
     {
         var subject = Subject(match.Subject);
-        if (State.Picks(match, out var taken))
+        if (State.Taken(match) is { } taken)
         {
-            Arm(taken!, subject, each);
+            Arm(taken, subject, each);
             return;
         }
 

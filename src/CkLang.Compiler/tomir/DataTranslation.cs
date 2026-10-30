@@ -59,7 +59,7 @@ public sealed class DataTranslation(IStoredTranslation stored)
         return new Translated.Assigned(new MirLeaf(compare.Operation, State.Int.Format, [compare.Left, compare.Right]));
     }
 
-    /// <summary>Whether the checker or the instance decides <paramref name="test"/>, once its subject does its work; null where only the running program knows.</summary>
+    /// <summary>Whether the instance decides <paramref name="test"/> of a type parameter, once its subject does its work; null where only the running program knows.</summary>
     private bool? Decided(HirTypeTest test)
     {
         var holds = State.Decides(test);

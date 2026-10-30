@@ -1,14 +1,14 @@
 # page: /project.ck
 mod Project
 
-const name: String = "is_decided_value_still_lowers_its_subject";
+const name: String = "is_value_builds_its_subject_first";
 const deps: List<String> = [];
 
 # page: /Main.ck
 mod Main
 
-// `Option::Some(big * two) is Some` holds at compile time, but its subject does work: `big * two` overflows and
-// raises, in a `let` as in an `if` condition.
+// `Option::Some(big * two) is Some` is tested at run time like any other `is` test, in a `let` as in an `if`
+// condition: its subject is built first, and `big * two` overflows and raises before the test reads a tag.
 fn main() -> Int {
    let big: Int = 4611686018427387904;
    let mut two: Int = 1;
