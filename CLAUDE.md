@@ -87,7 +87,6 @@ The code breaks this file in these places today.
 - A list's header is a live count, `len()` means that count in `tests/stdlib/Types.ck`, and there are no occupancy
   bits. See `layout/BoundedLayout.cs`.
 - `tomir/FunctionState.cs` refuses with E0779 a lambda that reads a parameter of type `Fn`, which type-checks.
-- `tomir/` refuses with E0779 a coercion of a list, a record or a data value, as `(p)::<Point>`, which type-checks.
 - An overflow, a divisor of 0 or a shift's amount outside its width not proven absent raises at run time today, where
   the Laws want a proof or an effect. The claim of the MIR check, `mir/MirFits.cs`, is the one place either will take
   it over.

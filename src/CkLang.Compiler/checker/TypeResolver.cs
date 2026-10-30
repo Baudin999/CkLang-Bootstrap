@@ -141,7 +141,7 @@ public sealed class TypeResolver
 
     /// <summary><paramref name="resolved"/>, written at <paramref name="at"/>, which a place stores, so it must carry every list's capacity.</summary>
     private CkType Stored(CkType resolved, HirSpan at) => !SizedTypes.Includes(resolved)
-        ? throw Refuse.At(_sink, at, $"`{resolved}` has no capacity, so it cannot be stored", "Write the most elements it may hold, as in `List<Int, 8>`.")
+        ? throw Refuse.At(_sink, at, $"`{resolved}` has no capacity, so it cannot be stored", "Write the most elements it may hold, as in `List<Int, 8>`.", ErrorCodes.NoCapacity)
         : resolved;
 
     /// <summary>

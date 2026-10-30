@@ -34,13 +34,18 @@ public sealed class StoredTranslation : IStoredTranslation
 
     /// <summary>
     /// <paramref name="value"/>, a value of <paramref name="type"/>, written at <paramref name="at"/>: a place stored in
-    /// bytes copied, a list, a record or a data value by its translation, and a scalar converted to its type.
+    /// bytes copied, a list or a string coerced into a larger bound copied from where the value it converts lies, a list,
+    /// a record or a data value by its translation, and a scalar converted to its type.
     /// </summary>
     public void Fill(HirExpression value, CkType type, MirPlace at)
     {
         if (!type.Scalar && IsPlace(value))
         {
             Copy(Place(value), at);
+        }
+        else if (!type.Scalar && value is HirCoercion coercion)
+        {
+            Copy(Place(coercion.Value), at);
         }
         else if (type is ListType list)
         {
@@ -78,8 +83,9 @@ public sealed class StoredTranslation : IStoredTranslation
     /// value in a temporary of <paramref name="type"/> it is written into. A read passes no <paramref name="write"/>; a
     /// write passes the path that collects each slot on the way, the walked element's among them.
     /// </summary>
-    private MirPlace Resolved(HirExpression value, CkType type, WritePath? write)
+    private MirPlace Resolved(HirExpression written, CkType type, WritePath? write)
     {
+        var value = State.Bare(written);
         if (value is HirField field)
         {
             return Records.Place(field, Resolved(field.Target, State.TypeOf(field.Target), write));
@@ -149,8 +155,12 @@ public sealed class StoredTranslation : IStoredTranslation
         return at;
     }
 
-    /// <summary>Whether <paramref name="value"/> names a value where it lies: a field, an element, or a name that builds no variant.</summary>
-    private bool IsPlace(HirExpression value) => value is HirField or HirIndex || (value is HirName && State.Built(value) is null);
+    /// <summary>
+    /// Whether <paramref name="written"/> names a value where it lies: a field, an element, or a name that builds no
+    /// variant, or one of them coerced into its own type.
+    /// </summary>
+    private bool IsPlace(HirExpression written) =>
+        State.Bare(written) is var value && (value is HirField or HirIndex || (value is HirName && State.Built(value) is null));
 
     /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/>, which a word reads or writes.</summary>
     private static MirPlace Scalar(CkType type, MirPlace at) =>

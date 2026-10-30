@@ -1,0 +1,43 @@
+# page: /project.ck
+mod Project
+
+const name: String = "coercion_into_its_own_type_is_the_value";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+fn sum(p: Point) -> Int = p.x + p.y
+
+fn same(xs: List<Int, 2>) -> List<Int, 2> = xs::<List<Int, 2>>
+
+fn main() -> Int {
+   let p: Point = Point { x: 3, y: 4 };
+   let q: Point = p::<Point>;
+   let xs: List<Int, 2> = [5, 6];
+   let ys: List<Int, 2> = same(xs)::<List<Int, 2>>;
+   let o: Option<Int> = Some(9);
+   let r: Option<Int> = o::<Option<Int>>;
+   let nine: Int = match r::<Option<Int>> {
+      | Some(v) => v
+      | None => 0
+   };
+   (sum(q::<Point>) + ys[1]) + nine
+}
+
+# expected:
+// A record, a list and a data value each coerce into their own type, and the coercion is the value itself: in a let,
+// as an argument, as a returned value, from a call and as a match's subject. 7 + 6 + 9.
+check clean
+runs: 22
+// The frame at main's return, read from the running binary. A Point holds x @0 and y @8. A List<Int, 2> holds its
+// length in a u8 @0 and its slots from @8. An Option<Int> holds its tag in a u8 @0, Some the first variant, and its
+// value @8. Each copy holds what its source holds.
+frame fn main at return: p Point @0 (16) = i64 @0 3, i64 @8 4
+frame fn main at return: q Point @16 (16) = i64 @0 3, i64 @8 4
+frame fn main at return: xs List<Int, 2> @32 (24) = u8 @0 2, i64 @8 5, i64 @16 6
+frame fn main at return: ys List<Int, 2> @56 (24) = u8 @0 2, i64 @8 5, i64 @16 6
+frame fn main at return: o Option<Int> @80 (16) = u8 @0 0, i64 @8 9
+frame fn main at return: r Option<Int> @96 (16) = u8 @0 0, i64 @8 9

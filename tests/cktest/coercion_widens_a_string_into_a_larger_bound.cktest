@@ -1,0 +1,36 @@
+# page: /project.ck
+mod Project
+
+const name: String = "coercion_widens_a_string_into_a_larger_bound";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn kept(t: String<32>) -> Int {
+   let copy: String<32> = t;
+   (copy[4])::<Int>
+}
+
+fn grown(s: String<5>) -> String<32> = s::<String<32>>
+
+fn main() -> Int {
+   let s: String<5> = "hello";
+   let t: String<32> = s::<String<32>>;
+   let u: String<32> = grown(s);
+   (kept(s::<String<32>>) + (t[0])::<Int>) - (u[1])::<Int>
+}
+
+# expected:
+// A string is a list of bytes, so every String<5> is a String<32>, and `::<String<32>>` converts one, in a let, as an
+// argument and as a returned value. 'o' + 'h' - 'e' is 111 + 104 - 101.
+check clean
+runs: 114
+// The frames at each return, read from the running binary. A String<5> holds its length in a u8 @0, then its 5 bytes
+// from @1: 6 bytes. A String<32> holds its length in a u8 @0 and its 32 bytes from @1: 33 bytes. The coerced string
+// keeps the length 5 and the bytes of "hello", and each of the 27 bytes past them holds 0: each was written, under both
+// paints.
+frame fn main at return: s String<5> @0 (6) = u8 @0 5, bytes @1 "hello"
+frame fn main at return: t String<32> @6 (33) = u8 @0 5, bytes @1 "hello", u8 @6 0, u8 @7 0, u64 @8 0, u64 @16 0, u64 @24 0, u8 @32 0
+frame fn main at return: u String<32> @39 (33) = u8 @0 5, bytes @1 "hello", u8 @6 0, u8 @7 0, u64 @8 0, u64 @16 0, u64 @24 0, u8 @32 0
+frame fn kept at return: copy String<32> @0 (33) = u8 @0 5, bytes @1 "hello", u8 @6 0, u8 @7 0, u64 @8 0, u64 @16 0, u64 @24 0, u8 @32 0

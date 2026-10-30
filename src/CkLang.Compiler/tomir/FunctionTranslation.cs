@@ -489,11 +489,12 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>
     /// A call, an `if` or a `match` whose value is stored in bytes writes it at <paramref name="at"/>, the call through the
     /// pointer it passes and each branch or arm its own tail; any other value, a call that builds a variant among them,
-    /// is filled in by its type.
+    /// is filled in by its type. A value coerced into its own type is that value.
     /// </summary>
-    public void Store(HirExpression value, CkType type, MirPlace at)
+    public void Store(HirExpression written, CkType type, MirPlace at)
     {
         var stored = !type.Scalar;
+        var value = _state.Bare(written);
         if (stored && value is HirCall call && _state.Built(call) is null)
         {
             _calls.Into(call, at);

@@ -30,6 +30,13 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The concrete type of <paramref name="expression"/> in this instance.</summary>
     public CkType TypeOf(HirExpression expression) => instance.Concrete(program.TypeOf(expression));
 
+    /// <summary>
+    /// The value <paramref name="expression"/> is: past each `::<T>` that converts a value into its own type in this
+    /// instance, which is that value itself.
+    /// </summary>
+    public HirExpression Bare(HirExpression expression) =>
+        expression is HirCoercion coercion && TypeOf(coercion.Value) == TypeOf(coercion) ? Bare(coercion.Value) : expression;
+
     /// <summary>The concrete type the local <paramref name="local"/> holds in this instance.</summary>
     public CkType StoredOf(HirNode local) => instance.Concrete(program.StoredOf(local));
 

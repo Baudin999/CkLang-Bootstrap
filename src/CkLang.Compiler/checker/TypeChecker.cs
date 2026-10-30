@@ -30,9 +30,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private const string MatchSource = "the match";
     private const string ArmTypeHelp = "Leave the type out, and the arm takes it from the subject, or write that type.";
 
-    private const string OpenBoundedConversion =
-        "Converting a bounded value into another bound is not settled for inline storage; it is an open question.";
-
     private readonly CheckerState _state;
     private readonly CheckedProgram _program;
     private readonly Scopes _scopes = new();
@@ -498,9 +495,10 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         || _resolver.Stdlib.Newtype(name) is not null || _program.Records.Named(name) is not null || _program.Records.NamedData(name) is not null
         || _program.Records.Generic(name) is not null;
 
+    /// <summary>`value::&lt;T&gt;`: a value of T, which is stored where the value goes, so T carries every list's capacity.</summary>
     public CkType VisitCoercion(HirCoercion coercion)
     {
-        var target = Written.Resolve(coercion.Target);
+        var target = Written.ResolveStored(coercion.Target);
         Coerce(coercion.Value, target);
         return Typed(coercion, target);
     }
@@ -739,8 +737,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         actual == expected || !pins && actual is IntegerType from && expected is IntegerType into && from.WidensInto(into);
 
     /// <summary>
-    /// A value meets a written `::<T>`, which converts within a class: an integer narrows there. An expected literal
-    /// takes the target type when it fits, as in <see cref="Expect"/>.
+    /// A value meets a written `::<T>`, which converts within a class: an integer narrows there, and a list or a string
+    /// takes a bound at least its own. An expected literal takes the target type when it fits, as in <see cref="Expect"/>.
     /// </summary>
     private void Coerce(HirExpression expression, CkType target)
     {
@@ -756,10 +754,35 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return;
         }
 
-        throw actual is ListType && target is ListType
-            ? Refuse.At(_sink, expression, $"this {actual} does not convert into {target} yet", OpenBoundedConversion)
-            : Refuse.At(_sink, expression, $"this is {actual}, which does not convert into {target}",
-                "A conversion stays within one class: integers, truth, text, lists, or one record.", ErrorCodes.Mismatch);
+        if (actual is ListType from && target is ListType into)
+        {
+            Rebound(expression, from, into);
+            return;
+        }
+
+        throw Refuse.At(_sink, expression, $"this is {actual}, which does not convert into {target}",
+            "A conversion stays within one class: integers, truth, text, lists, or one record.", ErrorCodes.Mismatch);
+    }
+
+    /// <summary>
+    /// A list or a string meets a written `::<T>` of another bound when it loses nothing: its element type stays, and
+    /// the bound of <paramref name="into"/> is at least the bound of <paramref name="from"/>, so every slot keeps its
+    /// value and the slots past them are empty. A smaller bound would drop slots, which only a named conversion does.
+    /// </summary>
+    private void Rebound(HirExpression expression, ListType from, ListType into)
+    {
+        if (from.Element != into.Element)
+        {
+            throw Refuse.At(_sink, expression, $"this is {from}, whose elements are {from.Element}, and {into} holds {into.Element}",
+                "A coercion changes the bound of a list, and keeps its element type.", ErrorCodes.ElementMismatch);
+        }
+
+        if (into.Capacity < from.Capacity)
+        {
+            throw Refuse.At(_sink, expression, $"this {from} has {from.Capacity} slots, more than the {into.Capacity} of {into}",
+                $"`::<T>` loses nothing; keep what fits with the named conversion `slice`, as `{Converted(expression)}.slice(0, {into.Capacity})`.",
+                ErrorCodes.OverMeasure);
+        }
     }
 
     /// <summary>

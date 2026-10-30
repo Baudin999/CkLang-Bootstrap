@@ -28,6 +28,11 @@ public sealed class StatementLowering(FunctionLowering lowering) : IMirStatement
     {
         var (source, target) = (lowering.Location(copy.From), lowering.Location(copy.To));
         var layout = lowering.Layouts.Of(copy.From.Type);
+        if (copy.From.Type != copy.To.Type)
+        {
+            return Rebound((BoundedLayout)layout, (BoundedLayout)lowering.Layouts.Of(copy.To.Type), source, target);
+        }
+
         if (layout is not BoundedLayout list)
         {
             return Emitted(new IrCopy(source, target, layout.Size, null, 0, 0));
@@ -36,6 +41,26 @@ public sealed class StatementLowering(FunctionLowering lowering) : IMirStatement
         var (offset, format) = list.Length;
         var count = new IrPlace(source with { Offset = source.Offset + offset }, format);
         return Emitted(new IrCopy(source, target, list.Size, count, list.Stride, list.ItemsOffset));
+    }
+
+    /// <summary>
+    /// A list at <paramref name="source"/> copied into a list of a larger bound at <paramref name="target"/>: each run of
+    /// bytes the layout of <paramref name="into"/> copies from <paramref name="from"/>, then each run it zeroes.
+    /// </summary>
+    private bool Rebound(BoundedLayout from, BoundedLayout into, IrLocation source, IrLocation target)
+    {
+        var (copied, zeroed) = into.Rebound(from);
+        foreach (var (at, to, bytes) in copied)
+        {
+            Emitted(new IrCopy(source with { Offset = source.Offset + at }, target with { Offset = target.Offset + to }, bytes, null, 0, 0));
+        }
+
+        foreach (var (at, bytes) in zeroed)
+        {
+            Emitted(new IrZero(target with { Offset = target.Offset + at }, bytes));
+        }
+
+        return true;
     }
 
     public bool VisitZero(MirZero zero)

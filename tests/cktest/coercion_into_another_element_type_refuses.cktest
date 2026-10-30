@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "coercion_into_another_element_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let small: List<i32, 4> = [(1)::<i32>, (2)::<i32>];
+   let wide: List<i64, 4> = small::<List<i64, 4>>;
+   wide[0]
+}
+
+# refusals
+E0765: 5, 29
+
+# expected:
+// A coercion of a list changes its bound and keeps its element type, so a List<i32, 4> does not coerce into a
+// List<i64, 4>.
+check this is List<i32, 4>, whose elements are i32, and List<i64, 4> holds i64
+check --verbose A coercion changes the bound of a list, and keeps its element type.

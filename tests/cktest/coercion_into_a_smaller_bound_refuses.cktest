@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "coercion_into_a_smaller_bound_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let long: String<32> = "hello";
+   let short: String<5> = long::<String<5>>;
+   (short[0])::<Int>
+}
+
+# refusals
+E0715: 5, 27
+
+# expected:
+// `::<T>` converts only where every value of the source has an exact value in the target. A String<32> may hold 32
+// bytes, and a String<5> holds 5, so the coercion would drop bytes whatever this one holds. Dropping them is a named
+// conversion, `slice`, which says what it keeps.
+check this String<32> has 32 slots, more than the 5 of String<5>
+check --verbose `::<T>` loses nothing; keep what fits with the named conversion `slice`, as `long.slice(0, 5)`.

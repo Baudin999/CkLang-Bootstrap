@@ -15,13 +15,14 @@ public sealed class RecordTranslation(IStoredTranslation stored)
 
     /// <summary>
     /// `R { a: x }` written at <paramref name="at"/>: each field written where it lies, in the order the literal names
-    /// them. A record from any other value, a coercion, does not lower yet.
+    /// them. Every other record is a place, a call, a choice or a coercion, which the stored translation writes before it
+    /// reaches here.
     /// </summary>
     public void Fill(HirExpression value, RecordType type, MirPlace at)
     {
         if (value is not HirRecord literal)
         {
-            throw NotLowered.At(State.Sink, value);
+            throw new InvalidOperationException($"compiler bug: a record is filled from {value.GetType().Name}, which is no literal");
         }
 
         foreach (var field in literal.Fields)

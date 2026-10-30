@@ -273,9 +273,13 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     public TypeGuard? Narrower(HirNode test) =>
         test is HirWhere where ? where.Narrower.Read(phase) : test is HirPattern pattern ? pattern.Narrower.Read(phase) : null;
 
-    /// <summary>The variant <paramref name="subject"/> is known to be, built there or by the `let` without `mut` it reads.</summary>
+    /// <summary>
+    /// The variant <paramref name="subject"/> is known to be, built there, by the `let` without `mut` it reads, or by the
+    /// value it coerces, which a data value coerces into its own type.
+    /// </summary>
     private CheckedRecord? Variant(HirExpression subject) =>
-        Built(subject) ?? (Named.Held(Named.Of(subject, phase)) is { } held ? Variant(held) : null);
+        subject is HirCoercion coercion ? Variant(coercion.Value)
+        : Built(subject) ?? (Named.Held(Named.Of(subject, phase)) is { } held ? Variant(held) : null);
 
     /// <summary>The variant <paramref name="expression"/> builds, a bare name, a path, a record literal or a call; else null.</summary>
     public CheckedRecord? Built(HirExpression expression) => expression is IHirBuilds builds ? builds.Builds.Read(phase) : null;

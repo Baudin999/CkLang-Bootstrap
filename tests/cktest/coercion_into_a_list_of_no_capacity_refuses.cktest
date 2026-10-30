@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "coercion_into_a_list_of_no_capacity_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let xs: List<Int, 3> = [1, 2];
+   let ys: List<Int, 4> = xs::<List<Int>>;
+   ys[0]
+}
+
+# refusals
+E0793: 5, 32
+
+# expected:
+// A coercion's value is stored where it goes, so its type carries its capacity: `List<Int>` holds no bound to convert
+// into.
+check `List<Int>` has no capacity, so it cannot be stored

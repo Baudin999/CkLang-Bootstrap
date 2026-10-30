@@ -105,8 +105,18 @@ public static class ErrorCodes
     /// <summary>tests/cktest/const_call_refuses.cktest: a call in a constant's value, which no function's region holds.</summary>
     public const string ConstantCall = "E0903";
 
-    /// <summary>tests/cktest_parked/bounded_narrowing_refuses.cktest: a value that measures more than its declared size bound.</summary>
+    /// <summary>
+    /// tests/cktest/comprehension_destination_too_small_refuses.cktest and
+    /// tests/cktest/coercion_into_a_smaller_bound_refuses.cktest: a value that measures more than its declared size
+    /// bound, as a `String&lt;32&gt;` coerced into a `String&lt;5&gt;`.
+    /// </summary>
     public const string OverMeasure = "E0715";
+
+    /// <summary>tests/cktest/coercion_into_a_list_of_no_capacity_refuses.cktest: a list written without its capacity where a value of it is stored, as `List&lt;Int&gt;`.</summary>
+    public const string NoCapacity = "E0793";
+
+    /// <summary>tests/cktest/coercion_into_another_element_type_refuses.cktest: a list coerced into a list of another element type.</summary>
+    public const string ElementMismatch = "E0765";
 
     /// <summary>tests/cktest_parked/list_index_outside_the_bound_refuses.cktest: an index the compiler knows, below zero or at or past the capacity.</summary>
     public const string IndexOutsideBound = "E0756";

@@ -36,7 +36,8 @@ public sealed class ListTranslation(IStoredTranslation stored)
     /// `[a, b]` or `"ab"` written at <paramref name="at"/>: its length the count of its elements, the slots past them
     /// zeroed, and each element written as a T in its slot, a string's bytes as the constants the checker decoded. A
     /// comprehension starts empty, every slot zeroed, its loop yields each element it keeps at the count in a word, and
-    /// the live length is that count once the loop ends. A list from any other value, a coercion, does not lower yet.
+    /// the live length is that count once the loop ends. Every other list is a place, a call, a choice or a coercion,
+    /// which the stored translation writes before it reaches here.
     /// </summary>
     public void Fill(HirExpression value, ListType type, MirPlace at)
     {
@@ -57,7 +58,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
             HirList literal => [.. literal.Elements.Select(element => (Action<MirPlace>)(place => Frame.Body.Store(element, type.Element, place)))],
             HirString text => [.. State.Bytes(text).Select(each =>
                 (Action<MirPlace>)(place => stored.Put(type.Element, place, Frame.Constant(each, type.Element))))],
-            _ => throw NotLowered.At(State.Sink, value),
+            _ => throw new InvalidOperationException($"compiler bug: a list is filled from {value.GetType().Name}, which is no literal"),
         };
 
         var list = Stored(at, type);

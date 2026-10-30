@@ -18,13 +18,14 @@ public sealed class DataTranslation(IStoredTranslation stored)
     /// <summary>
     /// A variant written at <paramref name="at"/>: its tag, then its fields, `V { a: x }`, in the payload, or the one
     /// value of a variant written `Some&lt;T&gt;` that a call fills, `Some(v)`, in its one field; a variant of no fields
-    /// is its tag alone. A data value from any other value, a coercion, does not lower yet.
+    /// is its tag alone. Every other data value is a place, a call, a choice or a coercion, which the stored translation
+    /// writes before it reaches here.
     /// </summary>
     public void Fill(HirExpression value, MirPlace at)
     {
         if (State.Built(value) is not { } variant)
         {
-            throw NotLowered.At(State.Sink, value);
+            throw new InvalidOperationException($"compiler bug: a data value is filled from {value.GetType().Name}, which builds no variant");
         }
         Frame.Builder.Emit(new MirPut(Tag(at), Frame.Constant(Number(variant.Type), State.Int)));
         var payload = Variant(at, variant.Type);
