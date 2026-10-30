@@ -17,18 +17,18 @@ The open agent's state for the next session on CkLang-Bootstrap, branch `more-ir
 | f64 end to end to SSE2; inspector `f64 @off` parts bit for bit; an int literal is an int (`2::<f64>` or `2.`); E0801 lossy into or out of f64, E0802 a fraction with no float slot | 960a8233 |
 | A cktest states every bit `main` returns, `returns: <n>` read at the crt label `ck_exit`, or `crashes: 101` / `102`; `runs:` is gone; `main` returns Int only, E0799 | 1dda1e0a, b480683b |
 | A lambda reads its function's `Fn` parameter; E0779 is gone and tomir refuses nothing | 46b8d302, a7d1b9fe |
+| Generic records `record Pair<A, B>` on one path with data; a value parameter on a type is refused where declared, E0803 | ee35cb84, 4f16a48d |
 
 ## In flight when this was written
 
 Check each branch with `git worktree list` and `git log` before resuming; agents do not survive the shutdown.
 
-- **Proofs for warnings no run can trigger**, branch `worktree-agent-aa7d262ebf6977aaf`, commit 3a6856d2, in review: a counter in a bounded loop, narrowing kept across a nested loop head, a signed quotient by a constant of magnitude 2 or more. 86 false warnings gone. The validator was told to attack soundness, including one removed list bounds check in the sieve. Its tests must move from `runs:` to `returns:`.
-- **Unions `A or B`**, branch `worktree-agent-ac4f11c26cce212ab`, commit 85939f9a, in review. It must renumber E0799 to E0801, which collide. It must NOT land until the owner decides how the Unit value is written: the builder made an empty block answer Unit (`else { }`); the open agent recommends a bare `Unit` value, like `None`. Tag order sorts sides by identity spelling.
-- **Generic records** `record Pair<A, B>`, branch `worktree-agent-a46c739c7160ac9fa`, commit cdc0d8db, in review. Its tests must move to `returns:`.
-- **f32**, building, on the f64 path; lossless coercions only (f32 into f64, i8/u8/i16/u16 into f32).
-- **Memory coverage**, building: frame lines for `rec` tests, and every integer width as a field, a list element, a stack parameter and a return.
+- **Unions `A or B`**, branch `worktree-agent-ac4f11c26cce212ab`, commit 8cfb6c79, rebased on 4f16a48d, validator approved, gate green 732 of 757. NOT landed: it waits for the owner on how the Unit value is written. As built, an empty block answers Unit (`else { }`); the open agent recommends a bare `Unit`, like `None`. If the owner accepts as built: rebase, gate, fast-forward. If a bare `Unit`: back to a builder first. Its codes: E0800 no side, E0804 side twice, E0805 side holding a type parameter.
+- **Proofs for warnings no run can trigger**, branch `worktree-agent-aa7d262ebf6977aaf`, commit 3a6856d2, in review: bounded loop counters, narrowing kept across nested loop heads, signed quotients by a constant. 86 false warnings gone. Overlaps memory coverage on the quotient rule in the proofs' interval code.
+- **Memory coverage**, branch `worktree-agent-a41e1e3a42c02c9a2`, commits 11780643 and ef0593db, in review: frame lines for `rec` tests and loops, eight width tests, and a quotient fix (`n / 2` no longer warns). Whichever of it and the proofs lands second keeps one quotient rule.
+- **f32**, branch `worktree-agent-a2b30ee7416fcc824`, commit 035cf827, in review: one float format owner in foundation, binary32 end to end, no new codes.
 
-Every in-flight branch picks new error codes: check which codes `more-ir` holds before landing. Taken today: E0792 to E0799, E0801, E0802, E0908.
+Every in-flight branch picks new error codes: check which codes `more-ir` holds before landing. Taken: E0792 to E0799, E0801 to E0803, E0908; the union branch claims E0800, E0804, E0805.
 
 ## Owner decisions today, beyond the graph
 
@@ -57,6 +57,7 @@ Every in-flight branch picks new error codes: check which codes `more-ir` holds 
 2. Integer `::<T>` still narrows with a run-time check, against `lossy-is-named`: the narrowing needs a named conversion; its name is the owner's call.
 3. Char literals, `Decimal<N>`, then trap/raise/defer and effects/output with the owner.
 4. Monomorphisation as a MIR pass of its own, out of the checker's call graph and `MirBuilder`.
+5. Small gaps found today: `Pair<u8, Int> { … }` with written type arguments does not parse; "declares the type parameter twice" has no code; a record literal with an unknown field reports twice; a Unit parameter is passed as an address.
 
 ## Lessons
 
