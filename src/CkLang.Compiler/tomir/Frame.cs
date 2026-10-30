@@ -204,8 +204,8 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     /// <summary>The constant <paramref name="value"/> of <paramref name="type"/>.</summary>
     public MirConstant Constant(Int128 value, CkType type) => Constant(value, Id(type));
 
-    /// <summary>The constant <paramref name="value"/> of the float type <paramref name="type"/>, as the bits of its IEEE 754 encoding.</summary>
-    public MirConstant Float(double value, CkType type) => new(BitConverter.DoubleToUInt64Bits(value), Id(type));
+    /// <summary>The constant of the float type <paramref name="type"/> whose IEEE 754 encoding is <paramref name="encoding"/>.</summary>
+    public MirConstant Float(ulong encoding, CkType type) => new(encoding, Id(type));
 
     /// <summary>
     /// The constant <paramref name="value"/> of the scalar type <paramref name="type"/>. The checker refuses a known value

@@ -52,7 +52,7 @@ public sealed class Addressing
 
     public IEnumerable<Use> VisitFloat(MirFloat number) => number.Arguments.SelectMany(argument => argument.Accept(this));
 
-    public IEnumerable<Use> VisitToFloat(MirToFloat conversion) => conversion.Integer.Accept(this);
+    public IEnumerable<Use> VisitToFloat(MirToFloat conversion) => conversion.Value.Accept(this);
 
     public IEnumerable<Use> VisitLoad(MirLoad load) => Place(load.Source);
 

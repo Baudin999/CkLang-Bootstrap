@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_fractional_literal_takes_the_nearest_binary32";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Literals { tenth: f32, near: f32, largest: f32, least: f32, whole: f32 }
+
+fn main() -> Int {
+   let l: Literals = Literals {
+      tenth: 0.1,
+      near: 1.0000001788139343,
+      largest: 340282346638528859811704183484516925440.0,
+      least: 0.0000000000000000000000000000000000000000000014,
+      whole: 2.
+   };
+   if l.near == 1.0000001 { 42 } else { 1 }
+}
+
+# expected:
+// A fractional literal in an f32 slot takes the binary32 nearest the exact decimal it writes, read straight into
+// binary32. 0.1 lies between 13421772 * 2^-27 and 13421773 * 2^-27, nearer the second: 0x3dcccccd. 1.0000001788139343
+// lies a hair below the midpoint of 1 + 2^-23 and 1 + 2^-22, so its nearest binary32 is 1 + 2^-23, the one 1.0000001
+// names too, and `l.near == 1.0000001` holds. Rounding it into binary64 first would land on that midpoint exactly, and
+// the tie would then go to the even 1 + 2^-22: the rounding twice is why a literal is read once into its own format.
+// (2 - 2^-23) * 2^127 is the largest finite binary32 exactly. 1.4 * 10^-45 lies nearest 2^-149, the least subnormal,
+// whose shortest decimal is 1E-45. `2.` is the fractional literal 2. main answers 42.
+check clean
+returns: 42
+// The frame at main's return, read from the running binary: l, five f32, 20 bytes at main's frame's base, its only
+// named slot in memory. Each part is a binary32 compared bit for bit: a decimal stands for the binary32 nearest it.
+frame fn main at return: l Literals @0 (20) = f32 @0 0.1, f32 @4 1.0000001, f32 @8 3.4028235E+38, f32 @12 1E-45, f32 @16 2.0

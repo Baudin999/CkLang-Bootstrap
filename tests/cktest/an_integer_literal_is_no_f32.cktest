@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_integer_literal_is_no_f32";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An integer literal is an integer and a fractional literal a float: neither takes the other's type, in a slot or
+// beside an operand. The float is written `2.0` or `2.`, or converted by name, `2::<f32>`.
+fn slot() -> f32 = 2
+
+fn beside(x: f32) -> f32 = x * 10
+
+// An f32 is no f64: a value of one type meets a slot of the other only through a written `::<T>`.
+fn wider(x: f32) -> f64 = x
+
+fn main() -> Int = 0
+
+# refusals
+E0702: 5, 20
+E0702: 7, 32
+E0702: 10, 27
+
+# expected:
+check `2` is an integer literal, an integer, and f32 is expected here
+check `10` is an integer literal, an integer, and f32 is expected here
+check --verbose Write `2::<f32>` or `2.0`.
+check --verbose Write `10::<f32>` or `10.0`.
+check this is f32, which converts into f64, and a conversion is written
+check --verbose Write `x::<f64>`, which holds every f32 exactly.

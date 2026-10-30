@@ -301,10 +301,11 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// `value::&lt;T&gt;`: the value, checked to fit T when T is a narrower integer, or the float equal to the integer
-    /// when T is a float type, which the checker let through only where the float holds it exactly.
+    /// or the narrower float when T is another float type, which the checker let through only where T holds every
+    /// value of it exactly.
     /// </summary>
     public Translated VisitCoercion(HirCoercion coercion) =>
-        _state.TypeOf(coercion) is FloatType && _state.TypeOf(coercion.Value) is IntegerType
+        _state.TypeOf(coercion) is FloatType into && _state.TypeOf(coercion.Value) is IntegerType or FloatType && _state.TypeOf(coercion.Value) != into
             ? new Translated.Assigned(new MirToFloat(Translate(coercion.Value)))
             : Fitted(Visit(coercion.Value), coercion.Value, _state.TypeOf(coercion));
 

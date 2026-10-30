@@ -1,0 +1,47 @@
+# page: /project.ck
+mod Project
+
+const name: String = "f32_nan_and_the_infinities_are_values";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Specials { nan: f32, flipped: f32, written: f32, infinity: f32, below: f32, zero: f32, negative: f32, overflow: f32 }
+
+fn divide(a: f32, b: f32) -> f32 = a / b
+
+fn times(a: f32, b: f32) -> f32 = a * b
+
+fn main() -> Int {
+   let s: Specials = Specials {
+      nan: divide(0.0, 0.0),
+      flipped: -divide(0.0, 0.0),
+      written: 0.0 / 0.0,
+      infinity: divide(1.0, 0.0),
+      below: divide(-1.0, 0.0),
+      zero: 0.0,
+      negative: -0.0,
+      overflow: times(340282346638528859811704183484516925440.0, 2.0)
+   };
+   if s.nan == s.nan { 1 }
+   else { if s.nan != s.written { if s.infinity == divide(2.0, 0.0) { if s.below < -1_000_000_000_000_000_000_000_000_000_000.0 {
+      if s.zero == s.negative { if s.overflow == s.infinity { 42 } else { 6 } } else { 5 } } else { 4 } } else { 3 } } else { 2 } }
+}
+
+# expected:
+// NaN and the infinities are values an f32 holds, and dividing by 0 is no error: IEEE 754 answers 0 / 0 with a NaN, and
+// 1 / 0 and -1 / 0 with the infinity of the dividend's sign. No check runs and nothing raises. A NaN is equal to no
+// value, itself included, so `s.nan == s.nan` fails and `s.nan != s.written` holds. 2 / 0 is the same infinity as
+// 1 / 0. The negative infinity lies below every finite f32, -10^30 among them. 0 and -0 compare equal, though their
+// bits differ. The largest finite binary32, (2 - 2^-23) * 2^127, written out whole, doubled lies past it, and rounds to
+// the infinity, never a raise and never a warning. main answers 42.
+check clean
+returns: 42
+// The frame at main's return, read from the running binary: s, eight f32 at 4 bytes each, 32 bytes at main's frame's
+// base, its only named slot in memory; main passes every value of its calls in registers. Each part is compared bit for
+// bit. 0 / 0 on x86 SSE answers the binary32 QNaN floating-point indefinite, sign set and payload the top fraction bit
+// alone, both left to the machine by IEEE 754; `0.0 / 0.0` written in place is the same division, run where main runs.
+// The negation of a NaN flips its sign bit alone, as IEEE 754's negate does: the indefinite with its sign clear. An
+// infinity is the largest exponent and no fraction, of either sign; 0 and -0 differ in the sign bit alone.
+frame fn main at return: s Specials @0 (32) = f32 @0 nan(0xffc00000), f32 @4 nan(0x7fc00000), f32 @8 nan(0xffc00000), f32 @12 inf, f32 @16 -inf, f32 @20 0.0, f32 @24 -0.0, f32 @28 inf

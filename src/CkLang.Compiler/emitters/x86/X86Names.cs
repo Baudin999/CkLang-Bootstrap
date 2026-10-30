@@ -104,7 +104,21 @@ public static class X86Names
     public const string Ret = "ret";
     public const string Hlt = "hlt";
 
-    // The SSE2 instructions over a binary64, each the one LIR names.
+    // The SSE instructions over a binary32, each the one LIR names.
+    public const string Movss = "movss";
+    public const string Addss = "addss";
+    public const string Subss = "subss";
+    public const string Mulss = "mulss";
+    public const string Divss = "divss";
+    public const string Cmpeqss = "cmpeqss";
+    public const string Cmpneqss = "cmpneqss";
+    public const string Cmpltss = "cmpltss";
+    public const string Cmpless = "cmpless";
+    public const string Xorps = "xorps";
+    public const string Cvtsi2ssq = "cvtsi2ssq";
+    public const string Movd = "movd";
+
+    // The SSE2 instructions over a binary64, each the one LIR names, and the one widening a binary32 into one.
     public const string Movsd = "movsd";
     public const string Addsd = "addsd";
     public const string Subsd = "subsd";
@@ -116,6 +130,7 @@ public static class X86Names
     public const string Cmplesd = "cmplesd";
     public const string Xorpd = "xorpd";
     public const string Cvtsi2sdq = "cvtsi2sdq";
+    public const string Cvtss2sd = "cvtss2sd";
 
     /// <summary>The prefix of a float register's name, as `%xmm8`.</summary>
     public const string FloatRegister = "%xmm";
@@ -123,7 +138,7 @@ public static class X86Names
     /// <summary>The register a float a call returns travels in, `%xmm0`.</summary>
     public const string FloatResult = FloatRegister + "0";
 
-    /// <summary>The base a constant is addressed from: the instruction pointer, as `.Lck_f64_0(%rip)`.</summary>
+    /// <summary>The base a constant is addressed from: the instruction pointer, as `.Lck_float_3ff0000000000000(%rip)`.</summary>
     public const string Rip = "%rip";
 
     public const string Text = ".text";

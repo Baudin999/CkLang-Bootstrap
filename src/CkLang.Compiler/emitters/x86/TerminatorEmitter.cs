@@ -41,7 +41,8 @@ public sealed class TerminatorEmitter(EmitTarget target, Threads threads, Func<I
     /// its register, the call, the word it returns into the target or the float it returns into the float target when
     /// it has one, and on to the return block. The stack words go first, so the scratch they pass through holds no
     /// argument yet. The floats are in place already: LIR wrote them before the call, and nothing here touches a float
-    /// register.
+    /// register. A float result moves into its slot, a word, by the low 64 bits of %xmm0, which hold an f32 or an f64
+    /// whole.
     /// </summary>
     public void VisitCall(IrCall call)
     {

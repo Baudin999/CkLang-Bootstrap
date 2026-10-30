@@ -9,10 +9,12 @@ namespace CkLang.Compiler.Emitters.X86;
 /// saves in the word the frame gives it, since no instruction pushes a float register. Then it writes each parameter
 /// from the register the <see cref="CallingConvention"/> passes it in into its slot, a float from %xmm i. A parameter
 /// passed on the stack is at its home in the incoming area already, and is read from there into the register it lives
-/// in when it lives in one. %rsp is the frame's base from then on. A return reads the float registers back, gives the
-/// frame and their words back and pops the word registers. Nothing reserved moves %rsp by none, so no instruction
-/// reserves it or gives it back. The function's entry code point is labelled once the frame is entered, and each
-/// return's where it begins: a label names an address and takes no byte of the code.
+/// in when it lives in one. A float slot is a word, and every move of a whole float register here, a save, a restore
+/// or a parameter's arrival, moves its low 64 bits with `movsd`, which hold an f32 or an f64 whole. %rsp is the frame's
+/// base from then on. A return reads the float registers back, gives the frame and their words back and pops the word
+/// registers. Nothing reserved moves %rsp by none, so no instruction reserves it or gives it back. The function's
+/// entry code point is labelled once the frame is entered, and each return's where it begins: a label names an address
+/// and takes no byte of the code.
 /// </summary>
 public sealed class FunctionFrame(EmitTarget target, IrFunction function, FunctionLabels labels)
 {

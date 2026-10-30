@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_lossy_coercion_into_or_out_of_f32_is_refused";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `::<T>` keeps every value exactly or does not convert. Most f64 values lie between two f32, or past the largest:
+// f32 holds 24 bits of significand to f64's 53.
+fn narrow(x: f64) -> f32 = (x)::<f32>
+
+// i32 and u32 reach past 2^24, past which f32 skips integers: 2^24 + 1 is none.
+fn signed(n: i32) -> f32 = (n)::<f32>
+
+fn unsigned(n: u32) -> f32 = (n)::<f32>
+
+// An f32 may hold a fraction, a NaN or an infinity, which no integer holds.
+fn whole(x: f32) -> i32 = (x)::<i32>
+
+// 2^24 + 1 is the least positive integer binary32 does not hold: the literal is refused, never rounded to 2^24.
+fn odd() -> f32 = 16777217::<f32>
+
+fn main() -> Int = 0
+
+# refusals
+E0801: 5, 28
+E0801: 8, 28
+E0801: 10, 30
+E0801: 13, 27
+E0801: 16, 19
+
+# expected:
+check this is f64, which `::<f32>` does not convert: f32 holds 24 significant bits and a narrower range, where f64 holds 53
+check this is i32, which `::<f32>` does not convert: f32 holds every integer exactly only within 2^24 of zero, and i32 reaches 2147483647
+check this is u32, which `::<f32>` does not convert: f32 holds every integer exactly only within 2^24 of zero, and u32 reaches 4294967295
+check this is f32, which `::<i32>` does not convert: an integer holds no fraction, no NaN and no infinity
+check `16777217` is no f32 exactly: the nearest f32 is 16777216
+check --verbose `::<T>` converts only where every value is kept exactly; a conversion that rounds is a named function, which says how it rounds.

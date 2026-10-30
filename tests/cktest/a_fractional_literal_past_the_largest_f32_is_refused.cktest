@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_fractional_literal_past_the_largest_f32_is_refused";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The largest finite f32 is (2 - 2^-23) * 2^127, below 3.41 * 10^38. Past it, IEEE 754 rounds to infinity whatever
+// lies at or past the midpoint between it and 2^128, as 10^39 does. A literal is a value the source writes, and one no
+// finite f32 is near is refused, never taken as an infinity; the same number in an f64 slot is a finite f64.
+fn huge() -> f32 = 1000000000000000000000000000000000000000.0
+
+fn fine() -> f64 = 1000000000000000000000000000000000000000.0
+
+fn main() -> Int = 0
+
+# refusals
+E0764: 6, 20
+
+# expected:
+check lies past the largest finite `f32`, 3.4028235E+38

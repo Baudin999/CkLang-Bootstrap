@@ -30,7 +30,7 @@ public sealed class EmitTarget(AsmWriter writer, IrFunction function, FloatConst
     /// <summary>The memory operand of the scalar at <paramref name="place"/>.</summary>
     public string Place(IrPlace place) => Memory(place.At);
 
-    /// <summary>The operand an SSE2 instruction reads a float from: a float slot's register or home, a constant kept beside the code, or a place.</summary>
+    /// <summary>The operand an SSE instruction reads a float from: a float slot's register or home, a constant kept beside the code, or a place.</summary>
     public string Float(IrOperand value) => value.Match(Slot, constants.Operand, Place);
 
     /// <summary>

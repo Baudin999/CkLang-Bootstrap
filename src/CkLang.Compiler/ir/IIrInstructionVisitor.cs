@@ -40,4 +40,6 @@ public interface IIrInstructionVisitor
     void VisitFloatConvert(IrFloatConvert convert);
 
     void VisitFloatBits(IrFloatBits bits);
+
+    void VisitFloatWiden(IrFloatWiden widen);
 }

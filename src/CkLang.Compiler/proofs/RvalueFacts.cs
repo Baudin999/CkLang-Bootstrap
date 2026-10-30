@@ -27,7 +27,7 @@ public sealed class RvalueFacts(Facts facts) : IMirRvalueVisitor<Known>
     public Known VisitFloat(MirFloat number) =>
         Known.Of(FloorOperations.Compares(number.Operation) ? new(ConcreteBool.False, ConcreteBool.True) : Interval.Any, []);
 
-    /// <summary>The float an integer converts to is no integer, so it may be any word.</summary>
+    /// <summary>The float a number converts to is no integer, so it may be any word.</summary>
     public Known VisitToFloat(MirToFloat conversion) => Known.Of(Interval.Any, []);
 
     public Known VisitLoad(MirLoad load) => facts.Place(load.Source);

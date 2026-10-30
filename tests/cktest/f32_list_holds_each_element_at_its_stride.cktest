@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "f32_list_holds_each_element_at_its_stride";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn total(xs: List<f32, 4>) -> f32 {
+   let mut sum: f32 = 0.0;
+   for x in xs {
+      mut sum with sum + x;
+   }
+   sum
+}
+
+fn main() -> Int {
+   let mut xs: List<f32, 4> = [1.5, 2.25, 0.1];
+   mut xs[1] with xs[1] * 2.0;
+   if total(xs) == 6.1 { 42 } else { 1 }
+}
+
+# expected:
+// An f32 is an element like any other: the literal writes three, `mut xs[1] with` writes the second again, twice
+// 2.25, and `for` reads each live one back. 0.1 is the binary32 13421773 * 2^-27. 1.5 + 4.5 is 6, exact, and 6 plus
+// that 0.1 is 805306368 * 2^-27 + 13421773 * 2^-27 = 818728141 * 2^-27, which needs 30 bits; rounded to 24 it is
+// 12792627 * 2^-21, the binary32 nearest 6.1 too. main answers 42.
+check clean
+returns: 42
+// The frame at main's return, read from the running binary. A list holds its live length first, in the narrowest
+// unsigned integer that counts its capacity, 4: a u8 @0. Its elements follow at their own alignment, 4, so the first
+// lies @4 and each next one 4 bytes on. Four slots of 4 after 4 bytes take 20. xs is the only named slot of main's
+// frame in memory, at its base. Its fourth slot was never written, so no part names it.
+frame fn main at return: xs List<f32, 4> @0 (20) = u8 @0 3, f32 @4 1.5, f32 @8 4.5, f32 @12 0.1

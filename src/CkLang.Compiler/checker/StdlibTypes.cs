@@ -56,9 +56,9 @@ public sealed class StdlibTypes
     public HirNewtype? Newtype(string name) => _newtypes.GetValueOrDefault(name);
 
     /// <summary>
-    /// An integer leaf, `Bool`, or a float leaf, which declares `float: true`. The stdlib declares one float, f64,
-    /// IEEE 754's binary64, the format every later phase reads a float in, so a float leaf of any other size is a
-    /// defect of the stdlib this compiler is built with.
+    /// An integer leaf, `Bool`, or a float leaf, which declares `float: true`: f32, IEEE 754's binary32, or f64,
+    /// binary64, the formats every later phase reads a float in, so a float leaf of any other size is a defect of the
+    /// stdlib this compiler is built with.
     /// </summary>
     private CkType Load(HirLeaf leaf)
     {
@@ -69,8 +69,8 @@ public sealed class StdlibTypes
                 "Declare its width in bits, as in `size: 8`.");
         if (Holds(leaf, FloatAttribute))
         {
-            return width == FloatType.Binary64Bits ? FloatType.Of(leaf.Name.Text, width)
-                : throw new InvalidOperationException($"compiler bug: the stdlib declares the float leaf `{leaf.Name.Text}` of {width} bits, and every float is binary64");
+            return FloatFormat.Of(width) is { } format ? FloatType.Of(leaf.Name.Text, format)
+                : throw new InvalidOperationException($"compiler bug: the stdlib declares the float leaf `{leaf.Name.Text}` of {width} bits, and every float is binary32 or binary64");
         }
 
         var integer = IntegerType.Of(leaf.Name.Text, width, Holds(leaf, SignedAttribute));

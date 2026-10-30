@@ -25,7 +25,7 @@ public sealed partial class FrameLine
     private const string FunctionMark = "fn ";
     private const string Separator = ", ";
     private const string TextFormat = "bytes";
-    private const string FloatFormat = "f64";
+    private const string FloatMark = "f";
     private const string EntryPoint = "entry";
     private const int BitsPerByte = 8;
 
@@ -108,21 +108,20 @@ public sealed partial class FrameLine
     }
 
     /// <summary>
-    /// An IEEE 754 binary64 whose encoding is <see cref="Encoding"/>, compared bit for bit, so the sign of a 0 and a
-    /// NaN's sign and payload are checked exactly. A line writes it as a decimal number, which stands for the binary64
-    /// nearest it, as `f64 @8 0.1`; as `inf` or `-inf`; or as a NaN by its encoding, `nan(0x7ff8000000000000)`.
+    /// An IEEE 754 float of <see cref="Format"/>, binary32 or binary64, whose encoding is <see cref="Encoding"/>,
+    /// compared bit for bit, so the sign of a 0 and a NaN's sign and payload are checked exactly. A line writes it as a
+    /// decimal number, which stands for the value of the format nearest it, as `f32 @4 0.1` or `f64 @8 0.1`; as `inf`
+    /// or `-inf`; or as a NaN by its encoding, `nan(0x7fc00000)` or `nan(0x7ff8000000000000)`.
     /// </summary>
-    private sealed record FloatPart(long Offset, ulong Encoding) : Part(Offset)
+    private sealed record FloatPart(long Offset, FloatFormat Format, ulong Encoding) : Part(Offset)
     {
-        private const int FloatBytes = 8;
+        public override int Width => Format.Bits / BitsPerByte;
 
-        public override int Width => FloatBytes;
-
-        public override string Spelled => $"{FloatFormat} @{Number(Offset)} {Float(Encoding)}";
+        public override string Spelled => $"{FloatMark}{Number(Format.Bits)} @{Number(Offset)} {Float(Format, Encoding)}";
 
         public override bool Holds(byte[] bytes) => (ulong)Bits(bytes) == Encoding;
 
-        public override string Read(byte[] bytes) => Float((ulong)Bits(bytes));
+        public override string Read(byte[] bytes) => Float(Format, (ulong)Bits(bytes));
     }
 
     /// <summary>The bytes of <see cref="Text"/>, as `bytes @1 "abc"`.</summary>
@@ -156,7 +155,7 @@ public sealed partial class FrameLine
         var parts = Parts(frame.Groups["parts"].Value);
         if (parts is null)
         {
-            malformed = "its parts are not `<format> @<offset> <integer>`, `f64 @<offset> <float>` or `bytes @<offset> \"<text>\"`, one after another, apart by `, `";
+            malformed = "its parts are not `<format> @<offset> <integer>`, `f32 @<offset> <float>`, `f64 @<offset> <float>` or `bytes @<offset> \"<text>\"`, one after another, apart by `, `";
             return null;
         }
 
@@ -272,34 +271,50 @@ public sealed partial class FrameLine
     private static string Name(IntegerFormat format) => $"{(format.Signed ? 'i' : 'u')}{Number(format.Bits)}";
 
     /// <summary>
-    /// A binary64 by its <paramref name="encoding"/>, as a line spells it: a NaN by its encoding, an infinity by its
-    /// sign, and any other value by the shortest decimal whose nearest binary64 it is, `-0.0` for the negative 0.
+    /// A float of <paramref name="format"/> by its <paramref name="encoding"/>, as a line spells it: a NaN by its
+    /// encoding, a hex digit for each 4 of its bits, an infinity by its sign, and any other value by the shortest
+    /// decimal whose nearest value of the format it is, `-0.0` for the negative 0.
     /// </summary>
-    private static string Float(ulong encoding)
+    private static string Float(FloatFormat format, ulong encoding)
     {
-        var value = BitConverter.UInt64BitsToDouble(encoding);
-        return double.IsNaN(value) ? $"{NotANumber}(0x{encoding.ToString("x16", CultureInfo.InvariantCulture)})"
+        var value = format.Decode(encoding);
+        return double.IsNaN(value) ? $"{NotANumber}(0x{encoding.ToString(Hex(format), CultureInfo.InvariantCulture)})"
             : double.IsInfinity(value) ? (value < 0 ? Minus : string.Empty) + Infinity
             : value == 0 ? (double.IsNegative(value) ? "-0.0" : "0.0")
-            : value.ToString("R", CultureInfo.InvariantCulture);
+            : format.Decimal(encoding);
     }
 
-    /// <summary>The encoding of the binary64 a line spells as <paramref name="text"/>, as <see cref="Float(ulong)"/> spells one; null when it spells none.</summary>
-    private static ulong? Encoding(string text)
+    /// <summary>The hex digits of a NaN's encoding in <paramref name="format"/>: one for each 4 of its bits.</summary>
+    private static string Hex(FloatFormat format) => "x" + Number(format.Bits / HexDigitBits);
+
+    private const int HexDigitBits = 4;
+
+    /// <summary>
+    /// The encoding of the float of <paramref name="format"/> a line spells as <paramref name="text"/>, as
+    /// <see cref="Float(FloatFormat, ulong)"/> spells one; null when it spells none. A decimal is read once, straight
+    /// into the format, so it stands for the value of the format nearest it.
+    /// </summary>
+    private static ulong? Encoding(FloatFormat format, string text)
     {
         if (NanPattern().Match(text) is { Success: true } nan)
         {
-            var encoding = ulong.Parse(nan.Groups["bits"].Value, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
-            return double.IsNaN(BitConverter.UInt64BitsToDouble(encoding)) ? encoding : null;
+            var digits = nan.Groups["bits"].Value;
+            var encoding = ulong.Parse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
+            return digits.Length * HexDigitBits == format.Bits && double.IsNaN(format.Decode(encoding)) ? encoding : null;
         }
 
-        var value = text == Infinity ? double.PositiveInfinity
-            : text == Minus + Infinity ? double.NegativeInfinity
-            : double.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, CultureInfo.InvariantCulture,
-                out var parsed) && double.IsFinite(parsed) ? parsed
-            : (double?)null;
-        return value is { } read ? BitConverter.DoubleToUInt64Bits(read) : null;
+        if (text == Infinity || text == Minus + Infinity)
+        {
+            return text == Infinity ? format.Infinity : format.Infinity | format.SignBit;
+        }
+
+        return format == FloatFormat.Binary32
+            ? float.TryParse(text, Decimals, CultureInfo.InvariantCulture, out var narrow) && float.IsFinite(narrow) ? BitConverter.SingleToUInt32Bits(narrow) : null
+            : double.TryParse(text, Decimals, CultureInfo.InvariantCulture, out var wide) && double.IsFinite(wide) ? BitConverter.DoubleToUInt64Bits(wide) : null;
     }
+
+    /// <summary>What a decimal in a line may hold: a sign, a point and an exponent.</summary>
+    private const NumberStyles Decimals = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent;
 
     private const string NotANumber = "nan";
     private const string Infinity = "inf";
@@ -333,12 +348,13 @@ public sealed partial class FrameLine
             var offset = long.Parse(match.Groups["offset"].Value, CultureInfo.InvariantCulture);
             if (match.Groups["float"].Success)
             {
-                if (Encoding(match.Groups["float"].Value) is not { } encoding)
+                var format = FloatFormat.Of(int.Parse(match.Groups["floatbits"].Value, CultureInfo.InvariantCulture))!;
+                if (Encoding(format, match.Groups["float"].Value) is not { } encoding)
                 {
                     return null;
                 }
 
-                parts.Add(new FloatPart(offset, encoding));
+                parts.Add(new FloatPart(offset, format, encoding));
             }
             else
             {
@@ -360,9 +376,9 @@ public sealed partial class FrameLine
     [GeneratedRegex(@"^(?<name>\S+)(?: (?<line>\d+):(?<column>\d+))? (?<type>.+?) (?<incoming>incoming )?@(?<offset>\d+) \((?<bytes>\d+)\)$")]
     private static partial Regex Head();
 
-    [GeneratedRegex("(?:(?<sign>[iu])(?<bits>8|16|32|64) @(?<offset>\\d+) (?<value>-?\\d+)|f64 @(?<offset>\\d+) (?<float>[^ ,]+)|bytes @(?<offset>\\d+) \"(?<text>[ -!#-~]*)\")")]
+    [GeneratedRegex("(?:(?<sign>[iu])(?<bits>8|16|32|64) @(?<offset>\\d+) (?<value>-?\\d+)|f(?<floatbits>32|64) @(?<offset>\\d+) (?<float>[^ ,]+)|bytes @(?<offset>\\d+) \"(?<text>[ -!#-~]*)\")")]
     private static partial Regex PartPattern();
 
-    [GeneratedRegex("^nan\\(0x(?<bits>[0-9a-f]{16})\\)$")]
+    [GeneratedRegex("^nan\\(0x(?<bits>[0-9a-f]{8}|[0-9a-f]{16})\\)$")]
     private static partial Regex NanPattern();
 }

@@ -1,7 +1,7 @@
 // Floor.ckh — the Floor declarations this compiler delivers: the integer leaves,
-// `f64`, `Bool`, `usize`, and the leaf functions the impls in Prelude.ck call, each
+// `f32`, `f64`, `Bool`, `usize`, and the leaf functions the impls in Prelude.ck call, each
 // from tests/stdlib_parked/Floor.ckh with its `where` before the result, as the grammar
-// reads it, but the shifts, whose amount is any integer type, and the f64-only floats.
+// reads it, but the shifts, whose amount is any integer type, and the floats, over f32 and f64.
 
 mod Floor
 
@@ -16,6 +16,7 @@ newtype u16  { size: 16, signed: false, float: false }
 newtype u32  { size: 32, signed: false, float: false }
 newtype u64  { size: 64, signed: false, float: false }
 
+newtype f32  { size: 32, signed: false, float: true  }
 newtype f64  { size: 64, signed: false, float: true  }
 
 newtype Bool { size:  8, signed: false, float: false }
@@ -60,20 +61,21 @@ fn ule<T>(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 or Char or Bool
 fn ugt<T>(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
 fn uge<T>(a: T, b: T) where T is u8 or byte or u16 or u32 or u64 or Char or Bool or bit -> Bool
 
-// ── Float arithmetic & comparison — IEEE 754's operations over binary64: each
-// answer rounded to the nearest f64, a NaN or an infinity where IEEE 754 answers
-// one, never a raise. A comparison of a NaN holds for `fne` alone. ──
-fn fadd<F>(a: F, b: F) where F is f64 -> F
-fn fsub<F>(a: F, b: F) where F is f64 -> F
-fn fmul<F>(a: F, b: F) where F is f64 -> F
-fn fdiv<F>(a: F, b: F) where F is f64 -> F
-fn fneg<F>(a: F) where F is f64 -> F
-fn feq<F>(a: F, b: F) where F is f64 -> Bool
-fn fne<F>(a: F, b: F) where F is f64 -> Bool
-fn flt<F>(a: F, b: F) where F is f64 -> Bool
-fn fle<F>(a: F, b: F) where F is f64 -> Bool
-fn fgt<F>(a: F, b: F) where F is f64 -> Bool
-fn fge<F>(a: F, b: F) where F is f64 -> Bool
+// ── Float arithmetic & comparison — IEEE 754's operations over binary32, f32,
+// and binary64, f64: each answer rounded to the nearest value of its type, a
+// NaN or an infinity where IEEE 754 answers one, never a raise. A comparison
+// of a NaN holds for `fne` alone. ──
+fn fadd<F>(a: F, b: F) where F is f32 or f64 -> F
+fn fsub<F>(a: F, b: F) where F is f32 or f64 -> F
+fn fmul<F>(a: F, b: F) where F is f32 or f64 -> F
+fn fdiv<F>(a: F, b: F) where F is f32 or f64 -> F
+fn fneg<F>(a: F) where F is f32 or f64 -> F
+fn feq<F>(a: F, b: F) where F is f32 or f64 -> Bool
+fn fne<F>(a: F, b: F) where F is f32 or f64 -> Bool
+fn flt<F>(a: F, b: F) where F is f32 or f64 -> Bool
+fn fle<F>(a: F, b: F) where F is f32 or f64 -> Bool
+fn fgt<F>(a: F, b: F) where F is f32 or f64 -> Bool
+fn fge<F>(a: F, b: F) where F is f32 or f64 -> Bool
 
 // ── Bitwise & shifts — sign-blind incl. bit; right-shift is the split. A shift
 // moves the bit pattern of `T`; its amount `N` is any integer type, and an

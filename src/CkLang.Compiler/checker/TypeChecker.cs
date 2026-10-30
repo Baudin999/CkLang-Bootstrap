@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.Globalization;
-using System.Numerics;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
@@ -395,24 +394,26 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>A fractional literal that no place gives a float type is refused: CkLang's own fractional number is no float.</summary>
     public CkType VisitFraction(HirFraction literal) =>
         throw Refuse.At(_sink, literal.Span, $"`{Refuse.Text(literal.Span)}` is a fractional literal, and no float type is expected where it is written",
-            "Write it where an f64 is expected, as in `let x: f64 = 2.5`, or beside an operand of f64. CkLang's exact fractional number, `Decimal<N>`, is not delivered yet.",
+            "Write it where a float type is expected, as in `let x: f64 = 2.5`, or beside an operand of one. CkLang's exact fractional number, `Decimal<N>`, is not delivered yet.",
             ErrorCodes.FractionWithoutFloat);
 
     /// <summary>
     /// A fractional literal of <paramref name="type"/>: the value of that type nearest the exact number it writes, as
-    /// IEEE 754 rounds it, which is what the type means; the compiler knows that value from here on. A number past the
-    /// largest finite value of the type is refused, never taken as an infinity.
+    /// IEEE 754 rounds it into the type's format, which is what the type means; the compiler knows that value from here
+    /// on. A number past the largest finite value of the type is refused, never taken as an infinity. Rounding to the
+    /// nearest is symmetric about 0, so a literal after its `-` is the nearest value with the sign bit set.
     /// </summary>
     private CkType Fraction(HirFraction literal, FloatType type)
     {
-        var nearest = FractionLiterals.Nearest(literal.Literal);
-        if (double.IsInfinity(nearest))
+        var format = type.Format;
+        var nearest = FractionLiterals.Nearest(literal.Literal, format);
+        if (!format.Finite(nearest))
         {
-            throw Refuse.At(_sink, literal.Span, $"`{Refuse.Text(literal.Span)}` lies past the largest finite `{type}`, {double.MaxValue.ToString("R", CultureInfo.InvariantCulture)}",
+            throw Refuse.At(_sink, literal.Span, $"`{Refuse.Text(literal.Span)}` lies past the largest finite `{type}`, {format.Decimal(format.Largest)}",
                 "Write a value the target type holds.", ErrorCodes.KnownValueDoesNotFit);
         }
 
-        Write(literal.Value, literal.Sign is null ? nearest : -nearest);
+        Write(literal.Value, literal.Sign is null ? nearest : nearest | format.SignBit);
         return Typed(literal, type);
     }
 
@@ -774,7 +775,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         throw !pins && actual is IntegerType && expected is IntegerType
             ? Refuse.At(_sink, expression, $"this is {actual}, which narrows into {expected}, and a narrowing is written",
                 $"Write `{Converted(expression)}::<{expected}>`, which checks the value at run time.", ErrorCodes.Mismatch)
-            : !pins && actual is IntegerType integer && expected is FloatType number && number.HoldsAll(integer)
+            : !pins && expected is FloatType number && number.HoldsAll(actual)
                 ? Refuse.At(_sink, expression, $"this is {actual}, which converts into {expected}, and a conversion is written",
                     $"Write `{Converted(expression)}::<{expected}>`, which holds every {actual} exactly.", ErrorCodes.Mismatch)
                 : Refuse.At(_sink, expression, $"this is {actual}, but {expected} is expected here",
@@ -812,9 +813,10 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>
     /// A value meets a written `::<T>`, which converts within a class: an integer narrows there, and a list or a string
     /// takes a bound at least its own. A newtype converts from its representation and into it, and into nothing else,
-    /// so its every value has an exact value on the other side. An integer converts into a float type that holds every
-    /// value of it exactly, and loses nothing. A float type and an integer type that does not fit it whole lose
-    /// information between them, so neither converts by `::<T>`: a named conversion says how it rounds. An expected
+    /// so its every value has an exact value on the other side. An integer type, or a float type, converts into a float
+    /// type that holds every value of it exactly, and loses nothing: i16 and f32 into f32 and f64. Any other pair of
+    /// number types loses information one way, as a float into an integer, f64 into f32 or i32 into f32, so it does not
+    /// convert by `::<T>`: a named conversion says how it rounds. An expected
     /// literal takes the target type, or the representation of a newtype target, when it fits, as in
     /// <see cref="Expect"/>.
     /// </summary>
@@ -833,7 +835,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return;
         }
 
-        if (actual is IntegerType exact && target is FloatType number && number.HoldsAll(exact))
+        if (target is FloatType number && number.HoldsAll(actual))
         {
             return;
         }
@@ -841,21 +843,26 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         // A literal converts as the one value it writes: exactly, or refused.
         if (actual is IntegerType && target is FloatType real && expression is HirInteger literal && literal.Accept(_state.Known) is { } value)
         {
-            if (FloatType.Holds(value))
+            if (real.Format.Holds(value))
             {
                 return;
             }
 
             throw Refuse.At(_sink, expression,
-                $"`{Refuse.Text(literal.Span)}` is no {real} exactly: the nearest {real} is {new BigInteger((double)value).ToString(CultureInfo.InvariantCulture)}",
+                $"`{Refuse.Text(literal.Span)}` is no {real} exactly: the nearest {real} is {real.Format.Nearest(value).ToString(CultureInfo.InvariantCulture)}",
                 LossyHelp, ErrorCodes.LossyCoercion);
         }
 
         if (actual is IntegerType or FloatType && target is IntegerType or FloatType)
         {
-            throw Refuse.At(_sink, expression, actual is IntegerType wide
-                    ? $"this is {actual}, which `::<{target}>` does not convert: {target} holds every integer exactly only within 2^{FloatType.Precision} of zero, and {actual} reaches {wide.Max}"
-                    : $"this is {actual}, which `::<{target}>` does not convert: an integer holds no fraction, no NaN and no infinity",
+            throw Refuse.At(_sink, expression, (actual, target) switch
+                {
+                    (IntegerType wide, FloatType holder) =>
+                        $"this is {actual}, which `::<{target}>` does not convert: {target} holds every integer exactly only within 2^{holder.Format.Precision} of zero, and {actual} reaches {wide.Max}",
+                    (FloatType wider, FloatType narrower) =>
+                        $"this is {actual}, which `::<{target}>` does not convert: {target} holds {narrower.Format.Precision} significant bits and a narrower range, where {actual} holds {wider.Format.Precision}",
+                    _ => $"this is {actual}, which `::<{target}>` does not convert: an integer holds no fraction, no NaN and no infinity",
+                },
                 LossyHelp, ErrorCodes.LossyCoercion);
         }
 

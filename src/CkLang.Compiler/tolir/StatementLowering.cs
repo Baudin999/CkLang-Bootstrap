@@ -9,7 +9,7 @@ namespace CkLang.Compiler.ToLir;
 /// copy of a list copies the bytes before its elements and a stride for each count of the source's live length, and
 /// zeroes the rest; the source's slots past its live length hold zero, so the destination ends equal to it. A copy
 /// between two places of one layout, one type or a newtype and its representation, copies that layout; a copy of a list
-/// into a list of a larger bound is rebound. A float takes the SSE2 instructions <paramref name="floats"/> selects.
+/// into a list of a larger bound is rebound. A float takes the SSE instructions <paramref name="floats"/> selects.
 /// </summary>
 public sealed class StatementLowering(FunctionLowering lowering, FloatSelection floats) : IMirStatementVisitor<bool>
 {
@@ -25,9 +25,9 @@ public sealed class StatementLowering(FunctionLowering lowering, FloatSelection 
 
     public bool VisitPut(MirPut put)
     {
-        if (lowering.Float(put.Target.Type))
+        if (lowering.Float(put.Target.Type) is { } format)
         {
-            floats.Put(lowering.Scalar(put.Target), put.Value);
+            floats.Put(format, lowering.Scalar(put.Target), put.Value);
             return true;
         }
 

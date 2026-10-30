@@ -4,13 +4,15 @@ using static CkLang.Compiler.Emitters.X86.X86Names;
 namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
-/// The float constants a program's instructions read, each the 64 bits of a binary64 encoding, kept once in read-only
-/// data beside the code: an SSE2 instruction takes no immediate, so it reads a constant from memory, addressed from
-/// %rip. A constant's label spells its bits, so two reads of one constant read one quad.
+/// The float constants a program's instructions read, each the bits of its encoding in a quad, kept once in read-only
+/// data beside the code: an SSE instruction takes no immediate, so it reads a constant from memory, addressed from
+/// %rip. An instruction over a binary64 reads the whole quad, and one over a binary32 its low 4 bytes, which hold the
+/// 32 bits of its encoding, the quad being little-endian. A constant's label spells its bits, so two reads of one
+/// constant read one quad.
 /// </summary>
 public sealed class FloatConstants
 {
-    private const string Stem = ".Lck_f64_";
+    private const string Stem = ".Lck_float_";
     private const string HexBits = "x16";
     private const int QuadBytes = 8;
 

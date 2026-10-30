@@ -82,9 +82,10 @@ and, when two locals of the function share it, by the line and column of its dec
 the source writes it, its offset from the frame's base, %rsp at the pause, as `@0`, or for a parameter its caller
 passes on the stack from the base of the incoming area, as `incoming @0`, and the bytes it takes. After the `=` come its
 parts, each at its offset in the local, one after another and apart by `, `: an integer as its stored format, `i8` to
-`i64` or `u8` to `u64`, little-endian, as `i16 @8 39`; an IEEE 754 binary64 as `f64`, compared bit for bit, its value
-written as a decimal number, which stands for the binary64 nearest it, as `f64 @0 0.1` or `f64 @8 -0.0`, as `inf` or
-`-inf`, or as a NaN by its encoding in 16 hex digits, as `f64 @16 nan(0xfff8000000000000)`, so the sign of a 0 and the
+`i64` or `u8` to `u64`, little-endian, as `i16 @8 39`; an IEEE 754 binary32 as `f32` and a binary64 as `f64`, its 4
+or 8 bytes compared bit for bit, its value written as a decimal number, which stands for the value of its format
+nearest it, as `f32 @0 0.1`, `f64 @8 0.1` or `f64 @8 -0.0`, as `inf` or `-inf`, or as a NaN by its encoding, a hex digit
+for each 4 of its bits, as `f32 @4 nan(0xffc00000)` or `f64 @16 nan(0xfff8000000000000)`, so the sign of a 0 and the
 sign and payload of a NaN are checked exactly; and a run of bytes as printable text, as `bytes @1 "abc"`. A record's
 parts are its fields, a list's its length and then each slot it holds, a data value's its tag and then the fields of
 its variant, a string's its length and its bytes.

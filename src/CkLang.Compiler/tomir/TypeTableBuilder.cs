@@ -54,7 +54,7 @@ public sealed class TypeTableBuilder(RecordSet records) : ICkTypeVisitor<Concret
 
     public ConcreteType VisitBool(BoolType truth) => new ConcreteBool(truth.ToString(), truth.Integer.Format);
 
-    public ConcreteType VisitFloat(FloatType number) => new ConcreteFloat(number.ToString(), number.Bits);
+    public ConcreteType VisitFloat(FloatType number) => new ConcreteFloat(number.ToString(), number.Format);
 
     public ConcreteType VisitList(ListType list) => new ConcreteList(list.ToString(), Of(list.Element), list.StoredCapacity);
 

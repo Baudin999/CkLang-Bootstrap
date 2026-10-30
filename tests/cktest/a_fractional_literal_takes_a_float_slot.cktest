@@ -21,4 +21,4 @@ E0802: 7, 29
 
 # expected:
 check `2.5` is a fractional literal, and no float type is expected where it is written
-check --verbose Write it where an f64 is expected, as in `let x: f64 = 2.5`, or beside an operand of f64. CkLang's exact fractional number, `Decimal<N>`, is not delivered yet.
+check --verbose Write it where a float type is expected, as in `let x: f64 = 2.5`, or beside an operand of one. CkLang's exact fractional number, `Decimal<N>`, is not delivered yet.

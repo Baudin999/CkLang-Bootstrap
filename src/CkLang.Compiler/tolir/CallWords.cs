@@ -4,11 +4,12 @@ namespace CkLang.Compiler.ToLir;
 
 /// <summary>
 /// Where the values of a call travel, in the order MIR lists them: the address a stored result is written at, the
-/// parameters, the captures, the level. A word is an integer, a Bool or an address, and a float an f64. The first
-/// <see cref="IrTarget.ArgumentRegisters"/> words travel in the argument registers, word i in register i, and the first
-/// <see cref="IrTarget.FloatArgumentRegisters"/> floats in the float argument registers, float i in %xmm i. Each value
-/// past its registers goes on the stack, in the order MIR lists them, the j-th of them <see cref="IrTarget.StackWord"/>
-/// times j bytes from the base of the stack area: the caller's outgoing area, at the base of its frame, which is the
+/// parameters, the captures, the level. A word is an integer, a Bool or an address, and a float an f32 or an f64. The
+/// first <see cref="IrTarget.ArgumentRegisters"/> words travel in the argument registers, word i in register i, and the
+/// first <see cref="IrTarget.FloatArgumentRegisters"/> floats in the float argument registers, float i in %xmm i, each a
+/// float of its own width in a register of either. Each value past its registers goes on the stack, in the order MIR
+/// lists them, the j-th of them <see cref="IrTarget.StackWord"/> times j bytes from the base of the stack area, a whole
+/// word each, an f32 in its low 4 bytes: the caller's outgoing area, at the base of its frame, which is the
 /// callee's incoming area. The caller and the callee both ask here, so they never disagree.
 /// </summary>
 public static class CallWords

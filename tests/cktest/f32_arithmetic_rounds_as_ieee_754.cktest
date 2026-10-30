@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "f32_arithmetic_rounds_as_ieee_754";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Answers { sum: f32, difference: f32, product: f32, quotient: f32, negation: f32, tenths: f32, third: f32 }
+
+fn arith(a: f32, b: f32, c: f32, d: f32, one: f32, three: f32) -> Answers =
+   Answers { sum: a + b, difference: a - b, product: a * b, quotient: a / b, negation: -a, tenths: c + d, third: one / three }
+
+fn main() -> Int {
+   let r: Answers = arith(1.5, 0.25, 0.1, 0.2, 1.0, 3.0);
+   if r.tenths == 0.3 { if r.quotient == 6.0 { 42 } else { 2 } } else { 1 }
+}
+
+# expected:
+// Each answer of `arith` is IEEE 754's: the exact answer rounded to the nearest binary32. arith's parameters are values
+// its caller passes, unknown where arith is checked, so the machine computes every one. 1.5 and 0.25 are binary32
+// exactly, and so are their sum 1.75, difference 1.25, product 0.375 and quotient 6.0; the negation of 1.5 is -1.5.
+// 0.1 and 0.2 are not: each literal takes the binary32 nearest it, 13421773 * 2^-27 and 13421773 * 2^-26. Their exact
+// sum, 40265319 * 2^-27, needs 26 bits of significand; rounded to 24 it is 10066330 * 2^-25, the binary32 nearest 0.3
+// too, so in f32 `r.tenths == 0.3` holds, where the same sum in f64 misses 0.3. 1 / 3 rounds to 11184811 * 2^-25, the
+// binary32 nearest a third, which 0.33333334 names. main answers 42.
+check clean
+returns: 42
+// The frame at main's return, read from the running binary. A record's fields keep their source order, each f32 at its
+// own alignment, 4, so the seven take 28 bytes, @0 to @24. r is the only named slot of main's frame in memory, and main
+// passes every value of its call in registers, so r lies at the frame's base. Each part is a binary32 compared bit for
+// bit: a decimal stands for the binary32 nearest it.
+frame fn main at return: r Answers @0 (28) = f32 @0 1.75, f32 @4 1.25, f32 @8 0.375, f32 @12 6.0, f32 @16 -1.5, f32 @20 0.3, f32 @24 0.33333334

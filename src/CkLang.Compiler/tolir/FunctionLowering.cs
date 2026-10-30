@@ -7,10 +7,10 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.ToLir;
 
 /// <summary>
-/// Lowers one MIR function to LIR and lays out its frame. Local i becomes slot i: a scalar takes a word, a float slot
-/// the word of its 64 bits, and any other value the bytes of its layout. A place becomes the address mode the layout
-/// layer's offsets and strides give it, and one an x86 address cannot express in one, as a slot of a list that lies at
-/// a word index, first takes the address of what it reaches so far into a word slot of its own. Those slots are
+/// Lowers one MIR function to LIR and lays out its frame. Local i becomes slot i: a scalar takes a word, a float slot a
+/// word whose low bytes hold its encoding, and any other value the bytes of its layout. A place becomes the address
+/// mode the layout layer's offsets and strides give it, and one an x86 address cannot express in one, as a slot of a
+/// list that lies at a word index, first takes the address of what it reaches so far into a word slot of its own. Those slots are
 /// temporaries after the locals'. The frame holds every slot that lives in memory, after the outgoing area its calls
 /// pass their values past the registers in; a slot that lives in a register takes none of it. A parameter past the
 /// registers is passed: it lies in its caller's outgoing area, where <see cref="CallWords"/> puts it.
@@ -34,7 +34,7 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
         _types = types;
         _sink = sink;
         Layouts = layouts;
-        Parameters = CallWords.Of([.. function.Parameters.Select(Slot)], Float);
+        Parameters = CallWords.Of([.. function.Parameters.Select(Slot)], slot => Float(slot) is not null);
         Passed = Parameters.OnStack.ToDictionary(passed => passed.Value, passed => passed.Offset);
         _slots = [.. function.Locals.Select((local, index) => (
             Passed.ContainsKey(new IrSlot(index)) ? FrameSlot.Passed : local.Name is not null ? FrameSlot.Named : FrameSlot.Temporary,
@@ -49,14 +49,17 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
     /// <summary>Each parameter its caller passes on the stack, with its offset in the incoming area.</summary>
     public IReadOnlyDictionary<IrSlot, int> Passed { get; }
 
-    /// <summary>Whether <paramref name="slot"/> holds a float: it is a local of a float type. A temporary the lowering adds holds a word.</summary>
-    public bool Float(IrSlot slot) => slot.Index < _function.Locals.Count && Float(_function.Locals[slot.Index].Type);
+    /// <summary>
+    /// The format of the float <paramref name="slot"/> holds when it is a local of a float type, or null. A temporary
+    /// the lowering adds holds a word.
+    /// </summary>
+    public FloatFormat? Float(IrSlot slot) => slot.Index < _function.Locals.Count ? Float(_function.Locals[slot.Index].Type) : null;
 
-    /// <summary>Whether the value <paramref name="operand"/> reads is a float.</summary>
-    public bool Float(MirOperand operand) => Float(operand.Accept(new MirOperandType(_function.Locals)));
+    /// <summary>The format of the float the value <paramref name="operand"/> reads, or null when it reads no float.</summary>
+    public FloatFormat? Float(MirOperand operand) => Float(operand.Accept(new MirOperandType(_function.Locals)));
 
-    /// <summary>Whether a value of <paramref name="type"/> is a float.</summary>
-    public bool Float(TypeId type) => _types[type] is ConcreteFloat;
+    /// <summary>The format of a value of <paramref name="type"/> when it is a float, or null.</summary>
+    public FloatFormat? Float(TypeId type) => _types[type] is ConcreteFloat number ? number.Format : null;
 
     /// <summary>
     /// The frame of every slot the function's lowering took, once each slot of <paramref name="registers"/> lives in
@@ -80,7 +83,7 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
     /// <summary>Where the values of a call of <paramref name="arguments"/> travel; the outgoing area holds those it passes on the stack.</summary>
     public CallWords.Placed<MirOperand> Call(IReadOnlyList<MirOperand> arguments)
     {
-        var placed = CallWords.Of(arguments, Float);
+        var placed = CallWords.Of(arguments, argument => Float(argument) is not null);
         _outgoing = Math.Max(_outgoing, placed.StackBytes);
         return placed;
     }

@@ -1,0 +1,60 @@
+# page: /project.ck
+mod Project
+
+const name: String = "f32_comparisons_answer_as_ieee_754";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Verdict { a: f32, b: f32, lt: Bool, le: Bool, gt: Bool, ge: Bool, eq: Bool, ne: Bool }
+
+// Each comparison as a value: the Bool it answers, written into a field.
+fn judge(a: f32, b: f32) -> Verdict = Verdict { a: a, b: b, lt: a < b, le: a <= b, gt: a > b, ge: a >= b, eq: a == b, ne: a != b }
+
+// Each comparison as a test: a branch on it, and a bit of the answer for each test that holds.
+fn branches(a: f32, b: f32) -> Int {
+   let lt: Int = if a < b { 1 } else { 0 };
+   let le: Int = if a <= b { 2 } else { 0 };
+   let gt: Int = if a > b { 4 } else { 0 };
+   let ge: Int = if a >= b { 8 } else { 0 };
+   let eq: Int = if a == b { 16 } else { 0 };
+   let ne: Int = if a != b { 32 } else { 0 };
+   ((lt + le) + (gt + ge)) + (eq + ne)
+}
+
+fn main() -> Int {
+   let nan: f32 = 0.0 / 0.0;
+   let less: Verdict = judge(1.0, 2.0);
+   let same: Verdict = judge(2.0, 2.0);
+   let more: Verdict = judge(3.0, 2.0);
+   let unordered: Verdict = judge(nan, nan);
+   if branches(1.0, 2.0) != 35 { 1 }
+   else { if branches(2.0, 2.0) != 26 { 2 }
+   else { if branches(3.0, 2.0) != 44 { 3 }
+   else { if branches(nan, 2.0) != 32 { 4 }
+   else { if branches(nan, nan) != 32 { 5 }
+   else { if branches(-0.0, 0.0) != 26 { 6 }
+   else { 42 } } } } } }
+}
+
+# expected:
+// Each comparison answers as IEEE 754 says, on values the callee does not know, as a Bool a field holds and as the test
+// a branch takes. 1 is below 2, so <, <= and != hold, bits 1, 2 and 32 of `branches`: 35. 2 equals 2: <=, >= and ==,
+// 2 + 8 + 16 = 26. 3 is above 2: >, >= and !=, 4 + 8 + 32 = 44. A NaN is unordered with every value, itself included:
+// every comparison of it fails but !=, which holds, so a NaN beside 2 and a NaN beside itself answer 32 alike. -0 and 0
+// differ in the sign bit alone and compare equal, 26. `0.0 / 0.0` is a NaN, computed when main runs, never refused and
+// never warned of: it is what an f32 means. main answers 42.
+check clean
+returns: 42
+// The frame at main's return, read from the running binary. A Verdict holds its two f32 at @0 and @4, then its six
+// Bools, a byte each, @8 to @13, 1 for true and 0 for false; its size rounds 14 up to its alignment, 4: 16. main passes
+// every value of its calls in registers, so its named slots in memory, the four records, lie from the frame's base in
+// source order, 16 bytes apart. `nan` lives in a register, so no line reads it; each Verdict holds it twice. Its bits
+// are the x86 SSE default NaN of binary32, which the Intel manual names the QNaN floating-point indefinite: an invalid
+// operation such as 0 / 0 answers it, sign set and payload the top fraction bit alone, and IEEE 754 leaves both to the
+// machine. No operation here makes another NaN, so both fields hold its very bits.
+frame fn main at return: less Verdict @0 (16) = f32 @0 1.0, f32 @4 2.0, u8 @8 1, u8 @9 1, u8 @10 0, u8 @11 0, u8 @12 0, u8 @13 1
+frame fn main at return: same Verdict @16 (16) = f32 @0 2.0, f32 @4 2.0, u8 @8 0, u8 @9 1, u8 @10 0, u8 @11 1, u8 @12 1, u8 @13 0
+frame fn main at return: more Verdict @32 (16) = f32 @0 3.0, f32 @4 2.0, u8 @8 0, u8 @9 0, u8 @10 1, u8 @11 1, u8 @12 0, u8 @13 1
+frame fn main at return: unordered Verdict @48 (16) = f32 @0 nan(0xffc00000), f32 @4 nan(0xffc00000), u8 @8 0, u8 @9 0, u8 @10 0, u8 @11 0, u8 @12 0, u8 @13 1

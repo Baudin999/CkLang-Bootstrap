@@ -119,7 +119,7 @@ public sealed class Layouts
 
         public Answer VisitBool(ConcreteBool truth) => new(LayoutRules.Scalar(truth.Format.Bits));
 
-        public Answer VisitFloat(ConcreteFloat number) => new(LayoutRules.Scalar(number.Bits));
+        public Answer VisitFloat(ConcreteFloat number) => new(LayoutRules.Scalar(number.Format.Bits));
 
         /// <summary>An address takes a word.</summary>
         public Answer VisitAddress(ConcreteAddress address) => new(Word);

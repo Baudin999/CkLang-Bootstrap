@@ -50,7 +50,7 @@ public static class LirBuilder
             return new IrBlock(TerminatorLowering.Label(new MirBlockId(index)), lowering.Take(), terminator, block.Source);
         }).ToList();
         IReadOnlyList<IrSlot> parameters = [.. function.Parameters.Select(FunctionLowering.Slot)];
-        var registers = RegisterAllocation.Of(parameters, blocks, lowering.Float);
+        var registers = RegisterAllocation.Of(parameters, blocks, slot => lowering.Float(slot) is not null);
         var frame = lowering.Frame(registers);
         return (new IrFunction(symbol, function.Name.Label, new IrFrame(frame.Size, frame.Offsets, lowering.Passed, registers, Homes(function, frame, registers)),
             lowering.Parameters.InRegisters, lowering.Parameters.InFloatRegisters, blocks, function.Source), frame);

@@ -1,46 +1,28 @@
+using CkLang.Compiler.Foundation;
+
 namespace CkLang.Compiler.Hir.Types;
 
 /// <summary>
-/// An IEEE 754 binary float type, built from a Floor leaf that declares `float: true` and its `size` in bits. Rounding
-/// on every operation, NaN and the infinities are what the type means. An alias is the same type under another name:
-/// two float types are equal when their leaf is, and each prints the name it was written as. Its width in memory is
-/// the layout layer's answer. Every float leaf the stdlib declares is binary64, which <see cref="Binary64Bits"/> names
-/// and the loading of the stdlib's leaves holds.
+/// An IEEE 754 binary float type, built from a Floor leaf that declares `float: true` and its `size` in bits, which
+/// names its <see cref="Format"/>: f32 is binary32 and f64 binary64. Rounding on every operation, NaN and the
+/// infinities are what the type means. An alias is the same type under another name: two float types are equal when
+/// their leaf is, and each prints the name it was written as. Its width in memory is the layout layer's answer.
 /// </summary>
-public sealed record FloatType(string Name, string Leaf, int Bits) : CkType
+public sealed record FloatType(string Name, string Leaf, FloatFormat Format) : CkType
 {
-    /// <summary>The bits of IEEE 754's binary64, the one float format the stdlib declares.</summary>
-    public const int Binary64Bits = 64;
+    public static FloatType Of(string leaf, FloatFormat format) => new(leaf, leaf, format);
 
     /// <summary>
-    /// The bits of binary64's significand, its hidden bit counted. Every integer within 2 to that power of zero is a
-    /// value of the type exactly.
+    /// Whether every value of <paramref name="source"/> is a value of this type exactly, so a coercion of it loses
+    /// nothing: an integer type all of whose values lie within the integers the format holds, as every i16 is an f32,
+    /// or a float type of a format this one holds whole, as every f32 is an f64.
     /// </summary>
-    public const int Precision = 53;
-
-    public static FloatType Of(string leaf, int bits) => new(leaf, leaf, bits);
-
-    /// <summary>
-    /// Whether every value of <paramref name="integer"/> is a value of this type exactly, so a coercion of it loses
-    /// nothing: every one lies within 2 to the <see cref="Precision"/> of zero, past which some integer is no binary64.
-    /// </summary>
-    public bool HoldsAll(IntegerType integer)
+    public bool HoldsAll(CkType source) => source switch
     {
-        var exact = Int128.One << Precision;
-        return integer.Min >= -exact && integer.Max <= exact;
-    }
-
-    /// <summary>
-    /// Whether the integer <paramref name="value"/> is a value of this type exactly: the binary64 nearest it is it,
-    /// as 2^60 is and 2^53 + 1 is not. The nearest to the greatest Int128 is 2^127, past every Int128, so it is not.
-    /// </summary>
-    public static bool Holds(Int128 value)
-    {
-        var nearest = (double)value;
-        return nearest < Math.ScaleB(1, Int128Bits - 1) && (Int128)nearest == value;
-    }
-
-    private const int Int128Bits = 128;
+        IntegerType integer => Format.HoldsAll(integer.Min, integer.Max),
+        FloatType number => Format.HoldsAll(number.Format),
+        _ => false,
+    };
 
     public bool Equals(FloatType? other) => other is not null && other.Leaf == Leaf;
 

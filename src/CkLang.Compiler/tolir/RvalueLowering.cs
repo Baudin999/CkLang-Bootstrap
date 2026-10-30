@@ -5,7 +5,7 @@ namespace CkLang.Compiler.ToLir;
 
 /// <summary>
 /// What an assignment into the local <paramref name="target"/> lowers to, emitted into <paramref name="lowering"/> with
-/// its places lowered there: a word's instruction, or the SSE2 instructions <paramref name="floats"/> selects for a
+/// its places lowered there: a word's instruction, or the SSE instructions <paramref name="floats"/> selects for a
 /// float.
 /// </summary>
 public sealed class RvalueLowering(FunctionLowering lowering, FloatSelection floats, MirLocal target) : IMirRvalueVisitor<bool>
@@ -14,9 +14,9 @@ public sealed class RvalueLowering(FunctionLowering lowering, FloatSelection flo
 
     public bool VisitUse(MirUse use)
     {
-        if (lowering.Float(Slot))
+        if (lowering.Float(Slot) is { } format)
         {
-            floats.Move(Slot, use.Operand);
+            floats.Move(format, Slot, use.Operand);
             return true;
         }
 
@@ -33,15 +33,15 @@ public sealed class RvalueLowering(FunctionLowering lowering, FloatSelection flo
 
     public bool VisitToFloat(MirToFloat conversion)
     {
-        floats.Convert(Slot, conversion.Integer);
+        floats.Convert(Slot, conversion.Value);
         return true;
     }
 
     public bool VisitLoad(MirLoad load)
     {
-        if (lowering.Float(Slot))
+        if (lowering.Float(Slot) is { } format)
         {
-            floats.Load(Slot, lowering.Scalar(load.Source));
+            floats.Load(format, Slot, lowering.Scalar(load.Source));
             return true;
         }
 

@@ -1,5 +1,5 @@
 // Prelude.ck — the operator traits this compiler delivers, and the impls whose
-// body is one Floor leaf over integer types or f64. Each declaration is copied
+// body is one Floor leaf over integer types, f32 or f64. Each declaration is copied
 // verbatim from tests/stdlib_parked/Prelude.ck, the old stdlib, which keeps the rest.
 
 mod Prelude
@@ -21,6 +21,7 @@ impl Add<byte, byte, byte> { fn add(a: byte, b: byte) -> byte = Floor::iadd<byte
 impl Add<u16, u16, u16> { fn add(a: u16, b: u16) -> u16 = Floor::iadd<u16>(a, b) }
 impl Add<u32, u32, u32> { fn add(a: u32, b: u32) -> u32 = Floor::iadd<u32>(a, b) }
 impl Add<u64, u64, u64> { fn add(a: u64, b: u64) -> u64 = Floor::iadd<u64>(a, b) }
+impl Add<f32, f32, f32> { fn add(a: f32, b: f32) -> f32 = Floor::fadd<f32>(a, b) }
 impl Add<f64, f64, f64> { fn add(a: f64, b: f64) -> f64 = Floor::fadd<f64>(a, b) }
 
 trait Sub<A, B, R> {
@@ -36,6 +37,7 @@ impl Sub<byte, byte, byte> { fn sub(a: byte, b: byte) -> byte = Floor::isub<byte
 impl Sub<u16, u16, u16> { fn sub(a: u16, b: u16) -> u16 = Floor::isub<u16>(a, b) }
 impl Sub<u32, u32, u32> { fn sub(a: u32, b: u32) -> u32 = Floor::isub<u32>(a, b) }
 impl Sub<u64, u64, u64> { fn sub(a: u64, b: u64) -> u64 = Floor::isub<u64>(a, b) }
+impl Sub<f32, f32, f32> { fn sub(a: f32, b: f32) -> f32 = Floor::fsub<f32>(a, b) }
 impl Sub<f64, f64, f64> { fn sub(a: f64, b: f64) -> f64 = Floor::fsub<f64>(a, b) }
 
 trait Mul<A, B, R> {
@@ -51,6 +53,7 @@ impl Mul<byte, byte, byte> { fn mul(a: byte, b: byte) -> byte = Floor::imul<byte
 impl Mul<u16, u16, u16> { fn mul(a: u16, b: u16) -> u16 = Floor::imul<u16>(a, b) }
 impl Mul<u32, u32, u32> { fn mul(a: u32, b: u32) -> u32 = Floor::imul<u32>(a, b) }
 impl Mul<u64, u64, u64> { fn mul(a: u64, b: u64) -> u64 = Floor::imul<u64>(a, b) }
+impl Mul<f32, f32, f32> { fn mul(a: f32, b: f32) -> f32 = Floor::fmul<f32>(a, b) }
 impl Mul<f64, f64, f64> { fn mul(a: f64, b: f64) -> f64 = Floor::fmul<f64>(a, b) }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -70,6 +73,7 @@ impl Div<byte, byte, byte> { fn div(a: byte, b: byte) -> byte = Floor::udiv<byte
 impl Div<u16, u16, u16> { fn div(a: u16, b: u16) -> u16 = Floor::udiv<u16>(a, b) }
 impl Div<u32, u32, u32> { fn div(a: u32, b: u32) -> u32 = Floor::udiv<u32>(a, b) }
 impl Div<u64, u64, u64> { fn div(a: u64, b: u64) -> u64 = Floor::udiv<u64>(a, b) }
+impl Div<f32, f32, f32> { fn div(a: f32, b: f32) -> f32 = Floor::fdiv<f32>(a, b) }   // float → fdiv
 impl Div<f64, f64, f64> { fn div(a: f64, b: f64) -> f64 = Floor::fdiv<f64>(a, b) }   // float → fdiv
 
 // `%` is integer-only.
@@ -88,7 +92,7 @@ impl Rem<u32, u32, u32> { fn rem(a: u32, b: u32) -> u32 = Floor::urem<u32>(a, b)
 impl Rem<u64, u64, u64> { fn rem(a: u64, b: u64) -> u64 = Floor::urem<u64>(a, b) }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Unary negate — `-a`, over the signed integer types and f64. The negation of
+//  Unary negate — `-a`, over the signed integer types, f32 and f64. The negation of
 //  MIN is past the type, so it raises `Overflow`, and is refused when the value
 //  is known. An unsigned type has no `Neg`: it holds no negation. Floats use
 //  `fneg`, which flips the sign bit and never raises. Unary ops are `<T>`.
@@ -102,6 +106,7 @@ impl Neg<i8>  { fn neg(a: i8)  -> i8  = Floor::ineg<i8>(a) }
 impl Neg<i16> { fn neg(a: i16) -> i16 = Floor::ineg<i16>(a) }
 impl Neg<i32> { fn neg(a: i32) -> i32 = Floor::ineg<i32>(a) }
 impl Neg<i64> { fn neg(a: i64) -> i64 = Floor::ineg<i64>(a) }
+impl Neg<f32> { fn neg(a: f32) -> f32 = Floor::fneg<f32>(a) }
 impl Neg<f64> { fn neg(a: f64) -> f64 = Floor::fneg<f64>(a) }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -127,6 +132,7 @@ impl Equals<u64>  { fn equals(a: u64,  b: u64)  -> Bool = Floor::ieq<u64>(a, b) 
 impl Equals<Char> { fn equals(a: Char, b: Char) -> Bool = Floor::ieq<Char>(a, b)   fn not_equals(a: Char, b: Char) -> Bool = Floor::ine<Char>(a, b) }
 impl Equals<Bool> { fn equals(a: Bool, b: Bool) -> Bool = Floor::ieq<Bool>(a, b)   fn not_equals(a: Bool, b: Bool) -> Bool = Floor::ine<Bool>(a, b) }
 impl Equals<bit>  { fn equals(a: bit,  b: bit)  -> Bool = Floor::ieq<bit>(a, b)   fn not_equals(a: bit,  b: bit)  -> Bool = Floor::ine<bit>(a, b) }
+impl Equals<f32>  { fn equals(a: f32,  b: f32)  -> Bool = Floor::feq<f32>(a, b)   fn not_equals(a: f32,  b: f32)  -> Bool = Floor::fne<f32>(a, b) }
 impl Equals<f64>  { fn equals(a: f64,  b: f64)  -> Bool = Floor::feq<f64>(a, b)   fn not_equals(a: f64,  b: f64)  -> Bool = Floor::fne<f64>(a, b) }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -213,6 +219,12 @@ impl Ord<bit> {                                     // 0 < 1 — unsigned over t
    fn le(a: bit, b: bit) -> Bool = Floor::ule<bit>(a, b)
    fn gt(a: bit, b: bit) -> Bool = Floor::ugt<bit>(a, b)
    fn ge(a: bit, b: bit) -> Bool = Floor::uge<bit>(a, b)
+}
+impl Ord<f32> {
+   fn lt(a: f32, b: f32) -> Bool = Floor::flt<f32>(a, b)
+   fn le(a: f32, b: f32) -> Bool = Floor::fle<f32>(a, b)
+   fn gt(a: f32, b: f32) -> Bool = Floor::fgt<f32>(a, b)
+   fn ge(a: f32, b: f32) -> Bool = Floor::fge<f32>(a, b)
 }
 impl Ord<f64> {
    fn lt(a: f64, b: f64) -> Bool = Floor::flt<f64>(a, b)

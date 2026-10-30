@@ -13,11 +13,14 @@ public sealed class HirFraction(HirSpan span, Token? sign, Token literal) : HirE
 
     public Token Literal { get; } = literal;
 
-    /// <summary>Its value in the float type it takes, the nearest that type holds. The checker writes it.</summary>
-    public Slot<double?> Value { get; } = Slot<double?>.Abandonable(HirPass.Check, null);
+    /// <summary>
+    /// Its value in the float type it takes, the nearest that type holds, as the bits of its encoding in the type's
+    /// format. The checker writes it.
+    /// </summary>
+    public Slot<ulong?> Value { get; } = Slot<ulong?>.Abandonable(HirPass.Check, null);
 
-    /// <summary>Its value, once the checker sealed it.</summary>
-    public double Known => Value.Value ?? throw new InvalidOperationException($"the literal `{Literal.Text}` lies in a tree the checker did not read");
+    /// <summary>Its encoding, once the checker sealed it.</summary>
+    public ulong Known => Value.Value ?? throw new InvalidOperationException($"the literal `{Literal.Text}` lies in a tree the checker did not read");
 
     protected override IEnumerable<HirNode?> Parts() => [];
 

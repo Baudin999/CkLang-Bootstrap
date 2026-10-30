@@ -216,9 +216,11 @@ public static class ErrorCodes
     public const string MayShiftPastWidth = "E0797";
 
     /// <summary>
-    /// tests/cktest/an_int_coerced_to_f64_is_refused_as_lossy.cktest and
-    /// tests/cktest/an_f64_coerced_to_an_integer_is_refused_as_lossy.cktest: a `::&lt;T&gt;` from a type some value of
-    /// which T does not hold exactly, as `Int` into `f64` or `f64` into any integer, which a named conversion spells.
+    /// tests/cktest/an_int_coerced_to_f64_is_refused_as_lossy.cktest,
+    /// tests/cktest/an_f64_coerced_to_an_integer_is_refused_as_lossy.cktest and
+    /// tests/cktest/a_lossy_coercion_into_or_out_of_f32_is_refused.cktest: a `::&lt;T&gt;` from a type some value of
+    /// which T does not hold exactly, as `Int` into `f64`, `i32` or `f64` into `f32`, or a float into any integer,
+    /// which a named conversion spells.
     /// </summary>
     public const string LossyCoercion = "E0801";
 
