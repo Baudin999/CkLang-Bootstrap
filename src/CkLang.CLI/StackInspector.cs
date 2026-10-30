@@ -73,7 +73,7 @@ public static class StackInspector
             throw new IOException("the inspector cannot trace from process 1: .NET reaps every child of process 1, the traced program's stops among them");
         }
 
-        binary = Path.GetFullPath(binary);
+        binary = Resolved(binary);
         var elf = ElfFile.Read(binary);
         if (!elf.FixedAddresses)
         {
@@ -282,6 +282,24 @@ public static class StackInspector
         }
 
         throw new IOException(string.Create(CultureInfo.InvariantCulture, $"no mapping of the program holds its stack below 0x{top:x}"));
+    }
+
+    /// <summary>
+    /// <paramref name="path"/> with every symlink resolved, as the kernel spells the image of a process in
+    /// /proc/pid/exe, so the exec of the binary is known by its path.
+    /// </summary>
+    private static string Resolved(string path)
+    {
+        var resolved = Libc.RealPath(path, 0);
+        Checked(resolved == 0 ? -1 : 0, $"resolve {path}");
+        try
+        {
+            return Marshal.PtrToStringUTF8(resolved)!;
+        }
+        finally
+        {
+            Libc.Free(resolved);
+        }
     }
 
     private static SafeFileHandle Memory(int pid) =>

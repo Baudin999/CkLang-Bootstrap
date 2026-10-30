@@ -70,6 +70,12 @@ internal static class Libc
     [DllImport(Library, EntryPoint = "close", SetLastError = true)]
     public static extern int Close(int descriptor);
 
+    [DllImport(Library, EntryPoint = "realpath", SetLastError = true)]
+    public static extern nint RealPath([MarshalAs(UnmanagedType.LPUTF8Str)] string path, nint resolved);
+
+    [DllImport(Library, EntryPoint = "free")]
+    public static extern void Free(nint memory);
+
     [DllImport(Library, EntryPoint = "posix_spawn")]
     public static extern int PosixSpawn(out int pid, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, nint actions, nint attributes, nint[] arguments,
         nint[] environment);

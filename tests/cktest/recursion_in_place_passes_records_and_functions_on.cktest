@@ -33,11 +33,12 @@ fn main() -> Int {
 //
 // main's frame holds d, the Point grow answers into, 16 bytes at its base, and six temporaries, 48 bytes; swap's holds
 // seven temporaries, 56 bytes, and grow's six, 48. Each saves the six registers it takes, so main takes 64 + 8 + 6 * 8
-// and swap 56 + 8 + 6 * 8, 112. Below main the deepest chain is swap: grow takes 48 + 8 + 6 * 8, 104, and apply, whose
-// frame holds no byte, takes at most 0 + 8 + 6 * 8 with the lambda it calls below it, which names m, the base it
-// captures and `m + base`, 0 + 8 + 3 * 8: 88. 8 + 120 + 112 + 23 is 263, with the entry's 8 and a raise's 23. The run
-// calls swap and raises nothing, so it touches the chain down to its last byte and none of the raise's: 263 - 23 is
-// 240.
+// and swap 56 + 8 + 6 * 8, 112. Below main the deepest chain is swap: grow takes 48 + 8 + 6 * 8, 104. apply, at the
+// lambda main passes, names six words: n, the base it carries for the lambda, the level, `n - 1`, the next level, and
+// the answer of f(0), which is also the `if`'s answer. Each lives in one of the six registers, so its frame holds no
+// byte and it takes 0 + 8 + 6 * 8, 56; the lambda it calls names m, the base it captures and `m + base`, and takes 0 +
+// 8 + 3 * 8 below it: 88. 8 + 120 + 112 + 23 is 263, with the entry's 8 and a raise's 23. The run calls swap and raises
+// nothing, so it touches the chain down to its last byte and none of the raise's: 263 - 23 is 240.
 check clean
 memory fn main   size 64  align 8   main_base Int in rbx, main_a Int in rbp, main_c Int in r12, main_d Point @0 (16), temporaries @16 (48)
 memory fn swap   size 56  align 8   swap_p address in rbx, swap_n Int in rbp, temporaries @0 (56)
