@@ -37,7 +37,7 @@ fn main() -> Int {
 // below. churn(2.0) is 11.75: b 3, c 6, d 5.5, e 2.75, f 4.75, g 14.25, h 8.25, i 13.75, and 13.75 + 2.75 - 4.75. Each
 // step is exact. 1.5 + 0.25 + 11.75 is 13.5, so main answers 42 only when both kept their values.
 check clean
-runs: 42
+returns: 42
 // The frame at main's return, read from the running binary: p, two f64 at 8 bytes each, at main's frame's base, its
 // only named slot in memory; main passes its one value to churn in %xmm0. Its right field holds the 1.5 `kept` held.
 frame fn main at return: p Pair @0 (16) = f64 @0 0.25, f64 @8 1.5

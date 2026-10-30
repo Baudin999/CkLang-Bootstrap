@@ -24,7 +24,7 @@ fn main() -> Int {
 // 0.1 and 0.2 are not: each literal takes the binary64 nearest it, and their sum rounds to 0.30000000000000004, the
 // binary64 above the one nearest 0.3. So `r.tenths == 0.3` fails, `r.quotient == 6.0` holds, and main answers 42.
 check clean
-runs: 42
+returns: 42
 // The frame at main's return, read from the running binary. A record's fields keep their source order, each f64 at its
 // own alignment, 8, so the six take 48 bytes, @0 to @40. r is the only named slot of main's frame in memory, and main
 // passes every value of its call in registers, so r lies at the frame's base. Each part is a binary64 compared bit for

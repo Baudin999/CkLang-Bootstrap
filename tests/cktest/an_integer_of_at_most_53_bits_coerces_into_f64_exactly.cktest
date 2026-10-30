@@ -22,7 +22,7 @@ fn main() -> Int {
 // of them rounds, the least and the greatest included. A literal converts as the one value it writes, -7, which f64
 // holds exactly. -2147483648 + 2147483647 + -7 is -8, and main answers 42.
 check clean
-runs: 42
+returns: 42
 // The frame at main's return, read from the running binary: r, five f64 at 8 bytes each, at main's frame's base, its
 // only named slot in memory; main passes every value of its call in registers. Each part is the binary64 equal to the
 // integer, compared bit for bit.

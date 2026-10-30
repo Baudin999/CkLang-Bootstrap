@@ -44,7 +44,7 @@ E0795: 11, 80
 // halve's n is an Int its caller passes, unbounded where halve is proved, so `n - 1` may pass the least i64: the
 // program checks it at run time, and the proofs warn of it at the `n` it starts at.
 check clean
-runs: 42
+returns: 42
 // The frame at main's return, read from the running binary. A Shape holds its tag first, in the narrowest unsigned
 // integer that counts its two variants, a u8 @0, 0 for Circle, the first; then its variant at the widest variant's
 // alignment, an f64's 8, so Circle's r lies @8; 16 bytes. s is the first named slot of main's frame in memory, at its

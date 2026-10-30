@@ -23,7 +23,7 @@ fn main() -> Int {
 // and 2^60 is a power of two, which binary64 holds. `x * 10::<f64>` multiplies the 0.25 take's caller passes by 10 when
 // take runs. 2.5 + 2 + 5 - 7 is 2.5, and main answers 42.
 check clean
-runs: 42
+returns: 42
 // The frame at main's return, read from the running binary: t, five f64 at 8 bytes each, at main's frame's base, its
 // only named slot in memory; main passes every value of its call in registers. Each part is the binary64 equal to the
 // integer, compared bit for bit.

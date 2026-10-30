@@ -33,7 +33,7 @@ fn main() -> Int {
 // 1 / 0. The negative infinity lies below every finite f64, -10^30 among them. 0 and -0 compare equal, though their
 // bits differ. main answers 42.
 check clean
-runs: 42
+returns: 42
 // The frame at main's return, read from the running binary: s, seven f64 at 8 bytes each, 56 bytes at main's frame's
 // base, its only named slot in memory; main passes every value of its calls in registers. Each part is compared bit for
 // bit. 0 / 0 on x86 SSE2 answers the QNaN floating-point indefinite, sign set and payload the top fraction bit alone,

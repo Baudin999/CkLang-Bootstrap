@@ -20,7 +20,7 @@ fn main() -> Int {
 # expected:
 // `2.` and `3.` each take the f64 their place gives them, 2 and 3 exactly. 2 + 0.5 * 3 is 3.5, and main answers 42.
 check clean
-runs: 42
+returns: 42
 // The frame at main's return, read from the running binary: p, two f64 at 8 bytes each, at main's frame's base, its
 // only named slot in memory; main passes every value of its call in registers.
 frame fn main at return: p Pair @0 (16) = f64 @0 2.0, f64 @8 1.5

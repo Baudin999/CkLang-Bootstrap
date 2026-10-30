@@ -24,7 +24,7 @@ fn main() -> Int = if spread(9, 7.5, 7) == 1234567890.5 { 42 } else { 1 }
 // product and sum is an integer or a half below 2^53, so each is exact. spread takes 7 off, and the f64 it returns
 // through the chain to main is 1234567890.5. main answers 42.
 check clean
-runs: 42
+returns: 42
 // The frame at digits' entry, read from the running binary: i and j lie in the incoming area, the words spread wrote
 // into its outgoing area, 9 and 7.5, each the bits of its binary64. digits names each parameter once and its arrival
 // once, and each temporary of its products and sums once where it is written and once where it is read, so every

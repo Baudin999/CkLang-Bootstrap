@@ -44,7 +44,7 @@ fn main() -> Int {
 // every comparison of it fails but !=, which holds, so a NaN beside 2 and a NaN beside itself answer 32 alike. `0.0 /
 // 0.0` is a NaN, computed when main runs, never refused and never warned of: it is what an f64 means. main answers 42.
 check clean
-runs: 42
+returns: 42
 // The frame at main's return, read from the running binary. A Verdict holds its two f64 at @0 and @8, then its six
 // Bools, a byte each, @16 to @21, 1 for true and 0 for false; its size rounds 22 up to its alignment, 8: 24. main
 // passes every value of its calls in registers, so its named slots in memory, the four records, lie from the frame's
