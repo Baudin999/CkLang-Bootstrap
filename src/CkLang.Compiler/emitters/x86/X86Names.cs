@@ -26,8 +26,6 @@ public static class X86Names
     public const string Bpl = "%bpl";
     public const string R8 = "%r8";
     public const string R9 = "%r9";
-    public const string R10 = "%r10";
-    public const string R11 = "%r11";
     public const string R12 = "%r12";
     public const string R13 = "%r13";
     public const string R14 = "%r14";

@@ -9,9 +9,10 @@ namespace CkLang.Compiler.ToLir;
 /// Lowers one MIR function to LIR and lays out its frame. Local i becomes slot i: a scalar takes a word, and any other
 /// value the bytes of its layout. A place becomes the address mode the layout layer's offsets and strides give it, and
 /// one an x86 address cannot express in one, as a slot of a list that lies at a word index, first takes the address of
-/// what it reaches so far into a word slot of its own. Those slots are temporaries after the locals', and the frame holds
-/// them all, after the outgoing area its calls pass their words past the registers in. A parameter past the registers is
-/// passed: it lies in its caller's outgoing area, where <see cref="CallWords"/> puts it.
+/// what it reaches so far into a word slot of its own. Those slots are temporaries after the locals'. The frame holds
+/// every slot that lives in memory, after the outgoing area its calls pass their words past the registers in; a slot
+/// that lives in a register takes none of it. A parameter past the registers is passed: it lies in its caller's
+/// outgoing area, where <see cref="CallWords"/> puts it.
 /// </summary>
 public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
 {
@@ -41,10 +42,13 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
     public IReadOnlyDictionary<IrSlot, int> Passed { get; }
 
     /// <summary>
-    /// The frame of every slot the function's lowering took so far: its outgoing area, as large as the most words a call
-    /// of it lowered so far passes on the stack, then its locals, then the temporaries it added.
+    /// The frame of every slot the function's lowering took, once each slot of <paramref name="registers"/> lives in
+    /// its register: its outgoing area, as large as the most words a call of it passes on the stack, then its locals
+    /// that live in memory, then the temporaries it added that do. A slot in a register and a passed slot take no byte.
     /// </summary>
-    public FrameLayout Frame => Layouts.Frame(_slots, _outgoing);
+    public FrameLayout Frame(IReadOnlyDictionary<IrSlot, IrRegister> registers) => Layouts.Frame(
+        [.. _slots.Select((slot, index) => slot.Kind != FrameSlot.Passed && registers.ContainsKey(new IrSlot(index)) ? (FrameSlot.Register, slot.Layout) : slot)],
+        _outgoing);
 
     /// <summary>The words of a call of <paramref name="words"/> past the registers, each at its offset in the outgoing area, which holds them.</summary>
     public IReadOnlyList<IrPassed> OnStack(IReadOnlyList<IrOperand> words)

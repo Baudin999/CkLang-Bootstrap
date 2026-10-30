@@ -26,7 +26,8 @@ fn main() -> Int {
 # expected:
 // A constant stores into an element of each width, 4, 2, 1 and 8 bytes, as a list literal's element and as a write at
 // an index; one past 32 bits goes through a register. Each sum is 0 only when every store kept its constant whole.
-// No constant takes a slot, so the memory line holds only the temporaries the loads and compares need.
+// No constant takes a slot. The four lists lie in the frame and the four sums live in registers, so the frame holds
+// the lists and the two temporaries of the loads and compares that are past the six registers.
 check clean
-memory fn main   size 112  align 8   main_longs List<i32, 2> @0 (12), main_halves List<i16, 2> @12 (6), main_bytes List<u8, 2> @18 (3), main_words List<Int, 2> @24 (24), main_wide Int @48, main_half Int @56, main_byte Int @64, main_word Int @72, temporaries @80 (32)
+memory fn main   size 64  align 8   main_longs List<i32, 2> @0 (12), main_halves List<i16, 2> @12 (6), main_bytes List<u8, 2> @18 (3), main_words List<Int, 2> @24 (24), main_wide Int in rbx, main_half Int in rbp, main_byte Int in r12, main_word Int in r13, temporaries @48 (16)
 runs: 42

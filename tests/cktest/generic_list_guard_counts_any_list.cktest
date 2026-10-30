@@ -29,8 +29,8 @@ fn main() -> Int {
 # expected:
 // `count` takes one instance per list type, each taking its list by address: at List<Int, 4> its element x is an Int,
 // and at List<byte, 5> a byte. Each holds n and x, and its temporaries are the live length its loop reads once and its
-// counter.
+// counter. The address, n, x and both temporaries live in registers, so neither frame takes a byte.
 check clean
-memory fn count  size 40  align 8   count_xs address @0, count_n Int @8, count_x Int @16, temporaries @24 (16)
-memory fn count.2  size 40  align 8   count_xs address @0, count_n Int @8, count_x byte @16, temporaries @24 (16)
+memory fn count  size 0  align 1   count_xs address in r12, count_n Int in rbp, count_x Int in r14
+memory fn count.2  size 0  align 1   count_xs address in r12, count_n Int in rbp, count_x byte in r14
 runs: 32

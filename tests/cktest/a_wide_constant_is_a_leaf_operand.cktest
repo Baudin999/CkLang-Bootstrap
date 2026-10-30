@@ -16,7 +16,8 @@ fn main() -> Int {
 
 # expected:
 // A constant past 32 bits goes through a register and takes no slot: each leaf writes its local itself, so main keeps
-// no temporary, and 7 + 6000000000 - 5999999965 is 42 only when no bit of either constant is lost.
+// no temporary, and 7 + 6000000000 - 5999999965 is 42 only when no bit of either constant is lost. Both locals live
+// in registers, so the frame holds no byte.
 check clean
-memory fn main   size 16  align 8   main_n Int @0, main_small Int @8
+memory fn main   size 0  align 1   main_n Int in rbx, main_small Int in rbp
 runs: 42

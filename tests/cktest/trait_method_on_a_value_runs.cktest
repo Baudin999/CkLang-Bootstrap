@@ -22,7 +22,8 @@ fn main() -> Int {
 
 # expected:
 // `x.twice()` is a method on the value: the impl is found from the type of `x`, its first parameter, and the call is a
-// plain call into `Double<Int>::twice`, which holds a in a word and `a * 2` in its one temporary. 21 * 2 = 42.
+// plain call into `Double<Int>::twice`, which holds a in a word and `a * 2` in its one temporary. Both live in
+// registers, so its frame takes no bytes. 21 * 2 = 42.
 check clean
-memory fn Double<Int>::twice  size 16  align 8   twice_a Int @0, temporaries @8 (8)
+memory fn Double<Int>::twice  size 0  align 1   twice_a Int in rbx
 runs: 42

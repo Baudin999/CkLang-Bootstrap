@@ -4,11 +4,13 @@ namespace CkLang.Compiler.ToLir;
 
 /// <summary>
 /// How often one function's LIR names each of its word slots, a parameter's once more for its arrival. A slot a value
-/// is stored in, as a list is, is no word and is not counted.
+/// is stored in, as a list is, and a slot a direct location lies in, whose address the code takes, live in memory, so
+/// neither is a word.
 /// </summary>
 public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
 {
     private readonly Dictionary<IrSlot, int> _counts = [];
+    private readonly HashSet<IrSlot> _addressed = [];
 
     /// <summary>The uses of the slots of a function whose parameters arrive in <paramref name="parameters"/> and whose code is <paramref name="blocks"/>.</summary>
     public static SlotUses Of(IReadOnlyList<IrSlot> parameters, IReadOnlyList<IrBlock> blocks)
@@ -32,8 +34,8 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
         return uses;
     }
 
-    /// <summary>Each slot named, with how often it is named.</summary>
-    public IEnumerable<(IrSlot Slot, int Count)> Words => _counts.Select(pair => (pair.Key, pair.Value));
+    /// <summary>Each word slot named, with how often it is named.</summary>
+    public IEnumerable<(IrSlot Slot, int Count)> Words => _counts.Where(pair => !_addressed.Contains(pair.Key)).Select(pair => (pair.Key, pair.Value));
 
     public void VisitStore(IrStore store)
     {
@@ -136,13 +138,17 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
 
     /// <summary>
     /// A location names its index as a word, and the slot of an indirect one, which holds an address. The slot a direct
-    /// location lies in is no word, so it never takes a register.
+    /// location lies in is addressed, so it lives in memory.
     /// </summary>
     private void Location(IrLocation at)
     {
         if (at.Indirect)
         {
             Word(at.Slot);
+        }
+        else
+        {
+            _addressed.Add(at.Slot);
         }
         if (at.Index is { } index)
         {

@@ -20,8 +20,9 @@ fn main() -> Int {
 # expected:
 // A record has a fixed layout, so a copy moves its bytes as they lie, its string among them, 8 at a time through a
 // register and a tail of 2: no field and no element of the string takes a temporary. The sum takes the one temporary
-// the result is returned from.
+// the result is returned from, which lives in a register, so the frame holds the three records' 42 bytes alone, at
+// their alignment of 2.
 check clean
 memory Tag       size 10  align 2   label.len u8 @0, label.bytes @1 (6), n i16 @8
-memory fn main   size 56  align 8   main_a Tag @0 (10), main_b Tag @10 (10), main_c List<Tag, 2> @20 (22), temporaries @48 (8)
+memory fn main   size 42  align 2   main_a Tag @0 (10), main_b Tag @10 (10), main_c List<Tag, 2> @20 (22)
 runs: 42

@@ -25,13 +25,14 @@ fn main() -> Int = digits(345, 0)
 // arm's block, after a `let` of its own: its answer is the function's answer, so it is replaced in place. digits(345, 0)
 // runs four levels, n 345, 34, 3 and 0, and answers 3; rec<4> allows four.
 //
-// One frame serves every round. digits' holds its two parameters, its two `let`s and four temporaries: the level it
-// runs at, which its entry sets to 0, since no caller has to pass it, the next level, and rest and more, each read apart
-// from the parameter it overwrites. main's holds the answer of its call. On the stack a function takes its frame, the
-// 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot up to the eight
-// registers slots live in: main 8 + 8 + 8, digits 64 + 8 + 8 * 8. The deepest chain holds digits once:
-// 8 + 24 + 136 + 23 is 191, with the entry's 8 and a raise's 23.
+// One frame serves every round. digits names eight words, its two parameters, its two `let`s and four temporaries: the
+// level it runs at, which its entry sets to 0, since no caller has to pass it, the next level, and rest and more, each
+// read apart from the parameter it overwrites. Six of the words live in the six registers, and the two they leave
+// over live in its frame, 16 bytes. main names the answer of its call, which lives in a register. On the stack a
+// function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
+// word slot up to the six registers slots live in: main 0 + 8 + 8, digits 16 + 8 + 6 * 8. The deepest chain holds
+// digits once: 8 + 16 + 72 + 23 is 119, with the entry's 8 and a raise's 23.
 check clean
-memory fn digits  size 64  align 8   digits_n Int @0, digits_count Int @8, digits_more Int @16, digits_rest Int @24, temporaries @32 (32)
-memory stack     191 B   entry 8, fn main 24, fn digits 136, raise 23
+memory fn digits  size 16  align 8   digits_n Int in rbx, digits_count Int in rbp, digits_more Int in r14, digits_rest Int in r15, temporaries @0 (16)
+memory stack     119 B   entry 8, fn main 16, fn digits 72, raise 23
 runs: 3

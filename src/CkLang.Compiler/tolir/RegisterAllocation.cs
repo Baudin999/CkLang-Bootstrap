@@ -3,10 +3,12 @@ using CkLang.Compiler.Ir;
 namespace CkLang.Compiler.ToLir;
 
 /// <summary>
-/// The register law of one function: which slot lives in a register for the whole function. The slots
-/// <see cref="SlotUses"/> finds named most take the registers of <see cref="IrRegister"/> first, in its order, and the
-/// rest live at their home in the frame, which stays reserved for every slot as its spill home. The function saves each
-/// register it gives a slot, so the registers it takes are part of what a call to it takes on the stack.
+/// The register law of one function: which slot lives in a register for the whole function. The word slots
+/// <see cref="SlotUses"/> finds named most take the registers of <see cref="IrRegister"/> first, in its order. Every
+/// other slot lives in memory, in the frame or, for a parameter passed on the stack, at its home in the incoming area: a
+/// value stored there whole, as a list is, a slot whose address is taken, and a word slot past the registers. A slot in
+/// a register takes no byte of the frame. The function saves each register it gives a slot, so the registers it takes
+/// are part of what a call to it takes on the stack.
 /// </summary>
 public static class RegisterAllocation
 {

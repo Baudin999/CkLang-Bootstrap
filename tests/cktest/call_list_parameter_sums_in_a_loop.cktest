@@ -25,8 +25,9 @@ fn main() -> Int {
 # expected:
 // A list passes by place: `sum` takes the address of main's `xs` in one word, never a copy of its 40 bytes, and reads
 // each element where it lies. main's temporaries are that address and the word `sum` returns; `sum`'s one temporary
-// is the counter of its `while<4>`.
+// is the counter of its `while<4>`. Every word, the address among them, lives in a register, so main's frame holds
+// `xs` alone and `sum`'s holds no byte.
 check clean
-memory fn main   size 56  align 8   main_xs List<Int, 4> @0 (40), temporaries @40 (16)
-memory fn sum    size 40  align 8   sum_xs address @0, sum_count Int @8, sum_total Int @16, sum_at Int @24, temporaries @32 (8)
+memory fn main   size 40  align 8   main_xs List<Int, 4> @0 (40)
+memory fn sum    size 0  align 1   sum_xs address in r13, sum_count Int in r14, sum_total Int in rbp, sum_at Int in rbx
 runs: 10

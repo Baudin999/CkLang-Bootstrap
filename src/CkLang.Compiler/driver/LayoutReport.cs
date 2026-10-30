@@ -16,7 +16,7 @@ namespace CkLang.Compiler.Driver;
 /// `Person    size 80  align 8   name.len u8 @0, name.bytes @1 (14), age Int @16, addr Address @24 (52), 4 B tail padding`,
 /// or `Shape     size 16  align 8   tag u8 @0, Shape::Circle @8 (8), Shape::Square @8 (8)` for a data type,
 /// then one line per local, as `main.total: Int       size 8  align 8`, and one per function frame,
-/// `fn main   size 64  align 8   main_values List&lt;Int, 2&gt; @0 (24), main_n Int @24, temporaries @32 (32)`. Every
+/// `fn main   size 56  align 8   main_values List&lt;Int, 2&gt; @0 (24), main_n Int in rbx, temporaries @24 (32)`. Every
 /// type takes its id in the one type table the MIR builder builds, and every size and offset is the layout layer's
 /// answer for that id; every name is printed as the source writes it. Each line is an entry of a <see cref="MemoryMap"/>,
 /// whose parts carry the slots the line names, so `ckc memory --html` draws the same answers the lines print.
@@ -42,6 +42,7 @@ public sealed class LayoutReport
     private const string Temporaries = "temporaries";
     private const string Outgoing = "outgoing";
     private const string Incoming = "incoming";
+    private const string InRegister = "in";
 
     private readonly RecordSet _records;
     private readonly TypeTableBuilder _ids;
@@ -129,10 +130,12 @@ public sealed class LayoutReport
     /// <summary>
     /// The frame of an instance of <paramref name="function"/>, as the lowering into LIR laid it out and
     /// <paramref name="lowered"/> holds it: its outgoing area, where its calls pass the words past the registers, at its
-    /// base; each named slot as `function_name`; then the temporaries, the MIR builder's and the lowering's, which lie
-    /// together after the names, as one span; then each parameter its caller passes on the stack, which lies in the
-    /// caller's outgoing area, at its offset in the incoming area, as `function_name Int incoming @0`, or `incoming @0`
-    /// for one the source does not name.
+    /// base; each named slot as `function_name`, where it lives: at its offset in the frame, as `function_name Int @8`,
+    /// or in its register, which takes no byte of the frame, as `function_name Int in rbx`; then the temporaries that
+    /// live in the frame, the MIR builder's and the lowering's, which lie together after the names, as one span; then
+    /// each parameter its caller passes on the stack, which lies in the caller's outgoing area, at its offset in the
+    /// incoming area, as `function_name Int incoming @0`, or `incoming @0` for one the source does not name, followed by
+    /// `in rbx` for one that lives in a register once it arrives.
     /// </summary>
     private MemoryEntry Frame(MirFunction function, FrameLayout frame, IrFrame lowered)
     {
@@ -140,22 +143,30 @@ public sealed class LayoutReport
         IEnumerable<MemoryPart> outgoing = frame.Outgoing == 0
             ? []
             : [new($"{Outgoing} @0 ({Number(frame.Outgoing)})", new(MemorySlotKind.Outgoing, Outgoing, string.Empty, 0, frame.Outgoing, [], null))];
-        var named = function.Locals.Select((local, index) => (local, Offset: frame.Offsets[index], Extent: frame.Extents[index]))
-            .Where(slot => slot.local.Name is not null && slot.Offset is not null)
-            .Select(slot => SlotPart(MemorySlotKind.Field, $"{name}{SlotJoiner}{slot.local.Name}", slot.local.Written, slot.Offset!.Value, slot.local.Type,
-                slot.Extent, _held.ContainsKey(slot.local.Type) ? slot.local.Type : null));
+        var named = function.Locals.Select((local, index) => (local, Slot: new IrSlot(index), Offset: frame.Offsets[index], Extent: frame.Extents[index]))
+            .Where(slot => slot.local.Name is not null && !lowered.Passed.ContainsKey(slot.Slot))
+            .Select(slot => slot.Offset is { } offset
+                ? SlotPart(MemorySlotKind.Field, $"{name}{SlotJoiner}{slot.local.Name}", slot.local.Written, offset, slot.local.Type,
+                    slot.Extent, _held.ContainsKey(slot.local.Type) ? slot.local.Type : null)
+                : new MemoryPart($"{name}{SlotJoiner}{slot.local.Name} {slot.local.Written} {In(lowered.Registers[slot.Slot])}", null));
         var temporaries = frame.Offsets.Where((_, index) => index >= function.Locals.Count || function.Locals[index].Name is null).OfType<int>().ToList();
         IEnumerable<MemoryPart> span = temporaries.Count == 0
             ? []
             : [new($"{Temporaries} @{Number(temporaries.Min())} ({Number(frame.Size - temporaries.Min())})",
                 new(MemorySlotKind.Temporaries, Temporaries, string.Empty, temporaries.Min(), frame.Size - temporaries.Min(), [], null))];
         var incoming = lowered.Passed.OrderBy(passed => passed.Value).Select(passed =>
-            function.Locals[passed.Key.Index] is { Name: { } local } declared
-                ? new MemoryPart($"{name}{SlotJoiner}{local} {declared.Written} {Incoming} @{Number(passed.Value)}", null)
-                : new MemoryPart($"{Incoming} @{Number(passed.Value)}", null));
+        {
+            var arrives = $"{Incoming} @{Number(passed.Value)}{(lowered.Registers.TryGetValue(passed.Key, out var register) ? $" {In(register)}" : string.Empty)}";
+            return new MemoryPart(function.Locals[passed.Key.Index] is { Name: { } local } declared
+                ? $"{name}{SlotJoiner}{local} {declared.Written} {arrives}"
+                : arrives, null);
+        });
         var label = Label(function);
         return Entry(MemoryEntryKind.Frame, label, string.Empty, label, frame, [.. outgoing, .. named, .. span, .. incoming]);
     }
+
+    /// <summary>Where a slot that lives in <paramref name="register"/> lives, as `in rbx`.</summary>
+    private static string In(IrRegister register) => $"{InRegister} {register.ToString().ToLowerInvariant()}";
 
     private MemoryEntry Entry(MemoryEntryKind kind, string label, string prefix, string written, CkType type)
     {

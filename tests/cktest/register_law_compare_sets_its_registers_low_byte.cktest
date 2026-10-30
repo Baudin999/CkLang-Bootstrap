@@ -24,7 +24,7 @@ fn main() -> Int {
 }
 
 # expected:
-// main calls nothing, so its words live in registers. The comparison reads the product i * i from its register and sets
+// main's words i and n live in registers. The comparison reads the product i * i from its register and sets
 // the low byte of the register its target lives in, which the Bool list stores. A comparison writes a new word, so its
 // target never shares a register with an operand. The squares of 0 to 4 are below 20, so 5 of the 8 are true; the
 // negated condition would make 3.

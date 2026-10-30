@@ -22,8 +22,9 @@ fn main() -> Int {
 // One generic function, called at a record and at a u8. No call writes the type argument: each pins T from its
 // argument, and each call is a plain call into the instance at its type. `id(Point { … })` and `id(p)` share the one at
 // Point, which takes t by address and copies it through the address of the caller's destination, its one temporary.
-// The one at u8, `id.2`, takes t in a word and returns it. 20 + 21 + 1 = 42.
+// The one at u8, `id.2`, takes t in a word and returns it. Each of those words lives in a register, so neither frame
+// takes a byte. 20 + 21 + 1 = 42.
 check clean
-memory fn id     size 16  align 8   id_t address @0, temporaries @8 (8)
-memory fn id.2   size 8  align 8   id_t u8 @0
+memory fn id     size 0  align 1   id_t address in rbp
+memory fn id.2   size 0  align 1   id_t u8 in rbx
 runs: 42

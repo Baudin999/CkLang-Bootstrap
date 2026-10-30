@@ -36,13 +36,14 @@ fn main() -> Int {
 // The impl method is declared above `total`, the only function that reaches it, through the method its guard gives. Its
 // own guard-given call `t.area()` is resolved after `total` pins it, whatever the order: `total` at Option<Rect>
 // reaches the method at Option<Rect>, whose `where` holds, so it passes the address of its Rect on to
-// `Area<Rect>::area`, its temporaries the tag it reads, that address and its result. That is the deepest call chain:
-// main, `total`, the method and `area`. On the stack a function takes its frame, the 8-byte return address its call
-// pushes and 8 bytes for each register it saves, one per word slot up to the eight it has; the entry's call takes 8
-// bytes before them, and a raise at most 23 past them. main 80 + 8 + 5 * 8, `total` 24 + 8 + 3 * 8, the method 32 + 8 +
-// 4 * 8, `area` 16 + 8 + 2 * 8: 8 + 128 + 56 + 72 + 40 + 23 is 327. 12 + 1 = 13.
+// `Area<Rect>::area`, its temporaries the tag it reads, that address and its result. Every word of `total`, the method
+// and `area` lives in a register, so their frames take no bytes, and main's frame holds only its two Options. That is
+// the deepest call chain: main, `total`, the method and `area`. On the stack a function takes its frame, the 8-byte
+// return address its call pushes and 8 bytes for each register it saves, one per word slot up to the six it has; the
+// entry's call takes 8 bytes before them, and a raise at most 23 past them. main 40 + 8 + 5 * 8, `total` 0 + 8 + 3 * 8,
+// the method 0 + 8 + 4 * 8, `area` 0 + 8 + 2 * 8: 8 + 88 + 32 + 40 + 24 + 23 is 215. 12 + 1 = 13.
 check clean
-memory fn Describe<Option<T>>::describe  size 32  align 8   describe_o address @0, temporaries @8 (24)
-memory fn Area<Rect>::area  size 16  align 8   area_r address @0, temporaries @8 (8)
-memory stack     327 B   entry 8, fn main 128, fn total 56, fn Describe<Option<T>>::describe 72, fn Area<Rect>::area 40, raise 23
+memory fn Describe<Option<T>>::describe  size 0  align 1   describe_o address in rbx
+memory fn Area<Rect>::area  size 0  align 1   area_r address in rbx
+memory stack     215 B   entry 8, fn main 88, fn total 32, fn Describe<Option<T>>::describe 40, fn Area<Rect>::area 24, raise 23
 runs: 13

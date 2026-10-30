@@ -57,7 +57,8 @@ public sealed class EmitTarget(AsmWriter writer, IrFunction function)
 
     /// <summary>
     /// The offset of <paramref name="slot"/>'s home from the frame's base, for an operand that addresses it. A slot that
-    /// lives in a register is never read at its home, so asking for its address is a miscompile and throws.
+    /// lives in a register has no address, even a passed parameter whose word arrived at its home, so asking for one is
+    /// a miscompile and throws.
     /// </summary>
     private int Home(IrSlot slot) => Register(slot) is { } register
         ? throw new InvalidOperationException($"{function.Symbol}#{slot.Index} lives in {register}, so it has no address")

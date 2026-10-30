@@ -47,11 +47,12 @@ fn main() -> Int {
 // its bare name where the slot's type is known, or as `Option::Some(9)`, whose argument, typed by itself, gives T. A
 // let, a list element, a record field, an argument and a result all hold it in place: `weigh` takes its option as an
 // address, and the one temporary of `wrap` and `pick` is the address their caller passes first, which they write
-// their result through. At run time it is only a tag and its variant's fields.
+// their result through. Every word of the three, each address among them, lives in a register, so none of their
+// frames holds a byte. At run time it is only a tag and its variant's fields.
 check clean
 memory main.e: Option<Int>  size 16
 memory main_a Option<Int> @0 (16), main_b Option<Int> @16 (16)
-memory fn wrap   size 16  align 8   wrap_x Int @0, temporaries @8 (8)
-memory fn pick   size 24  align 8   pick_n Int @0, pick_m Int @8, temporaries @16 (8)
-memory fn weigh  size 16  align 8   weigh_o address @0, weigh_w Int @8
+memory fn wrap   size 0  align 1   wrap_x Int in rbp
+memory fn pick   size 0  align 1   pick_n Int in r12, pick_m Int in rbp
+memory fn weigh  size 0  align 1   weigh_o address in rbp, weigh_w Int in rbx
 runs: 42

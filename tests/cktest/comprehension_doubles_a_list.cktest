@@ -33,11 +33,13 @@ fn main() -> Int {
 # expected:
 check clean
 // Each comprehension's destination is its `let`, or main's `returned`, whose address `doubled` takes first and writes
-// through, so no temporary list is made. main's 128 bytes of temporaries are 16 words: for each of its two
-// comprehensions the count of what it yielded, the live length of `xs` and the counter its loop reads, and the word
-// of `n * 2`, 8; the addresses of `returned` and of `xs` that the call passes, 2; and the live length and the counter
-// of each of its three loops, 6. `doubled`'s 40 are 5 words: the destination's address and the four words of its
-// comprehension.
-memory fn main   size 368  align 8   main_xs List<Int, 4> @0 (40), main_once List<Int, 4> @40 (40), main_n Int @80, main_wide List<Int, 8> @88 (72), main_n Int @160, main_returned List<Int, 4> @168 (40), main_total Int @208, main_n Int @216, main_n Int @224, main_n Int @232, temporaries @240 (128)
-memory fn doubled  size 56  align 8   doubled_xs address @0, doubled_n Int @8, temporaries @16 (40)
+// through, so no temporary list is made. main's temporaries are 16 words: for each of its two comprehensions the count
+// of what it yielded, the live length of `xs` and the counter its loop reads, and the word of `n * 2`, 8; the addresses
+// of `returned` and of `xs` that the call passes, 2; and the live length and the counter of each of its three loops, 6.
+// With its five `n` and `total` main names 22 words; six live in the registers, `total` among them, so its frame holds
+// the five `n`, 40 bytes, and 11 temporaries, 88. `doubled`'s temporaries are 5 words: the destination's address and
+// the four words of its comprehension. With `xs` and `n` it names 7 words, one past the six registers, so its frame
+// holds 8 bytes.
+memory fn main   size 320  align 8   main_xs List<Int, 4> @0 (40), main_once List<Int, 4> @40 (40), main_n Int @80, main_wide List<Int, 8> @88 (72), main_n Int @160, main_returned List<Int, 4> @168 (40), main_total Int in rbx, main_n Int @208, main_n Int @216, main_n Int @224, temporaries @232 (88)
+memory fn doubled  size 8  align 8   doubled_xs address in r13, doubled_n Int in r14, temporaries @0 (8)
 runs: 36

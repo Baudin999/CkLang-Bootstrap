@@ -46,8 +46,8 @@ memory main.shape: Shape     size 16  align 8   tag u8 @0, Shape::Circle @8 (8),
 memory main.light: Int       size 8  align 8
 memory main.lighter: Int       size 8  align 8
 memory main.shaped: Int       size 8  align 8
-memory fn main   size 288  align 8   main_ps List<Particle, 3> @0 (104), main_shape Shape @104 (16), main_light Int @120, main_lighter Int @128, main_shaped Int @136, temporaries @144 (144)
-memory fn weigh  size 56  align 8   weigh_p address @0, weigh_heavy Int @8, temporaries @16 (40)
-memory fn area   size 24  align 8   area_s address @0, temporaries @8 (16)
+memory fn main   size 240  align 8   main_ps List<Particle, 3> @0 (104), main_shape Shape @104 (16), main_light Int in rbx, main_lighter Int in r12, main_shaped Int in r14, temporaries @120 (120)
+memory fn weigh  size 16  align 8   weigh_p address in rbx, weigh_heavy Int in rbp, temporaries @0 (16)
+memory fn area   size 0  align 1   area_s address in rbx
 // area(Circle 2) is 4: weigh(eve) is 1 + 4 + 5, weigh(kim) is 2 + 4 + 0, and a Square and a Dot are not circles.
 runs: 16

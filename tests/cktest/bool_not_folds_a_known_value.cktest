@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // `small` is known false, so `!small` is known true: the `if` takes its then-branch at compile time and the else
-// branch lowers to nothing, so its `dead` local has no slot in main's region.
+// branch lowers to nothing, so its `dead` local has no slot at all, while `small` and `live` live in registers.
 fn main() -> Int {
    let small: Bool = 1 > 2;
    if !small {
@@ -22,5 +22,5 @@ fn main() -> Int {
 
 # expected:
 check clean
-memory fn main   size 24  align 8   main_small Bool @0, main_live Int @8, temporaries @16 (8)
+memory fn main   size 0  align 1   main_small Bool in r12, main_live Int in rbp
 runs: 7

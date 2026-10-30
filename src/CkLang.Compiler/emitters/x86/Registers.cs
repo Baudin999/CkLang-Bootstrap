@@ -21,7 +21,7 @@ public static class Registers
     /// <summary>The name of each width of the scratch %rax and %rcx and of each register a slot may live in.</summary>
     private static readonly IReadOnlyDictionary<(string Quad, int Bits), string> Names =
         new string[][] { [Rax, Eax, Ax, Al], [Rcx, Ecx, Cx, Cl], [Rbx, Ebx, Bx, Bl], [Rbp, Ebp, Bp, Bpl] }
-            .Concat(new[] { R10, R11, R12, R13, R14, R15 }.Select(quad => new[] { quad, quad + LongSuffix, quad + WordSuffix, quad + ByteSuffix }))
+            .Concat(new[] { R12, R13, R14, R15 }.Select(quad => new[] { quad, quad + LongSuffix, quad + WordSuffix, quad + ByteSuffix }))
             .SelectMany(names => names.Zip(Widths, (name, bits) => (Key: (names[0], bits), Name: name)))
             .ToDictionary(named => named.Key, named => named.Name);
 
@@ -48,8 +48,8 @@ public static class Registers
     /// <summary>The name of each register a slot may live in.</summary>
     private static readonly IReadOnlyDictionary<IrRegister, string> Quads = new Dictionary<IrRegister, string>
     {
-        [IrRegister.Rbx] = Rbx, [IrRegister.Rbp] = Rbp, [IrRegister.R10] = R10, [IrRegister.R11] = R11,
-        [IrRegister.R12] = R12, [IrRegister.R13] = R13, [IrRegister.R14] = R14, [IrRegister.R15] = R15,
+        [IrRegister.Rbx] = Rbx, [IrRegister.Rbp] = Rbp, [IrRegister.R12] = R12, [IrRegister.R13] = R13,
+        [IrRegister.R14] = R14, [IrRegister.R15] = R15,
     };
 
     /// <summary>The 64-bit name of <paramref name="register"/>.</summary>

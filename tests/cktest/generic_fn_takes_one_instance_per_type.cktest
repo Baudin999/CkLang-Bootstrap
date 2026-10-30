@@ -26,9 +26,10 @@ fn main() -> Int {
 // A generic function's instance is its declaration and its concrete types, and equal types share one: `keep` takes one
 // instance at Point, one at u8 and one at Int, and each call is a plain call into its own frame. At Point `held` is
 // the caller's destination and takes no slot: `keep` copies t through the destination's address, its one temporary. At
-// u8 and at Int, t and `held` take a word each. 0 + (20 + 21) + 1 = 42.
+// u8 and at Int, t and `held` take a word each. Every one of those words lives in a register, so no frame of `keep`
+// takes a byte. 0 + (20 + 21) + 1 = 42.
 check clean
-memory fn keep   size 16  align 8   keep_t address @0, temporaries @8 (8)
-memory fn keep.2  size 16  align 8   keep_t u8 @0, keep_held u8 @8
-memory fn keep.3  size 16  align 8   keep_t Int @0, keep_held Int @8
+memory fn keep   size 0  align 1   keep_t address in rbp
+memory fn keep.2  size 0  align 1   keep_t u8 in rbx, keep_held u8 in rbp
+memory fn keep.3  size 0  align 1   keep_t Int in rbx, keep_held Int in rbp
 runs: 42

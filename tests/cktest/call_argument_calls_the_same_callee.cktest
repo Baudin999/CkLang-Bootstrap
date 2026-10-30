@@ -25,9 +25,9 @@ fn main() -> Int {
 // An argument that calls the same callee. The inner call runs to its end first, and its result is the outer call's
 // argument: double(3) is 6 and double(6) 12, sub1(10, 20) is 30 and sub1(1, 30) 31. Each call has a frame of its own,
 // so the inner `sub1` writes no `a` of the outer one; main holds the word each inner result passes in and the word of
-// `a + b`.
+// `a + b`. Every word lives in a register, so no frame holds a byte.
 check clean
-memory fn main   size 40  align 8   main_a Int @0, main_b Int @8, temporaries @16 (24)
-memory fn double  size 16  align 8   double_x Int @0, temporaries @8 (8)
-memory fn sub1   size 24  align 8   sub1_a Int @0, sub1_b Int @8, sub1_n Int @16
+memory fn main   size 0  align 1   main_a Int in rbx, main_b Int in r12
+memory fn double  size 0  align 1   double_x Int in rbx
+memory fn sub1   size 0  align 1   sub1_a Int in rbp, sub1_b Int in r12, sub1_n Int in rbx
 runs: 43

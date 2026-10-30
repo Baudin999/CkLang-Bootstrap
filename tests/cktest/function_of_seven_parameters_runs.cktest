@@ -16,14 +16,14 @@ fn main() -> Int = sum(1, 2, 3, 4, 5, 6, 7)
 // stack: main writes it into the outgoing area at the base of its frame, and sum reads it from its incoming area, the
 // same bytes, just past its return address. 1 + 2 + 3 + 4 + 5 + 6 is 21, and g counts ten times, so sum answers 91.
 //
-// main's frame holds the outgoing area, one word, at its base, and the call's answer. sum's holds a to f and seven
-// temporaries, one for each of its six sums and its product; g lies in main's frame, not in sum's. On
-// the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it
-// saves, one per word slot up to the eight it has: main 16 + 8 + 8, sum 104 + 8 + 8 * 8. 8 + 32 + 176 + 23 is 239, with
-// the entry's 8 and a raise's 23.
+// main's frame holds the outgoing area, one word, at its base; the call's answer lives in a register. sum names a to f,
+// g and seven temporaries, one for each of its six sums and its product: a to f take the six registers, so its frame
+// holds the seven temporaries, and g lies in main's frame, not in sum's. On the stack a function takes its frame, the
+// 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot up to the six it
+// has: main 8 + 8 + 8, sum 56 + 8 + 6 * 8. 8 + 24 + 112 + 23 is 167, with the entry's 8 and a raise's 23.
 check clean
-memory fn main   size 16  align 8   outgoing @0 (8), temporaries @8 (8)
-memory fn sum    size 104  align 8   sum_a Int @0, sum_b Int @8, sum_c Int @16, sum_d Int @24, sum_e Int @32, sum_f Int @40, temporaries @48 (56), sum_g Int incoming @0
-memory stack     239 B   entry 8, fn main 32, fn sum 176, raise 23
-binary stack     239 B   .bss, zero-filled, ck_stack_top at its end, aligned to 16
+memory fn main   size 8  align 8   outgoing @0 (8)
+memory fn sum    size 56  align 8   sum_a Int in rbx, sum_b Int in rbp, sum_c Int in r12, sum_d Int in r13, sum_e Int in r14, sum_f Int in r15, temporaries @0 (56), sum_g Int incoming @0
+memory stack     167 B   entry 8, fn main 24, fn sum 112, raise 23
+binary stack     167 B   .bss, zero-filled, ck_stack_top at its end, aligned to 16
 runs: 91

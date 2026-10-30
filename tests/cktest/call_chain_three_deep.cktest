@@ -28,17 +28,17 @@ fn third(n: Int, small: Bool) -> Int {
 }
 
 # expected:
-// main calls first, first calls second and second calls third, each a plain call. Each function has its own frame,
+// main calls first, first calls second and second calls third, each a plain call. Each function has its own slots,
 // its parameters and locals in a word each and a word for the result of the call it makes, and second's for `n < 5`
-// too: 16, 24, 32 and 24 bytes. The deepest call chain is the four of them. On the stack each takes its frame, the
-// 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot, which each lives in
-// a register: main 16 + 8 + 2 * 8, first 24 + 8 + 3 * 8, second 32 + 8 + 4 * 8, third 24 + 8 + 3 * 8. The entry's
-// call into ck_entry takes 8 bytes before them, and a raise at most 23 past them, its alignment up to 15 bytes and its
-// call into the crt 8: 8 + 40 + 56 + 72 + 56 + 23 is 255.
+// too: 2, 3, 4 and 3 words. Each word lives in a register, so no frame holds a byte. The deepest call chain is the four
+// of them. On the stack each takes its frame, the 8-byte return address its call pushes and 8 bytes for each register
+// it saves, one per word slot: main 0 + 8 + 2 * 8, first 0 + 8 + 3 * 8, second 0 + 8 + 4 * 8, third 0 + 8 + 3 * 8. The
+// entry's call into ck_entry takes 8 bytes before them, and a raise at most 23 past them, its alignment up to 15 bytes
+// and its call into the crt 8: 8 + 24 + 32 + 40 + 32 + 23 is 159.
 check clean
-memory fn main   size 16  align 8   main_start Int @0, temporaries @8 (8)
-memory fn first  size 24  align 8   first_n Int @0, first_doubled Int @8, temporaries @16 (8)
-memory fn second  size 32  align 8   second_n Int @0, second_more Int @8, temporaries @16 (16)
-memory fn third  size 24  align 8   third_n Int @0, third_small Bool @8, third_last Int @16
-memory stack     255 B   entry 8, fn main 40, fn first 56, fn second 72, fn third 56, raise 23
+memory fn main   size 0  align 1   main_start Int in rbx
+memory fn first  size 0  align 1   first_n Int in rbx, first_doubled Int in rbp
+memory fn second  size 0  align 1   second_n Int in rbx, second_more Int in rbp
+memory fn third  size 0  align 1   third_n Int in rbx, third_small Bool in r12, third_last Int in rbp
+memory stack     159 B   entry 8, fn main 24, fn first 32, fn second 40, fn third 32, raise 23
 runs: 42

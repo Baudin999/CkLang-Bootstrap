@@ -20,5 +20,5 @@ fn main() -> Int {
 
 # expected:
 check clean
-memory fn main   size 80  align 8   main_x Box @0 (32), temporaries @32 (48)
+memory fn main   size 64  align 8   main_x Box @0 (32), temporaries @32 (32)
 runs: 43

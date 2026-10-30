@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // `1 < 2` is known, so the `if` takes its then-branch at compile time and the else branch lowers to nothing: its
-// `dead` local has no slot in main's region, and the then-branch's `live` has one.
+// `dead` local has no slot in main, and the then-branch's `live` has one, which lives in a register.
 fn main() -> Int {
    let big: Bool = 1 < 2;
    if big {
@@ -22,5 +22,5 @@ fn main() -> Int {
 
 # expected:
 check clean
-memory fn main   size 24  align 8   main_big Bool @0, main_live Int @8, temporaries @16 (8)
+memory fn main   size 0  align 1   main_big Bool in r12, main_live Int in rbp
 runs: 7

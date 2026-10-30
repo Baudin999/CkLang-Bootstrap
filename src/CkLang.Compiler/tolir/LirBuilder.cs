@@ -7,8 +7,8 @@ namespace CkLang.Compiler.ToLir;
 
 /// <summary>
 /// Lowers a MIR program to LIR, one function at a time and each block to the block of its number. Every function takes
-/// the symbol of its name, and every local of a function becomes the slot of its number in the function's frame, which
-/// the lowering lays out by the layout layer's answers for the program's types. Once every frame is laid out, it counts
+/// the symbol of its name, and every local of a function becomes the slot of its number. A slot lives in a register or
+/// in the function's frame, which the lowering lays out by the layout layer's answers for the program's types. Once every frame is laid out, it counts
 /// the stack the program needs, which the program reserves as its own.
 /// </summary>
 public static class LirBuilder
@@ -30,8 +30,8 @@ public static class LirBuilder
 
     /// <summary>
     /// The function, each block's instructions in order, then the instructions its terminator's operands need, then the
-    /// terminator. Its frame is laid out once every block took the slots it needs, and its slots take their registers
-    /// once every block names them.
+    /// terminator. Its slots take their registers once every block names them, and its frame is laid out then, of the
+    /// slots that live in memory.
     /// </summary>
     private static (IrFunction Function, FrameLayout Frame) Lower(MirFunction function, string symbol, FunctionLowering lowering, IReadOnlyList<string> symbols,
         ErrorSink sink)
@@ -48,9 +48,10 @@ public static class LirBuilder
             var terminator = sink.Within(block.Terminator.Source, () => block.Terminator.Accept(terminators)) with { Source = block.Terminator.Source };
             return new IrBlock(TerminatorLowering.Label(new MirBlockId(index)), lowering.Take(), terminator, block.Source);
         }).ToList();
-        var frame = lowering.Frame;
         IReadOnlyList<IrSlot> parameters = [.. function.Parameters.Select(FunctionLowering.Slot)];
-        return (new IrFunction(symbol, new IrFrame(frame.Size, frame.Offsets, lowering.Passed, RegisterAllocation.Of(parameters, blocks)),
+        var registers = RegisterAllocation.Of(parameters, blocks);
+        var frame = lowering.Frame(registers);
+        return (new IrFunction(symbol, new IrFrame(frame.Size, frame.Offsets, lowering.Passed, registers),
             CallWords.InRegisters(parameters), blocks, function.Source), frame);
     }
 }

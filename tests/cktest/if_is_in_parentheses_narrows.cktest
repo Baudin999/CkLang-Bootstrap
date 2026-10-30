@@ -24,8 +24,9 @@ fn main() -> Int = width(14)
 
 # expected:
 // Parentheses around the test change nothing: the then narrows T to i32, the else to i64, and the call pins T to i64,
-// so the instance of `width` at i64 takes the else at compile time and `narrow` takes no slot. Its frame holds t and
-// `wide`, and its one temporary is the word the `if` answers. 14 * 3 = 42.
+// so the instance of `width` at i64 takes the else at compile time and `narrow` takes no slot. Its slots are t and
+// `wide`, and its one temporary is the word the `if` answers. All three live in registers, so its frame takes no byte.
+// 14 * 3 = 42.
 check clean
-memory fn width  size 24  align 8   width_t Int @0, width_wide i64 @8, temporaries @16 (8)
+memory fn width  size 0  align 1   width_t Int in rbx, width_wide i64 in r12
 runs: 42

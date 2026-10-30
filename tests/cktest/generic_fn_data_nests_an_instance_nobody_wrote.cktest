@@ -31,12 +31,13 @@ fn main() -> Int {
 # expected:
 // An instance names instances nobody wrote: `Option<Option<T>>` at u8 is `Option<Option<u8>>`, made by the one
 // instancing path the first time it is named and laid out like any instance, a tag and an `Option<u8>` of two bytes.
-// `wrap` and `depth` take one instance per type, at Int and at u8. `wrap.2` holds t and `inner`, each at a word of its
-// own, and builds `outer` through the address of the caller's destination, its one temporary. `depth.2` takes its
-// option by address, and `i` and `_` name where their values lie and take no slot, so its temporaries are its result
-// and the tags its two matches read. 2 * 10 + 2 = 22.
+// `wrap` and `depth` take one instance per type, at Int and at u8. `wrap.2` holds t in a register and `inner`, an
+// aggregate of two bytes, in its frame, and builds `outer` through the address of the caller's destination, its one
+// temporary, which lives in a register too. `depth.2` takes its option by address, and `i` and `_` name where their
+// values lie and take no slot, so its temporaries are its result and the tags its two matches read; the address and
+// the temporaries all live in registers, so its frame takes no byte. 2 * 10 + 2 = 22.
 check clean
 memory Option<Option<u8>>  size 3  align 1   tag u8 @0, Option<Option<u8>>::Some @1 (2), Option<Option<u8>>::None @1 (0)
-memory fn wrap.2  size 24  align 8   wrap_t u8 @0, wrap_inner Option<u8> @8 (2), temporaries @16 (8)
-memory fn depth.2  size 32  align 8   depth_o address @0, temporaries @8 (24)
+memory fn wrap.2  size 2  align 1   wrap_t u8 in rbp, wrap_inner Option<u8> @0 (2)
+memory fn depth.2  size 0  align 1   depth_o address in rbp
 runs: 22

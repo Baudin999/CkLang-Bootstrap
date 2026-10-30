@@ -29,15 +29,17 @@ fn main() -> Int {
 // time. Each takes `xs` by address, and its `keep(x)` is a plain call into the function it was given, `count` into
 // `isOdd` and `count.2` into the lambda, a function of its own, `main.lambda1`, which holds n in a word and the Bool it
 // answers. Each `count` holds n and x, and its temporaries are the live length its loop reads once, its counter and the
-// Bool `keep` answers. The deepest call chain is main, `count` and `isOdd`, which `isOdd`'s two temporaries make deeper
-// than the lambda's one. On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes
-// for each register it saves, one per word slot up to the eight it has; the entry's call takes 8 bytes before them, and
-// a raise at most 23 past them. main 120 + 8 + 6 * 8, `count` 48 + 8 + 6 * 8, `isOdd` 24 + 8 + 3 * 8: 8 + 176 + 104 +
-// 56 + 23 is 367. 4 odd values, 2 above 4: 40 + 2.
+// Bool `keep` answers. Each of these words lives in a register, so the frames of `count`, `count.2`, `isOdd` and the
+// lambda hold no byte, and main's holds its list. The deepest call chain is main, `count` and `isOdd`, which `isOdd`'s
+// two temporaries make deeper than the lambda's one. On the stack a function takes its frame, the 8-byte return address
+// its call pushes and 8 bytes for each register it saves, one per word slot up to the six it has; a slot in a register
+// takes no byte of the frame. The entry's call takes 8 bytes before them, and a raise at most 23 past them. main 72 + 8
+// + 6 * 8, `count` 0 + 8 + 6 * 8, `isOdd` 0 + 8 + 3 * 8: 8 + 128 + 56 + 32 + 23 is 247. 4 odd values, 2 above 4:
+// 40 + 2.
 check clean
-memory fn count  size 48  align 8   count_xs address @0, count_n Int @8, count_x Int @16, temporaries @24 (24)
-memory fn count.2  size 48  align 8   count_xs address @0, count_n Int @8, count_x Int @16, temporaries @24 (24)
-memory fn isOdd  size 24  align 8   isOdd_n Int @0, temporaries @8 (16)
-memory fn main.lambda1  size 16  align 8   main_n Int @0, temporaries @8 (8)
-memory stack     367 B   entry 8, fn main 176, fn count 104, fn isOdd 56, raise 23
+memory fn count  size 0  align 1   count_xs address in r12, count_n Int in rbp, count_x Int in r13
+memory fn count.2  size 0  align 1   count_xs address in r12, count_n Int in rbp, count_x Int in r13
+memory fn isOdd  size 0  align 1   isOdd_n Int in rbx
+memory fn main.lambda1  size 0  align 1   main_n Int in rbx
+memory stack     247 B   entry 8, fn main 128, fn count 56, fn isOdd 32, raise 23
 runs: 42

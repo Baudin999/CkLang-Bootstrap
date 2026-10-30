@@ -19,7 +19,7 @@ fn main() -> Int {
 }
 
 # expected:
-// main calls nothing, so x lives in a register, and `1000 / x` writes the register its divisor lives in, and `x % 100`
+// x lives in a register, and `1000 / x` writes the register its divisor lives in, and `x % 100`
 // the register its dividend lives in. The division reads both into %rcx and %rax before it writes x: 1000 / 7 is 142,
 // and 142 % 100 is 42.
 check clean

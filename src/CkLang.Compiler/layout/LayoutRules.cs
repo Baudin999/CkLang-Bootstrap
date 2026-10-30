@@ -86,7 +86,7 @@ public static class LayoutRules
     /// Places a function's slots in its frame, each at its own alignment, after the outgoing area of
     /// <paramref name="outgoing"/> bytes at its base, which holds words: first every named slot in the order given, then
     /// every temporary in the order given, so the temporaries lie together after the names. A passed slot lies in its
-    /// caller's frame and takes no place. Slot i stays the slot given i-th. The frame's alignment is its most-aligned
+    /// caller's frame and a slot in a register lives there, so neither takes a place. Slot i stays the slot given i-th. The frame's alignment is its most-aligned
     /// part's, and its size is rounded up to it.
     /// </summary>
     public static FrameLayout Frame(IReadOnlyList<(FrameSlot Kind, TypeLayout Layout)> slots, int outgoing)

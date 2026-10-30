@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_stacking_frames_count_only_their_memory";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Step { n: Int, w: Int }
+
+fn weigh(s: Step) -> Int = s.w
+
+fn rec<500000> climb(n: Int) -> Int {
+   let step: Step = Step { n: n, w: 1 };
+   if n == 0 { 0 } else { weigh(step) + climb(n - 1) }
+}
+
+fn main() -> Int = climb(499999) - 499957
+
+# expected:
+// `weigh(step) + climb(n - 1)` waits on the self-call's answer, so each level stacks a frame. climb(499999) runs
+// 500000 levels, 499999 down to 0, and rec<500000> allows them; each level but the last adds weigh's 1, so climb answers
+// 499999, and main 42.
+//
+// Each frame holds only the bytes the level keeps in memory. The record `step` is an aggregate weigh reads through its
+// address, so it lies in the frame, 16 bytes at its base. climb names eight words, n and seven temporaries: six live in
+// the six registers and take no byte of the frame, and the two they leave over lie after step, 16 bytes. On the stack
+// a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
+// word slot up to the six it has: main 0 + 8 + 2 * 8, climb 32 + 8 + 6 * 8, weigh 0 + 8 + 2 * 8. The deepest chain
+// stacks 500000 frames of climb and then calls weigh: 8 + 24 + 88 * 500000 + 24 + 23 is 44000079, with the entry's 8
+// and a raise's 23. The binary reserves exactly those bytes, as its own symbol table shows.
+check clean
+memory fn climb  size 32  align 8   climb_n Int in rbx, climb_step Step @0 (16), temporaries @16 (16)
+memory fn weigh  size 0  align 1   weigh_s address in rbx
+memory stack     44000079 B   entry 8, fn main 24, fn climb 88 x 500000, fn weigh 24, raise 23
+binary stack     44000079 B   .bss, zero-filled, ck_stack_top at its end, aligned to 16
+runs: 42

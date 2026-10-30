@@ -19,14 +19,16 @@ fn main() -> Int = if spread(0) == 1234567890 { 42 } else { 1 }
 // the stack, in that order, a word each. digits reads them back as the digits of 1234567890 only when each lies where
 // its caller wrote it, so main answers 42. j is a word spread computes, n, and the others are constants.
 //
-// spread's frame holds the outgoing area of the four words past the registers at its base, 32 bytes, then n and the
-// call's answer. digits' frame holds a to f and the 18 temporaries of its nine products and nine sums; g to j lie in
-// spread's outgoing area, 0, 8, 16 and 24 bytes into it, which digits reads as its incoming area. On the stack a
-// function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
-// word slot up to the eight it has: main 16 + 8 + 2 * 8, spread 48 + 8 + 2 * 8, digits 192 + 8 + 8 * 8. The words
-// spread passes lie in its own frame, so the deepest chain counts them once: 8 + 40 + 72 + 264 + 23 is 407.
+// spread's frame holds the outgoing area of the four words past the registers at its base, 32 bytes; n and the
+// call's answer live in registers and take no byte of it. digits' a to f take the six registers, so its frame holds
+// the 18 temporaries of its nine products and nine sums, 144 bytes; g to j lie in spread's outgoing area, 0, 8, 16 and
+// 24 bytes into it, which digits reads as its incoming area. main's two words live in registers, so its frame is
+// empty. On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each
+// register it saves, one per word slot up to the six it has: main 0 + 8 + 2 * 8, spread 32 + 8 + 2 * 8, digits
+// 144 + 8 + 6 * 8. The words spread passes lie in its own frame, so the deepest chain counts them once:
+// 8 + 24 + 56 + 200 + 23 is 311.
 check clean
-memory fn spread  size 48  align 8   outgoing @0 (32), spread_n Int @32, temporaries @40 (8)
-memory fn digits  size 192  align 8   digits_a Int @0, digits_b Int @8, digits_c Int @16, digits_d Int @24, digits_e Int @32, digits_f Int @40, temporaries @48 (144), digits_g Int incoming @0, digits_h Int incoming @8, digits_i Int incoming @16, digits_j Int incoming @24
-memory stack     407 B   entry 8, fn main 40, fn spread 72, fn digits 264, raise 23
+memory fn spread  size 32  align 8   outgoing @0 (32), spread_n Int in rbx
+memory fn digits  size 144  align 8   digits_a Int in rbx, digits_b Int in rbp, digits_c Int in r12, digits_d Int in r13, digits_e Int in r14, digits_f Int in r15, temporaries @0 (144), digits_g Int incoming @0, digits_h Int incoming @8, digits_i Int incoming @16, digits_j Int incoming @24
+memory stack     311 B   entry 8, fn main 24, fn spread 56, fn digits 200, raise 23
 runs: 42

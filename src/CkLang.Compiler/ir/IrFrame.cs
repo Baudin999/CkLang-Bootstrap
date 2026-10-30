@@ -2,10 +2,11 @@ namespace CkLang.Compiler.Ir;
 
 /// <summary>
 /// The frame of one function: its bytes, the outgoing area its calls pass words on the stack in at their base; the
-/// offset from the frame's base of slot i, <c>Offsets[i]</c>, for a slot that lies in the frame; the offset in the
+/// offset from the frame's base of slot i, <c>Offsets[i]</c>, for a slot that lives in the frame; the offset in the
 /// incoming area of each parameter its caller passes on the stack, <see cref="Passed"/>, whose offset in the frame is
-/// null; and the register each slot that lives in one takes. A slot in a register keeps its home all the same, unread
-/// but for a passed parameter's arrival.
+/// null; and the register each slot that lives in one takes. A slot in a register lives there for the whole function, so
+/// it takes no byte of the frame and its offset is null; a passed parameter in a register arrives at its home in the
+/// incoming area all the same.
 /// </summary>
 public sealed record IrFrame(int Bytes, IReadOnlyList<int?> Offsets, IReadOnlyDictionary<IrSlot, int> Passed, IReadOnlyDictionary<IrSlot, IrRegister> Registers)
 {
@@ -22,7 +23,10 @@ public sealed record IrFrame(int Bytes, IReadOnlyList<int?> Offsets, IReadOnlyDi
     /// <summary>
     /// The offset of <paramref name="slot"/>'s home from the frame's base: its offset in the frame, or for a passed
     /// parameter its offset in the incoming area, which starts <see cref="StackBytes"/> up, past the frame, the saved
-    /// registers and the return address, where the caller's outgoing area lies.
+    /// registers and the return address, where the caller's outgoing area lies. A slot that lives in a register and was
+    /// not passed has no home, so asking for one is a miscompile and throws.
     /// </summary>
-    public int Home(IrSlot slot) => Offsets[slot.Index] ?? StackBytes + Passed[slot];
+    public int Home(IrSlot slot) => Offsets[slot.Index] ?? (Passed.TryGetValue(slot, out var passed)
+        ? StackBytes + passed
+        : throw new InvalidOperationException($"slot {slot.Index} lives in {Registers[slot]} and was not passed, so it has no home"));
 }

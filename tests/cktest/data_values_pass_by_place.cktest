@@ -59,12 +59,13 @@ fn main() -> Int {
 // field, an argument and a result all hold it in place. Each parameter arrives as the address of the caller's value,
 // and each result is written through the address the caller passes first, so no callee holds a data value or a tile
 // of its own: the one temporary of `favourite`, `paint`, `keep` and `pick` is that address, and `weigh` reads its tile
-// where it lies.
+// where it lies. Every address and word of the callees lives in a register, so none of their frames holds a byte; in
+// main the data values lie in the frame and `count` lives in a register.
 check clean
-memory main_c Color @0 (1), main_shapes List<Shape, 4> @8 (72), main_a Tile @80 (32), main_b Tile @112 (32), main_count Int @144, main_shape Shape @152 (16)
-memory fn favourite  size 8  align 8   temporaries @0 (8)
-memory fn paint  size 24  align 8   paint_c address @0, paint_s address @8, temporaries @16 (8)
-memory fn keep   size 16  align 8   keep_s address @0, temporaries @8 (8)
-memory fn pick   size 24  align 8   pick_side Int @0, pick_twice Int @8, temporaries @16 (8)
-memory fn weigh  size 16  align 8   weigh_t address @0, weigh_w Int @8
+memory main_c Color @0 (1), main_shapes List<Shape, 4> @8 (72), main_a Tile @80 (32), main_b Tile @112 (32), main_count Int in r12, main_shape Shape @144 (16)
+memory fn favourite  size 0  align 1
+memory fn paint  size 0  align 1   paint_c address in rbp, paint_s address in r12
+memory fn keep   size 0  align 1   keep_s address in rbp
+memory fn pick   size 0  align 1   pick_side Int in rbp, pick_twice Int in r12
+memory fn weigh  size 0  align 1   weigh_t address in rbx, weigh_w Int in rbp
 runs: 42

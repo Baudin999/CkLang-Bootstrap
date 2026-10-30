@@ -25,7 +25,8 @@ fn main() -> Int {
 # expected:
 // A constant compares on either side, as an immediate or through a register past 32 bits, as a branch's test and as a
 // value. Each of the six tests holds, so main returns 6 * 7.
-// No constant takes a slot, so the memory line holds only the temporaries the loads and compares need.
+// No constant takes a slot. The list lies in the frame, and each word, the Bool and the temporaries the loads and
+// compares need live in registers, so the frame holds the list's 24 bytes alone.
 check clean
-memory fn main   size 64  align 8   main_values List<Int, 2> @0 (24), main_n Int @24, main_big Int @32, main_score Int @40, main_below Bool @48, temporaries @56 (8)
+memory fn main   size 24  align 8   main_values List<Int, 2> @0 (24), main_n Int in rbp, main_big Int in r12, main_score Int in rbx, main_below Bool in r13
 runs: 42

@@ -20,10 +20,12 @@ fn main() -> Int {
 // A record result is written through the address of the caller's destination, which `swap` takes first; its record
 // parameter arrives as an address too. The first call writes straight into main's `p`; its argument, a record literal,
 // is no place, so it lies in a temporary record of main. The second result is read as a value, so its destination is
-// a temporary record of main too. main's 80 bytes of temporaries are those two records, 32, the four addresses its
-// calls pass, the destination and the argument of each, 32, and the words of the two sums of its tail, 16. `swap`'s 24
-// are the destination's address and the two fields it reads; it holds no record of its own.
+// a temporary record of main too. main's temporaries are those two records, the four addresses its calls pass, the
+// destination and the argument of each, and the words of the two sums of its tail. Its six words live in the six
+// registers, so its frame holds `p` and the two temporary records, 16 + 32. `swap`'s temporaries are the destination's
+// address and the two fields it reads, which live in registers with `p`, so its frame holds no byte; it holds no record
+// of its own.
 check clean
-memory fn main   size 96  align 8   main_p Point @0 (16), temporaries @16 (80)
-memory fn swap   size 32  align 8   swap_p address @0, temporaries @8 (24)
+memory fn main   size 48  align 8   main_p Point @0 (16), temporaries @16 (32)
+memory fn swap   size 0  align 1   swap_p address in rbp
 runs: 42

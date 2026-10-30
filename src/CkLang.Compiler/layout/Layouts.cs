@@ -23,7 +23,7 @@ public sealed class Layouts : IConcreteTypeVisitor<TypeLayout>
 
     /// <summary>
     /// The frame of one function: its outgoing area of <paramref name="outgoing"/> bytes at its base, then its slots,
-    /// each named, a temporary or passed, laid out as it says, slot i being <c>slots[i]</c>.
+    /// each named, a temporary, passed or in a register, laid out as it says, slot i being <c>slots[i]</c>.
     /// </summary>
     public static FrameLayout Frame(IReadOnlyList<(FrameSlot Kind, TypeLayout Layout)> slots, int outgoing) => LayoutRules.Frame(slots, outgoing);
 

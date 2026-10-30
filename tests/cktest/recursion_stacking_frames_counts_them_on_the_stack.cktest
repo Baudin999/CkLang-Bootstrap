@@ -19,15 +19,17 @@ fn main() -> Int {
 // four levels, and rec<4> allows them. The stack a program needs is known at compile time: rec<4> lets at most four
 // frames of sum be live at once, so the deepest chain counts sum's frame four times, whatever sum(3) needs.
 //
-// sum's frame holds n and five temporaries: the level it runs at, which arrives after its parameters, the next level,
-// `n - 1`, the call's answer and the `if`'s answer. main's holds total alone, which its call writes. On the stack a
-// function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
-// word slot: main 8 + 8 + 8, sum 48 + 8 + 6 * 8. 8 + 24 + 4 * 104 + 23 is 471, with the entry's 8 and a raise's 23.
+// sum names six words: n and five temporaries, the level it runs at, which arrives after its parameters, the next
+// level, `n - 1`, the call's answer and the `if`'s answer. Each lives in one of the six registers, so sum's frame takes
+// no bytes. main names total, which its call writes, and it lives in a register too. On the stack a function takes its
+// frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot up to the
+// six it has: main 0 + 8 + 8, sum 0 + 8 + 6 * 8. 8 + 16 + 4 * 56 + 23 is 271, with the entry's 8 and a raise's 23.
 //
-// The binary reserves exactly those 471 bytes as its own stack, zero-filled, and its top, where `_start` sets %rsp,
-// lies just past them on the 16 bytes Linux aligns its own stack to, though 471 is no multiple of 16.
+// The binary reserves exactly those 271 bytes as its own stack, zero-filled, and its top, where `_start` sets %rsp,
+// lies just past them on the 16 bytes Linux aligns its own stack to, though 271 is no multiple of 16.
 check clean
-memory fn sum    size 48  align 8   sum_n Int @0, temporaries @8 (40)
-memory stack     471 B   entry 8, fn main 24, fn sum 104 x 4, raise 23
-binary stack     471 B   .bss, zero-filled, ck_stack_top at its end, aligned to 16
+memory fn main   size 0  align 1   main_total Int in rbx
+memory fn sum    size 0  align 1   sum_n Int in rbx
+memory stack     271 B   entry 8, fn main 16, fn sum 56 x 4, raise 23
+binary stack     271 B   .bss, zero-filled, ck_stack_top at its end, aligned to 16
 runs: 6

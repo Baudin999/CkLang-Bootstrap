@@ -8,7 +8,8 @@ namespace CkLang.Compiler.Emitters.X86;
 /// reserves its frame's bytes below them, exactly those and no padding, and writes each parameter from the register the
 /// <see cref="CallingConvention"/> passes it in into its slot. A parameter passed on the stack is at its home in the
 /// incoming area already, and is read from there into the register it lives in when it lives in one. %rsp is the
-/// frame's base from then on. A return gives the frame back and restores the saved registers.
+/// frame's base from then on. A return gives the frame back and restores the saved registers. A frame of no bytes moves
+/// %rsp by none, so no instruction reserves it or gives it back.
 /// </summary>
 public sealed class FunctionFrame(EmitTarget target, IrFunction function)
 {
@@ -21,7 +22,7 @@ public sealed class FunctionFrame(EmitTarget target, IrFunction function)
             target.Writer.Op(Push, register);
         }
 
-        target.Writer.Op(Sub, AsmWriter.Immediate(function.Frame.Bytes), Rsp);
+        MoveStack(Sub);
         foreach (var (slot, register) in function.InRegisters.Zip(CallingConvention.Of(function.InRegisters.Count)))
         {
             target.Settle(register, slot);
@@ -43,12 +44,21 @@ public sealed class FunctionFrame(EmitTarget target, IrFunction function)
         {
             target.Load(value, CallingConvention.Result);
         }
-        target.Writer.Op(X86Names.Add, AsmWriter.Immediate(function.Frame.Bytes), Rsp);
+        MoveStack(X86Names.Add);
         foreach (var register in _saved.Reverse())
         {
             target.Writer.Op(Pop, register);
         }
 
         target.Writer.Op(Ret);
+    }
+
+    /// <summary>Moves %rsp by the frame's bytes with <paramref name="mnemonic"/>, `sub` to reserve them and `add` to give them back.</summary>
+    private void MoveStack(string mnemonic)
+    {
+        if (function.Frame.Bytes != 0)
+        {
+            target.Writer.Op(mnemonic, AsmWriter.Immediate(function.Frame.Bytes), Rsp);
+        }
     }
 }
