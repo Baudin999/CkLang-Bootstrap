@@ -28,6 +28,10 @@ fn main() -> Int {
    sum + high
 }
 
+# warnings
+E0795: 20, 19
+E0795: 21, 4
+
 # expected:
 check clean
 runs: 214

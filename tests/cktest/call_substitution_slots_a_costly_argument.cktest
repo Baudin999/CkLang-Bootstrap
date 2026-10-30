@@ -20,6 +20,10 @@ fn main() -> Int {
    double(inc(y))
 }
 
+# warnings
+E0795: 3, 28
+E0795: 7, 17
+
 # expected:
 // `double` reads `x` twice and `inc(y)` is a call, so substituting it would run
 // `inc` twice. The argument lowers once into the slot `double_x`, and the

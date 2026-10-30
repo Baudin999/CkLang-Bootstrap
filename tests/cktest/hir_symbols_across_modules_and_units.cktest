@@ -32,6 +32,10 @@ effect Meter {
   fn reading(base: Int) -> Int
 }
 
+# warnings
+E0795: 3, 32
+E0795: 3, 28
+
 # expected:
 check clean
 hir --symbols Gauge.ck:1:20 Meter -> effect Meter Meter.ck:3:8

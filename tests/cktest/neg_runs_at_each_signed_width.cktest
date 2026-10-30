@@ -35,6 +35,20 @@ fn main() -> Int {
    n
 }
 
+# warnings
+E0795: 13, 17
+E0795: 14, 18
+E0795: 15, 18
+E0795: 20, 7
+E0795: 21, 7
+E0795: 22, 7
+E0795: 23, 7
+E0795: 24, 7
+E0795: 25, 9
+E0795: 26, 7
+E0795: 26, 7
+E0795: 27, 13
+
 # expected:
 // `-` negates a signed value through Prelude's `Neg`, the one-argument leaf `ineg`. Each hidden value lowers to `neg`;
 // `-k` folds, and agrees with the run time. `-a * 2` is `(-a) * 2`.

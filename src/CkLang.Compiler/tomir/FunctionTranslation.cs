@@ -63,7 +63,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         _recursion.Enter();
         Statements(body.Statements);
         Return(body.Tail!, type, result);
-        return _frame.Builder.Finish(name, parameters, _recursion.Levels);
+        return _frame.Builder.Finish(name, parameters, _recursion.Levels, type.Scalar ? _frame.Id(type) : null);
     }
 
     /// <summary>
@@ -260,11 +260,11 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         var operands = Operands(arguments, left);
         if (FloorOperations.Divides(operation))
         {
-            _frame.CheckDivisor(operands[1], arguments[1].Span.Id);
+            _frame.CheckDivisor(operands[1], at, arguments[1].Span.Id);
         }
         else if (FloorOperations.Shifts(operation))
         {
-            _frame.CheckAmount(operands[1], at.Format, arguments[1].Span.Id);
+            _frame.CheckAmount(operands[1], at, arguments[1].Span.Id);
         }
 
         return new Translated.Assigned(new MirLeaf(operation, at.Format, operands, null),

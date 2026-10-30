@@ -22,6 +22,9 @@ fn main() -> Int {
    p.area()
 }
 
+# warnings
+E0795: 10, 30
+
 # expected:
 // `p.area()` is a method on a record: the impl is found from the type of `p`, `Area<Rect>`, and the call passes p's
 // address, so `area` reads each field where it lies, its one temporary the product. The address and the product live

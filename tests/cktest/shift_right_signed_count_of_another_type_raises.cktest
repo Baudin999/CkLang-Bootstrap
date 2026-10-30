@@ -21,6 +21,11 @@ fn main() -> Int {
    (hide(-1)::<i16> >> n)::<Int>
 }
 
+# warnings
+E0795: 13, 16
+E0795: 14, 5
+E0797: 14, 24
+
 # expected:
 check clean
 runs: 101

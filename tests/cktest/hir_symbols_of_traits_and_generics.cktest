@@ -17,6 +17,9 @@ fn keep<T>(t: T) where T is Double -> T = t.twice()
 
 fn main() -> Int = Double::twice(keep(21))
 
+# warnings
+E0795: 7, 46
+
 # expected:
 check clean
 hir --symbols Main.ck:7:6 Double -> trait Double Main.ck:5:7

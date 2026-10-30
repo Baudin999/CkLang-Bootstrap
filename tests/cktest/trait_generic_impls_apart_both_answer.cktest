@@ -23,6 +23,10 @@ fn main() -> Int {
   p.describe() * 10 + q.describe()
 }
 
+# warnings
+E0795: 16, 3
+E0795: 16, 3
+
 # expected:
 // No key is at both `Pair<T, i64>` and `Pair<T, i32>`, so each impl answers
 // its own instances. 1 * 10 + 2.

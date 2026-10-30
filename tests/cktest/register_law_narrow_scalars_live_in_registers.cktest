@@ -29,6 +29,13 @@ fn main() -> Int {
    if (low)::<Int> == 0 - 40 { (sum - odds) - 94 } else { 1 }
 }
 
+# warnings
+E0795: 13, 24
+E0795: 15, 20
+E0795: 20, 20
+E0795: 22, 32
+E0795: 22, 33
+
 # expected:
 // A Bool is a byte and an i8 a byte, each named only as a whole scalar of one width, so `odd` and `low` live in
 // registers beside the words `i` and `odds`; `sum` and `v` are among the words the six registers leave over, so they

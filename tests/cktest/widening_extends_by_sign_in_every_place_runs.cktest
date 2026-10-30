@@ -77,6 +77,26 @@ fn main() -> Int {
    ((lets + arguments) + (fields + arms)) + ((appends + bodies) + index)
 }
 
+# warnings
+E0795: 35, 20
+E0795: 35, 21
+E0795: 36, 25
+E0795: 36, 26
+E0795: 38, 22
+E0795: 38, 23
+E0795: 51, 20
+E0795: 51, 21
+E0795: 56, 23
+E0795: 56, 24
+E0795: 62, 22
+E0795: 62, 23
+E0795: 70, 4
+E0795: 70, 5
+E0795: 70, 6
+E0795: 70, 27
+E0795: 70, 46
+E0795: 70, 47
+
 # expected:
 // Seven places, three widenings each but the index's one: 19.
 check clean

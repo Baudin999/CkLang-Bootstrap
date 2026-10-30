@@ -21,6 +21,10 @@ fn main() -> Int {
    (kept(s::<String<32>>) + (t[0])::<Int>) - (u[1])::<Int>
 }
 
+# warnings
+E0795: 14, 4
+E0795: 14, 5
+
 # expected:
 // A string is a list of bytes, so every String<5> is a String<32>, and `::<String<32>>` converts one, in a let, as an
 // argument and as a returned value. 'o' + 'h' - 'e' is 111 + 104 - 101.

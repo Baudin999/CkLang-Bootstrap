@@ -25,6 +25,10 @@ fn score(s: S) -> Int {
 
 fn main() -> Int = (score(S::P) + score(S::Q)) + score(S::Z)
 
+# warnings
+E0795: 19, 20
+E0795: 19, 21
+
 # expected:
 // An `if` on an `is` test the compiler leaves to run time branches on the tag itself, so no word holds the answer:
 // `score` holds the address of `s`, the tag the `if` reads, the tag the `match` reads and the word of its value. All

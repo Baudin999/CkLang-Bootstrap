@@ -18,6 +18,9 @@ fn width<T>(t: T)
 
 fn main() -> Int = width(1::<i32>) + width(1::<i64>)
 
+# warnings
+E0795: 12, 20
+
 # expected:
 // `or` makes T the union of i32 and i64, and the match tests which member t
 // is. Each call specialises `width`, and its arm is decided at compile time.

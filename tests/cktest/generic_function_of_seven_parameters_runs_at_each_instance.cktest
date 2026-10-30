@@ -15,6 +15,9 @@ fn main() -> Int {
    if y { x + 2 } else { 0 }
 }
 
+# warnings
+E0795: 8, 11
+
 # expected:
 // `seven` takes seven words at each of its two instances, at Int and at Bool, and answers its seventh, g, which goes
 // on the stack past the six registers: in main's outgoing area, where each instance reads it from its incoming area.

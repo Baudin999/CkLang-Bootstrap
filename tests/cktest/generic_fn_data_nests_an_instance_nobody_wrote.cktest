@@ -28,6 +28,10 @@ fn main() -> Int {
   depth(wrap(5)) * 10 + depth(wrap(small))
 }
 
+# warnings
+E0795: 21, 3
+E0795: 21, 3
+
 # expected:
 // An instance names instances nobody wrote: `Option<Option<T>>` at u8 is `Option<Option<u8>>`, made by the one
 // instancing path the first time it is named and laid out like any instance, a tag and an `Option<u8>` of two bytes.

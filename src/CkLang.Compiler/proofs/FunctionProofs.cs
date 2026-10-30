@@ -24,7 +24,7 @@ public static class FunctionProofs
     public static ProvenFunction Prove(MirFunction function, IReadOnlyList<MirFunction> functions, TypeTable types, ErrorSink sink)
     {
         Addressing.Hold(function);
-        var starts = Settle(function, types);
+        var starts = Settle(function, functions, types);
         var proofs = new List<Proof>();
         var calls = new List<(MirFunctionId Callee, Interval Takes)>();
         Interval? returns = null;
@@ -37,7 +37,7 @@ public static class FunctionProofs
                 var proof = statement.Accept(new StatementFacts(facts, function.Name.Label));
                 if (proof is not null)
                 {
-                    proofs.Add(proof);
+                    proofs.Add(proof with { Reached = proof.Reached && starts[index] is not null });
                 }
 
                 if (proof?.Fact is null)
@@ -90,11 +90,11 @@ public static class FunctionProofs
     }
 
     /// <summary>The facts that hold where each block starts, null for a block no edge reaches.</summary>
-    private static Facts?[] Settle(MirFunction function, TypeTable types)
+    private static Facts?[] Settle(MirFunction function, IReadOnlyList<MirFunction> functions, TypeTable types)
     {
         var starts = new Facts?[function.Blocks.Count];
         var visits = new int[function.Blocks.Count];
-        var heads = Heads(function, types);
+        var heads = Heads(function, functions, types);
         var pending = new Queue<int>();
         starts[0] = Facts.Entry(function, types);
         pending.Enqueue(0);
@@ -108,7 +108,7 @@ public static class FunctionProofs
                 statement.Accept(new StatementFacts(facts, function.Name.Label));
             }
 
-            foreach (var (target, taken) in block.Terminator.Accept(new TerminatorFacts(facts)))
+            foreach (var (target, taken) in block.Terminator.Accept(new TerminatorFacts(facts, functions, types)))
             {
                 if (taken is not { } handed)
                 {
@@ -137,13 +137,13 @@ public static class FunctionProofs
     /// The heads of the function's loops: every block an edge goes back to, to a block the walk from the entry is still
     /// inside. Every cycle of the blocks holds one.
     /// </summary>
-    private static HashSet<int> Heads(MirFunction function, TypeTable types)
+    private static HashSet<int> Heads(MirFunction function, IReadOnlyList<MirFunction> functions, TypeTable types)
     {
         var heads = new HashSet<int>();
         var state = new int[function.Blocks.Count];
         var walk = new Stack<(int Block, IEnumerator<MirBlockId> Next)>();
         state[0] = 1;
-        walk.Push((0, Successors(function, 0, types).GetEnumerator()));
+        walk.Push((0, Successors(function, 0, functions, types).GetEnumerator()));
         while (walk.TryPeek(out var top))
         {
             if (!top.Next.MoveNext())
@@ -161,7 +161,7 @@ public static class FunctionProofs
             else if (state[next] == 0)
             {
                 state[next] = 1;
-                walk.Push((next, Successors(function, next, types).GetEnumerator()));
+                walk.Push((next, Successors(function, next, functions, types).GetEnumerator()));
             }
         }
 
@@ -169,6 +169,6 @@ public static class FunctionProofs
     }
 
     /// <summary>The blocks block <paramref name="index"/> may go on to, whether or not the facts take each edge.</summary>
-    private static IEnumerable<MirBlockId> Successors(MirFunction function, int index, TypeTable types) =>
-        function.Blocks[index].Terminator.Accept(new TerminatorFacts(Facts.Entry(function, types))).Select(edge => edge.Block);
+    private static IEnumerable<MirBlockId> Successors(MirFunction function, int index, IReadOnlyList<MirFunction> functions, TypeTable types) =>
+        function.Blocks[index].Terminator.Accept(new TerminatorFacts(Facts.Entry(function, types), functions, types)).Select(edge => edge.Block);
 }

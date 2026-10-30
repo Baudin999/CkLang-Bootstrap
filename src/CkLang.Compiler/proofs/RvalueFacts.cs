@@ -9,13 +9,16 @@ public sealed class RvalueFacts(Facts facts) : IMirRvalueVisitor<Known>
     public Known VisitUse(MirUse use) => facts.Of(use.Operand);
 
     /// <summary>
-    /// A leaf answers inside what its operands allow. A comparison's false or true needs no reason; any other end is
+    /// A leaf answers inside what its operands allow. A sum, difference, product, negation or signed quotient that
+    /// carries no claim answers inside its format too: the layer that built it proved so, as the checker bounds a
+    /// comprehension's count by its list's capacity. A comparison's false or true needs no reason; any other end is
     /// bound by every reason that bounds an operand.
     /// </summary>
     public Known VisitLeaf(MirLeaf leaf)
     {
         IReadOnlyList<Known> operands = [.. leaf.Arguments.Select(facts.Of)];
-        var range = Interval.Leaf(leaf.Operation, leaf.At, [.. operands.Select(operand => operand.Range)]);
+        var answers = Interval.Leaf(leaf.Operation, leaf.At, [.. operands.Select(operand => operand.Range)]);
+        var range = leaf.Fits is null && FloorOperations.Overflows(leaf.Operation) ? answers.Meet(Interval.Of(leaf.At)) : answers;
         IReadOnlyList<Reason> by = FloorOperations.Compares(leaf.Operation) ? [] : operands.Aggregate((IReadOnlyList<Reason>)[], (all, operand) => Known.Union(all, operand.By));
         return Known.Of(range, by);
     }

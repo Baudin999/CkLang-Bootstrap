@@ -22,6 +22,9 @@ fn count(limit: Int) -> Int {
    n
 }
 
+# warnings
+E0795: 6, 4
+
 # expected:
 // Two call sites of a callee that is no leaf: both enter one specialization,
 // whose region holds its parameter, its local and its temporaries.

@@ -22,6 +22,12 @@ fn main() -> Int {
    ((again - wide) + (wide + p.y)) + p.x
 }
 
+# warnings
+E0795: 15, 4
+E0795: 15, 5
+E0795: 15, 6
+E0795: 15, 23
+
 # expected:
 // A generic function's instance is its declaration and its concrete types, and equal types share one: `keep` takes one
 // instance at Point, one at u8 and one at Int, each labelled by what its type is, `keep<i64>` for Int, and each call is

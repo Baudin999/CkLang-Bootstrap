@@ -31,6 +31,11 @@ fn main() -> Int {
   (r.describe() + n.describe()) + e.describe()
 }
 
+# warnings
+E0795: 8, 45
+E0795: 24, 3
+E0795: 24, 4
+
 # expected:
 // One impl answers `Describe` at every `Option<…>`; its T is a type parameter of its method, pinned by each receiver,
 // so its method takes one instance at Option<Rect>, `Describe<Option<T>>::describe<Rect>`, and one at Option<Int>,

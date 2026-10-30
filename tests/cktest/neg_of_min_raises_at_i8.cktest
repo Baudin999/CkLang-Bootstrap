@@ -20,6 +20,10 @@ fn main() -> Int {
    (-a)::<Int>
 }
 
+# warnings
+E0795: 12, 17
+E0795: 13, 5
+
 # expected:
 // The negation of i8's MIN, -128, is past i8, so it raises when the value is hidden from the compiler.
 check clean

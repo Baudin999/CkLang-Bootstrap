@@ -26,6 +26,10 @@ fn keep(f: Fn(Int) -> Bool, n: Int) -> Bool = f(n)
 
 fn area(s: Shape) -> Int = match s { | Circle { r } => r | Square => 0 }
 
+# warnings
+E0795: 9, 39
+E0795: 9, 47
+
 # expected:
 check clean
 hir --symbols Main.ck:9:10 n -> loop variable n Main.ck:9:10

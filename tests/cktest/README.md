@@ -21,6 +21,16 @@ the next header. Text before the first header is ignored.
 - `# refusals` holds one line per refusal, `<code>: <line>, <column>`, with `error` as the code of a refusal that has
   none. `ckc check` must report exactly these refusals, in this order, and no other, so a spurious refusal fails the
   test. A refusal pin uses it rather than `# trap`.
+- `# warnings` holds one line per warning, `<code>: <line>, <column>`. `ckc flow`, which proves the program, must
+  report exactly these warnings, in this order, and no other. Every test is held to it: a test without the section
+  holds only when its program gets no warning. A warning is arithmetic the proofs cannot show is safe: `E0795` an
+  answer that may overflow its integer type, or a value a coercion narrows that may not fit, `E0796` a divisor that
+  may be 0, and `E0797` a shift amount that may pass the width. Its line and column are where the source writes the
+  claim: for `E0795` where the operation starts, at its first operand, or the value a coercion `::<T>` narrows; the
+  divisor or the amount for the other two. A count the compiler keeps itself, of a loop's rounds, a comprehension's
+  elements or a recursion's levels, never warns: the compiler bounds it. Its author derives each line from the
+  program, never from what the compiler prints: an operation warns unless the types of its operands, the results its
+  callees declare, the constants it reads, and the tests on the path before it keep every answer inside the type.
 - `# expected:` holds one expectation per line:
 
 | Line | Holds when |
@@ -30,6 +40,7 @@ the next header. Text before the first header is ignored.
 | `check --verbose <text>` | `ckc check --verbose` output contains `<text>`: a refusal's source line, caret and help |
 | `memory <text>` | `ckc memory` output contains `<text>` |
 | `flow <line>` | a line of `ckc flow` output is exactly `<line>`: one claim a run-time check makes, as `main 5:28 xs[i] inside 5  proven: <fact>` when the proofs removed the check, or `main 5:28 xs[i] inside 5  checked at run time` when it still runs |
+| `flow --verbose <text>` | `ckc flow --verbose` output contains `<text>`: a warning's source line, caret and help |
 | `hir <line>` | a line of `ckc hir` output is exactly `<line>`: the HIR of the project's files, one line per module header and per item, so a line pins a whole item |
 | `hir --spans <line>` | a line of `ckc hir --spans` output is exactly `<line>`: the same HIR with every node marked by its span, `+synthetic`, `+grouped` and `+braceless` |
 | `hir --symbols <line>` | a line of `ckc hir --symbols` output is exactly `<line>`: a name, as `Main.ck:4:9 total -> local total Main.ck:3:9`, with what the resolver resolved it to; a local's owner, as `Main.ck:3:9 total in function main Main.ck:2:4`; a lambda's owner and captures, as `Main.ck:5:13 lambda in function main Main.ck:2:4 captures local total Main.ck:3:9`; the witness and the method of a stdlib operator's `trait.add(a, b)`, as `Operators.ck:81:29 add -> method Add::add Prelude.ck:12:7`; or `refusal …`, a name it refused |

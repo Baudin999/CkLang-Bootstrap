@@ -15,6 +15,10 @@ fn main() -> Int {
    (rows[0][0] * 10) + rows[1][0]
 }
 
+# warnings
+E0795: 8, 4
+E0795: 8, 5
+
 # expected:
 // The path of a write runs before its value, so `rows[i][0]` names slot 0 of `rows[0]` though the value then sets `i`
 // to 1: 7 * 10 + 2.

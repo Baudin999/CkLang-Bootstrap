@@ -20,6 +20,11 @@ fn main() -> Int {
    signed + unsigned
 }
 
+# warnings
+E0795: 11, 22
+E0795: 11, 44
+E0795: 13, 4
+
 # expected:
 // 31 + 32
 check clean

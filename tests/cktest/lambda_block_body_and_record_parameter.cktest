@@ -44,6 +44,16 @@ fn main() -> Int {
    (sum + from1 * 10) + (hi + ones[0]) * 100
 }
 
+# warnings
+E0795: 17, 21
+E0795: 30, 24
+E0795: 31, 7
+E0795: 37, 4
+E0795: 37, 5
+E0795: 37, 11
+E0795: 37, 25
+E0795: 37, 26
+
 # expected:
 // A lambda's body is one expression, or a block for a bigger body. A lambda is a function of its own, its parameters
 // and locals in its own frame, and a callee takes one instance per lambda it is passed, whose call to the parameter is

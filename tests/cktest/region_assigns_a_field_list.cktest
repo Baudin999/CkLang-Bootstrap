@@ -19,6 +19,10 @@ fn main() -> Int {
    (p.age * 10) + p.height
 }
 
+# warnings
+E0795: 12, 4
+E0795: 12, 5
+
 # expected:
 check clean
 hir fn main() -> Int { let mut p: Person = Person { age: 3, height: 4 }; mut { mut p with { age: 6 }; }; ((p.age * 10) + p.height) }

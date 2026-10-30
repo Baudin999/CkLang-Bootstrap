@@ -25,6 +25,10 @@ fn main() -> Int {
   kind(a) * 10 + kind(b)
 }
 
+# warnings
+E0795: 18, 3
+E0795: 18, 3
+
 # expected:
 check clean
 runs: 12

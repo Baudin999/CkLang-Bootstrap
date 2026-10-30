@@ -33,6 +33,15 @@ fn main() -> Int {
    shifts + bits
 }
 
+# warnings
+E0795: 23, 22
+E0795: 23, 23
+E0795: 23, 24
+E0795: 24, 21
+E0795: 24, 22
+E0795: 24, 23
+E0795: 26, 4
+
 # expected:
 check clean
 runs: 255

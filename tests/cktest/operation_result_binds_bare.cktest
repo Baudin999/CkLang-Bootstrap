@@ -24,6 +24,10 @@ effect Meter {
   fn reading(base: Int) -> Int
 }
 
+# warnings
+E0795: 3, 32
+E0795: 5, 3
+
 # expected:
 // A call's result has the type the operation declares. With one provider and
 // no config file, the effect resolves to that provider, whose leaf substitutes.

@@ -56,6 +56,13 @@ fn main() -> Int {
   a + tally(bs)
 }
 
+# warnings
+E0795: 30, 16
+E0795: 35, 20
+E0795: 39, 20
+E0795: 48, 16
+E0795: 49, 3
+
 # expected:
 check clean
 memory fn tally  size 72  align 8   tally_n Int @0, tally_x i64 @8, pick_u i64 @16, tally_y i64 @24, temporaries @32 (40)

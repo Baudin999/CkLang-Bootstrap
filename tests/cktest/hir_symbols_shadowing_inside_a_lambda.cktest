@@ -27,6 +27,11 @@ fn main() -> Int {
     count(v => { let x: Int = x + v; x > y }, xs) + count(x => x > 1, xs)
 }
 
+# warnings
+E0795: 10, 24
+E0795: 20, 5
+E0795: 20, 31
+
 # expected:
 check clean
 hir --symbols Main.ck:20:11 lambda in function main Main.ck:16:4 captures local x Main.ck:18:9 | local y Main.ck:19:9

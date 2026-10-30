@@ -5,14 +5,15 @@ namespace CkLang.Compiler.Foundation;
 /// driver hands it, and the CLI and the IDE read it. A diagnostic names its place by a <see cref="SourceId"/>, which the
 /// sink resolves through its <see cref="SourceMap"/>. The sink holds every distinct diagnostic at a place: several errors
 /// on one token or span all reach the user, and only an exact duplicate, the same code and message at the same place,
-/// is dropped. A defect of the compiler is reported here too, of its own kind, at the node the phase was working on.
+/// is dropped. A defect of the compiler is reported here too, of its own kind, at the node the phase was working on,
+/// and so is a warning, which fails nothing.
 /// </summary>
 public sealed class ErrorSink(SourceMap map)
 {
     private readonly List<Diagnostic> _reported = [];
 
-    /// <summary>Whether any diagnostic was reported.</summary>
-    public bool Failed => _reported.Count > 0;
+    /// <summary>Whether a diagnostic that fails the compile was reported: any but a warning.</summary>
+    public bool Failed => _reported.Any(diagnostic => diagnostic.Kind != DiagnosticKind.Warning);
 
     /// <summary>Whether a defect of the compiler was reported, which fails every build and every test run.</summary>
     public bool Defective => _reported.Any(diagnostic => diagnostic.Kind == DiagnosticKind.Compiler);
@@ -82,6 +83,10 @@ public sealed class ErrorSink(SourceMap map)
 
     /// <summary>Reports an error of the program with no place in a source file: a missing project or stdlib, a failing assembler or linker.</summary>
     public void Report(string message) => Report(new Diagnostic(DiagnosticKind.Program, null, null, message, string.Empty));
+
+    /// <summary>Reports a warning at <paramref name="at"/>: the program builds, and what it does there may fail at run time.</summary>
+    public void Warn(SourceId at, string message, string help, string code) =>
+        Report(new Diagnostic(DiagnosticKind.Warning, at, code, message, help));
 
     /// <summary>Reports a refusal at <paramref name="at"/> and answers the stop of the phase that cannot go on from it.</summary>
     public ReportedRefusal Refuse(SourceId at, string message, string help, string? code = null)

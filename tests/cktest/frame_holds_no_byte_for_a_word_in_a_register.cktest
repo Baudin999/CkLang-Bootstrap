@@ -20,6 +20,10 @@ fn main() -> Int {
    scaled(p, k)
 }
 
+# warnings
+E0795: 6, 23
+E0795: 7, 4
+
 # expected:
 // A frame holds exactly the bytes its function keeps in memory. main's record `p` is an aggregate, which `scaled`
 // reads through its address, so it lives in main's frame, 16 bytes at its base. Every word lives in a register for its

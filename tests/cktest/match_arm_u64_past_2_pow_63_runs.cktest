@@ -26,6 +26,12 @@ fn pick(n: u64) -> Int = match n {
 // 2^63 takes the first arm, 2^64 - 1 the second, and 2^63 - 1 none.
 fn main() -> Int = ((pick(hide(0x8000_0000_0000_0000)) * 10) + pick(hide(0xFFFF_FFFF_FFFF_FFFF))) + (pick(hide(0x7FFF_FFFF_FFFF_FFFF)) * 100)
 
+# warnings
+E0795: 20, 20
+E0795: 20, 21
+E0795: 20, 22
+E0795: 20, 102
+
 # expected:
 check clean
 runs: 12

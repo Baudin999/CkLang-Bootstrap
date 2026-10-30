@@ -22,6 +22,9 @@ fn main() -> Int {
    if a == 0 { 0 } else { 1 }
 }
 
+# warnings
+E0795: 14, 17
+
 # expected:
 // The sum carries the check that it fits u64, which the proofs cannot prove, so it runs. An overflow not proven absent
 // raises at run time today, where the Laws want a proof or an effect: this test pins today's raise.

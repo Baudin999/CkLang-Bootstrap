@@ -24,6 +24,11 @@ fn main() -> Int {
    (p.x + p.y) - 1
 }
 
+# warnings
+E0795: 10, 16
+E0795: 17, 4
+E0795: 17, 5
+
 # expected:
 // east moves home 40 to the east: 41 + 2 - 1 is 42.
 check clean

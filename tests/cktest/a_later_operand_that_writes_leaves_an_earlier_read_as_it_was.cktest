@@ -21,6 +21,12 @@ fn main() -> Int {
    (sum + call) + (same * 27)
 }
 
+# warnings
+E0795: 3, 34
+E0795: 3, 35
+E0795: 14, 4
+E0795: 14, 5
+
 # expected:
 // Evaluation runs left to right, so a read of x holds what x held where the source reads it, though a later operand
 // writes x: the sum is 3 + 2, the call pair(1, 0) is 10, and the compare is 4 == 4. Reading x after the write would

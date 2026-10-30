@@ -24,6 +24,12 @@ fn held(n: Int) -> Int {
 
 fn main() -> Int = held(12) + held(4)
 
+# warnings
+E0795: 8, 15
+E0795: 15, 36
+E0795: 15, 51
+E0795: 18, 20
+
 # expected:
 // `big`, a word, and `p.flag`, a byte of a record in memory, are each written before the call to heavy and read after
 // it. In held(12) `big` is true and `p.flag` false, and heavy(12) is 36, so it answers 36. In held(4) `big` is false

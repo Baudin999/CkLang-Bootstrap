@@ -49,6 +49,15 @@ fn main() -> Int {
    ((small + fields) + found) + ((grade(1))::<Int> - 200)
 }
 
+# warnings
+E0795: 40, 21
+E0795: 41, 22
+E0795: 41, 23
+E0795: 41, 62
+E0795: 42, 4
+E0795: 42, 5
+E0795: 42, 6
+
 # expected:
 check clean
 // 5 + 9, then 10 + 2 + 3 + 4, then 6, and grade(1) - 200 is 0.

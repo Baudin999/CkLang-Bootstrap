@@ -175,6 +175,37 @@ fn main() -> Int {
    ((eights(z) + sixteens(z)) + (thirtytwos(z) + sixtyfours(z))) + (((bytes(z) + raw(z)) + (shorts(z) + words(z))) + bits(z))
 }
 
+# warnings
+E0795: 14, 17
+E0795: 15, 17
+E0795: 16, 17
+E0795: 31, 18
+E0795: 32, 18
+E0795: 33, 18
+E0795: 48, 18
+E0795: 49, 18
+E0795: 50, 18
+E0795: 66, 18
+E0795: 67, 18
+E0795: 82, 17
+E0795: 83, 17
+E0795: 99, 19
+E0795: 100, 19
+E0795: 116, 18
+E0795: 117, 18
+E0795: 133, 18
+E0795: 134, 18
+E0795: 150, 18
+E0795: 151, 18
+E0795: 168, 4
+E0795: 168, 5
+E0795: 168, 6
+E0795: 168, 34
+E0795: 168, 69
+E0795: 168, 70
+E0795: 168, 71
+E0795: 168, 93
+
 # expected:
 // `~` flips every bit of its type through Prelude's `BitNot`, the one-argument leaf `bnot`, total at every width; the
 // known values fold and agree with the run time. Nine widths of six checks each.

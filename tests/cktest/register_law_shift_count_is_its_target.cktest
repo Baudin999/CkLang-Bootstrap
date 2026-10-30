@@ -17,6 +17,9 @@ fn main() -> Int {
    n
 }
 
+# warnings
+E0797: 7, 23
+
 # expected:
 // n lives in a register, and `1 << n` writes the register its count lives in. The count
 // goes into %cl before 1 goes into n's register: n goes 1, 2, 4, 16. Loading 1 first would shift by 1 each time, so 2.

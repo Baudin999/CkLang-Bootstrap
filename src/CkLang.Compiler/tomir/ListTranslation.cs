@@ -22,10 +22,10 @@ public sealed class ListTranslation(IStoredTranslation stored)
     private readonly Dictionary<HirNode, (StoredList List, MirOperand At)> _walked = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
-    /// The list each comprehension being built writes, the word that counts what it yielded and the comprehension, the
-    /// innermost on top, which its yields extend.
+    /// The list each comprehension being built writes and the word that counts what it yielded, the innermost on top,
+    /// which its yields extend.
     /// </summary>
-    private readonly Stack<(StoredList List, MirLocal Count, SourceId Comprehension)> _collecting = new();
+    private readonly Stack<(StoredList List, MirLocal Count)> _collecting = new();
 
     private readonly Counting _counting = new(stored.Frame);
 
@@ -46,7 +46,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
             var built = Stored(at, type);
             Start(built, 0);
             var count = _counting.Counter(State.Int);
-            _collecting.Push((built, count, collect.Span.Id));
+            _collecting.Push((built, count));
             Frame.Body.Statements([collect.Loop]);
             _collecting.Pop();
             Frame.Builder.Emit(new MirPut(Length(built), new MirRead(count)));
@@ -82,15 +82,16 @@ public sealed class ListTranslation(IStoredTranslation stored)
     /// <summary>
     /// A comprehension's yield: its element written at the count of the innermost comprehension, then the count counts
     /// it. The checker measured the most elements the comprehension yields against the list's capacity, so no yield
-    /// checks it. Nothing reads the list while its loop runs: a value that reads the place it is written into is built
-    /// in a copy of its own first, as <see cref="Aliases"/> finds by the names the checker resolved. So the live length
-    /// stays in the word until the loop ends.
+    /// checks it, and the count, which never passes the capacity, carries no claim that it fits Int. Nothing reads the
+    /// list while its loop runs: a value that reads the place it is written into is built in a copy of its own first,
+    /// as <see cref="Aliases"/> finds by the names the checker resolved. So the live length stays in the word until the
+    /// loop ends.
     /// </summary>
     public void Yield(HirYield yield)
     {
-        var (list, count, comprehension) = _collecting.Peek();
+        var (list, count) = _collecting.Peek();
         Frame.Body.Store(yield.Value!, list.Type.Element, Element(list, new MirRead(count)));
-        _counting.Count(count, State.Int, comprehension);
+        Frame.Assign(count, new MirLeaf(FloorOperation.Add, State.Int.Format, [new MirRead(count), Frame.Constant(1, State.Int)], null));
     }
 
     /// <summary>`xs[i]`: the load of the scalar element at i.</summary>

@@ -27,6 +27,12 @@ fn main() -> Int {
    both + none
 }
 
+# warnings
+E0795: 7, 21
+E0795: 19, 20
+E0795: 19, 20
+E0795: 20, 4
+
 # expected:
 // The lambda is written once, in `above`, but each call to `above` bakes its
 // own `t` into it, so each use keys a specialization of `count` of its own:

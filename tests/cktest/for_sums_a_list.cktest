@@ -19,6 +19,9 @@ fn main() -> Int {
    total
 }
 
+# warnings
+E0795: 10, 22
+
 # expected:
 check clean
 runs: 32

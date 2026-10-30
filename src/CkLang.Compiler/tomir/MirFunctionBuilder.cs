@@ -125,8 +125,12 @@ public sealed class MirFunctionBuilder(TypeTableBuilder types, ErrorSink sink, S
         }
     }
 
-    /// <summary>The function, its parameters arriving in <paramref name="parameters"/>, which runs at most <paramref name="levels"/> levels of its recursion.</summary>
-    public MirFunction Finish(MirFunctionName name, IReadOnlyList<MirLocal> parameters, long? levels) =>
+    /// <summary>
+    /// The function, its parameters arriving in <paramref name="parameters"/>, which runs at most
+    /// <paramref name="levels"/> levels of its recursion and returns a word of <paramref name="returns"/>, or none when
+    /// it is null.
+    /// </summary>
+    public MirFunction Finish(MirFunctionName name, IReadOnlyList<MirLocal> parameters, long? levels, TypeId? returns) =>
         new(name, [.. _locals], parameters,
-            [.. _blocks.Select((block, index) => block ?? throw new InvalidOperationException($"block {index} of {name} was never sealed"))], _declared, levels);
+            [.. _blocks.Select((block, index) => block ?? throw new InvalidOperationException($"block {index} of {name} was never sealed"))], _declared, levels, returns);
 }

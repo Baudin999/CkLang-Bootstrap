@@ -17,6 +17,14 @@ fn main() -> Int {
    (xs[0] * 27 + xs[1] * 9) + (xs[2] * 3 + xs[3])
 }
 
+# warnings
+E0795: 10, 4
+E0795: 10, 5
+E0795: 10, 5
+E0795: 10, 18
+E0795: 10, 32
+E0795: 10, 32
+
 # expected:
 // `mut xs with reversed(xs)` writes the result into the list its argument names. The write reads `xs`, so main passes
 // a copy of its own as the destination and copies it into `xs` once the call returns. Were `xs` itself the

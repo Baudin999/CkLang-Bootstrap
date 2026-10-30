@@ -30,6 +30,14 @@ fn main() -> Int {
    total
 }
 
+# warnings
+E0795: 6, 64
+E0795: 10, 45
+E0795: 11, 47
+E0795: 15, 22
+E0795: 18, 22
+E0795: 21, 22
+
 # expected:
 check clean
 // Each comprehension's destination is its `let`, or main's `returned`, whose address `doubled` takes first and writes

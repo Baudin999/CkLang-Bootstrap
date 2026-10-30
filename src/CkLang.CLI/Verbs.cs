@@ -74,7 +74,7 @@ public static class Verbs
     {
         var sink = new ErrorSink(new SourceMap());
         sink.Report(error);
-        Failures.Print(false, Console.Error, sink);
+        Failures.Print(false, Console.Error, sink, _ => true);
         Console.Error.WriteLine($"\n{Options.Usage}");
         return UsageStatus;
     }
@@ -258,35 +258,21 @@ public static class Verbs
 
     /// <summary>
     /// Builds the program into the toolchain's scratch directory and runs the binary through <paramref name="execute"/>,
-    /// which answers its status, or null when it did not start. Answers the program's status, or 1 when the build fails,
-    /// and the report line.
+    /// which answers its status, or null when it did not start. Answers the program's status, or null when the build
+    /// fails or the program does not start, why in the sink, and the report line, which the caller prints after the
+    /// sink.
     /// </summary>
-    public static (int Status, string Report) Run(bool verbose, TextWriter errors, ErrorSink sink, Func<CheckedProject?> load, Toolchain toolchain,
-        Func<string, int?> execute)
+    public static (int? Status, string Report) Run(Func<CheckedProject?> load, Toolchain toolchain, Func<string, int?> execute)
     {
         var clock = Stopwatch.StartNew();
-        var built = TimeSpan.Zero;
-        var report = string.Empty;
-        var status = Failures.Guard(verbose, errors, sink,
-            () =>
-            {
-                if (Built(load, toolchain) is not { } binary)
-                {
-                    return null;
-                }
+        if (Built(load, toolchain) is not { } binary)
+        {
+            return (null, RunReport.BuildFailed(clock.Elapsed));
+        }
 
-                built = clock.Elapsed;
-                clock.Restart();
-                if (execute(binary) is not { } ran)
-                {
-                    return null;
-                }
-
-                report = RunReport.Ran(built, clock.Elapsed, ran);
-                return ran;
-            },
-            () => report = built == TimeSpan.Zero ? RunReport.BuildFailed(clock.Elapsed) : RunReport.NotStarted(built));
-        return (status, report);
+        var built = clock.Elapsed;
+        clock.Restart();
+        return execute(binary) is { } ran ? (ran, RunReport.Ran(built, clock.Elapsed, ran)) : (null, RunReport.NotStarted(built));
     }
 
     /// <summary>The tree of one file, a config file or a program, or null when it is refused into <paramref name="sink"/>.</summary>
@@ -312,26 +298,35 @@ public static class Verbs
     }
 
     /// <summary>
-    /// Builds and runs the program, then reports on stderr. Exits with the program's status, or 1 when the build fails.
-    /// A `.cktest` file is split into its pages in memory first.
+    /// Builds and runs the program, then reports on stderr, after what the sink holds. Exits with the program's status,
+    /// or 1 when the build fails. A `.cktest` file is split into its pages in memory first.
     /// </summary>
-    private static int Run(Options options) => Guard(options, sink =>
+    private static int Run(Options options)
     {
-        var clock = Stopwatch.StartNew();
-        var path = options.Paths[0];
-        var test = ReadTest(path);
-        var setup = clock.Elapsed;
-        if (Toolchain.Open(CrtSource, sink) is not { } opened)
+        string? report = null;
+        var status = Guard(options, sink =>
         {
-            return null;
+            var clock = Stopwatch.StartNew();
+            var path = options.Paths[0];
+            var test = ReadTest(path);
+            var setup = clock.Elapsed;
+            if (Toolchain.Open(CrtSource, sink) is not { } opened)
+            {
+                return null;
+            }
+
+            using var toolchain = opened;
+            (var ran, report) = Run(Loader(path, test, options.Stdlib, sink), toolchain, binary => Toolchain.Execute(binary, sink));
+            report = test is null ? report : RunReport.Framed(report, setup);
+            return ran;
+        });
+        if (report is not null)
+        {
+            Console.Error.WriteLine(report);
         }
 
-        using var toolchain = opened;
-        var (status, report) = Run(options.Verbose, Console.Error, sink, Loader(path, test, options.Stdlib, sink), toolchain,
-            binary => Toolchain.Execute(binary, sink));
-        Console.Error.WriteLine(test is null ? report : RunReport.Framed(report, setup));
         return status;
-    });
+    }
 
     /// <summary>
     /// A stdlib unit's tree is the one the stdlib was loaded with; a config file is read as one, and any other file as

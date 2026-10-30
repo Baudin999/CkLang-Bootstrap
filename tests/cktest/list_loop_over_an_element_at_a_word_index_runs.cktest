@@ -17,6 +17,9 @@ fn main() -> Int {
    total
 }
 
+# warnings
+E0795: 8, 22
+
 # expected:
 // `rows[i]` lies at the word index i, and the loop reaches each of its elements at a counter, a second index of its
 // own step: 3 + 4.

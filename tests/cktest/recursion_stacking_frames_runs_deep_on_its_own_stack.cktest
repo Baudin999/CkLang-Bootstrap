@@ -11,6 +11,11 @@ fn rec<1000000> depth(n: Int) -> Int = if n == 0 { 0 } else { 1 + depth(n - 1) }
 
 fn main() -> Int = depth(999999) - 999957
 
+# warnings
+E0795: 3, 63
+E0795: 3, 73
+E0795: 5, 20
+
 # expected:
 // `1 + depth(n - 1)` waits on the self-call's answer, so each level stacks a frame. depth(999999) runs a million
 // levels, depth(999999) down to depth(0), and rec<1000000> allows them, so it answers 999999, and main 42.

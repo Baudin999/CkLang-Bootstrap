@@ -42,6 +42,16 @@ fn main() -> Int {
    ((result(a) + signed(w)) + (take(a) + m)) + (((r.n + xs[0]) + (apply(n => n, a) + pick(1 == 1, a, l))) + s)
 }
 
+# warnings
+E0795: 35, 4
+E0795: 35, 5
+E0795: 35, 6
+E0795: 35, 32
+E0795: 35, 49
+E0795: 35, 50
+E0795: 35, 51
+E0795: 35, 67
+
 # expected:
 check clean
 runs: 19

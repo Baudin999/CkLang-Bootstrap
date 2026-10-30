@@ -17,6 +17,11 @@ fn main() -> Int {
    ((rs.len() * 10) + (rs[2].a * 2)) + rs[2].b
 }
 
+# warnings
+E0795: 10, 4
+E0795: 10, 5
+E0795: 10, 24
+
 # expected:
 check clean
 runs: 40

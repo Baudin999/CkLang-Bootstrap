@@ -23,6 +23,10 @@ fn main() -> Int {
   p.describe() * 10 + q.describe()
 }
 
+# warnings
+E0795: 16, 3
+E0795: 16, 3
+
 # expected:
 // A key at both would need `T` to be `Option<U>` and `U` to be `Option<T>`,
 // a type that holds itself, so no key is at both and each impl answers its

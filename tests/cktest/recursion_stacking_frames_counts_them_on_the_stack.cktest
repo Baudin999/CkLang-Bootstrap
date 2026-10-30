@@ -14,6 +14,10 @@ fn main() -> Int {
    total
 }
 
+# warnings
+E0795: 3, 55
+E0795: 3, 63
+
 # expected:
 // `n + sum(n - 1)` waits on the self-call's answer, so each level stacks a frame. sum(3) is 3 + 2 + 1 + 0, 6, over
 // four levels, and rec<4> allows them. The stack a program needs is known at compile time: rec<4> lets at most four

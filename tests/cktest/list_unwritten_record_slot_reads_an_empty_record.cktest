@@ -16,6 +16,14 @@ fn main() -> Int {
    ((people.len() * 10) + (people[2].age * 3)) + ((empty.name.len() + empty.age) + (people[11].name.len() + people[11].age))
 }
 
+# warnings
+E0795: 9, 4
+E0795: 9, 5
+E0795: 9, 28
+E0795: 9, 51
+E0795: 9, 52
+E0795: 9, 85
+
 # expected:
 // The memory of a slot no one wrote is zero, read as a Person: an empty name and age 0, below the live length or past
 // it. Writing slot 2 makes the live length 3: 3 * 10 + 4 * 3.

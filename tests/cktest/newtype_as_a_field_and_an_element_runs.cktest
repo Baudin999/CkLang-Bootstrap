@@ -21,6 +21,11 @@ fn main() -> Int {
    (legs[1].far::<Int> + marks[0]::<Int>) + (legs[0].step::<u8> + legs[1].step::<u8>)::<Int>
 }
 
+# warnings
+E0795: 14, 4
+E0795: 14, 5
+E0795: 14, 46
+
 # expected:
 // 20 + 10 + (7 + 5) is 42.
 check clean

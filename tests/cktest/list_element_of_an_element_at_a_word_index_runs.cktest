@@ -17,6 +17,13 @@ fn main() -> Int {
    ((rows[i][j] * 20) + (rows[k][j] * 2)) + rows.len()
 }
 
+# warnings
+E0795: 8, 24
+E0795: 10, 4
+E0795: 10, 5
+E0795: 10, 6
+E0795: 10, 26
+
 # expected:
 // `rows[i][j]` is two word indexes, each a step of its own. A write at `rows[2][0]` grows `rows` to 3 and `rows[2]`
 // to 1: rows[1][0] is 3 + 5, so 8 * 20 + 6 * 2 + 3.

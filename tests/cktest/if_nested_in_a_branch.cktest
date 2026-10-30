@@ -25,6 +25,10 @@ fn main() -> Int {
    outer + inner
 }
 
+# warnings
+E0795: 7, 22
+E0795: 18, 4
+
 # expected:
 check clean
 runs: 15

@@ -12,6 +12,20 @@ fn rec<4> turn(n: Int, a: Int, b: Int, c: Int, d: Int, e: Int, p: Int, q: Int, r
 
 fn main() -> Int = if turn(3, 10, 10, 10, 10, 10, 1, 2, 3, 4, 5, 6) == 456234 { 42 } else { 1 }
 
+# warnings
+E0795: 4, 16
+E0795: 4, 16
+E0795: 4, 17
+E0795: 4, 17
+E0795: 4, 18
+E0795: 4, 18
+E0795: 4, 19
+E0795: 4, 19
+E0795: 4, 20
+E0795: 4, 20
+E0795: 4, 80
+E0795: 4, 117
+
 # expected:
 // The self-call is the else branch's tail and the `if` is the function's tail, so it is replaced in place: every
 // argument is computed, the parameters are overwritten and the body starts again in the same frame. turn takes twelve

@@ -14,6 +14,9 @@ fn main() -> Int = double(4611686018427387904)
 # trap
 E0764: 5, 20
 
+# warnings
+E0795: 3, 28
+
 # expected:
 // The call folds to 2^63, which Int does not hold. A known value that does not
 // fit is refused at the call, never truncated and never left to wrap.

@@ -23,6 +23,12 @@ fn main() -> Int {
    (p.xs.len() * 10) + (((p.xs[0] + p.xs[1]) + p.xs[2]) + p.xs[3])
 }
 
+# warnings
+E0795: 16, 4
+E0795: 16, 25
+E0795: 16, 26
+E0795: 16, 27
+
 # expected:
 check clean
 runs: 44

@@ -22,6 +22,11 @@ fn main() -> Int {
    twice(n => ((n + k) + widen(small)) + xs[1], 1)
 }
 
+# warnings
+E0795: 15, 15
+E0795: 15, 16
+E0795: 15, 17
+
 # expected:
 check clean
 runs: 51

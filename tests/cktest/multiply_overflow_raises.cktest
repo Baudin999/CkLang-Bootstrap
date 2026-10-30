@@ -19,6 +19,9 @@ fn main() -> Int {
    product
 }
 
+# warnings
+E0795: 11, 23
+
 # expected:
 // 2^62 * 2 leaves Int: the product raises `IntegerBound::Overflow`, exit 101.
 check clean

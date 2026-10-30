@@ -18,6 +18,9 @@ fn main() -> Int {
    rows[1][0] + rows[0][0]
 }
 
+# warnings
+E0795: 11, 4
+
 # expected:
 check clean
 runs: 8

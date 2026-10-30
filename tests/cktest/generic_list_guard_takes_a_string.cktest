@@ -34,6 +34,11 @@ fn main() -> Int {
   count(s) * 10 + kind(t)
 }
 
+# warnings
+E0795: 10, 16
+E0795: 27, 3
+E0795: 27, 3
+
 # expected:
 check clean
 runs: 51

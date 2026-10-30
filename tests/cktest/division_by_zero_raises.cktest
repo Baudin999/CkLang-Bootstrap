@@ -18,6 +18,9 @@ fn main() -> Int {
    a / zero
 }
 
+# warnings
+E0796: 11, 8
+
 # expected:
 // Floor.ckh: a zero divisor raises `IntegerBound::DivideByZero`; untrapped, the program exits 101.
 // The proofs cannot prove the claim, so the check runs. A divisor of 0 not proven absent raises at run time today, where

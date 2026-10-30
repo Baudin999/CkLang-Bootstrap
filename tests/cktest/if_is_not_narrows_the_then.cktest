@@ -24,6 +24,10 @@ fn score(s: S) -> Int {
 
 fn main() -> Int = (score(S::P) + score(S::Q)) + score(S::Z)
 
+# warnings
+E0795: 18, 20
+E0795: 18, 21
+
 # expected:
 check clean
 runs: 6

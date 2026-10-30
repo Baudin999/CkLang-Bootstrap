@@ -18,6 +18,10 @@ fn main() -> Int {
    inner + p.y
 }
 
+# warnings
+E0795: 9, 7
+E0795: 11, 4
+
 # expected:
 // Two locals named `p`, the block's hiding main's: each takes its own slot in main's frame for the whole function, in
 // the order they are declared, so at main's return the outer one lies @0 and the block's @16, each holding what its own

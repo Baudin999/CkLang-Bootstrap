@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "arithmetic_in_a_dead_branch_warns_of_nothing";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Without the known test, `a + b` would warn: any two Int may sum past Int.
+fn pick(a: Int, b: Int) -> Int {
+   let small: Bool = 1 > 2;
+   if small { a + b } else { a }
+}
+
+fn main() -> Int = pick(9223372036854775807, 1) - 9223372036854775800
+
+# warnings
+E0795: 9, 20
+
+# expected:
+// `small` is a `let` over `1 > 2`, so the condition is known false and the then branch is dead: it is type-checked and
+// nothing else, so its sum is no claim and warns of nothing. `main`'s difference still warns: `pick` answers any Int.
+check clean
+runs: 7

@@ -14,6 +14,9 @@ fn main() -> Int {
   xs[0] + xs[1]
 }
 
+# warnings
+E0795: 7, 3
+
 # expected:
 // A write may put a value in any slot inside the capacity: `xs[1]` at len 1 writes slot 1 and grows the length to 2,
 // then overwrites it, and both written slots read back.

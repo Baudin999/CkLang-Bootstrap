@@ -20,6 +20,9 @@ fn main() -> Int {
    low::<Int>
 }
 
+# warnings
+E0795: 11, 20
+
 # expected:
 check clean
 runs: 101

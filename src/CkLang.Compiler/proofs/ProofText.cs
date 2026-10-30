@@ -66,6 +66,7 @@ public static class ProofText
     private static string Words(Reason reason, ErrorSink sink) => reason switch
     {
         Reason.Typed typed => $"{typed.Name ?? Temporary} holds {typed.Holds.Lo} to {typed.Holds.Hi} by its type",
+        Reason.Returned returned => $"a call of {returned.Callee} returns {returned.Holds.Lo} to {returned.Holds.Hi} by its result type",
         Reason.Placed placed => $"a load of a {placed.Type} place holds {placed.Holds.Lo} to {placed.Holds.Hi} by its type",
         Reason.Length length => $"a length is at most its capacity {length.Most}",
         Reason.Tested { Said: null } => "a test the compiler made",
@@ -82,8 +83,11 @@ public static class ProofText
         return $"{line}:{column}";
     }
 
-    /// <summary>What the source writes at <paramref name="at"/>, on one line, its runs of white space each one space.</summary>
-    private static string Text(SourceId at, ErrorSink sink) =>
+    /// <summary>
+    /// What the source writes at <paramref name="at"/>, on one line, its runs of white space each one space: how a line
+    /// of `ckc flow` and a warning at a claim quote the source.
+    /// </summary>
+    internal static string Text(SourceId at, ErrorSink sink) =>
         string.Join(' ', sink.Resolve(at).Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     /// <summary>The capacity of the list the step of <paramref name="check"/> indexes.</summary>

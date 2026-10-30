@@ -18,6 +18,10 @@ fn main() -> Int {
   sum + xs[2]
 }
 
+# warnings
+E0795: 10, 18
+E0795: 11, 3
+
 # expected:
 // `xs[2]` of a two-element `List<Int, 4>` lies past the live length but inside the capacity, and no one wrote it, so
 // it reads zero: 40 + 2 + 0.

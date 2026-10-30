@@ -19,6 +19,11 @@ fn main() -> Int {
    (radius(Shape::Circle { r: 3 }) + radius(Shape::Dot)) + (10 * side)
 }
 
+# warnings
+E0795: 12, 4
+E0795: 12, 5
+E0795: 12, 61
+
 # expected:
 check clean
 runs: 43

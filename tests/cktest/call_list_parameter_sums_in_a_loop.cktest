@@ -22,6 +22,9 @@ fn main() -> Int {
    sum(xs, 4)
 }
 
+# warnings
+E0795: 7, 22
+
 # expected:
 // A list passes by place: `sum` takes the address of main's `xs` in one word, never a copy of its 40 bytes, and reads
 // each element where it lies. main's temporaries are that address and the word `sum` returns; `sum`'s one temporary

@@ -19,6 +19,10 @@ fn twice<T>(t: T) where T is Area -> Int = t.area() + Area::area(t)
 
 fn main() -> Int = twice(Rect { width: 6, height: 7 })
 
+# warnings
+E0795: 9, 45
+E0795: 11, 44
+
 # expected:
 // The guard gives T the trait's method, called on the value and by the trait's path alike: both name the trait's method
 // `area`, and the instance of `twice` at Rect calls `Area<Rect>::area` twice, passing the address of t each time. Its

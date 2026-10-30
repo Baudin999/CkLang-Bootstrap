@@ -37,6 +37,14 @@ fn main() -> Int {
    (unwrap(a) + unwrap(b)) + total
 }
 
+# warnings
+E0795: 18, 22
+E0795: 18, 23
+E0795: 19, 23
+E0795: 28, 18
+E0795: 30, 4
+E0795: 30, 5
+
 # expected:
 check clean
 runs: 17

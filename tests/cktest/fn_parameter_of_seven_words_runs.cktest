@@ -13,6 +13,14 @@ fn apply(h: Fn(Int, Int, Int, Int, Int, Int, Int) -> Int, x: Int) -> Int = h(x, 
 
 fn main() -> Int = apply(weigh, 10)
 
+# warnings
+E0795: 3, 75
+E0795: 3, 76
+E0795: 3, 86
+E0795: 3, 87
+E0795: 3, 97
+E0795: 3, 98
+
 # expected:
 // weigh passes by its name to apply's parameter h, of type `Fn`, and apply's call of h runs weigh on seven words:
 // x, 1, 9, 2, 8 and 3 in the registers, and 7, the seventh, on the stack, in apply's outgoing area. weigh answers

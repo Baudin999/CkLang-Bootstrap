@@ -35,6 +35,14 @@ fn bump(k: Int) -> Int =
 
 fn main() -> Int = (area(Square { side: 4 }) + radius(Square { side: 2 })) + bump(radius(Circle { r: 6 }))
 
+# warnings
+E0795: 13, 22
+E0795: 13, 23
+E0795: 14, 20
+E0795: 26, 16
+E0795: 29, 20
+E0795: 29, 21
+
 # expected:
 check clean
 runs: 27

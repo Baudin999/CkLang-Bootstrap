@@ -34,6 +34,15 @@ fn main() -> Int {
    ((total + (p.b * 2)) + (xs.len() * 10)) + xs[3]
 }
 
+# warnings
+E0795: 14, 18
+E0795: 17, 18
+E0795: 23, 25
+E0795: 27, 4
+E0795: 27, 5
+E0795: 27, 6
+E0795: 27, 15
+
 # expected:
 check clean
 runs: 76

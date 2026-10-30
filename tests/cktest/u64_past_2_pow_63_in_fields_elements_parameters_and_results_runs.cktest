@@ -36,6 +36,13 @@ fn main() -> Int {
    fields + elements
 }
 
+# warnings
+E0795: 27, 22
+E0795: 27, 23
+E0795: 28, 24
+E0795: 28, 25
+E0795: 29, 4
+
 # expected:
 check clean
 runs: 63

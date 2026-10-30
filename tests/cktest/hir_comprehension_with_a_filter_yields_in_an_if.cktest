@@ -14,6 +14,9 @@ fn main() -> Int {
     kept[0]
 }
 
+# warnings
+E0795: 6, 70
+
 # expected:
 check clean
 hir fn main() -> Int { let xs: List<Int, 4> = [1, 2, 3]; let kept: List<Int, 4> = collect loop for n in xs { if (n > 1) { let m: Int = (n + 1); yield m; }; }; kept[0] }

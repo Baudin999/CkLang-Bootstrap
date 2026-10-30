@@ -23,6 +23,12 @@ fn main() -> Int {
    ((wide + half) + (byte + word)) + 42
 }
 
+# warnings
+E0795: 15, 20
+E0795: 15, 21
+E0795: 16, 5
+E0795: 16, 22
+
 # expected:
 // A constant stores into an element of each width, 4, 2, 1 and 8 bytes, as a list literal's element and as a write at
 // an index; one past 32 bits goes through a register. Each sum is 0 only when every store kept its constant whole.

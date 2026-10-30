@@ -16,6 +16,10 @@ fn main() -> Int {
   ((a + b) * 10) + (a + a)
 }
 
+# warnings
+E0795: 9, 3
+E0795: 9, 4
+
 # expected:
 // `T` is one type across the generic method's parameters, so the operands `(Option<i64>, Option<i32>)` take the
 // concrete impl alone, not both, and `(Option<i64>, Option<i64>)` the generic impl at `T = i64`. A program's impl is

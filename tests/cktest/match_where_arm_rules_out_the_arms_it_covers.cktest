@@ -42,6 +42,13 @@ fn main() -> Int {
   ((measure(r) + measure(7)) * 10 + kind(s)) + kind(n)
 }
 
+# warnings
+E0795: 7, 45
+E0795: 35, 3
+E0795: 35, 4
+E0795: 35, 4
+E0795: 35, 5
+
 # expected:
 // Where an arm's `where` holds, the arm takes every subject its pattern matches, so a later arm it covers, `_` after
 // `_` or `Some(t)` after `Some(t)`, runs only where the test fails. T is unguarded, an open type, so `_` is the honest

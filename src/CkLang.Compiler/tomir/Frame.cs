@@ -143,24 +143,26 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     /// <paramref name="type"/> holds: the values both hold.
     /// </summary>
     public static MirFits Fits(IntegerType type, IntegerFormat within, SourceId claim) =>
-        new(Int128.Max(type.Min, within.Min), Int128.Min(type.Max, within.Max), NonZero: false, claim, Count: false, RaiseKind.IntegerOverflow);
+        new(Int128.Max(type.Min, within.Min), Int128.Min(type.Max, within.Max), NonZero: false, claim, Count: false, RaiseKind.IntegerOverflow,
+            Named(type));
 
     /// <summary>The claim that the count the source at <paramref name="claim"/> keeps, of <paramref name="type"/>, is one its type holds.</summary>
     public static MirFits Counts(IntegerType type, SourceId claim) =>
-        new(type.Min, type.Max, NonZero: false, claim, Count: true, RaiseKind.IntegerOverflow);
+        new(type.Min, type.Max, NonZero: false, claim, Count: true, RaiseKind.IntegerOverflow, Named(type));
 
     /// <summary>
     /// Raises <see cref="RaiseKind.DivideByZero"/> unless <paramref name="divisor"/>, the divisor of a quotient or a
-    /// remainder, is not 0; the check claims it of the divisor's expression at <paramref name="claim"/>. It claims
-    /// nothing else: its bounds are those of the type the divisor is held as, which the divisor keeps already, so an
-    /// unsigned divisor's claim is 1 up to that type's greatest, and a signed one's that type but 0.
+    /// remainder at <paramref name="at"/>, is not 0; the check claims it of the divisor's expression at
+    /// <paramref name="claim"/>. It claims nothing else: its bounds are those of the type the divisor is held as, which
+    /// the divisor keeps already, so an unsigned divisor's claim is 1 up to that type's greatest, and a signed one's
+    /// that type but 0.
     /// </summary>
-    public void CheckDivisor(MirOperand divisor, SourceId claim)
+    public void CheckDivisor(MirOperand divisor, IntegerType at, SourceId claim)
     {
         var held = types[Builder.IdOf(divisor)].Held;
         Builder.Emit(new MirCheckFits(divisor, held.Signed
-            ? new(held.Min, held.Max, NonZero: true, claim, Count: false, RaiseKind.DivideByZero)
-            : new(1, held.Max, NonZero: false, claim, Count: false, RaiseKind.DivideByZero)));
+            ? new(held.Min, held.Max, NonZero: true, claim, Count: false, RaiseKind.DivideByZero, Named(at))
+            : new(1, held.Max, NonZero: false, claim, Count: false, RaiseKind.DivideByZero, Named(at))));
     }
 
     /// <summary>
@@ -168,12 +170,16 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     /// <paramref name="at"/>, lies from 0 up to its width less 1, the bounds taken inside the amount's own type, which
     /// may be any integer type; the check claims it of the amount's expression at <paramref name="claim"/>.
     /// </summary>
-    public void CheckAmount(MirOperand amount, IntegerFormat at, SourceId claim)
+    public void CheckAmount(MirOperand amount, IntegerType at, SourceId claim)
     {
         var within = types[Builder.IdOf(amount)].Held;
         Builder.Emit(new MirCheckFits(amount,
-            new(Int128.Max(0, within.Min), Int128.Min(at.Bits - 1, within.Max), NonZero: false, claim, Count: false, RaiseKind.ShiftPastWidth)));
+            new(Int128.Max(0, within.Min), Int128.Min(at.Bits - 1, within.Max), NonZero: false, claim, Count: false, RaiseKind.ShiftPastWidth,
+                Named(at))));
     }
+
+    /// <summary><paramref name="type"/> as a claim names it: by its leaf, never by an alias, so `Int` is `i64`.</summary>
+    private static ConcreteInteger Named(IntegerType type) => new(type.Leaf, type.Format);
 
     /// <summary>
     /// Runs <paramref name="callee"/> on <paramref name="arguments"/>, the word it returns into

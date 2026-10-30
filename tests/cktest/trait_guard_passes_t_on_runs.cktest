@@ -31,6 +31,13 @@ fn both<U>(u: U) where U is Sides and Area -> Int = measure(u) + area(u)
 
 fn main() -> Int = both(Rect { width: 3, height: 4 }) + both(Square { side: 5 })
 
+# warnings
+E0795: 14, 48
+E0795: 16, 50
+E0795: 19, 56
+E0795: 23, 53
+E0795: 25, 20
+
 # expected:
 // A guarded U passes on to a guard of the same traits and to a narrower one.
 check clean

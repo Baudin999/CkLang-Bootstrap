@@ -15,6 +15,10 @@ fn weight(s: Shape) -> Int = if s is Circle || s is Square { 0 } else { s.weight
 
 fn main() -> Int = (weight(Shape::Dot { weight: 6 }) + weight(Shape::Circle { r: 1 })) + weight(Shape::Square { side: 2 })
 
+# warnings
+E0795: 9, 20
+E0795: 9, 21
+
 # expected:
 check clean
 runs: 6

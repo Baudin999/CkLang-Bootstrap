@@ -21,6 +21,11 @@ fn main() -> Int {
    (hide(1)::<i8> << n)::<Int>
 }
 
+# warnings
+E0795: 13, 16
+E0795: 14, 5
+E0797: 14, 22
+
 # expected:
 // The proofs cannot prove the claim, so the check runs. An amount outside the width not proven absent raises at run
 // time today, where the Laws want a proof or an effect: this test pins today's raise.

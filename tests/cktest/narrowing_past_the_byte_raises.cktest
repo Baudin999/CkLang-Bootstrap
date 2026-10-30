@@ -20,6 +20,9 @@ fn main() -> Int {
    (b)::<Int>
 }
 
+# warnings
+E0795: 12, 17
+
 # expected:
 // ch.3: a run-time narrowing past the byte raises; untrapped, the program exits 101.
 check clean

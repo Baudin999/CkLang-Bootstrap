@@ -24,6 +24,11 @@ fn widen<T>(t: T)
 
 fn main() -> Int = widen(20::<i32>) + widen(1)
 
+# warnings
+E0795: 9, 8
+E0795: 13, 7
+E0795: 18, 20
+
 # expected:
 // Inside an arm a written T names the member: `let x: T` stores an i32 in the
 // i32 arm, so `x + x` adds i32s, and an i64 in the other.

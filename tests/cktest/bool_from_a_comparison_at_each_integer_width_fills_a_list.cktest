@@ -29,6 +29,10 @@ fn unsigned(e: u8, f: u16, g: u32, h: u64) -> Int {
 
 fn main() -> Int = signed(-1, 5, -3, 7) * 10 + unsigned(200, 0, 4000000000, 1)
 
+# warnings
+E0795: 23, 20
+E0795: 23, 20
+
 # expected:
 // One comparison at each integer width, signed and unsigned, of a parameter no caller's value reaches inside its
 // function, each a Bool in a list. -1 < 0 is true, 5 > 5 false, -3 <= -3 true and 7 >= 8 false: 1 + 4 is 5. 200 > 199

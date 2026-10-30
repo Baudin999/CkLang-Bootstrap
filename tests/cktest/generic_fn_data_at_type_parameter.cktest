@@ -27,6 +27,10 @@ fn main() -> Int {
   a * 10 + b
 }
 
+# warnings
+E0795: 20, 3
+E0795: 20, 3
+
 # expected:
 // Generic data stands at a type parameter: `first` answers an `Option<T>`, and
 // `or_else` takes one and pins T through it. The body is checked once, at

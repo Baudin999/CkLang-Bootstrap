@@ -18,6 +18,11 @@ fn rec<500000> climb(n: Int) -> Int {
 
 fn main() -> Int = climb(499999) - 499957
 
+# warnings
+E0795: 9, 27
+E0795: 9, 47
+E0795: 12, 20
+
 # expected:
 // `weigh(step) + climb(n - 1)` waits on the self-call's answer, so each level stacks a frame. climb(499999) runs
 // 500000 levels, 499999 down to 0, and rec<500000> allows them; each level but the last adds weigh's 1, so climb answers

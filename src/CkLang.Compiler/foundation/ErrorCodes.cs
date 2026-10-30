@@ -205,4 +205,13 @@ public static class ErrorCodes
 
     /// <summary>tests/cktest/check_does_not_lower.cktest: a node this compiler does not lower to MIR or native code yet, which tests/not-ported.txt lists.</summary>
     public const string NotLowered = "E0779";
+
+    /// <summary>tests/cktest/arithmetic_that_may_overflow_warns.cktest: a value or an answer the proofs cannot show fits its integer type, which the program checks at run time.</summary>
+    public const string MayOverflow = "E0795";
+
+    /// <summary>tests/cktest/arithmetic_divisor_that_may_be_zero_warns.cktest: a divisor the proofs cannot show is not 0, which the program checks at run time.</summary>
+    public const string MayDivideByZero = "E0796";
+
+    /// <summary>tests/cktest/arithmetic_shift_that_may_pass_its_width_warns.cktest: a shift's amount the proofs cannot show lies inside the width, which the program checks at run time.</summary>
+    public const string MayShiftPastWidth = "E0797";
 }

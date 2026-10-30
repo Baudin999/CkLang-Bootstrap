@@ -6,11 +6,11 @@ using CkLang.Compiler.Parser;
 namespace CkLang.CLI;
 
 /// <summary>
-/// One compiler test held to its trap, refusals and expected lines, as tests/cktest/README.md defines them. Each verb a line names
-/// runs at most once, and a line reads the verb's output the way it reads `ckc`'s: what the verb prints and what it
-/// reports, together. A defect the verb hits is output too, so one test cannot stop the others, and a defect of the
-/// compiler in the sink fails the test whatever its lines say. Every verb of one test
-/// reports into the test's one sink, as one compile does.
+/// One compiler test held to its trap, refusals, warnings and expected lines, as tests/cktest/README.md defines them.
+/// Each verb a line names runs at most once, and a line reads the verb's output the way it reads `ckc`'s: what the verb
+/// prints and what it reports, together. A defect the verb hits is output too, so one test cannot stop the others, and
+/// a defect of the compiler in the sink fails the test whatever its lines say. Every verb of one test reports into the
+/// test's one sink, as one compile does.
 /// </summary>
 public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
 {
@@ -32,6 +32,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private const string ColumnStart = ", ";
     private const string ReportSeparator = ", ";
     private const string ErrorMark = ": error";
+    private const string WarningMark = ": warning";
     private const string Uncoded = "error";
     private const string RefusalSeparator = "; ";
     private const char CodeOpen = '[';
@@ -39,6 +40,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     private const char PlaceSeparator = ':';
     private const string VerbEnd = " ";
     private const string CheckVerboseVerb = Verbs.CheckVerb + " --verbose";
+    private const string FlowVerboseVerb = Verbs.FlowVerb + " --verbose";
     private const string HirSpansVerb = Verbs.HirVerb + " --spans";
     private const string HirSymbolsVerb = Verbs.HirVerb + " --symbols";
     private const int TrapLines = 6;
@@ -56,6 +58,7 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         {
             [Verbs.CheckVerb] = ((run, output) => Verbs.Check(run.Load, output), false, false),
             [CheckVerboseVerb] = ((run, output) => Verbs.Check(run.Load, output), false, true),
+            [FlowVerboseVerb] = ((run, output) => Verbs.Flow(run.Load, output), false, true),
             [Verbs.MemoryVerb] = ((run, output) => Verbs.Memory(run.Load, [], output), false, false),
             [Verbs.FlowVerb] = ((run, output) => Verbs.Flow(run.Load, output), true, false),
             [Verbs.BinaryVerb] = ((run, output) => Verbs.Binary(run.Load, run.Toolchain, output), false, false),
@@ -89,6 +92,11 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
 
         failures.AddRange(test.Expected.Where(line => line.Length > 0 && !line.StartsWith(Comment, StringComparison.Ordinal))
             .Select(Expectation).OfType<string>());
+        if (Warned() is { } unwarned)
+        {
+            failures.Add(unwarned);
+        }
+
         if (Overran() is { } overran)
         {
             failures.Add(overran);
@@ -168,24 +176,43 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
             return null;
         }
 
-        IReadOnlyList<string> want = [.. lines.Where(line => line.Length > 0)];
-        var output = Output(Verbs.CheckVerb);
-        IReadOnlyList<string> reported = [.. output.ReplaceLineEndings("\n").Split('\n').Select(Refusal).OfType<string>()];
-        return reported.SequenceEqual(want, StringComparer.Ordinal) ? null : With(
-            $"`check` reports `{string.Join(RefusalSeparator, reported)}`, not exactly `{string.Join(RefusalSeparator, want)}`:", output, TrapLines);
+        return Exactly(Verbs.CheckVerb, ErrorMark, lines);
     }
 
-    /// <summary>A refusal `check` prints, `path:line:column: error[code]: …`, as `code: line, column`; null for any other line.</summary>
-    private static string? Refusal(string line)
+    /// <summary>
+    /// The `# warnings` lines hold when `flow`, which proves the program, reports exactly those warnings, each as
+    /// `code: line, column`, in the order it reports them, and no other. A test with no `# warnings` line holds when
+    /// its program gets no warning.
+    /// </summary>
+    private string? Warned() => Exactly(Verbs.FlowVerb, WarningMark, test.Warnings);
+
+    /// <summary>
+    /// Null when <paramref name="verb"/> prints exactly the diagnostics <paramref name="lines"/> name, each of the kind
+    /// <paramref name="mark"/> reads, in order, and no other of that kind; else what it prints instead.
+    /// </summary>
+    private string? Exactly(string verb, string mark, IReadOnlyList<string> lines)
     {
-        var error = line.IndexOf(ErrorMark, StringComparison.Ordinal);
+        IReadOnlyList<string> want = [.. lines.Where(line => line.Length > 0)];
+        var output = Output(verb);
+        IReadOnlyList<string> reported = [.. output.ReplaceLineEndings("\n").Split('\n').Select(line => Reported(line, mark)).OfType<string>()];
+        return reported.SequenceEqual(want, StringComparer.Ordinal) ? null : With(
+            $"`{verb}` reports `{string.Join(RefusalSeparator, reported)}`, not exactly `{string.Join(RefusalSeparator, want)}`:", output, TrapLines);
+    }
+
+    /// <summary>
+    /// A diagnostic a verb prints, `path:line:column: error[code]: …` when <paramref name="mark"/> is `: error`, as
+    /// `code: line, column`, `error` for a refusal without a code; null for any other line.
+    /// </summary>
+    private static string? Reported(string line, string mark)
+    {
+        var error = line.IndexOf(mark, StringComparison.Ordinal);
         var place = error < 0 ? [] : line[..error].Split(PlaceSeparator);
         if (place.Length < 3)
         {
             return null;
         }
 
-        var head = line[(error + ErrorMark.Length)..];
+        var head = line[(error + mark.Length)..];
         var code = head.StartsWith(CodeOpen) ? Before(head[1..], CodeClose) : Uncoded;
         return $"{code}{AtStart}{place[^2]}{ColumnStart}{place[^1]}";
     }
@@ -282,8 +309,8 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
         StackInspector.Inspection? inspection = null;
         Capture(output, () =>
         {
-            int status;
-            (status, report) = Verbs.Run(verbose: false, output, _sink, Load, toolchain, binary =>
+            int? status;
+            (status, report) = Verbs.Run(Load, toolchain, binary =>
             {
                 inspection = StackInspector.Inspect(binary, toolchain.Scratch, Pauses());
                 return inspection.Status;

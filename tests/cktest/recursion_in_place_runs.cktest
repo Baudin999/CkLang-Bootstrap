@@ -12,6 +12,10 @@ fn rec<11> fib_acc(remaining: Int, a: Int, b: Int) -> Int =
 
 fn main() -> Int = fib_acc(10, 0, 1)
 
+# warnings
+E0795: 4, 43
+E0795: 4, 61
+
 # expected:
 // The self-call is the else branch's tail and the `if` is the function's tail: its answer is the function's answer and
 // nothing waits on it, so it is replaced in place. fib_acc(10, 0, 1) slides the window (a, b) ten times, from (0, 1)

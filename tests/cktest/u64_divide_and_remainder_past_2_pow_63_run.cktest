@@ -33,6 +33,16 @@ fn main() -> Int {
       + bit((half / top) == 0, 16)) + bit((half % top) == 0x8000_0000_0000_0000, 32))
 }
 
+# warnings
+E0795: 24, 5
+E0795: 24, 6
+E0795: 24, 7
+E0795: 24, 8
+E0795: 24, 9
+E0796: 24, 20
+E0796: 25, 21
+E0796: 26, 21
+
 # expected:
 check clean
 runs: 63

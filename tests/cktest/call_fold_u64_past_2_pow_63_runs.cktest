@@ -15,6 +15,9 @@ fn main() -> Int {
    if b == 18446744073709551614 { 7 } else { 0 }
 }
 
+# warnings
+E0795: 4, 28
+
 # expected:
 check clean
 runs: 7

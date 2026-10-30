@@ -30,6 +30,11 @@ fn main() -> Int {
    sum
 }
 
+# warnings
+E0795: 18, 20
+E0795: 18, 26
+E0795: 21, 20
+
 # expected:
 check clean
 runs: 96

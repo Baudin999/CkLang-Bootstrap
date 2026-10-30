@@ -25,6 +25,17 @@ fn main() -> Int {
    (flags + (10 * score(big_circle))) + (100 * (score(small_circle) + score(square)))
 }
 
+# warnings
+E0795: 17, 21
+E0795: 17, 22
+E0795: 17, 48
+E0795: 17, 82
+E0795: 18, 4
+E0795: 18, 5
+E0795: 18, 14
+E0795: 18, 42
+E0795: 18, 49
+
 # expected:
 check clean
 runs: 51

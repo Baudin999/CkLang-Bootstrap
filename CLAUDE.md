@@ -87,9 +87,10 @@ The code breaks this file in these places today.
 - A list's header is a live count, `len()` means that count in `tests/stdlib/Types.ck`, and there are no occupancy
   bits. See `layout/BoundedLayout.cs`.
 - `tomir/FunctionState.cs` refuses with E0779 a lambda that reads a parameter of type `Fn`, which type-checks.
-- An overflow, a divisor of 0 or a shift's amount outside its width not proven absent raises at run time today, where
-  the Laws want a proof or an effect. The claim of the MIR check, `mir/MirFits.cs`, is the one place either will take
-  it over.
+- An overflow, a divisor of 0 or a shift's amount outside its width not proven absent is a warning,
+  `proofs/Warnings.cs`, and the program crashes at run time when it happens, where the Laws want a compile error once
+  trapping arithmetic errors is built. The claim of the MIR check, `mir/MirFits.cs`, is the one place the error will
+  take it over.
 - A cktest's `memory` lines compare against `ckc memory`, the compiler's account of itself. The inspector reads the
   running program's frames only at a function's entry and its return, the first time it reaches each, and only the
   locals that live in memory, a `frame` line: no value in a register is read, and no pause stops at a statement. A

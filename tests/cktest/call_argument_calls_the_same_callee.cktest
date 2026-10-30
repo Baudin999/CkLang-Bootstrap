@@ -21,6 +21,11 @@ fn main() -> Int {
    a + b
 }
 
+# warnings
+E0795: 3, 28
+E0795: 7, 15
+E0795: 14, 4
+
 # expected:
 // An argument that calls the same callee. The inner call runs to its end first, and its result is the outer call's
 // argument: double(3) is 6 and double(6) 12, sub1(10, 20) is 30 and sub1(1, 30) 31. Each call has a frame of its own,

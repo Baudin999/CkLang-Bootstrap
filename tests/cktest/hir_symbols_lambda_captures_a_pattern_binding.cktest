@@ -24,6 +24,9 @@ fn main() -> Int {
     match o { | Some(v) => count(n => n > v, xs) | None => 0 }
 }
 
+# warnings
+E0795: 8, 24
+
 # expected:
 check clean
 hir --symbols Main.ck:17:34 lambda in function main Main.ck:14:4 captures binding v Main.ck:17:22

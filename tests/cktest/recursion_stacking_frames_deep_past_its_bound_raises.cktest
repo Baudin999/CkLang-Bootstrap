@@ -11,6 +11,10 @@ fn rec<1000000> depth(n: Int) -> Int = if n == 0 { 0 } else { 1 + depth(n - 1) }
 
 fn main() -> Int = depth(2000000)
 
+# warnings
+E0795: 3, 63
+E0795: 3, 73
+
 # expected:
 // depth(2000000) would stack 2000001 frames, and rec<1000000> allows a million. The million frames fill the stack the
 // program reserves for them, 56 bytes each and about 56 MB in all, far past the 8 MB stack Linux hands a process by

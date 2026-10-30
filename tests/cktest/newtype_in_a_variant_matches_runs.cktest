@@ -26,6 +26,10 @@ fn main() -> Int {
    (far(a) + far(b)) + 2
 }
 
+# warnings
+E0795: 19, 4
+E0795: 19, 5
+
 # expected:
 // 40 + 0 + 2 is 42.
 check clean

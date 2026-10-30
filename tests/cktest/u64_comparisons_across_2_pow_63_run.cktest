@@ -32,6 +32,18 @@ fn main() -> Int {
    if wrong == 0 { values + branches } else { 0 - wrong }
 }
 
+# warnings
+E0795: 22, 22
+E0795: 22, 23
+E0795: 22, 24
+E0795: 22, 25
+E0795: 23, 21
+E0795: 23, 22
+E0795: 23, 23
+E0795: 23, 24
+E0795: 25, 20
+E0795: 25, 47
+
 # expected:
 // values 1 + 2 + 4 + 8 + 16, then branches 32 + 64 + 128
 check clean

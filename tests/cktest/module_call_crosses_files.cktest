@@ -20,6 +20,9 @@ fn double(x: Int) -> Int {
   y
 }
 
+# warnings
+E0795: 4, 16
+
 # expected:
 // `Module::function` reaches a function another file's module declares, a plain call into its own function of two
 // words. Each word lives in a register and takes no byte of its frame, so both frames are empty. On the stack main

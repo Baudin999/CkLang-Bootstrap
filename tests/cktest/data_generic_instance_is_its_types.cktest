@@ -30,6 +30,11 @@ fn main() -> Int {
    (take(a) + text(s)) + (nested(n) + point(p))
 }
 
+# warnings
+E0795: 23, 4
+E0795: 23, 5
+E0795: 23, 27
+
 # expected:
 // An instantiation is its declaration at its type arguments, whatever names
 // they were written by: `Option<Int>` is `Option<i64>`, `Option<String<5>>` is

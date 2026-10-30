@@ -27,6 +27,12 @@ fn main() -> Int {
    (kept + spin(5)) + 28
 }
 
+# warnings
+E0795: 7, 22
+E0795: 17, 21
+E0795: 20, 4
+E0795: 20, 5
+
 # expected:
 // main calls `spin` five times, and kept and round live in registers across every call: spin saves each register it
 // gives a word on entry and restores it before it returns, so a call clobbers none of main's. spin's words live in

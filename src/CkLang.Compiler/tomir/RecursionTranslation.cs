@@ -111,16 +111,18 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
         _homes.TryGetValue(parameter, out var home) ? home : _homes[parameter] = frame.StoredLocal(null, type);
 
     /// <summary>
-    /// The next level, once the guard found it below N; the guard raises the exceeded bound where it is not. The count
-    /// carries the check that it fits Int, claimed of the count of levels the call at <paramref name="at"/> keeps.
+    /// The next level, once the guard found the level below N less 1, so the next is below N; the guard raises the
+    /// exceeded bound where it is not. The guard tests the level before it counts, as a loop tests its counter, so the
+    /// proofs remove the check the count carries that it fits Int, claimed of the count of levels the call at
+    /// <paramref name="at"/> keeps.
     /// </summary>
     private MirOperand Next(HirSpan at)
     {
-        var next = frame.Temporary(State.Int, new MirLeaf(FloorOperation.Add, State.Int.Format, [new MirRead(_level!.Value), frame.Constant(1, State.Int)],
-            Frame.Counts(State.Int, at.Id)));
         var below = Builder.NewBlock();
-        Builder.Seal(new MirBranch(new MirCompare(FloorOperation.SignedLess, next, frame.Constant(Levels!.Value, State.Int), at.Id), below, _exceeded));
+        Builder.Seal(new MirBranch(new MirCompare(FloorOperation.SignedLess, new MirRead(_level!.Value), frame.Constant(Levels!.Value - 1, State.Int), at.Id),
+            below, _exceeded));
         Builder.Start(below);
-        return next;
+        return frame.Temporary(State.Int, new MirLeaf(FloorOperation.Add, State.Int.Format, [new MirRead(_level.Value), frame.Constant(1, State.Int)],
+            Frame.Counts(State.Int, at.Id)));
     }
 }

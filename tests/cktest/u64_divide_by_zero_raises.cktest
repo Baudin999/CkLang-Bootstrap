@@ -22,6 +22,9 @@ fn main() -> Int {
    if a == 0 { 0 } else { 1 }
 }
 
+# warnings
+E0796: 14, 47
+
 # expected:
 // The proofs cannot prove the claim, so the check runs. A divisor of 0 not proven absent raises at run time today, where
 // the Laws want a proof or an effect: this test pins today's raise.

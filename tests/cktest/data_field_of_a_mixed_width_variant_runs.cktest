@@ -18,6 +18,11 @@ fn main() -> Int {
    sum(p) + sum(Packet::Empty)
 }
 
+# warnings
+E0795: 7, 44
+E0795: 7, 45
+E0795: 11, 4
+
 # expected:
 check clean
 memory Packet::Mixed  size 24  align 8   a u8 @0, b Int @8, c Int @16

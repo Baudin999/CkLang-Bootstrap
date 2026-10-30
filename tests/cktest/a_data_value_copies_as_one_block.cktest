@@ -20,6 +20,9 @@ fn main() -> Int {
    side + dot
 }
 
+# warnings
+E0795: 13, 4
+
 # expected:
 // A data value has a fixed layout, so a copy moves its bytes as they lie, its tag and its variant: a let, an element
 // written and a let from an element each copy the Square whole.

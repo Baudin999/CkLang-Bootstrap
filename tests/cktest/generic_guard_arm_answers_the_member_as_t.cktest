@@ -21,6 +21,10 @@ fn next<T>(t: T)
 
 fn main() -> Int = next(21::<i32>)::<Int> + next(0)
 
+# warnings
+E0795: 8, 20
+E0795: 15, 20
+
 # expected:
 // A value written as the member answers the T the function returns: the i32
 // arm's `r: i32` is its T.

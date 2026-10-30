@@ -26,6 +26,11 @@ fn main() -> Int {
   count(xs) * 10 + count(bs)
 }
 
+# warnings
+E0795: 11, 16
+E0795: 19, 3
+E0795: 19, 3
+
 # expected:
 // `count` takes one instance per list type, each taking its list by address: at List<Int, 4> its element x is an Int,
 // and at List<byte, 5> a byte. Each holds n and x, and its temporaries are the live length its loop reads once and its

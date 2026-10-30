@@ -19,6 +19,9 @@ public abstract record Reason
     /// <summary>A scalar read from a place of the type <see cref="Type"/> holds only <see cref="Holds"/>, the values that type declares.</summary>
     public sealed record Placed(string Type, Interval Holds) : Reason;
 
+    /// <summary>The word a call of <see cref="Callee"/> returns holds only <see cref="Holds"/>, the values its result type declares.</summary>
+    public sealed record Returned(string Callee, Interval Holds) : Reason;
+
     /// <summary>A list's live length never passes its capacity <see cref="Most"/>.</summary>
     public sealed record Length(int Most) : Reason;
 

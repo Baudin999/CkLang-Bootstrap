@@ -14,6 +14,10 @@ fn main() -> Int {
    half + double(1)
 }
 
+# warnings
+E0795: 3, 28
+E0795: 7, 4
+
 # expected:
 // The passing twin of call_argument_fits_its_parameter. `double` is a leaf, so
 // each call substitutes its argument for `x`: `10 + 10` and `1 + 1`. Every value

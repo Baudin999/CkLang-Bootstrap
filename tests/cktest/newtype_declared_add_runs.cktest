@@ -24,6 +24,9 @@ fn main() -> Int {
    trip.total::<Int>
 }
 
+# warnings
+E0795: 8, 46
+
 # expected:
 // (19 + 2) + (19 + 2) is 42, each `+` a call of the declared add.
 check clean

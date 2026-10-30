@@ -24,6 +24,14 @@ fn main() -> Int {
    quotients + remainders
 }
 
+# warnings
+E0795: 6, 48
+E0795: 12, 38
+E0796: 12, 42
+E0795: 15, 25
+E0795: 16, 26
+E0795: 17, 4
+
 # expected:
 // -84 / -4 is 21 and -6 / 3 is -2, 250 % 9 is 7 and 51 % 7 is 2: 19 + 9 is 28.
 check clean

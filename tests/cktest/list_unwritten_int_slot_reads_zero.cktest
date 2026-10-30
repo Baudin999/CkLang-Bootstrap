@@ -23,6 +23,15 @@ fn main() -> Int {
    (d - 99) + clean()
 }
 
+# warnings
+E0795: 11, 4
+E0795: 11, 5
+E0795: 11, 6
+E0795: 11, 24
+E0795: 11, 43
+E0795: 16, 4
+E0795: 16, 5
+
 # expected:
 // A slot no one wrote reads zero, below the live length or past it, whatever the stack held before: 40 + 2.
 check clean

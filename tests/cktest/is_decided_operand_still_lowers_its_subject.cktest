@@ -19,6 +19,9 @@ fn main() -> Int {
    if Option::Some(big * two) is Some && go { 1 } else { 0 }
 }
 
+# warnings
+E0795: 12, 20
+
 # expected:
 check clean
 runs: 101

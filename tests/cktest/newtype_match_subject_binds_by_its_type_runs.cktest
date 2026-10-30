@@ -27,6 +27,9 @@ fn main() -> Int {
    far(40::<Meters>) + east(home)
 }
 
+# warnings
+E0795: 20, 4
+
 # expected:
 // 40 + 2 is 42.
 check clean

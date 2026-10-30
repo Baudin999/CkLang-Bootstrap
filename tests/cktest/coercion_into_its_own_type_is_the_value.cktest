@@ -27,6 +27,11 @@ fn main() -> Int {
    (sum(q::<Point>) + ys[1]) + nine
 }
 
+# warnings
+E0795: 5, 27
+E0795: 20, 4
+E0795: 20, 5
+
 # expected:
 // A record, a list and a data value each coerce into their own type, and the coercion is the value itself: in a let,
 // as an argument, as a returned value, from a call and as a match's subject. 7 + 6 + 9.

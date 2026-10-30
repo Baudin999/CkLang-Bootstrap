@@ -18,6 +18,10 @@ fn main() -> Int {
    outer(xs[0] * xs[1])
 }
 
+# warnings
+E0795: 5, 27
+E0795: 11, 10
+
 # expected:
 check clean
 flow outer 7:27 twice  substituted: leaf, v in a slot

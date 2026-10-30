@@ -17,6 +17,9 @@ impl Double<Int> {
 
 fn main() -> Int = Double<Int>::twice(21)
 
+# warnings
+E0795: 8, 30
+
 # expected:
 // One impl syntax; there is no `impl ... for ...`. `Double<Int>::twice(21)` is a plain call into the impl's method,
 // which holds a in a word and `a * 2` in its one temporary. Both live in registers, so its frame takes no bytes.

@@ -70,6 +70,22 @@ fn main() -> Int {
    ((results + again) + writes) + (branches + lists)
 }
 
+# warnings
+E0795: 47, 23
+E0795: 47, 24
+E0795: 48, 21
+E0795: 48, 22
+E0795: 55, 22
+E0795: 55, 23
+E0795: 59, 24
+E0795: 59, 25
+E0795: 62, 21
+E0795: 62, 22
+E0795: 63, 4
+E0795: 63, 5
+E0795: 63, 6
+E0795: 63, 36
+
 # expected:
 // Four places, three widenings each, the result's twice: 15.
 check clean

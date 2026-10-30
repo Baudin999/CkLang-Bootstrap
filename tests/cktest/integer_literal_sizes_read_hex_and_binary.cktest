@@ -22,6 +22,10 @@ fn main() -> Int {
    n + total
 }
 
+# warnings
+E0795: 13, 22
+E0795: 15, 4
+
 # expected:
 check clean
 memory List<i64, 16>

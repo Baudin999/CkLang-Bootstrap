@@ -13,7 +13,9 @@ namespace CkLang.Compiler.Mir;
 /// that it is not 0 and nothing else: its bounds are those of the type it is held as, which it keeps already. The
 /// proofs remove a check whose claim they prove. A value outside it raises <see cref="Raises"/> today: an answer past
 /// its type <see cref="RaiseKind.IntegerOverflow"/>, a divisor of 0 <see cref="RaiseKind.DivideByZero"/> and a shift's
-/// amount outside its width <see cref="RaiseKind.ShiftPastWidth"/>. The Laws want every such claim proven or carried
-/// as an effect the program traps: this claim is the one place either will take over.
+/// amount outside its width <see cref="RaiseKind.ShiftPastWidth"/>. <see cref="Type"/> is the integer type the claim is
+/// for, named by its leaf and never by an alias, so `Int` is `i64`: the type a value must fit, a divisor's type, or the
+/// type a shift works at, which the warning at a claim the proofs leave names. The Laws want every such claim proven or
+/// carried as an effect the program traps: this claim is the one place either will take over.
 /// </summary>
-public sealed record MirFits(Int128 Min, Int128 Max, bool NonZero, SourceId Claim, bool Count, RaiseKind Raises);
+public sealed record MirFits(Int128 Min, Int128 Max, bool NonZero, SourceId Claim, bool Count, RaiseKind Raises, ConcreteInteger Type);

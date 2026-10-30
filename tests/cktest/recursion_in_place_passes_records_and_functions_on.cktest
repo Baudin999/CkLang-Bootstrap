@@ -23,6 +23,17 @@ fn main() -> Int {
    (a + c) + d.x
 }
 
+# warnings
+E0795: 5, 88
+E0795: 7, 55
+E0795: 7, 56
+E0795: 7, 112
+E0795: 9, 84
+E0795: 9, 103
+E0795: 13, 28
+E0795: 16, 4
+E0795: 16, 5
+
 # expected:
 // Each self-call is its function's answer, so each is replaced in place, and every argument is computed before any
 // parameter is overwritten. apply passes its parameter of type `Fn` on, so every round calls the lambda main passed,

@@ -36,6 +36,11 @@ fn main() -> Int {
    base + ((word[0])::<Int> - 104)
 }
 
+# warnings
+E0795: 27, 19
+E0795: 28, 20
+E0795: 29, 4
+
 # expected:
 check clean
 // "hi"[0] is 104, the list is [30, 4], and the tile's side is 8.

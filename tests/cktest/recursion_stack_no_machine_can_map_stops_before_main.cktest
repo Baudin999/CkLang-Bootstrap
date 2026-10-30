@@ -14,6 +14,10 @@ fn main() -> Int {
    total
 }
 
+# warnings
+E0795: 3, 67
+E0795: 3, 75
+
 # expected:
 // sum's frames are those of recursion_stacking_frames_counts_them_on_the_stack: 8 + 16 + 56 * N + 23 is 47 + 56 * N.
 // N = 2513169434915 is the largest whose stack, 140737488355287 bytes, fits the 2^47 bytes of x86-64 Linux user address

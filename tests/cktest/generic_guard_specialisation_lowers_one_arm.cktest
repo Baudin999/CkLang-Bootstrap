@@ -24,6 +24,9 @@ fn width<T>(t: T)
 
 fn main() -> Int = width(21::<i32>)
 
+# warnings
+E0795: 8, 25
+
 # expected:
 // The call pins T to i32, and the instance of `width` at i32 lowers the i32 arm alone, with no test at run time: its
 // slots are t and `narrow`, and `wide` of the i64 arm takes no slot. `t + t` is an i32 sum, so its check holds it to

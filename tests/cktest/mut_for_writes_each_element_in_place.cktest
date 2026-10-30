@@ -22,6 +22,15 @@ fn main() -> Int {
    ((people[0].age + people[1].age) + people[2].age) + ((people[0].height + people[1].height) + people[2].height)
 }
 
+# warnings
+E0795: 11, 15
+E0795: 12, 11
+E0795: 15, 4
+E0795: 15, 5
+E0795: 15, 6
+E0795: 15, 57
+E0795: 15, 58
+
 # expected:
 check clean
 runs: 69

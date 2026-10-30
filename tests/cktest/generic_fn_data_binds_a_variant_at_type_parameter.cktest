@@ -20,6 +20,10 @@ fn main() -> Int {
   get(Option::Some(4), 0) * 10 + b
 }
 
+# warnings
+E0795: 13, 3
+E0795: 13, 3
+
 # expected:
 // A binding of a variant of `Option<T>` is the variant of the instance each
 // specialisation pins: `Some` of `Option<Int>`, then of `Option<u8>`. A variant

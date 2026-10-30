@@ -23,6 +23,9 @@ fn main() -> Int {
    fired + quiet
 }
 
+# warnings
+E0795: 16, 4
+
 # expected:
 check clean
 runs: 42

@@ -12,6 +12,14 @@ fn rec<3> six(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int) -> Int =
 
 fn main() -> Int = six(3, 1, 2, 3, 4, 5)
 
+# warnings
+E0795: 4, 16
+E0795: 4, 17
+E0795: 4, 27
+E0795: 4, 28
+E0795: 4, 49
+E0795: 4, 57
+
 # expected:
 // six stacks its own frames, and the level each runs at is the seventh word of its call, which goes on the stack.
 // six(3, ...) needs four levels, 3 down to 0, past the three rec<3> allows: the self-call at level 2 counts the next

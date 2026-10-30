@@ -17,6 +17,10 @@ fn main() -> Int {
    (rows.len() * 10) + sum
 }
 
+# warnings
+E0795: 8, 20
+E0795: 10, 4
+
 # expected:
 // Writing inside `rows[2]` writes slot 2 of `rows`, so the write grows `rows` to 3 and `rows[2]` to 2, and the loop
 // reaches slot 1 between them, which reads empty: 3 * 10 + (1 + 0 + 2).

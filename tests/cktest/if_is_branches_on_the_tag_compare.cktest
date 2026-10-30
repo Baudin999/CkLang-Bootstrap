@@ -13,6 +13,9 @@ fn radius(s: Shape) -> Int = if s is Circle { s.r } else { 0 }
 
 fn main() -> Int = radius(Shape::Circle { r: 42 }) + radius(Shape::Dot)
 
+# warnings
+E0795: 7, 20
+
 # expected:
 // `s is Circle` as a condition is the compare of its tag, which the branch jumps on: the tag takes one temporary, and
 // no Bool is written to test again. The choice takes one more, which `s.r` writes. The address of `s` and both

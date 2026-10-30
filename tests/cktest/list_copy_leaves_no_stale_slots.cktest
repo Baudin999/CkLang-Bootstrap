@@ -15,6 +15,14 @@ fn main() -> Int {
    ((rows[0].len() + rows[0][0]) + (rows[0][1] + rows[0][3])) + ((ys.len() + ys[2]) + ys[3])
 }
 
+# warnings
+E0795: 8, 4
+E0795: 8, 5
+E0795: 8, 6
+E0795: 8, 37
+E0795: 8, 66
+E0795: 8, 67
+
 # expected:
 // A copy makes the destination equal to the source: `rows[0]` held four elements, and after the copy of the
 // one-element `xs` it holds one, its other slots zero. A copy into a fresh local holds no slot of what its memory held

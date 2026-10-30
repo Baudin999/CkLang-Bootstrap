@@ -21,6 +21,10 @@ fn width(s: Shape) -> Int =
 
 fn main() -> Int = width(Rect { w: 7, h: 3 }) + width(Circle { r: 1 })
 
+# warnings
+E0795: 11, 22
+E0795: 15, 20
+
 # expected:
 check clean
 runs: 9

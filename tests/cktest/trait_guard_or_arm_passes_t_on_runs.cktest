@@ -34,6 +34,13 @@ fn describe<T>(t: T)
 
 fn main() -> Int = (describe(Rect { width: 3, height: 4 }) + describe(Circle { r: 2 })) + describe(Line { n: 9 })
 
+# warnings
+E0795: 10, 47
+E0795: 12, 49
+E0795: 12, 50
+E0795: 28, 20
+E0795: 28, 21
+
 # expected:
 // In `| Area =>` T has Area, so `t` passes on to a fn guarded by Area alone. Each instance of `describe` keeps the one
 // arm its type takes: at Rect and at Circle it passes t's address on to `total`, which takes an instance at each, and

@@ -24,6 +24,11 @@ fn main() -> Int {
    count(isOdd, xs) * 10 + count(n => n > 4, xs)
 }
 
+# warnings
+E0795: 7, 21
+E0795: 17, 4
+E0795: 17, 4
+
 # expected:
 // One callee given a function and a lambda takes two instances, one for each and labelled by it: no function value
 // exists at run time. Each takes `xs` by address, and its `keep(x)` is a plain call into the function it was given,

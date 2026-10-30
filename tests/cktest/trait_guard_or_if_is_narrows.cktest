@@ -33,6 +33,11 @@ fn sides_or_zero<T>(t: T)
 
 fn main() -> Int = (area_or_zero(Rect { width: 3, height: 4 }) + area_or_zero(Line { n: 9 })) + sides_or_zero(Line { n: 9 })
 
+# warnings
+E0795: 10, 47
+E0795: 27, 20
+E0795: 27, 21
+
 # expected:
 // `if t is Area` is the two-arm case: its then proves Area, and its else proves nothing. `is not` swaps them. Each
 // instance keeps one branch: `area_or_zero` at Rect calls `Area<Rect>::area`, its temporaries the address it passes and

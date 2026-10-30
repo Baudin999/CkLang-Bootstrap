@@ -18,6 +18,10 @@ fn width<T>(t: T)
 
 fn main() -> Int = (width(1::<i32>) + width(1::<i8>)) + width(1)
 
+# warnings
+E0795: 12, 20
+E0795: 12, 21
+
 # expected:
 // `_` covers the members no arm names, i8 and i64 here, and t stays a T in
 // it.

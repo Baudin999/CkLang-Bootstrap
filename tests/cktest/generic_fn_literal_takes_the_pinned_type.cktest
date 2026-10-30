@@ -29,6 +29,11 @@ fn main() -> Int {
    (a + b) + c
 }
 
+# warnings
+E0795: 18, 20
+E0795: 22, 4
+E0795: 22, 5
+
 # expected:
 check clean
 runs: 212

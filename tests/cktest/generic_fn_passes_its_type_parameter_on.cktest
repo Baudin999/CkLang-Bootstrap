@@ -23,6 +23,10 @@ fn main() -> Int {
    (pick(wide, other, 1 == 2) + pick(1, 21, 1 == 1)) + 21
 }
 
+# warnings
+E0795: 16, 4
+E0795: 16, 5
+
 # expected:
 // A generic body passes its own type parameter on: `pass` at u8 calls `id` at
 // u8, and at Int calls `id` at Int. Two parameters of type T pin T once, and

@@ -32,6 +32,11 @@ fn main() -> Int {
    n
 }
 
+# warnings
+E0795: 16, 17
+E0795: 18, 18
+E0795: 20, 7
+
 # expected:
 check clean
 runs: 31

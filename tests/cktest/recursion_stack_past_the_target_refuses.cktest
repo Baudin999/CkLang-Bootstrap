@@ -14,6 +14,10 @@ fn main() -> Int {
    total
 }
 
+# warnings
+E0795: 3, 73
+E0795: 3, 81
+
 # expected:
 // rec<N> takes any positive Int, the largest among them, so the language accepts it and the program checks clean. sum
 // stacks its frames, so its stack counts sum's 56 bytes 9223372036854775807 times, past the 64-bit word, and exactly

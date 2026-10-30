@@ -19,6 +19,12 @@ fn both(f: Fn(Int) -> Int, a: Int) -> Int = apply(n => n + a, f(a))
 
 fn main() -> Int = both(inc, 1) + both(dbl, 2)
 
+# warnings
+E0795: 3, 25
+E0795: 5, 25
+E0795: 11, 56
+E0795: 13, 20
+
 # expected:
 check clean
 runs: 9

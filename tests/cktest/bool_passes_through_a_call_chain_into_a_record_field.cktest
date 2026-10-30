@@ -22,6 +22,9 @@ fn flags(n: Int) -> Int {
 
 fn main() -> Int = if neg(2 < 1) { flags(3) + 2 } else { 1 }
 
+# warnings
+E0795: 16, 36
+
 # expected:
 // A Bool is false or true, a parameter and a call's answer alike. `neg` takes one and gives one back, and `twice`
 // passes the one `neg` returns to `neg` again. In main `2 < 1` is false, so `neg` answers true and main runs

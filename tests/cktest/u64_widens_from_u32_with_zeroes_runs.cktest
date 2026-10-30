@@ -26,6 +26,9 @@ fn main() -> Int {
    if wide(x) == 0x1_FFFF_FFFE { if x == 0xFFFF_FFFF { 7 } else { 2 } } else { 1 }
 }
 
+# warnings
+E0795: 12, 26
+
 # expected:
 check clean
 runs: 7

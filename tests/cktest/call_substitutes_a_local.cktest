@@ -14,6 +14,9 @@ fn main() -> Int {
    double(n)
 }
 
+# warnings
+E0795: 3, 28
+
 # expected:
 // `n` is a `let mut`, no known value, so the call does not fold: it lowers as
 // `n + n`, and main's region holds `n` and no slot for `x`.

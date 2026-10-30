@@ -22,6 +22,10 @@ fn wide<U>(u: U) where U is i32 or i8 -> Int = 0
 
 fn main() -> Int = (narrow(1::<i32>) + width(1)) + wide(1::<i8>)
 
+# warnings
+E0795: 16, 20
+E0795: 16, 21
+
 # expected:
 // U is i32 alone, which width's guard admits, so `narrow` passes its u on;
 // the specialisation at i32 takes the i32 arm.

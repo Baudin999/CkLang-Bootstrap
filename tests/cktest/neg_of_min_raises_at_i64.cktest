@@ -20,6 +20,9 @@ fn main() -> Int {
    (-a)::<Int>
 }
 
+# warnings
+E0795: 13, 5
+
 # expected:
 // The negation of i64's MIN, -9223372036854775808, is past i64, so it raises when the value is hidden from the compiler.
 check clean

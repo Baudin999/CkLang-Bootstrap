@@ -44,6 +44,13 @@ fn compare(start: u32) -> Int {
    if values == 5 { branches } else { values }
 }
 
+# warnings
+E0795: 19, 18
+E0795: 22, 17
+E0795: 27, 22
+E0795: 27, 23
+E0795: 27, 24
+
 # expected:
 // values 1 + 4, then branches 16 + 32 + 64 + 128 + 1 + 2 + 4 + 8
 check clean

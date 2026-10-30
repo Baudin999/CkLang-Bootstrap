@@ -34,6 +34,13 @@ fn main() -> Int {
   ((sum(r) + sum(n)) + sum(e)) + area_or_one(Rect { width: 2, height: 5 })
 }
 
+# warnings
+E0795: 7, 45
+E0795: 17, 34
+E0795: 27, 3
+E0795: 27, 4
+E0795: 27, 5
+
 # expected:
 // `if t is Area` tests an unguarded T: its then has Area, and each instance keeps one branch, as with an arm's `where`.
 // `sum` at Option<Rect> takes the arm whose `where` holds and calls `Area<Rect>::area`, its temporaries the tag, the

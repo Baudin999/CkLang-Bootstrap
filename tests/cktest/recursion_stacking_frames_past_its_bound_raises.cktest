@@ -11,6 +11,9 @@ fn rec<9> fib(n: Int) -> Int = if n <= 1 { n } else { fib(n - 1) + fib(n - 2) }
 
 fn main() -> Int = fib(10)
 
+# warnings
+E0795: 3, 55
+
 # expected:
 // Each self-call is a plain call with a frame of its own. fib(10) stacks 10 frames, fib(10) down to fib(1), and rec<9>
 // allows 9: the call of fib(1) from fib(2) would make the tenth, so it raises the exceeded bound before the frame is

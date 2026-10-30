@@ -42,6 +42,11 @@ fn main() -> Int {
    (weigh(None, 30) + weigh(Some(1), 10)) + k.n
 }
 
+# warnings
+E0795: 15, 17
+E0795: 35, 4
+E0795: 35, 5
+
 # expected:
 // A variant of a generic data type is built through its instantiation's path, by a call for one written `Some<T>`, by
 // its bare name where the slot's type is known, or as `Option::Some(9)`, whose argument, typed by itself, gives T. A

@@ -18,6 +18,9 @@ fn main() -> Int {
     even
 }
 
+# warnings
+E0795: 9, 44
+
 # expected:
 check clean
 runs: 6

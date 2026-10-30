@@ -14,6 +14,9 @@ fn main() -> Int {
     doubled[1]
 }
 
+# warnings
+E0795: 6, 49
+
 # expected:
 check clean
 hir fn main() -> Int { let xs: List<Int, 4> = [1, 2]; let doubled: List<Int, 4> = collect loop for n in xs { yield (n * 2); }; doubled[1] }

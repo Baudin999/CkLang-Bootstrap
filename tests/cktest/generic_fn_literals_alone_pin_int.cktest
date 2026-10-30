@@ -15,6 +15,9 @@ fn main() -> Int {
    wide - 258
 }
 
+# warnings
+E0795: 8, 4
+
 # expected:
 check clean
 runs: 42

@@ -17,6 +17,13 @@ fn main() -> Int {
    logic + shifts
 }
 
+# warnings
+E0795: 8, 21
+E0795: 8, 22
+E0795: 9, 22
+E0795: 9, 23
+E0795: 10, 4
+
 # expected:
 // &, |, ^, << and the signed and unsigned >>: 8 + 14 + 6 + 48 - 4 + 25.
 check clean

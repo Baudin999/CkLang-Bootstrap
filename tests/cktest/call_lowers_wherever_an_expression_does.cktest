@@ -24,6 +24,12 @@ fn main() -> Int {
    s + p.y::<Int>
 }
 
+# warnings
+E0795: 5, 26
+E0795: 14, 41
+E0795: 16, 17
+E0795: 17, 4
+
 # expected:
 // A call in a loop condition, in a loop body, in a record field, in a coercion and on a list element, each a plain
 // call: the loop runs `next` until `below` fails at 10, so p is { 11, 2 } and s is 11 + 8.

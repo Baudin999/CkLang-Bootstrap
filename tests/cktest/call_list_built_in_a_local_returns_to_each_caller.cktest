@@ -26,6 +26,12 @@ fn main() -> Int {
    (a[0] + a[3]) + (b[0] + b[3])
 }
 
+# warnings
+E0795: 8, 24
+E0795: 19, 4
+E0795: 19, 5
+E0795: 19, 21
+
 # expected:
 // A list result is written through the address of the caller's destination, which `doubled` takes first: one
 // `doubled` serves both calls, and returns into main's `a` on the first and into main's `b` on the second. `out` is a

@@ -16,6 +16,9 @@ fn main() -> Int {
    (copy.len() * 10) + copy[2].xs[0]
 }
 
+# warnings
+E0795: 9, 4
+
 # expected:
 // Writing inside the field of `rs[2]` writes slot 2 of `rs`, so the write grows `rs` to 3, and a copy of `rs` holds
 // the slot: 3 * 10 + 5.

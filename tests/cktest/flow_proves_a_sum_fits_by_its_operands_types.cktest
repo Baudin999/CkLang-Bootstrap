@@ -18,6 +18,9 @@ fn narrow(a: u8, b: u8) -> u8 = a + b
 
 fn main() -> Int = ((wide(200::<u8>, 100::<u8>))::<Int> - 250) + (narrow(0::<u8>, 0::<u8>))::<Int>
 
+# warnings
+E0795: 10, 33
+
 # expected:
 check clean
 flow wide 6:21 a::<u16> + b::<u16> fits 0 to 65535  proven: the value lies in 0 to 510 by a holds 0 to 255 by its type; b holds 0 to 255 by its type

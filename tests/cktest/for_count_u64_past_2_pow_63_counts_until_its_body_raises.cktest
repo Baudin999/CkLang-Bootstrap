@@ -18,6 +18,9 @@ fn main() -> Int {
    n::<Int>
 }
 
+# warnings
+E0795: 9, 18
+
 # expected:
 check clean
 runs: 101

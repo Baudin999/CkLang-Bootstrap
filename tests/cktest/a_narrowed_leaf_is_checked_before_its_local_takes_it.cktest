@@ -16,6 +16,9 @@ fn main() -> Int {
    (c)::<Int>
 }
 
+# warnings
+E0795: 8, 16
+
 # expected:
 // `a + b` at i8 is 200, which i8 forbids. The leaf carries the check that its answer fits i8, which holds the answer
 // before c takes it, so c needs no temporary and no statement reads 200 from it: the check raises. An overflow not

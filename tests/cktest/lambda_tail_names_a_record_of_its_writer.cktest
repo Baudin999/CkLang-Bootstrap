@@ -17,6 +17,10 @@ fn main() -> Int {
    p.x + p.y * 10
 }
 
+# warnings
+E0795: 10, 4
+E0795: 10, 10
+
 # expected:
 // The lambda's tail names `base`, a local of `main`, not of the lambda's body.
 // Its value is written into the destination `p`. 7 + 9 * 10 = 97.

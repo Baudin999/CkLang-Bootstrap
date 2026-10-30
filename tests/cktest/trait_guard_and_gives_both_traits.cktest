@@ -29,6 +29,12 @@ fn measure<T>(t: T)
 
 fn main() -> Int = measure(Rect { width: 3, height: 4 }) + measure(Square { side: 5 })
 
+# warnings
+E0795: 14, 48
+E0795: 16, 50
+E0795: 21, 12
+E0795: 23, 20
+
 # expected:
 // `T is Area and Sides` gives both traits' methods. Each instance of `measure` reaches the one impl of each trait at
 // its concrete type, with no table of methods: `measure<Rect>` calls `Area<Rect>::area` and `Sides<Rect>::sides`, and

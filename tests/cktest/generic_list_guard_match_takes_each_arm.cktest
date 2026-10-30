@@ -28,6 +28,12 @@ fn main() -> Int {
   a + kind(zs) * 100
 }
 
+# warnings
+E0795: 20, 16
+E0795: 20, 27
+E0795: 21, 3
+E0795: 21, 7
+
 # expected:
 check clean
 flow main 20:16 kind  substituted: leaf

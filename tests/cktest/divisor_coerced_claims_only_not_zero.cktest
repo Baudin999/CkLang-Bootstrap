@@ -15,6 +15,14 @@ fn rem8(a: Int, b: Int) -> u8 = a::<u8> % b::<u8>
 
 fn main() -> Int = rem32(47, 5)::<Int> * rem8(200, 30)::<Int>
 
+# warnings
+E0795: 5, 35
+E0795: 5, 46
+E0796: 5, 46
+E0795: 7, 33
+E0795: 7, 43
+E0796: 7, 43
+
 # expected:
 // 47 % 5 is 2 and 200 % 30 is 20: 2 * 20 is 40.
 check clean

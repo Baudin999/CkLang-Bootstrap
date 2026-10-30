@@ -37,6 +37,10 @@ fn main() -> Int {
    n - 1300
 }
 
+# warnings
+E0795: 28, 18
+E0795: 30, 4
+
 # expected:
 check clean
 runs: 124

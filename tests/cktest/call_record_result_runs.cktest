@@ -16,6 +16,10 @@ fn main() -> Int {
    (swap(p).x + p.x) + p.y
 }
 
+# warnings
+E0795: 9, 4
+E0795: 9, 5
+
 # expected:
 // A record result is written through the address of the caller's destination, which `swap` takes first; its record
 // parameter arrives as an address too. The first call writes straight into main's `p`; its argument, a record literal,

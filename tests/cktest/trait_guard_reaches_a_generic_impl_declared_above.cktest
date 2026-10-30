@@ -32,6 +32,10 @@ fn main() -> Int {
   total(r) + total(n)
 }
 
+# warnings
+E0795: 8, 45
+E0795: 25, 3
+
 # expected:
 // The impl method is declared above `total`, the only function that reaches it, through the method its guard gives. Its
 // own guard-given call `t.area()` is resolved after `total` pins it, whatever the order: `total` at Option<Rect>

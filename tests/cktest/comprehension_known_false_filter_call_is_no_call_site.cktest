@@ -20,6 +20,9 @@ fn main() -> Int {
    bump(4)
 }
 
+# warnings
+E0795: 6, 17
+
 # expected:
 check clean
 flow main 13:4 bump  inlined: single call site

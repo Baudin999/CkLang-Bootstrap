@@ -32,6 +32,15 @@ fn main() -> Int {
    (relay(8::<Meters>)::<Int> + p.x) + p.y
 }
 
+# warnings
+E0795: 12, 7
+E0795: 12, 8
+E0795: 12, 9
+E0795: 12, 19
+E0795: 12, 30
+E0795: 25, 4
+E0795: 25, 5
+
 # expected:
 // 8 + 30 + 4 is 42.
 check clean

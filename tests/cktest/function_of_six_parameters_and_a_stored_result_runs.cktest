@@ -16,6 +16,14 @@ fn main() -> Int {
    p.x + p.y
 }
 
+# warnings
+E0795: 5, 77
+E0795: 5, 78
+E0795: 5, 93
+E0795: 5, 94
+E0795: 5, 104
+E0795: 9, 4
+
 # expected:
 // A result stored in bytes is written at an address its caller passes first, so pair takes seven words: the address of
 // main's p, then a to f. The registers carry the address and a to e, and f, the seventh word, goes on the stack, in

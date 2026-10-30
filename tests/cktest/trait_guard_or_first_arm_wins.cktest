@@ -31,6 +31,14 @@ fn describe<T>(t: T)
 
 fn main() -> Int = (describe(Rect { width: 3, height: 4 }) + describe(Circle { r: 2 })) + describe(Line { n: 9 })
 
+# warnings
+E0795: 10, 47
+E0795: 12, 49
+E0795: 12, 50
+E0795: 19, 25
+E0795: 25, 20
+E0795: 25, 21
+
 # expected:
 // `or` between traits is a union: a T has at least one of the impls, and maybe both. Rect has both, so the first arm
 // wins; each instance of `describe` keeps the one arm that holds, and the others lower to nothing. At Rect it calls

@@ -12,6 +12,14 @@ fn rec<3> six(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int) -> Int =
 
 fn main() -> Int = six(2, 1, 2, 3, 4, 5)
 
+# warnings
+E0795: 4, 16
+E0795: 4, 17
+E0795: 4, 27
+E0795: 4, 28
+E0795: 4, 49
+E0795: 4, 57
+
 # expected:
 // `1 + six(...)` waits on its answer, so six stacks its own frames. Each frame runs at a level only its caller knows,
 // so the caller passes it as a word after the parameters: six's six words fill the registers, and the level, the

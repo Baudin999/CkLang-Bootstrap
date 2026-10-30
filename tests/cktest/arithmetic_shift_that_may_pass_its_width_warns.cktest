@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "arithmetic_shift_that_may_pass_its_width_warns";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Any u8 amount may pass the 8 bits of a u8: the compiler warns at the amount, and the program crashes when it does.
+fn high(bits: u8, n: u8) -> u8 = bits >> n
+
+// The test before the shift keeps the amount inside 0 to 7: no warning.
+fn tested(bits: u8, n: u8) -> u8 = if n < 8 { bits >> n } else { 0 }
+
+fn main() -> Int {
+   let low: u8 = tested(255, 9);
+   (high(low, 8))::<Int>
+}
+
+# warnings
+E0797: 4, 42
+
+# expected:
+// A right shift of a u8 never leaves it, so only the amount warns. `high` crashes the run on its 8.
+check clean
+flow arithmetic_shift_that_may_pass_its_width_warns/Main.ck:4:42: warning[E0797]: the shift amount `n` may lie outside 0 to 7, the bits of `u8`, and the program crashes at run time if it does
+flow --verbose Test that it lies from 0 to 7 before it, or shift a `u16`, whose bits hold more.
+runs: 101

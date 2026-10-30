@@ -21,6 +21,12 @@ fn main() -> Int {
    count * 16 + total
 }
 
+# warnings
+E0795: 11, 22
+E0795: 12, 22
+E0795: 14, 4
+E0795: 14, 4
+
 # expected:
 check clean
 runs: 63

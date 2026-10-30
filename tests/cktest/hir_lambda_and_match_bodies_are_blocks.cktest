@@ -17,6 +17,9 @@ fn size(s: Shape) -> Int = match s { | Circle { r } => r | Square { side } => { 
 
 fn main() -> Int = if keep(n => n > 2, size(Square { side: 2 })) { 1 } else { 0 }
 
+# warnings
+E0795: 9, 81
+
 # expected:
 check clean
 hir fn keep(f: Fn(Int) -> Bool, n: Int) -> Bool { f(n) }

@@ -6,14 +6,16 @@ namespace CkLang.Compiler.Proofs;
 /// <summary>
 /// The MIR pass that proves what the program's checks claim, between the MIR builder and the lowering to LIR. A check
 /// whose claim the facts before it prove on every path is removed, and its proof recorded; any other check stays and
-/// runs. It never claims more than it proves: when in doubt, the check stays.
+/// runs. It never claims more than it proves: when in doubt, the check stays. Every claim of arithmetic that stays is
+/// a warning, as <see cref="Warnings"/> says.
 /// </summary>
 public static class Proving
 {
     /// <summary>
     /// Every function proven, then held to the rule the facts after a call rest on: the destination's type holds every
     /// word its callee may return. One it does not hold is a compiler bug. Each function is marked in
-    /// <paramref name="sink"/> as the one worked on while it is proven.
+    /// <paramref name="sink"/> as the one worked on while it is proven. Each claim of arithmetic that stays is warned
+    /// of in <paramref name="sink"/>.
     /// </summary>
     public static Proven Run(MirProgram program, ErrorSink sink)
     {
@@ -28,6 +30,8 @@ public static class Proving
             }
         }
 
-        return new Proven(program with { Functions = [.. proven.Select(each => each.Function)] }, [.. proven.SelectMany(each => each.Proofs)]);
+        var proofs = proven.SelectMany(each => each.Proofs).ToList();
+        Warnings.Report(proofs, sink);
+        return new Proven(program with { Functions = [.. proven.Select(each => each.Function)] }, proofs);
     }
 }

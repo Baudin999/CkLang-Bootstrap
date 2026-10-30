@@ -12,6 +12,10 @@ fn rec<5> walk(n: Int) -> Int =
 
 fn main() -> Int = walk(4)
 
+# warnings
+E0795: 4, 57
+E0795: 4, 66
+
 # expected:
 // `walk(n - 1)` in the first branch is the function's answer, so it is replaced in place; `1 + walk(n - 1)` waits on
 // its answer, so it stacks a frame. walk(4) runs five levels, n 4 down to 0, one count for both kinds: n 3 and n 2

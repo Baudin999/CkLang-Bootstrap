@@ -23,6 +23,10 @@ fn main() -> Int {
    if q < 0 { 0 } else { 1 }
 }
 
+# warnings
+E0795: 15, 17
+E0796: 15, 46
+
 # expected:
 // An overflow not proven absent raises at run time today, where the Laws want a proof or an effect: this test pins
 // today's raise.

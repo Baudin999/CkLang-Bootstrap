@@ -22,6 +22,11 @@ fn main() -> Int {
    (kept(xs::<List<Int, 6>>) + ys[0]) + (zs[1] + wide[2])
 }
 
+# warnings
+E0795: 15, 4
+E0795: 15, 5
+E0795: 15, 42
+
 # expected:
 // Every List<Int, 3> is a List<Int, 6> and a List<Int, 16>, so `::<T>` converts one, in a let, as an argument and as
 // a returned value. 7 + 3 + 5 + 7.

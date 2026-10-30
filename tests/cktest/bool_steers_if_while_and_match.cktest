@@ -25,6 +25,12 @@ fn steer(go: Bool, n: Int) -> Int {
 
 fn main() -> Int = steer(true, 4) + steer(false, 4)
 
+# warnings
+E0795: 9, 18
+E0795: 14, 37
+E0795: 15, 34
+E0795: 19, 20
+
 # expected:
 // A `while<N>`, a `match` and an `if` each on a Bool no caller's value reaches inside `steer`, the match and the ifs on
 // Bools read back from a record. With go true the loop runs while i < 4, so i ends at 4 and more at false; the match

@@ -31,6 +31,13 @@ fn area_or_zero<T>(t: T)
 
 fn main() -> Int = (area_or_zero(Rect { width: 3, height: 4 }) + area_or_zero(Circle { r: 2 })) + area_or_zero(Line { n: 9 })
 
+# warnings
+E0795: 10, 47
+E0795: 12, 49
+E0795: 12, 50
+E0795: 25, 20
+E0795: 25, 21
+
 # expected:
 // The then of `if t is Area` is the arm `| Area =>`: T has Area there, and only the instances that take it reach
 // `total`. At Rect and at Circle `area_or_zero` passes t's address on to `total`, which takes an instance at each, its

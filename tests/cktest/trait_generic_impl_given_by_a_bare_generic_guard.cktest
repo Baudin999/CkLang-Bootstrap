@@ -34,6 +34,13 @@ fn main() -> Int {
   (kinds(r) * 10 + kinds(e)) + twice(e) * 100
 }
 
+# warnings
+E0795: 22, 12
+E0795: 27, 3
+E0795: 27, 4
+E0795: 27, 4
+E0795: 27, 32
+
 # expected:
 // `where T is Option` gives T each trait an impl gives every `Option<…>`, so `x.describe()` is checked once and each
 // instance reaches the one impl: `kinds<Option<Rect>>` and `kinds<Option<i64>>` each pass the address of x on to the

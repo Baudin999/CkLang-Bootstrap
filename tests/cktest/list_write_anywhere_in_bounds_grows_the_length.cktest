@@ -13,6 +13,9 @@ fn main() -> Int {
    (xs.len() * 10) + xs[3]
 }
 
+# warnings
+E0795: 6, 4
+
 # expected:
 // Slot 3 of a one-element `List<Int, 4>` lies inside the capacity, so the write puts 2 there, and the live length
 // becomes the highest written slot plus one: 4 * 10 + 2.

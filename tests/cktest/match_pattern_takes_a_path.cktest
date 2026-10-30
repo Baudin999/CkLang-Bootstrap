@@ -34,6 +34,14 @@ fn twice(o: Option<Int>) -> Int =
 
 fn main() -> Int = (area(Rect { w: 2, h: 5 }) + unwrap(Some(4))) + twice(Some(3))
 
+# warnings
+E0795: 12, 29
+E0795: 12, 30
+E0795: 13, 30
+E0795: 24, 25
+E0795: 28, 20
+E0795: 28, 21
+
 # expected:
 check clean
 runs: 20

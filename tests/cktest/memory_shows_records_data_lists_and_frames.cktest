@@ -30,6 +30,14 @@ fn main() -> Int {
    (light + lighter) + shaped
 }
 
+# warnings
+E0795: 7, 45
+E0795: 10, 21
+E0795: 11, 4
+E0795: 22, 22
+E0795: 23, 4
+E0795: 23, 5
+
 # expected:
 // Every line `ckc memory` prints for a program with records, a data type, a list and calls, whole: `ckc memory --html`
 // draws the same map, so the text it prints is pinned here as it was before the page.

@@ -22,6 +22,10 @@ fn main() -> Int {
    a + b
 }
 
+# warnings
+E0795: 6, 17
+E0795: 15, 4
+
 # expected:
 // A record parameter binds to the caller's place, never a copy: `sum` takes the address of the record in one word and
 // reads its fields where they lie. One `sum` serves both calls, each passing the address of its own record, so `a` is

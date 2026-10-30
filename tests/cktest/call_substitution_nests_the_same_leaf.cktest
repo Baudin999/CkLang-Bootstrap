@@ -19,6 +19,11 @@ fn main() -> Int {
    if sum == 11 { more } else { 0 }
 }
 
+# warnings
+E0795: 3, 33
+E0795: 6, 35
+E0795: 6, 36
+
 # expected:
 // Every call to `add` substitutes. The outer `x` lowers at its read, which
 // opens the inner `add` while the outer one is open: the inner names are those

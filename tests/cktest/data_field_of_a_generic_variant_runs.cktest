@@ -20,6 +20,13 @@ fn main() -> Int {
    ((a + b) + (10 * either(Option<Int>::None, 3))) + (50 * c)
 }
 
+# warnings
+E0795: 10, 17
+E0795: 13, 4
+E0795: 13, 5
+E0795: 13, 6
+E0795: 13, 16
+
 # expected:
 check clean
 runs: 235

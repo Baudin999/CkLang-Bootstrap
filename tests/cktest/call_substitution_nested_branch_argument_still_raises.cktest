@@ -23,6 +23,9 @@ fn main() -> Int {
    outer(big * two, two - 2)
 }
 
+# warnings
+E0795: 16, 10
+
 # expected:
 check clean
 flow outer 8:35 inner  substituted: leaf, v in a slot

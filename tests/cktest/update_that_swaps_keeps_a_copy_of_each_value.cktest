@@ -18,6 +18,10 @@ fn main() -> Int {
    (x.left.a * 10) + x.right.a
 }
 
+# warnings
+E0795: 11, 4
+E0795: 11, 5
+
 # expected:
 check clean
 memory fn main   size 64  align 8   main_x Box @0 (32), temporaries @32 (32)

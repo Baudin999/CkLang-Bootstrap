@@ -27,6 +27,11 @@ fn main() -> Int {
    pair(p) + list(l)
 }
 
+# warnings
+E0795: 9, 17
+E0795: 14, 25
+E0795: 20, 4
+
 # expected:
 check clean
 runs: 42

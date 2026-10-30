@@ -30,6 +30,11 @@ fn area_or_seven<T>(t: T)
 
 fn main() -> Int = area_or_seven(Circle { r: 2 }) + area_or_seven(Line { n: 9 })
 
+# warnings
+E0795: 12, 49
+E0795: 12, 50
+E0795: 24, 20
+
 # expected:
 // `_` covers every type the arms before it leave: here a type with Sides
 // alone.

@@ -27,6 +27,10 @@ fn main() -> Int {
     total
 }
 
+# warnings
+E0795: 8, 24
+E0795: 18, 24
+
 # expected:
 check clean
 hir --symbols Main.ck:18:38 lambda in function main Main.ck:14:4 captures loop variable x Main.ck:17:9

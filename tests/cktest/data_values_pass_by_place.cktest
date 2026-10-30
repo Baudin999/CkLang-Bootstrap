@@ -54,6 +54,12 @@ fn main() -> Int {
    (weigh(a) + weigh(b)) - (40 - count)
 }
 
+# warnings
+E0795: 25, 21
+E0795: 45, 22
+E0795: 47, 4
+E0795: 47, 5
+
 # expected:
 // A data value is an aggregate: a let, a let mut written by `mut … with`, a list element, a loop variable, a record
 // field, an argument and a result all hold it in place. Each parameter arrives as the address of the caller's value,

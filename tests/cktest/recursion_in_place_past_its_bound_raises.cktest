@@ -12,6 +12,10 @@ fn rec<10> fib_acc(remaining: Int, a: Int, b: Int) -> Int =
 
 fn main() -> Int = fib_acc(10, 0, 1)
 
+# warnings
+E0795: 4, 43
+E0795: 4, 61
+
 # expected:
 // The self-call is replaced in place, one round per level. fib_acc(10, 0, 1) needs 11 levels, remaining 10 down to 0,
 // and rec<10> allows 10: the round at remaining 1 would begin level 11, so it raises the exceeded bound, as a

@@ -29,6 +29,12 @@ fn lowest(n: i8) -> Int = match n {
 
 fn main() -> Int = (sign(hide(-1)) + sign(hide(0))) + (sign(hide(5)) + lowest((hide(-128))::<i8>))
 
+# warnings
+E0795: 23, 20
+E0795: 23, 21
+E0795: 23, 56
+E0795: 23, 80
+
 # expected:
 check clean
 runs: 160

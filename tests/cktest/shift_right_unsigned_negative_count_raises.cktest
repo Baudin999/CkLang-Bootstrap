@@ -21,6 +21,10 @@ fn main() -> Int {
    (hide(7)::<u32> >> n)::<Int>
 }
 
+# warnings
+E0795: 14, 5
+E0797: 14, 23
+
 # expected:
 check clean
 runs: 101

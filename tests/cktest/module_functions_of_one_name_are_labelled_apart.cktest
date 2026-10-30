@@ -30,6 +30,14 @@ fn odd(n: Int) -> Bool = n % 2 == 0
 
 fn even(n: Int) -> Int = Main::count(odd, n)
 
+# warnings
+E0795: 4, 16
+E0795: 12, 20
+E0795: 12, 20
+E0795: 12, 21
+E0795: 12, 58
+E0795: 4, 16
+
 # expected:
 // Main and Util each declare `double` and `odd`. A function outside the entry's module is labelled under its module,
 // so each label names one function: `double` and `Util::double`, their slots and their lets apart, and the instance of

@@ -18,6 +18,10 @@ fn main() -> Int {
    (wide + id(p).y) + p.x
 }
 
+# warnings
+E0795: 11, 4
+E0795: 11, 5
+
 # expected:
 // One generic function, called at a record and at a u8. No call writes the type argument: each pins T from its
 // argument, and each call is a plain call into the instance at its type. `id(Point { … })` and `id(p)` share the one at

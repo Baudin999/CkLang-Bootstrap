@@ -17,6 +17,10 @@ fn shifted(n: Int) -> Int {
 
 fn main() -> Int = shifted(8)
 
+# warnings
+E0795: 7, 21
+E0797: 8, 12
+
 # expected:
 // Floor.ckh: an amount outside 0..size raises `IntegerBound::ShiftPastWidth`, exit 101.
 // The proofs cannot prove the claim, so the check runs. An amount outside the width not proven absent raises at run

@@ -15,6 +15,9 @@ fn main() -> Int {
    grid[1][0] + n
 }
 
+# warnings
+E0795: 8, 4
+
 # expected:
 // The `>` that closes a type's arguments splits a `>>`: `List<List<Int, 2>, 3>`
 // and `Option<Option<Int>>` close two lists at once. A `>>` that closes no
