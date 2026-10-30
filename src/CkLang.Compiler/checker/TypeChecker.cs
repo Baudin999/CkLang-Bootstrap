@@ -179,6 +179,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         {
             foreach (var field in update.Fields)
             {
+                Refuse.Resolved(field.Symbol.Value);
                 var found = record.Field(field.Name.Text) ?? throw Refuse.At(_sink, field.Span, field.Name,
                     $"{record.Type} has no field `{field.Name.Text}`", "Write a field the record declares.", ErrorCodes.UpdateOfNoField);
                 Expect(field.Value, found.Type);
@@ -625,6 +626,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     public CkType VisitField(HirField field)
     {
         var type = Refuse.Usable(field.Target.Accept(this));
+        Refuse.Resolved(field.Symbol.Value);
         var record = _program.Records.RecordOf(type) ?? Through(field, type);
         var found = record?.Field(field.Name.Text);
         return found is not null ? Typed(field, found.Type)

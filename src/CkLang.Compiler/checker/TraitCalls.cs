@@ -56,10 +56,12 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     /// <summary>
     /// `x.m(a)`: the method `m` an impl gives <paramref name="receives"/>, the type of `x`, called with `x` first. Null
     /// when `x.len()` reads the live length every list has, a String too: no impl gives a list a method of that name,
-    /// and a type parameter guarded by the bare `List` has a length, as every instance has.
+    /// and a type parameter guarded by the bare `List` has a length, as every instance has. Stops silently on a method the
+    /// resolver refused, which it reported already.
     /// </summary>
     public ResolvedCall? Resolve(HirField method, CkType receives, IReadOnlyList<HirExpression> arguments)
     {
+        Refuse.Resolved(method.Symbol.Value);
         if (method.Name.Text != LengthName || ListType.ElementOf(receives) is null)
         {
             return OnValue(null, method.Span, method.Name, method.Target, receives, [method.Target, .. arguments]);

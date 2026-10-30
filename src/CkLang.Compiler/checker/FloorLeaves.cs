@@ -83,8 +83,9 @@ public static class FloorLeaves
         UnsignedGreaterOrEqual, And, Or, Xor, BitNot, ShiftLeft, SignedShiftRight, UnsignedShiftRight,
     ];
 
-    /// <summary>The table's entry for a leaf the stdlib names, or a leaf this compiler neither folds nor lowers.</summary>
-    public static FloorLeaf Named(string name) => Known.FirstOrDefault(leaf => leaf.Name == name) ?? new FloorLeaf(name, 0, null, null);
+    /// <summary>The table's entry for a leaf the stdlib names. The stdlib declares only leaves the table holds, so any other is a compiler bug.</summary>
+    public static FloorLeaf Named(string name) => Known.FirstOrDefault(leaf => leaf.Name == name)
+        ?? throw new InvalidOperationException($"compiler bug: the stdlib names the Floor leaf `{name}`, which the compiler's table does not hold");
 
     /// <summary>A leaf over two values, as `iadd` is.</summary>
     private static FloorLeaf Binary(string name, FloorOperation operation, Func<IntegerType, BigInteger, BigInteger, BigInteger?> fold) =>

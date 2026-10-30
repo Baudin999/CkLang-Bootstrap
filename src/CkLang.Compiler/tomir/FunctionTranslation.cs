@@ -16,8 +16,6 @@ namespace CkLang.Compiler.ToMir;
 /// </summary>
 public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpressionVisitor<Translated>, IBodyTranslation
 {
-    private const string LoweredLeaves = "This compiler lowers the integer leaves of Floor.ckh its table names, at Bool and at every integer type.";
-
     private readonly FunctionState _state;
     private readonly Frame _frame;
     private readonly LoopTranslation _loops;
@@ -267,11 +265,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private (FloorOperation Operation, IntegerType At, IReadOnlyList<HirExpression> Arguments) Leaf(HirApply apply)
     {
         var resolved = _state.Operator(apply);
-        return resolved.Integer is { } integer && resolved.Leaf.Operation is { } lowered && resolved.Arguments.Count == resolved.Leaf.Arity
-                ? (lowered, integer, resolved.Arguments)
-                : throw Refuse.At(_state.Sink, apply.Span, apply.Operator,
-                    $"`{apply.Operator.Text}` reaches `Floor::{resolved.Leaf}` at {resolved.At}, which does not lower to native code yet",
-                    LoweredLeaves, ErrorCodes.NotLowered);
+        return resolved.Integer is { } integer && resolved.Arguments.Count == resolved.Leaf.Arity
+                ? (resolved.Leaf.Operation, integer, resolved.Arguments)
+                : throw new InvalidOperationException(
+                    $"compiler bug: `{apply.Operator.Text}` reaches `Floor::{resolved.Leaf}` at {resolved.At}, which the checker passed as no integer leaf of its arity");
     }
 
     /// <summary>`value::&lt;T&gt;`: the value, checked to fit T when T is a narrower integer.</summary>

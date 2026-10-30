@@ -30,7 +30,7 @@
 # switch %rsp to its top, zero the frame-pointer to mark the outermost frame,
 # call the compiler-emitted program entry (`ck_entry`), then tear the process
 # down with exit_group(status). `ck_entry` returns its exit code in %rax (0 for
-# a `-> Unit` main; a real code for a future `-> Int` main), so this stub is
+# a `-> Unit` main; a real code for a `-> Int` main), so this stub is
 # generic across both — it never inspects the return value, only forwards it as
 # the exit status.
 #

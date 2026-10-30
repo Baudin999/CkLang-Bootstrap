@@ -31,4 +31,4 @@ error: 13, 6
 error: 14, 29
 
 # expected:
-check A has no field `b`
+check no record or variant declares a field `b`

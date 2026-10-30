@@ -87,7 +87,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// </summary>
     private Int128? Fold(HirApply application)
     {
-        if (application.Resolved.Read(phase) is not { Leaf: { Fold: { } fold } leaf, Integer: { } type, Arguments: var arguments }
+        if (application.Resolved.Read(phase) is not { Leaf: var leaf, Integer: { } type, Arguments: var arguments }
             || arguments.Count != leaf.Arity)
         {
             return null;
@@ -104,7 +104,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
             values.Add(value);
         }
 
-        var answer = fold(type, values);
+        var answer = leaf.Fold(type, values);
         if (answer is null)
         {
             return runs ? throw Refuse.At(sink, application.Span,

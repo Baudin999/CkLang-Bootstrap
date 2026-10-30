@@ -3,21 +3,19 @@ namespace CkLang.Compiler.Foundation;
 /// <summary>
 /// The one place every error of a compile goes, from the lexer to the emitter: each phase reports into the sink the
 /// driver hands it, and the CLI and the IDE read it. A diagnostic names its place by a <see cref="SourceId"/>, which the
-/// sink resolves through its <see cref="SourceMap"/>. The sink holds one diagnostic per message at a place. A phase that
-/// refuses what an earlier phase refused at the very place says more, as the checker does by the types the resolver did
-/// not know, so its diagnostic takes the place of the earlier one. A defect of the compiler is reported here too, of
-/// its own kind, at the node the phase was working on.
+/// sink resolves through its <see cref="SourceMap"/>. The sink holds every distinct diagnostic at a place: several errors
+/// on one token or span all reach the user, and only an exact duplicate, the same code and message at the same place,
+/// is dropped. A defect of the compiler is reported here too, of its own kind, at the node the phase was working on.
 /// </summary>
 public sealed class ErrorSink(SourceMap map)
 {
-    private readonly List<(Diagnostic Diagnostic, int Phase)> _reported = [];
-    private int _phase;
+    private readonly List<Diagnostic> _reported = [];
 
     /// <summary>Whether any diagnostic was reported.</summary>
     public bool Failed => _reported.Count > 0;
 
     /// <summary>Whether a defect of the compiler was reported, which fails every build and every test run.</summary>
-    public bool Defective => _reported.Any(entry => entry.Diagnostic.Kind == DiagnosticKind.Compiler);
+    public bool Defective => _reported.Any(diagnostic => diagnostic.Kind == DiagnosticKind.Compiler);
 
     /// <summary>
     /// The node a phase works on now, the innermost <see cref="Within{T}"/> open: each MIR and LIR node a lowering makes
@@ -31,11 +29,11 @@ public sealed class ErrorSink(SourceMap map)
     /// </summary>
     public IReadOnlyList<Diagnostic> Diagnostics =>
     [
-        .. _reported.Select((entry, index) => (entry.Diagnostic, Place: Place(entry.Diagnostic), index))
+        .. _reported.Select((diagnostic, index) => (diagnostic, Place: Place(diagnostic), index))
             .OrderBy(entry => entry.Place?.File.Order ?? int.MaxValue)
             .ThenBy(entry => entry.Place?.Span.Start ?? 0)
             .ThenBy(entry => entry.index)
-            .Select(entry => entry.Diagnostic),
+            .Select(entry => entry.diagnostic),
     ];
 
     /// <summary>The map every file of the compile is read into, so each id the sink holds resolves through it.</summary>
@@ -43,9 +41,6 @@ public sealed class ErrorSink(SourceMap map)
 
     /// <summary>The file, the span and the text <paramref name="id"/> names.</summary>
     public SourcePlace Resolve(SourceId id) => map.Resolve(id);
-
-    /// <summary>Begins the next phase: what it reports at the very place an earlier phase reported takes that one's place.</summary>
-    public void BeginPhase() => _phase++;
 
     /// <summary>
     /// What <paramref name="work"/> answers, worked on at <paramref name="at"/>, or outside every node when it is null.
@@ -71,21 +66,15 @@ public sealed class ErrorSink(SourceMap map)
     /// <summary>Puts <see cref="Working"/> back at <paramref name="outer"/>, the node around work that threw; only the driver does, where it catches.</summary>
     public void Restore(SourceId? outer) => Working = outer;
 
-    /// <summary>Reports <paramref name="diagnostic"/>, unless the sink holds its message at its place already.</summary>
+    /// <summary>Reports <paramref name="diagnostic"/>, unless the sink holds its code and message at its place already.</summary>
     public void Report(Diagnostic diagnostic)
     {
-        if (_reported.Any(entry => entry.Diagnostic.Message == diagnostic.Message && entry.Diagnostic.At == diagnostic.At))
+        if (_reported.Any(held => held.Code == diagnostic.Code && held.Message == diagnostic.Message && Place(held) == Place(diagnostic)))
         {
             return;
         }
 
-        if (Place(diagnostic) is { } place)
-        {
-            _reported.RemoveAll(entry => entry.Phase < _phase && Place(entry.Diagnostic) is { } earlier
-                && earlier.File == place.File && earlier.Span.Start == place.Span.Start);
-        }
-
-        _reported.Add((diagnostic, _phase));
+        _reported.Add(diagnostic);
     }
 
     /// <summary>Reports a refusal of the program at <paramref name="at"/>, and <paramref name="code"/> only where the book names one.</summary>

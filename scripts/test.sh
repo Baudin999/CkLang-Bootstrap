@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The gate for the C# rewrite of ckc on the `rewrite` branch.
+# The gate for ckc, the C# bootstrap compiler.
 #
 #   scripts/test.sh
 #

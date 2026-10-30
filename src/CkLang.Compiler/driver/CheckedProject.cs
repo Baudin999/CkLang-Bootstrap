@@ -12,14 +12,12 @@ public sealed record CheckedProject(Project Project, CheckedProgram Program, Hir
 
     /// <summary>
     /// Type-checks a project parsed against <paramref name="stdlib"/>, every refusal reported into the project's sink
-    /// after the resolver's. The check begins a phase of the sink: its refusal at the very place of the resolver's says
-    /// more, by the types the resolver did not know, and takes its place. Null when the resolver or the check refused.
+    /// after the resolver's. Null when the resolver or the check refused.
     /// </summary>
     public static CheckedProject? Load(Project project, Stdlib stdlib)
     {
         var hir = project.Hir;
         var sink = project.Sink;
-        sink.BeginPhase();
         var program = Boundary.Run(sink, () => Check(Checking.Begin(hir, hir.Stdlib.First(unit => unit.Span.File == stdlib.TypesUnit.File), Project.ConfigName, sink), sink));
         if (program is null || sink.Failed)
         {

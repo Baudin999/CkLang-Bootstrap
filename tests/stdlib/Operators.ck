@@ -1,31 +1,19 @@
-// Authored spec: repo-root Operators.ck. This is the loader-live copy —
-// embedded by `ck_parser` via `include_str!` so the parser's default operator
-// table has ONE content source (operators B1, owner decision).
-//
-// ONE deliberate divergence from the authored file: the `&&` / `||` bodies use
-// the IMPLEMENTED block `if` (`if a { b } else { false }`) instead of the
-// authored `if a then b else false`. The `then`-form is design-only — the v0
-// bootstrap parser implements `if Expr Block else Block` (docs/impl/03-parser.md
-// §slice-21), not a `then`-ternary. Only the operator HEADER (fixity, glyph,
-// precedence) feeds the parse-time table; the body is B2's (resolve/desugar)
-// concern, and this form keeps the loader-live copy parse-clean today.
-//
 // Operators.ck — every operator symbol is DECLARED here: its fixity, precedence,
 // the trait it dispatches to, and its body. The compiler holds NO built-in `+`, no
 // hidden precedence, no operator table. This file IS the table.
 //
-// The parser is a generic precedence-climbing engine fed by these declarations
-// (plan_operators §5), exactly as the lexer is fed the literal-claim set. Remove a
+// The parser is a generic precedence-climbing engine fed by these declarations,
+// exactly as the lexer is fed the literal-claim set. Remove a
 // declaration and its symbol becomes a lex/parse error — the language declares its
 // own syntax. An operator application desugars to its body:
 //   a + b  →  trait.add(a, b)  →  the resolved impl Add<A,B,R>  →  Floor::iadd  (Prelude.ck)
 // `trait` is the witness parameter named by the `trait:` field; resolution picks
 // the unique impl by the operand PAIR `[A, B]` (coherence — exactly one; the result
-// `R` is the pair's determined output, plan_coherence §1). Binary-op traits are the
+// `R` is the pair's determined output). Binary-op traits are the
 // fully general `Op<A, B, R>` (owner decision, 2026-07-10), so `Time - Time` and
 // `i8 + f32` are ordinary rows — the operand type variables are named independently.
 // Comparisons (`Ord`/`Equals`) bind `<T>` — HOMOGENEOUS, you do not order/equate
-// across types (owner-locked, plan_traits §1a); unary ops bind `<T>`.
+// across types (owner-locked); unary ops bind `<T>`.
 //
 // NO ASSOCIATIVITY (owner decision, 2026-07-11). An operator declares ONLY its
 // precedence — never left/right/none. Chaining two operators at the SAME precedence
@@ -36,12 +24,9 @@
 // explicit. Precedence still orders DIFFERENT operators (`a + b * c` is `a + (b * c)`
 // — `*` binds tighter); only SAME-precedence chains need the parentheses.
 //
-// THE PRECEDENCE LADDER LIVES HERE (plan_operators §2: "the prelude owns the
-// ladder"). Higher binds tighter. C-ordered. Method names match Prelude.ck 1:1.
+// THE PRECEDENCE LADDER LIVES HERE. Higher binds tighter. C-ordered. Method names match Prelude.ck 1:1.
 //
-// Target-state: lands in plan.md slice 7 (operators), where the `binop_lower`
-// `BinOp`-match arms die and these declarations replace them. Depends on the traits
-// (Prelude.ck) and the floor (Floor.ck).
+// Depends on the traits (Prelude.ck) and the floor (Floor.ckh).
 
 mod Operators
 
@@ -111,7 +96,7 @@ operator infix ++ {
 } (a: A, b: B) -> R = trait.concat(a, b)
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Shift — `<< >>`, precedence 7. Bit algebra (plan_values_02 §4c). The value `A`,
+//  Shift — `<< >>`, precedence 7. The value `A`,
 //  the count `B`, the result `R`.
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -153,7 +138,7 @@ operator infix >= {
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  Equality — `== !=`, precedence 5. `a == b == c` does not parse; write
-//  `(a == b) == c`. The trait is `Equals`, never `Eq` (plan_traits.md).
+//  `(a == b) == c`. The trait is `Equals`, never `Eq`.
 // ═══════════════════════════════════════════════════════════════════════════
 
 operator infix == {
@@ -167,8 +152,8 @@ operator infix != {
 } (a: T, b: T) -> Bool = trait.not_equals(a, b)
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Bitwise — `&` (4), `^` (3), `|` (2). Bit algebra (§4c). `^` is bitwise xor
-//  (never pow — pow has no operator symbol, plan_values_02 §4b).
+//  Bitwise — `&` (4), `^` (3), `|` (2). `^` is bitwise xor
+//  (never pow — pow has no operator symbol).
 // ═══════════════════════════════════════════════════════════════════════════
 
 operator infix & {

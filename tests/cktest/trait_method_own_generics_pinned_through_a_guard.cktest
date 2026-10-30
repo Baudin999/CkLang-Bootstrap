@@ -36,10 +36,8 @@ type Size  = u16                     // the type-level bound on every collection
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  The bound spine — every collection carries its maximum size at the type level
-//  (docs/types.md "Collections carry a maximum size"). `Sized` pins the bound as
-//  both a type-identity slot and a readable field; `Collection` adds the length.
-//  (traits T-2: the traits tier lands ahead of the world value-types, which are a
-//  later slice's — plan.md slice 8.)
+//  `Sized` pins the bound as both a type-identity slot and a readable field;
+//  `Collection` adds the length.
 // ═══════════════════════════════════════════════════════════════════════════
 
 trait Sized<T, size: Size> {

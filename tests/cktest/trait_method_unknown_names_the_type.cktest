@@ -7,10 +7,20 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
+trait Twice<T> {
+   fn twice(x: T) -> T
+}
+
+impl Twice<Bool> {
+   fn twice(x: Bool) -> Bool = x
+}
+
 fn main() -> Int {
    let x: Int = 21;
    x.twice()
 }
 
 # expected:
+// A trait declares `twice`, so the resolver leaves the call open. The checker knows the receiver is an Int, which no impl
+// of `Twice` takes, and refuses the call by the type.
 check Int has no method `twice`

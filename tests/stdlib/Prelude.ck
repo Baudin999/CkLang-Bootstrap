@@ -68,7 +68,7 @@ impl Div<u16, u16, u16> { fn div(a: u16, b: u16) -> u16 = Floor::udiv<u16>(a, b)
 impl Div<u32, u32, u32> { fn div(a: u32, b: u32) -> u32 = Floor::udiv<u32>(a, b) }
 impl Div<u64, u64, u64> { fn div(a: u64, b: u64) -> u64 = Floor::udiv<u64>(a, b) }
 
-// `%` is integer-only — there is no float remainder leaf (plan_values_02 §4b).
+// `%` is integer-only — there is no float remainder leaf.
 trait Rem<A, B, R> {
    fn rem(a: A, b: B) -> R
 }
@@ -100,8 +100,7 @@ impl Neg<i32> { fn neg(a: i32) -> i32 = Floor::ineg<i32>(a) }
 impl Neg<i64> { fn neg(a: i64) -> i64 = Floor::ineg<i64>(a) }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Equality — `==` / `!=`. `Equals<T>` is HOMOGENEOUS (the strict-in boundary,
-//  plan_traits §1a), so the key fills ONE slot. eq/ne are sign-blind (`ieq`/`ine`);
+//  Equality — `==` / `!=`. `Equals<T>` is HOMOGENEOUS (the strict-in boundary), so the key fills ONE slot. eq/ne are sign-blind (`ieq`/`ine`);
 //  every int-repr type (incl. Char, Bool, bit) uses them; floats use `feq`/`fne`.
 // ═══════════════════════════════════════════════════════════════════════════
 

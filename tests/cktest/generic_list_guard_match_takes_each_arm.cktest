@@ -35,4 +35,4 @@ flow main 20:27 kind  substituted: leaf
 flow main 21:7 kind  substituted: leaf
 runs: 65
 // The arm `List<byte, 5>` names a member of the guard, a type, which the subject's type settles: the resolver leaves it open.
-hir --symbols Main.ck:10:7 List -> open case newtype List Types.ck:45:9
+hir --symbols Main.ck:10:7 List -> open case newtype List Types.ck:43:9

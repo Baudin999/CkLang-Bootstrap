@@ -16,6 +16,6 @@ fn main() -> Int {
 
 # expected:
 // An open field lists every field it may be. Where no record or variant declares one of its name, the resolver
-// refuses it, as the checker does once it knows the receiver.
-check Point has no field `nothing`
+// refuses it, and the checker, which stops there, does not refuse it a second time.
+check no record or variant declares a field `nothing`
 hir --symbols Main.ck:7:7 nothing -> refusal error at Main.ck:7:7: no record or variant declares a field `nothing`

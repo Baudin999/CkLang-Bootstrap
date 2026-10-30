@@ -32,7 +32,7 @@ hir --symbols Main.ck:9:10 n -> loop variable n Main.ck:9:10
 hir --symbols Main.ck:9:13 i -> loop variable i Main.ck:9:13
 hir --symbols Main.ck:9:47 n -> loop variable n Main.ck:9:10
 hir --symbols Main.ck:9:39 total -> local total Main.ck:8:13
-hir --symbols Main.ck:9:45 + -> operator infix + Operators.ck:92:16
+hir --symbols Main.ck:9:45 + -> operator infix + Operators.ck:77:16
 hir --symbols Main.ck:10:20 Point -> record Point Main.ck:16:8
 hir --symbols Main.ck:10:28 x -> field Point.x Main.ck:16:16
 hir --symbols Main.ck:11:8 keep -> function keep Main.ck:18:4
@@ -44,6 +44,6 @@ hir --symbols Main.ck:11:68 r -> field Circle.r Main.ck:14:25
 hir --symbols Main.ck:20:40 Circle -> open case variant Shape::Circle Main.ck:14:16
 hir --symbols Main.ck:20:56 r -> binding r Main.ck:20:49
 hir --symbols Main.ck:20:60 Square -> open case variant Shape::Square Main.ck:14:36
-hir --symbols Main.ck:7:13 List -> newtype List Types.ck:45:9
+hir --symbols Main.ck:7:13 List -> newtype List Types.ck:43:9
 hir --symbols Main.ck:6:14 Int -> alias Int Types.ck:12:6
 hir --symbols Main.ck:18:23 Bool -> leaf Bool Floor.ckh:19:9

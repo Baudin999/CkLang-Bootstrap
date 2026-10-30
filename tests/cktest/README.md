@@ -3,8 +3,9 @@
 A `.cktest` file is one compiler test: a small project and what the compiler
 must do with it. `scripts/test.sh` runs every `.cktest` under this
 directory through `ckc test`, which reads each one in memory, and every one
-must pass. A test the compiler does not pass yet
-belongs in `tests/cktest_parked`, which nothing runs.
+must pass. `tests/cktest_parked` holds the old suite, which nothing runs. A parked test
+moves here, ported to the format below, when the compiler passes it. A failing test here is never parked to turn
+the gate green: the compiler or the test gets fixed.
 
 ## Format
 
@@ -30,7 +31,7 @@ the next header. Text before the first header is ignored.
 | `flow <line>` | a line of `ckc flow` output is exactly `<line>`: one claim a run-time check makes, as `main 5:28 xs[i] inside 5  proven: <fact>` when the proofs removed the check, or `main 5:28 xs[i] inside 5  checked at run time` when it still runs |
 | `hir <line>` | a line of `ckc hir` output is exactly `<line>`: the HIR of the project's files, one line per module header and per item, so a line pins a whole item |
 | `hir --spans <line>` | a line of `ckc hir --spans` output is exactly `<line>`: the same HIR with every node marked by its span, `+synthetic`, `+grouped` and `+braceless` |
-| `hir --symbols <line>` | a line of `ckc hir --symbols` output is exactly `<line>`: a name, as `Main.ck:4:9 total -> local total Main.ck:3:9`, with what the resolver resolved it to; a local's owner, as `Main.ck:3:9 total in function main Main.ck:2:4`; a lambda's owner and captures, as `Main.ck:5:13 lambda in function main Main.ck:2:4 captures local total Main.ck:3:9`; the witness and the method of a stdlib operator's `trait.add(a, b)`, as `Operators.ck:95:29 add -> method Add::add Prelude.ck:12:7`; or `refusal …`, a name it refused |
+| `hir --symbols <line>` | a line of `ckc hir --symbols` output is exactly `<line>`: a name, as `Main.ck:4:9 total -> local total Main.ck:3:9`, with what the resolver resolved it to; a local's owner, as `Main.ck:3:9 total in function main Main.ck:2:4`; a lambda's owner and captures, as `Main.ck:5:13 lambda in function main Main.ck:2:4 captures local total Main.ck:3:9`; the witness and the method of a stdlib operator's `trait.add(a, b)`, as `Operators.ck:80:29 add -> method Add::add Prelude.ck:12:7`; or `refusal …`, a name it refused |
 | `binary <text>` | `ckc binary` output contains `<text>`: the stack the built binary asks the crt to map and commit at start, read from its own symbol table, as `stack     471 B   ck_stack_bytes, absolute` |
 | `runs: <n>` | the built program, run under the inspector, exits `<n>`; a raise is `runs: 101`, and a program the machine cannot give its stack is `runs: 102` |
 | `stderr <text>` | the program, run under the inspector, writes `<text>` on stderr |
