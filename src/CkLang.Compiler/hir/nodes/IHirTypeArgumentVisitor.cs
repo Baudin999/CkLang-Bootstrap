@@ -6,4 +6,6 @@ public interface IHirTypeArgumentVisitor<out T>
     T VisitType(HirType type);
 
     T VisitSize(HirSize size);
+
+    T VisitSum(HirSum sum);
 }

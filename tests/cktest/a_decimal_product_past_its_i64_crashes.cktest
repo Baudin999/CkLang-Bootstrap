@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_decimal_product_past_its_i64_crashes";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn square(a: Decimal<2>) -> Decimal<4> = a * a
+
+fn main() -> Int {
+   let large: Decimal<2> = 3037000500.00;
+   if square(large) > 0.0000 { 1 } else { 0 }
+}
+
+# warnings
+E0795: 3, 42
+
+# expected:
+// A Decimal<2> of 3037000500.00 is 303700050000 units, and its square, about 9.2 * 10^22 units, passes the i64: the
+// product is the integers' product over the units, and it raises when it runs, as an Int's does.
+check clean
+crashes: 101

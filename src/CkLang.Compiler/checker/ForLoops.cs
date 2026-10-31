@@ -74,6 +74,10 @@ public sealed class ForLoops(CheckerState state)
         public (CkType Element, Int128? Bound) VisitValue(ValueArgument value) =>
             throw new InvalidOperationException($"compiler bug: the number {value}, which a type takes, is the type of the value a `for` iterates");
 
+        /// <summary>A sum a type takes is a number, no value's type, so nothing iterates it.</summary>
+        public (CkType Element, Int128? Bound) VisitSum(ValueSum sum) =>
+            throw new InvalidOperationException($"compiler bug: the sum {sum}, which a type takes, is the type of the value a `for` iterates");
+
         public (CkType Element, Int128? Bound) VisitError(ErrorType error) => throw new ReportedRefusal();
 
         private ReportedRefusal Refused(CkType other) => Refuse.At(sink, over.Iterable,

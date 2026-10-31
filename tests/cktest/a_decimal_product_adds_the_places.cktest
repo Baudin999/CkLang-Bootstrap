@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_decimal_product_adds_the_places";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Receipt { raw: Decimal<4>, scaled: Decimal<3> }
+
+fn rate(r: Decimal<2>, p: Decimal<2>) -> Decimal<4> = r * p
+
+fn main() -> Int {
+   let tiny: List<Decimal<4>, 1> = [0.05 * 0.05];
+   let receipt: Receipt = Receipt { raw: rate(0.15, 19.99), scaled: 2.50 * 1.5 };
+   if receipt.raw == 2.9985 { 1 } else { 0 }
+}
+
+# warnings
+E0795: 5, 55
+
+# expected:
+// `Decimal<a> * Decimal<b>` is `Decimal<a + b>`, the exact product: its units are the product of the operands' units,
+// and its places the sum of theirs, so nothing is rounded. The product of two Decimal<2> may pass the i64 of its units
+// where the operands may be any Decimal<2>, so rate warns at its first operand, as an Int's product does.
+check clean
+// 0.05 * 0.05 is a Decimal<4> of 25 units, 0.0025, never 0.00: each Decimal<2> of 5 units, 5 * 5 is 25 and 2 + 2
+// places is 4. 2.50 * 1.5 is a Decimal<3>: 250 units of a Decimal<2> times 15 of a Decimal<1> is 3750, 3.750. rate's
+// result, 0.15 * 19.99, is 15 * 1999, 29985 units, the Decimal<4> 2.9985, so main answers 1.
+returns: 1
+// The frame at main's return, read from the running binary. The list holds its length 1, a u8, @0 and its one slot,
+// the 25 units, @8. The Receipt holds rate's return value, 29985 units, @0 and the Decimal<3> of 3750 units @8.
+frame fn main at return: tiny List<Decimal<4>, 1> @0 (16) = u8 @0 1, i64 @8 25
+frame fn main at return: receipt Receipt @16 (16) = i64 @0 29985, i64 @8 3750

@@ -572,14 +572,15 @@ trait Show<T> {
 //  Decimal — CkLang's exact fractional number, `Decimal<p>` of Types.ck, over
 //  the i64 inside: each body reads its decimals as their i64 units, which changes
 //  no byte, and an answer of units as the Decimal it is. `+` and `-` keep the
-//  places, `*` by an Int keeps them, and a Decimal equals and orders against a
-//  Decimal of its places alone. An answer past the i64 raises `Overflow`, as the
-//  integers' does.
+//  places, `*` by an Int keeps them, `*` by a Decimal adds them, the exact
+//  product, and a Decimal equals and orders against a Decimal of its places alone.
+//  An answer past the i64 raises `Overflow`, as the integers' does.
 // ═══════════════════════════════════════════════════════════════════════════
 
 impl<p: Size> Add<Decimal<p>, Decimal<p>, Decimal<p>> { fn add(a: Decimal<p>, b: Decimal<p>) -> Decimal<p> = Floor::iadd<i64>(a::<i64>, b::<i64>)::<Decimal<p>> }
 impl<p: Size> Sub<Decimal<p>, Decimal<p>, Decimal<p>> { fn sub(a: Decimal<p>, b: Decimal<p>) -> Decimal<p> = Floor::isub<i64>(a::<i64>, b::<i64>)::<Decimal<p>> }
 impl<p: Size> Mul<Decimal<p>, i64, Decimal<p>> { fn mul(a: Decimal<p>, n: i64) -> Decimal<p> = Floor::imul<i64>(a::<i64>, n)::<Decimal<p>> }
+impl<a: Size, b: Size> Mul<Decimal<a>, Decimal<b>, Decimal<a + b>> { fn mul(x: Decimal<a>, y: Decimal<b>) -> Decimal<a + b> = Floor::imul<i64>(x::<i64>, y::<i64>)::<Decimal<a + b>> }
 
 impl<p: Size> Equals<Decimal<p>> {
    fn equals(a: Decimal<p>, b: Decimal<p>)     -> Bool = Floor::ieq<i64>(a::<i64>, b::<i64>)

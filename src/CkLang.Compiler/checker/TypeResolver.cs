@@ -585,18 +585,22 @@ public sealed class TypeResolver
     /// </summary>
     private HirTypeArgument OfKind(string owner, HirTypeParameter parameter, HirTypeArgument argument)
     {
-        if (parameter.Type is null && argument is HirSize)
+        if (parameter.Type is null && argument is HirSize or HirSum)
         {
-            throw Refuse.At(_sink, argument.Span, $"`{owner}` takes a type here, not a size", $"Write a type, as in `{owner}<Int>`.", ErrorCodes.TypeArgumentKind);
+            throw Refuse.At(_sink, argument.Span, $"`{owner}` takes a type here, not a {(argument is HirSum ? "sum" : "size")}",
+                $"Write a type, as in `{owner}<Int>`.", ErrorCodes.TypeArgumentKind);
         }
 
-        if (parameter.Type is not null && argument is HirType written && Bound(written) is not (TypeParameter { Value: not null } or ValueArgument))
+        foreach (var written in parameter.Type is null ? [] : argument is HirSum sum ? sum.Terms : argument is HirType type ? [type] : [])
         {
-            throw Bound(written) is TypeParameter
-                ? Refuse.At(_sink, argument.Span, $"`{owner}` takes a size here, and `{Refuse.Text(argument.Span)}` is a type parameter, which stands for a type",
-                    $"Write a size, as in `8`, or a value parameter marked by its type, as `p` of `impl<p: Size> Area<{owner}<p>>`.",
-                    ErrorCodes.TypeArgumentKind)
-                : Refuse.At(_sink, argument.Span, $"`{owner}` takes a size here, not a type", "Write a size, as in `8`.", ErrorCodes.TypeArgumentKind);
+            if (Bound(written) is not (TypeParameter { Value: not null } or ValueArgument))
+            {
+                throw Bound(written) is TypeParameter
+                    ? Refuse.At(_sink, written.Span, $"`{owner}` takes a size here, and `{Refuse.Text(written.Span)}` is a type parameter, which stands for a type",
+                        $"Write a size, as in `8`, or a value parameter marked by its type, as `p` of `impl<p: Size> Area<{owner}<p>>`.",
+                        ErrorCodes.TypeArgumentKind)
+                    : Refuse.At(_sink, written.Span, $"`{owner}` takes a size here, not a type", "Write a size, as in `8`.", ErrorCodes.TypeArgumentKind);
+            }
         }
 
         if (argument is HirSize size)
@@ -695,8 +699,8 @@ public sealed class TypeResolver
     /// <summary>
     /// What <paramref name="argument"/>, which <see cref="OfKind"/> held to its kind, stands for as
     /// <paramref name="owner"/>'s <paramref name="parameter"/>: a type for a type parameter; for a value parameter the
-    /// number a size writes, or the value parameter a name stands for, which must be of the parameter's type, or the
-    /// number an instance pins it to.
+    /// number a size writes, the value parameter a name stands for, which must be of the parameter's type, or the
+    /// number an instance pins it to, or the sum of the terms of a sum, each one of those.
     /// </summary>
     private CkType Argument(string owner, HirTypeParameter parameter, HirTypeArgument argument)
     {
@@ -710,12 +714,30 @@ public sealed class TypeResolver
             return new ValueArgument(Value(owner, parameter, size));
         }
 
-        var value = Bound((HirType)argument)!;
         var wanted = Resolve(parameter.Type);
+        if (argument is not HirSum sum)
+        {
+            return Number(owner, parameter, wanted, (HirType)argument);
+        }
+
+        // Each term is a value parameter of the wanted type, which `ValueOf` held to an integer type, or its number.
+        IReadOnlyList<CkType> terms = [.. sum.Terms.Select(term => Number(owner, parameter, wanted, term))];
+        return ValueSum.Of(terms, wanted as IntegerType
+            ?? throw new InvalidOperationException($"compiler bug: `{Refuse.Text(sum.Span)}` adds value parameters of `{wanted}`, which holds no number"));
+    }
+
+    /// <summary>
+    /// What <paramref name="written"/>, a name <see cref="OfKind"/> held to a number, stands for as
+    /// <paramref name="owner"/>'s <paramref name="parameter"/>, which takes a <paramref name="wanted"/>: a value
+    /// parameter of that type, or the number an instance pins it to.
+    /// </summary>
+    private CkType Number(string owner, HirTypeParameter parameter, CkType wanted, HirType written)
+    {
+        var value = Bound(written)!;
         return value is TypeParameter { Value: { } kind } && kind != wanted
-            ? throw Refuse.At(_sink, argument.Span,
-                $"`{Refuse.Text(argument.Span)}` stands for a `{kind}`, and `{owner}` takes a `{wanted}` for `{parameter.Name.Text}`",
-                $"Declare a value parameter of `{wanted}` for it, as `{Refuse.Text(argument.Span)}: {Refuse.Text(parameter.Type.Span)}`.", ErrorCodes.ValueOfTwoTypes)
+            ? throw Refuse.At(_sink, written.Span,
+                $"`{Refuse.Text(written.Span)}` stands for a `{kind}`, and `{owner}` takes a `{wanted}` for `{parameter.Name.Text}`",
+                $"Declare a value parameter of `{wanted}` for it, as `{Refuse.Text(written.Span)}: {Refuse.Text(parameter.Type!.Span)}`.", ErrorCodes.ValueOfTwoTypes)
             : value;
     }
 
@@ -745,7 +767,7 @@ public sealed class TypeResolver
     private CkType ResolveString(HirSpan type, IReadOnlyList<HirTypeArgument> arguments) => arguments switch
     {
         [HirSize size] => new ListType(Text(type), Capacity(ListType.StringName, size), ListType.StringName),
-        [HirType capacity] => throw Measured(ListType.StringName, capacity),
+        [HirType or HirSum] => throw Measured(ListType.StringName, arguments[0]),
         [..] => throw Unknown(type),
     };
 
@@ -759,18 +781,20 @@ public sealed class TypeResolver
     {
         [HirType element] => new ListType(Resolve(element), null),
         [HirType element, HirSize size] => new ListType(Resolve(element), Capacity(ListType.ListName, size)),
-        [HirType, HirType capacity] => throw Measured(ListType.ListName, capacity),
+        [HirType, HirType or HirSum] => throw Measured(ListType.ListName, arguments[1]),
         [..] => throw Unknown(type),
     };
 
     /// <summary>
-    /// The refusal of <paramref name="capacity"/>, a type written where the stdlib's newtype <paramref name="name"/>
-    /// takes its capacity: a type is no size, and a list's capacity from a value parameter is not delivered yet.
+    /// The refusal of <paramref name="capacity"/>, a type or a sum written where the stdlib's newtype
+    /// <paramref name="name"/> takes its capacity: a type is no size, and a list's capacity from a value parameter or a
+    /// sum of them is not delivered yet.
     /// </summary>
-    private ReportedRefusal Measured(string name, HirType capacity)
+    private ReportedRefusal Measured(string name, HirTypeArgument capacity)
     {
         OfKind(name, Size(name), capacity);
-        return Refuse.At(_sink, capacity.Span, $"`{name}` takes its capacity from the value parameter `{Refuse.Text(capacity.Span)}`, which is not delivered yet",
+        var from = capacity is HirSum ? "the sum of value parameters" : "the value parameter";
+        return Refuse.At(_sink, capacity.Span, $"`{name}` takes its capacity from {from} `{Refuse.Text(capacity.Span)}`, which is not delivered yet",
             "Write the capacity as a size, as in `8`.", ErrorCodes.ValueParameter);
     }
 
@@ -817,6 +841,8 @@ public sealed class TypeResolver
         public CkType VisitParameter(TypeParameter parameter) => parameter;
 
         public CkType VisitValue(ValueArgument value) => value;
+
+        public CkType VisitSum(ValueSum sum) => sum;
 
         public CkType VisitError(ErrorType error) => error;
     }

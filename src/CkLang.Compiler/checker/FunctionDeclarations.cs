@@ -17,6 +17,7 @@ public static class FunctionDeclarations
     public static void Signature(HirFn fn, TypeResolver resolver, HirPhase phase, ErrorSink sink)
     {
         var within = resolver.Within(fn);
+        RequireComputed(fn, sink);
         var result = within.ResolveStored(fn.Signature.Returns);
         var parameters = fn.Signature.Parameters.Parameters.Select(parameter => (parameter, Type: within.ResolveParameter(parameter.Type))).ToList();
         RequirePinned(fn, parameters.Select(parameter => parameter.Type), sink);
@@ -24,6 +25,22 @@ public static class FunctionDeclarations
         foreach (var (parameter, type) in parameters)
         {
             parameter.Stored.Write(phase, type);
+        }
+    }
+
+    /// <summary>
+    /// No parameter of <paramref name="fn"/> writes a sum of value parameters in its type, where a call would have to
+    /// solve it from the argument: a sum is computed from value parameters the parameters pin, as the result
+    /// `Decimal&lt;a + b&gt;` of `fn mul&lt;a: Size, b: Size&gt;(x: Decimal&lt;a&gt;, y: Decimal&lt;b&gt;)`.
+    /// </summary>
+    private static void RequireComputed(HirFn fn, ErrorSink sink)
+    {
+        if (fn.Signature.Parameters.Parameters.SelectMany(parameter => HirSum.In(parameter.Type)).FirstOrDefault() is { } sum)
+        {
+            throw Refuse.At(sink, sum.Span,
+                $"the parameter type of `{fn.Name.Text}` writes the sum `{Refuse.Text(sum.Span)}`, which a call would have to solve from its argument; a sum is computed, never solved",
+                "Give each parameter a type of value parameters alone, as `Decimal<a>`, and write the sum where it is computed from them, as the result `-> Decimal<a + b>`.",
+                ErrorCodes.SumSolved);
         }
     }
 

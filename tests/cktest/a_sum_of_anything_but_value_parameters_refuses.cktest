@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_sum_of_anything_but_value_parameters_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A sum adds numbers: each of its terms is a value parameter, and it stands where a type takes a number.
+fn typed<a: Size>(x: Decimal<a>) -> Decimal<a + Int> = x
+
+fn boxed<a: Size, b: Size>(x: Decimal<a>, y: Decimal<b>) -> Option<a + b> = None
+
+fn main() -> Int = 0
+
+# refusals
+E0778: 4, 49
+E0778: 6, 68
+
+# expected:
+check `Decimal` takes a size here, not a type
+check `Option` takes a type here, not a sum

@@ -58,6 +58,9 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
         return shape.Parameter is { } parameter ? [parameter] : shape.Parts.SelectMany(Reaching);
     }
 
+    /// <summary>Each sum <paramref name="type"/> takes anywhere, as `a + b` of `List&lt;Decimal&lt;a + b&gt;, 3&gt;`.</summary>
+    public static IEnumerable<ValueSum> Sums(CkType type) => type is ValueSum sum ? [sum] : type.Accept(Shapes.Instance).Parts.SelectMany(Sums);
+
     /// <summary>Whether <paramref name="type"/> holds a type parameter anywhere.</summary>
     public static bool Holds(CkType type) => Reaching(type).Any();
 
@@ -233,6 +236,10 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
 
     public CkType VisitValue(ValueArgument value) => value;
 
+    /// <summary>A sum adds what each of its terms is replaced by, so a sum whose every term is pinned is the number it adds up to.</summary>
+    public CkType VisitSum(ValueSum sum) =>
+        ValueSum.Of([.. sum.Terms.Select(VisitParameter), new ValueArgument(sum.Constant)], sum.Kind);
+
     public CkType VisitError(ErrorType error) => error;
 
     /// <summary>
@@ -278,6 +285,12 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
 
         /// <summary>A number a type takes is its kind: two match when their numbers are equal.</summary>
         public Shape VisitValue(ValueArgument value) => new(null, value, null, []);
+
+        /// <summary>
+        /// A sum reaches its terms and is computed from them, so a call pins none of them through it, and it matches no
+        /// number: two sums match when they add up the same terms to the same number.
+        /// </summary>
+        public Shape VisitSum(ValueSum sum) => new(null, (nameof(ValueSum), sum.Constant, sum.Kind), null, sum.Terms, Typed: false);
 
         public Shape VisitError(ErrorType error) => new(null, error, null, []);
     }

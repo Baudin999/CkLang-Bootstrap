@@ -239,6 +239,10 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     private CkType Receiver(Deferral deferral, IReadOnlyList<CkType> pinned) =>
         Substitution.Of(deferral.Given!.Arguments[0].Type.Read(phase)!, deferral.Caller, pinned);
 
+    /// <summary>The concrete types each instance of <paramref name="function"/> pins its type parameters to, once <see cref="Reach"/> added every site.</summary>
+    public IReadOnlyList<IReadOnlyList<CkType>> Instances(HirFn function, CheckedProgram program) =>
+        Pinnings(function, new(ReferenceEqualityComparer.Instance), program);
+
     /// <summary>
     /// The concrete types each specialisation of <paramref name="function"/> pins its type parameters to, each list
     /// once, gathered from every call to it in every specialisation of its caller the call runs in; one empty list for

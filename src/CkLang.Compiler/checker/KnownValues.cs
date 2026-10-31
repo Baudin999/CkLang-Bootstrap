@@ -342,6 +342,8 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
 
         public Int128 VisitValue(ValueArgument argument) => value;
 
+        public Int128 VisitSum(ValueSum sum) => value;
+
         public Int128 VisitError(ErrorType error) => value;
     }
 }

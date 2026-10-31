@@ -11,7 +11,8 @@ namespace CkLang.Compiler.Checker;
 /// declared, before any type names it, the type each alias and newtype of the program names, the type parameters of
 /// every impl, then the type arguments it gives its trait, the signature of each method of every trait and impl and of
 /// each program function, every impl whose type arguments were read, the stdlib's `Int` and `Bool`, each provider's
-/// answers, each body, the call graph once every body is read, the words each instance's call takes, and that no type
+/// answers, each body, the call graph once every body is read, the words each instance's call takes, each function's
+/// recursion bound and the sums of value parameters its instances take, and that no type
 /// holds itself, once every instance of a generic record or data type is made. A step that refuses reports the refusal
 /// into the sink and stops there with a <see cref="ReportedRefusal"/>; the pass abandons the tree the step reads, whose
 /// later steps never run, and goes on with the next step, so it reports every refusal. A step whose refusal leaves
@@ -167,6 +168,10 @@ public sealed class Checking
         foreach (var fn in functions)
         {
             yield return new Step(fn, () => _program!.Calls.RequireRecursion(fn));
+            if (Read(fn))
+            {
+                yield return new Step(fn, () => ValueSums.RequireInstances(fn, _program!, _sink));
+            }
         }
 
         yield return new Step(null, () => FiniteTypes.Require(_program!.Records, _sink));

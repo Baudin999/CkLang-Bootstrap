@@ -47,6 +47,9 @@ public sealed class TypeIdentity : ICkTypeVisitor<CkType>
 
     public CkType VisitValue(ValueArgument value) => value;
 
+    /// <summary>An instance pins every term of a sum, which is then the number it adds up to, so no sum is left.</summary>
+    public CkType VisitSum(ValueSum sum) => throw Unspelled(sum);
+
     public CkType VisitError(ErrorType error) => throw Unspelled(error);
 
     private static InvalidOperationException Unspelled(CkType type) =>

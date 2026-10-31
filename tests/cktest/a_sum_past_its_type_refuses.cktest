@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_sum_past_its_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The places of a Decimal are a Size, 0 to 65535, and 65535 + 1 places are none.
+fn wide(a: Decimal<65535>, b: Decimal<1>) -> Bool = a * b == a * b
+
+// Each instance knows its sum: square at 40000 places would answer 80000.
+fn square<p: Size>(x: Decimal<p>) -> Bool = x * x == x * x
+
+fn huge(d: Decimal<40000>) -> Bool = square(d)
+
+fn main() -> Int = if huge(0.0) { 1 } else { 0 }
+
+# refusals
+E0826: 4, 53
+E0826: 7, 45
+
+# expected:
+check `a * b` is a `Decimal<65536>`, and the sum it takes, 65536, is past what a `Size` holds, 0 to 65535
+check `x * x` is a `Decimal<80000>` in the instance of `square` at p = 40000, and the sum it takes, 80000, is past what a `Size` holds, 0 to 65535

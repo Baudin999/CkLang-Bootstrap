@@ -301,4 +301,16 @@ public static class ErrorCodes
     /// representation written outside the package that declares the newtype, as a program's `d::&lt;i64&gt;` of a Decimal.
     /// </summary>
     public const string NewtypeOutsideItsPackage = "E0824";
+
+    /// <summary>
+    /// tests/cktest/a_sum_that_would_have_to_be_solved_refuses.cktest: a sum of value parameters, as `a + b`, written in
+    /// a parameter's type, where a call would have to solve it from its argument. A sum is computed, never matched.
+    /// </summary>
+    public const string SumSolved = "E0825";
+
+    /// <summary>
+    /// tests/cktest/a_sum_past_its_type_refuses.cktest: a sum of value parameters whose instance adds up to a number past
+    /// what the value parameter's type holds, as places past what `Size` holds.
+    /// </summary>
+    public const string SumPastItsType = "E0826";
 }

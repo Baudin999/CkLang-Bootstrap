@@ -101,6 +101,12 @@ public static class Syntax
     /// <summary>The sign of a negative integer literal, `-128`, the glyph Operators.ck also declares as prefix and infix minus.</summary>
     public const string Minus = "-";
 
+    /// <summary>
+    /// `+` joins the terms of a sum a type takes, `a + b` of `Decimal&lt;a + b&gt;`: the grammar's own glyph, whether or
+    /// not Operators.ck also declares it as infix plus.
+    /// </summary>
+    public const string Plus = "+";
+
     public const string LineComment = "//";
     public const char Quote = '"';
     public const char Apostrophe = '\'';
@@ -118,6 +124,6 @@ public static class Syntax
     public static IReadOnlyList<string> Punctuation { get; } =
     [
         Arrow, Yields, Answers, OpenBrace, CloseBrace, OpenParen, CloseParen, OpenBracket, CloseBracket, Less, Greater, Semicolon,
-        Colon, PathSeparator, CoercionOpen, Dot, Comma, Bar, EqualsSign,
+        Colon, PathSeparator, CoercionOpen, Dot, Comma, Bar, EqualsSign, Plus,
     ];
 }

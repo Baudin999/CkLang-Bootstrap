@@ -58,8 +58,11 @@ public static class HirTypes
         [.. guard.Types.Skip(1).Select(joined => new HirJoinedType(
             Spans.Written(guard.File, TextSpan.Cover(joined.Joiner!.Span, joined.Type.Span)), joined.Joiner, Type(joined.Type)))]);
 
+    /// <summary>A type, a size, or a sum, `a + b`, of its first term and each it adds.</summary>
     private static HirTypeArgument Argument(TypeArgument argument) =>
-        argument.Type is { } type ? Type(type) : new HirSize(Spans.Of(argument), argument.Size!);
+        argument.Type is not { } type ? new HirSize(Spans.Of(argument), argument.Size!)
+        : argument.Added.Count == 0 ? Type(type)
+        : new HirSum(Spans.Of(argument), [Type(type), .. argument.Added.Select(term => Type(term.Term))]);
 
     private static List<HirTypeArgument>? Arguments(TypeArguments? arguments) =>
         arguments is null ? null : [.. arguments.Arguments.Select(Argument)];

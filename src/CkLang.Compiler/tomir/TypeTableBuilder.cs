@@ -84,6 +84,9 @@ public sealed class TypeTableBuilder(RecordSet records) : ICkTypeVisitor<Concret
     public ConcreteType VisitParameter(TypeParameter parameter) =>
         throw new InvalidOperationException($"compiler bug: `{parameter}` is a type parameter of `{parameter.OwnerName}`, which lowering replaces before it is met");
 
+    public ConcreteType VisitSum(ValueSum sum) =>
+        throw new InvalidOperationException($"compiler bug: the sum {sum}, which a type takes, reached the type table as a type of its own");
+
     public ConcreteType VisitValue(ValueArgument value) =>
         throw new InvalidOperationException($"compiler bug: the number {value}, which a type takes, reached the type table as a type of its own");
 

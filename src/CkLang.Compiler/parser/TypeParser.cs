@@ -84,7 +84,7 @@ public sealed class TypeParser(TokenCursor cursor)
         return new Guard(cursor.File, name, isWord, types, cursor.TakeIf(Comma));
     }
 
-    /// <summary>`&lt;A, 8&gt;`: type arguments, each a type or an integer size.</summary>
+    /// <summary>`&lt;A, 8, a + b&gt;`: type arguments, each a type, an integer size or a sum.</summary>
     public TypeArguments ParseArguments() =>
         new(cursor.File, cursor.Expect(Less), cursor.Separated(() => ParseArgument()), cursor.ExpectClosing());
 
@@ -92,8 +92,21 @@ public sealed class TypeParser(TokenCursor cursor)
     public IReadOnlyList<TypeArgument> ParseTypeList() =>
         cursor.Separated(() => new TypeArgument(cursor.File, ParseType(), null, cursor.TakeIf(Comma)));
 
-    private TypeArgument ParseArgument() =>
-        cursor.Current.Kind == TokenKind.Integer
-            ? new TypeArgument(cursor.File, null, cursor.Take(), cursor.TakeIf(Comma))
-            : new TypeArgument(cursor.File, ParseType(), null, cursor.TakeIf(Comma));
+    /// <summary>One type argument: an integer size, a type, or a sum of terms joined by `+`, as `a + b`.</summary>
+    private TypeArgument ParseArgument()
+    {
+        if (cursor.Current.Kind == TokenKind.Integer)
+        {
+            return new TypeArgument(cursor.File, null, cursor.Take(), cursor.TakeIf(Comma));
+        }
+
+        var first = ParseType();
+        var added = new List<(Token Plus, TypeRef Term)>();
+        while (cursor.Current.Is(Plus))
+        {
+            added.Add((cursor.Take(), ParseType()));
+        }
+
+        return new TypeArgument(cursor.File, first, null, cursor.TakeIf(Comma), added);
+    }
 }

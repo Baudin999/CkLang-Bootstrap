@@ -201,6 +201,8 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitSize(HirSize size) => Mark(size, size.Literal.Text);
 
+    public string VisitSum(HirSum sum) => Mark(sum, string.Join($" {Syntax.Plus} ", sum.Terms.Select(Type)));
+
     /// <summary>
     /// <paramref name="text"/>, the print of <paramref name="node"/>, after its mark when spans show: where it starts and
     /// ends, and whether it is synthetic or grouped.

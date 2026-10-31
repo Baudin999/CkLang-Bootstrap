@@ -90,9 +90,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>
     /// Writes <paramref name="type"/> as the type of <paramref name="expression"/>, once it is checked, and answers it.
     /// An expression that may build a variant and built none builds null: every reader after its check reads the same.
+    /// A sum its type takes that adds up past its type is refused.
     /// </summary>
     private CkType Typed(HirExpression expression, CkType type)
     {
+        ValueSums.Require(type, expression, _sink);
         Write(expression.Type, type);
         BuildsNone(expression);
         return type;

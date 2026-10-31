@@ -106,5 +106,16 @@ public sealed class TypeNames(ResolverState state)
         }
 
         public bool VisitSize(HirSize size) => true;
+
+        /// <summary>Each term of a sum names what a value's type would, a value parameter where it holds.</summary>
+        public bool VisitSum(HirSum sum)
+        {
+            foreach (var term in sum.Terms)
+            {
+                names.Value(term, scope);
+            }
+
+            return true;
+        }
     }
 }
