@@ -232,9 +232,8 @@ public static class ErrorCodes
     public const string LossyCoercion = "E0801";
 
     /// <summary>
-    /// tests/cktest/generic_record_value_parameter_refuses.cktest and
-    /// tests/cktest/a_value_parameter_of_an_impl_is_written_bare.cktest: a value parameter written with its type, as
-    /// `N: Size`, that a record, a data type, a function or an impl declares, which is not delivered yet.
+    /// tests/cktest/generic_record_value_parameter_refuses.cktest: a value parameter, as `N: Size`, that a record or a
+    /// data type declares, which is not delivered yet.
     /// </summary>
     public const string ValueParameter = "E0803";
 
@@ -285,8 +284,8 @@ public static class ErrorCodes
     public const string ValueAsType = "E0821";
 
     /// <summary>
-    /// tests/cktest/a_value_parameter_of_two_types_refuses.cktest: a value parameter written where numbers of two types
-    /// are taken.
+    /// tests/cktest/a_value_parameter_of_two_types_refuses.cktest: a value parameter of one type, as `p: Size`, written
+    /// where a number of another type is taken.
     /// </summary>
     public const string ValueOfTwoTypes = "E0822";
 

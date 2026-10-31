@@ -30,9 +30,9 @@ public sealed record TypeParameter(HirNode Owner, int Index, int Arity, string N
     public bool IsElement { get; init; }
 
     /// <summary>
-    /// The type of the number this parameter stands for when it is a value parameter, as `Size` for `p` of
-    /// `impl&lt;p&gt; Add&lt;Decimal&lt;p&gt;, …&gt;`, which its owner's head or signature writes where a declaration takes a
-    /// number; null for a type parameter. A value parameter is pinned to a <see cref="ValueArgument"/>, never to a type.
+    /// The type of the number this parameter stands for when it is a value parameter, marked by its type, as `Size` for
+    /// `p` of `impl&lt;p: Size&gt; Add&lt;Decimal&lt;p&gt;, …&gt;`; null for a type parameter, which is written bare. A value
+    /// parameter is pinned to a <see cref="ValueArgument"/>, never to a type.
     /// </summary>
     public CkType? Value { get; init; }
 

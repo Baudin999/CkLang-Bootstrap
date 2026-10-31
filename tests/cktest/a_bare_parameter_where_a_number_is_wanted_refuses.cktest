@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_bare_parameter_where_a_number_is_wanted_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Weight<T> { fn weight(x: T) -> Int }
+
+// A bare parameter is a type parameter, and `Decimal` takes a number for its places: a value parameter is marked by its
+// type, as `p: Size`.
+impl<p> Weight<Decimal<p>> { fn weight(x: Decimal<p>) -> Int = 1 }
+
+fn main() -> Int = 0
+
+# refusals
+E0778: 7, 24
+E0778: 7, 51
+
+# expected:
+// Each place that writes `Decimal<p>` is refused, the impl's head and its method's parameter.
+check `Decimal` takes a size here, and `p` is a type parameter, which stands for a type
+check --verbose Write a size, as in `8`, or a value parameter marked by its type, as `p` of `impl<p: Size> Area<Decimal<p>>`.

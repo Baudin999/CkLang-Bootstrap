@@ -11,10 +11,10 @@ newtype Scaled<by: Size> = Int
 
 trait Weight<T> { fn weight(x: T) -> Int }
 
-// `b` is a value parameter: it is written where `Scaled` takes its number, so each impl instance has its own.
-impl<b> Weight<Scaled<b>> { fn weight(x: Scaled<b>) -> Int = x::<Int> }
+// `b` is a value parameter, marked by its type: each impl instance has its own number.
+impl<b: Size> Weight<Scaled<b>> { fn weight(x: Scaled<b>) -> Int = x::<Int> }
 
-fn keep<p>(d: Decimal<p>) -> Decimal<p> = d
+fn keep<p: Size>(d: Decimal<p>) -> Decimal<p> = d
 
 record Kept { short: Decimal<1>, long: Decimal<3> }
 

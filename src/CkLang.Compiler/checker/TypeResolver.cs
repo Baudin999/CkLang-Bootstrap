@@ -231,8 +231,7 @@ public sealed class TypeResolver
     public void Declare(HirValueType declared)
     {
         var generics = declared.Head.Generics?.Parameters ?? [];
-        RequireTypeParameters(declared.Head.Name.Text, generics,
-            $"Declare type parameters alone, as in `{DataType.Applied(declared.Head.Name.Text, generics.Select(parameter => parameter.Name.Text))}`.");
+        RequireTypeParameters(declared.Head.Name.Text, generics, DataType.Applied(declared.Head.Name.Text, generics.Select(parameter => parameter.Name.Text)));
         if (declared.Head.Generics is null)
         {
             Instance(declared, []);
@@ -303,15 +302,13 @@ public sealed class TypeResolver
 
         if (!fn.Generics.Holds(_phase))
         {
-            RequireTypeParameters(fn.Name.Text, fn.Signature.Generics?.Parameters ?? [], $"{BareValueHelp}, as `p` of `fn {fn.Name.Text}<p>(d: Decimal<p>)`.");
             IReadOnlyList<TypeParameter> taken = fn.Declares.Value is ImplMethodSymbol { Impl: var impl }
                 ? impl.TypeParameters.Written(_phase) ?? throw new ReportedRefusal()
                 : [];
             var made = generics.Skip(taken.Count).ToList();
             var guards = Guards(fn);
-            var values = ValueParameters(made, [.. fn.Signature.Parameters.Parameters.Select(parameter => parameter.Type!), fn.Signature.Returns]);
             fn.Generics.Write(_phase, [.. taken, .. made.Select((parameter, index) => new TypeParameter(fn, taken.Count + index, generics.Count,
-                parameter.Name.Text, guards.GetValueOrDefault(parameter, TypeGuard.None)) { Value = values.GetValueOrDefault(parameter) })]);
+                parameter.Name.Text, guards.GetValueOrDefault(parameter, TypeGuard.None)) { Value = ValueOf(fn.Name.Text, parameter) })]);
         }
 
         var written = fn.Generics.Written(_phase) ?? throw new ReportedRefusal();
@@ -328,10 +325,8 @@ public sealed class TypeResolver
         var generics = impl.Generics?.Parameters ?? [];
         if (!impl.TypeParameters.Holds(_phase))
         {
-            RequireTypeParameters(impl.Written, generics, $"{BareValueHelp}, as `p` of `impl<p> {((HirNamedType)impl.Trait).Name.Text}<Decimal<p>>`.");
-            var values = ValueParameters(generics, [impl.Trait]);
             impl.TypeParameters.Write(_phase, [.. generics.Select((parameter, index) =>
-                new TypeParameter(impl, index, generics.Count, parameter.Name.Text, TypeGuard.None) { Value = values.GetValueOrDefault(parameter) })]);
+                new TypeParameter(impl, index, generics.Count, parameter.Name.Text, TypeGuard.None) { Value = ValueOf(impl.Written, parameter) })]);
         }
 
         var written = impl.TypeParameters.Written(_phase) ?? throw new ReportedRefusal();
@@ -518,22 +513,35 @@ public sealed class TypeResolver
     }
 
     /// <summary>
-    /// Each of <paramref name="generics"/>, which <paramref name="owner"/> declares, is written bare: a value parameter
-    /// written with its type, as `n: Int`, is not delivered yet, and <paramref name="help"/> says the form that is. A
-    /// function's or an impl's value parameter is written bare and takes its type where its head or its signature
-    /// writes it; a record or a data type takes none so far.
+    /// Each of <paramref name="generics"/>, which <paramref name="owner"/>, a record or a data type, declares, is a type
+    /// parameter: a value parameter, as `n: Int`, is not delivered there yet, and <paramref name="example"/> shows the
+    /// form that is.
     /// </summary>
-    private void RequireTypeParameters(string owner, IReadOnlyList<HirTypeParameter> generics, string help)
+    private void RequireTypeParameters(string owner, IReadOnlyList<HirTypeParameter> generics, string example)
     {
         if (generics.FirstOrDefault(parameter => parameter.Type is not null) is { } value)
         {
-            throw Refuse.At(_sink, value.Span, $"`{owner}` declares the value parameter `{value.Name.Text}`, which is not delivered yet", help,
-                ErrorCodes.ValueParameter);
+            throw Refuse.At(_sink, value.Span, $"`{owner}` declares the value parameter `{value.Name.Text}`, which is not delivered yet",
+                $"Declare type parameters alone, as in `{example}`.", ErrorCodes.ValueParameter);
         }
     }
 
-    private const string BareValueHelp =
-        "Write a value parameter bare, and it takes its type where the head or the signature gives it to a type that takes a number";
+    /// <summary>
+    /// The type of the number <paramref name="parameter"/>, which a function or an impl named <paramref name="owner"/>
+    /// declares, stands for when it is marked a value parameter by its type, as `p: Size`, an integer type; null for a
+    /// bare one, a type parameter.
+    /// </summary>
+    private CkType? ValueOf(string owner, HirTypeParameter parameter)
+    {
+        if (parameter.Type is not { } written)
+        {
+            return null;
+        }
+
+        return Resolve(written) is IntegerType integer ? integer : throw Refuse.At(_sink, written.Span,
+            $"`{owner}` declares `{parameter.Name.Text}` of `{Refuse.Text(written.Span)}`, which holds no number",
+            $"Declare `{parameter.Name.Text}` of an integer type, as `{parameter.Name.Text}: Size`.", ErrorCodes.SizeOutsideItsType);
+    }
 
     /// <summary>This resolver with <paramref name="bound"/> naming the type each type parameter declaration in it takes.</summary>
     private TypeResolver Binding(IReadOnlyDictionary<HirNode, CkType> bound) =>
@@ -694,78 +702,19 @@ public sealed class TypeResolver
 
         var named = (HirNamedType)argument;
         var value = Refuse.Resolved(named.Symbol.Value) is TypeParameterSymbol symbol ? _bound.GetValueOrDefault(symbol.Declaration) : null;
-        return value is TypeParameter { Value: not null } or ValueArgument
-            ? value
-            : throw Refuse.At(_sink, argument.Span, $"`{owner}` takes a size here, and `{named.Name.Text}` is a type parameter, which stands for a type",
-                $"Write a size, as in `8`, or a value parameter written where a type takes a number, as `p` of `impl<p> Area<{owner}<p>>`.",
-                ErrorCodes.TypeArgumentKind);
-    }
-
-    /// <summary>
-    /// The type of the number each of <paramref name="generics"/> stands for when it is a value parameter: one written
-    /// in <paramref name="written"/>, a head or a signature, where a declaration takes a number, as `p` of `Decimal&lt;p&gt;`
-    /// where `Decimal` declares `places: Size`, is a value parameter of that parameter's type. One written where numbers
-    /// of two types are taken is refused: it stands for one number.
-    /// </summary>
-    private Dictionary<HirTypeParameter, CkType> ValueParameters(IReadOnlyList<HirTypeParameter> generics, IEnumerable<HirType> written)
-    {
-        var values = new Dictionary<HirTypeParameter, CkType>();
-        void Walk(HirType type)
+        var wanted = Resolve(parameter.Type);
+        return value switch
         {
-            if (type is HirFnType function)
-            {
-                function.Parameters.Concat([function.Result]).ToList().ForEach(Walk);
-                return;
-            }
-
-            if (type is HirUnionType union)
-            {
-                union.Sides.ToList().ForEach(Walk);
-                return;
-            }
-
-            var named = (HirNamedType)type;
-            var declared = Parameters(Refuse.Resolved(named.Symbol.Value)) ?? [];
-            foreach (var (argument, index) in (named.Arguments ?? []).Select((argument, index) => (argument, index)))
-            {
-                if (argument is HirNamedType { Arguments: null, Symbol.Value: TypeParameterSymbol { Declaration: HirTypeParameter parameter } }
-                    && generics.Contains(parameter) && declared.ElementAtOrDefault(index)?.Type is { } kind)
-                {
-                    var value = Resolve(kind);
-                    if (values.TryGetValue(parameter, out var earlier) && earlier != value)
-                    {
-                        throw Refuse.At(_sink, argument.Span,
-                            $"`{parameter.Name.Text}` stands for a `{earlier}` where it is written before, and here a `{value}` is taken",
-                            $"A value parameter stands for one number of one type; declare another for the `{value}`.", ErrorCodes.ValueOfTwoTypes);
-                    }
-
-                    values[parameter] = value;
-                }
-                else if (argument is HirType inner)
-                {
-                    Walk(inner);
-                }
-            }
-        }
-
-        foreach (var type in written)
-        {
-            Walk(type);
-        }
-
-        return values;
+            ValueArgument => value,
+            TypeParameter { Value: { } kind } when kind == wanted => value,
+            TypeParameter { Value: { } kind } => throw Refuse.At(_sink, argument.Span,
+                $"`{named.Name.Text}` stands for a `{kind}`, and `{owner}` takes a `{wanted}` for `{parameter.Name.Text}`",
+                $"Declare a value parameter of `{wanted}` for it, as `{named.Name.Text}: {Refuse.Text(parameter.Type.Span)}`.", ErrorCodes.ValueOfTwoTypes),
+            _ => throw Refuse.At(_sink, argument.Span, $"`{owner}` takes a size here, and `{named.Name.Text}` is a type parameter, which stands for a type",
+                $"Write a size, as in `8`, or a value parameter marked by its type, as `p` of `impl<p: Size> Area<{owner}<p>>`.",
+                ErrorCodes.TypeArgumentKind),
+        };
     }
-
-    /// <summary>The parameters the declaration <paramref name="symbol"/> names declares, or null when it declares none.</summary>
-    private static IReadOnlyList<HirTypeParameter>? Parameters(Symbol symbol) => symbol switch
-    {
-        RecordSymbol record => record.Record.Head.Generics?.Parameters,
-        DataSymbol data => data.Data.Head.Generics?.Parameters,
-        NewtypeSymbol newtype => newtype.Newtype.Head.Generics?.Parameters,
-        DistinctSymbol distinct => distinct.Distinct.Head.Generics?.Parameters,
-        TraitSymbol trait => trait.Trait.Head.Generics?.Parameters,
-        _ => null,
-    };
 
     /// <summary>
     /// The distinct type <paramref name="distinct"/> declares at <paramref name="arguments"/>, one number per value

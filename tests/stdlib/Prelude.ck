@@ -577,16 +577,16 @@ trait Show<T> {
 //  integers' does.
 // ═══════════════════════════════════════════════════════════════════════════
 
-impl<p> Add<Decimal<p>, Decimal<p>, Decimal<p>> { fn add(a: Decimal<p>, b: Decimal<p>) -> Decimal<p> = Floor::iadd<i64>(a::<i64>, b::<i64>)::<Decimal<p>> }
-impl<p> Sub<Decimal<p>, Decimal<p>, Decimal<p>> { fn sub(a: Decimal<p>, b: Decimal<p>) -> Decimal<p> = Floor::isub<i64>(a::<i64>, b::<i64>)::<Decimal<p>> }
-impl<p> Mul<Decimal<p>, i64, Decimal<p>> { fn mul(a: Decimal<p>, n: i64) -> Decimal<p> = Floor::imul<i64>(a::<i64>, n)::<Decimal<p>> }
+impl<p: Size> Add<Decimal<p>, Decimal<p>, Decimal<p>> { fn add(a: Decimal<p>, b: Decimal<p>) -> Decimal<p> = Floor::iadd<i64>(a::<i64>, b::<i64>)::<Decimal<p>> }
+impl<p: Size> Sub<Decimal<p>, Decimal<p>, Decimal<p>> { fn sub(a: Decimal<p>, b: Decimal<p>) -> Decimal<p> = Floor::isub<i64>(a::<i64>, b::<i64>)::<Decimal<p>> }
+impl<p: Size> Mul<Decimal<p>, i64, Decimal<p>> { fn mul(a: Decimal<p>, n: i64) -> Decimal<p> = Floor::imul<i64>(a::<i64>, n)::<Decimal<p>> }
 
-impl<p> Equals<Decimal<p>> {
+impl<p: Size> Equals<Decimal<p>> {
    fn equals(a: Decimal<p>, b: Decimal<p>)     -> Bool = Floor::ieq<i64>(a::<i64>, b::<i64>)
    fn not_equals(a: Decimal<p>, b: Decimal<p>) -> Bool = Floor::ine<i64>(a::<i64>, b::<i64>)
 }
 
-impl<p> Ord<Decimal<p>> {
+impl<p: Size> Ord<Decimal<p>> {
    fn lt(a: Decimal<p>, b: Decimal<p>) -> Bool = Floor::slt<i64>(a::<i64>, b::<i64>)
    fn le(a: Decimal<p>, b: Decimal<p>) -> Bool = Floor::sle<i64>(a::<i64>, b::<i64>)
    fn gt(a: Decimal<p>, b: Decimal<p>) -> Bool = Floor::sgt<i64>(a::<i64>, b::<i64>)
