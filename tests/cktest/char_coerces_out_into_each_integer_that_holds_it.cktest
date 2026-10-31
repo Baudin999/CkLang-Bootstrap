@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "char_coerces_out_into_each_integer_that_holds_it";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let c: Char = '😀';
+   let a: u32 = c::<u32>;
+   let b: i64 = c::<i64>;
+   let d: Int = c::<Int>;
+   let e: u64 = c::<u64>;
+   if (a::<Int> == 128512) && ((b == 128512) && ((d == 128512) && (e::<Int> == 128512))) { d } else { 1 }
+}
+
+# expected:
+// Every Char is a value of u32, i64, Int and u64, so `::<T>` out of it loses nothing: the emoji, U+1F600, is 128512
+// in each. main answers it.
+check clean
+returns: 128512

@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_coercion_into_char_is_refused";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Whether an integer narrows into a Char is not decided, so no `::<Char>` is delivered: a literal and a u32 are refused alike.
+fn fromLiteral() -> Char = 97::<Char>
+
+fn fromInteger(n: u32) -> Char = n::<Char>
+
+fn main() -> Int = 0
+
+# refusals
+E0810: 4, 28
+E0810: 6, 34
+
+# expected:
+check `::<Char>` converts nothing into a Char

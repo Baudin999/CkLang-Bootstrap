@@ -78,6 +78,8 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
 
     public Int128? VisitString(HirString literal) => null;
 
+    public Int128? VisitChar(HirChar literal) => literal.Value;
+
     public Int128? VisitList(HirList list) => null;
 
     public Int128? VisitApply(HirApply application) => Fold(application);

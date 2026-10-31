@@ -439,6 +439,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         throw Refuse.At(_sink, literal.Span, "a string literal takes its bound from where it is written",
             "Write it where a String<N> is expected, as in `let s: String<8> = \"hi\";`.");
 
+    /// <summary>A char literal is a Char, whatever the place expects.</summary>
+    public CkType VisitChar(HirChar literal) => Typed(literal, _program.Char);
+
     public CkType VisitList(HirList list) =>
         throw Refuse.At(_sink, list.Span, "a list literal needs a declared list type", "Bind it with a type, as in `let xs: List<Int, 4> = [1, 2];`.");
 
@@ -790,7 +793,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             throw NoFloat(literal, real);
         }
 
-        throw !pins && actual is IntegerType && expected is IntegerType
+        throw !pins && actual is IntegerType { IsChar: false } && expected is IntegerType { IsChar: false }
             ? Refuse.At(_sink, expression, $"this is {actual}, which narrows into {expected}, and a narrowing is written",
                 $"Write `{Converted(expression)}::<{expected}>`, which checks the value at run time.", ErrorCodes.Mismatch)
             : !pins && expected is FloatType number && number.HoldsAll(actual)
@@ -798,8 +801,16 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                     $"Write `{Converted(expression)}::<{expected}>`, which holds every {actual} exactly.", ErrorCodes.Mismatch)
                 : expected is UnionType union ? Outside(expression, actual, union)
                 : Refuse.At(_sink, expression, $"this is {actual}, but {expected} is expected here",
-                    Represented(expression, actual, expected) ?? "Write a value of the expected type.", ErrorCodes.Mismatch);
+                    Represented(expression, actual, expected) ?? CharHelp(actual, expected) ?? "Write a value of the expected type.", ErrorCodes.Mismatch);
     }
+
+    /// <summary>The help for a Char where an integer is expected, or an integer where a Char is, or null when neither is a Char.</summary>
+    private static string? CharHelp(CkType actual, CkType expected) =>
+        actual is IntegerType { IsChar: true } && expected is IntegerType
+            ? $"A Char is no integer: write `::<{expected}>` after it to convert it."
+            : expected is IntegerType { IsChar: true } && actual is IntegerType
+                ? "An integer is no Char: write a char literal, as in `'a'`. No conversion into a Char is delivered yet."
+                : null;
 
     /// <summary>
     /// The refusal of <paramref name="literal"/>, an integer literal, where <paramref name="expected"/>, a float type,
@@ -859,6 +870,18 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         if (DistinctType.Alike(actual, target))
         {
             return;
+        }
+
+        if (target is IntegerType { IsChar: true })
+        {
+            throw Refuse.At(_sink, expression, $"this is {actual}, and `::<Char>` converts nothing into a Char",
+                "A char literal writes a Char, as in `'a'`. Whether an integer narrows into a Char is not decided yet.", ErrorCodes.CoercionIntoChar);
+        }
+
+        if (actual is IntegerType { IsChar: true } && target is FloatType)
+        {
+            throw Refuse.At(_sink, expression, $"this is {actual}, which does not convert into {target}",
+                "A Char converts into an integer type: `::<u32>`, `::<u64>`, `::<i64>` or `::<Int>`.", ErrorCodes.Mismatch);
         }
 
         if (actual is IntegerType && target is IntegerType integer)
@@ -1015,7 +1038,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return Fits(literal, side);
         }
 
-        if (expected is IntegerType integer && literal is HirInteger number)
+        if (expected is IntegerType { IsChar: false } integer && literal is HirInteger number)
         {
             Number(number, integer);
             return true;
@@ -1604,11 +1627,22 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var tested = arm.Where is { } where && Tested(where);
         if (arm.Pattern is HirLiteralPattern literal)
         {
-            if (literal.Literal is HirBool ? subject is not BoolType : subject is not IntegerType)
+            var (pattern, matches) = literal.Literal switch
             {
-                var (pattern, matches) = literal.Literal is HirBool ? ("a truth", "a Bool") : ("an integer", "a number");
+                HirBool => ("a truth", "a Bool"),
+                HirChar => ("a char", "a Char"),
+                _ => ("an integer", "a number"),
+            };
+            if (!(literal.Literal switch
+                {
+                    HirBool => subject is BoolType,
+                    HirChar => subject is IntegerType { IsChar: true },
+                    _ => subject is IntegerType { IsChar: false },
+                }))
+            {
                 throw Refuse.At(_sink, literal.Literal, $"{pattern} pattern matches {matches}, and this match is on {subject}",
                     subject is BoolType ? MatchPatterns.TruthHelp
+                    : subject is IntegerType ? "Write an arm of the subject's own kind: a char literal on a Char, an integer on an integer."
                     : subject is UnionType union ? $"Match each side by its type, as in `| n: {union.Sides[0]} =>`."
                     : $"Match its variants, or bind the whole value with its type, as in `| n: {subject} =>`.",
                     ErrorCodes.Mismatch);

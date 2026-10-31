@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_integer_is_no_char_and_a_char_is_no_integer";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An integer literal takes no Char slot, a char literal takes no integer slot, and no integer variable or Char variable
+// crosses either way without a written `::<T>`, which into a Char is refused.
+fn literalIntoChar() -> Char = 97
+
+fn charLiteralIntoInt() -> Int = 'a'
+
+fn integerIntoChar(n: u32) -> Char = n
+
+fn charIntoWideInteger(c: Char) -> u64 = c
+
+fn main() -> Int = 0
+
+# refusals
+E0702: 5, 32
+E0702: 7, 34
+E0702: 9, 38
+E0702: 11, 42
+
+# expected:
+check this is Int, but Char is expected here
+check this is Char, but Int is expected here
+check this is u32, but Char is expected here
+check this is Char, but u64 is expected here

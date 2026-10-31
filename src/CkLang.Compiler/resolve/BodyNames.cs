@@ -165,6 +165,8 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
 
     public Symbol? VisitString(HirString literal) => null;
 
+    public Symbol? VisitChar(HirChar literal) => null;
+
     public Symbol? VisitBool(HirBool literal) => null;
 
     public Symbol? VisitList(HirList list)

@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "char_literal_unknown_escape_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let c: Char = '\q';
+   0
+}
+
+# trap
+E0809: 4, 19
+
+# expected:
+check `\q` is not an escape this compiler knows

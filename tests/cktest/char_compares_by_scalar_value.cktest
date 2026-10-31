@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "char_compares_by_scalar_value";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let a: Char = 'a';
+   let e: Char = 'é';
+   let euro: Char = '€';
+   let smile: Char = '😀';
+   let ascending: Bool = (a < e) && ((e < euro) && (euro < smile));
+   let descending: Bool = (smile > euro) && ((euro >= e) && (e >= a));
+   let same: Bool = (a == 'a') && ((a <= 'a') && (a != e));
+   if ascending && (descending && same) { 42 } else { 1 }
+}
+
+# expected:
+// Chars order by their scalar value, unsigned: 'a' 97 < 'é' 233 < '€' 8364 < '😀' 128512, and equal Chars are equal.
+// main answers 42.
+check clean
+returns: 42

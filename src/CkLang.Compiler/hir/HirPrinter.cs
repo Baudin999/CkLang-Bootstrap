@@ -125,6 +125,8 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitString(HirString literal) => literal.Literal.Text;
 
+    public string VisitChar(HirChar literal) => literal.Literal.Text;
+
     public string VisitBool(HirBool literal) => literal.Word.Text;
 
     public string VisitList(HirList list) => $"[{string.Join(Separator, list.Elements.Select(Expression))}]";

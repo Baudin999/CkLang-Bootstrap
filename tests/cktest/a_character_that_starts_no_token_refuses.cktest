@@ -1,0 +1,16 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_character_that_starts_no_token_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = 0 @
+
+# refusals
+error: 3, 22
+
+# expected:
+check the character `@` starts no token

@@ -11,6 +11,8 @@ public interface IExpressionVisitor<out T>
 
     T VisitString(StringExpression literal);
 
+    T VisitChar(CharExpression literal);
+
     T VisitList(ListExpression list);
 
     T VisitRecord(RecordExpression record);

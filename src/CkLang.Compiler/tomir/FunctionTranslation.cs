@@ -230,6 +230,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public Translated VisitFraction(HirFraction fraction) => new Translated.Held(_frame.Float(fraction.Known, _state.TypeOf(fraction)));
 
+    public Translated VisitChar(HirChar literal) => new Translated.Held(_frame.Constant(literal.Value, _state.TypeOf(literal)));
+
     public Translated VisitBool(HirBool literal) => new Translated.Held(_frame.Constant(ConcreteBool.Truth(literal.Value), _state.Bool));
 
     /// <summary>A scalar name: the word local it refers to, or the load of the element a `mut for` names where it lies.</summary>

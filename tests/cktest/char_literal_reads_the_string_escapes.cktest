@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "char_literal_reads_the_string_escapes";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn code(c: Char) -> Int = c::<Int>
+
+fn main() -> Int {
+   let tab: Int = code('\t');
+   let newline: Int = code('\n');
+   let nul: Int = code('\0');
+   let slash: Int = code('\\');
+   let apostrophe: Int = code('\'');
+   let quote: Int = code('"');
+   let euro: Int = code('€');
+   let smile: Int = code('😀');
+   if (tab == 9) && ((newline == 10) && (nul == 0)) {
+      if (slash == 92) && ((apostrophe == 39) && (quote == 34)) {
+         if (euro == 8364) && (smile == 128512) { 42 } else { 3 }
+      } else { 2 }
+   } else { 1 }
+}
+
+# expected:
+// A char literal reads the escapes a string literal reads, from the same table: \t is 9, \n is 10, \0 is 0, \\ is 92,
+// \' is 39 and \" is 34. A character written itself is its Unicode scalar value: the euro sign is U+20AC, 8364, and the
+// emoji, two UTF-16 units in the source, is the one scalar U+1F600, 128512. main answers 42.
+check clean
+returns: 42

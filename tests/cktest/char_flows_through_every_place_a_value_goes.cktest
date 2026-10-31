@@ -1,0 +1,43 @@
+# page: /project.ck
+mod Project
+
+const name: String = "char_flows_through_every_place_a_value_goes";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair { first: Char, second: Char }
+
+data Glyph { | Mark { c: Char } | Blank }
+
+fn id<T>(x: T) -> T = x
+
+fn next(c: Char) -> Char = c
+
+fn main() -> Int {
+   let a: Char = 'a';
+   let p: Pair = Pair { first: 'x', second: '\n' };
+   let g: Glyph = Mark { c: '€' };
+   let xs: List<Char, 3> = ['a', 'é', '😀'];
+   let b: Char = id(next(a));
+   if (a == b) && ((a < 'b') && (p.first != p.second)) { 42 } else { 1 }
+}
+
+# expected:
+// A Char is a value wherever a value goes: a `let`, a parameter and a result (`next`), an instance's `T` (`id` at
+// Char), a record's fields, a data variant's payload and a list's elements. `b` is `a` through both calls, so it
+// equals `a`; 'a' is below 'b'; 'x' differs from '\n'. main answers 42.
+check clean
+returns: 42
+// The frame at main's return, read from the running binary. A Char is 4 bytes at align 4, an unsigned 32-bit leaf:
+// a `u32`. Pair holds first @0 and second @4: 'x' is 120, '\n' is 10. Glyph holds its tag first, a u8 @0, 0 for Mark,
+// the first variant, then its payload at the payload's alignment, 4, so c lies @4 and holds the euro sign, U+20AC, 8364;
+// it ends at 8. The list holds its live length first, a u8 @0, then its slots from @4 at stride 4: 'a' is 97, 'é' is
+// U+00E9, 233, and the emoji is U+1F600, 128512. main's frame orders its memory slots p @0, g @8, xs @16; a, b and
+// the call results live in registers.
+frame fn main at return: p Pair @0 (8) = u32 @0 120, u32 @4 10
+frame fn main at return: g Glyph @8 (8) = u8 @0 0, u32 @4 8364
+frame fn main at return: xs List<Char, 3> @16 (16) = u8 @0 3, u32 @4 97, u32 @8 233, u32 @12 128512
+memory main_p Pair @0 (8)
+memory main_xs List<Char, 3> @16 (16)

@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_over_a_char_without_a_wildcard_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn classify(c: Char) -> Int = match c {
+| 'a' => 1
+| 'b' => 2
+}
+
+fn main() -> Int = classify('a')
+
+# refusals
+E0719: 3, 31
+
+# expected:
+check this match on Char covers every value only when its last arm binds the whole value

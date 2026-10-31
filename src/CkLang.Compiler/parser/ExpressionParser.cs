@@ -25,6 +25,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     private static readonly IReadOnlyList<(Func<Token, bool> Opens, Func<ExpressionParser, string?, Expression> Read)> Primaries =
     [
         (token => token.Kind == TokenKind.String, (parser, _) => parser.ParseString()),
+        (token => token.Kind == TokenKind.Char, (parser, _) => parser.ParseChar()),
         (token => token.Is(Not), (parser, _) => throw parser.NotOnAValue()),
         (token => token.Is(True) || token.Is(False), (parser, _) => parser.ParseBool()),
         (TokenCursor.IsName, (parser, stop) => parser.ParseNamed(stop)),
@@ -179,14 +180,14 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     }
 
     /// <summary>
-    /// `0`, `true` or `false`, `Some(v)`, `Some { a, b }`, a variant by its path, as `Shape::Circle { r }` or
+    /// `0`, `'a'`, `true` or `false`, `Some(v)`, `Some { a, b }`, a variant by its path, as `Shape::Circle { r }` or
     /// `Option&lt;Int&gt;::None`, a bare name, `None` or `_`, or a binding with its type, `n: Shape` or `sq: Square`.
     /// </summary>
     private MatchPattern ParsePattern()
     {
-        if (StartsInteger() || cursor.Current.Is(True) || cursor.Current.Is(False))
+        if (StartsInteger() || cursor.Current.Kind == TokenKind.Char || cursor.Current.Is(True) || cursor.Current.Is(False))
         {
-            return new MatchPattern(File, StartsInteger() ? ParseInteger() : ParseBool(), null, null, null);
+            return new MatchPattern(File, StartsInteger() ? ParseInteger() : cursor.Current.Kind == TokenKind.Char ? ParseChar() : ParseBool(), null, null, null);
         }
 
         var path = ParseSegments(Expectations.Pattern, cases: true);
@@ -288,6 +289,8 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     private bool Starts(TokenKind kind) => cursor.Current.Kind == kind || cursor.Current.Is(Minus) && cursor.Peek(1).Kind == kind;
 
     private StringExpression ParseString() => new(File, cursor.Take());
+
+    private CharExpression ParseChar() => new(File, cursor.Take());
 
     private BoolExpression ParseBool() => new(File, cursor.Take());
 

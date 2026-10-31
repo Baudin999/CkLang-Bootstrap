@@ -79,6 +79,12 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
             return TokenKind.String;
         }
 
+        if (c == Syntax.Apostrophe)
+        {
+            LexChar();
+            return TokenKind.Char;
+        }
+
         var glyph = rules.Punctuation.FirstOrDefault(p => string.CompareOrdinal(_text, _at, p, 0, p.Length) == 0);
         if (glyph is null && !rules.SplitsUnknown)
         {
@@ -107,6 +113,28 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
         }
 
         _at++;
+    }
+
+    private void LexChar()
+    {
+        var start = _at;
+        _at++;
+        while (_at < _text.Length && _text[_at] != Syntax.Apostrophe && _text[_at] != Syntax.NewLine)
+        {
+            _at += _text[_at] == Syntax.Escape && _at + 1 < _text.Length && _text[_at + 1] != Syntax.NewLine ? EscapeLength : 1;
+        }
+
+        if (_at >= _text.Length || _text[_at] != Syntax.Apostrophe)
+        {
+            throw sink.Refuse(source.Place(new TextSpan(start, _at)),
+                "this char literal never closes", "Close it with `'` on the same line.", ErrorCodes.UnterminatedChar);
+        }
+
+        _at++;
+        if (CharLiterals.Refusal(_text[start.._at]) is var (message, help, code, within))
+        {
+            throw sink.Refuse(source.Place(new TextSpan(start + within.Start, start + within.End)), message, help, code);
+        }
     }
 
     private void SkipTrivia()

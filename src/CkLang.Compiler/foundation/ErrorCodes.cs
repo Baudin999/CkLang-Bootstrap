@@ -245,4 +245,19 @@ public static class ErrorCodes
 
     /// <summary>tests/cktest/union_over_a_type_parameter_refuses.cktest: a union whose side holds a type parameter, which is not delivered yet.</summary>
     public const string SideOfTypeParameter = "E0805";
+
+    /// <summary>tests/cktest/char_literal_with_no_character_refuses.cktest: `''`, a char literal with nothing between its quotes.</summary>
+    public const string EmptyChar = "E0806";
+
+    /// <summary>tests/cktest/char_literal_with_two_characters_refuses.cktest: `'ab'`, a char literal that holds more than one Unicode scalar value.</summary>
+    public const string ManyCharsInChar = "E0807";
+
+    /// <summary>tests/cktest/char_literal_never_closes_refuses.cktest: a char literal whose closing `'` is missing before the line ends.</summary>
+    public const string UnterminatedChar = "E0808";
+
+    /// <summary>tests/cktest/char_literal_unknown_escape_refuses.cktest: a char literal with an escape such as `\q` that names no character.</summary>
+    public const string UnknownCharEscape = "E0809";
+
+    /// <summary>tests/cktest/a_coercion_into_char_is_refused.cktest: a `::&lt;Char&gt;` from any other type, which waits for the open narrowing question.</summary>
+    public const string CoercionIntoChar = "E0810";
 }

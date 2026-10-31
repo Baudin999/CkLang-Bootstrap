@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_over_a_char_takes_literal_arms_and_needs_a_wildcard";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn classify(c: Char) -> Int = match c {
+| 'a' => 1
+| 'é' => 2
+| '\n' => 3
+| '😀' => 4
+| _ => 5
+}
+
+fn main() -> Int {
+   let a: Int = classify('a');
+   let e: Int = classify('é');
+   let n: Int = classify('\n');
+   let s: Int = classify('😀');
+   let other: Int = classify('z');
+   if (a == 1) && ((e == 2) && ((n == 3) && ((s == 4) && (other == 5)))) { 42 } else { 1 }
+}
+
+# expected:
+// A Char is an open type, so a match over it ends with `_`, and its arms are char literals. Each literal takes the arm
+// of its scalar value; 'z' is none of them and takes the `_`. main answers 42.
+check clean
+returns: 42

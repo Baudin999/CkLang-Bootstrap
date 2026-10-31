@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "char_literal_never_closes_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let c: Char = 'a;
+   0
+}
+
+# trap
+E0808: 4, 18
+
+# expected:
+check this char literal never closes

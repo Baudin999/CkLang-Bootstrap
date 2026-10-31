@@ -103,6 +103,7 @@ public static class Syntax
 
     public const string LineComment = "//";
     public const char Quote = '"';
+    public const char Apostrophe = '\'';
     public const char Escape = '\\';
     public const char NewLine = '\n';
     public const char Underscore = '_';

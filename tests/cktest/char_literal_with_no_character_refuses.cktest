@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "char_literal_with_no_character_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let c: Char = '';
+   0
+}
+
+# trap
+E0806: 4, 18
+
+# expected:
+check this char literal is empty

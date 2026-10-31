@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_over_a_char_refuses_a_pattern_of_another_kind";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn integerArm(c: Char) -> Int = match c {
+| 97 => 1
+| _ => 2
+}
+
+fn charArm(n: Int) -> Int = match n {
+| 'a' => 1
+| _ => 2
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0702: 4, 3
+E0702: 9, 3
+
+# expected:
+check an integer pattern matches a number, and this match is on Char
+check a char pattern matches a Char, and this match is on Int

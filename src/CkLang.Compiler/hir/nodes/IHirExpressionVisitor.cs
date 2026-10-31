@@ -9,6 +9,8 @@ public interface IHirExpressionVisitor<out T>
 
     T VisitString(HirString literal);
 
+    T VisitChar(HirChar literal);
+
     T VisitBool(HirBool literal);
 
     T VisitList(HirList list);
