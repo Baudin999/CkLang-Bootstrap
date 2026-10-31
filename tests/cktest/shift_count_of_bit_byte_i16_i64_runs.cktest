@@ -7,39 +7,15 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn hideU8(v: u8) -> u8 {
-   let mut n: u8 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
+// A parameter is known to its function only by its type, and the compiler folds no call: a hide's answer is unknown.
+fn hideU8(v: u8) -> u8 = v
 
-fn hideU16(v: u16) -> u16 {
-   let mut n: u16 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
+fn hideU16(v: u16) -> u16 = v
 
-fn hideByte(v: byte) -> byte {
-   let mut n: byte = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
+fn hideByte(v: byte) -> byte = v
 
-fn hideI16(v: i16) -> i16 {
-   let mut n: i16 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
+fn hideI16(v: i16) -> i16 = v
 
-// bit has no product: its value is hidden as a parameter alone, which its callee knows only by its type.
 fn hideBit(v: bit) -> bit = v
 
 // A count of type bit, byte, i16 or i64 shifts a value of another type, each hidden from the compiler.
@@ -52,9 +28,9 @@ fn main() -> Int {
 }
 
 # warnings
-E0797: 41, 37
-E0797: 42, 33
-E0797: 43, 40
+E0797: 17, 37
+E0797: 18, 33
+E0797: 19, 40
 
 # expected:
 // 6 + 32 - 12 + 16 = 42.

@@ -7,29 +7,12 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn hideI8(v: i8) -> i8 {
-   let mut n: i8 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
+// A parameter is known to its function only by its type, and the compiler folds no call: a hide's answer is unknown.
+fn hideI8(v: i8) -> i8 = v
 
-fn hideU8(v: u8) -> u8 {
-   let mut n: u8 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
+fn hideU8(v: u8) -> u8 = v
 
-fn hideU16(v: u16) -> u16 {
-   let mut n: u16 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
+fn hideU16(v: u16) -> u16 = v
 
 // The count of a shift is any integer type, and the result is the value's type. Each value and count is hidden
 // from the compiler through a hide of its own type, or of one that widens into it, but the last, which the compiler
@@ -46,16 +29,16 @@ fn main() -> Int {
 }
 
 # warnings
-E0797: 31, 30
-E0797: 32, 30
-E0797: 33, 39
-E0797: 34, 37
-E0797: 35, 33
-E0797: 36, 33
-E0795: 38, 4
-E0795: 38, 5
-E0795: 38, 6
-E0795: 38, 17
+E0797: 14, 30
+E0797: 15, 30
+E0797: 16, 39
+E0797: 17, 37
+E0797: 18, 33
+E0797: 19, 33
+E0795: 21, 4
+E0795: 21, 5
+E0795: 21, 6
+E0795: 21, 17
 
 # expected:
 // 12 + 10 - 8 + 16 + 16 - 32 + 64 = 78.

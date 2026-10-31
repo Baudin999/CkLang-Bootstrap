@@ -7,21 +7,10 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn hideU64(v: u64) -> u64 {
-   let mut n: u64 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
+// A parameter is known to its function only by its type, and the compiler folds no call: a hide's answer is unknown.
+fn hideU64(v: u64) -> u64 = v
 
-fn hideI32(v: i32) -> i32 {
-   let mut n: i32 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
+fn hideI32(v: i32) -> i32 = v
 
 // A u64 count of 2^32 on an i32 raises: the count is checked on its full width, so its low bits, 0, are never the shift.
 fn main() -> Int {
@@ -30,7 +19,7 @@ fn main() -> Int {
 }
 
 # warnings
-E0797: 22, 19
+E0797: 11, 19
 
 # expected:
 check clean

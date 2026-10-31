@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// docs/03-types.md: a conversion carries a value its target holds. `n` is a
+// `::<T>` holds only a value the proofs show fits T. `n` is a
 // `let mut` the loop writes, which leaves it at 299 or 300, past i8: the proofs
 // cannot show it fits, so the coercion is refused, where the machine would keep
 // the low byte, 44, and a check would crash the run.

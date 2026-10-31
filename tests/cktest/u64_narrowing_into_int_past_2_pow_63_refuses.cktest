@@ -7,14 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The value at run time alone: a loop the checker does not fold multiplies it by 1.
-fn hide(v: u64) -> u64 {
-   let mut n: u64 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
+// A parameter is known to its function only by its type, and the compiler folds no call: a hide's answer is unknown.
+fn hide(v: u64) -> u64 = v
 
 // A u64 may lie past Int, from 2^63 on, though its 64 bits are a word Int could read: the proofs read the u64 by its
 // own values, 0 to 2^64 - 1, so neither narrowing is shown to fit, and each is refused, 2^63 - 1 too. A test before
@@ -27,7 +21,7 @@ fn main() -> Int {
 
 # expected:
 check clean
-flow u64_narrowing_into_int_past_2_pow_63_refuses/Main.ck:16:20: error[E0840]: `hide(0x7FFF_FFFF_FFFF_FFFF)` may not fit `i64`, and a coercion holds only a value the proofs show fits
-flow u64_narrowing_into_int_past_2_pow_63_refuses/Main.ck:17:20: error[E0840]: `hide(0x8000_0000_0000_0000)` may not fit `i64`, and a coercion holds only a value the proofs show fits
+flow u64_narrowing_into_int_past_2_pow_63_refuses/Main.ck:10:20: error[E0840]: `hide(0x7FFF_FFFF_FFFF_FFFF)` may not fit `i64`, and a coercion holds only a value the proofs show fits
+flow u64_narrowing_into_int_past_2_pow_63_refuses/Main.ck:11:20: error[E0840]: `hide(0x8000_0000_0000_0000)` may not fit `i64`, and a coercion holds only a value the proofs show fits
 flow --verbose Test that it lies from 0 to 9223372036854775807 before it, or keep it in a type that holds it.
 typecheck: E0840

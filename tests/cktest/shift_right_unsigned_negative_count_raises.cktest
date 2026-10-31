@@ -7,21 +7,10 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn hide(v: Int) -> Int {
-   let mut n: Int = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
+// A parameter is known to its function only by its type, and the compiler folds no call: a hide's answer is unknown.
+fn hide(v: Int) -> Int = v
 
-fn hideU32(v: u32) -> u32 {
-   let mut n: u32 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
+fn hideU32(v: u32) -> u32 = v
 
 // A u32 shifts right by 0 to 31: an Int count of -1 raises.
 fn main() -> Int {
@@ -30,7 +19,7 @@ fn main() -> Int {
 }
 
 # warnings
-E0797: 22, 19
+E0797: 11, 19
 
 # expected:
 check clean

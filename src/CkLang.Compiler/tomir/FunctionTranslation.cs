@@ -423,7 +423,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// <paramref name="expression"/> as a value of <paramref name="type"/>, the type its place wants. Only an integer
-    /// narrowing does work: a value the checker knows it already fitted, and any other is checked to fit.
+    /// narrowing does work: a value the checker knows it already fitted, and any other carries the claim that it fits,
+    /// which the proofs prove or refuse.
     /// </summary>
     public MirOperand Converted(HirExpression expression, CkType type) => Operand(Fitted(Visit(expression), expression, type), expression);
 

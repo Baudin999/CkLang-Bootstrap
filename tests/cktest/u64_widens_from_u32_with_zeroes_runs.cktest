@@ -7,14 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The value at run time alone: a loop the checker does not fold multiplies it by 1.
-fn hide(v: u32) -> u32 {
-   let mut n: u32 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
+// A parameter is known to its function only by its type, and the compiler folds no call: a hide's answer is unknown.
+fn hide(v: u32) -> u32 = v
 
 fn wide(v: u64) -> u64 = v + v
 
@@ -28,7 +22,7 @@ fn main() -> Int {
 }
 
 # warnings
-E0795: 12, 26
+E0795: 6, 26
 
 # expected:
 check clean

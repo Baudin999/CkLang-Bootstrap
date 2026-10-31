@@ -11,13 +11,8 @@ fn first<T>(a: T, b: T) -> T = a
 
 fn second<T>(a: T, b: T) -> T = b
 
-fn hide(v: u8) -> u8 {
-   let mut n: u8 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
+// A parameter is known to its function only by its type, and the compiler folds no call: a hide's answer is unknown.
+fn hide(v: u8) -> u8 = v
 
 // small, hidden from the compiler, pins T to u8 on either side, and the literal beside it is a u8: 200 and `2 + 3`
 // fit.
@@ -30,8 +25,8 @@ fn main() -> Int {
 }
 
 # warnings
-E0795: 22, 4
-E0795: 22, 5
+E0795: 17, 4
+E0795: 17, 5
 
 # expected:
 check clean

@@ -7,13 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn hide(v: i32) -> i32 {
-   let mut n: i32 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
+// A parameter is known to its function only by its type, and the compiler folds no call: a hide's answer is unknown.
+fn hide(v: i32) -> i32 = v
 
 fn main() -> Int {
    let a: i32 = hide(-2147483648);
@@ -21,7 +16,7 @@ fn main() -> Int {
 }
 
 # warnings
-E0795: 13, 5
+E0795: 8, 5
 
 # expected:
 // The negation of i32's MIN, -2147483648, is past i32, so it raises when the value is hidden from the compiler.

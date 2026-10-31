@@ -7,13 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn hide(v: i8) -> i8 {
-   let mut n: i8 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
+// A parameter is known to its function only by its type, and the compiler folds no call: a hide's answer is unknown.
+fn hide(v: i8) -> i8 = v
 
 // A pattern's literal may be negative, typed by the subject like any pattern literal.
 fn sign(n: Int) -> Int = match n {
@@ -30,9 +25,9 @@ fn lowest(n: i8) -> Int = match n {
 fn main() -> Int = (sign(hide(-1)::<Int>) + sign(hide(0)::<Int>)) + (sign(hide(5)::<Int>) + lowest(hide(-128)))
 
 # warnings
-E0795: 23, 20
-E0795: 23, 21
-E0795: 23, 70
+E0795: 18, 20
+E0795: 18, 21
+E0795: 18, 70
 
 # expected:
 check clean

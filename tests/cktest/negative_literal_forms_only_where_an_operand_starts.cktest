@@ -7,13 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn hide(v: i8) -> i8 {
-   let mut n: i8 = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
+// A parameter is known to its function only by its type, and the compiler folds no call: a hide's answer is unknown.
+fn hide(v: i8) -> i8 = v
 
 // A `-` before an integer signs it only where an operand starts. `a -5` is `a - 5`, `--3` is `-(-3)`, and `- 128`
 // with a space is the literal, which i8 holds; so is the -128 of `-128 * h`, the literal times h, where `-(128 * h)`
@@ -33,7 +28,7 @@ fn main() -> Int {
 }
 
 # warnings
-E0795: 18, 18
+E0795: 13, 18
 
 # expected:
 check clean
