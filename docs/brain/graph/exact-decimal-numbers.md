@@ -6,7 +6,7 @@ born: 2026-10-29
 ---
 # CkLang's own fractional number is an exact fixed-point decimal; IEEE floats are a separate type for ML and science
 
-A fractional number in CkLang is exact: a fixed-point decimal with a declared number of places, such as `Decimal<2>`. `0.1` is exactly one tenth. Money, lengths and coordinates build on it. It is held as an i64 counting units of 10^-N, so `Decimal<2>` holds 12.34 as 1234, and N is at most 18.
+A fractional number in CkLang is exact: a fixed-point decimal with a declared number of places, such as `Decimal<2>`. `0.1` is exactly one tenth. Money, lengths and coordinates build on it. It is held as an i64 counting units of 10^-N, so `Decimal<2>` holds 12.34 as 1234. No rule caps N: a value whose units pass the i64 is refused by the fit check integers already have, so a literal like 1.0 in a `Decimal<19>`, 10^19 units, does not compile.
 
 A fractional literal is a decimal: `0.15` is a `Decimal<2>` and `2.` a `Decimal<0>`. In an `f64` or `f32` slot it is that float.
 
