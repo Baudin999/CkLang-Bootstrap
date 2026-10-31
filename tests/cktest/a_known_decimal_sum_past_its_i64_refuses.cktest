@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_known_decimal_sum_past_its_i64_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let most: Decimal<2> = 92233720368547758.07;
+   let more: Decimal<2> = most + 0.01;
+   0
+}
+
+# refusals
+E0764: 5, 27
+
+# expected:
+// Both operands are known, so the compiler knows the sum's units, 9223372036854775808, which no i64 holds.
+check the value 9223372036854775808 does not fit `i64`

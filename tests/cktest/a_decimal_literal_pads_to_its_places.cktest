@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_decimal_literal_pads_to_its_places";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Prices { half: Decimal<3>, owed: Decimal<3>, sum: Decimal<3> }
+
+fn main() -> Int {
+   // A literal in a Decimal<3> slot takes its 3 places: `0.5` pads to 0.500, and the operator over literals alone
+   // takes the slot's type too.
+   let p: Prices = Prices { half: 0.5, owed: -2.25, sum: 0.5 + 0.125 };
+   if p.sum > p.half { 7 } else { 0 }
+}
+
+# expected:
+// 0.5 is 500 units of a thousandth, -2.25 is -2250, and 0.5 + 0.125 is 625: more than 500, so main answers 7.
+check clean
+returns: 7
+frame fn main at return: p Prices @0 (24) = i64 @0 500, i64 @8 -2250, i64 @16 625

@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_decimal_literal_past_its_places_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   // A Decimal<2> holds hundredths, and 0.125 writes thousandths: a literal is never rounded.
+   let price: Decimal<2> = 0.125;
+   0
+}
+
+# refusals
+E0823: 5, 28
+
+# expected:
+check `0.125` writes 3 places after its point, and `Decimal<2>` holds 2 places
+check --verbose Write at most 2 digits after the point, or take a `Decimal<3>`; a literal is never rounded.

@@ -10,7 +10,8 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// What the compiler knows of a value before the program runs, and the one dead-branch rule it decides by.
 ///
-/// Known means three things, and no float value is ever one. An integer: a literal, `true`, `false`, a coercion within
+/// Known means three things, and no float value is ever one. An integer: a literal, a decimal literal as its count of
+/// units, `true`, `false`, a coercion within
 /// the integers and an operator, infix or prefix, whose Floor leaf folds over known values, a read of a `let` without
 /// `mut` whose value is known, and an `if` whose known condition takes a branch of one known expression; an operator
 /// written out, as `a &amp;&amp; b`, is the `if` it stands for, and a `let mut` is never known. A variant: one built
@@ -41,6 +42,10 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// that does not fit is refused at <paramref name="at"/>, never truncated and never left to wrap.
     /// </summary>
     public static Int128 Fit(Int128 value, CkType type, HirSpan at, ErrorSink sink) => type.Accept(new Fitting(value, at, sink));
+
+    /// <summary><paramref name="value"/>, exact however large, when <paramref name="integer"/> holds it; else refused at <paramref name="at"/>.</summary>
+    public static Int128 FitExact(BigInteger value, IntegerType integer, HirSpan at, ErrorSink sink) =>
+        value >= integer.Min && value <= integer.Max ? (Int128)value : throw DoesNotFit(value, integer, at, sink);
 
     /// <summary>
     /// When the value of <paramref name="expression"/> is known, <paramref name="target"/> must hold it, else it is
@@ -73,8 +78,8 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
 
     public Int128? VisitInteger(HirInteger literal) => literal.Value.Read(phase);
 
-    /// <summary>A float is no integer, so no value of it is known.</summary>
-    public Int128? VisitFraction(HirFraction literal) => null;
+    /// <summary>A decimal is known as its count of units; a float is no integer, so no value of it is known.</summary>
+    public Int128? VisitFraction(HirFraction literal) => literal.Units.Read(phase);
 
     public Int128? VisitString(HirString literal) => null;
 
@@ -334,6 +339,8 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
         public Int128 VisitFn(FnType fn) => value;
 
         public Int128 VisitParameter(TypeParameter parameter) => value;
+
+        public Int128 VisitValue(ValueArgument argument) => value;
 
         public Int128 VisitError(ErrorType error) => value;
     }

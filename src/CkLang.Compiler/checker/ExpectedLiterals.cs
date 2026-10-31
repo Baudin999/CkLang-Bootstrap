@@ -5,8 +5,8 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// The literals that take their type from the type expected where they are written: an integer literal, where an
-/// integer type is expected or beside an operand of one, a fractional literal, where a float type is expected or beside
-/// an operand of one, an operator over number literals alone, where a number type it answers over operands of that type
+/// integer type is expected or beside an operand of one, a fractional literal, where a float type or a `Decimal` is
+/// expected or beside an operand of one, an operator over number literals alone, where a number type it answers over operands of that type
 /// is expected or beside an operand of one, a list literal, a comprehension,
 /// a string literal, which is a list literal of bytes, a variant named bare, `Red`, `Circle { r: 3 }` or `Some(5)`,
 /// where its data type is expected, and a generic record named bare, `Pair { first: 1, second: true }`, where an
@@ -24,7 +24,10 @@ public static class ExpectedLiterals
     /// </summary>
     public static bool LiteralsAlone(HirExpression expression) => expression is HirInteger or HirFraction || Operator(expression) is not null;
 
-    /// <summary>Whether a number literal may take <paramref name="type"/>: it is an integer type or a float type.</summary>
+    /// <summary>
+    /// Whether a number literal may take <paramref name="type"/> by its kind alone: it is an integer type or a float
+    /// type. The checker adds the stdlib's `Decimal`, which <see cref="DecimalLiterals"/> knows.
+    /// </summary>
     public static bool Number(CkType? type) => type is IntegerType or FloatType;
 
     /// <summary>The operator over number literals alone <paramref name="expression"/> is, or null.</summary>

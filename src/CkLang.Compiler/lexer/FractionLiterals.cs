@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using CkLang.Compiler.Foundation;
 
 namespace CkLang.Compiler.Lexer;
@@ -7,7 +8,8 @@ namespace CkLang.Compiler.Lexer;
 /// The fractional literal, the one place its rule is written: decimal digits, a `.`, and decimal digits, as `2.5` or
 /// `0.1`, or none after the point, as `2.`, each side keeping the integer literal's rule for its digits, so
 /// `1_000.000_1` is one. It writes an exact decimal number. The lexer asks it whether a number token is one and well
-/// formed; the checker asks it the value the literal takes in the float format its slot gives it.
+/// formed; the checker asks it the value the literal takes in the float format its slot gives it, or its count of units
+/// of a decimal of so many places.
 /// </summary>
 public static class FractionLiterals
 {
@@ -31,6 +33,23 @@ public static class FractionLiterals
         return IntegerLiterals.Refusal(text[..point]) ?? IntegerLiterals.DecimalRefusal(text, point + 1);
     }
 
+    /// <summary>The number of digits <paramref name="token"/> writes after its point: 2 for `0.15`, 0 for `2.`.</summary>
+    public static int Places(Token token) => Digits(token).Length - Digits(token).IndexOf(Point, StringComparison.Ordinal) - 1;
+
+    /// <summary>
+    /// The exact number <paramref name="token"/> writes as a count of units of 10^-<paramref name="places"/>, which are
+    /// at least its <see cref="Places"/>: its digits with the point dropped and as many zeros after them as it writes
+    /// fewer places, so `0.5` at 2 places is 50.
+    /// </summary>
+    public static BigInteger Units(Token token, int places)
+    {
+        var digits = Digits(token).Replace(Point.ToString(), string.Empty, StringComparison.Ordinal);
+        return BigInteger.Parse(digits, NumberStyles.None, CultureInfo.InvariantCulture) * BigInteger.Pow(10, places - Places(token));
+    }
+
+    /// <summary>The digits and the point of <paramref name="token"/>, its `_` dropped.</summary>
+    private static string Digits(Token token) => token.Text.Replace(Syntax.Underscore.ToString(), string.Empty, StringComparison.Ordinal);
+
     /// <summary>
     /// The encoding of the value of <paramref name="format"/> nearest the exact number <paramref name="token"/> writes,
     /// a tie going to the even one, as IEEE 754 rounds a decimal into a binary format: read once, straight into the
@@ -39,7 +58,7 @@ public static class FractionLiterals
     /// </summary>
     public static ulong Nearest(Token token, FloatFormat format)
     {
-        var digits = token.Text.Replace(Syntax.Underscore.ToString(), string.Empty, StringComparison.Ordinal);
+        var digits = Digits(token);
         return format == FloatFormat.Binary32
             ? BitConverter.SingleToUInt32Bits(float.Parse(digits, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture))
             : BitConverter.DoubleToUInt64Bits(double.Parse(digits, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture));

@@ -215,8 +215,9 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     public CkType VisitData(DataType data) =>
         !Holds(data) ? data : data with { Arguments = [.. data.Arguments.Select(argument => argument.Accept(this))] };
 
-    /// <summary>A distinct type takes no type parameter, so it holds none.</summary>
-    public CkType VisitDistinct(DistinctType distinct) => distinct;
+    /// <summary>`Decimal&lt;p&gt;` is the distinct type at its replaced arguments; its representation holds no type parameter.</summary>
+    public CkType VisitDistinct(DistinctType distinct) =>
+        !Holds(distinct) ? distinct : distinct with { Arguments = [.. distinct.Arguments.Select(argument => argument.Accept(this))] };
 
     /// <summary>A side of a union is never a type parameter and holds none, so a union holds none.</summary>
     public CkType VisitUnion(UnionType union) => union;
@@ -229,6 +230,8 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
         _types.GetValueOrDefault(parameter.Owner)?[parameter.Index] is not { } type ? parameter
         : parameter.IsElement ? ListType.ElementOf(type) ?? parameter
         : type;
+
+    public CkType VisitValue(ValueArgument value) => value;
 
     public CkType VisitError(ErrorType error) => error;
 
@@ -260,7 +263,8 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
 
         public Shape VisitData(DataType data) => new(null, data.Declared, null, data.Arguments);
 
-        public Shape VisitDistinct(DistinctType distinct) => new(null, distinct, null, []);
+        /// <summary>A distinct type is its declaration's, at its arguments.</summary>
+        public Shape VisitDistinct(DistinctType distinct) => new(null, (distinct.Name, distinct.Representation), null, distinct.Arguments);
 
         /// <summary>A union holds no type parameter: none of its sides holds one.</summary>
         public Shape VisitUnion(UnionType union) => new(null, union, null, []);
@@ -271,6 +275,9 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
         public Shape VisitFn(FnType fn) => new(null, (nameof(FnType), fn.Parameters.Count), null, [.. fn.Parameters, fn.Result], Typed: false);
 
         public Shape VisitParameter(TypeParameter parameter) => new(parameter, null, null, []);
+
+        /// <summary>A number a type takes is its kind: two match when their numbers are equal.</summary>
+        public Shape VisitValue(ValueArgument value) => new(null, value, null, []);
 
         public Shape VisitError(ErrorType error) => new(null, error, null, []);
     }

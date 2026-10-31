@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "decimals_of_two_places_find_no_operator";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn sum(a: Decimal<2>, b: Decimal<3>) -> Decimal<3> = a + b
+
+fn scaled(n: Int, a: Decimal<2>) -> Decimal<2> = n * a
+
+fn main() -> Int = 0
+
+# refusals
+E0728: 3, 56
+E0728: 5, 52
+
+# expected:
+// `+` takes two decimals of the same places and keeps them, so a Decimal<2> meets no Decimal<3>. A Decimal times an
+// Int is a Decimal, and the Prelude gives no impl with the Int first.
+check `+` goes through `Add`, and no impl of `Add` takes Decimal<2> and Decimal<3>
+check `*` goes through `Mul`, and no impl of `Mul` takes Int and Decimal<2>

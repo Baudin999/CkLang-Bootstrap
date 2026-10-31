@@ -27,7 +27,7 @@ public sealed class HirImpl(HirSpan span, HirParameterList<HirTypeParameter>? ge
     /// The type arguments it gives its trait, read with its type parameters, each a type or a size by its digits. The
     /// checker writes it once; a head it refused leaves it null, and its methods are read all the same.
     /// </summary>
-    public Slot<IReadOnlyList<object>?> Arguments { get; } = new(HirPass.Check, null);
+    public Slot<IReadOnlyList<CkType>?> Arguments { get; } = new(HirPass.Check, null);
 
     protected override IEnumerable<HirNode?> Parts() => [Generics, Trait, Where, .. Methods];
 

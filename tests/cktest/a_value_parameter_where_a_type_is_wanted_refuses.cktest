@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_value_parameter_where_a_type_is_wanted_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `p` stands for the number of places, and a parameter's type is a type.
+fn keep<p>(d: Decimal<p>, n: p) -> Int = 0
+
+fn main() -> Int = 0
+
+# refusals
+E0821: 4, 30
+
+# expected:
+check `p` is a value parameter, which stands for a number, and a type is wanted here

@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "decimals_add_subtract_scale_and_compare";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Till { total: Decimal<2>, change: Decimal<2>, doubled: Decimal<2> }
+
+record Order { lt: Bool, le: Bool, gt: Bool, ge: Bool, eq: Bool, ne: Bool }
+
+fn till(price: Decimal<2>, paid: Decimal<2>, tip: Decimal<2>) -> Till =
+   Till { total: price + tip, change: paid - price, doubled: price * 2 }
+
+fn order(a: Decimal<2>, b: Decimal<2>) -> Order =
+   Order { lt: a < b, le: a <= b, gt: a > b, ge: a >= b, eq: a == b, ne: a != b }
+
+fn main() -> Int {
+   let t: Till = till(19.99, 50.00, 0.5);
+   let o: Order = order(1.25, 1.5);
+   let same: Order = order(2.5, 2.50);
+   if t.change > t.total { 1 } else { 0 }
+}
+
+# warnings
+E0795: 8, 18
+E0795: 8, 39
+E0795: 8, 62
+
+# expected:
+// `+`, `-` and `*` by an Int are the i64's over a Decimal's units, so each may pass the i64 where its operands may
+// be any Decimal<2>: each warns at its first operand, as an Int's does. 19.99 + 0.50 is 20.49 and 50.00 - 19.99 is
+// 30.01, more than 20.49, so main answers 1.
+check clean
+returns: 1
+// The frame at main's return, read from the running binary: each Decimal<2> is its count of hundredths, 2049, 3001
+// and 19.99 * 2, 3998. 1.25 is less than 1.5, which pads to 1.50; 2.5 and 2.50 are one value.
+frame fn main at return: t Till @0 (24) = i64 @0 2049, i64 @8 3001, i64 @16 3998
+frame fn main at return: o Order @24 (6) = u8 @0 1, u8 @1 1, u8 @2 0, u8 @3 0, u8 @4 0, u8 @5 1
+frame fn main at return: same Order @30 (6) = u8 @0 0, u8 @1 1, u8 @2 0, u8 @3 1, u8 @4 1, u8 @5 0

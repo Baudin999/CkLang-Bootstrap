@@ -128,7 +128,8 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
     void IItemVisitor.VisitAlias(AliasDecl alias) => _items.Add(new HirAlias(Spans.Of(alias), alias.Name, HirTypes.Type(alias.Target)));
 
     void IItemVisitor.VisitDistinct(DistinctDecl distinct) =>
-        _items.Add(new HirDistinct(Spans.Of(distinct), distinct.Name, HirTypes.Type(distinct.Representation)));
+        _items.Add(new HirDistinct(Spans.Of(distinct), HirTypes.Head(distinct, distinct.Name, distinct.Generics, TypeParameter),
+            HirTypes.Type(distinct.Representation)));
 
     void IItemVisitor.VisitNewtype(NewtypeDecl newtype) => _items.Add(new HirNewtype(
         Spans.Of(newtype), HirTypes.Head(newtype, newtype.Name, newtype.Generics, TypeParameter), HirTypes.Composes(newtype.Composes)));

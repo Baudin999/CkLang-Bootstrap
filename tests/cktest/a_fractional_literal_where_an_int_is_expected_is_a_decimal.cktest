@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_fractional_literal_where_an_int_is_expected_is_a_decimal";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A fractional literal takes the float type or the Decimal its slot gives it, or its operand's. Where no such type is
+// expected it is CkLang's own fractional number, a `Decimal` of as many places as it writes after its point, never an
+// f64 by default: `2.5` is a `Decimal<1>`, which is no Int, and an Int has no `+` with one.
+fn count() -> Int = 2.5
+
+fn sum(n: Int) -> Int = n + 0.5
+
+fn main() -> Int = 0
+
+# refusals
+E0702: 6, 21
+E0728: 8, 27
+
+# expected:
+check `2.5` is a fractional literal, a Decimal<1>, and Int is expected here
+check --verbose Write it where a Decimal or a float type is expected, as in `let x: Decimal<1> = 2.5` or `let x: f64 = 2.5`.
+check `+` goes through `Add`, and no impl of `Add` takes Int and Decimal<1>

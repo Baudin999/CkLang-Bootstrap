@@ -135,8 +135,9 @@ than the binary reserves, else the test fails.
 A function is labelled by what it is, the same in `memory`, `flow` and the HTML page. A function is `fn first`, and an
 impl's method `fn Area<Rect>::area`, under the trait its impl answers. A function outside the entry's module is labelled
 under its module, as the source writes the path to it: `fn Util::double`. An instance follows its declaration with what
-makes it that instance, in angle brackets: the concrete type of each type parameter, then the function passed for each
-parameter of type `Fn`, each labelled the same way, as `fn keep<Point>`, `fn count<isOdd>` or `fn count<main.lambda1>`.
+makes it that instance, in angle brackets: the concrete type of each type parameter or the number of each value
+parameter, then the function passed for each parameter of type `Fn`, each labelled the same way, as `fn keep<Point>`,
+`fn keep<2>`, `fn count<isOdd>` or `fn count<main.lambda1>`.
 A type is spelled by what it is, never by an alias a call wrote, so an instance at `Int` is `fn keep<i64>`, and its
 slots of that type are `i64`. A lambda is its function's label, at the function's types, followed by `.lambdaN`, N
 counted from 1 in source order among the lambdas the function holds, as `fn main.lambda1` or `fn apply<i64>.lambda1`. A

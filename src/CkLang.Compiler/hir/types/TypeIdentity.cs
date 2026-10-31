@@ -33,7 +33,7 @@ public sealed class TypeIdentity : ICkTypeVisitor<CkType>
 
     public CkType VisitData(DataType data) => data with { Arguments = [.. data.Arguments.Select(argument => argument.Accept(this))] };
 
-    /// <summary>A distinct type is no alias: its name is what it is.</summary>
+    /// <summary>A distinct type is no alias: its name and its arguments are what it is.</summary>
     public CkType VisitDistinct(DistinctType distinct) => distinct;
 
     /// <summary>A union is the set of its sides, each as what it is.</summary>
@@ -44,6 +44,8 @@ public sealed class TypeIdentity : ICkTypeVisitor<CkType>
     public CkType VisitFn(FnType fn) => throw Unspelled(fn);
 
     public CkType VisitParameter(TypeParameter parameter) => throw Unspelled(parameter);
+
+    public CkType VisitValue(ValueArgument value) => value;
 
     public CkType VisitError(ErrorType error) => throw Unspelled(error);
 

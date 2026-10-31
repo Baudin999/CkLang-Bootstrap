@@ -29,6 +29,13 @@ public sealed record TypeParameter(HirNode Owner, int Index, int Arity, string N
     /// </summary>
     public bool IsElement { get; init; }
 
+    /// <summary>
+    /// The type of the number this parameter stands for when it is a value parameter, as `Size` for `p` of
+    /// `impl&lt;p&gt; Add&lt;Decimal&lt;p&gt;, …&gt;`, which its owner's head or signature writes where a declaration takes a
+    /// number; null for a type parameter. A value parameter is pinned to a <see cref="ValueArgument"/>, never to a type.
+    /// </summary>
+    public CkType? Value { get; init; }
+
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitParameter(this);
 
     public override string ToString() => IsElement ? $"element of {Name}" : Name;

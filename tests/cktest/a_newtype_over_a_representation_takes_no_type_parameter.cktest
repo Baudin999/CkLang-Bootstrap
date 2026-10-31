@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_newtype_over_a_representation_takes_no_type_parameter";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A newtype over a representation declares value parameters alone so far.
+newtype Box<T> = Int
+
+fn main() -> Int = 0
+
+# refusals
+E0820: 4, 13
+
+# expected:
+check `Box` declares the type parameter `T`, and a newtype over a representation takes value parameters alone so far

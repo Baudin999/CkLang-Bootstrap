@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_decimal_converts_into_no_float_and_no_other_places";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn real(d: Decimal<2>) -> f64 = d::<f64>
+
+fn wider(d: Decimal<2>) -> Decimal<3> = d::<Decimal<3>>
+
+fn narrow(d: Decimal<2>) -> i32 = d::<i32>
+
+fn main() -> Int = 0
+
+# refusals
+E0702: 3, 33
+E0702: 5, 41
+E0702: 7, 35
+
+# expected:
+// A Decimal converts into a float only by a named conversion that says how it rounds, and into a Decimal of other
+// places only by the rescaling a later slice delivers; a Decimal<2> is a newtype over i64 alone.
+check this is Decimal<2>, which does not convert into f64
+check this is Decimal<2>, which does not convert into Decimal<3>
+check this is Decimal<2>, which does not convert into i32

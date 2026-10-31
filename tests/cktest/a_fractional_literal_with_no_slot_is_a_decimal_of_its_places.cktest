@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_fractional_literal_with_no_slot_is_a_decimal_of_its_places";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Box<T> { value: T }
+
+fn boxed<T>(t: T) -> Box<T> = Box { value: t }
+
+fn main() -> Int {
+   // A literal passed to `T` has no slot to take a type from: `0.15` writes two places, so it is a Decimal<2> and T
+   // is Decimal<2>; `2.` writes none, so it is a Decimal<0>.
+   let cents: Box<Decimal<2>> = boxed(0.15);
+   let whole: Box<Decimal<0>> = boxed(2.);
+   // Two operators over literals alone, each side a Decimal<2>: 0.15 + 0.05 is 0.20.
+   if (0.15 + 0.05) == 0.20 { 17 } else { 0 }
+}
+
+# expected:
+// The sum is a Decimal<2>, as `0.20` is, so `==` takes them, and the sum is 0.20: main answers 17. A Decimal<2>
+// counts hundredths, so the box of `0.15` holds 15 units, and the box of `2.` in a Decimal<0> holds 2.
+check clean
+returns: 17
+memory fn boxed<Decimal<2>>
+memory fn boxed<Decimal<0>>
+frame fn main at return: cents Box<Decimal<2>> @0 (8) = i64 @0 15
+frame fn main at return: whole Box<Decimal<0>> @8 (8) = i64 @0 2

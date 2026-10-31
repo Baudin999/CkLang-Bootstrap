@@ -70,6 +70,10 @@ public sealed class ForLoops(CheckerState state)
         public (CkType Element, Int128? Bound) VisitParameter(TypeParameter parameter) =>
             ListType.ElementOf(parameter) is { } element ? (element, null) : throw Refused(parameter);
 
+        /// <summary>A number a type takes is no value's type, so nothing iterates it.</summary>
+        public (CkType Element, Int128? Bound) VisitValue(ValueArgument value) =>
+            throw new InvalidOperationException($"compiler bug: the number {value}, which a type takes, is the type of the value a `for` iterates");
+
         public (CkType Element, Int128? Bound) VisitError(ErrorType error) => throw new ReportedRefusal();
 
         private ReportedRefusal Refused(CkType other) => Refuse.At(sink, over.Iterable,

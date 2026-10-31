@@ -136,16 +136,21 @@ public sealed class DeclarationParser
     private RowEntry ParseRowEntry() => new(File, _expressions.ParseEffectName(), _cursor.TakeIf(Comma));
 
     /// <summary>
-    /// A machine leaf, `newtype i8 { size: 8, … }`, a distinct type over a representation, `newtype Meters = Int`, or
-    /// `newtype List&lt;T, size: Size&gt; composes …`.
+    /// A machine leaf, `newtype i8 { size: 8, … }`, a distinct type over a representation, `newtype Meters = Int` or
+    /// `newtype Decimal&lt;places: Size&gt; = i64`, or `newtype List&lt;T, size: Size&gt; composes …`.
     /// </summary>
     private Item ParseNewtype()
     {
         var keyword = _cursor.Take();
         var name = _cursor.ExpectName(Expectations.TypeName);
-        return _cursor.Current.Is(OpenBrace) ? new LeafDecl(File, keyword, name, ParseAttributes())
-            : _cursor.TakeIf(EqualsSign) is { } equalsSign ? new DistinctDecl(File, keyword, name, equalsSign, _types.ParseType())
-            : new NewtypeDecl(File, keyword, name, ParseGenerics(), ParseComposes());
+        if (_cursor.Current.Is(OpenBrace))
+        {
+            return new LeafDecl(File, keyword, name, ParseAttributes());
+        }
+
+        var generics = ParseGenerics();
+        return _cursor.TakeIf(EqualsSign) is { } equalsSign ? new DistinctDecl(File, keyword, name, generics, equalsSign, _types.ParseType())
+            : new NewtypeDecl(File, keyword, name, generics, ParseComposes());
     }
 
     private TraitDecl ParseTrait()

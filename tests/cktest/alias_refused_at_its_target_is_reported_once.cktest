@@ -38,5 +38,8 @@ newtype List<T, size: Size> composes Collection<T, size>, Equals, Ord, Show, Con
 
 data Option<T> { | Some<T> | None }
 
+// The stdlib's exact fractional number, which the Prelude's Decimal impls name.
+newtype Decimal<places: Size> = i64
+
 # refusals
 E0708: 5, 15

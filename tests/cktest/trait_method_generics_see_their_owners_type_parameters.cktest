@@ -73,5 +73,8 @@ impl<T> Box<Option<T>> {
    fn map<U>(x: Option<T>, u: U) -> U = u
 }
 
+// The stdlib's exact fractional number, which the Prelude's Decimal impls name.
+newtype Decimal<places: Size> = i64
+
 # expected:
 check clean

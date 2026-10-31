@@ -27,5 +27,7 @@ public interface ICkTypeVisitor<out T>
 
     T VisitParameter(TypeParameter parameter);
 
+    T VisitValue(ValueArgument value);
+
     T VisitError(ErrorType error);
 }

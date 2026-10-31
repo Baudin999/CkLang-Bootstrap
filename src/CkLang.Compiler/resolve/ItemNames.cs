@@ -172,7 +172,9 @@ public sealed class ItemNames : IHirItemVisitor<bool>
 
     public bool VisitDistinct(HirDistinct distinct)
     {
-        _types.Value(distinct.Representation, _file);
+        var scope = _file.Inner();
+        Declare(distinct.Head.Generics, distinct.Name, scope);
+        _types.Value(distinct.Representation, scope);
         return true;
     }
 

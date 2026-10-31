@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_value_parameter_of_two_types_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Wide<n: u64> = Int
+
+// `p` is written where `Decimal` takes a `Size` and where `Wide` takes a `u64`: one number of one type.
+fn both<p>(d: Decimal<p>, w: Wide<p>) -> Int = 0
+
+fn main() -> Int = 0
+
+# refusals
+E0822: 6, 35
+
+# expected:
+check `p` stands for a `Size` where it is written before, and here a `u64` is taken

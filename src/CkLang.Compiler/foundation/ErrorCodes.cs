@@ -231,12 +231,10 @@ public static class ErrorCodes
     /// </summary>
     public const string LossyCoercion = "E0801";
 
-    /// <summary>tests/cktest/a_fractional_literal_takes_a_float_slot.cktest: a fractional literal where no float type is expected.</summary>
-    public const string FractionWithoutFloat = "E0802";
-
     /// <summary>
-    /// tests/cktest/generic_record_value_parameter_refuses.cktest: a value parameter, as `N: Size`, that a record, a data
-    /// type, a function or an impl declares, which is not delivered yet.
+    /// tests/cktest/generic_record_value_parameter_refuses.cktest and
+    /// tests/cktest/a_value_parameter_of_an_impl_is_written_bare.cktest: a value parameter written with its type, as
+    /// `N: Size`, that a record, a data type, a function or an impl declares, which is not delivered yet.
     /// </summary>
     public const string ValueParameter = "E0803";
 
@@ -273,4 +271,28 @@ public static class ErrorCodes
 
     /// <summary>tests/cktest/for_over_a_char_refuses.cktest: a `for` over a value that is neither a sized list nor a positive integer known at compile time.</summary>
     public const string NotIterable = "E0812";
+
+    /// <summary>
+    /// tests/cktest/a_newtype_over_a_representation_takes_no_type_parameter.cktest: a newtype over a representation
+    /// that declares a type parameter, as `T` of `newtype Box&lt;T&gt; = T`, where it takes value parameters alone so far.
+    /// </summary>
+    public const string TypeParameterOfDistinct = "E0820";
+
+    /// <summary>
+    /// tests/cktest/a_value_parameter_where_a_type_is_wanted_refuses.cktest: a value parameter, which stands for a
+    /// number, written as a type.
+    /// </summary>
+    public const string ValueAsType = "E0821";
+
+    /// <summary>
+    /// tests/cktest/a_value_parameter_of_two_types_refuses.cktest: a value parameter written where numbers of two types
+    /// are taken.
+    /// </summary>
+    public const string ValueOfTwoTypes = "E0822";
+
+    /// <summary>
+    /// tests/cktest/a_decimal_literal_past_its_places_refuses.cktest: a fractional literal that writes more digits after
+    /// its point than the places of the `Decimal` it takes, which would lose the last of them.
+    /// </summary>
+    public const string PastItsPlaces = "E0823";
 }

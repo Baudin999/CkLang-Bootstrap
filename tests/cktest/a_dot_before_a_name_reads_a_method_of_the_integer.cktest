@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_dot_before_a_name_reads_a_method_of_the_integer";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Double<T> { fn twice(t: T) -> Int }
+
+impl Double<Int> { fn twice(t: Int) -> Int = t * 2 }
+
+// A name after the dot makes it a method read on the integer 21, never the fraction `21.` and a stray name.
+fn main() -> Int = 21.twice()
+
+# warnings
+E0795: 5, 46
+
+# expected:
+check clean
+returns: 42

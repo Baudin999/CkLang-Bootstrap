@@ -228,7 +228,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public Translated VisitInteger(HirInteger integer) => new Translated.Held(_frame.Constant(integer.Known, _state.TypeOf(integer)));
 
-    public Translated VisitFraction(HirFraction fraction) => new Translated.Held(_frame.Float(fraction.Known, _state.TypeOf(fraction)));
+    /// <summary>A fractional literal is the constant of the float it takes, or the count of units of the decimal it takes.</summary>
+    public Translated VisitFraction(HirFraction fraction) =>
+        _state.TypeOf(fraction) is var type && type is FloatType ? new Translated.Held(_frame.Float(fraction.Known, type))
+        : new Translated.Held(_frame.Constant(fraction.Units.Value ?? throw new InvalidOperationException($"the literal `{fraction.Literal.Text}` takes no decimal"), type));
 
     public Translated VisitChar(HirChar literal) => new Translated.Held(_frame.Constant(literal.Value, _state.TypeOf(literal)));
 

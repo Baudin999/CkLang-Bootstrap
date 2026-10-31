@@ -37,6 +37,9 @@ public sealed class SizedTypes : ICkTypeVisitor<bool>
     /// <summary>A type parameter stands for the type of a value its call passes, which is stored.</summary>
     public bool VisitParameter(TypeParameter parameter) => true;
 
+    /// <summary>A number a type takes stands among its arguments alone, and holds no list.</summary>
+    public bool VisitValue(ValueArgument value) => true;
+
     /// <summary>A refused type is refused already, so no second refusal names its capacity.</summary>
     public bool VisitError(ErrorType error) => true;
 }

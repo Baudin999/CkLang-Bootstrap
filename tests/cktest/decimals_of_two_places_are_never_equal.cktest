@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "decimals_of_two_places_are_never_equal";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = if 0.2 == 0.20 { 1 } else { 0 }
+
+# refusals
+E0728: 3, 27
+
+# expected:
+// `0.2` is a Decimal<1> and `0.20` a Decimal<2>: a Decimal equals a Decimal of its places alone.
+check `==` goes through `Equals`, and no impl of `Equals` takes Decimal<1> and Decimal<2>

@@ -32,7 +32,7 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
             : throw new InvalidOperationException($"the impl `{impl.Written}` names no trait, which the resolver refuses");
 
     /// <summary>The impl of <paramref name="trait"/> at the types <paramref name="arguments"/> write, or null.</summary>
-    public HirImpl? Impl(HirTrait trait, IReadOnlyList<HirTypeArgument> arguments) => _byTrait.GetValueOrDefault(trait)?.Held(ImplSignatures.Key(arguments, resolver));
+    public HirImpl? Impl(HirTrait trait, IReadOnlyList<HirTypeArgument> arguments) => _byTrait.GetValueOrDefault(trait)?.Held(ImplSignatures.Key(trait, arguments, resolver));
 
     /// <summary>The impl of <paramref name="trait"/>, a trait of one type parameter, at <paramref name="at"/>, or null.</summary>
     public HirImpl? Impl(HirTrait trait, CkType at) => _byTrait.GetValueOrDefault(trait)?.Held([at]);
@@ -127,11 +127,11 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     /// <paramref name="trait"/>: a bare type parameter, which would cover every type, or a key another impl holds or
     /// overlaps. Null when it may.
     /// </summary>
-    private ReportedRefusal? Clash(HirImpl impl, HirTrait trait, IReadOnlyList<object> key, Impls impls, bool generic)
+    private ReportedRefusal? Clash(HirImpl impl, HirTrait trait, IReadOnlyList<CkType> key, Impls impls, bool generic)
     {
         var name = trait.Head.Name.Text;
         var written = impl.Written;
-        if (key.FirstOrDefault(type => type is TypeParameter) is TypeParameter blanket)
+        if (key.FirstOrDefault(type => type is TypeParameter { Value: null }) is TypeParameter blanket)
         {
             return Refuse.At(sink, impl.Trait.Span,
                 $"`{written}` is at the bare type parameter `{blanket}`, which would give `{name}` to every type: a blanket impl is not delivered",
@@ -158,7 +158,7 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     private Answers Named(string method) => _byMethod.TryGetValue(method, out var named) ? named : _byMethod[method] = new Answers();
 
     /// <summary>An impl held under its trait, with its key, and whether the key holds a type parameter, which only <see cref="Impls.Covers"/> matches.</summary>
-    private sealed record Keyed(HirImpl Impl, IReadOnlyList<object> Key, bool Generic);
+    private sealed record Keyed(HirImpl Impl, IReadOnlyList<CkType> Key, bool Generic);
 
     /// <summary>
     /// The impls of one trait in declaration order, a concrete key found by its types' own equality and a generic one by
@@ -168,7 +168,7 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     {
         private readonly List<Keyed> _all = [];
         private readonly List<Keyed> _generic = [];
-        private readonly Dictionary<IReadOnlyList<object>, Keyed> _concrete = new(KeyEquality.Instance);
+        private readonly Dictionary<IReadOnlyList<CkType>, Keyed> _concrete = new(KeyEquality.Instance);
 
         public void Add(Keyed held)
         {
@@ -184,19 +184,19 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
         }
 
         /// <summary>Whether <paramref name="key"/> holds a type parameter, so it equals no concrete key.</summary>
-        public static bool Generic(IReadOnlyList<object> key) => key.Any(part => part is CkType type && Substitution.Holds(type));
+        public static bool Generic(IReadOnlyList<CkType> key) => key.Any(Substitution.Holds);
 
         /// <summary>
         /// The impl held at <paramref name="key"/>. A concrete impl equal to it and a generic one covering it never both
         /// exist, since the later of them would clash with the earlier.
         /// </summary>
-        public HirImpl? Held(IReadOnlyList<object> key) => Holding(key)?.Impl;
+        public HirImpl? Held(IReadOnlyList<CkType> key) => Holding(key)?.Impl;
 
         /// <summary>
         /// The earliest impl a new <paramref name="key"/> clashes with, and the key at both. A concrete key is at itself
         /// alone, so it is held or covered by a generic key; a generic key is compared with every key.
         /// </summary>
-        public (Keyed Earlier, IReadOnlyList<object> At)? Clash(IReadOnlyList<object> key, bool generic)
+        public (Keyed Earlier, IReadOnlyList<CkType> At)? Clash(IReadOnlyList<CkType> key, bool generic)
         {
             if (!generic)
             {
@@ -218,60 +218,39 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
         /// Whether the key <paramref name="general"/> covers <paramref name="key"/>: one type for each type parameter it
         /// reaches makes it the key, as `Option&lt;T&gt;` covers `Option&lt;i64&gt;`, and anything else is equal.
         /// </summary>
-        public static bool Covers(IReadOnlyList<object> general, IReadOnlyList<object> key) =>
+        public static bool Covers(IReadOnlyList<CkType> general, IReadOnlyList<CkType> key) =>
             Paired(general, key) is { } pairs && Substitution.Covers(pairs);
 
         /// <summary>
         /// The key <paramref name="key"/> and <paramref name="other"/> are both at, each impl's type parameters its own,
         /// or null when there is none: `Pair&lt;T, i64&gt;` and `Pair&lt;i64, U&gt;` are both at `Pair&lt;i64, i64&gt;`.
         /// </summary>
-        public static IReadOnlyList<object>? Overlap(IReadOnlyList<object> key, IReadOnlyList<object> other)
+        public static IReadOnlyList<CkType>? Overlap(IReadOnlyList<CkType> key, IReadOnlyList<CkType> other)
         {
             if (Paired(key, other) is not { } pairs || Substitution.Unified(pairs) is not { } types)
             {
                 return null;
             }
 
-            var next = 0;
-            return [.. key.Select(part => part is CkType ? types[next++] : part)];
+            return types;
         }
 
-        private Keyed? Holding(IReadOnlyList<object> key) =>
+        private Keyed? Holding(IReadOnlyList<CkType> key) =>
             (Generic(key) ? null : _concrete.GetValueOrDefault(key)) ?? _generic.FirstOrDefault(held => Covers(held.Key, key));
 
-        /// <summary>The types of <paramref name="first"/> and <paramref name="second"/> paired by place, or null when another part differs.</summary>
-        private static List<(CkType, CkType)>? Paired(IReadOnlyList<object> first, IReadOnlyList<object> second)
-        {
-            if (first.Count != second.Count)
-            {
-                return null;
-            }
-
-            var pairs = new List<(CkType, CkType)>(first.Count);
-            for (var index = 0; index < first.Count; index++)
-            {
-                if (first[index] is CkType type && second[index] is CkType at)
-                {
-                    pairs.Add((type, at));
-                }
-                else if (!Equals(first[index], second[index]))
-                {
-                    return null;
-                }
-            }
-
-            return pairs;
-        }
+        /// <summary>The types of <paramref name="first"/> and <paramref name="second"/> paired by place, or null when they differ in count.</summary>
+        private static List<(CkType, CkType)>? Paired(IReadOnlyList<CkType> first, IReadOnlyList<CkType> second) =>
+            first.Count == second.Count ? [.. first.Zip(second)] : null;
     }
 
     /// <summary>Two keys are equal when each part is equal by its own equality, a type by its types' equality.</summary>
-    private sealed class KeyEquality : IEqualityComparer<IReadOnlyList<object>>
+    private sealed class KeyEquality : IEqualityComparer<IReadOnlyList<CkType>>
     {
         public static readonly KeyEquality Instance = new();
 
-        public bool Equals(IReadOnlyList<object>? x, IReadOnlyList<object>? y) => x is not null && y is not null && x.SequenceEqual(y);
+        public bool Equals(IReadOnlyList<CkType>? x, IReadOnlyList<CkType>? y) => x is not null && y is not null && x.SequenceEqual(y);
 
-        public int GetHashCode(IReadOnlyList<object> key) => key.Aggregate(key.Count, (hash, part) => HashCode.Combine(hash, part));
+        public int GetHashCode(IReadOnlyList<CkType> key) => key.Aggregate(key.Count, (hash, part) => HashCode.Combine(hash, part));
     }
 
     /// <summary>

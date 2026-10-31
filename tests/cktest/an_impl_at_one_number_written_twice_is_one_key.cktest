@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_impl_at_one_number_written_twice_is_one_key";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Measured<T, size: Size> {
+   fn measure(x: T) -> Int
+}
+
+record A { a: Int }
+
+// 0x10 and 16 are one number, so these two impls hold one key.
+impl Measured<A, 0x10> { fn measure(x: A) -> Int = x.a }
+impl Measured<A, 16> { fn measure(x: A) -> Int = 1 }
+
+fn main() -> Int = 0
+
+# refusals
+E0709: 11, 6
+
+# expected:
+check `Measured<A, 16>` is already implemented; one impl answers each trait at each type

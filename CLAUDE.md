@@ -92,6 +92,9 @@ The code breaks this file in these places today.
   `proofs/Warnings.cs`, and the program crashes at run time when it happens, where the Laws want a compile error once
   trapping arithmetic errors is built. The claim of the MIR check, `mir/MirFits.cs`, is the one place the error will
   take it over.
+- A fractional literal is the one place the compiler knows the stdlib's `Decimal` by name, and that a
+  `Decimal<places>` counts units of 10^-places: `checker/DecimalLiterals.cs`. Literal claims, by which a type claims
+  its own literal syntax in CkLang, will take it over.
 - A cktest's `memory` lines compare against `ckc memory`, the compiler's account of itself. The inspector reads the
   running program's frames only at a function's entry and its return, the first time it reaches each, and only the
   locals that live in memory, a `frame` line: no value in a register is read, and no pause stops at a statement. A

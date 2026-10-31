@@ -47,6 +47,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private readonly Writes _writes;
     private readonly Paths _paths;
     private readonly TraitCalls _traits;
+    private readonly DecimalLiterals _decimals;
     private readonly IReadOnlyList<HirTrait> _allTraits;
 
     /// <summary>The element type each comprehension around the statement read now yields, the innermost on top.</summary>
@@ -75,6 +76,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _writes = new Writes(_state);
         _paths = new Paths(effects);
         _traits = new TraitCalls(program.Roster, Given, sink);
+        _decimals = new DecimalLiterals(resolver, sink);
         _allTraits = traits;
     }
 
@@ -409,11 +411,29 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         return Typed(literal, type);
     }
 
-    /// <summary>A fractional literal that no place gives a float type is refused: CkLang's own fractional number is no float.</summary>
-    public CkType VisitFraction(HirFraction literal) =>
-        throw Refuse.At(_sink, literal.Span, $"`{Refuse.Text(literal.Span)}` is a fractional literal, and no float type is expected where it is written",
-            "Write it where a float type is expected, as in `let x: f64 = 2.5`, or beside an operand of one. CkLang's exact fractional number, `Decimal<N>`, is not delivered yet.",
-            ErrorCodes.FractionWithoutFloat);
+    /// <summary>
+    /// A fractional literal that no place gives a type is a `Decimal` of as many places as it writes digits after its
+    /// point: CkLang's own fractional number is exact, and no float.
+    /// </summary>
+    public CkType VisitFraction(HirFraction literal)
+    {
+        var type = _decimals.Unplaced(literal);
+        return Decimal(literal, type, _decimals.Places(type)!.Value);
+    }
+
+    /// <summary>
+    /// A fractional literal of <paramref name="type"/>, a `Decimal` of <paramref name="places"/>: the count of units it
+    /// writes, which the compiler knows from here on.
+    /// </summary>
+    private CkType Decimal(HirFraction literal, DistinctType type, int places)
+    {
+        Write(literal.Units, _decimals.Units(literal, type, places));
+        Write(literal.Value, null);
+        return Typed(literal, type);
+    }
+
+    /// <summary>Whether a number literal may take <paramref name="type"/>: an integer type, a float type or a `Decimal`.</summary>
+    private bool Number(CkType? type) => ExpectedLiterals.Number(type) || _decimals.Places(type) is not null;
 
     /// <summary>
     /// A fractional literal of <paramref name="type"/>: the value of that type nearest the exact number it writes, as
@@ -432,6 +452,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         Write(literal.Value, literal.Sign is null ? nearest : nearest | format.SignBit);
+        Write(literal.Units, null);
         return Typed(literal, type);
     }
 
@@ -499,7 +520,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return Called(application, _traits.Operator(impl, method, application, ExpectedLiterals.Operands(application)));
         }
 
-        if (resolved.Result is IntegerType integer)
+        if ((resolved.Result is DistinctType { Representation: var inside } ? inside : resolved.Result) is IntegerType integer)
         {
             _state.Known.Held(application, integer, application.Span);
         }
@@ -509,16 +530,18 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// The type of each operand. Every operand but a number literal, or an operator over literals alone, is typed by
-    /// itself first, in source order; such an operand then takes the number type, an integer or a float type, of the
-    /// other operand, on either side, or else <paramref name="placed"/>, the type of the place an operator over
-    /// literals alone is written in. Without either an integer literal stays Int, and a fractional literal is refused.
+    /// itself first, in source order; such an operand then takes the number type, an integer type, a float type or a
+    /// `Decimal`, of the other operand, on either side, or else <paramref name="placed"/>, the type of the place an
+    /// operator over literals alone is written in. Without either an integer literal stays Int, and a fractional literal
+    /// is a `Decimal` of its places. An integer literal stays an integer beside a `Decimal`, as `price * 3` multiplies by
+    /// the Int 3.
     /// An integer literal is an integer, so one beside a float is refused.
     /// </summary>
     private List<CkType> Operands(HirApply application, CkType? placed = null)
     {
         var operands = ExpectedLiterals.Operands(application);
         var typed = operands.Select(operand => ExpectedLiterals.LiteralsAlone(operand) ? null : Refuse.Usable(operand.Accept(this))).ToList();
-        var other = typed.FirstOrDefault(ExpectedLiterals.Number) ?? placed;
+        var other = typed.FirstOrDefault(Number) ?? placed;
         if (other is FloatType real && operands.OfType<HirInteger>().FirstOrDefault() is { } integer)
         {
             throw NoFloat(integer, real);
@@ -793,6 +816,20 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             throw NoFloat(literal, real);
         }
 
+        if (expression is HirFraction fraction && actual is DistinctType taken)
+        {
+            var text = Refuse.Text(fraction.Span);
+            throw Refuse.At(_sink, fraction.Span, $"`{text}` is a fractional literal, a {taken}, and {expected} is expected here",
+                $"Write it where a Decimal or a float type is expected, as in `let x: {taken} = {text}` or `let x: f64 = {text}`.", ErrorCodes.Mismatch);
+        }
+
+        if (expression is HirInteger integer && _decimals.Places(expected) is { } places)
+        {
+            var text = Refuse.Text(integer.Span);
+            throw Refuse.At(_sink, integer.Span, $"`{text}` is an integer literal, an integer, and {expected} is expected here",
+                $"Write it with its point, as `{text}.{new string('0', places)}`.", ErrorCodes.Mismatch);
+        }
+
         throw !pins && actual is IntegerType && expected is IntegerType
             ? Refuse.At(_sink, expression, $"this is {actual}, which narrows into {expected}, and a narrowing is written",
                 $"Write `{Converted(expression)}::<{expected}>`; the proofs must show it fits, as a test before it can.", ErrorCodes.Mismatch)
@@ -1027,14 +1064,14 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// Whether <paramref name="literal"/> takes its type from <paramref name="expected"/>, which it writes: an integer
-    /// literal into an integer type, a fractional literal into a float type, an operator over number literals alone
+    /// literal into an integer type, a fractional literal into a float type or a `Decimal`, an operator over number literals alone
     /// into a number type it answers over operands of it, a generic record named bare into its instance, a variant named
     /// bare into its data type, a lambda or a function by its name into a parameter of type `Fn`, which writes what it
     /// passes, or a literal into a list.
     /// </summary>
     private bool Fits(HirExpression literal, CkType expected)
     {
-        if (expected is UnionType union && union.Sides.Where(ExpectedLiterals.Number).ToList() is [var side] && ExpectedLiterals.LiteralsAlone(literal))
+        if (expected is UnionType union && union.Sides.Where(Number).ToList() is [var side] && ExpectedLiterals.LiteralsAlone(literal))
         {
             return Fits(literal, side);
         }
@@ -1051,7 +1088,13 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return true;
         }
 
-        if (ExpectedLiterals.Number(expected) && ExpectedLiterals.Operator(literal) is { } application && _operators.Keeps(application, expected))
+        if (literal is HirFraction written && _decimals.Places(expected) is { } places)
+        {
+            Decimal(written, (DistinctType)expected, places);
+            return true;
+        }
+
+        if (Number(expected) && ExpectedLiterals.Operator(literal) is { } application && _operators.Keeps(application, expected))
         {
             _operators.RequireTrait(application);
             Applied(application, Operands(application, expected));

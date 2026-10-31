@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_integer_literal_is_no_decimal";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   // An integer literal is an integer: a Decimal is written with its point.
+   let price: Decimal<2> = 3;
+   0
+}
+
+# refusals
+E0702: 5, 28
+
+# expected:
+check `3` is an integer literal, an integer, and Decimal<2> is expected here
+check --verbose Write it with its point, as `3.00`.

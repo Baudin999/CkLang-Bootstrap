@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_value_parameter_takes_its_number_from_each_instance";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+newtype Scaled<by: Size> = Int
+
+trait Weight<T> { fn weight(x: T) -> Int }
+
+// `b` is a value parameter: it is written where `Scaled` takes its number, so each impl instance has its own.
+impl<b> Weight<Scaled<b>> { fn weight(x: Scaled<b>) -> Int = x::<Int> }
+
+fn keep<p>(d: Decimal<p>) -> Decimal<p> = d
+
+record Kept { short: Decimal<1>, long: Decimal<3> }
+
+fn main() -> Int {
+   let a: Scaled<2> = 5::<Scaled<2>>;
+   let b: Scaled<3> = 7::<Scaled<3>>;
+   let k: Kept = Kept { short: keep(2.5), long: keep(0.125) };
+   if a.weight() < b.weight() { 9 } else { 0 }
+}
+
+# expected:
+// Each call pins the value parameter to the number of its argument's type: two instances of the impl's method, at 2
+// and at 3, and two of `keep`, at 1 and at 3, each answering the Decimal of its places. 5 is less than 7.
+check clean
+hir newtype Scaled<by: Size> = Int
+returns: 9
+memory fn Weight<Scaled<b>>::weight<2>
+memory fn Weight<Scaled<b>>::weight<3>
+memory fn keep<1>
+memory fn keep<3>
+frame fn main at return: k Kept @0 (16) = i64 @0 25, i64 @8 125

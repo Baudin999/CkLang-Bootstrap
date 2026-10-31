@@ -7,7 +7,8 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// The types the stdlib declares and this compiler loads: every integer leaf of Floor.ckh, `Bool`, `Unit`, every float
-/// leaf, every alias, and the newtypes String and List by name. The compiler holds no list of its own.
+/// leaf, every alias, the newtypes String and List by name, and every newtype over a representation, as `Decimal`. The
+/// compiler holds no list of its own.
 /// </summary>
 public sealed class StdlibTypes
 {
@@ -19,6 +20,7 @@ public sealed class StdlibTypes
     private readonly Dictionary<string, CkType> _leaves = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HirNewtype> _newtypes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HirAlias> _aliases = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HirDistinct> _distincts = new(StringComparer.Ordinal);
 
     private readonly ErrorSink _sink;
 
@@ -36,6 +38,11 @@ public sealed class StdlibTypes
             _aliases[alias.Name.Text] = alias;
         }
 
+        foreach (var distinct in items.OfType<HirDistinct>())
+        {
+            _distincts[distinct.Name.Text] = distinct;
+        }
+
         foreach (var newtype in items.OfType<HirNewtype>())
         {
             _newtypes[newtype.Head.Name.Text] = newtype;
@@ -51,6 +58,9 @@ public sealed class StdlibTypes
     public bool IsLeaf(CkType type) => _leaves.ContainsValue(type);
 
     public HirAlias? Alias(string name) => _aliases.GetValueOrDefault(name);
+
+    /// <summary>A newtype over a representation the stdlib declares, as `Decimal`, or null.</summary>
+    public HirDistinct? Distinct(string name) => _distincts.GetValueOrDefault(name);
 
     /// <summary>A non-leaf newtype the stdlib declares; for String and List, only its name and traits are read.</summary>
     public HirNewtype? Newtype(string name) => _newtypes.GetValueOrDefault(name);

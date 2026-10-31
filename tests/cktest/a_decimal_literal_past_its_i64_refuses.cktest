@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_decimal_literal_past_its_i64_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   // 1.0 in a Decimal<19> is 10^19 units, past the largest i64, 9223372036854775807.
+   let tiny: Decimal<19> = 1.0;
+   0
+}
+
+# refusals
+E0764: 5, 28
+
+# expected:
+check the value 10000000000000000000 does not fit `i64`

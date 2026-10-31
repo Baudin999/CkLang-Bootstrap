@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_decimal_sum_past_its_i64_crashes";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn twice(a: Decimal<2>) -> Decimal<2> = a + a
+
+fn main() -> Int {
+   let most: Decimal<2> = 92233720368547758.07;
+   if twice(most) > 0.00 { 1 } else { 0 }
+}
+
+# warnings
+E0795: 3, 41
+
+# expected:
+// A Decimal<2> of 92233720368547758.07 is 9223372036854775807 units, the largest i64, so twice it passes the i64:
+// the sum is the integers' sum over the units, and it raises when it runs, as an Int's does.
+check clean
+crashes: 101

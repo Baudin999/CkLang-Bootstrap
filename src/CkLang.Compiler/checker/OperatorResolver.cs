@@ -21,7 +21,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
     private const string OperandSeparator = " and ";
 
     private const string LeafOnlyHelp =
-        "This compiler resolves an impl whose body is one Floor leaf over its parameters in order, with `true` or `false` among them, as in `= Floor::iadd<i64>(a, b)` or `= Floor::ieq<Bool>(a, false)`.";
+        "This compiler resolves an impl whose body is one Floor leaf over its parameters in order, with `true` or `false` among them, as in `= Floor::iadd<i64>(a, b)` or `= Floor::ieq<Bool>(a, false)`; a parameter of a newtype is read as its representation, `a::<i64>`, and the leaf's answer may be read as a newtype over its type, `Floor::iadd<i64>(a::<i64>, b::<i64>)::<Decimal<p>>`.";
 
     private const string WrittenHelp =
         "This compiler lowers a written body that is an `if` over Bool parameters and answers a Bool, whose condition and branches each are a parameter, read once, or `true` or `false`, as in `if a { b } else { false }`.";
@@ -122,9 +122,27 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
     /// its trait's impl at that type returns it, as `Add&lt;u8, u8, u8&gt;` does and `Ord&lt;u8&gt;`, whose `lt` answers a
     /// Bool, does not.
     /// </summary>
-    public bool Keeps(HirApply application, CkType type) =>
-        Impl(application, [.. ExpectedLiterals.Operands(application).Select(_ => type)]) is { Method.Signature.Result: var result }
-        && result.Read(phase) == type;
+    public bool Keeps(HirApply application, CkType type)
+    {
+        IReadOnlyList<CkType> operands = [.. ExpectedLiterals.Operands(application).Select(_ => type)];
+        return Impl(application, operands) is { Method: var method } && Answers(method, operands) == type;
+    }
+
+    /// <summary>
+    /// What <paramref name="method"/>, an impl's method, answers over <paramref name="operands"/>: its result with each
+    /// type and value parameter of a generic impl the part of its operand at its place, as `p` of `Decimal&lt;p&gt;` is 2
+    /// over a `Decimal&lt;2&gt;`.
+    /// </summary>
+    private CkType Answers(HirFn method, IReadOnlyList<CkType> operands)
+    {
+        var pinned = new CkType?[method.Generics.Read(phase)?.Count ?? 0];
+        foreach (var (parameter, operand) in method.Signature.Parameters.Parameters.Select(parameter => parameter.Stored.Read(phase)).Zip(operands))
+        {
+            Substitution.Pin(parameter, operand, pinned);
+        }
+
+        return Substitution.Of(Refuse.Usable(method.Signature.Result.Read(phase)), method, pinned);
+    }
 
     /// <summary>
     /// The impl of <paramref name="application"/>'s trait whose method takes <paramref name="operands"/>, and that
@@ -135,6 +153,10 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
             ? roster.Method(trait, method.Text, operands, application.Span, application.Operator)
             : null;
 
+    /// <summary>
+    /// The Floor leaf the body of <paramref name="implMethod"/> names, at the type its first type argument writes, over
+    /// <paramref name="operands"/>, answering what the method <see cref="Answers"/> over them.
+    /// </summary>
     private ResolvedOperator FloorLeaf(HirApply application, HirImpl impl, HirFn implMethod, IReadOnlyList<CkType> operands)
     {
         if (FloorCall(implMethod, ExpectedLiterals.Operands(application)) is not ({ } leaf, { } given, { } arguments)
@@ -145,7 +167,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
         }
 
         RequireTypeArguments(application, Named(impl, implMethod), declared, given.Count);
-        var result = Refuse.Usable(implMethod.Signature.Result.Read(phase));
+        var result = Answers(implMethod, operands);
         var first = operands[0];
         return new ResolvedOperator(FloorLeaves.Named(leaf.Name.Text), resolver.Resolve((HirType)given[0]), result == first ? first : result, arguments);
     }
@@ -172,26 +194,25 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
     /// The leaf's segment, its type arguments, the first of which is the type it works at, and its arguments with the
     /// <paramref name="operands"/> standing for the method's parameters, when the body is `Floor::leaf&lt;T&gt;(…)`, or
     /// `Floor::ishl&lt;T, N&gt;(…)` with the shift's count type, over the method's own parameters in order, with `true` or
-    /// `false` among them; else null.
+    /// `false` among them; else null. A coercion between a newtype over a leaf type and that type changes no byte, so
+    /// the body may read a parameter of a newtype as its representation, `a::&lt;i64&gt;`, and the leaf's answer as the
+    /// method's result, a newtype over the type the leaf answers, `Floor::iadd&lt;i64&gt;(…)::&lt;Decimal&lt;p&gt;&gt;`: each
+    /// is the operand, or the answer, in place.
     /// </summary>
-    private static (HirPathSegment Leaf, IReadOnlyList<HirTypeArgument> Given, IReadOnlyList<HirExpression> Arguments)? FloorCall(HirFn method,
+    private (HirPathSegment Leaf, IReadOnlyList<HirTypeArgument> Given, IReadOnlyList<HirExpression> Arguments)? FloorCall(HirFn method,
         IReadOnlyList<HirExpression> operands)
     {
-        if (method.Body is not
+        if (method.Body is not { Statements: [], Tail: { } tail } || Unwrapped(method, tail) is not
             {
-                Statements: [],
-                Tail: HirCall
-                {
-                    Callee: HirPath { Segments: [{ Name: var floor, Arguments: null }, { Arguments: [HirType, ..] given } leaf] },
-                } call,
-            }
+                Callee: HirPath { Segments: [{ Name: var floor, Arguments: null }, { Arguments: [HirType, ..] given } leaf] },
+            } call
             || !floor.Is(Syntax.FloorModule))
         {
             return null;
         }
 
-        var parameters = method.Signature.Parameters.Parameters.Select(parameter => parameter.Name.Text).ToList();
-        var read = call.Arguments.Where(argument => argument is not HirBool).Select(argument => (argument as HirName)?.Name.Text);
+        var parameters = method.Signature.Parameters.Parameters;
+        var read = call.Arguments.Where(argument => argument is not HirBool).Select(argument => Read(argument, parameters));
         if (parameters.Count != operands.Count || !read.SequenceEqual(parameters))
         {
             return null;
@@ -199,5 +220,37 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
 
         var next = 0;
         return (leaf, given, [.. call.Arguments.Select(argument => argument is HirBool ? argument : operands[next++])]);
+    }
+
+    /// <summary>
+    /// The call <paramref name="tail"/>, the body of <paramref name="method"/>, is: itself, or the call whose answer it
+    /// coerces into the method's result, a newtype over that answer's type, the leaf's first type argument; else null.
+    /// </summary>
+    private HirCall? Unwrapped(HirFn method, HirExpression tail)
+    {
+        if (tail is not HirCoercion { Value: HirCall wrapped } coercion)
+        {
+            return tail as HirCall;
+        }
+
+        var within = resolver.Within(method);
+        return wrapped.Callee is HirPath { Segments: [_, { Arguments: [HirType at, ..] }] }
+            && within.Resolve(coercion.Target) is DistinctType result && result == method.Signature.Result.Read(phase)
+            && result.Representation == within.Resolve(at)
+            ? wrapped
+            : null;
+    }
+
+    /// <summary>
+    /// The parameter of <paramref name="parameters"/> <paramref name="argument"/> reads: by its name, or as the
+    /// representation of the newtype it is of; else null.
+    /// </summary>
+    private HirValueParameter? Read(HirExpression argument, IReadOnlyList<HirValueParameter> parameters)
+    {
+        var named = argument is HirCoercion { Value: HirName inner } ? inner : argument as HirName;
+        var parameter = parameters.FirstOrDefault(candidate => candidate.Name.Text == named?.Name.Text);
+        return argument is not HirCoercion coercion || parameter is null ? parameter
+            : parameter.Stored.Read(phase) is DistinctType distinct && resolver.Resolve(coercion.Target) == distinct.Representation ? parameter
+            : null;
     }
 }

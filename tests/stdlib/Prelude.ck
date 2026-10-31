@@ -1,6 +1,6 @@
-// Prelude.ck — the operator traits this compiler delivers, and the impls whose
-// body is one Floor leaf over integer types, f32 or f64. Each declaration is copied
-// verbatim from tests/stdlib_parked/Prelude.ck, the old stdlib, which keeps the rest.
+// Prelude.ck — the operator traits this compiler delivers, and the impls whose body is one
+// Floor leaf over integer types, f32 or f64, or over the i64 inside a Decimal. Each declaration
+// but Decimal's is copied verbatim from tests/stdlib_parked/Prelude.ck, which keeps the rest.
 
 mod Prelude
 
@@ -566,4 +566,29 @@ trait Concat<A, B, R> {
 // compiler formatter and never auto-derived. Numeric show is CkLang itoa/dtoa.
 trait Show<T> {
    fn show(x: T) -> String
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  Decimal — CkLang's exact fractional number, `Decimal<p>` of Types.ck, over
+//  the i64 inside: each body reads its decimals as their i64 units, which changes
+//  no byte, and an answer of units as the Decimal it is. `+` and `-` keep the
+//  places, `*` by an Int keeps them, and a Decimal equals and orders against a
+//  Decimal of its places alone. An answer past the i64 raises `Overflow`, as the
+//  integers' does.
+// ═══════════════════════════════════════════════════════════════════════════
+
+impl<p> Add<Decimal<p>, Decimal<p>, Decimal<p>> { fn add(a: Decimal<p>, b: Decimal<p>) -> Decimal<p> = Floor::iadd<i64>(a::<i64>, b::<i64>)::<Decimal<p>> }
+impl<p> Sub<Decimal<p>, Decimal<p>, Decimal<p>> { fn sub(a: Decimal<p>, b: Decimal<p>) -> Decimal<p> = Floor::isub<i64>(a::<i64>, b::<i64>)::<Decimal<p>> }
+impl<p> Mul<Decimal<p>, i64, Decimal<p>> { fn mul(a: Decimal<p>, n: i64) -> Decimal<p> = Floor::imul<i64>(a::<i64>, n)::<Decimal<p>> }
+
+impl<p> Equals<Decimal<p>> {
+   fn equals(a: Decimal<p>, b: Decimal<p>)     -> Bool = Floor::ieq<i64>(a::<i64>, b::<i64>)
+   fn not_equals(a: Decimal<p>, b: Decimal<p>) -> Bool = Floor::ine<i64>(a::<i64>, b::<i64>)
+}
+
+impl<p> Ord<Decimal<p>> {
+   fn lt(a: Decimal<p>, b: Decimal<p>) -> Bool = Floor::slt<i64>(a::<i64>, b::<i64>)
+   fn le(a: Decimal<p>, b: Decimal<p>) -> Bool = Floor::sle<i64>(a::<i64>, b::<i64>)
+   fn gt(a: Decimal<p>, b: Decimal<p>) -> Bool = Floor::sgt<i64>(a::<i64>, b::<i64>)
+   fn ge(a: Decimal<p>, b: Decimal<p>) -> Bool = Floor::sge<i64>(a::<i64>, b::<i64>)
 }

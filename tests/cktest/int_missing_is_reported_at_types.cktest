@@ -16,6 +16,9 @@ mod Types
 // help names, and not at whichever unit the stdlib loads last.
 type Size = u16
 
+// The stdlib's exact fractional number, which the Prelude's Decimal impls name.
+newtype Decimal<places: Size> = i64
+
 # trap
 E0301: 1, 5
 
