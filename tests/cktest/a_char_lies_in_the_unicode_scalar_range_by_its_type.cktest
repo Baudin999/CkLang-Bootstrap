@@ -7,22 +7,44 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// A Char is a Unicode scalar value, 0 to U+10FFFF, 1114111. The proofs know it from the type, at a parameter, with no
-// test: `c::<i32>` fits. `c::<u8>` fits only after a test.
-fn wide(c: Char) -> i32 = c::<i32>
+record Holder { mark: u8, glyph: Char }
 
-fn small(c: Char) -> u8 = if c < 'Ā' { c::<u8> } else { 0 }
+data Glyph { | Mark { c: Char } | Blank }
+
+fn hide(c: Char) -> Char = c
+
+fn pass(c: Char) -> Char {
+   let d: Char = hide(c);
+   d
+}
+
+fn field(h: Holder) -> i32 = h.glyph::<i32>
+
+fn element(xs: List<Char, 2>) -> i32 = (xs[0])::<i32>
+
+fn payload(g: Glyph) -> i32 {
+   let n: i32 = match g { | Mark { c } => c::<i32> | Blank => 0 };
+   n
+}
+
+fn result(c: Char) -> i32 {
+   let d: Char = pass(c);
+   d::<i32>
+}
 
 fn main() -> Int {
-   let a: Char = '😀';
-   let b: Char = 'z';
-   let wide_a: i32 = wide(a);
-   let small_b: u8 = small(b);
-   (wide_a)::<Int> + (small_b)::<Int>
+   let h: Holder = Holder { mark: 1, glyph: '😀' };
+   let xs: List<Char, 2> = ['😀', 'a'];
+   (field(h))::<Int> + ((element(xs))::<Int> + ((payload(Mark { c: hide('😀') }))::<Int> + (result(hide('😀')))::<Int>))
 }
 
 # expected:
-// U+1F600 is 128512 and 'z' is 122, so main returns 128634.
+// A Char is a Unicode scalar value, 0 to U+10FFFF, 1114111. The proofs know it from the type at each place a Char
+// enters, with no test: a field read, a list element, a variant's payload and a call's result all narrow `::<i32>`.
+// The emoji, U+1F600, is 128512, past u16, and each of the four adds it: 4 * 128512 is 514048.
 check clean
-flow wide 5:27 c fits 0 to 2147483647  proven: the value lies in 0 to 1114111 by c holds 0 to 1114111 by its type
-returns: 128634
+returns: 514048
+flow field 14:30 h.glyph fits 0 to 2147483647  proven: the value lies in 0 to 1114111 by a load of a Char place holds 0 to 1114111 by its type
+flow element 16:41 xs[0] fits 0 to 2147483647  proven: the value lies in 0 to 1114111 by a load of a Char place holds 0 to 1114111 by its type
+flow payload 19:43 c fits 0 to 2147483647  proven: the value lies in 0 to 1114111 by a load of a Char place holds 0 to 1114111 by its type
+flow result 25:4 d fits 0 to 2147483647  proven: the value lies in 0 to 1114111 by d holds 0 to 1114111 by its type

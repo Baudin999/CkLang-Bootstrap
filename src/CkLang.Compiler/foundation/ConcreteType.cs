@@ -25,7 +25,7 @@ public abstract record ConcreteType(string Name)
 
     /// <summary>
     /// The least and the greatest of the values a word of this type holds, every integer between them one of them: an
-    /// integer type's, as its format reads them, and Bool's, false and true. An address, a float, a record, a data
+    /// integer type's, as its format reads them or, for a Char, as its last Unicode scalar value ends them, and Bool's, false and true. An address, a float, a record, a data
     /// value and a list are no integer, so they have none: null.
     /// </summary>
     public (Int128 Least, Int128 Greatest)? Values => this switch
