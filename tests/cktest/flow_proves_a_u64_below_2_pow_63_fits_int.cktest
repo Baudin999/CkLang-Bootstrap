@@ -9,16 +9,12 @@ mod Main
 
 // The proofs read a u64 by its own values, 0 to 2^64 - 1. Below the test `v < 2^63`, compared unsigned, v lies in 0
 // to 2^63 - 1, so its narrowing into Int is proven and its check removed. Past the test, v may be any u64 from 2^63
-// on, so the narrowing there is checked, and raises for 2^63.
-fn signed(v: u64) -> Int = if v < 0x8000_0000_0000_0000 { v::<Int> } else { v::<Int> }
+// on, which no Int holds, so the else answers -1.
+fn signed(v: u64) -> Int = if v < 0x8000_0000_0000_0000 { v::<Int> } else { -1 }
 
 fn main() -> Int = signed(0x8000_0000_0000_0000)
-
-# warnings
-E0795: 6, 77
 
 # expected:
 check clean
 flow signed 6:59 v fits 0 to 9223372036854775807  proven: the value lies in 0 to 9223372036854775807 by v holds 0 to 18446744073709551615 by its type; the test v < 0x8000_0000_0000_0000 at 6:31
-flow signed 6:77 v fits 0 to 9223372036854775807  checked at run time
-crashes: 101
+returns: -1

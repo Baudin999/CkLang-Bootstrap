@@ -8,24 +8,21 @@ const deps: List<String> = [];
 mod Main
 
 // A shift by the width or more moves no bit pattern the type has. `eight`
-// converts the parameter `n`, so the compiler does not know it.
-fn shifted(n: Int) -> Int {
+// is a parameter, so the compiler knows it only by its type.
+fn shifted(eight: i8) -> Int {
    let one: i8 = (1)::<i8>;
-   let eight: i8 = (n)::<i8>;
    (one << eight)::<Int>
 }
 
 fn main() -> Int = shifted(8)
 
 # warnings
-E0795: 7, 21
-E0797: 8, 12
+E0797: 7, 12
 
 # expected:
 // Floor.ckh: an amount outside 0..size raises `IntegerBound::ShiftPastWidth`, exit 101.
 // The proofs cannot prove the claim, so the check runs. An amount outside the width not proven absent raises at run
 // time today, where the Laws want a proof or an effect: this test pins today's raise.
 check clean
-flow shifted 8:12 eight fits 0 to 7  checked at run time
-flow shifted 7:21 n fits -128 to 127  checked at run time
+flow shifted 7:12 eight fits 0 to 7  checked at run time
 crashes: 101

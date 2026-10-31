@@ -468,7 +468,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// The integer type <paramref name="expression"/> is checked to fit as a value of <paramref name="type"/>, or null.
-    /// Only an integer narrowing does work, and every one is checked: the proofs remove the check of a value they know fits.
+    /// Only an integer narrowing does work, and every one carries the claim that it fits: the proofs remove the check of a
+    /// value they know fits, and refuse any other, so no narrowing is checked at run time.
     /// </summary>
     private IntegerType? Narrowing(HirExpression expression, CkType type) =>
         _state.TypeOf(expression) is IntegerType wide && type is IntegerType narrow && !narrow.HoldsAll(wide) ? narrow : null;

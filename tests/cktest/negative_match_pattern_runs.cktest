@@ -7,8 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn hide(v: Int) -> Int {
-   let mut n: Int = 0;
+fn hide(v: i8) -> i8 {
+   let mut n: i8 = 0;
    while<1> n < 1 {
       mut n with n + 1;
    }
@@ -27,13 +27,12 @@ fn lowest(n: i8) -> Int = match n {
   | _ => 0
 }
 
-fn main() -> Int = (sign(hide(-1)) + sign(hide(0))) + (sign(hide(5)) + lowest((hide(-128))::<i8>))
+fn main() -> Int = (sign(hide(-1)::<Int>) + sign(hide(0)::<Int>)) + (sign(hide(5)::<Int>) + lowest(hide(-128)))
 
 # warnings
 E0795: 23, 20
 E0795: 23, 21
-E0795: 23, 56
-E0795: 23, 80
+E0795: 23, 70
 
 # expected:
 check clean

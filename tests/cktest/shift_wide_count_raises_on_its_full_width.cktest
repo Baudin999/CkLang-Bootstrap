@@ -7,8 +7,16 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn hide(v: Int) -> Int {
-   let mut n: Int = 0;
+fn hideU64(v: u64) -> u64 {
+   let mut n: u64 = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+fn hideI32(v: i32) -> i32 {
+   let mut n: i32 = 0;
    while<1> n < 1 {
       mut n with n + 1;
    }
@@ -17,14 +25,12 @@ fn hide(v: Int) -> Int {
 
 // A u64 count of 2^32 on an i32 raises: the count is checked on its full width, so its low bits, 0, are never the shift.
 fn main() -> Int {
-   let n: u64 = hide(4294967296)::<u64>;
-   (hide(1)::<i32> << n)::<Int>
+   let n: u64 = hideU64(4294967296);
+   (hideI32(1) << n)::<Int>
 }
 
 # warnings
-E0795: 13, 17
-E0795: 14, 5
-E0797: 14, 23
+E0797: 22, 19
 
 # expected:
 check clean

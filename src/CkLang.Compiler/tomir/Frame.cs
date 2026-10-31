@@ -147,8 +147,8 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     public void Assign(MirLocal target, MirOperand value) => Assign(target, new MirUse(value));
 
     /// <summary>
-    /// Raises unless <paramref name="value"/> is one <paramref name="type"/> holds, its bounds taken inside the type of
-    /// the value; the check claims it of the expression at <paramref name="at"/>.
+    /// The claim of a narrowing that <paramref name="value"/> is one <paramref name="type"/> holds, its bounds taken inside
+    /// the type of the value, claimed of the expression at <paramref name="at"/>: the proofs remove it or refuse it.
     /// </summary>
     public void CheckFits(MirOperand value, IntegerType type, HirSpan at) =>
         Builder.Emit(new MirCheckFits(value, Fits(type, types[Builder.IdOf(value)].Held, at.Id)));

@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// `hide` answers its argument through a `let mut` a loop writes, so the compiler does not know it.
+// Each hide answers its argument through a `let mut` a loop writes, so the compiler does not know it.
 fn hide(v: Int) -> Int {
    let mut n: Int = 0;
    while<1> n < 1 {
@@ -16,10 +16,34 @@ fn hide(v: Int) -> Int {
    v * n
 }
 
+fn hideI8(v: i8) -> i8 {
+   let mut n: i8 = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+fn hideI16(v: i16) -> i16 {
+   let mut n: i16 = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+fn hideI32(v: i32) -> i32 {
+   let mut n: i32 = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
 fn main() -> Int {
-   let a: i8 = (hide(5))::<i8>;
-   let b: i16 = (hide(-32767))::<i16>;
-   let c: i32 = (hide(2147483647))::<i32>;
+   let a: i8 = hideI8(5);
+   let b: i16 = hideI16(-32767);
+   let c: i32 = hideI32(2147483647);
    let d: i64 = (hide(-9223372036854775807))::<i64>;
    let e: Int = hide(-7);
    let k: i16 = -32767;
@@ -36,18 +60,15 @@ fn main() -> Int {
 }
 
 # warnings
-E0795: 13, 17
-E0795: 14, 18
-E0795: 15, 18
-E0795: 20, 7
-E0795: 21, 7
-E0795: 22, 7
-E0795: 23, 7
-E0795: 24, 7
-E0795: 25, 9
-E0795: 26, 7
-E0795: 26, 7
-E0795: 27, 13
+E0795: 44, 7
+E0795: 45, 7
+E0795: 46, 7
+E0795: 47, 7
+E0795: 48, 7
+E0795: 49, 9
+E0795: 50, 7
+E0795: 50, 7
+E0795: 51, 13
 
 # expected:
 // `-` negates a signed value through Prelude's `Neg`, the one-argument leaf `ineg`. Each hidden value lowers to `neg`;

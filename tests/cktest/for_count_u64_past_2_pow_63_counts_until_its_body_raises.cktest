@@ -9,11 +9,11 @@ mod Main
 
 // A `for` over the u64 count 2^63 counts in u64, its counter compared below the count unsigned, so the loop runs:
 // compared signed, the count's top bit would read below 0 and the loop would never start, answering 0. The body
-// narrows each i into a u8, which raises once i reaches 256.
+// counts each pass in a u8, which overflows on the 256th pass.
 fn main() -> Int {
    let mut n: u8 = 0;
    for i in (0x8000_0000_0000_0000)::<u64> {
-      mut n with i::<u8>;
+      mut n with n + 1;
    }
    n::<Int>
 }

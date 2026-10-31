@@ -24,10 +24,10 @@ the next header. Text before the first header is ignored.
 - `# warnings` holds one line per warning, `<code>: <line>, <column>`. `ckc flow`, which proves the program, must
   report exactly these warnings, in this order, and no other. Every test is held to it: a test without the section
   holds only when its program gets no warning. A warning is arithmetic the proofs cannot show is safe: `E0795` an
-  answer that may overflow its integer type, or a value a coercion narrows that may not fit, `E0796` a divisor that
-  may be 0, and `E0797` a shift amount that may pass the width. Its line and column are where the source writes the
-  claim: for `E0795` where the operation starts, at its first operand, or the value a coercion `::<T>` narrows; the
-  divisor or the amount for the other two. A count the compiler keeps itself, of a loop's rounds, a comprehension's
+  answer that may overflow its integer type, `E0796` a divisor that may be 0, and `E0797` a shift amount that may pass
+  the width. Its line and column are where the source writes the claim: for `E0795` where the operation starts, at its
+  first operand; the divisor or the amount for the other two. A value a coercion `::<T>` narrows that the proofs
+  cannot show fits is no warning: `ckc flow` refuses it, `E0840` at the value, and the program does not build. A count the compiler keeps itself, of a loop's rounds, a comprehension's
   elements or a recursion's levels, never warns: the compiler bounds it. Its author derives each line from the
   program, never from what the compiler prints: an operation warns unless the types of its operands, the results its
   callees declare, the constants it reads, the tests on the path before it, and the loops around it keep every answer

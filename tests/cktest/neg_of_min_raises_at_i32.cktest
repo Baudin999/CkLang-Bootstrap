@@ -7,8 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn hide(v: Int) -> Int {
-   let mut n: Int = 0;
+fn hide(v: i32) -> i32 {
+   let mut n: i32 = 0;
    while<1> n < 1 {
       mut n with n + 1;
    }
@@ -16,12 +16,11 @@ fn hide(v: Int) -> Int {
 }
 
 fn main() -> Int {
-   let a: i32 = (hide(-2147483648))::<i32>;
+   let a: i32 = hide(-2147483648);
    (-a)::<Int>
 }
 
 # warnings
-E0795: 12, 18
 E0795: 13, 5
 
 # expected:

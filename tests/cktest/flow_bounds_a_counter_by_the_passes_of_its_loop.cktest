@@ -26,28 +26,15 @@ fn falls() -> i8 {
    down::<i8>
 }
 
-// One pass more leaves count at 256, which u8 does not hold: the coercion keeps its check, and it fails.
-fn passes() -> u8 {
-   let mut count: Int = 0;
-   for i in 256 {
-      mut count with count + 1;
-   }
-   count::<u8>
-}
-
-fn main() -> Int = ((fits())::<Int> + (falls())::<Int>) + (passes())::<Int>
-
-# warnings
-E0795: 28, 4
+fn main() -> Int = (fits())::<Int> + (falls())::<Int>
 
 # expected:
-// fits answers 255 and falls -20, and passes crashes the run: 256 does not fit u8. Where a pass starts, count lies in
-// 0 to 255 in fits and in 0 to 256 in passes, and down in -20 to 0: one more, or 2 less, never leaves Int.
+// fits answers 255 and falls -20, so main 235. Where a pass starts, count lies in 0 to 255 in fits, and down in -20 to
+// 0: one more, or 2 less, never leaves Int. One pass more would leave count at 256, which u8 does not hold, and the
+// coercion is refused: a_narrowing_the_proofs_cannot_place_is_refused.
 check clean
 flow fits 8:22 count + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 256 by a loop moves count by 1 on each of at most 255 passes; the test for i in 255 at 7:4
 flow fits 10:4 count fits 0 to 255  proven: the value lies in 0 to 255 by a loop moves count by 1 on each of at most 255 passes; the test for i in 255 at 7:4
 flow falls 17:21 down - 2 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in -22 to -2 by a loop moves down by -2 on each of at most 10 passes; the test for i in 10 at 16:4
 flow falls 19:4 down fits -128 to 127  proven: the value lies in -20 to 0 by a loop moves down by -2 on each of at most 10 passes; the test for i in 10 at 16:4
-flow passes 26:22 count + 1 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 1 to 257 by a loop moves count by 1 on each of at most 256 passes; the test for i in 256 at 25:4
-flow passes 28:4 count fits 0 to 255  checked at run time
-crashes: 101
+returns: 235

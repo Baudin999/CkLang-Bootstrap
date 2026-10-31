@@ -15,15 +15,22 @@ fn hide(v: Int) -> Int {
    v * n
 }
 
+fn hideU32(v: u32) -> u32 {
+   let mut n: u32 = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
 // A u32 shifts right by 0 to 31: an Int count of -1 raises.
 fn main() -> Int {
    let n: Int = hide(-1);
-   (hide(7)::<u32> >> n)::<Int>
+   (hideU32(7) >> n)::<Int>
 }
 
 # warnings
-E0795: 14, 5
-E0797: 14, 23
+E0797: 22, 19
 
 # expected:
 check clean

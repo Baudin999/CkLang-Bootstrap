@@ -7,34 +7,36 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// A narrowing written with `::<T>` converts, and checks at run time a value the
-// compiler does not know: `written` takes each value it narrows as a parameter of its own, which only its type bounds.
+// A narrowing written with `::<T>` converts a value the proofs show fits: `written` takes each value it narrows as a
+// parameter of its own, which only its type bounds, and tests it before it narrows it.
 record Small { tag: u8 }
 
-fn narrow(n: Int) -> u8 = n::<u8>
+fn narrow(n: Int) -> u8 = if n > -1 && n < 256 { n::<u8> } else { 0 }
 
 fn small(b: u8) -> Int = b
 
 fn written(n: Int, field: Int, argument: Int) -> Int {
-   let b: u8 = n::<u8>;
-   let s: Small = Small { tag: field::<u8> };
-   (narrow(n) + b)::<Int> + ((s.tag)::<Int> + small(argument::<u8>))
+   if (n > -1 && n < 256) && ((field > -1 && field < 256) && (argument > -1 && argument < 256)) {
+      let b: u8 = n::<u8>;
+      let s: Small = Small { tag: field::<u8> };
+      (narrow(n) + b)::<Int> + ((s.tag)::<Int> + small(argument::<u8>))
+   } else {
+      0
+   }
 }
 
 fn main() -> Int = written(5, 5, 5)
 
 # warnings
-E0795: 7, 27
-E0795: 12, 16
-E0795: 13, 32
-E0795: 14, 4
-E0795: 14, 5
-E0795: 14, 30
-E0795: 14, 53
+E0795: 15, 7
+E0795: 15, 8
+E0795: 15, 33
 
 # expected:
+// narrow answers 5, and 5 + 5 + 5 + 5 is 20. Each narrowing is proven by the test before it.
 check clean
-flow written 12:16 n fits 0 to 255  checked at run time
-flow written 13:32 field fits 0 to 255  checked at run time
-flow written 14:53 argument fits 0 to 255  checked at run time
+flow narrow 7:50 n fits 0 to 255  proven: the value lies in 0 to 255 by the test n > -1 at 7:30; the test n < 256 at 7:40
+flow written 13:19 n fits 0 to 255  proven: the value lies in 0 to 255 by the test n > -1 at 12:8; the test n < 256 at 12:18
+flow written 14:35 field fits 0 to 255  proven: the value lies in 0 to 255 by the test field > -1 at 12:32; the test field < 256 at 12:46
+flow written 15:56 argument fits 0 to 255  proven: the value lies in 0 to 255 by the test argument > -1 at 12:63; the test argument < 256 at 12:80
 returns: 20

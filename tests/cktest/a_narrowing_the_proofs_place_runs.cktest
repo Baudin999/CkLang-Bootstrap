@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_narrowing_the_proofs_place_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Every x the test leaves lies in -128 to 127, so every x here is an i8.
+fn small(x: Int) -> i8 {
+   if x > -129 && x < 128 { x::<i8> } else { 0 }
+}
+
+// Two u8 below 128 sum to at most 254: the leaf's own answer, narrowed, fits u8.
+fn half(a: u8, b: u8) -> u8 = if a < 128 && b < 128 { (a::<Int> + b::<Int>)::<u8> } else { 0 }
+
+fn main() -> Int = ((small(-128))::<Int> + (small(127))::<Int>) + ((small(300))::<Int> + (half(100, 27))::<Int>)
+
+# expected:
+// -128 and 127 narrow, 300 takes the else, and 100 + 27 is 127: -128 + 127 + 0 + 127 is 126. Neither narrowing
+// carries a check: the proofs show each fits, so neither warns, and nothing is checked at run time.
+check clean
+flow small 5:29 x fits -128 to 127  proven: the value lies in -128 to 127 by the test x > -129 at 5:7; the test x < 128 at 5:19
+flow half 9:56 a::<Int> + b::<Int> fits 0 to 255  proven: the value lies in 0 to 254 by a holds 0 to 255 by its type; b holds 0 to 255 by its type; the test a < 128 at 9:34; the test b < 128 at 9:45
+returns: 126

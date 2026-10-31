@@ -7,34 +7,54 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn hide(v: Int) -> Int {
-   let mut n: Int = 0;
+fn hideU8(v: u8) -> u8 {
+   let mut n: u8 = 0;
    while<1> n < 1 {
       mut n with n + 1;
    }
    v * n
 }
 
+fn hideU16(v: u16) -> u16 {
+   let mut n: u16 = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+fn hideByte(v: byte) -> byte {
+   let mut n: byte = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+fn hideI16(v: i16) -> i16 {
+   let mut n: i16 = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+// bit has no product: its value is hidden as a parameter alone, which its callee knows only by its type.
+fn hideBit(v: bit) -> bit = v
+
 // A count of type bit, byte, i16 or i64 shifts a value of another type, each hidden from the compiler.
 fn main() -> Int {
-   let a: Int = hide(3)::<u8> << hide(1)::<bit>;
-   let b: Int = hide(1)::<u16> << hide(5)::<byte>;
-   let c: Int = hide(-96)::<i16> >> hide(3)::<i16>;
-   let d: Int = hide(256)::<u32> >> hide(4)::<i64>;
+   let a: Int = hideU8(3) << hideBit(1);
+   let b: Int = hideU8(1)::<u16> << hideByte(5);
+   let c: Int = hideI16(-96) >> hideI16(3);
+   let d: Int = hideU16(256)::<u32> >> hideI16(4)::<i64>;
    (a + b) + (c + d)
 }
 
 # warnings
-E0795: 13, 17
-E0795: 13, 34
-E0795: 14, 17
-E0795: 14, 35
-E0797: 14, 35
-E0795: 15, 17
-E0795: 15, 37
-E0797: 15, 37
-E0795: 16, 17
-E0797: 16, 37
+E0797: 41, 37
+E0797: 42, 33
+E0797: 43, 40
 
 # expected:
 // 6 + 32 - 12 + 16 = 42.

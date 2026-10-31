@@ -7,8 +7,16 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn hide(v: Int) -> Int {
-   let mut n: Int = 0;
+fn hideU8(v: u8) -> u8 {
+   let mut n: u8 = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+fn hideI8(v: i8) -> i8 {
+   let mut n: i8 = 0;
    while<1> n < 1 {
       mut n with n + 1;
    }
@@ -17,18 +25,16 @@ fn hide(v: Int) -> Int {
 
 // An i8 shifts by 0 to 7, whatever the count's type: a u8 count of 8 raises.
 fn main() -> Int {
-   let n: u8 = hide(8)::<u8>;
-   (hide(1)::<i8> << n)::<Int>
+   let n: u8 = hideU8(8);
+   (hideI8(1) << n)::<Int>
 }
 
 # warnings
-E0795: 13, 16
-E0795: 14, 5
-E0797: 14, 22
+E0797: 22, 18
 
 # expected:
 // The proofs cannot prove the claim, so the check runs. An amount outside the width not proven absent raises at run
 // time today, where the Laws want a proof or an effect: this test pins today's raise.
 check clean
-flow main 14:22 n fits 0 to 7  checked at run time
+flow main 22:18 n fits 0 to 7  checked at run time
 crashes: 101

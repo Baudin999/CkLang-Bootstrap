@@ -13,9 +13,6 @@ fn add(a: Int, b: Int) -> Int = a + b
 // Any two i32 may sum past i32, which i64 widens.
 fn add32(a: i32, b: i32) -> i32 = a + b
 
-// Any Int may lie outside u8, which the coercion narrows to.
-fn byte(n: Int) -> u8 = n::<u8>
-
 // Two i32 widened to Int sum to at most 2^32 - 2: the sum fits, so no warning.
 fn widened(a: i32, b: i32) -> Int = (a)::<Int> + (b)::<Int>
 
@@ -24,25 +21,23 @@ fn tested(a: Int, b: Int) -> Int = if (a > -1000 && a < 1000) && (b > -1000 && b
 
 fn main() -> Int {
    let small: Int = widened(2000000000, 2000000000) + tested(999, 999);
-   let low: Int = (add32(1, 2))::<Int> + (byte(3))::<Int>;
+   let low: Int = (add32(1, 2))::<Int> + (add32(3, 4))::<Int>;
    add(9223372036854775807, small + low)
 }
 
 # warnings
 E0795: 4, 33
 E0795: 7, 35
-E0795: 10, 25
-E0795: 19, 21
-E0795: 21, 29
+E0795: 16, 21
+E0795: 18, 29
 
 # expected:
-// The sums in `add` and `add32` and the coercion in `byte` are what the proofs cannot show fits. `main`'s first sum adds
-// two results, each any Int by its callee's type, so it warns too. Its second adds an i32 and a u8, which fits. The
-// last adds `small`, any Int, to `low`. `add` crashes the run: 2^63 - 1 plus 4000001998 passes Int.
+// The sums in `add` and `add32` are what the proofs cannot show fits. `main`'s first sum adds two results, each any Int
+// by its callee's type, so it warns too. Its second adds two i32 widened to Int, which fits. The last adds `small`, any
+// Int, to `low`. `add` crashes the run: 2^63 - 1 plus 4000001998 passes Int. A narrowing the proofs cannot show fits is
+// no warning but a refusal: a_narrowing_the_proofs_cannot_place_is_refused.
 check clean
 flow arithmetic_that_may_overflow_warns/Main.ck:4:33: warning[E0795]: `a + b` may overflow `i64`, and the program crashes at run time if it does
-flow arithmetic_that_may_overflow_warns/Main.ck:10:25: warning[E0795]: `n` may not fit `u8`, and the program crashes at run time if it does not
 flow --verbose Test the operands before it, so that every answer they leave fits `i64`.
 flow --verbose Widen the operands to `i64` first, as `a::<i64>` does, so every answer fits, or test them before it, so that every answer they leave fits `i32`.
-flow --verbose Test that it lies from 0 to 255 before it, or keep it in a type that holds it.
 crashes: 101

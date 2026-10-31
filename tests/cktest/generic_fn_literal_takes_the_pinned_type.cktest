@@ -11,8 +11,8 @@ fn first<T>(a: T, b: T) -> T = a
 
 fn second<T>(a: T, b: T) -> T = b
 
-fn hide(v: Int) -> Int {
-   let mut n: Int = 0;
+fn hide(v: u8) -> u8 {
+   let mut n: u8 = 0;
    while<1> n < 1 {
       mut n with n + 1;
    }
@@ -22,7 +22,7 @@ fn hide(v: Int) -> Int {
 // small, hidden from the compiler, pins T to u8 on either side, and the literal beside it is a u8: 200 and `2 + 3`
 // fit.
 fn main() -> Int {
-   let small: u8 = hide(7)::<u8>;
+   let small: u8 = hide(7);
    let a: u8 = second(small, 200);
    let b: u8 = first(2 + 3, small);
    let c: u8 = second(1, small);
@@ -30,7 +30,6 @@ fn main() -> Int {
 }
 
 # warnings
-E0795: 18, 20
 E0795: 22, 4
 E0795: 22, 5
 

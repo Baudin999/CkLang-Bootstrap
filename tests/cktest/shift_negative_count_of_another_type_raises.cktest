@@ -7,8 +7,16 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn hide(v: Int) -> Int {
-   let mut n: Int = 0;
+fn hideI8(v: i8) -> i8 {
+   let mut n: i8 = 0;
+   while<1> n < 1 {
+      mut n with n + 1;
+   }
+   v * n
+}
+
+fn hideI32(v: i32) -> i32 {
+   let mut n: i32 = 0;
    while<1> n < 1 {
       mut n with n + 1;
    }
@@ -17,14 +25,12 @@ fn hide(v: Int) -> Int {
 
 // A negative count raises: an i8 count of -1 on an i32.
 fn main() -> Int {
-   let n: i8 = hide(-1)::<i8>;
-   (hide(1)::<i32> << n)::<Int>
+   let n: i8 = hideI8(-1);
+   (hideI32(1) << n)::<Int>
 }
 
 # warnings
-E0795: 13, 16
-E0795: 14, 5
-E0797: 14, 23
+E0797: 22, 19
 
 # expected:
 check clean

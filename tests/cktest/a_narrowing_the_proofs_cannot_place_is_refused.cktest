@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_narrowing_the_proofs_cannot_place_is_refused";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Not every Int is an i8.
+fn any(x: Int) -> i8 = x::<i8>
+
+// A leaf narrows its own answer: a sum of two u8 lies in 0 to 510, past u8.
+fn sum(a: u8, b: u8) -> u8 = (a::<Int> + b::<Int>)::<u8>
+
+// One pass more than u8 counts leaves count at 256, which u8 does not hold.
+fn passes() -> u8 {
+   let mut count: Int = 0;
+   for i in 256 {
+      mut count with count + 1;
+   }
+   count::<u8>
+}
+
+// A narrowing in a branch the checker knows is dead never runs, so it is not refused.
+fn dead(x: Int) -> i8 = if false { x::<i8> } else { 0 }
+
+fn main() -> Int = ((any(1))::<Int> + (sum(1, 2))::<Int>) + ((passes())::<Int> + (dead(3))::<Int>)
+
+# expected:
+// `::<T>` holds only a value whose every value here, as the proofs know it, has an exact value in T. A narrowing the
+// proofs cannot show fits is refused when the program is built, never checked at run time: the program checks clean,
+// and each refusal names the range a test before it must keep the value in.
+check clean
+flow a_narrowing_the_proofs_cannot_place_is_refused/Main.ck:4:24: error[E0840]: `x` may not fit `i8`, and a coercion holds only a value the proofs show fits
+flow a_narrowing_the_proofs_cannot_place_is_refused/Main.ck:7:31: error[E0840]: `a::<Int> + b::<Int>` may not fit `u8`, and a coercion holds only a value the proofs show fits
+flow a_narrowing_the_proofs_cannot_place_is_refused/Main.ck:15:4: error[E0840]: `count` may not fit `u8`, and a coercion holds only a value the proofs show fits
+flow --verbose Test that it lies from -128 to 127 before it, or keep it in a type that holds it.
+flow --verbose Test that it lies from 0 to 255 before it, or keep it in a type that holds it.
+typecheck: E0840

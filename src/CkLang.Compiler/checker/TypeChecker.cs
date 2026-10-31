@@ -795,7 +795,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         throw !pins && actual is IntegerType && expected is IntegerType
             ? Refuse.At(_sink, expression, $"this is {actual}, which narrows into {expected}, and a narrowing is written",
-                $"Write `{Converted(expression)}::<{expected}>`, which checks the value at run time.", ErrorCodes.Mismatch)
+                $"Write `{Converted(expression)}::<{expected}>`; the proofs must show it fits, as a test before it can.", ErrorCodes.Mismatch)
             : !pins && expected is FloatType number && number.HoldsAll(actual)
                 ? Refuse.At(_sink, expression, $"this is {actual}, which converts into {expected}, and a conversion is written",
                     $"Write `{Converted(expression)}::<{expected}>`, which holds every {actual} exactly.", ErrorCodes.Mismatch)

@@ -5,7 +5,8 @@ namespace CkLang.Compiler.Proofs;
 
 /// <summary>
 /// Warns at every claim of arithmetic the proofs leave to run time: an answer that may overflow its integer type, a
-/// value a coercion narrows that may not fit, a divisor that may be 0, and a shift's amount that may pass the width.
+/// divisor that may be 0, and a shift's amount that may pass the width. A value a coercion narrows is no arithmetic:
+/// <see cref="Narrowings"/> refuses one the proofs leave.
 /// Each such claim reports one warning at the source it is of, and the check it makes still crashes the program at run
 /// time when it fails. A claim the proofs proved reports nothing, and so does a claim in a branch the checker knows is
 /// dead, since such a branch lowers to nothing, and a claim the facts show no path reaches, since it never runs. The
@@ -22,25 +23,22 @@ public static class Warnings
     /// </summary>
     public static void Report(IEnumerable<Proof> proofs, ErrorSink sink)
     {
-        foreach (var proof in proofs.Where(proof => proof.Fact is null && proof.Reached))
+        foreach (var proof in proofs.Where(proof => proof.Open && proof.Narrowing is null))
         {
             switch (proof.Check)
             {
                 case MirCheckFits value:
-                    Warn(value.Fits, narrows: true, sink);
+                    Warn(value.Fits, sink);
                     break;
-                case MirAssign { Value: MirLeaf { Fits: { } fits } leaf }:
-                    Warn(fits, narrows: fits.Min != leaf.At.Min || fits.Max != leaf.At.Max, sink);
+                case MirAssign { Value: MirLeaf { Fits: { } fits } }:
+                    Warn(fits, sink);
                     break;
             }
         }
     }
 
-    /// <summary>
-    /// The warning at <paramref name="fits"/>. A value that <paramref name="narrows"/> is held to a type other than the
-    /// one it is computed in, as a coercion holds it: it may not fit. Any other is an answer that may overflow.
-    /// </summary>
-    private static void Warn(MirFits fits, bool narrows, ErrorSink sink)
+    /// <summary>The warning at <paramref name="fits"/>.</summary>
+    private static void Warn(MirFits fits, ErrorSink sink)
     {
         var text = ProofText.Text(fits.Claim, sink);
         var type = fits.Type.Name;
@@ -49,10 +47,6 @@ public static class Warnings
             case RaiseKind.IntegerOverflow when fits.Count:
                 throw new InvalidOperationException(
                     $"compiler bug: the count of `{text}` stays unproven, which the test before it or the checker bounds");
-            case RaiseKind.IntegerOverflow when narrows:
-                sink.Warn(fits.Claim, $"`{text}` may not fit `{type}`, and {Crashes} it does not",
-                    $"Test that it lies from {fits.Min} to {fits.Max} before it, or keep it in a type that holds it.", ErrorCodes.MayOverflow);
-                break;
             case RaiseKind.IntegerOverflow:
                 sink.Warn(fits.Claim, $"`{text}` may overflow `{type}`, and {Crashes} it does",
                     Wider(fits.Type) is { } wider

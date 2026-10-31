@@ -206,8 +206,14 @@ public static class ErrorCodes
     /// <summary>tests/cktest/data_field_after_every_variant_refuses.cktest: a field read of a data value whose every variant the tests around rule out.</summary>
     public const string NoVariantLeft = "E0776";
 
-    /// <summary>tests/cktest/arithmetic_that_may_overflow_warns.cktest: a value or an answer the proofs cannot show fits its integer type, which the program checks at run time.</summary>
+    /// <summary>tests/cktest/arithmetic_that_may_overflow_warns.cktest: an answer the proofs cannot show fits its integer type, which the program checks at run time.</summary>
     public const string MayOverflow = "E0795";
+
+    /// <summary>
+    /// tests/cktest/a_narrowing_the_proofs_cannot_place_is_refused.cktest: a value `::&lt;T&gt;` narrows to a smaller
+    /// integer type that the proofs cannot show fits it, which no coercion holds.
+    /// </summary>
+    public const string MayNotFit = "E0840";
 
     /// <summary>tests/cktest/arithmetic_divisor_that_may_be_zero_warns.cktest: a divisor the proofs cannot show is not 0, which the program checks at run time.</summary>
     public const string MayDivideByZero = "E0796";

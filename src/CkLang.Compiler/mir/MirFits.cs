@@ -11,9 +11,10 @@ namespace CkLang.Compiler.Mir;
 /// source the claim is of: the expression whose value it checks, or, when <see cref="Count"/> holds, a source whose
 /// count the compiler keeps, a loop's rounds, a comprehension's elements or a recursion's levels. A divisor's claim is
 /// that it is not 0 and nothing else: its bounds are those of the type it is held as, which it keeps already. The
-/// proofs remove a check whose claim they prove. A value outside it raises <see cref="Raises"/> today: an answer past
-/// its type <see cref="RaiseKind.IntegerOverflow"/>, a divisor of 0 <see cref="RaiseKind.DivideByZero"/> and a shift's
-/// amount outside its width <see cref="RaiseKind.ShiftPastWidth"/>. <see cref="Type"/> is the integer type the claim is
+/// proofs remove a check whose claim they prove, and refuse the program at a narrowing's claim they leave, a value a
+/// coercion holds in a smaller integer type, so only arithmetic's claims run. A value outside one raises
+/// <see cref="Raises"/> today: an answer past its type <see cref="RaiseKind.IntegerOverflow"/>, a divisor of 0
+/// <see cref="RaiseKind.DivideByZero"/> and a shift's amount outside its width <see cref="RaiseKind.ShiftPastWidth"/>. <see cref="Type"/> is the integer type the claim is
 /// for, named by its leaf and never by an alias, so `Int` is `i64`: the type a value must fit, a divisor's type, or the
 /// type a shift works at, which the warning at a claim the proofs leave names. The Laws want every such claim proven or
 /// carried as an effect the program traps: this claim is the one place either will take over.

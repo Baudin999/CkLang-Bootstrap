@@ -8,19 +8,15 @@ const deps: List<String> = [];
 mod Main
 
 // At each width, `~` of 0, MAX and MIN, each hidden from the compiler through `z`, which `hide` makes, and each known
-// through a `let`. Signed, `~0` is -1, `~MAX` is MIN and `~MIN` is MAX; unsigned, `~0` is MAX, and MIN is 0.
-fn hide(v: Int) -> Int {
-   let mut n: Int = 0;
-   while<1> n < 1 {
-      mut n with n + 1;
-   }
-   v * n
-}
+// through a `let`. Signed, `~0` is -1, `~MAX` is MIN and `~MIN` is MAX; unsigned, `~0` is MAX, and MIN is 0. A bit
+// widens into every width, so each width's MAX and MIN are its own constant moved by `z`, which is 0 or 1: they fit.
+// A parameter is known to its function by its type alone, and the compiler folds no call, so `hide` hides its bit.
+fn hide(v: bit) -> bit = v
 
-fn eights(z: Int) -> Int {
-   let a: i8 = (z)::<i8>;
-   let b: i8 = (z + 127)::<i8>;
-   let c: i8 = (z + -128)::<i8>;
+fn eights(z: bit) -> Int {
+   let a: i8 = z::<i8>;
+   let b: i8 = 127 - z::<i8>;
+   let c: i8 = z::<i8> + -128;
    let ka: i8 = 0;
    let kb: i8 = 127;
    let kc: i8 = -128;
@@ -34,10 +30,10 @@ fn eights(z: Int) -> Int {
    n
 }
 
-fn sixteens(z: Int) -> Int {
-   let a: i16 = (z)::<i16>;
-   let b: i16 = (z + 32767)::<i16>;
-   let c: i16 = (z + -32768)::<i16>;
+fn sixteens(z: bit) -> Int {
+   let a: i16 = z::<i16>;
+   let b: i16 = 32767 - z::<i16>;
+   let c: i16 = z::<i16> + -32768;
    let ka: i16 = 0;
    let kb: i16 = 32767;
    let kc: i16 = -32768;
@@ -51,10 +47,10 @@ fn sixteens(z: Int) -> Int {
    n
 }
 
-fn thirtytwos(z: Int) -> Int {
-   let a: i32 = (z)::<i32>;
-   let b: i32 = (z + 2147483647)::<i32>;
-   let c: i32 = (z + -2147483648)::<i32>;
+fn thirtytwos(z: bit) -> Int {
+   let a: i32 = z::<i32>;
+   let b: i32 = 2147483647 - z::<i32>;
+   let c: i32 = z::<i32> + -2147483648;
    let ka: i32 = 0;
    let kb: i32 = 2147483647;
    let kc: i32 = -2147483648;
@@ -68,10 +64,10 @@ fn thirtytwos(z: Int) -> Int {
    n
 }
 
-fn sixtyfours(z: Int) -> Int {
-   let a: i64 = (z)::<i64>;
-   let b: i64 = (z + 9223372036854775807)::<i64>;
-   let c: i64 = (z + -9223372036854775808)::<i64>;
+fn sixtyfours(z: bit) -> Int {
+   let a: i64 = z::<i64>;
+   let b: i64 = 9223372036854775807 - z::<i64>;
+   let c: i64 = z::<i64> + -9223372036854775808;
    let ka: i64 = 0;
    let kb: i64 = 9223372036854775807;
    let kc: i64 = -9223372036854775808;
@@ -85,10 +81,10 @@ fn sixtyfours(z: Int) -> Int {
    n
 }
 
-fn bytes(z: Int) -> Int {
-   let a: u8 = (z)::<u8>;
-   let b: u8 = (z + 255)::<u8>;
-   let c: u8 = (z + 0)::<u8>;
+fn bytes(z: bit) -> Int {
+   let a: u8 = z::<u8>;
+   let b: u8 = 255 - z::<u8>;
+   let c: u8 = z::<u8> + 0;
    let ka: u8 = 0;
    let kb: u8 = 255;
    let kc: u8 = 0;
@@ -102,10 +98,10 @@ fn bytes(z: Int) -> Int {
    n
 }
 
-fn raw(z: Int) -> Int {
-   let a: byte = (z)::<byte>;
-   let b: byte = (z + 255)::<byte>;
-   let c: byte = (z + 0)::<byte>;
+fn raw(z: bit) -> Int {
+   let a: byte = z::<byte>;
+   let b: byte = 255 - z::<byte>;
+   let c: byte = z::<byte> + 0;
    let ka: byte = 0;
    let kb: byte = 255;
    let kc: byte = 0;
@@ -119,10 +115,10 @@ fn raw(z: Int) -> Int {
    n
 }
 
-fn shorts(z: Int) -> Int {
-   let a: u16 = (z)::<u16>;
-   let b: u16 = (z + 65535)::<u16>;
-   let c: u16 = (z + 0)::<u16>;
+fn shorts(z: bit) -> Int {
+   let a: u16 = z::<u16>;
+   let b: u16 = 65535 - z::<u16>;
+   let c: u16 = z::<u16> + 0;
    let ka: u16 = 0;
    let kb: u16 = 65535;
    let kc: u16 = 0;
@@ -136,10 +132,10 @@ fn shorts(z: Int) -> Int {
    n
 }
 
-fn words(z: Int) -> Int {
-   let a: u32 = (z)::<u32>;
-   let b: u32 = (z + 4294967295)::<u32>;
-   let c: u32 = (z + 0)::<u32>;
+fn words(z: bit) -> Int {
+   let a: u32 = z::<u32>;
+   let b: u32 = 4294967295 - z::<u32>;
+   let c: u32 = z::<u32> + 0;
    let ka: u32 = 0;
    let kb: u32 = 4294967295;
    let kc: u32 = 0;
@@ -153,10 +149,10 @@ fn words(z: Int) -> Int {
    n
 }
 
-fn bits(z: Int) -> Int {
-   let a: bit = (z)::<bit>;
-   let b: bit = (z + 1)::<bit>;
-   let c: bit = (z + 0)::<bit>;
+fn bits(z: bit) -> Int {
+   let a: bit = z;
+   let b: bit = (1 - z::<Int>)::<bit>;
+   let c: bit = (z::<Int> + 0)::<bit>;
    let ka: bit = 0;
    let kb: bit = 1;
    let kc: bit = 0;
@@ -171,40 +167,19 @@ fn bits(z: Int) -> Int {
 }
 
 fn main() -> Int {
-   let z: Int = hide(0);
+   let z: bit = hide(0);
    ((eights(z) + sixteens(z)) + (thirtytwos(z) + sixtyfours(z))) + (((bytes(z) + raw(z)) + (shorts(z) + words(z))) + bits(z))
 }
 
 # warnings
-E0795: 14, 17
-E0795: 15, 17
-E0795: 16, 17
-E0795: 31, 18
-E0795: 32, 18
-E0795: 33, 18
-E0795: 48, 18
-E0795: 49, 18
-E0795: 50, 18
-E0795: 66, 18
-E0795: 67, 18
-E0795: 82, 17
-E0795: 83, 17
-E0795: 99, 19
-E0795: 100, 19
-E0795: 116, 18
-E0795: 117, 18
-E0795: 133, 18
-E0795: 134, 18
-E0795: 150, 18
-E0795: 151, 18
-E0795: 168, 4
-E0795: 168, 5
-E0795: 168, 6
-E0795: 168, 34
-E0795: 168, 69
-E0795: 168, 70
-E0795: 168, 71
-E0795: 168, 93
+E0795: 164, 4
+E0795: 164, 5
+E0795: 164, 6
+E0795: 164, 34
+E0795: 164, 69
+E0795: 164, 70
+E0795: 164, 71
+E0795: 164, 93
 
 # expected:
 // `~` flips every bit of its type through Prelude's `BitNot`, the one-argument leaf `bnot`, total at every width; the
