@@ -13,10 +13,10 @@ fn main() -> Int {
 }
 
 # expected:
-// Each capacity is a Size, so the program checks clean. A List<Int, 65535> takes 524288 bytes: its u16 length, then
+// Each capacity is a Size, so the program type-checks. A List<Int, 65535> takes 524288 bytes: its u16 length, then
 // 65535 slots of 8 bytes from @8. The grid holds its u16 length, then 65535 such lists from @8: 8 + 65535 * 524288 =
 // 34359214088 bytes. x86-64 reaches a byte of a value from the address of its start through a signed 32-bit
 // displacement, at most 2147483647 bytes, so the build refuses the grid at its type.
-check clean
+check Main.ck:4:14: error[E0908]: `List<List<Int, 65535>, 65535>` takes 34359214088 bytes, past the 2147483647 bytes an address of the target reaches from the start of a value
 memory Main.ck:4:14: error[E0908]: `List<List<Int, 65535>, 65535>` takes 34359214088 bytes, past the 2147483647 bytes an address of the target reaches from the start of a value
 typecheck: E0908

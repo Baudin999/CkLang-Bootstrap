@@ -1,4 +1,5 @@
 using CkLang.Compiler.Emitters.X86;
+using CkLang.Compiler.Ir;
 using CkLang.Compiler.Proofs;
 using CkLang.Compiler.ToLir;
 using CkLang.Compiler.ToMir;
@@ -12,8 +13,15 @@ namespace CkLang.Compiler.Driver;
 /// </summary>
 public static class Compilation
 {
+    /// <summary>
+    /// Every stage that reports into the sink, as far as the lowering into LIR: what `ckc check` runs. The build goes on
+    /// from it, so both print the same reports from the same sink.
+    /// </summary>
+    public static IrProgram? Check(CheckedProject project) =>
+        Prove(project) is { } proven ? Boundary.Run(project.Sink, () => SourceRule.Held(LirBuilder.Lower(proven.Program, project.Sink), project.Sink)) : null;
+
     public static string? EmitAssembly(CheckedProject project) =>
-        Prove(project) is { } proven ? Boundary.Run(project.Sink, () => X86Emitter.Emit(SourceRule.Held(LirBuilder.Lower(proven.Program, project.Sink), project.Sink), project.Sink)) : null;
+        Check(project) is { } lir ? Boundary.Run(project.Sink, () => X86Emitter.Emit(lir, project.Sink)) : null;
 
     /// <summary>Links the program into <paramref name="output"/>; false when it does not lower or does not link, and why is in the sink.</summary>
     public static bool Build(CheckedProject project, Toolchain toolchain, string output) =>

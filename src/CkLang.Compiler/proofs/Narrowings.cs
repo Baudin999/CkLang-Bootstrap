@@ -19,10 +19,13 @@ public static class Narrowings
     public static void Refuse(IEnumerable<Proof> proofs, ErrorSink sink)
     {
         var refused = false;
-        foreach (var fits in proofs.Where(proof => proof.Open).Select(proof => proof.Narrowing).OfType<MirFits>())
+        foreach (var (fits, known) in proofs.Where(proof => proof.Open).Select(proof => (proof.Narrowing, proof.Range)).Where(each => each.Narrowing is not null))
         {
-            sink.Report(fits.Claim, $"`{ProofText.Text(fits.Claim, sink)}` may not fit `{fits.Type.Name}`, and a coercion holds only a value the proofs show fits",
-                $"Test that it lies from {fits.Min} to {fits.Max} before it, or keep it in a type that holds it.", ErrorCodes.MayNotFit);
+            var text = ProofText.Text(fits!.Claim, sink);
+            var message = known.Lo > fits.Max || known.Hi < fits.Min
+                ? $"`{text}` never fits `{fits.Type.Name}`: the proofs know it lies {Lying(known)}, outside {fits.Min} to {fits.Max}"
+                : $"`{text}` may not fit `{fits.Type.Name}`, and a coercion holds only a value the proofs show fits";
+            sink.Report(fits.Claim, message, $"Test that it lies from {fits.Min} to {fits.Max} before it, or keep it in a type that holds it.", ErrorCodes.MayNotFit);
             refused = true;
         }
 
@@ -31,4 +34,6 @@ public static class Narrowings
             throw new ReportedRefusal();
         }
     }
+
+    private static string Lying(Interval known) => known.Lo == known.Hi ? $"at {known.Lo}" : $"from {known.Lo} to {known.Hi}";
 }

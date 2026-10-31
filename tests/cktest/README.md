@@ -38,7 +38,7 @@ the next header. Text before the first header is ignored.
 
 | Line | Holds when |
 |---|---|
-| `check clean` | `ckc check` prints `is clean`; every `.ck` page must also round-trip |
+| `check clean` | `ckc check` prints `is clean`: the whole pipeline from the parse to the lowering into LIR refuses nothing, and its warnings print beside; every `.ck` page must also round-trip |
 | `check <text>` | `ckc check` output contains `<text>` |
 | `check --verbose <text>` | `ckc check --verbose` output contains `<text>`: a refusal's source line, caret and help |
 | `memory <text>` | `ckc memory` output contains `<text>` |

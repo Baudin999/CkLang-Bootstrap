@@ -1,0 +1,48 @@
+# page: /project.ck
+mod Project
+
+const name: String = "check_reports_what_the_proofs_know";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `n` leaves the loop at exactly 300, so its whole range lies outside i8: it never fits.
+fn never() -> i8 {
+   let mut n: Int = 299;
+   while<1> n < 300 {
+      mut n with n + 1;
+   }
+   n::<i8>
+}
+
+// Any Int may or may not be an i8: part of its range lies inside, so it may not fit.
+fn maybe(x: Int) -> i8 = x::<i8>
+
+// Any two Int may sum past Int.
+fn add(a: Int, b: Int) -> Int = a + b
+
+fn main() -> Int = ((never())::<Int> + (maybe(1))::<Int>) + add(1, 2)
+
+# refusals
+E0840: 9, 4
+E0840: 13, 26
+
+# warnings
+E0795: 16, 33
+E0795: 18, 20
+
+# expected:
+// `check` runs the proofs and reports what a build reports, from the one sink, in source order: the two refusals, each
+// in its own words, and the two warnings. `flow` prints the same diagnostics, so the proofs' range and `check`'s report
+// are the one fact. The first value is known to lie at 300 alone, wholly outside i8, so it never fits; the second is
+// any Int, part of it inside i8, so it may not fit.
+check check_reports_what_the_proofs_know/Main.ck:9:4: error[E0840]: `n` never fits `i8`: the proofs know it lies at 300, outside -128 to 127
+check check_reports_what_the_proofs_know/Main.ck:13:26: error[E0840]: `x` may not fit `i8`, and a coercion holds only a value the proofs show fits
+check check_reports_what_the_proofs_know/Main.ck:16:33: warning[E0795]: `a + b` may overflow `i64`, and the program crashes at run time if it does
+check check_reports_what_the_proofs_know/Main.ck:18:20: warning[E0795]: `((never())::<Int> + (maybe(1))::<Int>) + add(1, 2)` may overflow `i64`, and the program crashes at run time if it does
+check --verbose Test that it lies from -128 to 127 before it, or keep it in a type that holds it.
+flow check_reports_what_the_proofs_know/Main.ck:9:4: error[E0840]: `n` never fits `i8`: the proofs know it lies at 300, outside -128 to 127
+flow check_reports_what_the_proofs_know/Main.ck:13:26: error[E0840]: `x` may not fit `i8`, and a coercion holds only a value the proofs show fits
+flow check_reports_what_the_proofs_know/Main.ck:16:33: warning[E0795]: `a + b` may overflow `i64`, and the program crashes at run time if it does
+typecheck: E0840

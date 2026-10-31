@@ -51,7 +51,7 @@ public sealed class StatementFacts(Facts facts, string function) : IMirStatement
     /// raises.
     /// </summary>
     private Proof Held(MirStatement check, SourceId at, Known known, Interval bound) =>
-        new(function, at, check, known.Range.Within(bound) ? known : null, Reached: !known.Range.Empty);
+        new(function, at, check, known.Range.Within(bound) ? known : null, Reached: !known.Range.Empty, known.Range);
 
     /// <summary>What holds past a check of the claim at <paramref name="at"/> that runs: its bound.</summary>
     private static Known Passed(SourceId at, Interval bound) => Known.Of(bound, [new Reason.Passed(at)]);

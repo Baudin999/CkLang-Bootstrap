@@ -7,10 +7,11 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// `::<T>` holds only a value the proofs show fits T. `n` is a
-// `let mut` the loop writes, which leaves it at 299 or 300, past i8: the proofs
-// cannot show it fits, so the coercion is refused, where the machine would keep
-// the low byte, 44, and a check would crash the run.
+// `::<T>` holds only a value the proofs show fits T. `n` is a `let mut` the loop
+// writes: it leaves the loop once n < 300 fails, with n at most 300 from 299, so
+// at exactly 300, past i8. The proofs know the whole value lies outside i8, so the
+// coercion is refused as one that never fits, where the machine would keep the low
+// byte, 44.
 fn main() -> Int {
    let mut n: Int = 299;
    while<1> n < 300 {
@@ -22,8 +23,8 @@ fn main() -> Int {
 
 # expected:
 // A narrowing never carries a check that crashes at run time: one the proofs cannot show fits is refused when the
-// program is built, so it checks clean and does not build.
-check clean
-flow narrowing_past_the_byte_refuses/Main.ck:12:17: error[E0840]: `n` may not fit `i8`, and a coercion holds only a value the proofs show fits
+// program is built, so `check` reports it as the build does.
+check narrowing_past_the_byte_refuses/Main.ck:13:17: error[E0840]: `n` never fits `i8`: the proofs know it lies at 300, outside -128 to 127
+flow narrowing_past_the_byte_refuses/Main.ck:13:17: error[E0840]: `n` never fits `i8`: the proofs know it lies at 300, outside -128 to 127
 flow --verbose Test that it lies from -128 to 127 before it, or keep it in a type that holds it.
 typecheck: E0840

@@ -16,7 +16,8 @@ fn main() -> Int = (intoByte('a'))::<Int> + (intoSigned('b'))::<Int>
 
 # expected:
 // A Char narrows into a smaller integer as any integer does, and is refused where the proofs cannot show it fits.
-check clean
+check char_narrowing_the_proofs_cannot_place_is_refused/Main.ck:4:30: error[E0840]: `c` may not fit `u8`, and a coercion holds only a value the proofs show fits
+check char_narrowing_the_proofs_cannot_place_is_refused/Main.ck:6:33: error[E0840]: `c` may not fit `i32`, and a coercion holds only a value the proofs show fits
 flow char_narrowing_the_proofs_cannot_place_is_refused/Main.ck:4:30: error[E0840]: `c` may not fit `u8`, and a coercion holds only a value the proofs show fits
 flow char_narrowing_the_proofs_cannot_place_is_refused/Main.ck:6:33: error[E0840]: `c` may not fit `i32`, and a coercion holds only a value the proofs show fits
 flow --verbose Test that it lies from 0 to 255 before it, or keep it in a type that holds it.

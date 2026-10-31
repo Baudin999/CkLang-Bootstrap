@@ -90,9 +90,13 @@ public static class Verbs
     private static CheckedProject? Checked(SourceTree project, Stdlib stdlib, ErrorSink sink) =>
         Project.Load(project, stdlib, sink) is { } loaded ? CheckedProject.Load(loaded, stdlib) : null;
 
+    /// <summary>
+    /// Runs every stage that reports into the sink, to the lowering into LIR, and prints that it is clean when none
+    /// refuses. The warnings print after it, as in a build.
+    /// </summary>
     public static int? Check(Func<CheckedProject?> load, TextWriter output)
     {
-        if (load() is not { } project)
+        if (load() is not { } project || Compilation.Check(project) is null)
         {
             return null;
         }

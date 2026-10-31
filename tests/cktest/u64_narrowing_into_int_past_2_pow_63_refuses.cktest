@@ -20,7 +20,8 @@ fn main() -> Int {
 }
 
 # expected:
-check clean
+check u64_narrowing_into_int_past_2_pow_63_refuses/Main.ck:10:20: error[E0840]: `hide(0x7FFF_FFFF_FFFF_FFFF)` may not fit `i64`, and a coercion holds only a value the proofs show fits
+check u64_narrowing_into_int_past_2_pow_63_refuses/Main.ck:11:20: error[E0840]: `hide(0x8000_0000_0000_0000)` may not fit `i64`, and a coercion holds only a value the proofs show fits
 flow u64_narrowing_into_int_past_2_pow_63_refuses/Main.ck:10:20: error[E0840]: `hide(0x7FFF_FFFF_FFFF_FFFF)` may not fit `i64`, and a coercion holds only a value the proofs show fits
 flow u64_narrowing_into_int_past_2_pow_63_refuses/Main.ck:11:20: error[E0840]: `hide(0x8000_0000_0000_0000)` may not fit `i64`, and a coercion holds only a value the proofs show fits
 flow --verbose Test that it lies from 0 to 9223372036854775807 before it, or keep it in a type that holds it.

@@ -29,9 +29,11 @@ fn main() -> Int = ((any(1))::<Int> + (sum(1, 2))::<Int>) + ((passes())::<Int> +
 
 # expected:
 // `::<T>` holds only a value whose every value here, as the proofs know it, has an exact value in T. A narrowing the
-// proofs cannot show fits is refused when the program is built, never checked at run time: the program checks clean,
+// proofs cannot show fits is refused when the program is built, never checked at run time: `check` reports it,
 // and each refusal names the range a test before it must keep the value in.
-check clean
+check a_narrowing_the_proofs_cannot_place_is_refused/Main.ck:4:24: error[E0840]: `x` may not fit `i8`, and a coercion holds only a value the proofs show fits
+check a_narrowing_the_proofs_cannot_place_is_refused/Main.ck:7:31: error[E0840]: `a::<Int> + b::<Int>` may not fit `u8`, and a coercion holds only a value the proofs show fits
+check a_narrowing_the_proofs_cannot_place_is_refused/Main.ck:15:4: error[E0840]: `count` may not fit `u8`, and a coercion holds only a value the proofs show fits
 flow a_narrowing_the_proofs_cannot_place_is_refused/Main.ck:4:24: error[E0840]: `x` may not fit `i8`, and a coercion holds only a value the proofs show fits
 flow a_narrowing_the_proofs_cannot_place_is_refused/Main.ck:7:31: error[E0840]: `a::<Int> + b::<Int>` may not fit `u8`, and a coercion holds only a value the proofs show fits
 flow a_narrowing_the_proofs_cannot_place_is_refused/Main.ck:15:4: error[E0840]: `count` may not fit `u8`, and a coercion holds only a value the proofs show fits
