@@ -27,7 +27,7 @@ public static class ValueSums
             return;
         }
 
-        var summed = Expressions(body).Where(expression => expression.Type.Holds(program.Phase))
+        var summed = body.Nodes.OfType<HirExpression>().Where(expression => expression.Type.Holds(program.Phase))
             .Select(expression => (Expression: expression, Type: program.Read(expression.Type)))
             .Where(typed => typed.Type is { } type && Substitution.Sums(type).Any()).ToList();
         foreach (var pinned in summed.Count == 0 ? [] : program.Calls.Instances(function, program))
@@ -50,8 +50,4 @@ public static class ValueSums
                 ErrorCodes.SumPastItsType);
         }
     }
-
-    /// <summary>Every expression <paramref name="node"/> holds, the lambdas inside it among them.</summary>
-    private static IEnumerable<HirExpression> Expressions(HirNode node) =>
-        (node is HirExpression expression ? [expression] : Array.Empty<HirExpression>()).Concat(node.Children.SelectMany(Expressions));
 }

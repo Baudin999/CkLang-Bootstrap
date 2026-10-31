@@ -20,6 +20,9 @@ public abstract class HirNode(HirSpan span)
     /// <summary>Every node it holds, in source order: one walk reaches the whole tree, whatever kind each node is.</summary>
     public IEnumerable<HirNode> Children => Parts().Where(part => part is not null).Select(part => part!);
 
+    /// <summary>This node and every node under it, in source order.</summary>
+    public IEnumerable<HirNode> Nodes => Children.SelectMany(child => child.Nodes).Prepend(this);
+
     /// <summary>The nodes it holds in source order, null where an optional one is absent. Each node lists all of them.</summary>
     protected abstract IEnumerable<HirNode?> Parts();
 

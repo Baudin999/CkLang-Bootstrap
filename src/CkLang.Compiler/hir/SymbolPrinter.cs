@@ -31,8 +31,8 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
     public static IEnumerable<string> Lines(HirProgram program, ErrorSink sink) => new SymbolPrinter(sink).Of(program);
 
     private IEnumerable<string> Of(HirProgram program) =>
-        program.Files.Cast<HirNode>().Concat(program.Config is { } config ? [config] : []).Select(root => (root, Nodes(root)))
-            .Concat(program.Stdlib.Select(unit => ((HirNode)unit, Nodes(unit).OfType<HirCall>().SelectMany(Witnessed))))
+        program.Files.Cast<HirNode>().Concat(program.Config is { } config ? [config] : []).Select(root => (root, root.Nodes))
+            .Concat(program.Stdlib.Select(unit => ((HirNode)unit, unit.Nodes.OfType<HirCall>().SelectMany(Witnessed))))
             .SelectMany(file => file.Item2.SelectMany(node => Of(file.Item1.Span.File, node)).OrderBy(line => line.Offset).Select(line => line.Text));
 
     /// <summary>The witness and the method of <paramref name="call"/> when it calls a method on an operator's witness, as `trait.add(a, b)`.</summary>
@@ -122,9 +122,6 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
 
     public string VisitUnresolved(UnresolvedSymbol symbol) =>
         Refusal(symbol.Diagnostic, _sink);
-
-    /// <summary><paramref name="node"/> and every node under it.</summary>
-    private static IEnumerable<HirNode> Nodes(HirNode node) => node.Children.SelectMany(Nodes).Prepend(node);
 
     private static string Declared(string kind, Symbol symbol, string name)
     {

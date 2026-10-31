@@ -17,9 +17,9 @@ public static class FunctionDeclarations
     public static void Signature(HirFn fn, TypeResolver resolver, HirPhase phase, ErrorSink sink)
     {
         var within = resolver.Within(fn);
-        RequireComputed(fn, sink);
         var result = within.ResolveStored(fn.Signature.Returns);
         var parameters = fn.Signature.Parameters.Parameters.Select(parameter => (parameter, Type: within.ResolveParameter(parameter.Type))).ToList();
+        RequireComputed(fn, parameters, sink);
         RequirePinned(fn, parameters.Select(parameter => parameter.Type), sink);
         fn.Signature.Result.Write(phase, result);
         foreach (var (parameter, type) in parameters)
@@ -29,18 +29,27 @@ public static class FunctionDeclarations
     }
 
     /// <summary>
-    /// No parameter of <paramref name="fn"/> writes a sum of value parameters in its type, where a call would have to
-    /// solve it from the argument: a sum is computed from value parameters the parameters pin, as the result
-    /// `Decimal&lt;a + b&gt;` of `fn mul&lt;a: Size, b: Size&gt;(x: Decimal&lt;a&gt;, y: Decimal&lt;b&gt;)`.
+    /// Each sum of value parameters a parameter of <paramref name="fn"/> writes in its type names only value parameters
+    /// the other <paramref name="parameters"/> pin, so a call computes it, as `z: Decimal&lt;a + b&gt;` beside
+    /// `x: Decimal&lt;a&gt;, y: Decimal&lt;b&gt;`. A sum naming one no parameter pins is refused: a call would have to
+    /// solve it from its argument, and a sum is computed, never solved. A call pins nothing through a sum, so the pins
+    /// of the parameters are the pins of the others.
     /// </summary>
-    private static void RequireComputed(HirFn fn, ErrorSink sink)
+    private static void RequireComputed(HirFn fn, IReadOnlyList<(HirValueParameter Parameter, CkType Type)> parameters, ErrorSink sink)
     {
-        if (fn.Signature.Parameters.Parameters.SelectMany(parameter => HirSum.In(parameter.Type)).FirstOrDefault() is { } sum)
+        var pinned = parameters.SelectMany(parameter => Substitution.Pinning(parameter.Type)).ToHashSet();
+        foreach (var (parameter, type) in parameters)
         {
-            throw Refuse.At(sink, sum.Span,
-                $"the parameter type of `{fn.Name.Text}` writes the sum `{Refuse.Text(sum.Span)}`, which a call would have to solve from its argument; a sum is computed, never solved",
-                "Give each parameter a type of value parameters alone, as `Decimal<a>`, and write the sum where it is computed from them, as the result `-> Decimal<a + b>`.",
-                ErrorCodes.SumSolved);
+            foreach (var (sum, computed) in parameter.Type.Nodes.OfType<HirSum>().Zip(Substitution.Sums(type)))
+            {
+                if (computed.Terms.FirstOrDefault(term => !pinned.Contains(term)) is { } loose)
+                {
+                    throw Refuse.At(sink, sum.Span,
+                        $"the parameter type of `{fn.Name.Text}` writes the sum `{Refuse.Text(sum.Span)}`, which a call would have to solve from its argument: no other parameter pins `{loose.Name}`; a sum is computed, never solved",
+                        $"Pin `{loose.Name}` by another parameter, as `y: Decimal<{loose.Name}>`, or write the sum where it is computed, as the result `-> Decimal<{Refuse.Text(sum.Span)}>`.",
+                        ErrorCodes.SumSolved);
+                }
+            }
         }
     }
 

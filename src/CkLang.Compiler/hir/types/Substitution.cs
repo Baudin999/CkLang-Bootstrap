@@ -67,10 +67,16 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     /// <summary>
     /// Pins each type parameter <paramref name="declared"/> reaches, unless it is pinned already, to the part of
     /// <paramref name="actual"/> at its place: `T` to the whole, the element of `List&lt;T, N&gt;` to the element of a
-    /// list of any capacity, and each part of any other type to the part of a type of the same kind.
+    /// list of any capacity, and each part of any other type to the part of a type of the same kind. A sum is computed
+    /// from what the rest pins, never matched, so it pins nothing.
     /// </summary>
     public static void Pin(CkType declared, CkType actual, CkType?[] pinned)
     {
+        if (declared is ValueSum)
+        {
+            return;
+        }
+
         var shape = declared.Accept(Shapes.Instance);
         if (shape.Parameter is { } parameter)
         {
@@ -91,12 +97,16 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     /// <summary>
     /// The type each first type of <paramref name="pairs"/> becomes under the one substitution of the type parameters
     /// both sides reach that makes each pair one type, or null when none does: `Pair&lt;T, i64&gt;` and
-    /// `Pair&lt;i64, U&gt;` are both `Pair&lt;i64, i64&gt;`. A type parameter reached anywhere in the pairs is one type.
+    /// `Pair&lt;i64, U&gt;` are both `Pair&lt;i64, i64&gt;`. A type parameter reached anywhere in the pairs is one type. A
+    /// sum binds nothing and never makes two types differ: once the rest is bound, a sum and its pair are one when
+    /// both settle to one number or one sum, and a sum with a term still free may be any number, so it is one with
+    /// its pair: `Decimal&lt;a + b&gt;` is `Decimal&lt;9&gt;` where a is 7 and b is 2.
     /// </summary>
     public static IReadOnlyList<CkType>? Unified(IReadOnlyList<(CkType First, CkType Second)> pairs)
     {
         var bound = new Dictionary<TypeParameter, CkType>();
-        if (!pairs.All(pair => Unify(pair.First, pair.Second, bound)))
+        var computed = new List<(CkType Sum, CkType Pair)>();
+        if (!pairs.All(pair => Unify(pair.First, pair.Second, bound, computed)))
         {
             return null;
         }
@@ -107,11 +117,18 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
             substitution = With(substitution, parameter, type);
         }
 
-        return [.. pairs.Select(pair => Settled(pair.First, substitution))];
+        var settled = computed.Select(pair => (Sum: Settled(pair.Sum, substitution), Pair: Settled(pair.Pair, substitution)));
+        return settled.All(pair => pair.Sum == pair.Pair || Holds(pair.Sum) || Holds(pair.Pair))
+            ? [.. pairs.Select(pair => Settled(pair.First, substitution))]
+            : null;
     }
 
-    /// <summary>Whether one substitution, extending <paramref name="bound"/>, makes <paramref name="first"/> and <paramref name="second"/> one type.</summary>
-    private static bool Unify(CkType first, CkType second, Dictionary<TypeParameter, CkType> bound)
+    /// <summary>
+    /// Whether one substitution, extending <paramref name="bound"/>, makes <paramref name="first"/> and
+    /// <paramref name="second"/> one type, each pair whose side is a sum left in <paramref name="computed"/> to settle
+    /// once every other pair is bound.
+    /// </summary>
+    private static bool Unify(CkType first, CkType second, Dictionary<TypeParameter, CkType> bound, List<(CkType Sum, CkType Pair)> computed)
     {
         var (one, other) = (Bound(first, bound), Bound(second, bound));
         var (shape, given) = (one.Accept(Shapes.Instance), other.Accept(Shapes.Instance));
@@ -125,8 +142,14 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
             return Bind(at, one, bound);
         }
 
+        if (one is ValueSum || other is ValueSum)
+        {
+            computed.Add((one, other));
+            return true;
+        }
+
         return Equals(shape.Kind, given.Kind) && Equals(shape.Measure, given.Measure) && shape.Parts.Count == given.Parts.Count
-            && shape.Parts.Zip(given.Parts).All(pair => Unify(pair.First, pair.Second, bound));
+            && shape.Parts.Zip(given.Parts).All(pair => Unify(pair.First, pair.Second, bound, computed));
     }
 
     /// <summary>Binds <paramref name="parameter"/>, which <paramref name="bound"/> leaves free, to <paramref name="type"/>, unless the type holds it.</summary>
@@ -287,8 +310,8 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
         public Shape VisitValue(ValueArgument value) => new(null, value, null, []);
 
         /// <summary>
-        /// A sum reaches its terms and is computed from them, so a call pins none of them through it, and it matches no
-        /// number: two sums match when they add up the same terms to the same number.
+        /// A sum reaches its terms and is computed from them, so a call pins none of them through it; what it is one
+        /// with, <see cref="Unified"/> settles once the rest is bound.
         /// </summary>
         public Shape VisitSum(ValueSum sum) => new(null, (nameof(ValueSum), sum.Constant, sum.Kind), null, sum.Terms, Typed: false);
 
