@@ -887,8 +887,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
             throw target is IntegerType narrower
                 ? Refuse.At(_sink, expression,
-                    $"this is {actual}, which `::<{target}>` does not convert: {target} holds {narrower.Min} to {narrower.Max}, and a Char reaches {character.Integer.Max}",
-                    "A Char converts into an integer type that holds every u32: `::<u32>`, `::<u64>`, `::<i64>` or `::<Int>`.", ErrorCodes.LossyCoercion)
+                    $"this is {actual}, which `::<{target}>` does not convert: {target} holds {narrower.Min} to {narrower.Max}, and the compiler holds a Char as an unsigned 32-bit integer, up to {character.Integer.Max}",
+                    "The compiler holds a Char as its leaf, an unsigned 32-bit integer, so it converts only into an integer type that holds every u32: `::<u32>`, `::<u64>`, `::<i64>` or `::<Int>`.", ErrorCodes.LossyCoercion)
                 : Refuse.At(_sink, expression, $"this is {actual}, which does not convert into {target}",
                     "A Char converts into an integer type: `::<u32>`, `::<u64>`, `::<i64>` or `::<Int>`.", ErrorCodes.Mismatch);
         }

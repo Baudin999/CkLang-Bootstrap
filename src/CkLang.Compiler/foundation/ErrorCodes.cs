@@ -252,8 +252,8 @@ public static class ErrorCodes
     /// <summary>tests/cktest/char_literal_with_two_characters_refuses.cktest: `'ab'`, a char literal that holds more than one Unicode scalar value.</summary>
     public const string ManyCharsInChar = "E0807";
 
-    /// <summary>tests/cktest/char_literal_never_closes_refuses.cktest: a char literal whose closing `'` is missing before the line ends.</summary>
-    public const string UnterminatedChar = "E0808";
+    /// <summary>tests/cktest/char_literal_never_closes_refuses.cktest and tests/cktest/string_literal_never_closes_refuses.cktest: a string or char literal whose closing quote is missing before the line ends.</summary>
+    public const string UnterminatedLiteral = "E0808";
 
     /// <summary>tests/cktest/char_literal_unknown_escape_refuses.cktest and tests/cktest/string_literal_unknown_escape_refuses.cktest: a string or char literal with an escape such as `\q` that names no character.</summary>
     public const string UnknownEscape = "E0809";

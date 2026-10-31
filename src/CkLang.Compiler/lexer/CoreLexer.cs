@@ -103,13 +103,13 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
 
     private void LexString()
     {
-        var start = Quoted(Syntax.Quote, "string", "\"", null);
+        var start = Quoted(Syntax.Quote);
         _decoded = Decode(start);
     }
 
     private void LexChar()
     {
-        var start = Quoted(Syntax.Apostrophe, "char", "'", ErrorCodes.UnterminatedChar);
+        var start = Quoted(Syntax.Apostrophe);
         _decoded = Decode(start);
         var (value, refusal) = CharLiterals.Read(_decoded);
         if (refusal is var (message, help, code))
@@ -124,7 +124,7 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
     /// Scans the literal that opens at the quote <paramref name="quote"/> to the same quote on its line, an escape and the
     /// character it escapes skipped together, and answers where it started. A literal that never closes is refused.
     /// </summary>
-    private int Quoted(char quote, string kind, string closer, string? code)
+    private int Quoted(char quote)
     {
         var start = _at;
         _at++;
@@ -136,8 +136,8 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
         if (_at >= _text.Length || _text[_at] != quote)
         {
             throw sink.Refuse(source.Place(new TextSpan(start, Math.Min(_at, _text.Length))),
-                $"this {kind} literal never closes", $"Close it with `{closer}` on the same line.",
-                code);
+                $"this {(quote == Syntax.Quote ? "string" : "char")} literal never closes", $"Close it with `{quote}` on the same line.",
+                ErrorCodes.UnterminatedLiteral);
         }
 
         _at++;
