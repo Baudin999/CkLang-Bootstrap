@@ -24,8 +24,8 @@ public static class ExpectedLiterals
     /// </summary>
     public static bool LiteralsAlone(HirExpression expression) => expression is HirInteger or HirFraction || Operator(expression) is not null;
 
-    /// <summary>Whether a number literal may take <paramref name="type"/>: it is an integer type, a Char excepted, or a float type.</summary>
-    public static bool Number(CkType? type) => type is IntegerType { IsChar: false } or FloatType;
+    /// <summary>Whether a number literal may take <paramref name="type"/>: it is an integer type or a float type.</summary>
+    public static bool Number(CkType? type) => type is IntegerType or FloatType;
 
     /// <summary>The operator over number literals alone <paramref name="expression"/> is, or null.</summary>
     public static HirApply? Operator(HirExpression expression) =>

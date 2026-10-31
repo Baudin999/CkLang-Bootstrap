@@ -21,6 +21,8 @@ public sealed class TypeIdentity : ICkTypeVisitor<CkType>
 
     public CkType VisitBool(BoolType truth) => truth;
 
+    public CkType VisitChar(CharType character) => character;
+
     public CkType VisitFloat(FloatType number) => number with { Name = number.Leaf };
 
     public CkType VisitList(ListType list) => new ListType(list.Element.Accept(this), list.Capacity);

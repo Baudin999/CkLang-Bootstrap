@@ -13,6 +13,8 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
 
     private readonly string _text = source.Text;
     private int _at;
+    private string? _decoded;
+    private uint? _scalar;
 
     /// <summary>Every token of <paramref name="source"/>; a refusal stops the lexer with a <see cref="ReportedRefusal"/>.</summary>
     public static IReadOnlyList<Token> Lex(SourceText source, LexerRules rules, ErrorSink sink) => new CoreLexer(source, rules, sink).LexAll();
@@ -43,7 +45,9 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
         }
 
         var kind = Classify(_text[_at]);
-        return new Token(kind, trivia, leadingStart, _text[start.._at], new TextSpan(start, _at));
+        var token = new Token(kind, trivia, leadingStart, _text[start.._at], new TextSpan(start, _at), _decoded, _scalar);
+        (_decoded, _scalar) = (null, null);
+        return token;
     }
 
     private TokenKind Classify(char c)
@@ -90,7 +94,7 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
         {
             throw sink.Refuse(source.Place(new TextSpan(_at, _at + 1)),
                 $"the character `{c}` starts no token",
-                "Remove it, or check for a typo. An operator symbol exists only when the stdlib's Operators.ck declares it.");
+                "Remove it, or check for a typo. An operator symbol exists only when the stdlib's Operators.ck declares it.", ErrorCodes.StartsNoToken);
         }
 
         _at += glyph?.Length ?? 1;
@@ -99,42 +103,56 @@ public sealed class CoreLexer(SourceText source, LexerRules rules, ErrorSink sin
 
     private void LexString()
     {
-        var start = _at;
-        _at++;
-        while (_at < _text.Length && _text[_at] != Syntax.Quote && _text[_at] != Syntax.NewLine)
-        {
-            _at += _text[_at] == Syntax.Escape ? EscapeLength : 1;
-        }
-
-        if (_at >= _text.Length || _text[_at] != Syntax.Quote)
-        {
-            throw sink.Refuse(source.Place(new TextSpan(start, Math.Min(_at, _text.Length))),
-                "this string literal never closes", "Close it with `\"` on the same line.");
-        }
-
-        _at++;
+        var start = Quoted(Syntax.Quote, "string", "\"", null);
+        _decoded = Decode(start);
     }
 
     private void LexChar()
     {
+        var start = Quoted(Syntax.Apostrophe, "char", "'", ErrorCodes.UnterminatedChar);
+        _decoded = Decode(start);
+        var (value, refusal) = CharLiterals.Read(_decoded);
+        if (refusal is var (message, help, code))
+        {
+            throw sink.Refuse(source.Place(new TextSpan(start, _at)), message, help, code);
+        }
+
+        _scalar = value;
+    }
+
+    /// <summary>
+    /// Scans the literal that opens at the quote <paramref name="quote"/> to the same quote on its line, an escape and the
+    /// character it escapes skipped together, and answers where it started. A literal that never closes is refused.
+    /// </summary>
+    private int Quoted(char quote, string kind, string closer, string? code)
+    {
         var start = _at;
         _at++;
-        while (_at < _text.Length && _text[_at] != Syntax.Apostrophe && _text[_at] != Syntax.NewLine)
+        while (_at < _text.Length && _text[_at] != quote && _text[_at] != Syntax.NewLine)
         {
             _at += _text[_at] == Syntax.Escape && _at + 1 < _text.Length && _text[_at + 1] != Syntax.NewLine ? EscapeLength : 1;
         }
 
-        if (_at >= _text.Length || _text[_at] != Syntax.Apostrophe)
+        if (_at >= _text.Length || _text[_at] != quote)
         {
-            throw sink.Refuse(source.Place(new TextSpan(start, _at)),
-                "this char literal never closes", "Close it with `'` on the same line.", ErrorCodes.UnterminatedChar);
+            throw sink.Refuse(source.Place(new TextSpan(start, Math.Min(_at, _text.Length))),
+                $"this {kind} literal never closes", $"Close it with `{closer}` on the same line.",
+                code);
         }
 
         _at++;
-        if (CharLiterals.Refusal(_text[start.._at]) is var (message, help, code, within))
-        {
-            throw sink.Refuse(source.Place(new TextSpan(start + within.Start, start + within.End)), message, help, code);
-        }
+        return start;
+    }
+
+    /// <summary>What the literal from <paramref name="start"/> stands for, its escapes read; one that names no character is refused.</summary>
+    private string Decode(int start)
+    {
+        var (text, unknown) = Escapes.Decode(_text[(start + 1)..(_at - 1)]);
+        return unknown is { } at
+            ? throw sink.Refuse(source.Place(new TextSpan(start + 1 + at.Start, start + 1 + at.End)),
+                $"`{_text[(start + 1 + at.Start)..(start + 1 + at.End)]}` is not an escape this compiler knows",
+                $"Write {Escapes.Known} inside a literal.", ErrorCodes.UnknownEscape)
+            : text;
     }
 
     private void SkipTrivia()

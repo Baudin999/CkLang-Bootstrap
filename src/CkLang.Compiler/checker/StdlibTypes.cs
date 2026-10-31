@@ -56,7 +56,7 @@ public sealed class StdlibTypes
     public HirNewtype? Newtype(string name) => _newtypes.GetValueOrDefault(name);
 
     /// <summary>
-    /// `Unit`, the leaf of `size: 0`, whose one value takes no bit, an integer leaf, `Bool`, or a float leaf, which
+    /// `Unit`, the leaf of `size: 0`, whose one value takes no bit, an integer leaf, `Bool`, `Char`, or a float leaf, which
     /// declares `float: true`: f32, IEEE 754's binary32, or f64, binary64, the formats every later phase reads a float
     /// in, so a float leaf of any other size is a defect of the stdlib this compiler is built with.
     /// </summary>
@@ -79,7 +79,9 @@ public sealed class StdlibTypes
         }
 
         var integer = IntegerType.Of(leaf.Name.Text, width, Holds(leaf, SignedAttribute));
-        return leaf.Name.Text == BoolType.BoolName ? new BoolType(integer) : integer;
+        return leaf.Name.Text == BoolType.BoolName ? new BoolType(integer)
+            : leaf.Name.Text == CharType.CharName ? new CharType(integer)
+            : integer;
     }
 
     /// <summary>Whether the leaf sets the attribute to `true`.</summary>

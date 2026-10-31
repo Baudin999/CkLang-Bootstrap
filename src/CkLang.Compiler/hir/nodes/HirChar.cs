@@ -11,7 +11,7 @@ public sealed class HirChar(HirSpan span, Token literal) : HirExpression(span)
     public Token Literal { get; } = literal;
 
     /// <summary>The Unicode scalar value it writes.</summary>
-    public uint Value => CharLiterals.Value(Literal.Text);
+    public uint Value => Literal.Scalar!.Value;
 
     protected override IEnumerable<HirNode?> Parts() => [];
 

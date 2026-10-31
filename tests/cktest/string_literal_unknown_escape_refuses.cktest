@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "string_literal_unknown_escape_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A string literal and a char literal share one escape reader, so one code refuses `\q` in either.
+fn main() -> Int {
+   let s: String<4> = "a\qb";
+   0
+}
+
+# trap
+E0809: 5, 25
+
+# expected:
+check `\q` is not an escape this compiler knows

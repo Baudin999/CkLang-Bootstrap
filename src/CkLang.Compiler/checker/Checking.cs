@@ -118,8 +118,7 @@ public sealed class Checking
             var integer = resolver.Required(IntName, _types) as IntegerType ?? throw Refuse.At(_sink, _types.Module.Span, _types.Module.Name,
                 $"the stdlib's `{IntName}` is not an integer type", $"Declare `{IntName}` as an alias of an integer leaf.", ErrorCodes.UnknownType);
             _program = new CheckedProgram(_hir, _phase, set, roster, integer, resolver.Required(BoolType.BoolName, _types),
-                resolver.Required(IntegerType.CharName, _types) as IntegerType ?? throw Refuse.At(_sink, _types.Module.Span, _types.Module.Name,
-                    $"the stdlib's `{IntegerType.CharName}` is not an integer leaf", $"Declare `{IntegerType.CharName}` as a Floor leaf.", ErrorCodes.UnknownType), _sink);
+                resolver.Required(CharType.CharName, _types), _sink);
         }, Fatal: true);
         if (_stopped)
         {

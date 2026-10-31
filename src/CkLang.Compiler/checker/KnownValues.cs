@@ -314,6 +314,8 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
 
         public Int128 VisitBool(BoolType truth) => value;
 
+        public Int128 VisitChar(CharType character) => value;
+
         public Int128 VisitFloat(FloatType number) => value;
 
         public Int128 VisitList(ListType list) => value;

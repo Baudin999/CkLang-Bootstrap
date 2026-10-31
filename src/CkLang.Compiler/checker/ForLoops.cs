@@ -47,6 +47,8 @@ public sealed class ForLoops(CheckerState state)
 
         public (CkType Element, Int128? Bound) VisitBool(BoolType truth) => throw Refused(truth);
 
+        public (CkType Element, Int128? Bound) VisitChar(CharType character) => throw Refused(character);
+
         public (CkType Element, Int128? Bound) VisitFloat(FloatType number) => throw Refused(number);
 
         public (CkType Element, Int128? Bound) VisitList(ListType list) =>
@@ -72,6 +74,6 @@ public sealed class ForLoops(CheckerState state)
 
         private ReportedRefusal Refused(CkType other) => Refuse.At(sink, over.Iterable,
             $"this is {other}, and a `for` iterates a sized list or a positive integer known at compile time",
-            "Iterate a `List<T, N>`, or a number such as `for i in 12`, which runs i from 0 to 11.");
+            "Iterate a `List<T, N>`, or a number such as `for i in 12`, which runs i from 0 to 11.", ErrorCodes.NotIterable);
     }
 }

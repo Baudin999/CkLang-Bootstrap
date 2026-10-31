@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "string_literal_reads_the_nul_and_apostrophe_escapes";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `\0` is the byte 0 and `\'` the byte 39, in a string as in a char. "a\0'b" is 97, 0, 39, 98; the 0 is a written value.
+fn main() -> Int {
+   let s: String<4> = "a\0\'b";
+   (s[0])::<Int> + ((s[1])::<Int> + ((s[2])::<Int> + (s[3])::<Int>))
+}
+
+# expected:
+// The bytes sum to 97 + 0 + 39 + 98, 234.
+check clean
+returns: 234

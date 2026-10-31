@@ -7,7 +7,7 @@ namespace CkLang.Compiler.Lexer;
 /// carries whatever trails the last real token, so concatenating every token's <see cref="ToString"/> rebuilds the file
 /// byte for byte.
 /// </summary>
-public sealed class Token(TokenKind kind, string leadingTrivia, int leadingStart, string text, TextSpan span)
+public sealed class Token(TokenKind kind, string leadingTrivia, int leadingStart, string text, TextSpan span, string? decoded = null, uint? scalar = null)
 {
     public TokenKind Kind { get; } = kind;
 
@@ -20,6 +20,12 @@ public sealed class Token(TokenKind kind, string leadingTrivia, int leadingStart
 
     /// <summary>The token with its leading trivia.</summary>
     public TextSpan FullSpan { get; } = new(leadingStart, span.End);
+
+    /// <summary>The text a string or a char literal stands for, once the lexer read its escapes; null for any other token.</summary>
+    public string? Decoded { get; } = decoded;
+
+    /// <summary>The Unicode scalar value a char literal writes; null for any other token.</summary>
+    public uint? Scalar { get; } = scalar;
 
     public bool Is(string text) => Kind != TokenKind.String && Text == text;
 

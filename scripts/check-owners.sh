@@ -78,7 +78,7 @@ own '\bScopes\b' 'checker/' "resolving a name, which the checker records as the 
 # checker reads each literal once and records its value. OperatorTable reads
 # one more, an operator's precedence, because a program parses by it before
 # any checker runs.
-own '\b(IntegerLiterals|FractionLiterals|StringLiterals)\b' 'lexer/ checker/ parser/OperatorTable.cs' \
+own '\b(IntegerLiterals|FractionLiterals|StringLiterals|CharLiterals|Escapes)\b' 'lexer/ checker/ parser/OperatorTable.cs' \
     "reading a literal's value, which the checker records"
 
 # An integer range copied from C# drifts from the stdlib's Int.

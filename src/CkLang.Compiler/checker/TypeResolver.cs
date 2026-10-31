@@ -683,6 +683,8 @@ public sealed class TypeResolver
 
         public CkType VisitBool(BoolType truth) => truth;
 
+        public CkType VisitChar(CharType character) => character;
+
         public CkType VisitFloat(FloatType number) => number with { Name = name };
 
         public CkType VisitList(ListType list) => list with { Name = name };

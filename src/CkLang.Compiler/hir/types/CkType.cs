@@ -13,7 +13,7 @@ public abstract record CkType
     /// Whether a value of this type is one scalar, which one register holds: an integer, a Bool, or a distinct type
     /// over one, in a word, or a float in a float register. Any other is stored in bytes.
     /// </summary>
-    public bool Scalar => this is IntegerType or BoolType or FloatType || this is DistinctType { Representation.Scalar: true };
+    public bool Scalar => this is IntegerType or BoolType or CharType or FloatType || this is DistinctType { Representation.Scalar: true };
 
     /// <summary>Whether this is <see cref="ErrorType"/>, the type of what was refused, whose refusal is reported already.</summary>
     public bool Refused() => this is ErrorType;

@@ -7,6 +7,8 @@ public interface ICkTypeVisitor<out T>
 
     T VisitBool(BoolType truth);
 
+    T VisitChar(CharType character);
+
     T VisitFloat(FloatType number);
 
     T VisitList(ListType list);

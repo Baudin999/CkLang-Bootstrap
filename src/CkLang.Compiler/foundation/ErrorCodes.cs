@@ -255,9 +255,15 @@ public static class ErrorCodes
     /// <summary>tests/cktest/char_literal_never_closes_refuses.cktest: a char literal whose closing `'` is missing before the line ends.</summary>
     public const string UnterminatedChar = "E0808";
 
-    /// <summary>tests/cktest/char_literal_unknown_escape_refuses.cktest: a char literal with an escape such as `\q` that names no character.</summary>
-    public const string UnknownCharEscape = "E0809";
+    /// <summary>tests/cktest/char_literal_unknown_escape_refuses.cktest and tests/cktest/string_literal_unknown_escape_refuses.cktest: a string or char literal with an escape such as `\q` that names no character.</summary>
+    public const string UnknownEscape = "E0809";
 
     /// <summary>tests/cktest/a_coercion_into_char_is_refused.cktest: a `::&lt;Char&gt;` from any other type, which waits for the open narrowing question.</summary>
     public const string CoercionIntoChar = "E0810";
+
+    /// <summary>tests/cktest/a_character_that_starts_no_token_refuses.cktest: a character no glyph and no literal starts, as `@`.</summary>
+    public const string StartsNoToken = "E0811";
+
+    /// <summary>tests/cktest/for_over_a_char_refuses.cktest: a `for` over a value that is neither a sized list nor a positive integer known at compile time.</summary>
+    public const string NotIterable = "E0812";
 }

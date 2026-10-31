@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "for_over_a_char_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A Char counts nothing: a `for` walks a list or a number, and a Char is no number.
+fn walk(c: Char) -> Int {
+   let mut n: Int = 0;
+   for x in c {
+      mut n with n + 1;
+   }
+   n
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0812: 6, 13
+
+# expected:
+check this is Char, and a `for` iterates a sized list
