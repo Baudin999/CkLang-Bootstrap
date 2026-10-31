@@ -731,7 +731,7 @@ public sealed class TypeResolver
 
         try
         {
-            return new DistinctType(distinct.Name.Text, ResolveStored(distinct.Representation), arguments);
+            return new DistinctType(distinct.Name.Text, ResolveStored(distinct.Representation), arguments) { Declaration = distinct };
         }
         finally
         {

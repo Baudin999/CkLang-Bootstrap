@@ -294,4 +294,10 @@ public static class ErrorCodes
     /// its point than the places of the `Decimal` it takes, which would lose the last of them.
     /// </summary>
     public const string PastItsPlaces = "E0823";
+
+    /// <summary>
+    /// tests/cktest/a_stdlib_newtype_coerces_only_inside_the_stdlib.cktest: a `::&lt;T&gt;` between a newtype and its
+    /// representation written outside the package that declares the newtype, as a program's `d::&lt;i64&gt;` of a Decimal.
+    /// </summary>
+    public const string NewtypeOutsideItsPackage = "E0824";
 }

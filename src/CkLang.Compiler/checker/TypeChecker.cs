@@ -907,6 +907,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var actual = Fitted(expression, expected) ?? Refuse.Usable(expression.Accept(this));
         if (DistinctType.Alike(actual, target))
         {
+            RequirePackage(expression, actual, target);
             return;
         }
 
@@ -1014,14 +1015,34 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// The help for <paramref name="expression"/>, a value of <paramref name="actual"/>, where
-    /// <paramref name="expected"/> is wanted when either is a distinct type, which converts from its representation and
-    /// into it alone; else null.
+    /// Refuses <paramref name="expression"/>, a value of <paramref name="actual"/> that `::&lt;T&gt;` coerces into
+    /// <paramref name="target"/>, a newtype and its representation, when the package that declares the newtype is not
+    /// the one the coercion is written in: outside it the newtype is a type of its own, which its package's operators
+    /// and conversions alone reach.
     /// </summary>
-    private static string? Represented(HirExpression expression, CkType actual, CkType expected) =>
-        actual is DistinctType from
+    private void RequirePackage(HirExpression expression, CkType actual, CkType target)
+    {
+        if ((actual as DistinctType ?? target as DistinctType) is { } newtype && !Coerces(newtype, expression))
+        {
+            throw Refuse.At(_sink, expression, $"`{newtype}` is a newtype the stdlib declares, and `::<T>` converts it to and from `{newtype.Representation}` there alone",
+                "Outside its package a newtype is a type of its own: reach it through the operators and the named conversions it declares.",
+                ErrorCodes.NewtypeOutsideItsPackage);
+        }
+    }
+
+    /// <summary>Whether `::&lt;T&gt;` written at <paramref name="at"/> converts <paramref name="newtype"/> to and from its representation: the package that declares it holds it.</summary>
+    private bool Coerces(DistinctType newtype, HirNode at) =>
+        _program.Roster.InProgram(newtype.Declaration) == _program.Roster.InProgram(at);
+
+    /// <summary>
+    /// The help for <paramref name="expression"/>, a value of <paramref name="actual"/>, where
+    /// <paramref name="expected"/> is wanted when either is a distinct type the coercion here reaches, which converts
+    /// from its representation and into it alone; else null.
+    /// </summary>
+    private string? Represented(HirExpression expression, CkType actual, CkType expected) =>
+        actual is DistinctType from && Coerces(from, expression)
             ? $"`{from}` is a newtype over `{from.Representation}`, and converts into it alone, as in `{Converted(expression)}::<{from.Representation}>`."
-            : expected is DistinctType into
+            : expected is DistinctType into && Coerces(into, expression)
                 ? $"`{into}` is a newtype over `{into.Representation}`, and converts from it alone, as in `{Converted(expression)}::<{into}>`."
                 : null;
 

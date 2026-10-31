@@ -1,3 +1,5 @@
+using CkLang.Compiler.Hir.Nodes;
+
 namespace CkLang.Compiler.Hir.Types;
 
 /// <summary>
@@ -5,15 +7,16 @@ namespace CkLang.Compiler.Hir.Types;
 /// that declares value parameters, `newtype Decimal&lt;places: Size&gt; = i64`, the number it takes for each, so
 /// `Decimal&lt;2&gt;` and `Decimal&lt;3&gt;` are two types. It has the representation's size, alignment and values and
 /// nothing more: no operator, field or conversion of its representation reaches it, so a Meters is not an Int.
-/// `::&lt;T&gt;` coerces a value into it from its representation and out of it into its representation, and an impl it
-/// declares gives it an operator.
+/// `::&lt;T&gt;` coerces a value into it from its representation and out of it into its representation, inside the
+/// package that declares it alone, and an impl it declares gives it an operator.
 /// </summary>
 public sealed record DistinctType(string Name, CkType Representation, IReadOnlyList<CkType> Arguments) : CkType
 {
-    public DistinctType(string name, CkType representation)
-        : this(name, representation, [])
-    {
-    }
+    /// <summary>
+    /// The declaration that makes it, whose package alone coerces it to and from its representation; no part of what
+    /// the type is, so two equal types may be read from it twice.
+    /// </summary>
+    public required HirDistinct Declaration { get; init; }
 
     /// <summary>
     /// Whether a value of <paramref name="from"/> is a value of <paramref name="into"/> in the same bytes: they are one

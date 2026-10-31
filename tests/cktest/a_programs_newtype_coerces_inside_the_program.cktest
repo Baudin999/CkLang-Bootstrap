@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_programs_newtype_coerces_inside_the_program";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The program declares `NSize`, so the program converts it to and from its Int.
+newtype NSize = Int
+
+fn grown(n: NSize) -> NSize = (n::<Int> + 1)::<NSize>
+
+fn main() -> Int {
+   let n: NSize = 3::<NSize>;
+   grown(n)::<Int>
+}
+
+# warnings
+E0795: 6, 32
+
+# expected:
+// 3 grows to 4, and main reads its Int.
+check clean
+returns: 4

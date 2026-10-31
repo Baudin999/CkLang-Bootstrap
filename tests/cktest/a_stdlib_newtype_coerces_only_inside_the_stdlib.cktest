@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_stdlib_newtype_coerces_only_inside_the_stdlib";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The stdlib declares `Decimal`, so only the stdlib converts it to and from its i64 of units: its Prelude impls do,
+// a program does not.
+fn units(d: Decimal<2>) -> Int = d::<i64>
+
+fn cents(n: Int) -> Decimal<2> = n::<Decimal<2>>
+
+fn whole(d: Decimal<2>) -> Int = d
+
+fn main() -> Int = 0
+
+# refusals
+E0824: 5, 34
+E0824: 7, 34
+E0702: 9, 34
+
+# expected:
+check `Decimal<2>` is a newtype the stdlib declares, and `::<T>` converts it to and from `i64` there alone
+check --verbose Outside its package a newtype is a type of its own: reach it through the operators and the named conversions it declares.
+// A Decimal where an Int is wanted names no coercion into i64 either, since the program has none.
+check --verbose Write a value of the expected type.

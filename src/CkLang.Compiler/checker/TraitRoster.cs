@@ -22,8 +22,11 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     private readonly Dictionary<HirTrait, Impls> _byTrait = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, Answers> _byMethod = new(StringComparer.Ordinal);
 
-    /// <summary>Whether a program file declares <paramref name="impl"/>, so the checker read its methods' bodies.</summary>
-    public bool InProgram(HirImpl impl) => program.Contains(impl.Span.File);
+    /// <summary>
+    /// Whether a program file holds <paramref name="node"/>, as an impl whose methods' bodies the checker read: the
+    /// program is one package, and the stdlib's units another.
+    /// </summary>
+    public bool InProgram(HirNode node) => program.Contains(node.Span.File);
 
     /// <summary>The trait <paramref name="impl"/> implements, which the resolver settled.</summary>
     public static HirTrait TraitOf(HirImpl impl) =>
