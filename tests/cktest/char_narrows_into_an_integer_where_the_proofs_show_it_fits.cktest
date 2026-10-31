@@ -18,6 +18,6 @@ fn main() -> Int = ((byte('a'))::<Int> + (byte('é'))::<Int>) + ((signed('z'))::
 # expected:
 // 'a' is 97 and 'z' 122; 'é' and the emoji pass 'z', so they take the else: 97 + 0 + 122 - 1 is 218.
 check clean
-flow byte 5:40 c fits 0 to 255  proven: the value lies in 0 to 122 by c holds 0 to 4294967295 by its type; the test c <= 'z' at 5:29
-flow signed 7:42 c fits 0 to 127  proven: the value lies in 0 to 122 by c holds 0 to 4294967295 by its type; the test c <= 'z' at 7:31
+flow byte 5:40 c fits 0 to 255  proven: the value lies in 0 to 122 by c holds 0 to 1114111 by its type; the test c <= 'z' at 5:29
+flow signed 7:42 c fits 0 to 127  proven: the value lies in 0 to 122 by c holds 0 to 1114111 by its type; the test c <= 'z' at 7:31
 returns: 218

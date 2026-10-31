@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_char_lies_in_the_unicode_scalar_range_by_its_type";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A Char is a Unicode scalar value, 0 to U+10FFFF, 1114111. The proofs know it from the type, at a parameter, with no
+// test: `c::<i32>` fits. `c::<u8>` fits only after a test.
+fn wide(c: Char) -> i32 = c::<i32>
+
+fn small(c: Char) -> u8 = if c < 'Ā' { c::<u8> } else { 0 }
+
+fn main() -> Int {
+   let a: Char = '😀';
+   let b: Char = 'z';
+   let wide_a: i32 = wide(a);
+   let small_b: u8 = small(b);
+   (wide_a)::<Int> + (small_b)::<Int>
+}
+
+# expected:
+// U+1F600 is 128512 and 'z' is 122, so main returns 128634.
+check clean
+flow wide 5:27 c fits 0 to 2147483647  proven: the value lies in 0 to 1114111 by c holds 0 to 1114111 by its type
+returns: 128634

@@ -30,7 +30,7 @@ public abstract record ConcreteType(string Name)
     /// </summary>
     public (Int128 Least, Int128 Greatest)? Values => this switch
     {
-        ConcreteInteger integer => (integer.Format.Min, integer.Format.Max),
+        ConcreteInteger integer => (integer.Format.Min, integer.Largest ?? integer.Format.Max),
         ConcreteBool => (ConcreteBool.False, ConcreteBool.True),
         _ => null,
     };

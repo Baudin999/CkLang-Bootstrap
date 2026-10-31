@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_char_in_an_i32_and_a_u8_sits_at_its_offsets";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Narrow { wide: i32, small: u8 }
+
+// The Char's type bounds it to 0 to U+10FFFF, so `::<i32>` needs no test; `::<u8>` needs the test against 'Ā', 256.
+fn narrow(c: Char) -> Narrow = Narrow { wide: c::<i32>, small: if c < 'Ā' { c::<u8> } else { 0 } }
+
+fn main() -> Int {
+   let n: Narrow = narrow('é');
+   (n.wide)::<Int> - (n.small)::<Int>
+}
+
+# expected:
+// 'é' is U+00E9, 233, which i32 and u8 both hold. The record lays out wide, an i32, at 0 and small, a u8, at 4, and
+// main answers 233 - 233.
+check clean
+flow narrow 6:47 c fits 0 to 2147483647  proven: the value lies in 0 to 1114111 by c holds 0 to 1114111 by its type
+flow narrow 6:77 c fits 0 to 255  proven: the value lies in 0 to 255 by c holds 0 to 1114111 by its type; the test c < 'Ā' at 6:67
+returns: 0
+frame fn main at return: n Narrow @0 (8) = i32 @0 233, u8 @4 233
