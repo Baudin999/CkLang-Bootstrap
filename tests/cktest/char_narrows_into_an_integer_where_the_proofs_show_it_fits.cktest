@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "char_narrows_into_an_integer_where_the_proofs_show_it_fits";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A Char narrows into a smaller integer as any integer does: where the proofs show it fits. Every Char the test leaves
+// is at most 'z', 122, which u8 and i8 hold.
+fn byte(c: Char) -> u8 = if c <= 'z' { c::<u8> } else { 0 }
+
+fn signed(c: Char) -> i8 = if c <= 'z' { c::<i8> } else { -1 }
+
+fn main() -> Int = ((byte('a'))::<Int> + (byte('é'))::<Int>) + ((signed('z'))::<Int> + (signed('😀'))::<Int>)
+
+# expected:
+// 'a' is 97 and 'z' 122; 'é' and the emoji pass 'z', so they take the else: 97 + 0 + 122 - 1 is 218.
+check clean
+flow byte 5:40 c fits 0 to 255  proven: the value lies in 0 to 122 by c holds 0 to 4294967295 by its type; the test c <= 'z' at 5:29
+flow signed 7:42 c fits 0 to 127  proven: the value lies in 0 to 122 by c holds 0 to 4294967295 by its type; the test c <= 'z' at 7:31
+returns: 218

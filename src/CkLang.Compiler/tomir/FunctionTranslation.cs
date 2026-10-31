@@ -464,7 +464,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// when it narrows.
     /// </summary>
     private Translated Fitted(Translated value, HirExpression expression, CkType type) =>
-        Narrowing(expression, type) is { } narrow ? value.Fitting(narrow, (IntegerType)_state.TypeOf(expression), expression.Span, _frame) : value;
+        Integer(expression) is { } from && Narrowing(expression, type) is { } narrow ? value.Fitting(narrow, from, expression.Span, _frame) : value;
 
     /// <summary>
     /// The integer type <paramref name="expression"/> is checked to fit as a value of <paramref name="type"/>, or null.
@@ -472,7 +472,15 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// value they know fits, and refuse any other, so no narrowing is checked at run time.
     /// </summary>
     private IntegerType? Narrowing(HirExpression expression, CkType type) =>
-        _state.TypeOf(expression) is IntegerType wide && type is IntegerType narrow && !narrow.HoldsAll(wide) ? narrow : null;
+        Integer(expression) is { } wide && type is IntegerType narrow && !narrow.HoldsAll(wide) ? narrow : null;
+
+    /// <summary>The integer type <paramref name="expression"/> is held as: its own, or a Char's leaf; null for any other.</summary>
+    private IntegerType? Integer(HirExpression expression) => _state.TypeOf(expression) switch
+    {
+        IntegerType integer => integer,
+        CharType character => character.Integer,
+        _ => null,
+    };
 
     /// <summary>The work of <paramref name="expression"/>, whose value nothing reads: a name does none, and a call returns into no local.</summary>
     public void Evaluate(HirExpression expression)

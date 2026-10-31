@@ -210,8 +210,9 @@ public static class ErrorCodes
     public const string MayOverflow = "E0795";
 
     /// <summary>
-    /// tests/cktest/a_narrowing_the_proofs_cannot_place_is_refused.cktest: a value `::&lt;T&gt;` narrows to a smaller
-    /// integer type that the proofs cannot show fits it, which no coercion holds.
+    /// tests/cktest/a_narrowing_the_proofs_cannot_place_is_refused.cktest and
+    /// tests/cktest/char_narrowing_the_proofs_cannot_place_is_refused.cktest: an integer or a Char `::&lt;T&gt;` narrows
+    /// to a smaller integer type that the proofs cannot show fits it, which no coercion holds.
     /// </summary>
     public const string MayNotFit = "E0840";
 

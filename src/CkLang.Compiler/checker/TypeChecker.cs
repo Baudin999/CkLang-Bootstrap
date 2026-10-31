@@ -859,7 +859,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// so its every value has an exact value on the other side. An integer type, or a float type, converts into a float
     /// type that holds every value of it exactly, and loses nothing: i16 and f32 into f32 and f64. Any other pair of
     /// number types loses information one way, as a float into an integer, f64 into f32 or i32 into f32, so it does not
-    /// convert by `::<T>`: a named conversion says how it rounds. An expected
+    /// convert by `::<T>`: a named conversion says how it rounds. A Char converts into an integer type as its leaf, an
+    /// unsigned 32-bit integer, does, and into nothing else. An expected
     /// literal takes the target type, or the representation of a newtype target, when it fits, as in
     /// <see cref="Expect"/>.
     /// </summary>
@@ -878,25 +879,16 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 "A char literal writes a Char, as in `'a'`. Whether an integer narrows into a Char is not decided yet.", ErrorCodes.CoercionIntoChar);
         }
 
-        if (actual is CharType character)
-        {
-            if (target is IntegerType holder && holder.HoldsAll(character.Integer))
-            {
-                return;
-            }
-
-            throw target is IntegerType narrower
-                ? Refuse.At(_sink, expression,
-                    $"this is {actual}, which `::<{target}>` does not convert: {target} holds {narrower.Min} to {narrower.Max}, and the compiler holds a Char as an unsigned 32-bit integer, up to {character.Integer.Max}",
-                    "The compiler holds a Char as its leaf, an unsigned 32-bit integer, so it converts only into an integer type that holds every u32: `::<u32>`, `::<u64>`, `::<i64>` or `::<Int>`.", ErrorCodes.LossyCoercion)
-                : Refuse.At(_sink, expression, $"this is {actual}, which does not convert into {target}",
-                    "A Char converts into an integer type: `::<u32>`, `::<u64>`, `::<i64>` or `::<Int>`.", ErrorCodes.Mismatch);
-        }
-
-        if (actual is IntegerType && target is IntegerType integer)
+        if (actual is IntegerType or CharType && target is IntegerType integer)
         {
             _state.Known.Held(expression, integer, Refuse.Written(expression));
             return;
+        }
+
+        if (actual is CharType)
+        {
+            throw Refuse.At(_sink, expression, $"this is {actual}, which does not convert into {target}",
+                "A Char converts into an integer type, as `::<u32>` does.", ErrorCodes.Mismatch);
         }
 
         if (target is FloatType number && number.HoldsAll(actual))

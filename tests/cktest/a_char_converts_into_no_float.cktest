@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_char_converts_into_no_float";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A Char converts into an integer type, and a float is no integer.
+fn intoFloat(c: Char) -> f64 = c::<f64>
+
+fn main() -> Int = 0
+
+# refusals
+E0702: 4, 32
+
+# expected:
+check this is Char, which does not convert into f64
