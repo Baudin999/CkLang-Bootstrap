@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_trait_path_takes_a_size_where_its_trait_does";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Measured<T, size: Size> {
+   fn measure(x: T) -> Int
+}
+
+record A { a: Int }
+
+impl Measured<A, 16> { fn measure(x: A) -> Int = x.a }
+
+// A path that names the impl by its types gives `size` a type, `Int`, which is no size.
+fn main() -> Int = Measured<A, Int>::measure(A { a: 1 })
+
+# refusals
+E0778: 12, 32
+
+# expected:
+check `Measured` takes a size here, not a type

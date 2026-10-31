@@ -202,7 +202,8 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
     private (HirPathSegment Leaf, IReadOnlyList<HirTypeArgument> Given, IReadOnlyList<HirExpression> Arguments)? FloorCall(HirFn method,
         IReadOnlyList<HirExpression> operands)
     {
-        if (method.Body is not { Statements: [], Tail: { } tail } || Unwrapped(method, tail) is not
+        var within = resolver.Within(method);
+        if (method.Body is not { Statements: [], Tail: { } tail } || Unwrapped(method, tail, within) is not
             {
                 Callee: HirPath { Segments: [{ Name: var floor, Arguments: null }, { Arguments: [HirType, ..] given } leaf] },
             } call
@@ -212,7 +213,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
         }
 
         var parameters = method.Signature.Parameters.Parameters;
-        var read = call.Arguments.Where(argument => argument is not HirBool).Select(argument => Read(argument, parameters));
+        var read = call.Arguments.Where(argument => argument is not HirBool).Select(argument => Read(argument, parameters, within));
         if (parameters.Count != operands.Count || !read.SequenceEqual(parameters))
         {
             return null;
@@ -225,15 +226,15 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
     /// <summary>
     /// The call <paramref name="tail"/>, the body of <paramref name="method"/>, is: itself, or the call whose answer it
     /// coerces into the method's result, a newtype over that answer's type, the leaf's first type argument; else null.
+    /// <paramref name="within"/> reads the types the body writes.
     /// </summary>
-    private HirCall? Unwrapped(HirFn method, HirExpression tail)
+    private HirCall? Unwrapped(HirFn method, HirExpression tail, TypeResolver within)
     {
         if (tail is not HirCoercion { Value: HirCall wrapped } coercion)
         {
             return tail as HirCall;
         }
 
-        var within = resolver.Within(method);
         return wrapped.Callee is HirPath { Segments: [_, { Arguments: [HirType at, ..] }] }
             && within.Resolve(coercion.Target) is DistinctType result && result == method.Signature.Result.Read(phase)
             && result.Representation == within.Resolve(at)
@@ -243,14 +244,14 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
 
     /// <summary>
     /// The parameter of <paramref name="parameters"/> <paramref name="argument"/> reads: by its name, or as the
-    /// representation of the newtype it is of; else null.
+    /// representation of the newtype it is of, which <paramref name="within"/> reads as the body writes it; else null.
     /// </summary>
-    private HirValueParameter? Read(HirExpression argument, IReadOnlyList<HirValueParameter> parameters)
+    private HirValueParameter? Read(HirExpression argument, IReadOnlyList<HirValueParameter> parameters, TypeResolver within)
     {
         var named = argument is HirCoercion { Value: HirName inner } ? inner : argument as HirName;
         var parameter = parameters.FirstOrDefault(candidate => candidate.Name.Text == named?.Name.Text);
         return argument is not HirCoercion coercion || parameter is null ? parameter
-            : parameter.Stored.Read(phase) is DistinctType distinct && resolver.Resolve(coercion.Target) == distinct.Representation ? parameter
+            : parameter.Stored.Read(phase) is DistinctType distinct && within.Resolve(coercion.Target) == distinct.Representation ? parameter
             : null;
     }
 }

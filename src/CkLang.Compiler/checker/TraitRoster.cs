@@ -35,7 +35,8 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
             : throw new InvalidOperationException($"the impl `{impl.Written}` names no trait, which the resolver refuses");
 
     /// <summary>The impl of <paramref name="trait"/> at the types <paramref name="arguments"/> write, or null.</summary>
-    public HirImpl? Impl(HirTrait trait, IReadOnlyList<HirTypeArgument> arguments) => _byTrait.GetValueOrDefault(trait)?.Held(ImplSignatures.Key(trait, arguments, resolver));
+    public HirImpl? Impl(HirTrait trait, IReadOnlyList<HirTypeArgument> arguments, HirSpan at) =>
+        _byTrait.GetValueOrDefault(trait)?.Held(ImplSignatures.Key(trait, arguments, at, resolver));
 
     /// <summary>The impl of <paramref name="trait"/>, a trait of one type parameter, at <paramref name="at"/>, or null.</summary>
     public HirImpl? Impl(HirTrait trait, CkType at) => _byTrait.GetValueOrDefault(trait)?.Held([at]);

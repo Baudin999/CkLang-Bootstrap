@@ -527,8 +527,8 @@ public sealed class TypeResolver
     }
 
     /// <summary>
-    /// The type of the number <paramref name="parameter"/>, which a function or an impl named <paramref name="owner"/>
-    /// declares, stands for when it is marked a value parameter by its type, as `p: Size`, an integer type; null for a
+    /// The type of the number <paramref name="parameter"/>, which a function, an impl or a newtype named
+    /// <paramref name="owner"/> declares, stands for when it is marked a value parameter by its type, as `p: Size`, an integer type; null for a
     /// bare one, a type parameter.
     /// </summary>
     private CkType? ValueOf(string owner, HirTypeParameter parameter)
@@ -590,9 +590,13 @@ public sealed class TypeResolver
             throw Refuse.At(_sink, argument.Span, $"`{owner}` takes a type here, not a size", $"Write a type, as in `{owner}<Int>`.", ErrorCodes.TypeArgumentKind);
         }
 
-        if (parameter.Type is not null && argument is HirType and not HirNamedType { Arguments: null, Symbol.Value: TypeParameterSymbol })
+        if (parameter.Type is not null && argument is HirType written && Bound(written) is not (TypeParameter { Value: not null } or ValueArgument))
         {
-            throw Refuse.At(_sink, argument.Span, $"`{owner}` takes a size here, not a type", "Write a size, as in `8`.", ErrorCodes.TypeArgumentKind);
+            throw Bound(written) is TypeParameter
+                ? Refuse.At(_sink, argument.Span, $"`{owner}` takes a size here, and `{Refuse.Text(argument.Span)}` is a type parameter, which stands for a type",
+                    $"Write a size, as in `8`, or a value parameter marked by its type, as `p` of `impl<p: Size> Area<{owner}<p>>`.",
+                    ErrorCodes.TypeArgumentKind)
+                : Refuse.At(_sink, argument.Span, $"`{owner}` takes a size here, not a type", "Write a size, as in `8`.", ErrorCodes.TypeArgumentKind);
         }
 
         if (argument is HirSize size)
@@ -602,6 +606,15 @@ public sealed class TypeResolver
 
         return argument;
     }
+
+    /// <summary>
+    /// What <paramref name="written"/>, a bare name of a type parameter, stands for here: the type parameter or the
+    /// value parameter this resolver binds it to, or the number an instance pins it to; null for any other type.
+    /// </summary>
+    private CkType? Bound(HirType written) =>
+        written is HirNamedType { Arguments: null } named && Refuse.Resolved(named.Symbol.Value) is TypeParameterSymbol symbol
+            ? _bound.GetValueOrDefault(symbol.Declaration)
+            : null;
 
     /// <summary>
     /// The number <paramref name="size"/> writes for <paramref name="parameter"/>, a value parameter of
@@ -622,9 +635,6 @@ public sealed class TypeResolver
                 : $"A `{type}` holds no number; declare `{parameter.Name.Text}` of an integer type, as `{parameter.Name.Text}: Size`.",
             ErrorCodes.SizeOutsideItsType);
     }
-
-    /// <summary>The type <paramref name="distinct"/> declares at <paramref name="arguments"/>, one number per value parameter, as `Decimal&lt;2&gt;`.</summary>
-    public DistinctType Instance(HirDistinct distinct, IReadOnlyList<CkType> arguments) => Distinct(distinct, arguments);
 
     /// <summary>A type the stdlib must declare by name, an alias or a leaf, such as `Int`, the type an integer literal takes.</summary>
     public CkType Required(string name, HirFile types) =>
@@ -666,29 +676,29 @@ public sealed class TypeResolver
                 $"Declare a value parameter with its type, as in `newtype {distinct.Name.Text}<{typed.Name.Text}: Size> = …`.", ErrorCodes.TypeParameterOfDistinct);
         }
 
-        if (generics.FirstOrDefault(parameter => Resolve(parameter.Type!) is not IntegerType) is { } numberless)
+        foreach (var parameter in generics)
         {
-            throw Refuse.At(_sink, numberless.Type!.Span, $"`{distinct.Name.Text}` declares `{numberless.Name.Text}` of `{Refuse.Text(numberless.Type!.Span)}`, which holds no number",
-                $"Declare `{numberless.Name.Text}` of an integer type, as `{numberless.Name.Text}: Size`.", ErrorCodes.SizeOutsideItsType);
+            ValueOf(distinct.Name.Text, parameter);
         }
 
         return Distinct(distinct, []);
     }
 
     /// <summary>
-    /// One number per parameter of <paramref name="parameters"/>, each a value parameter of <paramref name="owner"/>,
-    /// from <paramref name="arguments"/> written at <paramref name="at"/>.
+    /// What each of <paramref name="arguments"/>, written at <paramref name="at"/> for <paramref name="owner"/>, stands
+    /// for, one per parameter of <paramref name="parameters"/> and of its kind: a type for a type parameter, and a number
+    /// for a value parameter.
     /// </summary>
-    private IReadOnlyList<CkType> Values(string owner, IReadOnlyList<HirTypeParameter> parameters, IReadOnlyList<HirTypeArgument> arguments, HirSpan at) =>
+    public IReadOnlyList<CkType> Values(string owner, IReadOnlyList<HirTypeParameter> parameters, IReadOnlyList<HirTypeArgument> arguments, HirSpan at) =>
         [.. Applied(owner, parameters, arguments, at).Zip(parameters, (argument, parameter) => Argument(owner, parameter, argument))];
 
     /// <summary>
-    /// What <paramref name="argument"/>, given <paramref name="owner"/> for <paramref name="parameter"/>, stands for: a
-    /// type for a type parameter; for a value parameter the number a size writes, or the value parameter of the
-    /// function or the impl read here that a name stands for, or the number an instance pins it to. Any other name is
-    /// no number.
+    /// What <paramref name="argument"/>, which <see cref="OfKind"/> held to its kind, stands for as
+    /// <paramref name="owner"/>'s <paramref name="parameter"/>: a type for a type parameter; for a value parameter the
+    /// number a size writes, or the value parameter a name stands for, which must be of the parameter's type, or the
+    /// number an instance pins it to.
     /// </summary>
-    public CkType Argument(string owner, HirTypeParameter parameter, HirTypeArgument argument)
+    private CkType Argument(string owner, HirTypeParameter parameter, HirTypeArgument argument)
     {
         if (parameter.Type is null)
         {
@@ -700,20 +710,13 @@ public sealed class TypeResolver
             return new ValueArgument(Value(owner, parameter, size));
         }
 
-        var named = (HirNamedType)argument;
-        var value = Refuse.Resolved(named.Symbol.Value) is TypeParameterSymbol symbol ? _bound.GetValueOrDefault(symbol.Declaration) : null;
+        var value = Bound((HirType)argument)!;
         var wanted = Resolve(parameter.Type);
-        return value switch
-        {
-            ValueArgument => value,
-            TypeParameter { Value: { } kind } when kind == wanted => value,
-            TypeParameter { Value: { } kind } => throw Refuse.At(_sink, argument.Span,
-                $"`{named.Name.Text}` stands for a `{kind}`, and `{owner}` takes a `{wanted}` for `{parameter.Name.Text}`",
-                $"Declare a value parameter of `{wanted}` for it, as `{named.Name.Text}: {Refuse.Text(parameter.Type.Span)}`.", ErrorCodes.ValueOfTwoTypes),
-            _ => throw Refuse.At(_sink, argument.Span, $"`{owner}` takes a size here, and `{named.Name.Text}` is a type parameter, which stands for a type",
-                $"Write a size, as in `8`, or a value parameter marked by its type, as `p` of `impl<p: Size> Area<{owner}<p>>`.",
-                ErrorCodes.TypeArgumentKind),
-        };
+        return value is TypeParameter { Value: { } kind } && kind != wanted
+            ? throw Refuse.At(_sink, argument.Span,
+                $"`{Refuse.Text(argument.Span)}` stands for a `{kind}`, and `{owner}` takes a `{wanted}` for `{parameter.Name.Text}`",
+                $"Declare a value parameter of `{wanted}` for it, as `{Refuse.Text(argument.Span)}: {Refuse.Text(parameter.Type.Span)}`.", ErrorCodes.ValueOfTwoTypes)
+            : value;
     }
 
     /// <summary>
@@ -721,7 +724,7 @@ public sealed class TypeResolver
     /// parameter, over its representation, a type a place may store. A representation that is the distinct type itself,
     /// directly or through another, is refused: it has no values.
     /// </summary>
-    private DistinctType Distinct(HirDistinct distinct, IReadOnlyList<CkType> arguments)
+    public DistinctType Distinct(HirDistinct distinct, IReadOnlyList<CkType> arguments)
     {
         if (!_expanding.Add(distinct.Name.Text))
         {
@@ -742,6 +745,7 @@ public sealed class TypeResolver
     private CkType ResolveString(HirSpan type, IReadOnlyList<HirTypeArgument> arguments) => arguments switch
     {
         [HirSize size] => new ListType(Text(type), Capacity(ListType.StringName, size), ListType.StringName),
+        [HirType capacity] => throw Measured(ListType.StringName, capacity),
         [..] => throw Unknown(type),
     };
 
@@ -755,15 +759,29 @@ public sealed class TypeResolver
     {
         [HirType element] => new ListType(Resolve(element), null),
         [HirType element, HirSize size] => new ListType(Resolve(element), Capacity(ListType.ListName, size)),
+        [HirType, HirType capacity] => throw Measured(ListType.ListName, capacity),
         [..] => throw Unknown(type),
     };
+
+    /// <summary>
+    /// The refusal of <paramref name="capacity"/>, a type written where the stdlib's newtype <paramref name="name"/>
+    /// takes its capacity: a type is no size, and a list's capacity from a value parameter is not delivered yet.
+    /// </summary>
+    private ReportedRefusal Measured(string name, HirType capacity)
+    {
+        OfKind(name, Size(name), capacity);
+        return Refuse.At(_sink, capacity.Span, $"`{name}` takes its capacity from the value parameter `{Refuse.Text(capacity.Span)}`, which is not delivered yet",
+            "Write the capacity as a size, as in `8`.", ErrorCodes.ValueParameter);
+    }
+
+    /// <summary>The value parameter of the stdlib's newtype <paramref name="name"/>, its capacity, `size: Size`.</summary>
+    private HirTypeParameter Size(string name) => _stdlib.Newtype(name)!.Head.Generics!.Parameters.Single(parameter => parameter.Type is not null);
 
     /// <summary>
     /// The capacity <paramref name="size"/> writes for the stdlib's newtype <paramref name="name"/>, which its value
     /// parameter's type, `Size`, holds. A list's capacity is an int, which holds every `Size`.
     /// </summary>
-    private int Capacity(string name, HirSize size) =>
-        checked((int)Value(name, _stdlib.Newtype(name)!.Head.Generics!.Parameters.Single(parameter => parameter.Type is not null), size));
+    private int Capacity(string name, HirSize size) => checked((int)Value(name, Size(name), size));
 
     private ReportedRefusal Unknown(HirSpan type) =>
         Refuse.At(_sink, type, $"the type `{Refuse.Text(type)}` is not known here", UnknownHelp, ErrorCodes.UnknownType);

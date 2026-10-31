@@ -1,7 +1,7 @@
 # page: /project.ck
 mod Project
 
-const name: String = "decimals_of_two_places_are_never_equal";
+const name: String = "decimals_of_two_places_are_never_compared";
 const deps: List<String> = [];
 
 # page: /Main.ck

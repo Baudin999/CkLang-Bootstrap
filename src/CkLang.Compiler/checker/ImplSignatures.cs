@@ -21,16 +21,16 @@ public static class ImplSignatures
     public static void Head(HirImpl impl, TypeResolver resolver, HirPhase phase)
     {
         var trait = TraitRoster.TraitOf(impl);
-        var arguments = resolver.Applied(trait.Head.Name.Text, trait.Head.Generics?.Parameters ?? [], ((HirNamedType)impl.Trait).Arguments ?? [], impl.Trait.Span);
-        impl.Arguments.Write(phase, Key(trait, arguments, resolver.Within(impl)));
+        impl.Arguments.Write(phase, Key(trait, ((HirNamedType)impl.Trait).Arguments ?? [], impl.Trait.Span, resolver.Within(impl)));
     }
 
     /// <summary>
-    /// What a key of <paramref name="trait"/> compares: each type <paramref name="within"/> resolves, and for a value
-    /// parameter the number a size writes, or the value parameter that stands for one.
+    /// What a key of <paramref name="trait"/>, written at <paramref name="at"/>, compares: one argument per parameter
+    /// of the trait and of its kind, each type <paramref name="within"/> resolves, and for a value parameter the number
+    /// a size writes, or the value parameter that stands for one.
     /// </summary>
-    public static IReadOnlyList<CkType> Key(HirTrait trait, IReadOnlyList<HirTypeArgument>? arguments, TypeResolver within) =>
-        [.. (trait.Head.Generics?.Parameters ?? []).Zip(arguments ?? [], (parameter, argument) => within.Argument(trait.Head.Name.Text, parameter, argument))];
+    public static IReadOnlyList<CkType> Key(HirTrait trait, IReadOnlyList<HirTypeArgument> arguments, HirSpan at, TypeResolver within) =>
+        within.Values(trait.Head.Name.Text, trait.Head.Generics?.Parameters ?? [], arguments, at);
 
     /// <summary>
     /// Why <paramref name="impl"/> does not hold to <paramref name="trait"/>: a method the trait does not declare, one it

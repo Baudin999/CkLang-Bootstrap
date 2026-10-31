@@ -19,8 +19,7 @@ public sealed class DecimalLiterals(TypeResolver resolver, ErrorSink sink)
 
     /// <summary>The places <paramref name="type"/> counts when it is the stdlib's `Decimal` at a number of places; else null.</summary>
     public int? Places(CkType? type) =>
-        type is DistinctType { Name: DecimalName, Arguments: [ValueArgument { Value: var places }] } named
-        && resolver.Stdlib.Distinct(DecimalName) is { } declared && resolver.Instance(declared, named.Arguments) == named
+        type is DistinctType { Arguments: [ValueArgument { Value: var places }] } named && named.Declaration == resolver.Stdlib.Distinct(DecimalName)
             ? (int)places
             : null;
 
@@ -29,17 +28,18 @@ public sealed class DecimalLiterals(TypeResolver resolver, ErrorSink sink)
     /// digits after its point, so `0.15` is a `Decimal&lt;2&gt;` and `2.` a `Decimal&lt;0&gt;`.
     /// </summary>
     public DistinctType Unplaced(HirFraction literal) =>
-        resolver.Stdlib.Distinct(DecimalName) is { } declared ? resolver.Instance(declared, [new ValueArgument(FractionLiterals.Places(literal.Literal))])
+        resolver.Stdlib.Distinct(DecimalName) is { } declared ? resolver.Distinct(declared, [new ValueArgument(FractionLiterals.Places(literal.Literal))])
         : throw Refuse.At(sink, literal.Span, $"`{Refuse.Text(literal.Span)}` is a fractional literal, a `{DecimalName}`, which no stdlib unit declares",
             $"Declare `{DecimalName}` in Types.ck, or write the literal where a float type is expected, as in `let x: f64 = 2.5`.", ErrorCodes.UnknownType);
 
     /// <summary>
-    /// The count of units <paramref name="literal"/> writes in <paramref name="type"/>, a `Decimal` of
-    /// <paramref name="places"/>, which its representation must hold: a literal of fewer places pads, so `0.5` in a
-    /// `Decimal&lt;2&gt;` is 50, and one of more is refused, since `::&lt;T&gt;` and a literal lose nothing.
+    /// The count of units <paramref name="literal"/> writes in <paramref name="type"/>, a `Decimal`, which its
+    /// representation must hold: a literal of fewer places pads, so `0.5` in a `Decimal&lt;2&gt;` is 50, and one of more
+    /// is refused, since `::&lt;T&gt;` and a literal lose nothing.
     /// </summary>
-    public Int128 Units(HirFraction literal, DistinctType type, int places)
+    public Int128 Units(HirFraction literal, DistinctType type)
     {
+        var places = Places(type) ?? throw new InvalidOperationException($"compiler bug: `{type}` is no `{DecimalName}` for a literal to count units of");
         var written = FractionLiterals.Places(literal.Literal);
         if (written > places)
         {

@@ -232,8 +232,9 @@ public static class ErrorCodes
     public const string LossyCoercion = "E0801";
 
     /// <summary>
-    /// tests/cktest/generic_record_value_parameter_refuses.cktest: a value parameter, as `N: Size`, that a record or a
-    /// data type declares, which is not delivered yet.
+    /// tests/cktest/generic_record_value_parameter_refuses.cktest and
+    /// tests/cktest/a_list_capacity_from_a_value_parameter_refuses.cktest: a value parameter, as `N: Size`, that a record
+    /// or a data type declares, or that gives a list its capacity, which is not delivered yet.
     /// </summary>
     public const string ValueParameter = "E0803";
 

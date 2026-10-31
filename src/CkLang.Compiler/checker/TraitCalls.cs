@@ -40,7 +40,7 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     public ResolvedCall Resolve(HirPath path, HirTrait trait, IReadOnlyList<HirExpression> arguments)
     {
         var (owner, member) = Method(path);
-        var impl = (owner.Arguments is { } types ? roster.Impl(trait, types) : null) ?? throw Refuse.At(sink, owner.Span,
+        var impl = (owner.Arguments is { } types ? roster.Impl(trait, types, owner.Span) : null) ?? throw Refuse.At(sink, owner.Span,
             $"`{Refuse.Text(owner.Span)}` has no impl", "Call the trait at a type it is implemented for.");
         var method = impl.Methods.FirstOrDefault(candidate => candidate.Name.Text == member.Name.Text) ?? throw new ReportedRefusal();
         return new ResolvedCall(Checked(impl, method, member.Span, member.Name), null, arguments, 0);

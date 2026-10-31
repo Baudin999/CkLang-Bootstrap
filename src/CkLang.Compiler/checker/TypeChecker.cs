@@ -417,17 +417,16 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     public CkType VisitFraction(HirFraction literal)
     {
-        var type = _decimals.Unplaced(literal);
-        return Decimal(literal, type, _decimals.Places(type)!.Value);
+        return Decimal(literal, _decimals.Unplaced(literal));
     }
 
     /// <summary>
-    /// A fractional literal of <paramref name="type"/>, a `Decimal` of <paramref name="places"/>: the count of units it
-    /// writes, which the compiler knows from here on.
+    /// A fractional literal of <paramref name="type"/>, a `Decimal`: the count of units it writes, which the compiler
+    /// knows from here on.
     /// </summary>
-    private CkType Decimal(HirFraction literal, DistinctType type, int places)
+    private CkType Decimal(HirFraction literal, DistinctType type)
     {
-        Write(literal.Units, _decimals.Units(literal, type, places));
+        Write(literal.Units, _decimals.Units(literal, type));
         Write(literal.Value, null);
         return Typed(literal, type);
     }
@@ -1109,9 +1108,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return true;
         }
 
-        if (literal is HirFraction written && _decimals.Places(expected) is { } places)
+        if (literal is HirFraction written && _decimals.Places(expected) is not null)
         {
-            Decimal(written, (DistinctType)expected, places);
+            Decimal(written, (DistinctType)expected);
             return true;
         }
 
