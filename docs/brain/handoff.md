@@ -1,67 +1,42 @@
-# Handoff, 2026-10-30 evening
+# Handoff, 2026-10-31 evening
 
-The open agent's state for the next session on CkLang-Bootstrap, branch `more-ir`.
+The open agent's state for the next session on CkLang-Bootstrap. The default branch is `master` (the old `more-ir`, renamed).
 
-## Landed on more-ir today, each validated, gate green
+## Landed on master today, each validated, gate green (821 of 846; the 25 failing are the not-ported list)
 
 | What | Commits |
 |---|---|
-| ErrorSink keeps every distinct error at a span; the operator test built on a made-up stdlib is gone; stale prose fixed | 15f14b36, 4f0a57f1 |
-| Overflow has one owner: every integer operation carries its check in MIR | 827acf02 |
-| Size = u16 enforced (E0792); layout never crashes, refuses past the target's reach (E0908); sieve is segmented | 13b0e92c, ebff61a2 |
-| Divide by zero and shift past the width checked in MIR; the emitter decides no raise | db487b86, 651e4f39 |
-| Bool: the proofs know 0..1 everywhere, match over Bool names true and false, E0793 refuses a catch-all | 9544f792, ba533c5a |
-| Aggregate coercion: String<5> into String<32>, List<Int,4> into List<Int,8>; own-type coercion is the value; E0794 NoCapacity | 6624bc19, 9c888b65, dec38259 |
-| `type` and `newtype Name = T` in programs; a newtype has no operators until it declares an impl; E0798 a type made of itself | 30655506 |
-| Arithmetic the proofs cannot prove warns (E0795 overflow, E0796 divisor, E0797 shift); the program still crashes at run time; cktests list `# warnings` exactly | 754d4438 |
-| f64 end to end to SSE2; inspector `f64 @off` parts bit for bit; an int literal is an int (`2::<f64>` or `2.`); E0801 lossy into or out of a float, E0802 a fraction with no float slot | 960a8233 |
-| A cktest states every bit `main` returns, `returns: <n>` read at the crt label `ck_exit`, or `crashes: 101` / `102`; `runs:` is gone; `main` returns Int only, E0799 | 1dda1e0a, b480683b |
-| A lambda reads its function's `Fn` parameter; E0779 is gone and tomir refuses nothing | 46b8d302, a7d1b9fe |
-| Generic records `record Pair<A, B>` on one path with data; a value parameter on a type is refused where declared, E0803 | ee35cb84, 4f16a48d |
-| Memory coverage: frame lines for `rec<N>` and loops, eight width tests (field, element, stack parameter, return) | 41b66d8f, c18a172f, 6b1fec4d |
-| f32 end to end; one float format owner in foundation; literals read straight into their format; inspector `f32 @off` | fc0d9695, 8751d74e |
-| The proofs keep what loops and quotients prove: bounded loop counters, narrowing across nested loop heads, one tight quotient rule; 78 false warnings gone; a nested-loop compiler crash fixed | 0adf173e |
+| Unions `A or B`, landed as built: a block with no value answers Unit | bb6eacd0 |
+| Char end to end: literals with one escape reader shared with strings, Char its own type, match over Char, coercion out of it | ae8c9cdb, 52654ed7, 9fa66d2c |
+| Narrowing: `::<T>` holds where the proofs show it fits, refused E0840 where they cannot, never checked at run time | 470fc7e0, 055290e0, ab5de45c |
+| `ckc check` runs the one pipeline to LIR and reports everything the build does; E0840 says never fits or may not fit | e1af2e11, df62b1f0 |
+| Decimal slice 1: `Decimal<places: Size>` over i64 units, value parameters marked by their type, `+ - * Int` and comparisons, literals, a newtype's representation only inside its declaring package (E0824) | bdb8193b, e4f48257, cf563c40, 7f359b46 |
+| The proofs know a Char lies from 0 to U+10FFFF by its type | 6219e4f4, 0c37ba92, 8c939066, ff70b6f2 |
+| Decimal slice 2: `Decimal<a> * Decimal<b>` is `Decimal<a + b>`, sums of value parameters in types | e09f492c, 7267a587 |
 
-## In flight when this was written
+Taken error codes: E0792 to E0812, E0820 to E0826, E0840, E0907, E0908. E0802 is deleted.
 
-Check with `git worktree list` before resuming; agents do not survive the shutdown.
+## Owner decisions today, in the graph
 
-- **Unions `A or B`**, branch `worktree-agent-ac4f11c26cce212ab`, commit 8cfb6c79, rebased on 4f16a48d, validator approved, gate green 732 of 757. NOT landed: it waits for the owner on how the Unit value is written. As built, an empty block answers Unit (`else { }`); the open agent recommends a bare `Unit`, like `None`. If the owner accepts as built: rebase onto `more-ir`, gate, fast-forward. If a bare `Unit`: back to a builder first. Its codes: E0800 no side, E0804 side twice, E0805 side holding a type parameter.
-
-Taken error codes: E0792 to E0799, E0801 to E0803, E0908; the union branch claims E0800, E0804, E0805.
-
-## Owner decisions today, beyond the graph
-
-- Foundations first: all value types, control flow, memory inspection in tests. Effects and output come after.
-- `main` returns Int, its exit code; every other return type is refused.
-- An int literal is an int, a float literal is a float; `2.` is a float literal; `2 / 23` is integer division.
-- Unions: a type anywhere a type goes; the set of its sides; duplicates refused; nested unions flatten; a smaller union into a larger only by `::<T>`.
-- Asserts log and crash on purpose (node `asserts-crash`).
-- Arithmetic: warning now, compile error once trapping is built (node `no-runtime-raise`).
+Foundations first, every slice end to end with memory checked and proofs shown (personal `vertical-slices`). `2.` is a decimal and a fraction takes its slot's type (`float-literal-dot-then-name`). Decimal's product is exact, no `/`, no cap on places (`exact-decimal-numbers`). Narrowing by proof (`lossy-is-named`). Value parameters marked (`value-parameter-marked`). Monomorphisation stays in the checker's call graph until the fundamentals are done.
 
 ## Waiting on the owner
 
-- How the Unit value is written: an empty block, or a bare `Unit`. Blocks the union landing.
-- Confirm: a lambda's instance is built in the checker's call graph, not a MIR pass, as the smallest step; a MIR monomorphisation pass is its own task.
-- Stage and land the corrected `no-runtime-raise` node: its proven example must test both ends, `(a > -1000 && a < 1000) && (b > -1000 && b < 1000)`; the full text was shown in the conversation.
-- Forget the stale node `ckc-not-lowered-e0779`.
-- `2.foo` reads as a member access on the integer 2: right or not.
-- The error-node sweep's remaining dualities: `effect-before-arrow` and `signature-reads-like-a-story` use `Panic`/`throw`; the trap's catch-all arm against "a closed type has no `_`"; actor crash nodes (`inbox-overflow-crashes`, `flush-propagates`) against `defer` and the no-untrapped-error rule; no node yet for `defer` or the `Error` trait; `ckc-raisekind-shared` is stale (RaiseKind lives in foundation).
-- `no-green-list` still says a failing test goes to parked; its rewrite needs the owner's why.
-- `ckc check` does not lower, so the IDE sees no warnings and no E0907.
-- The 462 parked tests in `tests/cktest_parked` still say `runs:`; each converts when ported.
+- Three writes in brain's window: `newtype-representation-in-its-package`, `char-is-a-scalar-value`, and the personal `vertical-slices` edit. Their decisions are made and built.
+- Decimal slice 3 needs a design: may a body read a value parameter as a value (recommended: yes, folded at each instance); how a method takes one, `d.truncate(1)` with a known Size argument recommended over `d.truncate::<1>()`, which collides with coercion; `round`'s tie rule, half to even recommended.
+- A type's sum chains without parentheses, `a + b + c`, while expressions refuse chaining one operator: keep or refuse.
+- The named step answering `Option<T>` for a narrowing the proofs cannot place needs a spelling.
+- The contradictions in the graph: `effect-before-arrow` and `signature-reads-like-a-story` use `Panic` and `throw`; the trap's catch-all arm against no `_` over a closed type; the actor crash nodes against `defer`; no node yet for `defer` or the `Error` trait. `no-green-list` needs the owner's why.
+- Literal claims, Money first, are a design session before any builder.
 
 ## Next tasks, in order
 
-1. Land the union once the owner answers.
-2. Integer `::<T>` still narrows with a run-time check, against `lossy-is-named`: the narrowing needs a named conversion; its name is the owner's call.
-3. Char literals, `Decimal<N>`, then trap/raise/defer and effects/output with the owner.
-4. Monomorphisation as a MIR pass of its own, out of the checker's call graph and `MirBuilder`.
-5. Small gaps found today: `Pair<u8, Int> { … }` with written type arguments does not parse; "declares the type parameter twice" has no code; a record literal with an unknown field reports twice; a Unit parameter is passed as an address; stack-parameter frame lines depend on today's register allocator; proof precision: a counter whose passes times step land exactly on its type's top still warns, a swap of two locals and a counter reset on some passes still warn.
+1. Decimal slice 3 once the owner answers.
+2. Small gaps: `Pair<u8, Int> { ... }` with written type arguments does not parse; "declares the type parameter twice" has no code; a record literal with an unknown field reports twice; a Unit parameter is passed as an address; proof precision for a counter landing exactly on its type's top, a swap of two locals, a counter reset on some passes.
+3. Then trap, raise and defer, and effects and output, with the owner.
 
 ## Lessons
 
-- Validators sometimes find git on the primary refused at first; resuming them to retry in the brief's landing form has always worked.
-- Parallel builders pick the same new error codes; tell each validator which codes are taken.
-- A heredoc that names a source file path or language extension is blocked by the developer gate; write the handoff without them.
-- Leftover worktrees under `.claude/worktrees` need the owner's cleanup: 21 idle unlocked ones plus `.worktrees/merge-stage`, and today's builder worktrees, locked by the session pid 934477, each already landed.
+- A validator's first fast-forward onto the primary is sometimes refused by the harness; resuming it to retry has worked every time.
+- Read every idea node named by the user in an area before writing a brief: a brief once contradicted `value-parameter-marked`.
+- Parallel builders get disjoint error-code ranges in their briefs.
