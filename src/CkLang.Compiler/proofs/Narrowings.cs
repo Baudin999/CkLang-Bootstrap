@@ -8,7 +8,9 @@ namespace CkLang.Compiler.Proofs;
 /// value whose every value here has an exact value in T, and here is what the proofs know of it, so a narrowing never
 /// carries a check that crashes at run time. The claim is the one the arithmetic proofs judge; only its outcome
 /// differs, a refusal where arithmetic warns. A narrowing in a branch the checker knows is dead, or one no path the
-/// facts allow reaches, never runs, so it is not refused.
+/// facts allow reaches, never runs, so it is not refused. A value the proofs know lies wholly outside the type is
+/// refused as one that never fits, naming the range they know; one with part of its range inside, as one that may not
+/// fit. Both are E0840.
 /// </summary>
 public static class Narrowings
 {
@@ -19,9 +21,15 @@ public static class Narrowings
     public static void Refuse(IEnumerable<Proof> proofs, ErrorSink sink)
     {
         var refused = false;
-        foreach (var (fits, known) in proofs.Where(proof => proof.Open).Select(proof => (proof.Narrowing, proof.Range)).Where(each => each.Narrowing is not null))
+        foreach (var proof in proofs.Where(proof => proof.Open))
         {
-            var text = ProofText.Text(fits!.Claim, sink);
+            if (proof.Narrowing is not { } fits)
+            {
+                continue;
+            }
+
+            var text = ProofText.Text(fits.Claim, sink);
+            var known = proof.Range;
             var message = known.Lo > fits.Max || known.Hi < fits.Min
                 ? $"`{text}` never fits `{fits.Type.Name}`: the proofs know it lies {Lying(known)}, outside {fits.Min} to {fits.Max}"
                 : $"`{text}` may not fit `{fits.Type.Name}`, and a coercion holds only a value the proofs show fits";

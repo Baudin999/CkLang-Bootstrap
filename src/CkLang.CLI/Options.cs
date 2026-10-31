@@ -6,7 +6,7 @@ public sealed record Options(string Verb, IReadOnlyList<string> Paths, bool Verb
     public const string Usage = """
         usage: ckc <verb> <path>... --stdlib <dir> [--verbose] [-o <out>] [--spans | --symbols] [--html]
 
-          ckc check <dir>          lex, parse and type-check a project; prints `ckc: <dir> is clean`
+          ckc check <dir>          run every stage that reports an error or a warning, through the proofs to the lowering into LIR; prints `ckc: <dir> is clean`
           ckc build <dir>          compile and link a native binary, written to -o or the project's name
           ckc run <dir>            build and run; then on stderr: build time, run time, exit status, errors.
                                    Exits with the program's status, or 1 when the build fails

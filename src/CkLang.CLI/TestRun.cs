@@ -183,11 +183,11 @@ public sealed class TestRun(CkTest test, Stdlib stdlib, Toolchain toolchain)
     }
 
     /// <summary>
-    /// The `# warnings` lines hold when `flow`, which proves the program, reports exactly those warnings, each as
+    /// The `# warnings` lines hold when `check`, which proves the program, reports exactly those warnings, each as
     /// `code: line, column`, in the order it reports them, and no other. A test with no `# warnings` line holds when
     /// its program gets no warning.
     /// </summary>
-    private string? Warned() => Exactly(Verbs.FlowVerb, WarningMark, test.Warnings);
+    private string? Warned() => Exactly(Verbs.CheckVerb, WarningMark, test.Warnings);
 
     /// <summary>
     /// Null when <paramref name="verb"/> prints exactly the diagnostics <paramref name="lines"/> name, each of the kind
