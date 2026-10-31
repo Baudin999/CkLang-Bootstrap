@@ -17,9 +17,11 @@ fn add(a: Int, b: Int) -> Int = a + b                       // a + b may overflo
 fn add(a: i32, b: i32) -> i64 = a::<i64> + b::<i64>         // widened: cannot overflow
 
 fn add(a: Int, b: Int) -> Int {
-  if a < 1000 && b < 1000 { a + b } else { 0 }              // proven by the test
+  if (a > -1000 && a < 1000) && (b > -1000 && b < 1000) { a + b } else { 0 }   // proven by the test
 }
 ```
+
+The test bounds both ends: a sum overflows below as well as above, so `a < 1000 && b < 1000` alone proves nothing.
 
 The compiler never cuts the overflowing part off on its own: that is indeterministic and leads to strange behaviour.
 
