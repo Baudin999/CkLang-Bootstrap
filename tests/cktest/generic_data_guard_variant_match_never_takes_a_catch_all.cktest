@@ -1,0 +1,67 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_data_guard_variant_match_never_takes_a_catch_all";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A type arm of a guarded T narrows the value to one instance, a data type, and a match on that value is closed: no
+// `_`, and no arm binding the whole value, in an instance that leaves variants or one that leaves none.
+fn left<T>(o: T)
+  where T is Option
+  -> Int {
+  match o {
+  | Option<i64> =>
+      match o {
+      | Some(x) => 1
+      | _ => 2
+      }
+  | _ => 0
+  }
+}
+
+fn bound<T>(o: T)
+  where T is Option
+  -> Int {
+  match o {
+  | Option<Bool> =>
+      match o {
+      | None => 1
+      | d: Option<Bool> => 2
+      }
+  | _ => 0
+  }
+}
+
+fn none<T>(o: T)
+  where T is Option
+  -> Int {
+  match o {
+  | Option<byte> =>
+      match o {
+      | Some(x) => 1
+      | None => 2
+      | _ => 3
+      }
+  | _ => 0
+  }
+}
+
+fn main() -> Int {
+  let a: Option<Int> = Some(4);
+  let b: Option<Bool> = None;
+  let c: Option<byte> = None;
+  (left(a) + bound(b)) + none(c)
+}
+
+# expected:
+check --verbose Write an arm for each, as in `| None =>`.
+check --verbose this arm names none but would stand for Some
+check --verbose the arms before this one name every variant, so it is never reached
+
+# refusals
+E0827: 12, 9
+E0827: 25, 9
+E0827: 39, 9
