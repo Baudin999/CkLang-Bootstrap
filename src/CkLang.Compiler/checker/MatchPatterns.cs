@@ -40,8 +40,8 @@ namespace CkLang.Compiler.Checker;
 /// binding of the whole value, such as `| n: Int =&gt;` or `| _ =&gt;`. A match on a number needs that binding, since
 /// proving its literals complete waits for the integrity check. A data type and Bool are closed: a match on one names
 /// every variant, or both values, `| true =&gt;` and `| false =&gt;`, and no arm matches every value. An arm that
-/// matches nothing the arms before it left is unreachable and refused: one after a binding of the whole value, a variant, a
-/// member or a number named twice, a member the guard does not list, and a binding after every case.
+/// matches nothing the arms before it left is unreachable and refused: one after a binding of the whole value, a
+/// variant, a member or a number named twice, a member the guard does not list, and a binding after every case.
 /// </para>
 /// <para>
 /// A test around the match may rule out some cases, <paramref name="ruledOut"/>: in the else of `if s is P`, a match
