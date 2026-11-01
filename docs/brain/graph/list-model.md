@@ -55,8 +55,14 @@ A `for` over a list skips the holes: `for n in xs` and `for (n, i) in xs` visit 
 
 A `String<N>` is a `List<byte, N>`, not a type of its own, so a type match cannot tell them apart.
 
+Clearing and appending are mutations and are spelled as one: `mut xs with xs.clear(2);`, `mut xs with xs ++ [4];`, or inside a region of the list, `mut xs { xs.clear(2); xs[3] = 26; }`. The examples above write the bare call for short. `clear(i)` keeps its spelling, though the stdlib cannot yet declare one name with two parameter lists.
+
+An append works out its elements first and changes the list after, left to right: `mut xs with xs ++ [10, xs.pos()]` on `[1, 2, 3]` gives `1, 2, 3, 10, 3`. A loop may not append to or clear the list it walks.
+
 ## Why
 The user settled it through the questions: a list's length is its slots, because it is allocated in full; where we are is a position of its own; and emptiness needs a real mark, not a value that might be a written 0. In the user's words: "could we put a bit in front of the slot? 0 empty, 1 not empty ... This will help us find the first empty hole." And: "xs[5] returns an Option<Int>; at runtime it checks the bit, 0 return None, 1 return Some<Int>." And: "this is also how strings work". On loops: "`for` skips the holes, if you want to find all the holes, you use: `for i in xs.len() { xs[i] .... }` that way you iterate over all positions".
+
+ On clear: "no implicit clear, we are mutating the list", and "keep xs.clear(2)". The append order and the loop rule follow `left-to-right-order` and `list-shape-fixed-while-used`.
 
 ## Edges
 - refines -> list-definition
