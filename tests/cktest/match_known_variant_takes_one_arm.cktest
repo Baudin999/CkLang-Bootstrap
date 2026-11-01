@@ -8,10 +8,22 @@ const deps: List<String> = [];
 mod Main
 
 // `o` is a `let` without `mut` that builds `Some`, so the match takes its `Some` arm at compile time. The `None` arm
-// is dead: its call to `bump` is no call site, so `bump` keeps one site and inlines, and its `dead` local has no slot.
+// is dead: it is type-checked and nothing else, so its call to `deep` is no call site and its `dead` local takes no
+// slot.
 fn bump(a: Int) -> Int {
    let b: Int = a + 1;
    b
+}
+
+// `deep` is called only where the program never runs, so no call reaches it: it has no frame, its sum is never
+// proven, so it warns nowhere, and the deepest call chain does not hold it.
+fn deep(a: Int) -> Int {
+   let xs: List<Int, 4> = [a, a, a, a];
+   let mut total: Int = 0;
+   for x in xs {
+      mut total with total + x;
+   }
+   total
 }
 
 fn main() -> Int {
@@ -19,17 +31,20 @@ fn main() -> Int {
    match o {
    | Some(v) => bump(v)
    | None => {
-      let dead: Int = 9;
-      bump(dead)
+      let dead: Option<Int> = Some(9);
+      deep(9)
    }
    }
 }
 
 # warnings
-E0795: 6, 17
+E0795: 7, 17
 
 # expected:
 check clean
-flow main 13:17 bump  inlined: single call site
-memory fn main   size 64  align 8   main_o Option<Int> @0 (16), main_v Int @16, bump_a Int @24, bump_b Int @32, temporaries @40 (24)
+// The `None` arm's `dead` would hold 16 bytes of `main`'s frame past `o`, and `deep` would have a frame of its own and
+// add it to the deepest call chain.
+memory fn main   size 16  align 8   main_o Option<Int> @0 (16), main_v Int in register
+memory fn bump   size 0  align 1   bump_a Int in register, bump_b Int in register
+memory stack     95 B   entry 8, fn main 40, fn bump 24, raise 23
 returns: 5

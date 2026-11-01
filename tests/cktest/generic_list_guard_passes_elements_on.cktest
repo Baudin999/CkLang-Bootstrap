@@ -65,6 +65,13 @@ E0795: 49, 3
 
 # expected:
 check clean
-memory fn tally  size 72  align 8   tally_n Int @0, tally_x i64 @8, pick_u i64 @16, tally_y i64 @24, temporaries @32 (40)
-memory fn tally.2  size 48  align 8   tally_n Int @0, tally_x byte @8, pick_u byte @9, temporaries @16 (32)
+// Each instance stores the element as its own element type, and every
+// function it calls runs as its own instance at that type, with its own frame.
+memory fn tally<List<i64, 3>>  size 48  align 8   tally<List<i64, 3>>_xs address in register, tally<List<i64, 3>>_n Int in register, tally<List<i64, 3>>_x i64 in register, tally<List<i64, 3>>_y i64 @0, temporaries @8 (40)
+memory fn tally<List<byte, 7>>  size 16  align 8   tally<List<byte, 7>>_xs address in register, tally<List<byte, 7>>_n Int in register, tally<List<byte, 7>>_x byte in register, temporaries @0 (16)
+memory fn pick<i64>  size 0  align 1   pick<i64>_u i64 in register
+memory fn keep<i64>  size 0  align 1   keep<i64>_u i64 in register
+memory fn width<i64>  size 0  align 1   width<i64>_u i64 in register
+memory fn pick<byte>  size 0  align 1   pick<byte>_u byte in register
+memory fn keep<byte>  size 0  align 1   keep<byte>_u byte in register
 returns: 122

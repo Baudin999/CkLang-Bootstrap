@@ -9,15 +9,17 @@
 # checks the parse round trip of every stdlib unit and of every page of a
 # compiler test that checks clean, builds the HIR of every program in
 # tests/corpus and tests/examples that parses and holds it to the invariants,
-# and holds every compiler test to its expectations. A compiler test is a `.cktest` file anywhere under
-# tests/cktest, in the format tests/cktest/README.md defines. Every one of them
-# must pass. Any failure exits 1 and names what failed.
+# holds every compiler test to its expectations, and builds every program of
+# tests/corpus and tests/examples. A compiler test is a `.cktest` file anywhere
+# under tests/cktest, in the format tests/cktest/README.md defines. Every one of
+# them must pass, and every program must build: a test or a program the
+# compiler does not deliver yet waits in tests/cktest_parked,
+# tests/corpus_parked or tests/examples_parked, which the gate does not run.
+# Any failure exits 1 and names what failed.
 #
 # The compiler tests run in one throwaway container of scripts/cktest.Dockerfile,
 # so the test programs' memory, linking and execution stay off the host. Without
 # docker or the image the gate refuses: the compiler tests never run on the host.
-#
-# The apps in tests/examples are not gated: none of them checks clean today.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -39,14 +41,8 @@ docker image inspect "$IMAGE" >/dev/null 2>&1 ||
     run docker build -q -t "$IMAGE" -f "$here/cktest.Dockerfile" "$here" >/dev/null ||
     { echo "test.sh: REFUSING, no docker or no image $IMAGE; the compiler tests never run on the host" >&2; exit 1; }
 
-CKTESTS="$root/tests/cktest"
-NOT_PORTED="$root/tests/not-ported.txt"
-ratchet_scratch="$(mktemp -d)"
-trap 'rm -rf "$ratchet_scratch"' EXIT
-ratchet_passed="$ratchet_scratch/passed"
-ratchet_failed="$ratchet_scratch/failed"
-: >"$ratchet_passed"
-: >"$ratchet_failed"
+scratch="$(mktemp -d)"
+trap 'rm -rf "$scratch"' EXIT
 
 failures=0
 fail() {
@@ -118,13 +114,8 @@ out="$(docker run --rm --network none --read-only --cpuset-cpus "$cpu_list" \
         echo "@@ $(cut -d" " -f1 /proc/uptime)"
         exit $status')" || status=$?
 ended="$(uptime_now)"
-# Only the failures the ratchet below does not expect print, each with its detail.
-awk -v listed="$(cat "$NOT_PORTED" 2>/dev/null)" '
-    BEGIN { n = split(listed, names, "\n"); for (i = 1; i <= n; i++) skip[names[i]] = 1 }
-    /^@@ / || /^ok    / { show = 0; next }
-    /^FAIL  / { name = $2; sub(/:$/, "", name); show = !(("cktest/" name) in skip) }
-    /^      / { if (show) print; next }
-    { if (!/^FAIL  / || show) print }' <<<"$out"
+# Every failure prints, each with its detail.
+grep -vE '^(@@ |ok    )' <<<"$out" || true
 read -r -a marks <<<"$(grep '^@@ ' <<<"$out" | cut -d' ' -f2- | paste -sd' ')"
 if [[ "${#marks[@]}" -ne 3 ]]; then
     fail "compiler tests: the container did not run ckc test, status $status"
@@ -133,54 +124,29 @@ else
         "tests $(ms "${marks[0]}" "${marks[2]}") ms, teardown $(ms "${marks[2]}" "$ended") ms"
     [[ "$(cpus "${marks[1]}")" == "$(cpus "$cpu_list")" ]] ||
         fail "compiler tests: the container may run on CPUs ${marks[1]}, not $cpu_list"
-    grep -qE '^ckc test: [0-9]+ of [0-9]+ passed$' <<<"$out" ||
+    # The summary reads N of N: every compiler test passed.
+    if summary="$(grep -E '^ckc test: [0-9]+ of [0-9]+ passed$' <<<"$out")"; then
+        read -r passed total <<<"$(awk '{ print $3, $5 }' <<<"$summary")"
+        [[ "$passed" == "$total" && "$status" -eq 0 ]] ||
+            fail "compiler tests: $passed of $total passed, status $status"
+    else
         fail "compiler tests: ckc test stopped before its summary, status $status"
-    grep -E '^ok    ' <<<"$out" | awk '{ print "cktest/" $2 }' >>"$ratchet_passed"
-    grep -E '^FAIL  ' <<<"$out" | awk '{ name = $2; sub(/:$/, "", name); print "cktest/" name }' >>"$ratchet_failed"
+    fi
 fi
 
-echo "== not ported"
-# The one allow-list of the back end's rebuild: tests/not-ported.txt names, one per line and sorted, every compiler
-# test and every program of tests/corpus and tests/examples that the HIR -> MIR -> LIR -> x86 path cannot compile
-# yet. A test not on the list must pass, a test on the list must still fail, and every name on the list is on the lists
-# at 964f716b, HEAD and HEAD~. When it is empty, the file and this leg are deleted.
+echo "== programs"
+# Every program of tests/corpus and tests/examples builds through the whole
+# pipeline to a binary.
+built=0
 for dir in "$root"/tests/corpus/*/ "$root"/tests/examples/*/; do
     [[ -d "$dir" ]] || continue
-    name="$(basename "$(dirname "$dir")")/$(basename "$dir")"
-    if run "$CKC" build "$dir" --stdlib "$STDLIB" -o "$ratchet_scratch/program" >/dev/null 2>&1; then
-        echo "$name" >>"$ratchet_passed"
+    if run "$CKC" build "$dir" --stdlib "$STDLIB" -o "$scratch/program" >/dev/null 2>&1; then
+        built=$((built + 1))
     else
-        echo "$name" >>"$ratchet_failed"
+        fail "programs: $(basename "$(dirname "$dir")")/$(basename "$dir") does not build"
     fi
 done
-[[ -f "$NOT_PORTED" ]] || fail "not ported: no $NOT_PORTED; once it is empty this leg goes with it"
-sort -u "$ratchet_failed" -o "$ratchet_failed"
-sort -u "$ratchet_passed" -o "$ratchet_passed"
-if [[ -f "$NOT_PORTED" ]]; then
-    [[ -s "$NOT_PORTED" ]] || fail "not ported: the list is empty; delete it and this leg"
-    sort -c -u "$NOT_PORTED" 2>/dev/null || fail "not ported: the list is not sorted with one name per line"
-    while IFS= read -r name; do
-        fail "not ported: $name fails and is not on the list"
-    done < <(comm -23 "$ratchet_failed" <(sort -u "$NOT_PORTED"))
-    while IFS= read -r name; do
-        fail "not ported: $name passes now; delete it from the list"
-    done < <(comm -12 "$ratchet_passed" <(sort -u "$NOT_PORTED"))
-    while IFS= read -r name; do
-        fail "not ported: $name is on the list but names no test"
-    done < <(comm -23 <(sort -u "$NOT_PORTED") <(sort -u "$ratchet_passed" "$ratchet_failed"))
-    # The list only shrinks, compared as a set: a name not on an earlier list is a test the list was grown to hide.
-    # The base is the list 964f716b started; HEAD holds the working list, and HEAD~ the last commit.
-    for rev in 964f716b HEAD HEAD~; do
-        if earlier="$(git -C "$root" show "$rev:tests/not-ported.txt" 2>/dev/null)"; then
-            while IFS= read -r name; do
-                fail "not ported: $name is on the list but not on the list at $rev"
-            done < <(comm -23 <(sort -u "$NOT_PORTED") <(sort -u <<<"$earlier"))
-        elif [[ "$rev" == 964f716b ]]; then
-            fail "not ported: no list at 964f716b, the base the list only shrinks from"
-        fi
-    done
-    echo "not ported: $(wc -l <"$NOT_PORTED") name(s) listed, $(git -C "$root" show HEAD:tests/not-ported.txt 2>/dev/null | wc -l) at HEAD"
-fi
+echo "programs: $built built"
 
 echo
 if [[ "$failures" -gt 0 ]]; then

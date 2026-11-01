@@ -46,6 +46,11 @@ E0795: 3, 32
 // `isHigh`, so its row names `Meter`, the effect `isHigh` uses. `count` calls
 // `keep` and names none, and `main` calls `tally` and needs no row, since rows
 // are direct. 5 and 7 are above 3.
+// `count` runs as its instance for `isHigh`, and the chain runs through
+// `isHigh` into the provider, each with a frame of its own.
 check clean
-flow count 6:10 keep -> isHigh  substituted: leaf
+memory fn tally  size 0  align 1   tally_xs address in register
+memory fn count<isHigh>  size 0  align 1   count<isHigh>_xs address in register, count<isHigh>_n Int in register, count<isHigh>_x Int in register
+memory fn isHigh  size 0  align 1   isHigh_n Int in register
+memory stack     239 B   entry 8, fn main 64, fn tally 32, fn count<isHigh> 56, fn isHigh 32, fn Gauge::reading 24, raise 23
 returns: 2

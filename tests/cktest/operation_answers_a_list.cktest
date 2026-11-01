@@ -29,7 +29,12 @@ effect Quad {
 
 # expected:
 // An operation answering a List is read back by its caller. Its one provider
-// answers it, and the call is a static call to the provider's function.
+// answers it, and the call is a static call to the provider's function, which
+// builds the List in a frame of its own. The caller holds its own copy: a
+// length of 4 and the four bytes after it.
 check clean
-flow main 4:27 Quad::four -> Fixed::four  inlined: single call site
+memory fn main   size 5  align 1   main_xs List<byte, 4> @0 (5)
+memory fn Fixed::four  size 5  align 1   Fixed::four_xs List<byte, 4> @0 (5)
+memory stack     89 B   entry 8, fn main 37, fn Fixed::four 21, raise 23
+frame fn main at return: xs List<byte, 4> @0 (5) = u8 @0 4, u8 @1 1, u8 @2 2, u8 @3 3, u8 @4 4
 returns: 34

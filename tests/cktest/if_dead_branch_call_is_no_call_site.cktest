@@ -7,18 +7,30 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// `1 < 2` is known, so the else branch never runs and its call to `bump` is no call site: `bump` keeps one site and
-// inlines, and `ckc flow` prints no line for the dead call.
+// `1 < 2` is known, so the else branch never runs. It is type-checked and nothing else: its call to `deep` is no call
+// site, and its `dead` local takes no slot.
 fn bump(a: Int) -> Int {
    let b: Int = a + 1;
    b
+}
+
+// `deep` is called only where the program never runs, so no call reaches it: it has no frame, its sum is never
+// proven, so it warns nowhere, and the deepest call chain does not hold it.
+fn deep(a: Int) -> Int {
+   let xs: List<Int, 4> = [a, a, a, a];
+   let mut total: Int = 0;
+   for x in xs {
+      mut total with total + x;
+   }
+   total
 }
 
 fn main() -> Int {
    if 1 < 2 {
       bump(4)
    } else {
-      bump(9)
+      let dead: Option<Int> = Some(9);
+      deep(9)
    }
 }
 
@@ -27,5 +39,9 @@ E0795: 6, 17
 
 # expected:
 check clean
-flow main 12:7 bump  inlined: single call site
+// The else branch's `dead` would hold 16 bytes of `main`'s frame, and `deep` would have a frame of its own and add it
+// to the deepest call chain.
+memory fn main   size 0  align 1
+memory fn bump   size 0  align 1   bump_a Int in register, bump_b Int in register
+memory stack     71 B   entry 8, fn main 16, fn bump 24, raise 23
 returns: 5

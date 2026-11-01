@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "argument_runs_though_the_branch_never_reads_it";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An argument runs before its call, whichever branch the callee takes. `pick` reads `b` only in its else branch, and
+// the then-branch is taken, yet `n / d` runs first and raises: `d` is 0.
+fn pick(c: Int, b: Int) -> Int = if c > 0 { 1 } else { b }
+
+fn divide(n: Int, d: Int) -> Int = pick(1, n / d)
+
+fn main() -> Int = divide(9, 0)
+
+# warnings
+E0795: 7, 44
+E0796: 7, 48
+
+# expected:
+check clean
+memory fn main   size 0  align 1
+memory fn divide  size 0  align 1   divide_n Int in register, divide_d Int in register
+memory fn pick   size 0  align 1   pick_c Int in register, pick_b Int in register
+memory stack     119 B   entry 8, fn main 16, fn divide 40, fn pick 32, raise 23
+crashes: 101

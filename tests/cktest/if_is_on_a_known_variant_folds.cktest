@@ -10,11 +10,22 @@ mod Main
 data S { | P | Q }
 
 // `s` is a `let` without `mut` that builds `P`, so `s is P` holds at compile time, by the rule a match on `s` takes
-// its `P` arm by. The else is dead: its call to `bump` is no call site, so `bump` keeps one site and inlines, and
-// `main` has the frame the equivalent match has.
+// its `P` arm by. The else is dead: it is type-checked and nothing else, so its call to `deep` is no call site and its
+// `dead` local takes no slot, as in the equivalent match.
 fn bump(a: Int) -> Int {
    let b: Int = a + 1;
    b
+}
+
+// `deep` is called only where the program never runs, so no call reaches it: it has no frame, its sum is never
+// proven, so it warns nowhere, and the deepest call chain does not hold it.
+fn deep(a: Int) -> Int {
+   let xs: List<Int, 4> = [a, a, a, a];
+   let mut total: Int = 0;
+   for x in xs {
+      mut total with total + x;
+   }
+   total
 }
 
 fn main() -> Int {
@@ -23,8 +34,8 @@ fn main() -> Int {
       bump(4)
    }
    else {
-      let dead: Int = 9;
-      bump(dead)
+      let dead: Option<Int> = Some(9);
+      deep(9)
    }
 }
 
@@ -33,6 +44,9 @@ E0795: 9, 17
 
 # expected:
 check clean
-flow main 16:7 bump  inlined: single call site
-memory fn main   size 40  align 8   main_s S @0 (1), bump_a Int @8, bump_b Int @16, temporaries @24 (16)
+// The else branch's `dead` would hold 16 bytes of `main`'s frame past `s`, and `deep` would have a frame of its own
+// and add it to the deepest call chain.
+memory fn main   size 1  align 1   main_s S @0 (1)
+memory fn bump   size 0  align 1   bump_a Int in register, bump_b Int in register
+memory stack     72 B   entry 8, fn main 17, fn bump 24, raise 23
 returns: 5

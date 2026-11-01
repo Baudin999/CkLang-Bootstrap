@@ -3,10 +3,11 @@
 A `.cktest` file is one compiler test: a small project and what the compiler
 must do with it. `scripts/test.sh` runs every `.cktest` under this
 directory through `ckc test`, which reads each one in memory, and every one
-must pass. `tests/cktest_parked` holds the old suite, which nothing runs. A parked
-test moves here, ported to the format below, when the compiler passes it. A
-failing test here is never parked to turn the gate green: the compiler or the
-test gets fixed.
+must pass. `tests/cktest_parked` holds the old suite and the tests of what the
+compiler does not deliver yet, such as a pass not built yet, which nothing
+runs. A parked test moves here, ported to the format below, when the compiler
+passes it. A test of what the compiler delivers is never parked to turn the
+gate green: the compiler or the test gets fixed.
 
 ## Format
 
