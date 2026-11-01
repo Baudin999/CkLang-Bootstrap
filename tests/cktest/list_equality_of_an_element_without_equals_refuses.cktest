@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_equality_of_an_element_without_equals_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int }
+
+// The impl of `Equals` for a list holds only where its element has `Equals`. A Point has none, so `==` on two lists of
+// Points has no impl and is refused, never answered false.
+fn main() -> Int {
+   let a: List<Point, 2> = [Point { x: 1 }];
+   let b: List<Point, 2> = [Point { x: 1 }];
+   if a == b { 1 } else { 0 }
+}
+
+# refusals
+E0728: 10, 9
+
+# expected:
+check no impl of `Equals` takes List<Point, 2> and List<Point, 2>

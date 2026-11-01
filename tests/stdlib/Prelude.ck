@@ -570,15 +570,14 @@ trait Show<T> {
 
 // Two lists of one type are equal when the same slots are filled and each filled slot holds equal values, compared by
 // the element's own `Equals`; what lies in a cleared slot counts for nothing. The first loop holds every filled slot of
-// `a` to the same slot of `b`, the second every filled slot of `b` to a filled slot of `a`. An element with no `Equals`
-// equals nothing.
-impl<T, n: Size> Equals<List<T, n>> {
+// `a` to the same slot of `b`, the second every filled slot of `b` to a filled slot of `a`. The impl covers a list only
+// where its element has `Equals`; an `==` on any other list is refused.
+impl<T, n: Size> Equals<List<T, n>> where T is Equals {
    fn equals(a: List<T, n>, b: List<T, n>) -> Bool {
       let mut r: Bool = true;
       for (x, i) in a {
          match b[i] {
-            | Some(y) where T is Equals => if x.equals(y) { } else { mut r with false; }
-            | Some(y) => mut r with false
+            | Some(y) => if x.equals(y) { } else { mut r with false; }
             | None => mut r with false
          }
       }

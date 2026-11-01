@@ -43,6 +43,10 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     /// <summary>Whether <paramref name="method"/> declares type parameters of its own, beyond the ones its impl gives it.</summary>
     public bool OwnsGenerics(HirFn method) => method.Generics.Read(phase)!.Any(parameter => parameter.Owner == method);
 
+    /// <summary>Whether <paramref name="type"/> meets the guard of <paramref name="parameter"/>, an impl's: a type that has its traits, or a type parameter whose own guard gives them.</summary>
+    private bool Admits(TypeParameter parameter, CkType type) =>
+        type is TypeParameter passed ? parameter.Guard.Holds(passed.Guard, passed.Guard.Given([])) : parameter.Guard.Admits(type, this);
+
     /// <summary>The trait <paramref name="impl"/> implements, which the resolver settled.</summary>
     public static HirTrait TraitOf(HirImpl impl) =>
         impl.Trait is HirNamedType named && Refuse.Resolved(named.Symbol.Value) is TraitSymbol trait
@@ -51,10 +55,10 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
 
     /// <summary>The impl of <paramref name="trait"/> at the types <paramref name="arguments"/> write, or null.</summary>
     public HirImpl? Impl(HirTrait trait, IReadOnlyList<HirTypeArgument> arguments, HirSpan at) =>
-        _byTrait.GetValueOrDefault(trait)?.Held(ImplSignatures.Key(trait, arguments, at, resolver));
+        _byTrait.GetValueOrDefault(trait)?.Held(ImplSignatures.Key(trait, arguments, at, resolver), Admits);
 
     /// <summary>The impl of <paramref name="trait"/>, a trait of one type parameter, at <paramref name="at"/>, or null.</summary>
-    public HirImpl? Impl(HirTrait trait, CkType at) => _byTrait.GetValueOrDefault(trait)?.Held([at]);
+    public HirImpl? Impl(HirTrait trait, CkType at) => _byTrait.GetValueOrDefault(trait)?.Held([at], Admits);
 
     public bool Implements(HirTrait trait, CkType at) => Impl(trait, at) is not null;
 
@@ -71,7 +75,7 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
         List<(HirImpl Impl, HirFn Method)>? found = null;
         foreach (var answer in _byMethod.GetValueOrDefault(method)?.Taking(takes) ?? [])
         {
-            if ((trait is null || answer.Trait == trait) && answer.Takes(takes))
+            if ((trait is null || answer.Trait == trait) && answer.Takes(takes, Admits))
             {
                 if (first is { } earlier)
                 {
@@ -198,7 +202,7 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
         /// The impl held at <paramref name="key"/>. A concrete impl equal to it and a generic one covering it never both
         /// exist, since the later of them would clash with the earlier.
         /// </summary>
-        public HirImpl? Held(IReadOnlyList<CkType> key) => Holding(key)?.Impl;
+        public HirImpl? Held(IReadOnlyList<CkType> key, Func<TypeParameter, CkType, bool> admits) => Holding(key, admits)?.Impl;
 
         /// <summary>
         /// The earliest impl a new <paramref name="key"/> clashes with, and the key at both. A concrete key is at itself
@@ -208,7 +212,7 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
         {
             if (!generic)
             {
-                return Holding(key) is { } held ? (held, key) : null;
+                return Holding(key, null) is { } held ? (held, key) : null;
             }
 
             foreach (var held in _all)
@@ -226,8 +230,8 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
         /// Whether the key <paramref name="general"/> covers <paramref name="key"/>: one type for each type parameter it
         /// reaches makes it the key, as `Option&lt;T&gt;` covers `Option&lt;i64&gt;`, and anything else is equal.
         /// </summary>
-        public static bool Covers(IReadOnlyList<CkType> general, IReadOnlyList<CkType> key) =>
-            Paired(general, key) is { } pairs && Substitution.Covers(pairs);
+        public static bool Covers(IReadOnlyList<CkType> general, IReadOnlyList<CkType> key, Func<TypeParameter, CkType, bool>? admits = null) =>
+            Paired(general, key) is { } pairs && Substitution.Covers(pairs, admits);
 
         /// <summary>
         /// The key <paramref name="key"/> and <paramref name="other"/> are both at, each impl's type parameters its own,
@@ -243,8 +247,8 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
             return types;
         }
 
-        private Keyed? Holding(IReadOnlyList<CkType> key) =>
-            (Generic(key) ? null : _concrete.GetValueOrDefault(key)) ?? _generic.FirstOrDefault(held => Covers(held.Key, key));
+        private Keyed? Holding(IReadOnlyList<CkType> key, Func<TypeParameter, CkType, bool>? admits) =>
+            (Generic(key) ? null : _concrete.GetValueOrDefault(key)) ?? _generic.FirstOrDefault(held => Covers(held.Key, key, admits));
 
         /// <summary>The types of <paramref name="first"/> and <paramref name="second"/> paired by place, or null when they differ in count.</summary>
         private static List<(CkType, CkType)>? Paired(IReadOnlyList<CkType> first, IReadOnlyList<CkType> second) =>
@@ -314,10 +318,10 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
         /// Whether the leading parameters take <paramref name="takes"/>, a method of a generic impl at any instance it
         /// covers, each type parameter one type across them all.
         /// </summary>
-        public bool Takes(IReadOnlyList<CkType> takes) => Taking(Parameters, takes);
+        public bool Takes(IReadOnlyList<CkType> takes, Func<TypeParameter, CkType, bool> admits) => Taking(Parameters, takes, admits);
 
         /// <summary>Whether the leading <paramref name="parameters"/> take <paramref name="takes"/>, each type parameter one type across them all.</summary>
-        public static bool Taking(IReadOnlyList<CkType> parameters, IReadOnlyList<CkType> takes) =>
-            parameters.Count >= takes.Count && Substitution.Covers([.. parameters.Take(takes.Count).Zip(takes)]);
+        public static bool Taking(IReadOnlyList<CkType> parameters, IReadOnlyList<CkType> takes, Func<TypeParameter, CkType, bool>? admits = null) =>
+            parameters.Count >= takes.Count && Substitution.Covers([.. parameters.Take(takes.Count).Zip(takes)], admits);
     }
 }

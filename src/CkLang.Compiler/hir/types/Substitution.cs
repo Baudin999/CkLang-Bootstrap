@@ -186,8 +186,9 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     /// Whether each general type of <paramref name="pairs"/>, written in one function or impl, becomes its type once the
     /// type parameters they reach are pinned across all of them: `Pair&lt;T, T&gt;` covers `Pair&lt;i64, i64&gt;`, not
     /// `Pair&lt;i64, i32&gt;`. A method of an impl reaches the impl's type parameters and its own, each at its place.
+    /// <paramref name="admits"/>, when given, holds each type parameter's guard to the type it is pinned to.
     /// </summary>
-    public static bool Covers(IReadOnlyList<(CkType General, CkType Type)> pairs)
+    public static bool Covers(IReadOnlyList<(CkType General, CkType Type)> pairs, Func<TypeParameter, CkType, bool>? admits = null)
     {
         var reached = pairs.SelectMany(pair => Reaching(pair.General)).ToList();
         if (reached.Count == 0)
@@ -203,7 +204,8 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
 
         var substitution = new Substitution(reached.Select(parameter => parameter.Owner).Distinct()
             .ToDictionary(owner => owner, IReadOnlyList<CkType?> (_) => pinned));
-        return pairs.All(pair => pair.General.Accept(substitution) == pair.Type);
+        return pairs.All(pair => pair.General.Accept(substitution) == pair.Type)
+            && reached.All(parameter => admits is null || pinned[parameter.Index] is not { } type || admits(parameter, type));
     }
 
     /// <summary>

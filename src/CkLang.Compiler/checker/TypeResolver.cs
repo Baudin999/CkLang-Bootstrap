@@ -342,8 +342,9 @@ public sealed class TypeResolver
         var generics = impl.Generics?.Parameters ?? [];
         if (!impl.TypeParameters.Holds(_phase))
         {
+            var guards = Guards(impl.Where?.Guards ?? []);
             impl.TypeParameters.Write(_phase, [.. generics.Select((parameter, index) =>
-                new TypeParameter(impl, index, generics.Count, parameter.Name.Text, TypeGuard.None) { Value = ValueOf(impl.Written, parameter) })]);
+                new TypeParameter(impl, index, generics.Count, parameter.Name.Text, guards.GetValueOrDefault(parameter, TypeGuard.None)) { Value = ValueOf(impl.Written, parameter) })]);
         }
 
         var written = impl.TypeParameters.Written(_phase) ?? throw new ReportedRefusal();
@@ -385,10 +386,13 @@ public sealed class TypeResolver
                 "Test a type parameter of the function or of its impl, as in `| Some(t) where T is Area =>`.", ErrorCodes.UnknownType);
 
     /// <summary>What each guard of <paramref name="fn"/>'s `where` gives, by the type parameter it guards, which the resolver bound it to.</summary>
-    private Dictionary<HirTypeParameter, TypeGuard> Guards(HirFn fn)
+    private Dictionary<HirTypeParameter, TypeGuard> Guards(HirFn fn) => Guards(fn.Signature.Where?.Guards ?? []);
+
+    /// <summary>What each of <paramref name="written"/> gives, by the type parameter it guards.</summary>
+    private Dictionary<HirTypeParameter, TypeGuard> Guards(IEnumerable<HirGuard> written)
     {
         var guards = new Dictionary<HirTypeParameter, TypeGuard>();
-        foreach (var guard in fn.Signature.Where?.Guards ?? [])
+        foreach (var guard in written)
         {
             // The resolver bound each guard to a type parameter its function declares, or refused it.
             var guarded = (HirTypeParameter)((TypeParameterSymbol)Refuse.Resolved(guard.Symbol.Value)).Declaration;
