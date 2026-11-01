@@ -48,6 +48,21 @@ public sealed class Writes(CheckerState state)
         }
     }
 
+    /// <summary>
+    /// Refuses <paramref name="append"/> where it appends to the list a `mut for` around walks: the loop visits each
+    /// filled slot as it reaches it, so it would visit the slots the append fills, and its depth would hang on its own
+    /// appends. A `mut for` may replace the list it walks, or write any slot of it.
+    /// </summary>
+    public void RequireNotWalked(HirAppend append)
+    {
+        if (state.Scopes.Walks.FirstOrDefault(over => Places.Same(state.Phase, state.Read(over.Value.Walks)!, append.Target)) is { } walking)
+        {
+            throw Refuse.At(state.Sink, append.Target,
+                $"`{Refuse.Text(append.Target)}` is the list this `mut for` walks, which visits each slot an append fills, so it cannot append to it",
+                $"Append to another list, or write the new list whole, as in `mut {Refuse.Text(walking.Iterable)} with [ … ];`.", ErrorCodes.AppendToIterated);
+        }
+    }
+
     /// <summary>Whether a write in the body of the `mut for` <paramref name="over"/> may change the shape of the list it walks.</summary>
     public bool Reshapes(HirOver over) => _reshaped.Contains(over);
 

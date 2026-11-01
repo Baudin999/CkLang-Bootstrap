@@ -43,9 +43,9 @@ memory fn main   size 168  align 8   main_xs List<Int, 4> @0 (40), main_ys List<
 memory fn doubled  size 40  align 8   doubled_xs address in register, doubled_count Int in register, doubled_out List<Int, 4> @0 (40), doubled_at Int in register
 returns: 110
 // The frames, read from the running binary. At the first return of `doubled`, the call for `xs`, its own `out` holds
-// the four doubled elements and the length 4 its writes grew it to; at main's return each result lies in its let.
-frame fn doubled at return: out List<Int, 4> @0 (40) = u8 @0 4, i64 @8 2, i64 @16 4, i64 @24 6, i64 @32 8
-frame fn main at return: xs List<Int, 4> @0 (40) = u8 @0 4, i64 @8 1, i64 @16 2, i64 @24 3, i64 @32 4
-frame fn main at return: ys List<Int, 4> @40 (40) = u8 @0 4, i64 @8 10, i64 @16 20, i64 @24 30, i64 @32 40
-frame fn main at return: a List<Int, 4> @80 (40) = u8 @0 4, i64 @8 2, i64 @16 4, i64 @24 6, i64 @32 8
-frame fn main at return: b List<Int, 4> @120 (40) = u8 @0 4, i64 @8 20, i64 @16 40, i64 @24 60, i64 @32 80
+// the four doubled elements, each slot filled by its write; at main's return each result lies in its let.
+frame fn doubled at return: out List<Int, 4> @0 (40) = bits @0 1111, i64 @8 2, i64 @16 4, i64 @24 6, i64 @32 8
+frame fn main at return: xs List<Int, 4> @0 (40) = bits @0 1111, i64 @8 1, i64 @16 2, i64 @24 3, i64 @32 4
+frame fn main at return: ys List<Int, 4> @40 (40) = bits @0 1111, i64 @8 10, i64 @16 20, i64 @24 30, i64 @32 40
+frame fn main at return: a List<Int, 4> @80 (40) = bits @0 1111, i64 @8 2, i64 @16 4, i64 @24 6, i64 @32 8
+frame fn main at return: b List<Int, 4> @120 (40) = bits @0 1111, i64 @8 20, i64 @16 40, i64 @24 60, i64 @32 80

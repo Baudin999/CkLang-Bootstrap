@@ -1,0 +1,44 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_clear_empties_every_slot_or_one";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `mut xs with xs.clear(i);` empties slot i alone, and `mut xs with xs.clear();` every slot; each keeps the bytes of
+// the slots it empties. Clearing slot 1 of [1, 2, 3] makes it the first empty one, where the next append writes 9, and
+// clearing every slot leaves the first empty slot 0. `ys` fills its 20 slots at a word index, then clears slot 13,
+// which a word names too: its bit lies in the second byte of the bits, and the first empty slot is 13.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1, 2, 3];
+   mut xs with xs.clear(1);
+   let hole: Int = xs.pos();
+   mut xs with xs ++ [9];
+   let refilled: Int = xs[1];
+   mut xs with xs.clear();
+   let mut ys: List<u8, 20> = [];
+   let mut at: Int = 0;
+   while<20> at < 20 {
+      mut ys[at] with 1;
+      mut at with at + 1;
+   }
+   let k: Int = hole + 12;
+   mut ys with ys.clear(k);
+   ((hole * 1000) + (refilled * 100)) + ((xs.pos() * 10) + ys.pos())
+}
+
+# warnings
+E0795: 22, 4
+E0795: 22, 5
+E0795: 22, 22
+
+# expected:
+check clean
+returns: 1913
+// The frame at main's return, read from the running binary. xs holds its occupancy bits in a byte @0, every slot
+// empty, and its slots from @8 keep what was written: 1, the 9 the append wrote into slot 1, and 3. ys holds its 20
+// bits in 3 bytes @0, every slot filled but 13, and its 20 bytes from @3, each 1, slot 13's among them.
+frame fn main at return: xs List<Int, 4> @0 (40) = bits @0 0000, i64 @8 1, i64 @16 9, i64 @24 3
+frame fn main at return: ys List<u8, 20> @40 (23) = bits @0 11111111111110111111, u8 @3 1, u8 @16 1, u8 @22 1

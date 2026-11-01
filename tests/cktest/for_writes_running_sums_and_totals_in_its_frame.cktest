@@ -41,16 +41,15 @@ E0795: 11, 27
 // widened by its sign from the i32 the record holds into an i64 slot. Five readings, their sum 9, the largest 12:
 // running answers 5 * 10000 + 9 * 100 + 12, 50912.
 //
-// A List<i32, 6> holds its length first, in a u8, the narrowest unsigned integer that holds 6, then six i32 slots
-// from @4: 28 bytes, aligned to 4. A List<i64, 6> holds its u8 length, then six i64 slots from @8: 56 bytes, aligned
-// to 8. Totals lays out count u16 @0, two bytes of padding, sum i32 @4 and largest i32 @8: 12 bytes, aligned to 4.
-// running reads xs through the address main passes, so the list lies in main's frame alone, at its base. running
-// calls nothing, so its frame has no outgoing area, and its named locals that live in memory lie first, in source
-// order: sums @0 and totals @56.
+// A List<i32, 6> holds its occupancy bits first, one per slot in a byte, then six i32 slots from @4: 28 bytes, aligned
+// to 4. A List<i64, 6> holds its byte of bits, then six i64 slots from @8: 56 bytes, aligned to 8. Totals lays out
+// count u16 @0, two bytes of padding, sum i32 @4 and largest i32 @8: 12 bytes, aligned to 4. running reads xs through
+// the address main passes, so the list lies in main's frame alone, at its base. running calls nothing, so its frame has
+// no outgoing area, and its named locals that live in memory lie first, in source order: sums @0 and totals @56.
 check clean
 returns: 50912
-// The frames read from the running binary: at running's return, every running sum the loop appended and the record
-// it wrote field by field; at main's, the readings the loop walked, unchanged.
-frame fn running at return: sums List<i64, 6> @0 (56) = u8 @0 5, i64 @8 5, i64 @16 2, i64 @24 14, i64 @32 7, i64 @40 9
+// The frames read from the running binary: at running's return, every running sum the loop appended, each into the
+// first empty slot, and the record it wrote field by field; at main's, the readings the loop walked, unchanged.
+frame fn running at return: sums List<i64, 6> @0 (56) = bits @0 111110, i64 @8 5, i64 @16 2, i64 @24 14, i64 @32 7, i64 @40 9
 frame fn running at return: totals Totals @56 (12) = u16 @0 5, i32 @4 9, i32 @8 12
-frame fn main at return: xs List<i32, 6> @0 (28) = u8 @0 5, i32 @4 5, i32 @8 -3, i32 @12 12, i32 @16 -7, i32 @20 2
+frame fn main at return: xs List<i32, 6> @0 (28) = bits @0 111110, i32 @4 5, i32 @8 -3, i32 @12 12, i32 @16 -7, i32 @20 2

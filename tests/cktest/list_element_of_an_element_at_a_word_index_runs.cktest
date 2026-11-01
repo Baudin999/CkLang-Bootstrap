@@ -25,7 +25,7 @@ E0795: 10, 6
 E0795: 10, 26
 
 # expected:
-// `rows[i][j]` is two word indexes, each a step of its own. A write at `rows[2][0]` grows `rows` to 3 and `rows[2]`
-// to 1: rows[1][0] is 3 + 5, so 8 * 20 + 6 * 2 + 3.
+// `rows[i][j]` is two word indexes, each a step of its own. A write at `rows[2][0]` fills slot 2 of `rows` and slot 0
+// of `rows[2]`: rows[1][0] is 3 + 5, so 8 * 20 + 6 * 2 + 3, the slots of `rows`.
 check clean
 returns: 175

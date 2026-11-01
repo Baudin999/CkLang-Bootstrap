@@ -46,6 +46,6 @@ returns: 42
 // Option<Option<Int>> holds its tag @0 and the inner option from @8, its tag @8 and its value @16; a Pair<Point, Int>
 // holds its tag @0, Both 0, and Both's point @8 and b @24.
 frame fn main at return: a Option<Int> @0 (16) = u8 @0 0, i64 @8 5
-frame fn main at return: s Option<String<5>> @16 (7) = u8 @0 0, u8 @1 2, bytes @2 "hi"
+frame fn main at return: s Option<String<5>> @16 (7) = u8 @0 0, bits @1 11000, bytes @2 "hi"
 frame fn main at return: n Option<Option<Int>> @24 (24) = u8 @0 0, u8 @8 0, i64 @16 1
 frame fn main at return: p Pair<Point, Int> @48 (32) = u8 @0 0, i64 @8 1, i64 @16 2, i64 @24 3

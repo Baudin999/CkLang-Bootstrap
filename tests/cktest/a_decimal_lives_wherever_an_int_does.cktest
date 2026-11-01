@@ -36,8 +36,9 @@ returns: 1
 memory Line      size 16  align 8   price Decimal<2> @0, count Int @8
 memory fn pick<Decimal<1>>
 // The frame at main's return, read from the running binary. A Line holds its price, 19.99 as 1999 units, @0 and its
-// count @8. The list holds its length 3, a u8, @0 and its slots after it: 0.5 pads to 50 units, -1.25 is -125 and `2.` is
-// 200. The Payment holds the tag of Cash, its first variant, 0, and the amount 59.97, 5997 units, @8.
+// count @8. The list holds its occupancy bits, all three set, in a byte @0 and its slots after it: 0.5 pads to 50
+// units, -1.25 is -125 and `2.` is 200. The Payment holds the tag of Cash, its first variant, 0, and the amount 59.97,
+// 5997 units, @8.
 frame fn main at return: line Line @0 (16) = i64 @0 1999, i64 @8 3
-frame fn main at return: prices List<Decimal<2>, 3> @16 (32) = u8 @0 3, i64 @8 50, i64 @16 -125, i64 @24 200
+frame fn main at return: prices List<Decimal<2>, 3> @16 (32) = bits @0 111, i64 @8 50, i64 @16 -125, i64 @24 200
 frame fn main at return: paid Payment @48 (16) = u8 @0 0, i64 @8 5997

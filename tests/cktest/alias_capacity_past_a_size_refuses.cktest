@@ -1,0 +1,23 @@
+# page: /project.ck
+mod Project
+
+const name: String = "alias_capacity_past_a_size_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An alias's value parameter may be of a wider type than a list's capacity, a `Size`: the number each use gives it must
+// still be a `Size` where it gives the list its capacity.
+type Big<n: u32> = List<Int, n>
+
+fn main() -> Int {
+   let b: Big<70000> = [];
+   b.pos()
+}
+
+# refusals
+E0792: 5, 30
+
+# expected:
+check `List` takes a `Size` for `size`, and `n` is 70000, which no `Size` holds

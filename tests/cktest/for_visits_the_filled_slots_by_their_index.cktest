@@ -1,0 +1,41 @@
+# page: /project.ck
+mod Project
+
+const name: String = "for_visits_the_filled_slots_by_their_index";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `for (n, i) in xs` visits each filled slot, `n` its element and `i` the slot's own index: slot 1 is cleared and slot
+// 5 written past the empty slot 4, so the loop visits slots 0, 2, 3 and 5, 4 visits. A comprehension clears its
+// destination and appends each element it keeps into it, so `doubled` holds the four doubled elements in its first four
+// slots. 4 * 100000 + 235, the indexes in turn, + the first empty slot of `doubled`, 4, * 1000000.
+fn main() -> Int {
+   let mut xs: List<Int, 6> = [10, 20, 30, 40];
+   mut xs with xs.clear(1);
+   mut xs[5] with 60;
+   let doubled: List<Int, 6> = [for n in xs => n * 2];
+   let mut visits: Int = 0;
+   let mut indexes: Int = 0;
+   for (n, i) in xs {
+      mut visits with visits + 1;
+      mut indexes with (indexes * 10) + i;
+   }
+   ((doubled.pos() * 1000000) + (visits * 100000)) + indexes
+}
+
+# warnings
+E0795: 11, 48
+E0795: 16, 24
+E0795: 16, 25
+E0795: 18, 4
+
+# expected:
+check clean
+returns: 4400235
+// The frame at main's return, read from the running binary: xs with slots 0, 2, 3 and 5 filled, slot 1 keeping the 20
+// it held, and `doubled` with its first four slots filled in the order the loop visited them, the slots past them
+// zeroed.
+frame fn main at return: xs List<Int, 6> @0 (56) = bits @0 101101, i64 @8 10, i64 @16 20, i64 @24 30, i64 @32 40, i64 @48 60
+frame fn main at return: doubled List<Int, 6> @56 (56) = bits @0 111100, i64 @8 20, i64 @16 60, i64 @24 80, i64 @32 120, i64 @40 0, i64 @48 0

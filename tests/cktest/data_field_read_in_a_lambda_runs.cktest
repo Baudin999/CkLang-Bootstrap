@@ -32,7 +32,7 @@ E0795: 16, 63
 # expected:
 // The lambda captures s, a Shape, by place: its address arrives in `total<grow.lambda1>`, the instance of `total`
 // passed grow's lambda, as a word of its own and passes on to the lambda, which reads `r` where it lies.
-// `total<grow.lambda1>`'s temporaries are that address, the live length its loop reads once, its counter and the word
+// `total<grow.lambda1>`'s temporaries are that address, its loop's counter, the bit it reads of each slot and the word
 // `f` answers; the lambda's are the address and `n + s.r`. main's lambda reads nothing around it, so
 // `total<main.lambda1>` holds one temporary less. With `xs`, `n` and `x`, `total<grow.lambda1>` names seven words, one
 // past the six registers, so its frame holds 8 bytes; `total<main.lambda1>` names six and the lambda three, each in a

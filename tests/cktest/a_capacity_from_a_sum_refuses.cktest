@@ -20,4 +20,4 @@ E0803: 6, 67
 
 # expected:
 check `List` takes its capacity from the sum of value parameters `a + b`, which is not delivered yet
-check `String` takes its capacity from the sum of value parameters `a + b`, which is not delivered yet
+check `String` takes its `size` from the sum of value parameters `a + b`, which is not delivered yet

@@ -14,7 +14,7 @@ fn main() -> Int {
    let b: Tag = a;
    let mut c: List<Tag, 2> = [a];
    mut c[1] with b;
-   c[1].label.len() + (c[1].n)::<Int>
+   c[1].label.pos() + (c[1].n)::<Int>
 }
 
 # expected:
@@ -23,12 +23,13 @@ fn main() -> Int {
 // the result is returned from, which lives in a register, so the frame holds the three records' 42 bytes alone, at
 // their alignment of 2.
 check clean
-memory Tag       size 10  align 2   label.len u8 @0, label.bytes @1 (6), n i16 @8
+memory Tag       size 10  align 2   label.bits @0 (1), label.bytes @1 (6), n i16 @8
 memory fn main   size 42  align 2   main_a Tag @0 (10), main_b Tag @10 (10), main_c List<Tag, 2> @20 (22)
 returns: 42
-// The frame at main's return, read from the running binary. A Tag is its label's length u8 @0 and bytes @1, then n
-// i16 @8, 10 bytes at align 2; the list of 2 holds its length u8 @0, then its slots from @2, 10 bytes apart. Each
-// copy holds the length 3, the bytes of "abc" and 39, and the list holds 2 after its slot 1 was written.
-frame fn main at return: a Tag @0 (10) = u8 @0 3, bytes @1 "abc", i16 @8 39
-frame fn main at return: b Tag @10 (10) = u8 @0 3, bytes @1 "abc", i16 @8 39
-frame fn main at return: c List<Tag, 2> @20 (22) = u8 @0 2, u8 @2 3, bytes @3 "abc", i16 @10 39, u8 @12 3, bytes @13 "abc", i16 @20 39
+// The frame at main's return, read from the running binary. A Tag is its label's occupancy bits in a byte @0 and its
+// bytes @1, then n i16 @8, 10 bytes at align 2; the list of 2 holds its bits in a byte @0, then its slots from @2, 10
+// bytes apart. Each copy holds the label's first three slots filled, the bytes of "abc" and 39, and the list holds both
+// slots filled after its slot 1 was written. The label's first empty slot is 3: 3 + 39.
+frame fn main at return: a Tag @0 (10) = bits @0 111000, bytes @1 "abc", i16 @8 39
+frame fn main at return: b Tag @10 (10) = bits @0 111000, bytes @1 "abc", i16 @8 39
+frame fn main at return: c List<Tag, 2> @20 (22) = bits @0 11, bits @2 111000, bytes @3 "abc", i16 @10 39, bits @12 111000, bytes @13 "abc", i16 @20 39

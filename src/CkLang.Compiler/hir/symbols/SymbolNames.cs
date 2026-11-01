@@ -48,7 +48,7 @@ public sealed class SymbolNames : ISymbolVisitor<Declared?>
 
     public Declared? VisitField(FieldSymbol symbol) => new(symbol.Declaration, symbol.Declaration.Name);
 
-    public Declared? VisitAlias(AliasSymbol symbol) => new(symbol.Alias, symbol.Alias.Name);
+    public Declared? VisitAlias(AliasSymbol symbol) => new(symbol.Alias, symbol.Alias.Name, symbol.Alias.Head);
 
     public Declared? VisitLeaf(LeafSymbol symbol) => new(symbol.Leaf, symbol.Leaf.Name);
 

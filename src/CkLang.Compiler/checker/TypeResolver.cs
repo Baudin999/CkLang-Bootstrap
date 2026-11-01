@@ -32,7 +32,8 @@ public sealed class TypeResolver
     /// <summary>What each type parameter declaration in scope here names: a type parameter, or the type argument it takes.</summary>
     private readonly IReadOnlyDictionary<HirNode, CkType> _bound;
 
-    private readonly HashSet<string> _expanding;
+    /// <summary>Each alias and distinct type whose target is being resolved, so one that names itself is refused.</summary>
+    private readonly HashSet<HirItem> _expanding;
     private readonly List<ICheckedValueType> _instances;
     private readonly Dictionary<CkType, ICheckedValueType?> _instanced;
     private readonly Dictionary<string, CkType> _making;
@@ -42,12 +43,12 @@ public sealed class TypeResolver
     /// <paramref name="phase"/> and reports each refusal into <paramref name="sink"/>.
     /// </summary>
     public TypeResolver(StdlibTypes stdlib, HirPhase phase, ErrorSink sink)
-        : this(stdlib, phase, sink, new Dictionary<HirNode, CkType>(), new HashSet<string>(StringComparer.Ordinal),
+        : this(stdlib, phase, sink, new Dictionary<HirNode, CkType>(), new HashSet<HirItem>(ReferenceEqualityComparer.Instance),
             [], [], new(StringComparer.Ordinal))
     {
     }
 
-    private TypeResolver(StdlibTypes stdlib, HirPhase phase, ErrorSink sink, IReadOnlyDictionary<HirNode, CkType> bound, HashSet<string> expanding,
+    private TypeResolver(StdlibTypes stdlib, HirPhase phase, ErrorSink sink, IReadOnlyDictionary<HirNode, CkType> bound, HashSet<HirItem> expanding,
         List<ICheckedValueType> instances, Dictionary<CkType, ICheckedValueType?> instanced, Dictionary<string, CkType> making)
     {
         _stdlib = stdlib;
@@ -136,6 +137,11 @@ public sealed class TypeResolver
             return Distinct(distinct, Values(distinct.Name.Text, parameters.Parameters, arguments ?? [], at));
         }
 
+        if (symbol is AliasSymbol { Alias: { Head.Generics: { } declares } alias })
+        {
+            return Expand(alias, declares.Parameters, arguments ?? [], at);
+        }
+
         if (ValueType(symbol) is { Head.Generics: not null } generic)
         {
             var given = Arguments(at, generic, arguments ?? []);
@@ -149,10 +155,9 @@ public sealed class TypeResolver
                 : Instance(generic, given);
         }
 
-        if (symbol is NewtypeSymbol { Newtype.Head.Name.Text: var name } && name is ListType.StringName or ListType.ListName
-            && _stdlib.Newtype(name) is not null)
+        if (symbol is NewtypeSymbol { Newtype.Head.Name.Text: ListType.ListName } && _stdlib.Newtype(ListType.ListName) is not null)
         {
-            return name == ListType.StringName ? ResolveString(at, arguments ?? []) : ResolveList(at, arguments ?? []);
+            return ResolveList(at, arguments ?? []);
         }
 
         throw Unknown(at);
@@ -165,16 +170,18 @@ public sealed class TypeResolver
     private CkType? Bare(Symbol symbol) =>
         ValueType(symbol) is { Head.Generics: null } declared ? declared.Instance([])
         : symbol is LeafSymbol leaf ? _stdlib.Leaf(leaf.Leaf.Name.Text)
-        : symbol is AliasSymbol alias ? Expand(alias.Alias)
+        : symbol is AliasSymbol { Alias: { Head.Generics: null } alias } ? Expand(alias)
         : symbol is DistinctSymbol { Distinct: { Head.Generics: null } distinct } ? Distinct(distinct, [])
         : null;
 
     /// <summary>
     /// The type <paramref name="declared"/>, an alias or a distinct type a program declares, names, so its declaration
-    /// is refused where it is written though no type names it.
+    /// is refused where it is written though no type names it. An alias of value parameters names a type at the numbers
+    /// each use gives it, so only its parameters are checked here.
     /// </summary>
-    public CkType Declared(HirItem declared) => declared switch
+    public CkType? Declared(HirItem declared) => declared switch
     {
+        HirAlias { Head.Generics: { } parameters } alias => Parameters(alias, parameters.Parameters),
         HirAlias alias => Expand(alias),
         HirDistinct distinct => Declared(distinct),
         _ => throw new InvalidOperationException($"compiler bug: `{Refuse.Text(declared.Span)}` declares no alias and no distinct type"),
@@ -645,10 +652,56 @@ public sealed class TypeResolver
         (_stdlib.Alias(name) is { } alias ? Expand(alias) : _stdlib.Leaf(name)) ?? throw Refuse.At(_sink, types.Module.Span, types.Module.Name,
             $"no stdlib unit declares the type `{name}`", $"Declare `{name}` in Floor.ckh or Types.ck.", ErrorCodes.UnknownType);
 
-    /// <summary>The type <paramref name="alias"/> names, under its name.</summary>
-    private CkType Expand(HirAlias alias)
+    /// <summary>
+    /// The value parameters <paramref name="alias"/> declares, each of a type that holds numbers: an alias of a type
+    /// parameter is not delivered.
+    /// </summary>
+    private CkType? Parameters(HirAlias alias, IReadOnlyList<HirTypeParameter> parameters)
     {
-        if (!_expanding.Add(alias.Name.Text))
+        foreach (var parameter in parameters)
+        {
+            if (parameter.Type is null)
+            {
+                throw Refuse.At(_sink, parameter.Span, parameter.Name,
+                    $"`{alias.Name.Text}` declares the type parameter `{parameter.Name.Text}`, and an alias takes value parameters alone so far",
+                    $"Declare a value parameter with its type, as in `type {alias.Name.Text}<{parameter.Name.Text}: Size> = …`.", ErrorCodes.TypeParameterOfAlias);
+            }
+
+            ValueOf(alias.Name.Text, parameter);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The type <paramref name="alias"/>, which declares the value parameters <paramref name="parameters"/>, names at
+    /// <paramref name="arguments"/>, written at <paramref name="at"/>: its target with each parameter its number, under
+    /// its name and those numbers, as `String&lt;5&gt;`. Each must be a number: a value parameter or a sum of them is not
+    /// delivered yet.
+    /// </summary>
+    private CkType Expand(HirAlias alias, IReadOnlyList<HirTypeParameter> parameters, IReadOnlyList<HirTypeArgument> arguments, HirSpan at)
+    {
+        Parameters(alias, parameters);
+        var values = Values(alias.Name.Text, parameters, arguments, at);
+        if (values.Zip(arguments, parameters).FirstOrDefault(each => each.First is not ValueArgument) is ({ } _, { } open, { } parameter))
+        {
+            var from = open is HirSum ? "the sum of value parameters" : "the value parameter";
+            throw Refuse.At(_sink, open.Span,
+                $"`{alias.Name.Text}` takes its `{parameter.Name.Text}` from {from} `{Refuse.Text(open.Span)}`, which is not delivered yet",
+                "Write the number, as in `8`.", ErrorCodes.ValueParameter);
+        }
+
+        var named = $"{alias.Name.Text}<{string.Join(", ", values)}>";
+        return Binding(parameters.Zip(values).ToDictionary(pair => (HirNode)pair.First, pair => pair.Second)).Expanded(alias, named);
+    }
+
+    /// <summary>The type <paramref name="alias"/> names, under its name.</summary>
+    private CkType Expand(HirAlias alias) => Expanded(alias, alias.Name.Text);
+
+    /// <summary>The target of <paramref name="alias"/>, resolved here, under <paramref name="name"/>; an alias that names itself is refused.</summary>
+    private CkType Expanded(HirAlias alias, string name)
+    {
+        if (!_expanding.Add(alias))
         {
             throw Refuse.At(_sink, alias.Span, alias.Name, $"the alias `{alias.Name.Text}` names itself", "An alias names another type.",
                 ErrorCodes.HoldsItself);
@@ -656,11 +709,11 @@ public sealed class TypeResolver
 
         try
         {
-            return Resolve(alias.Target).Accept(new Aliased(alias.Name.Text));
+            return Resolve(alias.Target).Accept(new Aliased(name));
         }
         finally
         {
-            _expanding.Remove(alias.Name.Text);
+            _expanding.Remove(alias);
         }
     }
 
@@ -748,7 +801,7 @@ public sealed class TypeResolver
     /// </summary>
     public DistinctType Distinct(HirDistinct distinct, IReadOnlyList<CkType> arguments)
     {
-        if (!_expanding.Add(distinct.Name.Text))
+        if (!_expanding.Add(distinct))
         {
             throw Refuse.At(_sink, distinct.Span, distinct.Name, $"the newtype `{distinct.Name.Text}` is its own representation",
                 "A newtype stands over another type, as in `newtype Meters = Int`.", ErrorCodes.HoldsItself);
@@ -760,27 +813,15 @@ public sealed class TypeResolver
         }
         finally
         {
-            _expanding.Remove(distinct.Name.Text);
+            _expanding.Remove(distinct);
         }
     }
-
-    private CkType ResolveString(HirSpan type, IReadOnlyList<HirTypeArgument> arguments) => arguments switch
-    {
-        [HirSize size] => new ListType(Text(type), Capacity(ListType.StringName, size), ListType.StringName),
-        [HirType or HirSum] => throw Measured(ListType.StringName, arguments[0]),
-        [..] => throw Unknown(type),
-    };
-
-    /// <summary>The leaf a string holds, which Floor.ckh must declare.</summary>
-    private CkType Text(HirSpan type) =>
-        _stdlib.Leaf(ListType.TextElement) ?? throw Refuse.At(_sink, type,
-            $"`{ListType.StringName}` holds `{ListType.TextElement}`, which no stdlib unit declares",
-            $"Declare the leaf `{ListType.TextElement}` in Floor.ckh.", ErrorCodes.UnknownType);
 
     private CkType ResolveList(HirSpan type, IReadOnlyList<HirTypeArgument> arguments) => arguments switch
     {
         [HirType element] => new ListType(Resolve(element), null),
         [HirType element, HirSize size] => new ListType(Resolve(element), Capacity(ListType.ListName, size)),
+        [HirType element, HirType size] when Bound(size) is ValueArgument { Value: var slots } => new ListType(Resolve(element), Capacity(size, slots)),
         [HirType, HirType or HirSum] => throw Measured(ListType.ListName, arguments[1]),
         [..] => throw Unknown(type),
     };
@@ -806,6 +847,19 @@ public sealed class TypeResolver
     /// parameter's type, `Size`, holds. A list's capacity is an int, which holds every `Size`.
     /// </summary>
     private int Capacity(string name, HirSize size) => checked((int)Value(name, Size(name), size));
+
+    /// <summary>
+    /// The capacity a value parameter bound to <paramref name="slots"/> gives a list where <paramref name="size"/> names
+    /// it, as an alias's parameter does, which the list's own value parameter's type, `Size`, must hold.
+    /// </summary>
+    private int Capacity(HirType size, Int128 slots)
+    {
+        var parameter = Size(ListType.ListName);
+        var integer = (IntegerType)Resolve(parameter.Type!);
+        return integer.Holds(slots) ? checked((int)slots) : throw Refuse.At(_sink, size.Span,
+            $"`{ListType.ListName}` takes a `{integer}` for `{parameter.Name.Text}`, and `{Refuse.Text(size.Span)}` is {slots}, which no `{integer}` holds",
+            $"A `{integer}` is a `{integer.Leaf}`, a number from {integer.Min} to {integer.Max}.", ErrorCodes.SizeOutsideItsType);
+    }
 
     private ReportedRefusal Unknown(HirSpan type) =>
         Refuse.At(_sink, type, $"the type `{Refuse.Text(type)}` is not known here", UnknownHelp, ErrorCodes.UnknownType);

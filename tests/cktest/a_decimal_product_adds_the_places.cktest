@@ -29,7 +29,8 @@ check clean
 // places is 4. 2.50 * 1.5 is a Decimal<3>: 250 units of a Decimal<2> times 15 of a Decimal<1> is 3750, 3.750. rate's
 // result, 0.15 * 19.99, is 15 * 1999, 29985 units, the Decimal<4> 2.9985, so main answers 1.
 returns: 1
-// The frame at main's return, read from the running binary. The list holds its length 1, a u8, @0 and its one slot,
-// the 25 units, @8. The Receipt holds rate's return value, 29985 units, @0 and the Decimal<3> of 3750 units @8.
-frame fn main at return: tiny List<Decimal<4>, 1> @0 (16) = u8 @0 1, i64 @8 25
+// The frame at main's return, read from the running binary. The list holds its occupancy bit, set, in a byte @0 and its
+// one slot, the 25 units, @8. The Receipt holds rate's return value, 29985 units, @0 and the Decimal<3> of 3750 units
+// @8.
+frame fn main at return: tiny List<Decimal<4>, 1> @0 (16) = bits @0 1, i64 @8 25
 frame fn main at return: receipt Receipt @16 (16) = i64 @0 29985, i64 @8 3750

@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "an_alias_of_a_type_parameter_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An alias takes value parameters, as the stdlib's `String<size: Size>` does; a type parameter is not delivered.
+type Pair<T> = List<T, 2>
+
+fn main() -> Int = 0
+
+# refusals
+E0843: 4, 11
+
+# expected:
+check `Pair` declares the type parameter `T`, and an alias takes value parameters alone so far

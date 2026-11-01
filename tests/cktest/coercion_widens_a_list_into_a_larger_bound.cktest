@@ -32,12 +32,13 @@ E0795: 15, 42
 // a returned value. 7 + 3 + 5 + 7.
 check clean
 returns: 22
-// The frames at each return, read from the running binary. A List<Int, N> holds its length in a u8 @0, the narrowest
-// that counts N, then its N slots from @8, the Int's alignment, 8 bytes apart: 32 bytes for 3 slots, 56 for 6 and 136
-// for 16. The coerced list keeps the length 3 and slots 0 to 2, and every slot past them holds 0: each of its bytes was
-// written, under both paints. The callee's copy of its argument copies all 56 bytes, so it shows the argument's.
-frame fn main at return: xs List<Int, 3> @0 (32) = u8 @0 3, i64 @8 3, i64 @16 5, i64 @24 7
-frame fn main at return: ys List<Int, 6> @32 (56) = u8 @0 3, i64 @8 3, i64 @16 5, i64 @24 7, i64 @32 0, i64 @40 0, i64 @48 0
-frame fn main at return: zs List<Int, 6> @88 (56) = u8 @0 3, i64 @8 3, i64 @16 5, i64 @24 7, i64 @32 0, i64 @40 0, i64 @48 0
-frame fn main at return: wide List<Int, 16> @144 (136) = u8 @0 3, i64 @8 3, i64 @16 5, i64 @24 7, i64 @32 0, i64 @40 0, i64 @48 0, i64 @56 0, i64 @64 0, i64 @72 0, i64 @80 0, i64 @88 0, i64 @96 0, i64 @104 0, i64 @112 0, i64 @120 0, i64 @128 0
-frame fn kept at return: copy List<Int, 6> @0 (56) = u8 @0 3, i64 @8 3, i64 @16 5, i64 @24 7, i64 @32 0, i64 @40 0, i64 @48 0
+// The frames at each return, read from the running binary. A List<Int, N> holds its N occupancy bits @0, in a byte for
+// 3 and 6 slots and in 2 for 16, then its N slots from @8, the Int's alignment, 8 bytes apart: 32 bytes for 3 slots, 56
+// for 6 and 136 for 16. The coerced list carries the bits of slots 0 to 2, set, every other bit clear, and slots 0 to
+// 2, and every slot past them holds 0: each of its bytes was written, under both paints. The callee's copy of its
+// argument copies all 56 bytes, so it shows the argument's.
+frame fn main at return: xs List<Int, 3> @0 (32) = bits @0 111, i64 @8 3, i64 @16 5, i64 @24 7
+frame fn main at return: ys List<Int, 6> @32 (56) = bits @0 111000, i64 @8 3, i64 @16 5, i64 @24 7, i64 @32 0, i64 @40 0, i64 @48 0
+frame fn main at return: zs List<Int, 6> @88 (56) = bits @0 111000, i64 @8 3, i64 @16 5, i64 @24 7, i64 @32 0, i64 @40 0, i64 @48 0
+frame fn main at return: wide List<Int, 16> @144 (136) = bits @0 1110000000000000, i64 @8 3, i64 @16 5, i64 @24 7, i64 @32 0, i64 @40 0, i64 @48 0, i64 @56 0, i64 @64 0, i64 @72 0, i64 @80 0, i64 @88 0, i64 @96 0, i64 @104 0, i64 @112 0, i64 @120 0, i64 @128 0
+frame fn kept at return: copy List<Int, 6> @0 (56) = bits @0 111000, i64 @8 3, i64 @16 5, i64 @24 7, i64 @32 0, i64 @40 0, i64 @48 0

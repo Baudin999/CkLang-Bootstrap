@@ -10,14 +10,15 @@ mod Main
 fn main() -> Int {
    let low: List<List<Int, 65535>, 4000> = [];
    let high: List<List<Int, 65535>, 4000> = [];
-   low.len() + high.len()
+   low.pos() + high.pos()
 }
 
 # expected:
-// A List<Int, 65535> takes 524288 bytes, so each local, its u16 length and 4000 such lists from @8, takes
-// 8 + 4000 * 524288 = 2097152008 bytes, inside the 2147483647 bytes an x86-64 address reaches. main's frame holds
-// both, low @0 and high @2097152008: 4194304016 bytes, which x86-64 cannot reach from the frame's base through a
-// signed 32-bit displacement, so the build refuses main.
-check Main.ck:3:1: error[E0908]: the frame of `main` takes 4194304016 bytes
-memory Main.ck:3:1: error[E0908]: the frame of `main` takes 4194304016 bytes
+// A List<Int, 65535> takes 532472 bytes, its 65535 occupancy bits in 8192 bytes and its slots from @8192, so each
+// local, its 4000 bits in 500 bytes and 4000 such lists from @504, takes 504 + 4000 * 532472 = 2129888504 bytes, inside
+// the 2147483647 bytes an x86-64 address reaches. main's frame holds both, low @0 and high @2129888504: 4259777008
+// bytes, which x86-64 cannot reach from the frame's base through a signed 32-bit displacement, so the build refuses
+// main.
+check Main.ck:3:1: error[E0908]: the frame of `main` takes 4259777008 bytes
+memory Main.ck:3:1: error[E0908]: the frame of `main` takes 4259777008 bytes
 typecheck: E0908

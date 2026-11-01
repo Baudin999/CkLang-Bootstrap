@@ -7,13 +7,14 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The first pass replaces `xs` with [5], so the slots the later passes write lie past its live length, and each write
-// of `n` grows the list to cover its slot: xs becomes [6, 1, 1], of length 3. The second loop keeps the shape of `ys`,
-// so its writes need no growing: ys becomes [2, 4]. (6 + 1 + 1) * 10 + 3 + 2 + 4.
+// The first pass adds one to 1 where it lies. The second pass replaces `xs` with [5], which leaves slot 1, the one it
+// walks, empty, so the write of `n` fills it again: `n` reads the empty slot's zero, and xs becomes [5, 1]. The third
+// pass reaches slot 2, empty in the new list, and passes over it. The second loop keeps the shape of `ys`, so its
+// writes fill no slot that was empty: ys becomes [2, 4]. (5 + 1) * 10 + 2, the first empty slot of xs, + 2 + 4.
 fn main() -> Int {
    let mut xs: List<Int, 4> = [1, 2, 3];
    mut for n in xs {
-      if n == 1 {
+      if n == 2 {
          xs = [5];
       }
       n = n + 1;
@@ -22,24 +23,23 @@ fn main() -> Int {
    mut for m in ys {
       m = m * 2;
    }
-   ((((xs[0] + xs[1]) + xs[2]) * 10) + xs.len()) + (ys[0] + ys[1])
+   (((xs[0] + xs[1]) * 10) + xs.pos()) + (ys[0] + ys[1])
 }
 
 # warnings
-E0795: 12, 11
-E0795: 16, 11
-E0795: 18, 4
-E0795: 18, 5
-E0795: 18, 6
-E0795: 18, 7
-E0795: 18, 8
-E0795: 18, 53
+E0795: 13, 11
+E0795: 17, 11
+E0795: 19, 4
+E0795: 19, 5
+E0795: 19, 6
+E0795: 19, 7
+E0795: 19, 43
 
 # expected:
 check clean
-returns: 89
-// The frame at main's return, read from the running binary. A List<Int, 4> holds its length in a u8, then four Int
-// slots from @8: 40 bytes. main's named lists lie first, in source order: xs @0, grown back to three slots, and ys @40,
-// written in place.
-frame fn main at return: xs List<Int, 4> @0 (40) = u8 @0 3, i64 @8 6, i64 @16 1, i64 @24 1
-frame fn main at return: ys List<Int, 4> @40 (40) = u8 @0 2, i64 @8 2, i64 @16 4
+returns: 68
+// The frame at main's return, read from the running binary. A List<Int, 4> holds its occupancy bits in a byte, then
+// four Int slots from @8: 40 bytes. main's named lists lie first, in source order: xs @0, its slot 1 filled again, and
+// ys @40, written in place.
+frame fn main at return: xs List<Int, 4> @0 (40) = bits @0 1100, i64 @8 5, i64 @16 1, i64 @24 0
+frame fn main at return: ys List<Int, 4> @40 (40) = bits @0 1100, i64 @8 2, i64 @16 4

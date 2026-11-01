@@ -25,16 +25,15 @@ public static class ProofText
         $"{proof.Function} {Place(proof.At, sink)} {Claim(proof.Check, types, sink)}  {(proof.Fact is { } fact ? Proven + Fact(proof.Check, fact, sink) : Checked)}";
 
     /// <summary>
-    /// `xs[i] inside 5`: the index an access reads lies below the capacity; `append of 2 fits capacity 4 at len up to
-    /// 2`: the live length an append adds to leaves room for its elements; `a + b fits 0 to 255`: a value, or the answer
-    /// an operation computes, lies in the bounds of its type; `n fits 0 to 63`: a shift's amount lies inside its width;
-    /// `d is not 0`: a divisor is not 0; `the count of for i in 10 fits 0 to 255`: the count a loop, a comprehension or
-    /// a recursion keeps lies in the bounds of its type.
+    /// `xs[i] inside 5`: the index an access reads lies below the capacity; `append 7 finds an empty slot inside 4`:
+    /// the first empty slot an append writes its element 7 into lies below the capacity; `a + b fits 0 to 255`: a
+    /// value, or the answer an operation computes, lies in the bounds of its type; `n fits 0 to 63`: a shift's amount
+    /// lies inside its width; `d is not 0`: a divisor is not 0; `the count of for i in 10 fits 0 to 255`: the count a
+    /// loop, a comprehension or a recursion keeps lies in the bounds of its type.
     /// </summary>
     private static string Claim(MirStatement check, TypeTable types, ErrorSink sink) => check switch
     {
-        MirCheckBound { Appends: { } count } append =>
-            $"append of {count} fits capacity {Capacity(append, types)} at len up to {Capacity(append, types) - count}",
+        MirCheckBound { Appends: true } append => $"append {Text(append.Claim, sink)} finds an empty slot inside {Capacity(append, types)}",
         MirCheckBound bound => $"{Text(bound.Claim, sink)} inside {Capacity(bound, types)}",
         MirCheckFits value => Fits(value.Fits, sink),
         MirAssign { Value: MirLeaf { Fits: { } fits } } => Fits(fits, sink),
@@ -45,7 +44,7 @@ public static class ProofText
     private static string Fact(MirStatement check, Known known, ErrorSink sink) => check switch
     {
         MirCheckBound { Slot.Index: MirConstant constant } => $"the index is the constant {constant.Value}",
-        MirCheckBound { Appends: not null } => Bounded("length", known, sink),
+        MirCheckBound { Appends: true } => Bounded("first empty slot", known, sink),
         MirCheckBound => Bounded("index", known, sink),
         MirCheckFits or MirAssign => Bounded("value", known, sink),
         _ => throw new InvalidOperationException($"compiler bug: a proof of {check}, which is no check"),
@@ -69,7 +68,7 @@ public static class ProofText
         Reason.Typed typed => $"{typed.Name ?? Temporary} holds {typed.Holds.Lo} to {typed.Holds.Hi} by its type",
         Reason.Returned returned => $"a call of {returned.Callee} returns {returned.Holds.Lo} to {returned.Holds.Hi} by its result type",
         Reason.Placed placed => $"a load of a {placed.Type} place holds {placed.Holds.Lo} to {placed.Holds.Hi} by its type",
-        Reason.Length length => $"a length is at most its capacity {length.Most}",
+        Reason.FirstEmpty first => $"a first empty slot is at most its capacity {first.Most}",
         Reason.Tested { Said: null } => "a test the compiler made",
         Reason.Tested { Said: { } said } => $"the test {Text(said, sink)} at {Place(said, sink)}",
         Reason.Passed passed => $"the check of {Text(passed.Claim, sink)} at {Place(passed.Claim, sink)}",

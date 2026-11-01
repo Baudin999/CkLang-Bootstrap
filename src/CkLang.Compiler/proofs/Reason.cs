@@ -22,8 +22,8 @@ public abstract record Reason
     /// <summary>The word a call of <see cref="Callee"/> returns holds only <see cref="Holds"/>, the values its result type declares.</summary>
     public sealed record Returned(string Callee, Interval Holds) : Reason;
 
-    /// <summary>A list's live length never passes its capacity <see cref="Most"/>.</summary>
-    public sealed record Length(int Most) : Reason;
+    /// <summary>A list's first empty slot never passes its capacity <see cref="Most"/>.</summary>
+    public sealed record FirstEmpty(int Most) : Reason;
 
     /// <summary>The branch a test took, where the source states it, or null for a test the compiler made of its own.</summary>
     public sealed record Tested(SourceId? Said) : Reason;

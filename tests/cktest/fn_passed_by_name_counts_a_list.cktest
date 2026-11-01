@@ -42,11 +42,11 @@ E0795: 26, 13
 // exists at run time. Each function passed keys an instance of its own, so `count` takes one passed isEven,
 // `count<isEven>`, and one passed isBig, `count<isBig>`, which main and `any` share, and `keep(x)` in each is a plain
 // call into the function passed, which has its own frame. Each instance of `count` takes `xs` by address and holds n
-// and x, its temporaries the live length its loop reads once, its counter and the Bool `keep` answers. `any` passes the
-// address of `xs` on, its temporaries that address, the word `count` answers and `> 0`. Each of these words lives in a
-// register, so the frames of both instances of `count`, `any` and `isBig` hold no byte; main's holds its list and the
-// two words past the six registers. The deepest call chain is main, `any`, `count<isBig>` and `isBig`. On the stack a
-// function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
+// and x, its temporaries its loop's counter, the bit it reads of each slot and the Bool `keep` answers. `any` passes
+// the address of `xs` on, its temporaries that address, the word `count` answers and `> 0`. Each of these words lives
+// in a register, so the frames of both instances of `count`, `any` and `isBig` hold no byte; main's holds its list and
+// the two words past the six registers. The deepest call chain is main, `any`, `count<isBig>` and `isBig`. On the stack
+// a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
 // word slot up to the six it has; a slot in a register takes no byte of the frame. The entry's call takes 8 bytes
 // before them, and a raise at most 23 past them. main 88 + 8 + 6 * 8, `any` 0 + 8 + 4 * 8, `count<isBig>` 0 + 8 + 6 *
 // 8, `isBig` 0 + 8 + 3 * 8: 8 + 144 + 40 + 56 + 32 + 23 is 303. 2 even values, 3 above 4: 20 + 3.

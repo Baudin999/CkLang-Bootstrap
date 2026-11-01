@@ -1,3 +1,4 @@
+using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Mir;
@@ -111,14 +112,25 @@ public sealed class StoredTranslation : IStoredTranslation
         return Copied(value, type);
     }
 
-    /// <summary>`mut place with value;` for a place stored in bytes or inside them: the value written where the place lies.</summary>
-    public void Write(HirWrite write) =>
+    /// <summary>
+    /// `mut place with value;` for a place stored in bytes or inside them: the value written where the place lies, and
+    /// `mut xs with xs.clear();` emptying the slots of xs in place.
+    /// </summary>
+    public void Write(HirWrite write)
+    {
+        if (write.Value is HirCall call && State.Listed(call) is { Method: ListMethod.Clear })
+        {
+            Write(write.Target, call.Arguments, at => Lists.Clear(call, at));
+            return;
+        }
+
         Write(write.Target, [write.Value], at => Written(write.Value, State.TypeOf(write.Target), at, State.Written(write)));
+    }
 
     /// <summary>
     /// A write of <paramref name="place"/>, a name stored in bytes, a field or a slot, by <paramref name="write"/> where it
-    /// lies, whose <paramref name="values"/> run after the indexes on its path. Then each list on the path grows to cover
-    /// its slot, outermost first, since a write inside `rows[2]` writes slot 2 of `rows`.
+    /// lies, whose <paramref name="values"/> run after the indexes on its path. Then each slot on the path is filled,
+    /// outermost first, since a write inside `rows[2]` writes slot 2 of `rows`.
     /// </summary>
     public void Write(HirExpression place, IReadOnlyList<HirExpression> values, Action<MirPlace> write)
     {
@@ -126,7 +138,7 @@ public sealed class StoredTranslation : IStoredTranslation
         write(Resolved(place, State.TypeOf(place), path));
         foreach (var (list, at) in path.Slots)
         {
-            Lists.Grow(list, at);
+            Lists.FillSlot(list, at);
         }
     }
 

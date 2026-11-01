@@ -11,14 +11,14 @@ record Halves { low: List<List<Int, 65535>, 4000>, high: List<List<Int, 65535>, 
 
 fn main() -> Int {
    let halves: Halves = Halves { low: [], high: [] };
-   halves.low.len()
+   halves.low.pos()
 }
 
 # expected:
-// A List<Int, 65535> takes 524288 bytes, so each field, its u16 length and 4000 such lists from @8, takes
-// 8 + 4000 * 524288 = 2097152008 bytes, inside the 2147483647 bytes an x86-64 address reaches from the start of a
-// value. The record holds both, low @0 and high @2097152008: 4194304016 bytes, past the reach, so the build refuses
-// the record at its type.
-check Main.ck:6:16: error[E0908]: `Halves` takes 4194304016 bytes, past the 2147483647 bytes an address of the target reaches from the start of a value
-memory Main.ck:6:16: error[E0908]: `Halves` takes 4194304016 bytes, past the 2147483647 bytes an address of the target reaches from the start of a value
+// A List<Int, 65535> takes 532472 bytes, its 65535 occupancy bits in 8192 bytes and its slots from @8192, so each
+// field, its 4000 bits in 500 bytes and 4000 such lists from @504, takes 504 + 4000 * 532472 = 2129888504 bytes, inside
+// the 2147483647 bytes an x86-64 address reaches from the start of a value. The record holds both, low @0 and high
+// @2129888504: 4259777008 bytes, past the reach, so the build refuses the record at its type.
+check Main.ck:6:16: error[E0908]: `Halves` takes 4259777008 bytes, past the 2147483647 bytes an address of the target reaches from the start of a value
+memory Main.ck:6:16: error[E0908]: `Halves` takes 4259777008 bytes, past the 2147483647 bytes an address of the target reaches from the start of a value
 typecheck: E0908

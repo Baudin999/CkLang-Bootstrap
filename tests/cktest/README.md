@@ -90,9 +90,12 @@ parts, each at its offset in the local, one after another and apart by `, `: an 
 or 8 bytes compared bit for bit, its value written as a decimal number, which stands for the value of its format
 nearest it, as `f32 @0 0.1`, `f64 @8 0.1` or `f64 @8 -0.0`, as `inf` or `-inf`, or as a NaN by its encoding, a hex digit
 for each 4 of its bits, as `f32 @4 nan(0xffc00000)` or `f64 @16 nan(0xfff8000000000000)`, so the sign of a 0 and the
-sign and payload of a NaN are checked exactly; and a run of bytes as printable text, as `bytes @1 "abc"`. A record's
-parts are its fields, a list's its length and then each slot it holds, a data value's its tag and then the fields of
-its variant, a union's its tag and then the value of its side, and a string's its length and its bytes. A union lays
+sign and payload of a NaN are checked exactly; a run of bytes as printable text, as `bytes @1 "abc"`; and a list's
+occupancy bits as `bits`, a `1` for each filled slot and a `0` for each empty one, slot 0 first, as `bits @0 1101`: they
+take the bytes that hold the bits written, bit i being bit i mod 8 of byte i / 8, and every bit of those bytes past the
+ones written must be clear, so `bits @0 11` of a list of 8 says its other six slots are empty. A record's parts are its
+fields, a list's its bits and then each slot it holds, a data value's its tag and then the fields of its variant, a
+union's its tag and then the value of its side, and a string, a list of bytes, its bits and its bytes. A union lays
 out as a data value does, and the tag of a side is its place among the sides ordered by how each spells its identity,
 ordinal, as `i64` for `Int`: `Int or NoPath` tags NoPath 0 and Int 1, however its sides are written.
 

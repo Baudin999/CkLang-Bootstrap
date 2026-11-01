@@ -166,7 +166,9 @@ public sealed class ItemNames : IHirItemVisitor<bool>
 
     public bool VisitAlias(HirAlias alias)
     {
-        _types.Value(alias.Target, _file);
+        var scope = _file.Inner();
+        Declare(alias.Head.Generics, alias.Name, scope);
+        _types.Value(alias.Target, scope);
         return true;
     }
 

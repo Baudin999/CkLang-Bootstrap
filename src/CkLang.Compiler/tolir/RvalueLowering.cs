@@ -1,4 +1,5 @@
 using CkLang.Compiler.Ir;
+using CkLang.Compiler.Layout;
 using CkLang.Compiler.Mir;
 
 namespace CkLang.Compiler.ToLir;
@@ -49,6 +50,12 @@ public sealed class RvalueLowering(FunctionLowering lowering, FloatSelection flo
     }
 
     public bool VisitAddress(MirAddress address) => Emitted(new IrAddress(Slot, lowering.Location(address.Of)));
+
+    /// <summary>The first clear bit of the list's bits, which is its capacity when every slot is filled: every bit past it is 0.</summary>
+    public bool VisitFirstEmpty(MirFirstEmpty first) =>
+        Emitted(new IrFirstClear(Slot, lowering.Bits(first.List), ((BoundedLayout)lowering.Layouts.Of(first.List.Type)).Bits.Bytes));
+
+    public bool VisitFilled(MirFilled filled) => Emitted(new IrTestBit(Slot, lowering.Bits(filled.List), lowering.Word(filled.Slot)));
 
     private bool Emitted(IrInstruction instruction)
     {

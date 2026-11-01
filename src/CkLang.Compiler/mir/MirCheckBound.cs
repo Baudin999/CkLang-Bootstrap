@@ -10,13 +10,10 @@ namespace CkLang.Compiler.Mir;
 public sealed record MirCheckBound(MirIndex Slot, RaiseKind Kind, SourceId Claim) : MirStatement
 {
     /// <summary>
-    /// For the check of an append, the elements it writes from the slot on, which must all lie inside the capacity;
-    /// null for the check of an index. What `ckc flow` claims of it.
+    /// Whether it checks the slot an append writes an element into, the first empty one, which lies inside the capacity
+    /// while one slot is empty; else it checks an index. What `ckc flow` claims of it.
     /// </summary>
-    public int? Appends { get; init; }
-
-    /// <summary>The slots from the index on that must lie inside the capacity: an append's elements, or the one an index names.</summary>
-    public int Slots => Appends ?? 1;
+    public bool Appends { get; init; }
 
     public override T Accept<T>(IMirStatementVisitor<T> visitor) => visitor.VisitCheckBound(this);
 }

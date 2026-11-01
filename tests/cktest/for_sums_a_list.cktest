@@ -7,9 +7,9 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// `for n in xs` needs no bound: the capacity of `xs` is one. It runs once per element below the live length, 3 of
-// the 4. The elements repeat on purpose: loading one element three times answers 30 or 33, and a stride error reads
-// past them, so only 32 is the real walk. Merges the capability cell `for_over_scalar_list_literal`.
+// `for n in xs` needs no bound: the capacity of `xs` is one. It runs once per filled slot, 3 of the 4. The elements
+// repeat on purpose: loading one element three times answers 30 or 33, and a stride error reads past them, so only 32
+// is the real walk. Merges the capability cell `for_over_scalar_list_literal`.
 fn main() -> Int {
    let xs: List<Int, 4> = [10, 11, 11];
    let mut total: Int = 0;

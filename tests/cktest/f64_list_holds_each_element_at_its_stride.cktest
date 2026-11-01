@@ -22,12 +22,12 @@ fn main() -> Int {
 }
 
 # expected:
-// An f64 is an element like any other: the literal writes three, `mut xs[1] with` writes the second again, twice
-// 2.25, and `for` reads each live one back. 1.5 + 4.5 + 0.125 is 6.125, exact in binary64, and main answers 42.
+// An f64 is an element like any other: the literal writes three, `mut xs[1] with` writes the second again, twice 2.25,
+// and `for` reads each filled one back. 1.5 + 4.5 + 0.125 is 6.125, exact in binary64, and main answers 42.
 check clean
 returns: 42
-// The frame at main's return, read from the running binary. A list holds its live length first, in the narrowest
-// unsigned integer that counts its capacity, 4: a u8 @0. Its elements follow at their own alignment, 8, so the first
-// lies @8 and each next one 8 bytes on. Four slots of 8 after 8 bytes take 40. xs is the only named slot of main's
-// frame in memory, at its base. Its fourth slot was never written, so no part names it.
-frame fn main at return: xs List<f64, 4> @0 (40) = u8 @0 3, f64 @8 1.5, f64 @16 4.5, f64 @24 0.125
+// The frame at main's return, read from the running binary. A list holds its occupancy bits first, one per slot in the
+// fewest bytes that hold them: one byte @0 for 4 slots, the first three set. Its elements follow at their own
+// alignment, 8, so the first lies @8 and each next one 8 bytes on. Four slots of 8 after 8 bytes take 40. xs is the
+// only named slot of main's frame in memory, at its base. Its fourth slot was never written, so no part names it.
+frame fn main at return: xs List<f64, 4> @0 (40) = bits @0 1110, f64 @8 1.5, f64 @16 4.5, f64 @24 0.125

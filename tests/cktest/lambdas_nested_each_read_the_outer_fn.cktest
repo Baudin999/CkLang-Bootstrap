@@ -28,20 +28,20 @@ E0795: 9, 16
 // inner one, after the m it captures as well. With m 3: the inner lambda at 4 answers 4 * 7 + 3 * 7, 49, and the
 // outer adds 3 * 7: 70.
 //
-// main's frame holds ys: its live length, 2, in a u8 at its base, and its two Int slots from byte 8, 7 and 9. main names
-// the address of ys and the answer. nested names n, the address of ys that arrived with f, and the answer; the outer
-// apply the same three. The outer lambda names m, the address of ys, `m + 1`, the inner apply's answer, f(m) and the
-// sum. The inner apply names n, the address of ys and m that arrive with the inner lambda, and the answer; the inner
-// lambda k, the address of ys, m, f(k), f(m) and the sum; main's lambda k, the address of ys and the product. Every
-// word lives in a register. On the stack a function takes its frame, the 8-byte return address its call pushes and 8
-// bytes for each register it saves, one per word slot up to the six it has: main 24 + 8 + 2 * 8, nested and the outer
-// apply 0 + 8 + 3 * 8, the outer lambda 0 + 8 + 6 * 8, the inner apply 0 + 8 + 4 * 8, the inner lambda 0 + 8 + 6 * 8,
-// main's lambda 0 + 8 + 3 * 8. 8 + 48 + 32 + 32 + 56 + 40 + 56 + 32 + 23 is 327, with the entry's 8 and a raise's 23.
-// The run takes that chain and raises nothing: 327 - 23 is 304.
+// main's frame holds ys: its occupancy bits, both set, in a byte at its base, and its two Int slots from byte 8, 7 and
+// 9. main names the address of ys and the answer. nested names n, the address of ys that arrived with f, and the
+// answer; the outer apply the same three. The outer lambda names m, the address of ys, `m + 1`, the inner apply's
+// answer, f(m) and the sum. The inner apply names n, the address of ys and m that arrive with the inner lambda, and the
+// answer; the inner lambda k, the address of ys, m, f(k), f(m) and the sum; main's lambda k, the address of ys and the
+// product. Every word lives in a register. On the stack a function takes its frame, the 8-byte return address its call
+// pushes and 8 bytes for each register it saves, one per word slot up to the six it has: main 24 + 8 + 2 * 8, nested
+// and the outer apply 0 + 8 + 3 * 8, the outer lambda 0 + 8 + 6 * 8, the inner apply 0 + 8 + 4 * 8, the inner lambda 0
+// + 8 + 6 * 8, main's lambda 0 + 8 + 3 * 8. 8 + 48 + 32 + 32 + 56 + 40 + 56 + 32 + 23 is 327, with the entry's 8 and a
+// raise's 23. The run takes that chain and raises nothing: 327 - 23 is 304.
 check clean
 memory fn nested<main.lambda1>.lambda1  size 0  align 1   nested<main.lambda1>.lambda1_m Int in register
 memory fn nested<main.lambda1>.lambda2  size 0  align 1   nested<main.lambda1>.lambda2_k Int in register
 memory stack     327 B   entry 8, fn main 48, fn nested<main.lambda1> 32, fn apply<nested<main.lambda1>.lambda1> 32, fn nested<main.lambda1>.lambda1 56, fn apply<nested<main.lambda1>.lambda2> 40, fn nested<main.lambda1>.lambda2 56, fn main.lambda1 32, raise 23
-frame fn main at return: ys List<Int, 2> @0 (24) = u8 @0 2, i64 @8 7, i64 @16 9
+frame fn main at return: ys List<Int, 2> @0 (24) = bits @0 11, i64 @8 7, i64 @16 9
 returns: 70
 touches: 304 B

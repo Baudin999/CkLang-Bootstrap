@@ -78,7 +78,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
     public string VisitLeaf(HirLeaf leaf) => $"newtype {leaf.Name.Text} {{ {string.Join(Separator, leaf.Attributes.Select(attribute =>
         Mark(attribute, $"{attribute.Name.Text}: {Mark(Spans.Written(attribute.Span.File, attribute.Literal.Span), null, attribute.Literal.Text)}")))} }}";
 
-    public string VisitAlias(HirAlias alias) => $"type {alias.Name.Text} = {Type(alias.Target)}";
+    public string VisitAlias(HirAlias alias) => $"type {Head(alias.Head)} = {Type(alias.Target)}";
 
     public string VisitDistinct(HirDistinct distinct) => $"newtype {Head(distinct.Head)} = {Type(distinct.Representation)}";
 

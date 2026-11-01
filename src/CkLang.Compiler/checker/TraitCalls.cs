@@ -18,8 +18,11 @@ namespace CkLang.Compiler.Checker;
 /// </summary>
 public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnlyList<HirTrait>> given, ErrorSink sink)
 {
-    /// <summary>The method every list has, which answers its live length as an Int.</summary>
-    private const string LengthName = "len";
+    /// <summary>The methods every list has, which no impl gives it, by their names.</summary>
+    private static readonly IReadOnlyDictionary<string, ListMethod> ListMethods = new Dictionary<string, ListMethod>(StringComparer.Ordinal)
+    {
+        ["len"] = ListMethod.Len, ["pos"] = ListMethod.Pos, ["clear"] = ListMethod.Clear,
+    };
 
     /// <summary>The trait <paramref name="path"/> starts at, or null when it starts at no trait.</summary>
     public static HirTrait? Reaches(HirPath path) => (path.Segments[0].Symbol.Value as TraitSymbol)?.Trait;
@@ -55,22 +58,26 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
 
     /// <summary>
     /// `x.m(a)`: the method `m` an impl gives <paramref name="receives"/>, the type of `x`, called with `x` first. Null
-    /// when `x.len()` reads the live length every list has, a String too: no impl gives a list a method of that name,
-    /// and a type parameter guarded by the bare `List` has a length, as every instance has. Stops silently on a method the
-    /// resolver refused, which it reported already.
+    /// when `x.len()`, `x.pos()` or `x.clear()` calls a method every list has, a String too, which
+    /// <see cref="ListMethodOf"/> names: no impl gives a list a method of that name, and a type parameter guarded by the
+    /// bare `List` has it, as every instance has. Stops silently on a method the resolver refused, which it reported
+    /// already.
     /// </summary>
     public ResolvedCall? Resolve(HirField method, CkType receives, IReadOnlyList<HirExpression> arguments)
     {
         Refuse.Resolved(method.Symbol.Value);
-        if (method.Name.Text != LengthName || ListType.ElementOf(receives) is null)
+        if (!ListMethods.ContainsKey(method.Name.Text) || ListType.ElementOf(receives) is null)
         {
             return OnValue(null, method.Span, method.Name, method.Target, receives, [method.Target, .. arguments]);
         }
 
-        return roster.Method(null, LengthName, [receives], method.Span, method.Name) is { } found
+        return roster.Method(null, method.Name.Text, [receives], method.Span, method.Name) is { } found
             ? OnValue(null, method.Span, method.Name, method.Target, receives, [method.Target, .. arguments], found)
             : null;
     }
+
+    /// <summary>The method every list has that <paramref name="method"/> names, which <see cref="Resolve(HirField, CkType, IReadOnlyList{HirExpression})"/> answered null for.</summary>
+    public static ListMethod ListMethodOf(HirField method) => ListMethods[method.Name.Text];
 
     /// <summary>The trait and the method a trait call's path names, `Trait::method` or `Trait&lt;T&gt;::method`, which the resolver checked.</summary>
     private static (HirPathSegment Owner, HirPathSegment Member) Method(HirPath path) =>

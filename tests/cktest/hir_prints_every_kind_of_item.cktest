@@ -11,7 +11,7 @@ mod Main provides Quad
 // traits, a leaf or an operator, but each parses anywhere, so the HIR of a program holds them.
 data Shape<T> { | Circle { r: T } | Square }
 
-trait Area<T> composes Sized<T, 4> { fn area(shape: T) -> Int }
+trait Area<T> composes Collection<T, 4> { fn area(shape: T) -> Int }
 
 impl<T> Area<Option<T>> where T is i8 { fn area(shape: Option<T>) -> Int = 1 }
 
@@ -33,13 +33,15 @@ newtype Feet = Int
 
 fn far(f: Feet) -> Feet = f
 
+type Words<n: Size> = List<u16, n>
+
 # page: /config.dev.ck
 config { Quad <- Main }
 
 # expected:
 hir mod Main provides Quad
 hir data Shape<T> { | Circle { r: T } | Square }
-hir trait Area<T> composes Sized<T, 4> { fn area(shape: T) -> Int }
+hir trait Area<T> composes Collection<T, 4> { fn area(shape: T) -> Int }
 hir impl<T> Area<Option<T>> where T is i8 { fn area(shape: Option<T>) -> Int { 1 } }
 hir type Count = u16
 hir newtype Meters<size: Size> composes Equals, Ord
@@ -48,10 +50,11 @@ hir operator infix + { precedence: 9, trait: Add<A, B, R> } (a: A, b: B) -> R { 
 hir effect Quad { fn four() -> List<byte, 4> }
 hir const limit: i8 = -5;
 hir newtype Feet = Int
+hir type Words<n: Size> = List<u16, n>
 hir config { Quad <- Main }
 hir --symbols Main.ck:1:19 Quad -> effect Quad Main.ck:19:8
 hir --symbols Main.ck:5:31 T -> refusal error[E0301] at Main.ck:5:31: the type `T` is not known here
-hir --symbols Main.ck:7:24 Sized -> trait Sized Types.ck:21:7
+hir --symbols Main.ck:7:24 Collection -> trait Collection Types.ck:20:7
 hir --symbols Main.ck:11:14 u16 -> leaf u16 Floor.ckh:15:9
 hir --symbols Main.ck:13:16 size -> type parameter size Main.ck:13:16
 hir --symbols Main.ck:13:22 Size -> alias Size Types.ck:13:6

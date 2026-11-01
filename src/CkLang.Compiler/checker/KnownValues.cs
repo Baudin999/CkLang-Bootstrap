@@ -11,12 +11,11 @@ namespace CkLang.Compiler.Checker;
 /// What the compiler knows of a value before the program runs, and the one dead-branch rule it decides by.
 ///
 /// Known means three things, and no float value is ever one. An integer: a literal, a decimal literal as its count of
-/// units, `true`, `false`, a coercion within
-/// the integers and an operator, infix or prefix, whose Floor leaf folds over known values, a read of a `let` without
-/// `mut` whose value is known, and an `if` whose known condition takes a branch of one known expression; an operator
-/// written out, as `a &amp;&amp; b`, is the `if` it stands for, and a `let mut` is never known. A variant: one built
-/// where the subject is written, or by the `let` without `mut` it reads. A type: in an instance, the concrete type each
-/// type parameter is.
+/// units, `true`, `false`, a coercion within the integers, a list's `len()`, and an operator, infix or prefix, whose
+/// Floor leaf folds over known values, a read of a `let` without `mut` whose value is known, and an `if` whose known
+/// condition takes a branch of one known expression; an operator written out, as `a &amp;&amp; b`, is the `if` it
+/// stands for, and a `let mut` is never known. A variant: one built where the subject is written, or by the `let`
+/// without `mut` it reads. A type: in an instance, the concrete type each type parameter is.
 ///
 /// The rule: an `if` whose condition is known, or a `match` whose subject is known, has exactly one branch or arm that
 /// is code, and every other is dead. A type test on a type parameter is known only in an instance, so there it is the
@@ -145,7 +144,19 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
 
     public Int128? VisitPath(HirPath path) => null;
 
-    public Int128? VisitCall(HirCall call) => null;
+    /// <summary>
+    /// `xs.len()` is the slots of xs, known whenever its type is a list whose capacity is known and reading xs does no
+    /// work: a name, or a field of one. Any other call is not known. The checker writes what a call of a list's method
+    /// calls as it types the call, so while it runs a call it has not written that of calls none.
+    /// </summary>
+    public Int128? VisitCall(HirCall call) =>
+        (phase.Sealed || call.OfList.Holds(phase)) && call.OfList.Read(phase) is { Method: ListMethod.Len, List: var list } && Quiet(list)
+        && list.Type.Read(phase) is ListType { Capacity: { } slots }
+            ? slots
+            : null;
+
+    /// <summary>Whether reading <paramref name="place"/> does no work: a name, or a field of a place that does none.</summary>
+    private static bool Quiet(HirExpression place) => place is HirName || (place is HirField field && Quiet(field.Target));
 
     /// <summary>
     /// A known number makes one branch code, whose value is known when that branch is one known expression. A known

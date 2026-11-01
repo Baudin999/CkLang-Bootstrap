@@ -7,7 +7,7 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// The stdlib names `String` twice: bare it is the alias, the default `String<64>`, and with type arguments the newtype.
+// The stdlib names `String` twice, each an alias: bare the default `String<64>`, with arguments `List<byte, size>`.
 // The resolver tells them apart by whether type arguments are written, as the checker does.
 fn main() -> Int {
     let short: String<8> = "hi";
@@ -17,7 +17,7 @@ fn main() -> Int {
 
 # expected:
 check clean
-hir --symbols project.ck:3:13 String -> alias String Types.ck:37:9
-hir --symbols project.ck:4:18 String -> alias String Types.ck:37:9
-hir --symbols Main.ck:6:16 String -> newtype String Types.ck:36:9
-hir --symbols Main.ck:7:15 String -> alias String Types.ck:37:9
+hir --symbols project.ck:3:13 String -> alias String Types.ck:38:6
+hir --symbols project.ck:4:18 String -> alias String Types.ck:38:6
+hir --symbols Main.ck:6:16 String -> alias String Types.ck:37:6
+hir --symbols Main.ck:7:15 String -> alias String Types.ck:38:6

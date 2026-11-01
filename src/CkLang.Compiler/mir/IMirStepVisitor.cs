@@ -9,8 +9,6 @@ public interface IMirStepVisitor<out T>
 
     T VisitTag(MirTag tag);
 
-    T VisitLength(MirLength length);
-
     T VisitIndex(MirIndex index);
 
     T VisitDeref(MirDeref deref);

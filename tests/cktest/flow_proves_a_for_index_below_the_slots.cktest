@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "flow_proves_a_for_index_below_the_slots";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The `for` counts its index over the slots of xs, below its capacity, so `xs[i]` needs no check. 1 + 2 + 3.
+fn main() -> Int {
+   let xs: List<Int, 5> = [1, 2, 3];
+   let mut total: Int = 0;
+   for (n, i) in xs {
+      mut total with total + xs[i];
+   }
+   total
+}
+
+# warnings
+E0795: 8, 22
+
+# expected:
+check clean
+flow main 8:30 xs[i] inside 5  proven: the index lies in 0 to 4 by the test for (n, i) in xs at 7:4
+returns: 6

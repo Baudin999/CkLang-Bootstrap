@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // Types are hard: a comprehension may write one element per iteration, so a destination whose capacity is below the
-// iterable's is refused at compile time, whatever the live length. A larger one is lawful.
+// iterable's is refused at compile time, whatever slots the iterable fills. A larger one is lawful.
 fn main() -> Int {
    let xs: List<Int, 4> = [1, 2];
    let small: List<Int, 2> = [for n in xs => n];

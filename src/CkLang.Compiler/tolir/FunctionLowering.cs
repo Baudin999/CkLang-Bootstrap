@@ -116,6 +116,13 @@ public sealed class FunctionLowering : IMirOperandVisitor<IrOperand>
     /// <summary>Where the value at <paramref name="place"/> lies, once any address it reaches through is taken.</summary>
     public IrLocation Location(MirPlace place) => Walk(place).At;
 
+    /// <summary>Where the occupancy bits of the list at <paramref name="list"/> lie, as the layout layer lays them out.</summary>
+    public IrLocation Bits(MirPlace list)
+    {
+        var at = Location(list);
+        return at with { Offset = at.Offset + ((BoundedLayout)Layouts.Of(list.Type)).Bits.Offset };
+    }
+
     /// <summary>The scalar at <paramref name="place"/>, stored as the layout layer stores it.</summary>
     public IrPlace Scalar(MirPlace place)
     {

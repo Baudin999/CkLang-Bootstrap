@@ -4,15 +4,15 @@ namespace CkLang.Compiler.Layout;
 
 /// <summary>
 /// The owner's layout rules as arithmetic. Every field gets its natural alignment and keeps its source order; a
-/// record's alignment is its most-aligned field's, and its size is rounded up to it. A bounded value stores its live
-/// length first, in the narrowest unsigned integer that holds its capacity, then its elements inline. A data value or a
+/// record's alignment is its most-aligned field's, and its size is rounded up to it. A bounded value stores one
+/// occupancy bit per slot first, packed in the fewest bytes that hold them, then its elements inline. A data value or a
 /// union value stores its tag first, in the narrowest unsigned integer that counts its cases, then its case. Each rule counts
 /// in 64 bits the bytes of parts that each take at most the reach it is given, a 32-bit count, so no count overflows, and
 /// lays out only what fits the reach.
 /// </summary>
 public static class LayoutRules
 {
-    /// <summary>The widths of a length or a tag in bytes start at one, a u8, and double: u16, u32, u64.</summary>
+    /// <summary>The widths of a tag in bytes start at one, a u8, and double: u16, u32, u64.</summary>
     private const int NarrowestWidth = 1;
 
     private const int WidthGrowth = 2;
@@ -20,7 +20,7 @@ public static class LayoutRules
     public const int BitsPerByte = 8;
 
     /// <summary>The narrowest unsigned integer, in bytes, that holds every count up to <paramref name="most"/>.</summary>
-    public static int CountWidth(int most)
+    private static int CountWidth(int most)
     {
         var width = NarrowestWidth;
         while ((ulong)most >> (width * BitsPerByte) != 0)
@@ -31,27 +31,32 @@ public static class LayoutRules
         return width;
     }
 
+    /// <summary>The whole bytes that hold <paramref name="bits"/> bits.</summary>
+    public static int BitBytes(int bits) => (bits + BitsPerByte - 1) / BitsPerByte;
+
     /// <summary>
     /// A scalar takes the whole bytes that hold the bits its Floor leaf declares, so a one-bit leaf still takes a
     /// byte, and it is aligned to its own size.
     /// </summary>
     public static ScalarLayout Scalar(int bits)
     {
-        var bytes = (bits + BitsPerByte - 1) / BitsPerByte;
+        var bytes = BitBytes(bits);
         return new ScalarLayout(bytes, bytes);
     }
 
     /// <summary>
-    /// The length, then <paramref name="capacity"/> slots of <paramref name="element"/>; null when the list takes more
-    /// than <paramref name="reach"/> bytes. The bytes it takes come with it.
+    /// The occupancy bits of <paramref name="capacity"/> slots, one each in as few bytes as hold them, then the slots
+    /// of
+    /// <paramref name="element"/> at its alignment; null when the list takes more than <paramref name="reach"/> bytes. The
+    /// bits are bytes, so the list is aligned as its element is. The bytes it takes come with it.
     /// </summary>
     public static (BoundedLayout? Layout, long Bytes) Bounded(TypeLayout element, int capacity, int reach)
     {
-        var width = CountWidth(capacity);
-        var alignment = Math.Max(width, element.Alignment);
-        var items = AlignUp(width, element.Alignment);
+        var bits = BitBytes(capacity);
+        var alignment = element.Alignment;
+        var items = AlignUp(bits, element.Alignment);
         var bytes = AlignUp(items + ((long)capacity * element.Size), alignment);
-        return (bytes > reach ? null : new BoundedLayout((int)bytes, alignment, width, (int)items, element.Size, capacity), bytes);
+        return (bytes > reach ? null : new BoundedLayout((int)bytes, alignment, bits, (int)items, element.Size, capacity), bytes);
     }
 
     /// <summary>

@@ -38,8 +38,9 @@ E0795: 21, 20
 # expected:
 check clean
 returns: 96
-// The frame at main's return, read from the running binary. A List<Int, 12> holds its length in a u8, then twelve Int
-// slots from @8: 104 bytes. main calls nothing, so its named lists lie first, in source order: even @0 and odd @104,
-// each holding the six values the loop appended, in the order it appended them.
-frame fn main at return: even List<Int, 12> @0 (104) = u8 @0 6, i64 @8 0, i64 @16 2, i64 @24 4, i64 @32 6, i64 @40 8, i64 @48 10
-frame fn main at return: odd List<Int, 12> @104 (104) = u8 @0 6, i64 @8 1, i64 @16 3, i64 @24 5, i64 @32 7, i64 @40 9, i64 @48 11
+// The frame at main's return, read from the running binary. A List<Int, 12> holds its 12 occupancy bits in 2 bytes,
+// then twelve Int slots from @8: 104 bytes. main calls nothing, so its named lists lie first, in source order: even @0
+// and odd @104, each holding the six values the loop appended in its first six slots, in the order it appended them,
+// each append filling the first empty slot.
+frame fn main at return: even List<Int, 12> @0 (104) = bits @0 111111000000, i64 @8 0, i64 @16 2, i64 @24 4, i64 @32 6, i64 @40 8, i64 @48 10
+frame fn main at return: odd List<Int, 12> @104 (104) = bits @0 111111000000, i64 @8 1, i64 @16 3, i64 @24 5, i64 @32 7, i64 @40 9, i64 @48 11

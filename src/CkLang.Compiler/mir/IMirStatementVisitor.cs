@@ -15,7 +15,7 @@ public interface IMirStatementVisitor<out T>
 
     T VisitCheckBound(MirCheckBound check);
 
-    T VisitGrow(MirGrow grow);
+    T VisitMark(MirMark mark);
 
-    T VisitExtend(MirExtend extend);
+    T VisitOccupy(MirOccupy occupy);
 }

@@ -9,7 +9,7 @@ mod Main
 
 fn main() -> Int {
    let mut xs: List<Int, 4> = [7];
-   mut xs with xs ++ [xs.len()];
+   mut xs with xs ++ [xs.pos()];
    xs[1] + 41
 }
 
@@ -17,7 +17,7 @@ fn main() -> Int {
 E0795: 6, 4
 
 # expected:
-// The element is checked to be writable before its value runs, but the length grows only once the value is held, so
-// `xs.len()` reads the length before the append: 1.
+// The element's slot, the first empty one, is checked to lie inside the capacity before its value runs, but the slot
+// fills only once the value is written, so `xs.pos()` reads the first empty slot before the append: 1.
 check clean
 returns: 42

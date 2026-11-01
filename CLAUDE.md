@@ -83,8 +83,9 @@ The code breaks this file in these places today.
   self-call that runs another instance of its function: from a lambda, at other types or with another `Fn` argument.
 - Monomorphisation lives in the checker and in tomir. `checker/CallGraph.cs` pins each instance's types, and
   `tomir/MirBuilder.cs` builds the instances.
-- A list's header is a live count, `len()` means that count in `tests/stdlib/Types.ck`, and there are no occupancy
-  bits. See `layout/BoundedLayout.cs`.
+- `xs[i]` answers a `T`, not `Option<T>`, whatever the slot's bit: an empty slot reads the zeroes a literal, a
+  comprehension and a widening write into the slots past their elements, or the bytes a clear left. See
+  `tomir/ListTranslation.cs`.
 - An overflow, a divisor of 0 or a shift's amount outside its width not proven absent is a warning,
   `proofs/Warnings.cs`, and the program crashes at run time when it happens, where the Laws want a compile error once
   trapping arithmetic errors is built. The claim of the MIR check, `mir/MirFits.cs`, is the one place the error will

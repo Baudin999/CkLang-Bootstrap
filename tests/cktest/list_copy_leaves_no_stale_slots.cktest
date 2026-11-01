@@ -12,7 +12,7 @@ fn main() -> Int {
    let xs: List<Int, 4> = [40];
    mut rows[0] with xs;
    let ys: List<Int, 4> = rows[0];
-   ((rows[0].len() + rows[0][0]) + (rows[0][1] + rows[0][3])) + ((ys.len() + ys[2]) + ys[3])
+   ((rows[0].pos() + rows[0][0]) + (rows[0][1] + rows[0][3])) + ((ys.pos() + ys[2]) + ys[3])
 }
 
 # warnings
@@ -24,14 +24,14 @@ E0795: 8, 66
 E0795: 8, 67
 
 # expected:
-// A copy makes the destination equal to the source: `rows[0]` held four elements, and after the copy of the
-// one-element `xs` it holds one, its other slots zero. A copy into a fresh local holds no slot of what its memory held
-// before either: 1 + 40 + 1.
+// A copy makes the destination equal to the source, its bits and every slot: `rows[0]` held four elements, and after
+// the copy of the one-element `xs` it holds one, its first empty slot 1, its other slots empty and zero. A copy into a
+// fresh local holds no slot of what its memory held before either: 1 + 40 + 1.
 check clean
 returns: 42
-// The frame at main's return, read from the running binary. The list of two lists holds its length u8 @0 and its
-// slots from @8, 40 bytes apart. After the copy, slot 0 holds the length 1, 40 and three zero slots; slot 1 keeps its
-// four 9s, and `ys` is slot 0 again.
-frame fn main at return: rows List<List<Int, 4>, 2> @0 (88) = u8 @0 2, u8 @8 1, i64 @16 40, i64 @24 0, i64 @32 0, i64 @40 0, u8 @48 4, i64 @56 9, i64 @64 9, i64 @72 9, i64 @80 9
-frame fn main at return: xs List<Int, 4> @88 (40) = u8 @0 1, i64 @8 40, i64 @16 0, i64 @24 0, i64 @32 0
-frame fn main at return: ys List<Int, 4> @128 (40) = u8 @0 1, i64 @8 40, i64 @16 0, i64 @24 0, i64 @32 0
+// The frame at main's return, read from the running binary. The list of two lists holds its occupancy bits in a byte
+// @0 and its slots from @8, 40 bytes apart. After the copy, slot 0 holds one filled slot, 40, and three empty zero
+// slots; slot 1 keeps its four 9s, every slot filled, and `ys` is slot 0 again.
+frame fn main at return: rows List<List<Int, 4>, 2> @0 (88) = bits @0 11, bits @8 1000, i64 @16 40, i64 @24 0, i64 @32 0, i64 @40 0, bits @48 1111, i64 @56 9, i64 @64 9, i64 @72 9, i64 @80 9
+frame fn main at return: xs List<Int, 4> @88 (40) = bits @0 1000, i64 @8 40, i64 @16 0, i64 @24 0, i64 @32 0
+frame fn main at return: ys List<Int, 4> @128 (40) = bits @0 1000, i64 @8 40, i64 @16 0, i64 @24 0, i64 @32 0

@@ -25,6 +25,9 @@ public sealed partial class FrameLine
     private const string FunctionMark = "fn ";
     private const string Separator = ", ";
     private const string TextFormat = "bytes";
+    private const string BitsFormat = "bits";
+    private const char SetBit = '1';
+    private const char ClearBit = '0';
     private const string FloatMark = "f";
     private const string EntryPoint = "entry";
     private const int BitsPerByte = 8;
@@ -136,6 +139,23 @@ public sealed partial class FrameLine
         public override string Read(byte[] bytes) => $"\"{Printed(bytes)}\"";
     }
 
+    /// <summary>
+    /// A list's occupancy bits, as `bits @0 1101`: bit i, the bit of slot i, written i-th, `1` set and `0` clear. They
+    /// take the bytes that hold the bits written, bit i being bit i mod 8 of byte i / 8, and every bit of those bytes
+    /// past the bits written must be clear.
+    /// </summary>
+    private sealed record BitsPart(long Offset, string Written) : Part(Offset)
+    {
+        public override int Width => (Written.Length + BitsPerByte - 1) / BitsPerByte;
+
+        public override string Spelled => $"{BitsFormat} @{Number(Offset)} {Written}";
+
+        public override bool Holds(byte[] bytes) => Read(bytes) == Written.PadRight(Width * BitsPerByte, ClearBit);
+
+        public override string Read(byte[] bytes) =>
+            string.Concat(Enumerable.Range(0, bytes.Length * BitsPerByte).Select(bit => ((bytes[bit / BitsPerByte] >> (bit % BitsPerByte)) & 1) == 1 ? SetBit : ClearBit));
+    }
+
     /// <summary>The line <paramref name="line"/>, or null with <paramref name="malformed"/> saying why it is none.</summary>
     public static FrameLine? Parse(string line, out string? malformed)
     {
@@ -155,7 +175,7 @@ public sealed partial class FrameLine
         var parts = Parts(frame.Groups["parts"].Value);
         if (parts is null)
         {
-            malformed = "its parts are not `<format> @<offset> <integer>`, `f32 @<offset> <float>`, `f64 @<offset> <float>` or `bytes @<offset> \"<text>\"`, one after another, apart by `, `";
+            malformed = "its parts are not `<format> @<offset> <integer>`, `f32 @<offset> <float>`, `f64 @<offset> <float>`, `bytes @<offset> \"<text>\"` or `bits @<offset> <bits>`, one after another, apart by `, `";
             return null;
         }
 
@@ -356,11 +376,15 @@ public sealed partial class FrameLine
 
                 parts.Add(new FloatPart(offset, format, encoding));
             }
+            else if (match.Groups["bits"].Success)
+            {
+                parts.Add(new BitsPart(offset, match.Groups["bits"].Value));
+            }
             else
             {
                 parts.Add(match.Groups["text"].Success
                     ? new TextPart(offset, match.Groups["text"].Value)
-                    : new IntegerPart(offset, new IntegerFormat(int.Parse(match.Groups["bits"].Value, CultureInfo.InvariantCulture), match.Groups["sign"].Value == "i"),
+                    : new IntegerPart(offset, new IntegerFormat(int.Parse(match.Groups["width"].Value, CultureInfo.InvariantCulture), match.Groups["sign"].Value == "i"),
                         Int128.Parse(match.Groups["value"].Value, CultureInfo.InvariantCulture)));
             }
 
@@ -376,7 +400,7 @@ public sealed partial class FrameLine
     [GeneratedRegex(@"^(?<name>\S+)(?: (?<line>\d+):(?<column>\d+))? (?<type>.+?) (?<incoming>incoming )?@(?<offset>\d+) \((?<bytes>\d+)\)$")]
     private static partial Regex Head();
 
-    [GeneratedRegex("(?:(?<sign>[iu])(?<bits>8|16|32|64) @(?<offset>\\d+) (?<value>-?\\d+)|f(?<floatbits>32|64) @(?<offset>\\d+) (?<float>[^ ,]+)|bytes @(?<offset>\\d+) \"(?<text>[ -!#-~]*)\")")]
+    [GeneratedRegex("(?:(?<sign>[iu])(?<width>8|16|32|64) @(?<offset>\\d+) (?<value>-?\\d+)|f(?<floatbits>32|64) @(?<offset>\\d+) (?<float>[^ ,]+)|bytes @(?<offset>\\d+) \"(?<text>[ -!#-~]*)\"|bits @(?<offset>\\d+) (?<bits>[01]+))")]
     private static partial Regex PartPattern();
 
     [GeneratedRegex("^nan\\(0x(?<bits>[0-9a-f]{8}|[0-9a-f]{16})\\)$")]

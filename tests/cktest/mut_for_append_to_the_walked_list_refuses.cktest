@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_for_append_to_the_walked_list_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A `mut for` visits each filled slot of the list it walks as it reaches it, so an append to that list would fill the
+// slots it visits next, and the loop's depth would hang on its own appends. It is refused at compile time.
+fn main() -> Int {
+   let mut ys: List<Int, 4> = [1, 2];
+   mut for m in ys {
+      ys = ys ++ [m];
+   }
+   ys[0]
+}
+
+# refusals
+E0772: 8, 7
+
+# expected:
+check `ys` is the list this `mut for` walks, which visits each slot an append fills, so it cannot append to it

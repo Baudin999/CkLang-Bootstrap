@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 fn first<T>(xs: List<T, 4>) -> Option<T> {
-  if xs.len() > 0 { Some(xs[0]) } else { None }
+  if xs.pos() > 0 { Some(xs[0]) } else { None }
 }
 
 fn or_else<T>(o: Option<T>, fallback: T) -> T {

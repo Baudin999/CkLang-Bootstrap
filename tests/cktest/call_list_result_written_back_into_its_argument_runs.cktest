@@ -32,6 +32,6 @@ E0795: 10, 32
 // read 4, 3, 3, 4. 4, 3, 2, 1 is 108 + 27 + 6 + 1.
 check clean
 returns: 142
-// The frame at main's return, read from the running binary: `xs` holds its length u8 @0 and its slots from @8, the
-// result copied back whole, 4, 3, 2, 1.
-frame fn main at return: xs List<Int, 4> @0 (40) = u8 @0 4, i64 @8 4, i64 @16 3, i64 @24 2, i64 @32 1
+// The frame at main's return, read from the running binary: `xs` holds its occupancy bits @0, every slot filled, and
+// its slots from @8, the result copied back whole, 4, 3, 2, 1.
+frame fn main at return: xs List<Int, 4> @0 (40) = bits @0 1111, i64 @8 4, i64 @16 3, i64 @24 2, i64 @32 1

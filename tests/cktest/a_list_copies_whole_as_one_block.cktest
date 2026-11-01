@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_list_copies_whole_as_one_block";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let xs: List<i32, 65535> = [(5)::<i32>, (7)::<i32>, (9)::<i32>];
+   let ys: List<i32, 65535> = xs;
+   let mut rows: List<List<i32, 65535>, 2> = [ys];
+   mut rows[1] with xs;
+   let zs: List<i32, 65535> = rows[1];
+   (ys.pos() + (ys[2])::<Int>) + ((zs.pos() + (zs[1])::<Int>) + (rows[0][0])::<Int>)
+}
+
+# expected:
+// A list copies as one block, its bits and every slot, of a list of 65535 slots, the largest Size, too: a let, an
+// element written and a let from an element. Each copy's first empty slot is 3: 3 + 9, 3 + 7 and 5.
+check clean
+returns: 27
+// The frame at main's return, read from the running binary. A List<i32, 65535> holds its 65535 occupancy bits in 8192
+// bytes @0, then its slots from @8192, 4 bytes apart: 270332 bytes, aligned to 4. The list of two such lists holds its
+// bits in a byte @0 and its slots from @4, 270332 bytes apart. Each copy holds its first three slots filled with 5, 7
+// and 9.
+frame fn main at return: xs List<i32, 65535> @0 (270332) = bits @0 11100000, i32 @8192 5, i32 @8196 7, i32 @8200 9
+frame fn main at return: ys List<i32, 65535> @270332 (270332) = bits @0 11100000, i32 @8192 5, i32 @8196 7, i32 @8200 9
+frame fn main at return: rows List<List<i32, 65535>, 2> @540664 (540668) = bits @0 11, bits @4 11100000, i32 @8196 5, i32 @8200 7, i32 @8204 9, bits @270336 11100000, i32 @278528 5, i32 @278532 7, i32 @278536 9
+frame fn main at return: zs List<i32, 65535> @1081332 (270332) = bits @0 11100000, i32 @8192 5, i32 @8196 7, i32 @8200 9

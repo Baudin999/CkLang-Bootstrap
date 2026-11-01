@@ -11,21 +11,22 @@ mod Main
 fn main() -> Int {
    let none: List<Int, 0> = [];
    let most: List<Int, 65535> = [1, 2, 3];
-   none.len() + (most.len() + most[2])
+   none.pos() + (most.pos() + most[2])
 }
 
 # warnings
 E0795: 7, 18
 
 # expected:
-// none holds no element and most holds 3, the last of them 3: 0 + 3 + 3.
+// none has no slot, so its first empty slot is its capacity, 0; most fills its first 3 slots, the last of them 3, so
+// its first empty slot is 3: 0 + 3 + 3.
 check clean
 returns: 6
-// A list holds its length in the narrowest unsigned integer that counts its capacity, a u8 for 0 and a u16 for 65535,
-// then its slots from the element's alignment, 8 bytes apart: List<Int, 0> takes 8 bytes and List<Int, 65535> takes
-// 8 + 65535 * 8 = 524288.
-memory main.none: List<Int, 0>  size 8  align 8   len u8 @0, items @8, stride 8
-memory main.most: List<Int, 65535>  size 524288  align 8   len u16 @0, items @8, stride 8
-// The frame at main's return, read from the running binary: none @0, then most @8.
-frame fn main at return: none List<Int, 0> @0 (8) = u8 @0 0
-frame fn main at return: most List<Int, 65535> @8 (524288) = u16 @0 3, i64 @8 1, i64 @16 2, i64 @24 3
+// A list holds one occupancy bit per slot in the fewest bytes that hold them, none for 0 slots and 8192 for 65535, then
+// its slots from the element's alignment, 8 bytes apart: List<Int, 0> takes no byte and List<Int, 65535> takes
+// 8192 + 65535 * 8 = 532472.
+memory main.none: List<Int, 0>  size 0  align 8   bits @0 (0), items @0, stride 8
+memory main.most: List<Int, 65535>  size 532472  align 8   bits @0 (8192), items @8192, stride 8
+// The frame at main's return, read from the running binary: none takes no byte, so no part of it is read, and most
+// lies @0, its first three slots filled.
+frame fn main at return: most List<Int, 65535> @0 (532472) = bits @0 11100000, i64 @8192 1, i64 @8200 2, i64 @8208 3

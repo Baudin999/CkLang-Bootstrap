@@ -43,13 +43,13 @@ E0795: 23, 4
 // appending the value it starts from, so the loop's bound, while<16>, is met exactly and nothing raises. The highest
 // value is 52, so collatz answers 16 * 1000 + 52, 16052.
 //
-// A List<Int, 16> holds its length first, in a u8, the narrowest unsigned integer that holds 16, then its sixteen Int
-// slots from @8: 136 bytes, aligned to 8. Trail lays out steps u8 @0, seven bytes of padding and peak Int @8: 16
+// A List<Int, 16> holds its 16 occupancy bits first, in 2 bytes, then its sixteen Int slots from @8: 136 bytes,
+// aligned to 8. Trail lays out steps u8 @0, seven bytes of padding and peak Int @8: 16
 // bytes. collatz calls nothing, so its frame has no outgoing area, and its named locals that live in memory lie first,
 // in source order: path @0 and trail @136.
 check clean
 returns: 16052
-// The frame at collatz's return, read from the running binary: every value the loop appended, in order, and the
-// record the loop wrote field by field.
-frame fn collatz at return: path List<Int, 16> @0 (136) = u8 @0 16, i64 @8 7, i64 @16 22, i64 @24 11, i64 @32 34, i64 @40 17, i64 @48 52, i64 @56 26, i64 @64 13, i64 @72 40, i64 @80 20, i64 @88 10, i64 @96 5, i64 @104 16, i64 @112 8, i64 @120 4, i64 @128 2
+// The frame at collatz's return, read from the running binary: every slot filled, each append writing the first empty
+// one, every value the loop appended, in order, and the record the loop wrote field by field.
+frame fn collatz at return: path List<Int, 16> @0 (136) = bits @0 1111111111111111, i64 @8 7, i64 @16 22, i64 @24 11, i64 @32 34, i64 @40 17, i64 @48 52, i64 @56 26, i64 @64 13, i64 @72 40, i64 @80 20, i64 @88 10, i64 @96 5, i64 @104 16, i64 @112 8, i64 @120 4, i64 @128 2
 frame fn collatz at return: trail Trail @136 (16) = u8 @0 16, i64 @8 52

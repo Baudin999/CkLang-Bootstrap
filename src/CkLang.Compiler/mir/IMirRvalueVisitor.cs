@@ -12,5 +12,10 @@ public interface IMirRvalueVisitor<out T>
     T VisitToFloat(MirToFloat conversion);
 
     T VisitLoad(MirLoad load);
+
     T VisitAddress(MirAddress address);
+
+    T VisitFirstEmpty(MirFirstEmpty first);
+
+    T VisitFilled(MirFilled filled);
 }

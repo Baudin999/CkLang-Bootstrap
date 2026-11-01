@@ -13,18 +13,18 @@ fn main() -> Int {
    let mut rs: List<Row, 4> = [Row { xs: [1] }];
    mut rs[2].xs[0] with 5;
    let copy: List<Row, 4> = rs;
-   (copy.len() * 10) + copy[2].xs[0]
+   (copy.pos() * 10) + copy[2].xs[0]
 }
 
 # warnings
 E0795: 9, 4
 
 # expected:
-// Writing inside the field of `rs[2]` writes slot 2 of `rs`, so the write grows `rs` to 3, and a copy of `rs` holds
-// the slot: 3 * 10 + 5.
+// Writing inside the field of `rs[2]` writes slot 2 of `rs`, so the write fills slot 2 of `rs`, and a copy of `rs`
+// holds the slot and its bit. Slot 1 stays empty, the first empty one: 1 * 10 + 5.
 check clean
-returns: 35
-// The frame at main's return, read from the running binary: each Row is its list, 40 bytes, from @8; slot 2's list
-// holds the length 1 and 5, and the copy holds the same bytes.
-frame fn main at return: rs List<Row, 4> @0 (168) = u8 @0 3, u8 @8 1, i64 @16 1, u8 @48 0, u8 @88 1, i64 @96 5
-frame fn main at return: copy List<Row, 4> @168 (168) = u8 @0 3, u8 @8 1, i64 @16 1, u8 @48 0, u8 @88 1, i64 @96 5
+returns: 15
+// The frame at main's return, read from the running binary: slots 0 and 2 of `rs` filled, each Row its list, 40 bytes,
+// from @8; slot 2's list holds 5 in its one filled slot, slot 1 is empty and zeroed, and the copy holds the same bytes.
+frame fn main at return: rs List<Row, 4> @0 (168) = bits @0 1010, bits @8 1000, i64 @16 1, bits @48 0000, bits @88 1000, i64 @96 5
+frame fn main at return: copy List<Row, 4> @168 (168) = bits @0 1010, bits @8 1000, i64 @16 1, bits @48 0000, bits @88 1000, i64 @96 5

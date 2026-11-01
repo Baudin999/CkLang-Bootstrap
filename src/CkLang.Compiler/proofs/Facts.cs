@@ -121,18 +121,18 @@ public sealed class Facts : IMirOperandVisitor<Known>
 
     public Known VisitLoaded(MirLoaded loaded) => Place(loaded.Place);
 
-    /// <summary>
-    /// A scalar read from a place holds what the type of the place holds, since a place never holds a value its type
-    /// forbids, and no more than an invariant lets it, as a list's live length is at most the capacity its step reads off
-    /// the list.
-    /// </summary>
+    /// <summary>A scalar read from a place holds what the type of the place holds, since a place never holds a value its type forbids.</summary>
     public Known Place(MirPlace place)
     {
         var holds = Scalar(place);
-        var width = Known.Of(holds, [new Reason.Placed(_types[place.Type].Name, holds)]);
-        return place.Steps is [.., MirLength length] && Capacity(length.List) is var most
-            ? width.Meet(Known.Of(new(0, most), [new Reason.Length(most)]))
-            : width;
+        return Known.Of(holds, [new Reason.Placed(_types[place.Type].Name, holds)]);
+    }
+
+    /// <summary>The first empty slot of the list at <paramref name="list"/> lies from 0 to its capacity.</summary>
+    public Known FirstEmpty(MirPlace list)
+    {
+        var most = Capacity(list.Type);
+        return Known.Of(new(0, most), [new Reason.FirstEmpty(most)]);
     }
 
     /// <summary>

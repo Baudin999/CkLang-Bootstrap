@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "for_visits_a_slot_its_body_fills";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The `for` visits each filled slot of `xs`, reading each one's bit as it reaches it. Its first pass writes slot 3,
+// which fills it, so the loop visits slot 3 too: it runs 3 times, over slots 0, 1 and 3, and passes over 2 and 4 to 7.
+// The first empty slot stays 2, inside the loop and after it. 3 runs * 100 + 2 seen inside * 10 + 2 after.
+fn main() -> Int {
+   let mut xs: List<Int, 8> = [1, 2];
+   let mut runs: Int = 0;
+   let mut seen: Int = 0;
+   for n in xs {
+      mut xs[3] with 9;
+      mut runs with runs + 1;
+      mut seen with xs.pos();
+   }
+   ((runs * 100) + (seen * 10)) + xs.pos()
+}
+
+# expected:
+check clean
+returns: 322
+// The frame at main's return, read from the running binary: slots 0, 1 and 3 filled.
+frame fn main at return: xs List<Int, 8> @0 (72) = bits @0 11010000, i64 @8 1, i64 @16 2, i64 @24 0, i64 @32 9

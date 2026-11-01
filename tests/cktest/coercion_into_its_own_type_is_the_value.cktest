@@ -38,11 +38,11 @@ E0795: 20, 5
 check clean
 returns: 22
 // The frame at main's return, read from the running binary. A Point holds x @0 and y @8. A List<Int, 2> holds its
-// length in a u8 @0 and its slots from @8. An Option<Int> holds its tag in a u8 @0, Some the first variant, and its
-// value @8. Each copy holds what its source holds.
+// occupancy bits in a byte @0 and its slots from @8. An Option<Int> holds its tag in a u8 @0, Some the first variant,
+// and its value @8. Each copy holds what its source holds.
 frame fn main at return: p Point @0 (16) = i64 @0 3, i64 @8 4
 frame fn main at return: q Point @16 (16) = i64 @0 3, i64 @8 4
-frame fn main at return: xs List<Int, 2> @32 (24) = u8 @0 2, i64 @8 5, i64 @16 6
-frame fn main at return: ys List<Int, 2> @56 (24) = u8 @0 2, i64 @8 5, i64 @16 6
+frame fn main at return: xs List<Int, 2> @32 (24) = bits @0 11, i64 @8 5, i64 @16 6
+frame fn main at return: ys List<Int, 2> @56 (24) = bits @0 11, i64 @8 5, i64 @16 6
 frame fn main at return: o Option<Int> @80 (16) = u8 @0 0, i64 @8 9
 frame fn main at return: r Option<Int> @96 (16) = u8 @0 0, i64 @8 9

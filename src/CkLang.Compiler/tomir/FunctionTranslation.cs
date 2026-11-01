@@ -341,9 +341,16 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     public Translated VisitPath(HirPath path) => throw Stored(path);
 
-    /// <summary>A call, its result still to write the local its value takes; `xs.len()` loads the live length of xs.</summary>
-    public Translated VisitCall(HirCall call) =>
-        _state.Length(call) is { } list ? new Translated.Assigned(_stored.Lists.Live(_stored.Lists.List(list))) : _calls.Translate(call);
+    /// <summary>
+    /// A call, its result still to write the local its value takes. `xs.len()` reaches xs, which may do work, and
+    /// answers its slots; `xs.pos()` answers its first empty slot.
+    /// </summary>
+    public Translated VisitCall(HirCall call) => _state.Listed(call) switch
+    {
+        { Method: ListMethod.Len, List: var list } => new Translated.Assigned(new MirUse(_stored.Lists.Slots(_stored.Lists.List(list)))),
+        { Method: ListMethod.Pos, List: var list } => new Translated.Assigned(_stored.Lists.Position(_stored.Lists.List(list))),
+        _ => _calls.Translate(call),
+    };
 
     /// <summary>`r.a` loads the scalar field.</summary>
     public Translated VisitField(HirField field) => new Translated.Assigned(_stored.Records.Read(field));

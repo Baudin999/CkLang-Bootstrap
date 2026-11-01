@@ -70,26 +70,29 @@ public sealed class SlotUses : IIrInstructionVisitor, IIrTerminatorVisitor
     {
         Location(copy.From);
         Location(copy.To);
-        if (copy.Count is { } count)
-        {
-            Place(count);
-        }
     }
 
     public void VisitZero(IrZero zero) => Location(zero.To);
 
     public void VisitCheckBound(IrCheckBound check) => Operand(check.Index);
 
-    public void VisitGrow(IrGrow grow)
+    public void VisitMark(IrMark mark)
     {
-        Operand(grow.Index);
-        Place(grow.Length);
+        Location(mark.Bits);
+        Operand(mark.Bit);
     }
 
-    public void VisitExtend(IrExtend extend)
+    public void VisitTestBit(IrTestBit test)
     {
-        Operand(extend.From);
-        Place(extend.Length);
+        Scalar(test.Target);
+        Location(test.Bits);
+        Operand(test.Bit);
+    }
+
+    public void VisitFirstClear(IrFirstClear first)
+    {
+        Scalar(first.Target);
+        Location(first.Bits);
     }
 
     public void VisitAddress(IrAddress address)

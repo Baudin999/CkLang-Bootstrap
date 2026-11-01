@@ -1,18 +1,15 @@
 namespace CkLang.Compiler.Hir.Types;
 
 /// <summary>
-/// `List&lt;T, N&gt;`, at most N elements of T, the one bounded type. `String&lt;N&gt;` is a name for
-/// `List&lt;byte, N&gt;`: it is the same type and prints the name it was written as, the way `Int` is `i64`. An alias of a
-/// list is the same list and prints the alias name, as `type Bytes = List&lt;byte, 8&gt;` prints `Bytes`. A null
-/// capacity is the bare `List&lt;T&gt;` that project.ck's `deps` declares; nothing stores one, so it never reaches the
-/// layout layer.
+/// `List&lt;T, N&gt;`, N slots of T, the one bounded type. An alias of a list is the same list and prints the alias
+/// name, as `type Bytes = List&lt;byte, 8&gt;` prints `Bytes`, and an alias at value parameters prints its name at
+/// their numbers: the stdlib's `type String&lt;size: Size&gt; = List&lt;byte, size&gt;` makes `String&lt;5&gt;` the type
+/// `List&lt;byte, 5&gt;`, the way `Int` is `i64`. A null capacity is the bare `List&lt;T&gt;` that project.ck's `deps`
+/// declares; nothing stores one, so it never reaches the layout layer.
 /// </summary>
 public sealed record ListType(CkType Element, int? Capacity, string Name = ListType.ListName) : CkType
 {
     public const string ListName = "List";
-
-    /// <summary>The name of `List&lt;byte, N&gt;` written as text.</summary>
-    public const string StringName = "String";
 
     /// <summary>The Floor leaf a string holds, and the element a string literal writes.</summary>
     public const string TextElement = "byte";
@@ -42,6 +39,5 @@ public sealed record ListType(CkType Element, int? Capacity, string Name = ListT
     public override string ToString() =>
         Capacity is null ? $"{ListName}<{Element}>"
         : Name == ListName ? $"{ListName}<{Element}, {Capacity}>"
-        : Name == StringName ? $"{StringName}<{Capacity}>"
         : Name;
 }

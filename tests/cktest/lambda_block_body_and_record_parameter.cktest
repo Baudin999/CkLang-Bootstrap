@@ -60,7 +60,7 @@ E0795: 37, 26
 // temporary `acc + twice`, all four in registers. A record parameter binds by place, as a function's does:
 // `count<main.lambda2>`'s loop holds each Arc in `a`, an aggregate in its frame, and passes its address, so the lambda
 // `a.src == 1` takes a as an address, its one temporary the Bool it answers. `count<main.lambda2>`'s temporaries are
-// the live length its loop reads once, its counter, the address of a and the Bool `keep` answers; with arcs and n they
+// its loop's counter, the bit it reads of each slot, the address of a and the Bool `keep` answers; with arcs and n they
 // are six words, which the six registers hold. The lambda in `above` reads above's `v`, which arrives in
 // `count<above.lambda1>` as a word of its own and passes on to the lambda: `count<above.lambda1>` holds one temporary
 // more, the seventh word, which lives in its frame, and the lambda's temporaries are v and its Bool. A lambda in a call

@@ -58,10 +58,9 @@ public sealed class LoopTranslation(Frame frame, ListTranslation lists)
     }
 
     /// <summary>
-    /// `for i in N` or `for n in xs`: a counter runs from 0 below N, in the type of N, or below the live length read once
-    /// before the loop, in Int, so a slot write past the length inside the body does not add iterations. Each iteration
-    /// first binds the loop's variable to the counter, or to the element at it, and writes the counter into its index
-    /// when one is written, then runs the body.
+    /// `for i in N` or `for n in xs`: a counter runs from 0 below N, in the type of N, or over the slots of xs, in Int,
+    /// visiting each filled one. Each iteration first binds the loop's variable to the counter, or to the element at it,
+    /// and writes the counter into its index when one is written, then runs the body.
     /// </summary>
     private void Over(HirOver head, HirBlock body)
     {
@@ -69,10 +68,7 @@ public sealed class LoopTranslation(Frame frame, ListTranslation lists)
         var list = most is null ? lists.List(head.Iterable) : null;
         var each = list is null ? Counted(head.Value) : lists.Each(head, list);
         MirLocal? written = head.Index is { } variable ? Variable(variable) : null;
-
-        var counted = most is null ? State.Int : (IntegerType)State.TypeOf(head.Iterable);
-        var count = most is { } n ? frame.Constant(n, counted) : lists.LiveLength(list!);
-        _counting.Run(head.Span, counted, count, index =>
+        void Iteration(MirOperand index)
         {
             each(index);
             if (written is { } local)
@@ -81,7 +77,17 @@ public sealed class LoopTranslation(Frame frame, ListTranslation lists)
             }
 
             frame.Body.Statements(body.Statements);
-        });
+        }
+
+        if (most is { } n)
+        {
+            var counted = (IntegerType)State.TypeOf(head.Iterable);
+            _counting.Run(head.Span, counted, frame.Constant(n, counted), Iteration);
+        }
+        else
+        {
+            lists.Visit(head.Span, list!, Iteration);
+        }
     }
 
     /// <summary>The variable of `for i in N`, which each iteration binds to the counter.</summary>

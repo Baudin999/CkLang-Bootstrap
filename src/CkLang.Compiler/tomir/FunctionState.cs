@@ -21,7 +21,7 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The sink that marks the node the translation works on, which every node it makes is claimed at.</summary>
     public ErrorSink Sink => sink;
 
-    /// <summary>The stdlib's Int, which a loop's counter and a list's live length are.</summary>
+    /// <summary>The stdlib's Int, which a loop's counter, a list's slots and its first empty slot are.</summary>
     public IntegerType Int => program.Int;
 
     /// <summary>The stdlib's Bool, which a comparison answers.</summary>
@@ -123,8 +123,8 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>Whether a write in the body of the `mut for` <paramref name="head"/> may change the shape of the list it walks.</summary>
     public bool Reshapes(HirOver head) => program.Read(head.Reshapes);
 
-    /// <summary>The list whose live length <paramref name="call"/>, a `xs.len()`, reads, or null for any other call.</summary>
-    public HirExpression? Length(HirCall call) => program.Read(call.Length);
+    /// <summary>The method every list has that <paramref name="call"/> calls, as `xs.len()` does, or null for any other call.</summary>
+    public ListCall? Listed(HirCall call) => program.Read(call.OfList);
 
     /// <summary>
     /// The N of the `rec&lt;N&gt;` of the function <paramref name="callee"/> is an instance of, which the checker knows; null

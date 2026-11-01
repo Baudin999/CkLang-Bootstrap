@@ -24,4 +24,4 @@ E0803: 8, 28
 # expected:
 check `List` takes a size here, and `T` is a type parameter, which stands for a type
 check `List` takes its capacity from the value parameter `n`, which is not delivered yet
-check `String` takes its capacity from the value parameter `n`, which is not delivered yet
+check `String` takes its `size` from the value parameter `n`, which is not delivered yet

@@ -10,16 +10,17 @@ mod Main
 fn main() -> Int {
    let mut xs: List<Int, 4> = [40];
    mut xs[3] with 2;
-   (xs.len() * 10) + xs[3]
+   (xs.pos() * 10) + xs[3]
 }
 
 # warnings
 E0795: 6, 4
 
 # expected:
-// Slot 3 of a one-element `List<Int, 4>` lies inside the capacity, so the write puts 2 there, and the live length
-// becomes the highest written slot plus one: 4 * 10 + 2.
+// Slot 3 of a one-element `List<Int, 4>` lies inside the capacity, so the write puts 2 there and fills it. Slots 1
+// and 2 stay empty, so the first empty slot is 1: 1 * 10 + 2.
 check clean
-returns: 42
-// The frame at main's return, read from the running binary: the length 4, 40 in slot 0, 2 in slot 3 and zero between.
-frame fn main at return: xs List<Int, 4> @0 (40) = u8 @0 4, i64 @8 40, i64 @16 0, i64 @24 0, i64 @32 2
+returns: 12
+// The frame at main's return, read from the running binary: slots 0 and 3 filled, 40 in slot 0, 2 in slot 3 and zero
+// between.
+frame fn main at return: xs List<Int, 4> @0 (40) = bits @0 1001, i64 @8 40, i64 @16 0, i64 @24 0, i64 @32 2

@@ -53,6 +53,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>The element type each comprehension around the statement read now yields, the innermost on top.</summary>
     private readonly Stack<CkType> _yields = new();
 
+    /// <summary>The value of the write read now, and the place it writes, the one place `xs.clear()` may stand; null outside a write.</summary>
+    private (HirExpression Value, HirExpression Target)? _writing;
+
     /// <summary>
     /// The resolver of a type written in the function being read, made once per function: a generic function's body
     /// names its type parameters, and is checked once, with each standing for every type a call may pin it to.
@@ -177,7 +180,17 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     public bool VisitWrite(HirWrite write)
     {
         var target = Place(write);
-        Holding(write.Target, () => Expect(write.Value, target));
+        var outer = _writing;
+        _writing = (write.Value, write.Target);
+        try
+        {
+            Holding(write.Target, () => Expect(write.Value, target));
+        }
+        finally
+        {
+            _writing = outer;
+        }
+
         return true;
     }
 
@@ -224,7 +237,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// `mut xs with xs ++ [a, b];` appends a and b to xs in place: the one spelling of an append. Each element is of the
     /// list's element type, and an append past the capacity raises at run time. The append holds the list while its
     /// elements run, so an element cannot change the list's shape. `++` is the operator whose trait is the
-    /// stdlib's `Concat`; no impl of it is delivered, so this statement is the one place it is read.
+    /// stdlib's `Concat`; no impl of it is delivered, so this statement is the one place it is read. No loop appends
+    /// to the list it walks.
     /// </summary>
     public bool VisitAppend(HirAppend append)
     {
@@ -241,6 +255,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 $"an append extends the list it writes, so `{Refuse.Text(append.Extended)}` must be `{Refuse.Text(append.Target)}`",
                 "Write the append as `mut xs with xs ++ [v];`.");
         }
+
+        _writes.RequireNotWalked(append);
 
         _scopes.Hold(append.Target);
         foreach (var element in append.Added.Elements)
@@ -610,9 +626,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// `Floor::iadd::&lt;i8&gt;(a, b)` converts a path; the type arguments belong on its last name. A call through a data
-    /// type's path builds a variant, as `Option&lt;Int&gt;::Some(5)` does, and `xs.len()` reads the live length every list
-    /// has, an Int.
+    /// `Floor::iadd::&lt;i8&gt;(a, b)` converts a path; the type arguments belong on its last name. A call through a
+    /// data type's path builds a variant, as `Option&lt;Int&gt;::Some(5)` does, and `xs.len()` calls a method every
+    /// list has, as <see cref="Listed"/> types it.
     /// </summary>
     public CkType VisitCall(HirCall call)
     {
@@ -641,9 +657,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var receives = method is null ? null : Refuse.Usable(method.Target.Accept(this));
         if (Resolve(call, receives) is not { } resolved)
         {
-            RequireArity(call, method!.Name.Text, 1, 1 + call.Arguments.Count);
-            Write(call.Length, method.Target);
-            return Typed(call, _program.Int);
+            return Listed(call, method!, receives!);
         }
 
         if (resolved.Given is not null)
@@ -652,6 +666,52 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         return Called(call, resolved);
+    }
+
+    /// <summary>
+    /// <paramref name="call"/> of <paramref name="method"/>, a method every list has, on a value of
+    /// <paramref name="receives"/>. `xs.len()` answers the list's slots, an Int known at compile time, and `xs.pos()` its
+    /// first empty slot, an Int. `xs.clear()` and `xs.clear(i)` empty every slot or slot i, i held to the bounds an
+    /// index is held to: each is the list emptied, and stands only as the value of the write of xs,
+    /// `mut xs with xs.clear();`, which empties it in place.
+    /// </summary>
+    private CkType Listed(HirCall call, HirField method, CkType receives)
+    {
+        var listed = Write(call.OfList, new ListCall(TraitCalls.ListMethodOf(method), method.Target))!;
+        if (listed.Method != ListMethod.Clear)
+        {
+            RequireArity(call, method.Name.Text, 1, 1 + call.Arguments.Count);
+            return Typed(call, _program.Int);
+        }
+
+        if (_writing is not var (value, target) || value != call)
+        {
+            throw Refuse.At(_sink, call.Span, $"`{Refuse.Text(call.Span)}` empties its list in place, so it stands only as the value of the write of that list",
+                $"Write `mut {Refuse.Text(method.Target)} with {Refuse.Text(call.Span)};`.", ErrorCodes.ClearOutsideItsWrite);
+        }
+
+        if (!Places.Same(Phase, method.Target, target))
+        {
+            throw Refuse.At(_sink, method.Target,
+                $"a clear empties the list it writes, so `{Refuse.Text(method.Target)}` must be `{Refuse.Text(target)}`",
+                $"Write the clear as `mut {Refuse.Text(target)} with {Refuse.Text(target)}.{method.Name.Text}();`.", ErrorCodes.ClearOfAnotherList);
+        }
+
+        if (call.Arguments.Count > 1)
+        {
+            RequireArity(call, method.Name.Text, 2, 1 + call.Arguments.Count);
+        }
+
+        if (call.Arguments is [var slot])
+        {
+            Expect(slot, _program.Int);
+            if (receives is ListType list)
+            {
+                _state.Known.Inside(slot, list);
+            }
+        }
+
+        return Typed(call, receives);
     }
 
     /// <summary>
@@ -1232,8 +1292,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>
     /// The function a call reaches: a function of this module by its bare name, one of another module or an effect's
     /// provider by its path, or an impl's method by its trait's path or on a value. A method on a value finds its impl
-    /// by <paramref name="receives"/>, the type of its receiver, typed already. Null when `x.len()` reads a list's
-    /// live length.
+    /// by <paramref name="receives"/>, the type of its receiver, typed already. Null when `x.len()` calls a method
+    /// every list has.
     /// </summary>
     private ResolvedCall? Resolve(HirCall call, CkType? receives)
     {

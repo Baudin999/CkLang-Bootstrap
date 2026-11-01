@@ -6,12 +6,11 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.ToMir;
 
 /// <summary>
-/// A list stored in bytes: its live length and its elements. Every slot inside the capacity may be read or written, and
-/// the live length is the highest slot written plus one. A slot no one wrote holds zero, read as its type: a list
-/// literal zeroes the slots past its elements, and a copy copies the slots past the source's live length as the zeroes
-/// they are, so no list holds what its memory held before. An index reads one scalar element or writes one element, an
-/// append writes at the live length, a loop reads the live length and each element below it. A slot is the index step
-/// to it, and the live length the length step.
+/// A list stored in bytes: its occupancy bits, one per slot, and its slots. Every slot inside the capacity may be read
+/// or written, and a write fills it: its bit is set. A slot no one wrote holds zero, read as its type: a list literal
+/// and a comprehension zero the slots past their elements, and a copy copies every slot, so no list holds what its
+/// memory held before. An index reads one scalar element or writes one element, an append writes at the first empty
+/// slot, and a loop visits each filled slot. A slot is the index step to it.
 /// </summary>
 public sealed class ListTranslation(IStoredTranslation stored)
 {
@@ -33,11 +32,10 @@ public sealed class ListTranslation(IStoredTranslation stored)
     private FunctionState State => stored.Frame.State;
 
     /// <summary>
-    /// `[a, b]` or `"ab"` written at <paramref name="at"/>: its length the count of its elements, the slots past them
-    /// zeroed, and each element written as a T in its slot, a string's bytes as the constants the checker decoded. A
-    /// comprehension starts empty, every slot zeroed, its loop yields each element it keeps at the count in a word, and
-    /// the live length is that count once the loop ends. Every other list is a place, a call, a choice or a coercion,
-    /// which the stored translation writes before it reaches here.
+    /// `[a, b]` or `"ab"` written at <paramref name="at"/>: its first slots filled, one per element, every other slot
+    /// empty and zeroed, and each element written as a T in its slot, a string's bytes as the constants the checker
+    /// decoded. A comprehension starts empty, every slot zeroed, and its loop appends each element it keeps. Every other
+    /// list is a place, a call, a choice or a coercion, which the stored translation writes before it reaches here.
     /// </summary>
     public void Fill(HirExpression value, ListType type, MirPlace at)
     {
@@ -45,11 +43,9 @@ public sealed class ListTranslation(IStoredTranslation stored)
         {
             var built = Stored(at, type);
             Start(built, 0);
-            var count = _counting.Counter(State.Int);
-            _collecting.Push((built, count));
+            _collecting.Push((built, _counting.Counter(State.Int)));
             Frame.Body.Statements([collect.Loop]);
             _collecting.Pop();
-            Frame.Builder.Emit(new MirPut(Length(built), new MirRead(count)));
             return;
         }
 
@@ -69,10 +65,10 @@ public sealed class ListTranslation(IStoredTranslation stored)
         }
     }
 
-    /// <summary>The live length of <paramref name="list"/> set to <paramref name="count"/>, and every slot past it zeroed.</summary>
+    /// <summary>The first <paramref name="count"/> slots of <paramref name="list"/> filled, every other empty, and every slot past them zeroed.</summary>
     private void Start(StoredList list, int count)
     {
-        Frame.Builder.Emit(new MirPut(Length(list), Frame.Constant(count, State.Int)));
+        Frame.Builder.Emit(new MirOccupy(list.At, count));
         if (count < list.Type.StoredCapacity)
         {
             Frame.Builder.Emit(new MirZero(list.At, count));
@@ -80,17 +76,18 @@ public sealed class ListTranslation(IStoredTranslation stored)
     }
 
     /// <summary>
-    /// A comprehension's yield: its element written at the count of the innermost comprehension, then the count counts
-    /// it. The checker measured the most elements the comprehension yields against the list's capacity, so no yield
-    /// checks it, and the count, which never passes the capacity, carries no claim that it fits Int. Nothing reads the
-    /// list while its loop runs: a value that reads the place it is written into is built in a copy of its own first,
-    /// as <see cref="Aliases"/> finds by the names the checker resolved. So the live length stays in the word until the
-    /// loop ends.
+    /// A comprehension's yield, which appends its element: the comprehension's list starts empty and nothing else
+    /// writes it while its loop runs, so the first empty slot is the count of what it yielded. The element is written
+    /// there and fills it, then the count counts it. The checker measured the most elements the comprehension yields
+    /// against the list's capacity, so no yield checks it, and the count, which never passes the capacity, carries no
+    /// claim that it fits Int. Nothing reads the list while its loop runs: a value that reads the place it is written
+    /// into is built in a copy of its own first, as <see cref="Aliases"/> finds by the names the checker resolved.
     /// </summary>
     public void Yield(HirYield yield)
     {
         var (list, count) = _collecting.Peek();
         Frame.Body.Store(yield.Value!, list.Type.Element, Element(list, new MirRead(count)));
+        FillSlot(list, new MirRead(count));
         Frame.Assign(count, new MirLeaf(FloorOperation.Add, State.Int.Format, [new MirRead(count), Frame.Constant(1, State.Int)], null));
     }
 
@@ -112,41 +109,77 @@ public sealed class ListTranslation(IStoredTranslation stored)
         return holder.At.Index(step);
     }
 
-    /// <summary>The live length of <paramref name="list"/> grown to cover the slot <paramref name="at"/>, which a write wrote.</summary>
-    public void Grow(StoredList list, MirOperand at) => Frame.Builder.Emit(new MirGrow(at, Length(list)));
+    /// <summary>The slot <paramref name="at"/> of <paramref name="list"/> filled, which a write wrote.</summary>
+    public void FillSlot(StoredList list, MirOperand at) => Frame.Builder.Emit(new MirMark(list.At, at, Filled: true));
 
     /// <summary>
-    /// `mut xs with xs ++ [a, b];`: the live length L read once and L + n checked to lie inside the capacity, element k
-    /// written at L + k, then the live length set to L + n. The append holds its list, so no element changes L.
+    /// `mut xs with xs ++ [a, b];`: each element in turn written into the first empty slot of xs at that moment, which
+    /// is checked to lie inside the capacity, so an append past the last empty slot raises there, and filled. The
+    /// append holds its list, so no element changes its slots.
     /// </summary>
     public void Append(HirAppend append)
     {
         var list = List(append.Target);
-        var added = append.Added.Elements;
-        var length = LiveLength(list);
-        var first = Step(list, length);
-        Frame.Builder.Emit(new MirCheckBound(first, RaiseKind.WriteOutsideBounds, append.Span.Id) { Appends = added.Count });
         var root = State.Written(append);
-        foreach (var (element, index) in added.Select((element, index) => (element, index)))
+        foreach (var element in append.Added.Elements)
         {
-            stored.Written(element, list.Type.Element, list.At.Index(first with { Past = index }), root);
+            var first = Frame.Temporary(State.Int, Position(list));
+            var step = Step(list, first);
+            Frame.Builder.Emit(new MirCheckBound(step, RaiseKind.WriteOutsideBounds, element.Span.Id) { Appends = true });
+            stored.Written(element, list.Type.Element, list.At.Index(step), root);
+            FillSlot(list, first);
+        }
+    }
+
+    /// <summary>
+    /// `mut xs with xs.clear();` empties every slot of the list at <paramref name="at"/>, and
+    /// `mut xs with xs.clear(i);` slot i, once i is checked to lie inside the capacity, as a write of slot i is. The
+    /// slots keep their bytes.
+    /// </summary>
+    public void Clear(HirCall clear, MirPlace at)
+    {
+        var list = Stored(at, (ListType)State.TypeOf(clear));
+        if (clear.Arguments is not [var slot])
+        {
+            Frame.Builder.Emit(new MirOccupy(list.At, 0));
+            return;
         }
 
-        Frame.Builder.Emit(new MirExtend(length, added.Count, Length(list)));
+        var index = Frame.Body.Translate(slot);
+        Frame.Builder.Emit(new MirCheckBound(Step(list, index), RaiseKind.WriteOutsideBounds, clear.Span.Id));
+        Frame.Builder.Emit(new MirMark(list.At, index, Filled: false));
     }
 
     /// <summary>The list <paramref name="place"/> names, an index's or a loop's.</summary>
     public StoredList List(HirExpression place) => Stored(stored.Place(place), (ListType)State.TypeOf(place));
 
-    /// <summary>The live length of a list, read into a temporary.</summary>
-    public MirOperand LiveLength(StoredList list) => Frame.Temporary(State.Int, Live(list));
+    /// <summary>`xs.pos()`, the first empty slot of a list.</summary>
+    public MirFirstEmpty Position(StoredList list) => new(list.At);
 
-    /// <summary>The load of the live length of a list.</summary>
-    public MirLoad Live(StoredList list) => new(Length(list));
+    /// <summary>`xs.len()`, the slots of a list, which its type knows.</summary>
+    public MirConstant Slots(StoredList list) => Frame.Constant(list.Type.StoredCapacity, State.Int);
+
+    /// <summary>
+    /// A loop over the slots of <paramref name="list"/> that runs <paramref name="each"/> at each filled one, by its
+    /// index, and passes over each empty one. Its bit is read as the slot is reached, so a slot the body fills before
+    /// the loop reaches it is visited, and one it empties is not.
+    /// </summary>
+    public void Visit(HirSpan at, StoredList list, Action<MirOperand> each) =>
+        _counting.Run(at, State.Int, Slots(list), index =>
+        {
+            var filled = Frame.Temporary(State.Bool, new MirFilled(list.At, index));
+            var visit = Frame.Builder.NewBlock();
+            var next = Frame.Builder.NewBlock();
+            Frame.Builder.Seal(new MirBranch(Frame.Compared(filled, 0, negated: true), visit, next));
+            Frame.Builder.Start(visit);
+            each(index);
+            Frame.Builder.Seal(new MirGoto(next));
+            Frame.Builder.Start(next);
+        });
 
     /// <summary>
     /// The loop variable of <paramref name="head"/>, and how each iteration binds it to the element at an index, which
-    /// the loop keeps below the live length. A `mut for` names the element where it lies, as a match binding names its
+    /// the loop keeps to a filled slot. A `mut for` names the element where it lies, as a match binding names its
     /// subject's place, so a write of it writes the slot. A plain `for` reads a scalar into its word and copies a record
     /// into its bytes.
     /// </summary>
@@ -178,16 +211,12 @@ public sealed class ListTranslation(IStoredTranslation stored)
     }
 
     /// <summary>
-    /// The slot of the element <paramref name="name"/> names where a `mut for` walks it, which a write grows the list to
-    /// cover, or null for any other name. A slot of a list the body keeps the shape of lies below the live length read
-    /// at the start, so it is null there too.
+    /// The slot of the element <paramref name="name"/> names where a `mut for` walks it, which a write fills, or null
+    /// for any other name. A slot of a list the body keeps the shape of is filled already, so it is null there too.
     /// </summary>
     public (StoredList List, MirOperand At)? Walked(HirName name) => _walked.TryGetValue(State.Binding(name), out var slot) ? slot : null;
 
     private static StoredList Stored(MirPlace at, ListType type) => new(at, type);
-
-    /// <summary>The live length of <paramref name="list"/>, an Int that never passes its capacity.</summary>
-    private MirPlace Length(StoredList list) => list.At.Length(Frame.Id(State.Int));
 
     /// <summary>The step to the slot of <paramref name="list"/> that <paramref name="at"/>, a word or a constant, names.</summary>
     private MirIndex Step(StoredList list, MirOperand at) => new(at, Frame.Id(list.Type), Frame.Id(list.Type.Element));

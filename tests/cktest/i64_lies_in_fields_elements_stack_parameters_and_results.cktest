@@ -40,15 +40,15 @@ E0795: 17, 88
 // six registers and g lives where its caller passes it, the first word of fold's incoming area, which is relay's
 // outgoing area: a word, 8 bytes, which holds the i64 whole.
 //
-// Sample lays out its fields in source order, each at its own alignment: mark u8 @0, seven bytes of padding, value
-// i64 @8 and after u32 @16, which ends at 20; the record aligns to its i64 and rounds up to 24 bytes. A
-// List<i64, 4> holds its length first, in a u8, the narrowest unsigned integer that holds 4, then its four i64 slots
-// from @8: 40 bytes, aligned to 8.
-// main passes every word of its calls in registers, so its frame has no outgoing area, and its named locals lie
-// first, in source order: s @0 and xs @24, the first offset past s that a List<i64, 4> aligns to.
+// Sample lays out its fields in source order, each at its own alignment: mark u8 @0, seven bytes of padding, value i64
+// @8 and after u32 @16, which ends at 20; the record aligns to its i64 and rounds up to 24 bytes. A List<i64, 4> holds
+// its occupancy bits first, one per slot, in the one byte that holds 4 bits, the first three set by the literal's three
+// elements, then its four i64 slots from @8: 40 bytes, aligned to 8. main passes every word of its calls in registers,
+// so its frame has no outgoing area, and its named locals lie first, in source order: s @0 and xs @24, the first offset
+// past s that a List<i64, 4> aligns to.
 check clean
 returns: 15
 // The first call of fold is relay's for the record's field, so g holds -9223372036854775745 at fold's first entry.
 frame fn fold at entry: g i64 incoming @0 (8) = i64 @0 -9223372036854775745
 frame fn main at return: s Sample @0 (24) = u8 @0 255, i64 @8 -9223372036854775808, u32 @16 4294967295
-frame fn main at return: xs List<i64, 4> @24 (40) = u8 @0 3, i64 @8 9223372036854775807, i64 @16 -1, i64 @24 -9223372036854775808
+frame fn main at return: xs List<i64, 4> @24 (40) = bits @0 1110, i64 @8 9223372036854775807, i64 @16 -1, i64 @24 -9223372036854775808

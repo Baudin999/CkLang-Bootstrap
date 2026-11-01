@@ -6,10 +6,10 @@ namespace CkLang.Compiler.ToLir;
 
 /// <summary>
 /// A statement as the instruction it lowers to, emitted into <paramref name="lowering"/> after any its places need. A
-/// copy of a list copies the bytes before its elements and a stride for each count of the source's live length, and
-/// zeroes the rest; the source's slots past its live length hold zero, so the destination ends equal to it. A copy
-/// between two places of one layout, one type or a newtype and its representation, copies that layout; a copy of a list
-/// into a list of a larger bound is rebound. A float takes the SSE instructions <paramref name="floats"/> selects.
+/// copy between two places of one layout, one type or a newtype and its representation, copies that layout, a list's
+/// bits and every slot; a copy of a list into a list of a larger bound is rebound. A list's occupancy bits are the bit
+/// string the layout layer lays out ahead of its slots. A float takes the SSE instructions <paramref name="floats"/>
+/// selects.
 /// </summary>
 public sealed class StatementLowering(FunctionLowering lowering, FloatSelection floats) : IMirStatementVisitor<bool>
 {
@@ -43,14 +43,7 @@ public sealed class StatementLowering(FunctionLowering lowering, FloatSelection 
             return Rebound(from, into, source, target);
         }
 
-        if (layout is not BoundedLayout list)
-        {
-            return Emitted(new IrCopy(source, target, layout.Size, null, 0, 0));
-        }
-
-        var (offset, format) = list.Length;
-        var count = new IrPlace(source with { Offset = source.Offset + offset }, format);
-        return Emitted(new IrCopy(source, target, list.Size, count, list.Stride, list.ItemsOffset));
+        return Emitted(new IrCopy(source, target, layout.Size));
     }
 
     /// <summary>
@@ -62,7 +55,7 @@ public sealed class StatementLowering(FunctionLowering lowering, FloatSelection 
         var (copied, zeroed) = into.Rebound(from);
         foreach (var (at, to, bytes) in copied)
         {
-            Emitted(new IrCopy(source with { Offset = source.Offset + at }, target with { Offset = target.Offset + to }, bytes, null, 0, 0));
+            Emitted(new IrCopy(source with { Offset = source.Offset + at }, target with { Offset = target.Offset + to }, bytes));
         }
 
         foreach (var (at, bytes) in zeroed)
@@ -80,13 +73,27 @@ public sealed class StatementLowering(FunctionLowering lowering, FloatSelection 
         return Emitted(new IrZero(at with { Offset = at.Offset + list.ElementOffset(zero.From) }, (list.Capacity - zero.From) * list.Stride));
     }
 
-    /// <summary>The index of a check that claims n slots from it lies below the capacity less n, plus one.</summary>
     public bool VisitCheckBound(MirCheckBound check) =>
-        Emitted(new IrCheckBound(lowering.Word(check.Slot.Index), Math.Max(lowering.Capacity(check.Slot.List) - check.Slots + 1, 0), check.Kind));
+        Emitted(new IrCheckBound(lowering.Word(check.Slot.Index), lowering.Capacity(check.Slot.List), check.Kind));
 
-    public bool VisitGrow(MirGrow grow) => Emitted(new IrGrow(lowering.Word(grow.Index), lowering.Scalar(grow.Length)));
+    public bool VisitMark(MirMark mark) => Emitted(new IrMark(lowering.Bits(mark.List), lowering.Word(mark.Slot), mark.Filled));
 
-    public bool VisitExtend(MirExtend extend) => Emitted(new IrExtend(lowering.Word(extend.From), extend.Count, lowering.Scalar(extend.Length)));
+    /// <summary>
+    /// The bits of the first slots put, a run at a time as the layout layer lays them out, and every byte of the bits
+    /// past them zeroed.
+    /// </summary>
+    public bool VisitOccupy(MirOccupy occupy)
+    {
+        var list = (BoundedLayout)lowering.Layouts.Of(occupy.List.Type);
+        var at = lowering.Location(occupy.List);
+        foreach (var (offset, format, value) in list.Filled(occupy.Count))
+        {
+            Emitted(new IrPut(new IrPlace(at with { Offset = at.Offset + offset }, format), FunctionLowering.Constant(value)));
+        }
+
+        var (emptied, bytes) = list.Emptied(occupy.Count);
+        return bytes == 0 || Emitted(new IrZero(at with { Offset = at.Offset + emptied }, bytes));
+    }
 
     private bool Emitted(IrInstruction instruction)
     {

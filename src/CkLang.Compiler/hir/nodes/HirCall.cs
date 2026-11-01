@@ -13,8 +13,8 @@ public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<Hi
     /// <inheritdoc/>
     public Slot<CheckedRecord?> Builds { get; } = new(HirPass.Check, empty: null);
 
-    /// <summary>The list `xs.len()` reads the live length of, `xs`, or null. The checker writes it.</summary>
-    public Slot<HirExpression?> Length { get; } = new(HirPass.Check, empty: null);
+    /// <summary>The method every list has that it calls, as `xs.len()` does, or null. The checker writes it.</summary>
+    public Slot<ListCall?> OfList { get; } = new(HirPass.Check, empty: null);
 
     /// <summary>
     /// The call it is whose callee only the whole call graph knows, a call to a parameter of type `Fn` or of a method a
@@ -36,7 +36,7 @@ public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<Hi
 
     protected override IEnumerable<HirNode?> Parts() => [Callee, .. Arguments];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Builds, Length, Deferred, Reached, InPlace];
+    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Builds, OfList, Deferred, Reached, InPlace];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitCall(this);
 }

@@ -28,9 +28,6 @@ public sealed record MirPlace(MirLocal Local, TypeId Type, IReadOnlyList<MirStep
     /// <summary>The tag of the data value here, which counts its variants, read as <paramref name="type"/>.</summary>
     public MirPlace Tag(TypeId type) => Then(new MirTag(type));
 
-    /// <summary>The live length of the list here, of the list type <see cref="Type"/>, read as <paramref name="type"/>.</summary>
-    public MirPlace Length(TypeId type) => Then(new MirLength(Type, type));
-
     /// <summary>The slot of the list here that <paramref name="slot"/> names.</summary>
     public MirPlace Index(MirIndex slot) => Then(slot);
 

@@ -18,9 +18,10 @@ fn main() -> Int {
 E0795: 7, 3
 
 # expected:
-// A write may put a value in any slot inside the capacity: `xs[1]` at len 1 writes slot 1 and grows the length to 2,
-// then overwrites it, and both written slots read back.
+// A write may put a value in any slot inside the capacity: `xs[1]`, empty, is written and filled, then overwritten, and
+// both written slots read back.
 check clean
 returns: 42
-// The frame at main's return, read from the running binary: the length 2, 40 in slot 0 and the 2 that overwrote slot 1.
-frame fn main at return: xs List<Int, 4> @0 (40) = u8 @0 2, i64 @8 40, i64 @16 2, i64 @24 0, i64 @32 0
+// The frame at main's return, read from the running binary: slots 0 and 1 filled, 40 in slot 0, the 2 that overwrote
+// slot 1, and the two empty slots the literal zeroed.
+frame fn main at return: xs List<Int, 4> @0 (40) = bits @0 1100, i64 @8 40, i64 @16 2, i64 @24 0, i64 @32 0

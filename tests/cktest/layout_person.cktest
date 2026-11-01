@@ -24,13 +24,15 @@ fn main() -> Int {
 // The owner's layout model: inline storage, natural alignment, source order.
 // Person names Address before Address is declared.
 check clean
-memory Address   size 52  align 1   street.len u8 @0, street.bytes @1 (50), houseNumber i8 @51
-memory Person    size 80  align 8   name.len u8 @0, name.bytes @1 (14), age Int @16, addr Address @24 (52), 4 B tail padding
-memory main.people: List<Person, 12>  size 968  align 8   len u8 @0, items @8, stride 80
-memory fn main   size 968  align 8   main_people List<Person, 12> @0 (968)
+// A string's 50 occupancy bits take 7 bytes, and its bytes follow at align 1; 14 bits take 2.
+memory Address   size 58  align 1   street.bits @0 (7), street.bytes @7 (50), houseNumber i8 @57
+memory Person    size 88  align 8   name.bits @0 (2), name.bytes @2 (14), age Int @16, addr Address @24 (58), 6 B tail padding
+memory main.people: List<Person, 12>  size 1064  align 8   bits @0 (2), items @8, stride 88
+memory fn main   size 1064  align 8   main_people List<Person, 12> @0 (1064)
 // people[1] was rewritten by `mut … with`, so its house number reads back 42.
 returns: 42
-// The frame at main's return, read from the running binary: the list's length u8 @0, then each Person from @8, 80
-// bytes apart, its name's length and bytes @0 and @1, its age @16, its address's street @24 and @25 and its house
-// number @75. Slot 1 holds what `mut … with` wrote.
-frame fn main at return: people List<Person, 12> @0 (968) = u8 @0 2, u8 @8 3, bytes @9 "Ada", i64 @24 36, u8 @32 14, bytes @33 "Analytical Row", i8 @83 12, u8 @88 12, bytes @89 "Grace Hopper", i64 @104 85, u8 @112 12, bytes @113 "Cobol Street", i8 @163 42
+// The frame at main's return, read from the running binary: the list's bits @0, slots 0 and 1 filled, then each
+// Person from @8, 88 bytes apart, its name's bits and bytes @0 and @2, its age @16, its address's street's bits and
+// bytes @24 and @31 and its house number @81. Each string fills the slots its literal writes. Slot 1 holds what
+// `mut … with` wrote.
+frame fn main at return: people List<Person, 12> @0 (1064) = bits @0 110000000000, bits @8 11100000000000, bytes @10 "Ada", i64 @24 36, bits @32 11111111111111000000000000000000000000000000000000, bytes @39 "Analytical Row", i8 @89 12, bits @96 11111111111100, bytes @98 "Grace Hopper", i64 @112 85, bits @120 11111111111100000000000000000000000000000000000000, bytes @127 "Cobol Street", i8 @177 42

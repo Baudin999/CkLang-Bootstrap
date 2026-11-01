@@ -39,9 +39,9 @@ E0795: 23, 20
 // is true, 0 == 0 true, 4000000000 != 4000000000 false and 1 < 1 false: 1 + 2 is 3. 5 * 10 + 3 is 53.
 check clean
 returns: 53
-// The frames at each function's return. A List<Bool, 4> holds its length in a u8, the narrowest unsigned integer that
-// holds 4, @0, then its 4 slots of one byte each from @1: 5 bytes at align 1, the only named slot of each frame in
-// memory, at its base. Each list holds 4, then each Bool's byte, 1 for true and 0 for false, in the order the literal
-// writes them.
-frame fn signed at return: xs List<Bool, 4> @0 (5) = u8 @0 4, u8 @1 1, u8 @2 0, u8 @3 1, u8 @4 0
-frame fn unsigned at return: xs List<Bool, 4> @0 (5) = u8 @0 4, u8 @1 1, u8 @2 1, u8 @3 0, u8 @4 0
+// The frames at each function's return. A List<Bool, 4> holds its occupancy bits @0, one per slot in one byte, then its
+// 4 slots of one byte each from @1: 5 bytes at align 1, the only named slot of each frame in memory, at its base. In
+// each list every slot is filled, and each Bool's byte is 1 for true and 0 for false, in the order the literal writes
+// them.
+frame fn signed at return: xs List<Bool, 4> @0 (5) = bits @0 1111, u8 @1 1, u8 @2 0, u8 @3 1, u8 @4 0
+frame fn unsigned at return: xs List<Bool, 4> @0 (5) = bits @0 1111, u8 @1 1, u8 @2 1, u8 @3 0, u8 @4 0

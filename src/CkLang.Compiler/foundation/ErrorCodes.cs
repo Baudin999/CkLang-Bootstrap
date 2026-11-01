@@ -158,7 +158,11 @@ public static class ErrorCodes
     /// <summary>tests/cktest/known_division_by_zero_refuses.cktest: a leaf that raises on operands the compiler knows.</summary>
     public const string KnownRaise = "E0771";
 
-    /// <summary>tests/cktest/for_append_to_the_iterated_list_refuses.cktest: a write that could change the length of the list a `for` iterates.</summary>
+    /// <summary>
+    /// tests/cktest/for_append_to_the_iterated_list_refuses.cktest and
+    /// tests/cktest/mut_for_append_to_the_walked_list_refuses.cktest: a write that could change the filled slots of the list
+    /// a `for` iterates, or an append to the list a `mut for` walks.
+    /// </summary>
     public const string AppendToIterated = "E0772";
 
     /// <summary>tests/cktest/match_arm_writes_the_subjects_index_refuses.cktest: an arm that binds names writes a name its subject reads.</summary>
@@ -328,4 +332,22 @@ public static class ErrorCodes
     /// type, that names no variant, as `_` or a binding of the whole value, where the arms name each variant.
     /// </summary>
     public const string ClosedDataCatchAll = "E0827";
+
+    /// <summary>
+    /// tests/cktest/list_clear_outside_its_write_refuses.cktest: `xs.clear()` or `xs.clear(i)` anywhere but as the value
+    /// of the write of xs, `mut xs with xs.clear();`, which empties its slots in place.
+    /// </summary>
+    public const string ClearOutsideItsWrite = "E0841";
+
+    /// <summary>
+    /// tests/cktest/list_clear_of_another_list_refuses.cktest: `mut xs with ys.clear();`, a clear that writes a place other
+    /// than the list it empties.
+    /// </summary>
+    public const string ClearOfAnotherList = "E0842";
+
+    /// <summary>
+    /// tests/cktest/an_alias_of_a_type_parameter_refuses.cktest: an alias that declares a type parameter, as `T` of
+    /// `type Pair&lt;T&gt; = List&lt;T, 2&gt;`, which is not delivered: an alias takes value parameters alone so far.
+    /// </summary>
+    public const string TypeParameterOfAlias = "E0843";
 }

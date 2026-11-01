@@ -26,17 +26,17 @@ E0795: 10, 16
 // and what arrived with f arrives with the lambda in its place: base and the address of xs travel from main through
 // twice and apply into the lambda, and on into each call of f. f adds 5 and 20: 1 + 25 is 26, and 26 + 25 is 51.
 //
-// main's frame holds xs: its live length, 3, in a u8 at its base, and its four Int slots from byte 8, of which the
-// first three hold 10, 20 and 30. main names base, the address of xs it passes and the answer. twice and apply each
-// name their n, base, the address of xs, and the answer of their call; twice's lambda names m, base, the address of xs
-// and the two answers of f; main's lambda k, base, the address of xs, `k + base` and the sum. Every word lives in a
-// register. On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each
-// register it saves, one per word slot up to the six it has: main 40 + 8 + 3 * 8, twice and apply 0 + 8 + 4 * 8, both
-// lambdas 0 + 8 + 5 * 8. 8 + 72 + 40 + 40 + 48 + 48 + 23 is 279, with the entry's 8 and a raise's 23. The run takes that
-// chain and raises nothing: 279 - 23 is 256.
+// main's frame holds xs: its occupancy bits, the first three set, in a byte at its base, and its four Int slots from
+// byte 8, of which the first three hold 10, 20 and 30. main names base, the address of xs it passes and the answer.
+// twice and apply each name their n, base, the address of xs, and the answer of their call; twice's lambda names m,
+// base, the address of xs and the two answers of f; main's lambda k, base, the address of xs, `k + base` and the sum.
+// Every word lives in a register. On the stack a function takes its frame, the 8-byte return address its call pushes
+// and 8 bytes for each register it saves, one per word slot up to the six it has: main 40 + 8 + 3 * 8, twice and apply
+// 0 + 8 + 4 * 8, both lambdas 0 + 8 + 5 * 8. 8 + 72 + 40 + 40 + 48 + 48 + 23 is 279, with the entry's 8 and a raise's
+// 23. The run takes that chain and raises nothing: 279 - 23 is 256.
 check clean
 memory fn twice<main.lambda1>.lambda1  size 0  align 1   twice<main.lambda1>.lambda1_m Int in register
 memory stack     279 B   entry 8, fn main 72, fn twice<main.lambda1> 40, fn apply<twice<main.lambda1>.lambda1> 40, fn twice<main.lambda1>.lambda1 48, fn main.lambda1 48, raise 23
-frame fn main at return: xs List<Int, 4> @0 (40) = u8 @0 3, i64 @8 10, i64 @16 20, i64 @24 30
+frame fn main at return: xs List<Int, 4> @0 (40) = bits @0 1110, i64 @8 10, i64 @16 20, i64 @24 30
 returns: 51
 touches: 256 B

@@ -90,9 +90,9 @@ own '\bnew\s+FloorLeaf\b|\bFloorLeaf\??\s+\w+\s*(\([^)]*\))?\s*(=|=>)\s*new\s*\(
     "declaring a Floor leaf the compiler folds or lowers"
 
 # A list's length place, width and capacity were built separately by every
-# reader and writer of a length.
-own '\b(LengthOffset|LengthWidth)\b' 'layout/' \
-    "a list's live length, which the layout layer alone places"
+# reader and writer of a length. Its occupancy bits are placed once.
+own '\b(BitsOffset|BitBytes)\b' 'layout/' \
+    "a list's occupancy bits, which the layout layer alone places"
 
 # A `let`'s type was once kept beside it in two records and found again by a
 # linear scan for the node. What a pass settles for a node lies in a slot of the

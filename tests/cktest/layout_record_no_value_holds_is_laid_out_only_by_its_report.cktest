@@ -12,9 +12,9 @@ record Halves { low: List<List<Int, 65535>, 4000>, high: List<List<Int, 65535>, 
 fn main() -> Int = 7
 
 # expected:
-// Halves takes 4194304016 bytes, past the 2147483647 bytes an x86-64 address reaches from the start of a value, as in
+// Halves takes 4259777008 bytes, past the 2147483647 bytes an x86-64 address reaches from the start of a value, as in
 // layout_record_past_the_reach_refuses. No value of it is ever held, so the program never addresses one: it builds and
 // runs. The memory report lays out every record the program declares, so it refuses Halves at its declaration.
 check clean
 returns: 7
-memory Main.ck:3:1: error[E0908]: `Halves` takes 4194304016 bytes, past the 2147483647 bytes an address of the target reaches from the start of a value
+memory Main.ck:3:1: error[E0908]: `Halves` takes 4259777008 bytes, past the 2147483647 bytes an address of the target reaches from the start of a value

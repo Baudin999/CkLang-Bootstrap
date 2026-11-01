@@ -49,16 +49,15 @@ E0795: 3, 32
 // `count` runs as its instance for `isHigh`, and the chain runs through
 // `isHigh` into the provider, each with a frame of its own.
 check clean
-// On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register
-// it saves, one per word it names, the most used first, up to the six it has; the entry's call takes 8 bytes before
-// them, and a raise at most 23 past them.
-// `main` holds `xs`, a length word and 4 slots, 40 bytes, and names two words, the address of `xs` it passes and the
-// Int `tally` answers: 40 + 8 + 2 * 8. `tally` names three, `xs`, the address it passes on and the Int `count` answers:
-// 0 + 8 + 3 * 8. `count<isHigh>` names six, `xs`, `n`, the live length its loop reads once, its counter, `x` and the
-// Bool `keep` answers: 0 + 8 + 6 * 8. `isHigh` names three, `n`, the Int `Meter::reading` answers and the Bool it
-// answers: 0 + 8 + 3 * 8. `Gauge::reading` names two, `base` and `base + 2`: 0 + 8 + 2 * 8. The chain is all five: 8 +
-// 64 + 32 + 56 + 32 + 24 + 23 is 239. The run takes it and raises nothing, and the provider's last saved register is
-// the lowest word it writes: 239 - 23 is 216.
+// On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it
+// saves, one per word it names, the most used first, up to the six it has; the entry's call takes 8 bytes before them,
+// and a raise at most 23 past them. `main` holds `xs`, a word of occupancy bits and 4 slots, 40 bytes, and names two
+// words, the address of `xs` it passes and the Int `tally` answers: 40 + 8 + 2 * 8. `tally` names three, `xs`, the
+// address it passes on and the Int `count` answers: 0 + 8 + 3 * 8. `count<isHigh>` names six, `xs`, `n`, its loop's
+// counter, the bit it reads of each slot, `x` and the Bool `keep` answers: 0 + 8 + 6 * 8. `isHigh` names three, `n`,
+// the Int `Meter::reading` answers and the Bool it answers: 0 + 8 + 3 * 8. `Gauge::reading` names two, `base` and `base
+// + 2`: 0 + 8 + 2 * 8. The chain is all five: 8 + 64 + 32 + 56 + 32 + 24 + 23 is 239. The run takes it and raises
+// nothing, and the provider's last saved register is the lowest word it writes: 239 - 23 is 216.
 memory fn tally  size 0  align 1   tally_xs address in register
 memory fn count<isHigh>  size 0  align 1   count<isHigh>_xs address in register, count<isHigh>_n Int in register, count<isHigh>_x Int in register
 memory fn isHigh  size 0  align 1   isHigh_n Int in register

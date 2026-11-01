@@ -9,12 +9,12 @@ mod Main
 
 record Row { a: Int, b: Int }
 
-// A field list of `rs[2]` writes slot 2 of `rs`, so `rs` grows to 3; the field it leaves alone reads zero, as an
-// unwritten slot does: 3 * 10 + 5 * 2 + 0.
+// A field list of `rs[2]` writes slot 2 of `rs`, so it fills slot 2, and slot 1 stays empty, the first empty one; the
+// field it leaves alone reads zero, as an unwritten slot does: 1 * 10 + 5 * 2 + 0.
 fn main() -> Int {
    let mut rs: List<Row, 4> = [Row { a: 1, b: 1 }];
    mut rs[2] with { a: 5 };
-   ((rs.len() * 10) + (rs[2].a * 2)) + rs[2].b
+   ((rs.pos() * 10) + (rs[2].a * 2)) + rs[2].b
 }
 
 # warnings
@@ -24,7 +24,7 @@ E0795: 10, 24
 
 # expected:
 check clean
-returns: 40
-// The frame at main's return, read from the running binary: the length 3, slot 0 as built, slot 1 zero, and slot 2
-// with the a the update wrote and the b it left zero.
-frame fn main at return: rs List<Row, 4> @0 (72) = u8 @0 3, i64 @8 1, i64 @16 1, i64 @24 0, i64 @32 0, i64 @40 5, i64 @48 0
+returns: 20
+// The frame at main's return, read from the running binary: slots 0 and 2 filled, slot 0 as built, slot 1 zero, and
+// slot 2 with the a the update wrote and the b it left zero.
+frame fn main at return: rs List<Row, 4> @0 (72) = bits @0 1010, i64 @8 1, i64 @16 1, i64 @24 0, i64 @32 0, i64 @40 5, i64 @48 0

@@ -13,7 +13,12 @@ namespace CkLang.Compiler.Emitters.X86;
 public sealed class InstructionEmitter(EmitTarget target, Func<string, string> newLabel)
     : IIrInstructionVisitor
 {
-    private const string CoveredStem = "covered";
+    private const string ScanStem = "scan";
+    private const string FoundStem = "found";
+
+    /// <summary>The bits that pick a bit of a byte, and the shift that takes a bit's index to its byte's.</summary>
+    private const int BitOfByte = Registers.ByteBits - 1;
+    private const int ByteShift = 3;
 
     /// <summary>
     /// The largest fixed copy moved through a register. Up to 64 bytes the moves are at most 16 instructions and a tail
@@ -115,12 +120,9 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
 
     /// <summary>
     /// A copy up to <see cref="UnrolledCopyBytes"/> moves its whole size through %rax, the source's address in %rcx and
-    /// the destination's in %rdx: 8 at a time, and a tail of 4, 2 and 1 as the size needs. A list copies its whole size
-    /// too, which gives the same bytes as its count, since every list holds zero past its live length, without the start
-    /// of two string moves. A larger copy is a string move from %rsi to %rdi: `rep movsq` and the tail of a fixed size, and `rep movsb` of
-    /// a size counted into %rcx, then zeroes over the rest of the size, its count kept in %rax, as
-    /// <see cref="StringZero"/> stores them. A list of 100000 slots holding 3 moves 3. No slot lives in %rcx, %rsi or
-    /// %rdi, and the direction flag is clear, as the System V ABI keeps it.
+    /// the destination's in %rdx: 8 at a time, and a tail of 4, 2 and 1 as the size needs. A larger copy is a string
+    /// move from %rsi to %rdi: `rep movsq` and the tail of a fixed size. No slot lives in %rcx, %rsi or %rdi, and the
+    /// direction flag is clear, as the System V ABI keeps it.
     /// </summary>
     public void VisitCopy(IrCopy copy)
     {
@@ -137,25 +139,10 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
             return;
         }
 
-        // Each address may go through %rsi or %rdx, so the count is in %rcx and the source in %rax before either is set.
-        if (copy.Count is { } count)
-        {
-            Registers.Load(target.Writer, count.Scalar, target.Place(count), Rcx);
-            target.Writer.Op(Imul, AsmWriter.Immediate(copy.Stride), Rcx, Rcx);
-            target.Writer.Op(X86Names.Add, AsmWriter.Immediate(copy.Head), Rcx);
-        }
+        // Each address may go through %rsi or %rdx, so the source is in %rax before either is set.
         target.Writer.Op(Lea, target.Memory(copy.From), Rax);
         target.Writer.Op(Lea, target.Memory(copy.To), Rdi);
         target.Writer.Op(Mov, Rax, Rsi);
-        if (copy.Count is not null)
-        {
-            target.Writer.Op(Mov, AsmWriter.Immediate(copy.Size), Rax);
-            target.Writer.Op(Sub, Rcx, Rax);
-            target.Writer.Op(Rep, Movsb);
-            StringZero(Rax, Registers.ByteBits);
-            return;
-        }
-
         target.Writer.Op(Mov, AsmWriter.Immediate(copy.Size / QuadBytes), Rcx);
         target.Writer.Op(Rep, Movsq);
         Moves(copy.Size % QuadBytes, (_, bits) => target.Writer.Op(StringMoves[bits]));
@@ -208,28 +195,116 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
         target.Writer.Op(Jae, X86Emitter.RaiseSymbol(check.Kind));
     }
 
-    /// <summary>Below the live length the element is covered already; at or past it, the length becomes the index plus one.</summary>
-    public void VisitGrow(IrGrow grow)
+    /// <summary>
+    /// A constant bit is one `or` or `and` of an immediate into its byte. Any other bit's byte address goes into %rdx, its
+    /// index in the byte into %cl, and a byte with that one bit, or every other, from %eax is or'd or and'd into it.
+    /// </summary>
+    public void VisitMark(IrMark mark)
     {
-        var covered = newLabel(CoveredStem);
-        var length = target.Place(grow.Length);
-        Registers.Load(target.Writer, grow.Length.Scalar, length, Rcx);
-        var index = target.InRegister(grow.Index, Rax);
-        target.Writer.Op(Cmp, Rcx, index);
-        target.Writer.Op(Jb, covered);
-        Lengthen(index, 1, grow.Length.Scalar.Bits, length);
-        target.Writer.Label(covered);
+        if (mark.Bit is IrOperand.Constant constant)
+        {
+            var (memory, bit) = ConstantBit(mark.Bits, constant.Bits);
+            target.Writer.Op(mark.Filled ? Orb : Andb, AsmWriter.Immediate(mark.Filled ? 1 << bit : (sbyte)~(1 << bit)), memory);
+            return;
+        }
+
+        ByteOfBit(mark.Bits, mark.Bit);
+        target.Writer.Op(Mov, AsmWriter.Immediate(1), Eax);
+        target.Writer.Op(Shl, Cl, Eax);
+        if (!mark.Filled)
+        {
+            target.Writer.Op(Not, Eax);
+        }
+
+        target.Writer.Op(mark.Filled ? Or : And, Al, AsmWriter.Memory(0, Rdx));
     }
 
-    /// <summary>An append's live length set to the length it read plus the count it wrote.</summary>
-    public void VisitExtend(IrExtend extend) =>
-        Lengthen(target.InRegister(extend.From, Rax), extend.Count, extend.Length.Scalar.Bits, target.Place(extend.Length));
-
-    /// <summary>The live length of <paramref name="bits"/> at <paramref name="length"/> set to the word in <paramref name="from"/> plus <paramref name="count"/>, through %rcx.</summary>
-    private void Lengthen(string from, int count, int bits, string length)
+    /// <summary>The byte that holds the bit is loaded, shifted down by the bit's index in it, and the low bit kept.</summary>
+    public void VisitTestBit(IrTestBit test)
     {
-        target.Writer.Op(Lea, AsmWriter.Memory(count, from), Rcx);
-        target.Writer.Op(Mov, Registers.Named(Rcx, bits), length);
+        ByteOfBit(test.Bits, test.Bit);
+        var into = target.Into(test.Target);
+        target.Writer.Op(Movzbq, AsmWriter.Memory(0, Rdx), into);
+        target.Writer.Op(Shr, Cl, into);
+        target.Writer.Op(And, AsmWriter.Immediate(1), into);
+        target.Settle(into, test.Target);
+    }
+
+    /// <summary>
+    /// The bits are scanned from their address in %rdx, the bits passed counted in %rcx: a word at a time, inverted, so
+    /// `tzcnt` counts the set bits below the first clear one, and the scan stops at the first word that has one. The
+    /// bytes past the last whole word go 4, 2 and 1 at a time, each loaded zero-extended, so a chunk whose bits are all
+    /// set counts its width. The last chunk needs no test: its count is the answer. The answer is the count plus the
+    /// bits passed, in %rax.
+    /// </summary>
+    public void VisitFirstClear(IrFirstClear first)
+    {
+        var found = newLabel(FoundStem);
+        target.Writer.Op(Lea, target.Memory(first.Bits), Rdx);
+        target.Writer.Op(Xor, Ecx, Ecx);
+        target.Writer.Op(Xor, Eax, Eax);
+        var words = first.Bytes / QuadBytes;
+        if (words > 0)
+        {
+            var scan = newLabel(ScanStem);
+            target.Writer.Label(scan);
+            Inverted(Registers.QuadBits, 0);
+            target.Writer.Op(Cmp, AsmWriter.Immediate(Registers.QuadBits), Rax);
+            target.Writer.Op(Jb, found);
+            target.Writer.Op(X86Names.Add, AsmWriter.Immediate(QuadBytes), Rdx);
+            target.Writer.Op(X86Names.Add, AsmWriter.Immediate(Registers.QuadBits), Rcx);
+            target.Writer.Op(Cmp, AsmWriter.Immediate(words * Registers.QuadBits), Rcx);
+            target.Writer.Op(Jb, scan);
+            target.Writer.Op(Xor, Eax, Eax);
+        }
+
+        var chunks = new List<(int Offset, int Bits)>();
+        Moves(first.Bytes % QuadBytes, (offset, bits) => chunks.Add((offset, bits)));
+        foreach (var (offset, bits) in chunks)
+        {
+            Inverted(bits, offset);
+            if ((offset, bits) != chunks[^1])
+            {
+                target.Writer.Op(Cmp, AsmWriter.Immediate(bits), Rax);
+                target.Writer.Op(Jb, found);
+                target.Writer.Op(X86Names.Add, AsmWriter.Immediate(bits), Rcx);
+            }
+        }
+
+        target.Writer.Label(found);
+        target.Writer.Op(X86Names.Add, Rcx, Rax);
+        target.Settle(Rax, first.Target);
+    }
+
+    /// <summary>
+    /// The <paramref name="bits"/> at <paramref name="offset"/> from %rdx loaded zero-extended into %rax and inverted, then
+    /// the count of their trailing zeroes, the set bits below the first clear one, in %rax: 64 when every bit of the word
+    /// is set.
+    /// </summary>
+    private void Inverted(int bits, int offset)
+    {
+        Registers.Load(target.Writer, new IntegerFormat(bits, Signed: false), AsmWriter.Memory(offset, Rdx), Rax);
+        target.Writer.Op(Not, Rax);
+        target.Writer.Op(Tzcnt, Rax, Rax);
+    }
+
+    /// <summary>The memory of the byte that holds constant bit <paramref name="bit"/> of the bits at <paramref name="bits"/>, and its index in that byte.</summary>
+    private (string Memory, int Bit) ConstantBit(IrLocation bits, long bit) =>
+        (target.Memory(bits with { Offset = bits.Offset + (int)(bit >> ByteShift) }), (int)(bit & BitOfByte));
+
+    /// <summary>
+    /// The address of the byte that holds bit <paramref name="bit"/>, a word, of the bits at <paramref name="bits"/> in
+    /// %rdx, and the bit's index in that byte in %cl. The word is read before %rax is written.
+    /// </summary>
+    private void ByteOfBit(IrLocation bits, IrOperand bit)
+    {
+        var index = target.InRegister(bit, Rax);
+        target.Writer.Op(Lea, target.Memory(bits), Rdx);
+        target.Writer.Op(Mov, index, Rcx);
+        target.Writer.Op(Shr, AsmWriter.Immediate(ByteShift), Rcx);
+        target.Writer.Op(X86Names.Add, Rcx, Rdx);
+        target.Writer.Op(Mov, index, Rcx);
+        target.Writer.Op(And, AsmWriter.Immediate(BitOfByte), Ecx);
     }
 
     public void VisitFloatLoad(IrFloatLoad load) =>

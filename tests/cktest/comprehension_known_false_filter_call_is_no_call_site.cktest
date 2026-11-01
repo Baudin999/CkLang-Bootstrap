@@ -36,15 +36,15 @@ E0795: 6, 17
 
 # expected:
 check clean
-// A call to `deep` would give it a frame of its own and add it to the deepest call chain.
-// On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register
-// it saves, one per word it names, the most used first, up to the six it has; the entry's call takes 8 bytes before
-// them, and a raise at most 23 past them.
-// `main` holds `xs` and `ys` in its frame, each a length word and 3 slots, 32 bytes, and names five words: the
-// comprehension's `n`, the live length of `xs` its loop reads once, its counter, the length `ys` keeps, and the Int
-// `bump` answers: 64 + 8 + 5 * 8. `bump` names a and b, so it saves 2 registers: 0 + 8 + 2 * 8. The chain is main and
-// `bump`: 8 + 112 + 24 + 23 is 167. The run takes that chain and raises nothing, and `bump`'s last saved register is
-// the lowest word it writes, so it touches the chain down to its last byte and none of the raise's: 167 - 23 is 144.
+// A call to `deep` would give it a frame of its own and add it to the deepest call chain. On the stack a function takes
+// its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per word it names,
+// the most used first, up to the six it has; the entry's call takes 8 bytes before them, and a raise at most 23 past
+// them. `main` holds `xs` and `ys` in its frame, each a word of occupancy bits and 3 slots, 32 bytes, and names five
+// words: the comprehension's `n`, its loop's counter, the bit it reads of each slot of `xs`, the count `ys` keeps, and
+// the Int `bump` answers: 64 + 8 + 5 * 8. `bump` names a and b, so it saves 2 registers: 0 + 8 + 2 * 8. The chain is
+// main and `bump`: 8 + 112 + 24 + 23 is 167. The run takes that chain and raises nothing, and `bump`'s last saved
+// register is the lowest word it writes, so it touches the chain down to its last byte and none of the raise's: 167 -
+// 23 is 144.
 memory fn main   size 64  align 8   main_xs List<Int, 3> @0 (32), main_ys List<Int, 3> @32 (32), main_n Int in register
 memory fn bump   size 0  align 1   bump_a Int in register, bump_b Int in register
 memory stack     167 B   entry 8, fn main 112, fn bump 24, raise 23

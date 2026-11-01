@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_len_is_known_at_compile_time";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `xs.len()` is the slots of xs, which its type knows: a `for` counts to it as to any known number, and an `if` on it
+// has one branch that is code. The other is dead, so its index past the capacity is no refusal: it never runs.
+// The loop sums 0 + 1 + 2 + 3.
+fn main() -> Int {
+   let xs: List<Int, 4> = [1, 2];
+   let mut total: Int = 0;
+   for i in xs.len() {
+      mut total with total + i;
+   }
+   if xs.len() == 4 { total } else { xs[9] }
+}
+
+# expected:
+check clean
+returns: 6

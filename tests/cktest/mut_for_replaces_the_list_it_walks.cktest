@@ -7,10 +7,9 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// A `mut for` may replace the list it walks, and still walks the count it read at the start, 3. The first pass reads
-// 1 and replaces `xs` with [5, 6]; the second reads xs[1], 6; the third reads xs[2], past the new length, as zero.
-// So total is 1 + 6 + 0 = 7 and xs.len() is 2. The second loop appends each element of `ys` to `ys`, and walks 2
-// passes, so ys.len() is 4. 7 * 20 + 2 * 10 + 4.
+// A `mut for` may replace the list it walks, and goes on over the slots of the new list, reading each one's bit as it
+// reaches it. The first pass reads 1 and replaces `xs` with [5, 6]; the second reads xs[1], 6; the third finds slot 2
+// empty in the new list and passes over it. So total is 1 + 6 = 7, and the first empty slot of xs is 2: 7 * 10 + 2.
 fn main() -> Int {
    let mut xs: List<Int, 4> = [1, 2, 3];
    let mut total: Int = 0;
@@ -20,25 +19,19 @@ fn main() -> Int {
          xs = [5, 6];
       }
    }
-   let mut ys: List<Int, 4> = [1, 2];
-   mut for m in ys {
-      ys = ys ++ [m];
-   }
-   ((total * 20) + (xs.len() * 10)) + ys.len()
+   (total * 10) + xs.pos()
 }
 
 # warnings
-E0795: 11, 15
-E0795: 20, 4
-E0795: 20, 5
-E0795: 20, 6
+E0795: 10, 15
+E0795: 15, 4
+E0795: 15, 5
 
 # expected:
 check clean
-hir fn main() -> Int { let mut xs: List<Int, 4> = [1, 2, 3]; let mut total: Int = 0; loop mut for n in xs { mut total with (total + n); if (n == 1) { mut xs with [5, 6]; }; }; let mut ys: List<Int, 4> = [1, 2]; loop mut for m in ys { append ys [m]; }; (((total * 20) + (xs.len() * 10)) + ys.len()) }
-returns: 164
-// The frame at main's return, read from the running binary. A List<Int, 4> holds its length in a u8, then four Int
-// slots from @8: 40 bytes. main's named lists lie first, in source order: xs @0, the [5, 6] that replaced it, and ys
-// @40, its two values and the two the loop appended.
-frame fn main at return: xs List<Int, 4> @0 (40) = u8 @0 2, i64 @8 5, i64 @16 6
-frame fn main at return: ys List<Int, 4> @40 (40) = u8 @0 4, i64 @8 1, i64 @16 2, i64 @24 1, i64 @32 2
+hir fn main() -> Int { let mut xs: List<Int, 4> = [1, 2, 3]; let mut total: Int = 0; loop mut for n in xs { mut total with (total + n); if (n == 1) { mut xs with [5, 6]; }; }; ((total * 10) + xs.pos()) }
+returns: 72
+// The frame at main's return, read from the running binary. A List<Int, 4> holds its occupancy bits in a byte, then
+// four Int slots from @8: 40 bytes. xs lies @0, the first named list of main: the [5, 6] that replaced it, its first
+// two slots filled.
+frame fn main at return: xs List<Int, 4> @0 (40) = bits @0 1100, i64 @8 5, i64 @16 6

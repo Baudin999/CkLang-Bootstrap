@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "alias_of_value_parameters_naming_itself_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An alias names another type: one whose target is itself, at any numbers, has no values.
+type Loop<n: Size> = Loop<n>
+
+fn main() -> Int {
+   let l: Loop<2> = [];
+   0
+}
+
+# refusals
+E0798: 4, 6
+
+# expected:
+check the alias `Loop` names itself

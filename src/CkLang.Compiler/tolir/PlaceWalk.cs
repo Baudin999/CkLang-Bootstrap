@@ -7,8 +7,8 @@ namespace CkLang.Compiler.ToLir;
 
 /// <summary>
 /// A place's steps walked one at a time from its local, a value of <see cref="Type"/> at <see cref="At"/>, each moving
-/// the location by the offset and stride the layout layer gives it. A tag or a live length is stored in a width the
-/// layout layer picks, <see cref="Stored"/>. An x86 address holds one index, so a second index first takes the address
+/// the location by the offset and stride the layout layer gives it. A tag is stored in a width the layout layer picks,
+/// <see cref="Stored"/>. An x86 address holds one index, so a second index first takes the address
 /// reached so far into a temporary of <paramref name="lowering"/>. A pointer is only ever a local of the address type,
 /// read through where it lies.
 /// </summary>
@@ -19,7 +19,7 @@ public sealed class PlaceWalk(FunctionLowering lowering, IrLocation at, TypeId t
     /// <summary>The type of the value the steps walked so far reach.</summary>
     public TypeId Type { get; private set; } = type;
 
-    /// <summary>How the scalar a tag or a length step reaches is stored, or null for a scalar stored as its type is.</summary>
+    /// <summary>How the scalar a tag step reaches is stored, or null for a scalar stored as its type is.</summary>
     public IntegerFormat? Stored { get; private set; }
 
     private Layouts Layouts => lowering.Layouts;
@@ -35,13 +35,6 @@ public sealed class PlaceWalk(FunctionLowering lowering, IrLocation at, TypeId t
         return Moved(tag, offset);
     }
 
-    public bool VisitLength(MirLength length)
-    {
-        var (offset, format) = ((BoundedLayout)Layouts.Of(length.List)).Length;
-        Stored = format;
-        return Moved(length, offset);
-    }
-
     /// <summary>
     /// A constant slot is a constant offset. A constant past the capacity, which the check before the access raises on,
     /// never reaches its element, so its place is the first element's. A slot a word names is that word scaled by the
@@ -53,7 +46,7 @@ public sealed class PlaceWalk(FunctionLowering lowering, IrLocation at, TypeId t
         if (index.Index is MirConstant constant)
         {
             var slot = constant.Value >= 0 && constant.Value < list.Capacity ? (int)constant.Value : 0;
-            return Moved(index, list.ElementOffset(slot + index.Past));
+            return Moved(index, list.ElementOffset(slot));
         }
 
         if (index.Index is not MirRead word)
@@ -69,7 +62,7 @@ public sealed class PlaceWalk(FunctionLowering lowering, IrLocation at, TypeId t
         }
 
         At = At with { Index = FunctionLowering.Slot(word.Local), Stride = list.Stride };
-        return Moved(index, list.ElementOffset(index.Past));
+        return Moved(index, list.ElementOffset(0));
     }
 
     /// <summary>

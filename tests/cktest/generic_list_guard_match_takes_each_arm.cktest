@@ -41,4 +41,4 @@ memory fn kind<List<i64, 3>>  size 0  align 1   kind<List<i64, 3>>_xs address in
 memory fn kind<List<i64, 4>>  size 0  align 1   kind<List<i64, 4>>_xs address in register
 returns: 321
 // The arm `List<byte, 5>` names a member of the guard, a type, which the subject's type settles: the resolver leaves it open.
-hir --symbols Main.ck:10:7 List -> open case newtype List Types.ck:43:9
+hir --symbols Main.ck:10:7 List -> open case newtype List Types.ck:44:9

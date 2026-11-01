@@ -14,13 +14,13 @@ fn main() -> Int {
 }
 
 # expected:
-// Every String<200> is a String<300>, though the larger bound counts its length in a wider header. 'o' is 111.
+// Every String<200> is a String<300>, though the larger bound holds more occupancy bits ahead of its bytes. 'o' is 111.
 check clean
 returns: 111
-// The frame at main's return, read from the running binary. A String<200> holds its length in a u8 @0, the narrowest
-// that counts 200, then its 200 bytes from @1: 201 bytes. A String<300> holds its length in a u16 @0, the narrowest that
-// counts 300, then its 300 bytes from @2: 302 bytes, aligned to 2, so it lies @202. The coerced string's length is the
-// source's 5 zero-extended into the u16, its bytes move from @1 to @2, and each of the 295 bytes past "hello" holds 0:
+// The frame at main's return, read from the running binary. A String<200> holds its 200 occupancy bits in 25 bytes @0,
+// then its 200 bytes from @25: 225 bytes. A String<300> holds its 300 bits in 38 bytes @0, then its 300 bytes from
+// @38: 338 bytes, aligned to 1, so it lies @225. The coerced string carries the source's bits, its first five slots
+// filled and every other bit clear, its bytes move from @25 to @38, and each of the 295 bytes past "hello" holds 0:
 // each was written, under both paints.
-frame fn main at return: s String<200> @0 (201) = u8 @0 5, bytes @1 "hello"
-frame fn main at return: t String<300> @202 (302) = u16 @0 5, bytes @2 "hello", u8 @7 0, u64 @8 0, u64 @16 0, u64 @24 0, u64 @32 0, u64 @40 0, u64 @48 0, u64 @56 0, u64 @64 0, u64 @72 0, u64 @80 0, u64 @88 0, u64 @96 0, u64 @104 0, u64 @112 0, u64 @120 0, u64 @128 0, u64 @136 0, u64 @144 0, u64 @152 0, u64 @160 0, u64 @168 0, u64 @176 0, u64 @184 0, u64 @192 0, u64 @200 0, u64 @208 0, u64 @216 0, u64 @224 0, u64 @232 0, u64 @240 0, u64 @248 0, u64 @256 0, u64 @264 0, u64 @272 0, u64 @280 0, u64 @288 0, u32 @296 0, u16 @300 0
+frame fn main at return: s String<200> @0 (225) = bits @0 11111000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, bytes @25 "hello"
+frame fn main at return: t String<300> @225 (338) = bits @0 111110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, bytes @38 "hello", u8 @43 0, u32 @44 0, u64 @48 0, u64 @56 0, u64 @64 0, u64 @72 0, u64 @80 0, u64 @88 0, u64 @96 0, u64 @104 0, u64 @112 0, u64 @120 0, u64 @128 0, u64 @136 0, u64 @144 0, u64 @152 0, u64 @160 0, u64 @168 0, u64 @176 0, u64 @184 0, u64 @192 0, u64 @200 0, u64 @208 0, u64 @216 0, u64 @224 0, u64 @232 0, u64 @240 0, u64 @248 0, u64 @256 0, u64 @264 0, u64 @272 0, u64 @280 0, u64 @288 0, u64 @296 0, u64 @304 0, u64 @312 0, u64 @320 0, u64 @328 0, u16 @336 0

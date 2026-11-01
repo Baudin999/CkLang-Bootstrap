@@ -7,13 +7,13 @@
 <style>
 :root {
   --bg: #f7f6f2; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a64; --line: #dcdad2; --accent: #2457c5;
-  --field: #8fb3f0; --length: #f2c46d; --bytes: #7fd1c2; --items: #9fd68a; --tag: #c3a3ef; --variant: #f0a3c4;
+  --field: #8fb3f0; --bits: #f2c46d; --bytes: #7fd1c2; --items: #9fd68a; --tag: #c3a3ef; --variant: #f0a3c4;
   --temporaries: #c9c7bf; --outgoing: #e8b98f; --payload: #f6d7e5; --pad: #eeece6; --pad-line: #d4d1c7; --chain: #e0662c; --chain-soft: #fbe3d6;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #17181b; --panel: #202126; --ink: #ecebe6; --muted: #9b9a94; --line: #33343a; --accent: #7ea4ff;
-    --field: #3d5f9e; --length: #8a6a26; --bytes: #2f7a6c; --items: #4b7a3a; --tag: #6a4f99; --variant: #91466a;
+    --field: #3d5f9e; --bits: #8a6a26; --bytes: #2f7a6c; --items: #4b7a3a; --tag: #6a4f99; --variant: #91466a;
     --temporaries: #4a4a50; --outgoing: #7a5230; --payload: #4a2a3a; --pad: #26272c; --pad-line: #3a3b42; --chain: #ff8a4c; --chain-soft: #4a2c1e;
   }
 }
@@ -49,7 +49,7 @@ h2.title { margin: 0 0 2px; font-size: 17px; }
 .seg.zoom { cursor: zoom-in; }
 .seg:hover { outline: 2px solid var(--ink); outline-offset: -2px; z-index: 1; }
 .seg .tick { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(0,0,0,.35); }
-.k-Field { background-color: var(--field); } .k-Length { background-color: var(--length); } .k-Bytes { background-color: var(--bytes); }
+.k-Field { background-color: var(--field); } .k-Bits { background-color: var(--bits); } .k-Bytes { background-color: var(--bytes); }
 .k-Items { background-color: var(--items); } .k-Tag { background-color: var(--tag); } .k-Payload { background-color: var(--payload); } .k-Variant { background-color: var(--variant); }
 .k-Outgoing { background-color: var(--outgoing); }
 .k-Temporaries { background-color: var(--temporaries); background-image: repeating-linear-gradient(45deg, transparent 0 6px, rgba(0,0,0,.08) 6px 12px); }
@@ -102,7 +102,7 @@ tr.zoom { cursor: zoom-in; } tr.zoom:hover td { background: var(--pad); }
 <div id="tip"></div>
 <script>
 const MAP = "__MEMORY_MAP__";
-const KINDS = { Field: "field or named slot", Length: "live length", Bytes: "string bytes", Items: "list items", Tag: "tag", Payload: "payload every variant shares",
+const KINDS = { Field: "field or named slot", Bits: "occupancy bits", Bytes: "string bytes", Items: "list items", Tag: "tag", Payload: "payload every variant shares",
   Variant: "variant", Temporaries: "temporaries", Outgoing: "outgoing words its calls pass on the stack" };
 const GROUPS = [["Type", "Types"], ["Local", "Locals"], ["Frame", "Frames"]];
 const el = (tag, attrs = {}, ...kids) => {

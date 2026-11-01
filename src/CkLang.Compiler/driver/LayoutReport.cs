@@ -13,7 +13,7 @@ namespace CkLang.Compiler.Driver;
 
 /// <summary>
 /// Prints layouts, one line per type:
-/// `Person    size 80  align 8   name.len u8 @0, name.bytes @1 (14), age Int @16, addr Address @24 (52), 4 B tail padding`,
+/// `Person    size 88  align 8   name.bits @0 (2), name.bytes @2 (14), age Int @16, addr Address @24 (58), 6 B tail padding`,
 /// or `Shape     size 16  align 8   tag u8 @0, Shape::Circle @8 (8), Shape::Square @8 (8)` for a data type, and alike
 /// for a union, each side in the order of its tags,
 /// then one line per local, as `main.total: Int       size 8  align 8`, and one per function frame,
@@ -30,7 +30,7 @@ public sealed class LayoutReport
     private const string PartSeparator = ", ";
     private const string LocalSeparator = ": ";
     private const string Unsigned = "u";
-    private const string Length = "len";
+    private const string Bits = "bits";
     private const string Bytes = "bytes";
     private const string Items = "items";
     private const string Joiner = ".";
@@ -255,27 +255,27 @@ public sealed class LayoutReport
     }
 
     /// <summary>
-    /// The live length, then the elements: a string's as its bytes and their count, any other list's as its items
-    /// with <paramref name="itemsExtent"/> and then <paramref name="itemsAfter"/>. The length and a string's bytes step
-    /// into <paramref name="whole"/>, the list they belong to, and the items into their element.
+    /// The occupancy bits and the bytes they take, then the elements: a string's as its bytes and their count, any
+    /// other list's as its items with <paramref name="itemsExtent"/> and then <paramref name="itemsAfter"/>. The bits and
+    /// a string's bytes step into <paramref name="whole"/>, the list they belong to, and the items into their element.
     /// </summary>
     private IEnumerable<MemoryPart> BoundedParts(string prefix, int offset, ListType type, BoundedLayout bounded,
         string itemsExtent, IEnumerable<MemoryPart> itemsAfter, TypeId? whole)
     {
-        var (lengthOffset, format) = bounded.Length;
-        var length = new MemoryPart($"{prefix}{Length} {Count(format.Bits)} @{Number(offset)}",
-            new(MemorySlotKind.Length, $"{prefix}{Length}", Count(format.Bits), offset + lengthOffset, bounded.LengthExtent, [], whole));
+        var (bitsOffset, bitsBytes) = bounded.Bits;
+        var bits = new MemoryPart($"{prefix}{Bits} @{Number(offset + bitsOffset)} ({Number(bitsBytes)})",
+            new(MemorySlotKind.Bits, $"{prefix}{Bits}", string.Empty, offset + bitsOffset, bitsBytes, [], whole));
         var start = offset + bounded.ItemsOffset;
         var at = $"@{Number(start)}";
         if (type.HoldsText)
         {
-            return [length, new($"{prefix}{Bytes} {at} ({Number(bounded.Capacity)})",
+            return [bits, new($"{prefix}{Bytes} {at} ({Number(bounded.Capacity)})",
                 new(MemorySlotKind.Bytes, $"{prefix}{Bytes}", type.Element.ToString(), start, bounded.ItemsExtent, [], whole))];
         }
 
         var items = $"{prefix}{Items} {at}";
         var elements = Enumerable.Range(0, bounded.Capacity).Select(index => offset + bounded.ElementOffset(index)).ToList();
-        return [length, new(itemsExtent.Length == 0 ? items : $"{items} {itemsExtent}",
+        return [bits, new(itemsExtent.Length == 0 ? items : $"{items} {itemsExtent}",
             new(MemorySlotKind.Items, $"{prefix}{Items}", type.Element.ToString(), start, bounded.ItemsExtent, elements, Held(type.Element))), .. itemsAfter];
     }
 

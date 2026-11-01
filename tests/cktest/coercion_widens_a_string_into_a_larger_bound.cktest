@@ -30,11 +30,11 @@ E0795: 14, 5
 // argument and as a returned value. 'o' + 'h' - 'e' is 111 + 104 - 101.
 check clean
 returns: 114
-// The frames at each return, read from the running binary. A String<5> holds its length in a u8 @0, then its 5 bytes
-// from @1: 6 bytes. A String<32> holds its length in a u8 @0 and its 32 bytes from @1: 33 bytes. The coerced string
-// keeps the length 5 and the bytes of "hello", and each of the 27 bytes past them holds 0: each was written, under both
-// paints.
-frame fn main at return: s String<5> @0 (6) = u8 @0 5, bytes @1 "hello"
-frame fn main at return: t String<32> @6 (33) = u8 @0 5, bytes @1 "hello", u8 @6 0, u8 @7 0, u64 @8 0, u64 @16 0, u64 @24 0, u8 @32 0
-frame fn main at return: u String<32> @39 (33) = u8 @0 5, bytes @1 "hello", u8 @6 0, u8 @7 0, u64 @8 0, u64 @16 0, u64 @24 0, u8 @32 0
-frame fn kept at return: copy String<32> @0 (33) = u8 @0 5, bytes @1 "hello", u8 @6 0, u8 @7 0, u64 @8 0, u64 @16 0, u64 @24 0, u8 @32 0
+// The frames at each return, read from the running binary. A String<5> holds its occupancy bits in a byte @0, then
+// its 5 bytes from @1: 6 bytes. A String<32> holds its 32 bits in 4 bytes @0 and its 32 bytes from @4: 36 bytes. The
+// coerced string carries the source's bits, its first five slots filled and every other bit clear, and the bytes of
+// "hello", and each of the 27 bytes past them holds 0: each was written, under both paints.
+frame fn main at return: s String<5> @0 (6) = bits @0 11111, bytes @1 "hello"
+frame fn main at return: t String<32> @6 (36) = bits @0 11111000000000000000000000000000, bytes @4 "hello", u8 @9 0, u16 @10 0, u32 @12 0, u64 @16 0, u64 @24 0, u32 @32 0
+frame fn main at return: u String<32> @42 (36) = bits @0 11111000000000000000000000000000, bytes @4 "hello", u8 @9 0, u16 @10 0, u32 @12 0, u64 @16 0, u64 @24 0, u32 @32 0
+frame fn kept at return: copy String<32> @0 (36) = bits @0 11111000000000000000000000000000, bytes @4 "hello", u8 @9 0, u16 @10 0, u32 @12 0, u64 @16 0, u64 @24 0, u32 @32 0

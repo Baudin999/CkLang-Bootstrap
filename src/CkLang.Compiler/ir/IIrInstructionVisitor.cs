@@ -19,9 +19,11 @@ public interface IIrInstructionVisitor
 
     void VisitCheckBound(IrCheckBound check);
 
-    void VisitGrow(IrGrow grow);
+    void VisitMark(IrMark mark);
 
-    void VisitExtend(IrExtend extend);
+    void VisitTestBit(IrTestBit test);
+
+    void VisitFirstClear(IrFirstClear first);
 
     void VisitAddress(IrAddress address);
 

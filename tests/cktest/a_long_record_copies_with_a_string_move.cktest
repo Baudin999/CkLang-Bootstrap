@@ -7,24 +7,26 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-record Page { body: String<600>, n: i16, mark: u8 }
+record Page { body: String<605>, n: i16, mark: u8 }
 
 fn main() -> Int {
    let a: Page = Page { body: "abcdefghij", n: (30)::<i16>, mark: (2)::<u8> };
    let b: Page = a;
    let mut c: List<Page, 2> = [a];
    mut c[1] with b;
-   (c[1].body.len() + (c[1].n)::<Int>) + (c[1].mark)::<Int>
+   (c[1].body.pos() + (c[1].n)::<Int>) + (c[1].mark)::<Int>
 }
 
 # expected:
-// A record of 606 bytes is past the moves through a register, so its copies are one string move of 75 quads and a tail
-// of 6 bytes, its string, its i16 after the string and its u8 in the tail among them: 10 + 30 + 2.
+// A record of 686 bytes is past the moves through a register, so its copies are one string move of 85 quads and a tail
+// of 6 bytes, its string, its i16 after the string and its u8 in the tail among them. The body's first empty slot is
+// 10: 10 + 30 + 2.
 check clean
-memory Page      size 606  align 2   body.len u16 @0, body.bytes @2 (600), n i16 @602, mark u8 @604, 1 B tail padding
+memory Page      size 686  align 2   body.bits @0 (76), body.bytes @76 (605), n i16 @682, mark u8 @684, 1 B tail padding
 returns: 42
-// The frame at main's return, read from the running binary. A Page is its body's length u16 @0 and bytes @2, n i16
-// @602 and mark u8 @604, 606 bytes at align 2; the list of 2 holds its length u8 @0, then its slots from @2.
-frame fn main at return: a Page @0 (606) = u16 @0 10, bytes @2 "abcdefghij", i16 @602 30, u8 @604 2
-frame fn main at return: b Page @606 (606) = u16 @0 10, bytes @2 "abcdefghij", i16 @602 30, u8 @604 2
-frame fn main at return: c List<Page, 2> @1212 (1214) = u8 @0 2, u16 @2 10, bytes @4 "abcdefghij", i16 @604 30, u8 @606 2, u16 @608 10, bytes @610 "abcdefghij", i16 @1210 30, u8 @1212 2
+// The frame at main's return, read from the running binary. A Page is its body's 605 occupancy bits in 76 bytes @0 and
+// its bytes @76, n i16 @682 and mark u8 @684, 686 bytes at align 2; the list of 2 holds its bits in a byte @0, then its
+// slots from @2. Each body has its first ten slots filled.
+frame fn main at return: a Page @0 (686) = bits @0 1111111111000000, bytes @76 "abcdefghij", i16 @682 30, u8 @684 2
+frame fn main at return: b Page @686 (686) = bits @0 1111111111000000, bytes @76 "abcdefghij", i16 @682 30, u8 @684 2
+frame fn main at return: c List<Page, 2> @1372 (1374) = bits @0 11, bits @2 1111111111000000, bytes @78 "abcdefghij", i16 @684 30, u8 @686 2, bits @688 1111111111000000, bytes @764 "abcdefghij", i16 @1370 30, u8 @1372 2

@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_append_elements_fill_in_turn";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [7];
+   mut xs with xs ++ [1, xs.pos()];
+   (xs.pos() * 10) + xs[2]
+}
+
+# warnings
+E0795: 6, 4
+
+# expected:
+// An append writes each element in turn into the first empty slot at that moment, and fills it before the next element
+// runs: 1 fills slot 1, so `xs.pos()` is 2 for the second element, which fills slot 2. The first empty slot is then 3:
+// 3 * 10 + 2.
+check clean
+returns: 32

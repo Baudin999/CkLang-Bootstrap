@@ -71,6 +71,8 @@ public static class X86Names
     public const string Add = "add";
     public const string And = "and";
     public const string Or = "or";
+    public const string Andb = "andb";
+    public const string Orb = "orb";
     public const string Xor = "xor";
     public const string Imul = "imul";
     public const string Mul = "mul";
@@ -79,6 +81,7 @@ public static class X86Names
     public const string Cqo = "cqo";
     public const string Neg = "neg";
     public const string Not = "not";
+    public const string Tzcnt = "tzcnt";
     public const string Shl = "shl";
     public const string Sar = "sar";
     public const string Shr = "shr";

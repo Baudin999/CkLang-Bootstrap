@@ -43,14 +43,15 @@ E0795: 12, 91
 // six registers and g lives where its caller passes it, the first word of fold's incoming area, which is relay's
 // outgoing area: a word, 8 bytes, whose first 2 bytes hold the u16.
 //
-// Sample lays out its fields in source order, each at its own alignment: mark i8 @0, a byte of padding, value u16
-// @2, four bytes of padding, and after u64 @8, 16 bytes aligned to 8. A List<u16, 4> holds its length first, in a
-// u8, the narrowest unsigned integer that holds 4, then its four u16 slots from @2: 10 bytes, aligned to 2.
-// main passes every word of its calls in registers, so its frame has no outgoing area, and its named locals lie
-// first, in source order: s @0 and xs @16, the first offset past s that a List<u16, 4> aligns to.
+// Sample lays out its fields in source order, each at its own alignment: mark i8 @0, a byte of padding, value u16 @2,
+// four bytes of padding, and after u64 @8, 16 bytes aligned to 8. A List<u16, 4> holds its occupancy bits first, one
+// per slot, in the one byte that holds 4 bits, the first three set by the literal's three elements, then its four u16
+// slots from @2: 10 bytes, aligned to 2. main passes every word of its calls in registers, so its frame has no outgoing
+// area, and its named locals lie first, in source order: s @0 and xs @16, the first offset past s that a List<u16, 4>
+// aligns to.
 check clean
 returns: 65567800832535
 // The first call of fold is relay's for the record's field, so g holds 65472 at fold's first entry.
 frame fn fold at entry: g u16 incoming @0 (8) = u16 @0 65472
 frame fn main at return: s Sample @0 (16) = i8 @0 -128, u16 @2 65535, u64 @8 18446744073709551615
-frame fn main at return: xs List<u16, 4> @16 (10) = u8 @0 3, u16 @2 32768, u16 @4 32767, u16 @6 65535
+frame fn main at return: xs List<u16, 4> @16 (10) = bits @0 1110, u16 @2 32768, u16 @4 32767, u16 @6 65535

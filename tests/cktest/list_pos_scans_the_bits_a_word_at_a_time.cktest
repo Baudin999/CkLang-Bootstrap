@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_pos_scans_the_bits_a_word_at_a_time";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The first empty slot is found a word of bits at a time. A List<u8, 100> holds its 100 bits in 13 bytes: a word of
+// 64, then 4 bytes and 1. Its first 70 slots filled, the first empty one is 70, in the 4 bytes past the word. All 100
+// filled, it is the capacity, 100: the last byte's 4 bits are set and every bit past them clear. Slot 99 cleared, it is
+// 99, the last bit. A List<u8, 64> holds its bits in one word, and full, its first empty slot is 64.
+fn main() -> Int {
+   let mut xs: List<u8, 100> = [];
+   let mut at: Int = 0;
+   while<70> at < 70 {
+      mut xs[at] with 1;
+      mut at with at + 1;
+   }
+   let seventy: Int = xs.pos();
+   while<30> at < 100 {
+      mut xs[at] with 1;
+      mut at with at + 1;
+   }
+   let full: Int = xs.pos();
+   mut xs with xs.clear(99);
+   let last: Int = xs.pos();
+   let mut ws: List<u8, 64> = [];
+   let mut k: Int = 0;
+   while<64> k < 64 {
+      mut ws[k] with 1;
+      mut k with k + 1;
+   }
+   ((seventy * 1000000) + (full * 1000)) + ((last * 100) + ws.pos())
+}
+
+# expected:
+check clean
+returns: 70109964

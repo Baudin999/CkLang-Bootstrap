@@ -7,8 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-// A filter keeps the capacity, 5, and writes only the elements it keeps, so the length is at most the capacity: here
-// 3. A `for` over the result runs once per kept element, which counts the length: 3 * 16 + 5 + 7 + 3.
+// A filter keeps the capacity, 5, and writes only the elements it keeps, so it fills at most the capacity: here 3. A
+// `for` over the result runs once per kept element, which counts them: 3 * 16 + 5 + 7 + 3.
 fn main() -> Int {
    let xs: List<Int, 5> = [1, 5, 2, 7, 3];
    let kept: List<Int, 5> = [for n in xs if n > 2 => n];

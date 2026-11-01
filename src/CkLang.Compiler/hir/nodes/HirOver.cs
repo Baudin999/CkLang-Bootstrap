@@ -22,9 +22,9 @@ public sealed class HirOver(HirSpan span, Token? mut, HirLoopVariable value, Hir
     public Slot<Int128?> Most { get; } = new(HirPass.Check, empty: null);
 
     /// <summary>
-    /// Whether a write in the body of a `mut for` may change the shape of the list it walks: replace it whole, append to
-    /// it, or write it by any place but one inside the element. Only then may a slot it walks lie past the live length,
-    /// so only then does a write of the element grow the list. The checker writes it.
+    /// Whether a write in the body of a `mut for` may change the shape of the list it walks: replace it whole, clear
+    /// it, or write it by any place but one inside the element. Only then may a slot it walks be empty when the element
+    /// is written, so only then does a write of the element fill its slot. The checker writes it.
     /// </summary>
     public Slot<bool> Reshapes { get; } = new(HirPass.Check, empty: false);
 

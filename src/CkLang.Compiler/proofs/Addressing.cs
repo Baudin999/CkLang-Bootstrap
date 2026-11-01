@@ -42,9 +42,9 @@ public sealed class Addressing
 
     public IEnumerable<Use> VisitZero(MirZero zero) => Place(zero.List);
 
-    public IEnumerable<Use> VisitGrow(MirGrow grow) => [.. grow.Index.Accept(this), .. Place(grow.Length)];
+    public IEnumerable<Use> VisitMark(MirMark mark) => [.. Place(mark.List), .. mark.Slot.Accept(this)];
 
-    public IEnumerable<Use> VisitExtend(MirExtend extend) => [.. extend.From.Accept(this), .. Place(extend.Length)];
+    public IEnumerable<Use> VisitOccupy(MirOccupy occupy) => Place(occupy.List);
 
     public IEnumerable<Use> VisitUse(MirUse use) => use.Operand.Accept(this);
 
@@ -57,6 +57,10 @@ public sealed class Addressing
     public IEnumerable<Use> VisitLoad(MirLoad load) => Place(load.Source);
 
     public IEnumerable<Use> VisitAddress(MirAddress address) => Place(address.Of);
+
+    public IEnumerable<Use> VisitFirstEmpty(MirFirstEmpty first) => Place(first.List);
+
+    public IEnumerable<Use> VisitFilled(MirFilled filled) => [.. Place(filled.List), .. filled.Slot.Accept(this)];
 
     public IEnumerable<Use> VisitRead(MirRead read) => [new(read.Local, AsWord: true)];
 

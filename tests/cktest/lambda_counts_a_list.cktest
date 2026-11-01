@@ -38,8 +38,8 @@ E0795: 22, 13
 // exists at run time: each lambda keys an instance of `count` of its own, whose `keep(x)` is a plain call into the
 // lambda, a function with its own frame. `n > v` reads main's `v`, which arrives in `count<main.lambda1>` as a word of
 // its own and passes on to the lambda, `main.lambda1`, whose temporaries are v and the Bool it answers. So
-// `count<main.lambda1>` holds one temporary more than `count<main.lambda2>`, whose lambda reads nothing around it: the
-// live length its loop reads once, its counter and the Bool `keep` answers. With xs, n and x, `count<main.lambda2>`
+// `count<main.lambda1>` holds one temporary more than `count<main.lambda2>`, whose lambda reads nothing around it: its
+// loop's counter, the bit it reads of each slot and the Bool `keep` answers. With xs, n and x, `count<main.lambda2>`
 // names six words, which the six registers hold, and `count<main.lambda1>` seven, one of which lives in its frame.
 // `any` passes its own lambda on, and `count` takes a third instance for it, `count<main.lambda3>`, whose lambda is
 // `main.lambda3`, the third main holds in source order. That is the deepest call chain: main, `any<main.lambda3>`,
