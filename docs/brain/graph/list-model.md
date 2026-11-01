@@ -49,8 +49,14 @@ Each Person slot holds the whole record in place, strings included, and each of 
 
 A written 0 is a value, never emptiness: `[1, 2, 0]` has three filled slots. Emptiness comes only from the bits. Reading a slot checks its bit at run time; where the prover knows the bit is set, a MIR pass folds the Option away, so no tag is built and no branch runs. An index past `len()` is proven in bounds or refused, as before. Finding the first empty slot is one count-trailing-zeros per 64 slots. Strings work the same way.
 
+Until that MIR pass exists, every `xs[i]` is an `Option<T>` the program matches; the fold is an optimisation that comes later, like the call pass.
+
+A `for` over a list skips the holes: `for n in xs` and `for (n, i) in xs` visit the filled slots only, `n` is a plain `T` and `i` is the slot's own index. To visit every position, holes included, count over the slots: `for i in xs.len() { xs[i] ... }`, where each `xs[i]` is the slot's Option.
+
+A `String<N>` is a `List<byte, N>`, not a type of its own, so a type match cannot tell them apart.
+
 ## Why
-The user settled it through the questions: a list's length is its slots, because it is allocated in full; where we are is a position of its own; and emptiness needs a real mark, not a value that might be a written 0. In the user's words: "could we put a bit in front of the slot? 0 empty, 1 not empty ... This will help us find the first empty hole." And: "xs[5] returns an Option<Int>; at runtime it checks the bit, 0 return None, 1 return Some<Int>." And: "this is also how strings work".
+The user settled it through the questions: a list's length is its slots, because it is allocated in full; where we are is a position of its own; and emptiness needs a real mark, not a value that might be a written 0. In the user's words: "could we put a bit in front of the slot? 0 empty, 1 not empty ... This will help us find the first empty hole." And: "xs[5] returns an Option<Int>; at runtime it checks the bit, 0 return None, 1 return Some<Int>." And: "this is also how strings work". On loops: "`for` skips the holes, if you want to find all the holes, you use: `for i in xs.len() { xs[i] .... }` that way you iterate over all positions".
 
 ## Edges
 - refines -> list-definition
