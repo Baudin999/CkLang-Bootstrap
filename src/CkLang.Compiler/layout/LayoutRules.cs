@@ -46,9 +46,8 @@ public static class LayoutRules
 
     /// <summary>
     /// The occupancy bits of <paramref name="capacity"/> slots, one each in as few bytes as hold them, then the slots
-    /// of
-    /// <paramref name="element"/> at its alignment; null when the list takes more than <paramref name="reach"/> bytes. The
-    /// bits are bytes, so the list is aligned as its element is. The bytes it takes come with it.
+    /// of <paramref name="element"/> at its alignment; null when the list takes more than <paramref name="reach"/>
+    /// bytes. The bits are bytes, so the list is aligned as its element is. The bytes it takes come with it.
     /// </summary>
     public static (BoundedLayout? Layout, long Bytes) Bounded(TypeLayout element, int capacity, int reach)
     {

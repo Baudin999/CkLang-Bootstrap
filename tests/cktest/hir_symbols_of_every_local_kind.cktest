@@ -48,6 +48,6 @@ hir --symbols Main.ck:11:68 r -> field Circle.r Main.ck:14:25
 hir --symbols Main.ck:20:40 Circle -> open case variant Shape::Circle Main.ck:14:16
 hir --symbols Main.ck:20:56 r -> binding r Main.ck:20:49
 hir --symbols Main.ck:20:60 Square -> open case variant Shape::Square Main.ck:14:36
-hir --symbols Main.ck:7:13 List -> newtype List Types.ck:44:9
-hir --symbols Main.ck:6:14 Int -> alias Int Types.ck:12:6
+hir --symbols Main.ck:7:13 List -> newtype List Types.ck:48:9
+hir --symbols Main.ck:6:14 Int -> alias Int Types.ck:16:6
 hir --symbols Main.ck:18:23 Bool -> leaf Bool Floor.ckh:22:9

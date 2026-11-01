@@ -1,10 +1,14 @@
 // Types.ck — the type tier this compiler delivers: the aliases it resolves, the
 // `Collection` spine, and `String` and `List` by name and the traits they
-// compose. Each declaration is copied from tests/stdlib_parked/Types.ck, the old
-// stdlib, which keeps the rest. `String` and `List` leave out the
-// `(| position: usize, len: usize |)` descriptor written there: this compiler
-// stores a list inline, one occupancy bit per slot and then its slots, and the
-// layout layer says how.
+// compose. The aliases, `List`, `Option` and `Decimal` are copied from
+// tests/stdlib_parked/Types.ck, the old stdlib, which keeps the rest. `List`
+// leaves out the `(| position: usize, len: usize |)` descriptor written there:
+// this compiler stores a list inline, one occupancy bit per slot and then its
+// slots, and the layout layer says how. Two depart from the old stdlib, for the
+// list model: `Collection` declares `len` as the slots, `pos` and `clear`, and
+// composes no `Sized`, since `len()` is the one name of the slots; and `String`
+// is an alias of `List<byte, size>`, no newtype, since a string is a list of
+// bytes and no type of its own.
 
 mod Types
 

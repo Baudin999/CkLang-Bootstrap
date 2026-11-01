@@ -179,13 +179,23 @@ public sealed class TypeResolver
     /// is refused where it is written though no type names it. An alias of value parameters names a type at the numbers
     /// each use gives it, so only its parameters are checked here.
     /// </summary>
-    public CkType? Declared(HirItem declared) => declared switch
+    public void Declared(HirItem declared)
     {
-        HirAlias { Head.Generics: { } parameters } alias => Parameters(alias, parameters.Parameters),
-        HirAlias alias => Expand(alias),
-        HirDistinct distinct => Declared(distinct),
-        _ => throw new InvalidOperationException($"compiler bug: `{Refuse.Text(declared.Span)}` declares no alias and no distinct type"),
-    };
+        switch (declared)
+        {
+            case HirAlias { Head.Generics: { } parameters } alias:
+                Parameters(alias, parameters.Parameters);
+                break;
+            case HirAlias alias:
+                Expand(alias);
+                break;
+            case HirDistinct distinct:
+                Declared(distinct);
+                break;
+            default:
+                throw new InvalidOperationException($"compiler bug: `{Refuse.Text(declared.Span)}` declares no alias and no distinct type");
+        }
+    }
 
     /// <summary>
     /// The type <paramref name="listed"/>, a type parameter a variant lists, names here: the type argument of its data
@@ -632,15 +642,23 @@ public sealed class TypeResolver
     /// <paramref name="owner"/> such as `size: Size`, which the type the parameter declares must hold: an integer type
     /// that holds it. A type of any other kind holds no number.
     /// </summary>
-    private Int128 Value(string owner, HirTypeParameter parameter, HirSize size)
+    private Int128 Value(string owner, HirTypeParameter parameter, HirSize size) =>
+        Held(owner, parameter, IntegerLiterals.TryRead(size.Literal, out var value) ? value : null, size.Span, $"`{size.Literal.Text}`");
+
+    /// <summary>
+    /// <paramref name="value"/>, a number written or named at <paramref name="at"/> as <paramref name="spelled"/> says,
+    /// or null for no number, when the type <paramref name="parameter"/> of <paramref name="owner"/> declares holds it:
+    /// an integer type that holds it. A type of any other kind holds no number.
+    /// </summary>
+    private Int128 Held(string owner, HirTypeParameter parameter, Int128? value, HirSpan at, string spelled)
     {
         var type = Resolve(parameter.Type!);
-        if (type is IntegerType integer && IntegerLiterals.TryRead(size.Literal, out var value) && integer.Holds(value))
+        if (type is IntegerType integer && value is { } number && integer.Holds(number))
         {
-            return value;
+            return number;
         }
 
-        throw Refuse.At(_sink, size.Span, $"`{owner}` takes a `{type}` for `{parameter.Name.Text}`, and `{size.Literal.Text}` is no `{type}`",
+        throw Refuse.At(_sink, at, $"`{owner}` takes a `{type}` for `{parameter.Name.Text}`, and {spelled} is no `{type}`",
             type is IntegerType range
                 ? $"A `{range}` is a `{range.Leaf}`, a number from {range.Min} to {range.Max}."
                 : $"A `{type}` holds no number; declare `{parameter.Name.Text}` of an integer type, as `{parameter.Name.Text}: Size`.",
@@ -656,7 +674,7 @@ public sealed class TypeResolver
     /// The value parameters <paramref name="alias"/> declares, each of a type that holds numbers: an alias of a type
     /// parameter is not delivered.
     /// </summary>
-    private CkType? Parameters(HirAlias alias, IReadOnlyList<HirTypeParameter> parameters)
+    private void Parameters(HirAlias alias, IReadOnlyList<HirTypeParameter> parameters)
     {
         foreach (var parameter in parameters)
         {
@@ -669,8 +687,6 @@ public sealed class TypeResolver
 
             ValueOf(alias.Name.Text, parameter);
         }
-
-        return null;
     }
 
     /// <summary>
@@ -852,14 +868,8 @@ public sealed class TypeResolver
     /// The capacity a value parameter bound to <paramref name="slots"/> gives a list where <paramref name="size"/> names
     /// it, as an alias's parameter does, which the list's own value parameter's type, `Size`, must hold.
     /// </summary>
-    private int Capacity(HirType size, Int128 slots)
-    {
-        var parameter = Size(ListType.ListName);
-        var integer = (IntegerType)Resolve(parameter.Type!);
-        return integer.Holds(slots) ? checked((int)slots) : throw Refuse.At(_sink, size.Span,
-            $"`{ListType.ListName}` takes a `{integer}` for `{parameter.Name.Text}`, and `{Refuse.Text(size.Span)}` is {slots}, which no `{integer}` holds",
-            $"A `{integer}` is a `{integer.Leaf}`, a number from {integer.Min} to {integer.Max}.", ErrorCodes.SizeOutsideItsType);
-    }
+    private int Capacity(HirType size, Int128 slots) =>
+        checked((int)Held(ListType.ListName, Size(ListType.ListName), slots, size.Span, $"`{Refuse.Text(size.Span)}`, {slots},"));
 
     private ReportedRefusal Unknown(HirSpan type) =>
         Refuse.At(_sink, type, $"the type `{Refuse.Text(type)}` is not known here", UnknownHelp, ErrorCodes.UnknownType);

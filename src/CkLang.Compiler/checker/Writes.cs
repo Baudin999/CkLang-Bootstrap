@@ -223,11 +223,29 @@ public sealed class Writes(CheckerState state)
     }
 
     /// <summary>
+    /// Refuses <paramref name="read"/>, the list a write written `mut xs with xs ++ [v];` or `mut xs with xs.clear();`
+    /// reads, unless it is <paramref name="target"/>, the place the write writes: the same name, fields and slots, each
+    /// slot at an index the compiler knows to be the target's. <paramref name="what"/> says what the write does to the
+    /// list it writes, and <paramref name="spelled"/> spells the write of the target.
+    /// </summary>
+    public void RequireWritten(HirExpression read, HirExpression target, string what, string spelled, string? code = null)
+    {
+        if (!Places.Same(state.Phase, read, target, (slot, twin) => Slots(slot, twin) == true))
+        {
+            throw Refuse.At(state.Sink, read,
+                $"{what} the list it writes, so `{Refuse.Text(read)}` must be `{Refuse.Text(target)}`, each index the same one the compiler knows",
+                $"Write it as `{spelled}`.", code);
+        }
+    }
+
+    /// <summary>
     /// Whether <paramref name="place"/> may be <paramref name="part"/> or a place that holds it. A slot at an index
     /// the compiler does not know may be any slot, so the write is refused.
     /// </summary>
     private bool Holds(HirExpression place, HirExpression part) =>
-        Places.Chain(part).Any(outer => Places.Same(state.Phase, place, outer, (slot, twin) =>
-            slot.Index.Accept(state.Known) is not { } at || twin.Index.Accept(state.Known) is not { } other
-            || at == other));
+        Places.Chain(part).Any(outer => Places.Same(state.Phase, place, outer, (slot, twin) => Slots(slot, twin) != false));
+
+    /// <summary>Whether two slots are one, as the indexes the compiler knows of them say; null when it knows either not.</summary>
+    private bool? Slots(HirIndex slot, HirIndex twin) =>
+        slot.Index.Accept(state.Known) is { } at && twin.Index.Accept(state.Known) is { } other ? at == other : null;
 }

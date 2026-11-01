@@ -249,12 +249,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             throw Refuse.At(_sink, append.Added, "a list literal needs a declared list type", "Bind it with a type, as in `let xs: List<Int, 4> = [1, 2];`.");
         }
 
-        if (!Places.Same(Phase, append.Extended, append.Target))
-        {
-            throw Refuse.At(_sink, append.Extended,
-                $"an append extends the list it writes, so `{Refuse.Text(append.Extended)}` must be `{Refuse.Text(append.Target)}`",
-                "Write the append as `mut xs with xs ++ [v];`.");
-        }
+        _writes.RequireWritten(append.Extended, append.Target, "an append extends", $"mut {Refuse.Text(append.Target)} with {Refuse.Text(append.Target)} ++ [v];");
 
         _writes.RequireNotWalked(append);
 
@@ -690,12 +685,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 $"Write `mut {Refuse.Text(method.Target)} with {Refuse.Text(call.Span)};`.", ErrorCodes.ClearOutsideItsWrite);
         }
 
-        if (!Places.Same(Phase, method.Target, target))
-        {
-            throw Refuse.At(_sink, method.Target,
-                $"a clear empties the list it writes, so `{Refuse.Text(method.Target)}` must be `{Refuse.Text(target)}`",
-                $"Write the clear as `mut {Refuse.Text(target)} with {Refuse.Text(target)}.{method.Name.Text}();`.", ErrorCodes.ClearOfAnotherList);
-        }
+        _writes.RequireWritten(method.Target, target, "a clear empties", $"mut {Refuse.Text(target)} with {Refuse.Text(target)}.{method.Name.Text}();",
+            ErrorCodes.ClearOfAnotherList);
 
         if (call.Arguments.Count > 1)
         {

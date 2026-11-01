@@ -1,7 +1,7 @@
 # page: /project.ck
 mod Project
 
-const name: String = "list_write_anywhere_in_bounds_grows_the_length";
+const name: String = "list_write_anywhere_in_bounds_fills_its_slot";
 const deps: List<String> = [];
 
 # page: /Main.ck

@@ -160,8 +160,8 @@ public static class ErrorCodes
 
     /// <summary>
     /// tests/cktest/for_append_to_the_iterated_list_refuses.cktest and
-    /// tests/cktest/mut_for_append_to_the_walked_list_refuses.cktest: a write that could change the filled slots of the list
-    /// a `for` iterates, or an append to the list a `mut for` walks.
+    /// tests/cktest/mut_for_append_to_the_walked_list_refuses.cktest: a write of the whole list a plain `for` iterates,
+    /// or of a place that holds it, or an append to the list a `mut for` walks.
     /// </summary>
     public const string AppendToIterated = "E0772";
 

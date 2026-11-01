@@ -1,7 +1,7 @@
 # page: /project.ck
 mod Project
 
-const name: String = "list_slot_write_through_a_field_grows_the_outer_list";
+const name: String = "list_slot_write_through_a_field_fills_the_outer_slot";
 const deps: List<String> = [];
 
 # page: /Main.ck

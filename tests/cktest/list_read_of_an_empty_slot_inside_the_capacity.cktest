@@ -1,13 +1,13 @@
 # page: /project.ck
 mod Project
 
-const name: String = "list_read_past_length";
+const name: String = "list_read_of_an_empty_slot_inside_the_capacity";
 const deps: List<String> = [];
 
 # page: /Main.ck
 mod Main
 
-// docs/03-types.md: an index lies inside the capacity, not below `len`. The book's
+// docs/03-types.md: an index lies inside the capacity, at a filled slot or an empty one. The book's
 // fixture docs/examples/list_read_past_length_refuses binds `sum` without a
 // type, which this compiler does not parse yet; this is the same program typed.
 fn main() -> Int {
