@@ -34,10 +34,11 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     private KnownValues? _dead;
 
     /// <summary>
-    /// Each known index that runs into a list whose capacity a value parameter gives, with that list and the index's
-    /// value, which each instance holds to its own capacity once the call graph knows the instances.
+    /// Each known index that runs into a list whose capacity a value parameter gives, with that list, the index's value
+    /// and the type tests around it, which each instance it runs in holds to its own capacity once the call graph knows
+    /// the instances.
     /// </summary>
-    private readonly List<(HirExpression Index, ListType List, Int128 Known)> _byInstance = [];
+    private readonly List<(HirExpression Index, ListType List, Int128 Known, IReadOnlyList<TypeTest> Under)> _byInstance = [];
 
     /// <summary>The known values of dead code: the same values, but a raise there is no refusal and has no value.</summary>
     public KnownValues Dead => runs ? _dead ??= new(phase, roster, sink, runs: false) : this;
@@ -67,9 +68,10 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// <summary>
     /// When <paramref name="index"/> is known, it must lie inside the capacity of <paramref name="list"/>, else it is
     /// refused: the read raises whenever it runs. In dead code it never runs. A capacity from a value parameter is
-    /// known in each instance, so <see cref="RequireInstances"/> holds the index to each instance's capacity.
+    /// known in each instance, so <see cref="RequireInstances"/> holds the index to the capacity of each instance where
+    /// the type tests <paramref name="under"/> it let it run.
     /// </summary>
-    public void Inside(HirExpression index, ListType list)
+    public void Inside(HirExpression index, ListType list, IReadOnlyList<TypeTest> under)
     {
         if (!runs || index.Accept(this) is not { } known)
         {
@@ -78,7 +80,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
 
         if (known >= 0 && list.Known is null)
         {
-            _byInstance.Add((index, list, known));
+            _byInstance.Add((index, list, known, under));
             return;
         }
 
@@ -90,7 +92,8 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
 
     /// <summary>
     /// Refuses the first known index in the body of <paramref name="function"/> that lies past the capacity of its list
-    /// in an instance <paramref name="program"/>'s call graph pins it to, naming that instance.
+    /// in an instance <paramref name="program"/>'s call graph pins it to and in which it runs, naming that instance. In
+    /// an instance whose type tests leave it dead it never runs, as a dead branch's call is no call site there.
     /// </summary>
     public void RequireInstances(HirFn function, CheckedProgram program)
     {
@@ -99,7 +102,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
         var indexes = _byInstance.Where(each => nodes.Contains(each.Index)).ToList();
         foreach (var pinned in indexes.Count == 0 ? [] : program.Calls.Instances(function, program))
         {
-            foreach (var (index, list, known) in indexes)
+            foreach (var (index, list, known, _) in indexes.Where(each => Runs(each.Under, type => Substitution.Of(type, function, pinned))))
             {
                 var instance = (ListType)Substitution.Of(list, function, pinned);
                 if (known >= instance.Known)

@@ -699,7 +699,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             Expect(slot, _program.Int);
             if (receives is ListType list)
             {
-                _state.Known.Inside(slot, list);
+                _state.Known.Inside(slot, list, _scopes.Narrowing.Under);
             }
         }
 
@@ -835,7 +835,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             ?? throw TypeParameters.Lacks(index.Target, target, "no `[index]`", _sink) ?? Refuse.At(_sink, index.Target,
                 "only a List is read by `[index]` so far", "Index a value of type List<T, N>.");
         Expect(index.Index, _program.Int);
-        _state.Known.Inside(index.Index, list);
+        _state.Known.Inside(index.Index, list, _scopes.Narrowing.Under);
         return Typed(index, list.Element);
     }
 

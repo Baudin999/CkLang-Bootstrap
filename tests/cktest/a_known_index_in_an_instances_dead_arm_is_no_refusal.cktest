@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_known_index_in_an_instances_dead_arm_is_no_refusal";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A known index is held to the capacity of each instance it runs in. At T = i32 the i64 arm is dead, so its read
+// xs[5] never runs at n = 3 and is no refusal there; the one instance that runs it, at T = i64, has n = 8, where 5 lies
+// inside. at(a, xs) answers 1 and at(b, ys) the slot 5 of ys, 6: 1 + 6 = 7.
+fn at<T, n: Size>(t: T, xs: List<Int, n>) where T is i32 or i64 -> Int {
+  match t {
+    | i32 => 1
+    | i64 => xs[5]
+  }
+}
+
+fn main() -> Int {
+  let a: i32 = 1;
+  let b: i64 = 2;
+  let xs: List<Int, 3> = [1, 2, 3];
+  let ys: List<Int, 8> = [1, 2, 3, 4, 5, 6, 7, 8];
+  let first: Int = at(a, xs);
+  first + at(b, ys)
+}
+
+# warnings
+E0795: 19, 3
+
+# expected:
+check clean
+returns: 7
