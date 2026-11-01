@@ -46,7 +46,15 @@ E0795: 9, 17
 check clean
 // The else branch's `dead` would hold 16 bytes of `main`'s frame past `s`, and `deep` would have a frame of its own
 // and add it to the deepest call chain.
+// On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register
+// it saves, one per word it names, the most used first, up to the six it has; the entry's call takes 8 bytes before
+// them, and a raise at most 23 past them.
+// `main` holds `s`, the 1 byte of its tag, in its frame, and names one word, the Int its branch answers: 1 + 8 + 1 * 8.
+// `bump` names a and b, so it saves 2 registers: 0 + 8 + 2 * 8. The chain is main and `bump`: 8 + 17 + 24 + 23 is 72.
+// The run takes that chain and raises nothing, and `bump`'s last saved register is the lowest word it writes, so it
+// touches the chain down to its last byte and none of the raise's: 72 - 23 is 49.
 memory fn main   size 1  align 1   main_s S @0 (1)
 memory fn bump   size 0  align 1   bump_a Int in register, bump_b Int in register
 memory stack     72 B   entry 8, fn main 17, fn bump 24, raise 23
 returns: 5
+touches: 49 B

@@ -37,7 +37,15 @@ E0795: 6, 17
 # expected:
 check clean
 // A call to `deep` would give it a frame of its own and add it to the deepest call chain.
+// On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register
+// it saves, one per word it names, the most used first, up to the six it has; the entry's call takes 8 bytes before
+// them, and a raise at most 23 past them.
+// `main` names three words, `both`, `either` and the Int its branch answers: 0 + 8 + 3 * 8. `bump` names a and b, so it
+// saves 2 registers: 0 + 8 + 2 * 8. The chain is main and `bump`: 8 + 32 + 24 + 23 is 87. The run takes that chain and
+// raises nothing, and `bump`'s last saved register is the lowest word it writes, so it touches the chain down to its
+// last byte and none of the raise's: 87 - 23 is 64.
 memory fn main   size 0  align 1   main_both Bool in register, main_either Bool in register
 memory fn bump   size 0  align 1   bump_a Int in register, bump_b Int in register
 memory stack     87 B   entry 8, fn main 32, fn bump 24, raise 23
 returns: 5
+touches: 64 B

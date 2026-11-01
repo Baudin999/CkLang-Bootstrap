@@ -28,6 +28,19 @@ E0795: 14, 22
 
 # expected:
 check clean
+// On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register
+// it saves, one per word it names, the most used first, up to the six it has; the entry's call takes 8 bytes before
+// them, and a raise at most 23 past them.
+// `kept` writes its List into the one its caller passes the address of. It names seven words: the address it answers
+// into, `xs`, `b`, the length it keeps, the live length of `xs` its loop reads once, its counter and the
+// comprehension's `n`. `n` is written once a pass and read nowhere, since the body that reads it is dead, so it is the
+// word used least: the seventh, past the six registers, it lives at @0 of the frame: 8 + 8 + 6 * 8. `main` holds `xs`
+// and `ys`, 32 bytes each, in its frame, and names seven words: `total`, its loop's counter, `k`, the address of `xs`
+// and of `ys` it passes, its loop's `n` and the live length of `ys` its loop reads once, the seventh, at @64: 72 + 8 +
+// 6 * 8. The chain is main and `kept`: 8 + 128 + 64 + 23 is 223. The run takes it and raises nothing, and `kept` writes
+// `n` at the base of its frame on each pass, the lowest word it writes: 223 - 23 is 200.
 memory fn main   size 72  align 8   main_xs List<Int, 3> @0 (32), main_k Int in register, main_ys List<Int, 3> @32 (32), main_total Int in register, main_n Int in register, temporaries @64 (8)
 memory fn kept   size 8  align 8   kept_xs address in register, kept_b Int in register, kept_n Int @0
+memory stack     223 B   entry 8, fn main 128, fn kept 64, raise 23
 returns: 0
+touches: 200 B
