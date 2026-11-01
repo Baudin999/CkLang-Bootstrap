@@ -33,7 +33,8 @@ source -> AST -> HIR -> MIR -> LIR -> Emitter. Each layer has one job and names 
   Code: `mir/`, `tomir/`, `proofs/`.
 - LIR: how the machine does it. Virtual registers, instruction selection, register allocation, frame layout, calling
   convention. The lowering into LIR asks `layout` for each step's offset and stride and picks the address mode. The
-  target is x86-64-v3, Haswell and later, so the emitter may use `tzcnt` and the other instructions of that level.
+  target is x86-64-v3, Haswell and later, so instruction selection may pick `tzcnt` and the other instructions of that
+  level.
   Code: `ir/`, `tolir/`.
 - Emitter: it prints. It decides nothing.
   Code: `emitters/`.

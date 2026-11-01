@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_clear_given_by_an_impl_reads_the_slot";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+trait Wipe<T> { fn clear(c: T) -> T }
+
+impl Wipe<List<Int, 4>> {
+   fn clear(c: List<Int, 4>) -> List<Int, 4> { c }
+}
+
+// Where an impl gives a list a method named `clear`, `rows[0].clear()` calls it, and its receiver is a read of slot 0,
+// an Option, which the impl does not take: only the clear every list has empties the written slot in place.
+fn main() -> Int {
+   let mut rows: List<List<Int, 4>, 2> = [[1, 2], [3]];
+   mut rows[0] with rows[0].clear();
+   rows.pos()
+}
+
+# refusals
+E0846: 13, 21
+
+# expected:
+check `rows[0]` reads a slot, which answers Option<List<Int, 4>>, and no impl gives it `clear`

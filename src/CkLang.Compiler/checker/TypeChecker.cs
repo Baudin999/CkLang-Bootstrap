@@ -696,12 +696,19 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         var method = call.Callee as HirField;
-        if (method is not null && TraitCalls.Empties(method) && _writing is var (value, target) && value == call && _program.Read(target.Type) is ListType)
+        if (method is not null && _writing is var (value, target) && value == call && _program.Read(target.Type) is { } written && _traits.Empties(method, written))
         {
             PlacedAs(method.Target, target);
         }
 
         var receives = method is null ? null : Refuse.Usable(method.Target.Accept(this));
+        if (method is { Target: HirIndex read } && !_places.Contains(read) && !_traits.Gives(method, receives!))
+        {
+            throw Refuse.At(_sink, method.Target, $"`{Refuse.Text(read)}` reads a slot, which answers {receives}, and no impl gives it `{method.Name.Text}`",
+                $"Match the Option, and call `{method.Name.Text}` on the value a filled slot holds, as in `match {Refuse.Text(read)} {{ | Some(v) => v.{method.Name.Text}() | None => … }}`.",
+                ErrorCodes.MethodOnSlotRead);
+        }
+
         if (Resolve(call, receives) is not { } resolved)
         {
             return Listed(call, method!, receives!);
@@ -895,18 +902,20 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         Write(index.Reads, true);
-        return Typed(index, Option(list.Element));
+        return Typed(index, Option(list.Element, index));
     }
 
     /// <summary>
     /// `Option&lt;element&gt;`, the stdlib's Option at <paramref name="element"/>, which a read of a list slot answers:
-    /// `Some` holds the element of a filled slot, and `None` stands for an empty one, so a stdlib whose Option is not `data Option&lt;T&gt; { | Some&lt;T&gt; | None }` is a defect of the stdlib this compiler is built with.
+    /// `Some` holds the element of a filled slot, and `None` stands for an empty one. A stdlib that declares no
+    /// `data Option&lt;T&gt; { | Some&lt;T&gt; | None }` is refused at <paramref name="read"/>.
     /// </summary>
-    private CkType Option(CkType element) =>
-        _program.Records.Generic(OptionName) is HirData { Head.Generics.Parameters: [_] } generic
+    private CkType Option(CkType element, HirIndex read) =>
+        _resolver.Stdlib.Data(OptionName) is { Head.Generics.Parameters: [_] } generic
         && _program.Records.Find((DataType)_resolver.Instance(generic, [element])) is { Variants: [{ HoldsOneValue: true }, { Fields: [] }] } option
             ? option.Type
-            : throw new InvalidOperationException($"compiler bug: the stdlib declares no `data {OptionName}<T> {{ | Some<T> | None }}`, which a read of a list slot answers");
+            : throw Refuse.At(_sink, read, $"`{Refuse.Text(read)}` reads a slot, which answers an `{OptionName}`, and no stdlib unit declares `data {OptionName}<T> {{ | Some<T> | None }}`",
+                $"Declare it in Types.ck, as `data {OptionName}<T> {{ | Some<T> | None }}`.", ErrorCodes.UnknownType);
 
     /// <summary>
     /// A value meets the type its place expects, the same at every place: a `let`, a result, a field, an argument, an

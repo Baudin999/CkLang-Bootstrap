@@ -107,16 +107,7 @@ public sealed class ListTranslation(IStoredTranslation stored)
         Frame.Builder.Seal(new MirBranch(Frame.Compared(filled, 0, negated: true), some, none));
         Frame.Builder.Start(some);
         var holds = option.Variants.Single(variant => variant.HoldsOneValue);
-        var (value, type) = stored.Data.One(stored.Data.Tagged(at, holds), holds);
-        var element = list.At.Index(step);
-        if (type.Scalar)
-        {
-            stored.Put(type, value, Frame.Temporary(type, stored.Loaded(type, element)));
-        }
-        else
-        {
-            stored.Copy(element, value);
-        }
+        stored.Copy(list.At.Index(step), stored.Data.One(stored.Data.Tagged(at, holds), holds).At);
 
         Frame.Builder.Seal(new MirGoto(join));
         Frame.Builder.Start(none);

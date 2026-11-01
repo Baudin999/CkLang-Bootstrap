@@ -31,14 +31,14 @@ E0795: 10, 16
 // twice and apply each name their n, base, the address of xs, and the answer of their call; twice's lambda names m,
 // base, the address of xs and the two answers of f; main's lambda k, base, the address of xs, `k + base`, the sum and
 // the words of its read of `xs[1]`: the binding x and the words past the six registers lie in its frame with the
-// Option<Int> the read answers, 48 bytes. Every other word lives in a register. On the
+// Option<Int> the read answers, 40 bytes. Every other word lives in a register. On the
 // stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves,
 // one per word slot up to the six it has: main 40 + 8 + 3 * 8, twice and apply 0 + 8 + 4 * 8, twice's lambda
-// 0 + 8 + 5 * 8, main's lambda 48 + 8 + 6 * 8. 8 + 72 + 40 + 40 + 48 + 104 + 23 is 335, with the entry's 8 and a
-// raise's 23. The run takes that chain and raises nothing: 335 - 23 is 312.
+// 0 + 8 + 5 * 8, main's lambda 40 + 8 + 6 * 8. 8 + 72 + 40 + 40 + 48 + 96 + 23 is 327, with the entry's 8 and a
+// raise's 23. The run takes that chain and raises nothing: 327 - 23 is 304.
 check clean
 memory fn twice<main.lambda1>.lambda1  size 0  align 1   twice<main.lambda1>.lambda1_m Int in register
-memory stack     335 B   entry 8, fn main 72, fn twice<main.lambda1> 40, fn apply<twice<main.lambda1>.lambda1> 40, fn twice<main.lambda1>.lambda1 48, fn main.lambda1 104, raise 23
+memory stack     327 B   entry 8, fn main 72, fn twice<main.lambda1> 40, fn apply<twice<main.lambda1>.lambda1> 40, fn twice<main.lambda1>.lambda1 48, fn main.lambda1 96, raise 23
 frame fn main at return: xs List<Int, 4> @0 (40) = bits @0 1110, i64 @8 10, i64 @16 20, i64 @24 30
 returns: 51
-touches: 312 B
+touches: 304 B

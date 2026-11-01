@@ -78,6 +78,16 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     /// <summary>Whether <paramref name="method"/> names `clear`, the method every list has that empties it in place.</summary>
     public static bool Empties(HirField method) => ListMethods.TryGetValue(method.Name.Text, out var listed) && listed == ListMethod.Clear;
 
+    /// <summary>
+    /// Whether <paramref name="method"/> called on a value of <paramref name="receives"/> is the clear every list has,
+    /// which empties it in place: the receiver is a list, and no impl gives it a method of that name, as
+    /// <see cref="Resolve(HirField, CkType, IReadOnlyList{HirExpression})"/> decides.
+    /// </summary>
+    public bool Empties(HirField method, CkType receives) => Empties(method) && receives is ListType && !Gives(method, receives);
+
+    /// <summary>Whether an impl gives <paramref name="receives"/> the method <paramref name="method"/> names.</summary>
+    public bool Gives(HirField method, CkType receives) => roster.Method(null, method.Name.Text, [receives], method.Span, method.Name) is not null;
+
     /// <summary>The method every list has that <paramref name="method"/> names, which <see cref="Resolve(HirField, CkType, IReadOnlyList{HirExpression})"/> answered null for.</summary>
     public static ListMethod ListMethodOf(HirField method) => ListMethods[method.Name.Text];
 

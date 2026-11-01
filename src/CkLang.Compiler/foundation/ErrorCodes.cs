@@ -371,6 +371,12 @@ public static class ErrorCodes
     public const string CallStatementNoClear = "E0845";
 
     /// <summary>
+    /// tests/cktest/list_clear_given_by_an_impl_reads_the_slot.cktest: a method called on a read of a slot, `xs[i].m()`,
+    /// which no impl gives the Option the read answers.
+    /// </summary>
+    public const string MethodOnSlotRead = "E0846";
+
+    /// <summary>
     /// tests/cktest/a_guard_names_traits_never_a_data_type_or_a_list.cktest: a guard that names a data type, a record,
     /// a newtype or a list, as `where T is Option` or `where T is List`, where a guard names traits and a function over
     /// such a type writes it out, as `fn count&lt;U, n: Size&gt;(xs: List&lt;U, n&gt;)`.
