@@ -9,7 +9,7 @@ mod Main
 
 data Shape { | Circle { r: Int } | Square }
 
-const picked: Int = match Shape::Circle { r: 3 } { | Circle { r } => r | _ => 0 };
+const picked: Int = match Shape::Circle { r: 3 } { | Circle { r } => r | Square => 0 };
 
 fn main() -> Int = 0
 
@@ -18,4 +18,3 @@ fn main() -> Int = 0
 // owns the locals of its body.
 check clean
 hir --symbols Main.ck:5:63 r in const picked Main.ck:5:7
-hir --symbols Main.ck:5:74 _ in const picked Main.ck:5:7

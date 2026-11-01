@@ -13,10 +13,10 @@ namespace CkLang.Compiler.Checker;
 /// pattern reads a variant back the way a literal builds it: `None`, `Some(v)` for one written `Some&lt;T&gt;`, or
 /// `Some { a, b }`, which binds the fields it names and may leave others out, since reading loses nothing. Each may name
 /// its variant by its path, as `Shape::Circle { r }`. A bare name is always a variant, so a misspelt one is refused, not
-/// read as a binding. A binding writes its type: the subject's, `n: Shape`, binds the whole value and covers every
-/// case, and a variant's, `sq: Square`, matches that variant and binds it as its record. `_` binds the whole value
-/// and needs no type, since no code reads it. Each pattern holds the variant it names, or the narrower guard of the
-/// type it names, in its own slots.
+/// read as a binding. A binding writes its type: a variant's, `sq: Square`, matches that variant and binds it as
+/// its record. A data type is closed, so no arm binds its whole value, as `_` or `n: Shape`; on an open type, such as a
+/// number, `_` and `n: Int` bind the whole value and cover every case, and `_` needs no type, since no code reads it.
+/// Each pattern holds the variant it names, or the narrower guard of the type it names, in its own slots.
 /// <para>
 /// A match on a guarded type parameter tests its subject's type: each arm names one member of the guard, `| i32 =&gt;`,
 /// or is `_`, and binds nothing. A type match has no value arms. On a union of traits, `where T is Area or Sides`, an
@@ -37,9 +37,9 @@ namespace CkLang.Compiler.Checker;
 /// </para>
 /// <para>
 /// A match covers every case: it names every variant of its data type or every member of its guard, or ends with a
-/// binding of the whole value, such as `| n: Shape =&gt;` or `| _ =&gt;`. A match on a number needs that binding, since
-/// proving its literals complete waits for the integrity check. Bool is closed: a match on one names both its values,
-/// `| true =&gt;` and `| false =&gt;`, and no arm that matches every value. An arm that matches nothing the arms before it left is unreachable and
+/// binding of the whole value, such as `| n: Int =&gt;` or `| _ =&gt;`. A match on a number needs that binding, since
+/// proving its literals complete waits for the integrity check. A data type and Bool are closed: a match on one names
+/// every variant, or both values, `| true =&gt;` and `| false =&gt;`, and no arm matches every value. An arm that matches nothing the arms before it left is unreachable and
 /// refused: one after a binding of the whole value, a variant, a member or a number named twice, a member the guard
 /// does not list, and a binding after every case.
 /// </para>
@@ -124,8 +124,8 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
         : Values(pattern, Named(pattern, Variant(pattern)));
 
     /// <summary>
-    /// `n: Shape`, which binds the whole value, or `sq: Square`, which matches the variant its type names and binds it
-    /// as its record. Any other type is refused, and so is a binding named like a variant, since nothing shadows.
+    /// `sq: Square`, which matches the variant its type names and binds it as its record, or `n: Int`, which binds the
+    /// whole value of an open type. Any other type is refused, and so is a binding named like a variant, since nothing shadows.
     /// </summary>
     private IReadOnlyList<(HirNode Binding, CkType Type, HirType? Written)> Typed(HirBindingPattern binding)
     {
@@ -483,9 +483,26 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
             $"this match is on {subject}, which is closed: its arms name its values, `true` and `false`, and this arm names neither",
             TruthHelp, ErrorCodes.ClosedTypeCatchAll);
 
-    /// <summary>A binding of the whole value, which leaves a case to match, and the one name it binds.</summary>
+    /// <summary>
+    /// The refusal of <paramref name="pattern"/> on a data type that binds the whole value, as `_` or `n: Shape`. A data
+    /// type is closed, so the arm stands for its variants the arms before it leave, and names none of them.
+    /// </summary>
+    private ReportedRefusal ClosedData(HirPattern pattern)
+    {
+        var left = Cases() is { } cases ? Missing(cases) : [];
+        return Refuse.At(state.Sink, pattern.Span,
+            $"this match is on `{subject}`, which is closed: its arms name its variants, and this arm names none but would stand for {(left.Count > 0 ? string.Join(Separator, left) : "no variant the arms before it leave")}",
+            left.Count > 0 ? $"Write an arm for each, as in `| {left[0]} =>`." : RemoveHelp, ErrorCodes.ClosedDataCatchAll);
+    }
+
+    /// <summary>A binding of the whole value of an open subject, which leaves a case to match, and the one name it binds.</summary>
     private IReadOnlyList<(HirNode Binding, CkType Type, HirType? Written)> Whole(HirPattern pattern)
     {
+        if (data is not null)
+        {
+            throw ClosedData(pattern);
+        }
+
         Reach(pattern);
         if (Cases() is { } cases && Missing(cases).Count == 0)
         {
@@ -519,7 +536,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
         {
             throw Refuse.At(state.Sink, word,
                 $"this match on `{subject}` does not cover {string.Join(Separator, missing.Select(name => _choice is null ? $"{name}" : $"{name} alone"))}",
-                $"Write an arm for each {CaseWord} it misses{(subject is BoolType or UnionType ? "" : ", or end it with `| _ =>`")}.{WhereNote}", ErrorCodes.NotExhaustive);
+                $"Write an arm for each {CaseWord} it misses{(data is not null || subject is BoolType or UnionType ? "" : ", or end it with `| _ =>`")}.{WhereNote}", ErrorCodes.NotExhaustive);
         }
     }
 

@@ -1,7 +1,7 @@
 # page: /project.ck
 mod Project
 
-const name: String = "match_catch_all_rules_out_the_arms_before";
+const name: String = "match_not_p_rules_out_the_arms_before";
 const deps: List<String> = [];
 
 # page: /Main.ck
@@ -9,12 +9,12 @@ mod Main
 
 data S { | P | Q | Z }
 
-// The arm `| P =>` rules P out of s for the arms after it, so the match in `| _ =>` covers Q and Z, exactly the
-// variants left, as the else of `if s is P` does.
+// In the else of `if s is P`, s is not P, so the match covers Q and Z, exactly the variants left.
 fn score(s: S) -> Int {
-   match s {
-   | P => 1
-   | _ => match s {
+   if s is P {
+      1
+   } else {
+      match s {
       | Q => 2
       | Z => 3
       }

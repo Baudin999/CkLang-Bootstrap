@@ -1,0 +1,52 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_on_a_data_type_names_its_variants_never_a_catch_all";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Color { | Red | Green | Blue }
+
+// A data type is closed, so a match on one names its variants, and no arm stands for the variants the others leave:
+// neither `_` nor a binding of the whole value, whether it leaves variants or none.
+fn left(c: Color) -> Int =
+   match c {
+   | Red => 1
+   | _ => 4
+   }
+
+fn none(c: Color) -> Int =
+   match c {
+   | Red => 1
+   | Green => 2
+   | Blue => 3
+   | _ => 4
+   }
+
+fn bound(c: Color) -> Int =
+   match c {
+   | Red => 1
+   | d: Color => 2
+   }
+
+fn missing(c: Color) -> Int =
+   match c {
+   | Red => 1
+   | Green => 2
+   }
+
+fn main() -> Int = left(Color::Green) + none(Color::Blue)
+
+# expected:
+check --verbose Write an arm for each, as in `| Green =>`.
+check --verbose this arm names none but would stand for Green, Blue
+check --verbose this arm names none but would stand for no variant the arms before it leave
+check --verbose Write an arm for each variant it misses.
+
+# refusals
+E0827: 10, 6
+E0827: 18, 6
+E0827: 24, 6
+E0719: 28, 4

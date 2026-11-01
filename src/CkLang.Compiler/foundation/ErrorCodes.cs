@@ -313,4 +313,10 @@ public static class ErrorCodes
     /// what the value parameter's type holds, as places past what `Size` holds.
     /// </summary>
     public const string SumPastItsType = "E0826";
+
+    /// <summary>
+    /// tests/cktest/match_on_a_data_type_names_its_variants_never_a_catch_all.cktest: an arm on a closed type, a data
+    /// type, that names no variant, as `_` or a binding of the whole value, where the arms name each variant.
+    /// </summary>
+    public const string ClosedDataCatchAll = "E0827";
 }

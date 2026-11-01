@@ -8,13 +8,13 @@ const deps: List<String> = [];
 mod Main
 
 // A binding of the whole value matches every value, so an arm after it is never reached.
-fn unwrap(o: Option<Int>) -> Int =
-   match o {
-   | n: Option<Int> => 0
-   | None => 1
+fn sign(k: Int) -> Int =
+   match k {
+   | n: Int => 0
+   | 1 => 1
    }
 
-fn main() -> Int = unwrap(None)
+fn main() -> Int = sign(1)
 
 # expected:
 check this arm is never reached: the arm before it binds every value

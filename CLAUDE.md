@@ -83,9 +83,6 @@ The code breaks this file in these places today.
   self-call that runs another instance of its function: from a lambda, at other types or with another `Fn` argument.
 - Monomorphisation lives in the checker and in tomir. `checker/CallGraph.cs` pins each instance's types, and
   `tomir/MirBuilder.cs` builds the instances.
-- `checker/MatchPatterns.cs` refuses a data match missing a variant and tells the user to end it with `| _ =>`, so
-  the checker recommends a wildcard over a closed type. Cktests rely on it, such as
-  `tests/cktest/match_catch_all_rules_out_the_arms_before.cktest`.
 - A list's header is a live count, `len()` means that count in `tests/stdlib/Types.ck`, and there are no occupancy
   bits. See `layout/BoundedLayout.cs`.
 - An overflow, a divisor of 0 or a shift's amount outside its width not proven absent is a warning,
