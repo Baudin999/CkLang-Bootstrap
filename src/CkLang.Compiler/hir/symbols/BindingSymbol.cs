@@ -3,7 +3,7 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir.Symbols;
 
-/// <summary>A name a pattern binds: `n` of `n: Shape`, `v` of `Some(v)`, `r` of `Circle { r }`, or `_`.</summary>
+/// <summary>A name a pattern binds: `n` of `n: Int`, `v` of `Some(v)`, `r` of `Circle { r }`, or `_`.</summary>
 public sealed class BindingSymbol(HirNode declaration, Token name) : Symbol
 {
     /// <summary>The pattern, or the value of a variant pattern, that binds it.</summary>

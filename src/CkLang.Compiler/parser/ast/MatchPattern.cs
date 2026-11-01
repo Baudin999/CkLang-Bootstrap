@@ -7,7 +7,7 @@ namespace CkLang.Compiler.Parser.Ast;
 /// What an arm matches: a literal, an integer, `0`, a char, `'a'`, or a truth, `true` or `false`; a variant with its values, `Some(v)`, or its fields bound by name,
 /// `Some { a, b }`, the variant named bare or by its path, as `Shape::Circle { r }`; a variant by its path alone,
 /// `Option&lt;Int&gt;::None`; a bare name, `None`, which names a variant of the subject's data type; or a binding with
-/// its type, `n: Shape`, which binds the whole value, or `sq: Square`, which binds the variant it names. `_` binds a
+/// its type, `n: Int`, which binds the whole value of an open type, or `sq: Square`, which binds the variant it names. `_` binds a
 /// value no code reads. On a type parameter guarded by traits, a bare name may join more names, each after its type
 /// word, as `Area and Sides`.
 /// </summary>
@@ -23,7 +23,7 @@ public sealed class MatchPattern(SourceText file, Expression? literal, IReadOnly
     /// <summary>`(v)`, the one value of a variant written `Some&lt;T&gt;`, or `{ a, b }`, fields bound by their names.</summary>
     public ParameterList? Values { get; } = values;
 
-    /// <summary>A bare name, as `None` or `_`, or a binding with its type, as `n: Shape` or `sq: Square`.</summary>
+    /// <summary>A bare name, as `None` or `_`, or a binding with its type, as `n: Int` or `sq: Square`.</summary>
     public Parameter? Bare { get; } = bare;
 
     /// <summary>Each name after the bare one, with the type word, `and` or `or`, before it, as `and Sides` in `Area and Sides`.</summary>

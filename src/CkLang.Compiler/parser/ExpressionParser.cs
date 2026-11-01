@@ -181,7 +181,7 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
 
     /// <summary>
     /// `0`, `'a'`, `true` or `false`, `Some(v)`, `Some { a, b }`, a variant by its path, as `Shape::Circle { r }` or
-    /// `Option&lt;Int&gt;::None`, a bare name, `None` or `_`, or a binding with its type, `n: Shape` or `sq: Square`.
+    /// `Option&lt;Int&gt;::None`, a bare name, `None` or `_`, or a binding with its type, `n: Int` or `sq: Square`.
     /// </summary>
     private MatchPattern ParsePattern()
     {

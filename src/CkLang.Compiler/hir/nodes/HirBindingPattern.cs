@@ -4,7 +4,7 @@ using CkLang.Compiler.Lexer;
 
 namespace CkLang.Compiler.Hir.Nodes;
 
-/// <summary>`n: Shape` or `sq: Square`: a name bound to the whole value, or to the variant its type names.</summary>
+/// <summary>`n: Int` or `sq: Square`: a name bound to the whole value of an open type, or to the variant its type names.</summary>
 public sealed class HirBindingPattern(HirSpan span, Token name, HirType type) : HirPattern(span)
 {
     public Token Name { get; } = name;

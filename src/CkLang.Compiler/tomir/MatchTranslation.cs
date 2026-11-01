@@ -79,7 +79,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
 
     /// <summary>
     /// The names a pattern binds. A word is read into a word of its own, and a value stored in bytes is named where it
-    /// lies in the subject: `n: Shape` the subject, `sq: Square` and `n: Int` of a union its payload, and
+    /// lies in the subject: `n: String` the subject, `sq: Square` and `n: Int` of a union its payload, and
     /// `Circle { r }`, `Some(v)` or `NoPath { from }` of a union a field of the payload. A number, a bare variant, a side
     /// named bare and `_` bind nothing.
     /// </summary>

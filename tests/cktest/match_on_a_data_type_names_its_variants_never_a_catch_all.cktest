@@ -42,7 +42,7 @@ fn main() -> Int = left(Color::Green) + none(Color::Blue)
 # expected:
 check --verbose Write an arm for each, as in `| Green =>`.
 check --verbose this arm names none but would stand for Green, Blue
-check --verbose this arm names none but would stand for no variant the arms before it leave
+check --verbose the arms before this one name every variant, so it is never reached
 check --verbose Write an arm for each variant it misses.
 
 # refusals

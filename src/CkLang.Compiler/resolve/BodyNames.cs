@@ -447,7 +447,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     /// <summary>The field <paramref name="name"/> among <paramref name="fields"/>, a record's or a variant's, or null.</summary>
     private static FieldSymbol? Field(IReadOnlyList<FieldSymbol> fields, string name) => fields.FirstOrDefault(field => field.Name == name);
 
-    /// <summary>`n: Shape` binds the whole value; `sq: Square` the variant its type names, which the subject's type settles.</summary>
+    /// <summary>`n: Int` binds the whole value of an open type; `sq: Square` the variant its type names, which the subject's type settles.</summary>
     public bool VisitBinding(HirBindingPattern pattern)
     {
         if (pattern.Type is HirNamedType { Arguments: null } named && Declarations.Variants(named.Name.Text) is { Count: > 0 } variants)

@@ -39,8 +39,8 @@ namespace CkLang.Compiler.Checker;
 /// A match covers every case: it names every variant of its data type or every member of its guard, or ends with a
 /// binding of the whole value, such as `| n: Int =&gt;` or `| _ =&gt;`. A match on a number needs that binding, since
 /// proving its literals complete waits for the integrity check. A data type and Bool are closed: a match on one names
-/// every variant, or both values, `| true =&gt;` and `| false =&gt;`, and no arm matches every value. An arm that matches nothing the arms before it left is unreachable and
-/// refused: one after a binding of the whole value, a variant, a member or a number named twice, a member the guard
+/// every variant, or both values, `| true =&gt;` and `| false =&gt;`, and no arm matches every value. An arm that matches
+/// nothing the arms before it left is unreachable and refused: one after a binding of the whole value, a variant, a member or a number named twice, a member the guard
 /// does not list, and a binding after every case.
 /// </para>
 /// <para>
@@ -125,7 +125,8 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
 
     /// <summary>
     /// `sq: Square`, which matches the variant its type names and binds it as its record, or `n: Int`, which binds the
-    /// whole value of an open type. Any other type is refused, and so is a binding named like a variant, since nothing shadows.
+    /// whole value of an open type. Any other type is refused, and so is a binding named like a variant, since nothing
+    /// shadows.
     /// </summary>
     private IReadOnlyList<(HirNode Binding, CkType Type, HirType? Written)> Typed(HirBindingPattern binding)
     {
@@ -146,7 +147,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
         var written = type is HirNamedType each ? resolver.Case(each.Symbol.Value, each.Arguments, each.Span, stored: true) : resolver.ResolveStored(type);
         return written == subject ? Whole(binding) : throw Refuse.At(state.Sink, type.Span,
             $"this binding is {written}, but the match is on {subject}",
-            $"Bind the whole value as `{subject}`{(data is null ? "" : ", or one variant by its name")}.",
+            data is null ? $"Bind the whole value as `{subject}`." : $"Bind one variant by its name, as in `| sq: {data.Variants[0].Name} =>`.",
             ErrorCodes.Mismatch);
     }
 
@@ -383,19 +384,18 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
                 ErrorCodes.NotData);
         }
 
-        var variant = data.Variant(name.Text) ?? throw Unknown(pattern, name, data, match is null);
+        var variant = data.Variant(name.Text) ?? throw Unknown(pattern, name, data);
         RequireThrough(pattern);
         return variant;
     }
 
     /// <summary>The refusal of a variant <paramref name="data"/> lacks, naming the one it most likely meant.</summary>
-    private ReportedRefusal Unknown(HirPattern pattern, Token name, CheckedData data, bool test)
+    private ReportedRefusal Unknown(HirPattern pattern, Token name, CheckedData data)
     {
         var meant = Spelling.Closest(name.Text, data.Variants.Select(declared => declared.Name));
         return Refuse.At(state.Sink, pattern.Span, name,
             $"the data type `{data.Type}` has no variant `{name.Text}`{(meant is null ? "" : $"; did you mean `{meant}`?")}",
-            pattern is not HirBarePattern || test ? "Name a variant the data type declares."
-                : $"Name a variant the data type declares, or bind the whole value with its type, as in `| n: {data.Type} =>`.",
+            "Name a variant the data type declares.",
             ErrorCodes.UnknownType);
     }
 
@@ -490,9 +490,12 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
     private ReportedRefusal ClosedData(HirPattern pattern)
     {
         var left = Cases() is { } cases ? Missing(cases) : [];
-        return Refuse.At(state.Sink, pattern.Span,
-            $"this match is on `{subject}`, which is closed: its arms name its variants, and this arm names none but would stand for {(left.Count > 0 ? string.Join(Separator, left) : "no variant the arms before it leave")}",
-            left.Count > 0 ? $"Write an arm for each, as in `| {left[0]} =>`." : RemoveHelp, ErrorCodes.ClosedDataCatchAll);
+        var closed = $"this match is on `{subject}`, which is closed: its arms name its variants";
+        return left.Count > 0
+            ? Refuse.At(state.Sink, pattern.Span, $"{closed}, and this arm names none but would stand for {string.Join(Separator, left)}",
+                $"Write an arm for each, as in `| {left[0]} =>`.", ErrorCodes.ClosedDataCatchAll)
+            : Refuse.At(state.Sink, pattern.Span, $"{closed}, and the arms before this one name every variant, so it is never reached",
+                RemoveHelp, ErrorCodes.ClosedDataCatchAll);
     }
 
     /// <summary>A binding of the whole value of an open subject, which leaves a case to match, and the one name it binds.</summary>

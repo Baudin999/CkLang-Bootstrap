@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_on_a_data_type_help_names_variants_never_a_whole_binding";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Color { | Red | Green }
+
+// On a data type every refusal sends the user to its variants, never to a binding of the whole value.
+fn typed(c: Color) -> Int =
+   match c {
+   | Red => 1
+   | n: Int => 2
+   }
+
+fn misspelt(c: Color) -> Int =
+   match c {
+   | Red => 1
+   | Gren => 2
+   }
+
+fn literal(c: Color) -> Int =
+   match c {
+   | 1 => 1
+   | Red => 2
+   }
+
+fn main() -> Int = typed(Color::Red) + misspelt(Color::Green)
+
+# expected:
+check --verbose Bind one variant by its name, as in `| sq: Red =>`.
+check --verbose Name a variant the data type declares.
+check --verbose Name its variants, one arm for each.
+
+# refusals
+E0702: 9, 9
+E0301: 15, 6
+E0301: 15, 6
+E0702: 20, 6
