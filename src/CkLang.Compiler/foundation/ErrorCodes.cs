@@ -350,4 +350,10 @@ public static class ErrorCodes
     /// `type Pair&lt;T&gt; = List&lt;T, 2&gt;`, which is not delivered: an alias takes value parameters alone so far.
     /// </summary>
     public const string TypeParameterOfAlias = "E0843";
+
+    /// <summary>
+    /// tests/cktest/list_append_of_another_list_refuses.cktest: `mut xs with ys ++ [v];`, an append that extends a list
+    /// other than the place it writes.
+    /// </summary>
+    public const string AppendOfAnotherList = "E0844";
 }

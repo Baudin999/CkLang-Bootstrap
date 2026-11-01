@@ -249,7 +249,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             throw Refuse.At(_sink, append.Added, "a list literal needs a declared list type", "Bind it with a type, as in `let xs: List<Int, 4> = [1, 2];`.");
         }
 
-        _writes.RequireWritten(append.Extended, append.Target, "an append extends", $"mut {Refuse.Text(append.Target)} with {Refuse.Text(append.Target)} ++ [v];");
+        _writes.RequireWritten(append.Extended, append.Target, "an append extends", $"mut {Refuse.Text(append.Target)} with {Refuse.Text(append.Target)} ++ [v];",
+            ErrorCodes.AppendOfAnotherList);
 
         _writes.RequireNotWalked(append);
 

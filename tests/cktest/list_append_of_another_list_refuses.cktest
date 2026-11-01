@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_append_of_another_list_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An append extends the list it writes, so `mut xs with ys ++ [3];` is refused at `ys`.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1, 2];
+   let ys: List<Int, 4> = [3];
+   mut xs with ys ++ [3];
+   xs.pos()
+}
+
+# refusals
+E0844: 7, 16
+
+# expected:
+check an append extends the list it writes, so `ys` must be `xs`, each index the same one the compiler knows

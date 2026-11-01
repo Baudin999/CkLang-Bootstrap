@@ -228,7 +228,7 @@ public sealed class Writes(CheckerState state)
     /// slot at an index the compiler knows to be the target's. <paramref name="what"/> says what the write does to the
     /// list it writes, and <paramref name="spelled"/> spells the write of the target.
     /// </summary>
-    public void RequireWritten(HirExpression read, HirExpression target, string what, string spelled, string? code = null)
+    public void RequireWritten(HirExpression read, HirExpression target, string what, string spelled, string code)
     {
         if (!Places.Same(state.Phase, read, target, (slot, twin) => Slots(slot, twin) == true))
         {
