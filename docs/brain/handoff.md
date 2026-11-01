@@ -1,42 +1,37 @@
-# Handoff, 2026-10-31 evening
+# Handoff, 2026-11-01
 
-The open agent's state for the next session on CkLang-Bootstrap. The default branch is `master` (the old `more-ir`, renamed).
+The open agent's state for the next session on CkLang-Bootstrap. The default branch is `master`.
 
-## Landed on master today, each validated, gate green (821 of 846; the 25 failing are the not-ported list)
+## Landed today, each validated, gate green at 869 of 869, nothing skipped
 
 | What | Commits |
 |---|---|
-| Unions `A or B`, landed as built: a block with no value answers Unit | bb6eacd0 |
-| Char end to end: literals with one escape reader shared with strings, Char its own type, match over Char, coercion out of it | ae8c9cdb, 52654ed7, 9fa66d2c |
-| Narrowing: `::<T>` holds where the proofs show it fits, refused E0840 where they cannot, never checked at run time | 470fc7e0, 055290e0, ab5de45c |
-| `ckc check` runs the one pipeline to LIR and reports everything the build does; E0840 says never fits or may not fit | e1af2e11, df62b1f0 |
-| Decimal slice 1: `Decimal<places: Size>` over i64 units, value parameters marked by their type, `+ - * Int` and comparisons, literals, a newtype's representation only inside its declaring package (E0824) | bdb8193b, e4f48257, cf563c40, 7f359b46 |
-| The proofs know a Char lies from 0 to U+10FFFF by its type | 6219e4f4, 0c37ba92, 8c939066, ff70b6f2 |
-| Decimal slice 2: `Decimal<a> * Decimal<b>` is `Decimal<a + b>`, sums of value parameters in types | e09f492c, 7267a587 |
+| The suite runs N of N: `tests/not-ported.txt` and its ratchet gone; call-pass tests in `tests/cktest_parked`, the two examples in `tests/examples_parked` | 5155a887, 54129a63 |
+| A match over a data type has no `_` arm, E0827 | f439d276..b4293211 |
+| Written record type arguments, E0813, E0814 for an unknown field reported once, a Unit parameter passes nothing | 08ba0192 |
+| Tests that a variant match inside a type arm is closed | a6bc86c4 |
+| List slice 1: occupancy bits, `len()` the slots, `pos()`, append, `clear`, loops skip holes, `String` is `List<byte, N>` | f391c046, ff9bf65b, b8dcae89 |
+| `List<U, n>` and `String<n>` take a value parameter; a guard names traits only, E0850, E0851 | 024c28fa, 9dca0b64, 1a72b219 |
+| List slice 2: `xs[i]` answers `Option<T>`, an append works out its elements first, no clear of a walked list, `clear` in a region, x86-64-v3 | b114875b, 70013647, d96e6098 |
 
-Taken error codes: E0792 to E0812, E0820 to E0826, E0840, E0907, E0908. E0802 is deleted.
+Taken error codes, added today: E0813, E0814, E0827, E0841 to E0846, E0850, E0851.
 
 ## Owner decisions today, in the graph
 
-Foundations first, every slice end to end with memory checked and proofs shown (personal `vertical-slices`). `2.` is a decimal and a fraction takes its slot's type (`float-literal-dot-then-name`). Decimal's product is exact, no `/`, no cap on places (`exact-decimal-numbers`). Narrowing by proof (`lossy-is-named`). Value parameters marked (`value-parameter-marked`). Monomorphisation stays in the checker's call graph until the fundamentals are done.
+Traits are fundamentals; trap, raise, defer and effects are one layer above (`fundamentals-before-call-pass`). A
+guard names traits only (`guards-name-traits-only`). The list model's loops, mutation spelling and append order
+(`list-model`). The wildcard rule with clear examples (`no-wildcard-over-closed-type`). The owner said no to an
+exception for scalar unions in the guards node; the floor's scalar-union guards stay as the code has them.
 
-## Waiting on the owner
+## The fundamentals that remain
 
-- Three writes in brain's window: `newtype-representation-in-its-package`, `char-is-a-scalar-value`, and the personal `vertical-slices` edit. Their decisions are made and built.
-- Decimal slice 3 needs a design: may a body read a value parameter as a value (recommended: yes, folded at each instance); how a method takes one, `d.truncate(1)` with a known Size argument recommended over `d.truncate::<1>()`, which collides with coercion; `round`'s tie rule, half to even recommended.
-- A type's sum chains without parentheses, `a + b + c`, while expressions refuse chaining one operator: keep or refuse.
-- The named step answering `Option<T>` for a narrowing the proofs cannot place needs a spelling.
-- The contradictions in the graph: `effect-before-arrow` and `signature-reads-like-a-story` use `Panic` and `throw`; the trap's catch-all arm against no `_` over a closed type; the actor crash nodes against `defer`; no node yet for `defer` or the `Error` trait. `no-green-list` needs the owner's why.
-- Literal claims, Money first, are a design session before any builder.
-
-## Next tasks, in order
-
-1. Decimal slice 3 once the owner answers.
-2. Small gaps: `Pair<u8, Int> { ... }` with written type arguments does not parse; "declares the type parameter twice" has no code; a record literal with an unknown field reports twice; a Unit parameter is passed as an address; proof precision for a counter landing exactly on its type's top, a swap of two locals, a counter reset on some passes.
-3. Then trap, raise and defer, and effects and output, with the owner.
+- List `==` and showing a string, which skips holes. The owner agreed they are a separate small task.
+- Nested patterns, `Some(Circle { c })`, do not parse.
+- Mutual recursion is refused (`checker/CallGraph.cs`).
 
 ## Lessons
 
-- A validator's first fast-forward onto the primary is sometimes refused by the harness; resuming it to retry has worked every time.
-- Read every idea node named by the user in an area before writing a brief: a brief once contradicted `value-parameter-marked`.
-- Parallel builders get disjoint error-code ranges in their briefs.
+- Read the owner's nodes before writing a brief and before asking: three of today's five questions were already
+  answered by `left-to-right-order`, `list-shape-fixed-while-used` and `decide-dont-ask`.
+- Ask one question at a time, in plain words with code; the owner cannot track a list.
+- A builder never wraps the repo's guard in a lock of its own: the guard takes a build slot itself.
