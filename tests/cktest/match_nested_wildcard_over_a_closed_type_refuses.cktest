@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_nested_wildcard_over_a_closed_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Square { side: Int } }
+
+// No `_` stands for a value of a closed type, at any depth: inside Some it would stand for the variants of Shape, or
+// the two values of Bool, which the patterns name instead. On an open type, as Int, `Some(_)` binds the rest.
+fn area(o: Option<Shape>) -> Int =
+  match o {
+    | Some(Circle { r }) => r
+    | Some(_) => 0
+    | None => 0
+  }
+
+fn flag(o: Option<Bool>) -> Int =
+  match o {
+    | Some(true) => 1
+    | Some(_) => 0
+    | None => 0
+  }
+
+fn count(o: Option<Int>) -> Int =
+  match o {
+    | Some(_) => 1
+    | None => 0
+  }
+
+fn main() -> Int = area(None) + (flag(None) + count(None))
+
+# refusals
+E0827: 10, 12
+E0793: 17, 12
+
+# expected:
+check this `_` stands for a value of `Shape`, which is closed: a pattern names its variants at every depth
+check this pattern matches a value of Bool, which is closed: a pattern names its values, `true` and `false`, and this pattern names neither

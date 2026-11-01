@@ -1,0 +1,57 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_nested_pattern_of_another_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+record Extent { w: Int, h: Int }
+
+data Shape { | Circle { r: Int } | Square { side: Int } }
+
+// A pattern inside another matches the value there by that value's type, as an arm's own pattern matches the subject:
+// a record pattern names its record, a binding writes its type, a literal is of its kind, and a variant is one of a
+// data type's.
+fn named(o: Option<Point>) -> Int =
+  match o {
+    | Some(Extent { w }) => w
+    | None => 0
+  }
+
+fn typed(o: Option<Shape>) -> Int =
+  match o {
+    | Some(n: Int) => n
+    | None => 0
+  }
+
+fn kind(o: Option<Int>) -> Int =
+  match o {
+    | Some(true) => 1
+    | Some(n: Int) => n
+    | None => 0
+  }
+
+fn variant(o: Option<Int>) -> Int =
+  match o {
+    | Some(Circle { r }) => r
+    | Some(n: Int) => n
+    | None => 0
+  }
+
+fn main() -> Int = named(None) + (typed(None) + (kind(None) + variant(None)))
+
+# refusals
+E0702: 14, 12
+E0702: 20, 15
+E0702: 26, 12
+E0303: 33, 12
+
+# expected:
+check this pattern names `Extent`, but the value it matches is `Point`, a record
+check this binding is Int, but the value it binds is Shape
+check a truth pattern matches a Bool, and the value it matches is Int
+check this pattern matches a value of Int, which is no data type, so it has no variant `Circle`

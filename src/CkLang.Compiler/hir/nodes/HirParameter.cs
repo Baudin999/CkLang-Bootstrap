@@ -5,8 +5,8 @@ namespace CkLang.Compiler.Hir.Nodes;
 /// <summary>
 /// What every kind of parameter writes: its name, and its type where one is written. Each kind says whether its type is
 /// required, what it declares, and holds the slots that role needs: <see cref="HirFieldDecl"/>,
-/// <see cref="HirTypeParameter"/>, <see cref="HirVariantParameter"/>, <see cref="HirValueParameter"/>,
-/// <see cref="HirLambdaParameter"/> and <see cref="HirPatternValue"/>.
+/// <see cref="HirTypeParameter"/>, <see cref="HirVariantParameter"/>, <see cref="HirValueParameter"/>
+/// and <see cref="HirLambdaParameter"/>.
 /// </summary>
 public abstract class HirParameter(HirSpan span, Token name) : HirNode(span)
 {

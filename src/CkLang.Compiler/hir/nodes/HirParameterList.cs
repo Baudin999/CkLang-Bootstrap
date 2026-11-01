@@ -6,7 +6,7 @@ namespace CkLang.Compiler.Hir.Nodes;
 public sealed class HirParameterList<TParameter>(HirSpan span, Token open, IReadOnlyList<TParameter> parameters) : HirNode(span)
     where TParameter : HirParameter
 {
-    /// <summary>The token that opens the list, which a refusal points at and which tells `(v)` from `{ a, b }` in a pattern.</summary>
+    /// <summary>The token that opens the list, which a refusal points at.</summary>
     public Token Open { get; } = open;
 
     public IReadOnlyList<TParameter> Parameters { get; } = parameters;

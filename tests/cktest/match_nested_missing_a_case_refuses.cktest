@@ -1,0 +1,27 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_nested_missing_a_case_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Square { side: Int } }
+
+// Completeness reads every depth: Some is matched only where it holds a Circle, so a Some of a Square is left. The
+// refusal names that case, and never sends the user to `_`, which no closed type takes.
+fn area(o: Option<Shape>) -> Int =
+  match o {
+    | Some(Circle { r }) => r
+    | None => 0
+  }
+
+fn main() -> Int = area(None)
+
+# refusals
+E0719: 8, 3
+
+# expected:
+check this match on `Option<Shape>` does not cover Some(Square { .. })
+check --verbose Write an arm for each variant it misses.

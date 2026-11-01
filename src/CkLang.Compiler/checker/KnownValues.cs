@@ -264,20 +264,20 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     public sealed record Choice(HirBlock? Code, HirExpression? Work);
 
     /// <summary>
-    /// The rule at a `match`: the arms of <paramref name="match"/> that are code. A known subject leaves dead every arm
-    /// whose pattern fails it, and every arm after the first that holds it without a `where`, so only the arms that may
-    /// take it stay code; the match is exhaustive, so one always does. A `where` is decided only in an instance, where
-    /// <paramref name="concrete"/> makes each type parameter its concrete type: there every arm whose type tests fail
-    /// is dead, and a known subject takes the first arm that is left. A subject of a type parameter is known only
-    /// there.
+    /// The rule at a `match`: the arms of <paramref name="match"/> that are code. What is known of the subject leaves
+    /// dead every arm whose pattern fails it, at any depth, and every arm after the first that holds it without a
+    /// `where`, so only the arms that may take it stay code; the match is exhaustive, so one always does. A subject
+    /// known whole holds or fails every pattern, and keeps one arm of code. A `where` is decided only in an instance,
+    /// where <paramref name="concrete"/> makes each type parameter its concrete type: there every arm whose type tests
+    /// fail is dead, and a subject known whole takes the first arm that is left. A subject of a type parameter is known
+    /// only there.
     /// </summary>
     public IReadOnlyList<HirMatchArm> Arms(HirMatch match, Func<CkType, CkType>? concrete = null)
     {
         var tested = TypeParameter.Testing(match.Subject.Type.Read(phase)!) is not null;
-
-        // Whether a pattern holds is unknown for every pattern or for none: it is the subject that is unknown.
-        var known = tested ? concrete is not null : Holds(match.Arms[0].Pattern, match.Subject, null) is not null;
-        var may = known && !tested ? Holding(match) : match.Arms;
+        var holds = match.Arms.ToDictionary(arm => arm, arm => tested ? null : Holds(arm.Pattern, match.Subject, null));
+        var may = tested ? match.Arms : Holding(match, holds);
+        var known = tested ? concrete is not null : may.All(arm => holds[arm] is not null);
         if (concrete is null)
         {
             return may;
@@ -290,13 +290,14 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     }
 
     /// <summary>
-    /// The arms of <paramref name="match"/> whose pattern holds its known subject, up to the first without a `where`,
-    /// which takes it whatever the tests of the arms before it say.
+    /// The arms of <paramref name="match"/> whose pattern may hold its subject, as <paramref name="holds"/> says, up to
+    /// the first that holds it without a `where`, which takes it whatever the tests of the arms before it say.
     /// </summary>
-    private IReadOnlyList<HirMatchArm> Holding(HirMatch match)
+    private static IReadOnlyList<HirMatchArm> Holding(HirMatch match, IReadOnlyDictionary<HirMatchArm, bool?> holds)
     {
-        var holding = match.Arms.Where(arm => Holds(arm.Pattern, match.Subject, null) == true).ToList();
-        return holding[..(holding.FindIndex(arm => arm.Where is null) + 1)];
+        var holding = match.Arms.Where(arm => holds[arm] != false).ToList();
+        var first = holding.FindIndex(arm => holds[arm] == true && arm.Where is null);
+        return first < 0 ? holding : holding[..(first + 1)];
     }
 
     /// <summary>
@@ -315,26 +316,66 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
 
     /// <summary>
     /// Whether <paramref name="pattern"/>, an arm's or an `is` test's, matches <paramref name="subject"/>, or null when
-    /// the subject is not known. A type parameter is known only in an instance, where it is <paramref name="member"/>:
-    /// a pattern holds whose narrower guard admits it. A binding of the whole value and `_` match every subject.
+    /// what it tests of the subject is not known. A type parameter is known only in an instance, where it is
+    /// <paramref name="member"/>: a pattern holds whose narrower guard admits it.
     /// </summary>
-    private bool? Holds(HirPattern pattern, HirExpression subject, CkType? member)
+    private bool? Holds(HirPattern pattern, HirExpression subject, CkType? member) =>
+        TypeParameter.Testing(subject.Type.Read(phase)!) is not null ? (member is null ? null : Admits(pattern, member)) : Holds(pattern, subject);
+
+    /// <summary>
+    /// Whether <paramref name="pattern"/> matches the value of <paramref name="subject"/>, or null when what it tests is
+    /// not known, as of a part whose value only the running program knows, <paramref name="subject"/> null: a side, a
+    /// variant and a literal hold of the value they name, and then each pattern they hold of its part, left to right. A
+    /// binding and `_` match every value.
+    /// </summary>
+    private bool? Holds(HirPattern pattern, HirExpression? subject)
     {
-        if (TypeParameter.Testing(subject.Type.Read(phase)!) is not null)
+        if (pattern.Side.Read(phase) is { } side)
         {
-            return member is null ? null : Admits(pattern, member);
+            var value = subject is null ? null : SideValue(subject);
+            return value is null ? null : value.Type.Read(phase) != side ? false : Parts(pattern, Builder(value));
         }
 
-        if (subject.Type.Read(phase) is UnionType)
+        if (pattern.Variant.Read(phase) is { } named)
         {
-            return Side(subject) is { } side ? pattern.Side.Read(phase) == side : null;
+            var builder = subject is null ? null : Builder(subject);
+            var variant = builder is null ? null : Built(builder);
+            return variant is null ? null : variant != named ? false : Parts(pattern, builder);
         }
 
-        var variant = Variant(subject);
-        var value = variant is null ? subject.Accept(this) : null;
-        return variant is null && value is null ? null
-            : pattern.Variant.Read(phase) is { } named ? named == variant
-            : pattern is not HirLiteralPattern literal || Matched(literal) == value;
+        if (pattern is HirLiteralPattern literal)
+        {
+            return subject?.Accept(this) is { } value ? Matched(literal) == value : null;
+        }
+
+        return Parts(pattern, subject is null ? null : Builder(subject));
+    }
+
+    /// <summary>
+    /// Whether each pattern <paramref name="pattern"/> holds matches the part <paramref name="built"/>, the literal
+    /// that builds the value, writes for it: false when one fails, null when one is not known, else true.
+    /// </summary>
+    private bool? Parts(HirPattern pattern, HirExpression? built)
+    {
+        bool? all = true;
+        foreach (var field in (pattern as HirVariantPattern)?.Values?.Fields ?? [])
+        {
+            var part = built switch
+            {
+                HirCall { Arguments: [var only] } when field.Name is null => only,
+                HirRecord record => record.Fields.FirstOrDefault(each => each.Name.Text == field.Name?.Text)?.Value,
+                _ => null,
+            };
+            var holds = Holds(field.Pattern, part);
+            if (holds == false)
+            {
+                return false;
+            }
+
+            all = holds is null ? null : all;
+        }
+
+        return all;
     }
 
     /// <summary>
@@ -349,23 +390,25 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
         test is HirWhere where ? where.Narrower.Read(phase) : test is HirPattern pattern ? pattern.Narrower.Read(phase) : null;
 
     /// <summary>
-    /// The side the union value <paramref name="subject"/> is known to hold: the type of a value of a side written where a
+    /// The value of a side the union value <paramref name="subject"/> is known to hold: a value of a side written where a
     /// union is expected, there, in the `let` without `mut` it reads, or in the value a coercion into a union converts;
     /// null where only the running program knows, as for a call's.
     /// </summary>
-    private CkType? Side(HirExpression subject) =>
-        subject.Type.Read(phase) is not UnionType ? subject.Type.Read(phase)
-        : subject is HirCoercion coercion ? Side(coercion.Value)
-        : Named.Held(Named.Of(subject, phase)) is { } held ? Side(held)
+    private HirExpression? SideValue(HirExpression subject) =>
+        subject.Type.Read(phase) is not UnionType ? subject
+        : subject is HirCoercion coercion ? SideValue(coercion.Value)
+        : Named.Held(Named.Of(subject, phase)) is { } held ? SideValue(held)
         : null;
 
     /// <summary>
-    /// The variant <paramref name="subject"/> is known to be, built there, by the `let` without `mut` it reads, or by the
-    /// value it coerces, which a data value coerces into its own type.
+    /// The literal that builds the value of <paramref name="subject"/>: a variant or a record built there, by the `let`
+    /// without `mut` it reads, or by the value it coerces, which a data value coerces into its own type; else null.
     /// </summary>
-    private CheckedRecord? Variant(HirExpression subject) =>
-        subject is HirCoercion coercion ? Variant(coercion.Value)
-        : Built(subject) ?? (Named.Held(Named.Of(subject, phase)) is { } held ? Variant(held) : null);
+    private HirExpression? Builder(HirExpression subject) =>
+        subject is HirCoercion coercion ? Builder(coercion.Value)
+        : Built(subject) is not null || subject is HirRecord ? subject
+        : Named.Held(Named.Of(subject, phase)) is { } held ? Builder(held)
+        : null;
 
     /// <summary>The variant <paramref name="expression"/> builds, a bare name, a path, a record literal or a call; else null.</summary>
     public CheckedRecord? Built(HirExpression expression) => expression is IHirBuilds builds ? builds.Builds.Read(phase) : null;

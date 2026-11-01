@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_nested_binding_named_like_a_variant_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Inside another pattern a bare name binds the value there, and nothing in CkLang shadows: `None` would bind a name
+// that is also a variant of Option<Int>. The variant is named by its path, `Some(Option::None)`.
+fn depth(o: Option<Option<Int>>) -> Int =
+  match o {
+    | Some(None) => 1
+    | Some(Some(v)) => v
+    | None => 0
+  }
+
+fn main() -> Int = depth(None)
+
+# refusals
+E0311: 7, 12
+
+# expected:
+check `None` is both a variant of `Option<Int>` and the name this arm binds
+check --verbose match the variant by its path, as in `Option::None`

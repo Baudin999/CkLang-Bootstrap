@@ -174,12 +174,16 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitLiteral(HirLiteralPattern pattern) => Expression(pattern.Literal);
 
-    /// <summary>A variant by its path, with the values it binds, `Some(v)`, or the fields, `Circle { r }`.</summary>
+    /// <summary>A variant or a record by its path, with the pattern of its value, `Some(v)`, or of its fields, `Circle { r }`.</summary>
     public string VisitVariant(HirVariantPattern pattern) => Path(pattern.Path) + (pattern.Values is { } values
-        ? values.Open.Is(Syntax.OpenParen) ? Mark(values, $"({Parameters(values)})") : Space + Mark(values, $"{{ {Parameters(values)} }}")
+        ? values.Braced ? Space + Mark(values, $"{{ {PatternFields(values)} }}") : Mark(values, $"({PatternFields(values)})")
         : string.Empty);
 
-    public string VisitBinding(HirBindingPattern pattern) => $"{pattern.Name.Text}: {Type(pattern.Type)}";
+    /// <summary>Each pattern of <paramref name="values"/>, a field's after its name unless it is the field alone.</summary>
+    private string PatternFields(HirPatternList values) => string.Join(Separator, values.Fields.Select(field =>
+        Mark(field, (field.Name is { } name && !field.Alone ? $"{name.Text}: " : string.Empty) + Pattern(field.Pattern))));
+
+    public string VisitBinding(HirBindingPattern pattern) => pattern.Name.Text + (pattern.Type is { } type ? $": {Type(type)}" : string.Empty);
 
     public string VisitDiscard(HirDiscardPattern pattern) => Bare(pattern);
 

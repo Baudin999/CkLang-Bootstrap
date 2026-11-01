@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_nested_pattern_binds_a_name_twice_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Square { side: Int } }
+
+record Point { x: Int, y: Int }
+
+data Frame { | Framed { shape: Shape, corner: Point } | Blank }
+
+// A pattern binds each name once at every depth: `r` of the Circle and `r` of the Point's x are two bindings of one
+// name. The second declares its own binding, which no name reaches, so the arm reads the first.
+fn corner(f: Frame) -> Int =
+  match f {
+    | Framed { shape: Circle { r }, corner: Point { x: r } } => r
+    | Framed { shape: Square { side }, corner } => side
+    | Blank => 0
+  }
+
+fn main() -> Int = corner(Blank)
+
+# refusals
+E0305: 13, 56
+
+# expected:
+check this pattern binds `r` twice
+hir --symbols Main.ck:13:65 r -> binding r Main.ck:13:32
+hir --symbols refusal error[E0305] at Main.ck:13:56: this pattern binds `r` twice

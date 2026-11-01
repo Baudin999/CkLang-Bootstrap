@@ -1,0 +1,59 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_nested_pattern_names_its_variant_by_path_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Square { side: Int } }
+
+data Color { | Red | Green }
+
+// A pattern inside another names its variant bare or by its path, at any depth, as construction does.
+fn radius(o: Option<Shape>) -> Int {
+  match o {
+    | Some(Shape::Circle { r }) => r
+    | Option::Some(Shape::Square { side }) => side
+    | None => 0
+  }
+}
+
+// Inside another pattern a bare name binds the value there, so a variant without fields is named by its path.
+fn depth(o: Option<Option<Int>>) -> Int {
+  match o {
+    | Some(Option::None) => 1
+    | Some(Some(v)) => v
+    | None => 0
+  }
+}
+
+fn hue(o: Option<Color>) -> Int {
+  match o {
+    | Some(Color::Red) => 1
+    | Some(Color::Green) => 2
+    | None => 0
+  }
+}
+
+fn main() -> Int {
+  let a: Option<Shape> = Some(Square { side: 4 });
+  let b: Option<Option<Int>> = Some(Some(7));
+  let c: Option<Option<Int>> = Some(None);
+  let d: Option<Color> = Some(Green);
+  ((radius(a) * 1000) + (depth(b) * 100)) + ((depth(c) * 10) + hue(d))
+}
+
+# warnings
+E0795: 38, 3
+E0795: 38, 4
+E0795: 38, 5
+E0795: 38, 26
+E0795: 38, 46
+E0795: 38, 47
+
+# expected:
+// radius(a) is the side 4, depth(b) the 7 inside, depth(c) 1 and hue(d) 2.
+check clean
+returns: 4712

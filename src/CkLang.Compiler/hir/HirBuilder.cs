@@ -183,8 +183,6 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
     private static HirLambdaParameter LambdaParameter(Parameter parameter) => new(Spans.Of(parameter), parameter.Name, HirTypes.Written(parameter));
 
-    private static HirPatternValue PatternValue(Parameter value) => new(Spans.Of(value), value.Name, HirTypes.Written(value));
-
     /// <summary>A record, with the type parameters it declares, and the fields the parser requires of it, one or more.</summary>
     private static HirRecordDecl Record(RecordDecl record) => new(Spans.Of(record), HirTypes.Head(record, record.Name, record.Generics, TypeParameter),
         HirTypes.List(record.FieldList ?? throw new InvalidOperationException(
@@ -374,8 +372,12 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         Expression(match.Subject),
         [.. match.Arms.Select(arm => new HirMatchArm(Spans.Of(arm), Pattern(arm.Pattern), HirTypes.Where(arm.Where), Block(arm.Body, valueless)))]);
 
-    /// <summary>The one case a pattern the parser reads is: an integer or a truth, a variant by its path, a binding with its type, or a bare name.</summary>
-    private HirPattern Pattern(MatchPattern pattern)
+    /// <summary>
+    /// The one case a pattern the parser reads is: an integer or a truth, a variant or a record by its path with the
+    /// patterns it holds, a binding with its type, or a bare name, which atop an arm names a case and inside another
+    /// pattern, <paramref name="nested"/>, binds the value there.
+    /// </summary>
+    private HirPattern Pattern(MatchPattern pattern, bool nested = false)
     {
         var span = Spans.Of(pattern);
         if (pattern.Literal is { } literal)
@@ -385,7 +387,10 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
 
         if (pattern.Path is { } path)
         {
-            return new HirVariantPattern(span, [.. path.Select(HirTypes.Segment)], HirTypes.Optional(pattern.Values, PatternValue));
+            return new HirVariantPattern(span, [.. path.Select(HirTypes.Segment)], pattern.Values is { } values
+                ? new HirPatternList(Spans.Of(values), values.Open, [.. values.Fields.Select(field =>
+                    new HirPatternField(Spans.Of(field), field.Name ?? (values.Open.Is(Syntax.OpenBrace) ? field.Pattern.Bare!.Name : null), Pattern(field.Pattern, nested: true)))])
+                : null);
         }
 
         var bare = pattern.Bare!;
@@ -395,7 +400,9 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         }
 
         List<HirJoinedName> joined = [.. pattern.Joined.Select(name => new HirJoinedName(Spans.Of(name), joiner: name.Joiner, name: name.Name))];
-        return bare.Discarded ? new HirDiscardPattern(span, bare.Name, joined) : new HirCasePattern(span, bare.Name, joined);
+        return bare.Discarded ? new HirDiscardPattern(span, bare.Name, joined)
+            : nested ? new HirBindingPattern(span, bare.Name, null)
+            : new HirCasePattern(span, bare.Name, joined);
     }
 
     public HirExpression VisitName(NameExpression name) => new HirName(Spans.Of(name), name.Name);

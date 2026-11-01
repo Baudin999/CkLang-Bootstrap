@@ -180,10 +180,12 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     }
 
     /// <summary>
-    /// `0`, `'a'`, `true` or `false`, `Some(v)`, `Some { a, b }`, a variant by its path, as `Shape::Circle { r }` or
-    /// `Option&lt;Int&gt;::None`, a bare name, `None` or `_`, or a binding with its type, `n: Int` or `sq: Square`.
+    /// `0`, `'a'`, `true` or `false`, `Some(p)`, `Some { a, b: p }`, a variant by its path, as `Shape::Circle { r }` or
+    /// `Option&lt;Int&gt;::None`, a bare name, `None` or `_`, or a binding with its type, `n: Int` or `sq: Square`. A
+    /// pattern <paramref name="nested"/> inside another reads a bare name as the binding of the value there, as `v` in
+    /// `Some(v)`, and joins no names after it.
     /// </summary>
-    private MatchPattern ParsePattern()
+    private MatchPattern ParsePattern(bool nested = false)
     {
         if (StartsInteger() || cursor.Current.Kind == TokenKind.Char || cursor.Current.Is(True) || cursor.Current.Is(False))
         {
@@ -191,21 +193,39 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
         }
 
         var path = ParseSegments(Expectations.Pattern, cases: true);
-        var values = cursor.Current.Is(OpenParen)
-            ? types.ParseParameters(OpenParen, CloseParen, Expectations.BindingName, typed: false)
-            : cursor.Current.Is(OpenBrace)
-                ? types.ParseParameters(OpenBrace, CloseBrace, Expectations.FieldName, typed: false)
-                : null;
-        return values is null && cursor.Current.Is(Colon) && PathSegment.Bare(path) is { } name
-            ? new MatchPattern(File, null, null, null, new Parameter(File, name, cursor.Take(), types.ParseType(), null))
-            : Case(path, values);
+        var values = cursor.Current.Is(OpenParen) ? ParseValues(CloseParen, ParseValue)
+            : cursor.Current.Is(OpenBrace) ? ParseValues(CloseBrace, ParseField)
+            : null;
+        if (values is null && PathSegment.Bare(path) is { } name && (nested || cursor.Current.Is(Colon)))
+        {
+            var colon = cursor.TakeIf(Colon);
+            return new MatchPattern(File, null, null, null, new Parameter(File, name, colon, colon is null ? null : types.ParseType(), null));
+        }
+
+        return Case(path, values);
+    }
+
+    /// <summary>The patterns after a variant's or a record's name, from its `(` or `{` to <paramref name="close"/>, each read by <paramref name="read"/>.</summary>
+    private PatternList ParseValues(string close, Func<PatternField> read) =>
+        new(File, cursor.Take(), cursor.Separated(read), cursor.Expect(close));
+
+    /// <summary>The pattern of a variant's one value, as `v` or `Circle { r }` in `Some(…)`.</summary>
+    private PatternField ParseValue() => new(File, null, null, ParsePattern(nested: true), cursor.TakeIf(Comma));
+
+    /// <summary>`a: p`, a field and the pattern it matches, or `a` alone, which binds the field by its name.</summary>
+    private PatternField ParseField()
+    {
+        var name = cursor.ExpectName(Expectations.FieldName);
+        return cursor.Current.Is(Colon)
+            ? new PatternField(File, name, cursor.Take(), ParsePattern(nested: true), cursor.TakeIf(Comma))
+            : new PatternField(File, null, null, new MatchPattern(File, null, null, null, new Parameter(File, name, null, null, null)), cursor.TakeIf(Comma));
     }
 
     /// <summary>
     /// A variant or a member named by <paramref name="path"/>, with the <paramref name="values"/> it binds: bare when it
     /// is one name, which may join more after `and` or `or`, as the traits `Area and Sides`.
     /// </summary>
-    private MatchPattern Case(List<PathSegment> path, ParameterList? values)
+    private MatchPattern Case(List<PathSegment> path, PatternList? values)
     {
         if (values is not null || PathSegment.Bare(path) is not { } name)
         {

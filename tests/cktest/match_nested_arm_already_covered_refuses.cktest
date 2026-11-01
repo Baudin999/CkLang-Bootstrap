@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_nested_arm_already_covered_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Square { side: Int } }
+
+// The first arm wins, so an arm whose every value an arm before it matches is never reached: one arm before it, as
+// `Some(s: Shape)` matches every Circle inside Some, or the arms before it together, as a Circle and a Square do.
+fn first(o: Option<Shape>) -> Int =
+  match o {
+    | Some(s: Shape) => 1
+    | Some(Circle { r }) => r
+    | None => 0
+  }
+
+fn together(o: Option<Shape>) -> Int =
+  match o {
+    | Some(Circle { r }) => r
+    | Some(Square { side }) => side
+    | Some(s: Shape) => 0
+    | None => 0
+  }
+
+fn main() -> Int = first(None) + together(None)
+
+# refusals
+E0721: 10, 7
+E0721: 18, 7
+
+# expected:
+check this arm is never reached: an arm before it already matches `Some(Circle { .. })`
+check this arm is never reached: the arms before it already match every value it matches

@@ -49,7 +49,6 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
         : local is HirLambdaParameter lambda ? Read(lambda.Stored)
         : local is HirBinding binding ? Read(binding.Stored)
         : local is HirLoopVariable variable ? Read(variable.Stored)
-        : local is HirPatternValue value ? Read(value.Stored)
         : local is HirBindingPattern typed ? Read(typed.Stored)
         : local is HirDiscardPattern discard ? Read(discard.Stored)
         : throw new InvalidOperationException($"`{local}` declares no local, so it stores no type");
@@ -89,15 +88,6 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
             : (otherwise as HirBool)?.Value == !holds ? [.. Facts(written.Condition, true), .. Facts(then, holds)]
             : [];
     }
-
-    /// <summary>
-    /// Whether <paramref name="earlier"/> matches every subject <paramref name="later"/> matches: it is `_` or binds the
-    /// whole value, or it names the same case. So where an arm with a `where` before <paramref name="later"/> runs, its
-    /// test failed wherever <paramref name="later"/> runs.
-    /// </summary>
-    public bool Covers(HirPattern earlier, HirPattern later) =>
-        (Read(earlier.Variant) is null && earlier is not HirLiteralPattern && Read(earlier.Narrower) is null && Read(earlier.Side) is null)
-        || (Case(earlier) is { } named && named.Equals(Case(later)));
 
     /// <summary>
     /// The case <paramref name="pattern"/> names, a variant, a type of a type parameter or a side of a union, as the cases

@@ -387,52 +387,77 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
     }
 
     /// <summary>
-    /// `Some(v)`, `Circle { r }` or `Shape::Circle { r }`: the variant, and each name it binds. A variant named bare is
-    /// open, and so is a type with its arguments, `List&lt;i64, 3&gt;`, a member of the subject's guard, and a record,
-    /// `NoPath { from }`, a side of the subject's union. Through its data type the variant is settled, and each name in
-    /// braces binds a field it declares; named bare, a field no variant or record of its name declares is refused, since
-    /// the subject's type can settle none. A second name of one is refused,
-    /// in braces as a field named twice, and declares its own binding, which no name reaches.
+    /// `Some(v)`, `Circle { r }`, `Shape::Circle { r }` or `Some(Circle { r })`: the variant, and each pattern it holds,
+    /// which binds its own names. A variant named bare is open, and so is a type with its arguments,
+    /// `List&lt;i64, 3&gt;`, a member of the subject's guard, and a record, `NoPath { from }`, a side of the subject's
+    /// union. Through its data type the variant is settled, and each field in braces must be one it declares; named
+    /// bare, a field no variant or record of its name declares is refused, since the subject's type can settle none. A
+    /// field named twice is refused, and its name alone declares its own binding, which no name reaches.
     /// </summary>
     public bool VisitVariant(HirVariantPattern pattern)
     {
         var variant = pattern.Path is [var bare] ? Bare(bare) : _paths.Pattern(pattern.Path, pattern.Span, _scope);
-        var braced = pattern.Values is { } values && values.Open.Is(Syntax.OpenBrace);
-        _state.BindOnce(pattern.Values?.Parameters ?? [], _scope, value =>
+        var named = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var field in pattern.Values?.Fields ?? [])
         {
-            if (value.Type is { } type)
+            if (field.Name is not { } name)
             {
-                _types.Value(type, _scope);
+                field.Pattern.Accept(this);
+                continue;
             }
 
-            UnresolvedSymbol? refused = null;
-            if (braced && variant is VariantSymbol declared && Field(declared.Fields, value.Name.Text) is null)
+            var twice = !named.Add(name.Text);
+            var refused = _state.Write(field.Refusal, twice ? _state.Refusals.Field(field.Span, name) : Undeclared(pattern, variant, field, name));
+            if (field.Alone && refused is not null)
             {
-                refused = _state.Refusals.Refuse(value.Span, value.Name, $"`{declared.Data.Head.Name.Text}::{declared.Variant.Head.Name.Text}` has no field `{value.Name.Text}`",
-                    "Bind the fields the variant declares.", ErrorCodes.NoField);
-            }
-            else if (braced && variant is OpenCaseSymbol open && Field([.. open.Candidates.OfType<VariantSymbol>().SelectMany(candidate => candidate.Fields),
-                .. open.Candidates.OfType<RecordSymbol>().SelectMany(candidate => candidate.Fields)], value.Name.Text) is null)
-            {
-                refused = _state.Refusals.Refuse(value.Span, value.Name, $"no variant or record named `{pattern.Path[0].Name.Text}` has a field `{value.Name.Text}`",
-                    "Bind the fields the variant or the record declares.", ErrorCodes.NoField);
-            }
-
-            _state.Write(value.Owner, Owner);
-            return _state.Write(value.Symbol, refused ?? (Symbol)new BindingSymbol(value, value.Name));
-        }, value =>
-        {
-            if (braced)
-            {
-                _state.Refusals.Field(value.Span, value.Name);
+                // The field alone binds by the field's name: a field refused binds the refusal, so no read of it is
+                // refused again, and a field named twice binds a name no read reaches.
+                var binding = (HirBindingPattern)field.Pattern;
+                Declare(binding, binding.Name, twice ? new BindingSymbol(binding, binding.Name) : refused, bind: !twice);
             }
             else
             {
-                _state.Refusals.Refuse(value.Span, value.Name, $"this pattern binds `{value.Name.Text}` twice", "Give each value it binds its own name.",
-                    ErrorCodes.DuplicateBinding);
+                field.Pattern.Accept(this);
             }
-        });
+        }
+
         return true;
+    }
+
+    /// <summary>The refusal of the field <paramref name="name"/> that <paramref name="variant"/>, a pattern's, does not declare; else null.</summary>
+    private UnresolvedSymbol? Undeclared(HirVariantPattern pattern, Symbol variant, HirPatternField field, Token name) =>
+        variant is VariantSymbol declared && Field(declared.Fields, name.Text) is null
+            ? _state.Refusals.Refuse(field.Span, name, $"`{declared.Data.Head.Name.Text}::{declared.Variant.Head.Name.Text}` has no field `{name.Text}`",
+                "Bind the fields the variant declares.", ErrorCodes.NoField)
+        : variant is OpenCaseSymbol open && Field([.. open.Candidates.OfType<VariantSymbol>().SelectMany(candidate => candidate.Fields),
+            .. open.Candidates.OfType<RecordSymbol>().SelectMany(candidate => candidate.Fields)], name.Text) is null
+            ? _state.Refusals.Refuse(field.Span, name, $"no variant or record named `{pattern.Path[0].Name.Text}` has a field `{name.Text}`",
+                "Bind the fields the variant or the record declares.", ErrorCodes.NoField)
+        : null;
+
+    /// <summary>
+    /// Declares the binding <paramref name="name"/> of <paramref name="pattern"/> as <paramref name="symbol"/>, and binds
+    /// it in the pattern's scope when <paramref name="bind"/>: a pattern binds each name once, so a second of a name,
+    /// but `_`, is refused, and declares its own binding, which no name reaches.
+    /// </summary>
+    private void Declare(HirPattern pattern, Token name, Symbol symbol, bool bind = true)
+    {
+        var (owner, declared) = pattern is HirBindingPattern binding ? (binding.Owner, binding.Symbol) : (((HirDiscardPattern)pattern).Owner, ((HirDiscardPattern)pattern).Symbol);
+        _state.Write(owner, Owner);
+        _state.Write(declared, symbol);
+        if (!bind)
+        {
+            return;
+        }
+
+        if (!name.Is(Syntax.Discard) && _scope.Binder(name.Text) == _scope)
+        {
+            _state.Refusals.Refuse(pattern.Span, name, $"this pattern binds `{name.Text}` twice", "Give each value it binds its own name.",
+                ErrorCodes.DuplicateBinding);
+            return;
+        }
+
+        _scope.Bind(name.Text, symbol);
     }
 
     /// <summary>The case a pattern names by one name, a variant or, with type arguments, a type, which the subject's type settles.</summary>
@@ -450,7 +475,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
 
     /// <summary>
     /// `n: Int` binds the whole value of an open type; `sq: Square` the variant its type names, which the subject's
-    /// type settles.
+    /// type settles; `v` inside another pattern the value there.
     /// </summary>
     public bool VisitBinding(HirBindingPattern pattern)
     {
@@ -458,21 +483,19 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         {
             _state.Write(named.Symbol, new OpenCaseSymbol([.. variants, .. _types.Of(named, _scope) is { } type ? [type] : Array.Empty<Symbol>()]));
         }
-        else
+        else if (pattern.Type is { } type)
         {
-            _types.Value(pattern.Type, _scope);
+            _types.Value(type, _scope);
         }
 
-        _state.Write(pattern.Owner, Owner);
-        _scope.Bind(pattern.Name.Text, _state.Write(pattern.Symbol, new BindingSymbol(pattern, pattern.Name)));
+        Declare(pattern, pattern.Name, new BindingSymbol(pattern, pattern.Name));
         return true;
     }
 
     /// <summary>`_`, which binds the value no code reads, and each case joined after it.</summary>
     public bool VisitDiscard(HirDiscardPattern pattern)
     {
-        _state.Write(pattern.Owner, Owner);
-        _scope.Bind(pattern.Name.Text, _state.Write(pattern.Symbol, new BindingSymbol(pattern, pattern.Name)));
+        Declare(pattern, pattern.Name, new BindingSymbol(pattern, pattern.Name));
         return Joined(pattern);
     }
 

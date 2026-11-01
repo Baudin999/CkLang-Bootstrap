@@ -10,12 +10,17 @@ namespace CkLang.Compiler.ToMir;
 /// test, and every arm going on to one join. The checker proves every match complete and refuses an arm after one that
 /// binds every value, so the last arm runs untested where every test before it failed. A subject the checker knows takes
 /// its arm here, and every other arm translates to nothing. The subject is evaluated once, before any test: a word, or
-/// the place of a value stored in bytes, which each arm's bindings name where they lie.
+/// the place of a value stored in bytes, which each arm's bindings name where they lie. An arm's test is every compare
+/// its pattern makes, left to right, outer before inner: one tag compare for each variant or side it names, at each
+/// depth, and one compare for each literal; the first that fails goes on to the next arm's test.
 /// </summary>
 public sealed class MatchTranslation(StoredTranslation stored)
 {
     private Frame Frame => stored.Frame;
     private FunctionState State => stored.Frame.State;
+
+    /// <summary>The translation of values stored in bytes, which the bindings name.</summary>
+    private StoredTranslation Stored => stored;
 
     /// <summary>
     /// Runs the arm of <paramref name="match"/> its subject takes, handing its body to <paramref name="each"/>. Only the
@@ -26,7 +31,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
     {
         var subject = Subject(match.Subject);
         var arms = State.Arms(match);
-        Frame.Builder.Chain(arms.SkipLast(1), (arm, holds, fails) => Frame.Builder.Seal(new MirBranch(Test(arm.Pattern, subject), holds, fails)),
+        Frame.Builder.Chain(arms.SkipLast(1), (arm, holds, fails) => Test(arm.Pattern, subject, holds, fails),
             arm => Arm(arm, subject, each),
             () => Arm(arms[^1], subject, each));
     }
@@ -45,48 +50,94 @@ public sealed class MatchTranslation(StoredTranslation stored)
     {
         // The bindings alias the subject's place, which the subject read once before every test. The checker's
         // Writes.RequireNotMatched refuses an arm that writes a name that place reads, so it still names what was tested.
-        arm.Pattern.Accept(new PatternBindings(stored, subject));
+        arm.Pattern.Accept(new PatternBindings(this, subject));
         each(arm.Body);
     }
 
     /// <summary>
-    /// Whether <paramref name="pattern"/> holds of the subject, the test its arm's branch jumps on: a literal its value,
-    /// and a variant or a side of a union the test of its tag. Only the last arm, which is never tested, may match every
-    /// value, and a pattern of a type parameter is decided in its instance before any test.
+    /// The test of <paramref name="pattern"/> on the subject, which ends the open block: each compare it makes, in
+    /// order, goes on to the next when it holds, the last to <paramref name="holds"/>, and every one that fails to
+    /// <paramref name="fails"/>. Only the last arm, which is never tested, may match every value, and a pattern of a type
+    /// parameter is decided in its instance before any test.
     /// </summary>
-    private MirCompare Test(HirPattern pattern, MatchSubject subject)
+    private void Test(HirPattern pattern, MatchSubject subject, MirBlockId holds, MirBlockId fails)
+    {
+        var compares = new List<Func<MirCompare>>();
+        Compares(pattern, subject, compares);
+        if (compares.Count == 0)
+        {
+            throw new InvalidOperationException("compiler bug: a pattern is tested, and it names no variant, no side and no literal");
+        }
+
+        foreach (var (compare, index) in compares.Select((compare, index) => (compare, index)))
+        {
+            var next = index == compares.Count - 1 ? holds : Frame.Builder.NewBlock();
+            Frame.Builder.Seal(new MirBranch(compare(), next, fails));
+            if (next != holds)
+            {
+                Frame.Builder.Start(next);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Each compare <paramref name="pattern"/> makes of the value <paramref name="at"/>, added to
+    /// <paramref name="compares"/> in order: the tag of a variant or a side it names, then the compares of the patterns
+    /// it holds; a literal its value; a record pattern only those of its fields' patterns. A binding and `_` make none.
+    /// </summary>
+    private void Compares(HirPattern pattern, MatchSubject at, List<Func<MirCompare>> compares)
     {
         if (State.Variant(pattern) is { } variant)
         {
-            return stored.Data.Is(subject.At!, variant.Type, negated: false);
+            compares.Add(() => stored.Data.Is(at.At!, variant.Type, negated: false));
+            Parts(pattern, variant, stored.Data.Variant(at.At!, variant.Type), part => Compares(part.Pattern, part.At, compares));
         }
-
-        if (State.Side(pattern) is { } side)
+        else if (State.Side(pattern) is { } side)
         {
-            return stored.Data.Is(subject.At!, (UnionType)subject.Type, side, negated: false);
+            compares.Add(() => stored.Data.Is(at.At!, (UnionType)at.Type, side, negated: false));
+            if (side is RecordType record)
+            {
+                Parts(pattern, State.RecordOf(record), stored.Data.Side(at.At!, (UnionType)at.Type, side), part => Compares(part.Pattern, part.At, compares));
+            }
         }
-
-        if (pattern is not HirLiteralPattern literal)
+        else if (pattern is HirLiteralPattern literal)
         {
-            throw new InvalidOperationException("compiler bug: a pattern is tested, and it is neither a variant nor a literal");
+            compares.Add(() => Frame.Compared(at.Value ?? Frame.Temporary(at.Type, stored.Loaded(at.Type, at.At!)), State.Matched(literal), negated: false));
         }
-
-        return Frame.Compared(subject.Value!, State.Matched(literal), negated: false);
+        else if (at.Type is RecordType record)
+        {
+            Parts(pattern, State.RecordOf(record), at.At!, part => Compares(part.Pattern, part.At, compares));
+        }
     }
 
-    /// <summary>A subject of <paramref name="Type"/>: its word <paramref name="Value"/>, or where it lies <paramref name="At"/>.</summary>
+    /// <summary>
+    /// Hands <paramref name="each"/> every pattern <paramref name="pattern"/> holds, in order, with the part of
+    /// <paramref name="record"/>, a variant or a record, at <paramref name="at"/> it matches: a field it names, or the
+    /// one value of a variant written `Some&lt;T&gt;`.
+    /// </summary>
+    private void Parts(HirPattern pattern, CheckedRecord record, MirPlace at, Action<(HirPattern Pattern, MatchSubject At)> each)
+    {
+        foreach (var field in (pattern as HirVariantPattern)?.Values?.Fields ?? [])
+        {
+            var (place, type) = stored.Records.Field(at, record.Type, record.HoldsOneValue ? record.Fields[0].Name : field.Name!.Text);
+            each((field.Pattern, new MatchSubject(type, null, place)));
+        }
+    }
+
+    /// <summary>A value of <paramref name="Type"/> a pattern matches: its word <paramref name="Value"/>, or where it lies <paramref name="At"/>.</summary>
     private sealed record MatchSubject(CkType Type, MirOperand? Value, MirPlace? At);
 
     /// <summary>
-    /// The names a pattern binds. A word is read into a word of its own, and a value stored in bytes is named where it
-    /// lies in the subject: `n: String` the subject, `sq: Square` and `n: Int` of a union its payload, and
-    /// `Circle { r }`, `Some(v)` or `NoPath { from }` of a union a field of the payload. A number, a bare variant, a side
-    /// named bare and `_` bind nothing.
+    /// The names a pattern binds of the value <paramref name="at"/>. A word is read into a word of its own, and a value
+    /// stored in bytes is named where it lies in the subject: `n: String` the subject, `sq: Square` and `n: Int` of a
+    /// union its payload, `Circle { r }`, `Some(v)` or `NoPath { from }` of a union a field of the payload, and a pattern
+    /// inside another the part it matches. A number, a bare variant, a side named bare and `_` bind nothing.
     /// </summary>
-    private sealed class PatternBindings(StoredTranslation stored, MatchSubject subject) : IHirPatternVisitor<bool>
+    private sealed class PatternBindings(MatchTranslation translation, MatchSubject at) : IHirPatternVisitor<bool>
     {
-        private Frame Frame => stored.Frame;
-    private FunctionState State => stored.Frame.State;
+        private StoredTranslation Stored => translation.Stored;
+        private Frame Frame => Stored.Frame;
+        private FunctionState State => Frame.State;
 
         public bool VisitLiteral(HirLiteralPattern pattern) => true;
 
@@ -96,75 +147,57 @@ public sealed class MatchTranslation(StoredTranslation stored)
 
         public bool VisitBinding(HirBindingPattern pattern)
         {
-            if (subject.Value is { } value)
+            if (at.Value is { } value)
             {
-                Frame.Assign(Frame.Bind(pattern, subject.Type), value);
+                Frame.Assign(Frame.Bind(pattern, at.Type), value);
             }
             else if (State.Variant(pattern) is { } variant)
             {
-                Name(pattern, variant.Type, stored.Data.Variant(subject.At!, variant.Type));
+                Name(pattern, variant.Type, Stored.Data.Variant(at.At!, variant.Type));
             }
             else if (State.Side(pattern) is { } side)
             {
-                Name(pattern, side, stored.Data.Side(subject.At!, (UnionType)subject.Type, side));
+                Name(pattern, side, Stored.Data.Side(at.At!, (UnionType)at.Type, side));
             }
             else
             {
-                Name(pattern, subject.Type, subject.At!);
+                Name(pattern, at.Type, at.At!);
             }
 
             return true;
         }
 
         /// <summary>
-        /// A variant's values or fields, or a record side's of a union. The checker resolves every other variant
-        /// pattern to its variant.
+        /// What the patterns of a variant's value or fields bind, of a record side's of a union, or of a record's. The
+        /// checker resolves every other variant pattern to its variant.
         /// </summary>
         public bool VisitVariant(HirVariantPattern pattern)
         {
-            if (State.Side(pattern) is { } side)
+            var (record, payload) = State.Variant(pattern) is { } variant ? (variant, Stored.Data.Variant(at.At!, variant.Type))
+                : State.Side(pattern) is { } side ? (side is RecordType sided ? State.RecordOf(sided) : null, Stored.Data.Side(at.At!, (UnionType)at.Type, side))
+                : at.Type is RecordType plain ? (State.RecordOf(plain), at.At!)
+                : throw new InvalidOperationException("compiler bug: a variant pattern names no variant, no side and no record");
+            if (record is not null)
             {
-                if (side is RecordType record)
-                {
-                    Fields(pattern, State.RecordOf(record), stored.Data.Side(subject.At!, (UnionType)subject.Type, side));
-                }
-
-                return true;
+                translation.Parts(pattern, record, payload, part => part.Pattern.Accept(new PatternBindings(translation, part.At)));
             }
 
-            var variant = State.Variant(pattern)
-                ?? throw new InvalidOperationException("compiler bug: a variant pattern names no variant and no side");
-
-            Fields(pattern, variant, stored.Data.Variant(subject.At!, variant.Type));
             return true;
         }
 
         /// <summary>
-        /// Each value <paramref name="pattern"/> binds of <paramref name="record"/>, a variant or a record side of a union,
-        /// at <paramref name="at"/>: a field it names, or the one value of a variant written `Some&lt;T&gt;`.
+        /// The value of <paramref name="type"/> at <paramref name="place"/> as <paramref name="binding"/>: a word read
+        /// into a word of its own, and a value stored in bytes named where it lies.
         /// </summary>
-        private void Fields(HirVariantPattern pattern, CheckedRecord record, MirPlace at)
-        {
-            foreach (var value in (pattern.Values?.Parameters ?? []).Where(value => !value.Discarded))
-            {
-                var (place, type) = stored.Records.Field(at, record.Type, record.HoldsOneValue ? record.Fields[0].Name : value.Name.Text);
-                Name(value, type, place);
-            }
-        }
-
-        /// <summary>
-        /// The value of <paramref name="type"/> at <paramref name="at"/> as <paramref name="binding"/>: a word read into a
-        /// word of its own, and a value stored in bytes named where it lies.
-        /// </summary>
-        private void Name(HirNode binding, CkType type, MirPlace at)
+        private void Name(HirNode binding, CkType type, MirPlace place)
         {
             if (type.Scalar)
             {
-                Frame.Assign(Frame.Bind(binding, type), stored.Loaded(type, at));
+                Frame.Assign(Frame.Bind(binding, type), Stored.Loaded(type, place));
             }
             else
             {
-                Frame.BindAt(binding, at);
+                Frame.BindAt(binding, place);
             }
         }
     }

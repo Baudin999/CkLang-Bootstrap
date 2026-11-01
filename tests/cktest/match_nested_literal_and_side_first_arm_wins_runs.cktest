@@ -1,0 +1,61 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_nested_literal_and_side_first_arm_wins_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Square { side: Int } }
+
+record NoPath { from: Int, to: Int }
+
+// A literal inside another pattern matches the value there, as an arm's own literal does; an open type still ends
+// with a binding of its whole value, here inside Some.
+fn pick(o: Option<Int>) -> Int =
+  match o {
+    | Some(0) => 10
+    | Some(n: Int) => n
+    | None => 0
+  }
+
+fn flag(o: Option<Bool>) -> Int =
+  match o {
+    | Some(true) => 1
+    | Some(false) => 2
+    | None => 0
+  }
+
+// The first arm wins: a circle of radius 0 takes the first arm, every other circle the second.
+fn dot(s: Shape) -> Int =
+  match s {
+    | Circle { r: 0 } => 100
+    | Circle { r } => r
+    | Square { side } => side
+  }
+
+// A union inside another pattern names its sides by type, as a match on the union does.
+fn route(o: Option<Int or NoPath>) -> Int =
+  match o {
+    | Some(n: Int) => n
+    | Some(NoPath { to }) => to
+    | None => 0
+  }
+
+fn main() -> Int {
+  let zero: Option<Int> = Some(0);
+  let seven: Option<Int> = Some(7);
+  let no: Option<Bool> = Some(false);
+  let hops: Int or NoPath = 9;
+  let near: Option<Int or NoPath> = Some(hops);
+  let lost: Int or NoPath = NoPath { from: 2, to: 3 };
+  let far: Option<Int or NoPath> = Some(lost);
+  let picked: Bool = (pick(zero) == 10 && pick(seven) == 7) && flag(no) == 2;
+  let dots: Bool = dot(Circle { r: 0 }) == 100 && dot(Circle { r: 4 }) == 4;
+  if (picked && dots) && (route(near) == 9 && route(far) == 3) { 1 } else { 0 }
+}
+
+# expected:
+check clean
+returns: 1

@@ -634,7 +634,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 ErrorCodes.Mismatch);
         }
 
-        new MatchPatterns(null, subject, data, _state, Written, RuledOut(Narrows(test.Subject, subject)), _allTraits).Test(test.Pattern);
+        new MatchPatterns(null, subject, _state, Written, RuledOut(Narrows(test.Subject, subject)), _allTraits, Literal).Test(test.Pattern);
         return Typed(test, _program.Bool);
     }
 
@@ -1758,14 +1758,14 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// write, except a name the subject reads while its names bind the subject's place. A known subject leaves every arm
     /// but the one it takes dead, and a call there is no call site. An arm with a `where` also assumes its test, and
     /// since the test may fail, it covers nothing and rules nothing out of the arms after it; an arm after it that it
-    /// <see cref="CheckedProgram.Covers"/> assumes its test failed.
+    /// <see cref="MatchPatterns.Covers"/> assumes its test failed.
     /// </summary>
     private void Arms(HirMatch match, Action<HirBlock, bool> body)
     {
         var subject = Refuse.Usable(match.Subject.Accept(this));
         var narrowed = Narrows(match.Subject, subject);
-        var patterns = new MatchPatterns(match, subject, _program.Records.DataOf(subject), _state, Written, RuledOut(narrowed), _allTraits);
-        var binds = match.Arms.Select(arm => Pattern(arm, subject, patterns)).ToList();
+        var patterns = new MatchPatterns(match, subject, _state, Written, RuledOut(narrowed), _allTraits, Literal);
+        var binds = match.Arms.Select(arm => patterns.Binds(arm.Pattern, arm.Where is { } where && Tested(where))).ToList();
         patterns.Complete();
         var code = _state.Known.Arms(match);
         var tested = TypeParameter.Testing(subject);
@@ -1787,7 +1787,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 RuleOut(narrowing, before, arm.Pattern);
             }
 
-            if (named is not null && arm.Where is null)
+            if (named is not null && arm.Where is null && patterns.CoversCase(arm.Pattern))
             {
                 before.Add(named);
             }
@@ -1802,7 +1802,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 _scopes.Assume(new TypeTest(arm.Pattern, tested, true));
             }
 
-            foreach (var earlier in match.Arms.TakeWhile(earlier => earlier != arm).Where(earlier => _program.Covers(earlier.Pattern, arm.Pattern)))
+            foreach (var earlier in match.Arms.TakeWhile(earlier => earlier != arm).Where(earlier => patterns.Covers(earlier.Pattern, arm.Pattern)))
             {
                 if (earlier.Where is { } failed)
                 {
@@ -1815,10 +1815,10 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 _scopes.Assume(_program.Read(where.Test)!);
             }
 
-            foreach (var (binding, type, written) in names)
+            foreach (var (binding, type) in names)
             {
                 // The pattern checked the type its own binding writes, which may name a variant rather than a type.
-                Bind(Stored(binding), binding == arm.Pattern ? null : written, type, MatchSource, ArmTypeHelp);
+                Bind(Stored(binding), null, type, MatchSource, ArmTypeHelp);
             }
 
             body(arm.Body, code.Contains(arm));
@@ -1827,48 +1827,38 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>The slot that holds the type of what <paramref name="binding"/>, a pattern's or one of its values, binds.</summary>
-    private static Slot<CkType> Stored(HirNode binding) =>
-        binding is HirPatternValue value ? value.Stored
-        : binding is HirBindingPattern typed ? typed.Stored
-        : ((HirDiscardPattern)binding).Stored;
+    private static Slot<CkType> Stored(HirNode binding) => binding is HirBindingPattern typed ? typed.Stored : ((HirDiscardPattern)binding).Stored;
 
     /// <summary>
-    /// Each name the pattern of <paramref name="arm"/> binds of <paramref name="subject"/>, with its type, read in order
-    /// by <paramref name="patterns"/>: a literal, an integer or a truth, which fits the subject as a `let`'s value fits
-    /// its type, binds none, a variant, named bare or by a path through the subject's type, the values it names, and a
-    /// binding with its type the whole value or the variant its type names.
+    /// The literal pattern <paramref name="literal"/>, an integer, a char or a truth, which matches a value of
+    /// <paramref name="type"/> of its own kind and fits it as a `let`'s value fits its type: the subject's when it is
+    /// <paramref name="top"/>, or a part's inside it.
     /// </summary>
-    private IReadOnlyList<(HirNode Binding, CkType Type, HirType? Written)> Pattern(HirMatchArm arm, CkType subject, MatchPatterns patterns)
+    private void Literal(HirLiteralPattern literal, CkType type, bool top)
     {
-        var tested = arm.Where is { } where && Tested(where);
-        if (arm.Pattern is HirLiteralPattern literal)
+        var (pattern, matches) = literal.Literal switch
         {
-            var (pattern, matches) = literal.Literal switch
+            HirBool => ("a truth", "a Bool"),
+            HirChar => ("a char", "a Char"),
+            _ => ("an integer", "a number"),
+        };
+        if (!(literal.Literal switch
             {
-                HirBool => ("a truth", "a Bool"),
-                HirChar => ("a char", "a Char"),
-                _ => ("an integer", "a number"),
-            };
-            if (!(literal.Literal switch
-                {
-                    HirBool => subject is BoolType,
-                    HirChar => subject is CharType,
-                    _ => subject is IntegerType,
-                }))
-            {
-                throw Refuse.At(_sink, literal.Literal, $"{pattern} pattern matches {matches}, and this match is on {subject}",
-                    subject is BoolType ? MatchPatterns.TruthHelp
-                    : subject is IntegerType or CharType ? "Write an arm of the subject's own kind: a char literal on a Char, an integer on an integer."
-                    : subject is UnionType union ? $"Match each side by its type, as in `| n: {union.Sides[0]} =>`."
-                    : subject is DataType ? "Name its variants, one arm for each."
-                    : $"Bind the whole value with its type, as in `| n: {subject} =>`.",
-                    ErrorCodes.Mismatch);
-            }
-
-            Expect(literal.Literal, subject);
+                HirBool => type is BoolType,
+                HirChar => type is CharType,
+                _ => type is IntegerType,
+            }))
+        {
+            throw Refuse.At(_sink, literal.Literal, $"{pattern} pattern matches {matches}, and {(top ? "this match is on" : "the value it matches is")} {type}",
+                type is BoolType ? MatchPatterns.TruthHelp
+                : type is IntegerType or CharType ? "Write an arm of the subject's own kind: a char literal on a Char, an integer on an integer."
+                : type is UnionType union ? $"Match each side by its type, as in `| n: {union.Sides[0]} =>`."
+                : type is DataType ? "Name its variants, one arm for each."
+                : $"Bind the whole value with its type, as in `| n: {type} =>`.",
+                ErrorCodes.Mismatch);
         }
 
-        return patterns.Binds(arm.Pattern, tested);
+        Expect(literal.Literal, type);
     }
 
     /// <summary>

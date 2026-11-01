@@ -1,0 +1,81 @@
+# page: /project.ck
+mod Project
+
+const name: String = "match_nested_pattern_holds_patterns_at_every_depth_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Square { side: Int } }
+
+record Point { x: Int, y: Int }
+
+data Frame { | Framed { shape: Shape, corner: Point } | Blank }
+
+fn area(s: Shape) -> Int =
+  match s {
+    | Circle { r } => r
+    | Square { side } => side
+  }
+
+// `Some(s: Shape)` binds the whole Shape inside Some, and `Some(sq: Square)` the variant Square as its record.
+fn whole(o: Option<Shape>) -> Int =
+  match o {
+    | Some(s: Shape) => area(s)
+    | None => 0
+  }
+
+fn side(o: Option<Shape>) -> Int =
+  match o {
+    | Some(sq: Square) => sq.side
+    | Some(Circle { r }) => r
+    | None => 0
+  }
+
+// A field in braces holds a pattern, as a literal's field holds a value: `shape: Circle { r }`, a record's fields
+// `corner: Point { x }`, or a binding with its type, `shape: sq: Square`. A field named alone binds it whole.
+fn corner(f: Frame) -> Int =
+  match f {
+    | Framed { shape: Circle { r }, corner: Point { x } } => r + x
+    | Framed { shape: sq: Square, corner } => sq.side - corner.y
+    | Blank => 0
+  }
+
+fn deep(o: Option<Option<Shape>>) -> Int =
+  match o {
+    | Some(Some(Circle { r })) => r
+    | Some(Some(Square { side })) => side
+    | Some(Option::None) => 1
+    | None => 0
+  }
+
+// A record has one case, its fields, so a record pattern alone covers it, at any depth or atop an arm.
+fn left(p: Point) -> Int =
+  match p {
+    | Point { x } => x
+  }
+
+fn main() -> Int {
+  let s: Option<Shape> = Some(Square { side: 3 });
+  let f: Frame = Framed { shape: Circle { r: 2 }, corner: Point { x: 5, y: 9 } };
+  let g: Frame = Framed { shape: Square { side: 9 }, corner: Point { x: 5, y: 7 } };
+  let o: Option<Option<Shape>> = Some(Some(Circle { r: 6 }));
+  let p: Point = Point { x: 4, y: 1 };
+  if ((whole(s) == 3 && side(s) == 3) && (corner(f) == 7 && corner(g) == 2)) && (deep(o) == 6 && left(p) == 4) { 1 } else { 0 }
+}
+
+# warnings
+E0795: 33, 62
+E0795: 34, 47
+
+# expected:
+// whole(s) and side(s) are 3, corner(f) is 2 + 5, corner(g) 9 - 7, deep(o) 6 and left(p) 4.
+check clean
+returns: 1
+// A binding inside a pattern names a value stored in bytes where it lies in the subject, so it takes no slot: `s` of
+// `whole` is the Shape inside o, and whole's frame holds nothing.
+memory fn whole  size 0  align 1   whole_o address in register
+// A Frame is its tag, then at 8 Framed's fields: the Shape, its tag and its Int, and at 16 inside them the Point.
+frame fn main at return: f Frame @24 (40) = u8 @0 0, u8 @8 0, i64 @16 2, i64 @24 5, i64 @32 9
+frame fn main at return: g Frame @64 (40) = u8 @0 0, u8 @8 1, i64 @16 9, i64 @24 5, i64 @32 7
