@@ -577,19 +577,19 @@ impl<T, n: Size> Equals<List<T, n>> where T is Equals {
       let mut r: Bool = true;
       for (x, i) in a {
          match b[i] {
-            | Some(y) => if x.equals(y) { } else { mut r with false; }
+            | Some(y) => if !x.equals(y) { mut r with false; }
             | None => mut r with false
          }
       }
-      for (y, i) in b {
+      for (_, i) in b {
          match a[i] {
-            | Some(x) => {}
+            | Some(_) => {}
             | None => mut r with false
          }
       }
       r
    }
-   fn not_equals(a: List<T, n>, b: List<T, n>) -> Bool = if a.equals(b) { false } else { true }
+   fn not_equals(a: List<T, n>, b: List<T, n>) -> Bool = !a.equals(b)
 }
 
 // A string shows as itself: its filled bytes in slot order, the holes skipped as a `for` skips them.
@@ -597,7 +597,7 @@ impl<n: Size> Show<List<byte, n>> {
    fn show(x: List<byte, n>) -> String {
       let mut shown: String = [];
       for b in x {
-         mut shown[shown.pos()] with b;
+         mut shown with shown ++ [b];
       }
       shown
    }

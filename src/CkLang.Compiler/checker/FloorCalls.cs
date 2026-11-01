@@ -1,6 +1,7 @@
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
+using CkLang.Compiler.Hir.Symbols;
 using CkLang.Compiler.Hir.Types;
 using CkLang.Compiler.Lexer;
 
@@ -8,33 +9,61 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// Types `Floor::leaf&lt;T&gt;(a, b)`, the last word of a stdlib method's body: the call of a leaf the compiler lowers
-/// to one machine operation. The leaf works at its first type argument, which each argument is, but a shift's amount,
-/// which is its second. A comparison answers the Bool, any other leaf the type it works at. The call reaches no
-/// function: it is the leaf, in place.
+/// to one machine operation. Floor.ckh declares the leaf: its type parameters, each with the floor types its guard
+/// lists, its parameters and its result, which the call is held to. The call reaches no function: it is the leaf, in
+/// place.
 /// </summary>
-public sealed class FloorCalls(Func<HirType, CkType> written, Action<HirExpression, CkType> expect, CkType truth, ErrorSink sink)
+public sealed class FloorCalls(TypeResolver resolver, CheckedProgram program, Func<HirType, CkType> written, Action<HirExpression, CkType> expect,
+    ErrorSink sink)
 {
     /// <summary>The leaf segment of <paramref name="call"/>, a call of `Floor::leaf&lt;T&gt;(…)`, or null for any other call.</summary>
     public static HirPathSegment? Reaches(HirCall call) =>
         call.Callee is HirPath { Segments: [{ Name: var floor, Arguments: null }, { Arguments: not null } leaf] } && floor.Is(Syntax.FloorModule) ? leaf : null;
 
-    /// <summary>Checks the arguments of <paramref name="call"/>, which reaches <paramref name="leaf"/>, and answers the leaf it is.</summary>
+    /// <summary>
+    /// Refuses a use of the Floor leaf <paramref name="leaf"/>, declared in Floor.ckh, by <paramref name="method"/>, at
+    /// <paramref name="word"/> of <paramref name="at"/>, that gives it other than one type argument per type parameter
+    /// Floor.ckh declares.
+    /// </summary>
+    public static void RequireTypeArguments(ErrorSink sink, HirSpan at, Token word, string method, HirFn leaf, int given)
+    {
+        var takes = leaf.Signature.Generics?.Parameters.Count ?? 0;
+        if (given != takes)
+        {
+            throw Refuse.At(sink, at, word,
+                $"`{word.Text}` resolves to `{method}`, which gives `Floor::{leaf.Name.Text}` {given} type arguments, but it takes {takes}",
+                "Give a Floor leaf one type argument per type parameter Floor.ckh declares, as in `Floor::ishl<i64, u8>(a, n)`.");
+        }
+    }
+
+    /// <summary>Checks <paramref name="call"/>, which reaches <paramref name="leaf"/>, against Floor.ckh's declaration of it, and answers the leaf it is.</summary>
     public ResolvedOperator Check(HirCall call, HirPathSegment leaf)
     {
+        var declared = (Refuse.Resolved(leaf.Symbol.Value) as FunctionSymbol)?.Function ?? throw new ReportedRefusal();
         var floor = FloorLeaves.Named(leaf.Name.Text);
         var types = leaf.Arguments!.Select(argument => written((HirType)argument)).ToList();
-        var shifts = FloorOperations.Shifts(floor.Operation);
-        if (call.Arguments.Count != floor.Arity || types.Count != (shifts ? 2 : 1))
+        RequireTypeArguments(sink, call.Span, leaf.Name, Refuse.Text(call.Span), declared, types.Count);
+        var within = resolver.Within(declared);
+        var generics = program.Read(declared.Generics)!;
+        foreach (var (parameter, type) in generics.Zip(types).Where(pair => !pair.First.Guard.Admits(pair.Second, program.Roster)))
         {
-            throw Refuse.At(sink, call.Span, $"`Floor::{floor.Name}` takes {floor.Arity} values and {(shifts ? 2 : 1)} type arguments, and the call gives {call.Arguments.Count} and {types.Count}",
+            throw Refuse.At(sink, leaf.Span, $"`Floor::{floor.Name}` takes `{parameter}` as {parameter.Guard.Written}, and {type} is none of them",
+                "Give the leaf a type Floor.ckh lists for it.", ErrorCodes.Mismatch);
+        }
+
+        IReadOnlyList<CkType?> pinned = types;
+        var parameters = declared.Signature.Parameters.Parameters;
+        if (call.Arguments.Count != parameters.Count)
+        {
+            throw Refuse.At(sink, call.Span, $"`Floor::{floor.Name}` takes {parameters.Count} values, and the call gives {call.Arguments.Count}",
                 "Call a Floor leaf as Floor.ckh declares it, as in `Floor::iadd<i64>(a, b)`.");
         }
 
-        foreach (var (argument, index) in call.Arguments.Select((argument, index) => (argument, index)))
+        foreach (var (argument, parameter) in call.Arguments.Zip(parameters))
         {
-            expect(argument, shifts && index == 1 ? types[1] : types[0]);
+            expect(argument, Substitution.Of(within.Resolve(parameter.Type!), declared, pinned));
         }
 
-        return new ResolvedOperator(floor, types[0], FloorOperations.Compares(floor.Operation) ? truth : types[0], call.Arguments);
+        return new ResolvedOperator(floor, types[0], Substitution.Of(within.Resolve(declared.Signature.Returns), declared, pinned), call.Arguments);
     }
 }

@@ -91,7 +91,7 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
 
     /// <summary>
     /// The leaf the operator application <paramref name="apply"/> reaches, at its concrete types in this instance; null
-    /// when it calls a program's impl method, the site it is.
+    /// when it calls an impl method, the site it is.
     /// </summary>
     public ResolvedOperator? Operator(HirApply apply) =>
         program.Read(apply.Resolved) is { } resolved ? resolved with { At = instance.Concrete(resolved.At), Result = instance.Concrete(resolved.Result) } : null;

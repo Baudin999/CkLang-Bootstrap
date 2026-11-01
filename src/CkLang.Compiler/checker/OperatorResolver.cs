@@ -10,7 +10,7 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// Resolves an operator application the way Operators.ck spells it: `a + b` is `trait.add(a, b)` and `!a` is
 /// `trait.not(a)`, and the trait's impl is the one whose method takes the operand types, the stdlib's or the program's.
-/// A stdlib impl's body names one Floor leaf, which the application reaches in place; a program's impl's method is
+/// A stdlib impl's body that names one Floor leaf is reached in place by the application; any other impl's method is
 /// called, as a newtype's declared operator is. An operator without a trait has its body written out, and the HIR holds
 /// an application of it as that body with the operands in place of the parameters: `a &amp;&amp; b` is
 /// `if a { b } else { false }`. Which operator an application applies, and which trait and method an operator names,
@@ -19,9 +19,6 @@ namespace CkLang.Compiler.Checker;
 public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, HirPhase phase, ErrorSink sink)
 {
     private const string OperandSeparator = " and ";
-
-    private const string LeafOnlyHelp =
-        "This compiler resolves an impl whose body is one Floor leaf over its parameters in order, with `true` or `false` among them, as in `= Floor::iadd<i64>(a, b)` or `= Floor::ieq<Bool>(a, false)`; a parameter of a newtype is read as its representation, `a::<i64>`, and the leaf's answer may be read as a newtype over its type, `Floor::iadd<i64>(a::<i64>, b::<i64>)::<Decimal<p>>`.";
 
     private const string WrittenHelp =
         "This compiler lowers a written body that is an `if` over Bool parameters and answers a Bool, whose condition and branches each are a parameter, read once, or `true` or `false`, as in `if a { b } else { false }`.";
@@ -115,7 +112,7 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
     /// which the application calls, as a call of it does: the checker reads that body as any function's.
     /// </summary>
     public ResolvedOperator? Leaf(HirApply application, HirImpl impl, HirFn implMethod, IReadOnlyList<CkType> operands) =>
-        roster.Called(impl, implMethod) ? null : FloorLeaf(application, impl, implMethod, operands);
+        roster.InProgram(impl) ? null : FloorLeaf(application, impl, implMethod, operands);
 
     /// <summary>
     /// Whether <paramref name="application"/> answers <paramref name="type"/> over operands of <paramref name="type"/>:
@@ -155,36 +152,21 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
 
     /// <summary>
     /// The Floor leaf the body of <paramref name="implMethod"/> names, at the type its first type argument writes, over
-    /// <paramref name="operands"/>, answering what the method <see cref="Answers"/> over them.
+    /// <paramref name="operands"/>, answering what the method <see cref="Answers"/> over them; null when the body is
+    /// more than one Floor leaf, which the application then calls.
     /// </summary>
-    private ResolvedOperator FloorLeaf(HirApply application, HirImpl impl, HirFn implMethod, IReadOnlyList<CkType> operands)
+    private ResolvedOperator? FloorLeaf(HirApply application, HirImpl impl, HirFn implMethod, IReadOnlyList<CkType> operands)
     {
         if (FloorCall(implMethod, ExpectedLiterals.Operands(application)) is not ({ } leaf, { } given, { } arguments)
             || leaf.Symbol.Value is not FunctionSymbol { Function: var declared })
         {
-            throw Refuse.At(sink, application.Span, application.Operator,
-                $"`{application.Operator.Text}` resolves to `{Named(impl, implMethod)}`, whose body is not one Floor leaf", LeafOnlyHelp);
+            return null;
         }
 
-        RequireTypeArguments(application, Named(impl, implMethod), declared, given.Count);
+        FloorCalls.RequireTypeArguments(sink, application.Span, application.Operator, Named(impl, implMethod), declared, given.Count);
         var result = Answers(implMethod, operands);
         var first = operands[0];
         return new ResolvedOperator(FloorLeaves.Named(leaf.Name.Text), resolver.Resolve((HirType)given[0]), result == first ? first : result, arguments);
-    }
-
-    /// <summary>
-    /// Refuses <paramref name="application"/> when the body of <paramref name="method"/>, so named, gives the Floor leaf
-    /// <paramref name="leaf"/> other than one type argument per type parameter Floor.ckh declares.
-    /// </summary>
-    private void RequireTypeArguments(HirApply application, string method, HirFn leaf, int given)
-    {
-        var takes = leaf.Signature.Generics?.Parameters.Count ?? 0;
-        if (given != takes)
-        {
-            throw Refuse.At(sink, application.Span, application.Operator,
-                $"`{application.Operator.Text}` resolves to `{method}`, which gives `Floor::{leaf.Name.Text}` {given} type arguments, but it takes {takes}",
-                "Give a Floor leaf one type argument per type parameter Floor.ckh declares, as in `Floor::ishl<i64, u8>(a, n)`.");
-        }
     }
 
     /// <summary>How a message names <paramref name="method"/> of <paramref name="impl"/>: `Add&lt;i64, i64, i64&gt;::add`.</summary>

@@ -87,7 +87,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _paths = new Paths(effects);
         _traits = new TraitCalls(program.Roster, Given, sink);
         _decimals = new DecimalLiterals(resolver, sink);
-        _floors = new FloorCalls(type => Written.ResolveStored(type), (value, type) => Expect(value, type), program.Bool, sink);
+        _floors = new FloorCalls(resolver, program, type => Written.ResolveStored(type), (value, type) => Expect(value, type), sink);
         _allTraits = traits;
     }
 
@@ -550,7 +550,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// An operator application has its operands typed first, then resolves through its trait to a Floor leaf, or to a
-    /// call of a program's impl method. A sum the compiler knows must fit the type it answers. A type test is an
+    /// call of an impl method. A sum the compiler knows must fit the type it answers. A type test is an
     /// operand only of a written operator, as `s is P &amp;&amp; s.r &gt; 2`: `not` after `is` negates it.
     /// </summary>
     public CkType VisitApply(HirApply application)
@@ -570,7 +570,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// <paramref name="application"/> over operands of <paramref name="operands"/>, resolved through its trait: the
-    /// Floor leaf a stdlib impl names, or a call of the method of a program's impl, as a call of it is. A sum the
+    /// Floor leaf a stdlib impl names, or a call of the method of an impl with a body of its own, as a call of it is. A sum the
     /// compiler knows must fit the type it answers.
     /// </summary>
     private CkType Applied(HirApply application, List<CkType> operands)
@@ -683,7 +683,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 "`::<T>` is always a coercion, and a path's type arguments follow the name they belong to.");
         }
 
-        if (FloorCalls.Reaches(call) is { } leaf)
+        if (FloorCalls.Reaches(call) is { } leaf && !_program.Roster.InProgram(call))
         {
             Callee(call);
             return Typed(call, Write(call.Floor, _floors.Check(call, leaf))!.Result);

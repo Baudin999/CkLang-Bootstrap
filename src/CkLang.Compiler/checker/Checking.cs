@@ -138,9 +138,9 @@ public sealed class Checking
             yield return new Step(null, () => effects.RequireAnswer(provider, effect, operation, _phase));
         }
 
-        var stdlibCalled = _hir.Stdlib.SelectMany(unit => unit.Items).OfType<HirImpl>().Where(Read)
+        var stdlibMethods = _hir.Stdlib.SelectMany(unit => unit.Items).OfType<HirImpl>().Where(Read)
             .SelectMany(impl => impl.Methods.Where(Read)).ToList();
-        foreach (var method in stdlibCalled)
+        foreach (var method in stdlibMethods)
         {
             yield return new Step(method, () => checker.Fn(method));
         }
@@ -172,7 +172,7 @@ public sealed class Checking
 
         var functions = files.SelectMany(file => file.Items).Where(Read)
             .SelectMany(item => item is HirFn fn ? [fn] : item is HirImpl impl ? impl.Methods.Where(Read) : Array.Empty<HirFn>());
-        foreach (var fn in functions.Concat(stdlibCalled))
+        foreach (var fn in functions.Concat(stdlibMethods))
         {
             yield return new Step(fn, () => _program!.Calls.RequireRecursion(fn));
             if (Read(fn))

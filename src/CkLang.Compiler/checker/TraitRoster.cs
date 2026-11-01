@@ -27,19 +27,6 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     /// </summary>
     public bool InProgram(HirNode node) => program.Contains(node.Span.File);
 
-    /// <summary>
-    /// Whether an operator over <paramref name="method"/> of <paramref name="impl"/> calls it: a program's method, and a
-    /// stdlib method whose body is more than one Floor leaf. A stdlib method of one Floor leaf is reached in place by its
-    /// operator; a call by name reaches any method as a function, which the checker reads.
-    /// </summary>
-    public bool Called(HirImpl impl, HirFn method) => InProgram(impl) || !NamesFloor(method);
-
-    /// <summary>Whether the body of <paramref name="method"/> is one call of a Floor leaf, `Floor::leaf&lt;T&gt;(…)`, perhaps coerced.</summary>
-    private static bool NamesFloor(HirFn method) =>
-        method.Body is { Statements: [], Tail: { } tail }
-        && (tail is HirCoercion { Value: var inner } ? inner : tail) is HirCall { Callee: HirPath { Segments: [{ Name: var floor }, _] } }
-        && floor.Is(Syntax.FloorModule);
-
     /// <summary>Whether <paramref name="method"/> declares type parameters of its own, beyond the ones its impl gives it.</summary>
     public bool OwnsGenerics(HirFn method) => method.Generics.Read(phase)!.Any(parameter => parameter.Owner == method);
 

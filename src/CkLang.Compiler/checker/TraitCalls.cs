@@ -135,8 +135,8 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     }
 
     /// <summary>
-    /// The call <paramref name="application"/> makes of <paramref name="method"/> of <paramref name="impl"/>, a
-    /// program's impl, with its <paramref name="operands"/> in order, every one typed to find the method.
+    /// The call <paramref name="application"/> makes of <paramref name="method"/> of <paramref name="impl"/>, an
+    /// impl whose body is its own, with its <paramref name="operands"/> in order, every one typed to find the method.
     /// </summary>
     public ResolvedCall Operator(HirImpl impl, HirFn method, HirApply application, IReadOnlyList<HirExpression> operands) =>
         Answered(impl, method, application.Span, application.Operator, operands) with { Typed = operands.Count };

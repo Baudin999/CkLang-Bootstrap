@@ -6,7 +6,7 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.ToMir;
 
 /// <summary>
-/// A call, or an operator application that calls a program's impl method, as the terminator that runs its callee, the
+/// A call, or an operator application that calls an impl method, as the terminator that runs its callee, the
 /// instance of the function it reaches at the concrete types the call pins its type parameters to here, which
 /// <paramref name="callee"/> names by its function id. A call to a function that recurses passes the level
 /// <paramref name="recursion"/> answers last.

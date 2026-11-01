@@ -13,6 +13,12 @@ operator prefix ! {
    precedence: 11,
 } (a: Bool) -> Bool = if a { false } else { true }
 
+// The Prelude's bodies write `++`, so this unit declares it as Operators.ck does.
+operator infix ++ {
+   precedence: 8,
+   trait: Concat<A, B, R>,
+} (a: A, b: B) -> R = trait.concat(a, b)
+
 # page: /Main.ck
 mod Main
 

@@ -7,8 +7,8 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// The static call graph: every call the checker read, in source order, found by the function it lies in and by the
-/// function it reaches. Each call writes the site it is into its own slot; an operator application that calls a
-/// program's impl method is a call as well. A function passed by its name to a parameter
+/// function it reaches. Each call writes the site it is into its own slot; an operator application that calls an
+/// impl method is a call as well. A function passed by its name to a parameter
 /// of type `Fn`, as in `count(isEven, xs)`, makes each call to that parameter, `keep(n)`, a site of its own that calls
 /// it; the call is one site per function it reaches. A method a guard gives a type parameter, `t.area()`, is a site of
 /// each impl method it reaches, one per concrete type the specialisations of its function pin the receiver to. Both are

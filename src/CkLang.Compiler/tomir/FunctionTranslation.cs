@@ -273,10 +273,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     public Translated VisitApply(HirApply apply) => Leaf(apply) is { } leaf ? Applied(apply, leaf, null) : _calls.Translate(apply);
 
     /// <summary>
-    /// The leaf <paramref name="leaf"/> of <paramref name="apply"/>, its left operand <paramref name="left"/> when the
+    /// The leaf <paramref name="leaf"/> that <paramref name="site"/>, an operator application or a call of a Floor leaf, reaches, its left operand <paramref name="left"/> when the
     /// caller already holds it.
     /// </summary>
-    private Translated Applied(HirExpression apply, (FloorOperation Operation, IntegerType? Integer, IReadOnlyList<HirExpression> Arguments) leaf, MirOperand? left)
+    private Translated Applied(HirExpression site, (FloorOperation Operation, IntegerType? Integer, IReadOnlyList<HirExpression> Arguments) leaf, MirOperand? left)
     {
         var (operation, integer, arguments) = leaf;
         var operands = Operands(arguments, left);
@@ -295,12 +295,12 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         }
 
         return new Translated.Assigned(new MirLeaf(operation, at.Format, operands, null),
-            FloorOperations.Overflows(operation) ? new Translated.Fit(at, at, apply.Span) : null);
+            FloorOperations.Overflows(operation) ? new Translated.Fit(at, at, site.Span) : null);
     }
 
     /// <summary>
     /// The leaf the checker resolved for <paramref name="apply"/>, the integer type it lowers at, or null for a float
-    /// leaf, which works at its operands' float type, and its arguments in order; null when it calls a program's impl
+    /// leaf, which works at its operands' float type, and its arguments in order; null when it calls an impl
     /// method.
     /// </summary>
     private (FloorOperation Operation, IntegerType? Integer, IReadOnlyList<HirExpression> Arguments)? Leaf(HirApply apply) =>
