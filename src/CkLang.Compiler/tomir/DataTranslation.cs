@@ -1,3 +1,4 @@
+using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Nodes;
 using CkLang.Compiler.Hir.Types;
@@ -29,11 +30,10 @@ public sealed class DataTranslation(IStoredTranslation stored)
         {
             throw new InvalidOperationException($"compiler bug: a data value is filled from {value.GetType().Name}, which builds no variant");
         }
-        Frame.Builder.Emit(new MirPut(Tag(at), Frame.Constant(Number(variant.Type), State.Int)));
-        var payload = Variant(at, variant.Type);
+        var payload = Tagged(at, variant);
         if (value is HirCall { Arguments: [var only] } && variant.HoldsOneValue)
         {
-            var (field, fieldType) = stored.Records.Field(payload, variant.Type, variant.Fields[0].Name);
+            var (field, fieldType) = One(payload, variant);
             Frame.Body.Store(only, fieldType, field);
         }
         else if (variant.Fields.Count > 0)
@@ -41,6 +41,16 @@ public sealed class DataTranslation(IStoredTranslation stored)
             Frame.Body.Store(value, variant.Type, payload);
         }
     }
+
+    /// <summary>The tag of <paramref name="variant"/> written into the data value at <paramref name="at"/>, and where its fields lie, its payload.</summary>
+    public MirPlace Tagged(MirPlace at, CheckedRecord variant)
+    {
+        Frame.Builder.Emit(new MirPut(Tag(at), Frame.Constant(Number(variant.Type), State.Int)));
+        return Variant(at, variant.Type);
+    }
+
+    /// <summary>Where the one value of <paramref name="variant"/>, a variant written `Some&lt;T&gt;`, lies in its <paramref name="payload"/>, and its type.</summary>
+    public (MirPlace At, CkType Type) One(MirPlace payload, CheckedRecord variant) => stored.Records.Field(payload, variant.Type, variant.Fields[0].Name);
 
     /// <summary>
     /// `s is V` or `s is not V` as the test a branch jumps on: whether the tag of the data value s names V. A test the

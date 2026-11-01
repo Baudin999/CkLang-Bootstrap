@@ -19,7 +19,7 @@ fn main() -> Int {
    let k: Int = 3;
    let small: u8 = 2;
    let xs: List<Int, 2> = [10, 20];
-   twice(n => ((n + k) + widen(small)) + xs[1], 1)
+   twice(n => ((n + k) + widen(small)) + match xs[1] { | Some(x) => x | None => 0 }, 1)
 }
 
 # warnings

@@ -14,7 +14,10 @@ fn main() -> Int {
    let b: Page = a;
    let mut c: List<Page, 2> = [a];
    mut c[1] with b;
-   (c[1].body.pos() + (c[1].n)::<Int>) + (c[1].mark)::<Int>
+   match c[1] {
+      | Some(p) => (p.body.pos() + (p.n)::<Int>) + (p.mark)::<Int>
+      | None => 0
+   }
 }
 
 # expected:

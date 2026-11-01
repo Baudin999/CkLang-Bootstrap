@@ -17,7 +17,7 @@ fn main() -> Int {
    } else if 2 > 3 {
       big * 2
    } else if 3 > 4 {
-      xs[2]
+      match xs[2] { | Some(v) => v | None => 0 }
    } else {
       a
    }

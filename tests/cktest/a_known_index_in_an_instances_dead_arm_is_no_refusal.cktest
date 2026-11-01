@@ -13,7 +13,7 @@ mod Main
 fn at<T, n: Size>(t: T, xs: List<Int, n>) where T is i32 or i64 -> Int {
   match t {
     | i32 => 1
-    | i64 => xs[5]
+    | i64 => match xs[5] { | Some(v) => v | None => 0 }
   }
 }
 

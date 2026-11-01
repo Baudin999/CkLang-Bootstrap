@@ -12,11 +12,14 @@ fn main() -> Int {
    let o: Option<Option<Int>> = Option<Option<Int>>::Some(Some(5));
    let n: Int = 64 >> 2;
    let small: Bool = 1 < n >> 1;
-   grid[1][0] + n
+   match grid[1] {
+      | Some(row) => match row[0] { | Some(v) => v + n | None => 0 }
+      | None => 0
+   }
 }
 
 # warnings
-E0795: 8, 4
+E0795: 9, 50
 
 # expected:
 // The `>` that closes a type's arguments splits a `>>`: `List<List<Int, 2>, 3>`

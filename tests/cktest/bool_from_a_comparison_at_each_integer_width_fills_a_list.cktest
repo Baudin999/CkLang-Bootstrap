@@ -10,38 +10,45 @@ mod Main
 fn signed(a: i8, b: i16, c: i32, d: i64) -> Int {
    let xs: List<Bool, 4> = [a < 0, b > 5, c <= -3, d >= 8];
    let mut n: Int = 0;
-   if xs[0] { mut n with n + 1; }
-   if xs[1] { mut n with n + 2; }
-   if xs[2] { mut n with n + 4; }
-   if xs[3] { mut n with n + 8; }
+   let mut bit: Int = 1;
+   for x in xs {
+      if x { mut n with n + bit; }
+      mut bit with bit * 2;
+   }
    n
 }
 
 fn unsigned(e: u8, f: u16, g: u32, h: u64) -> Int {
    let xs: List<Bool, 4> = [e > 199, f == 0, g != 4000000000, h < 1];
    let mut n: Int = 0;
-   if xs[0] { mut n with n + 1; }
-   if xs[1] { mut n with n + 2; }
-   if xs[2] { mut n with n + 4; }
-   if xs[3] { mut n with n + 8; }
+   let mut bit: Int = 1;
+   for x in xs {
+      if x { mut n with n + bit; }
+      mut bit with bit * 2;
+   }
    n
 }
 
 fn main() -> Int = signed(-1, 5, -3, 7) * 10 + unsigned(200, 0, 4000000000, 1)
 
 # warnings
-E0795: 23, 20
-E0795: 23, 20
+E0795: 8, 25
+E0795: 9, 20
+E0795: 19, 25
+E0795: 20, 20
+E0795: 25, 20
+E0795: 25, 20
 
 # expected:
 // One comparison at each integer width, signed and unsigned, of a parameter no caller's value reaches inside its
-// function, each a Bool in a list. -1 < 0 is true, 5 > 5 false, -3 <= -3 true and 7 >= 8 false: 1 + 4 is 5. 200 > 199
+// function, each a Bool in a list, which a loop adds up, slot i worth 2^i. -1 < 0 is true, 5 > 5 false, -3 <= -3 true
+// and 7 >= 8 false: 1 + 4 is 5. 200 > 199
 // is true, 0 == 0 true, 4000000000 != 4000000000 false and 1 < 1 false: 1 + 2 is 3. 5 * 10 + 3 is 53.
 check clean
 returns: 53
 // The frames at each function's return. A List<Bool, 4> holds its occupancy bits @0, one per slot in one byte, then its
-// 4 slots of one byte each from @1: 5 bytes at align 1, the only named slot of each frame in memory, at its base. In
+// 4 slots of one byte each from @1: 5 bytes at align 1, after the fourth parameter, which no register holds. In
 // each list every slot is filled, and each Bool's byte is 1 for true and 0 for false, in the order the literal writes
 // them.
-frame fn signed at return: xs List<Bool, 4> @0 (5) = bits @0 1111, u8 @1 1, u8 @2 0, u8 @3 1, u8 @4 0
-frame fn unsigned at return: xs List<Bool, 4> @0 (5) = bits @0 1111, u8 @1 1, u8 @2 1, u8 @3 0, u8 @4 0
+frame fn signed at return: xs List<Bool, 4> @8 (5) = bits @0 1111, u8 @1 1, u8 @2 0, u8 @3 1, u8 @4 0
+frame fn unsigned at return: xs List<Bool, 4> @8 (5) = bits @0 1111, u8 @1 1, u8 @2 1, u8 @3 0, u8 @4 0

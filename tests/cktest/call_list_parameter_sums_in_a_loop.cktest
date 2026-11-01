@@ -11,7 +11,10 @@ fn sum(xs: List<Int, 4>, count: Int) -> Int {
    let mut total: Int = 0;
    let mut at: Int = 0;
    while<4> at < count {
-      mut total with total + xs[at];
+      match xs[at] {
+         | Some(x) => mut total with total + x
+         | None => {}
+      }
       mut at with at + 1;
    }
    total
@@ -23,14 +26,14 @@ fn main() -> Int {
 }
 
 # warnings
-E0795: 7, 22
+E0795: 8, 38
 
 # expected:
 // A list passes by place: `sum` takes the address of main's `xs` in one word, never a copy of its 40 bytes, and reads
-// each element where it lies. main's temporaries are that address and the word `sum` returns; `sum`'s one temporary
-// is the counter of its `while<4>`. Every word, the address among them, lives in a register, so main's frame holds
-// `xs` alone and `sum`'s holds no byte.
+// each slot where it lies, into the Option its read answers. main's temporaries are that address and the word `sum`
+// returns, which live in registers, so main's frame holds `xs` alone. `sum`'s frame holds the Option among its
+// temporaries.
 check clean
 memory fn main   size 40  align 8   main_xs List<Int, 4> @0 (40)
-memory fn sum    size 0  align 1   sum_xs address in register, sum_count Int in register, sum_total Int in register, sum_at Int in register
+memory fn sum    size 40  align 8   sum_xs address in register, sum_count Int in register, sum_total Int in register, sum_at Int in register, sum_x Int @0, temporaries @8 (32)
 returns: 10

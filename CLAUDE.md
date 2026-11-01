@@ -32,7 +32,8 @@ source -> AST -> HIR -> MIR -> LIR -> Emitter. Each layer has one job and names 
   offsets, no address modes.
   Code: `mir/`, `tomir/`, `proofs/`.
 - LIR: how the machine does it. Virtual registers, instruction selection, register allocation, frame layout, calling
-  convention. The lowering into LIR asks `layout` for each step's offset and stride and picks the address mode.
+  convention. The lowering into LIR asks `layout` for each step's offset and stride and picks the address mode. The
+  target is x86-64-v3, Haswell and later, so the emitter may use `tzcnt` and the other instructions of that level.
   Code: `ir/`, `tolir/`.
 - Emitter: it prints. It decides nothing.
   Code: `emitters/`.
@@ -83,9 +84,8 @@ The code breaks this file in these places today.
   self-call that runs another instance of its function: from a lambda, at other types or with another `Fn` argument.
 - Monomorphisation lives in the checker and in tomir. `checker/CallGraph.cs` pins each instance's types, and
   `tomir/MirBuilder.cs` builds the instances.
-- `xs[i]` answers a `T`, not `Option<T>`, whatever the slot's bit: an empty slot reads the zeroes a literal, a
-  comprehension and a widening write into the slots past their elements, or the bytes a clear left. See
-  `tomir/ListTranslation.cs`.
+- `clear(i)` keeps its spelling, and the checker knows its index, `checker/TypeChecker.cs`, because the stdlib cannot
+  yet declare one name with two parameter lists: `Collection` in `tests/stdlib/Types.ck` declares `clear(c)` alone.
 - An overflow, a divisor of 0 or a shift's amount outside its width not proven absent is a warning,
   `proofs/Warnings.cs`, and the program crashes at run time when it happens, where the Laws want a compile error once
   trapping arithmetic errors is built. The claim of the MIR check, `mir/MirFits.cs`, is the one place the error will

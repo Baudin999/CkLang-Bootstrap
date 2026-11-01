@@ -25,7 +25,7 @@ trait Collection<T, size: Size> {
    fn len(c: T) -> Int                 // its slots, `size`, known at compile time
    fn pos(c: T) -> Int                 // its first empty slot, where an append writes; `size` when full
    fn clear(c: T) -> T                 // every slot emptied; `c.clear(i)` empties slot i alone. Written
-                                       // `mut xs with xs.clear();`, which empties xs in place
+                                       // `mut xs with xs.clear();`, or `xs.clear();` in a region
 }
 
 // Each composes the behaviour traits it supports. The behaviour traits (`Equals`/
@@ -47,9 +47,9 @@ type String = String<64>                // bare `String` ≡ `String<64>` — LO
 // The homogeneous, bounded sequence.
 newtype List<T, size: Size> composes Collection<T, size>, Equals, Ord, Show, Concat
 
-// The optional value: `Some<T>` holds one value, the record `Some<T> { value: T }`,
-// and `None` holds none. Each instantiation is its own type, `Option<Int>` is not
-// `Option<String<5>>`, and a variant is reached through it, as in `Option<Int>::None`.
+// The optional value, which a read of a list slot answers: `Some<T>` holds one value,
+// the record `Some<T> { value: T }`, and `None` holds none. Each instantiation is its own
+// type, and a variant is reached through it, as in `Option<Int>::None`.
 data Option<T> { | Some<T> | None }
 
 // CkLang's own fractional number: exact, a count of units of 10^-places in one i64,

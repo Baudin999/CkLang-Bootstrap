@@ -12,15 +12,18 @@ fn main() -> Int {
    let xs: List<Int, 5> = [1, 2, 3];
    let mut total: Int = 0;
    for (n, i) in xs {
-      mut total with total + xs[i];
+      match xs[i] {
+         | Some(v) => mut total with total + v
+         | None => {}
+      }
    }
    total
 }
 
 # warnings
-E0795: 8, 22
+E0795: 9, 38
 
 # expected:
 check clean
-flow main 8:30 xs[i] inside 5  proven: the index lies in 0 to 4 by the test for (n, i) in xs at 7:4
+flow main 8:13 xs[i] inside 5  proven: the index lies in 0 to 4 by the test for (n, i) in xs at 7:4
 returns: 6

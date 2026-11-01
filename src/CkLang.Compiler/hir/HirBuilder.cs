@@ -286,6 +286,13 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         }
     }
 
+    /// <summary>
+    /// `xs.clear(2);`, the write of the receiver with the call, `xs = xs.clear(2);`: the receiver is built twice from the
+    /// one the source writes, once as the place and once as the call's target, and keeps the call's `.` as its `=`.
+    /// </summary>
+    public void VisitCall(CallStatement call) =>
+        Add(new HirWrite(Spans.Of(call), call.Method.Dot, target: Expression(call.Method.Target), value: Expression(call.Call), called: true));
+
     public void VisitRegion(RegionStatement region) => Add(new HirRegion(Spans.Of(region),
         region.Name is { } name ? new HirName(Spans.Written(region.File, name.Span), name) : null, Block(region.Body, valueless: true)));
 

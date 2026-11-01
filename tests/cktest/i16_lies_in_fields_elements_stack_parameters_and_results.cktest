@@ -16,21 +16,24 @@ fn fold(a: i16, b: i16, c: i16, d: i16, e: i16, f: i16, g: i16) -> i16 = ((a ^ b
 // The i16 that fold answers comes back through relay to main: low ^ 63, since 1 ^ 2 ^ 4 ^ 8 ^ 16 ^ 32 is 63.
 fn relay(low: i16) -> i16 = fold(1, 2, 4, 8, 16, 32, low)
 
+// A slot read through its Option.
+fn at(xs: List<i16, 4>, i: Int) -> i16 = match xs[i] { | Some(v) => v | None => 0 }
+
 fn digits(a: Int, b: Int, c: Int, d: Int) -> Int = ((a * 1000000000) + (b * 1000000)) + ((c * 1000) + d)
 
 fn main() -> Int {
    let s: Sample = Sample { mark: 255, value: relay(-32705), after: -9223372036854775808 };
    let xs: List<i16, 4> = [relay(32704), relay(-64), -32768];
-   digits(s.value, xs[0], xs[1], xs[2])
+   digits(s.value, at(xs, 0), at(xs, 1), at(xs, 2))
 }
 
 # warnings
-E0795: 12, 52
-E0795: 12, 53
-E0795: 12, 54
-E0795: 12, 73
-E0795: 12, 90
-E0795: 12, 91
+E0795: 15, 52
+E0795: 15, 53
+E0795: 15, 54
+E0795: 15, 73
+E0795: 15, 90
+E0795: 15, 91
 
 # expected:
 // An i16 is two bytes, two's complement, little-endian, aligned to 2. relay flips the low six bits of its i16:

@@ -10,17 +10,17 @@ mod Main
 // n is the capacity of each instance, so a known index is held to it there: at List<Int, 3> the read xs[5] would raise
 // every time it runs, as it would on a List<Int, 3> written out, so the instance that pins n to 3 is refused. At
 // List<Int, 8> it lies inside.
-fn at<U, n: Size>(xs: List<U, n>) -> U = xs[5]
+fn at<U, n: Size>(xs: List<U, n>) -> Option<U> = xs[5]
 
 fn main() -> Int {
   let long: List<Int, 8> = [1, 2, 3, 4, 5, 6, 7, 8];
   let short: List<Int, 3> = [1, 2, 3];
-  let a: Int = at(long);
-  at(short)
+  let a: Option<Int> = at(long);
+  match at(short) { | Some(v) => v | None => 0 }
 }
 
 # refusals
-E0756: 6, 45
+E0756: 6, 53
 
 # expected:
 check index 5 is outside the declared size bound 3 in the instance of `at` at U = Int, n = 3

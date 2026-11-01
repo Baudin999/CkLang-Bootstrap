@@ -11,22 +11,23 @@ fn main() -> Int {
    let mut rows: List<List<Int, 4>, 2> = [[1, 2, 3, 4], [9, 9, 9, 9]];
    let xs: List<Int, 4> = [40];
    mut rows[0] with xs;
-   let ys: List<Int, 4> = rows[0];
-   ((rows[0].pos() + rows[0][0]) + (rows[0][1] + rows[0][3])) + ((ys.pos() + ys[2]) + ys[3])
+   let ys: List<Int, 4> = match rows[0] { | Some(row) => row | None => xs };
+   let mut filled: Int = 0;
+   for y in ys {
+      mut filled with filled + y;
+   }
+   (ys.pos() + filled) + match ys[3] { | Some(v) => v | None => 1 }
 }
 
 # warnings
-E0795: 8, 4
-E0795: 8, 5
-E0795: 8, 6
-E0795: 8, 37
-E0795: 8, 66
-E0795: 8, 67
+E0795: 10, 23
+E0795: 12, 4
+E0795: 12, 5
 
 # expected:
 // A copy makes the destination equal to the source, its bits and every slot: `rows[0]` held four elements, and after
 // the copy of the one-element `xs` it holds one, its first empty slot 1, its other slots empty and zero. A copy into a
-// fresh local holds no slot of what its memory held before either: 1 + 40 + 1.
+// fresh local holds no slot of what its memory held before either, so slot 3 of `ys` is empty: 1 + 40 + 1.
 check clean
 returns: 42
 // The frame at main's return, read from the running binary. The list of two lists holds its occupancy bits in a byte

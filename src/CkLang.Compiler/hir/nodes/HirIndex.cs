@@ -1,13 +1,24 @@
 namespace CkLang.Compiler.Hir.Nodes;
 
-/// <summary>`target[index]`, one element of a list.</summary>
+/// <summary>
+/// `target[index]`, one slot of a list: a read, which answers the slot's Option, or a place a write names, as in
+/// `mut xs[i] with v` or `mut rows[1][0] with v`, which is the slot itself.
+/// </summary>
 public sealed class HirIndex(HirSpan span, HirExpression target, HirExpression index) : HirExpression(span)
 {
     public HirExpression Target { get; } = target;
 
     public HirExpression Index { get; } = index;
 
+    /// <summary>
+    /// Whether it reads its slot, and answers `Some` with the element when the slot is filled and `None` when it is
+    /// empty; false for a slot a write names. The checker writes it.
+    /// </summary>
+    public Slot<bool> Reads { get; } = new(HirPass.Check, empty: false);
+
     protected override IEnumerable<HirNode?> Parts() => [Target, Index];
+
+    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Reads];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitIndex(this);
 }

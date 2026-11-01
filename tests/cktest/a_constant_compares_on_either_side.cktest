@@ -9,8 +9,8 @@ mod Main
 
 fn main() -> Int {
    let values: List<Int, 2> = [7, 5000000000];
-   let n: Int = values[0];
-   let big: Int = values[1];
+   let n: Int = match values[0] { | Some(v) => v | None => 0 };
+   let big: Int = match values[1] { | Some(v) => v | None => 0 };
    let mut score: Int = 0;
    if 3 < n { mut score with score + 1; }
    if n < 8 { mut score with score + 1; }
@@ -25,8 +25,8 @@ fn main() -> Int {
 # expected:
 // A constant compares on either side, as an immediate or through a register past 32 bits, as a branch's test and as a
 // value. Each of the six tests holds, so main returns 6 * 7.
-// No constant takes a slot. The list lies in the frame, and each word, the Bool and the temporaries the loads and
-// compares need live in registers, so the frame holds the list's 24 bytes alone.
+// No constant takes a slot. The list lies in the frame, and so does the Option each read answers, among the
+// temporaries; the words the six registers do not hold lie in the frame too.
 check clean
-memory fn main   size 24  align 8   main_values List<Int, 2> @0 (24), main_n Int in register, main_big Int in register, main_score Int in register, main_below Bool in register
+memory fn main   size 112  align 8   main_values List<Int, 2> @0 (24), main_n Int in register, main_v Int @24, main_big Int in register, main_v Int @32, main_score Int in register, main_below Bool @40, temporaries @48 (64)
 returns: 42

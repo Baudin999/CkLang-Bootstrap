@@ -204,9 +204,10 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         return true;
     }
 
+    /// <summary>An append extends the list where its place lies, found as a write's place is, so a slot on its path is filled.</summary>
     public bool VisitAppend(HirAppend append)
     {
-        _stored.Lists.Append(append);
+        _stored.Write(append.Target, append.Added.Elements, at => _stored.Lists.Append(append, at));
         return true;
     }
 
@@ -355,15 +356,14 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>`r.a` loads the scalar field.</summary>
     public Translated VisitField(HirField field) => new Translated.Assigned(_stored.Records.Read(field));
 
-    /// <summary>`xs[i]` loads the scalar element.</summary>
-    public Translated VisitIndex(HirIndex index) => new Translated.Assigned(_stored.Lists.Read(index));
+    public Translated VisitIndex(HirIndex index) => throw Stored(index);
 
     public Translated VisitCollect(HirCollect collect) => throw Stored(collect);
 
     /// <summary>
     /// The defect of translating <paramref name="expression"/> as a word. Only a scalar is: a string, a list, a record,
-    /// a comprehension and a variant a name or a path builds are stored in bytes, a lambda is passed straight into a call, and the
-    /// checker refuses any other path.
+    /// a comprehension, a read of a list slot, which answers an Option, and a variant a name or a path builds are stored
+    /// in bytes, a lambda is passed straight into a call, and the checker refuses any other path.
     /// </summary>
     private static InvalidOperationException Stored(HirExpression expression) =>
         new($"compiler bug: {expression.GetType().Name} is translated as a word, and it is no scalar");

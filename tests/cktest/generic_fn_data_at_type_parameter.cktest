@@ -8,7 +8,10 @@ const deps: List<String> = [];
 mod Main
 
 fn first<T>(xs: List<T, 4>) -> Option<T> {
-  if xs.pos() > 0 { Some(xs[0]) } else { None }
+  match xs[0] {
+    | Some(v) => Some(v)
+    | None => None
+  }
 }
 
 fn or_else<T>(o: Option<T>, fallback: T) -> T {
@@ -28,8 +31,8 @@ fn main() -> Int {
 }
 
 # warnings
-E0795: 20, 3
-E0795: 20, 3
+E0795: 23, 3
+E0795: 23, 3
 
 # expected:
 // Generic data stands at a type parameter: `first` answers an `Option<T>`, and

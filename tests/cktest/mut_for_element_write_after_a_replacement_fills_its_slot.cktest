@@ -23,17 +23,23 @@ fn main() -> Int {
    mut for m in ys {
       m = m * 2;
    }
-   (((xs[0] + xs[1]) * 10) + xs.pos()) + (ys[0] + ys[1])
+   let mut total: Int = 0;
+   for x in xs {
+      mut total with total + (x * 10);
+   }
+   for y in ys {
+      mut total with total + y;
+   }
+   total + xs.pos()
 }
 
 # warnings
 E0795: 13, 11
 E0795: 17, 11
-E0795: 19, 4
-E0795: 19, 5
-E0795: 19, 6
-E0795: 19, 7
-E0795: 19, 43
+E0795: 21, 22
+E0795: 21, 31
+E0795: 24, 22
+E0795: 26, 4
 
 # expected:
 check clean

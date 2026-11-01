@@ -1,0 +1,40 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_read_answers_some_or_none";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `xs[i]` reads slot i's bit as the program runs: a filled slot answers `Some` with its value, an empty one `None`.
+// A written 0 is a value: slot 1 holds 0 and is filled. Slot 2 was never written and slot 3 was cleared.
+fn at(xs: List<Int, 5>, i: Int) -> Int {
+   match xs[i] {
+      | Some(v) => v + 10
+      | None => 1
+   }
+}
+
+fn main() -> Int {
+   let mut xs: List<Int, 5> = [7, 0];
+   mut xs[3] with 9;
+   mut xs[4] with 5;
+   mut xs with xs.clear(3);
+   (((at(xs, 0) * 1000) + (at(xs, 1) * 100)) + (at(xs, 2) * 10)) + (at(xs, 3) + at(xs, 4))
+}
+
+# warnings
+E0795: 7, 20
+E0795: 17, 4
+E0795: 17, 5
+E0795: 17, 6
+E0795: 17, 7
+E0795: 17, 28
+E0795: 17, 49
+E0795: 17, 69
+
+# expected:
+// 17 * 1000 + 10 * 100 + 1 * 10 + 1 + 15.
+check clean
+returns: 18026

@@ -104,5 +104,5 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     /// </summary>
     private MirOperand Argument(HirExpression argument, CkType type, bool written) => Frame.Passed(type,
         () => frame.Body.Converted(argument, type),
-        () => frame.Address(written ? stored.Copied(argument, type) : stored.Located(argument, type)));
+        () => frame.Address(stored.Kept(argument, type, written)));
 }

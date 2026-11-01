@@ -8,17 +8,29 @@ const deps: List<String> = [];
 mod Main
 
 fn main() -> Int {
-   let mut xs: List<Int, 4> = [7];
-   mut xs with xs ++ [1, xs.pos()];
-   (xs.pos() * 10) + xs[2]
+   let mut xs: List<Int, 6> = [1, 2, 3];
+   mut xs with xs ++ [10, xs.pos()];
+   let fourth: Int = match xs[3] {
+      | Some(v) => v
+      | None => 0
+   };
+   let fifth: Int = match xs[4] {
+      | Some(v) => v
+      | None => 0
+   };
+   ((xs.pos() * 100) + (fourth * 10)) + fifth
 }
 
 # warnings
-E0795: 6, 4
+E0795: 14, 4
+E0795: 14, 5
+E0795: 14, 25
 
 # expected:
-// An append writes each element in turn into the first empty slot at that moment, and fills it before the next element
-// runs: 1 fills slot 1, so `xs.pos()` is 2 for the second element, which fills slot 2. The first empty slot is then 3:
-// 3 * 10 + 2.
+// Evaluation is left to right: the elements `[10, xs.pos()]` are worked out first, as xs stands before the append, so
+// `xs.pos()` is 3, and then each fills the first empty slot in turn: 1, 2, 3, 10, 3. The first empty slot is then 5:
+// 5 * 100 + 10 * 10 + 3.
 check clean
-returns: 32
+returns: 603
+// The frame at main's return, read from the running binary: slots 3 and 4 filled with 10 and 3.
+frame fn main at return: xs List<Int, 6> @0 (56) = bits @0 111110, i64 @8 1, i64 @16 2, i64 @24 3, i64 @32 10, i64 @40 3

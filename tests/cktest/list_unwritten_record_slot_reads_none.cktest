@@ -1,7 +1,7 @@
 # page: /project.ck
 mod Project
 
-const name: String = "list_unwritten_record_slot_reads_an_empty_record";
+const name: String = "list_unwritten_record_slot_reads_none";
 const deps: List<String> = [];
 
 # page: /Main.ck
@@ -12,26 +12,25 @@ record Person { name: String<6>, age: Int }
 fn main() -> Int {
    let mut people: List<Person, 12> = [Person { name: "ada", age: 36 }];
    mut people[2] with Person { name: "bob", age: 4 };
-   let empty: Person = people[1];
-   ((people.pos() * 10) + (people[2].age * 3)) + ((empty.name.pos() + empty.age) + (people[11].name.pos() + people[11].age))
+   let second: Int = match people[1] { | Some(p) => p.age | None => 100 };
+   let third: Int = match people[2] { | Some(p) => p.age * 3 | None => 0 };
+   let last: Int = match people[11] { | Some(p) => p.age | None => 1000 };
+   ((people.pos() * 10) + third) + (second + last)
 }
 
 # warnings
-E0795: 9, 4
-E0795: 9, 5
-E0795: 9, 28
-E0795: 9, 51
 E0795: 9, 52
-E0795: 9, 85
+E0795: 11, 4
+E0795: 11, 5
+E0795: 11, 37
 
 # expected:
-// The memory of a slot no one wrote is zero, read as a Person: an empty name, whose first empty slot is 0, and age 0,
-// before a filled slot or after the last. Writing slot 2 fills it, and slot 1 stays empty, the first empty one:
-// 1 * 10 + 4 * 3.
+// A slot no one wrote is empty, before a filled slot or after the last, so its read answers None, though its memory
+// holds zero: an empty name and age 0. Writing slot 2 fills it, and slot 1 stays empty, the first empty one:
+// 1 * 10 + 4 * 3 + 100 + 1000.
 check clean
-returns: 22
+returns: 1122
 // The frame at main's return, read from the running binary. A Person is its name's occupancy bits in a byte @0 and
 // its bytes @1, then its age @8, 16 bytes; the list of 12 holds its 12 bits in 2 bytes @0 and its slots from @8, 16
-// bytes apart. The slots no one wrote, 1 and 11, hold zero bytes in memory, and so does the copy of slot 1.
+// bytes apart. The slots no one wrote, 1 and 11, hold zero bytes in memory.
 frame fn main at return: people List<Person, 12> @0 (200) = bits @0 101000000000, bits @8 111000, bytes @9 "ada", i64 @16 36, bits @24 000000, i64 @32 0, bits @40 111000, bytes @41 "bob", i64 @48 4, bits @184 000000, i64 @192 0
-frame fn main at return: empty Person @200 (16) = bits @0 000000, i64 @8 0

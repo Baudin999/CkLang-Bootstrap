@@ -28,20 +28,23 @@ fn half(v: u64) -> u64 = v / 2
 
 fn top(p: Pair) -> u64 = p.high
 
+// A slot read through its Option.
+fn at(xs: List<u64, 3>, i: Int) -> u64 = match xs[i] { | Some(v) => v | None => 0 }
+
 fn main() -> Int {
    let p: Pair = Pair { low: 0xFFFF_FFFF, high: hide(0xFFFF_FFFF_FFFF_FFFF) };
    let xs: List<u64, 3> = [hide(0x8000_0000_0000_0000), 1, hide(0xFFFF_FFFF_FFFF_FFFE)];
    let fields: Int = (bit(top(p) == 0xFFFF_FFFF_FFFF_FFFF, 1) + bit(p.low == 0xFFFF_FFFF, 2)) + bit(half(p.high) == 0x7FFF_FFFF_FFFF_FFFF, 4);
-   let elements: Int = (bit(xs[0] == 0x8000_0000_0000_0000, 8) + bit(xs[2] > xs[0], 16)) + bit(half(xs[2]) == 0x7FFF_FFFF_FFFF_FFFF, 32);
+   let elements: Int = (bit(at(xs, 0) == 0x8000_0000_0000_0000, 8) + bit(at(xs, 2) > at(xs, 0), 16)) + bit(half(at(xs, 2)) == 0x7FFF_FFFF_FFFF_FFFF, 32);
    fields + elements
 }
 
 # warnings
-E0795: 27, 22
-E0795: 27, 23
-E0795: 28, 24
-E0795: 28, 25
-E0795: 29, 4
+E0795: 30, 22
+E0795: 30, 23
+E0795: 31, 24
+E0795: 31, 25
+E0795: 32, 4
 
 # expected:
 check clean

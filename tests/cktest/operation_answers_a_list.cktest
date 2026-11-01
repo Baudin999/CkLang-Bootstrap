@@ -9,7 +9,7 @@ mod Main
 
 fn main() effect Quad -> Int {
   let xs: List<byte, 4> = Quad::four();
-  (xs[2])::<Int> * 10 + (xs[3])::<Int>
+  (match xs[2] { | Some(b) => b::<Int> | None => 0 }) * 10 + match xs[3] { | Some(b) => b::<Int> | None => 0 }
 }
 
 # page: /Fixed.ck
@@ -36,14 +36,15 @@ check clean
 // On the stack a function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register
 // it saves, one per word it names, the most used first, up to the six it has; the entry's call takes 8 bytes before
 // them, and a raise at most 23 past them.
-// `main` holds `xs`, a byte of bits and 4 bytes, 5 bytes, in its frame, and names three words, the address of `xs` the
-// provider answers into, `xs[2] * 10` and the sum: 5 + 8 + 3 * 8. `Fixed::four` holds its own `xs` in its frame and
-// names one word, the address it answers into: 5 + 8 + 1 * 8. The chain is main and `Fixed::four`: 8 + 37 + 21 + 23 is
-// 89. The run takes it and raises nothing, and the bits byte of the provider's `xs`, at the base of its frame, is the
-// lowest byte it writes: 89 - 23 is 66.
-memory fn main   size 5  align 1   main_xs List<byte, 4> @0 (5)
+// `main` holds `xs`, a byte of bits and 4 bytes, 5 bytes, in its frame, then the two bindings `b`, past the six
+// registers its other words take, and among its temporaries the Option<byte> each read answers: 80 bytes at align 8,
+// and six registers: 80 + 8 + 6 * 8. `Fixed::four` holds its own `xs` in its frame and names one word, the address it
+// answers into: 5 + 8 + 1 * 8. The chain is main and `Fixed::four`: 8 + 136 + 21 + 23 is 188. The run takes it and
+// raises nothing, and the bits byte of the provider's `xs`, at the base of its frame, is the lowest byte it writes:
+// 188 - 23 is 165.
+memory fn main   size 80  align 8   main_xs List<byte, 4> @0 (5), main_b byte @8, main_b byte @16, temporaries @24 (56)
 memory fn Fixed::four  size 5  align 1   Fixed::four_xs List<byte, 4> @0 (5)
-memory stack     89 B   entry 8, fn main 37, fn Fixed::four 21, raise 23
+memory stack     188 B   entry 8, fn main 136, fn Fixed::four 21, raise 23
 frame fn main at return: xs List<byte, 4> @0 (5) = bits @0 1111, u8 @1 1, u8 @2 2, u8 @3 3, u8 @4 4
 returns: 34
-touches: 66 B
+touches: 165 B

@@ -16,7 +16,7 @@ fn main() -> Int {
    mut xs with xs.clear(1);
    let hole: Int = xs.pos();
    mut xs with xs ++ [9];
-   let refilled: Int = xs[1];
+   let refilled: Int = match xs[1] { | Some(v) => v | None => 0 };
    mut xs with xs.clear();
    let mut ys: List<u8, 20> = [];
    let mut at: Int = 0;
@@ -42,4 +42,4 @@ returns: 1913
 // bytes @0, every slot filled but 13, and its 20 bytes from @3, each 1, slot 13's among them, read 8, 8 and 4 at a
 // time.
 frame fn main at return: xs List<Int, 4> @0 (40) = bits @0 0000, i64 @8 1, i64 @16 9, i64 @24 3
-frame fn main at return: ys List<u8, 20> @40 (23) = bits @0 11111111111110111111, u64 @3 72340172838076673, u64 @11 72340172838076673, u32 @19 16843009
+frame fn main at return: ys List<u8, 20> @48 (23) = bits @0 11111111111110111111, u64 @3 72340172838076673, u64 @11 72340172838076673, u32 @19 16843009

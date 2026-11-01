@@ -11,7 +11,7 @@ mod Main
 fn main() -> Int {
    let none: List<Int, 0> = [];
    let most: List<Int, 65535> = [1, 2, 3];
-   none.pos() + (most.pos() + most[2])
+   none.pos() + (most.pos() + match most[2] { | Some(v) => v | None => 0 })
 }
 
 # warnings

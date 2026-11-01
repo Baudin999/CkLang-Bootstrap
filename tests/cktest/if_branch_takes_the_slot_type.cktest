@@ -31,15 +31,16 @@ fn main() -> Int {
    let t: Tile = Tile { color: if one > 0 { Green } else { paint(one) }, side: 8 };
    let word: String<4> = if one > 0 { "hi" } else { "yo!" };
    let xs: List<Int, 4> = if one > 0 { [30, 4] } else { [1] };
-   let sum: Int = xs[0] + xs[1];
+   let mut sum: Int = 0;
+   for x in xs { mut sum with sum + x; }
    let base: Int = sum + t.side;
-   base + ((word[0])::<Int> - 104)
+   base + (match word[0] { | Some(b) => b::<Int> | None => 0 } - 104)
 }
 
 # warnings
-E0795: 27, 19
-E0795: 28, 20
-E0795: 29, 4
+E0795: 28, 31
+E0795: 29, 20
+E0795: 30, 4
 
 # expected:
 check clean

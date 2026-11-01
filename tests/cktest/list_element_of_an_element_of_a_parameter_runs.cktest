@@ -7,7 +7,10 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
-fn at(rows: List<List<Int, 2>, 3>, i: Int, j: Int) -> Int = rows[i][j]
+fn at(rows: List<List<Int, 2>, 3>, i: Int, j: Int) -> Int = match rows[i] {
+   | Some(row) => match row[j] { | Some(v) => v | None => 0 }
+   | None => 0
+}
 
 fn main() -> Int {
    let rows: List<List<Int, 2>, 3> = [[1, 2], [3, 4], [5, 6]];
@@ -15,11 +18,11 @@ fn main() -> Int {
 }
 
 # warnings
-E0795: 7, 4
-E0795: 7, 5
+E0795: 10, 4
+E0795: 10, 5
 
 # expected:
-// `rows` arrives as the address of the caller's list, and `rows[i][j]` reaches through it at two word indexes:
+// `rows` arrives as the address of the caller's list, and `rows[i]` reaches through it at a word index, then `row[j]`:
 // rows[2][1] is 6 and rows[1][0] is 3, so 6 * 10 + 3.
 check clean
 returns: 63

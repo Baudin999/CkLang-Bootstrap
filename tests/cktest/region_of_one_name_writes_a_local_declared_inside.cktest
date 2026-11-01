@@ -20,14 +20,16 @@ fn main() -> Int {
          i = i + 1;
       }
    }
-   (p.xs.len() * 10) + (((p.xs[0] + p.xs[1]) + p.xs[2]) + p.xs[3])
+   let mut ones: Int = 0;
+   for x in p.xs {
+      mut ones with ones + x;
+   }
+   (p.xs.len() * 10) + ones
 }
 
 # warnings
-E0795: 16, 4
-E0795: 16, 25
-E0795: 16, 26
-E0795: 16, 27
+E0795: 18, 21
+E0795: 20, 4
 
 # expected:
 check clean

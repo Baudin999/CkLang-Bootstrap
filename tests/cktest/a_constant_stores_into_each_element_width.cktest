@@ -16,24 +16,29 @@ fn main() -> Int {
    mut bytes[1] with (1)::<u8>;
    let mut words: List<Int, 2> = [9000000000];
    mut words[1] with 9000000000;
-   let wide: Int = ((longs[0])::<Int> + (longs[1])::<Int>) - 4000000000;
-   let half: Int = ((halves[0])::<Int> + (halves[1])::<Int>) - 60000;
-   let byte: Int = ((bytes[0])::<Int> + (bytes[1])::<Int>) - 256;
-   let word: Int = (words[0] + words[1]) - 18000000000;
+   let mut wide: Int = -4000000000;
+   for v in longs { mut wide with wide + v::<Int>; }
+   let mut half: Int = -60000;
+   for v in halves { mut half with half + v::<Int>; }
+   let mut byte: Int = -256;
+   for v in bytes { mut byte with byte + v::<Int>; }
+   let mut word: Int = -18000000000;
+   for v in words { mut word with word + v; }
    ((wide + half) + (byte + word)) + 42
 }
 
 # warnings
-E0795: 15, 20
-E0795: 15, 21
-E0795: 16, 5
-E0795: 16, 22
+E0795: 19, 35
+E0795: 20, 4
+E0795: 20, 5
+E0795: 20, 22
 
 # expected:
 // A constant stores into an element of each width, 4, 2, 1 and 8 bytes, as a list literal's element and as a write at
 // an index; one past 32 bits goes through a register. Each sum is 0 only when every store kept its constant whole.
-// No constant takes a slot. The four lists lie in the frame and the four sums live in registers, so the frame holds
-// the lists and the two temporaries of the loads and compares that are past the six registers.
+// No constant takes a slot. The four lists lie in the frame, and the four sums, the loop variables and the loops'
+// counters share the six registers, so the frame holds the lists, the words past the registers and the temporaries of
+// the loads and compares.
 check clean
-memory fn main   size 64  align 8   main_longs List<i32, 2> @0 (12), main_halves List<i16, 2> @12 (6), main_bytes List<u8, 2> @18 (3), main_words List<Int, 2> @24 (24), main_wide Int in register, main_half Int in register, main_byte Int in register, main_word Int in register, temporaries @48 (16)
+memory fn main   size 160  align 8   main_longs List<i32, 2> @0 (12), main_halves List<i16, 2> @12 (6), main_bytes List<u8, 2> @18 (3), main_words List<Int, 2> @24 (24), main_wide Int in register, main_v i32 @48, main_half Int in register, main_v i16 @56, main_byte Int @64, main_v u8 @72, main_word Int @80, main_v Int @88, temporaries @96 (64)
 returns: 42

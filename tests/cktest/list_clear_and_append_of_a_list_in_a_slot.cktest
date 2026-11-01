@@ -19,14 +19,21 @@ fn main() -> Int {
    let mut people: List<Person, 2> = [Person { name: "ada", age: 36 }];
    mut people[0].name with people[0].name.clear();
    mut people[0].name with people[0].name ++ [66];
-   ((rows[1][0] * 100) + (people[0].age - 26)) + people[0].name.pos()
+   let five: Int = match rows[1] {
+      | Some(row) => match row[0] { | Some(v) => v | None => 0 }
+      | None => 0
+   };
+   let person: Int = match people[0] {
+      | Some(p) => (p.age - 26) + p.name.pos()
+      | None => 0
+   };
+   (five * 100) + person
 }
 
 # warnings
-E0795: 15, 4
-E0795: 15, 5
-E0795: 15, 6
-E0795: 15, 27
+E0795: 20, 21
+E0795: 23, 4
+E0795: 23, 5
 
 # expected:
 check clean

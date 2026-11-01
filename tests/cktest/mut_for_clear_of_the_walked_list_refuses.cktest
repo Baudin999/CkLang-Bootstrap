@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_for_clear_of_the_walked_list_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A loop may not append to, remove from or split the list it walks, only write its slots, so its holes stay where they
+// are: a clear of a slot of the list a `mut for` walks is refused, as an append to it is.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1, 2, 3];
+   mut for (x, i) in xs {
+      if x > 1 {
+         mut xs with xs.clear(i);
+      }
+   }
+   xs.pos()
+}
+
+# refusals
+E0772: 9, 22
+
+# expected:
+check `xs` is the list this `mut for` walks, whose holes stay where they are while it walks, so it cannot clear a slot of it

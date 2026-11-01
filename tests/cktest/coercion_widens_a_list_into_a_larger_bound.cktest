@@ -9,7 +9,7 @@ mod Main
 
 fn kept(ys: List<Int, 6>) -> Int {
    let copy: List<Int, 6> = ys;
-   copy[2]
+   match copy[2] { | Some(v) => v | None => 0 }
 }
 
 fn grown(xs: List<Int, 3>) -> List<Int, 6> = xs::<List<Int, 6>>
@@ -19,13 +19,14 @@ fn main() -> Int {
    let ys: List<Int, 6> = xs::<List<Int, 6>>;
    let zs: List<Int, 6> = grown(xs);
    let wide: List<Int, 16> = xs::<List<Int, 16>>;
-   (kept(xs::<List<Int, 6>>) + ys[0]) + (zs[1] + wide[2])
+   (kept(xs::<List<Int, 6>>) + match ys[0] { | Some(v) => v | None => 0 })
+      + (match zs[1] { | Some(v) => v | None => 0 } + match wide[2] { | Some(v) => v | None => 0 })
 }
 
 # warnings
 E0795: 15, 4
 E0795: 15, 5
-E0795: 15, 42
+E0795: 16, 10
 
 # expected:
 // Every List<Int, 3> is a List<Int, 6> and a List<Int, 16>, so `::<T>` converts one, in a let, as an argument and as

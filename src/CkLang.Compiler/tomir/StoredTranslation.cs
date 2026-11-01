@@ -44,6 +44,10 @@ public sealed class StoredTranslation : IStoredTranslation
         {
             Copy(Place(value), at);
         }
+        else if (value is HirIndex read)
+        {
+            Lists.Read(read, at);
+        }
         else if (!type.Scalar && value is HirCoercion coercion)
         {
             Copy(Place(coercion.Value), at);
@@ -79,11 +83,11 @@ public sealed class StoredTranslation : IStoredTranslation
     public MirPlace Located(HirExpression value, CkType type) => Resolved(value, type, null);
 
     /// <summary>
-    /// Where <paramref name="value"/>, a value of <paramref name="type"/>, lies: a field where its target lies, a slot
-    /// of the list where its target lies, a local or an element a `mut for` walks where it is stored, and any other
-    /// value in a temporary of <paramref name="type"/> it is written into, as a value of a side is where its union is
-    /// expected. A read passes no <paramref name="write"/>; a
-    /// write passes the path that collects each slot on the way, the walked element's among them.
+    /// Where <paramref name="value"/>, a value of <paramref name="type"/>, lies: a field where its target lies, a slot a
+    /// write names in the list where its target lies, a local or an element a `mut for` walks where it is stored, and
+    /// any other value, a read of a slot among them, in a temporary of <paramref name="type"/> it is written into, as a
+    /// value of a side is where its union is expected. A read passes no <paramref name="write"/>; a write passes the
+    /// path that collects each slot on the way, the walked element's among them.
     /// </summary>
     private MirPlace Resolved(HirExpression written, CkType type, WritePath? write)
     {
@@ -97,9 +101,10 @@ public sealed class StoredTranslation : IStoredTranslation
         {
             return Records.Place(field, Resolved(field.Target, State.TypeOf(field.Target), write));
         }
-        if (value is HirIndex index)
+        if (value is HirIndex index && !State.Reads(index))
         {
-            return Lists.Slot(index, Resolved(index.Target, State.TypeOf(index.Target), write?.Before(index.Index)), write);
+            var path = write ?? throw new InvalidOperationException("compiler bug: a slot is named as a place outside the write that names it");
+            return Lists.Slot(index, Resolved(index.Target, State.TypeOf(index.Target), path.Before(index.Index)), path);
         }
         if (IsPlace(value))
         {
@@ -163,6 +168,13 @@ public sealed class StoredTranslation : IStoredTranslation
     }
 
     /// <summary>
+    /// Where the value of <paramref name="value"/>, a value of <paramref name="type"/> stored in bytes, holds what it is
+    /// here until it is copied: where it lies when it is a place nothing <paramref name="written"/> after it changes, and
+    /// otherwise in a temporary it is written into now.
+    /// </summary>
+    public MirPlace Kept(HirExpression value, CkType type, bool written) => written ? Copied(value, type) : Located(value, type);
+
+    /// <summary>
     /// The value of <paramref name="value"/>, a value of <paramref name="type"/> stored in bytes, written into a temporary
     /// of <paramref name="type"/>: what it is here, whatever a write later does to a place it names.
     /// </summary>
@@ -174,11 +186,11 @@ public sealed class StoredTranslation : IStoredTranslation
     }
 
     /// <summary>
-    /// Whether <paramref name="written"/> names a value where it lies: a field, an element, or a name that builds no
-    /// variant, or one of them coerced into its own type.
+    /// Whether <paramref name="written"/> names a value where it lies: a field, a slot a write names, or a name that
+    /// builds no variant, or one of them coerced into its own type. A read of a slot builds the Option it answers.
     /// </summary>
     private bool IsPlace(HirExpression written) =>
-        State.Bare(written) is var value && (value is HirField or HirIndex || (value is HirName && State.Built(value) is null));
+        State.Bare(written) is var value && (value is HirField || (value is HirIndex index && !State.Reads(index)) || (value is HirName && State.Built(value) is null));
 
     /// <summary>The scalar of <paramref name="type"/> at <paramref name="at"/>, which a word reads or writes.</summary>
     private static MirPlace Scalar(CkType type, MirPlace at) =>

@@ -11,14 +11,19 @@ fn main() -> Int {
    let rows: List<List<Int, 2>, 2> = [[1, 2], [3, 4]];
    let i: Int = 1;
    let mut total: Int = 0;
-   for n in rows[i] {
-      mut total with total + n;
+   match rows[i] {
+      | Some(row) => {
+         for n in row {
+            mut total with total + n;
+         }
+      }
+      | None => {}
    }
    total
 }
 
 # warnings
-E0795: 8, 22
+E0795: 10, 28
 
 # expected:
 // `rows[i]` lies at the word index i, and the loop reaches each of its elements at a counter, a second index of its

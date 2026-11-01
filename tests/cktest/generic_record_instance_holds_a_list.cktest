@@ -13,7 +13,7 @@ record Tagged<T> { tag: u8, value: T }
 fn main() -> Int {
    let mut held: Tagged<List<i16, 3>> = Tagged { tag: 2, value: [5, 6] };
    mut held.value with [5, 6, 31];
-   held.value[2]
+   match held.value[2] { | Some(v) => v::<Int> | None => 0 }
 }
 
 # expected:

@@ -12,15 +12,16 @@ fn main() -> Int {
    let ys: List<i32, 65535> = xs;
    let mut rows: List<List<i32, 65535>, 2> = [ys];
    mut rows[1] with xs;
-   let zs: List<i32, 65535> = rows[1];
-   (ys.pos() + (ys[2])::<Int>) + ((zs.pos() + (zs[1])::<Int>) + (rows[0][0])::<Int>)
+   let zs: List<i32, 65535> = match rows[1] { | Some(row) => row | None => xs };
+   (ys.pos() + (match ys[2] { | Some(v) => v | None => 0 })::<Int>) + (zs.pos() + (match zs[1] { | Some(v) => v | None => 0 })::<Int>)
 }
 
 # expected:
 // A list copies as one block, its bits and every slot, of a list of 65535 slots, the largest Size, too: a let, an
-// element written and a let from an element. Each copy's first empty slot is 3: 3 + 9, 3 + 7 and 5.
+// element written and a let from an element, through the Option its read answers. Each copy's first empty slot is 3:
+// 3 + 9 and 3 + 7.
 check clean
-returns: 27
+returns: 22
 // The frame at main's return, read from the running binary. A List<i32, 65535> holds its 65535 occupancy bits in 8192
 // bytes @0, then its slots from @8192, 4 bytes apart: 270332 bytes, aligned to 4. The list of two such lists holds its
 // bits in a byte @0 and its slots from @4, 270332 bytes apart. Each copy holds its first three slots filled with 5, 7

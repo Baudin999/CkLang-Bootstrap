@@ -12,7 +12,7 @@ fn main() -> Int {
    let mut i: Int = 0;
    mut i with 0 - 1;
    mut xs[i] with 7;
-   xs[0]
+   xs.pos()
 }
 
 # expected:

@@ -45,7 +45,7 @@ fn main() -> Int {
    let mut shapes: List<Shape, 4> = [Shape::Circle { r: 1 }];
    mut shapes with shapes ++ [Square { side: 3 }];
    mut shapes[0] with Shape::Square { side: 9 };
-   let a: Tile = paint(c, keep(shapes[1]));
+   let a: Tile = paint(c, keep(match shapes[1] { | Some(s) => s | None => Shape::Circle { r: 0 } }));
    let b: Tile = paint(Green, pick(4));
    let mut count: Int = 0;
    for shape in shapes {

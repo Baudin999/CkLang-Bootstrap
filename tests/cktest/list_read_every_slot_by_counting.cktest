@@ -1,0 +1,38 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_read_every_slot_by_counting";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `for n in xs` visits the filled slots, each a plain Int. `for i in xs.len()` counts over every slot, holes too, and
+// each `xs[i]` is that slot's Option: the filled ones 3, 0 and 4 add up their values, and each of the two holes counts
+// 100.
+fn main() -> Int {
+   let mut xs: List<Int, 5> = [3, 0];
+   mut xs[3] with 4;
+   let mut filled: Int = 0;
+   for n in xs {
+      mut filled with filled + 1;
+   }
+   let mut total: Int = 0;
+   for i in xs.len() {
+      match xs[i] {
+         | Some(v) => mut total with total + v
+         | None => mut total with total + 100
+      }
+   }
+   (filled * 1000) + total
+}
+
+# warnings
+E0795: 16, 38
+E0795: 17, 35
+E0795: 20, 4
+
+# expected:
+// 3 filled slots, then 3 + 0 + 4 + 2 * 100.
+check clean
+returns: 3207

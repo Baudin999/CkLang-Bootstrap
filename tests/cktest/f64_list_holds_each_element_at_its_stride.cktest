@@ -17,7 +17,10 @@ fn total(xs: List<f64, 4>) -> f64 {
 
 fn main() -> Int {
    let mut xs: List<f64, 4> = [1.5, 2.25, 0.125];
-   mut xs[1] with xs[1] * 2.0;
+   match xs[1] {
+      | Some(x) => mut xs[1] with x * 2.0
+      | None => {}
+   }
    if total(xs) == 6.125 { 42 } else { 1 }
 }
 

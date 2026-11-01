@@ -19,16 +19,17 @@ fn main() -> Int {
       n = n + 1;
       mut p.height with n;
    }
-   ((people[0].age + people[1].age) + people[2].age) + ((people[0].height + people[1].height) + people[2].height)
+   let mut total: Int = 0;
+   for q in people {
+      mut total with (total + q.age) + q.height;
+   }
+   total
 }
 
 # warnings
 E0795: 11, 15
-E0795: 15, 4
-E0795: 15, 5
-E0795: 15, 6
-E0795: 15, 57
-E0795: 15, 58
+E0795: 17, 22
+E0795: 17, 23
 
 # expected:
 check clean

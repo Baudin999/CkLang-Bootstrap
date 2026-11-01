@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "for_over_a_slot_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A read of a slot answers its Option, which a `for` cannot iterate: the slot may be empty. A match names the list a
+// filled slot holds.
+fn main() -> Int {
+   let rows: List<List<Int, 4>, 2> = [[1, 2], [3]];
+   let mut total: Int = 0;
+   for n in rows[0] {
+      mut total with total + n;
+   }
+   total
+}
+
+# refusals
+E0812: 8, 13
+
+# expected:
+check this is Option<List<Int, 4>>, and a `for` iterates

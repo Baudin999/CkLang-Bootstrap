@@ -1,7 +1,7 @@
 # page: /project.ck
 mod Project
 
-const name: String = "list_unwritten_int_slot_reads_zero";
+const name: String = "list_unwritten_int_slot_reads_none";
 const deps: List<String> = [];
 
 # page: /Main.ck
@@ -9,33 +9,38 @@ mod Main
 
 fn dirty(seed: Int) -> Int {
    let xs: List<Int, 8> = [seed, seed, seed, seed, seed, seed, seed, seed];
-   xs[7]
+   xs.pos() + seed
 }
+
+// A filled slot counts its value, an empty one 1000.
+fn at(ys: List<Int, 8>, i: Int) -> Int = match ys[i] { | Some(v) => v | None => 1000 }
 
 fn clean() -> Int {
    let mut ys: List<Int, 8> = [40];
    mut ys[5] with 2;
-   ((ys[0] + ys[5]) + (ys[1] + ys[4])) + (ys[6] + ys[7])
+   ((at(ys, 0) + at(ys, 5)) + (at(ys, 1) + at(ys, 4))) + (at(ys, 6) + at(ys, 7))
 }
 
 fn main() -> Int {
    let d: Int = dirty(99);
-   (d - 99) + clean()
+   (d - 107) + clean()
 }
 
 # warnings
-E0795: 11, 4
-E0795: 11, 5
-E0795: 11, 6
-E0795: 11, 24
-E0795: 11, 43
-E0795: 16, 4
-E0795: 16, 5
+E0795: 5, 4
+E0795: 14, 4
+E0795: 14, 5
+E0795: 14, 6
+E0795: 14, 32
+E0795: 14, 59
+E0795: 19, 4
+E0795: 19, 5
 
 # expected:
-// A slot no one wrote reads zero, before a filled slot or after the last, whatever the stack held before: 40 + 2.
+// A slot no one wrote is empty, before a filled slot or after the last, whatever the stack held before, so its read
+// answers None, and its memory holds zero: 40 + 2 + 4 * 1000.
 check clean
-returns: 42
+returns: 4042
 // The frames, read from the running binary. `dirty` fills its list with 99 at the stack `clean` takes after it; at
 // `clean`'s return its list holds slots 0 and 5 filled, 40 in slot 0, 2 in slot 5, and zero in every other slot, in
 // memory.

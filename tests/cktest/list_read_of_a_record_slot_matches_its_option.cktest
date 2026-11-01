@@ -1,0 +1,39 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_read_of_a_record_slot_matches_its_option";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Address { street: String<16>, house_number: Int }
+record Person { first_name: String<8>, age: Int, address: Address }
+
+// A slot holds the whole record in place, so `people[i]` is an `Option<Person>`: `Some` binds a copy of the record a
+// filled slot holds, and `people[2]` is `None` until something is written there.
+fn main() -> Int {
+   let people: List<Person, 3> = [
+      Person { first_name: "Ada", age: 36, address: Address { street: "St James's", house_number: 12 } },
+      Person { first_name: "Alan", age: 41, address: Address { street: "Adlington", house_number: 43 } }
+   ];
+   let second: Int = match people[1] {
+      | Some(p) => p.address.house_number + p.age
+      | None => 0
+   };
+   let third: Int = match people[2] {
+      | Some(p) => p.age
+      | None => 7
+   };
+   (second * 10) + third
+}
+
+# warnings
+E0795: 14, 20
+E0795: 21, 4
+E0795: 21, 5
+
+# expected:
+// 43 + 41 = 84, and slot 2 is empty: 84 * 10 + 7.
+check clean
+returns: 847

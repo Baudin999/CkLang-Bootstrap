@@ -1,0 +1,29 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_append_into_an_empty_slot_fills_it";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// An append writes the list where its place lies, as a write does, so an append into the list in an empty slot of
+// `rows` fills that slot: slot 1 was never written, and the append makes it a list holding 5.
+fn main() -> Int {
+   let mut rows: List<List<Int, 2>, 2> = [[1, 2]];
+   mut rows[1] with rows[1] ++ [5];
+   let second: Int = match rows[1] {
+      | Some(row) => match row[0] { | Some(v) => v | None => 0 }
+      | None => 9
+   };
+   (rows.pos() * 10) + second
+}
+
+# warnings
+E0795: 12, 4
+
+# expected:
+// rows has no empty slot left, its first empty slot its capacity 2, and slot 1's list holds 5: 2 * 10 + 5.
+check clean
+returns: 25
+frame fn main at return: rows List<List<Int, 2>, 2> @0 (56) = bits @0 11, bits @8 11, i64 @16 1, i64 @24 2, bits @32 10, i64 @40 5

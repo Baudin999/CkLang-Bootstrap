@@ -9,21 +9,21 @@ mod Main
 
 // The tail is a list literal, which `reversed` writes element by element at its caller's destination while it still
 // reads `xs`.
-fn reversed(xs: List<Int, 4>) -> List<Int, 4> = [xs[3], xs[2], xs[1], xs[0]]
+fn reversed(xs: List<Int, 4>) -> List<Int, 4> = [last(xs, 3), last(xs, 2), last(xs, 1), last(xs, 0)]
+
+fn last(xs: List<Int, 4>, i: Int) -> Int = match xs[i] { | Some(v) => v | None => 0 }
 
 fn main() -> Int {
    let mut xs: List<Int, 4> = [1, 2, 3, 4];
    mut xs with reversed(xs);
-   (xs[0] * 27 + xs[1] * 9) + (xs[2] * 3 + xs[3])
+   let mut total: Int = 0;
+   for x in xs { mut total with total * 3 + x; }
+   total
 }
 
 # warnings
-E0795: 10, 4
-E0795: 10, 5
-E0795: 10, 5
-E0795: 10, 18
-E0795: 10, 32
-E0795: 10, 32
+E0795: 13, 33
+E0795: 13, 33
 
 # expected:
 // `mut xs with reversed(xs)` writes the result into the list its argument names. The write reads `xs`, so main passes

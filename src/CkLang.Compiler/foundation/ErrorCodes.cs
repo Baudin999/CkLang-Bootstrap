@@ -166,12 +166,13 @@ public static class ErrorCodes
 
     /// <summary>
     /// tests/cktest/for_append_to_the_iterated_list_refuses.cktest and
-    /// tests/cktest/mut_for_append_to_the_walked_list_refuses.cktest: a write of the whole list a plain `for` iterates,
-    /// or of a place that holds it, or an append to the list a `mut for` walks.
+    /// tests/cktest/mut_for_append_to_the_walked_list_refuses.cktest and
+    /// tests/cktest/mut_for_clear_of_the_walked_list_refuses.cktest: a write of the whole list a plain `for` iterates,
+    /// or of a place that holds it, or an append to or a clear of the list a `mut for` walks.
     /// </summary>
-    public const string AppendToIterated = "E0772";
+    public const string ReshapeOfIterated = "E0772";
 
-    /// <summary>tests/cktest/match_arm_writes_the_subjects_index_refuses.cktest: an arm that binds names writes a name its subject reads.</summary>
+    /// <summary>tests/cktest/match_arm_writes_the_whole_subject_refuses.cktest: an arm that binds names writes a name its subject reads.</summary>
     public const string WriteToMatched = "E0773";
 
     /// <summary>tests/cktest/list_slot_write_value_appends_to_its_list_refuses.cktest: the value of a write of one slot writes that slot's list whole.</summary>
@@ -362,6 +363,12 @@ public static class ErrorCodes
     /// other than the place it writes.
     /// </summary>
     public const string AppendOfAnotherList = "E0844";
+
+    /// <summary>
+    /// tests/cktest/region_call_statement_of_no_clear_refuses.cktest: a method call written as a statement, `p.m();`,
+    /// that is no clear of a list, the one call that changes its receiver in place.
+    /// </summary>
+    public const string CallStatementNoClear = "E0845";
 
     /// <summary>
     /// tests/cktest/a_guard_names_traits_never_a_data_type_or_a_list.cktest: a guard that names a data type, a record,

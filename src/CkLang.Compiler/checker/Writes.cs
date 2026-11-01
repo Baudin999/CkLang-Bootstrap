@@ -53,13 +53,25 @@ public sealed class Writes(CheckerState state)
     /// filled slot as it reaches it, so it would visit the slots the append fills, and its depth would hang on its own
     /// appends. A `mut for` may replace the list it walks, or write any slot of it.
     /// </summary>
-    public void RequireNotWalked(HirAppend append)
+    public void RequireNotWalked(HirAppend append) =>
+        RequireNotWalked(append.Target, "which visits each slot an append fills, so it cannot append to it",
+            walking => $"Append to another list, or write the new list whole, as in `mut {walking} with [ … ];`.");
+
+    /// <summary>
+    /// Refuses a clear of <paramref name="list"/> where it is the list a `mut for` around walks: a loop may not remove a
+    /// slot of the list it walks, only write one, so its holes stay where they are.
+    /// </summary>
+    public void RequireNotWalkedByClear(HirExpression list) =>
+        RequireNotWalked(list, "whose holes stay where they are while it walks, so it cannot clear a slot of it",
+            walking => $"Clear the slots after the loop, or write the new list whole, as in `mut {walking} with [ … ];`.");
+
+    /// <summary>Refuses a change of the shape of <paramref name="list"/> where it is the list a `mut for` around walks.</summary>
+    private void RequireNotWalked(HirExpression list, string why, Func<string, string> help)
     {
-        if (state.Scopes.Walks.FirstOrDefault(over => Places.Same(state.Phase, state.Read(over.Value.Walks)!, append.Target)) is { } walking)
+        if (state.Scopes.Walks.FirstOrDefault(over => Places.Same(state.Phase, state.Read(over.Value.Walks)!, list)) is { } walking)
         {
-            throw Refuse.At(state.Sink, append.Target,
-                $"`{Refuse.Text(append.Target)}` is the list this `mut for` walks, which visits each slot an append fills, so it cannot append to it",
-                $"Append to another list, or write the new list whole, as in `mut {Refuse.Text(walking.Iterable)} with [ … ];`.", ErrorCodes.AppendToIterated);
+            throw Refuse.At(state.Sink, list, $"`{Refuse.Text(list)}` is the list this `mut for` walks, {why}",
+                help(Refuse.Text(walking.Iterable)), ErrorCodes.ReshapeOfIterated);
         }
     }
 
@@ -152,15 +164,24 @@ public sealed class Writes(CheckerState state)
         }
     }
 
-    /// <summary>Refuses <paramref name="write"/> where it is spelled `target = value` outside an imperative region.</summary>
+    /// <summary>Refuses <paramref name="write"/> where it is spelled `target = value` or `xs.clear(2);` outside an imperative region.</summary>
     public void RequireRegion(HirWriting write)
     {
-        if (write.Assigned is { } assigned && !state.Scopes.InRegion)
+        if (write.Assigned is not { } assigned || state.Scopes.InRegion)
         {
-            throw Refuse.At(state.Sink, write.Span, assigned, "`target = value` assigns only inside an imperative region, `mut { … }`",
-                $"Write `mut {Refuse.Text(write.Target)} with value;`, or put the assignment in a `mut {{ … }}` block.",
+            return;
+        }
+
+        if (write is HirWrite { Called: true } called)
+        {
+            throw Refuse.At(state.Sink, write.Span, assigned, $"`{Refuse.Text(called.Value)};` changes `{Refuse.Text(write.Target)}` in place only inside an imperative region, `mut {{ … }}`",
+                $"Write `mut {Refuse.Text(write.Target)} with {Refuse.Text(called.Value)};`, or put the call in a `mut {{ … }}` block.",
                 ErrorCodes.AssignOutsideRegion);
         }
+
+        throw Refuse.At(state.Sink, write.Span, assigned, "`target = value` assigns only inside an imperative region, `mut { … }`",
+            $"Write `mut {Refuse.Text(write.Target)} with value;`, or put the assignment in a `mut {{ … }}` block.",
+            ErrorCodes.AssignOutsideRegion);
     }
 
     /// <summary>
@@ -198,7 +219,7 @@ public sealed class Writes(CheckerState state)
             throw Refuse.At(state.Sink, place,
                 $"`{Refuse.Text(held.List)}` is the list a `for` iterates, so this plain `for` cannot write `{Refuse.Text(place)}` whole: only a `mut for` may replace the list it walks",
                 "Write the new elements into another list, or overwrite one element by its index, as in `mut xs[i] with v;`.",
-                ErrorCodes.AppendToIterated);
+                ErrorCodes.ReshapeOfIterated);
         }
 
         throw Refuse.At(state.Sink, place,

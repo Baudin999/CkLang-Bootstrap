@@ -123,6 +123,9 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The method every list has that <paramref name="call"/> calls, as `xs.len()` does, or null for any other call.</summary>
     public ListCall? Listed(HirCall call) => program.Read(call.OfList);
 
+    /// <summary>Whether <paramref name="index"/> reads its slot and answers an Option, rather than naming the slot a write writes.</summary>
+    public bool Reads(HirIndex index) => program.Read(index.Reads);
+
     /// <summary>
     /// The N of the `rec&lt;N&gt;` of the function <paramref name="callee"/> is an instance of, which the checker knows; null
     /// for a function that does not recurse and for a lambda's instance.

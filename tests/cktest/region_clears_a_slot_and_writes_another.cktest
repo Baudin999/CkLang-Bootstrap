@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "region_clears_a_slot_and_writes_another";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// In an imperative region `xs.clear(2);` empties slot 2 in place, as `mut xs with xs.clear(2);` does, and
+// `xs[3] = 26;` writes slot 3.
+fn main() -> Int {
+   let mut xs: List<Int, 5> = [1, 2, 3];
+   mut xs {
+      xs.clear(2);
+      xs[3] = 26;
+   }
+   let fourth: Int = match xs[3] {
+      | Some(v) => v
+      | None => 0
+   };
+   (xs.pos() * 100) + fourth
+}
+
+# warnings
+E0795: 15, 4
+
+# expected:
+// Slot 2 is the first empty one now: 2 * 100 + 26.
+check clean
+returns: 226
+frame fn main at return: xs List<Int, 5> @0 (48) = bits @0 11010, i64 @8 1, i64 @16 2, i64 @32 26

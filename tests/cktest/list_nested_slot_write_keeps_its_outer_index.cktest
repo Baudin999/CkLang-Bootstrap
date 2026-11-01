@@ -7,17 +7,22 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
+fn first(rows: List<List<Int, 4>, 2>, i: Int) -> Int = match rows[i] {
+   | Some(row) => match row[0] { | Some(v) => v | None => 0 }
+   | None => 0
+}
+
 fn main() -> Int {
    let mut rows: List<List<Int, 4>, 2> = [[1], [2]];
    let mut i: Int = 0;
    let c: Int = 1;
    mut rows[i][0] with (if c == 1 { mut i with 1; 7 } else { 0 });
-   (rows[0][0] * 10) + rows[1][0]
+   (first(rows, 0) * 10) + first(rows, 1)
 }
 
 # warnings
-E0795: 8, 4
-E0795: 8, 5
+E0795: 13, 4
+E0795: 13, 5
 
 # expected:
 // The path of a write runs before its value, so `rows[i][0]` names slot 0 of `rows[0]` though the value then sets `i`

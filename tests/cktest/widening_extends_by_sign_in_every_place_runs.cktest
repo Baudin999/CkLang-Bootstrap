@@ -60,20 +60,22 @@ fn main() -> Int {
    mut xs with xs ++ [m, u];
    let mut ys: List<Int, 2> = [];
    mut ys with ys ++ [m];
-   let appends: Int = (neg16(xs[0]) + two16(xs[1])) + neg64(ys[0]);
+   let appends: Int = (neg16(match xs[0] { | Some(v) => v | None => 0 }) + two16(match xs[1] { | Some(v) => v | None => 0 }))
+      + neg64(match ys[0] { | Some(v) => v | None => 0 });
    let ms: List<i8, 1> = [m];
    let us: List<u8, 1> = [u];
    let c16: List<i16, 1> = [for n in ms => n];
    let c64: List<Int, 1> = [for n in ms => n];
    let cu: List<i16, 1> = [for n in us => n];
-   let bodies: Int = (neg16(c16[0]) + neg64(c64[0])) + two16(cu[0]);
+   let bodies: Int = (neg16(match c16[0] { | Some(v) => v | None => 0 }) + neg64(match c64[0] { | Some(v) => v | None => 0 }))
+      + two16(match cu[0] { | Some(v) => v | None => 0 });
    let mut big: List<Int, 256> = [];
    let mut i: Int = 0;
    while<256> i < 256 {
       mut big with big ++ [i];
       mut i with i + 1;
    }
-   let index: Int = if big[u] == 200 { 1 } else { 0 };
+   let index: Int = if match big[u] { | Some(v) => v == 200 | None => false } { 1 } else { 0 };
    ((lets + arguments) + (fields + arms)) + ((appends + bodies) + index)
 }
 
@@ -88,14 +90,14 @@ E0795: 51, 20
 E0795: 51, 21
 E0795: 56, 23
 E0795: 56, 24
-E0795: 62, 22
-E0795: 62, 23
-E0795: 70, 4
-E0795: 70, 5
-E0795: 70, 6
-E0795: 70, 27
-E0795: 70, 46
-E0795: 70, 47
+E0795: 63, 22
+E0795: 63, 23
+E0795: 72, 4
+E0795: 72, 5
+E0795: 72, 6
+E0795: 72, 27
+E0795: 72, 46
+E0795: 72, 47
 
 # expected:
 // Seven places, three widenings each but the index's one: 19.

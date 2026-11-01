@@ -20,7 +20,7 @@ fn pass(c: Char) -> Char {
 
 fn field(h: Holder) -> i32 = h.glyph::<i32>
 
-fn element(xs: List<Char, 2>) -> i32 = (xs[0])::<i32>
+fn element(xs: List<Char, 2>) -> i32 = match xs[0] { | Some(c) => c::<i32> | None => 0 }
 
 fn payload(g: Glyph) -> i32 {
    let n: i32 = match g { | Mark { c } => c::<i32> | Blank => 0 };
@@ -45,6 +45,6 @@ fn main() -> Int {
 check clean
 returns: 514048
 flow field 14:30 h.glyph fits 0 to 2147483647  proven: the value lies in 0 to 1114111 by a load of a Char place holds 0 to 1114111 by its type
-flow element 16:41 xs[0] fits 0 to 2147483647  proven: the value lies in 0 to 1114111 by a load of a Char place holds 0 to 1114111 by its type
+flow element 16:67 c fits 0 to 2147483647  proven: the value lies in 0 to 1114111 by a load of a Char place holds 0 to 1114111 by its type
 flow payload 19:43 c fits 0 to 2147483647  proven: the value lies in 0 to 1114111 by a load of a Char place holds 0 to 1114111 by its type
 flow result 25:4 d fits 0 to 2147483647  proven: the value lies in 0 to 1114111 by d holds 0 to 1114111 by its type

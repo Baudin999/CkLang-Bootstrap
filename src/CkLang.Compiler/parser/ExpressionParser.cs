@@ -464,6 +464,10 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
             {
                 statements.Add(Written(null, expression, null));
             }
+            else if (expression is CallExpression { Callee: FieldExpression method } call && cursor.Current.Is(Semicolon))
+            {
+                statements.Add(new CallStatement(File, call, method, cursor.Take()));
+            }
             else
             {
                 tail = Unwritten(expression);

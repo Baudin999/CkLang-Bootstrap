@@ -91,21 +91,52 @@ public sealed class ListTranslation(IStoredTranslation stored)
         Frame.Assign(count, new MirLeaf(FloorOperation.Add, State.Int.Format, [new MirRead(count), Frame.Constant(1, State.Int)], null));
     }
 
-    /// <summary>`xs[i]`: the load of the scalar element at i.</summary>
-    public MirLoad Read(HirIndex index) => stored.Loaded(State.TypeOf(index), stored.Place(index));
+    /// <summary>
+    /// `xs[i]`, written at <paramref name="at"/> as the Option it answers, once i is checked to lie inside the capacity:
+    /// the slot's bit is read, and a filled slot is `Some` holding a copy of its element, an empty one `None`.
+    /// </summary>
+    public void Read(HirIndex read, MirPlace at)
+    {
+        var list = List(read.Target);
+        var index = Frame.Body.Translate(read.Index);
+        var step = Step(list, index);
+        Frame.Builder.Emit(new MirCheckBound(step, RaiseKind.ReadOutsideBounds, read.Span.Id));
+        var filled = Frame.Temporary(State.Bool, new MirFilled(list.At, index));
+        var option = State.DataOf((DataType)State.TypeOf(read));
+        var (some, none, join) = (Frame.Builder.NewBlock(), Frame.Builder.NewBlock(), Frame.Builder.NewBlock());
+        Frame.Builder.Seal(new MirBranch(Frame.Compared(filled, 0, negated: true), some, none));
+        Frame.Builder.Start(some);
+        var holds = option.Variants.Single(variant => variant.HoldsOneValue);
+        var (value, type) = stored.Data.One(stored.Data.Tagged(at, holds), holds);
+        var element = list.At.Index(step);
+        if (type.Scalar)
+        {
+            stored.Put(type, value, Frame.Temporary(type, stored.Loaded(type, element)));
+        }
+        else
+        {
+            stored.Copy(element, value);
+        }
+
+        Frame.Builder.Seal(new MirGoto(join));
+        Frame.Builder.Start(none);
+        stored.Data.Tagged(at, option.Variants.Single(variant => !variant.HoldsOneValue));
+        Frame.Builder.Seal(new MirGoto(join));
+        Frame.Builder.Start(join);
+    }
 
     /// <summary>
-    /// Where the element <paramref name="slot"/> names lies, in the list at <paramref name="list"/>, once its index is
-    /// checked to lie inside the capacity. A read checks it as a read; a <paramref name="write"/> keeps the index from
-    /// the expressions after it, checks it as a write and adds the slot to its path.
+    /// Where the element <paramref name="slot"/>, a slot a write names, lies in the list at <paramref name="list"/>, once
+    /// its index, kept from the expressions after it on the <paramref name="write"/>'s path, is checked to lie inside the
+    /// capacity; the slot joins the path.
     /// </summary>
-    public MirPlace Slot(HirIndex slot, MirPlace list, WritePath? write)
+    public MirPlace Slot(HirIndex slot, MirPlace list, WritePath write)
     {
         var holder = Stored(list, (ListType)State.TypeOf(slot.Target));
-        var at = Frame.Body.Before(write?.Later ?? [], _ => Frame.Body.Translate(slot.Index));
+        var at = Frame.Body.Before(write.Later, _ => Frame.Body.Translate(slot.Index));
         var step = Step(holder, at);
-        Frame.Builder.Emit(new MirCheckBound(step, write is null ? RaiseKind.ReadOutsideBounds : RaiseKind.WriteOutsideBounds, slot.Span.Id));
-        write?.Slots.Add((holder, at));
+        Frame.Builder.Emit(new MirCheckBound(step, RaiseKind.WriteOutsideBounds, slot.Span.Id));
+        write.Slots.Add((holder, at));
         return holder.At.Index(step);
     }
 
@@ -113,22 +144,41 @@ public sealed class ListTranslation(IStoredTranslation stored)
     public void FillSlot(StoredList list, MirOperand at) => Frame.Builder.Emit(new MirMark(list.At, at, Filled: true));
 
     /// <summary>
-    /// `mut xs with xs ++ [a, b];`: each element in turn written into the first empty slot of xs at that moment, which
-    /// is checked to lie inside the capacity, so an append past the last empty slot raises there, and filled. The
-    /// append holds its list, so no element changes its slots.
+    /// `mut xs with xs ++ [a, b];` for the list at <paramref name="at"/>: every element worked out first, left to right,
+    /// as the list stood before the append, then each written in turn into the first empty slot at that moment, which is
+    /// checked to lie inside the capacity, so an append past the last empty slot raises there, and filled. The append
+    /// holds its list, so no element changes its slots.
     /// </summary>
-    public void Append(HirAppend append)
+    public void Append(HirAppend append, MirPlace at)
     {
-        var list = List(append.Target);
-        var root = State.Written(append);
-        foreach (var element in append.Added.Elements)
+        var list = Stored(at, (ListType)State.TypeOf(append.Target));
+        var elements = append.Added.Elements;
+        var worked = elements.Select((element, index) => Worked(element, list.Type.Element, elements.Skip(index + 1))).ToList();
+        foreach (var (element, write) in elements.Zip(worked))
         {
             var first = Frame.Temporary(State.Int, Position(list));
             var step = Step(list, first);
             Frame.Builder.Emit(new MirCheckBound(step, RaiseKind.WriteOutsideBounds, element.Span.Id) { Appends = true });
-            stored.Written(element, list.Type.Element, list.At.Index(step), root);
+            write(list.At.Index(step));
             FillSlot(list, first);
         }
+    }
+
+    /// <summary>
+    /// <paramref name="element"/> of an append, a value of <paramref name="type"/>, worked out before the append writes
+    /// a slot, and how it is written into one: a word into an operand that holds it, a value stored in bytes in a
+    /// temporary of its own, or where it lies when it is a name or a field none of <paramref name="later"/> may write.
+    /// </summary>
+    private Action<MirPlace> Worked(HirExpression element, CkType type, IEnumerable<HirExpression> later)
+    {
+        if (type.Scalar)
+        {
+            var value = Frame.Body.Before(later, _ => Frame.Body.Converted(element, type));
+            return slot => stored.Put(type, slot, value);
+        }
+
+        var from = stored.Kept(element, type, Frame.MayWrite(later));
+        return slot => stored.Copy(from, slot);
     }
 
     /// <summary>

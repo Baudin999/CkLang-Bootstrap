@@ -14,8 +14,8 @@ fn main() -> Int {
   let mut xs: List<Int, 4> = [40];
   mut xs[1] with 1;
   mut xs[1] with 2;
-  let sum: Int = xs[0] + xs[1];
-  sum + xs[2]
+  let sum: Int = match xs[0] { | Some(v) => v | None => 0 } + match xs[1] { | Some(v) => v | None => 0 };
+  sum + match xs[2] { | Some(v) => v | None => 100 }
 }
 
 # warnings
@@ -24,6 +24,6 @@ E0795: 11, 3
 
 # expected:
 // `xs[2]` of a two-element `List<Int, 4>` lies past the filled slots but inside the capacity, and no one wrote it, so
-// it reads zero: 40 + 2 + 0.
+// its read answers None: 40 + 2 + 100.
 check clean
-returns: 42
+returns: 142

@@ -13,7 +13,10 @@ fn main() -> Int {
    let mut rs: List<Row, 4> = [Row { xs: [1] }];
    mut rs[2].xs[0] with 5;
    let copy: List<Row, 4> = rs;
-   (copy.pos() * 10) + copy[2].xs[0]
+   (copy.pos() * 10) + match copy[2] {
+      | Some(row) => match row.xs[0] { | Some(v) => v | None => 0 }
+      | None => 0
+   }
 }
 
 # warnings

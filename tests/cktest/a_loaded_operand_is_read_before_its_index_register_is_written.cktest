@@ -10,7 +10,7 @@ mod Main
 fn main() -> Int {
    let xs: List<Int, 4> = [0, 40, 7];
    let mut i: Int = 1;
-   mut i with 2 + xs[i];
+   mut i with 2 + match xs[i] { | Some(v) => v | None => 0 };
    i
 }
 
@@ -18,7 +18,7 @@ fn main() -> Int {
 E0795: 6, 15
 
 # expected:
-// xs[i] is read in place by the leaf, addressed through the register i lives in. The leaf computes elsewhere, so the 2
-// does not overwrite i before xs[i] is read: 2 + 40. Computed in i's register, the read would reach xs[2], 7.
+// xs[i] is read through the register i lives in, before the leaf computes elsewhere, so the 2 does not overwrite i
+// before xs[i] is read: 2 + 40. Computed in i's register, the read would reach xs[2], 7.
 check clean
 returns: 42

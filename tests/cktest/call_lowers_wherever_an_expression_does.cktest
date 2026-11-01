@@ -22,7 +22,7 @@ fn main() -> Int {
    }
    let p: Pair = Pair { x: next(n), y: (same(2))::<i16> };
    let xs: List<Int, 4> = [5, 6, 7];
-   let s: Int = p.x + next(xs[2]);
+   let s: Int = p.x + next(match xs[2] { | Some(v) => v | None => 0 });
    s + p.y::<Int>
 }
 

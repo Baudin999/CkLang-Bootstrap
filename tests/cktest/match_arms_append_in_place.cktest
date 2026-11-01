@@ -43,18 +43,20 @@ fn main() -> Int {
    | None => { mut seen with seen + 1; }
    }
    match even[2] {
-   | 6 => { mut seen with seen + 100; }
-   | _ => { }
+   | Some(v) => { if v == 6 { mut seen with seen + 100; } }
+   | None => { }
    }
-   tally(Rect { w: 3, h: 4 }, tally(Circle { r: 2 }, (even[0] + odd[2]) + seen))
+   let first: Int = match even[0] { | Some(v) => v | None => 0 };
+   let third: Int = match odd[2] { | Some(v) => v | None => 0 };
+   tally(Rect { w: 3, h: 4 }, tally(Circle { r: 2 }, (first + third) + seen))
 }
 
 # warnings
 E0795: 15, 35
 E0795: 16, 36
 E0795: 16, 41
-E0795: 42, 54
-E0795: 42, 55
+E0795: 44, 54
+E0795: 44, 55
 
 # expected:
 check clean

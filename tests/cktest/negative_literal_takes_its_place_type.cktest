@@ -27,7 +27,7 @@ fn main() -> Int {
    if a == low() { mut n with n + 1; }
    if wide(-300) == -300 { mut n with n + 2; }
    if p.x == -1 { mut n with n + 4; }
-   if p.marks[0] == -300 { mut n with n + 8; }
+   if match p.marks[0] { | Some(v) => v == -300 | None => false } { mut n with n + 8; }
    if m + 9223372036854775807 == -1 { mut n with n + 16; }
    if h + -1 == 4 { mut n with n + 32; }
    if h - -1 == 6 { mut n with n + 64; }

@@ -14,30 +14,36 @@ data Shape {
   | Rect { w: Int, h: Int }
 }
 
-// An arm that binds names writes any local its subject does not read. An arm that binds none may write the subject's
-// index, since nothing in it reads the subject after the test.
+// An arm that binds names writes any local its subject does not read. A read of a slot answers a value of its own, so
+// an arm may write the index the subject read: nothing in it reads the slot after the read.
 fn main() -> Int {
    let rs: List<Shape, 2> = [Circle { c: Point { x: 7, y: 8 } }, Rect { w: 30, h: 40 }];
    let mut i: Int = 0;
    let mut t: Int = 0;
    match rs[i] {
-   | Circle { c } => { mut t with t + c.x; }
-   | Rect { w, h } => { mut t with t + w; }
+   | Some(s) => match s {
+      | Circle { c } => { mut t with t + c.x; }
+      | Rect { w, h } => { mut t with t + w; }
+      }
+   | None => { }
    }
    match rs[i] {
-   | Circle => { mut i with i + 1; }
-   | Rect => { }
+   | Some(s) => if s is Circle { mut i with i + 1; }
+   | None => { }
    }
    match rs[i] {
-   | Circle { c } => { mut t with t + c.y; }
-   | Rect { w, h } => { mut t with t + h; }
+   | Some(s) => match s {
+      | Circle { c } => { mut t with t + c.y; }
+      | Rect { w, h } => { mut t with t + h; }
+      }
+   | None => { }
    }
    t
 }
 
 # warnings
-E0795: 25, 35
-E0795: 26, 36
+E0795: 29, 38
+E0795: 30, 39
 
 # expected:
 check clean

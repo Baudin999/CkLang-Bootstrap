@@ -17,7 +17,10 @@ fn main() -> Int {
       Person { name: "Grace", age: 85, addr: Address { street: "Harvard Yard", houseNumber: (3)::<i8> } }
    ];
    mut people[1] with Person { name: "Grace Hopper", age: 85, addr: Address { street: "Cobol Street", houseNumber: (42)::<i8> } };
-   (people[1].addr.houseNumber)::<Int>
+   match people[1] {
+      | Some(p) => (p.addr.houseNumber)::<Int>
+      | None => 0
+   }
 }
 
 # expected:
@@ -28,7 +31,7 @@ check clean
 memory Address   size 58  align 1   street.bits @0 (7), street.bytes @7 (50), houseNumber i8 @57
 memory Person    size 88  align 8   name.bits @0 (2), name.bytes @2 (14), age Int @16, addr Address @24 (58), 6 B tail padding
 memory main.people: List<Person, 12>  size 1064  align 8   bits @0 (2), items @8, stride 88
-memory fn main   size 1064  align 8   main_people List<Person, 12> @0 (1064)
+memory fn main   size 1160  align 8   main_people List<Person, 12> @0 (1064), temporaries @1064 (96)
 // people[1] was rewritten by `mut … with`, so its house number reads back 42.
 returns: 42
 // The frame at main's return, read from the running binary: the list's bits @0, slots 0 and 1 filled, then each

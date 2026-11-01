@@ -24,7 +24,7 @@ fn main() -> Int {
       | Some(v) => v
       | None => 0
    };
-   (sum(q::<Point>) + ys[1]) + nine
+   (sum(q::<Point>) + match ys[1] { | Some(v) => v | None => 0 }) + nine
 }
 
 # warnings

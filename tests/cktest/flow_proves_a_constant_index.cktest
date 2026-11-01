@@ -10,10 +10,10 @@ mod Main
 // A constant index inside the capacity needs no check.
 fn main() -> Int {
    let xs: List<Int, 5> = [1, 2, 3];
-   xs[2]
+   match xs[2] { | Some(v) => v | None => 0 }
 }
 
 # expected:
 check clean
-flow main 6:4 xs[2] inside 5  proven: the index is the constant 2
+flow main 6:10 xs[2] inside 5  proven: the index is the constant 2
 returns: 3

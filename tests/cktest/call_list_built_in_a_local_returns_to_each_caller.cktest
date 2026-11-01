@@ -12,7 +12,10 @@ fn doubled(xs: List<Int, 4>, count: Int) -> List<Int, 4> {
    let mut out: List<Int, 4> = [];
    let mut at: Int = 0;
    while<4> at < count {
-      mut out[at] with xs[at] + xs[at];
+      match xs[at] {
+         | Some(x) => mut out[at] with x + x
+         | None => {}
+      }
       mut at with at + 1;
    }
    out
@@ -23,25 +26,27 @@ fn main() -> Int {
    let ys: List<Int, 4> = [10, 20, 30, 40];
    let a: List<Int, 4> = doubled(xs, 4);
    let b: List<Int, 4> = doubled(ys, 4);
-   (a[0] + a[3]) + (b[0] + b[3])
+   let mut total: Int = 0;
+   for x in a { mut total with total + x; }
+   for y in b { mut total with total + y; }
+   total
 }
 
 # warnings
-E0795: 8, 24
-E0795: 19, 4
-E0795: 19, 5
-E0795: 19, 21
+E0795: 9, 40
+E0795: 23, 32
+E0795: 24, 32
 
 # expected:
 // A list result is written through the address of the caller's destination, which `doubled` takes first: one
 // `doubled` serves both calls, and returns into main's `a` on the first and into main's `b` on the second. `out` is a
 // local of `doubled` like any other, 40 bytes in its own frame, and its tail writes it to the destination. The
-// destination's address, the address of `xs` and the scalars live in registers. Both results read back whole, so
-// neither call overwrote the other's: 2 + 8 + 20 + 80 is 110.
+// destination's address and the address of `xs` live in registers. Both results read back whole, so neither call
+// overwrote the other's: 2 + 4 + 6 + 8 + 20 + 40 + 60 + 80 is 220.
 check clean
-memory fn main   size 168  align 8   main_xs List<Int, 4> @0 (40), main_ys List<Int, 4> @40 (40), main_a List<Int, 4> @80 (40), main_b List<Int, 4> @120 (40), temporaries @160 (8)
-memory fn doubled  size 40  align 8   doubled_xs address in register, doubled_count Int in register, doubled_out List<Int, 4> @0 (40), doubled_at Int in register
-returns: 110
+memory fn main   size 200  align 8   main_xs List<Int, 4> @0 (40), main_ys List<Int, 4> @40 (40), main_a List<Int, 4> @80 (40), main_b List<Int, 4> @120 (40), main_total Int in register, main_x Int @160, main_y Int @168, temporaries @176 (24)
+memory fn doubled  size 88  align 8   doubled_xs address in register, doubled_count Int in register, doubled_out List<Int, 4> @0 (40), doubled_at Int in register, doubled_x Int in register, temporaries @40 (48)
+returns: 220
 // The frames, read from the running binary. At the first return of `doubled`, the call for `xs`, its own `out` holds
 // the four doubled elements, each slot filled by its write; at main's return each result lies in its let.
 frame fn doubled at return: out List<Int, 4> @0 (40) = bits @0 1111, i64 @8 2, i64 @16 4, i64 @24 6, i64 @32 8

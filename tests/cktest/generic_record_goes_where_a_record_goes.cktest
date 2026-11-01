@@ -24,7 +24,7 @@ fn main() -> Int {
    let ps: List<Pair<u8, i32>, 2> = [p, Pair { first: 5, second: 12 }];
    let span: Span = (Pair { first: -3, second: 7 })::<Span>;
    let wide: Pair<i16, i16> = span::<Pair<i16, i16>>;
-   second(ps[1])
+   second(match ps[1] { | Some(q) => q | None => p })
 }
 
 # expected:

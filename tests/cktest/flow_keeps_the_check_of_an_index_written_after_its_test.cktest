@@ -14,7 +14,7 @@ fn pick(xs: List<Int, 5>, i: Int) -> Int {
    if j >= 0 {
       if j < xs.len() {
          mut j with j + 5;
-         xs[j]
+         match xs[j] { | Some(v) => v | None => 0 }
       } else { 0 }
    } else { 0 }
 }
@@ -26,5 +26,5 @@ fn main() -> Int {
 
 # expected:
 check clean
-flow pick 10:10 xs[j] inside 5  checked at run time
+flow pick 10:16 xs[j] inside 5  checked at run time
 crashes: 101

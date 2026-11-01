@@ -14,13 +14,13 @@ record Row { a: Int, b: Int }
 fn main() -> Int {
    let mut rs: List<Row, 4> = [Row { a: 1, b: 1 }];
    mut rs[2] with { a: 5 };
-   ((rs.pos() * 10) + (rs[2].a * 2)) + rs[2].b
+   (rs.pos() * 10) + match rs[2] { | Some(r) => (r.a * 2) + r.b | None => 0 }
 }
 
 # warnings
 E0795: 10, 4
-E0795: 10, 5
-E0795: 10, 24
+E0795: 10, 49
+E0795: 10, 50
 
 # expected:
 check clean

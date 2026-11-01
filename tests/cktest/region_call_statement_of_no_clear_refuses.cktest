@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "region_call_statement_of_no_clear_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Counter { n: Int }
+
+trait Bump<T> {
+   fn bumped(c: T) -> T
+}
+
+impl Bump<Counter> {
+   fn bumped(c: Counter) -> Counter {
+      Counter { n: c.n + 1 }
+   }
+}
+
+// A method call written as a statement changes its receiver in place, and only a clear does: `c.bumped();` is refused.
+fn main() -> Int {
+   let mut c: Counter = Counter { n: 1 };
+   mut c {
+      c.bumped();
+   }
+   c.n
+}
+
+# refusals
+E0845: 19, 7
+
+# expected:
+check `c.bumped();` stands as a statement only as a clear, which empties its list in place

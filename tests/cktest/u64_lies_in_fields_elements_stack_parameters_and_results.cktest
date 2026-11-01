@@ -18,16 +18,19 @@ fn relay(low: u64) -> u64 = fold(1, 2, 4, 8, 16, 32, low)
 
 fn bit(holds: Bool, value: Int) -> Int = if holds { value } else { 0 }
 
+// A slot read through its Option.
+fn at(xs: List<u64, 4>, i: Int) -> u64 = match xs[i] { | Some(v) => v | None => 0 }
+
 fn main() -> Int {
    let s: Sample = Sample { mark: -2147483648, value: relay(18446744073709551552), after: 65535 };
    let xs: List<u64, 4> = [relay(9223372036854775871), relay(9223372036854775744), 18446744073709551615];
-   (bit(s.value == 18446744073709551615, 1) + bit(xs[0] == 9223372036854775808, 2)) + (bit(xs[1] == 9223372036854775807, 4) + bit(xs[2] == 18446744073709551615, 8))
+   (bit(s.value == 18446744073709551615, 1) + bit(at(xs, 0) == 9223372036854775808, 2)) + (bit(at(xs, 1) == 9223372036854775807, 4) + bit(at(xs, 2) == 18446744073709551615, 8))
 }
 
 # warnings
-E0795: 17, 4
-E0795: 17, 5
-E0795: 17, 88
+E0795: 20, 4
+E0795: 20, 5
+E0795: 20, 92
 
 # expected:
 // A u64 is eight bytes, unsigned, little-endian, aligned to 8. relay flips the low six bits of its u64:

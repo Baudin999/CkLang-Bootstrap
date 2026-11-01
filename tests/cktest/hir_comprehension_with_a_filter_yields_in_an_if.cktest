@@ -11,7 +11,7 @@ mod Main
 fn main() -> Int {
     let xs: List<Int, 4> = [1, 2, 3];
     let kept: List<Int, 4> = [for n in xs if n > 1 => { let m: Int = n + 1; m }];
-    kept[0]
+    kept.pos()
 }
 
 # warnings
@@ -19,4 +19,4 @@ E0795: 6, 70
 
 # expected:
 check clean
-hir fn main() -> Int { let xs: List<Int, 4> = [1, 2, 3]; let kept: List<Int, 4> = collect loop for n in xs { if (n > 1) { let m: Int = (n + 1); yield m; }; }; kept[0] }
+hir fn main() -> Int { let xs: List<Int, 4> = [1, 2, 3]; let kept: List<Int, 4> = collect loop for n in xs { if (n > 1) { let m: Int = (n + 1); yield m; }; }; kept.pos() }

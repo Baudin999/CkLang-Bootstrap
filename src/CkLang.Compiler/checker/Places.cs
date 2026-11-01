@@ -29,15 +29,20 @@ public static class Places
     public static bool Postfix(HirExpression value) => value is HirName or HirField or HirIndex or HirCall;
 
     /// <summary>
-    /// The names <paramref name="place"/> reads to find its slot: its root and each index that is a name, or a name
-    /// under a `::<T>`, which lowering reads in place rather than copies. Any other expression reads no name that stays
-    /// bound to it.
+    /// The name <paramref name="subject"/>, a match's subject, reads where it lies: its root when it is a name or a field
+    /// of one, the place a match arm's names bind. Any other value, a read of a list slot among them, is built where the
+    /// match holds it, and reads no name that stays bound to it.
     /// </summary>
-    public static IEnumerable<HirName> Reads(HirExpression place) =>
-        Chain(place).Select(at => at is HirIndex slot ? Uncoerced(slot.Index) : at).OfType<HirName>();
+    public static IEnumerable<HirName> Reads(HirExpression subject)
+    {
+        var at = subject;
+        while (at is HirField field)
+        {
+            at = field.Target;
+        }
 
-    /// <summary><paramref name="value"/> under every `::<T>` around it.</summary>
-    private static HirExpression Uncoerced(HirExpression value) => value is HirCoercion coercion ? Uncoerced(coercion.Value) : value;
+        return at is HirName name ? [name] : [];
+    }
 
     /// <summary>
     /// Whether two places the checker typed are one: the same declaration, and the same fields and slots of it. Two

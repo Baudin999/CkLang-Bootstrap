@@ -9,7 +9,7 @@ mod Main
 
 fn kept(t: String<32>) -> Int {
    let copy: String<32> = t;
-   (copy[4])::<Int>
+   match copy[4] { | Some(b) => b::<Int> | None => 0 }
 }
 
 fn grown(s: String<5>) -> String<32> = s::<String<32>>
@@ -18,7 +18,7 @@ fn main() -> Int {
    let s: String<5> = "hello";
    let t: String<32> = s::<String<32>>;
    let u: String<32> = grown(s);
-   (kept(s::<String<32>>) + (t[0])::<Int>) - (u[1])::<Int>
+   (kept(s::<String<32>>) + match t[0] { | Some(b) => b::<Int> | None => 0 }) - match u[1] { | Some(b) => b::<Int> | None => 0 }
 }
 
 # warnings

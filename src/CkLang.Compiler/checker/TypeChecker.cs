@@ -30,6 +30,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private const string LambdaTypeHelp = "Leave the type out, and the lambda takes it from its parameter, or write that type.";
     private const string MatchSource = "the match";
 
+    /// <summary>The stdlib's data type a read of a list slot answers.</summary>
+    private const string OptionName = "Option";
+
     /// <summary>The help of a coercion that would lose information.</summary>
     private const string LossyHelp =
         "`::<T>` converts only where every value is kept exactly; a conversion that rounds is a named function, which says how it rounds.";
@@ -55,6 +58,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>The value of the write read now, and the place it writes, the one place `xs.clear()` may stand; null outside a write.</summary>
     private (HirExpression Value, HirExpression Target)? _writing;
+
+    /// <summary>Each slot a write names, which is a place and no read: it answers its element, never an Option.</summary>
+    private readonly HashSet<HirIndex> _places = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     /// The resolver of a type written in the function being read, made once per function: a generic function's body
@@ -180,6 +186,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     public bool VisitWrite(HirWrite write)
     {
         var target = Place(write);
+        if (write is { Called: true, Value: HirCall { Callee: HirField method } } && !TraitCalls.Empties(method))
+        {
+            throw NoClear(write);
+        }
+
         var outer = _writing;
         _writing = (write.Value, write.Target);
         try
@@ -191,8 +202,18 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             _writing = outer;
         }
 
+        if (write is { Called: true, Value: HirCall call } && !(call.OfList.Holds(Phase) && _state.Read(call.OfList) is { Method: ListMethod.Clear }))
+        {
+            throw NoClear(write);
+        }
+
         return true;
     }
+
+    /// <summary>The refusal of <paramref name="write"/>, a method call written as a statement, `p.m();`, that is no clear of a list.</summary>
+    private ReportedRefusal NoClear(HirWrite write) =>
+        Refuse.At(_sink, write.Value, $"`{Refuse.Text(write.Value)};` stands as a statement only as a clear, which empties its list in place",
+            $"Write the call as the value of a write, as in `mut {Refuse.Text(write.Target)} with {Refuse.Text(write.Value)};`.", ErrorCodes.CallStatementNoClear);
 
     /// <summary>
     /// `mut p with { a: x, b: y };` writes those fields of the record p in place, each value of its field's type.
@@ -243,6 +264,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     public bool VisitAppend(HirAppend append)
     {
         var target = Place(append);
+        PlacedAs(append.Extended, append.Target);
         append.Extended.Accept(this);
         if (target is not ListType list)
         {
@@ -278,9 +300,33 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         Writable(root);
         _writes.Changed(root, place);
         _writes.RequireLimited(root);
+        Placed(place);
         var target = Refuse.Usable(place.Accept(this));
         _writes.RequireUnheld(place, root);
         return target;
+    }
+
+    /// <summary>Notes each slot on the path of <paramref name="place"/>, which a write names, as a place, not a read.</summary>
+    private void Placed(HirExpression place)
+    {
+        foreach (var slot in Places.Chain(place).OfType<HirIndex>())
+        {
+            _places.Add(slot);
+        }
+    }
+
+    /// <summary>
+    /// Notes the slots of <paramref name="list"/>, the list an append extends or a clear empties in the write of
+    /// <paramref name="target"/>, as places when it has the target's path, the same names and fields and a slot where
+    /// the target has one: then it names the place the write writes, which <see cref="Writes.RequireWritten"/> holds to
+    /// the target's indexes. Any other list is read, and the write refuses it.
+    /// </summary>
+    private void PlacedAs(HirExpression list, HirExpression target)
+    {
+        if (Places.Same(Phase, list, target, (_, _) => true))
+        {
+            Placed(list);
+        }
     }
 
     /// <summary>
@@ -650,6 +696,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         var method = call.Callee as HirField;
+        if (method is not null && TraitCalls.Empties(method) && _writing is var (value, target) && value == call && _program.Read(target.Type) is ListType)
+        {
+            PlacedAs(method.Target, target);
+        }
+
         var receives = method is null ? null : Refuse.Usable(method.Target.Accept(this));
         if (Resolve(call, receives) is not { } resolved)
         {
@@ -669,7 +720,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <paramref name="receives"/>. `xs.len()` answers the list's slots, an Int known at compile time, and `xs.pos()` its
     /// first empty slot, an Int. `xs.clear()` and `xs.clear(i)` empty every slot or slot i, i held to the bounds an
     /// index is held to: each is the list emptied, and stands only as the value of the write of xs,
-    /// `mut xs with xs.clear();`, which empties it in place.
+    /// `mut xs with xs.clear();`, or `xs.clear();` in a region, which empties it in place. No loop clears the list it
+    /// walks.
     /// </summary>
     private CkType Listed(HirCall call, HirField method, CkType receives)
     {
@@ -688,6 +740,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         _writes.RequireWritten(method.Target, target, "a clear empties", $"mut {Refuse.Text(target)} with {Refuse.Text(target)}.{method.Name.Text}();",
             ErrorCodes.ClearOfAnotherList);
+        _writes.RequireNotWalkedByClear(method.Target);
 
         if (call.Arguments.Count > 1)
         {
@@ -836,8 +889,24 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 "only a List is read by `[index]` so far", "Index a value of type List<T, N>.");
         Expect(index.Index, _program.Int);
         _state.Known.Inside(index.Index, list, _scopes.Narrowing.Under);
-        return Typed(index, list.Element);
+        if (_places.Contains(index))
+        {
+            return Typed(index, list.Element);
+        }
+
+        Write(index.Reads, true);
+        return Typed(index, Option(list.Element));
     }
+
+    /// <summary>
+    /// `Option&lt;element&gt;`, the stdlib's Option at <paramref name="element"/>, which a read of a list slot answers:
+    /// `Some` holds the element of a filled slot, and `None` stands for an empty one, so a stdlib whose Option is not `data Option&lt;T&gt; { | Some&lt;T&gt; | None }` is a defect of the stdlib this compiler is built with.
+    /// </summary>
+    private CkType Option(CkType element) =>
+        _program.Records.Generic(OptionName) is HirData { Head.Generics.Parameters: [_] } generic
+        && _program.Records.Find((DataType)_resolver.Instance(generic, [element])) is { Variants: [{ HoldsOneValue: true }, { Fields: [] }] } option
+            ? option.Type
+            : throw new InvalidOperationException($"compiler bug: the stdlib declares no `data {OptionName}<T> {{ | Some<T> | None }}`, which a read of a list slot answers");
 
     /// <summary>
     /// A value meets the type its place expects, the same at every place: a `let`, a result, a field, an argument, an

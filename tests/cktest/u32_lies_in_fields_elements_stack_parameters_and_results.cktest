@@ -16,21 +16,24 @@ fn fold(a: u32, b: u32, c: u32, d: u32, e: u32, f: u32, g: u32) -> u32 = ((a ^ b
 // The u32 that fold answers comes back through relay to main: low ^ 63, since 1 ^ 2 ^ 4 ^ 8 ^ 16 ^ 32 is 63.
 fn relay(low: u32) -> u32 = fold(1, 2, 4, 8, 16, 32, low)
 
+// A slot read through its Option.
+fn at(xs: List<u32, 4>, i: Int) -> u32 = match xs[i] { | Some(v) => v | None => 0 }
+
 fn digits(a: Int, b: Int, c: Int, d: Int) -> Int = ((a * 1000000000) + (b * 1000000)) + ((c * 1000) + d)
 
 fn main() -> Int {
    let s: Sample = Sample { mark: -32768, value: relay(4294967232), after: 255 };
    let xs: List<u32, 4> = [relay(2147483711), relay(2147483584), 4294967295];
-   digits(s.value, xs[0], xs[1], xs[2])
+   digits(s.value, at(xs, 0), at(xs, 1), at(xs, 2))
 }
 
 # warnings
-E0795: 12, 52
-E0795: 12, 53
-E0795: 12, 54
-E0795: 12, 73
-E0795: 12, 90
-E0795: 12, 91
+E0795: 15, 52
+E0795: 15, 53
+E0795: 15, 54
+E0795: 15, 73
+E0795: 15, 90
+E0795: 15, 91
 
 # expected:
 // A u32 is four bytes, unsigned, little-endian, aligned to 4. relay flips the low six bits of its u32: 4294967232,

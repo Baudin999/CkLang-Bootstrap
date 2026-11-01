@@ -14,9 +14,9 @@ fn main() -> Int {
    let b: Shape = a;
    let mut c: List<Shape, 2> = [Shape::Dot];
    mut c[0] with b;
-   let d: Shape = c[0];
+   let d: Shape = match c[0] { | Some(s) => s | None => Shape::Dot };
    let side: Int = if d is Square { d.side } else { 0 };
-   let dot: Int = if c[0] is Dot { 0 } else { 2 };
+   let dot: Int = match c[0] { | Some(s) => if s is Dot { 0 } else { 2 } | None => 0 };
    side + dot
 }
 

@@ -10,7 +10,7 @@ mod Main
 fn main() -> Int {
    let s: String<200> = "hello";
    let t: String<300> = s::<String<300>>;
-   (t[4])::<Int>
+   match t[4] { | Some(b) => b::<Int> | None => 0 }
 }
 
 # expected:

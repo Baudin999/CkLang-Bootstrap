@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "string_read_answers_an_option_of_a_byte";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A string is a list of bytes, so `s[i]` answers an `Option<byte>`: `Some` with the byte of a filled slot, `None` past
+// the bytes written.
+fn byte_at(s: String<4>, i: Int) -> Int {
+   match s[i] {
+      | Some(b) => b::<Int>
+      | None => 0
+   }
+}
+
+fn main() -> Int {
+   let s: String<4> = "ab";
+   (byte_at(s, 1) * 1000) + byte_at(s, 3)
+}
+
+# warnings
+E0795: 14, 4
+E0795: 14, 5
+
+# expected:
+// `b` is 98, and slot 3 is empty: 98 * 1000 + 0.
+check clean
+returns: 98000

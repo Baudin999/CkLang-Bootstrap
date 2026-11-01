@@ -7,22 +7,27 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main
 
+fn cell(rows: List<List<Int, 2>, 3>, i: Int, j: Int) -> Int = match rows[i] {
+   | Some(row) => match row[j] { | Some(v) => v | None => 0 }
+   | None => 0
+}
+
 fn main() -> Int {
    let mut rows: List<List<Int, 2>, 3> = [[1, 2], [3, 4]];
    let i: Int = 1;
    let j: Int = 0;
    let k: Int = 2;
-   mut rows[i][j] with rows[i][j] + 5;
+   mut rows[i][j] with cell(rows, i, j) + 5;
    mut rows[k][j] with 6;
-   ((rows[i][j] * 20) + (rows[k][j] * 2)) + rows.len()
+   ((cell(rows, i, j) * 20) + (cell(rows, k, j) * 2)) + rows.len()
 }
 
 # warnings
-E0795: 8, 24
-E0795: 10, 4
-E0795: 10, 5
-E0795: 10, 6
-E0795: 10, 26
+E0795: 13, 24
+E0795: 15, 4
+E0795: 15, 5
+E0795: 15, 6
+E0795: 15, 32
 
 # expected:
 // `rows[i][j]` is two word indexes, each a step of its own. A write at `rows[2][0]` fills slot 2 of `rows` and slot 0

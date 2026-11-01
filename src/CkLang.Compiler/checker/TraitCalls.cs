@@ -75,6 +75,9 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
             : null;
     }
 
+    /// <summary>Whether <paramref name="method"/> names `clear`, the method every list has that empties it in place.</summary>
+    public static bool Empties(HirField method) => ListMethods.TryGetValue(method.Name.Text, out var listed) && listed == ListMethod.Clear;
+
     /// <summary>The method every list has that <paramref name="method"/> names, which <see cref="Resolve(HirField, CkType, IReadOnlyList{HirExpression})"/> answered null for.</summary>
     public static ListMethod ListMethodOf(HirField method) => ListMethods[method.Name.Text];
 

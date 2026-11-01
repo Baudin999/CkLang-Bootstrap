@@ -1,0 +1,37 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_fn_reads_a_slot_as_an_option_of_its_element";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// In a function over `List<U, n>`, `xs[i]` is an `Option<U>`, which it answers as its result; each instance reads the
+// slot of its own element type.
+fn slot<U, n: Size>(xs: List<U, n>, i: Int) -> Option<U> {
+   xs[i]
+}
+
+fn main() -> Int {
+   let ints: List<Int, 3> = [5, 6];
+   let bytes: List<u8, 2> = [9];
+   let a: Int = match slot(ints, 1) {
+      | Some(v) => v
+      | None => 0
+   };
+   let b: Int = match slot(bytes, 1) {
+      | Some(v) => v::<Int>
+      | None => 3
+   };
+   (a * 10) + b
+}
+
+# warnings
+E0795: 20, 4
+E0795: 20, 5
+
+# expected:
+// 6 * 10 + 3, slot 1 of `bytes` being empty.
+check clean
+returns: 63

@@ -16,7 +16,7 @@ fn main() -> Int {
    for i in xs.len() {
       mut total with total + i;
    }
-   if xs.len() == 4 { total } else { xs[9] }
+   if xs.len() == 4 { total } else { match xs[9] { | Some(v) => v | None => 0 } }
 }
 
 # expected:

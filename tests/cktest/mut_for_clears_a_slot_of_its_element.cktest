@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "mut_for_clears_a_slot_of_its_element";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A `mut for` writes its element where it lies, and a clear of a list inside the element writes inside one slot of
+// the list the loop walks, so it leaves that list's holes where they are: each row loses its slot 0.
+fn main() -> Int {
+   let mut rows: List<List<Int, 2>, 3> = [[1, 2], [3, 4]];
+   mut for row in rows {
+      mut row with row.clear(0);
+   }
+   (rows.pos() * 10) + match rows[1] {
+      | Some(row) => row.pos()
+      | None => 9
+   }
+}
+
+# expected:
+// rows keeps slots 0 and 1, so its first empty slot is 2, and row 1's first empty slot is now 0: 2 * 10 + 0.
+check clean
+returns: 20

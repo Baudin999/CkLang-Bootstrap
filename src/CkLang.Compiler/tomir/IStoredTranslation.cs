@@ -31,6 +31,12 @@ public interface IStoredTranslation
     /// <summary>The value of <paramref name="value"/>, a value of <paramref name="type"/> stored in bytes, written into a temporary of its own.</summary>
     MirPlace Copied(HirExpression value, CkType type);
 
+    /// <summary>
+    /// Where the value of <paramref name="value"/>, stored in bytes, holds what it is here until it is copied, which a
+    /// later write <paramref name="written"/> may change.
+    /// </summary>
+    MirPlace Kept(HirExpression value, CkType type, bool written);
+
     /// <summary>The translation of a record, which answers where a field lies.</summary>
     RecordTranslation Records { get; }
 

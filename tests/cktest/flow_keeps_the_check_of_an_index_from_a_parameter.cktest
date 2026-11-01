@@ -8,7 +8,7 @@ const deps: List<String> = [];
 mod Main
 
 // Nothing bounds a parameter, so its index into the list is checked at run time.
-fn pick(xs: List<Int, 5>, i: Int) -> Int = xs[i]
+fn pick(xs: List<Int, 5>, i: Int) -> Int = match xs[i] { | Some(v) => v | None => 0 }
 
 fn main() -> Int {
    let xs: List<Int, 5> = [1, 2, 3];
@@ -17,5 +17,5 @@ fn main() -> Int {
 
 # expected:
 check clean
-flow pick 4:44 xs[i] inside 5  checked at run time
+flow pick 4:50 xs[i] inside 5  checked at run time
 returns: 2

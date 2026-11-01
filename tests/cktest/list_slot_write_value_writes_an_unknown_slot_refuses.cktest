@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_slot_write_value_writes_an_unknown_slot_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The write of `rows[0][1]` holds `rows[0]` while its value runs. `rows[i]` sits at an index the compiler does not
+// know, so it may be `rows[0]`, and replacing it whole is refused at its target.
+fn main() -> Int {
+   let mut rows: List<List<Int, 4>, 2> = [[1], [3]];
+   let ys: List<Int, 4> = [7, 8];
+   let mut i: Int = 0;
+   mut i with 1;
+   mut rows[0][1] with (if i == 1 { mut rows[i] with ys; 5 } else { 0 });
+   rows.pos()
+}
+
+# refusals
+E0780: 10, 41
+
+# expected:
+check `rows[0]` is the list this value is written into, so the value cannot write `rows[i]` whole

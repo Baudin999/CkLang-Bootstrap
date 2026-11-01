@@ -39,7 +39,7 @@ fn main() -> Int {
    let h: Held = Held::Some { n: a };
    let xs: List<Int, 2> = [a, l];
    let s: Int = short(a);
-   ((result(a) + signed(w)) + (take(a) + m)) + (((r.n + xs[0]) + (apply(n => n, a) + pick(1 == 1, a, l))) + s)
+   ((result(a) + signed(w)) + (take(a) + m)) + (((r.n + match xs[0] { | Some(v) => v | None => 0 }) + (apply(n => n, a) + pick(1 == 1, a, l))) + s)
 }
 
 # warnings
@@ -50,7 +50,7 @@ E0795: 35, 32
 E0795: 35, 49
 E0795: 35, 50
 E0795: 35, 51
-E0795: 35, 67
+E0795: 35, 104
 
 # expected:
 check clean

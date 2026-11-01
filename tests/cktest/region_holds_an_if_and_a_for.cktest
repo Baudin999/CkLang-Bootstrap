@@ -31,7 +31,7 @@ fn main() -> Int {
          | _ => total = 0
       }
    }
-   ((total + (p.b * 2)) + (xs.pos() * 10)) + xs[3]
+   ((total + (p.b * 2)) + (xs.pos() * 10)) + match xs[3] { | Some(v) => v | None => 0 }
 }
 
 # warnings

@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_clear_statement_outside_a_region_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `xs.clear(1);` changes xs in place, a write spelled without `mut … with`, which only an imperative region holds.
+fn main() -> Int {
+   let mut xs: List<Int, 4> = [1, 2, 3];
+   xs.clear(1);
+   xs.pos()
+}
+
+# refusals
+E0153: 6, 6
+
+# expected:
+check `xs.clear(1);` changes `xs` in place only inside an imperative region, `mut { … }`

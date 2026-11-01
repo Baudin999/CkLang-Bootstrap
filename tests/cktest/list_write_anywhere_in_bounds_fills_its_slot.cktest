@@ -10,7 +10,7 @@ mod Main
 fn main() -> Int {
    let mut xs: List<Int, 4> = [40];
    mut xs[3] with 2;
-   (xs.pos() * 10) + xs[3]
+   (xs.pos() * 10) + match xs[3] { | Some(v) => v | None => 0 }
 }
 
 # warnings

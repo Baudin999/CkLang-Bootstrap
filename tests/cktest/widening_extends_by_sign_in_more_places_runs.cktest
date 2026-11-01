@@ -66,7 +66,8 @@ fn main() -> Int {
    let branches: Int = (neg16(b16) + neg64(b64)) + two16(bu);
    let xs: List<i16, 2> = [m, u];
    let ys: List<Int, 1> = [m];
-   let lists: Int = (neg16(xs[0]) + two16(xs[1])) + neg64(ys[0]);
+   let lists: Int = (neg16(match xs[0] { | Some(v) => v | None => 0 }) + two16(match xs[1] { | Some(v) => v | None => 0 }))
+      + neg64(match ys[0] { | Some(v) => v | None => 0 });
    ((results + again) + writes) + (branches + lists)
 }
 
@@ -81,10 +82,10 @@ E0795: 59, 24
 E0795: 59, 25
 E0795: 62, 21
 E0795: 62, 22
-E0795: 63, 4
-E0795: 63, 5
-E0795: 63, 6
-E0795: 63, 36
+E0795: 64, 4
+E0795: 64, 5
+E0795: 64, 6
+E0795: 64, 36
 
 # expected:
 // Four places, three widenings each, the result's twice: 15.

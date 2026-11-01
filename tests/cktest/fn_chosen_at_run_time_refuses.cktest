@@ -23,7 +23,7 @@ fn isOdd(n: Int) -> Bool = n % 2 == 1
 
 fn main() -> Int {
    let xs: List<Int, 4> = [1, 5];
-   let c: Bool = xs[0] > 0;
+   let c: Bool = match xs[0] { | Some(x) => x > 0 | None => false };
    count(if c { isEven } else { isOdd }, xs)
 }
 

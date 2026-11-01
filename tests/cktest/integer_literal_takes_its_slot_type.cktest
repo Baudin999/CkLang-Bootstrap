@@ -45,7 +45,7 @@ fn main() -> Int {
    | None => 0
    };
    let small: Int = widen(five()) + widen(pick(false));
-   let fields: Int = (widen(p.level) + widen(p.marks[1])) + (widen(q) + radius(s));
+   let fields: Int = (widen(p.level) + widen(match p.marks[1] { | Some(m) => m | None => 0 })) + (widen(q) + radius(s));
    ((small + fields) + found) + ((grade(1))::<Int> - 200)
 }
 
@@ -53,7 +53,7 @@ fn main() -> Int {
 E0795: 40, 21
 E0795: 41, 22
 E0795: 41, 23
-E0795: 41, 62
+E0795: 41, 99
 E0795: 42, 4
 E0795: 42, 5
 E0795: 42, 6
