@@ -18,7 +18,6 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
 {
     private const string Separator = ", ";
 
-    private readonly Dictionary<string, List<HirTrait>> _over = new(StringComparer.Ordinal);
     private readonly Dictionary<HirTrait, Impls> _byTrait = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, Answers> _byMethod = new(StringComparer.Ordinal);
 
@@ -42,12 +41,6 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     public HirImpl? Impl(HirTrait trait, CkType at) => _byTrait.GetValueOrDefault(trait)?.Held([at]);
 
     public bool Implements(HirTrait trait, CkType at) => Impl(trait, at) is not null;
-
-    /// <summary>
-    /// Each trait of one type parameter an impl gives every instance of the generic data type <paramref name="generic"/>
-    /// names, as `impl&lt;T&gt; Describe&lt;Option&lt;T&gt;&gt;` gives `Describe` to every `Option&lt;…&gt;`.
-    /// </summary>
-    public IEnumerable<HirTrait> Over(string generic) => _over.GetValueOrDefault(generic) ?? [];
 
     /// <summary>
     /// The one impl method named <paramref name="method"/>, of <paramref name="trait"/> or of any trait when it is
@@ -106,11 +99,6 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
         }
 
         impls.Add(new Keyed(impl, key, generic));
-        if (key is [DataType { Arguments: var arguments } data] && arguments.All(argument => argument is TypeParameter)
-            && arguments.Distinct().Count() == arguments.Count)
-        {
-            (_over.TryGetValue(data.Declared, out var traits) ? traits : _over[data.Declared] = []).Add(trait);
-        }
 
         foreach (var method in impl.Methods)
         {

@@ -1,0 +1,35 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_value_parameter_capacity_holds_what_every_instance_holds";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// n may be any Size, and the body is checked once for every instance: a list of capacity n holds what fits in every
+// instance, nothing or n elements, and n elements fit only a list of capacity n. A comprehension over xs builds n
+// elements, which a List<Int, 8> holds only where n is at most 8; two elements fit a List<Int, n> only where n is at
+// least 2; and a coercion into List<U, 8> would lose the slots past 8 where n is more.
+fn copy<U, n: Size>(xs: List<U, n>) -> Int {
+  let ys: List<Int, 8> = [for x in xs => 1];
+  1
+}
+
+fn pair<U, n: Size>(xs: List<U, n>) -> List<Int, n> = [1, 2]
+
+fn wider<U, n: Size>(xs: List<U, n>) -> List<U, 8> = xs::<List<U, 8>>
+
+fn empty<U, n: Size>(xs: List<U, n>) -> List<Int, n> = []
+
+fn main() -> Int = 0
+
+# refusals
+E0715: 8, 26
+E0715: 12, 55
+E0715: 14, 54
+
+# expected:
+check the value measures n and its declared size bound is 8, which holds it only in the instances where 8 is at least n
+check the value measures 2 and its declared size bound is n, which holds it only in the instances where n is at least 2
+check this List<U, n> has n slots, which the 8 of List<U, 8> holds only in the instances where 8 is at least n

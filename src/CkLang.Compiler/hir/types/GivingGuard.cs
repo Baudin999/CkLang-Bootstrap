@@ -9,7 +9,7 @@ public sealed record GivingGuard(IReadOnlyList<HirTrait> Traits) : TypeGuard
 
     public override string Written => string.Join(And, Traits.Select(trait => trait.Head.Name.Text));
 
-    public override IReadOnlyList<HirTrait> Given(IEnumerable<HirTrait> proved, ITraitImpls roster) => [.. Traits.Union(proved)];
+    public override IReadOnlyList<HirTrait> Given(IEnumerable<HirTrait> proved) => [.. Traits.Union(proved)];
 
     public override bool Admits(CkType at, ITraitImpls roster) => !Without(Traits, at, roster).Any();
 

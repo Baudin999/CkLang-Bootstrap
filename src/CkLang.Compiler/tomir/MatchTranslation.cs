@@ -117,8 +117,8 @@ public sealed class MatchTranslation(StoredTranslation stored)
         }
 
         /// <summary>
-        /// A variant's values or fields; a path that names a type, as `Option&lt;i64&gt;` under `where T is Option`,
-        /// binds nothing. The checker resolves every other variant pattern to its variant.
+        /// A variant's values or fields, or a record side's of a union. The checker resolves every other variant
+        /// pattern to its variant.
         /// </summary>
         public bool VisitVariant(HirVariantPattern pattern)
         {
@@ -132,11 +132,8 @@ public sealed class MatchTranslation(StoredTranslation stored)
                 return true;
             }
 
-            if (State.Variant(pattern) is not { } variant)
-            {
-                return State.Narrows(pattern) ? true
-                    : throw new InvalidOperationException("compiler bug: a variant pattern names no variant, no side, and narrows no type");
-            }
+            var variant = State.Variant(pattern)
+                ?? throw new InvalidOperationException("compiler bug: a variant pattern names no variant and no side");
 
             Fields(pattern, variant, stored.Data.Variant(subject.At!, variant.Type));
             return true;

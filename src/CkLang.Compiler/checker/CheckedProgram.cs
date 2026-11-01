@@ -105,6 +105,8 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
     /// </summary>
     public object? Case(HirPattern pattern) => Read(pattern.Variant) is { } variant ? variant.Name : Member(pattern) ?? Read(pattern.Side);
 
-    /// <summary>The one type <paramref name="pattern"/> names of a type parameter, a member of its guard or an instance of the bare `List`; else null.</summary>
+    /// <summary>
+    /// The one type <paramref name="pattern"/> names of a type parameter, a member of its guard; else null.
+    /// </summary>
     public CkType? Member(HirPattern pattern) => Read(pattern.Narrower) is UnionGuard { Members: [var member] } ? member : null;
 }

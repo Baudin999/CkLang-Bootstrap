@@ -108,9 +108,6 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The value the literal of <paramref name="pattern"/> matches: its integer, or the integer its truth is.</summary>
     public Int128 Matched(HirLiteralPattern pattern) => program.Known.Matched(pattern);
 
-    /// <summary>Whether <paramref name="pattern"/> narrows a type parameter rather than naming a variant.</summary>
-    public bool Narrows(HirPattern pattern) => program.Known.Narrower(pattern) is not null;
-
     /// <summary>The bytes the checker decoded from the string literal <paramref name="text"/>.</summary>
     public byte[] Bytes(HirString text) => program.Read(text.Bytes)!;
 

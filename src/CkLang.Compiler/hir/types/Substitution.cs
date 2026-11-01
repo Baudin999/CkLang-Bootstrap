@@ -7,8 +7,9 @@ namespace CkLang.Compiler.Hir.Types;
 /// parameter of its function. A type parameter whose function it does not hold, or which is not pinned yet, stays
 /// itself. A type that holds no type parameter is answered as it is. An instance of a generic record or data type at a
 /// type parameter, `Option&lt;T&gt;`, becomes the instance at its replaced arguments, `Option&lt;i64&gt;`, which the
-/// checker makes the first time it is named. The element of a type parameter guarded by
-/// the bare `List` is the element of the type that one is replaced by.
+/// checker makes the first time it is named. A list at a value parameter, `List&lt;U, n&gt;`, becomes the list at the
+/// number n is replaced by, which prints as a list: an alias's name at a value parameter, as `String&lt;n&gt;`, names no
+/// instance.
 /// </summary>
 public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkType?>> types) : ICkTypeVisitor<CkType>
 {
@@ -49,8 +50,9 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
 
     /// <summary>
     /// Each type parameter <paramref name="type"/> holds, in the order <see cref="Pin"/> reaches them: `T` itself, the
-    /// element of `List&lt;T, N&gt;`, each type argument of `Option&lt;T&gt;`, of `Pair&lt;T, U&gt;` and of the data type of a variant, and each
-    /// parameter and the result of `Fn(T) -&gt; U`. A type it reaches none in holds none.
+    /// element and the capacity of `List&lt;T, n&gt;`, each type argument of `Option&lt;T&gt;`, of `Pair&lt;T, U&gt;`
+    /// and of the data type of a variant, and each parameter and the result of `Fn(T) -&gt; U`. A type it reaches none
+    /// in holds none.
     /// </summary>
     public static IEnumerable<TypeParameter> Reaching(CkType type)
     {
@@ -66,9 +68,9 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
 
     /// <summary>
     /// Pins each type parameter <paramref name="declared"/> reaches, unless it is pinned already, to the part of
-    /// <paramref name="actual"/> at its place: `T` to the whole, the element of `List&lt;T, N&gt;` to the element of a
-    /// list of any capacity, and each part of any other type to the part of a type of the same kind. A sum is computed
-    /// from what the rest pins, never matched, so it pins nothing.
+    /// <paramref name="actual"/> at its place: `T` to the whole, and each part of a type, as the element and the
+    /// capacity of `List&lt;T, n&gt;`, to the part of a type of the same kind. A sum is computed from what the rest
+    /// pins, never matched, so it pins nothing.
     /// </summary>
     public static void Pin(CkType declared, CkType actual, CkType?[] pinned)
     {
@@ -148,7 +150,7 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
             return true;
         }
 
-        return Equals(shape.Kind, given.Kind) && Equals(shape.Measure, given.Measure) && shape.Parts.Count == given.Parts.Count
+        return Equals(shape.Kind, given.Kind) && shape.Parts.Count == given.Parts.Count
             && shape.Parts.Zip(given.Parts).All(pair => Unify(pair.First, pair.Second, bound, computed));
     }
 
@@ -225,8 +227,10 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
 
     public CkType VisitList(ListType list)
     {
-        var element = list.Element.Accept(this);
-        return element == list.Element ? list : list with { Element = element };
+        var (element, capacity) = (list.Element.Accept(this), list.Capacity?.Accept(this));
+        return element == list.Element && capacity == list.Capacity ? list
+            : capacity == list.Capacity ? list with { Element = element }
+            : new ListType(element, capacity);
     }
 
     /// <summary>
@@ -252,10 +256,7 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
 
     public CkType VisitFn(FnType fn) => new FnType([.. fn.Parameters.Select(parameter => parameter.Accept(this))], fn.Result.Accept(this));
 
-    public CkType VisitParameter(TypeParameter parameter) =>
-        _types.GetValueOrDefault(parameter.Owner)?[parameter.Index] is not { } type ? parameter
-        : parameter.IsElement ? ListType.ElementOf(type) ?? parameter
-        : type;
+    public CkType VisitParameter(TypeParameter parameter) => _types.GetValueOrDefault(parameter.Owner)?[parameter.Index] ?? parameter;
 
     public CkType VisitValue(ValueArgument value) => value;
 
@@ -266,55 +267,58 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     public CkType VisitError(ErrorType error) => error;
 
     /// <summary>
-    /// What a type is made of: the type parameter it is, or its kind, a list's capacity, and its parts, each of which
-    /// may hold a type parameter, and whether a value of it is typed by itself, so a call pins through its parts.
+    /// What a type is made of: the type parameter it is, or its kind and its parts, each of which may hold a type
+    /// parameter, and whether a value of it is typed by itself, so a call pins through its parts.
     /// </summary>
-    private sealed record Shape(TypeParameter? Parameter, object? Kind, int? Measure, IReadOnlyList<CkType> Parts, bool Typed = true);
+    private sealed record Shape(TypeParameter? Parameter, object? Kind, IReadOnlyList<CkType> Parts, bool Typed = true);
 
     /// <summary>The <see cref="Shape"/> of each kind of type.</summary>
     private sealed class Shapes : ICkTypeVisitor<Shape>
     {
         public static readonly Shapes Instance = new();
 
-        public Shape VisitInteger(IntegerType integer) => new(null, integer, null, []);
+        public Shape VisitInteger(IntegerType integer) => new(null, integer, []);
 
-        public Shape VisitBool(BoolType truth) => new(null, truth, null, []);
+        public Shape VisitBool(BoolType truth) => new(null, truth, []);
 
-        public Shape VisitChar(CharType character) => new(null, character, null, []);
+        public Shape VisitChar(CharType character) => new(null, character, []);
 
-        public Shape VisitFloat(FloatType number) => new(null, number, null, []);
+        public Shape VisitFloat(FloatType number) => new(null, number, []);
 
-        public Shape VisitList(ListType list) => new(null, ListType.ListName, list.Capacity, [list.Element]);
+        /// <summary>
+        /// A list is its element and its capacity, a number a type takes, as `places` of `Decimal&lt;places&gt;` is.
+        /// </summary>
+        public Shape VisitList(ListType list) => new(null, ListType.ListName, list.Capacity is { } capacity ? [list.Element, capacity] : [list.Element]);
 
         /// <summary>A record is its declaration's, at its arguments; a variant is its data type's, at the same arguments.</summary>
         public Shape VisitRecord(RecordType record) =>
-            record.Union is { } union ? new(null, (union.Declared, record.Variant), null, union.Arguments)
-            : new(null, record.Declared, null, record.Arguments);
+            record.Union is { } union ? new(null, (union.Declared, record.Variant), union.Arguments)
+            : new(null, record.Declared, record.Arguments);
 
-        public Shape VisitData(DataType data) => new(null, data.Declared, null, data.Arguments);
+        public Shape VisitData(DataType data) => new(null, data.Declared, data.Arguments);
 
         /// <summary>A distinct type is its declaration's, at its arguments.</summary>
-        public Shape VisitDistinct(DistinctType distinct) => new(null, (distinct.Name, distinct.Representation), null, distinct.Arguments);
+        public Shape VisitDistinct(DistinctType distinct) => new(null, (distinct.Name, distinct.Representation), distinct.Arguments);
 
         /// <summary>A union holds no type parameter: none of its sides holds one.</summary>
-        public Shape VisitUnion(UnionType union) => new(null, union, null, []);
+        public Shape VisitUnion(UnionType union) => new(null, union, []);
 
-        public Shape VisitUnit(UnitType unit) => new(null, unit, null, []);
+        public Shape VisitUnit(UnitType unit) => new(null, unit, []);
 
         /// <summary>A function value is typed by the parameter it is passed to, never by itself.</summary>
-        public Shape VisitFn(FnType fn) => new(null, (nameof(FnType), fn.Parameters.Count), null, [.. fn.Parameters, fn.Result], Typed: false);
+        public Shape VisitFn(FnType fn) => new(null, (nameof(FnType), fn.Parameters.Count), [.. fn.Parameters, fn.Result], Typed: false);
 
-        public Shape VisitParameter(TypeParameter parameter) => new(parameter, null, null, []);
+        public Shape VisitParameter(TypeParameter parameter) => new(parameter, null, []);
 
         /// <summary>A number a type takes is its kind: two match when their numbers are equal.</summary>
-        public Shape VisitValue(ValueArgument value) => new(null, value, null, []);
+        public Shape VisitValue(ValueArgument value) => new(null, value, []);
 
         /// <summary>
         /// A sum reaches its terms and is computed from them, so a call pins none of them through it; what it is one
         /// with, <see cref="Unified"/> settles once the rest is bound.
         /// </summary>
-        public Shape VisitSum(ValueSum sum) => new(null, (nameof(ValueSum), sum.Constant, sum.Kind), null, sum.Terms, Typed: false);
+        public Shape VisitSum(ValueSum sum) => new(null, (nameof(ValueSum), sum.Constant, sum.Kind), sum.Terms, Typed: false);
 
-        public Shape VisitError(ErrorType error) => new(null, error, null, []);
+        public Shape VisitError(ErrorType error) => new(null, error, []);
     }
 }

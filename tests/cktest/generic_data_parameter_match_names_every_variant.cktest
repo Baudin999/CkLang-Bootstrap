@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_data_parameter_match_names_every_variant";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `Option<U>` takes every instance of Option, and each call pins U. A match on o is a match on a data type, closed:
+// it names each variant and no `_`. Some(4) answers 1, and None as an Option<Bool> 2. 1 * 10 + 2 = 12.
+fn kind<U>(o: Option<U>) -> Int {
+  match o {
+    | Some(x) => 1
+    | None => 2
+  }
+}
+
+fn main() -> Int {
+  let a: Option<Int> = Some(4);
+  let b: Option<Bool> = None;
+  kind(a) * 10 + kind(b)
+}
+
+# warnings
+E0795: 15, 3
+E0795: 15, 3
+
+# expected:
+check clean
+memory fn kind<i64>
+memory fn kind<Bool>
+returns: 12

@@ -66,10 +66,7 @@ public static class TypeParameters
         }
 
         var slice = Refuse.Text(value);
-        var (message, help) = parameter.IsElement
-            ? ($"`{slice}` is an element of `{parameter.Name}`, which is {ListType.ListName}, and has {missing}: the element of a bare {ListType.ListName} gets nothing for free",
-                $"Hold, pass and return it, or match `{parameter.Name}` on one instance first, as in `| {ListType.ListName}<i64, 8> => …`, where its element is i64.")
-            : parameter.Guard.Accept(new Lack(parameter, slice, missing));
+        var (message, help) = parameter.Guard.Accept(new Lack(parameter, slice, missing));
         return Refuse.At(sink, value, message, help);
     }
 
@@ -86,9 +83,6 @@ public static class TypeParameters
         public string VisitGiving(GivingGuard giving) => Traits(giving, giving.Written);
 
         public string VisitEither(EitherGuard either) => Traits(either, either.Traits[0].Head.Name.Text);
-
-        public string VisitInstances(InstancesGuard instances) =>
-            instances.OfLists ? "Pass a list, as a `List<E, N>` or a `String<N>`." : $"Pass an instance of {instances.Generic}, as `{instances.Example}`.";
 
         /// <summary>The help for a guard of traits, whose arm proving it names <paramref name="arm"/>.</summary>
         private string Traits(TypeGuard guard, string arm)
@@ -120,9 +114,5 @@ public static class TypeParameters
         public (string Message, string Help) VisitEither(EitherGuard either) =>
             ($"`{slice}` is a `{parameter}`, which is {either.Written}, at least one of them, and has {missing} where no arm or test proves the trait that declares it",
                 $"Match on its traits, as in `match {slice} {{ | {either.Traits[0].Head.Name.Text} => … }}`, and call the trait's methods in the arm.");
-
-        public (string Message, string Help) VisitInstances(InstancesGuard instances) =>
-            ($"`{slice}` is a `{parameter}`, which is {instances.Generic} and has {missing} until a `match` narrows it to one instance",
-                $"{(instances.OfLists ? "Iterate it with `for`, or match" : "Match")} on its type, as in `match {slice} {{ | {instances.Example} => … | _ => … }}`, and use it as that instance in the arm.");
     }
 }

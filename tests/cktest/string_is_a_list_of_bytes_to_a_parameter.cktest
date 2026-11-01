@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "string_is_a_list_of_bytes_to_a_parameter";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A String<5> is a List<byte, 5>, not a type of its own, so a parameter of one takes the other: `kind` takes the list
+// of bytes as it takes the string. 1 * 10 + 1.
+fn kind(x: String<5>) -> Int = 1
+
+fn main() -> Int {
+   let bytes: List<byte, 5> = [104, 105];
+   let s: String<5> = "hi";
+   (kind(bytes) * 10) + kind(s)
+}
+
+# warnings
+E0795: 15, 4
+E0795: 15, 5
+
+# expected:
+check clean
+returns: 11

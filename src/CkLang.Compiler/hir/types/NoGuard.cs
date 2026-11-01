@@ -7,7 +7,7 @@ public sealed record NoGuard : TypeGuard
 {
     public override string Written => "";
 
-    public override IReadOnlyList<HirTrait> Given(IEnumerable<HirTrait> proved, ITraitImpls roster) => [.. proved.Distinct()];
+    public override IReadOnlyList<HirTrait> Given(IEnumerable<HirTrait> proved) => [.. proved.Distinct()];
 
     public override bool Admits(CkType at, ITraitImpls roster) => true;
 

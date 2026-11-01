@@ -1059,9 +1059,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                 "A coercion changes the bound of a list, and keeps its element type.", ErrorCodes.ElementMismatch);
         }
 
-        if (into.Capacity < from.Capacity)
+        if (!Holds(into.Capacity!, from.Capacity!))
         {
-            throw Refuse.At(_sink, expression, $"this {from} has {from.Capacity} slots, more than the {into.Capacity} of {into}",
+            throw Refuse.At(_sink, expression,
+                from.Known is not null && into.Known is not null
+                    ? $"this {from} has {from.Capacity} slots, more than the {into.Capacity} of {into}"
+                    : $"this {from} has {from.Capacity} slots, which the {into.Capacity} of {into} holds only in the instances where {into.Capacity} is at least {from.Capacity}",
                 $"`::<T>` loses nothing; keep what fits with the named conversion `slice`, as `{Converted(expression)}.slice(0, {into.Capacity})`.",
                 ErrorCodes.OverMeasure);
         }
@@ -1232,7 +1235,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         if (list.HoldsText && literal is HirString quoted)
         {
-            Measure(literal, Write(quoted.Bytes, StringLiterals.Bytes(quoted.Literal))!.Length, list.Capacity);
+            Measure(literal, new ValueArgument(Write(quoted.Bytes, StringLiterals.Bytes(quoted.Literal))!.Length), list.Capacity);
             Typed(quoted, list);
             return true;
         }
@@ -1242,7 +1245,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return false;
         }
 
-        Measure(literal, elements.Elements.Count, list.Capacity);
+        Measure(literal, new ValueArgument(elements.Elements.Count), list.Capacity);
         foreach (var element in elements.Elements)
         {
             Expect(element, list.Element);
@@ -1270,16 +1273,31 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// A bare `List&lt;T&gt;` takes the measure of its literal. A comprehension measures one element per iteration of
-    /// its `for`.
+    /// its `for`, the capacity of the list it iterates.
     /// </summary>
-    private void Measure(HirExpression literal, Int128 measure, int? bound)
+    private void Measure(HirExpression literal, CkType measure, CkType? bound)
     {
-        if (measure > bound)
+        if (bound is null || Holds(bound, measure))
         {
-            throw Refuse.At(_sink, literal.Span, $"the value measures {measure} but its declared size bound is {bound}",
-                $"Declare a bound of at least {measure}, or write fewer elements.", ErrorCodes.OverMeasure);
+            return;
         }
+
+        throw measure is ValueArgument { Value: var count } && bound is ValueArgument { Value: var most }
+            ? Refuse.At(_sink, literal.Span, $"the value measures {count} but its declared size bound is {most}",
+                $"Declare a bound of at least {count}, or write fewer elements.", ErrorCodes.OverMeasure)
+            : Refuse.At(_sink, literal.Span,
+                $"the value measures {measure} and its declared size bound is {bound}, which holds it only in the instances where {bound} is at least {measure}",
+                $"Declare the bound the value measures, `{measure}`, or a size that holds it in every instance.", ErrorCodes.OverMeasure);
     }
+
+    /// <summary>
+    /// Whether a list of capacity <paramref name="bound"/> holds <paramref name="measure"/> elements in every instance:
+    /// the measure is the bound, nothing, or a number no greater than the number the bound is. A value parameter may
+    /// stand for any number its type holds, so it holds only itself and is held only by itself.
+    /// </summary>
+    private static bool Holds(CkType bound, CkType measure) =>
+        measure == bound
+        || (measure is ValueArgument { Value: var count } && (count == 0 || (bound is ValueArgument { Value: var most } && count <= most)));
 
     /// <summary>
     /// The function a call reaches: a function of this module by its bare name, one of another module or an effect's
@@ -1413,7 +1431,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>The traits <paramref name="parameter"/> has where the checker reads now.</summary>
-    private IReadOnlyList<HirTrait> Given(TypeParameter parameter) => _scopes.Narrowing.Given(parameter, _program.Known.Narrower, _program.Roster);
+    private IReadOnlyList<HirTrait> Given(TypeParameter parameter) => _scopes.Narrowing.Given(parameter, _program.Known.Narrower);
 
     private void RequireArity(HirCalling call, string callee, int declared, int found)
     {
@@ -1502,8 +1520,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         Write(stored, type);
     }
 
-    /// <summary>Opens the scope of a `for`, its iterable typed first, and answers the most iterations it takes, null when only each instance of a bare `List` knows it.</summary>
-    private Int128? Enter(HirOver over)
+    /// <summary>
+    /// Opens the scope of a `for`, its iterable typed first, and answers the most iterations it takes, a number or a
+    /// value parameter.
+    /// </summary>
+    private CkType Enter(HirOver over)
     {
         var iterable = Refuse.Usable(over.Iterable.Accept(this));
         return _loops.Enter(over, iterable, over.Mut is not null ? Walked(over) : null);
@@ -1531,14 +1552,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// A comprehension into <paramref name="list"/>: its loop's body yields each element it writes, fitted to the
     /// list's element type, under its filter's `if`, which is a Bool, a known false making the body's calls no call
     /// sites, and an `is` test narrowing the body as it narrows an `if`. It answers the most elements it writes, at most
-    /// one per iteration, which a list only one instance of a bare `List` measures is refused for.
+    /// one per iteration: the capacity of the list it iterates, a number or a value parameter.
     /// </summary>
-    private Int128 Comprehend(HirCollect comprehension, ListType list)
+    private CkType Comprehend(HirCollect comprehension, ListType list)
     {
         var over = (HirOver)comprehension.Loop.Head;
-        var bound = Enter(over) ?? throw Refuse.At(_sink, over.Iterable,
-            $"`{Refuse.Text(over.Iterable)}` is a `{_program.TypeOf(over.Iterable)}`, which is {ListType.ListName}, and only each instance knows how many elements it holds, so {list} may not hold them all",
-            $"Match on its type first, as in `| {ListType.ListName}<i64, 8> => …`, and write the comprehension in the arm.");
+        var bound = Enter(over);
         _yields.Push(list.Element);
         Open(comprehension.Loop.Body);
         _scopes.Pop();

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using CkLang.Compiler.Foundation;
 using CkLang.Compiler.Hir.Checked;
 using CkLang.Compiler.Hir.Nodes;
@@ -248,14 +247,18 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
     }
 
     /// <summary>
-    /// The type <paramref name="pattern"/> names of <paramref name="guard"/>, written as its narrower guard, a union of it
-    /// alone: a member, named bare, or an instance of the bare `List`, as `List&lt;i64, 8&gt;` or `String&lt;5&gt;`.
+    /// The member <paramref name="pattern"/> names bare of <paramref name="guard"/>, a union of floor types, written as
+    /// its narrower guard, a union of it alone.
     /// </summary>
     private CkType Member(HirPattern pattern, TypeParameter guard)
     {
-        var (written, named) = guard.Guard.Accept(new Arm(pattern, subject, resolver, state.Sink));
-        var member = named ?? throw Refuse.At(state.Sink, pattern.Span, $"{Never}: `{subject}` is {guard.Guard.Written}, never {written}",
-            NeverHelp, ErrorCodes.UnreachableArm);
+        var union = (UnionGuard)guard.Guard;
+        var bare = pattern as HirCasePattern ?? throw Refuse.At(state.Sink, pattern.Span,
+            $"this match is on `{subject}`, a type parameter, so it tests a type, and an arm names one member of {union.Written}",
+            $"Name a member, as in `| {union.Members[0]} =>`, or end with `| _ =>`; a type match has no value arms.", ErrorCodes.Mismatch);
+        var written = resolver.Case(bare.Symbol.Value, null, bare.Span, stored: false);
+        var member = union.Members.FirstOrDefault(candidate => candidate == written) ?? throw Refuse.At(state.Sink, pattern.Span,
+            $"{Never}: `{subject}` is {union.Written}, never {written}", NeverHelp, ErrorCodes.UnreachableArm);
         state.Write(pattern.Narrower, new UnionGuard([member]));
         return member;
     }
@@ -562,8 +565,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
 
     /// <summary>
     /// Every case of a subject of <paramref name="data"/>, each variant, of <paramref name="guard"/>, each member, or of
-    /// <paramref name="union"/>, each side; null when it is none of these, or the bare `List`, whose instances are never
-    /// all listed.
+    /// <paramref name="union"/>, each side; null when it is none of these.
     /// </summary>
     public static IEnumerable<object>? Cases(CheckedData? data, TypeParameter? guard, UnionType? union) =>
         data?.Variants.Select(variant => (object)variant.Name) ?? (guard?.Guard is UnionGuard members ? members.Members : null) ?? union?.Sides;
@@ -605,42 +607,5 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
         return values.Count == 1 ? [(values[0], variant.Fields[0].Type, values[0].Type)] : throw Refuse.At(state.Sink, list.Span,
             $"a variant written `<T>` holds one value, and this pattern binds {values.Count}",
             "Bind its one value, as in `Some(v)`.", ErrorCodes.Arity);
-    }
-
-    /// <summary>
-    /// The type an arm <paramref name="pattern"/> of a match on <paramref name="subject"/> names, which
-    /// <paramref name="resolver"/> resolves, with the case of the guard it is, or null when the guard has no such case:
-    /// a member of a union, named bare, or an instance of a bare generic, as `List&lt;i64, 8&gt;`, `String&lt;5&gt;` or `Option&lt;i64&gt;`.
-    /// A match on a guard of traits names traits, and an unguarded type parameter takes no type match.
-    /// </summary>
-    private sealed class Arm(HirPattern pattern, CkType subject, TypeResolver resolver, ErrorSink sink) : ITypeGuardVisitor<(CkType Written, CkType? Member)>
-    {
-        public (CkType Written, CkType? Member) VisitNone(NoGuard none) => throw Unreachable(none);
-
-        public (CkType Written, CkType? Member) VisitUnion(UnionGuard union)
-        {
-            var bare = pattern as HirCasePattern ?? throw Shape(union, "member", "a member", union.Members[0].ToString()!);
-            var written = resolver.Case(bare.Symbol.Value, null, bare.Span, stored: false);
-            return (written, union.Members.FirstOrDefault(member => member == written));
-        }
-
-        public (CkType Written, CkType? Member) VisitGiving(GivingGuard giving) => throw Unreachable(giving);
-
-        public (CkType Written, CkType? Member) VisitEither(EitherGuard either) => throw Unreachable(either);
-
-        public (CkType Written, CkType? Member) VisitInstances(InstancesGuard instances)
-        {
-            var written = pattern is HirCasePattern bare ? resolver.Case(bare.Symbol.Value, null, bare.Span, stored: true)
-                : pattern is HirVariantPattern { Path: [var only], Values: null } ? resolver.Case(only.Symbol.Value, only.Arguments, only.Span, stored: true)
-                : throw Shape(instances, "instance", "an instance", instances.Example);
-            return (written, instances.Includes(written) ? written : null);
-        }
-
-        private ReportedRefusal Shape(TypeGuard guard, string word, string one, string example) => Refuse.At(sink, pattern.Span,
-            $"this match is on `{subject}`, a type parameter, so it tests a type, and an arm names one {word} of {guard.Written}",
-            $"Name {one}, as in `| {example} =>`, or end with `| _ =>`; a type match has no value arms.", ErrorCodes.Mismatch);
-
-        private UnreachableException Unreachable(TypeGuard guard) =>
-            new($"a match on `{subject}`, which is {guard.Written}, tests no type, so no arm names one");
     }
 }

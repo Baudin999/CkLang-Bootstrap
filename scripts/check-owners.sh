@@ -54,8 +54,8 @@ TOKEN_SIGNAL='\b(CoreLexer|TokenCursor)\b'
 # A CkType subclass, its header possibly spread over several lines.
 CKTYPE_SUBCLASS='\b(?:record|class)\s+(\w+)[^{;]*?:\s*CkType\b'
 
-# A member that carries a capacity.
-CAPACITY_MEMBER='\b(int|uint|long|ulong|nint|Int128)\??\s+(Capacity|Bound|Size|Length|MaxLength|Measure)\b'
+# A member that carries a capacity: a number, or the CkType of one a value parameter stands for.
+CAPACITY_MEMBER='\b(int|uint|long|ulong|nint|Int128|CkType)\??\s+(Capacity|Bound|Size|Length|MaxLength|Measure)\b'
 
 BOUNDED_OWNER=hir/types/ListType.cs
 

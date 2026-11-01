@@ -1,0 +1,46 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_list_parameter_takes_its_capacity_from_a_value_parameter";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `List<U, n>` takes a list of any element and any capacity: each call pins U to its argument's element and n to its
+// capacity, as it pins `places` of `Decimal<places>`. A `String<n>` is a `List<byte, n>`, so `name` passes its string
+// on to `count`, which pins U to byte and n to name's own n. `for` runs once per element: 3 of xs, 2 of bs and 5 of
+// s. 3 * 100 + 2 * 10 + 5 = 325.
+fn count<U, n: Size>(xs: List<U, n>) -> Int {
+  let mut c: Int = 0;
+  for x in xs {
+    mut c with c + 1;
+  }
+  c
+}
+
+fn name<n: Size>(s: String<n>) -> Int = count(s)
+
+fn main() -> Int {
+  let xs: List<Int, 3> = [10, 11, 11];
+  let bs: List<byte, 2> = [1, 2];
+  let s: String<5> = "hello";
+  (count(xs) * 100 + count(bs) * 10) + name(s)
+}
+
+# warnings
+E0795: 21, 3
+E0795: 21, 4
+E0795: 21, 4
+E0795: 21, 22
+
+# expected:
+// Each pinned n is its own instance with its own frame: `count` at List<Int, 3>, at List<byte, 2> and at
+// String<5>, and `name` at 5. Each takes its list by address, and holds c, x and the temporaries of its loop in
+// registers, so no frame takes a byte.
+check clean
+memory fn count<i64, 3>  size 0  align 1   count<i64, 3>_xs address in register, count<i64, 3>_c Int in register, count<i64, 3>_x i64 in register
+memory fn count<byte, 2>  size 0  align 1   count<byte, 2>_xs address in register, count<byte, 2>_c Int in register, count<byte, 2>_x byte in register
+memory fn count<byte, 5>  size 0  align 1   count<byte, 5>_xs address in register, count<byte, 5>_c Int in register, count<byte, 5>_x byte in register
+memory fn name<5>  size 0  align 1   name<5>_s address in register
+returns: 325

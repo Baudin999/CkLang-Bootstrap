@@ -122,9 +122,11 @@ public static class ErrorCodes
     public const string ConstantCall = "E0903";
 
     /// <summary>
-    /// tests/cktest/comprehension_destination_too_small_refuses.cktest and
-    /// tests/cktest/coercion_into_a_smaller_bound_refuses.cktest: a value that measures more than its declared size
-    /// bound, as a `String&lt;32&gt;` coerced into a `String&lt;5&gt;`.
+    /// tests/cktest/comprehension_destination_too_small_refuses.cktest,
+    /// tests/cktest/coercion_into_a_smaller_bound_refuses.cktest and
+    /// tests/cktest/a_value_parameter_capacity_holds_what_every_instance_holds.cktest: a value that measures more than
+    /// its declared size bound, as a `String&lt;32&gt;` coerced into a `String&lt;5&gt;`, or more in some instance, as
+    /// two elements into a `List&lt;Int, n&gt;`.
     /// </summary>
     public const string OverMeasure = "E0715";
 
@@ -236,9 +238,9 @@ public static class ErrorCodes
     public const string LossyCoercion = "E0801";
 
     /// <summary>
-    /// tests/cktest/generic_record_value_parameter_refuses.cktest and
-    /// tests/cktest/a_list_capacity_from_a_value_parameter_refuses.cktest: a value parameter, as `N: Size`, that a record
-    /// or a data type declares, or that gives a list its capacity, which is not delivered yet.
+    /// tests/cktest/generic_record_value_parameter_refuses.cktest and tests/cktest/a_capacity_from_a_sum_refuses.cktest:
+    /// a value parameter, as `N: Size`, that a record or a data type declares, or a sum of value parameters that gives
+    /// a list its capacity or an alias its number, which is not delivered yet.
     /// </summary>
     public const string ValueParameter = "E0803";
 
@@ -356,4 +358,11 @@ public static class ErrorCodes
     /// other than the place it writes.
     /// </summary>
     public const string AppendOfAnotherList = "E0844";
+
+    /// <summary>
+    /// tests/cktest/a_guard_names_traits_never_a_data_type_or_a_list.cktest: a guard that names a data type, a record,
+    /// a newtype or a list, as `where T is Option` or `where T is List`, where a guard names traits and a function over
+    /// such a type writes it out, as `fn count&lt;U, n: Size&gt;(xs: List&lt;U, n&gt;)`.
+    /// </summary>
+    public const string GuardNamesValueType = "E0850";
 }

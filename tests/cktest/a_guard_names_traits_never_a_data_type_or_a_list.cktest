@@ -1,0 +1,60 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_guard_names_traits_never_a_data_type_or_a_list";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+trait Area<T> { fn area(t: T) -> Int }
+
+// A guard asks for any type that holds a trait. A data type, a record, a newtype or a list is written out in the
+// parameter instead, as `Option<U>` or `List<U, n>`, so its structure and a list's capacity stay in the signature:
+// a guard naming one is refused, bare, at its arguments, joined with more, or in an arm's `where`.
+fn kind<T>(o: T) where T is Option -> Int = 1
+
+fn count<T>(xs: T) where T is List -> Int = 1
+
+fn joined<T>(xs: T) where T is List or i64 -> Int = 1
+
+fn text<T>(s: T) where T is String -> Int = 1
+
+fn some<T>(o: T) where T is Option<Int> -> Int = 1
+
+fn keep<T>(t: T) where T is i32 or Point -> T = t
+
+fn price<T>(d: T) where T is Decimal -> Int = 1
+
+fn traced<T>(t: T) where T is Area and Option -> Int = 1
+
+fn arm<T>(o: Option<T>) -> Int {
+  match o {
+    | Some(t) where T is Option => 1
+    | Some(t) => 2
+    | None => 3
+  }
+}
+
+fn main() -> Int = 0
+
+# refusals
+E0850: 10, 29
+E0850: 12, 31
+E0850: 14, 32
+E0850: 16, 29
+E0850: 18, 29
+E0850: 20, 36
+E0850: 22, 30
+E0850: 24, 40
+E0850: 28, 26
+
+# expected:
+check the guard of `T` names `Option`, which is no trait, and a guard names traits, never a data type, a record, a newtype or a list
+check --verbose Write the type out in the parameter, as in `fn f<T>(x: Option<T>)`; a guard asks for a trait, as in `where T is Area`.
+check --verbose Write the type out in the parameter, as in `fn f<T, size: Size>(x: List<T, size>)`
+check --verbose Write the type out in the parameter, as in `fn f<size: Size>(x: String<size>)`
+check --verbose Write the type out in the parameter, as in `fn f(x: Point)`
+check --verbose Write the type out in the parameter, as in `fn f<places: Size>(x: Decimal<places>)`

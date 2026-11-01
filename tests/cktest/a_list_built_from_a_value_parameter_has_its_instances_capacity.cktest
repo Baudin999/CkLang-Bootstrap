@@ -1,0 +1,48 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_list_built_from_a_value_parameter_has_its_instances_capacity";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Inside the body n is the capacity of the instance, so a list type built from it has that capacity: the local ys of
+// `kept` and its result are List<Int, 3> where xs is, and `ones` builds a list of n ones, one per element of its
+// argument, which `List<Int, n>` holds in every instance. kept(xs) holds 5, 7, 9; ys[0] is written with xs[1], 7, so
+// the result holds 7, 7, 9, and ones(bs) holds 1, 1. 7 + 7 + 9 + 1 + 1 = 25.
+fn kept<U, n: Size>(xs: List<U, n>) -> List<U, n> {
+  let mut ys: List<U, n> = xs;
+  mut ys[0] with xs[1];
+  ys
+}
+
+fn ones<U, n: Size>(xs: List<U, n>) -> List<Int, n> = [for x in xs => 1]
+
+fn main() -> Int {
+  let xs: List<Int, 3> = [5, 7, 9];
+  let bs: List<byte, 2> = [1, 2];
+  let a: List<Int, 3> = kept(xs);
+  let b: List<Int, 2> = ones(bs);
+  let mut t: Int = 0;
+  for x in a {
+    mut t with t + x;
+  }
+  for y in b {
+    mut t with t + y;
+  }
+  t
+}
+
+# warnings
+E0795: 22, 16
+E0795: 25, 16
+
+# expected:
+// The local ys of `kept<i64, 3>` is a List<i64, 3>: its count, a u8 at 0, then three i64 slots from 8, 32 bytes. When
+// `kept` returns, its count is 3 and its slots hold 7, 7 and 9.
+check clean
+memory fn kept<i64, 3>
+memory fn ones<byte, 2>
+frame fn kept<i64, 3> at return: ys List<i64, 3> @0 (32) = u8 @0 3, i64 @8 7, i64 @16 7, i64 @24 9
+returns: 25

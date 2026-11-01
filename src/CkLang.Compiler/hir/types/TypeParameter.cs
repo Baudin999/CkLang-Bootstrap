@@ -23,13 +23,6 @@ public sealed record TypeParameter(HirNode Owner, int Index, int Arity, string N
     };
 
     /// <summary>
-    /// Whether this type parameter is the element of the type parameter of its <see cref="Owner"/> and
-    /// <see cref="Index"/>, guarded by the bare `List`: each specialisation makes it the element of the list that one
-    /// stands for.
-    /// </summary>
-    public bool IsElement { get; init; }
-
-    /// <summary>
     /// The type of the number this parameter stands for when it is a value parameter, marked by its type, as `Size` for
     /// `p` of `impl&lt;p: Size&gt; Add&lt;Decimal&lt;p&gt;, …&gt;`; null for a type parameter, which is written bare. A value
     /// parameter is pinned to a <see cref="ValueArgument"/>, never to a type.
@@ -38,11 +31,11 @@ public sealed record TypeParameter(HirNode Owner, int Index, int Arity, string N
 
     public override T Accept<T>(ICkTypeVisitor<T> visitor) => visitor.VisitParameter(this);
 
-    public override string ToString() => IsElement ? $"element of {Name}" : Name;
+    public override string ToString() => Name;
 
     /// <summary>
-    /// The type parameter <paramref name="type"/> is when a `match` tests which type it is: its guard lists its members,
-    /// or is a bare generic, `List` or `Option`, whose instances an arm names one at a time; else null.
+    /// The type parameter <paramref name="type"/> is when a `match` tests which type it is: its guard lists its
+    /// members; else null.
     /// </summary>
     public static TypeParameter? Guarding(CkType type) =>
         type is TypeParameter parameter && parameter.Guard.Accept(ByType.Instance) ? parameter : null;
@@ -59,7 +52,9 @@ public sealed record TypeParameter(HirNode Owner, int Index, int Arity, string N
     /// </summary>
     public static TypeParameter? Testing(CkType type) => Guarding(type) ?? Choosing(type);
 
-    /// <summary>Whether a `match` on a type parameter of each guard tests which type it is: a union's members, or a bare generic's instances.</summary>
+    /// <summary>
+    /// Whether a `match` on a type parameter of each guard tests which type it is: a union's members.
+    /// </summary>
     private sealed class ByType : ITypeGuardVisitor<bool>
     {
         public static readonly ByType Instance = new();
@@ -71,7 +66,5 @@ public sealed record TypeParameter(HirNode Owner, int Index, int Arity, string N
         public bool VisitGiving(GivingGuard giving) => false;
 
         public bool VisitEither(EitherGuard either) => false;
-
-        public bool VisitInstances(InstancesGuard instances) => true;
     }
 }

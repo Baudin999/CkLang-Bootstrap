@@ -60,15 +60,16 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
 
     /// <summary>
     /// When <paramref name="index"/> is known, it must lie inside the capacity of <paramref name="list"/>, else it is
-    /// refused: the read raises whenever it runs. In dead code it never runs.
+    /// refused: the read raises whenever it runs. In dead code it never runs. A capacity from a value parameter is
+    /// known in each instance alone, whose read the bound check holds.
     /// </summary>
     public void Inside(HirExpression index, ListType list)
     {
-        var capacity = list.StoredCapacity;
-        if (runs && index.Accept(this) is { } known && (known < 0 || known >= capacity))
+        if (runs && index.Accept(this) is { } known && (known < 0 || known >= list.Known))
         {
-            throw Refuse.At(sink, index, $"index {known} is outside the declared size bound {capacity}",
-                $"An index of {list} lies from 0 to {capacity - 1}.", ErrorCodes.IndexOutsideBound);
+            var last = list.Known is { } capacity ? $"{capacity - 1}" : $"{list.Capacity} - 1";
+            throw Refuse.At(sink, index, $"index {known} is outside the declared size bound {list.Capacity}",
+                $"An index of {list} lies from 0 to {last}.", ErrorCodes.IndexOutsideBound);
         }
     }
 
@@ -151,7 +152,7 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// </summary>
     public Int128? VisitCall(HirCall call) =>
         (phase.Sealed || call.OfList.Holds(phase)) && call.OfList.Read(phase) is { Method: ListMethod.Len, List: var list } && Quiet(list)
-        && list.Type.Read(phase) is ListType { Capacity: { } slots }
+        && list.Type.Read(phase) is ListType { Known: { } slots }
             ? slots
             : null;
 

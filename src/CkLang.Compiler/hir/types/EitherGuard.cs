@@ -7,7 +7,7 @@ public sealed record EitherGuard(IReadOnlyList<HirTrait> Traits) : TypeGuard
 {
     public override string Written => string.Join(Or, Traits.Select(trait => trait.Head.Name.Text));
 
-    public override IReadOnlyList<HirTrait> Given(IEnumerable<HirTrait> proved, ITraitImpls roster) => [.. Traits.Intersect(proved).Union(proved)];
+    public override IReadOnlyList<HirTrait> Given(IEnumerable<HirTrait> proved) => [.. Traits.Intersect(proved).Union(proved)];
 
     public override bool Admits(CkType at, ITraitImpls roster) => Without(Traits, at, roster).Count() < Traits.Count;
 

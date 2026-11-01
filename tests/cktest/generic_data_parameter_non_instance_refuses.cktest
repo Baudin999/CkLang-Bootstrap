@@ -1,0 +1,16 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_data_parameter_non_instance_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `Option<U>` takes the instances of Option alone, and an Int is none.
+fn kind<U>(o: Option<U>) -> Int = 1
+
+fn main() -> Int = kind(4)
+
+# expected:
+check Main.ck:6:25: error[E0702]: this is Int, but Option<U> is expected here

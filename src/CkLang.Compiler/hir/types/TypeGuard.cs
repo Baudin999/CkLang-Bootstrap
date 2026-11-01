@@ -3,13 +3,13 @@ using CkLang.Compiler.Hir.Nodes;
 namespace CkLang.Compiler.Hir.Types;
 
 /// <summary>
-/// What a guard gives a type parameter, one of five forms, a record each: none, <see cref="NoGuard"/>, which gives
+/// What a guard gives a type parameter, one of four forms, a record each: none, <see cref="NoGuard"/>, which gives
 /// nothing; a union of floor types, `i32 or i64`, <see cref="UnionGuard"/>; the traits it joins, `Area and Sides`, each
-/// of which a type has, <see cref="GivingGuard"/>; a union of traits, `Area or Sides`, at least one of which a type
-/// has, <see cref="EitherGuard"/>; or a generic type named bare, `List` or `Option`, which every instance of it is,
-/// <see cref="InstancesGuard"/>. Each form answers what a guard is by itself, and a site outside that tells the forms
-/// apart visits them through <see cref="ITypeGuardVisitor{T}"/>, so a new form is a compile error at each. An arm or a
-/// test names a narrower guard: a union of the one type it names, or the traits it joins.
+/// of which a type has, <see cref="GivingGuard"/>; or a union of traits, `Area or Sides`, at least one of which a type
+/// has, <see cref="EitherGuard"/>. A guard never names a data type or a list: a function over one writes it out, as
+/// `Option&lt;U&gt;` or `List&lt;U, n&gt;`. Each form answers what a guard is by itself, and a site outside that tells
+/// the forms apart visits them through <see cref="ITypeGuardVisitor{T}"/>, so a new form is a compile error at each. An
+/// arm or a test names a narrower guard: a union of the one type it names, or the traits it joins.
 /// </summary>
 public abstract record TypeGuard
 {
@@ -22,14 +22,13 @@ public abstract record TypeGuard
 
     /// <summary>
     /// The traits a type parameter of this guard has where the tests around it prove <paramref name="proved"/>: what the
-    /// guard gives, each of its traits joined by `and`, or each trait <paramref name="roster"/> holds an impl of at every
-    /// instance of a bare generic, in the guard's order, then each proved trait. A test proves a trait of an unguarded
-    /// type parameter too, but only where it holds.
+    /// guard gives, each of its traits joined by `and`, in the guard's order, then each proved trait. A test proves a
+    /// trait of an unguarded type parameter too, but only where it holds.
     /// </summary>
-    public abstract IReadOnlyList<HirTrait> Given(IEnumerable<HirTrait> proved, ITraitImpls roster);
+    public abstract IReadOnlyList<HirTrait> Given(IEnumerable<HirTrait> proved);
 
     /// <summary>
-    /// Whether this guard admits <paramref name="at"/>, a concrete type: any list for the bare `List`, a member of a union, or a type
+    /// Whether this guard admits <paramref name="at"/>, a concrete type: a member of a union, or a type
     /// <paramref name="roster"/> holds an impl of each trait at, of at least one for a union of traits. An arm or a test
     /// that names a narrower guard matches each type that guard admits.
     /// </summary>
@@ -37,7 +36,7 @@ public abstract record TypeGuard
 
     /// <summary>
     /// Whether every type <paramref name="narrower"/> admits, this guard admits too, where a type parameter of it has
-    /// <paramref name="given"/>: the bare `List` of the bare `List`; each of its members a member of this union; each trait of this guard one given; or,
+    /// <paramref name="given"/>: each of its members a member of this union; each trait of this guard one given; or,
     /// for a union of traits, each trait of a narrower union, or at least one trait given.
     /// </summary>
     public abstract bool Holds(TypeGuard narrower, IReadOnlyList<HirTrait> given);

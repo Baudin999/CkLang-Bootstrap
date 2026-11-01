@@ -1,7 +1,7 @@
 # page: /project.ck
 mod Project
 
-const name: String = "trait_generic_impl_given_by_a_bare_generic_guard";
+const name: String = "trait_generic_impl_reached_from_an_option_of_u";
 const deps: List<String> = [];
 
 # page: /Main.ck
@@ -20,8 +20,7 @@ impl<T> Describe<Option<T>> {
   }
 }
 
-fn kinds<T>(x: T)
-  where T is Option
+fn kinds<U>(x: Option<U>)
   -> Int = x.describe()
 
 fn twice<T>(x: T)
@@ -35,17 +34,17 @@ fn main() -> Int {
 }
 
 # warnings
-E0795: 22, 12
-E0795: 27, 3
-E0795: 27, 4
-E0795: 27, 4
-E0795: 27, 32
+E0795: 21, 12
+E0795: 26, 3
+E0795: 26, 4
+E0795: 26, 4
+E0795: 26, 32
 
 # expected:
-// `where T is Option` gives T each trait an impl gives every `Option<…>`, so `x.describe()` is checked once and each
-// instance reaches the one impl: `kinds<Option<Rect>>` and `kinds<Option<i64>>` each pass the address of x on to the
-// impl's method at their type, their temporaries that address and the word it answers. `Option<Int>` is Describe, so
-// `twice` takes it, its temporaries the address, the word the method answers and `* 2`. The method at Option<Int>,
+// One impl answers `Describe` at every `Option<…>`, so `x.describe()` of an `Option<U>` reaches it, checked once, and
+// each instance reaches the impl's method at its type: `kinds<Rect>` and `kinds<i64>` each pass the address of x on to
+// it, their temporaries that address and the word it answers. `Option<Int>` is Describe, so `twice` takes it, its
+// temporaries the address, the word the method answers and `* 2`. The method at Option<Int>,
 // `Describe<Option<T>>::describe<i64>`, reads its tag and t into a word each, and answers 2 or 1. Every word of both
 // instances of `kinds`, `twice` and the method lives in a register, so their frames take no bytes. main's frame holds r
 // and e and the temporaries past the six registers. The deepest call chain is main, `twice` and that instance. On the
@@ -57,8 +56,8 @@ E0795: 27, 32
 // The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
 // raise's: 239 - 23 is 216.
 check clean
-memory fn kinds<Option<Rect>>  size 0  align 1   kinds<Option<Rect>>_x address in register
-memory fn kinds<Option<Rect>>  size 0  align 1   kinds<Option<Rect>>_x address in register
+memory fn kinds<Rect>  size 0  align 1   kinds<Rect>_x address in register
+memory fn kinds<i64>  size 0  align 1   kinds<i64>_x address in register
 memory fn twice<Option<i64>>  size 0  align 1   twice<Option<i64>>_x address in register
 memory fn Describe<Option<T>>::describe<i64>  size 0  align 1   Describe<Option<T>>::describe<i64>_o address in register, Describe<Option<T>>::describe<i64>_t Int in register
 memory stack     239 B   entry 8, fn main 128, fn twice<Option<i64>> 40, fn Describe<Option<T>>::describe<i64> 40, raise 23

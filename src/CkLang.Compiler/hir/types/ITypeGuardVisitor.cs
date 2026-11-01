@@ -10,6 +10,4 @@ public interface ITypeGuardVisitor<out T>
     T VisitGiving(GivingGuard giving);
 
     T VisitEither(EitherGuard either);
-
-    T VisitInstances(InstancesGuard instances);
 }

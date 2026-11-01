@@ -59,14 +59,13 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     /// <summary>
     /// `x.m(a)`: the method `m` an impl gives <paramref name="receives"/>, the type of `x`, called with `x` first. Null
     /// when `x.len()`, `x.pos()` or `x.clear()` calls a method every list has, a String too, which
-    /// <see cref="ListMethodOf"/> names: no impl gives a list a method of that name, and a type parameter guarded by the
-    /// bare `List` has it, as every instance has. Stops silently on a method the resolver refused, which it reported
-    /// already.
+    /// <see cref="ListMethodOf"/> names: no impl gives a list a method of that name. Stops silently on a method the
+    /// resolver refused, which it reported already.
     /// </summary>
     public ResolvedCall? Resolve(HirField method, CkType receives, IReadOnlyList<HirExpression> arguments)
     {
         Refuse.Resolved(method.Symbol.Value);
-        if (!ListMethods.ContainsKey(method.Name.Text) || ListType.ElementOf(receives) is null)
+        if (!ListMethods.ContainsKey(method.Name.Text) || receives is not ListType)
         {
             return OnValue(null, method.Span, method.Name, method.Target, receives, [method.Target, .. arguments]);
         }

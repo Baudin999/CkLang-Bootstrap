@@ -1,0 +1,52 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_list_parameter_passes_elements_on";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn keep<U>(u: U) -> U {
+  u
+}
+
+fn pick<U>(u: U) -> Int {
+  1
+}
+
+// The element of a `List<U, n>` is U: the loop holds it and passes it on, and each instance stores it as its own
+// element type. Every list is full: tally(ys) = 3, tally(s) = 5 and tally(bs) = 1, so 3 + 5 + 1 = 9.
+fn tally<U, n: Size>(xs: List<U, n>) -> Int {
+  let mut c: Int = 0;
+  for x in xs {
+    mut c with c + pick(keep(x));
+  }
+  c
+}
+
+fn main() -> Int {
+  let ys: List<i64, 3> = [1, 2, 3];
+  let s: String<5> = "abcde";
+  let bs: List<byte, 1> = [1];
+  let a: Int = tally(ys) + tally(s);
+  a + tally(bs)
+}
+
+# warnings
+E0795: 16, 16
+E0795: 25, 16
+E0795: 26, 3
+
+# expected:
+// Each instance stores the element as its own element type, and every function it calls runs as its own instance at
+// that type, with its own frame.
+check clean
+memory fn tally<i64, 3>
+memory fn tally<byte, 5>
+memory fn tally<byte, 1>
+memory fn pick<i64>  size 0  align 1   pick<i64>_u i64 in register
+memory fn keep<i64>  size 0  align 1   keep<i64>_u i64 in register
+memory fn pick<byte>  size 0  align 1   pick<byte>_u byte in register
+memory fn keep<byte>  size 0  align 1   keep<byte>_u byte in register
+returns: 9

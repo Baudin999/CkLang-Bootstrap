@@ -404,18 +404,15 @@ public sealed class TypeResolver
 
     /// <summary>
     /// What <paramref name="guard"/> gives: the floor types it joins with `or`, or the traits it joins with `and` or with
-    /// `or`, one word throughout, each once, or a bare generic, `List` or `Option`, alone. Its first entry decides floor
-    /// types or traits, and a guard of both is a later slice.
+    /// `or`, one word throughout, each once. Its first entry decides floor types or traits, and a guard of both is a
+    /// later slice. A guard never names a data type, a record, a newtype or a list.
     /// </summary>
     private TypeGuard Gives(HirGuard guard)
     {
         List<(Token? Joiner, HirType Type)> types = [(null, guard.First), .. guard.Joined.Select(joined => ((Token?)joined.Joiner, joined.Type))];
-        if (types.Select(entry => (Written: entry.Type, Bare: BareGeneric(entry.Type))).FirstOrDefault(entry => entry.Bare is not null)
-            is ({ } generic, { } bare))
+        foreach (var (_, written) in types)
         {
-            return types.Count == 1 ? bare : throw Refuse.At(_sink, generic.Span,
-                $"the guard of `{guard.Name.Text}` joins the bare `{bare.Generic}` with more, and a bare generic guard stands alone so far",
-                $"Guard `{guard.Name.Text}` with `{bare.Generic}` alone, as in `where {guard.Name.Text} is {bare.Generic}`.");
+            RequireNoValueType(guard, written);
         }
 
         var trait = TraitOf(types[0].Type) is not null;
@@ -453,25 +450,48 @@ public sealed class TypeResolver
         written is HirNamedType named && Refuse.Resolved(named.Symbol.Value) is TraitSymbol trait ? trait.Trait : null;
 
     /// <summary>
-    /// The guard of every instance of the generic <paramref name="written"/> names bare, `List` or a generic data type
-    /// as `Option`, or null when it names none.
+    /// Refuses <paramref name="written"/>, an entry of <paramref name="guard"/>, when it names a type that is no trait
+    /// and no floor type: a data type, a record, a newtype or a list, bare or at its arguments, or an alias of one. A
+    /// guard asks for any type that holds a trait; a function over a data type or a list writes the type out, so its
+    /// structure and a list's capacity stay in the signature, and the help shows that form.
     /// </summary>
-    private InstancesGuard? BareGeneric(HirType written)
+    private void RequireNoValueType(HirGuard guard, HirType written)
     {
-        if (written is not HirNamedType { Arguments: null } named)
+        if (TraitOf(written) is not null)
         {
-            return null;
+            return;
         }
 
-        var symbol = Refuse.Resolved(named.Symbol.Value);
-        if (symbol is DataSymbol { Data: { Head.Generics: { } generics } data })
+        var head = written is HirNamedType named ? Refuse.Resolved(named.Symbol.Value) switch
         {
-            return new InstancesGuard(data.Head.Name.Text, DataType.Applied(data.Head.Name.Text, generics.Parameters.Select(_ => "i64")));
+            RecordSymbol record => record.Record.Head,
+            DataSymbol data => data.Data.Head,
+            NewtypeSymbol newtype => newtype.Newtype.Head,
+            DistinctSymbol distinct => distinct.Distinct.Head,
+            AliasSymbol { Alias: { Head.Generics: not null } alias } => alias.Head,
+            _ => null,
+        } : null;
+        if (head is null)
+        {
+            var resolved = Resolve(written);
+            if (resolved is not (ListType or DataType or RecordType or DistinctType))
+            {
+                return;
+            }
+
+            // An alias of a list, as the bare `String`, shows the form of any list.
+            head = resolved is ListType ? _stdlib.Newtype(ListType.ListName)?.Head : null;
         }
 
-        return symbol is NewtypeSymbol { Newtype.Head.Name.Text: ListType.ListName } && _stdlib.Newtype(ListType.ListName) is not null
-            ? InstancesGuard.Lists
-            : null;
+        var parameters = head?.Generics?.Parameters ?? [];
+        var form = head is null ? $"fn f(x: {Refuse.Text(written.Span)})"
+            : parameters.Count == 0 ? $"fn f(x: {head.Name.Text})"
+            : $"fn f<{string.Join(", ", parameters.Select(parameter => parameter.Type is { } type ? $"{parameter.Name.Text}: {Refuse.Text(type.Span)}" : parameter.Name.Text))}>"
+                + $"(x: {DataType.Applied(head.Name.Text, parameters.Select(parameter => parameter.Name.Text))})";
+        throw Refuse.At(_sink, written.Span,
+            $"the guard of `{guard.Name.Text}` names `{Refuse.Text(written.Span)}`, which is no trait, and a guard names traits, never a data type, a record, a newtype or a list",
+            $"Write the type out in the parameter, as in `{form}`; a guard asks for a trait, as in `where {guard.Name.Text} is Area`.",
+            ErrorCodes.GuardNamesValueType);
     }
 
     /// <summary>The floor type <paramref name="written"/> in <paramref name="guard"/>, a Floor leaf the guard lists once.</summary>
@@ -692,19 +712,19 @@ public sealed class TypeResolver
     /// <summary>
     /// The type <paramref name="alias"/>, which declares the value parameters <paramref name="parameters"/>, names at
     /// <paramref name="arguments"/>, written at <paramref name="at"/>: its target with each parameter its number, under
-    /// its name and those numbers, as `String&lt;5&gt;`. Each must be a number: a value parameter or a sum of them is not
-    /// delivered yet.
+    /// its name and those numbers, as `String&lt;5&gt;`. Each is a number or a value parameter, as `n` of
+    /// `fn name&lt;n: Size&gt;(s: String&lt;n&gt;)`, which each instance pins; a sum of value parameters is not delivered
+    /// yet.
     /// </summary>
     private CkType Expand(HirAlias alias, IReadOnlyList<HirTypeParameter> parameters, IReadOnlyList<HirTypeArgument> arguments, HirSpan at)
     {
         Parameters(alias, parameters);
         var values = Values(alias.Name.Text, parameters, arguments, at);
-        if (values.Zip(arguments, parameters).FirstOrDefault(each => each.First is not ValueArgument) is ({ } _, { } open, { } parameter))
+        if (values.Zip(arguments, parameters).FirstOrDefault(each => each.First is ValueSum) is ({ } _, { } open, { } parameter))
         {
-            var from = open is HirSum ? "the sum of value parameters" : "the value parameter";
             throw Refuse.At(_sink, open.Span,
-                $"`{alias.Name.Text}` takes its `{parameter.Name.Text}` from {from} `{Refuse.Text(open.Span)}`, which is not delivered yet",
-                "Write the number, as in `8`.", ErrorCodes.ValueParameter);
+                $"`{alias.Name.Text}` takes its `{parameter.Name.Text}` from the sum of value parameters `{Refuse.Text(open.Span)}`, which is not delivered yet",
+                "Write the number, as in `8`, or one value parameter, as `n` of `fn name<n: Size>(s: String<n>)`.", ErrorCodes.ValueParameter);
         }
 
         var named = $"{alias.Name.Text}<{string.Join(", ", values)}>";
@@ -836,40 +856,35 @@ public sealed class TypeResolver
     private CkType ResolveList(HirSpan type, IReadOnlyList<HirTypeArgument> arguments) => arguments switch
     {
         [HirType element] => new ListType(Resolve(element), null),
-        [HirType element, HirSize size] => new ListType(Resolve(element), Capacity(ListType.ListName, size)),
-        [HirType element, HirType size] when Bound(size) is ValueArgument { Value: var slots } => new ListType(Resolve(element), Capacity(size, slots)),
-        [HirType, HirType or HirSum] => throw Measured(ListType.ListName, arguments[1]),
+        [HirType element, var capacity] => new ListType(Resolve(element), Capacity(capacity)),
         [..] => throw Unknown(type),
     };
 
     /// <summary>
-    /// The refusal of <paramref name="capacity"/>, a type or a sum written where the stdlib's newtype
-    /// <paramref name="name"/> takes its capacity: a type is no size, and a list's capacity from a value parameter or a
-    /// sum of them is not delivered yet.
+    /// The capacity <paramref name="capacity"/> writes for a list, a number of the type of the list's own value
+    /// parameter, `Size`, as `Decimal&lt;places&gt;` takes one: a size, a value parameter of `Size`, which each instance
+    /// pins, or the number an alias's value parameter is bound to, which `Size` must hold. A list's capacity from a sum
+    /// of value parameters is not delivered yet.
     /// </summary>
-    private ReportedRefusal Measured(string name, HirTypeArgument capacity)
+    private CkType Capacity(HirTypeArgument capacity)
     {
-        OfKind(name, Size(name), capacity);
-        var from = capacity is HirSum ? "the sum of value parameters" : "the value parameter";
-        return Refuse.At(_sink, capacity.Span, $"`{name}` takes its capacity from {from} `{Refuse.Text(capacity.Span)}`, which is not delivered yet",
-            "Write the capacity as a size, as in `8`.", ErrorCodes.ValueParameter);
+        var size = Size(ListType.ListName);
+        OfKind(ListType.ListName, size, capacity);
+        if (capacity is HirSum)
+        {
+            throw Refuse.At(_sink, capacity.Span,
+                $"`{ListType.ListName}` takes its capacity from the sum of value parameters `{Refuse.Text(capacity.Span)}`, which is not delivered yet",
+                "Write the capacity as a size, as in `8`, or as one value parameter, as `n` of `fn count<U, n: Size>(xs: List<U, n>)`.",
+                ErrorCodes.ValueParameter);
+        }
+
+        return capacity is HirType named && Bound(named) is ValueArgument { Value: var slots }
+            ? new ValueArgument(Held(ListType.ListName, size, slots, named.Span, $"`{Refuse.Text(named.Span)}`, {slots},"))
+            : Argument(ListType.ListName, size, capacity);
     }
 
     /// <summary>The value parameter of the stdlib's newtype <paramref name="name"/>, its capacity, `size: Size`.</summary>
     private HirTypeParameter Size(string name) => _stdlib.Newtype(name)!.Head.Generics!.Parameters.Single(parameter => parameter.Type is not null);
-
-    /// <summary>
-    /// The capacity <paramref name="size"/> writes for the stdlib's newtype <paramref name="name"/>, which its value
-    /// parameter's type, `Size`, holds. A list's capacity is an int, which holds every `Size`.
-    /// </summary>
-    private int Capacity(string name, HirSize size) => checked((int)Value(name, Size(name), size));
-
-    /// <summary>
-    /// The capacity a value parameter bound to <paramref name="slots"/> gives a list where <paramref name="size"/> names
-    /// it, as an alias's parameter does, which the list's own value parameter's type, `Size`, must hold.
-    /// </summary>
-    private int Capacity(HirType size, Int128 slots) =>
-        checked((int)Held(ListType.ListName, Size(ListType.ListName), slots, size.Span, $"`{Refuse.Text(size.Span)}`, {slots},"));
 
     private ReportedRefusal Unknown(HirSpan type) =>
         Refuse.At(_sink, type, $"the type `{Refuse.Text(type)}` is not known here", UnknownHelp, ErrorCodes.UnknownType);

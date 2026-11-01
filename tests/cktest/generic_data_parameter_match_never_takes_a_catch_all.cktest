@@ -1,0 +1,49 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_data_parameter_match_never_takes_a_catch_all";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `Option<U>` is a data type in every instance, so a match on it is closed: no `_`, and no arm binding the whole value,
+// whether arms before it leave variants or none.
+fn left<U>(o: Option<U>) -> Int {
+  match o {
+  | Some(x) => 1
+  | _ => 2
+  }
+}
+
+fn bound<U>(o: Option<U>) -> Int {
+  match o {
+  | None => 1
+  | d: Option<U> => 2
+  }
+}
+
+fn none<U>(o: Option<U>) -> Int {
+  match o {
+  | Some(x) => 1
+  | None => 2
+  | _ => 3
+  }
+}
+
+fn main() -> Int {
+  let a: Option<Int> = Some(4);
+  let b: Option<Bool> = None;
+  let c: Option<byte> = None;
+  (left(a) + bound(b)) + none(c)
+}
+
+# expected:
+check --verbose Write an arm for each, as in `| None =>`.
+check --verbose this arm names none but would stand for Some
+check --verbose the arms before this one name every variant, so it is never reached
+
+# refusals
+E0827: 8, 5
+E0827: 15, 5
+E0827: 23, 5

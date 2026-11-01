@@ -25,7 +25,7 @@ public sealed class TypeIdentity : ICkTypeVisitor<CkType>
 
     public CkType VisitFloat(FloatType number) => number with { Name = number.Leaf };
 
-    public CkType VisitList(ListType list) => new ListType(list.Element.Accept(this), list.Capacity);
+    public CkType VisitList(ListType list) => new ListType(list.Element.Accept(this), list.Capacity?.Accept(this));
 
     public CkType VisitRecord(RecordType record) =>
         record is { Union: { } union, Variant: { } variant } ? RecordType.Of((DataType)union.Accept(this), variant)

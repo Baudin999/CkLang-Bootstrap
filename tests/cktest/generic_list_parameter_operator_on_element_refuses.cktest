@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "generic_list_parameter_operator_on_element_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The element U of a `List<U, n>` is an unguarded type parameter, which gets nothing for free.
+fn sum<U, n: Size>(xs: List<U, n>) -> Int {
+  let mut c: Int = 0;
+  for x in xs {
+    mut c with x + 1;
+  }
+  c
+}
+
+fn main() -> Int {
+  let ys: List<Int, 2> = [1, 2];
+  sum(ys)
+}
+
+# expected:
+check Main.ck:7:16: error: `x` is a `U`, an unguarded type parameter, which has no operator `+`: it gets nothing for free
