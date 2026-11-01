@@ -371,10 +371,10 @@ public static class ErrorCodes
     public const string CallStatementNoClear = "E0845";
 
     /// <summary>
-    /// tests/cktest/list_clear_given_by_an_impl_reads_the_slot.cktest: a method called on a read of a slot, `xs[i].m()`,
-    /// which no impl gives the Option the read answers.
+    /// tests/cktest/list_clear_given_by_an_impl_reads_the_slot.cktest: a method no impl gives the receiver's type, as
+    /// `rows[0].clear()` where the read of the slot answers an Option.
     /// </summary>
-    public const string MethodOnSlotRead = "E0846";
+    public const string NoMethod = "E0846";
 
     /// <summary>
     /// tests/cktest/a_guard_names_traits_never_a_data_type_or_a_list.cktest: a guard that names a data type, a record,

@@ -31,4 +31,4 @@ fn main() -> Int {
 
 # refusals
 E0301: 15, 15
-error: 18, 37
+E0846: 18, 37

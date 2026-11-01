@@ -83,10 +83,8 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     /// which empties it in place: the receiver is a list, and no impl gives it a method of that name, as
     /// <see cref="Resolve(HirField, CkType, IReadOnlyList{HirExpression})"/> decides.
     /// </summary>
-    public bool Empties(HirField method, CkType receives) => Empties(method) && receives is ListType && !Gives(method, receives);
-
-    /// <summary>Whether an impl gives <paramref name="receives"/> the method <paramref name="method"/> names.</summary>
-    public bool Gives(HirField method, CkType receives) => roster.Method(null, method.Name.Text, [receives], method.Span, method.Name) is not null;
+    public bool Empties(HirField method, CkType receives) =>
+        Empties(method) && receives is ListType && roster.Method(null, method.Name.Text, [receives], method.Span, method.Name) is null;
 
     /// <summary>The method every list has that <paramref name="method"/> names, which <see cref="Resolve(HirField, CkType, IReadOnlyList{HirExpression})"/> answered null for.</summary>
     public static ListMethod ListMethodOf(HirField method) => ListMethods[method.Name.Text];
@@ -132,7 +130,7 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
         var (impl, method) = found ?? roster.Method(trait, name.Text, [receives], at, name)
             ?? throw TypeParameters.Lacks(receiver, receives, $"no method `{name.Text}`", sink)
                 ?? Refuse.At(sink, at, name, $"{receives} has no method `{name.Text}`",
-                    $"Call a method an impl gives {receives}, or read a field without `()`.");
+                    $"Call a method an impl gives {receives}, or read a field without `()`.", ErrorCodes.NoMethod);
         return Answered(impl, method, at, name, arguments);
     }
 

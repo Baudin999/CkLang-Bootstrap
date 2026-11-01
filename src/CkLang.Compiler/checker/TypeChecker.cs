@@ -702,13 +702,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         }
 
         var receives = method is null ? null : Refuse.Usable(method.Target.Accept(this));
-        if (method is { Target: HirIndex read } && !_places.Contains(read) && !_traits.Gives(method, receives!))
-        {
-            throw Refuse.At(_sink, method.Target, $"`{Refuse.Text(read)}` reads a slot, which answers {receives}, and no impl gives it `{method.Name.Text}`",
-                $"Match the Option, and call `{method.Name.Text}` on the value a filled slot holds, as in `match {Refuse.Text(read)} {{ | Some(v) => v.{method.Name.Text}() | None => … }}`.",
-                ErrorCodes.MethodOnSlotRead);
-        }
-
         if (Resolve(call, receives) is not { } resolved)
         {
             return Listed(call, method!, receives!);

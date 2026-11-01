@@ -22,7 +22,7 @@ fn main() -> Int {
 }
 
 # refusals
-E0846: 13, 21
+E0846: 13, 29
 
 # expected:
-check `rows[0]` reads a slot, which answers Option<List<Int, 4>>, and no impl gives it `clear`
+check Option<List<Int, 4>> has no method `clear`
