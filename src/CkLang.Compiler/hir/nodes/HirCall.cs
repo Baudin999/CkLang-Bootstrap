@@ -17,6 +17,12 @@ public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<Hi
     public Slot<ListCall?> OfList { get; } = new(HirPass.Check, empty: null);
 
     /// <summary>
+    /// The Floor leaf a call of `Floor::leaf&lt;T&gt;(…)` reaches, a stdlib body's last word, with the type it works at and
+    /// the type it answers, or null for any other call. The checker writes it.
+    /// </summary>
+    public Slot<ResolvedOperator?> Floor { get; } = new(HirPass.Check, empty: null);
+
+    /// <summary>
     /// The call it is whose callee only the whole call graph knows, a call to a parameter of type `Fn` or of a method a
     /// guard gives, or null. The checker writes it.
     /// </summary>
@@ -36,7 +42,7 @@ public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<Hi
 
     protected override IEnumerable<HirNode?> Parts() => [Callee, .. Arguments];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Builds, OfList, Deferred, Reached, InPlace];
+    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Builds, OfList, Floor, Deferred, Reached, InPlace];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitCall(this);
 }

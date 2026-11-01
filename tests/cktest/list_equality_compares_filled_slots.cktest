@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_equality_compares_filled_slots";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Two lists of one type are equal when the same slots are filled and each filled slot holds an equal value. What lies
+// in a cleared slot counts for nothing: b is [1, _, 2, _] with a 9 left behind, c the same with a 7, and the two are
+// equal. a is [1, 2, _, _], so it is not b, though both hold 1 and 2 in order. Each true test adds its own power of
+// ten: a != b, b == c and a == d, d being a again: 10 + 100 + 1000.
+fn main() -> Int {
+   let a: List<Int, 4> = [1, 2];
+   let mut b: List<Int, 4> = [1, 9, 2];
+   mut b with b.clear(1);
+   let mut c: List<Int, 4> = [1, 7, 2];
+   mut c with c.clear(1);
+   let d: List<Int, 4> = [1, 2];
+   let mut r: Int = 0;
+   if a == b { mut r with r + 1; }
+   if a != b { mut r with r + 10; }
+   if b == c { mut r with r + 100; }
+   if a == d { mut r with r + 1000; }
+   if a != d { mut r with r + 10000; }
+   r
+}
+
+# expected:
+check clean
+returns: 1110

@@ -111,11 +111,11 @@ public sealed class OperatorResolver(TraitRoster roster, TypeResolver resolver, 
 
     /// <summary>
     /// The Floor leaf the method of <paramref name="impl"/>, a stdlib impl, names over <paramref name="operands"/>,
-    /// which the application reaches in place; null for a program's impl, whose method the application calls, as a call
-    /// of it does: the program writes its body, which the checker reads as any function's.
+    /// which the application reaches in place; null for a method with a body of its own, a program's or the stdlib's,
+    /// which the application calls, as a call of it does: the checker reads that body as any function's.
     /// </summary>
     public ResolvedOperator? Leaf(HirApply application, HirImpl impl, HirFn implMethod, IReadOnlyList<CkType> operands) =>
-        roster.InProgram(impl) ? null : FloorLeaf(application, impl, implMethod, operands);
+        roster.Called(impl, implMethod) ? null : FloorLeaf(application, impl, implMethod, operands);
 
     /// <summary>
     /// Whether <paramref name="application"/> answers <paramref name="type"/> over operands of <paramref name="type"/>:

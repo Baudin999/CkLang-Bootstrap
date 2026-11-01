@@ -171,12 +171,20 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
             $"Name the trait to choose, as in `{traits[0]}::{name.Text}(…)`.", ErrorCodes.AmbiguousMethod);
     }
 
-    /// <summary>A stdlib impl's body is one Floor leaf, which its operator reaches; a call reaches a program's impls only.</summary>
-    private HirFn Checked(HirImpl impl, HirFn method, HirSpan at, Token? name) =>
-        roster.InProgram(impl) ? method : throw (name is null ? Refuse.At(sink, at, Message(impl, method), StdlibHelp) : Refuse.At(sink, at, name, Message(impl, method), StdlibHelp));
+    /// <summary>
+    /// A call reaches any impl's method as a function, but one that declares type parameters of its own: no call pins
+    /// them yet, so it is refused at <paramref name="name"/>, or at <paramref name="at"/> when it is null.
+    /// </summary>
+    private HirFn Checked(HirImpl impl, HirFn method, HirSpan at, Token? name)
+    {
+        if (!roster.OwnsGenerics(method))
+        {
+            return method;
+        }
 
-    private const string StdlibHelp = "Write the operator, as in `a + b`.";
+        var message = $"`{impl.Written}::{method.Name.Text}` declares type parameters of its own, which a call does not pin yet";
+        throw name is null ? Refuse.At(sink, at, message, OwnGenericsHelp) : Refuse.At(sink, at, name, message, OwnGenericsHelp);
+    }
 
-    private static string Message(HirImpl impl, HirFn method) =>
-        $"`{impl.Written}::{method.Name.Text}` is the stdlib's, which an operator reaches, not a call";
+    private const string OwnGenericsHelp = "Call a method that declares no type parameters of its own.";
 }

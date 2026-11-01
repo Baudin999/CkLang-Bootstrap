@@ -123,6 +123,10 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The method every list has that <paramref name="call"/> calls, as `xs.len()` does, or null for any other call.</summary>
     public ListCall? Listed(HirCall call) => program.Read(call.OfList);
 
+    /// <summary>The leaf the call <paramref name="call"/> of `Floor::leaf&lt;T&gt;(…)` reaches, at its concrete types in this instance; null for any other call.</summary>
+    public ResolvedOperator? Floor(HirCall call) =>
+        program.Read(call.Floor) is { } resolved ? resolved with { At = instance.Concrete(resolved.At), Result = instance.Concrete(resolved.Result) } : null;
+
     /// <summary>Whether <paramref name="index"/> reads its slot and answers an Option, rather than naming the slot a write writes.</summary>
     public bool Reads(HirIndex index) => program.Read(index.Reads);
 

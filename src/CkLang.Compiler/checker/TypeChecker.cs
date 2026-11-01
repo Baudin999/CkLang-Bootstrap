@@ -51,6 +51,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private readonly Paths _paths;
     private readonly TraitCalls _traits;
     private readonly DecimalLiterals _decimals;
+    private readonly FloorCalls _floors;
     private readonly IReadOnlyList<HirTrait> _allTraits;
 
     /// <summary>The element type each comprehension around the statement read now yields, the innermost on top.</summary>
@@ -86,6 +87,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _paths = new Paths(effects);
         _traits = new TraitCalls(program.Roster, Given, sink);
         _decimals = new DecimalLiterals(resolver, sink);
+        _floors = new FloorCalls(type => Written.ResolveStored(type), (value, type) => Expect(value, type), program.Bool, sink);
         _allTraits = traits;
     }
 
@@ -679,6 +681,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             var named = $"{Refuse.Text(path.Span)}<{Refuse.Text(coercion.Target.Span)}>";
             throw Refuse.At(_sink, coercion.Span, $"`{Refuse.Text(coercion.Span)}` converts a path; type arguments sit on the name, as in `{named}(…)`",
                 "`::<T>` is always a coercion, and a path's type arguments follow the name they belong to.");
+        }
+
+        if (FloorCalls.Reaches(call) is { } leaf)
+        {
+            Callee(call);
+            return Typed(call, Write(call.Floor, _floors.Check(call, leaf))!.Result);
         }
 
         if (RecordLiterals.Builds(call) is { } variant)

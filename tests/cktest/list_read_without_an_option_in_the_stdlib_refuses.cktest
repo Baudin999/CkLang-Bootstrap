@@ -66,7 +66,8 @@ newtype Decimal<places: Size> = i64
 # page: /Main.ck
 mod Main
 
-// A read of a slot answers the stdlib's Option, so a stdlib without one refuses the read.
+// A read of a slot answers the stdlib's Option, so a stdlib without one refuses the read. The Prelude's equality of two
+// lists reads their slots and matches the Option, so it is refused too: lines 579 to 588 of the Prelude.
 fn main() -> Int {
    let xs: List<Int, 4> = [1, 2];
    let first: Int = xs[0];
@@ -74,7 +75,13 @@ fn main() -> Int {
 }
 
 # refusals
-E0301: 6, 21
+E0301: 579, 16
+E0301: 580, 15
+E0301: 581, 15
+E0301: 582, 15
+E0301: 587, 15
+E0301: 588, 15
+E0301: 7, 21
 
 # expected:
 check no stdlib unit declares `data Option<T> { | Some<T> | None }`

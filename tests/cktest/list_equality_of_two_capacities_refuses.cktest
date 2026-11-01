@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "list_equality_of_two_capacities_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// List<Int, 3> and List<Int, 4> are different types, and an `==` across types has no impl.
+fn main() -> Int {
+   let a: List<Int, 3> = [1, 2];
+   let b: List<Int, 4> = [1, 2];
+   if a == b { 1 } else { 0 }
+}
+
+# refusals
+E0728: 7, 9
+
+# expected:
+check no impl of `Equals` takes List<Int, 3> and List<Int, 4>

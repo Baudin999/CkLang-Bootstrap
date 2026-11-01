@@ -9,7 +9,8 @@ mod Main
 
 // `Broken` stands for `Option<Int, Int>`, one type argument too many. The signatures of `first` and `second` each
 // resolve the alias, and each is refused at the alias's target with the same message. The sink holds one diagnostic per
-// message at a place, so the refusal is reported once.
+// message at a place, so the refusal is reported once. This Types.ck declares no Collection, so the Prelude's show of a
+// string, which asks its list for `pos`, is refused too: line 601.
 fn first(a: Broken) -> Int = 1
 
 fn second(b: Broken) -> Int = 2
@@ -39,3 +40,4 @@ newtype Decimal<places: Size> = i64
 
 # refusals
 E0708: 5, 15
+error: 601, 26

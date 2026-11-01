@@ -268,7 +268,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// difference, product, signed quotient or negation carries the check that its answer fits its type, at every
     /// width. A quotient's or a remainder's divisor is checked not to be 0, and a shift's amount to lie inside the
     /// width, once the operands are held and before the leaf runs. A float leaf is IEEE 754's operation, which checks
-    /// nothing. An application that calls a program's impl method is that call.
+    /// nothing. An application that calls an impl method is that call.
     /// </summary>
     public Translated VisitApply(HirApply apply) => Leaf(apply) is { } leaf ? Applied(apply, leaf, null) : _calls.Translate(apply);
 
@@ -276,7 +276,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// The leaf <paramref name="leaf"/> of <paramref name="apply"/>, its left operand <paramref name="left"/> when the
     /// caller already holds it.
     /// </summary>
-    private Translated Applied(HirApply apply, (FloorOperation Operation, IntegerType? Integer, IReadOnlyList<HirExpression> Arguments) leaf, MirOperand? left)
+    private Translated Applied(HirExpression apply, (FloorOperation Operation, IntegerType? Integer, IReadOnlyList<HirExpression> Arguments) leaf, MirOperand? left)
     {
         var (operation, integer, arguments) = leaf;
         var operands = Operands(arguments, left);
@@ -303,18 +303,15 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// leaf, which works at its operands' float type, and its arguments in order; null when it calls a program's impl
     /// method.
     /// </summary>
-    private (FloorOperation Operation, IntegerType? Integer, IReadOnlyList<HirExpression> Arguments)? Leaf(HirApply apply)
-    {
-        if (_state.Operator(apply) is not { } resolved)
-        {
-            return null;
-        }
+    private (FloorOperation Operation, IntegerType? Integer, IReadOnlyList<HirExpression> Arguments)? Leaf(HirApply apply) =>
+        _state.Operator(apply) is { } resolved ? Leaf(resolved, apply.Operator.Text) : null;
 
-        return (resolved.Integer is not null || resolved.At is FloatType) && resolved.Arguments.Count == resolved.Leaf.Arity
-                ? (resolved.Leaf.Operation, resolved.Integer, resolved.Arguments)
-                : throw new InvalidOperationException(
-                    $"compiler bug: `{apply.Operator.Text}` reaches `Floor::{resolved.Leaf}` at {resolved.At}, which the checker passed as no integer or float leaf of its arity");
-    }
+    /// <summary>The leaf <paramref name="resolved"/>, which <paramref name="word"/> reaches, as lowering takes it.</summary>
+    private static (FloorOperation Operation, IntegerType? Integer, IReadOnlyList<HirExpression> Arguments) Leaf(ResolvedOperator resolved, string word) =>
+        (resolved.Integer is not null || resolved.At is FloatType) && resolved.Arguments.Count == resolved.Leaf.Arity
+            ? (resolved.Leaf.Operation, resolved.Integer, resolved.Arguments)
+            : throw new InvalidOperationException(
+                $"compiler bug: `{word}` reaches `Floor::{resolved.Leaf}` at {resolved.At}, which the checker passed as no integer or float leaf of its arity");
 
     /// <summary>
     /// `value::&lt;T&gt;`: the value, checked to fit T when T is a narrower integer, or the float equal to the integer
@@ -346,7 +343,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// A call, its result still to write the local its value takes. `xs.len()` reaches xs, which may do work, and
     /// answers its slots; `xs.pos()` answers its first empty slot.
     /// </summary>
-    public Translated VisitCall(HirCall call) => _state.Listed(call) switch
+    public Translated VisitCall(HirCall call) => _state.Floor(call) is { } floor ? Applied(call, Leaf(floor, "Floor"), null) : _state.Listed(call) switch
     {
         { Method: ListMethod.Len, List: var list } => new Translated.Assigned(new MirUse(_stored.Lists.Slots(_stored.Lists.List(list)))),
         { Method: ListMethod.Pos, List: var list } => new Translated.Assigned(_stored.Lists.Position(_stored.Lists.List(list))),

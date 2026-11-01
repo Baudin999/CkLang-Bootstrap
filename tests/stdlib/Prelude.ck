@@ -568,6 +568,42 @@ trait Show<T> {
    fn show(x: T) -> String
 }
 
+// Two lists of one type are equal when the same slots are filled and each filled slot holds equal values, compared by
+// the element's own `Equals`; what lies in a cleared slot counts for nothing. The first loop holds every filled slot of
+// `a` to the same slot of `b`, the second every filled slot of `b` to a filled slot of `a`. An element with no `Equals`
+// equals nothing.
+impl<T, n: Size> Equals<List<T, n>> {
+   fn equals(a: List<T, n>, b: List<T, n>) -> Bool {
+      let mut r: Bool = true;
+      for (x, i) in a {
+         match b[i] {
+            | Some(y) where T is Equals => if x.equals(y) { } else { mut r with false; }
+            | Some(y) => mut r with false
+            | None => mut r with false
+         }
+      }
+      for (y, i) in b {
+         match a[i] {
+            | Some(x) => {}
+            | None => mut r with false
+         }
+      }
+      r
+   }
+   fn not_equals(a: List<T, n>, b: List<T, n>) -> Bool = if a.equals(b) { false } else { true }
+}
+
+// A string shows as itself: its filled bytes in slot order, the holes skipped as a `for` skips them.
+impl<n: Size> Show<List<byte, n>> {
+   fn show(x: List<byte, n>) -> String {
+      let mut shown: String = [];
+      for b in x {
+         mut shown[shown.pos()] with b;
+      }
+      shown
+   }
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 //  Decimal — CkLang's exact fractional number, `Decimal<p>` of Types.ck, over
 //  the i64 inside: each body reads its decimals as their i64 units, which changes

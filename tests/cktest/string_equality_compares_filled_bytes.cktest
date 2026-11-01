@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "string_equality_compares_filled_bytes";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A String<N> is a List<byte, N>, so two strings equal by the same rule: "abc" is "abc", and "abc" with its middle
+// byte cleared is not "ac", which has the byte b gone and c in the second slot. 1 + 10 + 100.
+fn main() -> Int {
+   let abc: String<8> = "abc";
+   let other: String<8> = "abc";
+   let mut gap: String<8> = "abc";
+   mut gap with gap.clear(1);
+   let ac: String<8> = "ac";
+   let mut r: Int = 0;
+   if abc == other { mut r with r + 1; }
+   if gap != ac { mut r with r + 10; }
+   if abc != gap { mut r with r + 100; }
+   if gap == ac { mut r with r + 1000; }
+   r
+}
+
+# expected:
+check clean
+returns: 111

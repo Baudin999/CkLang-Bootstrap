@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "string_show_skips_the_holes";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Showing a string gives its filled bytes in slot order and skips the holes, as a `for` does: "abcdef" with slots 1
+// and 3 cleared shows as "acef". The shown string is a String of its own, with no hole of its own: its slots 0 to 3
+// are filled and its slot 4 is empty. a 97, c 99, e 101, f 102: 97 + 99 + 101 + 102 = 399, and the first empty slot is
+// 4: 399 * 10 + 4.
+fn main() -> Int {
+   let mut s: String<8> = "abcdef";
+   mut s with s.clear(1);
+   mut s with s.clear(3);
+   let shown: String = s.show();
+   let mut total: Int = 0;
+   for b in shown {
+      mut total with total + b::<Int>;
+   }
+   total * 10 + shown.pos()
+}
+
+# expected:
+check clean
+returns: 3994

@@ -9,8 +9,8 @@ mod Main
 
 // `s.map(6)` is the method `Box` gives `S`: the receiver pins the trait's `T`,
 // and the argument pins `map`'s own `U`, so `6` is no mismatch with `U`. The
-// specialisation at Int reaches `Box<i64>::map`, a stdlib impl's method, which
-// a program reaches by an operator alone, so that is refused, once.
+// specialisation at Int reaches `Box<i64>::map`, which declares a type parameter of its own, and
+// no call pins that yet, so it is refused, once.
 fn through<S>(s: S) where S is Box -> Int = s.map(6)
 
 fn main() -> Int {
@@ -89,4 +89,4 @@ newtype Decimal<places: Size> = i64
 error: 7, 45
 
 # expected:
-check `Box<i64>::map` is the stdlib's, which an operator reaches, not a call
+check `Box<i64>::map` declares type parameters of its own, which a call does not pin yet
