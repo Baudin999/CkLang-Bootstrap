@@ -23,6 +23,20 @@ guard names traits only (`guards-name-traits-only`). The list model's loops, mut
 (`list-model`). The wildcard rule with clear examples (`no-wildcard-over-closed-type`). The owner said no to an
 exception for scalar unions in the guards node; the floor's scalar-union guards stay as the code has them.
 
+## Waiting on the owner, open since 2026-10-31
+
+- The write `newtype-representation-in-its-package` never landed; its pending write was swept. The decision is made
+  and built (E0824); stage it again. `char-is-a-scalar-value` and the personal `vertical-slices` edit landed.
+- Decimal slice 3 needs a design: may a body read a value parameter as a value (recommended: yes, folded at each
+  instance); how a method takes one, `d.truncate(1)` with a known Size argument recommended over `d.truncate::<1>()`,
+  which collides with coercion; `round`'s tie rule, half to even recommended. Ask one at a time, with code.
+- A type's sum chains without parentheses, `a + b + c`, while expressions refuse chaining one operator: keep or refuse.
+- The named step answering `Option<T>` for a narrowing the proofs cannot place needs a spelling.
+- Contradictions in the graph: `effect-before-arrow` and `signature-reads-like-a-story` use `Panic` and `throw`; the
+  trap's catch-all arm against no `_` over a closed type; the actor crash nodes against `defer`; no node yet for
+  `defer` or the `Error` trait. `no-green-list` needs the owner's why.
+- Literal claims, Money first, are a design session before any builder.
+
 ## The fundamentals that remain
 
 - List `==` and showing a string, which skips holes. The owner agreed they are a separate small task.
