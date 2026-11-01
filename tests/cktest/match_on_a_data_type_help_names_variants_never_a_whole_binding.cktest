@@ -31,7 +31,7 @@ fn literal(c: Color) -> Int =
 fn main() -> Int = typed(Color::Red) + misspelt(Color::Green)
 
 # expected:
-check --verbose Bind one variant by its name, as in `| sq: Red =>`.
+check --verbose Bind one variant by its name, as in `| red: Red =>`.
 check --verbose Name a variant the data type declares.
 check --verbose Name its variants, one arm for each.
 

@@ -39,9 +39,9 @@ namespace CkLang.Compiler.Checker;
 /// A match covers every case: it names every variant of its data type or every member of its guard, or ends with a
 /// binding of the whole value, such as `| n: Int =&gt;` or `| _ =&gt;`. A match on a number needs that binding, since
 /// proving its literals complete waits for the integrity check. A data type and Bool are closed: a match on one names
-/// every variant, or both values, `| true =&gt;` and `| false =&gt;`, and no arm matches every value. An arm that matches
-/// nothing the arms before it left is unreachable and refused: one after a binding of the whole value, a variant, a member or a number named twice, a member the guard
-/// does not list, and a binding after every case.
+/// every variant, or both values, `| true =&gt;` and `| false =&gt;`, and no arm matches every value. An arm that
+/// matches nothing the arms before it left is unreachable and refused: one after a binding of the whole value, a variant, a
+/// member or a number named twice, a member the guard does not list, and a binding after every case.
 /// </para>
 /// <para>
 /// A test around the match may rule out some cases, <paramref name="ruledOut"/>: in the else of `if s is P`, a match
@@ -147,7 +147,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
         var written = type is HirNamedType each ? resolver.Case(each.Symbol.Value, each.Arguments, each.Span, stored: true) : resolver.ResolveStored(type);
         return written == subject ? Whole(binding) : throw Refuse.At(state.Sink, type.Span,
             $"this binding is {written}, but the match is on {subject}",
-            data is null ? $"Bind the whole value as `{subject}`." : $"Bind one variant by its name, as in `| sq: {data.Variants[0].Name} =>`.",
+            data is null ? $"Bind the whole value as `{subject}`." : $"Bind one variant by its name, as in `| {data.Variants[0].Name.ToLowerInvariant()}: {data.Variants[0].Name} =>`.",
             ErrorCodes.Mismatch);
     }
 
@@ -484,8 +484,8 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
             TruthHelp, ErrorCodes.ClosedTypeCatchAll);
 
     /// <summary>
-    /// The refusal of <paramref name="pattern"/> on a data type that binds the whole value, as `_` or `n: Shape`. A data
-    /// type is closed, so the arm stands for its variants the arms before it leave, and names none of them.
+    /// The refusal of <paramref name="pattern"/> on a data type that binds the whole value, as `_` or `n: Shape`. A
+    /// data type is closed, so the arm stands for its variants the arms before it leave, and names none of them.
     /// </summary>
     private ReportedRefusal ClosedData(HirPattern pattern)
     {
@@ -498,7 +498,9 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
                 RemoveHelp, ErrorCodes.ClosedDataCatchAll);
     }
 
-    /// <summary>A binding of the whole value of an open subject, which leaves a case to match, and the one name it binds.</summary>
+    /// <summary>
+    /// A binding of the whole value of an open subject, which leaves a case to match, and the one name it binds.
+    /// </summary>
     private IReadOnlyList<(HirNode Binding, CkType Type, HirType? Written)> Whole(HirPattern pattern)
     {
         if (data is not null)

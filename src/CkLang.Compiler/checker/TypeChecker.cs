@@ -1711,7 +1711,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
                     : subject is IntegerType or CharType ? "Write an arm of the subject's own kind: a char literal on a Char, an integer on an integer."
                     : subject is UnionType union ? $"Match each side by its type, as in `| n: {union.Sides[0]} =>`."
                     : subject is DataType ? "Name its variants, one arm for each."
-                    : $"Match its variants, or bind the whole value with its type, as in `| n: {subject} =>`.",
+                    : $"Bind the whole value with its type, as in `| n: {subject} =>`.",
                     ErrorCodes.Mismatch);
             }
 
