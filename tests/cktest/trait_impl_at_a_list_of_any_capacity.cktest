@@ -29,8 +29,10 @@ E0795: 17, 3
 E0795: 17, 19
 
 # expected:
+// The impl's method has one instance per n, at 3 and at 2, and `twice` one at List<i64, 2>. Each takes its list by
+// address, in a register, so no frame takes a byte.
 check clean
-memory fn Describe<List<Int, n>>::describe<3>
-memory fn Describe<List<Int, n>>::describe<2>
-memory fn twice<List<i64, 2>>
+memory fn Describe<List<Int, n>>::describe<3>  size 0  align 1   Describe<List<Int, n>>::describe<3>_xs address in register
+memory fn Describe<List<Int, n>>::describe<2>  size 0  align 1   Describe<List<Int, n>>::describe<2>_xs address in register
+memory fn twice<List<i64, 2>>  size 0  align 1   twice<List<i64, 2>>_x address in register
 returns: 23

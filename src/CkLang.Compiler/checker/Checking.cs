@@ -171,6 +171,7 @@ public sealed class Checking
             if (Read(fn))
             {
                 yield return new Step(fn, () => ValueSums.RequireInstances(fn, _program!, _sink));
+                yield return new Step(fn, () => _program!.Known.RequireInstances(fn, _program!));
             }
         }
 

@@ -136,7 +136,11 @@ public static class ErrorCodes
     /// <summary>tests/cktest/coercion_into_another_element_type_refuses.cktest: a list coerced into a list of another element type.</summary>
     public const string ElementMismatch = "E0765";
 
-    /// <summary>tests/cktest_parked/list_index_outside_the_bound_refuses.cktest: an index the compiler knows, below zero or at or past the capacity.</summary>
+    /// <summary>
+    /// tests/cktest/index_known_outside_the_list_refuses.cktest and
+    /// tests/cktest/a_known_index_past_an_instances_capacity_refuses.cktest: an index the compiler knows, below zero or
+    /// at or past the capacity, of the list or of an instance of it.
+    /// </summary>
     public const string IndexOutsideBound = "E0756";
 
     /// <summary>tests/cktest/effect_row_missing_refuses.cktest: a call that incurs an effect its caller's row does not name.</summary>
@@ -365,4 +369,10 @@ public static class ErrorCodes
     /// such a type writes it out, as `fn count&lt;U, n: Size&gt;(xs: List&lt;U, n&gt;)`.
     /// </summary>
     public const string GuardNamesValueType = "E0850";
+
+    /// <summary>
+    /// tests/cktest/a_guard_lists_floor_types_never_a_union.cktest: a guard of floor types that lists a type that is no
+    /// floor type and none of what E0850 refuses, as the union `Int or Bool` in `where T is i32 or (Int or Bool)`.
+    /// </summary>
+    public const string GuardMemberNotFloor = "E0851";
 }

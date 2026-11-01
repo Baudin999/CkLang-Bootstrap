@@ -33,6 +33,12 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
 
     private KnownValues? _dead;
 
+    /// <summary>
+    /// Each known index that runs into a list whose capacity a value parameter gives, with that list and the index's
+    /// value, which each instance holds to its own capacity once the call graph knows the instances.
+    /// </summary>
+    private readonly List<(HirExpression Index, ListType List, Int128 Known)> _byInstance = [];
+
     /// <summary>The known values of dead code: the same values, but a raise there is no refusal and has no value.</summary>
     public KnownValues Dead => runs ? _dead ??= new(phase, roster, sink, runs: false) : this;
 
@@ -61,17 +67,54 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// <summary>
     /// When <paramref name="index"/> is known, it must lie inside the capacity of <paramref name="list"/>, else it is
     /// refused: the read raises whenever it runs. In dead code it never runs. A capacity from a value parameter is
-    /// known in each instance alone, whose read the bound check holds.
+    /// known in each instance, so <see cref="RequireInstances"/> holds the index to each instance's capacity.
     /// </summary>
     public void Inside(HirExpression index, ListType list)
     {
-        if (runs && index.Accept(this) is { } known && (known < 0 || known >= list.Known))
+        if (!runs || index.Accept(this) is not { } known)
         {
-            var last = list.Known is { } capacity ? $"{capacity - 1}" : $"{list.Capacity} - 1";
-            throw Refuse.At(sink, index, $"index {known} is outside the declared size bound {list.Capacity}",
-                $"An index of {list} lies from 0 to {last}.", ErrorCodes.IndexOutsideBound);
+            return;
+        }
+
+        if (known >= 0 && list.Known is null)
+        {
+            _byInstance.Add((index, list, known));
+            return;
+        }
+
+        if (known < 0 || known >= list.Known)
+        {
+            throw Outside(index, known, list, "");
         }
     }
+
+    /// <summary>
+    /// Refuses the first known index in the body of <paramref name="function"/> that lies past the capacity of its list
+    /// in an instance <paramref name="program"/>'s call graph pins it to, naming that instance.
+    /// </summary>
+    public void RequireInstances(HirFn function, CheckedProgram program)
+    {
+        var generics = program.Read(function.Generics) ?? [];
+        var nodes = function.Body is { } body ? body.Nodes.ToHashSet() : [];
+        var indexes = _byInstance.Where(each => nodes.Contains(each.Index)).ToList();
+        foreach (var pinned in indexes.Count == 0 ? [] : program.Calls.Instances(function, program))
+        {
+            foreach (var (index, list, known) in indexes)
+            {
+                var instance = (ListType)Substitution.Of(list, function, pinned);
+                if (known >= instance.Known)
+                {
+                    var at = string.Join(", ", generics.Zip(pinned, (parameter, type) => $"{parameter.Name} = {type}"));
+                    throw Outside(index, known, instance, $" in the instance of `{function.Name.Text}` at {at}");
+                }
+            }
+        }
+    }
+
+    private ReportedRefusal Outside(HirExpression index, Int128 known, ListType list, string instance) =>
+        Refuse.At(sink, index, $"index {known} is outside the declared size bound {list.Capacity}{instance}",
+            list.Known is { } capacity ? $"An index of {list} lies from 0 to {capacity - 1}." : $"An index of {list} lies from 0 to {list.Capacity} - 1.",
+            ErrorCodes.IndexOutsideBound);
 
     /// <summary>A `let` without `mut` holds its value at every read, so the value of each read is the let's.</summary>
     public Int128? VisitName(HirName name) => Named.Held(Named.Of(name, phase))?.Accept(this);

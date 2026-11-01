@@ -39,10 +39,13 @@ E0795: 22, 16
 E0795: 25, 16
 
 # expected:
-// The local ys of `kept<i64, 3>` is a List<i64, 3>: its count, a u8 at 0, then three i64 slots from 8, 32 bytes. When
-// `kept` returns, its count is 3 and its slots hold 7, 7 and 9.
+// The local ys of `kept<i64, 3>` is a List<i64, 3>: its occupancy bits in the word at 0, then three i64 slots from 8, 32
+// bytes. When `kept` returns, all three slots are filled and hold 7, 7 and 9.
+// `kept<i64, 3>` takes xs by address and holds ys, a List<i64, 3> of 32 bytes, in its frame, the one local in memory.
+// `ones<byte, 2>` takes xs by address and holds x, a byte, in a register, and builds its result where its caller holds
+// it, so its frame takes no byte.
 check clean
-memory fn kept<i64, 3>
-memory fn ones<byte, 2>
-frame fn kept<i64, 3> at return: ys List<i64, 3> @0 (32) = u8 @0 3, i64 @8 7, i64 @16 7, i64 @24 9
+memory fn kept<i64, 3>  size 32  align 8   kept<i64, 3>_xs address in register, kept<i64, 3>_ys List<i64, 3> @0 (32)
+memory fn ones<byte, 2>  size 0  align 1   ones<byte, 2>_xs address in register, ones<byte, 2>_x byte in register
+frame fn kept<i64, 3> at return: ys List<i64, 3> @0 (32) = bits @0 111, i64 @8 7, i64 @16 7, i64 @24 9
 returns: 25

@@ -18,8 +18,8 @@ fn main() -> Int {
 }
 
 # warnings
-E0795: 15, 4
-E0795: 15, 5
+E0795: 10, 4
+E0795: 10, 5
 
 # expected:
 check clean

@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_guard_lists_floor_types_never_a_union";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// A guard of floor types lists Floor leaves, each a type a type parameter may be; a union is no floor type.
+fn keep<T>(t: T) where T is i32 or (Int or Bool) -> T = t
+
+fn main() -> Int = 0
+
+# refusals
+E0851: 4, 37
+
+# expected:
+check `Int or Bool` is no floor type, and a guard lists floor types so far

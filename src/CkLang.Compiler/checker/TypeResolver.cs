@@ -501,7 +501,8 @@ public sealed class TypeResolver
         if (!_stdlib.IsLeaf(member))
         {
             throw Refuse.At(_sink, written.Span, $"`{member}` is no floor type, and a guard lists floor types so far",
-                "Guard with floor types joined by `or`, as in `where T is i32 or i64`; other guards are the next vertical.");
+                "Guard with floor types joined by `or`, as in `where T is i32 or i64`; other guards are the next vertical.",
+                ErrorCodes.GuardMemberNotFloor);
         }
 
         return !members.Contains(member) ? member : throw Refuse.At(_sink, written.Span,

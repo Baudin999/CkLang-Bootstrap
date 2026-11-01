@@ -40,11 +40,14 @@ E0795: 26, 3
 
 # expected:
 // Each instance stores the element as its own element type, and every function it calls runs as its own instance at
-// that type, with its own frame.
+// that type, with its own frame. Each instance of `tally` takes its list by address and holds c and x, at List<i64, 3>
+// an i64 and at String<5> and List<byte, 1> a byte, and four temporaries: the loop's occupancy word and its counter,
+// and the answers of `keep` and `pick`. The address, c, x and the first three temporaries take the six registers, and
+// the last temporary takes the frame's one word.
 check clean
-memory fn tally<i64, 3>
-memory fn tally<byte, 5>
-memory fn tally<byte, 1>
+memory fn tally<i64, 3>  size 8  align 8   tally<i64, 3>_xs address in register, tally<i64, 3>_c Int in register, tally<i64, 3>_x i64 in register, temporaries @0 (8)
+memory fn tally<byte, 5>  size 8  align 8   tally<byte, 5>_xs address in register, tally<byte, 5>_c Int in register, tally<byte, 5>_x byte in register, temporaries @0 (8)
+memory fn tally<byte, 1>  size 8  align 8   tally<byte, 1>_xs address in register, tally<byte, 1>_c Int in register, tally<byte, 1>_x byte in register, temporaries @0 (8)
 memory fn pick<i64>  size 0  align 1   pick<i64>_u i64 in register
 memory fn keep<i64>  size 0  align 1   keep<i64>_u i64 in register
 memory fn pick<byte>  size 0  align 1   pick<byte>_u byte in register

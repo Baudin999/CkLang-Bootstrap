@@ -27,7 +27,9 @@ E0795: 15, 3
 E0795: 15, 3
 
 # expected:
+// Each instance has its own frame: `kind<i64>` takes o by address and binds x, an Int, and `kind<Bool>` binds x, a
+// Bool. Both live in registers, so neither frame takes a byte.
 check clean
-memory fn kind<i64>
-memory fn kind<Bool>
+memory fn kind<i64>  size 0  align 1   kind<i64>_o address in register, kind<i64>_x Int in register
+memory fn kind<Bool>  size 0  align 1   kind<Bool>_o address in register, kind<Bool>_x Bool in register
 returns: 12

@@ -43,4 +43,14 @@ memory fn count<i64, 3>  size 0  align 1   count<i64, 3>_xs address in register,
 memory fn count<byte, 2>  size 0  align 1   count<byte, 2>_xs address in register, count<byte, 2>_c Int in register, count<byte, 2>_x byte in register
 memory fn count<byte, 5>  size 0  align 1   count<byte, 5>_xs address in register, count<byte, 5>_c Int in register, count<byte, 5>_x byte in register
 memory fn name<5>  size 0  align 1   name<5>_s address in register
+// Every frame size is known, so the deepest call chain is too: main, `name<5>` and `count<byte, 5>`. On the stack a
+// function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per
+// word slot up to the six it has; the entry's call takes 8 bytes before them, and a raise at most 23 past them. main
+// holds xs, 32 bytes, bs, 3, and s, 6, then its temporaries past the six registers from 48: 80 + 8 + 6 * 8. `name<5>`
+// holds the address s, the address it passes and the word `count` answers: 0 + 8 + 3 * 8. `count<byte, 5>` holds the
+// address, c, x and its loop's occupancy word and counter: 0 + 8 + 5 * 8. 8 + 136 + 32 + 48 + 23 is 247.
+memory stack     247 B   entry 8, fn main 136, fn name<5> 32, fn count<byte, 5> 48, raise 23
 returns: 325
+// The run takes that deepest chain and raises nothing, so it touches the chain down to its last byte and none of the
+// raise's: 247 - 23 is 224.
+touches: 224 B

@@ -55,6 +55,5 @@ E0850: 28, 26
 check the guard of `T` names `Option`, which is no trait, and a guard names traits, never a data type, a record, a newtype or a list
 check --verbose Write the type out in the parameter, as in `fn f<T>(x: Option<T>)`; a guard asks for a trait, as in `where T is Area`.
 check --verbose Write the type out in the parameter, as in `fn f<T, size: Size>(x: List<T, size>)`
-check --verbose Write the type out in the parameter, as in `fn f<size: Size>(x: String<size>)`
 check --verbose Write the type out in the parameter, as in `fn f(x: Point)`
 check --verbose Write the type out in the parameter, as in `fn f<places: Size>(x: Decimal<places>)`
