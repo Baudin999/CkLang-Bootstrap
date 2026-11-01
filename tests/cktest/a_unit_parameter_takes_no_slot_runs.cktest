@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_unit_parameter_takes_no_slot_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn sync() -> Unit { }
+
+// A Unit value holds no byte: pick takes no register, no stack word and no slot for `done`, and main passes nothing for it.
+fn pick(done: Unit, a: Int, b: Int) -> Int = if a < b { b } else { a }
+
+// A Unit parameter is still a value in the body: it goes out as the answer.
+fn again(done: Unit) -> Unit = done
+
+// The call that gives the Unit still runs; its value passes nothing.
+fn main() -> Int = pick(again(sync()), 3, 10)
+
+# expected:
+check clean
+returns: 10
+// Unit holds no byte. pick has two words, a and b, in registers and nothing for `done`: no register, no stack word and
+// no slot. again and sync have a frame of 0 bytes. main takes no slot either: the Unit that `again(sync())` gives is
+// run, never held.
+memory fn main   size 0  align 1
+memory fn pick   size 0  align 1   pick_a Int in register, pick_b Int in register
+memory fn again  size 0  align 1
+memory fn sync   size 0  align 1

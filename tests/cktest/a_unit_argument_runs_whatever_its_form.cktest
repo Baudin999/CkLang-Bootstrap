@@ -1,0 +1,28 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_unit_argument_runs_whatever_its_form";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn zero() -> Int = 0
+
+fn pick(done: Unit, a: Int) -> Int = a
+
+// A Unit argument passes nothing, but it still runs, in its place among the others: the `if` and the `match` write x.
+fn main() -> Int {
+   let mut x: Int = 0;
+   let first: Int = pick(if zero() == 0 { mut { x = 7; } } else { }, 1);
+   let second: Int = pick(match zero() { | 0 => { mut { x = x + 20; } } | _ => { } }, 2);
+   if first == 1 { if second == 2 { x } else { 0 } } else { 0 }
+}
+
+# expected:
+check clean
+returns: 27
+// Both effects ran: x is 7, then 27. pick takes only its Int, in a register, and main holds no memory.
+memory fn main   size 0  align 1   main_x Int in register, main_first Int in register, main_second Int in register
+memory fn pick   size 0  align 1   pick_a Int in register
+memory fn zero   size 0  align 1

@@ -405,20 +405,21 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
                 _types.Value(type, _scope);
             }
 
+            UnresolvedSymbol? refused = null;
             if (braced && variant is VariantSymbol declared && Field(declared.Fields, value.Name.Text) is null)
             {
-                _state.Refusals.Refuse(value.Span, value.Name, $"`{declared.Data.Head.Name.Text}::{declared.Variant.Head.Name.Text}` has no field `{value.Name.Text}`",
-                    "Bind the fields the variant declares.");
+                refused = _state.Refusals.Refuse(value.Span, value.Name, $"`{declared.Data.Head.Name.Text}::{declared.Variant.Head.Name.Text}` has no field `{value.Name.Text}`",
+                    "Bind the fields the variant declares.", ErrorCodes.NoField);
             }
             else if (braced && variant is OpenCaseSymbol open && Field([.. open.Candidates.OfType<VariantSymbol>().SelectMany(candidate => candidate.Fields),
                 .. open.Candidates.OfType<RecordSymbol>().SelectMany(candidate => candidate.Fields)], value.Name.Text) is null)
             {
-                _state.Refusals.Refuse(value.Span, value.Name, $"no variant or record named `{pattern.Path[0].Name.Text}` has a field `{value.Name.Text}`",
-                    "Bind the fields the variant or the record declares.");
+                refused = _state.Refusals.Refuse(value.Span, value.Name, $"no variant or record named `{pattern.Path[0].Name.Text}` has a field `{value.Name.Text}`",
+                    "Bind the fields the variant or the record declares.", ErrorCodes.NoField);
             }
 
             _state.Write(value.Owner, Owner);
-            return _state.Write(value.Symbol, new BindingSymbol(value, value.Name));
+            return _state.Write(value.Symbol, refused ?? (Symbol)new BindingSymbol(value, value.Name));
         }, value =>
         {
             if (braced)
@@ -573,7 +574,7 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
             List<FieldSymbol> fields = [.. symbol.Candidates.SelectMany(variant => variant.Fields).Concat(symbol.Scoped is RecordSymbol record ? record.Fields : [])
                 .Where(candidate => candidate.Name == field.Name.Text)];
             return fields.Count > 0 ? new OpenFieldSymbol(fields) : state.Refusals.Refuse(field.Span, field.Name,
-                $"no variant named `{symbol.Candidates[0].Variant.Name.Text}` has a field `{field.Name.Text}`", "Name only the fields the record declares.");
+                $"no variant named `{symbol.Candidates[0].Variant.Name.Text}` has a field `{field.Name.Text}`", "Name only the fields the record declares.", ErrorCodes.NoField);
         }
 
         public override Symbol VisitUnresolved(UnresolvedSymbol symbol) => symbol;
@@ -586,6 +587,6 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         /// written `Some&lt;T&gt;`, which its type parameter declares.
         /// </summary>
         private Symbol Of(IReadOnlyList<FieldSymbol> fields, IHirRecord record) => (Symbol?)Field(fields, field.Name.Text) ?? state.Refusals.Refuse(field.Span, field.Name,
-            $"`{record.Name.Text}` has no field `{field.Name.Text}`", "Name only the fields the record declares.");
+            $"`{record.Name.Text}` has no field `{field.Name.Text}`", "Name only the fields the record declares.", ErrorCodes.NoField);
     }
 }

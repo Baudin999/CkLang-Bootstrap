@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "record_literal_with_written_type_arguments_checks_against_them";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair<A, B> { first: A, second: B }
+
+// The written arguments fix the field types: 300 does not fit the u8 the literal writes for A.
+fn main() -> Int {
+   let p: Pair<u8, Int> = Pair<u8, Int> { first: 300, second: 2 };
+   p.second
+}
+
+# refusals
+E0764: 7, 50
+
+# expected:
+check the value 300 does not fit `u8`, which holds 0 to 255; a value known at compile time is refused, never truncated

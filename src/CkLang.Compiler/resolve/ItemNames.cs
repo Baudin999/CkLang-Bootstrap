@@ -340,7 +340,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
 
             return _state.Write(parameter.Symbol, new TypeParameterSymbol(parameter, parameter.Name));
         }, parameter => _state.Refusals.Refuse(parameter.Span, parameter.Name, $"`{owner?.Text}` declares the type parameter `{parameter.Name.Text}` twice",
-            "Give each type parameter its own name."));
+            "Give each type parameter its own name.", ErrorCodes.TypeParameterTwice));
     }
 
     /// <summary>The types of the fields of a record or a variant, which <paramref name="scope"/> reads; each field's symbol is its declaration's.</summary>

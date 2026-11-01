@@ -272,6 +272,15 @@ public static class ErrorCodes
     /// <summary>tests/cktest/for_over_a_char_refuses.cktest: a `for` over a value that is neither a sized list nor a positive integer known at compile time.</summary>
     public const string NotIterable = "E0812";
 
+    /// <summary>tests/cktest/generic_fn_type_parameter_twice_refuses.cktest: a name one list of type parameters declares twice, a function's, a type's or a trait's.</summary>
+    public const string TypeParameterTwice = "E0813";
+
+    /// <summary>
+    /// tests/cktest/record_literal_unknown_field_refuses_once.cktest and tests/cktest/pattern_unknown_field_refuses_once.cktest:
+    /// a record literal that writes, or a pattern that binds, a field its record or variant does not declare.
+    /// </summary>
+    public const string NoField = "E0814";
+
     /// <summary>
     /// tests/cktest/a_newtype_over_a_representation_takes_no_type_parameter.cktest: a newtype over a representation
     /// that declares a type parameter, as `T` of `newtype Box&lt;T&gt; = T`, where it takes value parameters alone so far.

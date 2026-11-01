@@ -1,0 +1,26 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_unit_parameter_captured_by_a_lambda_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn sync() -> Unit { }
+
+fn apply(h: Fn(Int) -> Int) -> Int = h(5)
+
+// The lambda reads `done`, a Unit: it captures nothing, as a Unit passes nothing anywhere.
+fn f(done: Unit) -> Int = apply(n => { let k: Unit = done; n })
+
+fn main() -> Int = f(sync())
+
+# expected:
+check clean
+returns: 5
+// Nothing holds the Unit: f, sync, main and the lambda take no slot for it, and the lambda's only word is `n`.
+memory fn main   size 0  align 1
+memory fn f      size 0  align 1
+memory fn sync   size 0  align 1
+memory fn f.lambda1  size 0  align 1   f.lambda1_n Int in register

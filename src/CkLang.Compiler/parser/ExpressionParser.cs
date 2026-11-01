@@ -346,15 +346,22 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     }
 
     /// <summary>
-    /// The `&lt;…&gt;` after a path's name, read as its type arguments when `::`, `::&lt;` or `(` follows the `&gt;`, or
-    /// always where a path names <paramref name="cases"/>, which no comparison reads. Comparisons never chain, so
-    /// `a &lt; b &gt; c` can be nothing else; any other `&lt;` is a comparison.
+    /// The `&lt;…&gt;` after a path's name, read as its type arguments when `::`, `::&lt;`, `(` or a record literal's
+    /// `{ field:` follows the `&gt;`, or always where a path names <paramref name="cases"/>, which no comparison reads.
+    /// Comparisons never chain, so `a &lt; b &gt; c` can be nothing else; any other `&lt;` is a comparison.
     /// </summary>
     private TypeArguments? ParseSegmentArguments(bool cases) =>
-        cursor.Current.Is(Less) && ArgumentsEnd(0) is { } end && (cases || ContinuesPath(cursor.PeekClosing(end))) ? types.ParseArguments() : null;
+        cursor.Current.Is(Less) && ArgumentsEnd(0) is { } end && (cases || ContinuesPath(end)) ? types.ParseArguments() : null;
 
-    /// <summary>Whether a path goes on after this token: a `::` and its next name, a coercion, or a call's `(`.</summary>
-    private static bool ContinuesPath(Token next) => next.Is(PathSeparator) || next.Is(CoercionOpen) || next.Is(OpenParen);
+    /// <summary>
+    /// Whether a path goes on <paramref name="at"/> tokens ahead: a `::` and its next name, a coercion, a call's `(`, or a
+    /// record literal's braces.
+    /// </summary>
+    private bool ContinuesPath(int at)
+    {
+        var next = cursor.PeekClosing(at);
+        return next.Is(PathSeparator) || next.Is(CoercionOpen) || next.Is(OpenParen) || StartsRecordLiteral(at);
+    }
 
     /// <summary>
     /// One past the `&gt;` of the type arguments the `&lt;` <paramref name="open"/> tokens ahead opens, or null when
@@ -384,8 +391,9 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
 
     private ParenExpression ParseParen() => new(File, cursor.Take(), Parse(), cursor.Expect(CloseParen));
 
-    private bool StartsRecordLiteral() =>
-        cursor.Current.Is(OpenBrace) && TokenCursor.IsName(cursor.Peek(1)) && cursor.Peek(FieldColonAhead).Is(Colon);
+    /// <summary>Whether the braces <paramref name="at"/> tokens ahead open a record literal.</summary>
+    private bool StartsRecordLiteral(int at = 0) =>
+        cursor.PeekClosing(at).Is(OpenBrace) && TokenCursor.IsName(cursor.PeekClosing(at + 1)) && cursor.PeekClosing(at + FieldColonAhead).Is(Colon);
 
     private RecordExpression ParseRecord(IReadOnlyList<PathSegment> name, string? stop) =>
         new(File, name, cursor.Take(), ParseFields(stop), cursor.Expect(CloseBrace));

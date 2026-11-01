@@ -16,6 +16,9 @@ public interface IBodyTranslation
     /// </summary>
     IReadOnlyList<MirOperand> InOrder(IReadOnlyList<HirExpression> expressions, Func<int, bool, MirOperand> take);
 
+    /// <summary>Runs <paramref name="unit"/>, an expression of type Unit, for what it does; it makes no operand and stores no byte.</summary>
+    void Perform(HirExpression? unit);
+
     /// <summary>
     /// The operand <paramref name="take"/> makes, told whether any of <paramref name="later"/> may write; it holds the
     /// value it had where the source reads it.

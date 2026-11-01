@@ -22,6 +22,13 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
         return new Translated.Called(function, arguments);
     }
 
+    /// <summary>A call of type Unit, which has no result to take: it runs for what it does.</summary>
+    public void Perform(HirCalling call)
+    {
+        var (function, arguments) = Site(call, []);
+        frame.Call(function, arguments, null);
+    }
+
     /// <summary>A call whose result is stored in bytes, written at <paramref name="at"/>, whose address the callee takes first.</summary>
     public void Into(HirCalling call, MirPlace at)
     {
@@ -55,11 +62,22 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
             .. recursion.Level(instance, call.Span)]);
     }
 
-    /// <summary>Each of <paramref name="arguments"/> whose parameter takes a word, in order, as <see cref="Argument"/> passes it.</summary>
+    /// <summary>
+    /// Each of <paramref name="arguments"/> whose parameter takes a word, in order, as <see cref="Argument"/> passes it. An
+    /// argument for a Unit parameter passes nothing, yet runs in its place among the others, whatever its form, and one
+    /// for a parameter of type `Fn` has nothing to run.
+    /// </summary>
     private IReadOnlyList<MirOperand> Values(IReadOnlyList<HirExpression> arguments, IReadOnlyList<CkType> parameters)
     {
-        var values = arguments.Zip(parameters).Where(pair => Passing.Word(pair.Second)).ToList();
-        return frame.Body.InOrder([.. values.Select(pair => pair.First)], (index, written) => Argument(values[index].First, values[index].Second, written));
+        var taken = frame.Body.InOrder(arguments, (index, written) => Passing.Word(parameters[index]) ? Argument(arguments[index], parameters[index], written) : Performed(arguments[index]));
+        return [.. taken.Where((_, index) => Passing.Word(parameters[index]))];
+    }
+
+    /// <summary>Runs <paramref name="argument"/>; the constant it answers stands in for the operand such an argument does not make, and is dropped.</summary>
+    private MirOperand Performed(HirExpression argument)
+    {
+        frame.Body.Perform(argument);
+        return frame.Constant(0, State.Int);
     }
 
     /// <summary>
@@ -71,7 +89,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
         State.Passes(argument) is Passing.On on
             ? frame.Hidden(on.Parameter).Select(Read)
             : State.Captures(State.Passed(argument)).SelectMany(capture =>
-                capture.Fn is { } parameter ? frame.Hidden(parameter).Select(Read) : [Captured(capture.Local, capture.Type)]);
+                capture.Fn is { } parameter ? frame.Hidden(parameter).Select(Read) : capture.Type is UnitType ? [] : [Captured(capture.Local, capture.Type)]);
 
     /// <summary>The local <paramref name="local"/>, of <paramref name="type"/>, as a capture: a scalar's value, read where it lies, or the address where any other lies.</summary>
     private MirOperand Captured(HirNode local, CkType type) => Frame.Passed(type,

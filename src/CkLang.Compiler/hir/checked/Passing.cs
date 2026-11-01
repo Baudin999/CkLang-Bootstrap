@@ -15,9 +15,10 @@ public abstract record Passing
 
     /// <summary>
     /// Whether a parameter of <paramref name="type"/> takes a word of its call: every one but a parameter of type `Fn`,
-    /// whose lambda's captures arrive after every parameter instead.
+    /// whose lambda's captures arrive after every parameter instead, and one of type `Unit`, whose one value holds no
+    /// byte and so passes nothing.
     /// </summary>
-    public static bool Word(CkType type) => type is not FnType;
+    public static bool Word(CkType type) => type is not (FnType or UnitType);
 
     /// <summary>A lambda written as the argument, whose body runs where the parameter is called.</summary>
     public sealed record Lambda(HirLambda Written) : Passing;

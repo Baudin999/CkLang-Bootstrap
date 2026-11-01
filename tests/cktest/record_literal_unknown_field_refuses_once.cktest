@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "record_literal_unknown_field_refuses_once";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Point { x: Int, y: Int }
+
+// The literal writes a field Point does not declare. It is refused once, at that field.
+fn main() -> Int {
+   let p: Point = Point { x: 1, y: 2, z: 3 };
+   p.x
+}
+
+# refusals
+E0814: 7, 39
+
+# expected:
+check `Point` has no field `z`

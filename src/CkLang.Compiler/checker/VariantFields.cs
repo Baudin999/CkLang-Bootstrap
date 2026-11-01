@@ -34,7 +34,7 @@ public static class VariantFields
     public static RecordField Field(CheckedRecord declared, HirSpan at, Token name, ISet<string> named, ErrorSink sink)
     {
         var field = declared.Field(name.Text) ?? throw Refuse.At(sink, at, name,
-            $"{declared.Type} has no field `{name.Text}`", "Name only the fields the record declares.");
+            $"{declared.Type} has no field `{name.Text}`", "Name only the fields the record declares.", ErrorCodes.NoField);
         return named.Add(field.Name) ? field : throw new ReportedRefusal();
     }
 }

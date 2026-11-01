@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "record_literal_with_written_type_arguments";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+record Pair<A, B> { first: A, second: B }
+
+// A literal that writes its type arguments names its instance itself, with nothing expected where it is written.
+fn main() -> Int {
+   let p: Pair<u8, Int> = Pair<u8, Int> { first: 1, second: 2 };
+   let q: Int = (Pair<u8, Int> { first: 3, second: 4 }).second;
+   p.second
+}
+
+# expected:
+check clean
+returns: 2
+// The written arguments make the instance Pair<u8, Int>: a u8 @0, then an Int aligned to 8 @8, 16 bytes.
+memory Pair<u8, Int>  size 16  align 8   first u8 @0, second Int @8
+memory fn main   size 32  align 8   main_p Pair<u8, Int> @0 (16), main_q Int in register, temporaries @16 (16)
+frame fn main at return: p Pair<u8, Int> @0 (16) = u8 @0 1, i64 @8 2

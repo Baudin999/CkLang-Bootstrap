@@ -30,21 +30,21 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
         Variant(path, pattern, scope, owner => Undeclared(owner));
 
     /// <summary>
-    /// The record or the variant a literal builds: a record or a variant named bare, which stays open where a variant
-    /// bears the name, or a variant through its data type.
+    /// The record or the variant a literal builds: a record, which may write its type arguments, or a variant named bare,
+    /// which stays open where a variant bears the name, or a variant through its data type.
     /// </summary>
     public Symbol Record(HirRecord record, Scope scope)
     {
-        if (record.Name is not [{ Arguments: null } bare])
+        if (record.Name is not [var bare])
         {
             return Variant(record.Name, record.Span, scope, Undeclared);
         }
 
         var named = Declarations.Types(bare.Name.Text).OfType<RecordSymbol>().FirstOrDefault();
-        var variants = Declarations.Variants(bare.Name.Text);
-        return state.Write(bare.Symbol, variants.Count > 0 ? new OpenVariantSymbol(variants, named)
+        var variants = bare.Arguments is null ? Declarations.Variants(bare.Name.Text) : [];
+        return Write(bare, variants.Count > 0 ? new OpenVariantSymbol(variants, named)
             : (Symbol?)named ?? state.Refusals.Refuse(bare.Span, bare.Name, $"no record named `{bare.Name.Text}` is declared",
-                "Declare it with `record`, or check the name.", ErrorCodes.UnknownType));
+                "Declare it with `record`, or check the name.", ErrorCodes.UnknownType), scope);
     }
 
     /// <summary>

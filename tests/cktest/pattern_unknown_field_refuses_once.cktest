@@ -1,0 +1,25 @@
+# page: /project.ck
+mod Project
+
+const name: String = "pattern_unknown_field_refuses_once";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+data Shape { | Circle { r: Int } | Square { s: Int } }
+
+// The pattern binds a field Circle does not declare. It is refused once, at that name.
+fn main() -> Int {
+   let p: Shape = Circle { r: 1 };
+   match p {
+   | Circle { q } => 1
+   | Square { s } => s
+   }
+}
+
+# refusals
+E0814: 9, 15
+
+# expected:
+check no variant or record named `Circle` has a field `q`

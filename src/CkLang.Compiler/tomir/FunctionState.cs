@@ -69,7 +69,7 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// that arrived with the instance its function was passed for it; none for an instance of a function.
     /// </summary>
     public IReadOnlyList<CkType> Carried(FunctionInstance? passed) =>
-        [.. Captures(passed).SelectMany(capture => capture.Fn is { } parameter ? Carried(Bound(passed!, parameter)) : [capture.Type])];
+        [.. Captures(passed).SelectMany(capture => capture.Fn is { } parameter ? Carried(Bound(passed!, parameter)) : capture.Type is UnitType ? [] : [capture.Type])];
 
     /// <summary>The record or variant <paramref name="type"/>, a concrete type, with its fields in source order.</summary>
     public CheckedRecord RecordOf(RecordType type) => program.Records.Find(type);

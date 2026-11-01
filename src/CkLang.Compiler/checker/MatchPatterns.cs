@@ -594,7 +594,11 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckedData? 
         if (list?.Open.Is(Syntax.OpenParen) != true)
         {
             var named = new HashSet<string>(StringComparer.Ordinal);
-            return [.. values.Select(value => ((HirNode)value, VariantFields.Field(variant, value.Span, value.Name, named, state.Sink).Type, value.Type))];
+            return [.. values.Select(value =>
+            {
+                Refuse.Resolved(value.Symbol.Value);
+                return ((HirNode)value, VariantFields.Field(variant, value.Span, value.Name, named, state.Sink).Type, value.Type);
+            })];
         }
 
         VariantFields.RequireOneValue(variant, pattern.Span, state.Sink);

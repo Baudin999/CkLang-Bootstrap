@@ -57,7 +57,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private MirFunction Function(MirFunctionName name)
     {
         var type = _state.Result;
-        var result = type.Scalar ? null : _frame.Pointed(null, type);
+        var result = type.Scalar || type is UnitType ? null : _frame.Pointed(null, type);
         var parameters = Parameters(result);
         var body = _state.Instance.Lambda?.Body ?? _state.Instance.Function.Body!;
         _recursion.Enter();
@@ -81,6 +81,11 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         else if (tail is not null && Replaces(tail) && Choose(tail) is { } choose)
         {
             choose(each => Return(each, type, result));
+        }
+        else if (type is UnitType)
+        {
+            Perform(tail);
+            _frame.Builder.Seal(new MirReturn(null));
         }
         else if (result is null)
         {
@@ -110,7 +115,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         var declared = _state.Declared;
         var words = declared.Where(parameter => Passing.Word(_state.StoredOf(parameter))).ToList();
         IEnumerable<MirLocal> pointer = result is null ? [] : [result.Local];
-        return [.. pointer, .. words.Select(Parameter), .. Arrivals([.. declared.Except(words).OfType<HirValueParameter>()]), .. _recursion.Parameter()];
+        return [.. pointer, .. words.Select(Parameter), .. Arrivals([.. declared.Except(words).OfType<HirValueParameter>().Where(parameter => _state.StoredOf(parameter) is FnType)]), .. _recursion.Parameter()];
     }
 
     /// <summary>
@@ -121,7 +126,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private IEnumerable<MirLocal> Arrivals(IReadOnlyList<HirValueParameter> passed) =>
         _state.Instance.Lambda is null
             ? passed.SelectMany(Hide)
-            : _state.Captures(_state.Instance).SelectMany(capture => capture.Fn is { } parameter ? Hide(parameter) : [_frame.Arrives(capture.Local, null, capture.Type)]);
+            : _state.Captures(_state.Instance).SelectMany(capture => capture.Fn is { } parameter ? Hide(parameter) : capture.Type is UnitType ? [] : [_frame.Arrives(capture.Local, null, capture.Type)]);
 
     /// <summary>The locals what arrived with the instance passed for <paramref name="parameter"/>, of type `Fn`, arrive in.</summary>
     private IReadOnlyList<MirLocal> Hide(HirValueParameter parameter) => _frame.Hide(parameter, _state.Carried(_state.Bound(parameter)));
@@ -133,6 +138,12 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     {
         var binding = let.Binding;
         var type = _state.StoredOf(binding);
+        if (type is UnitType)
+        {
+            Perform(binding.Value);
+            return true;
+        }
+
         if (!type.Scalar)
         {
             _stored.Let(binding, type);
@@ -546,17 +557,18 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// is filled in by its type. A value coerced into its own type, or a newtype's into or out of its representation, is
     /// that value, written as its own type in the same bytes. A call is an operator application that calls a program's
     /// impl method too. Where a union is expected, a value of one of its sides, or of a smaller union a coercion converts,
-    /// is written with its tag there, and null, Unit's value, is its side's tag alone.
+    /// is written with its tag there, and null or a name of type Unit, Unit's value, is its side's tag alone.
     /// </summary>
     public void Store(HirExpression? written, CkType declared, MirPlace at)
     {
-        if (written is null)
+        var value = written is null ? null : _state.Bare(written);
+        if (value is null || _state.TypeOf(value) is UnitType)
         {
+            Perform(value);
             Unit(declared, at);
             return;
         }
 
-        var value = _state.Bare(written);
         var type = value == written ? declared : _state.TypeOf(value);
         if (type is UnionType union && Joined(value, union, at))
         {
@@ -615,6 +627,24 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         else if (type is not UnitType)
         {
             throw new InvalidOperationException($"compiler bug: a block that ends without a value answers `{type}`, which is no Unit");
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="unit"/>, an expression of type Unit or null for a block that ends without a value, run for what it
+    /// does: Unit's one value holds no byte, so nothing is stored and no operand is made. A call runs without a
+    /// destination, an `if` or a `match` runs the one block it takes, and a name or a field does nothing.
+    /// </summary>
+    public void Perform(HirExpression? unit)
+    {
+        var value = unit is null ? null : _state.Bare(unit);
+        if (value is HirCalling call)
+        {
+            _calls.Perform(call);
+        }
+        else if (value is not null && Choose(value) is { } choose)
+        {
+            choose(Perform);
         }
     }
 

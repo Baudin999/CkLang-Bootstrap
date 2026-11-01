@@ -10,9 +10,10 @@ namespace CkLang.Compiler.Checker;
 /// <summary>
 /// Checks what builds a record: a record literal names a declared record and writes every field exactly once with a
 /// value of its type. A generic record, `Pair { first: 1, second: true }`, takes its type arguments from the instance
-/// expected where it is written. A variant of a data type is built the same way. It is named by its path,
-/// `Shape::Circle { r: 3 }` or `Color::Red`, or by its bare name, `Circle { r: 3 }` or `Red`, where its data type is
-/// expected; without braces it writes no field. A variant of a generic data type is reached through an instantiation, `Option&lt;Int&gt;::None`, and
+/// expected where it is written, or names them, `Pair&lt;u8, Int&gt; { first: 1, second: 2 }`. A variant of a data type
+/// is built the same way. It is named by its path, `Shape::Circle { r: 3 }` or `Color::Red`, or by its bare name,
+/// `Circle { r: 3 }` or `Red`, where its data type is expected; without braces it writes no field. A variant of a
+/// generic data type is reached through an instantiation, `Option&lt;Int&gt;::None`, and
 /// one written `Some&lt;T&gt;` is also built by a call that fills its one field, `Option&lt;Int&gt;::Some(5)`, or `Some(5)`
 /// where its data type is expected. `Option::Some(5)` takes T from the type of its argument, typed by itself, and
 /// `ManyOption::Some { a: x, b: y, c: 3 }` each type parameter from the field it types bare. A variant takes the type of
@@ -28,6 +29,13 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
     /// </summary>
     public (CheckedRecord Built, CkType Type) Check(HirRecord literal, IReadOnlyList<CkType> inferred)
     {
+        if (literal.Name is [{ Arguments: not null } written])
+        {
+            var built = state.Program.Records.Find((RecordType)resolver.Resolve(written));
+            Write(literal, built);
+            return (built, built.Type);
+        }
+
         if (Bare(literal) is not { } name)
         {
             return Variant(literal, Path(literal.Name, inferred));
@@ -213,7 +221,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
     /// <summary>
     /// Every field <paramref name="literal"/> writes, each value with the type of its field of <paramref name="declared"/>,
     /// in the order written; a literal without braces writes none, and a value that gave a type argument is typed
-    /// already. A field it does not declare is refused when the walk reaches it, and a field left unwritten at the end of
+    /// already. A field it does not declare the resolver refused, and a field left unwritten is refused at the end of
     /// the walk.
     /// </summary>
     public IEnumerable<(HirExpression Value, CkType Type)> Writes(HirExpression literal, CheckedRecord declared)
@@ -244,6 +252,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
         var written = new HashSet<string>(StringComparer.Ordinal);
         foreach (var init in (literal as HirRecord)?.Fields ?? [])
         {
+            Refuse.Resolved(init.Symbol.Value);
             var field = VariantFields.Field(declared, init.Span, init.Name, written, state.Sink);
             yield return (init.Value, field.Type);
         }
