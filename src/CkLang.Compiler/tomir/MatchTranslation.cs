@@ -173,17 +173,30 @@ public sealed class MatchTranslation(StoredTranslation stored)
         /// </summary>
         public bool VisitVariant(HirVariantPattern pattern)
         {
-            var (record, payload) = State.Variant(pattern) is { } variant ? (variant, Stored.Data.Variant(at.At!, variant.Type))
-                : State.Side(pattern) is { } side ? (side is RecordType sided ? State.RecordOf(sided) : null, Stored.Data.Side(at.At!, (UnionType)at.Type, side))
-                : at.Type is RecordType plain ? (State.RecordOf(plain), at.At!)
-                : throw new InvalidOperationException("compiler bug: a variant pattern names no variant, no side and no record");
-            if (record is not null)
+            if (State.Variant(pattern) is { } variant)
             {
-                translation.Parts(pattern, record, payload, part => part.Pattern.Accept(new PatternBindings(translation, part.At)));
+                translation.Parts(pattern, variant, Stored.Data.Variant(at.At!, variant.Type), Bind);
+            }
+            else if (State.Side(pattern) is { } side)
+            {
+                if (side is RecordType sided)
+                {
+                    translation.Parts(pattern, State.RecordOf(sided), Stored.Data.Side(at.At!, (UnionType)at.Type, side), Bind);
+                }
+            }
+            else if (at.Type is RecordType plain)
+            {
+                translation.Parts(pattern, State.RecordOf(plain), at.At!, Bind);
+            }
+            else
+            {
+                throw new InvalidOperationException("compiler bug: a variant pattern names no variant, no side and no record");
             }
 
             return true;
         }
+
+        private void Bind((HirPattern Pattern, MatchSubject At) part) => part.Pattern.Accept(new PatternBindings(translation, part.At));
 
         /// <summary>
         /// The value of <paramref name="type"/> at <paramref name="place"/> as <paramref name="binding"/>: a word read
