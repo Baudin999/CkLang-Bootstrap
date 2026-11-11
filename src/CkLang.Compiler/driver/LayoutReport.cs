@@ -100,15 +100,14 @@ public sealed class LayoutReport
 
     /// <summary>
     /// The stack the lowering into LIR counted for <paramref name="lir"/>, which the program reserves, each function
-    /// labelled as <paramref name="mir"/> names it: the bytes each of its frames takes, the frames of it live at once
-    /// and each other function it calls.
+    /// labelled as <paramref name="mir"/> names it: the bytes each of its frames takes and the frames of it live at once.
     /// </summary>
     private static MemoryStack Stack(MirProgram mir, IrProgram lir)
     {
         var stack = lir.Stack;
         IReadOnlyList<MemoryFunction> functions = [.. mir.Functions.Select((function, index) =>
-            new MemoryFunction(Label(function), lir.Functions[index].Frame.StackBytes, stack.Functions[index].Frames, stack.Functions[index].Callees))];
-        return new MemoryStack(functions, stack.Deepest[0], stack.Deepest, IrTarget.EntryBytes, IrTarget.RaiseBytes, stack.Bytes);
+            new MemoryFunction(Label(function), lir.Functions[index].Frame.StackBytes, stack.Frames[index]))];
+        return new MemoryStack(functions, stack.Deepest, IrTarget.EntryBytes, IrTarget.RaiseBytes, stack.Bytes);
     }
 
     /// <summary>

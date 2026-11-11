@@ -22,11 +22,11 @@ E0795: 4, 57
 
 # expected:
 // six stacks its own frames, and the level each runs at is the seventh word of its call, which goes on the stack.
-// six(3, ...) needs four levels, 3 down to 0, past the three rec<3> allows: the self-call at level 2 counts the next
-// level, 3, from the level it read on the stack, and raises the exceeded bound before it would start it.
+// six(3, ...) needs four levels, 3 down to 0, past the three rec<3> allows: the self-call of the third level finds its
+// level, 3, where it read it on the stack, and raises the exceeded bound before it would start a fourth.
 //
 // six's frames and main's are those of recursion_level_past_the_registers_passes_on_the_stack: 8 + 24 + 3 * 120 + 23 is
-// 415, with the entry's 8 and a raise's 23. The raise comes in the third frame, at level 2, before the call that would
+// 415, with the entry's 8 and a raise's 23. The raise comes in the third frame, before the call that would
 // push a fourth: its %rsp lies 8 + 24 + 3 * 120, 392 bytes below the top of the stack, which is aligned to 16. The
 // raise rounds %rsp down to 16, 400 bytes below the top, and its call into the crt pushes 8 bytes below that: the run
 // touches 408.

@@ -108,7 +108,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// A local for each parameter, in order, which the call writes before the body runs: a word, or an address. The
     /// pointer to the caller's destination of a <paramref name="result"/> stored in bytes comes first. A parameter of type
     /// `Fn` takes none: what arrives with the instance passed for it arrives after every parameter, as the captures of a
-    /// lambda's own body do. The level a function that recurses runs at comes last.
+    /// lambda's own body do. The counts of levels of a function that recurses come last.
     /// </summary>
     private IReadOnlyList<MirLocal> Parameters(MirPlace? result)
     {

@@ -17,4 +17,4 @@ E0902: 3, 8
 # expected:
 // `1 > 2` is known false, so the then branch is dead, and a call in a dead branch is no call site. sum's only
 // self-call sits there, so sum never calls itself, and its `rec<4>` claims a recursion the code does not make.
-check `sum` declares `rec<4>` but never calls itself; a declared bound must match what the function does
+check `sum` declares `rec<4>` but never calls itself, directly or through other functions; a declared bound must match what the function does

@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_mutual_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<10> even(n: Int) -> Bool = if n == 0 { true } else { odd(n - 1) }
+
+fn rec<10> odd(n: Int) -> Bool = if n == 0 { false } else { even(n - 1) }
+
+fn main() -> Int = if even(8) { 42 } else { 0 }
+
+# warnings
+E0795: 3, 65
+E0795: 5, 66
+
+# expected:
+// even calls odd and odd calls even: a call cycle through two functions, so each recursion carries its own rec<N>, and
+// every call around the cycle stacks a frame. even(8) runs even(8), odd(7), even(6), ... down to even(0), which answers
+// true: five levels of even and four of odd, within the ten each allows, so main answers 42.
+//
+// Each N bounds how many frames of its own function one chain holds, so the deepest chain holds ten frames of even and
+// ten of odd, wherever the cycle is entered. even names six words: n, the count of even's levels and of odd's, which
+// arrive after its parameter, the next count of odd's, `n - 1`, and the `if`'s answer, which the call writes. Each
+// lives in one of the six registers, so even's frame takes no bytes, and odd's is the same. main names the answer of
+// its call and of its `if`, in registers too. On the stack a function takes its frame, the 8-byte return address its
+// call pushes and 8 bytes for each register it saves, one per word slot up to the six it has: main 0 + 8 + 2 * 8, even
+// and odd 0 + 8 + 6 * 8. 8 + 24 + 10 * 56 + 10 * 56 + 23 is 1175, with the entry's 8 and a raise's 23. The binary asks
+// the crt for exactly those bytes as its own stack, which `_start` maps and commits before main.
+//
+// The run stacks nine frames below main, five of even and four of odd, and raises nothing: it touches 8 + 24 + 9 * 56,
+// 536.
+check clean
+memory fn even   size 0  align 1   even_n Int in register
+memory fn odd    size 0  align 1   odd_n Int in register
+memory stack     1175 B   entry 8, fn main 24, fn even 56 x 10, fn odd 56 x 10, raise 23
+binary stack     1175 B   ck_stack_bytes, absolute
+returns: 42
+touches: 536 B

@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_mutual_without_its_bound_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int = ping(3)
+
+fn rec<4> ping(n: Int) -> Int = if n == 0 { 0 } else { pong(n - 1) }
+
+fn pong(n: Int) -> Int = if n == 0 { 0 } else { ping(n - 1) }
+
+# refusals
+E0901: 7, 49
+
+# expected:
+// ping and pong call each other, so both recurse, and only N bounds the frames each stacks in one chain. ping
+// declares its rec<4>, but pong declares none, so nothing bounds pong's frames and the deepest call chain is not known
+// at compile time: pong's call into the cycle is refused, naming the cycle.
+check `pong` lies on the call cycle `pong -> ping -> pong` without `rec<N>`; the deepest call chain must be known at compile time, so each function of a recursion needs its bound
+check --verbose Declare the most levels `pong` recurses, as in `fn rec<16> pong`.

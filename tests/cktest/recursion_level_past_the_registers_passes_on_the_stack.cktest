@@ -23,9 +23,9 @@ E0795: 4, 57
 # expected:
 // `1 + six(...)` waits on its answer, so six stacks its own frames. Each frame runs at a level only its caller knows,
 // so the caller passes it as a word after the parameters: six's six words fill the registers, and the level, the
-// seventh, goes on the stack. main passes 0, and each self-call the next level, written into the caller's outgoing
-// area, where the frame it starts reads it. six(2, ...) runs three levels, 2 down to 0, and rec<3> allows them: the
-// innermost answers 1 + 2 + 7 * 5, 38, and each level above adds one, so main answers 40.
+// seventh, goes on the stack. main passes 1, the first, and each self-call the next level, written into the caller's
+// outgoing area, where the frame it starts reads it. six(2, ...) runs three levels, 2 down to 0, and rec<3> allows
+// them: the innermost answers 1 + 2 + 7 * 5, 38, and each level above adds one, so main answers 40.
 //
 // main's frame holds the outgoing area, one word, at its base; the call's answer lives in a register. six's holds the
 // outgoing area of its self-call and seven temporaries: the next level, `a - 1`, `b + c`, `d + e`, the product, the

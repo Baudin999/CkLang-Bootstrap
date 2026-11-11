@@ -7,9 +7,11 @@ namespace CkLang.Compiler.ToLir;
 
 /// <summary>
 /// Counts the stack a program needs, once its frames are laid out: from the entry, the chain of calls that takes the
-/// most bytes on the stack together, each function of it as often as its frames stack, with what the entry takes and
-/// the most a raise takes past it. A program whose stack is past <see cref="IrTarget.MostStackBytes"/> can never be
-/// reserved, so it is refused, at the function of the deepest chain that takes the most of it.
+/// most bytes on the stack together, with what the entry takes and the most a raise takes past it. A function on a call
+/// cycle, through itself alone or through others, takes its frames there N times, the N of its `rec&lt;N&gt;`, and the
+/// chain takes every function of the cycle that often, since each bounds its own frames in one chain; any other function
+/// takes its frame once. A program whose stack is past <see cref="IrTarget.MostStackBytes"/> can never be reserved, so
+/// it is refused, at the function of the deepest chain that takes the most of it.
 /// </summary>
 public static class StackAccount
 {
@@ -21,64 +23,67 @@ public static class StackAccount
     /// </summary>
     public static IrStack Of(MirProgram program, IReadOnlyList<IrFunction> functions, ErrorSink sink)
     {
-        IReadOnlyList<IrStackFunction> stacked = [.. program.Functions.Select(Stacked)];
-        var taken = functions.Select((function, index) => (Int128)stacked[index].Frames * function.Frame.StackBytes).ToList();
-        var below = new (Int128 Bytes, int? Next)?[functions.Count];
-        var walking = new bool[functions.Count];
-        (Int128 Bytes, int? Next) Deepest(int index)
+        List<int> indexes = [.. Enumerable.Range(0, program.Functions.Count)];
+        var callees = indexes.Select(index => Callees(program.Functions[index])).ToList();
+        var frames = new long[functions.Count];
+        var taken = new Int128[functions.Count];
+        var below = new (Int128 Bytes, IReadOnlyList<int> Chain)[functions.Count];
+        foreach (var cycle in Cycles.Of(indexes, index => callees[index]))
         {
-            if (below[index] is { } known)
+            var recurses = cycle.Count > 1 || callees[cycle[0]].Contains(cycle[0]);
+            Int128 bytes = 0;
+            foreach (var index in cycle)
             {
-                return known;
+                frames[index] = recurses ? Levels(program.Functions[index]) : 1;
+                taken[index] = (Int128)frames[index] * functions[index].Frame.StackBytes;
+                bytes += taken[index];
             }
 
-            if (walking[index])
+            var deepest = Deepest(cycle, callees, below);
+            foreach (var index in cycle)
             {
-                throw new InvalidOperationException($"compiler bug: `{program.Functions[index].Name.Label}` is called back, though the checker refuses every cycle through two functions or more");
+                below[index] = (bytes + deepest.Bytes, [.. cycle, .. deepest.Chain]);
             }
-
-            walking[index] = true;
-            (Int128 Bytes, int? Next) deepest = (0, null);
-            foreach (var callee in stacked[index].Callees)
-            {
-                var bytes = Deepest(callee).Bytes;
-                if (deepest.Next is null || bytes > deepest.Bytes)
-                {
-                    deepest = (bytes, callee);
-                }
-            }
-
-            return (below[index] = (taken[index] + deepest.Bytes, deepest.Next)).Value;
         }
 
-        var chain = new List<int>();
-        for (int? at = program.Entry.Index; at is { } index; at = Deepest(index).Next)
+        var entry = below[program.Entry.Index];
+        var total = IrTarget.EntryBytes + entry.Bytes + IrTarget.RaiseBytes;
+        if (total > IrTarget.MostStackBytes)
         {
-            chain.Add(index);
-        }
-
-        var bytes = IrTarget.EntryBytes + Deepest(program.Entry.Index).Bytes + IrTarget.RaiseBytes;
-        if (bytes > IrTarget.MostStackBytes)
-        {
-            var most = chain.MaxBy(index => taken[index]);
+            var most = entry.Chain.MaxBy(index => taken[index]);
             var function = program.Functions[most];
             throw sink.Refuse(function.Source, string.Create(CultureInfo.InvariantCulture,
-                    $"the stack needs {bytes} bytes, past the {IrTarget.MostStackBytes} bytes of the x86-64 Linux user address space, so no machine can reserve it: `{function.Name.Label}` takes {stacked[most].Frames} frames of {functions[most].Frame.StackBytes} bytes on its deepest call chain"),
+                    $"the stack needs {total} bytes, past the {IrTarget.MostStackBytes} bytes of the x86-64 Linux user address space, so no machine can reserve it: `{function.Name.Label}` takes {frames[most]} frames of {functions[most].Frame.StackBytes} bytes on its deepest call chain"),
                 Help, ErrorCodes.StackPastTheTarget);
         }
 
-        return new IrStack(stacked, chain, (long)bytes);
+        return new IrStack(frames, entry.Chain, (long)total);
     }
 
     /// <summary>
-    /// <paramref name="function"/> on the stack: N frames of it live at once when it calls itself as a plain call, one
-    /// else, and each other function it calls.
+    /// Of the functions <paramref name="cycle"/> calls outside it, the one whose chain takes the most bytes, as
+    /// <paramref name="below"/> holds them, every function a cycle calls counted before it; none when it calls none.
     /// </summary>
-    private static IrStackFunction Stacked(MirFunction function, int index)
+    private static (Int128 Bytes, IReadOnlyList<int> Chain) Deepest(IReadOnlyList<int> cycle, List<List<int>> callees, (Int128 Bytes, IReadOnlyList<int> Chain)[] below)
     {
-        var callees = function.Blocks.Select(block => block.Terminator).OfType<MirCall>().Select(call => call.Callee.Index).Distinct().ToList();
-        var frames = callees.Contains(index) ? function.Levels ?? throw new InvalidOperationException(
-            $"compiler bug: `{function.Name.Label}` calls itself, though it declares no `rec<N>`, which the checker requires") : 1;
-        return new IrStackFunction(frames, [.. callees.Where(callee => callee != index)]);
+        (Int128 Bytes, IReadOnlyList<int> Chain) deepest = (0, []);
+        foreach (var callee in cycle.SelectMany(index => callees[index]).Where(callee => !cycle.Contains(callee)))
+        {
+            if (deepest.Chain.Count == 0 || below[callee].Bytes > deepest.Bytes)
+            {
+                deepest = below[callee];
+            }
+        }
+
+        return deepest;
     }
+
+    /// <summary>Each function <paramref name="function"/> calls, by its place in the program, once.</summary>
+    private static List<int> Callees(MirFunction function) =>
+        [.. function.Blocks.Select(block => block.Terminator).OfType<MirCall>().Select(call => call.Callee.Index).Distinct()];
+
+    /// <summary>The N of the `rec&lt;N&gt;` of <paramref name="function"/>, which lies on a call cycle, so the checker required it.</summary>
+    private static long Levels(MirFunction function) =>
+        function.Levels ?? throw new InvalidOperationException(
+            $"compiler bug: `{function.Name.Label}` lies on a call cycle, though it declares no `rec<N>`, which the checker requires");
 }

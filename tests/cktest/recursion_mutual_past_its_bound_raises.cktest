@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_mutual_past_its_bound_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<4> even(n: Int) -> Bool = if n == 0 { true } else { odd(n - 1) }
+
+fn rec<4> odd(n: Int) -> Bool = if n == 0 { false } else { even(n - 1) }
+
+fn main() -> Int = if even(8) { 42 } else { 0 }
+
+# warnings
+E0795: 3, 64
+E0795: 5, 65
+
+# expected:
+// even(8) needs five levels of even, 8, 6, 4, 2 and 0, past the four rec<4> allows, though odd needs only its four. The
+// bound is passed at run time as a self-recursive rec<N> passes it: odd(1) holds the count of even's levels, 4, and
+// raises the exceeded bound before the call that would start a fifth, and an untrapped raise exits 101.
+//
+// even's and odd's frames are those of recursion_mutual_runs, 56 bytes each, and main takes 24: 8 + 24 + 4 * 56 +
+// 4 * 56 + 23 is 503, with the entry's 8 and a raise's 23. The raise comes in the eighth frame below main, odd(1):
+// its %rsp lies 8 + 24 + 8 * 56, 480 bytes below the top of the stack, which is aligned to 16. The raise rounds %rsp
+// down to 16, where it already is, and its call into the crt pushes 8 bytes below that: the run touches 488.
+check clean
+memory stack     503 B   entry 8, fn main 24, fn even 56 x 4, fn odd 56 x 4, raise 23
+crashes: 101
+touches: 488 B

@@ -29,7 +29,7 @@ E0795: 4, 20
 // runs four levels, n 345, 34, 3 and 0, and answers 3; rec<4> allows four.
 //
 // One frame serves every round. digits names eight words, its two parameters, its two `let`s and four temporaries: the
-// level it runs at, which its entry sets to 0, since no caller has to pass it, the next level, and rest and more, each
+// level it runs at, which its entry sets to 1, since no caller has to pass it, the next level, and rest and more, each
 // read apart from the parameter it overwrites. Six of the words live in the six registers, and the two they leave
 // over live in its frame, 16 bytes. main names the answer of its call, which lives in a register. On the stack a
 // function takes its frame, the 8-byte return address its call pushes and 8 bytes for each register it saves, one per

@@ -23,7 +23,7 @@ E0795: 4, 61
 // them: the bound is met exactly and nothing raises.
 //
 // One frame serves every round. fib_acc names eight words, its three parameters and five temporaries: the level it
-// runs at, which its entry sets to 0, since no caller has to pass it, the next level, `remaining - 1`, `b` read apart
+// runs at, which its entry sets to 1, since no caller has to pass it, the next level, `remaining - 1`, `b` read apart
 // from the parameter it overwrites, and `a + b`. Each branch ends on its own, the first returning a and the second
 // jumping back, so the `if` takes no answer of its own. Six of the words live in the six registers, and the two they
 // leave over live in its frame, 16 bytes. main names the answer of its call, which lives in a register. On the stack a

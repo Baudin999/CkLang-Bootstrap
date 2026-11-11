@@ -4,12 +4,12 @@ namespace CkLang.Compiler.Driver;
 
 /// <summary>
 /// The stack the program's functions build, as the lowering into LIR counted it, the stack the program reserves: every
-/// function of the program in its order, the one it starts at, the deepest chain of calls from it, function by
+/// function of the program in its order, the deepest chain of calls from the one it starts at, function by
 /// function, the bytes the entry takes before the first function runs, the most bytes a raise takes past the frame it
-/// leaves, and <see cref="Bytes"/>, every byte the program takes on the stack. A function of the chain that calls
-/// itself takes its frames there as often as its `rec&lt;N&gt;` lets them stack.
+/// leaves, and <see cref="Bytes"/>, every byte the program takes on the stack. A function of the chain that lies on a
+/// call cycle takes its frames there as often as its `rec&lt;N&gt;` lets them stack.
 /// </summary>
-public sealed record MemoryStack(IReadOnlyList<MemoryFunction> Functions, int Entry, IReadOnlyList<int> Deepest, int EntryBytes, int RaiseBytes, long Bytes)
+public sealed record MemoryStack(IReadOnlyList<MemoryFunction> Functions, IReadOnlyList<int> Deepest, int EntryBytes, int RaiseBytes, long Bytes)
 {
     /// <summary>
     /// The line `ckc memory` prints for the stack, its total, then each part in order, a function that stacks its own

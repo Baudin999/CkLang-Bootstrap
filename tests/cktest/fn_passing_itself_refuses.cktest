@@ -25,9 +25,10 @@ fn isBig(n: Int) -> Bool {
 fn main() -> Int = if isBig(3) { 1 } else { 0 }
 
 # expected:
-// `count` calls `isBig`, which `isBig` passes it: a cycle through two functions, which
-// is mutual recursion, not delivered yet.
-check this call closes the cycle
+// `count` calls `isBig`, which `isBig` passes it: a cycle through two functions, so both
+// recurse, and neither declares the `rec<N>` that bounds its frames. count comes first, so
+// its call into the cycle is refused.
+check `count` lies on the call cycle `count -> isBig -> count` without `rec<N>`
 
 # trap
-E0905: 6, 10
+E0901: 6, 10

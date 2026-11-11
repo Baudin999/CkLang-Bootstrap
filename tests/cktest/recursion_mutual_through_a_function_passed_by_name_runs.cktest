@@ -1,0 +1,47 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_mutual_through_a_function_passed_by_name_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<3> count(keep: Fn(Int) -> Bool, xs: List<Int, 4>) -> Int {
+   let mut n: Int = 0;
+   for x in xs {
+      if keep(x) {
+         mut n with n + 1;
+      }
+   }
+   n
+}
+
+fn rec<4> reaches(n: Int) -> Bool {
+   if n == 0 {
+      true
+   } else {
+      let xs: List<Int, 4> = [n - 1];
+      count(reaches, xs) > 0
+   }
+}
+
+fn main() -> Int = if reaches(3) { 42 } else { 0 }
+
+# warnings
+E0795: 17, 31
+
+# expected:
+// reaches passes itself by name to count, and count calls what it was passed for keep: the cycle `count -> reaches ->
+// count` runs through a parameter of type `Fn`. Around the cycle count is passed reaches every time, so the cycle runs
+// one instance of each, count<reaches> and reaches, and each carries its own bound. reaches(3) runs reaches(3),
+// count, reaches(2), count, reaches(1), count and reaches(0), which answers true: four levels of reaches and three of
+// count, what each N allows. Each count finds the one element it holds kept, so each answers 1, and main answers 42.
+//
+// The deepest chain holds four frames of reaches and three of count. reaches keeps its list in its frame, so its frame
+// takes 56 bytes, and count's takes 24: on the stack, reaches takes 56 + 8 + 6 * 8 and count 24 + 8 + 6 * 8, as a
+// function takes its frame, its return address and the six registers it saves. main takes 0 + 8 + 2 * 8.
+// 8 + 24 + 4 * 112 + 3 * 80 + 23 is 743, with the entry's 8 and a raise's 23.
+check clean
+memory stack     743 B   entry 8, fn main 24, fn reaches 112 x 4, fn count<reaches> 80 x 3, raise 23
+returns: 42

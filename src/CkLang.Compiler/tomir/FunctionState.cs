@@ -136,8 +136,14 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// </summary>
     public long? Levels(FunctionInstance callee) => callee.Lambda is null && program.Read(callee.Function.Levels) is { } levels ? (long)levels : null;
 
-    /// <summary>Whether <paramref name="callee"/> stacks frames of its own, a self-call of it being a plain call, which the checker decided.</summary>
+    /// <summary>
+    /// Whether <paramref name="callee"/> stacks frames of its own, which the checker decided: it lies on a cycle through
+    /// other functions, or a self-call of it is a plain call.
+    /// </summary>
     public bool Stacks(FunctionInstance callee) => Levels(callee) is not null && program.Calls.Stacks(callee.Function);
+
+    /// <summary>The functions of the call cycle the function <paramref name="callee"/> is an instance of lies on, in source order, itself among them.</summary>
+    public IReadOnlyList<HirFn> Cycle(FunctionInstance callee) => program.Calls.Cycle(callee.Function);
 
     /// <summary>Whether the checker replaced <paramref name="call"/>, a self-call, in place.</summary>
     public bool InPlace(HirCall call) => program.Read(call.InPlace);

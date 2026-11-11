@@ -16,7 +16,7 @@ E0795: 3, 99
 
 # expected:
 // six's one self-call is replaced in place, so six stacks no frame of its own and keeps its level in a local its entry
-// sets to 0: a call passes its six parameters and nothing more, which the six registers hold. six(1, ...) runs two
+// sets to 1: a call passes its six parameters and nothing more, which the six registers hold. six(1, ...) runs two
 // levels, a 1 and 0, within rec<2>, and answers b, 2.
 //
 // six names fourteen words: its six parameters and eight temporaries, the level, the next level, `a - 1` and b to f

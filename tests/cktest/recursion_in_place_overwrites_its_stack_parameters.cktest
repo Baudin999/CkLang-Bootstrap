@@ -36,7 +36,7 @@ E0795: 4, 117
 // runs four levels, n 3 down to 0, and rec<4> allows them.
 //
 // main's frame holds the outgoing area of the six words past the registers at its base, 48 bytes; the call's answer
-// lives in a register. turn's holds 24 temporaries: its level, which its entry sets to 0, the next
+// lives in a register. turn's holds 24 temporaries: its level, which its entry sets to 1, the next
 // level, `n - 1`, a to e and q to u each read apart from the parameter it overwrites, `p + 1`, and the five products
 // and five sums of its answer. n and a to e take the six registers, and p to u lie in main's outgoing
 // area, a word each from its base. On the stack a function takes its frame, the 8-byte return address its call pushes

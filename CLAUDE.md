@@ -81,8 +81,8 @@ The code breaks this file in these places today.
   `tolir/FloatSelection.cs` selects the SSE instructions and names the float registers they go through, and the
   emitter prints them.
   `tolir/RegisterAllocation.cs` gives a slot one register for its whole function, with no live ranges.
-- `checker/CallGraph.cs` refuses mutual recursion, a cycle through two functions or more, as not delivered yet, and a
-  self-call that runs another instance of its function: from a lambda, at other types or with another `Fn` argument.
+- `checker/CallGraph.cs` refuses, as not delivered yet, a call cycle that runs another instance of one of its
+  functions: a call of the cycle from a lambda, at other types or with another `Fn` argument.
 - Monomorphisation lives in the checker and in tomir. `checker/CallGraph.cs` pins each instance's types, and
   `tomir/MirBuilder.cs` builds the instances.
 - `clear(i)` keeps its spelling, and the checker knows its index, `checker/TypeChecker.cs`, because the stdlib cannot

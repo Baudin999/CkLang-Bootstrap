@@ -7,18 +7,21 @@ using CkLang.Compiler.Mir;
 namespace CkLang.Compiler.ToMir;
 
 /// <summary>
-/// The recursion of a function that carries `rec&lt;N&gt;`, counted in the level it runs at, 0 the first. Each self-call
-/// raises the exceeded bound before it would start level N, so at most N levels run, a stacked frame or an in-place
-/// round each. A function that stacks frames of its own takes the level after every other parameter, since only its
-/// caller knows it: a call from anywhere else passes 0, and a self-call one more. A function whose self-calls are all
-/// in place keeps its level in a local its entry sets to 0, and its callers pass none. A self-call the checker replaced
-/// in place computes every argument first, then overwrites the parameters and the level, and jumps back to the start of
-/// the body: it runs in the same frame.
+/// The recursion of a function that carries `rec&lt;N&gt;`, counted in levels: for each function of its call cycle, how
+/// many levels of it the chain of calls holds, the one running included. A self-call and a call to another function of
+/// the cycle raise the exceeded bound when the callee already holds its N levels, so at most N levels of each function
+/// run in one chain, a stacked frame or an in-place round each. A function that stacks frames of its own takes the count
+/// of each function of its cycle after every other parameter, in the cycle's order, since only its caller knows them: a
+/// call from outside the cycle passes 1 for its callee and 0 for every other, and a call around the cycle passes the
+/// counts it holds, its callee's one more. A function whose self-calls are all in place, on no cycle through other
+/// functions, keeps its count in a local its entry sets to 1, and its callers pass none. A self-call the checker
+/// replaced in place computes every argument first, then overwrites the parameters and the count, and jumps back to the
+/// start of the body: it runs in the same frame.
 /// </summary>
 public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
 {
     private readonly Dictionary<HirParameter, MirPlace> _homes = new(ReferenceEqualityComparer.Instance);
-    private MirLocal? _level;
+    private readonly List<MirLocal> _counts = [];
     private MirBlockId _start;
     private MirBlockId _exceeded;
 
@@ -29,12 +32,12 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
     /// <summary>The most levels this instance runs, its function's N, or null when it does not recurse.</summary>
     public long? Levels => State.Levels(State.Instance);
 
-    /// <summary>The local the level arrives in, the last parameter, for an instance that stacks frames of its own; none for any other.</summary>
-    public IEnumerable<MirLocal> Parameter() => State.Stacks(State.Instance) ? [Level()] : [];
+    /// <summary>The locals the counts arrive in, the last parameters, for an instance that stacks frames of its own; none for any other.</summary>
+    public IEnumerable<MirLocal> Parameter() => State.Stacks(State.Instance) ? Counts() : [];
 
     /// <summary>
     /// For an instance that recurses, the block the body starts in, which an in-place self-call jumps back to, and the
-    /// block that raises the exceeded bound; the level of an instance whose self-calls are all in place starts at 0. The
+    /// block that raises the exceeded bound; the count of an instance whose self-calls are all in place starts at 1. The
     /// builder goes on at the start of the body.
     /// </summary>
     public void Enter()
@@ -44,9 +47,9 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
             return;
         }
 
-        if (_level is null)
+        if (!State.Stacks(State.Instance))
         {
-            frame.Assign(Level(), frame.Constant(0, State.Int));
+            frame.Assign(Counts()[Own], frame.Constant(1, State.Int));
         }
 
         _start = Builder.NewBlock();
@@ -58,20 +61,46 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
     }
 
     /// <summary>
-    /// The level a call to <paramref name="callee"/> passes last: none to an instance that stacks no frames of its own,
-    /// the next level, once it is below N, to this instance itself, and 0 to any other.
+    /// The counts a call to <paramref name="callee"/> passes last: none to an instance that stacks no frames of its own;
+    /// to one of this instance's own cycle, the counts this one holds, the callee's one more once it is below the
+    /// callee's N; and to any other, 1 for the callee and 0 for every other function of its cycle.
     /// </summary>
-    public IReadOnlyList<MirOperand> Level(FunctionInstance callee, HirSpan at) =>
-        !State.Stacks(callee) ? []
-        : callee.Equals(State.Instance) ? [Next(at)]
-        : [frame.Constant(0, State.Int)];
+    public IReadOnlyList<MirOperand> Counts(FunctionInstance callee, HirSpan at)
+    {
+        if (!State.Stacks(callee))
+        {
+            return [];
+        }
+
+        var cycle = State.Cycle(callee);
+        var around = Levels is not null && cycle.Contains(State.Instance.Function);
+        var counts = new List<MirOperand>();
+        for (var index = 0; index < cycle.Count; index++)
+        {
+            var called = cycle[index] == callee.Function;
+            if (around && called)
+            {
+                counts.Add(Next(index, State.Levels(callee)!.Value, at));
+            }
+            else if (around)
+            {
+                counts.Add(new MirRead(Counts()[index]));
+            }
+            else
+            {
+                counts.Add(frame.Constant(called ? 1 : 0, State.Int));
+            }
+        }
+
+        return counts;
+    }
 
     /// <summary>
     /// <paramref name="call"/>, a self-call the checker replaced in place: each argument computed in parameter order, a
     /// word kept apart from the parameter it may read and a value stored in bytes copied out, then the guard of the next
     /// level, then each parameter overwritten, a value stored in bytes copied to a place of this frame its parameter
-    /// points at from then on, the level counted, and the jump back to the start of the body. A parameter of type `Fn`
-    /// passes itself on, so its captures stay. The open block ends there.
+    /// points at from then on, its own count counted, and the jump back to the start of the body. A parameter of type
+    /// `Fn` passes itself on, so its captures stay. The open block ends there.
     /// </summary>
     public void Replace(HirCall call)
     {
@@ -84,7 +113,7 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
                 () => (parameter, type, null, stored.Copied(argument, type))));
         }
 
-        var next = Next(call.Span);
+        var next = Next(Own, Levels!.Value, call.Span);
         foreach (var (parameter, type, word, copied) in computed)
         {
             if (word is not null)
@@ -99,30 +128,44 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
             }
         }
 
-        frame.Assign(_level!.Value, next);
+        frame.Assign(Counts()[Own], next);
         Builder.Seal(new MirGoto(_start));
     }
 
-    /// <summary>The local the level lives in, made once.</summary>
-    private MirLocal Level() => _level ??= frame.NewLocal(null, State.Int);
+    /// <summary>Where this instance's function stands in its cycle, the index of its own count.</summary>
+    private int Own => State.Cycle(State.Instance).ToList().IndexOf(State.Instance.Function);
+
+    /// <summary>The local of the count of each function of this instance's cycle, in the cycle's order, made once.</summary>
+    private List<MirLocal> Counts()
+    {
+        if (_counts.Count == 0)
+        {
+            foreach (var _ in State.Cycle(State.Instance))
+            {
+                _counts.Add(frame.NewLocal(null, State.Int));
+            }
+        }
+
+        return _counts;
+    }
 
     /// <summary>The place of this frame <paramref name="parameter"/>, a value of <paramref name="type"/> stored in bytes, points at once an in-place round overwrote it.</summary>
     private MirPlace Home(HirParameter parameter, CkType type) =>
         _homes.TryGetValue(parameter, out var home) ? home : _homes[parameter] = frame.StoredLocal(null, type);
 
     /// <summary>
-    /// The next level, once the guard found the level below N less 1, so the next is below N; the guard raises the
-    /// exceeded bound where it is not. The guard tests the level before it counts, as a loop tests its counter, so the
-    /// proofs remove the check the count carries that it fits Int, claimed of the count of levels the call at
-    /// <paramref name="at"/> keeps.
+    /// The count at <paramref name="index"/> one more, once the guard found it below <paramref name="levels"/>, the N of
+    /// its function, so the next level is one of the N; the guard raises the exceeded bound where it is not. The guard
+    /// tests the count before it counts, as a loop tests its counter, so the proofs remove the check the count carries
+    /// that it fits Int, claimed of the count of levels the call at <paramref name="at"/> keeps.
     /// </summary>
-    private MirOperand Next(HirSpan at)
+    private MirOperand Next(int index, long levels, HirSpan at)
     {
+        var count = Counts()[index];
         var below = Builder.NewBlock();
-        Builder.Seal(new MirBranch(new MirCompare(FloorOperation.SignedLess, new MirRead(_level!.Value), frame.Constant(Levels!.Value - 1, State.Int), at.Id),
-            below, _exceeded));
+        Builder.Seal(new MirBranch(new MirCompare(FloorOperation.SignedLess, new MirRead(count), frame.Constant(levels, State.Int), at.Id), below, _exceeded));
         Builder.Start(below);
-        return frame.Temporary(State.Int, new MirLeaf(FloorOperation.Add, State.Int.Format, [new MirRead(_level.Value), frame.Constant(1, State.Int)],
+        return frame.Temporary(State.Int, new MirLeaf(FloorOperation.Add, State.Int.Format, [new MirRead(count), frame.Constant(1, State.Int)],
             Frame.Counts(State.Int, at.Id)));
     }
 }
