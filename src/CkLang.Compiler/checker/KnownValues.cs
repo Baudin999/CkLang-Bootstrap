@@ -284,9 +284,17 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
         }
 
         var code = may.Where(arm => Runs(arm.Body, concrete)).ToList();
-        return !known ? code
-            : code.Count > 0 ? [code[0]]
-            : throw new InvalidOperationException("a known subject matched no arm, though the arms without a `where` cover it");
+        if (!known)
+        {
+            return code;
+        }
+
+        if (code.Count == 0)
+        {
+            throw new InvalidOperationException("a known subject matched no arm, though the arms without a `where` cover it");
+        }
+
+        return [code[0]];
     }
 
     /// <summary>
@@ -319,8 +327,20 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// what it tests of the subject is not known. A type parameter is known only in an instance, where it is
     /// <paramref name="member"/>: a pattern holds whose narrower guard admits it.
     /// </summary>
-    private bool? Holds(HirPattern pattern, HirExpression subject, CkType? member) =>
-        TypeParameter.Testing(subject.Type.Read(phase)!) is not null ? (member is null ? null : Admits(pattern, member)) : Holds(pattern, subject);
+    private bool? Holds(HirPattern pattern, HirExpression subject, CkType? member)
+    {
+        if (TypeParameter.Testing(subject.Type.Read(phase)!) is null)
+        {
+            return Holds(pattern, subject);
+        }
+
+        if (member is null)
+        {
+            return null;
+        }
+
+        return Admits(pattern, member);
+    }
 
     /// <summary>
     /// Whether <paramref name="pattern"/> matches the value of <paramref name="subject"/>, or null when what it tests is
@@ -332,15 +352,12 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     {
         if (pattern.Side.Read(phase) is { } side)
         {
-            var value = subject is null ? null : SideValue(subject);
-            return value is null ? null : value.Type.Read(phase) != side ? false : Parts(pattern, Builder(value));
+            return HoldsSide(pattern, subject, side);
         }
 
         if (pattern.Variant.Read(phase) is { } named)
         {
-            var builder = subject is null ? null : Builder(subject);
-            var variant = builder is null ? null : Built(builder);
-            return variant is null ? null : variant != named ? false : Parts(pattern, builder);
+            return HoldsVariant(pattern, subject, named);
         }
 
         if (pattern is HirLiteralPattern literal)
@@ -348,8 +365,46 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
             return subject?.Accept(this) is { } value ? Matched(literal) == value : null;
         }
 
-        return Parts(pattern, subject is null ? null : Builder(subject));
+        return Parts(pattern, Building(subject));
     }
+
+    /// <summary>Whether the side <paramref name="side"/> of a union that <paramref name="pattern"/> names is the one <paramref name="subject"/> holds, and each pattern it holds matches its part.</summary>
+    private bool? HoldsSide(HirPattern pattern, HirExpression? subject, CkType side)
+    {
+        var value = subject is null ? null : SideValue(subject);
+        if (value is null)
+        {
+            return null;
+        }
+
+        if (value.Type.Read(phase) != side)
+        {
+            return false;
+        }
+
+        return Parts(pattern, Builder(value));
+    }
+
+    /// <summary>Whether the variant <paramref name="named"/> that <paramref name="pattern"/> names is the one <paramref name="subject"/> builds, and each pattern it holds matches its part.</summary>
+    private bool? HoldsVariant(HirPattern pattern, HirExpression? subject, CheckedRecord named)
+    {
+        var builder = Building(subject);
+        var variant = builder is null ? null : Built(builder);
+        if (variant is null)
+        {
+            return null;
+        }
+
+        if (variant != named)
+        {
+            return false;
+        }
+
+        return Parts(pattern, builder);
+    }
+
+    /// <summary>The literal that builds the value of <paramref name="subject"/>, null where it is not known or <paramref name="subject"/> is null.</summary>
+    private HirExpression? Building(HirExpression? subject) => subject is null ? null : Builder(subject);
 
     /// <summary>
     /// Whether each pattern <paramref name="pattern"/> holds matches the part <paramref name="built"/>, the literal
@@ -357,25 +412,44 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// </summary>
     private bool? Parts(HirPattern pattern, HirExpression? built)
     {
-        bool? all = true;
-        foreach (var field in (pattern as HirVariantPattern)?.Values?.Fields ?? [])
+        IReadOnlyList<HirPatternField> fields = (pattern as HirVariantPattern)?.Values?.Fields ?? [];
+        var known = true;
+        foreach (var field in fields)
         {
-            var part = built switch
-            {
-                HirCall { Arguments: [var only] } when field.Name is null => only,
-                HirRecord record => record.Fields.FirstOrDefault(each => each.Name.Text == field.Name?.Text)?.Value,
-                _ => null,
-            };
-            var holds = Holds(field.Pattern, part);
+            var holds = Holds(field.Pattern, Part(built, field));
             if (holds == false)
             {
                 return false;
             }
 
-            all = holds is null ? null : all;
+            if (holds is null)
+            {
+                known = false;
+            }
         }
 
-        return all;
+        if (!known)
+        {
+            return null;
+        }
+
+        return true;
+    }
+
+    /// <summary>The value the literal <paramref name="built"/> writes for the part <paramref name="field"/> matches, or null where it is not written there.</summary>
+    private static HirExpression? Part(HirExpression? built, HirPatternField field)
+    {
+        if (built is HirCall { Arguments: [var only] } && field.Name is null)
+        {
+            return only;
+        }
+
+        if (built is HirRecord record)
+        {
+            return record.Fields.FirstOrDefault(each => each.Name.Text == field.Name?.Text)?.Value;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -386,29 +460,69 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     private bool Admits(HirNode test, CkType member) => Narrower(test) is not { } guard || guard.Admits(member, roster);
 
     /// <summary>The narrower guard <paramref name="test"/>, a pattern or an arm's `where`, names, or null when it names none.</summary>
-    public TypeGuard? Narrower(HirNode test) =>
-        test is HirWhere where ? where.Narrower.Read(phase) : test is HirPattern pattern ? pattern.Narrower.Read(phase) : null;
+    public TypeGuard? Narrower(HirNode test)
+    {
+        if (test is HirWhere where)
+        {
+            return where.Narrower.Read(phase);
+        }
+
+        if (test is HirPattern pattern)
+        {
+            return pattern.Narrower.Read(phase);
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// The value of a side the union value <paramref name="subject"/> is known to hold: a value of a side written where a
     /// union is expected, there, in the `let` without `mut` it reads, or in the value a coercion into a union converts;
     /// null where only the running program knows, as for a call's.
     /// </summary>
-    private HirExpression? SideValue(HirExpression subject) =>
-        subject.Type.Read(phase) is not UnionType ? subject
-        : subject is HirCoercion coercion ? SideValue(coercion.Value)
-        : Named.Held(Named.Of(subject, phase)) is { } held ? SideValue(held)
-        : null;
+    private HirExpression? SideValue(HirExpression subject)
+    {
+        if (subject.Type.Read(phase) is not UnionType)
+        {
+            return subject;
+        }
+
+        if (subject is HirCoercion coercion)
+        {
+            return SideValue(coercion.Value);
+        }
+
+        if (Named.Held(Named.Of(subject, phase)) is { } held)
+        {
+            return SideValue(held);
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// The literal that builds the value of <paramref name="subject"/>: a variant or a record built there, by the `let`
     /// without `mut` it reads, or by the value it coerces, which a data value coerces into its own type; else null.
     /// </summary>
-    private HirExpression? Builder(HirExpression subject) =>
-        subject is HirCoercion coercion ? Builder(coercion.Value)
-        : Built(subject) is not null || subject is HirRecord ? subject
-        : Named.Held(Named.Of(subject, phase)) is { } held ? Builder(held)
-        : null;
+    private HirExpression? Builder(HirExpression subject)
+    {
+        if (subject is HirCoercion coercion)
+        {
+            return Builder(coercion.Value);
+        }
+
+        if (Built(subject) is not null || subject is HirRecord)
+        {
+            return subject;
+        }
+
+        if (Named.Held(Named.Of(subject, phase)) is { } held)
+        {
+            return Builder(held);
+        }
+
+        return null;
+    }
 
     /// <summary>The variant <paramref name="expression"/> builds, a bare name, a path, a record literal or a call; else null.</summary>
     public CheckedRecord? Built(HirExpression expression) => expression is IHirBuilds builds ? builds.Builds.Read(phase) : null;

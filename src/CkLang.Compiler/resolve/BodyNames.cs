@@ -407,13 +407,10 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
             }
 
             var twice = !named.Add(name.Text);
-            var refused = _state.Write(field.Refusal, twice ? _state.Refusals.Field(field.Span, name) : Undeclared(pattern, variant, field, name));
+            var refused = _state.Write(field.Refusal, FieldRefusal(pattern, variant, field, twice));
             if (field.Alone && refused is not null)
             {
-                // The field alone binds by the field's name: a field refused binds the refusal, so no read of it is
-                // refused again, and a field named twice binds a name no read reaches.
-                var binding = (HirBindingPattern)field.Pattern;
-                Declare(binding, binding.Name, twice ? new BindingSymbol(binding, binding.Name) : refused, bind: !twice);
+                DeclareAlone(field, refused, twice);
             }
             else
             {
@@ -424,27 +421,73 @@ public sealed class BodyNames : IHirStatementVisitor<bool>, IHirExpressionVisito
         return true;
     }
 
+    /// <summary>The refusal of the field <paramref name="field"/> when the pattern names it <paramref name="twice"/>, or when its <paramref name="variant"/> does not declare it; else null.</summary>
+    private UnresolvedSymbol? FieldRefusal(HirVariantPattern pattern, Symbol variant, HirPatternField field, bool twice)
+    {
+        var name = field.Name!;
+        if (twice)
+        {
+            return _state.Refusals.Field(field.Span, name);
+        }
+
+        return Undeclared(pattern, variant, field, name);
+    }
+
+    /// <summary>
+    /// The field alone, `a`, binds by the field's name: a field refused binds the refusal, so no read of it is refused
+    /// again, and a field named <paramref name="twice"/> binds a name no read reaches.
+    /// </summary>
+    private void DeclareAlone(HirPatternField field, UnresolvedSymbol refused, bool twice)
+    {
+        var binding = (HirBindingPattern)field.Pattern;
+        if (twice)
+        {
+            Declare(binding, binding.Name, new BindingSymbol(binding, binding.Name), bind: false);
+            return;
+        }
+
+        Declare(binding, binding.Name, refused, bind: true);
+    }
+
     /// <summary>The refusal of the field <paramref name="name"/> that <paramref name="variant"/>, a pattern's, does not declare; else null.</summary>
-    private UnresolvedSymbol? Undeclared(HirVariantPattern pattern, Symbol variant, HirPatternField field, Token name) =>
-        variant is VariantSymbol declared && Field(declared.Fields, name.Text) is null
-            ? _state.Refusals.Refuse(field.Span, name, $"`{declared.Data.Head.Name.Text}::{declared.Variant.Head.Name.Text}` has no field `{name.Text}`",
-                "Bind the fields the variant declares.", ErrorCodes.NoField)
-        : variant is OpenCaseSymbol open && Field([.. open.Candidates.OfType<VariantSymbol>().SelectMany(candidate => candidate.Fields),
-            .. open.Candidates.OfType<RecordSymbol>().SelectMany(candidate => candidate.Fields)], name.Text) is null
-            ? _state.Refusals.Refuse(field.Span, name, $"no variant or record named `{pattern.Path[0].Name.Text}` has a field `{name.Text}`",
-                "Bind the fields the variant or the record declares.", ErrorCodes.NoField)
-        : null;
+    private UnresolvedSymbol? Undeclared(HirVariantPattern pattern, Symbol variant, HirPatternField field, Token name)
+    {
+        if (variant is VariantSymbol declared)
+        {
+            if (Field(declared.Fields, name.Text) is not null)
+            {
+                return null;
+            }
+
+            return _state.Refusals.Refuse(field.Span, name, $"`{declared.Data.Head.Name.Text}::{declared.Variant.Head.Name.Text}` has no field `{name.Text}`",
+                "Bind the fields the variant declares.", ErrorCodes.NoField);
+        }
+
+        if (variant is not OpenCaseSymbol open)
+        {
+            return null;
+        }
+
+        List<FieldSymbol> candidates = [.. open.Candidates.OfType<VariantSymbol>().SelectMany(candidate => candidate.Fields),
+            .. open.Candidates.OfType<RecordSymbol>().SelectMany(candidate => candidate.Fields)];
+        if (Field(candidates, name.Text) is not null)
+        {
+            return null;
+        }
+
+        return _state.Refusals.Refuse(field.Span, name, $"no variant or record named `{pattern.Path[0].Name.Text}` has a field `{name.Text}`",
+            "Bind the fields the variant or the record declares.", ErrorCodes.NoField);
+    }
 
     /// <summary>
     /// Declares the binding <paramref name="name"/> of <paramref name="pattern"/> as <paramref name="symbol"/>, and binds
     /// it in the pattern's scope when <paramref name="bind"/>: a pattern binds each name once, so a second of a name,
     /// but `_`, is refused, and declares its own binding, which no name reaches.
     /// </summary>
-    private void Declare(HirPattern pattern, Token name, Symbol symbol, bool bind = true)
+    private void Declare(IHirLocalPattern pattern, Token name, Symbol symbol, bool bind = true)
     {
-        var (owner, declared) = pattern is HirBindingPattern binding ? (binding.Owner, binding.Symbol) : (((HirDiscardPattern)pattern).Owner, ((HirDiscardPattern)pattern).Symbol);
-        _state.Write(owner, Owner);
-        _state.Write(declared, symbol);
+        _state.Write(pattern.Owner, Owner);
+        _state.Write(pattern.Symbol, symbol);
         if (!bind)
         {
             return;

@@ -8,7 +8,7 @@ namespace CkLang.Compiler.Hir.Nodes;
 /// `n: Int` or `sq: Square`: a name bound to the whole value of an open type, or to the variant its type names. Inside
 /// another pattern it may leave its type out, as `v` in `Some(v)`, and binds the value there.
 /// </summary>
-public sealed class HirBindingPattern(HirSpan span, Token name, HirType? type) : HirPattern(span)
+public sealed class HirBindingPattern(HirSpan span, Token name, HirType? type) : HirPattern(span), IHirLocalPattern
 {
     public Token Name { get; } = name;
 

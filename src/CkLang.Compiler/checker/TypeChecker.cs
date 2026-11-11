@@ -28,7 +28,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private const string LambdaWithoutValue = "this lambda's body ends without a value, and its type answers one";
 
     private const string LambdaTypeHelp = "Leave the type out, and the lambda takes it from its parameter, or write that type.";
-    private const string MatchSource = "the match";
 
     /// <summary>The stdlib's data type a read of a list slot answers.</summary>
     private const string OptionName = "Option";
@@ -36,8 +35,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>The help of a coercion that would lose information.</summary>
     private const string LossyHelp =
         "`::<T>` converts only where every value is kept exactly; a conversion that rounds is a named function, which says how it rounds.";
-
-    private const string ArmTypeHelp = "Leave the type out, and the arm takes it from the subject, or write that type.";
 
     private readonly CheckerState _state;
     private readonly CheckedProgram _program;
@@ -1584,7 +1581,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// Binds a parameter of a lambda or a match arm, whose type is <paramref name="written"/> where it writes one, to
+    /// Binds a parameter of a lambda, whose type is <paramref name="written"/> where it writes one, to
     /// <paramref name="type"/>, which <paramref name="source"/> passes it, into <paramref name="stored"/>. A type it
     /// writes must be that type, or it is refused with <paramref name="help"/>.
     /// </summary>
@@ -1818,16 +1815,13 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             foreach (var (binding, type) in names)
             {
                 // The pattern checked the type its own binding writes, which may name a variant rather than a type.
-                Bind(Stored(binding), null, type, MatchSource, ArmTypeHelp);
+                Write(binding.Stored, type);
             }
 
             body(arm.Body, code.Contains(arm));
             _scopes.Pop();
         }
     }
-
-    /// <summary>The slot that holds the type of what <paramref name="binding"/>, a pattern's or one of its values, binds.</summary>
-    private static Slot<CkType> Stored(HirNode binding) => binding is HirBindingPattern typed ? typed.Stored : ((HirDiscardPattern)binding).Stored;
 
     /// <summary>
     /// The literal pattern <paramref name="literal"/>, an integer, a char or a truth, which matches a value of
@@ -1842,23 +1836,45 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             HirChar => ("a char", "a Char"),
             _ => ("an integer", "a number"),
         };
-        if (!(literal.Literal switch
-            {
-                HirBool => type is BoolType,
-                HirChar => type is CharType,
-                _ => type is IntegerType,
-            }))
+        var fits = literal.Literal switch
+        {
+            HirBool => type is BoolType,
+            HirChar => type is CharType,
+            _ => type is IntegerType,
+        };
+        if (!fits)
         {
             throw Refuse.At(_sink, literal.Literal, $"{pattern} pattern matches {matches}, and {(top ? "this match is on" : "the value it matches is")} {type}",
-                type is BoolType ? MatchPatterns.TruthHelp
-                : type is IntegerType or CharType ? "Write an arm of the subject's own kind: a char literal on a Char, an integer on an integer."
-                : type is UnionType union ? $"Match each side by its type, as in `| n: {union.Sides[0]} =>`."
-                : type is DataType ? "Name its variants, one arm for each."
-                : $"Bind the whole value with its type, as in `| n: {type} =>`.",
-                ErrorCodes.Mismatch);
+                LiteralHelp(type), ErrorCodes.Mismatch);
         }
 
         Expect(literal.Literal, type);
+    }
+
+    /// <summary>What a literal pattern that does not fit a value of <paramref name="type"/> should be instead.</summary>
+    private static string LiteralHelp(CkType type)
+    {
+        if (type is BoolType)
+        {
+            return MatchPatterns.TruthHelp;
+        }
+
+        if (type is IntegerType or CharType)
+        {
+            return "Write an arm of the subject's own kind: a char literal on a Char, an integer on an integer.";
+        }
+
+        if (type is UnionType union)
+        {
+            return $"Match each side by its type, as in `| n: {union.Sides[0]} =>`.";
+        }
+
+        if (type is DataType)
+        {
+            return "Name its variants, one arm for each.";
+        }
+
+        return $"Bind the whole value with its type, as in `| n: {type} =>`.";
     }
 
     /// <summary>
@@ -1943,11 +1959,19 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// </summary>
     private (object Subject, IEnumerable<object> Cases)? Narrows(HirExpression subject, CkType type)
     {
-        var data = _program.Records.DataOf(type);
-        var guard = TypeParameter.Guarding(type);
-        var union = type as UnionType;
-        var narrowed = (object?)guard ?? (data is null && union is null ? null : Named.Fixed(Named.Of(subject, Phase)));
-        return narrowed is null ? null : (narrowed, MatchPatterns.Cases(data, guard, union) ?? []);
+        object? narrowed = TypeParameter.Guarding(type);
+        if (narrowed is null && (_program.Records.DataOf(type) is not null || type is UnionType))
+        {
+            narrowed = Named.Fixed(Named.Of(subject, Phase));
+        }
+
+        if (narrowed is null)
+        {
+            return null;
+        }
+
+        var cases = new TypeCases(_program.Records, type).Of(type, top: true) ?? [];
+        return (narrowed, cases.Select(each => each.Case));
     }
 
     /// <summary>The cases the tests around rule out of what <paramref name="narrowed"/> narrows, none where it is null.</summary>

@@ -49,8 +49,7 @@ public sealed class CheckedProgram(HirProgram hir, HirPhase phase, RecordSet rec
         : local is HirLambdaParameter lambda ? Read(lambda.Stored)
         : local is HirBinding binding ? Read(binding.Stored)
         : local is HirLoopVariable variable ? Read(variable.Stored)
-        : local is HirBindingPattern typed ? Read(typed.Stored)
-        : local is HirDiscardPattern discard ? Read(discard.Stored)
+        : local is IHirLocalPattern pattern ? Read(pattern.Stored)
         : throw new InvalidOperationException($"`{local}` declares no local, so it stores no type");
 
     /// <summary>

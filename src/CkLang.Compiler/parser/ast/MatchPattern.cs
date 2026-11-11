@@ -14,7 +14,7 @@ namespace CkLang.Compiler.Parser.Ast;
 /// word, as `Area and Sides`.
 /// </summary>
 public sealed class MatchPattern(SourceText file, Expression? literal, IReadOnlyList<PathSegment>? path,
-    PatternList? values, Parameter? bare, IReadOnlyList<JoinedName>? joined = null) : Node(file)
+    PatternList? values, Parameter? bare, IReadOnlyList<JoinedName>? joined = null, bool binds = false) : Node(file)
 {
     /// <summary>The literal it matches, an <see cref="IntegerExpression"/>, a <see cref="CharExpression"/> or a <see cref="BoolExpression"/>; null for any other pattern.</summary>
     public Expression? Literal { get; } = literal;
@@ -30,6 +30,12 @@ public sealed class MatchPattern(SourceText file, Expression? literal, IReadOnly
 
     /// <summary>Each name after the bare one, with the type word, `and` or `or`, before it, as `and Sides` in `Area and Sides`.</summary>
     public IReadOnlyList<JoinedName> Joined { get; } = joined ?? [];
+
+    /// <summary>
+    /// Whether the bare name binds the value where it stands: inside another pattern, as `v` in `Some(v)`, or with its
+    /// type, as `n: Int`. Atop an arm a bare name without a type names a case, as `None`.
+    /// </summary>
+    public bool Binds { get; } = binds;
 
     public override IEnumerable<object?> Parts() => [Literal, .. Path ?? [], Values, Bare, .. Joined];
 }

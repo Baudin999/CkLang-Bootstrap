@@ -19,9 +19,6 @@ public sealed class MatchTranslation(StoredTranslation stored)
     private Frame Frame => stored.Frame;
     private FunctionState State => stored.Frame.State;
 
-    /// <summary>The translation of values stored in bytes, which the bindings name.</summary>
-    private StoredTranslation Stored => stored;
-
     /// <summary>
     /// Runs the arm of <paramref name="match"/> its subject takes, handing its body to <paramref name="each"/>. Only the
     /// arms that are code in this instance lower, as <see cref="FunctionState.Arms"/> says: every arm but the last is
@@ -50,7 +47,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
     {
         // The bindings alias the subject's place, which the subject read once before every test. The checker's
         // Writes.RequireNotMatched refuses an arm that writes a name that place reads, so it still names what was tested.
-        arm.Pattern.Accept(new PatternBindings(this, subject));
+        arm.Pattern.Accept(new PatternBindings(this, stored, subject));
         each(arm.Body);
     }
 
@@ -69,11 +66,12 @@ public sealed class MatchTranslation(StoredTranslation stored)
             throw new InvalidOperationException("compiler bug: a pattern is tested, and it names no variant, no side and no literal");
         }
 
-        foreach (var (compare, index) in compares.Select((compare, index) => (compare, index)))
+        for (var index = 0; index < compares.Count; index++)
         {
-            var next = index == compares.Count - 1 ? holds : Frame.Builder.NewBlock();
-            Frame.Builder.Seal(new MirBranch(compare(), next, fails));
-            if (next != holds)
+            var last = index == compares.Count - 1;
+            var next = last ? holds : Frame.Builder.NewBlock();
+            Frame.Builder.Seal(new MirBranch(compares[index](), next, fails));
+            if (!last)
             {
                 Frame.Builder.Start(next);
             }
@@ -87,27 +85,67 @@ public sealed class MatchTranslation(StoredTranslation stored)
     /// </summary>
     private void Compares(HirPattern pattern, MatchSubject at, List<Func<MirCompare>> compares)
     {
+        if (pattern is HirLiteralPattern literal)
+        {
+            compares.Add(() => Literal(literal, at));
+            return;
+        }
+
         if (State.Variant(pattern) is { } variant)
         {
             compares.Add(() => stored.Data.Is(at.At!, variant.Type, negated: false));
-            Parts(pattern, variant, stored.Data.Variant(at.At!, variant.Type), part => Compares(part.Pattern, part.At, compares));
         }
         else if (State.Side(pattern) is { } side)
         {
             compares.Add(() => stored.Data.Is(at.At!, (UnionType)at.Type, side, negated: false));
-            if (side is RecordType record)
+        }
+
+        if (Held(pattern, at) is { } held)
+        {
+            Parts(pattern, held.Record, held.Place, part => Compares(part.Pattern, part.At, compares));
+        }
+    }
+
+    /// <summary>The compare of the value <paramref name="at"/> with the number or the truth <paramref name="literal"/> names: a word is compared, and a value stored in bytes is loaded first.</summary>
+    private MirCompare Literal(HirLiteralPattern literal, MatchSubject at)
+    {
+        var value = at.Value;
+        if (value is null)
+        {
+            value = Frame.Temporary(at.Type, stored.Loaded(at.Type, at.At!));
+        }
+
+        return Frame.Compared(value, State.Matched(literal), negated: false);
+    }
+
+    /// <summary>
+    /// The record whose parts <paramref name="pattern"/> holds of the value <paramref name="at"/>, and where it lies: the
+    /// variant it names, the record side of a union it names, or the record the value is; null where it holds no parts,
+    /// as a side that is no record.
+    /// </summary>
+    private (CheckedRecord Record, MirPlace Place)? Held(HirPattern pattern, MatchSubject at)
+    {
+        if (State.Variant(pattern) is { } variant)
+        {
+            return (variant, stored.Data.Variant(at.At!, variant.Type));
+        }
+
+        if (State.Side(pattern) is { } side)
+        {
+            if (side is not RecordType sided)
             {
-                Parts(pattern, State.RecordOf(record), stored.Data.Side(at.At!, (UnionType)at.Type, side), part => Compares(part.Pattern, part.At, compares));
+                return null;
             }
+
+            return (State.RecordOf(sided), stored.Data.Side(at.At!, (UnionType)at.Type, side));
         }
-        else if (pattern is HirLiteralPattern literal)
+
+        if (at.Type is RecordType plain)
         {
-            compares.Add(() => Frame.Compared(at.Value ?? Frame.Temporary(at.Type, stored.Loaded(at.Type, at.At!)), State.Matched(literal), negated: false));
+            return (State.RecordOf(plain), at.At!);
         }
-        else if (at.Type is RecordType record)
-        {
-            Parts(pattern, State.RecordOf(record), at.At!, part => Compares(part.Pattern, part.At, compares));
-        }
+
+        return null;
     }
 
     /// <summary>
@@ -133,10 +171,9 @@ public sealed class MatchTranslation(StoredTranslation stored)
     /// union its payload, `Circle { r }`, `Some(v)` or `NoPath { from }` of a union a field of the payload, and a pattern
     /// inside another the part it matches. A number, a bare variant, a side named bare and `_` bind nothing.
     /// </summary>
-    private sealed class PatternBindings(MatchTranslation translation, MatchSubject at) : IHirPatternVisitor<bool>
+    private sealed class PatternBindings(MatchTranslation translation, StoredTranslation stored, MatchSubject at) : IHirPatternVisitor<bool>
     {
-        private StoredTranslation Stored => translation.Stored;
-        private Frame Frame => Stored.Frame;
+        private Frame Frame => stored.Frame;
         private FunctionState State => Frame.State;
 
         public bool VisitLiteral(HirLiteralPattern pattern) => true;
@@ -153,11 +190,11 @@ public sealed class MatchTranslation(StoredTranslation stored)
             }
             else if (State.Variant(pattern) is { } variant)
             {
-                Name(pattern, variant.Type, Stored.Data.Variant(at.At!, variant.Type));
+                Name(pattern, variant.Type, stored.Data.Variant(at.At!, variant.Type));
             }
             else if (State.Side(pattern) is { } side)
             {
-                Name(pattern, side, Stored.Data.Side(at.At!, (UnionType)at.Type, side));
+                Name(pattern, side, stored.Data.Side(at.At!, (UnionType)at.Type, side));
             }
             else
             {
@@ -173,30 +210,13 @@ public sealed class MatchTranslation(StoredTranslation stored)
         /// </summary>
         public bool VisitVariant(HirVariantPattern pattern)
         {
-            if (State.Variant(pattern) is { } variant)
+            if (translation.Held(pattern, at) is { } held)
             {
-                translation.Parts(pattern, variant, Stored.Data.Variant(at.At!, variant.Type), Bind);
-            }
-            else if (State.Side(pattern) is { } side)
-            {
-                if (side is RecordType sided)
-                {
-                    translation.Parts(pattern, State.RecordOf(sided), Stored.Data.Side(at.At!, (UnionType)at.Type, side), Bind);
-                }
-            }
-            else if (at.Type is RecordType plain)
-            {
-                translation.Parts(pattern, State.RecordOf(plain), at.At!, Bind);
-            }
-            else
-            {
-                throw new InvalidOperationException("compiler bug: a variant pattern names no variant, no side and no record");
+                translation.Parts(pattern, held.Record, held.Place, part => part.Pattern.Accept(new PatternBindings(translation, stored, part.At)));
             }
 
             return true;
         }
-
-        private void Bind((HirPattern Pattern, MatchSubject At) part) => part.Pattern.Accept(new PatternBindings(translation, part.At));
 
         /// <summary>
         /// The value of <paramref name="type"/> at <paramref name="place"/> as <paramref name="binding"/>: a word read
@@ -206,7 +226,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
         {
             if (type.Scalar)
             {
-                Frame.Assign(Frame.Bind(binding, type), Stored.Loaded(type, place));
+                Frame.Assign(Frame.Bind(binding, type), stored.Loaded(type, place));
             }
             else
             {

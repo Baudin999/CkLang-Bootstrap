@@ -51,9 +51,24 @@ public sealed class Coverage(Func<CkType, bool, IReadOnlyList<TypeCase>?> cases,
     /// The first value of each case of the subject that no arm matches; null when the subject's type is open and no arm
     /// matches every value, so there is no case to name.
     /// </summary>
-    public IReadOnlyList<Space>? Missing() =>
-        Cases(subject, top: true) is { } all ? [.. all.Select(each => Uncovered(_arms, Space.Whole(each))).OfType<Space>()]
-        : Uncovered(_arms, Space.Any) is null ? [] : null;
+    public IReadOnlyList<Space>? Missing()
+    {
+        if (Cases(subject, top: true) is not { } all)
+        {
+            return Uncovered(_arms, Space.Any) is null ? [] : null;
+        }
+
+        var missing = new List<Space>();
+        foreach (var each in all)
+        {
+            if (Uncovered(_arms, Space.Whole(each)) is { } found)
+            {
+                missing.Add(found);
+            }
+        }
+
+        return missing;
+    }
 
     /// <summary>A value <paramref name="arm"/> matches that none of <paramref name="arms"/> matches, or null.</summary>
     private Space? Uncovered(IReadOnlyList<Space> arms, Space arm) =>
@@ -73,23 +88,61 @@ public sealed class Coverage(Func<CkType, bool, IReadOnlyList<TypeCase>?> cases,
         var (type, top) = columns[0];
         if (row[0].Case is { } named)
         {
-            var parts = Parts(type, top, named);
-            return Rebuilt(named, parts.Count, Uncovered(Specialized(rows, named, parts.Count), [.. row[0].Parts, .. row[1..]],
-                [.. parts.Select(part => new Column(part, Top: false)), .. columns[1..]]));
+            return UncoveredInCase(rows, row, columns, named);
         }
 
         var all = Cases(type, top);
         var heads = rows.Select(each => each[0].Case).OfType<object>().ToHashSet();
         if (all is not null && all.All(each => heads.Contains(each.Case)))
         {
-            return all.Select(each => Rebuilt(each.Case, each.Parts.Count, Uncovered(Specialized(rows, each.Case, each.Parts.Count),
-                [.. each.Parts.Select(_ => Space.Any), .. row[1..]], [.. each.Parts.Select(part => new Column(part, Top: false)), .. columns[1..]])))
-                .FirstOrDefault(found => found is not null);
+            return UncoveredInEachCase(rows, row, columns, all);
         }
 
-        var rest = Uncovered([.. rows.Where(each => each[0].Case is null).Select(each => each[1..])], row[1..], columns[1..]);
+        var anyRows = rows.Where(each => each[0].Case is null).Select(each => each[1..]).ToList();
+        var rest = Uncovered(anyRows, row[1..], columns[1..]);
+        if (rest is null)
+        {
+            return null;
+        }
+
         var missing = all?.First(each => !heads.Contains(each.Case));
-        return rest is null ? null : [missing is null ? Space.Any : Space.Whole(missing), .. rest];
+        var first = missing is null ? Space.Any : Space.Whole(missing);
+        return [first, .. rest];
+    }
+
+    /// <summary>
+    /// The value <paramref name="row"/> matches in its first value's case <paramref name="named"/> that no row of
+    /// <paramref name="rows"/> matches, read part by part, or null.
+    /// </summary>
+    private Space[]? UncoveredInCase(IReadOnlyList<Space[]> rows, Space[] row, Column[] columns, object named)
+    {
+        var (type, top) = columns[0];
+        var count = Parts(type, top, named).Count;
+        var partColumns = Parts(type, top, named).Select(part => new Column(part, Top: false));
+        var specialized = Specialized(rows, named, count);
+        var found = Uncovered(specialized, [.. row[0].Parts, .. row[1..]], [.. partColumns, .. columns[1..]]);
+        return Rebuilt(named, count, found);
+    }
+
+    /// <summary>
+    /// The first value of a case of the type of the first column that <paramref name="row"/>, which matches every value
+    /// there, matches and no row of <paramref name="rows"/> matches, trying each of <paramref name="all"/> in turn.
+    /// </summary>
+    private Space[]? UncoveredInEachCase(IReadOnlyList<Space[]> rows, Space[] row, Column[] columns, IReadOnlyList<TypeCase> all)
+    {
+        foreach (var each in all)
+        {
+            var count = each.Parts.Count;
+            var partColumns = each.Parts.Select(part => new Column(part, Top: false));
+            var specialized = Specialized(rows, each.Case, count);
+            var found = Uncovered(specialized, [.. each.Parts.Select(_ => Space.Any), .. row[1..]], [.. partColumns, .. columns[1..]]);
+            if (Rebuilt(each.Case, count, found) is { } rebuilt)
+            {
+                return rebuilt;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The rows of <paramref name="rows"/> that may match <paramref name="named"/>, each with the case's <paramref name="count"/> parts in its place.</summary>
@@ -97,20 +150,42 @@ public sealed class Coverage(Func<CkType, bool, IReadOnlyList<TypeCase>?> cases,
         [.. rows.Where(each => each[0].Case is null || each[0].Case!.Equals(named)).Select(each => Opened(each, count))];
 
     /// <summary><paramref name="row"/> with the <paramref name="count"/> parts of its first value in that value's place.</summary>
-    private static Space[] Opened(Space[] row, int count) =>
-        [.. row[0].Case is null ? Enumerable.Repeat(Space.Any, count) : row[0].Parts, .. row[1..]];
+    private static Space[] Opened(Space[] row, int count)
+    {
+        IEnumerable<Space> parts = row[0].Parts;
+        if (row[0].Case is null)
+        {
+            parts = Enumerable.Repeat(Space.Any, count);
+        }
+
+        return [.. parts, .. row[1..]];
+    }
 
     /// <summary>The value of the case <paramref name="named"/> whose parts lead <paramref name="found"/>, before the rest of it.</summary>
-    private static Space[]? Rebuilt(object named, int count, Space[]? found) =>
-        found is null ? null : [new Space(named, found[..count]), .. found[count..]];
+    private static Space[]? Rebuilt(object named, int count, Space[]? found)
+    {
+        if (found is null)
+        {
+            return null;
+        }
+
+        return [new Space(named, found[..count]), .. found[count..]];
+    }
 
     /// <summary>The types of the parts of <paramref name="named"/>, a case of <paramref name="type"/>; none for a number's.</summary>
     private IReadOnlyList<CkType> Parts(CkType type, bool top, object named) =>
         cases(type, top)?.FirstOrDefault(each => each.Case.Equals(named))?.Parts ?? [];
 
     /// <summary>The cases of <paramref name="type"/> an arm must name, but those a test around rules out of the subject; null for an open type.</summary>
-    private IReadOnlyList<TypeCase>? Cases(CkType type, bool top) =>
-        cases(type, top) is { } all ? [.. all.Where(each => !top || !ruledOut.Contains(each.Case))] : null;
+    private IReadOnlyList<TypeCase>? Cases(CkType type, bool top)
+    {
+        if (cases(type, top) is not { } all)
+        {
+            return null;
+        }
+
+        return [.. all.Where(each => !top || !ruledOut.Contains(each.Case))];
+    }
 
     /// <summary>A part of the values read, of <paramref name="Type"/>: the subject, <paramref name="Top"/>, or a part inside it.</summary>
     private sealed record Column(CkType Type, bool Top);

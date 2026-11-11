@@ -187,22 +187,68 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     /// </summary>
     private MatchPattern ParsePattern(bool nested = false)
     {
-        if (StartsInteger() || cursor.Current.Kind == TokenKind.Char || cursor.Current.Is(True) || cursor.Current.Is(False))
+        if (StartsInteger())
         {
-            return new MatchPattern(File, StartsInteger() ? ParseInteger() : cursor.Current.Kind == TokenKind.Char ? ParseChar() : ParseBool(), null, null, null);
+            return new MatchPattern(File, ParseInteger(), null, null, null);
+        }
+
+        if (cursor.Current.Kind == TokenKind.Char)
+        {
+            return new MatchPattern(File, ParseChar(), null, null, null);
+        }
+
+        if (cursor.Current.Is(True) || cursor.Current.Is(False))
+        {
+            return new MatchPattern(File, ParseBool(), null, null, null);
         }
 
         var path = ParseSegments(Expectations.Pattern, cases: true);
-        var values = cursor.Current.Is(OpenParen) ? ParseValues(CloseParen, ParseValue)
-            : cursor.Current.Is(OpenBrace) ? ParseValues(CloseBrace, ParseField)
-            : null;
-        if (values is null && PathSegment.Bare(path) is { } name && (nested || cursor.Current.Is(Colon)))
+        var values = ParsePatternValues();
+        if (values is not null)
         {
-            var colon = cursor.TakeIf(Colon);
-            return new MatchPattern(File, null, null, null, new Parameter(File, name, colon, colon is null ? null : types.ParseType(), null));
+            return Case(path, values);
         }
 
-        return Case(path, values);
+        var name = PathSegment.Bare(path);
+        if (name is null)
+        {
+            return Case(path, null);
+        }
+
+        if (nested)
+        {
+            return Binding(name, cursor.TakeIf(Colon));
+        }
+
+        if (cursor.Current.Is(Colon))
+        {
+            return Binding(name, cursor.Take());
+        }
+
+        return Case(path, null);
+    }
+
+    /// <summary>The name <paramref name="name"/> read as a binding: with its type when a <paramref name="colon"/> was taken.</summary>
+    private MatchPattern Binding(Token name, Token? colon)
+    {
+        var type = colon is null ? null : types.ParseType();
+        return new MatchPattern(File, null, null, null, new Parameter(File, name, colon, type, null), binds: true);
+    }
+
+    /// <summary>The patterns after a variant's or a record's name, `(p)` or `{ a, b: p }`, or null where none follow.</summary>
+    private PatternList? ParsePatternValues()
+    {
+        if (cursor.Current.Is(OpenParen))
+        {
+            return ParseValues(CloseParen, ParseValue);
+        }
+
+        if (cursor.Current.Is(OpenBrace))
+        {
+            return ParseValues(CloseBrace, ParseField);
+        }
+
+        return null;
     }
 
     /// <summary>The patterns after a variant's or a record's name, from its `(` or `{` to <paramref name="close"/>, each read by <paramref name="read"/>.</summary>
@@ -216,9 +262,14 @@ public sealed class ExpressionParser(TokenCursor cursor, TypeParser types, Opera
     private PatternField ParseField()
     {
         var name = cursor.ExpectName(Expectations.FieldName);
-        return cursor.Current.Is(Colon)
-            ? new PatternField(File, name, cursor.Take(), ParsePattern(nested: true), cursor.TakeIf(Comma))
-            : new PatternField(File, null, null, new MatchPattern(File, null, null, null, new Parameter(File, name, null, null, null)), cursor.TakeIf(Comma));
+        if (cursor.Current.Is(Colon))
+        {
+            var colon = cursor.Take();
+            return new PatternField(File, name, colon, ParsePattern(nested: true), cursor.TakeIf(Comma));
+        }
+
+        var binding = new MatchPattern(File, null, null, null, new Parameter(File, name, null, null, null), binds: true);
+        return new PatternField(File, name, null, binding, cursor.TakeIf(Comma));
     }
 
     /// <summary>

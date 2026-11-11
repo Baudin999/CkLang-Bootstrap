@@ -80,16 +80,18 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     private bool _anyTested;
     private HirPattern? _whole;
 
+    private readonly TypeCases _cases = new(state.Program.Records, subject);
+
     private Coverage? _coverage;
 
     /// <summary>The coverage of the arms read so far.</summary>
-    private Coverage Arms => _coverage ??= new(Cases, subject, ruledOut);
+    private Coverage Arms => _coverage ??= new(_cases.Of, subject, ruledOut);
 
     /// <summary>
     /// The names <paramref name="pattern"/> binds, each with its type: none for a literal or a case named bare, a
     /// binding of the whole value or of the variant its type names, or the names the patterns it holds bind.
     /// </summary>
-    public IReadOnlyList<(HirNode Binding, CkType Type)> Binds(HirPattern pattern, bool tested)
+    public IReadOnlyList<(IHirLocalPattern Binding, CkType Type)> Binds(HirPattern pattern, bool tested)
     {
         _tested = tested;
         _anyTested |= tested;
@@ -118,12 +120,36 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     /// Whether <paramref name="pattern"/>, an arm's, matches every value of the case it names, so the arms after it never
     /// see that case: `Some(v)` does, and `Some(Circle { r })` does not.
     /// </summary>
-    public bool CoversCase(HirPattern pattern) =>
-        _arms[pattern] is { Case: { } named } space && Arms.Covers(space, space with { Parts = [.. space.Parts.Select(_ => Space.Any)] });
+    public bool CoversCase(HirPattern pattern)
+    {
+        if (_arms[pattern] is not { Case: not null } space)
+        {
+            return false;
+        }
+
+        return Arms.Covers(space, space with { Parts = [.. space.Parts.Select(_ => Space.Any)] });
+    }
 
     /// <summary>Whether the arm <paramref name="earlier"/> matches every value the arm <paramref name="later"/> matches.</summary>
-    public bool Covers(HirPattern earlier, HirPattern later) =>
-        _arms[earlier] is { } before && (before.Case is null || _arms[later] is { } after && Arms.Covers(before, after));
+    public bool Covers(HirPattern earlier, HirPattern later)
+    {
+        if (_arms[earlier] is not { } before)
+        {
+            return false;
+        }
+
+        if (before.Case is null)
+        {
+            return true;
+        }
+
+        if (_arms[later] is not { } after)
+        {
+            return false;
+        }
+
+        return Arms.Covers(before, after);
+    }
 
     /// <summary>
     /// Writes null into each case slot of <paramref name="pattern"/>, read, that its reading did not write: a pattern
@@ -152,7 +178,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     /// <paramref name="top"/> or a part's inside it, and the names it binds. A pattern of traits joined matches no case
     /// of its own, so its space is null.
     /// </summary>
-    private (Space? Space, IReadOnlyList<(HirNode Binding, CkType Type)> Binds) Read(HirPattern pattern, CkType type, bool top)
+    private (Space? Space, IReadOnlyList<(IHirLocalPattern Binding, CkType Type)> Binds) Read(HirPattern pattern, CkType type, bool top)
     {
         if (pattern is HirLiteralPattern written)
         {
@@ -207,7 +233,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     /// whole value of an open type, or inside another pattern `s: Shape`, which binds the whole value there. Any other
     /// type is refused, and so is a binding named like a variant, since nothing shadows.
     /// </summary>
-    private (Space?, IReadOnlyList<(HirNode Binding, CkType Type)>) Typed(HirBindingPattern binding, CkType type, bool top)
+    private (Space?, IReadOnlyList<(IHirLocalPattern Binding, CkType Type)>) Typed(HirBindingPattern binding, CkType type, bool top)
     {
         var written = binding.Type!;
         var data = state.Program.Records.DataOf(type);
@@ -219,10 +245,24 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
         }
 
         var resolved = written is HirNamedType each ? resolver.Case(each.Symbol.Value, each.Arguments, each.Span, stored: true) : resolver.ResolveStored(written);
-        return resolved == type ? Whole(binding, type, top) : throw Refuse.At(state.Sink, written.Span,
-            top ? $"this binding is {resolved}, but the match is on {type}" : $"this binding is {resolved}, but the value it binds is {type}",
-            data is null ? $"Bind the whole value as `{type}`." : $"Bind one variant by its name, as in `| {data.Variants[0].Name.ToLowerInvariant()}: {data.Variants[0].Name} =>`.",
-            ErrorCodes.Mismatch);
+        if (resolved == type)
+        {
+            return Whole(binding, type, top);
+        }
+
+        var message = $"this binding is {resolved}, but the value it binds is {type}";
+        if (top)
+        {
+            message = $"this binding is {resolved}, but the match is on {type}";
+        }
+
+        var help = $"Bind the whole value as `{type}`.";
+        if (data is not null)
+        {
+            help = $"Bind one variant by its name, as in `| {data.Variants[0].Name.ToLowerInvariant()}: {data.Variants[0].Name} =>`.";
+        }
+
+        throw Refuse.At(state.Sink, written.Span, message, help, ErrorCodes.Mismatch);
     }
 
     /// <summary>
@@ -233,18 +273,40 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     {
         var name = binding.Name.Text;
         var data = state.Program.Records.DataOf(type);
-        var shadowed = data?.Variant(name) is not null ? "a variant" : type is UnionType union && union.Sides.Any(side => side.ToString() == name) ? "a side" : null;
+        var shadowed = Shadowed(name, data, type);
         if (shadowed is null)
         {
             return binding;
         }
 
+        var help = $"Name the binding apart from the cases, or match the side by its type, as in `{name.ToLowerInvariant()}: {name}`.";
+        if (binding.Type is { } written)
+        {
+            help = $"Name the binding apart from the cases, as in `| {name.ToLowerInvariant()}: {Refuse.Text(written.Span)} =>`.";
+        }
+        else if (data is not null)
+        {
+            help = $"Name the binding apart from the cases, or match the variant by its path, as in `{data.Declaration.Head.Name.Text}::{name}`.";
+        }
+
         throw Refuse.At(state.Sink, binding.Span, binding.Name,
-            $"`{name}` is both {shadowed} of `{type}` and the name this arm binds",
-            binding.Type is { } written ? $"Name the binding apart from the cases, as in `| {name.ToLowerInvariant()}: {Refuse.Text(written.Span)} =>`."
-            : data is not null ? $"Name the binding apart from the cases, or match the variant by its path, as in `{data.Declaration.Head.Name.Text}::{name}`."
-            : $"Name the binding apart from the cases, or match the side by its type, as in `{name.ToLowerInvariant()}: {name}`.",
-            ErrorCodes.AmbiguousName);
+            $"`{name}` is both {shadowed} of `{type}` and the name this arm binds", help, ErrorCodes.AmbiguousName);
+    }
+
+    /// <summary>What the case named <paramref name="name"/> of <paramref name="type"/> is, a variant or a side, or null when it has none of that name.</summary>
+    private static string? Shadowed(string name, CheckedData? data, CkType type)
+    {
+        if (data?.Variant(name) is not null)
+        {
+            return "a variant";
+        }
+
+        if (type is UnionType union && union.Sides.Any(side => side.ToString() == name))
+        {
+            return "a side";
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -280,7 +342,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     /// a record side what its fields' patterns bind, and a side named bare nothing. `_` stands for no side, and the union
     /// is closed, so it is refused; inside another pattern a binding without a type binds the whole union.
     /// </summary>
-    private (Space?, IReadOnlyList<(HirNode Binding, CkType Type)>) Side(HirPattern pattern, UnionType union, bool top)
+    private (Space?, IReadOnlyList<(IHirLocalPattern Binding, CkType Type)>) Side(HirPattern pattern, UnionType union, bool top)
     {
         if (pattern is HirDiscardPattern discard)
         {
@@ -293,9 +355,9 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
         }
 
         var side = Named(pattern, union, top);
-        if (side == union)
+        if (pattern is HirBindingPattern binding && side == union)
         {
-            return Whole(pattern, union, top);
+            return Whole(binding, union, top);
         }
 
         if (top)
@@ -303,9 +365,9 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
             Open(pattern, side);
         }
 
-        if (pattern is HirBindingPattern binding)
+        if (pattern is HirBindingPattern sided)
         {
-            return (new Space(side, [Space.Any]), [(binding, side)]);
+            return (new Space(side, [Space.Any]), [(sided, side)]);
         }
 
         if (pattern is not HirVariantPattern { Values: not null } fields)
@@ -345,7 +407,12 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
 
         if (written == union)
         {
-            return top || pattern is not HirBindingPattern ? throw Closed(pattern, union, top) : union;
+            if (top || pattern is not HirBindingPattern)
+            {
+                throw Closed(pattern, union, top);
+            }
+
+            return union;
         }
 
         return union.Sides.Contains(written) ? state.Write(pattern.Side, written)! : throw Refuse.At(state.Sink, at,
@@ -357,7 +424,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     /// An arm of a match on <paramref name="guard"/>: `_`, or the member of its guard it names bare. It binds nothing;
     /// the checker narrows the subject to that member in the arm.
     /// </summary>
-    private (Space?, IReadOnlyList<(HirNode Binding, CkType Type)>) Tested(HirPattern pattern, TypeParameter guard) =>
+    private (Space?, IReadOnlyList<(IHirLocalPattern Binding, CkType Type)>) Tested(HirPattern pattern, TypeParameter guard) =>
         pattern is HirDiscardPattern discard ? Whole(discard, subject, top: true) : (new Space(Member(pattern, guard), []), []);
 
     /// <summary>
@@ -482,10 +549,20 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     private string NeverHelp => match is null ? "Test a case the subject may be." : RemoveHelp;
 
     /// <summary>The name <paramref name="pattern"/> names its variant by: the last of its path, its bare name, or its binding's type.</summary>
-    private static Token Name(HirPattern pattern) =>
-        pattern is HirVariantPattern variant ? variant.Path[^1].Name
-        : pattern is HirBarePattern bare ? bare.Name
-        : throw new InvalidOperationException($"the pattern `{Refuse.Text(pattern.Span)}` names no variant");
+    private static Token Name(HirPattern pattern)
+    {
+        if (pattern is HirVariantPattern variant)
+        {
+            return variant.Path[^1].Name;
+        }
+
+        if (pattern is HirBarePattern bare)
+        {
+            return bare.Name;
+        }
+
+        throw new InvalidOperationException($"the pattern `{Refuse.Text(pattern.Span)}` names no variant");
+    }
 
     /// <summary>
     /// The variant <paramref name="pattern"/> names by its path or bare, which the data type of <paramref name="type"/>,
@@ -572,14 +649,21 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     private ReportedRefusal Closed(HirPattern pattern, CkType type, bool top)
     {
         var (what, names, which) = top ? ("this match is on", "its arms name", "this arm") : ("this pattern matches a value of", "a pattern names", "this pattern");
-        return type is UnionType union
-            ? Refuse.At(state.Sink, pattern.Span,
-                $"{what} `{union}`, which is closed: {names} its sides by type, and {which} names none",
-                top ? $"Match each side by its type, as in `| n: {union.Sides[0]} => …`." : $"Match each side by its type, as in `n: {union.Sides[0]}`.",
-                ErrorCodes.ClosedTypeCatchAll)
-            : Refuse.At(state.Sink, pattern.Span,
+        if (type is not UnionType union)
+        {
+            return Refuse.At(state.Sink, pattern.Span,
                 $"{what} {type}, which is closed: {names} its values, `true` and `false`, and {which} names neither",
                 TruthHelp, ErrorCodes.ClosedTypeCatchAll);
+        }
+
+        var help = $"Match each side by its type, as in `n: {union.Sides[0]}`.";
+        if (top)
+        {
+            help = $"Match each side by its type, as in `| n: {union.Sides[0]} => …`.";
+        }
+
+        return Refuse.At(state.Sink, pattern.Span,
+            $"{what} `{union}`, which is closed: {names} its sides by type, and {which} names none", help, ErrorCodes.ClosedTypeCatchAll);
     }
 
     /// <summary>
@@ -589,21 +673,27 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     /// </summary>
     private ReportedRefusal ClosedData(HirPattern pattern, CheckedData data, bool top)
     {
-        var closed = top ? $"this match is on `{data.Type}`, which is closed: its arms name its variants"
-            : $"this `_` stands for a value of `{data.Type}`, which is closed: a pattern names its variants";
         if (!top)
         {
-            return Refuse.At(state.Sink, pattern.Span, $"{closed} at every depth",
-                $"Write a pattern for each variant, as in `{Shown(Space.Whole(Cases(data.Type, top: false)![0]), data.Type, top: false)}`, or bind it, as in `{data.Variants[0].Name.ToLowerInvariant()}: {data.Type}`.",
+            var first = Space.Whole(_cases.Of(data.Type, top: false)![0]);
+            var shown = Shown(first, data.Type, top: false);
+            return Refuse.At(state.Sink, pattern.Span,
+                $"this `_` stands for a value of `{data.Type}`, which is closed: a pattern names its variants at every depth",
+                $"Write a pattern for each variant, as in `{shown}`, or bind it, as in `{data.Variants[0].Name.ToLowerInvariant()}: {data.Type}`.",
                 ErrorCodes.ClosedDataCatchAll);
         }
 
-        var left = Arms.Missing() is { } missing ? missing.Select(each => Shown(each, subject, top: true)).ToList() : [];
-        return left.Count > 0
-            ? Refuse.At(state.Sink, pattern.Span, $"{closed}, and this arm names none but would stand for {string.Join(Separator, left)}",
-                $"Write an arm for each, as in `| {left[0]} =>`.", ErrorCodes.ClosedDataCatchAll)
-            : Refuse.At(state.Sink, pattern.Span, $"{closed}, and the arms before this one name every variant, so it is never reached",
+        var closed = $"this match is on `{data.Type}`, which is closed: its arms name its variants";
+        var missing = Arms.Missing() ?? [];
+        var left = missing.Select(each => Shown(each, subject, top: true)).ToList();
+        if (left.Count == 0)
+        {
+            return Refuse.At(state.Sink, pattern.Span, $"{closed}, and the arms before this one name every variant, so it is never reached",
                 RemoveHelp, ErrorCodes.ClosedDataCatchAll);
+        }
+
+        return Refuse.At(state.Sink, pattern.Span, $"{closed}, and this arm names none but would stand for {string.Join(Separator, left)}",
+            $"Write an arm for each, as in `| {left[0]} =>`.", ErrorCodes.ClosedDataCatchAll);
     }
 
     /// <summary>
@@ -611,7 +701,8 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     /// open type, and inside another pattern of any type but a closed one for `_`, which binds nothing and would stand
     /// for the cases the patterns beside it leave.
     /// </summary>
-    private (Space?, IReadOnlyList<(HirNode Binding, CkType Type)>) Whole(HirPattern pattern, CkType type, bool top)
+    private (Space?, IReadOnlyList<(IHirLocalPattern Binding, CkType Type)>) Whole<TPattern>(TPattern pattern, CkType type, bool top)
+        where TPattern : HirPattern, IHirLocalPattern
     {
         if (top || pattern is HirDiscardPattern)
         {
@@ -646,12 +737,29 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
             return;
         }
 
-        var reason = space.Case is null
-            ? $"the arms before it name every {CaseWord} of `{subject}`{(ruledOut.Count > 0 ? " a test around this match leaves" : "")}"
-            : !Arms.Repeats(space) ? $"the arms before it already match every value it matches"
-            : pattern is HirLiteralPattern written && Truth(written) is null ? $"an arm before it already matches {space.Case}"
-            : $"an arm before it already matches `{Shown(space, subject, top: true)}`";
-        throw Refuse.At(state.Sink, pattern.Span, $"this arm is never reached: {reason}", RemoveHelp, ErrorCodes.UnreachableArm);
+        throw Refuse.At(state.Sink, pattern.Span, $"this arm is never reached: {Unreached(pattern, space)}", RemoveHelp, ErrorCodes.UnreachableArm);
+    }
+
+    /// <summary>Why no value is left for <paramref name="pattern"/>, which matches <paramref name="space"/>.</summary>
+    private string Unreached(HirPattern pattern, Space space)
+    {
+        if (space.Case is null)
+        {
+            var leaves = ruledOut.Count > 0 ? " a test around this match leaves" : string.Empty;
+            return $"the arms before it name every {CaseWord} of `{subject}`{leaves}";
+        }
+
+        if (!Arms.Repeats(space))
+        {
+            return "the arms before it already match every value it matches";
+        }
+
+        if (pattern is HirLiteralPattern written && Truth(written) is null)
+        {
+            return $"an arm before it already matches {space.Case}";
+        }
+
+        return $"an arm before it already matches `{Shown(space, subject, top: true)}`";
     }
 
     /// <summary>The refusal of <paramref name="pattern"/> after an arm that binds the whole value, which matches every value.</summary>
@@ -685,29 +793,28 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     /// <summary>What a refusal of an incomplete match adds when an arm has a `where`, which covers nothing.</summary>
     private string WhereNote => _anyTested ? " An arm with a `where` covers nothing, since its test may fail." : "";
 
-    /// <summary>
-    /// The cases a value of <paramref name="type"/> has, which the arms name to cover it: each variant of its data type,
-    /// each side of its union, Bool's two values, or a record's one case, its fields; atop an arm also each member of
-    /// the subject's guard or each trait of its union of traits, named alone. Null for an open type, which only a
-    /// binding of the whole value covers.
-    /// </summary>
-    private IReadOnlyList<TypeCase>? Cases(CkType type, bool top) =>
-        top && _choice is { } choice ? [.. choice.Traits.Select(trait => new TypeCase(trait.Head.Name.Text, []))]
-        : top && _guard?.Guard is UnionGuard members ? [.. members.Members.Select(member => new TypeCase(member, []))]
-        : state.Program.Records.DataOf(type) is { } data ? [.. data.Variants.Select(variant => new TypeCase(variant.Name, [.. variant.Fields.Select(field => field.Type)]))]
-        : type is UnionType union ? [.. union.Sides.Select(side => new TypeCase(side, [side]))]
-        : type is BoolType ? [new(Syntax.False, []), new(Syntax.True, [])]
-        : state.Program.Records.RecordOf(type) is { } record ? [new(record.Type, [.. record.Fields.Select(field => field.Type)])]
-        : null;
+    private string CaseWord
+    {
+        get
+        {
+            if (_choice is not null)
+            {
+                return "trait";
+            }
 
-    /// <summary>
-    /// Every case of a subject of <paramref name="data"/>, each variant, of <paramref name="guard"/>, each member, or of
-    /// <paramref name="union"/>, each side; null when it is none of these.
-    /// </summary>
-    public static IEnumerable<object>? Cases(CheckedData? data, TypeParameter? guard, UnionType? union) =>
-        data?.Variants.Select(variant => (object)variant.Name) ?? (guard?.Guard is UnionGuard members ? members.Members : null) ?? union?.Sides;
+            if (subject is BoolType)
+            {
+                return "value";
+            }
 
-    private string CaseWord => _choice is not null ? "trait" : subject is BoolType ? "value" : subject is UnionType ? "side" : _guard is null ? "variant" : "member";
+            if (subject is UnionType)
+            {
+                return "side";
+            }
+
+            return _guard is null ? "variant" : "member";
+        }
+    }
 
     /// <summary>
     /// <paramref name="space"/>, values of <paramref name="type"/>, as a refusal names them: a case by its name, a
@@ -747,11 +854,11 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     /// binds: the pattern of the one value of `Some(p)`, which mirrors the call `Some(5)`, or of each field
     /// `Some { a, b: p }` names, read left to right; a field it does not name matches every value.
     /// </summary>
-    private (Space, IReadOnlyList<(HirNode Binding, CkType Type)>) Values(HirPattern pattern, CheckedRecord record, bool top)
+    private (Space, IReadOnlyList<(IHirLocalPattern Binding, CkType Type)>) Values(HirPattern pattern, CheckedRecord record, bool top)
     {
         var list = (pattern as HirVariantPattern)?.Values;
         var parts = record.Fields.Select(_ => Space.Any).ToArray();
-        var binds = new List<(HirNode Binding, CkType Type)>();
+        var binds = new List<(IHirLocalPattern Binding, CkType Type)>();
         if (list is { Braced: false })
         {
             VariantFields.RequireOneValue(record, pattern.Span, state.Sink);
@@ -765,8 +872,9 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
             binds.AddRange(inner);
         }
 
+        IReadOnlyList<HirPatternField> fields = list is { Braced: true } ? list.Fields : [];
         var named = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var field in list is { Braced: true } ? list.Fields : [])
+        foreach (var field in fields)
         {
             if (field.Refusal.Value is { } refused)
             {
@@ -775,7 +883,8 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
 
             var declared = VariantFields.Field(record, field.Span, field.Name!, named, state.Sink);
             var (part, inner) = Part(field.Pattern, declared.Type);
-            parts[record.Fields.TakeWhile(each => each != declared).Count()] = part;
+            var index = record.Fields.ToList().IndexOf(declared);
+            parts[index] = part;
             binds.AddRange(inner);
         }
 
@@ -783,7 +892,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     }
 
     /// <summary>What a pattern inside another matches of a part of <paramref name="type"/>, and the names it binds.</summary>
-    private (Space Space, IReadOnlyList<(HirNode Binding, CkType Type)> Binds) Part(HirPattern pattern, CkType type)
+    private (Space Space, IReadOnlyList<(IHirLocalPattern Binding, CkType Type)> Binds) Part(HirPattern pattern, CkType type)
     {
         var (space, binds) = Read(pattern, type, top: false);
         return (space ?? throw new InvalidOperationException("compiler bug: a pattern inside another names traits"), binds);
