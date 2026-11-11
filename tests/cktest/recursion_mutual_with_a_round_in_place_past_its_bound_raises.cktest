@@ -1,0 +1,31 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_mutual_with_a_round_in_place_past_its_bound_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<8> walk(n: Int, m: Int) -> Int = if n > 0 { walk(n - 1, m) } else if m == 0 { 0 } else { 1 + back(m - 1) }
+
+fn rec<2> back(m: Int) -> Int = walk(2, m)
+
+fn main() -> Int = walk(2, 2)
+
+# warnings
+E0795: 3, 97
+E0795: 3, 106
+
+# expected:
+// The program of recursion_mutual_with_a_round_in_place_runs with rec<8> on walk: walk(2, 2) needs nine levels of walk,
+// three rounds in each of its three frames, past the eight walk allows. The third frame of walk starts at its seventh
+// level, its round from n 2 to n 1 is the eighth, and its round from n 1 would be the ninth, so it raises the exceeded
+// bound before it overwrites a parameter, and an untrapped raise exits 101. The count the round tests arrived with the
+// frame, as a stacking self-call's does: the rounds of the earlier frames count against the same N.
+//
+// The frames are those of recursion_mutual_with_a_round_in_place_runs: 8 + 16 + 8 * 96 + 2 * 48 + 23 is 911, with the
+// entry's 8 and a raise's 23.
+check clean
+memory stack     911 B   entry 8, fn main 16, fn walk 96 x 8, fn back 48 x 2, raise 23
+crashes: 101

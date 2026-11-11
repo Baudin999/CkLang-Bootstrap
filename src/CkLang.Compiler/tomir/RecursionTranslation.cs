@@ -73,22 +73,21 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
         }
 
         var cycle = State.Cycle(callee);
-        var around = Levels is not null && cycle.Contains(State.Instance.Function);
+        if (Levels is null || !cycle.Contains(State.Instance.Function))
+        {
+            return [.. cycle.Select(member => frame.Constant(member == callee.Function ? 1 : 0, State.Int))];
+        }
+
         var counts = new List<MirOperand>();
         for (var index = 0; index < cycle.Count; index++)
         {
-            var called = cycle[index] == callee.Function;
-            if (around && called)
+            if (cycle[index] == callee.Function)
             {
                 counts.Add(Next(index, State.Levels(callee)!.Value, at));
             }
-            else if (around)
-            {
-                counts.Add(new MirRead(Counts()[index]));
-            }
             else
             {
-                counts.Add(frame.Constant(called ? 1 : 0, State.Int));
+                counts.Add(new MirRead(Counts()[index]));
             }
         }
 

@@ -27,7 +27,7 @@ public static class StackAccount
         var callees = indexes.Select(index => Callees(program.Functions[index])).ToList();
         var frames = new long[functions.Count];
         var taken = new Int128[functions.Count];
-        var below = new (Int128 Bytes, IReadOnlyList<int> Chain)[functions.Count];
+        var below = new Chain[functions.Count];
         foreach (var cycle in Cycles.Of(indexes, index => callees[index]))
         {
             var recurses = cycle.Count > 1 || callees[cycle[0]].Contains(cycle[0]);
@@ -42,7 +42,7 @@ public static class StackAccount
             var deepest = Deepest(cycle, callees, below);
             foreach (var index in cycle)
             {
-                below[index] = (bytes + deepest.Bytes, [.. cycle, .. deepest.Chain]);
+                below[index] = new Chain(bytes + deepest.Bytes, [.. cycle, .. deepest.Functions]);
             }
         }
 
@@ -50,26 +50,26 @@ public static class StackAccount
         var total = IrTarget.EntryBytes + entry.Bytes + IrTarget.RaiseBytes;
         if (total > IrTarget.MostStackBytes)
         {
-            var most = entry.Chain.MaxBy(index => taken[index]);
+            var most = entry.Functions.MaxBy(index => taken[index]);
             var function = program.Functions[most];
             throw sink.Refuse(function.Source, string.Create(CultureInfo.InvariantCulture,
                     $"the stack needs {total} bytes, past the {IrTarget.MostStackBytes} bytes of the x86-64 Linux user address space, so no machine can reserve it: `{function.Name.Label}` takes {frames[most]} frames of {functions[most].Frame.StackBytes} bytes on its deepest call chain"),
                 Help, ErrorCodes.StackPastTheTarget);
         }
 
-        return new IrStack(frames, entry.Chain, (long)total);
+        return new IrStack(frames, entry.Functions, (long)total);
     }
 
     /// <summary>
     /// Of the functions <paramref name="cycle"/> calls outside it, the one whose chain takes the most bytes, as
     /// <paramref name="below"/> holds them, every function a cycle calls counted before it; none when it calls none.
     /// </summary>
-    private static (Int128 Bytes, IReadOnlyList<int> Chain) Deepest(IReadOnlyList<int> cycle, List<List<int>> callees, (Int128 Bytes, IReadOnlyList<int> Chain)[] below)
+    private static Chain Deepest(IReadOnlyList<int> cycle, List<List<int>> callees, Chain[] below)
     {
-        (Int128 Bytes, IReadOnlyList<int> Chain) deepest = (0, []);
+        var deepest = new Chain(0, []);
         foreach (var callee in cycle.SelectMany(index => callees[index]).Where(callee => !cycle.Contains(callee)))
         {
-            if (deepest.Chain.Count == 0 || below[callee].Bytes > deepest.Bytes)
+            if (deepest.Functions.Count == 0 || below[callee].Bytes > deepest.Bytes)
             {
                 deepest = below[callee];
             }
@@ -86,4 +86,7 @@ public static class StackAccount
     private static long Levels(MirFunction function) =>
         function.Levels ?? throw new InvalidOperationException(
             $"compiler bug: `{function.Name.Label}` lies on a call cycle, though it declares no `rec<N>`, which the checker requires");
+
+    /// <summary>A chain of calls down from its first function: the bytes it takes on the stack, and its functions, each function of a cycle once.</summary>
+    private sealed record Chain(Int128 Bytes, IReadOnlyList<int> Functions);
 }
