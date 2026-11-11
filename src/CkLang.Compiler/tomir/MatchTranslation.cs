@@ -100,7 +100,12 @@ public sealed class MatchTranslation(StoredTranslation stored)
             compares.Add(() => stored.Data.Is(at.At!, (UnionType)at.Type, side, negated: false));
         }
 
-        if (pattern is HirVariantPattern holder && Held(holder, at) is { } held)
+        if (pattern is not HirVariantPattern holder)
+        {
+            return;
+        }
+
+        if (Held(holder, at) is { } held)
         {
             Parts(holder, held.Record, held.Place, part => Compares(part.Pattern, part.At, compares));
         }
@@ -153,9 +158,10 @@ public sealed class MatchTranslation(StoredTranslation stored)
     /// <paramref name="record"/>, a variant or a record, at <paramref name="at"/> it matches: a field it names, or the
     /// one value of a variant written `Some&lt;T&gt;`.
     /// </summary>
-    private void Parts(HirPattern pattern, CheckedRecord record, MirPlace at, Action<(HirPattern Pattern, MatchSubject At)> each)
+    private void Parts(HirVariantPattern pattern, CheckedRecord record, MirPlace at, Action<(HirPattern Pattern, MatchSubject At)> each)
     {
-        foreach (var field in (pattern as HirVariantPattern)?.Values?.Fields ?? [])
+        IReadOnlyList<HirPatternField> fields = pattern.Values?.Fields ?? [];
+        foreach (var field in fields)
         {
             var (place, type) = stored.Records.Field(at, record.Type, record.HoldsOneValue ? record.Fields[0].Name : field.Name!.Text);
             each((field.Pattern, new MatchSubject(type, null, place)));
