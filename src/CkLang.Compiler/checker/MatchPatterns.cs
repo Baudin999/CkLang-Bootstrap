@@ -85,7 +85,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     private Coverage? _coverage;
 
     /// <summary>The coverage of the arms read so far.</summary>
-    private Coverage Arms => _coverage ??= new(_cases.Of, subject, ruledOut);
+    private Coverage Arms => _coverage ??= new(_cases, subject, ruledOut);
 
     /// <summary>
     /// The names <paramref name="pattern"/> binds, each with its type: none for a literal or a case named bare, a

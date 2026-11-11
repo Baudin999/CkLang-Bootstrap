@@ -100,9 +100,9 @@ public sealed class MatchTranslation(StoredTranslation stored)
             compares.Add(() => stored.Data.Is(at.At!, (UnionType)at.Type, side, negated: false));
         }
 
-        if (Held(pattern, at) is { } held)
+        if (pattern is HirVariantPattern holder && Held(holder, at) is { } held)
         {
-            Parts(pattern, held.Record, held.Place, part => Compares(part.Pattern, part.At, compares));
+            Parts(holder, held.Record, held.Place, part => Compares(part.Pattern, part.At, compares));
         }
     }
 
@@ -120,10 +120,10 @@ public sealed class MatchTranslation(StoredTranslation stored)
 
     /// <summary>
     /// The record whose parts <paramref name="pattern"/> holds of the value <paramref name="at"/>, and where it lies: the
-    /// variant it names, the record side of a union it names, or the record the value is; null where it holds no parts,
-    /// as a side that is no record.
+    /// variant it names, the record side of a union it names, or the record the value is; null for a side that is no
+    /// record, which holds no parts. A pattern that names none of these is a compiler bug.
     /// </summary>
-    private (CheckedRecord Record, MirPlace Place)? Held(HirPattern pattern, MatchSubject at)
+    private (CheckedRecord Record, MirPlace Place)? Held(HirVariantPattern pattern, MatchSubject at)
     {
         if (State.Variant(pattern) is { } variant)
         {
@@ -145,7 +145,7 @@ public sealed class MatchTranslation(StoredTranslation stored)
             return (State.RecordOf(plain), at.At!);
         }
 
-        return null;
+        throw new InvalidOperationException("compiler bug: a variant pattern names no variant, no side and no record");
     }
 
     /// <summary>

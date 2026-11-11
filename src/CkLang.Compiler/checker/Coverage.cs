@@ -31,7 +31,7 @@ public sealed record TypeCase(object Case, IReadOnlyList<CkType> Parts);
 /// the case of the first part, or match every value there, are read on with that case's parts in its place.
 /// </para>
 /// </summary>
-public sealed class Coverage(Func<CkType, bool, IReadOnlyList<TypeCase>?> cases, CkType subject, IReadOnlySet<object> ruledOut)
+public sealed class Coverage(TypeCases cases, CkType subject, IReadOnlySet<object> ruledOut)
 {
     private readonly List<Space> _arms = [];
 
@@ -117,8 +117,9 @@ public sealed class Coverage(Func<CkType, bool, IReadOnlyList<TypeCase>?> cases,
     private Space[]? UncoveredInCase(IReadOnlyList<Space[]> rows, Space[] row, Column[] columns, object named)
     {
         var (type, top) = columns[0];
-        var count = Parts(type, top, named).Count;
-        var partColumns = Parts(type, top, named).Select(part => new Column(part, Top: false));
+        var parts = Parts(type, top, named);
+        var count = parts.Count;
+        var partColumns = parts.Select(part => new Column(part, Top: false));
         var specialized = Specialized(rows, named, count);
         var found = Uncovered(specialized, [.. row[0].Parts, .. row[1..]], [.. partColumns, .. columns[1..]]);
         return Rebuilt(named, count, found);
@@ -174,12 +175,12 @@ public sealed class Coverage(Func<CkType, bool, IReadOnlyList<TypeCase>?> cases,
 
     /// <summary>The types of the parts of <paramref name="named"/>, a case of <paramref name="type"/>; none for a number's.</summary>
     private IReadOnlyList<CkType> Parts(CkType type, bool top, object named) =>
-        cases(type, top)?.FirstOrDefault(each => each.Case.Equals(named))?.Parts ?? [];
+        cases.Of(type, top)?.FirstOrDefault(each => each.Case.Equals(named))?.Parts ?? [];
 
     /// <summary>The cases of <paramref name="type"/> an arm must name, but those a test around rules out of the subject; null for an open type.</summary>
     private IReadOnlyList<TypeCase>? Cases(CkType type, bool top)
     {
-        if (cases(type, top) is not { } all)
+        if (cases.Of(type, top) is not { } all)
         {
             return null;
         }

@@ -1970,7 +1970,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return null;
         }
 
-        var cases = new TypeCases(_program.Records, type).Of(type, top: true) ?? [];
+        var cases = new TypeCases(_program.Records, type).OfSubject() ?? [];
         return (narrowed, cases.Select(each => each.Case));
     }
 
