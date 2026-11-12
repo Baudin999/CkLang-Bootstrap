@@ -1,0 +1,34 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_with_another_function_counts_across_instances";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<2> apply(f: Fn(Int) -> Int, n: Int) -> Int = if n == 0 { f(0) } else { apply(m => m + 1, n - 1) }
+
+fn main() -> Int = apply(m => m + 2, 2)
+
+# warnings
+E0795: 3, 90
+E0795: 3, 97
+E0795: 5, 31
+
+# expected:
+// The program of recursion_with_another_function_runs under rec<2>. The first instance, `apply<main.lambda1>`, runs at
+// n 2, level 1, and its self-call runs the second, `apply<apply.lambda1>#2`, at n 1, level 2. Depth 2 is not past the
+// N, so the second instance is built and runs. Its self-call runs that same instance, replaced in place, as the round
+// at n 0: level 3, past the two rec<2> allows. Only the count the first instance passed tells the second it already
+// runs at level 2: the guard of the round in place finds the count at 2 and raises the exceeded bound, and an untrapped
+// raise exits 101.
+//
+// The frames are those of recursion_with_another_function_runs: main 16, each instance of apply 48 and each lambda 24,
+// 167 bytes on the stack. The raise comes in the second instance's frame: its %rsp lies 8 + 16 + 48 + 48, 120 bytes
+// below the top of the stack, which is aligned to 16. The raise rounds %rsp down to 16, 128 bytes below the top, and
+// its call into the crt pushes 8 bytes below that: the run touches 136.
+check clean
+memory stack     167 B   entry 8, fn main 16, fn apply<main.lambda1> 48, fn apply<apply.lambda1>#2 48, fn apply.lambda1 24, raise 23
+crashes: 101
+touches: 136 B

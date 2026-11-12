@@ -19,9 +19,9 @@ namespace CkLang.Compiler.Checker;
 /// bound is refused. A call from a lambda is a call of the function that holds the lambda, so a cycle through a lambda
 /// is its holder's recursion, which the holder's `rec&lt;N&gt;` bounds. A cycle runs each of its functions at one
 /// set of types; a call that passes another function for a parameter of type `Fn` runs another instance, one level
-/// deeper. A self-call whose answer is the function's answer is replaced in place where it runs the instance it is in,
-/// which the call graph marks once for every phase after it; every other call of a cycle stacks a frame, a call from a
-/// lambda among them.
+/// deeper. The call graph marks a self-call in place by its position alone, once for every phase after it: its answer
+/// is the function's answer. Whether it runs the instance it is in, and so runs in place there, each instance decides
+/// in tomir. Every other call of a cycle stacks a frame, a call from a lambda among them.
 /// </summary>
 public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 {

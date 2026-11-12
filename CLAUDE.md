@@ -82,9 +82,9 @@ The code breaks this file in these places today.
   emitter prints them.
   `tolir/RegisterAllocation.cs` gives a slot one register for its whole function, with no live ranges.
 - `checker/CallGraph.cs` refuses, as not delivered yet, a call cycle that runs one of its functions at other types.
-- `tolir/StackAccount.cs` counts each instance of a recursion with its own N frames, though the instances share one
-  count of levels: a recursion that passes another `Fn` at some levels and stacks frames of one instance at others
-  reserves more stack than its deepest chain can take.
+- `tolir/StackAccount.cs` gives an instance that stacks frames of itself N frames, though the instances of a recursion
+  share one count of levels: a recursion that passes another `Fn` at some levels and stacks frames of one instance at
+  others reserves more stack than its deepest chain can take.
 - Monomorphisation lives in the checker and in tomir. `checker/CallGraph.cs` pins each instance's types, and
   `tomir/MirBuilder.cs` builds the instances.
 - `clear(i)` keeps its spelling, and the checker knows its index, `checker/TypeChecker.cs`, because the stdlib cannot

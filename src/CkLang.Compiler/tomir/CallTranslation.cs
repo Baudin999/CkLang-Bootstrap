@@ -17,7 +17,8 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
 
     /// <summary>
     /// A call the checker read whose result is a scalar: the call, once its arguments are held, still to run into the
-    /// local its value takes. A call past its bound answers a word no run reads, where no path reaches.
+    /// local its value takes. A call past its bound answers a word in a block no path reaches, which the proofs drop as
+    /// unreached.
     /// </summary>
     public Translated Translate(HirCalling call)
     {
