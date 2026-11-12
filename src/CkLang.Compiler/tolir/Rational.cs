@@ -4,11 +4,12 @@ namespace CkLang.Compiler.ToLir;
 
 /// <summary>
 /// An exact fraction, in lowest terms with a positive denominator, so two equal values are equal records. The simplex
-/// method of <see cref="LinearProgram"/> computes in it, so no rounding moves a vertex. Build one through the
-/// constructor or from a whole number: the default value has no denominator.
+/// method of <see cref="LinearProgram"/> computes in it, so no rounding moves a vertex. The default value is 0.
 /// </summary>
 public readonly record struct Rational
 {
+    private readonly BigInteger _denominatorLessOne;
+
     /// <summary>The fraction <paramref name="numerator"/> over <paramref name="denominator"/>, which is not 0.</summary>
     public Rational(BigInteger numerator, BigInteger denominator)
     {
@@ -25,17 +26,17 @@ public readonly record struct Rational
 
         var common = BigInteger.GreatestCommonDivisor(numerator, denominator);
         Numerator = numerator / common;
-        Denominator = denominator / common;
+        _denominatorLessOne = (denominator / common) - 1;
     }
 
     /// <summary>The numerator, which carries the sign.</summary>
     public BigInteger Numerator { get; }
 
-    /// <summary>The denominator, at least 1.</summary>
-    public BigInteger Denominator { get; }
+    /// <summary>The denominator, at least 1, kept less one so the default value is 0 over 1.</summary>
+    public BigInteger Denominator => _denominatorLessOne + 1;
 
-    /// <summary>0.</summary>
-    public static Rational Zero => new(0, 1);
+    /// <summary>0, the default value.</summary>
+    public static Rational Zero => default;
 
     /// <summary>Whether the fraction is a whole number.</summary>
     public bool IsInteger => Denominator.IsOne;

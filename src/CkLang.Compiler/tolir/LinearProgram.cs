@@ -39,7 +39,12 @@ public static class LinearProgram
     /// A row: the sum of each variable of <paramref name="Terms"/> times its coefficient, related by
     /// <paramref name="Relation"/> to <paramref name="Bound"/>.
     /// </summary>
-    public sealed record Row(IReadOnlyDictionary<int, BigInteger> Terms, Relation Relation, BigInteger Bound);
+    public sealed record Row(IReadOnlyDictionary<int, BigInteger> Terms, Relation Relation, BigInteger Bound)
+    {
+        /// <summary>The row of <paramref name="variable"/> alone, related by <paramref name="relation"/> to <paramref name="bound"/>.</summary>
+        public static Row Of(int variable, Relation relation, BigInteger bound) =>
+            new(new Dictionary<int, BigInteger> { [variable] = 1 }, relation, bound);
+    }
 
     /// <summary>The best sum, and the value of each variable that reaches it.</summary>
     public sealed record Solution(Rational Value, IReadOnlyList<Rational> Values);
@@ -73,10 +78,6 @@ public static class LinearProgram
                 var sign = row.Bound.Sign < 0 ? BigInteger.MinusOne : BigInteger.One;
                 var relation = Flipped(row.Relation, row.Bound);
                 var line = new Rational[_columns + 1];
-                for (var column = 0; column <= _columns; column++)
-                {
-                    line[column] = Rational.Zero;
-                }
 
                 foreach (var (variable, coefficient) in row.Terms)
                 {
@@ -181,10 +182,6 @@ public static class LinearProgram
         public Solution Solution(IReadOnlyList<BigInteger> weights)
         {
             var values = new Rational[_variables];
-            for (var variable = 0; variable < _variables; variable++)
-            {
-                values[variable] = Rational.Zero;
-            }
 
             for (var line = 0; line < _lines.Count; line++)
             {

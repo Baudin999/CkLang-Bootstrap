@@ -99,30 +99,73 @@ public sealed class StackAccount
 
     /// <summary>
     /// The chains down from <paramref name="index"/>, which counts no levels: its frame alone, or its frame on top of the
-    /// chains down from a function it calls. A call into a lambda that carries counts is a path back into a run.
+    /// chains down from a function it calls.
     /// </summary>
     private Below Plain(int index)
     {
         var own = Chain.Of(index, _lowered[index].Frame.StackBytes);
-        var deepest = own;
+        var calls = Calls(index, null);
         var lambdas = new Dictionary<int, Chain>();
+        foreach (var (lambda, chain) in calls.Below.Lambdas)
+        {
+            lambdas[lambda] = own.Then(chain);
+        }
+
+        return new Below(own.Then(calls.Below.Deepest), lambdas);
+    }
+
+    /// <summary>
+    /// The chains down from the calls of <paramref name="index"/>, its frame not on them, and the calls into the run of
+    /// <paramref name="run"/>, if any. A call into a function that holds the run's counts, or a path down to a lambda
+    /// that carries them, comes back into the run, with the chain it stacks between. A call into a lambda that carries
+    /// the counts of another run is a path back into that run. A call into any other function enters it afresh, and the
+    /// chains down from it are the chains down from the calls.
+    /// </summary>
+    private Reached Calls(int index, SourceId? run)
+    {
+        var deepest = Chain.None;
+        var lambdas = new Dictionary<int, Chain>();
+        var into = new List<(int Callee, Chain Between)>();
         foreach (var callee in _callees[index])
         {
+            if (Holds(callee, run))
+            {
+                into.Add((callee, Chain.None));
+                continue;
+            }
+
             if (_functions[callee].Recursion is { Levels: null })
             {
-                Keep(lambdas, callee, own);
+                Keep(lambdas, callee, Chain.None);
                 continue;
             }
 
             var below = From(callee);
-            deepest = Deeper(deepest, own.Then(below.Deepest));
+            deepest = Deeper(deepest, below.Deepest);
             foreach (var (lambda, chain) in below.Lambdas)
             {
-                Keep(lambdas, lambda, own.Then(chain));
+                if (Holds(lambda, run))
+                {
+                    into.Add((lambda, chain));
+                    continue;
+                }
+
+                Keep(lambdas, lambda, chain);
             }
         }
 
-        return new Below(deepest, lambdas);
+        return new Reached(new Below(deepest, lambdas), into);
+    }
+
+    /// <summary>Whether function <paramref name="index"/> holds the counts of the recursion <paramref name="run"/>, none holding none.</summary>
+    private bool Holds(int index, SourceId? run)
+    {
+        if (run is null)
+        {
+            return false;
+        }
+
+        return _functions[index].Recursion?.Cycle == run;
     }
 
     /// <summary>
@@ -158,7 +201,7 @@ public sealed class StackAccount
         for (var place = 0; place < run.Functions.Count; place++)
         {
             var index = run.Functions[place];
-            nodes.Add(new HeaviestWalk.Node(_lowered[index].Frame.StackBytes, run.Bound(place), ends[place]?.Bytes));
+            nodes.Add(new HeaviestWalk.Node(_lowered[index].Frame.StackBytes, run.Shared[place], ends[place]?.Bytes));
         }
 
         var arcs = run.Arcs.Select(arc => new HeaviestWalk.Arc(arc.From, arc.To, arc.Between.Bytes)).ToList();
@@ -254,6 +297,9 @@ public sealed class StackAccount
         /// <summary>The arcs between them, in the order of the places they join.</summary>
         public List<RunArc> Arcs { get; } = [];
 
+        /// <summary>For each place, the bound its function shares, or none for a lambda.</summary>
+        public List<int?> Shared { get; } = [];
+
         /// <summary>The N of each bound, the `rec&lt;N&gt;` of a function of the recursion over its instances.</summary>
         public List<BigInteger> Bounds { get; } = [];
 
@@ -261,12 +307,15 @@ public sealed class StackAccount
         public List<Chain?> Deepest { get; } = [];
 
         /// <summary>For each place, the chain past its frame down to each lambda of another run it reaches.</summary>
-        public List<Dictionary<int, Chain>> Lambdas { get; } = [];
+        public List<IReadOnlyDictionary<int, Chain>> Lambdas { get; } = [];
 
-        /// <summary>The bound the function at <paramref name="place"/> shares, or none for a lambda, which declares none.</summary>
-        public int? Bound(int place)
+        /// <summary>
+        /// The bound function <paramref name="index"/> shares with the other instances of its declaration, given the
+        /// first time, or none for a lambda, which declares none.
+        /// </summary>
+        private int? Bound(int index)
         {
-            var function = _account._functions[Functions[place]];
+            var function = _account._functions[index];
             if (function.Recursion is not { Levels: { } levels })
             {
                 return null;
@@ -283,48 +332,20 @@ public sealed class StackAccount
         }
 
         /// <summary>
-        /// Reads the calls of the function at <paramref name="place"/>: a call into a function of the run is an arc, and
-        /// a call out of it either ends the run below, or comes back into it through a lambda of the run, an arc too.
+        /// Reads the calls of the function at <paramref name="place"/>: a call back into the run is an arc, and the
+        /// chains down from the others end the run there or lead to a lambda of another run.
         /// </summary>
         private void Reach(int place)
         {
-            var functions = _account._functions;
-            var deepest = Chain.None;
-            var lambdas = new Dictionary<int, Chain>();
-            foreach (var callee in _account._callees[Functions[place]])
+            var calls = _account.Calls(Functions[place], _recursion);
+            foreach (var (callee, between) in calls.Into)
             {
-                if (Holds(callee))
-                {
-                    Arc(place, Place(callee), Chain.None);
-                    continue;
-                }
-
-                if (functions[callee].Recursion is { Levels: null })
-                {
-                    Keep(lambdas, callee, Chain.None);
-                    continue;
-                }
-
-                var below = _account.From(callee);
-                deepest = Deeper(deepest, below.Deepest);
-                foreach (var (lambda, chain) in below.Lambdas)
-                {
-                    if (Holds(lambda))
-                    {
-                        Arc(place, Place(lambda), chain);
-                        continue;
-                    }
-
-                    Keep(lambdas, lambda, chain);
-                }
+                Arc(place, Place(callee), between);
             }
 
-            Deepest.Add(deepest);
-            Lambdas.Add(lambdas);
+            Deepest.Add(calls.Below.Deepest);
+            Lambdas.Add(calls.Below.Lambdas);
         }
-
-        /// <summary>Whether function <paramref name="index"/> holds the counts of this run's recursion.</summary>
-        private bool Holds(int index) => _account._functions[index].Recursion?.Cycle == _recursion;
 
         /// <summary>The place of function <paramref name="index"/> in the run, given it the first time.</summary>
         private int Place(int index)
@@ -334,7 +355,7 @@ public sealed class StackAccount
                 place = Functions.Count;
                 _places[index] = place;
                 Functions.Add(index);
-                Bound(place);
+                Shared.Add(Bound(index));
             }
 
             return place;
@@ -353,6 +374,12 @@ public sealed class StackAccount
             Arcs[arc] = Arcs[arc] with { Between = Deeper(Arcs[arc].Between, between) };
         }
     }
+
+    /// <summary>
+    /// What the calls of a function lead to: the chains down from them, its frame not on them, and each call back into
+    /// a run, with the chain it stacks between.
+    /// </summary>
+    private sealed record Reached(Below Below, IReadOnlyList<(int Callee, Chain Between)> Into);
 
     /// <summary>An arc of a run: the places it joins, and the chain the call between them stacks.</summary>
     private sealed record RunArc(int From, int To, Chain Between);

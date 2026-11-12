@@ -54,19 +54,22 @@ public static class HeaviestWalk
                 continue;
             }
 
-            var fraction = Enumerable.Range(0, variables).FirstOrDefault(variable => !solution.Values[variable].IsInteger, -1);
-            if (fraction >= 0)
+            if (Fraction(solution) is { } fraction)
             {
                 var value = solution.Values[fraction];
-                pending.Push([.. branch, new Row(new Dictionary<int, BigInteger> { [fraction] = 1 }, Relation.AtLeast, value.Ceiling)]);
-                pending.Push([.. branch, new Row(new Dictionary<int, BigInteger> { [fraction] = 1 }, Relation.AtMost, value.Floor)]);
+                var above = Row.Of(fraction, Relation.AtLeast, value.Ceiling);
+                var below = Row.Of(fraction, Relation.AtMost, value.Floor);
+                pending.Push([.. branch, above]);
+                pending.Push([.. branch, below]);
                 continue;
             }
 
             if (Apart(nodes.Count, arcs, solution.Values) is { } loop)
             {
-                pending.Push([.. branch, Into(arcs, loop)]);
-                pending.Push([.. branch, Inside(arcs, loop)]);
+                var into = Into(arcs, loop);
+                var inside = Inside(arcs, loop);
+                pending.Push([.. branch, into]);
+                pending.Push([.. branch, inside]);
                 continue;
             }
 
@@ -124,8 +127,13 @@ public static class HeaviestWalk
                 }
             }
 
-            var first = nodes[0].Bound == bound ? 1 : 0;
-            rows.Add(new Row(terms, Relation.AtMost, bounds[bound] - first));
+            var most = bounds[bound];
+            if (nodes[0].Bound == bound)
+            {
+                most -= 1;
+            }
+
+            rows.Add(new Row(terms, Relation.AtMost, most));
         }
 
         return rows;
@@ -221,9 +229,36 @@ public static class HeaviestWalk
             visits[arcs[index].To] += use;
         }
 
-        var end = ends.First(each => solution.Values[arcs.Count + ends.IndexOf(each)].Sign > 0);
         var bytes = solution.Value.Numerator + nodes[0].Bytes;
-        return new Walk(bytes, visits, uses, end);
+        return new Walk(bytes, visits, uses, End(arcs, ends, solution));
+    }
+
+    /// <summary>The node of <paramref name="ends"/> the walk of <paramref name="solution"/> ends at.</summary>
+    private static int End(IReadOnlyList<Arc> arcs, List<int> ends, LinearProgram.Solution solution)
+    {
+        for (var end = 0; end < ends.Count; end++)
+        {
+            if (solution.Values[arcs.Count + end].Sign > 0)
+            {
+                return ends[end];
+            }
+        }
+
+        throw new InvalidOperationException("compiler bug: a walk that holds every row ends nowhere");
+    }
+
+    /// <summary>The first variable <paramref name="solution"/> gives a value that is not a whole number, or none.</summary>
+    private static int? Fraction(LinearProgram.Solution solution)
+    {
+        for (var variable = 0; variable < solution.Values.Count; variable++)
+        {
+            if (!solution.Values[variable].IsInteger)
+            {
+                return variable;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
