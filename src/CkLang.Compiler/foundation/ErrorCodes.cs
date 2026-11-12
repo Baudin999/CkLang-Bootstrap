@@ -26,7 +26,7 @@ public static class ErrorCodes
 
     /// <summary>
     /// tests/cktest/composes_on_a_type_refuses.cktest: `composes` written after a type's declaration, as
-    /// `newtype Meters&lt;size: Size&gt; composes Equals`. A type gets each trait through an `impl`.
+    /// `newtype Meters = Int composes Show`. A type gets each trait through an `impl`.
     /// </summary>
     public const string ComposesOnAType = "E0155";
 

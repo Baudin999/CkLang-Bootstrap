@@ -9,12 +9,12 @@ mod Main
 
 // A type gets a trait only through an `impl` with its bodies. `composes` after a type's declaration is no spelling
 // of it, so the parser refuses it where it starts.
-newtype Meters<size: Size> composes Equals, Ord
+newtype Meters = Int composes Show
 
 fn main() -> Int = 0
 
 # refusals
-E0155: 5, 28
+E0155: 5, 22
 
 # expected:
 check a type gets a trait through an `impl`, never through `composes`

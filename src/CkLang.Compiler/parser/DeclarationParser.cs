@@ -155,12 +155,12 @@ public sealed class DeclarationParser
     }
 
     /// <summary>
-    /// `composes` where an item starts, as after `newtype Meters&lt;size: Size&gt;`: a type gets a trait only through an
+    /// `composes` where an item starts, as after `newtype Meters = Int`: a type gets a trait only through an
     /// `impl` with its bodies. Only a trait's head reads `composes`.
     /// </summary>
     private Item RefuseComposes() =>
         throw _cursor.Refuse(_cursor.Current.Span, "a type gets a trait through an `impl`, never through `composes`",
-            "Write one `impl` per trait, as in `impl Equals<Meters> { fn equals(a: Meters, b: Meters) -> Bool = … }`.",
+            "Write one `impl` per trait, as in `impl Show<Meters> { fn show(x: Meters) -> String = … }`.",
             ErrorCodes.ComposesOnAType);
 
     private TraitDecl ParseTrait()
