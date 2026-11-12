@@ -1,0 +1,51 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_wrapping_its_fn_at_some_levels_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<4> wrap(f: Fn(Int) -> Int, n: Int) -> Int = if n == 0 { f(0) } else if n % 2 == 0 { wrap(x => f(x) + 1, n - 1) } else { wrap(f, n - 1) + 0 }
+
+fn main() -> Int = wrap(x => x + 10, 3)
+
+# warnings
+E0795: 3, 102
+E0795: 3, 112
+E0795: 3, 136
+E0795: 5, 30
+
+# expected:
+// Each level either wraps f in a new lambda, at an even n, which runs another instance of wrap one level deeper, or
+// passes f on as it is and waits on the answer, at an odd n, which stacks another frame of the instance it runs in.
+// The instances are `wrap<main.lambda1>` at depth 1 to `wrap<...>#4` at depth 4, and rec<4> bounds the levels of all
+// of them together, one count: an instance at depth d runs only once d levels of wrap run, and however the levels
+// fall over the instances, at most four of them are live in one chain.
+//
+// wrap(3) runs the first instance at n 3, which passes f on, then again at n 2, which wraps it, then the second at n
+// 1, which passes its f on, and again at n 0: four levels, what rec<4> allows. f(0) there runs the lambda of the first
+// instance, which calls main's: 0 + 10 + 1, 11.
+//
+// The first three instances name nine words: n, the level, the `if`'s answer, `n % 2`, `n - 1` and the next level of
+// the call that wraps, `n - 1` and the next level of the call that passes f on, and that call's answer. The fourth
+// names eight: its call that wraps raises, so it counts no next level for it. Six words live in the six registers and
+// the rest in the frame: 24 bytes, and 16 for the fourth. Each lambda of wrap names x, f's answer and the sum,
+// main.lambda1 x and the sum, and main wrap's answer, all in registers. On the stack a function takes its frame, the
+// 8-byte return address its call pushes and 8 bytes for each register it saves, one per word slot up to the six it
+// has: main 0 + 8 + 8, the first three instances 24 + 8 + 6 * 8, the fourth 16 + 8 + 6 * 8, each lambda of wrap
+// 0 + 8 + 3 * 8 and main.lambda1 0 + 8 + 2 * 8.
+//
+// The deepest chain spends the four levels on the four instances, one each, since only the fourth level reaches the
+// fourth instance, and then f(0) runs the chain of lambdas, three of wrap and main's: 8 + 16 + 3 * 80 + 72 + 3 * 32 +
+// 24 + 23 is 479, with the entry's 8 and a raise's 23. A level that stacks another frame of an instance spends a level
+// the chain would give to one more instance and its lambda: two frames of the first, then the second and the third,
+// take 8 + 16 + 4 * 80 + 2 * 32 + 24 + 23, 455. Counting four frames of each instance, as if each ran its own four
+// levels, would take 1415 bytes, a stack no run can use.
+//
+// The run takes four levels of 80 bytes and two lambdas: it touches 8 + 16 + 4 * 80 + 32 + 24, 400, within the 479.
+check clean
+memory stack     479 B   entry 8, fn main 16, fn wrap<main.lambda1> 80, fn wrap<wrap<main.lambda1>.lambda1>#2 80, fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>#3 80, fn wrap<wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1#3>#4 72, fn wrap<wrap<wrap<main.lambda1>.lambda1>.lambda1#2>.lambda1#3 32, fn wrap<wrap<main.lambda1>.lambda1>.lambda1#2 32, fn wrap<main.lambda1>.lambda1 32, fn main.lambda1 24, raise 23
+returns: 11
+touches: 400 B
