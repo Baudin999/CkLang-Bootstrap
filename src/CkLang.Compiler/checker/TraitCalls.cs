@@ -24,35 +24,21 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     public static HirTrait? Reaches(HirPath path) => (path.Segments[0].Symbol.Value as TraitSymbol)?.Trait;
 
     /// <summary>
-    /// The receiver whose type finds the impl of `Trait::method(x)`, or null when the path names the impl by its type,
-    /// as in `Trait&lt;T&gt;::method`.
+    /// The receiver whose type finds the impl of `Trait::method(x)`, its first argument. A path that names the impl by
+    /// its type, as in `Trait&lt;T&gt;::method`, never asks: <see cref="ByType"/> resolved it before.
     /// </summary>
-    public HirExpression? Receiver(HirPath path, HirCall call)
+    public HirExpression Receiver(HirPath path, HirCall call)
     {
         var (owner, member) = Method(path);
-        return owner.Arguments is not null ? null : call.Arguments.FirstOrDefault() ?? throw Refuse.At(sink, call,
+        return call.Arguments.FirstOrDefault() ?? throw Refuse.At(sink, call,
             $"`{Refuse.Text(path)}` takes the impl from its first argument, and has none",
             $"Name the impl by its type, as in `{owner.Name.Text}<T>::{member.Name.Text}()`.");
     }
 
     /// <summary>
-    /// `Trait&lt;T&gt;::method(a)`: the method of the impl the path names by its type, whose type parameters the types
-    /// the path writes pin, so each argument is fitted at them.
-    /// </summary>
-    public ResolvedCall Resolve(HirPath path, HirTrait trait, IReadOnlyList<HirExpression> arguments)
-    {
-        var (owner, member) = Method(path);
-        var types = owner.Arguments ?? throw new InvalidOperationException("compiler bug: a trait call that names no impl by its type takes it from its receiver");
-        var impl = roster.Impl(trait, types, owner.Span) ?? throw Refuse.At(sink, owner.Span,
-            $"`{Refuse.Text(owner.Span)}` has no impl", "Call the trait at a type it is implemented for.");
-        var method = impl.Methods.FirstOrDefault(candidate => candidate.Name.Text == member.Name.Text) ?? throw new ReportedRefusal();
-        var checkedMethod = Checked(impl, method, member.Span, member.Name);
-        return new ResolvedCall(checkedMethod, null, arguments, 0) { Types = roster.Pinned(impl, checkedMethod, types, owner.Span) };
-    }
-
-    /// <summary>
-    /// <paramref name="call"/> resolved before any of its arguments is read, when it is `Trait&lt;T&gt;::method(a)`, whose
-    /// written types name the impl; null for any other call, which its receiver resolves.
+    /// <paramref name="call"/> resolved before any of its arguments is read, when it is `Trait&lt;T&gt;::method(a)`: the
+    /// method of the impl its written types name, whose type parameters those types pin, so each argument is fitted at
+    /// them. Null for any other call, which its receiver resolves.
     /// </summary>
     public ResolvedCall? ByType(HirCall call)
     {
@@ -61,12 +47,17 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
             return null;
         }
 
-        if (Method(path).Owner.Arguments is null)
+        var (owner, member) = Method(path);
+        if (owner.Arguments is not { } types)
         {
             return null;
         }
 
-        return Resolve(path, trait, call.Arguments);
+        var impl = roster.Impl(trait, types, owner.Span) ?? throw Refuse.At(sink, owner.Span,
+            $"`{Refuse.Text(owner.Span)}` has no impl", "Call the trait at a type it is implemented for.");
+        var method = impl.Methods.FirstOrDefault(candidate => candidate.Name.Text == member.Name.Text) ?? throw new ReportedRefusal();
+        var checkedMethod = Checked(impl, method, member.Span, member.Name);
+        return new ResolvedCall(checkedMethod, null, call.Arguments, 0) { Types = roster.Pinned(impl, checkedMethod, types, owner.Span) };
     }
 
     /// <summary>`Trait::method(x, a)`: the method an impl of <paramref name="trait"/> gives <paramref name="receives"/>, the type of `x`.</summary>

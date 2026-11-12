@@ -204,12 +204,28 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             _writing = outer;
         }
 
-        if (write is { Called: true, Value: HirCall call } && !(call.OfList.Holds(Phase) && _state.Read(call.OfList) is { Method: ListMethod.Clear }))
+        if (write is not { Called: true, Value: HirCall call })
+        {
+            return true;
+        }
+
+        if (!Clears(call))
         {
             throw NoClear(write);
         }
 
         return true;
+    }
+
+    /// <summary>Whether <paramref name="call"/>, checked, is the clear leaf of every list, in place.</summary>
+    private bool Clears(HirCall call)
+    {
+        if (!call.OfList.Holds(Phase))
+        {
+            return false;
+        }
+
+        return _state.Read(call.OfList) is { Method: ListMethod.Clear };
     }
 
     /// <summary>The refusal of <paramref name="write"/>, a method call written as a statement, `p.m();`, that is no clear of a list.</summary>
@@ -1471,8 +1487,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var path = call.Callee as HirPath;
         if (path is not null && TraitCalls.Reaches(path) is { } trait)
         {
-            var receiver = _traits.Receiver(path, call)
-                ?? throw new InvalidOperationException("compiler bug: a trait call that names its impl by type is resolved before its arguments are read");
+            var receiver = _traits.Receiver(path, call);
             return _traits.Resolve(path, trait, receiver, Refuse.Usable(receiver.Accept(this)), arguments);
         }
 
