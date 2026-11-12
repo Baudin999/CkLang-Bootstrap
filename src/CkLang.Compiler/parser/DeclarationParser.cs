@@ -39,6 +39,7 @@ public sealed class DeclarationParser
             [Impl] = () => new ImplDecl(File, _cursor.Take(), ParseGenerics(), _types.ParseType(), _types.ParseWhere(), _cursor.Expect(OpenBrace),
                 ParseMethods(), _cursor.Expect(CloseBrace)),
             [Operator] = ParseOperator,
+            [Composes] = RefuseComposes,
         };
     }
 
@@ -137,7 +138,7 @@ public sealed class DeclarationParser
 
     /// <summary>
     /// A machine leaf, `newtype i8 { size: 8, … }`, a distinct type over a representation, `newtype Meters = Int` or
-    /// `newtype Decimal&lt;places: Size&gt; = i64`, or `newtype List&lt;T, size: Size&gt; composes …`.
+    /// `newtype Decimal&lt;places: Size&gt; = i64`, or a type the layout layer stores, `newtype List&lt;T, size: Size&gt;`.
     /// </summary>
     private Item ParseNewtype()
     {
@@ -150,8 +151,17 @@ public sealed class DeclarationParser
 
         var generics = ParseGenerics();
         return _cursor.TakeIf(EqualsSign) is { } equalsSign ? new DistinctDecl(File, keyword, name, generics, equalsSign, _types.ParseType())
-            : new NewtypeDecl(File, keyword, name, generics, ParseComposes());
+            : new NewtypeDecl(File, keyword, name, generics);
     }
+
+    /// <summary>
+    /// `composes` where an item starts, as after `newtype Meters&lt;size: Size&gt;`: a type gets a trait only through an
+    /// `impl` with its bodies. Only a trait's head reads `composes`.
+    /// </summary>
+    private Item RefuseComposes() =>
+        throw _cursor.Refuse(_cursor.Current.Span, "a type gets a trait through an `impl`, never through `composes`",
+            "Write one `impl` per trait, as in `impl Equals<Meters> { fn equals(a: Meters, b: Meters) -> Bool = … }`.",
+            ErrorCodes.ComposesOnAType);
 
     private TraitDecl ParseTrait()
     {

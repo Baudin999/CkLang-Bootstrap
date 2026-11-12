@@ -184,7 +184,6 @@ public sealed class ItemNames : IHirItemVisitor<bool>
     {
         var scope = _file.Inner();
         Declare(newtype.Head.Generics, newtype.Head.Name, scope);
-        Composes(newtype.Composes, newtype.Head.Name, scope);
         return true;
     }
 
@@ -354,7 +353,7 @@ public sealed class ItemNames : IHirItemVisitor<bool>
         }
     }
 
-    /// <summary>The traits a trait or a newtype composes.</summary>
+    /// <summary>The traits a trait composes.</summary>
     private void Composes(HirComposes? composes, Token owner, Scope scope)
     {
         foreach (var trait in composes?.Traits ?? [])

@@ -1,6 +1,6 @@
 namespace CkLang.Compiler.Hir.Nodes;
 
-/// <summary>`composes Collection&lt;T, size&gt;, Equals`: the traits a trait or a newtype composes.</summary>
+/// <summary>`composes Collection&lt;T, size&gt;, Equals`: the traits a trait composes.</summary>
 public sealed class HirComposes(HirSpan span, IReadOnlyList<HirType> traits) : HirNode(span)
 {
     public IReadOnlyList<HirType> Traits { get; } = traits;

@@ -17,7 +17,7 @@ fn main() -> Int {
 
 # expected:
 check clean
-hir --symbols project.ck:3:13 String -> alias String Types.ck:42:6
-hir --symbols project.ck:4:18 String -> alias String Types.ck:42:6
-hir --symbols Main.ck:6:16 String -> alias String Types.ck:41:6
-hir --symbols Main.ck:7:15 String -> alias String Types.ck:42:6
+hir --symbols project.ck:3:13 String -> alias String Types.ck:35:6
+hir --symbols project.ck:4:18 String -> alias String Types.ck:35:6
+hir --symbols Main.ck:6:16 String -> alias String Types.ck:34:6
+hir --symbols Main.ck:7:15 String -> alias String Types.ck:35:6

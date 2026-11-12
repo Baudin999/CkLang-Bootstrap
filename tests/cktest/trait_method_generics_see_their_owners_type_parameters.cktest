@@ -13,8 +13,8 @@ fn main() -> Int = 0
 
 # page: /stdlib/Types.ck
 // Types.ck — the type tier this compiler delivers: the aliases it resolves, the
-// `Collection` spine, and `String` and `List` by name and the traits they
-// compose. Each declaration is copied from tests/stdlib_parked/Types.ck, the old
+// `Collection` spine, and `String` and `List` by name, whose traits are
+// their impls. Each declaration is copied from tests/stdlib_parked/Types.ck, the old
 // stdlib, which keeps the rest. `String` and `List` leave out the
 // `(| position: usize, len: usize |)` descriptor written there: this compiler
 // stores a list inline, one occupancy bit per slot and then its slots, and the
@@ -38,14 +38,6 @@ trait Collection<T, size: Size> {
                                        // `mut xs with xs.clear();`, which empties xs in place
 }
 
-// Each composes the behaviour traits it supports. The behaviour traits (`Equals`/
-// `Ord`/`Show`/`Concat`) live in `Prelude.ck` (`mod Prelude`) and bind
-// UNQUALIFIED — the composes probe is the compilation-global trait roster, not
-// per-module scope (pinned 2026-08-15:
-// composes_resolves_a_prelude_trait_unqualified,
-// an_unknown_composes_trait_name_refuses). Authored toward the root spec;
-// nothing here fakes a row.
-
 // A string is a list of bytes, not a type of its own: `String<5>` is
 // `List<byte, 5>`, and a type match cannot tell them apart.
 type String<size: Size> = List<byte, size>
@@ -55,7 +47,7 @@ type String = String<64>                // bare `String` ≡ `String<64>` — LO
                                         // `String<N>` → the alias at N.
 
 // The homogeneous, bounded sequence.
-newtype List<T, size: Size> composes Collection<T, size>, Equals, Ord, Show, Concat
+newtype List<T, size: Size>
 
 // The optional value: `Some<T>` holds one value, the record `Some<T> { value: T }`,
 // and `None` holds none. Each instantiation is its own type, `Option<Int>` is not

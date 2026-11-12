@@ -132,8 +132,8 @@ public sealed class HirBuilder : IExpressionVisitor<HirExpression>, IStatementVi
         _items.Add(new HirDistinct(Spans.Of(distinct), HirTypes.Head(distinct, distinct.Name, distinct.Generics, TypeParameter),
             HirTypes.Type(distinct.Representation)));
 
-    void IItemVisitor.VisitNewtype(NewtypeDecl newtype) => _items.Add(new HirNewtype(
-        Spans.Of(newtype), HirTypes.Head(newtype, newtype.Name, newtype.Generics, TypeParameter), HirTypes.Composes(newtype.Composes)));
+    void IItemVisitor.VisitNewtype(NewtypeDecl newtype) =>
+        _items.Add(new HirNewtype(Spans.Of(newtype), HirTypes.Head(newtype, newtype.Name, newtype.Generics, TypeParameter)));
 
     /// <summary>An operator declaration, whose signature writes its parameters and its result alone.</summary>
     void IItemVisitor.VisitOperator(OperatorDecl declaration) => _items.Add(new HirOperatorDecl(

@@ -45,7 +45,7 @@ public sealed class ProgramItems : IHirItemVisitor<bool>
 
     public bool VisitDistinct(HirDistinct distinct) => true;
 
-    public bool VisitNewtype(HirNewtype newtype) => Undelivered(newtype, "newtype", "a newtype that composes traits");
+    public bool VisitNewtype(HirNewtype newtype) => Undelivered(newtype, "newtype", "a newtype the layout layer stores");
 
     public bool VisitOperator(HirOperatorDecl declaration) => Undelivered(declaration, "operator", "`operator`");
 

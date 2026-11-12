@@ -7,7 +7,7 @@ namespace CkLang.Compiler.Hir;
 
 /// <summary>
 /// The HIR of what a declaration writes around its values: types, parameters, guards, the head of a declared type and
-/// the traits a type composes. None of it holds an expression, so none of it has sugar to remove; each part keeps the
+/// the traits a trait composes. None of it holds an expression, so none of it has sugar to remove; each part keeps the
 /// tokens a message names.
 /// </summary>
 public static class HirTypes
@@ -50,7 +50,7 @@ public static class HirTypes
 
     public static HirWhere? Where(WhereClause? where) => where is null ? null : new(Spans.Of(where), where.Keyword, [.. where.Guards.Select(Guard)]);
 
-    /// <summary>The traits a trait or a newtype composes, each a type.</summary>
+    /// <summary>The traits a trait composes, each a type.</summary>
     public static HirComposes Composes(ComposesClause composes) => new(Spans.Of(composes), [.. composes.Traits.Select(trait => Type(trait.Type!))]);
 
     /// <summary>A guard: its first type, then each later one with the `or` or `and` the parser reads before it.</summary>

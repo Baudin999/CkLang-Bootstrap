@@ -82,7 +82,7 @@ public sealed class HirPrinter(bool spans) : IHirExpressionVisitor<string>, IHir
 
     public string VisitDistinct(HirDistinct distinct) => $"newtype {Head(distinct.Head)} = {Type(distinct.Representation)}";
 
-    public string VisitNewtype(HirNewtype newtype) => $"newtype {Head(newtype.Head)}{Composes(newtype.Composes)}";
+    public string VisitNewtype(HirNewtype newtype) => $"newtype {Head(newtype.Head)}";
 
     public string VisitOperator(HirOperatorDecl declaration) =>
         $"operator {declaration.Fixity.Text} {string.Concat(declaration.Glyph.Select(token => token.Text))} {Attributes(declaration.Attributes)}"

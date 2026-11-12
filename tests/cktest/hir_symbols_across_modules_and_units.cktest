@@ -40,8 +40,8 @@ E0795: 3, 28
 check clean
 hir --symbols Gauge.ck:1:20 Meter -> effect Meter Meter.ck:3:8
 hir --symbols Main.ck:5:18 Meter -> effect Meter Meter.ck:3:8
-hir --symbols Main.ck:6:26 Option -> data Option Types.ck:53:6
-hir --symbols Main.ck:6:39 None -> variant Option::None Types.ck:53:30
+hir --symbols Main.ck:6:26 Option -> data Option Types.ck:49:6
+hir --symbols Main.ck:6:39 None -> variant Option::None Types.ck:49:30
 hir --symbols Main.ck:8:5 Util -> module Util
 hir --symbols Main.ck:8:11 double -> function double Util.ck:3:4
 hir --symbols Main.ck:8:18 Meter -> effect Meter Meter.ck:3:8

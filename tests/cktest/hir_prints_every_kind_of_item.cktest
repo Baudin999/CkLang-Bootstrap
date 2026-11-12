@@ -7,8 +7,8 @@ const deps: List<String> = [];
 # page: /Main.ck
 mod Main provides Quad
 
-// Every kind of item prints as the core language writes it. Only a stdlib unit may declare a newtype that composes
-// traits, a leaf or an operator, but each parses anywhere, so the HIR of a program holds them.
+// Every kind of item prints as the core language writes it. Only a stdlib unit may declare a newtype the layout layer
+// stores, a leaf or an operator, but each parses anywhere, so the HIR of a program holds them.
 data Shape<T> { | Circle { r: T } | Square }
 
 trait Area<T> composes Collection<T, 4> { fn area(shape: T) -> Int }
@@ -17,7 +17,7 @@ impl<T> Area<Option<T>> where T is i8 { fn area(shape: Option<T>) -> Int = 1 }
 
 type Count = u16
 
-newtype Meters<size: Size> composes Equals, Ord
+newtype Meters<size: Size>
 
 newtype tiny { size: 8, signed: true, float: false }
 
@@ -44,7 +44,7 @@ hir data Shape<T> { | Circle { r: T } | Square }
 hir trait Area<T> composes Collection<T, 4> { fn area(shape: T) -> Int }
 hir impl<T> Area<Option<T>> where T is i8 { fn area(shape: Option<T>) -> Int { 1 } }
 hir type Count = u16
-hir newtype Meters<size: Size> composes Equals, Ord
+hir newtype Meters<size: Size>
 hir newtype tiny { size: 8, signed: true, float: false }
 hir operator infix + { precedence: 9, trait: Add<A, B, R> } (a: A, b: B) -> R { trait.add(a, b) }
 hir effect Quad { fn four() -> List<byte, 4> }
@@ -54,15 +54,15 @@ hir type Words<n: Size> = List<u16, n>
 hir config { Quad <- Main }
 hir --symbols Main.ck:1:19 Quad -> effect Quad Main.ck:19:8
 hir --symbols Main.ck:5:31 T -> refusal error[E0301] at Main.ck:5:31: the type `T` is not known here
-hir --symbols Main.ck:7:24 Collection -> trait Collection Types.ck:24:7
+hir --symbols Main.ck:7:24 Collection -> trait Collection Types.ck:25:7
 hir --symbols Main.ck:11:14 u16 -> leaf u16 Floor.ckh:15:9
 hir --symbols Main.ck:13:16 size -> type parameter size Main.ck:13:16
-hir --symbols Main.ck:13:22 Size -> alias Size Types.ck:17:6
+hir --symbols Main.ck:13:22 Size -> alias Size Types.ck:18:6
 hir --symbols Main.ck:17:46 A -> type parameter A Main.ck:17:46
 hir --symbols Main.ck:17:61 A -> type parameter A Main.ck:17:46
 hir --symbols Main.ck:17:77 trait -> witness trait Main.ck:17:35
 hir --symbols Main.ck:17:83 add -> method Add::add Prelude.ck:12:7
 hir --symbols Main.ck:21:7 limit -> const limit Main.ck:21:7
-hir --symbols Main.ck:25:16 Int -> alias Int Types.ck:16:6
+hir --symbols Main.ck:25:16 Int -> alias Int Types.ck:17:6
 hir --symbols Main.ck:27:11 Feet -> newtype Feet Main.ck:25:9
 hir --symbols config.dev.ck:1:18 Main -> module Main
