@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_list_method_named_by_another_impls_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The types that name an impl pin its type parameters: `Collection<List<Int, 6>, 6>::len` takes a list of 6 slots, and
+// xs has 4.
+fn main() -> Int {
+   let xs: List<Int, 4> = [1];
+   Collection<List<Int, 6>, 6>::len(xs)
+}
+
+# refusals
+E0702: 7, 37
+
+# expected:
+check this is List<Int, 4>, but List<i64, 6> is expected here

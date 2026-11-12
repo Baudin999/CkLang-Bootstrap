@@ -44,6 +44,24 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     public HirImpl? Impl(HirTrait trait, IReadOnlyList<HirTypeArgument> arguments, HirSpan at) =>
         _byTrait.GetValueOrDefault(trait)?.Held(ImplSignatures.Key(trait, arguments, at, resolver), Admits);
 
+    /// <summary>
+    /// The type each type parameter of <paramref name="method"/>, of <paramref name="impl"/>, takes where the types
+    /// <paramref name="arguments"/> write name the impl, as `Collection&lt;List&lt;Int, 4&gt;, 4&gt;` pins `T` to Int and
+    /// `n` to 4: the impl's type parameters come first in its methods', and its key reaches each.
+    /// </summary>
+    public IReadOnlyList<CkType> Pinned(HirImpl impl, HirFn method, IReadOnlyList<HirTypeArgument> arguments, HirSpan at)
+    {
+        var named = ImplSignatures.Key(TraitOf(impl), arguments, at, resolver);
+        var pinned = new CkType?[method.Generics.Read(phase)!.Count];
+        foreach (var (declared, written) in impl.Arguments.Read(phase)!.Zip(named))
+        {
+            Substitution.Pin(declared, written, pinned);
+        }
+
+        return [.. pinned.Select(type => type ?? throw new InvalidOperationException(
+            $"`{impl.Written}` named by its types pins no type of `{method.Name.Text}`, though its key reaches each"))];
+    }
+
     /// <summary>The impl of <paramref name="trait"/>, a trait of one type parameter, at <paramref name="at"/>, or null.</summary>
     public HirImpl? Impl(HirTrait trait, CkType at) => _byTrait.GetValueOrDefault(trait)?.Held([at], Admits);
 

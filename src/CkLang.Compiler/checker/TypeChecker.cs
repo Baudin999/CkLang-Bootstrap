@@ -739,7 +739,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         var receives = method is null ? null : Refuse.Usable(method.Target.Accept(this));
         var resolved = Resolve(call, receives);
-        if (_traits.Leaf(resolved) is { } inPlace)
+        if (_traits.Leaf(resolved.Function) is { } inPlace)
         {
             return Listed(call, inPlace, resolved);
         }
@@ -772,8 +772,10 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// <paramref name="call"/> of <paramref name="leaf"/>, the leaf of every list it reaches in place, whose
-    /// <paramref name="arguments"/> are the list first, typed already, and then what the call passes. `xs.len()`
+    /// <paramref name="call"/> of <paramref name="leaf"/>, the leaf of every list it reaches in place through
+    /// <paramref name="resolved"/>, whose arguments are the list first and then what the call passes. A call that names
+    /// the impl by its type found the method before it read the list, which is fitted to the method's parameter now, as
+    /// a call fits its arguments; any other found the method by the list's type. `xs.len()`
     /// answers the list's slots, an Int known at compile time, and `xs.pos()` its first empty slot, an Int. `xs.clear()`
     /// and `xs.clear(i)` empty every slot or slot i, i held to the bounds an index is held to: each is the list emptied,
     /// and stands only as the value of the write of xs, `mut xs with xs.clear();`, or `xs.clear();` in a region, which
@@ -783,8 +785,18 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private CkType Listed(HirCall call, ListMethod leaf, ResolvedCall resolved)
     {
         var arguments = resolved.Arguments;
-        var list = arguments[0];
         var name = resolved.Function.Name.Text;
+        if (arguments.Count == 0)
+        {
+            RequireArity(call, name, 1, 0);
+        }
+
+        var list = arguments[0];
+        if (resolved.Typed == 0)
+        {
+            FitArguments(call, resolved with { Arguments = [list] });
+        }
+
         if (leaf != ListMethod.Clear)
         {
             Write(call.OfList, new ListCall(leaf, list));
@@ -1495,7 +1507,8 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// parameter takes waits for the values that are not literals: it is fitted at the type they pin, on either side,
     /// and pins the parameter to Int only where no other value does. Every other value is then fitted at the pinned
     /// types. A trait method's value of the trait's type parameter, which its receiver pinned, is exactly that
-    /// type too. Answers the type each type parameter is pinned to.
+    /// type too. A callee that came with types pinned, an impl's method named by the impl's types, keeps them, and its
+    /// values are fitted at them. Answers the type each type parameter is pinned to.
     /// </summary>
     private IReadOnlyList<CkType> FitArguments(HirCalling call, ResolvedCall callee)
     {
@@ -1505,6 +1518,11 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         IReadOnlyList<CkType> declared = [.. parameters.Select(parameter => Refuse.Usable(_program.Read(parameter.Stored)))];
         var fitted = callee.Arguments.Zip(declared).Skip(callee.Typed);
         var pinned = new CkType?[(_program.Read(function.Generics) ?? throw new ReportedRefusal()).Count];
+        for (var index = 0; index < callee.Types.Count; index++)
+        {
+            pinned[index] = callee.Types[index];
+        }
+
         if (pinned.Length == 0)
         {
             foreach (var ((argument, type), index) in fitted.Select((pair, index) => (pair, index + callee.Typed)))

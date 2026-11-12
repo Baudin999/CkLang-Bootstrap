@@ -603,10 +603,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// them, is filled in by its type. A value coerced into its own type, or a newtype's into or out of its
     /// representation, is that value, written as its own type in the same bytes. A call is an operator application that
     /// calls a program's impl method too. `T::checked(e)` writes its value or its error, as
-    /// <see cref="CheckedTranslation"/> says. The clear leaf of every list, by value, writes the list it clears and
-    /// then empties the copy's slots, as the body of the stdlib's `clear` does. Where a union is expected, a value of
-    /// one of its sides, or of a smaller union a coercion converts, is written with its tag there, and null or a name of
-    /// type Unit, Unit's value, is its side's tag alone.
+    /// <see cref="CheckedTranslation"/> says. Where a union is expected, a value of one of its sides, or of a smaller
+    /// union a coercion converts, is written with its tag there, and null or a name of type Unit, Unit's value, is its
+    /// side's tag alone.
     /// </summary>
     public void Store(HirExpression? written, CkType declared, MirPlace at)
     {
@@ -628,11 +627,6 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         if (value is HirCall called && _state.Checked(called) is { } arithmetic)
         {
             _checked.Into(called, arithmetic, at);
-        }
-        else if (value is HirCall clearing && _state.Listed(clearing) is { Method: ListMethod.Clear } cleared)
-        {
-            Store(cleared.List, type, at);
-            _stored.Lists.Clear(clearing, at);
         }
         else if (stored && value is HirCalling call && _state.Built(call) is null)
         {

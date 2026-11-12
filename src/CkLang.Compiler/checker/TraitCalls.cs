@@ -16,7 +16,7 @@ namespace CkLang.Compiler.Checker;
 /// same way at its concrete receiver. A method of a generic impl answers every receiver its impl covers, and the call
 /// pins the impl's type parameters from the receiver, as a call to a generic function pins its own. A method of a
 /// stdlib impl whose body is a leaf of every list, as `len` of the impl of `Collection` every list has, is that leaf
-/// in place when its receiver found it.
+/// in place, however the call names it.
 /// </summary>
 public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnlyList<HirTrait>> given, HirPhase phase, ErrorSink sink)
 {
@@ -35,15 +35,21 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
             $"Name the impl by its type, as in `{owner.Name.Text}<T>::{member.Name.Text}()`.");
     }
 
-    /// <summary>`Trait&lt;T&gt;::method(a)`: the method of the impl the path names by its type.</summary>
+    /// <summary>
+    /// `Trait&lt;T&gt;::method(a)`: the method of the impl the path names by its type, whose type parameters the types
+    /// the path writes pin, so each argument is fitted at them.
+    /// </summary>
     public ResolvedCall Resolve(HirPath path, HirTrait trait, IReadOnlyList<HirExpression> arguments)
     {
         var (owner, member) = Method(path);
-        var impl = (owner.Arguments is { } types ? roster.Impl(trait, types, owner.Span) : null) ?? throw Refuse.At(sink, owner.Span,
+        var types = owner.Arguments ?? throw new InvalidOperationException("compiler bug: a trait call that names no impl by its type takes it from its receiver");
+        var impl = roster.Impl(trait, types, owner.Span) ?? throw Refuse.At(sink, owner.Span,
             $"`{Refuse.Text(owner.Span)}` has no impl", "Call the trait at a type it is implemented for.");
         var method = impl.Methods.FirstOrDefault(candidate => candidate.Name.Text == member.Name.Text) ?? throw new ReportedRefusal();
-        return new ResolvedCall(Checked(impl, method, member.Span, member.Name), null, arguments, 0);
+        var checkedMethod = Checked(impl, method, member.Span, member.Name);
+        return new ResolvedCall(checkedMethod, null, arguments, 0) { Types = roster.Pinned(impl, checkedMethod, types, owner.Span) };
     }
+
 
     /// <summary>`Trait::method(x, a)`: the method an impl of <paramref name="trait"/> gives <paramref name="receives"/>, the type of `x`.</summary>
     public ResolvedCall Resolve(HirPath path, HirTrait trait, HirExpression receiver, CkType receives, IReadOnlyList<HirExpression> arguments)
@@ -63,13 +69,6 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     }
 
     /// <summary>
-    /// The leaf of every list <paramref name="resolved"/> is in place, or null when it calls its function: a call whose
-    /// receiver found a method of a stdlib impl whose body is the leaf over that receiver, as `xs.len()` finds
-    /// `fn len(c: List&lt;T, n&gt;) -> Int = Floor::slots&lt;T, n&gt;(c)`.
-    /// </summary>
-    public ListMethod? Leaf(ResolvedCall resolved) => resolved.Typed == 0 ? null : Leaf(resolved.Function);
-
-    /// <summary>
     /// Whether <paramref name="method"/> called on a value of <paramref name="receives"/> is the clear of every list in
     /// place: the one method of its name the roster holds at <paramref name="receives"/> is the stdlib's clear leaf.
     /// Asked before the receiver is read, so it refuses nothing, and a call it answers false for is resolved as any is.
@@ -78,10 +77,12 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
         roster.Only(method.Name.Text, [receives]) is (_, var found) && Leaf(found) == ListMethod.Clear;
 
     /// <summary>
-    /// The leaf of every list the body of <paramref name="function"/> is over its first parameter, when it is a stdlib
-    /// impl's method, whose body the checker read before any program's; else null.
+    /// The leaf of every list a call of <paramref name="function"/> is in place, or null when the call calls it: a
+    /// method of a stdlib impl whose body is the leaf over its first parameter, as
+    /// `fn len(c: List&lt;T, n&gt;) -> Int = Floor::slots&lt;T, n&gt;(c)`, whose body the checker read before any program's.
+    /// `xs.len()`, `Collection::len(xs)` and `Collection&lt;List&lt;Int, 4&gt;, 4&gt;::len(xs)` each find it.
     /// </summary>
-    private ListMethod? Leaf(HirFn function)
+    public ListMethod? Leaf(HirFn function)
     {
         if (roster.InProgram(function) || function.Body is not { Statements: [], Tail: HirCall tail } || !tail.OfList.Holds(phase))
         {
