@@ -55,9 +55,10 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
         callee.Lambda?.Parameters ?? (IReadOnlyList<HirParameter>)callee.Function.Signature.Parameters.Parameters;
 
     /// <summary>
-    /// Each local of the function it is written in that the lambda <paramref name="passed"/> is an instance of reads, with
-    /// its concrete type there, in the order the resolver listed them; none for an instance of a function. A parameter of
-    /// type `Fn` it reads is one of them, with the instance that was passed for it.
+    /// Each local of the function it is written in that the lambda <paramref name="passed"/> is an instance of reads,
+    /// with its concrete type there, in the order the resolver listed them; none for an instance of a function. A
+    /// parameter of type `Fn` it reads is one of them, with the instance that was passed for it. A local of type Unit
+    /// is none: its one value holds no byte, so it carries nothing.
     /// </summary>
     public IReadOnlyList<Capture> Captures(FunctionInstance passed)
     {
@@ -70,6 +71,11 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
         foreach (var local in lambda.Captures.Value.Select(symbol => Named.Local(symbol)!))
         {
             var type = passed.Concrete(program.StoredOf(local));
+            if (type is UnitType)
+            {
+                continue;
+            }
+
             var bound = type is FnType ? Bound(passed, (HirValueParameter)local) : null;
             captures.Add(new Capture(local, type, bound));
         }

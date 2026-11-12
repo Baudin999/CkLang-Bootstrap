@@ -11,9 +11,9 @@ using CkLang.Compiler.ToMir;
 namespace CkLang.Compiler.Driver;
 
 /// <summary>
-/// The whole pipeline: load, check, build the MIR from the HIR, convert its closures, prove what its checks claim, lower it to LIR, emit x86
-/// assembly, assemble and link. Each step after the check answers null when a phase refuses the program, its refusal
-/// reported into the project's sink.
+/// The whole pipeline: load, check, build the MIR from the HIR, convert its closures, prove what its checks claim,
+/// lower it to LIR, emit x86 assembly, assemble and link. Each step after the check answers null when a phase refuses
+/// the program, its refusal reported into the project's sink.
 /// </summary>
 public static class Compilation
 {
@@ -35,8 +35,15 @@ public static class Compilation
     public static IReadOnlyList<string>? Flow(CheckedProject project) =>
         Prove(project) is { } proven ? [.. proven.Proofs.Select(proof => ProofText.Line(proof, proven.Program.Types, project.Sink))] : null;
 
-    private static Proven? Prove(CheckedProject project) =>
-        Boundary.Run(project.Sink, () => Proving.Run(Mir(project.Program, project.Entry, new TypeTableBuilder(project.Program.Records), project.Sink), project.Sink));
+    private static Proven? Prove(CheckedProject project) => Boundary.Run(project.Sink, () => Proved(project));
+
+    /// <summary>The MIR of <paramref name="project"/>, its types in a table of their own, with the proofs of what its checks claim.</summary>
+    private static Proven Proved(CheckedProject project)
+    {
+        var types = new TypeTableBuilder(project.Program.Records);
+        var mir = Mir(project.Program, project.Entry, types, project.Sink);
+        return Proving.Run(mir, project.Sink);
+    }
 
     /// <summary>
     /// The MIR of <paramref name="program"/>, which starts at <paramref name="entry"/>, each type taking its id from

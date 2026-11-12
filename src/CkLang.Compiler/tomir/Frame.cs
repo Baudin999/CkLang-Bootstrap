@@ -90,8 +90,8 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
         Passed(type, () => Remember(binding, NewLocal(name, type)), () => BindAt(binding, Pointed(name, type)).Local);
 
     /// <summary>
-    /// The local the closure passed for <paramref name="parameter"/>, of type `Fn`, arrives in, which a call to it, a call
-    /// that passes it on and a lambda that reads it pass on.
+    /// The local the closure passed for <paramref name="parameter"/>, of type `Fn`, arrives in, which a call to it, a
+    /// call that passes it on and a lambda that reads it pass on.
     /// </summary>
     public MirLocal Closure(HirValueParameter parameter) =>
         _closures.TryGetValue(parameter, out var local) ? local : throw new InvalidOperationException($"compiler bug: `{parameter.Name.Text}` took no closure");
@@ -105,9 +105,9 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     }
 
     /// <summary>
-    /// The closure type of <paramref name="passed"/>: what arrives with it, a word or an address for each capture of the
-    /// lambda it is an instance of, and the closure type of the instance passed for a parameter of type `Fn` it reads;
-    /// nothing for an instance of a function.
+    /// The closure type of <paramref name="passed"/>: what arrives with it, a word or an address for each capture of
+    /// the lambda it is an instance of, and the closure type of the instance passed for a parameter of type `Fn` it
+    /// reads; nothing for an instance of a function.
     /// </summary>
     public TypeId ClosureOf(FunctionInstance passed)
     {
@@ -118,7 +118,7 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
             {
                 captures.Add(ClosureOf(inner));
             }
-            else if (capture.Type is not UnitType)
+            else
             {
                 captures.Add(Passed(capture.Type, () => Id(capture.Type), () => types.Address));
             }

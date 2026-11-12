@@ -36,8 +36,9 @@ public sealed class ClosureConversion
 
     private MirFunction Function(MirFunction function)
     {
-        foreach (var (declaration, index) in function.Locals.Select((declaration, index) => (declaration, index)))
+        for (var index = 0; index < function.Locals.Count; index++)
         {
+            var declaration = function.Locals[index];
             if (_types[declaration.Type] is ConcreteClosure closure)
             {
                 _closures.Add(new MirLocal(index));
@@ -50,9 +51,16 @@ public sealed class ClosureConversion
         }
 
         var parameters = function.Parameters.SelectMany(parameter => _spread[parameter.Index]).ToList();
-        var blocks = function.Blocks.Select(block =>
-            block with { Statements = [.. block.Statements.Select(statement => statement.Accept(this))], Terminator = block.Terminator.Accept(this) }).ToList();
+        var blocks = function.Blocks.Select(Block).ToList();
         return function with { Locals = [.. _locals], Parameters = parameters, Blocks = blocks };
+    }
+
+    /// <summary><paramref name="block"/> with its statements and its terminator rewritten over the locals as they are now.</summary>
+    private MirBlock Block(MirBlock block)
+    {
+        var statements = block.Statements.Select(statement => statement.Accept(this)).ToList();
+        var terminator = block.Terminator.Accept(this);
+        return block with { Statements = statements, Terminator = terminator };
     }
 
     /// <summary>

@@ -106,9 +106,9 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// A local for each parameter, in order, which the call writes before the body runs: a word, or an address. The
-    /// pointer to the caller's destination of a <paramref name="result"/> stored in bytes comes first. A parameter of type
-    /// `Fn` takes the local of a closure after every word, as the captures of a lambda's own body do, for
-    /// closure conversion to spread. The counts of levels of a function that recurses come last.
+    /// pointer to the caller's destination of a <paramref name="result"/> stored in bytes comes first. A parameter of
+    /// type `Fn` takes the local of a closure after every word, as the captures of a lambda's own body do, for closure
+    /// conversion to spread. The counts of levels of a function that recurses come last.
     /// </summary>
     private IReadOnlyList<MirLocal> Parameters(MirPlace? result)
     {
@@ -129,8 +129,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
 
     /// <summary>
     /// The locals what arrives after the parameters arrives in: of an instance of a function, the closure of each of
-    /// <paramref name="passed"/>, its parameters of type `Fn`, in order; of the lambda this instance is, each capture, a
-    /// local named by the local it reads, or the closure of a parameter of type `Fn` it reads.
+    /// <paramref name="passed"/>, its parameters of type `Fn`, in order; of the lambda this instance is, each capture,
+    /// a local named by the local it reads, or the closure of a parameter of type `Fn` it reads.
     /// </summary>
     private IEnumerable<MirLocal> Arrivals(IReadOnlyList<HirValueParameter> passed)
     {
@@ -146,7 +146,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
             {
                 arrivals.Add(_frame.Receives(parameter));
             }
-            else if (capture.Type is not UnitType)
+            else
             {
                 arrivals.Add(_frame.Arrives(capture.Local, null, capture.Type));
             }

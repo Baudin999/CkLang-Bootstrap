@@ -40,9 +40,9 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
     /// The function the call runs and its arguments: <paramref name="first"/>, then each argument converted to its
     /// parameter's type, or a value stored in bytes passed as its address, in the callee's order, then the closure of
     /// each function passed to a parameter of type `Fn`, its captures read where they lie as the call starts, then the
-    /// counts of levels a function that recurses holds. A call to a parameter of type `Fn` runs the instance this one was
-    /// passed for it, and passes on the closure that arrived with it. The checker resolves every call it lets through to
-    /// a function with a body: one written in the program, an impl's method or a provider's operation.
+    /// counts of levels a function that recurses holds. A call to a parameter of type `Fn` runs the instance this one
+    /// was passed for it, and passes on the closure that arrived with it. The checker resolves every call it lets
+    /// through to a function with a body: one written in the program, an impl's method or a provider's operation.
     /// </summary>
     private (MirFunctionId Function, IReadOnlyList<MirOperand> Arguments) Site(HirCalling call, IReadOnlyList<MirOperand> first)
     {
@@ -113,7 +113,7 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
             {
                 captures.Add(new MirRead(frame.Closure(parameter)));
             }
-            else if (capture.Type is not UnitType)
+            else
             {
                 captures.Add(Captured(capture.Local, capture.Type));
             }
