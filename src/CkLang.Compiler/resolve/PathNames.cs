@@ -7,9 +7,9 @@ namespace CkLang.Compiler.Resolve;
 /// <summary>
 /// Resolves a path, each of its names, the way the place it stands in reads it: a value or a pattern names a variant
 /// through its data type, `Color::Red`; a record literal names a record, or a variant through its data type; a call
-/// names a variant through its data type first, then a trait's method, which the trait declares, then an effect's operation or a module's
-/// function. A path in a stdlib unit names a stdlib module, and a project file a project module or effect. A name of a
-/// path after one that is refused holds the same refusal.
+/// names a variant through its data type first, then a trait's method, which the trait declares, then a type's
+/// `checked`, then an effect's operation or a module's function. A path in a stdlib unit names a stdlib module, and a
+/// project file a project module or effect. A name of a path after one that is refused holds the same refusal.
 /// </summary>
 public sealed class PathNames(ResolverState state, TypeNames types, HirSide side)
 {
@@ -62,6 +62,11 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
         {
             Method(path, trait, scope);
         }
+        else if (Checked(segments, scope) is { } type)
+        {
+            Write(segments[0], type, scope);
+            Write(segments[1], new CheckedSymbol(), scope);
+        }
         else
         {
             Function(path, scope);
@@ -87,6 +92,27 @@ public sealed class PathNames(ResolverState state, TypeNames types, HirSide side
         {
             Write(segment, member, scope);
         }
+    }
+
+    /// <summary>
+    /// The type `T::checked` names first, or null for a path of any other shape, or one whose first name an effect or a
+    /// module bears, whose `checked` it calls.
+    /// </summary>
+    private Symbol? Checked(IReadOnlyList<HirPathSegment> segments, Scope scope)
+    {
+        if (segments is not [var owner, { Arguments: null } member] || member.Name.Text != CheckedSymbol.Name)
+        {
+            return null;
+        }
+
+        var name = owner.Name.Text;
+        var effect = side == HirSide.Project ? Declarations.Effect(name) : null;
+        if (effect is not null || _modules.Module(name) is not null)
+        {
+            return null;
+        }
+
+        return types.Of(name, owner.Arguments is not null, scope);
     }
 
     /// <summary>`Effect::operation` or `Module::function`; an effect's name is looked up before a module's.</summary>

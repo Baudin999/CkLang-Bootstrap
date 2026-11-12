@@ -131,6 +131,27 @@ public sealed class DataTranslation(IStoredTranslation stored)
     }
 
     /// <summary>
+    /// The scalar <paramref name="value"/>, a value of <paramref name="side"/>, written at <paramref name="at"/> as a value
+    /// of <paramref name="union"/>: the side's tag, then the value in the payload.
+    /// </summary>
+    public void Held(MirOperand value, CkType side, UnionType union, MirPlace at)
+    {
+        Frame.Builder.Emit(new MirPut(Tag(at), Frame.Constant(union.Tag(side), State.Int)));
+        stored.Put(side, Side(at, union, side), value);
+    }
+
+    /// <summary>
+    /// <paramref name="variant"/>, a variant of no fields, written at <paramref name="at"/> as a value of
+    /// <paramref name="union"/>, one side of which is its data type: the side's tag, then the variant's in the payload.
+    /// </summary>
+    public void Case(RecordType variant, UnionType union, MirPlace at)
+    {
+        var data = variant.Union ?? throw new InvalidOperationException($"compiler bug: `{variant}` is a side's variant, and no data type's");
+        Frame.Builder.Emit(new MirPut(Tag(at), Frame.Constant(union.Tag(data), State.Int)));
+        Frame.Builder.Emit(new MirPut(Tag(Side(at, union, data)), Frame.Constant(Number(variant), State.Int)));
+    }
+
+    /// <summary>
     /// The value of <paramref name="smaller"/> at <paramref name="from"/> written at <paramref name="to"/> as a value of
     /// <paramref name="union"/>, every side of which it holds, as a coercion writes it: the side its tag names, tested in
     /// the order of its tags, the last untested, takes its tag in the larger union and is moved into its payload there.

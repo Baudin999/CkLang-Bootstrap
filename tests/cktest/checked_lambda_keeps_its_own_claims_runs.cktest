@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "checked_lambda_keeps_its_own_claims_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn apply(f: Fn(i32) -> i32, x: i32) -> i32 = f(x)
+
+// A lambda is a function of its own, so its claims stay its own: `x * 2` warns and would raise, while the sum
+// `checked` writes around the call answers. 2^30 - 1 doubled is 2^31 - 2, an i32, and 2 more passes i32: Overflow.
+fn lambda(a: i32) -> i32 or IntegerBound = i32::checked(apply(x => x * 2, a) + 2)
+
+// A `checked` inside another answers its own claims: 2^31 - 1 + 1 answers Overflow inside, which the match turns into
+// 0, and 0 * 2^62 is an i64. With 1 and 1 the inner sum is 2, and 2 * 2^62 is 2^63, past i64: Overflow outside.
+fn nested(a: i32, b: i32) -> i64 or IntegerBound =
+   i64::checked(match i32::checked(a + b) { | v: i32 => v::<i64> | IntegerBound => 0 } * 4611686018427387904)
+
+fn main() -> Int {
+   let l: Int = match lambda(2147483647 / 2) { | i32 => 0 | IntegerBound => 1 };
+   let n: Int = match nested(2147483647, 1) { | v: i64 => v | IntegerBound => 9 };
+   let m: Int = match nested(1, 1) { | v: i64 => v | IntegerBound => 9 };
+   if (l == 1 && n == 0) && m == 9 { 1 } else { 0 }
+}
+
+# warnings
+E0795: 7, 68
+
+# expected:
+check clean
+returns: 1

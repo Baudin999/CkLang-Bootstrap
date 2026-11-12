@@ -24,7 +24,8 @@ public sealed class RvalueLowering(FunctionLowering lowering, FloatSelection flo
         return Emitted(new IrStore(Slot, lowering.Word(use.Operand)));
     }
 
-    public bool VisitLeaf(MirLeaf leaf) => Emitted(new IrLeaf(leaf.Operation, leaf.At, Slot, [.. leaf.Arguments.Select(lowering.Word)], Fitting.Flag(leaf)));
+    public bool VisitLeaf(MirLeaf leaf) =>
+        Emitted(new IrLeaf(leaf.Operation, leaf.At, Slot, [.. leaf.Arguments.Select(lowering.Word)], Fitting.Flag(leaf)) { Answers = Fitting.Answers(leaf.Fits) });
 
     public bool VisitFloat(MirFloat number)
     {

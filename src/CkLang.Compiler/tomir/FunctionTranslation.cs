@@ -24,6 +24,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     private readonly CallTranslation _calls;
     private readonly RecursionTranslation _recursion;
     private readonly StoredTranslation _stored;
+    private readonly CheckedTranslation _checked;
 
     private FunctionTranslation(CheckedProgram program, FunctionInstance instance, TypeTableBuilder types, Func<FunctionInstance, MirFunctionId> callee,
         ErrorSink sink)
@@ -31,6 +32,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         _state = new FunctionState(program, instance, sink);
         _frame = new Frame(_state, types, this);
         _stored = new StoredTranslation(_frame);
+        _checked = new CheckedTranslation(_stored);
         _loops = new LoopTranslation(_frame, _stored.Lists);
         _branches = new BranchTranslation(_frame);
         _matches = new MatchTranslation(_stored);
@@ -582,12 +584,14 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         tail ?? throw new InvalidOperationException("compiler bug: a block that ends without a value answers a word");
 
     /// <summary>
-    /// A call, an `if` or a `match` whose value is stored in bytes writes it at <paramref name="at"/>, the call through the
-    /// pointer it passes and each branch or arm its own tail; any other value, a call that builds a variant among them,
-    /// is filled in by its type. A value coerced into its own type, or a newtype's into or out of its representation, is
-    /// that value, written as its own type in the same bytes. A call is an operator application that calls a program's
-    /// impl method too. Where a union is expected, a value of one of its sides, or of a smaller union a coercion converts,
-    /// is written with its tag there, and null or a name of type Unit, Unit's value, is its side's tag alone.
+    /// A call, an `if` or a `match` whose value is stored in bytes writes it at <paramref name="at"/>, the call through
+    /// the pointer it passes and each branch or arm its own tail; any other value, a call that builds a variant among
+    /// them, is filled in by its type. A value coerced into its own type, or a newtype's into or out of its
+    /// representation, is that value, written as its own type in the same bytes. A call is an operator application that
+    /// calls a program's impl method too. `T::checked(e)` writes its value or its error, as
+    /// <see cref="CheckedTranslation"/> says. Where a union is expected, a value of one of its sides, or of a smaller
+    /// union a coercion converts, is written with its tag there, and null or a name of type Unit, Unit's value, is its
+    /// side's tag alone.
     /// </summary>
     public void Store(HirExpression? written, CkType declared, MirPlace at)
     {
@@ -606,7 +610,11 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         }
 
         var stored = !type.Scalar;
-        if (stored && value is HirCalling call && _state.Built(call) is null)
+        if (value is HirCall called && _state.Checked(called) is { } arithmetic)
+        {
+            _checked.Into(called, arithmetic, at);
+        }
+        else if (stored && value is HirCalling call && _state.Built(call) is null)
         {
             _calls.Into(call, at);
         }

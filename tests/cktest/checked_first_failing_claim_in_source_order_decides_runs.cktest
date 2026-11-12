@@ -1,0 +1,42 @@
+# page: /project.ck
+mod Project
+
+const name: String = "checked_first_failing_claim_in_source_order_decides_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Evaluation is strictly left to right, so of two claims that fail, the first in source order answers. With a and b
+// 65536 and z 0, a * b is 2^32, past i32, and b / z divides by 0: `first` reaches the product first and answers
+// Overflow, `second` the quotient first and answers DivideByZero. A shift past the width written before both
+// answers ShiftPastWidth.
+fn first(a: i32, b: i32, z: i32) -> i32 or IntegerBound = i32::checked(a * b - b / z)
+
+fn second(a: i32, b: i32, z: i32) -> i32 or IntegerBound = i32::checked(b / z - a * b)
+
+fn third(a: i32, b: i32, z: i32) -> i32 or IntegerBound = i32::checked(((1 << b) + a * b) - b / z)
+
+fn bound(e: IntegerBound) -> Int =
+   match e {
+   | Overflow => 1
+   | ShiftPastWidth => 2
+   | DivideByZero => 3
+   }
+
+fn main() -> Int {
+   let f: i32 or IntegerBound = first(65536, 65536, 0);
+   let s: i32 or IntegerBound = second(65536, 65536, 0);
+   let t: i32 or IntegerBound = third(65536, 65536, 0);
+   let x: Int = match f { | i32 => 0 | e: IntegerBound => bound(e) };
+   let y: Int = match s { | i32 => 0 | e: IntegerBound => bound(e) };
+   let z: Int = match t { | i32 => 0 | e: IntegerBound => bound(e) };
+   if (x == 1 && y == 3) && z == 2 { 7 } else { 0 }
+}
+
+# expected:
+check clean
+returns: 7
+frame fn main at return: f i32 or IntegerBound @0 (8) = u8 @0 0, u8 @4 0
+frame fn main at return: s i32 or IntegerBound @8 (8) = u8 @0 0, u8 @4 2
+frame fn main at return: t i32 or IntegerBound @16 (8) = u8 @0 0, u8 @4 1

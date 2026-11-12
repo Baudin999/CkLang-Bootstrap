@@ -20,6 +20,9 @@ public sealed class Referred : SymbolDefault<IEnumerable<Symbol>>
 
     public override IEnumerable<Symbol> VisitOpenMethod(OpenMethodSymbol symbol) => symbol.Candidates;
 
+    /// <summary>`checked` is the compiler's own, which no declaration holds.</summary>
+    public override IEnumerable<Symbol> VisitChecked(CheckedSymbol symbol) => [];
+
     public override IEnumerable<Symbol> VisitUnresolved(UnresolvedSymbol symbol) => [];
 
     protected override IEnumerable<Symbol> Otherwise(Symbol symbol) => [symbol];

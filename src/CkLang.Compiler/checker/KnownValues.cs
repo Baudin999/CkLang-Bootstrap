@@ -140,11 +140,12 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
     /// nothing raises on them, on a zero divisor or a shift amount outside the width, so the raise is refused at the
     /// application. An exact answer past the type the leaf works at raises too, and is refused by its exact value, the
     /// type named as its first operand's type is written, as `Int` for `i64`. In dead code neither is refused, and the
-    /// raise has no value.
+    /// raise has no value; nor is one whose claims are answered as values, inside `T::checked(e)`, whose failure is
+    /// its value, the error side, at run time.
     /// </summary>
     private Int128? Fold(HirApply application)
     {
-        if (application.Resolved.Read(phase) is not { Leaf: { Fold: { } fold } leaf, Integer: { } type, Arguments: var arguments }
+        if (application.Resolved.Read(phase) is not { Leaf: { Fold: { } fold } leaf, Integer: { } type, Arguments: var arguments } resolved
             || arguments.Count != leaf.Arity)
         {
             return null;
@@ -162,16 +163,17 @@ public sealed class KnownValues(HirPhase phase, TraitRoster roster, ErrorSink si
         }
 
         var answer = fold(type, values);
+        var refuses = runs && !resolved.Answered;
         if (answer is null)
         {
-            return runs ? throw Refuse.At(sink, application.Span,
+            return refuses ? throw Refuse.At(sink, application.Span,
                 $"`{Refuse.Text(application.Span)}` raises whenever it runs: `{leaf}` refuses the operands {string.Join(OperandSeparator, values.Select(value => value.ToString(CultureInfo.InvariantCulture)))}, which are known at compile time",
                 "Write a divisor other than zero, or a shift amount from 0 to below the width.", ErrorCodes.KnownRaise) : null;
         }
 
         var named = arguments[0].Type.Holds(phase) && arguments[0].Type.Read(phase) is IntegerType written && written.Equals(type) ? written : type;
         return answer >= type.Min && answer <= type.Max ? (Int128)answer
-            : runs ? throw DoesNotFit(answer.Value, named, application.Span, sink) : null;
+            : refuses ? throw DoesNotFit(answer.Value, named, application.Span, sink) : null;
     }
 
     /// <summary>

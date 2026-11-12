@@ -112,7 +112,7 @@ public abstract record Translated
             Value is MirLoad load && Fits is null ? new MirLoaded(load.Source) : Operand(frame, temporary);
 
         protected override void Write(MirLocal target, Frame frame) =>
-            frame.Assign(target, Value is MirLeaf leaf && Fits is { } fit ? leaf with { Fits = Frame.Fits(fit.Type, leaf.At, fit.At.Id) } : Value);
+            frame.Assign(target, Value is MirLeaf leaf && Fits is { } fit ? leaf with { Fits = frame.Claim(fit.Type, leaf.At, fit.At.Id) } : Value);
     }
 
     /// <summary>The word a call returns: <see cref="Callee"/> run on <see cref="Arguments"/>, already held.</summary>

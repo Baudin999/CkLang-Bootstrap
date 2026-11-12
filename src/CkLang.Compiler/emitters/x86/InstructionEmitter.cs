@@ -5,12 +5,13 @@ using static CkLang.Compiler.Emitters.X86.X86Names;
 namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
-/// Emits the straight-line instructions of one function. A word that lives in a register is read and written there;
-/// any other goes through %rax, a second operand through %rcx, and a place's index through %rdx. Every check jumps to the
-/// stub of its raise. A float instruction of LIR is the one SSE instruction it names at its format, over the registers
-/// and operands it names.
+/// Emits the straight-line instructions of one function. A word that lives in a register is read and written there; any
+/// other goes through %rax, a second operand through %rcx, and a place's index through %rdx. Every check jumps to the
+/// stub of its raise, or to where <paramref name="destination"/> says a jump to the block that answers its failure
+/// goes. A float instruction of LIR is the one SSE instruction it names at its format, over the registers and operands
+/// it names.
 /// </summary>
-public sealed class InstructionEmitter(EmitTarget target, Func<string, string> newLabel)
+public sealed class InstructionEmitter(EmitTarget target, Func<string, string> newLabel, Func<IrLabel, string> destination)
     : IIrInstructionVisitor
 {
     private const string ScanStem = "scan";
@@ -41,7 +42,7 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
 
     private const int QuadBytes = Registers.QuadBits / Registers.ByteBits;
 
-    private readonly LeafEmitter _leaves = new(target, newLabel);
+    private readonly LeafEmitter _leaves = new(target, newLabel, destination);
 
     /// <summary>
     /// A target that lives in a register is loaded straight from the word; one at its home is stored as
@@ -67,7 +68,7 @@ public sealed class InstructionEmitter(EmitTarget target, Func<string, string> n
     /// </summary>
     public void VisitCheckFits(IrCheckFits check)
     {
-        var raise = X86Emitter.RaiseSymbol(check.Kind);
+        var raise = check.Answers is { } answers ? destination(answers) : X86Emitter.RaiseSymbol(check.Kind);
         var value = EmitTarget.Immediate(check.Value) is null ? target.Operand(check.Value, Rax) : target.InRegister(check.Value, Rax);
         if (check.NonZero)
         {

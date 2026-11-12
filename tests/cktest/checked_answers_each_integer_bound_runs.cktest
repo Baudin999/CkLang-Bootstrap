@@ -1,0 +1,71 @@
+# page: /project.ck
+mod Project
+
+const name: String = "checked_answers_each_integer_bound_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `T::checked(e)` answers `T or IntegerBound`: the value of e when every claim of its arithmetic holds, and else the
+// case of the claim that failed. Nothing crashes, and no claim warns: each failure is a value the program handles.
+fn add(a: i32, b: i32) -> i32 or IntegerBound = i32::checked(a + b)
+
+fn sub(a: i32, b: i32) -> i32 or IntegerBound = i32::checked(a - b)
+
+fn mul(a: i64, b: i64) -> i64 or IntegerBound = i64::checked(a * b)
+
+fn neg(a: i8) -> i8 or IntegerBound = i8::checked(-a)
+
+fn div(a: Int, b: Int) -> Int or IntegerBound = Int::checked(a / b)
+
+fn shl(a: u32, n: u32) -> u32 or IntegerBound = u32::checked(a << n)
+
+fn bound(e: IntegerBound) -> Int =
+   match e {
+   | Overflow => 1
+   | ShiftPastWidth => 2
+   | DivideByZero => 3
+   }
+
+fn main() -> Int {
+   let fine: i32 or IntegerBound = add(2, 3);
+   let over: i32 or IntegerBound = add(2147483647, 1);
+   let under: i32 or IntegerBound = sub(-2147483648, 1);
+   let wide: i64 or IntegerBound = mul(4611686018427387904, 2);
+   let flip: i8 or IntegerBound = neg(-128);
+   let none: Int or IntegerBound = div(7, 0);
+   let past: u32 or IntegerBound = shl(1, 32);
+   let o: Int = match over { | i32 => 0 | e: IntegerBound => bound(e) };
+   let u: Int = match under { | i32 => 0 | e: IntegerBound => bound(e) };
+   let w: Int = match wide { | i64 => 0 | e: IntegerBound => bound(e) };
+   let n: Int = match flip { | i8 => 0 | e: IntegerBound => bound(e) };
+   let d: Int = match none { | Int => 0 | e: IntegerBound => bound(e) };
+   let s: Int = match past { | u32 => 0 | e: IntegerBound => bound(e) };
+   let f: Int = match fine { | v: i32 => v::<Int> | IntegerBound => 0 };
+   if (o == 1 && u == 1) && (w == 1 && n == 1) {
+      if (d == 3 && s == 2) { f } else { 0 }
+   } else { 0 }
+}
+
+# expected:
+check clean
+returns: 5
+// IntegerBound's three variants hold no field, so a value of it is its tag alone, a u8, numbered in source order:
+// Overflow 0, ShiftPastWidth 1, DivideByZero 2.
+memory IntegerBound  size 1  align 1   tag u8 @0, IntegerBound::Overflow @1 (0), IntegerBound::ShiftPastWidth @1 (0), IntegerBound::DivideByZero @1 (0)
+// A union of an integer type and IntegerBound lays out as a data value does: a u8 tag, then its payload at the widest
+// side's alignment. The sides take their tags by how each spells its identity, `IntegerBound` before `i32`, so
+// IntegerBound is 0 and the integer 1.
+memory main.fine: i32 or IntegerBound  size 8  align 4   tag u8 @0, IntegerBound @4 (1), i32 @4 (4)
+// The unions lie first in main's frame, each in source order. A claim that holds answers the value side, 2 + 3. Each
+// claim that fails answers the IntegerBound side with its variant's tag in the payload: 2^31 - 1 + 1 and -2^31 - 1 pass
+// i32, 2^62 * 2 passes i64 and -(-128) passes i8, so each is Overflow; 7 / 0 is DivideByZero; and 1 << 32 shifts a u32
+// by its width, ShiftPastWidth.
+frame fn main at return: fine i32 or IntegerBound @0 (8) = u8 @0 1, i32 @4 5
+frame fn main at return: over i32 or IntegerBound @8 (8) = u8 @0 0, u8 @4 0
+frame fn main at return: under i32 or IntegerBound @16 (8) = u8 @0 0, u8 @4 0
+frame fn main at return: wide i64 or IntegerBound @24 (16) = u8 @0 0, u8 @8 0
+frame fn main at return: flip i8 or IntegerBound @40 (2) = u8 @0 0, u8 @1 0
+frame fn main at return: none Int or IntegerBound @48 (16) = u8 @0 0, u8 @8 2
+frame fn main at return: past u32 or IntegerBound @64 (8) = u8 @0 0, u8 @4 1

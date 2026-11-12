@@ -14,6 +14,7 @@ namespace CkLang.Compiler.ToLir;
 /// held, a divisor's and a shift's amount among them. A compare skips a bound no word it checks lies past: an end of
 /// the word for a leaf's answer, and an end of its own format for a value held, which never holds a value past it. A
 /// signed word held to bounds from 0 compares unsigned, one compare for both: a negative word reads past every bound.
+/// A check whose claim names a block that answers its failure goes on there instead of raising.
 /// </summary>
 public static class Fitting
 {
@@ -38,10 +39,23 @@ public static class Fitting
     private static IrCheckFits? Compare(IrOperand value, bool signed, IntegerFormat ends, MirFits fits)
     {
         var (min, max) = (fits.Min <= ends.Min ? null : FunctionLowering.Constant(fits.Min), fits.Max >= ends.Max ? null : FunctionLowering.Constant(fits.Max));
-        return min is null && max is null && !fits.NonZero ? null
-            : signed && fits.Min == 0 && max is not null ? new IrCheckFits(value, Signed: false, fits.NonZero, null, max, fits.Raises)
-            : new IrCheckFits(value, signed, fits.NonZero, min, max, fits.Raises);
+        if (min is null && max is null && !fits.NonZero)
+        {
+            return null;
+        }
+
+        if (signed && fits.Min == 0 && max is not null)
+        {
+            return new IrCheckFits(value, Signed: false, fits.NonZero, null, max, fits.Raises) { Answers = Answers(fits) };
+        }
+
+        return new IrCheckFits(value, signed, fits.NonZero, min, max, fits.Raises) { Answers = Answers(fits) };
     }
+
+    /// <summary>
+    /// The block a check of <paramref name="fits"/> that fails goes on at, or null when it raises or there is no claim.
+    /// </summary>
+    public static IrLabel? Answers(MirFits? fits) => fits?.Answers is { } block ? TerminatorLowering.Label(block) : null;
 
     private static bool Word(IntegerFormat format) => format.Bits == IntegerFormat.WordBits;
 }

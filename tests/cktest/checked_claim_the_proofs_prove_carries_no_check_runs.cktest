@@ -1,0 +1,33 @@
+# page: /project.ck
+mod Project
+
+const name: String = "checked_claim_the_proofs_prove_carries_no_check_runs";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// The proofs judge a claim inside `checked` as they judge a plain one. Two u8 widened to i32 sum to 0 up to 510, which
+// i32 holds, and a quotient by 2 lies inside its dividend's type and never divides by 0: every claim is proven, so the
+// checks are removed, no error side is built, and each call answers its value.
+fn sum(a: u8, b: u8) -> i32 or IntegerBound = i32::checked(a::<i32> + b::<i32>)
+
+fn half(a: i32) -> i32 or IntegerBound = i32::checked(a / 2)
+
+fn main() -> Int {
+   let s: i32 or IntegerBound = sum(200, 100);
+   let h: i32 or IntegerBound = half(-9);
+   let x: Int = match s { | v: i32 => v::<Int> | IntegerBound => 0 };
+   let y: Int = match h { | v: i32 => v::<Int> | IntegerBound => 0 };
+   if y == -4 { x } else { 0 }
+}
+
+# expected:
+check clean
+returns: 300
+flow sum 6:60 a::<i32> + b::<i32> fits -2147483648 to 2147483647  proven: the value lies in 0 to 510 by a holds 0 to 255 by its type; b holds 0 to 255 by its type
+flow half 8:55 a / 2 fits -2147483648 to 2147483647  proven: the value lies in -1073741824 to 1073741823 by a holds -2147483648 to 2147483647 by its type
+flow half 8:59 2 is not 0  proven: the value is 2
+// -9 / 2 truncates toward 0, so h holds -4 on its i32 side, tag 1 of `i32 or IntegerBound`.
+frame fn main at return: s i32 or IntegerBound @0 (8) = u8 @0 1, i32 @4 300
+frame fn main at return: h i32 or IntegerBound @8 (8) = u8 @0 1, i32 @4 -4

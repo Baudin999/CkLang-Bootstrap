@@ -120,6 +120,8 @@ public sealed class SymbolPrinter : ISymbolVisitor<string>
 
     public string VisitOpenMethod(OpenMethodSymbol symbol) => $"open {string.Join(Or, symbol.Candidates.Select(Print))}";
 
+    public string VisitChecked(CheckedSymbol symbol) => $"the compiler's {CheckedSymbol.Name}";
+
     public string VisitUnresolved(UnresolvedSymbol symbol) =>
         Refusal(symbol.Diagnostic, _sink);
 

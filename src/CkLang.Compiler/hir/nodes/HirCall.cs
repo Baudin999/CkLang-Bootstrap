@@ -22,6 +22,9 @@ public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<Hi
     /// </summary>
     public Slot<ResolvedOperator?> Floor { get; } = new(HirPass.Check, empty: null);
 
+    /// <summary>What a call of `T::checked(e)` answers, or null for any other call. The checker writes it.</summary>
+    public Slot<CheckedArithmetic?> Checked { get; } = new(HirPass.Check, empty: null);
+
     /// <summary>
     /// The call it is whose callee only the whole call graph knows, a call to a parameter of type `Fn` or of a method a
     /// guard gives, or null. The checker writes it.
@@ -42,7 +45,7 @@ public sealed class HirCall(HirSpan span, HirExpression callee, IReadOnlyList<Hi
 
     protected override IEnumerable<HirNode?> Parts() => [Callee, .. Arguments];
 
-    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Builds, OfList, Floor, Deferred, Reached, InPlace];
+    protected override IEnumerable<IHirSlot> Slots() => [.. base.Slots(), Builds, OfList, Floor, Checked, Deferred, Reached, InPlace];
 
     public override T Accept<T>(IHirExpressionVisitor<T> visitor) => visitor.VisitCall(this);
 }

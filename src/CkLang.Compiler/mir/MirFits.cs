@@ -13,10 +13,20 @@ namespace CkLang.Compiler.Mir;
 /// that it is not 0 and nothing else: its bounds are those of the type it is held as, which it keeps already. The
 /// proofs remove a check whose claim they prove, and refuse the program at a narrowing's claim they leave, a value a
 /// coercion holds in a smaller integer type, so only arithmetic's claims run. A value outside one raises
-/// <see cref="Raises"/> today: an answer past its type <see cref="RaiseKind.IntegerOverflow"/>, a divisor of 0
-/// <see cref="RaiseKind.DivideByZero"/> and a shift's amount outside its width <see cref="RaiseKind.ShiftPastWidth"/>. <see cref="Type"/> is the integer type the claim is
-/// for, named by its leaf and never by an alias, so `Int` is `i64`: the type a value must fit, a divisor's type, or the
-/// type a shift works at, which the warning at a claim the proofs leave names. The Laws want every such claim proven or
-/// carried as an effect the program traps: this claim is the one place either will take over.
+/// <see cref="Raises"/>: an answer past its type <see cref="RaiseKind.IntegerOverflow"/>, a divisor of 0
+/// <see cref="RaiseKind.DivideByZero"/> and a shift's amount outside its width <see cref="RaiseKind.ShiftPastWidth"/>,
+/// unless <see cref="Answers"/> names a block: then the check that fails goes on there, and the raise is not taken.
+/// <see cref="Type"/> is the integer type the claim is for, named by its leaf and never by an alias, so `Int` is `i64`:
+/// the type a value must fit, a divisor's type, or the type a shift works at, which the warning at a claim the proofs
+/// leave names. The Laws want every such claim proven or carried as an effect the program traps: this claim is the one
+/// place either will take over.
 /// </summary>
-public sealed record MirFits(Int128 Min, Int128 Max, bool NonZero, SourceId Claim, bool Count, RaiseKind Raises, ConcreteInteger Type);
+public sealed record MirFits(Int128 Min, Int128 Max, bool NonZero, SourceId Claim, bool Count, RaiseKind Raises, ConcreteInteger Type)
+{
+    /// <summary>
+    /// The block a check that fails goes on at, which answers the failure as a value, as `T::checked(e)` answers the
+    /// claims of e; null when a failure raises <see cref="Raises"/>. The check leaves its block there, after the
+    /// statements before it, so on that path the local a leaf assigns holds no answer, and nothing reads it.
+    /// </summary>
+    public MirBlockId? Answers { get; init; }
+}

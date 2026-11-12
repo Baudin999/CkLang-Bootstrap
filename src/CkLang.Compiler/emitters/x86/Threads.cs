@@ -40,6 +40,13 @@ public sealed class Threads : IIrTerminatorVisitor
     /// <summary>The raise a jump to <paramref name="block"/> lands on, or null when it lands on code.</summary>
     public RaiseKind? Raises(IrLabel block) => _raises.TryGetValue(Lands(block), out var kind) ? kind : null;
 
+    /// <summary>
+    /// Where a jump to <paramref name="block"/> goes: the stub of the raise it lands on, or the label
+    /// <paramref name="label"/> gives the block it lands on.
+    /// </summary>
+    public string Destination(IrLabel block, Func<IrLabel, string> label) =>
+        Raises(block) is { } kind ? X86Emitter.RaiseSymbol(kind) : label(Lands(block));
+
     /// <summary>Whether <paramref name="block"/> is written: the entry is, and so is every block a jump lands on.</summary>
     public bool Written(IrLabel block) => block == _entry || (Lands(block) == block && Raises(block) is null);
 

@@ -52,6 +52,12 @@ newtype List<T, size: Size> composes Collection<T, size>, Equals, Ord, Show, Con
 // type, and a variant is reached through it, as in `Option<Int>::None`.
 data Option<T> { | Some<T> | None }
 
+// What `T::checked(e)` answers when a claim of its arithmetic fails, the error side of
+// `T or IntegerBound`: an answer past its type, a shift's amount outside the width, or a
+// divisor of 0. Copied from tests/stdlib_parked/Bounds.ck without its `composes Error`:
+// this compiler does not deliver `composes` on a data type yet.
+data IntegerBound { | Overflow | ShiftPastWidth | DivideByZero }
+
 // CkLang's own fractional number: exact, a count of units of 10^-places in one i64,
 // so a `Decimal<2>` holds 12.34 as 1234. Each number of places is a type of its own.
 // Its operators are the i64's, by impls in Prelude.ck over the i64 inside; a

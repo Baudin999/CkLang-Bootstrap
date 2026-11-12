@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "checked_of_no_integer_type_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// `checked` is the arithmetic of an integer type, and Bool has none.
+fn both(a: Bool) -> Bool or IntegerBound = Bool::checked(a)
+
+fn main() -> Int = 0
+
+# refusals
+E0860: 4, 44
+
+# expected:
+check `Bool::checked` is checked arithmetic, which an integer type has, and `Bool` is none

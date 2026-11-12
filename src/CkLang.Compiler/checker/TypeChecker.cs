@@ -49,7 +49,13 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private readonly TraitCalls _traits;
     private readonly DecimalLiterals _decimals;
     private readonly FloorCalls _floors;
+    private readonly CheckedCalls _checked;
     private readonly IReadOnlyList<HirTrait> _allTraits;
+
+    /// <summary>
+    /// Whether the checker reads the arithmetic of a `T::checked(e)` now, whose claims answer their failures as values.
+    /// </summary>
+    private bool _answering;
 
     /// <summary>The element type each comprehension around the statement read now yields, the innermost on top.</summary>
     private readonly Stack<CkType> _yields = new();
@@ -85,6 +91,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         _traits = new TraitCalls(program.Roster, Given, sink);
         _decimals = new DecimalLiterals(resolver, sink);
         _floors = new FloorCalls(resolver, program, type => Written.ResolveStored(type), (value, type) => Expect(value, type), sink);
+        _checked = new CheckedCalls(program, segment => Written.Resolve(segment), (value, type) => Answering(true, () => Expect(value, type)), sink);
         _allTraits = traits;
     }
 
@@ -572,7 +579,13 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     private CkType Applied(HirApply application, List<CkType> operands)
     {
         var (impl, method) = _operators.Answer(application, operands);
-        if (Write(application.Resolved, _operators.Leaf(application, impl, method, operands)) is not { } resolved)
+        var leaf = _operators.Leaf(application, impl, method, operands);
+        if (leaf is not null && _answering)
+        {
+            leaf = leaf with { Answered = true };
+        }
+
+        if (Write(application.Resolved, leaf) is not { } resolved)
         {
             return Called(application, _traits.Operator(impl, method, application, ExpectedLiterals.Operands(application)));
         }
@@ -667,8 +680,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
     /// <summary>
     /// `Floor::iadd::&lt;i8&gt;(a, b)` converts a path; the type arguments belong on its last name. A call through a
-    /// data type's path builds a variant, as `Option&lt;Int&gt;::Some(5)` does, and `xs.len()` calls a method every
-    /// list has, as <see cref="Listed"/> types it.
+    /// data type's path builds a variant, as `Option&lt;Int&gt;::Some(5)` does, `i32::checked(a + b)` answers its
+    /// arithmetic's value or the error of its first claim that fails, as <see cref="CheckedCalls"/> types it, and
+    /// `xs.len()` calls a method every list has, as <see cref="Listed"/> types it.
     /// </summary>
     public CkType VisitCall(HirCall call)
     {
@@ -683,6 +697,12 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         {
             Callee(call);
             return Typed(call, Write(call.Floor, _floors.Check(call, leaf))!.Result);
+        }
+
+        if (CheckedCalls.Reaches(call) is { } type)
+        {
+            Callee(call);
+            return Typed(call, Write(call.Checked, _checked.Check(call, type))!.Answer);
         }
 
         if (RecordLiterals.Builds(call) is { } variant)
@@ -1552,11 +1572,33 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             Bind(parameter.Stored, parameter.Type, type, $"`{fn}`", LambdaTypeHelp);
         }
 
-        Open(lambda.Body);
-        Expect(Tail(lambda.Body, LambdaWithoutValue), fn.Result);
+        Answering(false, () =>
+        {
+            Open(lambda.Body);
+            Expect(Tail(lambda.Body, LambdaWithoutValue), fn.Result);
+        });
         _scopes.Pop();
         _scopes.Pop();
         Typed(lambda, fn);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="check"/>, its arithmetic answering its failures as values when <paramref name="answering"/>
+    /// holds, as inside `T::checked(e)`, and raising when it does not, as in a lambda's body, a function of its own; then
+    /// the checker reads as it did before.
+    /// </summary>
+    private void Answering(bool answering, Action check)
+    {
+        var outer = _answering;
+        _answering = answering;
+        try
+        {
+            check();
+        }
+        finally
+        {
+            _answering = outer;
+        }
     }
 
     /// <summary>

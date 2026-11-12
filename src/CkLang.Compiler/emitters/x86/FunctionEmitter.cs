@@ -13,13 +13,15 @@ public sealed class FunctionEmitter
     private readonly FunctionLabels _labels;
     private readonly InstructionEmitter _instructions;
     private readonly FunctionFrame _frame;
+    private readonly Threads _threads;
 
     public FunctionEmitter(AsmWriter writer, IrFunction function, FloatConstants constants)
     {
         _function = function;
         _labels = new FunctionLabels(function.Symbol);
         _target = new EmitTarget(writer, function, constants);
-        _instructions = new InstructionEmitter(_target, _labels.Fresh);
+        _threads = new Threads(function);
+        _instructions = new InstructionEmitter(_target, _labels.Fresh, block => _threads.Destination(block, _labels.Of));
         _frame = new FunctionFrame(_target, function, _labels);
     }
 
@@ -27,8 +29,7 @@ public sealed class FunctionEmitter
     public void Emit() => _target.Writer.Function(X86Names.Quoted(_function.Symbol), () =>
     {
         _frame.Enter();
-        var threads = new Threads(_function);
-        var blocks = _function.Blocks.Where(block => threads.Written(block.Label)).ToList();
+        var blocks = _function.Blocks.Where(block => _threads.Written(block.Label)).ToList();
         for (var index = 0; index < blocks.Count; index++)
         {
             var block = blocks[index];
@@ -39,7 +40,7 @@ public sealed class FunctionEmitter
             }
 
             IrLabel? next = index + 1 < blocks.Count ? blocks[index + 1].Label : null;
-            block.Terminator.Accept(new TerminatorEmitter(_target, threads, _labels.Of, next, _frame));
+            block.Terminator.Accept(new TerminatorEmitter(_target, _threads, _labels.Of, next, _frame));
         }
     });
 }

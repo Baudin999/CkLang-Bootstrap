@@ -5,16 +5,17 @@ using static CkLang.Compiler.Emitters.X86.X86Names;
 namespace CkLang.Compiler.Emitters.X86;
 
 /// <summary>
-/// Emits each Floor leaf as x86, keyed by its <see cref="FloorOperation"/>. Each row answers the register
-/// its result is in. A leaf whose target lives in a register computes there, unless a division needs %rax or the right
-/// operand lives there too; any other leaf computes in %rax. The right operand goes through %rcx, or is an immediate.
-/// A leaf that raises may clobber its target first: a raise never returns. A word holds every value of the type the
-/// leaf works at, sign- or zero-extended, so a 64-bit sum, difference, product, shift or quotient of a narrower value
-/// is exact, and a u64 is its own 64 bits. A leaf raises on overflow only on the flag LIR names, right after the
-/// instruction that sets it, and raises nothing else: a divisor of 0 and a shift's amount outside the width were
-/// checked before the leaf. <see cref="Comparisons"/> compares.
+/// Emits each Floor leaf as x86, keyed by its <see cref="FloorOperation"/>. Each row answers the register its result is
+/// in. A leaf whose target lives in a register computes there, unless a division needs %rax or the right operand lives
+/// there too; any other leaf computes in %rax. The right operand goes through %rcx, or is an immediate. A leaf that
+/// raises may clobber its target first: a raise never returns. A word holds every value of the type the leaf works at,
+/// sign- or zero-extended, so a 64-bit sum, difference, product, shift or quotient of a narrower value is exact, and a
+/// u64 is its own 64 bits. A leaf raises on overflow, or goes on at the block <paramref name="destination"/> names for
+/// the one that answers it, only on the flag LIR names, right after the instruction that sets it, and raises nothing
+/// else: a divisor of 0 and a shift's amount outside the width were checked before the leaf. <see cref="Comparisons"/>
+/// compares.
 /// </summary>
-public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel)
+public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel, Func<IrLabel, string> destination)
 {
     private const string DivideStem = "divide";
     private const string DividedStem = "divided";
@@ -58,13 +59,19 @@ public sealed class LeafEmitter(EmitTarget target, Func<string, string> newLabel
         return into;
     }
 
-    /// <summary>The jump to the overflow's raise on the flag <see cref="IrLeaf.RaisesOn"/> names, when it names one.</summary>
+    /// <summary>
+    /// The jump on the flag <see cref="IrLeaf.RaisesOn"/> names, when it names one: to where a jump to the block that
+    /// answers the overflow goes, or else to the overflow's raise.
+    /// </summary>
     private void Raise(IrLeaf leaf)
     {
-        if (leaf.RaisesOn is { } flag)
+        if (leaf.RaisesOn is not { } flag)
         {
-            target.Writer.Op(flag == IrFlag.Overflow ? Jo : Jc, X86Emitter.RaiseSymbol(RaiseKind.IntegerOverflow));
+            return;
         }
+
+        var raise = leaf.Answers is { } answers ? destination(answers) : X86Emitter.RaiseSymbol(RaiseKind.IntegerOverflow);
+        target.Writer.Op(flag == IrFlag.Overflow ? Jo : Jc, raise);
     }
 
     /// <summary>

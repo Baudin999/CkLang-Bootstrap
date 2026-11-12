@@ -42,8 +42,7 @@ public sealed class Starts
         _function = function;
         _functions = functions;
         _types = types;
-        var entry = Facts.Entry(function, types);
-        _successors = [.. function.Blocks.Select(block => (IReadOnlyList<MirBlockId>)[.. block.Terminator.Accept(new TerminatorFacts(entry.Copy(), functions, types)).Select(edge => edge.Block)])];
+        _successors = [.. function.Blocks.Select(MirExits.Of)];
         _predecessors = [.. function.Blocks.Select(_ => new List<int>())];
         Walk();
     }
@@ -218,15 +217,34 @@ public sealed class Starts
     /// <summary>What holds on every one of <paramref name="facts"/>, or null when there are none.</summary>
     private static Facts? Joined(IReadOnlyList<Facts> facts) => facts.Count == 0 ? null : facts.Skip(1).Aggregate(facts[0], (all, each) => all.Join(each));
 
-    /// <summary>Block <paramref name="index"/> run from <paramref name="start"/>: the facts it hands each block it may go on to.</summary>
+    /// <summary>
+    /// Block <paramref name="index"/> run from <paramref name="start"/>: the facts it hands each block it may go on to. A
+    /// claim whose failure goes on at a block hands it what holds before the claim, the local a leaf assigns known only
+    /// by its type, since the machine may write it before the check fails; a claim the facts prove, or one no path
+    /// reaches, never fails, so that edge is never taken.
+    /// </summary>
     private IReadOnlyList<(MirBlockId Block, Facts? Facts)> Run(int index, Facts start)
     {
         var facts = start.Copy();
+        var exits = new List<(MirBlockId Block, Facts? Facts)>();
         foreach (var statement in _function.Blocks[index].Statements)
         {
-            statement.Accept(new StatementFacts(facts, _function.Name.Label));
+            if (MirExits.Answers(statement) is not { } answers)
+            {
+                statement.Accept(new StatementFacts(facts, _function.Name.Label));
+                continue;
+            }
+
+            var failed = facts.Copy();
+            if (statement is MirAssign assign)
+            {
+                failed.Write(assign.Target, failed.Declared(assign.Target), null);
+            }
+
+            var proof = statement.Accept(new StatementFacts(facts, _function.Name.Label));
+            exits.Add((answers, proof is { Open: true } ? failed : null));
         }
 
-        return _function.Blocks[index].Terminator.Accept(new TerminatorFacts(facts, _functions, _types));
+        return [.. exits, .. _function.Blocks[index].Terminator.Accept(new TerminatorFacts(facts, _functions, _types))];
     }
 }

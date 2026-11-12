@@ -80,7 +80,5 @@ public sealed class TerminatorEmitter(EmitTarget target, Threads threads, Func<I
 
     private bool Next(IrLabel block) => threads.Lands(block) == next;
 
-    /// <summary>Where a jump to <paramref name="block"/> goes: the stub of the raise it lands on, or the block's label.</summary>
-    private string Destination(IrLabel block) =>
-        threads.Raises(block) is { } kind ? X86Emitter.RaiseSymbol(kind) : label(threads.Lands(block));
+    private string Destination(IrLabel block) => threads.Destination(block, label);
 }

@@ -136,6 +136,9 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     public ResolvedOperator? Floor(HirCall call) =>
         program.Read(call.Floor) is { } resolved ? resolved with { At = instance.Concrete(resolved.At), Result = instance.Concrete(resolved.Result) } : null;
 
+    /// <summary>What the call <paramref name="call"/> of `T::checked(e)` answers; null for any other call.</summary>
+    public CheckedArithmetic? Checked(HirCall call) => program.Read(call.Checked);
+
     /// <summary>Whether <paramref name="index"/> reads its slot and answers an Option, rather than naming the slot a write writes.</summary>
     public bool Reads(HirIndex index) => program.Read(index.Reads);
 

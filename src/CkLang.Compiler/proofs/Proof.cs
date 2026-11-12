@@ -17,6 +17,12 @@ public sealed record Proof(string Function, SourceId At, MirStatement Check, Kno
     public bool Open => Fact is null && Reached;
 
     /// <summary>
+    /// Whether a failure of the claim is answered as a value, as `T::checked(e)` answers each of e's, and raises
+    /// nothing.
+    /// </summary>
+    public bool Answered => MirExits.Answers(Check) is not null;
+
+    /// <summary>
     /// The claim that a value a coercion narrows fits the narrower integer type, or null for any other claim. A value
     /// already held fits its own type, so a <see cref="MirCheckFits"/> that may overflow claims a narrowing; a leaf's own
     /// claim narrows when its bounds are not those of the format the leaf works at.

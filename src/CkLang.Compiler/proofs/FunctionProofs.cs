@@ -7,7 +7,8 @@ namespace CkLang.Compiler.Proofs;
 /// The proofs of one function. Facts flow forward over its blocks from the entry to where each block starts, as
 /// <see cref="Starts"/> finds them. Then each check is held to the facts before it, a proven one is removed, and one
 /// that is not stays: a proven check statement goes whole, and a leaf whose check is proven stays without it. A block no
-/// edge reaches is held to what holds everywhere, what each local's type holds. The function is first held to
+/// edge reaches is held to what holds everywhere, what each local's type holds. Then the blocks no path from the entry
+/// reaches any more go, as <see cref="ReachedBlocks"/> says. The function is first held to
 /// <see cref="Addressing"/>, and every write and argument to the types of the locals it reaches, the rules every fact
 /// rests on.
 /// </summary>
@@ -62,7 +63,7 @@ public static class FunctionProofs
 
             return block with { Statements = kept };
         }).ToList();
-        return new(function with { Blocks = blocks }, [.. proofs.OrderBy(proof => sink.Resolve(proof.At).Span.Start)], returns, calls);
+        return new(ReachedBlocks.Of(function with { Blocks = blocks }), [.. proofs.OrderBy(proof => sink.Resolve(proof.At).Span.Start)], returns, calls);
     }
 
     /// <summary>Each argument of <paramref name="call"/> lies in the type of the parameter of <paramref name="callee"/> it arrives in.</summary>
