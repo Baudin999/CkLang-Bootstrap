@@ -6,10 +6,10 @@ namespace CkLang.Compiler.Checker;
 
 /// <summary>
 /// What holds where the checker reads, innermost first: the function whose body it reads, whether the code is dead,
-/// what the tests around tell of their subjects, each list a write of one of its slots holds, each `for` around and the
-/// list it walks, each name a match subject around reads while an arm binds its place, each imperative region around
-/// and the name it may limit its writes to, and each lambda around, whose captures the resolver settled. The resolver settled what every name refers to; a scope here
-/// binds no name.
+/// what the tests around tell of their subjects, each list a write of one of its slots or an append holds while its
+/// values run, each `for` around and the list it walks, each name a match subject around reads while an arm binds its
+/// place, each imperative region around and the name it may limit its writes to, and each lambda around, whose
+/// captures the resolver settled. The resolver settled what every name refers to; a scope here binds no name.
 /// </summary>
 public sealed class Scopes
 {
@@ -29,7 +29,10 @@ public sealed class Scopes
     /// <summary>What the tests around the scope read now tell of its subjects.</summary>
     public Narrowing Narrowing => _stack.TryPeek(out var scope) ? scope.Narrowing : Narrowing.None;
 
-    /// <summary>Each list a write of one of its slots around the scope read now holds while its value runs, the outermost first.</summary>
+    /// <summary>
+    /// Each list a write of one of its slots or an append around the scope read now holds while its values run, the
+    /// outermost first.
+    /// </summary>
     public IEnumerable<HirExpression> Held =>
         _stack.Reverse().Where(scope => scope.Held is not null).Select(scope => scope.Held!);
 
@@ -80,7 +83,10 @@ public sealed class Scopes
     /// </summary>
     public void Iterate(HirOver over) => _stack.Push(new(Caller, Live, Narrowing, Over: over));
 
-    /// <summary>Opens the scope of the value a write of one slot of <paramref name="list"/> writes.</summary>
+    /// <summary>
+    /// Opens the scope of the values that run while <paramref name="list"/> is held: the value a write of one of its
+    /// slots writes, or the elements an append to it adds.
+    /// </summary>
     public void Hold(HirExpression list) => _stack.Push(new(Caller, Live, Narrowing, Held: list));
 
     /// <summary>Opens the scope of the imperative region <paramref name="region"/>, `mut { … }` or `mut p { … }`.</summary>

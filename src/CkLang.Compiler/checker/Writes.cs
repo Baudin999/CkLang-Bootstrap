@@ -257,7 +257,7 @@ public sealed class Writes(CheckerState state)
         return Element(place) is { } walking && Overlaps(walking.Iterable, list);
     }
 
-    /// <summary>Refuses a write of the whole of a list a write of one of its slots holds, or of anything holding it.</summary>
+    /// <summary>Refuses a write of the whole of a list a write of one of its slots or an append holds, or of anything holding it.</summary>
     private void RequireNotHeld(HirExpression place)
     {
         if (state.Scopes.Held.FirstOrDefault(held => Holds(place, held)) is { } list)
