@@ -50,6 +50,24 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
         return new ResolvedCall(checkedMethod, null, arguments, 0) { Types = roster.Pinned(impl, checkedMethod, types, owner.Span) };
     }
 
+    /// <summary>
+    /// <paramref name="call"/> resolved before any of its arguments is read, when it is `Trait&lt;T&gt;::method(a)`, whose
+    /// written types name the impl; null for any other call, which its receiver resolves.
+    /// </summary>
+    public ResolvedCall? ByType(HirCall call)
+    {
+        if (call.Callee is not HirPath path || Reaches(path) is not { } trait)
+        {
+            return null;
+        }
+
+        if (Method(path).Owner.Arguments is null)
+        {
+            return null;
+        }
+
+        return Resolve(path, trait, call.Arguments);
+    }
 
     /// <summary>`Trait::method(x, a)`: the method an impl of <paramref name="trait"/> gives <paramref name="receives"/>, the type of `x`.</summary>
     public ResolvedCall Resolve(HirPath path, HirTrait trait, HirExpression receiver, CkType receives, IReadOnlyList<HirExpression> arguments)
@@ -69,12 +87,55 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     }
 
     /// <summary>
-    /// Whether <paramref name="method"/> called on a value of <paramref name="receives"/> is the clear of every list in
-    /// place: the one method of its name the roster holds at <paramref name="receives"/> is the stdlib's clear leaf.
-    /// Asked before the receiver is read, so it refuses nothing, and a call it answers false for is resolved as any is.
+    /// The receiver of <paramref name="call"/> when the call is the clear of every list at <paramref name="receives"/>,
+    /// else null; asked before the receiver is read, so a receiver that names a slot is a place. <paramref name="byType"/>
+    /// is the call resolved already when it names its impl by type. Otherwise the call finds its method as it will once
+    /// its receiver is read, `x.clear()` among every impl and `Trait::clear(x)` among the trait's, but refuses nothing:
+    /// a call it answers null for is resolved as any is, and refused there.
     /// </summary>
-    public bool Clears(HirField method, CkType receives) =>
-        roster.Only(method.Name.Text, [receives]) is (_, var found) && Leaf(found) == ListMethod.Clear;
+    public HirExpression? Clears(HirCall call, ResolvedCall? byType, CkType receives)
+    {
+        if (byType is not null)
+        {
+            return Leaf(byType.Function) == ListMethod.Clear ? byType.Arguments.FirstOrDefault() : null;
+        }
+
+        if (Reached(call, receives) is not var (function, receiver))
+        {
+            return null;
+        }
+
+        if (Leaf(function) != ListMethod.Clear)
+        {
+            return null;
+        }
+
+        return receiver;
+    }
+
+    /// <summary>
+    /// The method <paramref name="call"/>, `x.m()` or `Trait::m(x)`, reaches where x is of <paramref name="receives"/>,
+    /// and x; null for any other call, or when the roster holds no one method there. It refuses nothing.
+    /// </summary>
+    private (HirFn Function, HirExpression Receiver)? Reached(HirCall call, CkType receives)
+    {
+        if (call.Callee is HirField method)
+        {
+            return roster.Only(null, method.Name.Text, [receives]) is (_, var found) ? (found, method.Target) : null;
+        }
+
+        if (call.Callee is not HirPath { Segments: [{ Arguments: null }, { Arguments: null } member] } path)
+        {
+            return null;
+        }
+
+        if (Reaches(path) is not { } trait || call.Arguments is not [var receiver, ..])
+        {
+            return null;
+        }
+
+        return roster.Only(trait, member.Name.Text, [receives]) is (_, var reached) ? (reached, receiver) : null;
+    }
 
     /// <summary>
     /// The leaf of every list a call of <paramref name="function"/> is in place, or null when the call calls it: a
@@ -84,13 +145,32 @@ public sealed class TraitCalls(TraitRoster roster, Func<TypeParameter, IReadOnly
     /// </summary>
     public ListMethod? Leaf(HirFn function)
     {
-        if (roster.InProgram(function) || function.Body is not { Statements: [], Tail: HirCall tail } || !tail.OfList.Holds(phase))
+        if (roster.InProgram(function))
         {
             return null;
         }
 
-        var receiver = function.Signature.Parameters.Parameters[0].Name.Text;
-        return tail.OfList.Read(phase) is { List: HirName list } leaf && list.Name.Text == receiver ? leaf.Method : null;
+        if (function.Body is not { Statements: [], Tail: HirCall tail } || !tail.OfList.Holds(phase))
+        {
+            return null;
+        }
+
+        if (function.Signature.Parameters.Parameters is not [var receiver, ..])
+        {
+            return null;
+        }
+
+        if (tail.OfList.Read(phase) is not { List: HirName list } leaf)
+        {
+            return null;
+        }
+
+        if (list.Name.Text != receiver.Name.Text)
+        {
+            return null;
+        }
+
+        return leaf.Method;
     }
 
     /// <summary>The trait and the method a trait call's path names, `Trait::method` or `Trait&lt;T&gt;::method`, which the resolver checked.</summary>

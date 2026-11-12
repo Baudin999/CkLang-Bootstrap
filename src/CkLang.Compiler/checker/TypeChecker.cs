@@ -193,11 +193,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     public bool VisitWrite(HirWrite write)
     {
         var target = Place(write);
-        if (write is { Called: true, Value: HirCall { Callee: HirField method } } && !_traits.Clears(method, target))
-        {
-            throw NoClear(write);
-        }
-
         var outer = _writing;
         _writing = (write.Value, write.Target);
         try
@@ -731,14 +726,15 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return Apply(call, callee, parameter, fn);
         }
 
-        var method = call.Callee as HirField;
-        if (method is not null && Cleared(call, method) is { } target)
+        var byType = _traits.ByType(call);
+        if (Cleared(call, byType) is var (receiver, target))
         {
-            PlacedAs(method.Target, target);
+            PlacedAs(receiver, target);
         }
 
+        var method = call.Callee as HirField;
         var receives = method is null ? null : Refuse.Usable(method.Target.Accept(this));
-        var resolved = Resolve(call, receives);
+        var resolved = byType ?? Resolve(call, receives);
         if (_traits.Leaf(resolved.Function) is { } inPlace)
         {
             return Listed(call, inPlace, resolved);
@@ -753,22 +749,28 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     }
 
     /// <summary>
-    /// The place the write read now writes, when <paramref name="call"/> of <paramref name="method"/> is its value and
-    /// the clear of every list at the place's type, asked before the receiver is read; else null.
+    /// The receiver of <paramref name="call"/> and the place the write read now writes, when the call is its value and
+    /// the clear of every list at the place's type, however it is spelled, asked before the receiver is read; else null.
+    /// <paramref name="byType"/> is the call resolved already when it names its impl by type.
     /// </summary>
-    private HirExpression? Cleared(HirCall call, HirField method)
+    private (HirExpression Receiver, HirExpression Target)? Cleared(HirCall call, ResolvedCall? byType)
     {
         if (_writing is not var (value, target) || value != call)
         {
             return null;
         }
 
-        if (_program.Read(target.Type) is not { } written || !_traits.Clears(method, written))
+        if (_program.Read(target.Type) is not { } written)
         {
             return null;
         }
 
-        return target;
+        if (_traits.Clears(call, byType, written) is not { } receiver)
+        {
+            return null;
+        }
+
+        return (receiver, target);
     }
 
     /// <summary>
@@ -786,9 +788,15 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     {
         var arguments = resolved.Arguments;
         var name = resolved.Function.Name.Text;
+        var most = leaf == ListMethod.Clear ? 2 : 1;
         if (arguments.Count == 0)
         {
-            RequireArity(call, name, 1, 0);
+            RequireArity(call, name, 1, arguments.Count);
+        }
+
+        if (arguments.Count > most)
+        {
+            RequireArity(call, name, most, arguments.Count);
         }
 
         var list = arguments[0];
@@ -800,7 +808,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         if (leaf != ListMethod.Clear)
         {
             Write(call.OfList, new ListCall(leaf, list));
-            RequireArity(call, name, 1, arguments.Count);
             return Typed(call, _program.Int);
         }
 
@@ -814,11 +821,6 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         _writes.RequireWritten(list, target, "a clear empties", $"mut {Refuse.Text(target)} with {Refuse.Text(target)}.{name}();",
             ErrorCodes.ClearOfAnotherList);
-
-        if (arguments.Count > 2)
-        {
-            RequireArity(call, name, 2, arguments.Count);
-        }
 
         var receives = _state.Read(list.Type) ?? throw new InvalidOperationException("compiler bug: the receiver that found a leaf of every list is not typed");
         if (slot is not null)
@@ -1459,7 +1461,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>
     /// The function a call reaches: a function of this module by its bare name, one of another module or an effect's
     /// provider by its path, or an impl's method by its trait's path or on a value. A method on a value finds its impl
-    /// by <paramref name="receives"/>, the type of its receiver, typed already.
+    /// by <paramref name="receives"/>, the type of its receiver, typed already. A trait's path that names its impl by
+    /// type, `Trait&lt;T&gt;::method(a)`, is no call here: <see cref="TraitCalls.ByType"/> resolved it before any
+    /// argument was read.
     /// </summary>
     private ResolvedCall Resolve(HirCall call, CkType? receives)
     {
@@ -1467,9 +1471,9 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
         var path = call.Callee as HirPath;
         if (path is not null && TraitCalls.Reaches(path) is { } trait)
         {
-            return _traits.Receiver(path, call) is { } receiver
-                ? _traits.Resolve(path, trait, receiver, Refuse.Usable(receiver.Accept(this)), arguments)
-                : _traits.Resolve(path, trait, arguments);
+            var receiver = _traits.Receiver(path, call)
+                ?? throw new InvalidOperationException("compiler bug: a trait call that names its impl by type is resolved before its arguments are read");
+            return _traits.Resolve(path, trait, receiver, Refuse.Usable(receiver.Accept(this)), arguments);
         }
 
         if (call.Callee is HirField method)

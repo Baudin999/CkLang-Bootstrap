@@ -11,13 +11,18 @@ mod Main
 // place however it names the impl: by its type, `Collection<List<Int, 4>, 4>::len(xs)`, by the trait,
 // `Collection::len(s)`, or on the value, `s.pos()`. xs has 4 slots and its first empty one is 3, so a is 7; the
 // clear named by type empties xs in place, so its first empty slot is 0; s has 5 slots and its first empty one is 2,
-// so b is 7.
+// so b is 7. A clear of a slot of rows, in each spelling, empties the list that slot holds in place: every slot of
+// rows[0] and rows[1], and slot 1 of rows[2].
 fn main() -> Int {
    let mut xs: List<Int, 4> = [1, 2, 3];
    let s: String<5> = "ab";
    let a: Int = Collection<List<Int, 4>, 4>::len(xs) + Collection<List<Int, 4>, 4>::pos(xs);
    mut xs with Collection<List<Int, 4>, 4>::clear(xs);
    let b: Int = Collection::len(s) + s.pos();
+   let mut rows: List<List<Int, 4>, 3> = [[1, 2], [3], [4, 5, 6]];
+   mut rows[0] with rows[0].clear();
+   mut rows[1] with Collection::clear(rows[1]);
+   mut rows[2] with Collection<List<Int, 4>, 4>::clear(rows[2], 1);
    (a * 100) + ((xs.pos() * 10) + b)
 }
 
@@ -25,7 +30,8 @@ fn main() -> Int {
 check clean
 returns: 707
 // No function of the impl is called: the stack holds main's frame and nothing between it and the raise.
-memory entry 8, fn main 144, raise 23
-// The frame at main's return, read from the running binary: the clear emptied every occupancy bit of xs where it lies,
-// and its slots keep their bytes.
+memory entry 8, fn main 272, raise 23
+// The frame at main's return, read from the running binary: each clear emptied occupancy bits where they lie, and the
+// slots keep their bytes. rows keeps its three slots filled, each a list of 4 at a stride of 40 from @8.
 frame fn main at return: xs List<Int, 4> @0 (40) = bits @0 0000, i64 @8 1, i64 @16 2, i64 @24 3
+frame fn main at return: rows List<List<Int, 4>, 3> @48 (128) = bits @0 111, bits @8 0000, i64 @16 1, i64 @24 2, bits @48 0000, i64 @56 3, bits @88 1010, i64 @96 4, i64 @104 5, i64 @112 6

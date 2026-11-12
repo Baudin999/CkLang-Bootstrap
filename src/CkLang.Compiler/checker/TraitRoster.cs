@@ -58,8 +58,19 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
             Substitution.Pin(declared, written, pinned);
         }
 
-        return [.. pinned.Select(type => type ?? throw new InvalidOperationException(
-            $"`{impl.Written}` named by its types pins no type of `{method.Name.Text}`, though its key reaches each"))];
+        var types = new List<CkType>();
+        foreach (var type in pinned)
+        {
+            if (type is null)
+            {
+                throw new InvalidOperationException(
+                    $"compiler bug: `{impl.Written}` named by its types pins no type of `{method.Name.Text}`, though its key reaches each");
+            }
+
+            types.Add(type);
+        }
+
+        return types;
     }
 
     /// <summary>The impl of <paramref name="trait"/>, a trait of one type parameter, at <paramref name="at"/>, or null.</summary>
@@ -93,12 +104,12 @@ public sealed class TraitRoster(TypeResolver resolver, HirPhase phase, IReadOnly
     }
 
     /// <summary>
-    /// The one impl method named <paramref name="method"/>, of any trait, whose leading parameters take
-    /// <paramref name="takes"/>, as <see cref="Method"/> finds it, or null when none does or several do. It refuses
-    /// nothing: the call it is asked for is resolved later, and refused there.
+    /// The one impl method named <paramref name="method"/>, of <paramref name="trait"/> or of any trait when it is null,
+    /// whose leading parameters take <paramref name="takes"/>, as <see cref="Method"/> finds it, or null when none does
+    /// or several do. It refuses nothing: the call it is asked for is resolved later, and refused there.
     /// </summary>
-    public (HirImpl Impl, HirFn Method)? Only(string method, IReadOnlyList<CkType> takes) =>
-        Found(null, method, takes) is [var only] ? only : null;
+    public (HirImpl Impl, HirFn Method)? Only(HirTrait? trait, string method, IReadOnlyList<CkType> takes) =>
+        Found(trait, method, takes) is [var only] ? only : null;
 
     /// <summary>Each impl method named <paramref name="method"/>, of <paramref name="trait"/> or of any trait when it is null, whose leading parameters take <paramref name="takes"/>.</summary>
     private List<(HirImpl Impl, HirFn Method)> Found(HirTrait? trait, string method, IReadOnlyList<CkType> takes)
