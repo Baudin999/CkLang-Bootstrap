@@ -1,7 +1,7 @@
 # page: /project.ck
 mod Project
 
-const name: String = "recursion_through_a_lambda_nested_past_the_target";
+const name: String = "recursion_through_a_lambda_nested_bounds_past_the_target_refuses";
 const deps: List<String> = [];
 
 # page: /Main.ck
@@ -22,9 +22,9 @@ E0795: 5, 99
 // The program of recursion_through_a_lambda_multiplies_a_bound_on_its_path with both bounds the largest Int, N =
 // 9223372036854775807, and the same frames: main 16, outer 40, apply<outer.lambda1> 72 and the lambda 40. Each of
 // outer's N levels stacks one frame of every function on its path, and apply's rec<N> on that path multiplies:
-// apply takes N * N frames, 85070591730234615847396907784232501249, past the 128-bit word, and exactly all the same.
-// 8 + 16 + 40 * N + 72 * N * N + 40 * N + 23 is 6125082604576892341750447123413122154535, with the entry's 8 and a
-// raise's 23.
+// apply takes N * N frames, 85070591730234615847396907784232501249. Its bytes, 72 * N * N, pass the 128-bit word,
+// and the stack counts them exactly all the same: 8 + 16 + 40 * N + 72 * N * N + 40 * N + 23 is
+// 6125082604576892341750447123413122154535, with the entry's 8 and a raise's 23.
 //
 // No x86-64 Linux process can map more than its 2^47 bytes of user address space, 140737488355328, so the build
 // refuses the stack, at apply, whose frames take the most of it.
