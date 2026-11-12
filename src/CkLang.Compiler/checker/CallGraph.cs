@@ -16,9 +16,10 @@ namespace CkLang.Compiler.Checker;
 /// call inside a test of a type parameter runs only in the specialisations of its caller where the test holds as the
 /// scope assumes. A function on a call cycle recurses, through itself alone or through others, and carries
 /// `rec&lt;N&gt;`: every frame's size and the deepest call chain are known at compile time, so a recursion without its
-/// bound is refused. A cycle runs one instance of each of its functions. A self-call whose answer is the function's
-/// answer is replaced in place, which the call graph decides once for every phase after it; every other call of a
-/// cycle stacks a frame.
+/// bound is refused. A call from a lambda is a call of the function that holds the lambda, so a cycle through a lambda
+/// is its holder's recursion, which the holder's `rec&lt;N&gt;` bounds. A cycle runs one instance of each of its
+/// functions. A self-call whose answer is the function's answer is replaced in place, which the call graph decides once
+/// for every phase after it; every other call of a cycle stacks a frame, a call from a lambda among them.
 /// </summary>
 public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 {
@@ -385,6 +386,18 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     public IReadOnlyList<HirFn> Cycle(HirFn function) => _cycles.GetValueOrDefault(function) ?? [function];
 
     /// <summary>
+    /// Whether <paramref name="lambda"/>, written in <paramref name="holder"/>, or a lambda inside it, calls a function
+    /// of the call cycle its holder lies on: such a lambda runs a level of its holder's recursion, so it carries the
+    /// counts of levels its holder holds.
+    /// </summary>
+    public bool Reenters(HirLambda lambda, HirFn holder)
+    {
+        var calls = lambda.Nodes.OfType<HirCalling>().ToHashSet(ReferenceEqualityComparer.Instance);
+        var cycle = Cycle(holder);
+        return From(holder).Any(site => calls.Contains(site.Call) && cycle.Contains(site.Callee));
+    }
+
+    /// <summary>
     /// Whether <paramref name="function"/> stacks frames of its own: it lies on a cycle through other functions, every
     /// call of which stacks a frame, or one of its self-calls is a plain call, not replaced in place. Read once
     /// <see cref="Reach"/> marked the calls in place.
@@ -528,10 +541,11 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
 
     /// <summary>
     /// Refuses a call among <paramref name="members"/>, a cycle, that runs another instance of its callee than the cycle
-    /// runs, which is not delivered yet: each round of the cycle could pin new types without end. That is a call from a
-    /// lambda inside its caller, whose frames no `rec&lt;N&gt;` bounds, and one at other types, or passing another function
-    /// for a parameter of type `Fn`, than the instance <see cref="Held"/> says the cycle runs of its callee. A call
-    /// through a parameter of type `Fn` reaches the function passed for it, as a call by its name does.
+    /// runs, which is not delivered yet: each round of the cycle could pin new types without end. That is a call at
+    /// other types, or passing another function for a parameter of type `Fn`, than the instance <see cref="Held"/> says
+    /// the cycle runs of its callee. A call through a parameter of type `Fn` reaches the function passed for it, as a
+    /// call by its name does. A call from a lambda inside a function of the cycle is that function's call: the lambda
+    /// runs at its holder's types, and carries its holder's counts of levels, so the holder's `rec&lt;N&gt;` bounds it.
     /// </summary>
     private void RequireOneInstance(IReadOnlyList<HirFn> members, CheckedProgram program)
     {
@@ -550,12 +564,6 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// <summary>How <paramref name="site"/>, a call of a cycle that <paramref name="held"/> runs, runs another instance of its callee, or null where it runs the one held.</summary>
     private string? Other(CallSite site, Dictionary<HirFn, HeldInstance> held)
     {
-        if (!Written(site.Caller.Body!).Contains(site.Call))
-        {
-            var inside = site.Caller == site.Callee ? "it" : $"`{site.Caller.Name.Text}`";
-            return $"from a lambda inside {inside}";
-        }
-
         var runs = Callee(site, held[site.Caller]);
         var own = held[site.Callee];
         if (!runs.Types.SequenceEqual(own.Types))
@@ -651,25 +659,4 @@ public sealed class CallGraph(HirPhase phase, ErrorSink sink)
     /// is written alone: the instance of the function that holds it is the one this check requires of every call.
     /// </summary>
     private sealed record HeldInstance(IReadOnlyList<CkType> Types, IReadOnlyList<Passing?> Passed);
-
-    /// <summary>Every call <paramref name="node"/> holds outside the lambdas inside it.</summary>
-    private static HashSet<HirCalling> Written(HirNode node)
-    {
-        var calls = new HashSet<HirCalling>(ReferenceEqualityComparer.Instance);
-        var pending = new Stack<HirNode>([node]);
-        while (pending.TryPop(out var each))
-        {
-            if (each is HirCalling call)
-            {
-                calls.Add(call);
-            }
-
-            foreach (var child in each.Children.Where(child => child is not HirLambda))
-            {
-                pending.Push(child);
-            }
-        }
-
-        return calls;
-    }
 }

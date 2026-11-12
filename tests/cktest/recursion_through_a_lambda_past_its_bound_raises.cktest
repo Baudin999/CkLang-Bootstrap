@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_through_a_lambda_past_its_bound_raises";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn apply(f: Fn(Int) -> Int, n: Int) -> Int = f(n)
+
+fn rec<4> outer(n: Int) -> Int = if n == 0 { 0 } else { apply(m => outer(m), n - 1) + n }
+
+fn main() -> Int = outer(4)
+
+# warnings
+E0795: 5, 57
+E0795: 5, 78
+
+# expected:
+// outer(4) needs five levels of outer, 4, 3, 2, 1 and 0, past the four rec<4> allows. The lambda carries outer's count
+// of levels, so the guard counts outer's levels across the lambda: the lambda called by the fourth level's apply holds
+// the count 4 and raises the exceeded bound before the call that would start a fifth, and an untrapped raise exits 101.
+//
+// The frames are those of recursion_through_a_lambda_runs: main 16, outer 48, apply<outer.lambda1> 32 and the lambda
+// 40, four of each on the stack, 527 bytes. The raise comes in the fourth frame of the lambda: its %rsp lies
+// 8 + 16 + 4 * (48 + 32 + 40), 504 bytes below the top of the stack, which is aligned to 16. The raise rounds %rsp down
+// to 16, 512 bytes below the top, and its call into the crt pushes 8 bytes below that: the run touches 520.
+check clean
+memory stack     527 B   entry 8, fn main 16, fn outer 48 x 4, fn apply<outer.lambda1> 32 x 4, fn outer.lambda1 40 x 4, raise 23
+crashes: 101
+touches: 520 B

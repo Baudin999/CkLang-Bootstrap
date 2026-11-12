@@ -101,7 +101,8 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
 
     /// <summary>
     /// The closure of <paramref name="passed"/>: each local the lambda it is an instance of reads, and the closure that
-    /// arrived for a parameter of type `Fn` it reads in its place; nothing for a function by its name.
+    /// arrived for a parameter of type `Fn` it reads in its place, then the counts of levels this instance holds when
+    /// the lambda carries them; nothing for a function by its name.
     /// </summary>
     private MirClosure Closure(FunctionInstance passed)
     {
@@ -117,6 +118,11 @@ public sealed class CallTranslation(Frame frame, Func<FunctionInstance, MirFunct
             {
                 captures.Add(Captured(capture.Local, capture.Type));
             }
+        }
+
+        if (State.Carried(passed).Count > 0)
+        {
+            captures.AddRange(recursion.Held());
         }
 
         return new MirClosure(type, captures);

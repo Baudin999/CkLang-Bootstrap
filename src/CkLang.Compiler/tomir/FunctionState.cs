@@ -154,6 +154,26 @@ public sealed class FunctionState(CheckedProgram program, FunctionInstance insta
     /// <summary>The functions of the call cycle the function <paramref name="callee"/> is an instance of lies on, in source order, itself among them.</summary>
     public IReadOnlyList<HirFn> Cycle(FunctionInstance callee) => program.Calls.Cycle(callee.Function);
 
+    /// <summary>
+    /// The functions whose counts of levels <paramref name="passed"/> carries, in its cycle's order: of a lambda that
+    /// calls a function of the call cycle its holder lies on, that cycle; none for any other lambda and for an
+    /// instance of a function.
+    /// </summary>
+    public IReadOnlyList<HirFn> Carried(FunctionInstance passed)
+    {
+        if (passed.Lambda is not { } lambda)
+        {
+            return [];
+        }
+
+        if (!program.Calls.Reenters(lambda, passed.Function))
+        {
+            return [];
+        }
+
+        return Cycle(passed);
+    }
+
     /// <summary>Whether the checker replaced <paramref name="call"/>, a self-call, in place.</summary>
     public bool InPlace(HirCall call) => program.Read(call.InPlace);
 

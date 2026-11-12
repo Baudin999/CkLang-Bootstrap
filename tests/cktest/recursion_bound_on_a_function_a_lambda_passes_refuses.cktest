@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "recursion_bound_on_a_function_a_lambda_passes_refuses";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn rec<4> apply(f: Fn(Int) -> Int, n: Int) -> Int = f(n)
+
+fn rec<4> outer(n: Int) -> Int = if n == 0 { 0 } else { apply(m => outer(m), n - 1) }
+
+fn main() -> Int = outer(3)
+
+# refusals
+E0902: 3, 8
+
+# expected:
+// The cycle through the lambda is the recursion of outer, which holds the lambda. apply only passes it through and
+// never calls itself, so it does not recurse on its own, and its `rec<4>` claims a recursion the code does not make.
+check `apply` declares `rec<4>` but never calls itself, directly or through other functions; a declared bound must match what the function does

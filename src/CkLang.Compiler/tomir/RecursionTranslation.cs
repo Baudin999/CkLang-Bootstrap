@@ -14,7 +14,9 @@ namespace CkLang.Compiler.ToMir;
 /// of each function of its cycle after every other parameter, in the cycle's order, since only its caller knows them: a
 /// call from outside the cycle passes 1 for its callee and 0 for every other, and a call around the cycle passes the
 /// counts it holds, its callee's one more. A function whose self-calls are all in place, on no cycle through other
-/// functions, keeps its count in a local its entry sets to 1, and its callers pass none. A self-call the checker
+/// functions, keeps its count in a local its entry sets to 1, and its callers pass none. A lambda that calls a function
+/// of its holder's cycle runs a level of its holder's recursion: it carries the counts its holder holds as captures
+/// after its own, and a call it makes around the cycle counts them on, as its holder's would. A self-call the checker
 /// replaced in place computes every argument first, then overwrites the parameters and the count, and jumps back to the
 /// start of the body: it runs in the same frame.
 /// </summary>
@@ -29,25 +31,46 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
 
     private MirFunctionBuilder Builder => frame.Builder;
 
-    /// <summary>The most levels this instance runs, its function's N, or null when it does not recurse.</summary>
-    public long? Levels => State.Levels(State.Instance);
+    /// <summary>The most levels this instance runs, its function's N, or null when it does not recurse and for a lambda.</summary>
+    private long? Levels => State.Levels(State.Instance);
+
+    /// <summary>
+    /// The recursion this instance counts the levels of, named by the first function of its cycle: its own, at its N,
+    /// or the one a lambda carries the counts of, which bounds it by its holder's N; null for an instance that counts
+    /// none.
+    /// </summary>
+    public MirRecursion? Recursion { get; } = Counted(frame.State);
 
     /// <summary>The locals the counts arrive in, the last parameters, for an instance that stacks frames of its own; none for any other.</summary>
     public IEnumerable<MirLocal> Parameter() => State.Stacks(State.Instance) ? Counts() : [];
 
+    /// <summary>The locals the counts a lambda carries arrive in, after its captures; none for an instance that carries none.</summary>
+    public IEnumerable<MirLocal> Carried() => State.Carried(State.Instance).Count > 0 ? Counts() : [];
+
+    /// <summary>The counts this instance holds, which a closure it builds passes to a lambda that carries them.</summary>
+    public IEnumerable<MirOperand> Held()
+    {
+        if (Recursion is null)
+        {
+            throw new InvalidOperationException("compiler bug: a lambda carries counts of levels its writer does not hold");
+        }
+
+        return Counts().Select(count => new MirRead(count));
+    }
+
     /// <summary>
-    /// For an instance that recurses, the block the body starts in, which an in-place self-call jumps back to, and the
-    /// block that raises the exceeded bound; the count of an instance whose self-calls are all in place starts at 1. The
-    /// builder goes on at the start of the body.
+    /// For an instance that counts levels, the block the body starts in, which an in-place self-call jumps back to, and
+    /// the block that raises the exceeded bound; the count of an instance whose self-calls are all in place starts at
+    /// 1. The builder goes on at the start of the body.
     /// </summary>
     public void Enter()
     {
-        if (Levels is null)
+        if (Recursion is null)
         {
             return;
         }
 
-        if (!State.Stacks(State.Instance))
+        if (Levels is not null && !State.Stacks(State.Instance))
         {
             frame.Assign(Counts()[Own], frame.Constant(1, State.Int));
         }
@@ -63,7 +86,8 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
     /// <summary>
     /// The counts a call to <paramref name="callee"/> passes last: none to an instance that stacks no frames of its own;
     /// to one of this instance's own cycle, the counts this one holds, the callee's one more once it is below the
-    /// callee's N; and to any other, 1 for the callee and 0 for every other function of its cycle.
+    /// callee's N; and to any other, 1 for the callee and 0 for every other function of its cycle. A lambda holds the
+    /// counts of the cycle it carries.
     /// </summary>
     public IReadOnlyList<MirOperand> Counts(FunctionInstance callee, HirSpan at)
     {
@@ -73,7 +97,7 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
         }
 
         var cycle = State.Cycle(callee);
-        if (Levels is null || !cycle.Contains(State.Instance.Function))
+        if (Recursion is null || !cycle.Contains(State.Instance.Function))
         {
             return [.. cycle.Select(member => frame.Constant(member == callee.Function ? 1 : 0, State.Int))];
         }
@@ -146,6 +170,21 @@ public sealed class RecursionTranslation(Frame frame, StoredTranslation stored)
         }
 
         return _counts;
+    }
+
+    private static MirRecursion? Counted(FunctionState state)
+    {
+        if (state.Levels(state.Instance) is { } levels)
+        {
+            return new MirRecursion(state.Cycle(state.Instance)[0].Id, levels);
+        }
+
+        if (state.Carried(state.Instance) is [var first, ..])
+        {
+            return new MirRecursion(first.Id, null);
+        }
+
+        return null;
     }
 
     /// <summary>The place of this frame <paramref name="parameter"/>, a value of <paramref name="type"/> stored in bytes, points at once an in-place round overwrote it.</summary>

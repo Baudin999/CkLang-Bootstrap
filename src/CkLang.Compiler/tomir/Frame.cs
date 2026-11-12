@@ -107,7 +107,7 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
     /// <summary>
     /// The closure type of <paramref name="passed"/>: what arrives with it, a word or an address for each capture of
     /// the lambda it is an instance of, and the closure type of the instance passed for a parameter of type `Fn` it
-    /// reads; nothing for an instance of a function.
+    /// reads, then an Int for each count of levels it carries; nothing for an instance of a function.
     /// </summary>
     public TypeId ClosureOf(FunctionInstance passed)
     {
@@ -122,6 +122,11 @@ public sealed class Frame(FunctionState state, TypeTableBuilder types, IBodyTran
             {
                 captures.Add(Passed(capture.Type, () => Id(capture.Type), () => types.Address));
             }
+        }
+
+        foreach (var _ in state.Carried(passed))
+        {
+            captures.Add(Id(state.Int));
         }
 
         return types.Closure(captures);

@@ -63,7 +63,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
         _recursion.Enter();
         Statements(body.Statements);
         Return(body.Tail, type, result);
-        return _frame.Builder.Finish(name, parameters, _recursion.Levels, type.Scalar ? _frame.Id(type) : null);
+        return _frame.Builder.Finish(name, parameters, _recursion.Recursion, type.Scalar ? _frame.Id(type) : null);
     }
 
     /// <summary>
@@ -130,7 +130,8 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
     /// <summary>
     /// The locals what arrives after the parameters arrives in: of an instance of a function, the closure of each of
     /// <paramref name="passed"/>, its parameters of type `Fn`, in order; of the lambda this instance is, each capture,
-    /// a local named by the local it reads, or the closure of a parameter of type `Fn` it reads.
+    /// a local named by the local it reads, or the closure of a parameter of type `Fn` it reads, then each count of
+    /// levels it carries.
     /// </summary>
     private IEnumerable<MirLocal> Arrivals(IReadOnlyList<HirValueParameter> passed)
     {
@@ -152,6 +153,7 @@ public sealed class FunctionTranslation : IHirStatementVisitor<bool>, IHirExpres
             }
         }
 
+        arrivals.AddRange(_recursion.Carried());
         return arrivals;
     }
 
