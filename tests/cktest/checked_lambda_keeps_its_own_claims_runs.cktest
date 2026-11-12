@@ -36,8 +36,8 @@ fn main() -> Int {
 check clean
 flow lambda.lambda1 9:68 x * 2 fits -2147483648 to 2147483647  proven at every call
 flow apply<lambda.lambda1> 3:46 f(x) for lambda.lambda1 requires x * 2 fits i32  passed on to the callers of apply<lambda.lambda1>
-flow lambda 9:57 apply(x => x * 2, a) for apply<lambda.lambda1> requires x * 2 fits i32 at f(x) 3:46  passed on to the callers of lambda
-flow main 17:36 lambda(2147483647 / 2) for lambda requires x * 2 fits i32 at apply(x => x * 2, a) 9:57  proven: the value is 2147483646
+flow lambda 9:57 apply(x => x * 2, a) for apply<lambda.lambda1> requires x * 2 fits i32 in lambda.lambda1  passed on to the callers of lambda
+flow main 17:36 lambda(2147483647 / 2) for lambda requires x * 2 fits i32 in lambda.lambda1  proven: the value is 2147483646
 returns: 1
 // The unions lie first in main's frame, each in source order at its alignment: an `i32 or IntegerBound` is a u8 tag
 // and its payload @4, 8 bytes, and an `i64 or IntegerBound` a u8 tag and its payload @8, 16 bytes. The IntegerBound

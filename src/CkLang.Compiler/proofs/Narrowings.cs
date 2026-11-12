@@ -25,7 +25,12 @@ public static class Narrowings
         var refused = false;
         foreach (var proof in proofs)
         {
-            if (proof.Open && !proof.Required && proof.Narrowing is { } fits)
+            if (!proof.OpenHere)
+            {
+                continue;
+            }
+
+            if (proof.Narrowing is { } fits)
             {
                 Refusal(fits.Claim, fits, proof.Range, Placing.Here, sink);
                 refused = true;

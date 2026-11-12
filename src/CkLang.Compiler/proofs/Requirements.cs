@@ -106,6 +106,7 @@ public sealed class Requirements
             holds.AddRange(function.Requirements);
         }
 
+        var passing = new Dictionary<MirStatement, Dictionary<string, int>>(ReferenceEqualityComparer.Instance);
         foreach (var site in function.Sites)
         {
             if (!site.Reached || !_takes[site.Call.Callee.Index])
@@ -117,7 +118,7 @@ public sealed class Requirements
             {
                 if (Answer(index, site, requirement) is { } passed)
                 {
-                    holds.Add(passed);
+                    Hold(holds, passing, passed);
                 }
             }
         }
@@ -125,6 +126,33 @@ public sealed class Requirements
         _holding[index] = false;
         _held[index] = holds;
         return holds;
+    }
+
+    /// <summary>
+    /// <paramref name="passed"/> held in <paramref name="holds"/> once per claim and shape of its term, as
+    /// <paramref name="passing"/> places each: one of the same claim and shape already held, passed on at another call,
+    /// takes the join of both terms, which holds wherever either does. So a function holds a summary of what its calls
+    /// pass on, never one requirement per path.
+    /// </summary>
+    private static void Hold(List<Requirement> holds, Dictionary<MirStatement, Dictionary<string, int>> passing, Requirement passed)
+    {
+        var check = passed.Claim.Check;
+        if (!passing.TryGetValue(check, out var shapes))
+        {
+            shapes = [];
+            passing[check] = shapes;
+        }
+
+        var shape = passed.Value.Shape;
+        if (!shapes.TryGetValue(shape, out var at))
+        {
+            shapes[shape] = holds.Count;
+            holds.Add(passed);
+            return;
+        }
+
+        var held = holds[at];
+        holds[at] = held with { Value = held.Value.Joined(passed.Value) };
     }
 
     /// <summary>
@@ -149,7 +177,7 @@ public sealed class Requirements
         }
 
         _meetings.Add(new(caller, site.Call.Source, requirement, value, Meets.PassedOn));
-        return new(caller, requirement.Claim, passed) { Through = site.Call.Source };
+        return new(caller, requirement.Claim, passed);
     }
 
     /// <summary>

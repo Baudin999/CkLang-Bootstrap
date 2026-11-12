@@ -89,7 +89,18 @@ public sealed class Terms
             return new Term.Parameter(index, known);
         }
 
-        if (!_written.TryGetValue(read.Local, out var value) || value is null || !reading.Add(read.Local))
+        if (!_written.TryGetValue(read.Local, out var value))
+        {
+            return null;
+        }
+
+        if (value is null)
+        {
+            return null;
+        }
+
+        var entered = reading.Add(read.Local);
+        if (!entered)
         {
             return null;
         }

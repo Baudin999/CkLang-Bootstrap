@@ -28,7 +28,17 @@ public static class Warnings
     {
         foreach (var proof in proofs)
         {
-            if (!proof.Open || proof.Required || proof.Narrowing is not null || proof.Answered)
+            if (!proof.OpenHere)
+            {
+                continue;
+            }
+
+            if (proof.Narrowing is not null)
+            {
+                continue;
+            }
+
+            if (proof.Answered)
             {
                 continue;
             }

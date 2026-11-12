@@ -61,15 +61,15 @@ public static class ProofText
     }
 
     /// <summary>
-    /// The line of <paramref name="requirement"/>: `add requires a + b fits i32`, and for one passed on at a call, the
-    /// call, as `middle requires a + b fits i32 at add(p, q) 8:4`.
+    /// The line of <paramref name="requirement"/>: `add requires a + b fits i32`, and for one passed on, the function
+    /// whose claim it is, as `middle requires a + b fits i32 in add`.
     /// </summary>
     public static string Line(Requirement requirement, TypeTable types, ErrorSink sink)
     {
         var line = $"{requirement.Function}{Requires}{Required(requirement.Claim.Check, types, sink)}";
-        if (requirement.Through is { } through)
+        if (requirement.Function != requirement.Claim.Function)
         {
-            line += $" at {Text(through, sink)} {Place(through, sink)}";
+            line += $" in {requirement.Claim.Function}";
         }
 
         return line;
@@ -80,17 +80,17 @@ public static class ProofText
     /// for add requires a + b fits i32  proven: the value lies in 1 to 100 by …`.
     /// </summary>
     public static string Line(Meeting meeting, TypeTable types, ErrorSink sink) =>
-        $"{meeting.Function} {Place(meeting.Call, sink)} {Text(meeting.Call, sink)} for {Line(meeting.Requirement, types, sink)}  {Meets(meeting, sink)}";
+        $"{meeting.Function} {Place(meeting.Call, sink)} {Text(meeting.Call, sink)} for {Line(meeting.Requirement, types, sink)}  {How(meeting, sink)}";
 
     /// <summary>How the call of <paramref name="meeting"/> meets its requirement: proven by its fact, passed on, or not met, so the check runs.</summary>
-    private static string Meets(Meeting meeting, ErrorSink sink)
+    private static string How(Meeting meeting, ErrorSink sink)
     {
-        if (meeting.Meets == Proofs.Meets.PassedOn)
+        if (meeting.Meets == Meets.PassedOn)
         {
             return PassedOn + meeting.Function;
         }
 
-        if (meeting.Meets == Proofs.Meets.Unmet)
+        if (meeting.Meets == Meets.Unmet)
         {
             return Checked;
         }

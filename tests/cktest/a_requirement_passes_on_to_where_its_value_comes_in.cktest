@@ -37,10 +37,10 @@ E0795: 19, 5
 check clean
 check a_requirement_passes_on_to_where_its_value_comes_in/Main.ck:19:5: warning[E0795]: `a + b` in `add` may overflow `i32` by the values `next(most())` passes, and the program crashes at run time if it does
 flow add requires a + b fits i32
-flow next requires a + b fits i32 at add(p, 1) 8:26
+flow next requires a + b fits i32 in add
 flow next 8:26 add(p, 1) for add requires a + b fits i32  passed on to the callers of next
 flow guarded 11:43 add(p, 1) for add requires a + b fits i32  proven: the value lies in -2147483647 to 1000 by p holds -2147483648 to 2147483647 by its type; the test p < 1000 at 11:32
-flow main 17:19 next(5) for next requires a + b fits i32 at add(p, 1) 8:26  proven: the value is 6
-flow main 19:5 next(most()) for next requires a + b fits i32 at add(p, 1) 8:26  checked at run time
+flow main 17:19 next(5) for next requires a + b fits i32 in add  proven: the value is 6
+flow main 19:5 next(most()) for next requires a + b fits i32 in add  checked at run time
 flow add 4:33 a + b fits -2147483648 to 2147483647  checked at run time
 crashes: 101

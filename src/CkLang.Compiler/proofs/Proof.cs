@@ -26,6 +26,9 @@ public sealed record Proof(string Function, SourceId At, MirStatement Check, Kno
     /// </summary>
     public bool Required { get; init; }
 
+    /// <summary>Whether the claim may fail when the program runs and is judged here, at the claim, not at its function's calls.</summary>
+    public bool OpenHere => Open && !Required;
+
     /// <summary>Whether every call that reaches the claim proves it, so its check is removed.</summary>
     public bool Met { get; init; }
 
