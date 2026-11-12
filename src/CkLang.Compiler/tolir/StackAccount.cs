@@ -50,7 +50,7 @@ public static class StackAccount
             chains.Add(Below(program.Functions, functions, cycle, callees, component, chains));
         }
 
-        var entry = chains[component[program.Entry.Index]].Select(chain => Close(chain, null)).MaxBy(chain => chain.Bytes)!;
+        var entry = Deepest(chains[component[program.Entry.Index]]);
         var total = IrTarget.EntryBytes + entry.Bytes + IrTarget.RaiseBytes;
         if (total > IrTarget.MostStackBytes)
         {
@@ -71,6 +71,18 @@ public static class StackAccount
     }
 
     /// <summary>
+    /// The deepest of the <paramref name="chains"/> from the entry, every count it leaves open assigned, the first of two
+    /// equal ones. It holds only the functions it holds a frame of: a function of a cycle on it whose count the
+    /// assignment gives no level is not on it.
+    /// </summary>
+    private static Chain Deepest(IReadOnlyList<Chain> chains)
+    {
+        var deepest = chains.Select(chain => Close(chain, null)).MaxBy(chain => chain.Bytes)!;
+        var held = deepest.Frames.Where(pair => pair.Value > 0).ToDictionary(pair => pair.Key, pair => pair.Value);
+        return new Chain(deepest.Bytes, held, [.. deepest.Functions.Where(held.ContainsKey)], deepest.Open);
+    }
+
+    /// <summary>
     /// The chains down from <paramref name="cycle"/>, whose functions lowered to <paramref name="lowered"/>: the cycle
     /// alone, then the cycle on each chain of each component it calls, as <paramref name="chains"/> holds them by the
     /// <paramref name="component"/> of each function, every component a cycle calls counted before it. A count the
@@ -86,7 +98,7 @@ public static class StackAccount
         var below = new List<Chain> { own };
         foreach (var next in entered)
         {
-            var passes = Passes(functions, cycle, callees, component, next, started);
+            var passes = Passes(functions, cycle, Next, component, next, started);
             foreach (var chain in chains[next])
             {
                 var joined = Join(own, Close(chain, passes));
@@ -128,16 +140,19 @@ public static class StackAccount
         {
             var level = OneLevel(functions, lowered, cycle, next, heads, head);
             var recursion = functions[head].Recursion!.Cycle;
-            var runs = Sure(functions, heads, recursion) ? 1 : 0;
-            foreach (var (index, count) in level.Frames)
+            long runs = 0;
+            if (Sure(functions, heads, recursion))
             {
-                frames[index] += runs * count;
+                runs = 1;
+                foreach (var (index, count) in level.Frames)
+                {
+                    frames[index] += count;
+                }
+
+                bytes += level.Bytes;
             }
 
-            bytes += runs * level.Bytes;
-            var declaration = functions[head].Source;
-            var shared = new Shared(recursion, bound, runs, level);
-            open[declaration] = open.TryGetValue(declaration, out var other) ? Merge(other, shared) : shared;
+            Hold(open, functions[head].Source, new Shared(recursion, bound, runs, level));
         }
 
         return new Chain(bytes, frames, cycle, open);
@@ -178,13 +193,13 @@ public static class StackAccount
     /// of that recursion, and no call inside the cycle starts it afresh, as <paramref name="started"/> holds. A call
     /// from a lambda passes nothing on, since the counts it carries came with its closure.
     /// </summary>
-    private static SourceId? Passes(IReadOnlyList<MirFunction> functions, IReadOnlyList<int> cycle, List<List<int>> callees, int[] component,
-        int next, HashSet<SourceId> started)
+    private static SourceId? Passes(IReadOnlyList<MirFunction> functions, IReadOnlyList<int> cycle, Func<int, IEnumerable<int>> callees,
+        int[] component, int next, HashSet<SourceId> started)
     {
         SourceId? passed = null;
         foreach (var caller in cycle)
         {
-            foreach (var callee in callees[caller].Where(callee => component[callee] == next))
+            foreach (var callee in callees(caller).Where(callee => component[callee] == next))
             {
                 if (functions[caller].Recursion is not { Levels: not null } recursion)
                 {
@@ -253,10 +268,10 @@ public static class StackAccount
     /// </summary>
     private static Chain? Join(Chain above, Chain below)
     {
-        var open = new Dictionary<SourceId, Shared>(below.Open);
-        foreach (var (declaration, shared) in above.Open)
+        var open = new Dictionary<SourceId, Shared>(above.Open);
+        foreach (var (declaration, shared) in below.Open)
         {
-            open[declaration] = open.TryGetValue(declaration, out var other) ? Merge(shared, other) : shared;
+            Hold(open, declaration, shared);
         }
 
         if (open.Values.Any(shared => shared.Runs > shared.Levels))
@@ -274,18 +289,33 @@ public static class StackAccount
     }
 
     /// <summary>
-    /// One count run across two parts of a chain: their levels add, and the heavier head takes what is left, the first
-    /// of two equal ones.
+    /// Holds <paramref name="shared"/> in <paramref name="open"/> as the count of <paramref name="declaration"/>,
+    /// merged after the count it already holds of it, if any.
     /// </summary>
-    private static Shared Merge(Shared one, Shared other)
+    private static void Hold(Dictionary<SourceId, Shared> open, SourceId declaration, Shared shared)
     {
-        var heaviest = one.Heaviest;
-        if (other.Heaviest is { } level && (heaviest is null || level.Bytes > heaviest.Bytes))
+        if (open.TryGetValue(declaration, out var held))
         {
-            heaviest = level;
+            open[declaration] = Merge(held, shared);
+            return;
         }
 
-        return new Shared(one.Cycle, one.Levels, one.Runs + other.Runs, heaviest);
+        open[declaration] = shared;
+    }
+
+    /// <summary>
+    /// One count run across two parts of a chain, <paramref name="first"/> the one above or found before: their levels
+    /// add, and the heavier head takes what is left, the first of two equal ones.
+    /// </summary>
+    private static Shared Merge(Shared first, Shared then)
+    {
+        var heaviest = first.Heaviest;
+        if (Bytes(then.Heaviest) > Bytes(heaviest))
+        {
+            heaviest = then.Heaviest;
+        }
+
+        return new Shared(first.Cycle, first.Levels, first.Runs + then.Runs, heaviest);
     }
 
     /// <summary>
@@ -486,8 +516,8 @@ public static class StackAccount
 
     /// <summary>
     /// One count of levels a chain leaves open: its recursion, the N that bounds it, the levels the chain surely runs of
-    /// it, one per instance on it it surely runs, and what one more level takes at the head on the chain that stacks the most bytes per
-    /// level, or none when no instance on the chain stacks frames of itself.
+    /// it, one for each instance it surely runs, and what one more level takes at the head on the chain that stacks the
+    /// most bytes per level, or none when no instance on the chain stacks frames of itself.
     /// </summary>
     private sealed record Shared(SourceId Cycle, long Levels, long Runs, Level? Heaviest);
 

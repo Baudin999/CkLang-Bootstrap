@@ -7,7 +7,7 @@ namespace CkLang.Compiler.Driver;
 /// function of the program in its order, the deepest chain of calls from the one it starts at, function by
 /// function, the bytes the entry takes before the first function runs, the most bytes a raise takes past the frame it
 /// leaves, and <see cref="Bytes"/>, every byte the program takes on the stack. A function of the chain that lies on a
-/// call cycle takes its frames there as often as its `rec&lt;N&gt;` lets them stack.
+/// call cycle takes its frames there as often as the chain holds them.
 /// </summary>
 public sealed record MemoryStack(IReadOnlyList<MemoryFunction> Functions, IReadOnlyList<int> Deepest, int EntryBytes, int RaiseBytes, long Bytes)
 {

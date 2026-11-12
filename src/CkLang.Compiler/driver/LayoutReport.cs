@@ -99,7 +99,8 @@ public sealed class LayoutReport
 
     /// <summary>
     /// The stack the lowering into LIR counted for <paramref name="lir"/>, which the program reserves, each function
-    /// labelled as <paramref name="mir"/> names it: the bytes each of its frames takes and the frames of it live at once.
+    /// labelled as <paramref name="mir"/> names it: the bytes each of its frames takes and the frames of it the deepest
+    /// chain holds at once.
     /// </summary>
     private static MemoryStack Stack(MirProgram mir, IrProgram lir)
     {

@@ -82,6 +82,12 @@ The code breaks this file in these places today.
   emitter prints them.
   `tolir/RegisterAllocation.cs` gives a slot one register for its whole function, with no live ranges.
 - `checker/CallGraph.cs` refuses, as not delivered yet, a call cycle that runs one of its functions at other types.
+- The Laws want the stack exact, and `tolir/StackAccount.cs` still counts more than a run can take in these shapes.
+  Inside a call cycle each head takes its full N, and every function of the cycle stacks with it, though two paths
+  around one head never stack together. Across instances, one count runs only along calls from a function that bounds
+  itself to another of its recursion: a count reached through a call from a lambda takes its full N again, and so does
+  each head of a recursion with several heads in one cycle. An instance chain nested inside another recursion's cycle
+  gives each instance that stacks frames of itself its own N.
 - Monomorphisation lives in the checker and in tomir. `checker/CallGraph.cs` pins each instance's types, and
   `tomir/MirBuilder.cs` builds the instances.
 - `clear(i)` keeps its spelling, and the checker knows its index, `checker/TypeChecker.cs`, because the stdlib cannot
