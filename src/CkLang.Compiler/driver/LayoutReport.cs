@@ -186,7 +186,8 @@ public sealed class LayoutReport
 
     /// <summary>
     /// The id of <paramref name="type"/> when it is a record, a data type or a list, whose layout a reader steps into;
-    /// its entry is laid out the first time, labelled as the type prints. Null for a scalar.
+    /// its entry is laid out the first time, labelled by what the type is, whichever alias named it first. Null for a
+    /// scalar.
     /// </summary>
     private TypeId? Held(CkType type)
     {
@@ -198,7 +199,8 @@ public sealed class LayoutReport
 
         if (!_held.ContainsKey(id))
         {
-            _held[id] = Entry(MemoryEntryKind.Type, type.ToString(), string.Empty, type.ToString(), type, Of(type));
+            var spelled = Substitution.Spelled(type);
+            _held[id] = Entry(MemoryEntryKind.Type, spelled.ToString(), string.Empty, spelled.ToString(), spelled, Of(spelled));
         }
 
         return id;

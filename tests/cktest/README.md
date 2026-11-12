@@ -147,12 +147,15 @@ slots of that type are `i64`. A lambda is its function's label, at the function'
 counted from 1 in source order among the lambdas the function holds, as `fn main.lambda1` or `fn apply<i64>.lambda1`,
 then the function passed for each parameter of type `Fn` of its own, and of a lambda around it that it reads, in angle
 brackets, as `fn main.lambda1<give>`. A lambda's parameter is spelled as the slot it takes its type from: by what it is
-where a type parameter pins it, and as written where the lambda or the callee's `Fn(Int)` writes it. A slot is labelled
-by its function's label, as `count<isOdd>_n` or `main.lambda1_n`, and a `let` by the label of the function or lambda
-that holds it, as `main.lambda1.total`. An instance a recursion makes by passing a lambda of its own function, one level
-deeper, carries its depth from 2 on: last in its label, as `fn wrap<wrap<main.lambda1>.lambda1>#2`, and after the name
-of each of its slots, as `wrap<wrap<main.lambda1>.lambda1>_n#2`. The assembly symbol spells the same parts, each
-function by its own symbol, as `ck_Main.count<ck_Main.isOdd>`.
+where a type parameter pins it, and as written where the lambda or the callee's `Fn(Int)` writes it. A binding a pattern
+takes from a field of a data type or a record at a pinned type is the field's type, so it is spelled so too. A data type
+is one type however its arguments are written: `Option<Int>` and `Option<i64>` have one layout entry, `Option<i64>`,
+whichever the source names first, while a slot written `Option<Int>` keeps its alias. A slot is labelled by its
+function's label, as `count<isOdd>_n` or `main.lambda1_n`, and a `let` by the label of the function or lambda that holds
+it, as `main.lambda1.total`. An instance a recursion makes by passing a lambda of its own function, one level deeper,
+carries its depth from 2 on: last in its label, as `fn wrap<wrap<main.lambda1>.lambda1>#2`, and after the name of each
+of its slots, as `wrap<wrap<main.lambda1>.lambda1>_n#2`. The assembly symbol spells the same parts, each function by its
+own symbol, as `ck_Main.count<ck_Main.isOdd>`.
 
 Whatever its lines say, a test whose project parses also holds four invariants: every node of its HIR lies in the
 node that holds it, every slot a node holds is one it lists to the phase that seals it, every name points at the one

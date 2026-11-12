@@ -25,10 +25,10 @@ fn main() -> Int {
 // like a data type without parameters: its tag, then its widest variant.
 // `Some<T>` is the record `Some<T> { value: T }`.
 check clean
-memory Option<Int>  size 16  align 8   tag u8 @0, Option<Int>::Some @8 (8), Option<Int>::None @8 (0)
-memory Option<Int>::Some  size 8  align 8   value Int @0
-memory Option<Int>::None  size 0  align 1
-memory Option<String<5>>  size 7  align 1   tag u8 @0, Option<String<5>>::Some @1 (6), Option<String<5>>::None @1 (0)
+memory Option<i64>  size 16  align 8   tag u8 @0, Option<i64>::Some @8 (8), Option<i64>::None @8 (0)
+memory Option<i64>::Some  size 8  align 8   value i64 @0
+memory Option<i64>::None  size 0  align 1
+memory Option<List<byte, 5>>  size 7  align 1   tag u8 @0, Option<List<byte, 5>>::Some @1 (6), Option<List<byte, 5>>::None @1 (0)
 memory ManyOption<u8, Bool>  size 24  align 8   tag u8 @0, ManyOption<u8, Bool>::Some @8 (16), ManyOption<u8, Bool>::None @8 (0)
 memory ManyOption<u8, Bool>::Some  size 16  align 8   a u8 @0, b Bool @1, c Int @8
 memory Slot      size 24  align 8   o Option<Int> @0 (16), s Option<String<5>> @16 (7), 1 B tail padding

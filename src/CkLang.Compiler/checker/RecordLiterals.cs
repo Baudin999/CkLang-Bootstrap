@@ -116,7 +116,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
     /// `Circle { r: 3 }` do where a value of their data type is expected, or null when it names none. A bare name
     /// that is also bound here is refused, since nothing in CkLang shadows; the variant's path names it alone.
     /// </summary>
-    public CheckedRecord? Variant(HirExpression literal, CheckedData data)
+    public CheckedRecord? Variant(HirExpression literal, CheckedData data, CkType type)
     {
         if (Bare(literal) is not { } name || data.Variant(name.Text) is not { } variant)
         {
@@ -126,7 +126,7 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
         if (((literal as HirCall)?.Callee ?? literal) is HirName { Symbol.Value: OpenVariantSymbol { Scoped: not null } } bound)
         {
             throw Refuse.At(state.Sink, bound,
-                $"`{name.Text}` is both a variant of `{data.Type}` and a name bound here",
+                $"`{name.Text}` is both a variant of `{type}` and a name bound here",
                 $"Name the variant by its path, as in `{Syntax.Path(data.Type.Name, name.Text)}`, or rename the binding.",
                 ErrorCodes.AmbiguousName);
         }
@@ -224,17 +224,17 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
     /// already. A field it does not declare the resolver refused, and a field left unwritten is refused at the end of
     /// the walk.
     /// </summary>
-    public IEnumerable<(HirExpression Value, CkType Type)> Writes(HirExpression literal, CheckedRecord declared)
+    public IEnumerable<(HirExpression Value, CkType Type)> Writes(HirExpression literal, CheckedRecord declared, CkType named)
     {
         var typed = Inferring(literal);
-        return (literal is HirCall call ? Fills(call, declared) : Fields(literal, declared))
+        return (literal is HirCall call ? Fills(call, declared, named) : Fields(literal, declared, named))
             .Where(write => !typed.Contains(write.Value));
     }
 
     /// <summary>The one value a call fills a variant written `Some&lt;T&gt;` with, its field `value`.</summary>
-    private IEnumerable<(HirExpression Value, CkType Type)> Fills(HirCall call, CheckedRecord declared)
+    private IEnumerable<(HirExpression Value, CkType Type)> Fills(HirCall call, CheckedRecord declared, CkType named)
     {
-        VariantFields.RequireOneValue(declared, Refuse.Written(call.Callee), state.Sink);
+        VariantFields.RequireOneValue(declared, named, Refuse.Written(call.Callee), state.Sink);
         if (call.Arguments.Count != 1)
         {
             throw ArgumentCount(call);
@@ -247,20 +247,20 @@ public sealed class RecordLiterals(CheckerState state, TypeResolver resolver)
         Refuse.At(state.Sink, call, $"a variant written `<T>` holds one value, and this call passes {call.Arguments.Count}",
             $"Pass its one value, as in `{Refuse.Text(call.Callee)}(5)`.", ErrorCodes.Arity);
 
-    private IEnumerable<(HirExpression Value, CkType Type)> Fields(HirExpression literal, CheckedRecord declared)
+    private IEnumerable<(HirExpression Value, CkType Type)> Fields(HirExpression literal, CheckedRecord declared, CkType named)
     {
         var written = new HashSet<string>(StringComparer.Ordinal);
         foreach (var init in (literal as HirRecord)?.Fields ?? [])
         {
             Refuse.Resolved(init.Symbol.Value);
-            var field = VariantFields.Field(declared, init.Span, init.Name, written, state.Sink);
+            var field = VariantFields.Field(declared, named, init.Span, init.Name, written, state.Sink);
             yield return (init.Value, field.Type);
         }
 
         var missing = declared.Fields.FirstOrDefault(field => !written.Contains(field.Name));
         if (missing is not null)
         {
-            throw Refuse.At(state.Sink, literal, $"this {declared.Type} does not write its field `{missing.Name}`", "A record literal writes every field.");
+            throw Refuse.At(state.Sink, literal, $"this {VariantFields.Named(declared, named)} does not write its field `{missing.Name}`", "A record literal writes every field.");
         }
     }
 }

@@ -22,5 +22,5 @@ fn main() -> Int = depth(None)
 E0311: 7, 12
 
 # expected:
-check `None` is both a variant of `Option<Int>` and the name this arm binds
+check `None` is both a variant of `Option<i64>` and the name this arm binds
 check --verbose match the variant by its path, as in `Option::None`

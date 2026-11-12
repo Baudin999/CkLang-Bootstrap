@@ -1,0 +1,30 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_data_types_layout_entry_is_spelled_by_what_it_is_alias_first";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn main() -> Int {
+  let a: Option<Int> = Option::Some(4);
+  let b: Option<i64> = Option::Some(5);
+  let xs: List<Int, 2> = [1, 2];
+  let ys: List<i64, 2> = [3, 4];
+  match a {
+    | Option::Some(v) => v
+    | Option::None => 0
+  }
+}
+
+# warnings
+
+# expected:
+// Option<Int> and Option<i64> are one type, so the layout holds one entry for it and spells it by what it is,
+// `Option<i64>`, whichever of the two the source names first. The locals keep the spelling they are written in.
+check clean
+memory Option<i64>  size 16  align 8   tag u8 @0, Option<i64>::Some @8 (8), Option<i64>::None @8 (0)
+memory Option<i64>::Some  size 8  align 8   value i64 @0
+memory fn main   size 80  align 8   main_a Option<Int> @0 (16), main_b Option<i64> @16 (16), main_xs List<Int, 2> @32 (24), main_ys List<i64, 2> @56 (24), main_v i64 in register
+returns: 4

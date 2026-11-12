@@ -67,6 +67,12 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
     public static bool Holds(CkType type) => Reaching(type).Any();
 
     /// <summary>
+    /// <paramref name="type"/> as a type parameter is pinned to it: by what it is, `i64` for `Int`, unless it holds a
+    /// type parameter, which has no identity yet.
+    /// </summary>
+    public static CkType Spelled(CkType type) => Holds(type) ? type : TypeIdentity.Of(type);
+
+    /// <summary>
     /// Pins each type parameter <paramref name="declared"/> reaches, unless it is pinned already, to the part of
     /// <paramref name="actual"/> at its place: `T` to the whole, and each part of a type, as the element and the
     /// capacity of `List&lt;T, n&gt;`, to the part of a type of the same kind. A sum is computed from what the rest
@@ -83,7 +89,7 @@ public sealed class Substitution(IReadOnlyDictionary<HirNode, IReadOnlyList<CkTy
         var shape = declared.Accept(Shapes.Instance);
         if (shape.Parameter is { } parameter)
         {
-            pinned[parameter.Index] ??= Holds(actual) ? actual : TypeIdentity.Of(actual);
+            pinned[parameter.Index] ??= Spelled(actual);
             return;
         }
 

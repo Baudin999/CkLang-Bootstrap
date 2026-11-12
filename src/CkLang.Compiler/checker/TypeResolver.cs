@@ -259,7 +259,10 @@ public sealed class TypeResolver
     /// <paramref name="declared"/> at <paramref name="arguments"/>, one per type parameter, as `Point`,
     /// `Pair&lt;Int, Bool&gt;`, `Option&lt;Int&gt;` or `Option&lt;T&gt;`: a record whose fields, or a data type whose
     /// variants, are made once, the first time it is named, so it is recorded before they are. A type met again while
-    /// its fields are made holds itself, which <see cref="FiniteTypes"/> refuses.
+    /// its fields are made holds itself, which <see cref="FiniteTypes"/> refuses. The one made is spelled by what its
+    /// arguments are, whichever alias the first name of it wrote: `Option&lt;Int&gt;` and `Option&lt;i64&gt;` are one
+    /// type, `Option&lt;i64&gt;`, whose variants hold an `i64`. The type answered is the one written, so a slot keeps its
+    /// alias.
     /// </summary>
     public CkType Instance(HirValueType declared, IReadOnlyList<CkType> arguments)
     {
@@ -270,12 +273,13 @@ public sealed class TypeResolver
         }
 
         var name = declared.Head.Name.Text;
-        var resolver = Binding((declared.Head.Generics?.Parameters ?? []).Zip(arguments).ToDictionary(pair => (HirNode)pair.First, pair => pair.Second));
+        var spelled = arguments.Select(Substitution.Spelled).ToList();
+        var resolver = Binding((declared.Head.Generics?.Parameters ?? []).Zip(spelled).ToDictionary(pair => (HirNode)pair.First, pair => pair.Second));
         _making[name] = type;
         ICheckedValueType made;
         try
         {
-            made = _instanced[type] = RecordDeclarations.Resolve(declared, type, resolver, _sink);
+            made = _instanced[type] = RecordDeclarations.Resolve(declared, declared.Instance(spelled), resolver, _sink);
         }
         finally
         {

@@ -20,10 +20,10 @@ fn main() -> Int {
 check clean
 returns: 42
 // Every field takes its natural alignment and keeps its source order, so the two instances place their fields apart:
-// Pair<u8, Int> pads 7 bytes after its u8 to align its Int @8, and Pair<Int, u8> ends its u8 @8 with 7 bytes of tail
-// padding. Both take 16 bytes, aligned to 8.
-memory Pair<u8, Int>  size 16  align 8   first u8 @0, second Int @8
-memory Pair<Int, u8>  size 16  align 8   first Int @0, second u8 @8, 7 B tail padding
+// Pair<u8, i64> pads 7 bytes after its u8 to align its i64 @8, and Pair<i64, u8> ends its u8 @8 with 7 bytes of tail
+// padding. The layout spells each by what it is, where the slots write Int. Both take 16 bytes, aligned to 8.
+memory Pair<u8, i64>  size 16  align 8   first u8 @0, second i64 @8
+memory Pair<i64, u8>  size 16  align 8   first i64 @0, second u8 @8, 7 B tail padding
 // The frame at main's return, read from the running binary: small @0, then wide @16, each field at its instance's offset.
 frame fn main at return: small Pair<u8, Int> @0 (16) = u8 @0 7, i64 @8 42
 frame fn main at return: wide Pair<Int, u8> @16 (16) = i64 @0 500, u8 @8 9

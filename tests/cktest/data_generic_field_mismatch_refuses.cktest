@@ -18,5 +18,6 @@ fn main() -> Int {
 }
 
 # expected:
-// T is Int in this instantiation, so its field `a` holds an Int.
-check Main.ck:9:68: error[E0702]: this is Bool, but Int is expected here
+// T is Int in this instantiation, which the instance spells by what it is, i64, so its field `a` holds an i64 and the
+// refusal names that.
+check Main.ck:9:68: error[E0702]: this is Bool, but i64 is expected here

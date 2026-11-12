@@ -45,7 +45,7 @@ E0795: 24, 32
 // overwrote the other's: 2 + 4 + 6 + 8 + 20 + 40 + 60 + 80 is 220.
 check clean
 memory fn main   size 200  align 8   main_xs List<Int, 4> @0 (40), main_ys List<Int, 4> @40 (40), main_a List<Int, 4> @80 (40), main_b List<Int, 4> @120 (40), main_total Int in register, main_x Int @160, main_y Int @168, temporaries @176 (24)
-memory fn doubled  size 80  align 8   doubled_xs address in register, doubled_count Int in register, doubled_out List<Int, 4> @0 (40), doubled_at Int in register, doubled_x Int in register, temporaries @40 (40)
+memory fn doubled  size 80  align 8   doubled_xs address in register, doubled_count Int in register, doubled_out List<Int, 4> @0 (40), doubled_at Int in register, doubled_x i64 in register, temporaries @40 (40)
 returns: 220
 // The frames, read from the running binary. At the first return of `doubled`, the call for `xs`, its own `out` holds
 // the four doubled elements, each slot filled by its write; at main's return each result lies in its let.

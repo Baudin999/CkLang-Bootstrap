@@ -237,7 +237,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             {
                 Refuse.Resolved(field.Symbol.Value);
                 var found = record.Field(field.Name.Text) ?? throw Refuse.At(_sink, field.Span, field.Name,
-                    $"{record.Type} has no field `{field.Name.Text}`", "Write a field the record declares.", ErrorCodes.UpdateOfNoField);
+                    $"{target} has no field `{field.Name.Text}`", "Write a field the record declares.", ErrorCodes.UpdateOfNoField);
                 Expect(field.Value, found.Type);
             }
         });
@@ -931,12 +931,24 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// `Some` holds the element of a filled slot, and `None` stands for an empty one. A stdlib that declares no
     /// `data Option&lt;T&gt; { | Some&lt;T&gt; | None }` is refused at <paramref name="read"/>.
     /// </summary>
-    private CkType Option(CkType element, HirIndex read) =>
-        _resolver.Stdlib.Data(OptionName) is { Head.Generics.Parameters: [_] } generic
-        && _program.Records.Find((DataType)_resolver.Instance(generic, [element])) is { Variants: [{ HoldsOneValue: true }, { Fields: [] }] } option
-            ? option.Type
-            : throw Refuse.At(_sink, read, $"`{Refuse.Text(read)}` reads a slot, which answers an `{OptionName}`, and no stdlib unit declares `data {OptionName}<T> {{ | Some<T> | None }}`",
-                $"Declare it in Types.ck, as `data {OptionName}<T> {{ | Some<T> | None }}`.", ErrorCodes.UnknownType);
+    private CkType Option(CkType element, HirIndex read)
+    {
+        if (_resolver.Stdlib.Data(OptionName) is not { Head.Generics.Parameters: [_] } generic)
+        {
+            throw NoOption(read);
+        }
+
+        var option = _resolver.Instance(generic, [element]);
+        if (_program.Records.Find((DataType)option) is not { Variants: [{ HoldsOneValue: true }, { Fields: [] }] })
+        {
+            throw NoOption(read);
+        }
+
+        return option;
+    }
+
+    private ReportedRefusal NoOption(HirIndex read) => Refuse.At(_sink, read, $"`{Refuse.Text(read)}` reads a slot, which answers an `{OptionName}`, and no stdlib unit declares `data {OptionName}<T> {{ | Some<T> | None }}`",
+        $"Declare it in Types.ck, as `data {OptionName}<T> {{ | Some<T> | None }}`.", ErrorCodes.UnknownType);
 
     /// <summary>
     /// A value meets the type its place expects, the same at every place: a `let`, a result, a field, an argument, an
@@ -1293,7 +1305,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
 
         if (_records.Instance(literal, expected) is { } instance)
         {
-            Write(literal, instance);
+            Write(literal, instance, expected);
             Typed(literal, expected);
             return true;
         }
@@ -1303,7 +1315,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             return expected is ListType list && FitsList(literal, list);
         }
 
-        if (_records.Variant(literal, data) is not { } variant)
+        if (_records.Variant(literal, data, expected) is not { } variant)
         {
             return false;
         }
@@ -1313,7 +1325,7 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
             Callee(call);
         }
 
-        Write(literal, variant);
+        Write(literal, variant, expected);
         Typed(literal, expected);
         return true;
     }
@@ -1357,14 +1369,14 @@ public sealed class TypeChecker : IHirExpressionVisitor<CkType>, IHirStatementVi
     /// <summary>What a record or variant literal builds: its fields written, and the type it takes.</summary>
     private CkType Built(HirExpression literal, (CheckedRecord Built, CkType Type) built)
     {
-        Write(literal, built.Built);
+        Write(literal, built.Built, built.Type);
         return Typed(literal, built.Type);
     }
 
     /// <summary>Every field a record or variant literal writes, each value fitted to its field's type.</summary>
-    private void Write(HirExpression literal, CheckedRecord built)
+    private void Write(HirExpression literal, CheckedRecord built, CkType named)
     {
-        foreach (var (value, type) in _records.Writes(literal, built))
+        foreach (var (value, type) in _records.Writes(literal, built, named))
         {
             Expect(value, type);
         }

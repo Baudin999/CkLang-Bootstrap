@@ -1,0 +1,32 @@
+# page: /project.ck
+mod Project
+
+const name: String = "a_pattern_binding_of_a_pinned_t_field_is_spelled_by_what_it_is";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+fn keep<T>(o: Option<T>, fallback: T) -> T {
+  match o {
+    | Option::Some(v) => v
+    | Option::None => fallback
+  }
+}
+
+fn main() -> Int {
+  let o: Option<Int> = Option::Some(4);
+  keep(o, 0)
+}
+
+# warnings
+
+# expected:
+// keep at Int is `keep<i64>`: its o is the Option<i64> the call pins, and v, which a pattern takes from that
+// option's T field, is an i64 as the instance's other slots of T are. The local `o` is written `Option<Int>`, so its
+// slot keeps the alias, and the one Option instance is spelled by what it is.
+check clean
+memory Option<i64>::Some  size 8  align 8   value i64 @0
+memory fn keep<i64>  size 0  align 1   keep<i64>_o address in register, keep<i64>_fallback i64 in register, keep<i64>_v i64 in register
+memory fn main   size 16  align 8   main_o Option<Int> @0 (16)
+returns: 4

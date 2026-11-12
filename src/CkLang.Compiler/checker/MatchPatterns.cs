@@ -208,8 +208,8 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
             HirBindingPattern { Type: null } binding => Whole(Unshadowed(binding, type), type, top),
             HirBindingPattern binding => Typed(binding, type, top),
             _ when type is BoolType => throw Closed(pattern, type, top),
-            HirVariantPattern { Values.Braced: true } record when state.Program.Records.RecordOf(type) is { } declared => Values(record, Record(record, declared), top),
-            _ => Values(pattern, Named(pattern, Variant(pattern, type, top), top), top),
+            HirVariantPattern { Values.Braced: true } record when state.Program.Records.RecordOf(type) is { } declared => Values(record, Record(record, declared, type), type, top),
+            _ => Values(pattern, Named(pattern, Variant(pattern, type, top), top), type, top),
         };
     }
 
@@ -217,11 +217,11 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     /// <paramref name="record"/>, which <paramref name="pattern"/> names by its type before the fields it matches, as
     /// `Point { x }`; a pattern that names another type is refused.
     /// </summary>
-    private CheckedRecord Record(HirVariantPattern pattern, CheckedRecord record)
+    private CheckedRecord Record(HirVariantPattern pattern, CheckedRecord record, CkType type)
     {
         var named = pattern.Path is [var only] ? resolver.Case(only.Symbol.Value, only.Arguments, only.Span, stored: true) : null;
         return named == record.Type ? record : throw Refuse.At(state.Sink, pattern.Path[0].Span,
-            $"this pattern names `{Refuse.Text(pattern.Path[0].Span)}`, but the value it matches is `{record.Type}`, a record",
+            $"this pattern names `{Refuse.Text(pattern.Path[0].Span)}`, but the value it matches is `{type}`, a record",
             $"Name the record, as in `{record.Name} {{ {record.Fields[0].Name} }}`.", ErrorCodes.Mismatch);
     }
 
@@ -377,7 +377,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
 
         var record = state.Program.Records.RecordOf(side) ?? throw Refuse.At(state.Sink, pattern.Span,
             $"`{side}` is no record, so this pattern binds no fields of it", $"Bind the side whole, as in `| n: {side} =>`.", ErrorCodes.Mismatch);
-        var (part, binds) = Values(fields, record, top: false);
+        var (part, binds) = Values(fields, record, side, top: false);
         return (new Space(side, [part]), binds);
     }
 
@@ -577,17 +577,17 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
             top ? $"Match a data type's variants, or bind the whole value with its type, as in `| n: {type} =>`."
             : $"Match a data type's variants, or bind the whole value, as in `n: {type}`.",
             ErrorCodes.NotData);
-        var variant = data.Variant(name.Text) ?? throw Unknown(pattern, name, data);
+        var variant = data.Variant(name.Text) ?? throw Unknown(pattern, name, data, type);
         RequireThrough(pattern, data, type);
         return variant;
     }
 
     /// <summary>The refusal of a variant <paramref name="data"/> lacks, naming the one it most likely meant.</summary>
-    private ReportedRefusal Unknown(HirPattern pattern, Token name, CheckedData data)
+    private ReportedRefusal Unknown(HirPattern pattern, Token name, CheckedData data, CkType type)
     {
         var meant = Spelling.Closest(name.Text, data.Variants.Select(declared => declared.Name));
         return Refuse.At(state.Sink, pattern.Span, name,
-            $"the data type `{data.Type}` has no variant `{name.Text}`{(meant is null ? "" : $"; did you mean `{meant}`?")}",
+            $"the data type `{type}` has no variant `{name.Text}`{(meant is null ? "" : $"; did you mean `{meant}`?")}",
             "Name a variant the data type declares.",
             ErrorCodes.UnknownType);
     }
@@ -671,19 +671,19 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     /// atop an arm `_` or `n: Shape`, and inside another pattern `_`. A data type is closed, so the pattern stands for its
     /// variants the arms before it leave, and names none of them.
     /// </summary>
-    private ReportedRefusal ClosedData(HirPattern pattern, CheckedData data, bool top)
+    private ReportedRefusal ClosedData(HirPattern pattern, CheckedData data, CkType type, bool top)
     {
         if (!top)
         {
             var first = Space.Whole(_cases.Of(data.Type, top: false)![0]);
             var shown = Shown(first, data.Type, top: false);
             return Refuse.At(state.Sink, pattern.Span,
-                $"this `_` stands for a value of `{data.Type}`, which is closed: a pattern names its variants at every depth",
-                $"Write a pattern for each variant, as in `{shown}`, or bind it, as in `{data.Variants[0].Name.ToLowerInvariant()}: {data.Type}`.",
+                $"this `_` stands for a value of `{type}`, which is closed: a pattern names its variants at every depth",
+                $"Write a pattern for each variant, as in `{shown}`, or bind it, as in `{data.Variants[0].Name.ToLowerInvariant()}: {type}`.",
                 ErrorCodes.ClosedDataCatchAll);
         }
 
-        var closed = $"this match is on `{data.Type}`, which is closed: its arms name its variants";
+        var closed = $"this match is on `{type}`, which is closed: its arms name its variants";
         var missing = Arms.Missing() ?? [];
         var left = missing.Select(each => Shown(each, subject, top: true)).ToList();
         if (left.Count == 0)
@@ -708,7 +708,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
         {
             if (state.Program.Records.DataOf(type) is { } data)
             {
-                throw ClosedData(pattern, data, top);
+                throw ClosedData(pattern, data, type, top);
             }
 
             if (type is BoolType or UnionType)
@@ -854,14 +854,14 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
     /// binds: the pattern of the one value of `Some(p)`, which mirrors the call `Some(5)`, or of each field
     /// `Some { a, b: p }` names, read left to right; a field it does not name matches every value.
     /// </summary>
-    private (Space, IReadOnlyList<(IHirLocalPattern Binding, CkType Type)>) Values(HirPattern pattern, CheckedRecord record, bool top)
+    private (Space, IReadOnlyList<(IHirLocalPattern Binding, CkType Type)>) Values(HirPattern pattern, CheckedRecord record, CkType type, bool top)
     {
         var list = (pattern as HirVariantPattern)?.Values;
         var parts = record.Fields.Select(_ => Space.Any).ToArray();
         var binds = new List<(IHirLocalPattern Binding, CkType Type)>();
         if (list is { Braced: false })
         {
-            VariantFields.RequireOneValue(record, pattern.Span, state.Sink);
+            VariantFields.RequireOneValue(record, type, pattern.Span, state.Sink);
             if (list.Fields is not [var only])
             {
                 throw Refuse.At(state.Sink, list.Span, $"a variant written `<T>` holds one value, and this pattern binds {list.Fields.Count}",
@@ -881,7 +881,7 @@ public sealed class MatchPatterns(HirMatch? match, CkType subject, CheckerState 
                 Refuse.Resolved(refused);
             }
 
-            var declared = VariantFields.Field(record, field.Span, field.Name!, named, state.Sink);
+            var declared = VariantFields.Field(record, type, field.Span, field.Name!, named, state.Sink);
             var (part, inner) = Part(field.Pattern, declared.Type);
             var index = record.Fields.ToList().IndexOf(declared);
             parts[index] = part;

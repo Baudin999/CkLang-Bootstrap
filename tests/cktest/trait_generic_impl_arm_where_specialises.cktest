@@ -53,7 +53,7 @@ E0795: 24, 4
 // raise's: 223 - 23 is 200.
 check clean
 memory fn Describe<Option<T>>::describe<Rect>  size 0  align 1   Describe<Option<T>>::describe<Rect>_o address in register
-memory fn Describe<Option<T>>::describe<i64>  size 0  align 1   Describe<Option<T>>::describe<i64>_o address in register, Describe<Option<T>>::describe<i64>_t Int in register
+memory fn Describe<Option<T>>::describe<i64>  size 0  align 1   Describe<Option<T>>::describe<i64>_o address in register, Describe<Option<T>>::describe<i64>_t i64 in register
 memory fn Area<Rect>::area  size 0  align 1   Area<Rect>::area_r address in register
 memory stack     223 B   entry 8, fn main 128, fn Describe<Option<T>>::describe<Rect> 40, fn Area<Rect>::area 24, raise 23
 returns: 13
